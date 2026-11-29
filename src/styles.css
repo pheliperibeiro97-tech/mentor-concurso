@@ -7417,3 +7417,16 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .mentor-memoria .mem-natureza { width: auto; }
 .mentor-memoria .mem-ate { display: inline-flex; align-items: center; gap: 6px; }
 .mentor-memoria .mem-antigos { margin-top: 8px; }
+
+/* Recomendações anteriores (Onda 5) */
+.mentor-recs summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; }
+.mentor-recs .rec-decisao { font-size: .75rem; padding: 1px 8px; border-radius: 999px; margin-left: 6px; background: var(--soft, rgba(29,78,216,.08)); }
+.mentor-recs .rec-recusada { opacity: .75; }
+.mentor-recs .rec-efic { display: inline-flex; gap: 6px; align-items: baseline; }
+.mentor-recs .rec-indicio-melhora b { color: var(--ok, #16a34a); }
+.mentor-recs .rec-indicio-piora b { color: var(--danger, #dc2626); }
+.mentor-recs .mem-lista { list-style: none; margin: 4px 0 0; padding: 0; }
+.mentor-recs .mem-item { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--border, rgba(0,0,0,.08)); }
+.mentor-recs .mem-item:last-child { border-bottom: 0; }
+.mentor-recs .rec-efic { display: block; }
+.mentor-recs .rec-efic .ico { vertical-align: -2px; margin-right: 4px; }
