@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm5iZGRCS1krSTNSV0VQcjJGbXVNWVgyTWZqTUFjMG5oeWlPNVlDL0VBZEpNbHNPSlY2cUpMSFByNFVHUEplbW9FR1VnOGtZT01OSHN0Q3YrS0s5bVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTY5NzAxCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS41X3g2NC1zZXR1cC5leGUKWG8xRUtWOE1rK25hMDFvbkl5VHZOek5EcDl2WkF4aUQvb29qZWNXUUROdjdKR3ZFRG5ST1ZYak0rbzkxYnVSdVMyWDRvM0NaWitNcUVhUXoveEhoRGc9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.5_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnQ5dXRiTzdNSnMzNmU0bGYwaXM4cVpZdHJpTEZDaVVmcDRXL0lrOUVnQlF5bzdMZE9FMXJrMGVvWHRRaEhFdW9mOUpnWmNWTVhCcFFOd0JHUlg0N3djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTgyNTgyCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS42X3g2NC1zZXR1cC5leGUKZTBRVFExcUwyRXV5SkFndUxEK1FRakgxYkIzSG5BTUU2UWkyaEhuWE42TGFtcllIU2w5UFlLWG9UTzdHdHN1S2sxWUw3N2NrcVBJbmRoaGx6NVZmQ3c9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.6_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T16:28:48Z",
-  "version": "0.9.5",
-  "notes": "Codigo do cofre e fechar o endereco antigo; conectar pergunta antes de criar; correcao de cofre criado apos codigo errado."
+  "pub_date": "2026-11-29T20:03:28Z",
+  "version": "0.9.6",
+  "notes": "O Mentor passa a conhecer voce: memoria com a natureza de cada item, chat com o panorama, recomendacoes com historico e eficacia, niveis de autonomia com desfazer."
 }
