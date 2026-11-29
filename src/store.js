@@ -1,5 +1,6 @@
 // Store central: estado do app + todas as operações de domínio.
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
+import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
@@ -825,6 +826,10 @@ function separarObservacao(linha) {
 // sozinhas, sem ninguém precisar lembrar de declará-las aqui.
 const GLOBAL_TOP = new Set([
   "meta", "config", "bancas", "lembretes", "indicacoes", "modificadoEm", "perfis", "perfilAtivo",
+  // Conflitos da mesclagem do sync (src/mesclagem.js). São da CONTA, não do concurso: o
+  // caminho de cada um já diz em que perfil ele está. Sem isto, recolherOrfas() os levaria
+  // para dentro do perfil ativo e a mesclagem seguinte não os acharia no topo.
+  "conflitosSync",
 ]);
 
 // Fase 0b: o que do CONFIG pertence ao concurso, e não ao aparelho/pessoa.
@@ -9573,6 +9578,26 @@ export const store = {
   // reenviando (e arriscando sobrescrever) o que outro aparelho tiver editado nesse meio-tempo.
   // A importação manual de um arquivo (config.js) não passa opts — continua carimbando "agora",
   // que é o comportamento certo ali (é uma edição local decidida pelo usuário neste instante).
+  // ---------- conflitos da sincronização (Onda 1) ----------
+  // A mesclagem em 3 vias registra em `conflitosSync` o que os dois aparelhos mudaram no mesmo
+  // lugar. Nada foi perdido: a versão em uso está no lugar e a outra está no registro.
+  conflitosSyncPendentes() {
+    return (state.conflitosSync || []).filter((c) => !c.resolvido);
+  },
+  // `usarOutra` troca a versão em uso pela outra (ou apaga o item, no caso "apagado num
+  // aparelho e editado no outro"). Devolve false se o conflito não existe, "sumiu" se o lugar
+  // dele não existe mais (o item foi apagado depois).
+  resolverConflitoSync(id, usarOutra) {
+    const c = (state.conflitosSync || []).find((x) => x.id === id);
+    if (!c) return false;
+    let r = true;
+    if (usarOutra && !aplicarNoCaminho(state, c.caminho, versoesDoConflito(c).outra)) r = "sumiu";
+    c.resolvido = true;
+    c.resolvidoEm = new Date().toISOString();
+    c.escolha = usarOutra ? "outra" : "mantida";
+    commit();
+    return r;
+  },
   async importarBackup(obj, opts) {
     // Aceita os DOIS formatos: o plano (coleções no topo, backups antigos e cofres já na
     // nuvem) e o multi-perfil (perfis[]). A conversão de um para o outro é do init.

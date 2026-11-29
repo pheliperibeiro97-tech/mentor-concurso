@@ -13,7 +13,78 @@ import { backendName, espacoDoNavegador } from "../persistence.js";
 import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS, CLAUDE_MODELOS } from "../ia-provider.js";
 import { NAV_ITENS, NAV_FIXOS, ordemNavEfetiva, gruposNav } from "../main.js";
 import { abrirGuia } from "./ajuda.js";
-import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha } from "../sync-nuvem.js";
+import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito } from "../sync-nuvem.js";
+import { listarBackupsConflito } from "../sync.js";
+import { versoesDoConflito } from "../mesclagem.js";
+
+// ---- Conflitos da mesclagem (Onda 1) -------------------------------------------------------
+// Nome legível de um caminho de conflito ("perfis/p1.resumos/r1.html" → "Resumos › Contratos").
+const NOMES_COLECAO = { questoes: "Questões", resumos: "Resumos", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
+function descreverCaminho(st, caminho) {
+  const partes = [];
+  let alvo = st;
+  const re = /([^./]+)|\.([^./]+)|\/([^./]+)/g;
+  let m, primeiro = true;
+  while ((m = re.exec(caminho))) {
+    const chave = primeiro ? m[1] || m[2] : m[2];
+    const id = primeiro ? null : m[3];
+    primeiro = false;
+    if (id !== null && id !== undefined) {
+      const item = Array.isArray(alvo) ? alvo.find((x) => x && x.id === id) : null;
+      if (item && !(Array.isArray(st.perfis) && st.perfis.includes(item))) partes.push(String(item.titulo || item.nome || item.enunciado || item.frente || id).slice(0, 60));
+      alvo = item;
+    } else if (chave) {
+      if (NOMES_COLECAO[chave]) partes.push(NOMES_COLECAO[chave]);
+      alvo = alvo ? alvo[chave] : undefined;
+    }
+  }
+  return partes.join(" › ") || caminho;
+}
+// Prévia curta de um valor de conflito (texto sem HTML, ou o resumo de um item).
+function previa(v) {
+  if (v === null || v === undefined) return "(apagado)";
+  if (typeof v === "object") return String(v.titulo || v.nome || v.enunciado || v.frente || JSON.stringify(v)).slice(0, 160);
+  return String(v).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+}
+// Cópias de segurança já listadas (null = ainda não pedidas). Estado de módulo, como o
+// "ver senha": sobrevive ao redesenho que cada sincronização automática faz nesta tela.
+let backupsSync = null;
+function listaBackupsHTML() {
+  if (!backupsSync) return `<button class="btn btn-soft btn-sm" data-action="backups-listar">Ver cópias</button>`;
+  if (!backupsSync.length) return `<p class="muted small u-m-0">Nenhuma cópia guardada.</p>`;
+  return backupsSync.map((b) => {
+    const r = b.resumo || {};
+    const quando = b.em ? new Date(b.em).toLocaleString("pt-BR") : "?";
+    const origem = { "este aparelho": "deste aparelho", nuvem: "da nuvem" }[r.lado] || r.lado;
+    const det = [origem, r.conflitos ? r.conflitos + (r.conflitos === 1 ? " conflito" : " conflitos") : "", r.itens ? r.itens + " itens" : ""].filter(Boolean).join(" · ");
+    return `<div class="form-acoes u-mt-4"><span class="small">${esc(quando)}${det ? ` <span class="muted">· ${esc(det)}</span>` : ""}</span>
+      <button class="btn btn-soft btn-sm" data-action="backup-restaurar" data-chave="${esc(String(b.chave))}">Restaurar</button></div>`;
+  }).join("");
+}
+function blocoConflitosSync(store) {
+  const st = store.get();
+  const pend = store.conflitosSyncPendentes ? store.conflitosSyncPendentes() : [];
+  if (!pend.length) return "";
+  const itens = pend.slice(0, 10).map((c) => {
+    const v = versoesDoConflito(c);
+    const apagado = c.tipo === "apagado-e-editado";
+    const rotulo = apagado ? "Apagado num aparelho e editado no outro" : "Editado nos dois aparelhos";
+    return `<div class="sync-conflito u-mt-8">
+      <p class="small u-m-0"><b>${esc(descreverCaminho(st, c.caminho))}</b> <span class="muted">· ${rotulo}</span></p>
+      <p class="small u-m-0 u-mt-4"><span class="muted">Em uso:</span> ${esc(previa(v.mantida))}</p>
+      <p class="small u-m-0"><span class="muted">${apagado ? "Alternativa:" : "Outra versão:"}</span> ${esc(apagado ? "apagar o item" : previa(v.outra))}</p>
+      <div class="form-acoes u-mt-4">
+        <button class="btn btn-soft btn-sm" data-action="conflito-manter" data-id="${esc(c.id)}">Manter como está</button>
+        <button class="btn btn-soft btn-sm" data-action="conflito-outra" data-id="${esc(c.id)}">${apagado ? "Apagar" : "Usar a outra versão"}</button>
+      </div>
+    </div>`;
+  }).join("");
+  const mais = pend.length > 10 ? `<p class="muted small u-m-0 u-mt-4">E mais ${pend.length - 10}.</p>` : "";
+  return `<div class="u-mt-12">
+    <p class="small u-m-0"><b>${icone("triangle-alert")} ${pend.length === 1 ? "1 ponto editado" : pend.length + " pontos editados"} nos dois aparelhos.</b> Nada foi perdido: a versão em uso está no lugar e a outra está guardada aqui.</p>
+    ${itens}${mais}
+  </div>`;
+}
 
 // "há X" curto para o status de sincronização.
 function haQuanto(iso) {
@@ -536,10 +607,18 @@ export default function renderConfig(root, app) {
                   })()
                 : ""
             }
+            ${blocoConflitosSync(store)}
+            <details class="ed-ajuda u-mt-12" data-backups-sync${backupsSync ? " open" : ""}>
+              <summary>Cópias de segurança da sincronização</summary>
+              <div class="ed-ajuda-corpo">
+                <p class="small u-m-0">Quando dois aparelhos editam a mesma coisa, o app guarda uma cópia dos dois lados por 30 dias. Restaurar <b>junta</b> a cópia aos dados de hoje: o que só existe na cópia volta, e nada do que existe hoje é apagado.</p>
+                <div class="u-mt-8" data-lista-backups>${listaBackupsHTML()}</div>
+              </div>
+            </details>
             <details class="ed-ajuda u-mt-12">
               <summary>Como funciona</summary>
               <div class="ed-ajuda-corpo">
-                <p>Você escolhe uma <b>senha</b> (a mesma em todo aparelho) e o app guarda seus dados num <b>cofre cifrado</b> na nuvem. Digite a senha <b>uma vez por aparelho</b> e depois ele sincroniza sozinho: ao <b>abrir</b>, poucos segundos <b>depois de cada alteração</b>, quando você <b>sai do app</b> (troca de aba/aplicativo no celular), quando <b>volta</b> a ele e a cada poucos minutos com ele aberto. A senha cifra tudo de ponta a ponta (nem nós nem o serviço de nuvem conseguem ler) e <b>nunca sai do aparelho</b>. Não há recuperação de senha, então escolha uma frase fácil de lembrar. Os <b>PDFs originais</b> não sobem (ficam em cada aparelho); já o <b>texto extraído</b> sincroniza. Use <b>um aparelho por vez</b>: deixe um terminar de sincronizar antes de abrir no outro (se editar em dois ao mesmo tempo, vence o mais recente).</p>
+                <p>Você escolhe uma <b>senha</b> (a mesma em todo aparelho) e o app guarda seus dados num <b>cofre cifrado</b> na nuvem. Digite a senha <b>uma vez por aparelho</b> e depois ele sincroniza sozinho: ao <b>abrir</b>, poucos segundos <b>depois de cada alteração</b>, quando você <b>sai do app</b> (troca de aba/aplicativo no celular), quando <b>volta</b> a ele e a cada poucos minutos com ele aberto. A senha cifra tudo de ponta a ponta (nem nós nem o serviço de nuvem conseguem ler) e <b>nunca sai do aparelho</b>. Não há recuperação de senha, então escolha uma frase fácil de lembrar. Os <b>PDFs originais</b> não sobem (ficam em cada aparelho); já o <b>texto extraído</b> sincroniza. Pode usar <b>mais de um aparelho</b>: o que cada um faz se <b>junta</b> na sincronização, item por item. Só quando os dois mudam <b>a mesma coisa</b> (o mesmo resumo, o mesmo campo) o app guarda as duas versões e mostra aqui para você escolher.</p>
               </div>
             </details>`
           : `<p class="muted small">A sincronização segura não está disponível aqui (falta o Web Crypto). Ela exige um navegador atual (Chrome, Edge, Safari, Firefox) <b>e</b> um endereço <b>https://</b> — abrir o app por <code>http://</code> num IP da rede local desliga esse recurso do navegador.</p>`
@@ -741,6 +820,28 @@ export default function renderConfig(root, app) {
       const ok = await confirmar("Desconectar a sincronização neste aparelho? A senha será esquecida aqui (os seus dados locais continuam intactos)." + aviso);
       if (!ok) return;
       await desconectarNuvem(); toast("Sincronização desconectada neste aparelho."); app.refresh();
+    },
+    "conflito-manter": (el) => { store.resolverConflitoSync(el.getAttribute("data-id"), false); toast("Mantida a versão em uso.", "ok"); app.refresh(); },
+    "conflito-outra": async (el) => {
+      const r = store.resolverConflitoSync(el.getAttribute("data-id"), true);
+      toast(r === "sumiu" ? "Esse item não existe mais; o conflito foi encerrado." : "Pronto: a outra versão está em uso.", "ok");
+      app.refresh();
+    },
+    "backups-listar": async () => {
+      // A lista fica no MÓDULO: esta tela é redesenhada a cada sincronização automática, e uma
+      // lista montada direto no DOM sumiria no redesenho seguinte.
+      backupsSync = await listarBackupsConflito();
+      app.refresh();
+    },
+    "backup-restaurar": async (el) => {
+      const ok = await confirmar("Restaurar esta cópia? Ela será JUNTADA aos dados de hoje: o que só existe na cópia volta, e nada do que existe hoje é apagado. Uma cópia do estado atual é guardada antes.");
+      if (!ok) return;
+      try {
+        const r = await restaurarBackupConflito(el.getAttribute("data-chave"));
+        backupsSync = null; // a restauração guardou uma cópia nova: a lista mudou
+        toast(!r.mudou ? "Nada a restaurar: tudo o que há na cópia já está aqui." : "Cópia restaurada." + (r.conflitos ? ` ${r.conflitos} ponto(s) para você decidir.` : ""), "ok");
+      } catch (e) { toast("Falha ao restaurar: " + e.message, "erro"); }
+      app.refresh();
     },
     "nuvem-manter-local": async () => {
       toast("Enviando os dados deste aparelho para a nuvem…");

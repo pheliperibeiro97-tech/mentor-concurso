@@ -113,6 +113,18 @@ const mesclarCom = (base, local, remoto, agora = em(60)) => mesclar({ base, loca
   ok(!mesclarCom(null, velha, velha).estado._sync.apagados.some((m) => m.id === "y"), `6) marca com mais de ${JANELA_EXCLUSAO_DIAS} dias é descartada`);
 }
 
+// Restaurar um backup traz de volta um item apagado, e ele NÃO é apagado de novo.
+{
+  const base0 = snap(perfilBase());
+  const a = clone(base0); P(a).questoes = P(a).questoes.filter((q) => q.id !== "q4");
+  const nuvem = mesclarCom(base0, a, clone(base0)).estado; // q4 apagada, com marca
+  const restaurado = clone(nuvem); P(restaurado).questoes.push(clone(acha(P(base0).questoes, "q4")));
+  const r = mesclarCom(nuvem, restaurado, nuvem); // base = nuvem (sem q4); local restaurou
+  ok(tem(P(r.estado).questoes, "q4"), "restaurar: o item restaurado sobrevive à sincronização seguinte");
+  ok(!(r.estado._sync.apagados || []).some((m) => m.id === "q4"), "restaurar: a marca de exclusão dele sai, senão outro aparelho o apagaria");
+  ok(tem(P(mesclarCom(null, clone(base0), r.estado).estado).questoes, "q4"), "restaurar: um aparelho sem base também fica com ele");
+}
+
 // 7) Aparelho muito tempo offline (base mais velha que a janela): nada é apagado, vira pergunta.
 {
   const antiga = snap(perfilBase(), "2026-01-01T00:00:00.000Z");

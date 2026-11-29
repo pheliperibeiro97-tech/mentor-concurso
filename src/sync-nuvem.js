@@ -21,14 +21,36 @@ import {
   fichaConteudo,
   fatiaConteudo,
   materiaisComConteudo,
-  decidir,
   peso,
-  encolheria,
   pesoTexto,
-  encolheriaTexto,
   dispositivoId,
   guardarBackupConflito,
+  lerBackupConflito,
+  cicloSync,
+  FORMATO_SYNC,
 } from "./sync.js";
+import { getBlob, setBlob, delBlob } from "./persistence.js";
+import { mesclar, mesmoConteudo } from "./mesclagem.js";
+
+// ---- BASE da mesclagem ------------------------------------------------------
+// O último estado que ESTE aparelho e a nuvem tinham em comum. É o ancestral da mesclagem em
+// 3 vias (src/mesclagem.js): comparando cada lado com ela se sabe quem mudou o quê.
+// Mora fora do estado (blob local, nunca sincroniza) e é amarrada ao cofre: trocar de senha
+// troca de cofre, e a base de outro cofre não serve de ancestral.
+//
+// REGRA: a base só avança quando os DOIS lados ficaram iguais ao resultado. Se ela avançasse
+// com o aparelho ainda sem as mudanças da nuvem, a mesclagem seguinte leria "este aparelho
+// apagou tudo isso" — a perda que esta mesclagem existe para impedir.
+const CHAVE_BASE = "sync:base";
+async function lerBase(id) {
+  try {
+    const b = await getBlob(CHAVE_BASE);
+    return b && b.cofre === id.slice(0, 16) && b.snap ? b.snap : null;
+  } catch (_) { return null; }
+}
+async function salvarBase(id, snap) {
+  try { await setBlob(CHAVE_BASE, { cofre: id.slice(0, 16), em: new Date().toISOString(), snap }); } catch (_) {}
+}
 
 
 // Endpoint do cofre — Cloudflare Pages Function publicada JUNTO com o app. Na web é a mesma
@@ -192,7 +214,15 @@ async function baixarEnvelope(id) {
 async function subirEnvelope(id, env) {
   const resp = await fetch(urlCofre(id), {
     method: "PUT",
-    headers: { "Content-Type": "application/json", ...(etagLido ? { "If-Match": etagLido } : {}) },
+    headers: {
+      "Content-Type": "application/json",
+      // Declara o formato: o servidor recusa gravação de app ANTIGO num cofre que já está no
+      // formato novo (o app antigo aplicaria "o mais recente vence" e desfaria a mesclagem).
+      "X-Mentor-Formato": String(FORMATO_SYNC),
+      // Leu um cofre: grava só se ele não mudou. Não leu (cofre novo): grava só se continuar
+      // não existindo — dois aparelhos criando ao mesmo tempo não se sobrescrevem.
+      ...(etagLido ? { "If-Match": etagLido } : { "If-None-Match": "*" }),
+    },
     body: JSON.stringify(env),
   });
   // 412: outro aparelho gravou depois da nossa leitura. Não insistir — quem chamou precisa
@@ -239,7 +269,12 @@ async function subirConteudo(id, docId, env) {
 // Sobe o conteúdo de todo material cujo hash mudou em relação ao que o cofre já tem.
 // O remoto anterior é a fonte da comparação: se ele não existe (cofre novo ou vindo do
 // formato v2), sobe tudo — uma vez só.
-async function subirConteudosAlterados(id, frase, localSnap, remotoAnterior, state) {
+async function subirConteudosAlterados(id, frase, localSnap, remotoAnterior, state, mesclado = null) {
+  // Com mesclagem, só sobe o conteúdo que o RESULTADO escolheu daqui: se a mesclagem ficou com
+  // a versão de outro aparelho para um material, reenviar a daqui a desfaria.
+  const escolhido = new Map();
+  const colherEscolha = (o) => { for (const d of (o && o.documentos) || []) if (d && d.conteudo && d.conteudo.hash) escolhido.set(d.id, d.conteudo.hash); };
+  if (mesclado) { colherEscolha(mesclado); (mesclado.perfis || []).forEach(colherEscolha); }
   const fichasRemotas = new Map();
   const colher = (o) => {
     for (const d of (o && o.documentos) || []) {
@@ -253,6 +288,7 @@ async function subirConteudosAlterados(id, frase, localSnap, remotoAnterior, sta
   for (const d of materiaisComConteudo(state)) {
     const ficha = fichaConteudo(d);
     if (fichasRemotas.get(d.id) === ficha.hash) continue; // já está lá, idêntico
+    if (mesclado && escolhido.has(d.id) && escolhido.get(d.id) !== ficha.hash) continue; // a mesclagem ficou com a de lá
     // O conteúdo deste material veio do cofre e não foi alterado AQUI (o hash ainda é o que
     // baixamos)? Então uma diferença em relação ao remoto significa que OUTRO aparelho o
     // alterou depois — e reenviar seria devolver a versão velha por cima da nova. O iPad que
@@ -428,6 +464,10 @@ export async function conectarNuvem(frase, { endpoint, dica } = {}) {
   // A exigência de senha forte vale para COFRE NOVO. Quem já tem um cofre criado com a senha
   // curta de antes precisa continuar entrando nele: barrar aqui trancaria o usuário para fora
   // dos próprios dados, que é pior que o risco que a regra evita.
+  // O endereço (campo avançado) tem de valer JÁ na primeira consulta. Gravado só depois, como
+  // era, a pergunta "este cofre existe?" ia para o endereço padrão — com um cofre próprio, o
+  // app concluía errado e o cofre era criado no lugar errado. `restaurarDaNuvem` já fazia assim.
+  if (endpoint !== undefined) marcar({ endpoint: (endpoint || "").trim() || undefined });
   const id = await cofreId(frase);
   const env = await baixarEnvelope(id);
   if (!env) conferirSenha(frase); // não existe cofre nesta senha: é criação
@@ -467,9 +507,31 @@ export async function restaurarDaNuvem(frase, { endpoint, dica } = {}) {
   // anti-perda de sincronizarNuvem é que protege o caminho automático.
   const merged = aplicarRemoto(store.get(), remoto);
   await store.importarBackup(merged, { semCarimbo: true });
+  await salvarBase(id, remoto); // este aparelho agora é igual à nuvem
   const agora = new Date().toISOString();
   marcar({ conectado: true, cofre: id.slice(0, 8), ultimaSync: agora, baseEm: (remoto._sync && remoto._sync.atualizadoEm) || agora, ultimoResultado: "baixou", pendente: null, erro: "" });
   return { ok: true, acao: "baixou" };
+}
+
+// Restaura uma cópia de segurança SEM sobrescrever: a cópia entra como um terceiro lado da
+// mesclagem, sem base. O que só existe na cópia volta; o que existe hoje continua; texto longo
+// que difere vira conflito para decidir. A cópia nunca vence um campo curto (ela é o passado),
+// e as marcas de exclusão dela não valem (apagariam o que foi recriado depois).
+export async function restaurarBackupConflito(chave) {
+  const b = await lerBackupConflito(chave);
+  if (!b || !b.snap) throw new Error("Cópia de segurança não encontrada.");
+  const state = store.get();
+  const localSnap = montarSnapshotSync(state, dispositivoId());
+  const antigo = JSON.parse(JSON.stringify(b.snap));
+  antigo._sync = { ...(antigo._sync || {}), atualizadoEm: new Date(0).toISOString(), apagados: [] };
+  const m = mesclar({ base: null, local: localSnap, remoto: antigo });
+  if (mesmoConteudo(m.estado, localSnap)) return { ok: true, mudou: false };
+  await guardarBackupConflito(localSnap, { lado: "antes de restaurar" });
+  m.estado._sync = { ...localSnap._sync };
+  // Com carimbo novo (sem `semCarimbo`): a restauração é uma alteração DESTE aparelho e sobe
+  // na próxima sincronização, como qualquer outra.
+  await store.importarBackup(aplicarRemoto(state, m.estado));
+  return { ok: true, mudou: true, conflitos: m.conflitos.length };
 }
 
 export async function desconectarNuvem() {
@@ -477,6 +539,7 @@ export async function desconectarNuvem() {
   // A DICA sobrevive de propósito: sem a frase (que é apagada aqui), ela é o que resta para
   // você lembrar qual senha usou quando voltar a conectar neste aparelho.
   marcar({ conectado: false, frase: "", pendente: null, ultimaSync: null, ultimoResultado: "", baseEm: "", erro: "", cofre: "" });
+  await delBlob(CHAVE_BASE); // sem cofre, não há ancestral comum
 }
 
 // Núcleo: baixa o remoto (decifra), decide newest-wins com guarda anti-perda, e sobe/baixa.
@@ -490,54 +553,78 @@ export async function sincronizarNuvem({ motivo = "manual", silencioso = false }
     const id = await cofreId(frase);
     await drenarExclusoesPendentes(id); // paga a dívida de pacotes apagados offline
     const state = store.get();
+    const carimboInicio = state.modificadoEm || "";
     const localSnap = montarSnapshotSync(state, dispositivoId());
     const envRemoto = await baixarEnvelope(id);
     const remoto = envRemoto ? await decifrar(frase, envRemoto) : null;
     const agora = new Date().toISOString();
-    const acao = decidir(localSnap, remoto);
+    const base = remoto ? await lerBase(id) : null;
+
+    // MESCLAGEM EM 3 VIAS (src/mesclagem.js) no lugar do "o mais recente vence": o que cada
+    // aparelho fez entra, e só é conflito o que os dois mudaram no mesmo lugar.
+    const c = cicloSync({ base, localSnap, remoto, agora, dispositivo: dispositivoId() });
     const pl = peso(localSnap), pr = peso(remoto);
-    // Peso de TEXTO (caracteres de página/material): pega o caso que o peso por item não vê
-    // — os MESMOS documentos continuam lá, mas o conteúdo de dentro deles sumiu (foi o que
-    // aconteceu em 2026-08-09: um aparelho com texto vazio "subiu" por cima do cofre bom
-    // porque nenhuma coleção encolheu, só o miolo dos documentos).
     const tl = pesoTexto(localSnap), tr = pesoTexto(remoto);
 
-    // GUARDA ANTI-PERDA (mesma do sync.js): não deixa encolher demais sem o usuário decidir.
-    if (acao === "baixar" && (encolheria(pl, pr) || encolheriaTexto(tl, tr))) {
-      await guardarBackupConflito(localSnap);
-      marcar({ sincronizando: false, ultimoResultado: "reduziria", pendente: { dir: "baixar", local: pl, remoto: pr, textoLocal: tl, textoRemoto: tr }, ultimoConflitoEm: agora, erro: "" });
-      return { ok: false, motivo: "reduziria", local: pl, remoto: pr };
-    }
-    if (acao === "subir" && (encolheria(pr, pl) || encolheriaTexto(tr, tl))) {
-      if (remoto) await guardarBackupConflito(remoto);
-      marcar({ sincronizando: false, ultimoResultado: "reduziria", pendente: { dir: "subir", local: pl, remoto: pr, textoLocal: tl, textoRemoto: tr }, ultimoConflitoEm: agora, erro: "" });
+    // GUARDA ANTI-PERDA, agora segunda rede: o resultado encolheria muito um dos lados.
+    if (c.guarda) {
+      await guardarBackupConflito(localSnap, { lado: "este aparelho" });
+      if (remoto) await guardarBackupConflito(remoto, { lado: "nuvem" });
+      marcar({ sincronizando: false, ultimoResultado: "reduziria", pendente: { dir: c.mudaLocal ? "baixar" : "subir", local: pl, remoto: pr, textoLocal: tl, textoRemoto: tr }, ultimoConflitoEm: agora, erro: "" });
       return { ok: false, motivo: "reduziria", local: pl, remoto: pr };
     }
 
-    if (acao === "baixar") {
-      await guardarBackupConflito(localSnap);
-      const merged = aplicarRemoto(state, remoto);
-      await store.importarBackup(merged, { semCarimbo: true });
-      marcar({ sincronizando: false, ultimaSync: agora, baseEm: remoto._sync.atualizadoEm, ultimoResultado: "baixou", pendente: null, erro: "" });
-      return { ok: true, acao: "baixou" };
+    // Backup SÓ quando há conflito de verdade. Antes era a cada sincronização, e o backup que
+    // importava era empurrado para fora pelos irrelevantes.
+    const conflitosReais = (c.conflitos || []).filter((x) => !x.automatico).length;
+    if (conflitosReais) {
+      await guardarBackupConflito(localSnap, { lado: "este aparelho", conflitos: conflitosReais });
+      await guardarBackupConflito(remoto, { lado: "nuvem", conflitos: conflitosReais });
     }
-    if (acao === "subir") {
-      if (pr > 0) await guardarBackupConflito(remoto);
+
+    if (c.acao === "igual") {
+      // É o caso de toda varredura periódica: regravar vários MB a cada 3 minutos sem nada ter
+      // mudado seria desgaste à toa. Só grava se a base não existe ou ficou diferente.
+      if (!base || !mesmoConteudo(base, c.mesclado)) await salvarBase(id, c.mesclado);
+      marcar({ sincronizando: false, ultimaSync: agora, baseEm: c.mesclado._sync.atualizadoEm, ultimoResultado: "igual", pendente: null, erro: "" });
+      return { ok: true, acao: "igual" };
+    }
+
+    // O usuário editou algo enquanto a rede trabalhava? Aplicar agora apagaria a edição. Não
+    // aplica, não envia e não move a base: a próxima sincronização (que a própria edição
+    // dispara) refaz a mesclagem já com ela.
+    const editouNoMeio = () => (store.get().modificadoEm || "") !== carimboInicio;
+    if (editouNoMeio()) {
+      marcar({ sincronizando: false, ultimoResultado: "adiado", erro: "" });
+      return { ok: true, acao: "adiado" };
+    }
+
+    let envio = { enviados: 0, preservados: 0, falhas: [], total: 0 };
+    if (c.mudaRemoto) {
       // ORDEM IMPORTA: o conteúdo dos materiais sobe ANTES do esqueleto. O snapshot é o
       // índice do que existe na nuvem; publicá-lo primeiro abriria uma janela em que outro
       // aparelho baixaria fichas apontando para objetos que ainda não estão lá.
-      const envio = await subirConteudosAlterados(id, frase, localSnap, remoto, state);
-      await subirEnvelope(id, await cifrar(frase, localSnap));
-      // Materiais que não subiram não são "erro de sincronização" (o resto foi), mas também não
-      // podem sumir em silêncio: ficam registrados e a próxima sincronização tenta de novo.
-      const aviso = envio.falhas.length
-        ? `${envio.falhas.length} ${envio.falhas.length === 1 ? "material não subiu" : "materiais não subiram"} (tentarei de novo na próxima sincronização): ${envio.falhas.slice(0, 3).map((f) => f.titulo).join(", ")}${envio.falhas.length > 3 ? "…" : ""}`
-        : "";
-      marcar({ sincronizando: false, ultimaSync: agora, baseEm: localSnap._sync.atualizadoEm, ultimoResultado: "subiu", pendente: null, erro: aviso, subindoConteudo: null });
-      return { ok: true, acao: "subiu", conteudo: envio };
+      envio = await subirConteudosAlterados(id, frase, localSnap, remoto, state, c.mesclado);
+      await subirEnvelope(id, await cifrar(frase, c.mesclado)); // 412 lança CONFLITO, e a base não se move
     }
-    marcar({ sincronizando: false, ultimaSync: agora, baseEm: (remoto && remoto._sync && remoto._sync.atualizadoEm) || localSnap._sync.atualizadoEm, ultimoResultado: "igual", pendente: null, erro: "" });
-    return { ok: true, acao: "igual" };
+    if (c.mudaLocal) {
+      if (editouNoMeio()) {
+        // A nuvem já tem o resultado, este aparelho ainda não. A base NÃO avança: na próxima
+        // vez, base antiga + local editado + nuvem mesclada dão o resultado certo.
+        marcar({ sincronizando: false, ultimaSync: agora, ultimoResultado: "adiado", erro: "" });
+        return { ok: true, acao: "adiado" };
+      }
+      await store.importarBackup(aplicarRemoto(state, c.mesclado), { semCarimbo: true });
+    }
+    await salvarBase(id, c.mesclado);
+    // Materiais que não subiram não são "erro de sincronização" (o resto foi), mas também não
+    // podem sumir em silêncio: ficam registrados e a próxima sincronização tenta de novo.
+    const aviso = envio.falhas.length
+      ? `${envio.falhas.length} ${envio.falhas.length === 1 ? "material não subiu" : "materiais não subiram"} (tentarei de novo na próxima sincronização): ${envio.falhas.slice(0, 3).map((f) => f.titulo).join(", ")}${envio.falhas.length > 3 ? "…" : ""}`
+      : "";
+    const resultado = c.acao === "ambos" ? "mesclou" : c.acao === "baixar" ? "baixou" : "subiu";
+    marcar({ sincronizando: false, ultimaSync: agora, baseEm: c.mesclado._sync.atualizadoEm, ultimoResultado: resultado, pendente: null, erro: aviso, subindoConteudo: null, ...(conflitosReais ? { ultimoConflitoEm: agora } : {}) });
+    return { ok: true, acao: resultado, conteudo: envio, conflitos: conflitosReais };
   } catch (e) {
     marcar({ sincronizando: false, ultimoResultado: "erro", erro: e.message });
     if (!silencioso) throw e;
@@ -561,16 +648,20 @@ export async function resolverPendenciaNuvem(escolha) {
     // Sem remoto anterior para comparar: manda o conteúdo de todos os materiais. É o caminho
     // "mantenha os deste aparelho", então subir a mais é o lado seguro do erro.
     await subirConteudosAlterados(id, frase, localSnap, null, state);
+    await baixarEnvelope(id); // renova o ETag: a gravação continua condicional
+    localSnap._sync = { ...localSnap._sync, formato: FORMATO_SYNC };
     await subirEnvelope(id, await cifrar(frase, localSnap));
+    await salvarBase(id, localSnap);
     marcar({ ultimaSync: agora, baseEm: localSnap._sync.atualizadoEm, ultimoResultado: "subiu", pendente: null, ultimoConflitoEm: "", erro: "" });
     return { ok: true, acao: "subiu" };
   }
   const envRemoto = await baixarEnvelope(id);
   const remoto = envRemoto ? await decifrar(frase, envRemoto) : null;
   if (!remoto) return { ok: false };
-  await guardarBackupConflito(localSnap);
+  await guardarBackupConflito(localSnap, { lado: "este aparelho" });
   const merged = aplicarRemoto(state, remoto);
   await store.importarBackup(merged, { semCarimbo: true });
+  await salvarBase(id, remoto);
   marcar({ ultimaSync: agora, baseEm: (remoto._sync && remoto._sync.atualizadoEm) || agora, ultimoResultado: "baixou", pendente: null, ultimoConflitoEm: "", erro: "" });
   return { ok: true, acao: "baixou" };
 }

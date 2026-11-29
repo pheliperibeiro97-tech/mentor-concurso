@@ -57,8 +57,12 @@ const fn = ler("functions/v1/cofre/[id].js");
 ok(/ETag: obj\.httpEtag/.test(fn), "o GET deve devolver o ETag da versão lida");
 ok(/onlyIf: \{ etagMatches/.test(fn), "o PUT deve gravar condicionalmente quando vier If-Match");
 ok(/412/.test(fn), "a gravação recusada deve responder 412, não 200");
-ok(/"Access-Control-Allow-Headers": "Content-Type, Accept, If-Match"/.test(fn),
-  "o CORS precisa permitir If-Match, senão o navegador barra a requisição antes de sair");
+// O navegador barra a requisição antes de sair se o CORS não permitir cada cabeçalho que o app
+// manda: If-Match (gravação condicional), If-None-Match (criação) e X-Mentor-Formato (Onda 1).
+const permitidos = (fn.match(/"Access-Control-Allow-Headers": "([^"]*)"/) || [])[1] || "";
+for (const h of ["If-Match", "If-None-Match", "X-Mentor-Formato"]) {
+  ok(permitidos.split(/,\s*/).includes(h), `o CORS precisa permitir ${h}, senão o navegador barra a requisição antes de sair`);
+}
 ok(/"Access-Control-Expose-Headers": "ETag"/.test(fn),
   "o CORS precisa EXPOR o ETag, senão o JavaScript não consegue lê-lo");
 
