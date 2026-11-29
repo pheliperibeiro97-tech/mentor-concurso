@@ -3,6 +3,7 @@
 // (versão, sistema, últimos erros, contagens — SEM o conteúdo de estudo) e nos envia por
 // e-mail para análise. Nada é enviado automaticamente; é sempre o usuário quem exporta.
 import { backendName } from "./persistence.js";
+import { registrarViolacaoCSP, lerRelatorioCSP } from "./csp-relatorio.js";
 
 // Versão vem do package.json via `define` do Vite (vite.config.js) — fonte única, nunca
 // mais desatualiza à mão. Fora do Vite (ex.: node --check) o global não existe → "dev".
@@ -49,6 +50,7 @@ export function registrarErro(origem, msg, stack) {
 
 // Liga a captura global de erros não tratados (chamar uma vez no boot).
 export function iniciarCapturaErros() {
+  window.addEventListener("securitypolicyviolation", registrarViolacaoCSP);
   window.addEventListener("error", (e) => registrarErro("error", e.message, e.error && e.error.stack));
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason;
@@ -87,6 +89,7 @@ export function montarRelatorio(store) {
     tela: `${window.screen ? window.screen.width : "?"}x${window.screen ? window.screen.height : "?"}`,
     resumo: cont,
     erros: ler(),
+    csp: lerRelatorioCSP(), // avisos da política de segurança (Onda 4); vazio = nada a bloquear
   };
   return JSON.stringify(rel, null, 2);
 }

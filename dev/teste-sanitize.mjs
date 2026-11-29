@@ -24,7 +24,8 @@ const ok = (cond, msg) => { if (!cond) erros.push(msg); };
 // ---- 1. O fonte tem de ser allowlist, não lista negra ---------------------------------------
 ok(/const TAGS_OK = new Set\(/.test(src), "deve haver uma allowlist de TAGS");
 ok(/const ATTRS_OK = new Set\(/.test(src), "deve haver uma allowlist de ATRIBUTOS");
-ok(/function hrefSeguro/.test(src), "deve haver validação de esquema do href");
+// Desde a Onda 4 a validação mora em util.js (urlSegura, testada em teste-csp-links.mjs).
+ok(/const hrefSeguro = urlSegura;/.test(src) && /export function urlSegura/.test(readFileSync(resolve(aqui, "../src/util.js"), "utf8")), "deve haver validação de esquema do href");
 // A regressão: voltar a decidir por lista negra de atributos.
 ok(!/if \(\/\^on\/i\.test\(a\.name\) \|\| \(a\.name === "href" && \/javascript:\/i\.test\(a\.value\)\)\)/.test(src),
   "não pode voltar à lista negra de `on*` + `javascript:`");

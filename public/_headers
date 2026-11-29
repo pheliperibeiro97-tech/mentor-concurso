@@ -1,0 +1,18 @@
+# Cabeçalhos da web (Cloudflare Pages). Onda 4, 29/11/2026.
+#
+# CSP ADAPTADA À WEB, não copiada do desktop (src-tauri/tauri.conf.json). Origens inventariadas:
+#   - scripts, estilos, fontes, worker do pdf.js e service worker do PWA: o próprio site;
+#   - estilos inline: o app usa atributo style em toda parte (por isso 'unsafe-inline' só em style);
+#   - imagens, áudio e PDFs dos materiais: data: e blob: (vêm do IndexedDB);
+#   - conexões: o próprio site (cofre em /v1/cofre), a API do Gemini e o endereço fixo do cofre
+#     (as pré-visualizações *.pages.dev falam com ele);
+#   - iframes: blob:/data: do leitor de PDF e do mapa mental original.
+# Sem eval, sem script inline, sem CDN. A política entra em MODO SÓ-RELATÓRIO: o navegador
+# avisa o que bloquearia e o app guarda os avisos (src/csp-relatorio.js). Depois de uma semana
+# sem aviso legítimo, troca-se o nome do cabeçalho para Content-Security-Policy.
+/*
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' blob: data:; connect-src 'self' https://generativelanguage.googleapis.com https://mentor-concurso.pages.dev; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

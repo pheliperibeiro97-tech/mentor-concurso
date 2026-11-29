@@ -6,7 +6,7 @@
 import { detectarDadosProva, resumoDadosProva } from "../dados-prova.js";
 import { toast, avisoIA, ligarDropZone, pedirNumero, abrirJanelaFluxo , plural, comOcupado, escolherTopico, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
 import { lerArquivoTexto } from "../pdf.js";
-import { esc } from "../util.js";
+import { esc, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { mesclarBancas } from "../bancas.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
@@ -263,7 +263,7 @@ function provaImportHTML(st, estado) {
             <select id="prova-topico" hidden aria-hidden="true" tabindex="-1">${opcoesVincular}</select>
             <button type="button" id="prova-topico-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${pf.topicoId && st.topicos.find((t) => t.id === pf.topicoId) ? esc(nomeTopico(st, st.topicos.find((t) => t.id === pf.topicoId))) : "— sem tópico —"}</span>${icone("chevron-down")}</button>
           </div>
-          ${sites.length ? `<div class="muted small u-mt-8">Baixar no site da banca: ${sites.map((b) => `<a href="${esc(b.siteOficial)}" target="_blank" rel="noopener">${esc(b.nome)}</a>`).join(" · ")}</div>` : ""}
+          ${sites.length ? `<div class="muted small u-mt-8">Baixar no site da banca: ${sites.map((b) => `<a href="${esc(urlSegura(b.siteOficial) || "#")}" target="_blank" rel="noopener">${esc(b.nome)}</a>`).join(" · ")}</div>` : ""}
         </div>
       </details>
       <div class="form-acoes">

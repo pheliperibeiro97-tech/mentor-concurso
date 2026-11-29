@@ -4,7 +4,7 @@
 // formatado desde o primeiro pedaço; botão Parar disponível durante a geração).
 import { iaDisponivel, responderChatStream, interpretarComando } from "./ia-provider.js";
 import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte } from "./chat-acoes.js";
-import { esc, humanizarErroIA } from "./util.js";
+import { esc, humanizarErroIA, urlSegura } from "./util.js";
 import { icone } from "./icones.js";
 import { skeletonDoc, plural, md, abrirJanela, toast } from "./ui.js";
 import { registrarAtividade } from "./atividade.js";
@@ -306,7 +306,7 @@ export function montarChat(store, app) {
               // escapado e continuava executando no clique. Estes links vêm do grounding do
               // Gemini, então a origem não é o nosso código. Só http(s) vira link.
               .filter((f) => /^https?:\/\//i.test(String(f.uri || "")))
-              .map((f) => `<a href="${esc(f.uri)}" target="_blank" rel="noopener noreferrer">${esc(f.titulo)}</a>`)
+              .map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener noreferrer">${esc(f.titulo)}</a>`)
               .join("")}</div>`
           : "";
         // Rodapé de origem: quando apoiado no material, a própria nota é o "abridor"

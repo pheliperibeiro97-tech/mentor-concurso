@@ -4,7 +4,7 @@
 import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir, botaoImprimir, avisoIA, ligarDropZone, escolher, escolherTopicos, focarItem, iconImprimir, pedirNumero, abrirJanela, iconMapa , plural, skeletonDoc, comOcupado, dicaArquivo } from "../ui.js";
 import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
-import { esc, fmtData, todayISO } from "../util.js";
+import { esc, fmtData, todayISO, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { lerArquivoTexto } from "../pdf.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
@@ -594,10 +594,7 @@ const TAGS_APAGAR = new Set(["script", "style", "iframe", "object", "embed", "fo
 
 // Só http(s) e mailto. `javascript:` é o clássico; `data:` deixa embutir uma página inteira no
 // link; e um href relativo poderia arrastar a navegação para dentro do app.
-function hrefSeguro(valor) {
-  const v = String(valor || "").trim();
-  return /^(https?:|mailto:)/i.test(v) ? v : null;
-}
+const hrefSeguro = urlSegura;
 
 export function sanitize(html) {
   const tpl = document.createElement("template");
