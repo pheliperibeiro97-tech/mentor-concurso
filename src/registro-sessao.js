@@ -17,6 +17,8 @@ import { icone } from "./icones.js";
 import { esc, fmtMMSS, fmtTempo, todayISO } from "./util.js";
 import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "./ciclo.js";
 import * as crono from "./cronometro.js";
+import { montarPropostaSessao } from "./proposta-sessao.js";
+import { atividadesDesde } from "./atividade.js";
 
 const FASE_ICON = { E: "graduation-cap", A: "target", R: "repeat-2", Pl: "compass" };
 const MESES_ABREV = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -35,7 +37,107 @@ function aulasDoTopico(st, topicoId) {
   return (st.aulas || []).filter((a) => Array.isArray(a.topicoIds) && a.topicoIds.includes(topicoId));
 }
 
-export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = null, topicoPadrao = null, missaoPadrao = null } = {}) {
+// ── REGISTRO DE UM TOQUE (Onda 3) ───────────────────────────────────────────
+// Ao parar o cronômetro, em vez do formulário de ~22 controles, o app mostra a sessão já
+// montada a partir do que aconteceu (src/proposta-sessao.js) e o usuário só confirma. O
+// formulário completo continua em "Ajustar", preenchido com a proposta.
+// Os nomes de tópico do edital são enumerações ("(2) Princípios… · Administração Pública e
+// Constituição · …"): na proposta vai só a 1ª parte, e o nome inteiro fica na dica.
+const nomeCurto = (nome) => String(nome || "").split(" · ")[0];
+const ORIGEM_TOPICO = { cronometro: "do cronômetro", questoes: "das questões que você fez", foco: "o seu foco do dia" };
+export function abrirPropostaSessao(store, app) {
+  const st = store.get();
+  const snap = crono.snapshot();
+  const foco = (() => { try { const p = store.planoHoje(); return { topicoId: p && (p.topicoId || (p.topico && p.topico.id)), fase: p && p.fase }; } catch (_) { return null; } })();
+  const p = montarPropostaSessao({
+    snap,
+    tentativas: st.tentativas || [],
+    atividades: atividadesDesde(Date.now() - 2 * 86400000),
+    foco,
+    existeTopico: (id) => st.topicos.some((t) => t.id === id),
+    perfilAtivoId: store.perfilAtivoId ? store.perfilAtivoId() : null,
+  });
+  // Menos de 1 minuto: não há o que propor; segue o caminho de sempre (que avisa).
+  if (p.tempoSeg < 60) return abrirRegistroSessao(store, app, { modo: "crono" });
+  const t = p.topicoId ? st.topicos.find((x) => x.id === p.topicoId) : null;
+  const ini = new Date(p.inicio), fim = new Date();
+  const hm = (d) => `${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`;
+  const totQ = p.qAcertos + p.qErros;
+  const revAuto = !!(t && (p.fase === "E") && st.config.revisaoTopicoAuto);
+  const campo = (rot, valor, nota) => `<div class="prop-campo"><p class="prop-rot">${rot}</p><p class="prop-val">${valor}</p>${nota ? `<p class="prop-nota">${nota}</p>` : ""}</div>`;
+  const leituraHTML = p.leituras.length
+    ? p.leituras.map((l) => `${esc(l.titulo || "Material")}${l.de ? ` · págs. ${l.de}${l.ate && l.ate !== l.de ? ` a ${l.ate}` : ""}` : ""}`).join("<br>")
+    : `<span class="muted">não detectado</span>`;
+  const corpoHTML = `
+    <div class="prop-sessao">
+      <div class="prop-tempo"><span class="prop-relogio">${fmtMMSS(p.tempoSeg)}</span><span class="muted">de estudo, das ${hm(ini)} às ${hm(fim)}</span></div>
+      ${p.outroConcurso ? `<p class="rsx-aviso-perfil small">${icone("alert-triangle")} Este tempo foi cronometrado em <b>outro concurso</b>; registrando aqui, ele conta para o atual.</p>` : ""}
+      <p class="prop-pergunta">Pelo que aconteceu no app, foi isto. Confere?</p>
+      <div class="prop-grade">
+        ${campo("Tópico", t ? `<span title="${esc(rotuloTopico(st, t))}">${esc((st.disciplinas.find((d) => d.id === t.disciplinaId) || {}).nome || "")} · ${esc(nomeCurto(t.nome))}</span>` : `<span class="muted">sem tópico</span>`, t ? ORIGEM_TOPICO[p.origemTopico] || "" : "escolha em Ajustar")}
+        ${campo("Fase", esc((FASES[p.fase] || FASES.E).nome), snap.fase ? "do cronômetro" : "do plano do dia")}
+        ${campo("Questões", totQ ? `${totQ} resolvidas · ${p.qAcertos} certas` : `<span class="muted">nenhuma no app</span>`, totQ ? "feitas durante a sessão" : "")}
+        ${campo("Leitura", leituraHTML, p.leituras.length ? "páginas abertas durante a sessão" : "o leitor de PDF do sistema não informa as páginas; ajuste se quiser")}
+      </div>
+      ${revAuto ? `<p class="prop-depois">${icone("repeat-2")} Depois de registrar, agendo a revisão de <b>${esc(nomeCurto(t.nome))}</b> pela sua escada de revisões.</p>` : ""}
+      <div class="prop-anotar" hidden><label class="rsx-lbl" for="prop-obs">Anotação</label><textarea id="prop-obs" class="rsx-obs" rows="2" placeholder="Opcional — ex.: tive dificuldade com a estabilização"></textarea></div>
+      <div class="prop-acoes">
+        <button type="button" class="btn btn-primary btn-lg" data-prop-registrar>Registrar</button>
+        <button type="button" class="btn btn-ghost" data-prop-ajustar>Ajustar</button>
+        <button type="button" class="btn btn-ghost" data-prop-anotar>Anotar algo</button>
+      </div>
+      <p class="muted small prop-rodape">Fechar sem registrar não apaga nada: o tempo continua no cronômetro.</p>
+    </div>`;
+  abrirJanela({
+    titulo: "Você parou o cronômetro",
+    corpoHTML,
+    semTelaCheia: true,
+    aoMontar: (overlay, fechar) => {
+      const q = (sel) => overlay.querySelector(sel);
+      q("[data-prop-anotar]").addEventListener("click", () => { q(".prop-anotar").hidden = false; q("#prop-obs").focus(); });
+      q("[data-prop-ajustar]").addEventListener("click", () => {
+        fechar();
+        abrirRegistroSessao(store, app, {
+          modo: "crono",
+          fasePadrao: p.fase,
+          topicoPadrao: p.topicoId,
+          preenchimento: { acertos: p.qAcertos, erros: p.qErros, leituras: p.leituras, comentario: (q("#prop-obs")?.value || "").trim() },
+        });
+      });
+      q("[data-prop-registrar]").addEventListener("click", () => {
+        const primeira = p.leituras.find((l) => l.paginas) || p.leituras[0] || null;
+        const materiais = {};
+        if (p.leituras.length) materiais.leituras = p.leituras;
+        if (totQ) materiais.questoes = { acertos: p.qAcertos, erros: p.qErros, link: null };
+        const metaAntes = store.metas();
+        const s = store.registrarSessao({
+          fase: p.fase,
+          topicoId: p.topicoId,
+          tempoSeg: p.tempoSeg,
+          paginas: p.paginas,
+          paginaInicial: primeira ? primeira.de : null,
+          paginaFinal: primeira ? primeira.ate : null,
+          qAcertos: p.qAcertos,
+          qErros: p.qErros,
+          comentario: (q("#prop-obs")?.value || "").trim(),
+          materiais: Object.keys(materiais).length ? materiais : null,
+          // undefined = a regra de sempre do store (revisão automática se configurada).
+          agendarRevisao: undefined,
+        });
+        crono.zerar();
+        fechar();
+        toast(`Sessão registrada: ${fmtTempo(p.tempoSeg)}${t ? ` em ${nomeCurto(t.nome)}` : ""}.`, "ok", {
+          acaoLabel: "Desfazer",
+          duracao: 7000,
+          onAcao: () => { store.removerSessao(s.id); toast("Registro desfeito. O tempo não volta ao cronômetro; registre de novo pelo botão «Registrar sessão» se quiser.", "ok"); },
+        });
+        celebrarMeta(store, metaAntes);
+      });
+    },
+  });
+}
+
+export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = null, topicoPadrao = null, missaoPadrao = null, preenchimento = null } = {}) {
   const st = store.get();
   const missaoIni = missaoPadrao; // tarefa vinda do bloco planejado ("Começar agora") — pré-selecionada
   const topicosOrd = ordenarTopicosPorBase(st, st.topicos);
@@ -650,6 +752,32 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
       q("[data-rs-registrar]").addEventListener("click", gravar);
       q("[data-rs-cancelar]").addEventListener("click", fechar);
 
+      // Preenchimento vindo da proposta de um toque ("Ajustar"): revela e preenche questões,
+      // leituras e anotação — o usuário corrige em vez de redigitar.
+      if (preenchimento) {
+        const revelar = (mat) => {
+          const ch = scope.querySelector(`.rsx-matchips .rsx-chip[data-mat="${mat}"]`);
+          if (ch && q("#rs-card-" + mat)?.hidden) ch.click();
+        };
+        if ((preenchimento.acertos || 0) + (preenchimento.erros || 0) > 0) {
+          revelar("questoes");
+          q("#rs-ac").value = preenchimento.acertos || 0;
+          q("#rs-er").value = preenchimento.erros || 0;
+          q("#rs-ac").dispatchEvent(new Event("input"));
+        }
+        if (Array.isArray(preenchimento.leituras) && preenchimento.leituras.length) {
+          revelar("leitura"); // cria a primeira linha vazia
+          preenchimento.leituras.forEach((l, i) => {
+            if (i > 0) addLeitura();
+            const row = scope.querySelectorAll(".rsx-row-leitura")[i];
+            if (!row) return;
+            row.querySelector(".r-tit").value = l.titulo || "";
+            row.querySelector(".r-de").value = l.de || 0;
+            row.querySelector(".r-ate").value = l.ate || 0;
+          });
+        }
+        if (preenchimento.comentario) q("#rs-obs").value = preenchimento.comentario;
+      }
       // Estado inicial coerente.
       if (topIni) { top.value = topIni; }
       // Base "cursinho": se já veio um tópico, reflete a aula que o cobre no seletor.

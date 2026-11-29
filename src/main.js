@@ -11,7 +11,7 @@ import { montarChat, atualizarChatVisibilidade } from "./chat.js";
 import { abrirPaleta } from "./paleta.js";
 import { ligarFaixasIA, ativarReveal, ativarCountUp } from "./ui.js";
 import { montarCronometro, setEstiloAlarme, montarCronoMini, setAoPedirRegistro, snapshot as cronoSnapshot, setModoTela as cronoFoco, onTick as cronoOnTick } from "./cronometro.js";
-import { abrirRegistroSessao } from "./registro-sessao.js";
+import { abrirRegistroSessao, abrirPropostaSessao } from "./registro-sessao.js";
 import { iniciarCapturaErros } from "./erro-log.js";
 import { dispararNotificacoesDevidas, iniciarAgendadorDiario } from "./notificacoes.js";
 import { checarLicenca } from "./licenca.js";
@@ -906,7 +906,8 @@ async function bootstrap() {
     { passive: false }
   );
   // O botão "Registrar" do flutuante abre a janela de registro (modo cronômetro).
-  setAoPedirRegistro(() => abrirRegistroSessao(store, app, { modo: "crono" }));
+  // Onda 3: parar o cronômetro abre a PROPOSTA de um toque; o formulário completo fica em "Ajustar".
+  setAoPedirRegistro(() => abrirPropostaSessao(store, app));
   montarPlexus(); // malha "plexus" animada de fundo (atmosfera); respeita reduced-motion
   initTooltips(); // tooltips via portal (imunes a overflow:hidden dos ancestrais)
   setEstiloAlarme(store.get().config.somAlarme); // aplica a preferência de som do alarme

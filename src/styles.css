@@ -7359,3 +7359,18 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
    vazio significa "manter" e precisa existir um caminho explicito para apagar. */
 .cfg-key-limpar { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: var(--fs-xs); color: var(--danger-ink); }
 .cfg-key-limpar svg { width: 13px; height: 13px; }
+
+/* ===== Registro de sessão de um toque (Onda 3) ===== */
+.prop-sessao { display: flex; flex-direction: column; gap: 14px; }
+.prop-tempo { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.prop-relogio { font-family: var(--font-mono); font-size: 36px; font-weight: 500; color: var(--primary-l, var(--primary)); font-variant-numeric: tabular-nums; }
+.prop-pergunta { margin: 0; font-size: 15px; }
+.prop-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .prop-grade { grid-template-columns: minmax(0, 1fr); } }
+.prop-campo { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+.prop-rot { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.prop-val { margin: 4px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.prop-nota { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.prop-depois { margin: 0; font-size: 13px; color: var(--text-2); }
+.prop-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.prop-rodape { margin: 0; }
