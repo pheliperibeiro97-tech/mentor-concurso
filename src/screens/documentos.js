@@ -806,6 +806,10 @@ export default function renderDocumentos(root, app) {
     },
     // Recolher/expandir TODOS os grupos de uma vez. O estado de cada um também é lembrado
     // quando o usuário abre ou fecha à mão (listener logo abaixo do render).
+    "ler-anotar": async (el) => {
+      const { abrirLeitor } = await import("../leitor.js");
+      abrirLeitor(app, el.getAttribute("data-id"), 1);
+    },
     "doc-mostrar-mais": () => {
       limiteLista += 100;
       app.refresh();
@@ -2139,6 +2143,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
   const popMais = `
             <div class="doc-mais-pop" role="menu">
               <div class="menu-rotulo">Ler e ver</div>
+              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="ler-anotar" data-id="${d.id}" data-tip="Lê o texto página a página, com as suas anotações ao lado: grife em 3 cores e comente trechos (Onda 6)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("book-open")}</span> Ler e anotar${(st.anotacoes || []).some((a) => a.docId === d.id) ? ` <span class="muted small">(${(st.anotacoes || []).filter((a) => a.docId === d.id).length})</span>` : ""}</button>` : ""}
               <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Ver sumário" : "Ver texto extraído"}</button>
               ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="Abre o PDF original no leitor interno (zoom e navegação por página)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir PDF</button>` : ""}
               ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo — é ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Ver sumário" : "Ver texto extraído"}</button>` : ""}

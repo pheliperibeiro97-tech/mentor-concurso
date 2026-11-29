@@ -5,6 +5,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
+import { criarAncora, localizar as localizarAncora } from "./ancoras.js";
 import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 
@@ -7191,6 +7192,71 @@ export const store = {
     commit();
     return r;
   },
+  // ---- ANOTAÇÕES DE LEITURA sobre o texto extraído (Onda 6; âncoras em src/ancoras.js) ----
+  // Por concurso (coleção do perfil). Âncora = página + citação + contexto; o grifo nunca é
+  // preso em silêncio a outro trecho (estado "revalidar").
+  topicoDaPagina(doc, pagina) {
+    if (!doc) return null;
+    const tp = doc.topicoPaginas || {};
+    for (const [tid, faixa] of Object.entries(tp)) if (Array.isArray(faixa) && pagina >= faixa[0] && pagina <= faixa[1]) return tid;
+    return doc.topicoId || (doc.topicoIds && doc.topicoIds[0]) || null;
+  },
+  addAnotacao({ docId, pagina, inicio, fim, cor = "amarelo", nota = "" }) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const pg = d && Array.isArray(d.paginas) ? d.paginas.find((p) => p.n === pagina) : null;
+    if (!pg) return null;
+    const anc = criarAncora(pg.texto || "", inicio, fim);
+    if (!anc) return null;
+    const a = { id: uid("anot"), docId, pagina, ...anc, cor: ["amarelo", "verde", "vermelho"].includes(cor) ? cor : "amarelo", nota: String(nota || "").trim().slice(0, 2000), topicoId: this.topicoDaPagina(d, pagina), estado: "ok", criadoEm: nowISO() };
+    state.anotacoes = [...(state.anotacoes || []), a];
+    commit();
+    return a;
+  },
+  editarAnotacao(id, { nota, cor }) {
+    const a = (state.anotacoes || []).find((x) => x.id === id);
+    if (!a) return null;
+    if (nota !== undefined) a.nota = String(nota || "").trim().slice(0, 2000);
+    if (cor !== undefined && ["amarelo", "verde", "vermelho"].includes(cor)) a.cor = cor;
+    commit();
+    return a;
+  },
+  removerAnotacao(id) {
+    state.anotacoes = (state.anotacoes || []).filter((x) => x.id !== id);
+    commit();
+  },
+  anotacoesDoDoc(docId) {
+    return (state.anotacoes || []).filter((a) => a.docId === docId);
+  },
+  // Confere as âncoras de uma página com o texto de HOJE: a que mudou de lugar é atualizada; a
+  // que não foi achada com segurança fica "revalidar" (aparece na lista, não é pintada).
+  conferirAnotacoesDaPagina(docId, pagina) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const pg = d && Array.isArray(d.paginas) ? d.paginas.find((p) => p.n === pagina) : null;
+    if (!pg) return [];
+    let mudou = false;
+    const out = [];
+    for (const a of state.anotacoes || []) {
+      if (a.docId !== docId || a.pagina !== pagina) continue;
+      const l = localizarAncora(pg.texto || "", a);
+      const estado = l.estado === "revalidar" ? "revalidar" : "ok";
+      if (l.estado === "movida") { a.inicio = l.inicio; mudou = true; }
+      if (a.estado !== estado) { a.estado = estado; mudou = true; }
+      out.push({ id: a.id, ...l });
+    }
+    if (mudou) commit({ semCarimbo: true });
+    return out;
+  },
+  // Reancorar à mão uma anotação "a revalidar": o aluno seleciona o trecho de novo.
+  reancorarAnotacao(id, inicio, fim) {
+    const a = (state.anotacoes || []).find((x) => x.id === id);
+    const d = a && state.documentos.find((x) => x.id === a.docId);
+    const pg = d && Array.isArray(d.paginas) ? d.paginas.find((p) => p.n === a.pagina) : null;
+    const anc = pg && criarAncora(pg.texto || "", inicio, fim);
+    if (!anc) return null;
+    Object.assign(a, anc, { estado: "ok" });
+    commit();
+    return a;
+  },
   // ---- CADERNOS E NOTA RÁPIDA (Onda 6) ----
   // Cadernos são pastas livres e hierárquicas (o aluno organiza do jeito dele), por concurso.
   // A nota é um resumo: aparece em Resumos, no Dossiê do tópico, na busca e no chat sem nada
@@ -8027,10 +8093,12 @@ export const store = {
     const aulas = (state.aulas || []).filter((a) => (a.topicoIds || []).includes(topicoId));
     let revisoes = [];
     try { revisoes = this.revisoesConsolidadas().filter((it) => it.topicoId === topicoId).sort((a, b) => String(a.proxima).localeCompare(String(b.proxima))); } catch (_) {}
+    const anotacoes = (state.anotacoes || []).filter((a) => a.topicoId === topicoId);
     return {
       topico,
       aulas,
       revisoes,
+      anotacoes,
       documentos,
       questoes,
       tentativas,
