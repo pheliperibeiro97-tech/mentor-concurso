@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.4",
+    data: "novembro/2026",
+    titulo: "Cofre mais protegido e sincronização mais segura",
+    itens: [
+      "O seu cofre na nuvem muda de endereço uma única vez, sozinho: deixa de ficar num endereço calculado a partir da senha e passa para um endereço aleatório. No endereço antigo fica só um ponteiro cifrado, que é como um aparelho novo, sabendo só a senha, encontra o cofre. Nada muda no seu uso.",
+      "Aparelho ainda na versão anterior passa a pedir «atualize o Mentor» para sincronizar, em vez de arriscar gravar por cima do cofre.",
+      "No computador, a chave da IA e a senha do cofre saem do banco do app e vão para o Gerenciador de Credenciais do Windows.",
+      "Correção importante: uma sincronização feita à mão podia rodar junto com a automática e, raramente, fazer sumir algo criado num aparelho. Agora uma espera a outra.",
+      "Correção: restaurar da nuvem logo depois de digitar a senha podia deixar o aparelho vazio, por uma gravação que chegava no meio. Não acontece mais.",
+    ],
+  },
+  {
     v: "0.9.3",
     data: "novembro/2026",
     titulo: "Mais leve e mais seguro",
