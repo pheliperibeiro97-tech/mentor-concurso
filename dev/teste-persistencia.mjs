@@ -7,7 +7,7 @@
 // Um "simplificar" desatento aqui devolve o problema sem quebrar nada visível — daí o teste.
 //
 // Uso: node dev/teste-persistencia.mjs
-import { estadoParaGravar } from "../src/persistence.js";
+import { estadoParaGravar, figurasNoBlob } from "../src/persistence.js";
 
 const paginas = [
   { n: 1, texto: "primeira página com bastante conteúdo", vazia: false },
@@ -54,6 +54,21 @@ ok(estado.perfis[0].embeddings.itens.length === 1, "a gravação não pode remov
 const semBlobs = estadoParaGravar(estado, { blobs: false });
 ok(Array.isArray(semBlobs.perfis[0].documentos[0].paginas), "sem blobs, as páginas TÊM de continuar no estado");
 ok(!!semBlobs.perfis[0].embeddings, "sem blobs, o índice semântico TEM de continuar no estado");
+
+// FIGURAS (Onda 4): só saem do estado quando o store confirmou que o blob tem AQUELA lista.
+const figs = [{ pagina: 1, descricao: "gráfico de incidência" }];
+const docFig = estado.perfis[0].documentos[0];
+docFig.figuras = figs;
+const antesDaConfirmacao = estadoParaGravar(estado, { blobs: true }).perfis[0].documentos[0];
+ok(Array.isArray(antesDaConfirmacao.figuras) && antesDaConfirmacao.figuras.length === 1, "figuras ainda não confirmadas no blob TÊM de continuar no estado");
+figurasNoBlob.add(figs);
+const confirmado = estadoParaGravar(estado, { blobs: true }).perfis[0].documentos[0];
+ok(confirmado.figuras === undefined && confirmado.temFiguras === 1, "figuras confirmadas no blob saem do estado e fica o marcador `temFiguras`");
+ok(docFig.figuras === figs, "a gravação não pode remover as figuras do objeto vivo");
+docFig.figuras = [...figs, { pagina: 2, descricao: "tabela" }]; // leitura nova: outro array
+ok(estadoParaGravar(estado, { blobs: true }).perfis[0].documentos[0].figuras.length === 2, "lista nova (ainda não gravada no blob) volta a ir no estado");
+ok(Array.isArray(estadoParaGravar(estado, { blobs: false }).perfis[0].documentos[0].figuras), "sem blobs, as figuras TÊM de continuar no estado");
+delete docFig.figuras;
 
 const bytes = (o) => JSON.stringify(o).length;
 console.log(`estado inteiro: ${bytes(estado)} bytes · gravado: ${bytes(gravado)} bytes`);

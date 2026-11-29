@@ -176,6 +176,14 @@ export async function loadState() {
 // material — 17,4 MB nas 17 apostilas do cursinho, contra ~1,6 MB de todo o resto do estudo.
 // `opts.blobs` existe para o teste (dev/teste-persistencia.mjs) conseguir exercitar os dois
 // mundos; em produção vale o `blobsOk` real do módulo.
+// FIGURAS do material (Onda 4, 29/11/2026): as descrições das figuras eram 6,9 MB de um estado
+// de 8,9 MB, reescritos a cada clique. Passam a morar no MESMO blob das páginas (`pag:<doc>`,
+// `{ paginas, figuras }`). Regra de segurança: o estado só deixa de levá-las quando o store
+// CONFIRMOU que o blob gravado contém aquela lista — o conjunto abaixo guarda a referência do
+// array confirmado. Lista nova (figuras lidas agora, fatia do cofre) é outro array: fica no
+// estado até a próxima gravação do blob dar certo. Na dúvida, estado gordo, nunca figura perdida.
+export const figurasNoBlob = new WeakSet();
+
 export function estadoParaGravar(state, opts) {
   const comBlobs = opts && opts.blobs !== undefined ? !!opts.blobs : blobsOk;
   const enxugarDoc = (d) => {
@@ -186,7 +194,13 @@ export function estadoParaGravar(state, opts) {
     const temPaginas = Array.isArray(d.paginas) && d.paginas.length > 0;
     if (!temPaginas) return d;
     // `texto` é o join das páginas (o init recompõe); `paginas` mora fora quando há blobs.
-    return { ...d, texto: "", ...(comBlobs ? { paginas: undefined, temPaginas: d.paginas.length } : {}) };
+    const figurasFora = comBlobs && Array.isArray(d.figuras) && figurasNoBlob.has(d.figuras);
+    return {
+      ...d,
+      texto: "",
+      ...(comBlobs ? { paginas: undefined, temPaginas: d.paginas.length } : {}),
+      ...(figurasFora ? { figuras: undefined, temFiguras: d.figuras.length } : {}),
+    };
   };
   const enxugarDocs = (docs) => (Array.isArray(docs) ? docs.map(enxugarDoc) : docs);
   const enxugarPerfil = (p) => {
