@@ -3,7 +3,7 @@
 // rico (o que deveria constar, o que faltou, o que errou, como melhorar), com busca
 // na web opcional. Sem IA, ainda dá métricas estruturais offline.
 import { bindActions, toast, header, seloBadge, vazio, confirmar, avisoIA, ligarDropZone, imprimir, botaoImprimir, opcoesImpressao, plural, revelarTexto, comOcupado, md, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
-import { esc, fmtData } from "../util.js";
+import { esc, fmtData, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { setModo as setModoCrono, setTarget as setTargetCrono, iniciar as iniciarCrono } from "../cronometro.js";
 
@@ -406,7 +406,7 @@ function correcaoHTML(r) {
     fb && fb.fontesWeb && fb.fontesWeb.length
       ? `<div class="chat-web-fontes"><b class="muted small">${icone("globe")} Fontes da web:</b>${fb.fontesWeb
           .slice(0, 6)
-          .map((f) => `<a href="${esc(f.uri)}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`)
+          .map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)}</a>`)
           .join("")}</div>`
       : "";
   const fbTxt = fb && fb.texto ? fb.texto : c.comentarioIA;

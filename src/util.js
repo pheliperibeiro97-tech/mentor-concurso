@@ -153,6 +153,14 @@ export function pct(num, den) {
   return Math.round((num / den) * 100);
 }
 
+// Endereço que pode ir num href: só http, https e mailto (Onda 4). Links vindos da IA, de
+// fontes da busca ou digitados pelo usuário passam por aqui: `javascript:` e `data:` num
+// href executam código ou abrem conteúdo arbitrário ao clicar. Devolve null se não serve.
+export function urlSegura(valor) {
+  const v = String(valor || "").trim();
+  return /^(https?:|mailto:)/i.test(v) ? v : null;
+}
+
 // Escapa HTML para inserção segura em innerHTML.
 export function esc(s) {
   if (s === null || s === undefined) return "";

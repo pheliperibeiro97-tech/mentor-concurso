@@ -2,7 +2,7 @@
 // mensal navegável) e desempenho por disciplina/tópico (com último dia estudado).
 // SEM "previsão de aprovação" (decisão do plano).
 import { bindActions, header, vazio, toast, confirmar, focarItem, faixaIA, abrirJanela, imprimir, botaoImprimir, plural, defMetrica } from "../ui.js";
-import { esc, fmtTempo, fmtTempoCurto, fmtMin, fmtData, todayISO, daysBetween, diaLocal, LEITURA_MOTIVO } from "../util.js";
+import { esc, fmtTempo, fmtTempoCurto, fmtMin, fmtData, todayISO, daysBetween, diaLocal, LEITURA_MOTIVO, urlSegura } from "../util.js";
 import { padroesPorDisciplina } from "./erros.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
@@ -957,14 +957,14 @@ function detalhesSessao(s, st) {
     ? `<div class="sd-grupo"><b>${icone("play")} Vídeos / aulas</b><ul>${videos
         .map((v) => {
           const tempo = v.ini != null && v.fim != null ? ` <span class="muted">· ${v.ini}–${v.fim} min</span>` : "";
-          const link = v.link ? ` <a href="${esc(v.link)}" target="_blank" rel="noopener" class="sd-link">${icone("external-link")} abrir</a>` : "";
+          const link = v.link ? ` <a href="${esc(urlSegura(v.link) || "#")}" target="_blank" rel="noopener" class="sd-link">${icone("external-link")} abrir</a>` : "";
           return `<li>${esc(v.titulo || "Vídeo")}${tempo}${link}</li>`;
         })
         .join("")}</ul></div>`
     : "";
 
   const qlink = (m.questoes && m.questoes.link) || s.questoesLink;
-  const linkQ = qlink ? `<div class="sd-grupo"><b>${icone("list-checks")} Questões</b><ul><li><a href="${esc(qlink)}" target="_blank" rel="noopener" class="sd-link">${icone("external-link")} ${esc(qlink)}</a></li></ul></div>` : "";
+  const linkQ = qlink ? `<div class="sd-grupo"><b>${icone("list-checks")} Questões</b><ul><li><a href="${esc(urlSegura(qlink) || "#")}" target="_blank" rel="noopener" class="sd-link">${icone("external-link")} ${esc(qlink)}</a></li></ul></div>` : "";
 
   // Materiais novos (lei seca, jurisprudência, flashcards, resumo, mapa) — num grupo só.
   const extras = [];

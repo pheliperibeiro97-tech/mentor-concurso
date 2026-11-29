@@ -2,7 +2,7 @@
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
 import { progressRing } from "../viz.js";
-import { esc, fmtData } from "../util.js";
+import { esc, fmtData, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
@@ -156,7 +156,7 @@ function sugResultadoHTML(temOficial, r) {
     .join("");
   const fontes =
     r.fonte === "web" && r.fontesWeb && r.fontesWeb.length
-      ? `<div class="sug-fontes muted small">${icone("globe")} Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(f.uri)}" target="_blank" rel="noopener">${esc(f.titulo)} ↗</a>`).join(" · ")}</div>`
+      ? `<div class="sug-fontes muted small">${icone("globe")} Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ↗</a>`).join(" · ")}</div>`
       : "";
   // O que NÃO casou importa tanto quanto o que casou: "Organização dos Poderes" é o maior tema de
   // Constitucional (21%) e não tem tópico equivalente no edital do TJSP — está repartido em Poder
@@ -189,7 +189,7 @@ function printSugRel(r) {
     .join("");
   const tabela = `<table class="tabela"><thead><tr><th>Tópico</th><th style="text-align:right">Relevância estimada</th><th>Confiança</th></tr></thead><tbody>${linhas}</tbody></table>`;
   const fontes = (r.fontesWeb || []).length
-    ? `<ul>${r.fontesWeb.map((f) => `<li><a href="${esc(f.uri)}">${esc(f.titulo)}</a></li>`).join("")}</ul>`
+    ? `<ul>${r.fontesWeb.map((f) => `<li><a href="${esc(urlSegura(f.uri) || "#")}">${esc(f.titulo)}</a></li>`).join("")}</ul>`
     : "<p>—</p>";
   const detalhe = r.resumo ? `<h2>Detalhamento</h2><div class="print-prosa">${esc(r.resumo).replace(/\n+/g, "<br>")}</div>` : "";
   return `

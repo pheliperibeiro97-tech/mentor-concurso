@@ -3,7 +3,7 @@
 // NÃO é rota própria: vive embutido no Edital. Exporta dossieResumoHTML (visão de todo o
 // edital) e renderDossieDetalhe (a pasta viva de um tópico).
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar } from "../ui.js";
-import { esc, fmtTempo, pct, fmtData, todayISO, diaLocal } from "../util.js";
+import { esc, fmtTempo, pct, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { progressRing } from "../viz.js";
 import { relBandClass, relLabel, relValor, relPillSelectHTML, aplicarRelNamed, relNamedValor, relNamedNome, abrirAnexarLink } from "./edital.js";
@@ -330,7 +330,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       const links = Array.isArray(t.links) ? t.links : [];
       if (!links.length) return "";
       return `<div class="card dossie-mapas"><div class="muted small u-mb-8"><b>Links anexados</b></div><div class="aula-tops">${links
-        .map((l, i) => `<span class="mini-item ind-item"><a class="lnk mini-link-inline" href="${esc(l.url)}" target="_blank" rel="noopener" data-tip="${esc(l.url)}">${icone("link")} ${esc(l.titulo || l.url)}</a><button class="lnk lnk-danger" data-action="del-link-top" data-idx="${i}" data-tip-pos="cima-dir" data-tip="Remover link">${icone("x")}</button></span>`)
+        .map((l, i) => `<span class="mini-item ind-item"><a class="lnk mini-link-inline" href="${esc(urlSegura(l.url) || "#")}" target="_blank" rel="noopener" data-tip="${esc(l.url)}">${icone("link")} ${esc(l.titulo || l.url)}</a><button class="lnk lnk-danger" data-action="del-link-top" data-idx="${i}" data-tip-pos="cima-dir" data-tip="Remover link">${icone("x")}</button></span>`)
         .join("")}<button class="lnk" data-action="add-link-top">${icone("plus")} Anexar link</button></div></div>`;
     })()}
 
