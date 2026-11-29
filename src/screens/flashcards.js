@@ -158,6 +158,7 @@ export default function renderFlashcards(root, app) {
 
   root.innerHTML = `
     ${header("Flashcards", `Recordação ativa e repetição espaçada · ${st.flashcards.length} ${st.flashcards.length === 1 ? "cartão" : "cartões"}`, botaoImprimir())}
+    ${memoriaRecordacaoHTML(store)}
 
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Digite/cole, importe um arquivo, gere do material (IA) ou das suas questões.">Criar flashcards</button>
@@ -836,6 +837,22 @@ function atualizarFocoFlash(root, store) {
   const novoFoco = tmp.querySelector(".fc-foco");
   if (novoFoco) foco.replaceChildren(...Array.from(novoFoco.childNodes));
   else foco.outerHTML = novoHTML;
+}
+
+// "Sua memória" (Onda 7): retenção estimada pelo FSRS, o que está esquecendo e o acerto por
+// tipo de cartão. Só aparece depois de haver cartões revisados no FSRS.
+const NOME_TIPO_CARTAO = { cloze: "lacunas", ocultacao: "continuar de memória", pergunta: "pergunta direta", afirmacao: "certo ou errado", comum: "cartões comuns" };
+function memoriaRecordacaoHTML(store) {
+  const m = store.metricasRecordacao();
+  if (!m.cartoes) return "";
+  const pct = (x) => Math.round(x * 100) + "%";
+  const tipos = Object.entries(m.porTipo).filter(([, o]) => o.n >= 1).map(([t, o]) => `<span class="mem-tipo">${esc(NOME_TIPO_CARTAO[t] || t)}: <b>${pct(o.lembrou / o.n)}</b> <span class="muted">(${o.n})</span></span>`).join("");
+  return `<section class="card fc-memoria">
+    <div class="plano-h"><h3>${icone("brain")} Sua memória</h3><span class="muted small">estimativa do FSRS em ${m.cartoes} ${m.cartoes === 1 ? "cartão revisado" : "cartões revisados"}</span></div>
+    <p class="u-m-0">Se fosse revisar tudo agora, você lembraria de cerca de <b>${pct(m.retencaoMedia)}</b>.</p>
+    ${m.esquecendo.length ? `<p class="small u-mb-0"><b>O que você está esquecendo:</b></p><ul class="small fc-esquecendo">${m.esquecendo.map((e) => `<li>${esc(String(e.frente).slice(0, 110))} <span class="muted">· ${pct(e.retencao)}</span></li>`).join("")}</ul>` : `<p class="small muted u-mb-0">Nada abaixo de 85% agora.</p>`}
+    ${tipos ? `<p class="small u-mb-0">Acerto por tipo: ${tipos}</p>` : ""}
+  </section>`;
 }
 
 function quizCardHTML(st, c) {
