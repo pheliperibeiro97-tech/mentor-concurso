@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.7",
+    data: "novembro/2026",
+    titulo: "Nota rápida e cadernos",
+    itens: [
+      "Nota rápida de qualquer tela: Alt+N (ou «Nota rápida» na busca Ctrl+K, que é o caminho no celular). A 1ª linha vira o título, o Mentor propõe o tópico e a nota vai para a «Caixa de entrada». Ctrl+Enter guarda.",
+      "Cadernos em Resumos: crie cadernos e subcadernos do seu jeito e mova cada resumo para onde quiser. Apagar um caderno nunca apaga as notas: elas sobem para o caderno de cima.",
+      "A página de cada tópico (Dossiê) mostra agora também as aulas do cursinho que o cobrem e as revisões dele.",
+    ],
+  },
+  {
     v: "0.9.6",
     data: "novembro/2026",
     titulo: "O Mentor passa a conhecer você (e a prestar contas)",
