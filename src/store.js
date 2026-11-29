@@ -3,6 +3,7 @@
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
+import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
@@ -3733,6 +3734,7 @@ export const store = {
       geracaoId: loteGeracao ? loteGeracao.id : null, // lote de geração (filtro "só os recém-gerados")
       geracaoRotulo: loteGeracao ? loteGeracao.rotulo : null,
     };
+    registrarClassificacao(q, q.topicoId, q.criadoEm);
     state.questoes.push(q);
     commit();
     return q;
@@ -4300,6 +4302,7 @@ export const store = {
     if (referencia !== undefined) q.referencia = (referencia || "").trim() || null;
     if (justificativa !== undefined) q.justificativa = (justificativa || "").trim() || null;
     if (topicoId !== undefined) {
+      registrarClassificacao(q, topicoId || null);
       q.topicoId = topicoId || null;
       const t = topicoId ? state.topicos.find((x) => x.id === topicoId) : null;
       q.disciplinaId = t ? t.disciplinaId : null;
@@ -4439,6 +4442,7 @@ export const store = {
       duvida: null,
       data: nowISO(),
     };
+    registrarClassificacao(e, e.topicoId, e.data);
     state.errosManuais.push(e);
     commit();
     return e;
@@ -4446,6 +4450,7 @@ export const store = {
   editarErroManual(id, patch) {
     const e = state.errosManuais.find((x) => x.id === id);
     if (!e) return;
+    if (patch.topicoId !== undefined) registrarClassificacao(e, patch.topicoId || null);
     for (const k of ["disciplinaId", "topicoId", "descricao", "correto", "suaResposta", "motivoErro"]) {
       if (patch[k] !== undefined) e[k] = patch[k];
     }
@@ -4602,6 +4607,7 @@ export const store = {
       geracaoId: loteGeracao ? loteGeracao.id : null, // lote de geração (filtro "só os recém-gerados")
       geracaoRotulo: loteGeracao ? loteGeracao.rotulo : null,
     };
+    registrarClassificacao(f, f.topicoId, f.criadoEm);
     state.flashcards.push(f);
     commit();
     return f;
@@ -4718,7 +4724,7 @@ export const store = {
     if (!f) return;
     if (frente !== undefined) f.frente = frente.trim();
     if (verso !== undefined) f.verso = verso.trim();
-    if (topicoId !== undefined) f.topicoId = topicoId || null;
+    if (topicoId !== undefined) { registrarClassificacao(f, topicoId || null); f.topicoId = topicoId || null; }
     commit();
   },
   // Gera um flashcard a partir de um erro do caderno (manual ou de questão):
@@ -7144,6 +7150,7 @@ export const store = {
       origem: arguments[0].origem || null,
       data: nowISO(),
     };
+    registrarClassificacao(r, r.topicoId, r.data);
     state.resumos.push(r);
     commit();
     return r;
@@ -7311,6 +7318,7 @@ export const store = {
     if (patch.titulo !== undefined) r.titulo = patch.titulo.trim() || r.titulo;
     if (patch.conteudoHTML !== undefined) r.conteudoHTML = patch.conteudoHTML;
     if (patch.topicoId !== undefined) {
+      registrarClassificacao(r, patch.topicoId || null);
       r.topicoId = patch.topicoId || null;
       if (r.topicoId) {
         const t = state.topicos.find((x) => x.id === r.topicoId);
@@ -9365,6 +9373,11 @@ export const store = {
     c.niveisEstimadosEm = todayISO();
     commit();
     return e;
+  },
+  // Histórico de classificação (classificacao-origem.js): quem pôs o tópico e quantas
+  // classificações automáticas do Mentor o usuário depois corrigiu.
+  estatisticaClassificacao() {
+    return estatisticaClassificacao([state.questoes, state.errosManuais, state.flashcards, state.resumos]);
   },
   planoTemDiagnostico() {
     const c = state.config;

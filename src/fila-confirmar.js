@@ -13,6 +13,7 @@ import { esc, fmtTempo } from "./util.js";
 import { icone } from "./icones.js";
 import * as crono from "./cronometro.js";
 import { escolherTopico } from "./ui.js";
+import { anotarClassificacao } from "./classificacao-origem.js";
 
 const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 const MAX_ITENS = 5;
@@ -66,7 +67,7 @@ export function ligarFila(raiz, app, { abrirProposta }) {
     const acao = b.dataset.fila;
     if (acao === "sessao") return abrirProposta();
     if (acao === "descartar") { crono.zerar(); return app.refresh(); }
-    if (acao === "questao") { store.editarQuestao(b.dataset.q, { topicoId: b.dataset.top }); return app.refresh(); }
+    if (acao === "questao") { anotarClassificacao(b.dataset.top, "sugestao"); store.editarQuestao(b.dataset.q, { topicoId: b.dataset.top }); return app.refresh(); }
     // Nem o vínculo atual nem a sugestão servem: o usuário escolhe, e isso vale como "trocar".
     if (acao === "outro") {
       const escolhido = await escolherTopico(store.get(), "Vincular esta seção a qual tópico?", { semTopico: false });
