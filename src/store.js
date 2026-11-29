@@ -8022,8 +8022,15 @@ export const store = {
     const sessoes = state.sessoes.filter((s) => s.topicoId === topicoId);
     const tempoSeg = sessoes.reduce((acc, s) => acc + (s.tempoSeg || 0), 0);
     const acertos = tentativas.filter((t) => t.acertou).length;
+    // Página do assunto (Onda 6): as aulas do cursinho que cobrem o tópico e as revisões dele
+    // (do próprio tópico, de resumos, mapas, lei e juris ligados a ele), na ordem da data.
+    const aulas = (state.aulas || []).filter((a) => (a.topicoIds || []).includes(topicoId));
+    let revisoes = [];
+    try { revisoes = this.revisoesConsolidadas().filter((it) => it.topicoId === topicoId).sort((a, b) => String(a.proxima).localeCompare(String(b.proxima))); } catch (_) {}
     return {
       topico,
+      aulas,
+      revisoes,
       documentos,
       questoes,
       tentativas,
