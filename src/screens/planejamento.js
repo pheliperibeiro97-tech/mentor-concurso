@@ -273,15 +273,19 @@ export default function renderPlanejamento(root, app) {
       mostrarConcluidas = !mostrarConcluidas;
       app.refresh();
     },
+    // Onda 3: sem diagnóstico, o app ESTIMA (ritmo e nível por disciplina) e monta a semana
+    // direto; a grade de 29 campos fica em "corrigir", no aviso que acompanha o plano.
     "pedir-plano": () => {
-      if (store.planoTemDiagnostico()) {
-        planoPreview = store.gerarPlanoSemana();
-        planoDescartados = new Set();
-        planoRefino = null;
-        mostrarDiag = false;
-      } else {
-        mostrarDiag = true;
-      }
+      if (!store.planoTemDiagnostico()) store.aplicarDiagnosticoEstimado();
+      planoPreview = store.gerarPlanoSemana();
+      planoDescartados = new Set();
+      planoRefino = null;
+      mostrarDiag = false;
+      app.refresh();
+    },
+    "corrigir-diag": () => {
+      mostrarDiag = true;
+      planoPreview = null;
       app.refresh();
     },
     "adaptar-atrasadas": async () => {
@@ -305,7 +309,8 @@ export default function renderPlanejamento(root, app) {
         if (sel.value) store.setNivelDisciplina(sel.getAttribute("data-disc"), sel.value);
       });
       const adiadas = [...root.querySelectorAll(".diag-adiar:checked")].map((c) => c.getAttribute("data-disc"));
-      store.setConfig({ disciplinasAdiadas: adiadas });
+      // Conferido pelo usuário: deixa de ser estimativa.
+      store.setConfig({ disciplinasAdiadas: adiadas, niveisEstimados: {}, ritmoEstimado: null });
       mostrarDiag = false;
       planoPreview = store.gerarPlanoSemana();
       planoDescartados = new Set();
@@ -1256,6 +1261,19 @@ function refinoHTML(refino) {
   </div>`;
 }
 
+// Aviso que acompanha o plano montado com estimativas: diz de onde vieram e leva à grade.
+function avisoEstimativaHTML(st) {
+  const est = st.config.niveisEstimados || {};
+  const n = Object.keys(est).length;
+  if (!n) return "";
+  const ritmo = st.config.ritmoEstimado === "padrao"
+    ? `<b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b> (padrão: não há sessões registradas nas últimas 4 semanas)`
+    : st.config.ritmoEstimado === "historico"
+    ? `o seu ritmo de <b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b> (média das últimas 4 semanas)`
+    : `o seu ritmo de <b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b>`;
+  return `<div class="plano-estimado small">${icone("sparkles")} Montei com ${ritmo} e o nível de ${n === st.disciplinas.length ? "cada disciplina" : `${n} disciplinas`} <b>estimado</b> pelas suas questões e sessões. <button type="button" class="lnk" data-action="corrigir-diag">Corrigir</button></div>`;
+}
+
 function previewHTML(st) {
   const p = planoPreview;
   const macro = p.macro;
@@ -1274,6 +1292,7 @@ function previewHTML(st) {
     : `Sem data de prova (plano por rotina semanal)`;
   const pct = macro.coberturaPct || 0;
   return `<div class="plano-preview">
+    ${avisoEstimativaHTML(st)}
     <div class="plano-macro-visual">
       <div class="plano-macro-cobertura">
         <div class="pmc-rotulo"><span>${icone("library")} Cobertura do edital</span><b class="num">${pct}%</b></div>

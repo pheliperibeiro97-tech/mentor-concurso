@@ -8,6 +8,10 @@ import { treinarClassificador, classificar as classificarTexto } from "./classif
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
 // apostila já vinculadas; refeito quando muda o edital ou o conjunto de materiais.
 let modeloClassif = null;
+// Nome de tópico do edital para TÍTULO (tarefa do plano): só a 1ª parte da enumeração
+// ("(2) Princípios… · Administração Pública e Constituição · …"); o vínculo ao tópico continua
+// inteiro no `topicoId` da tarefa.
+const nomeTopicoCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 90 ? n.slice(0, 88).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 // Vínculos seção → tópico que o classificador contesta (fila "a confirmar" do Hoje). Calculados
 // uma vez por sessão, em segundo plano (~3 mil seções, alguns segundos em fatias).
 let suspeitos = { lista: null, calculando: false };
@@ -887,6 +891,7 @@ const CONFIG_PERFIL = new Set([
   "metaDiariaMin", "metaSemanalMin", "metaMensalMin", "dispDiariaMin",
   "metasLeitura", "ultimaLeitura", // meta e progresso de leitura (o "leitura", que é fonte/tamanho, fica global)
   "niveisDisciplina", "disciplinasAdiadas", "atencaoAdiada",
+  "niveisEstimados", "niveisEstimadosEm", "ritmoEstimado", // plano em um clique (Onda 3): o que foi estimado, não escolhido
   "bancasPreferidas", "baseEstudo", "retaFinal",
   "cursosTransversais", // cursos do cursinho que cobrem várias matérias DESTE edital
   "atalhos", // apontam para disciplina/tópico/dossiê DESTE concurso
@@ -9322,6 +9327,45 @@ export const store = {
     commit();
   },
   // True quando já há dados mínimos para gerar (tempo/dia + ao menos um nível marcado).
+  // PLANO EM UM CLIQUE (Onda 3): o que a grade de 29 campos perguntava, estimado do que o
+  // usuário já fez. Minutos por dia = média dos dias com estudo nas últimas 4 semanas (sem
+  // histórico: a meta diária, senão 120, e isso é dito). Nível por disciplina, pelas questões e
+  // pelo tempo: domina = 5+ questões com 80%+ de acerto; viu pouco = 3+ questões ou 30+ min;
+  // senão, nunca viu. É proposta: a grade continua em "corrigir".
+  estimarDiagnostico() {
+    const desde = Date.now() - 28 * 86400000;
+    const recentes = (state.sessoes || []).filter((s) => (Date.parse(s.data) || 0) >= desde);
+    const porDia = new Map();
+    for (const s of recentes) { const d = String(s.data).slice(0, 10); porDia.set(d, (porDia.get(d) || 0) + (s.tempoSeg || 0)); }
+    const semHistorico = porDia.size === 0;
+    const media = semHistorico ? 0 : [...porDia.values()].reduce((a, b) => a + b, 0) / porDia.size / 60;
+    const dispDiariaMin = semHistorico ? state.config.metaDiariaMin || 120 : Math.max(15, Math.round(media / 15) * 15);
+    const discDoTop = new Map(state.topicos.map((t) => [t.id, t.disciplinaId]));
+    const est = {};
+    for (const d of state.disciplinas) est[d.id] = { q: 0, ok: 0, min: 0 };
+    for (const t of state.tentativas || []) { const d = discDoTop.get(t.topicoId); if (d && est[d]) { est[d].q++; if (t.acertou) est[d].ok++; } }
+    for (const s of state.sessoes || []) { const d = discDoTop.get(s.topicoId); if (d && est[d]) est[d].min += (s.tempoSeg || 0) / 60; }
+    const niveis = {};
+    for (const [id, e] of Object.entries(est)) {
+      niveis[id] = e.q >= 5 && e.ok / e.q >= 0.8 ? "domino" : e.q >= 3 || e.min >= 30 ? "pouco" : "nunca";
+    }
+    return { dispDiariaMin, semHistorico, diasComEstudo: porDia.size, niveis, base: est };
+  },
+  // Grava a estimativa SÓ onde o usuário não escolheu nada, e marca o que é estimado.
+  aplicarDiagnosticoEstimado() {
+    const e = this.estimarDiagnostico();
+    const c = state.config;
+    // De onde veio o ritmo, para o aviso não chamar de "estimado do seu histórico" um padrão.
+    if (!((c.dispDiariaMin || 0) > 0)) { c.dispDiariaMin = e.dispDiariaMin; c.ritmoEstimado = e.semHistorico ? "padrao" : "historico"; }
+    c.niveisDisciplina = c.niveisDisciplina || {};
+    c.niveisEstimados = {};
+    for (const [id, nivel] of Object.entries(e.niveis)) {
+      if (!c.niveisDisciplina[id]) { c.niveisDisciplina[id] = nivel; c.niveisEstimados[id] = true; }
+    }
+    c.niveisEstimadosEm = todayISO();
+    commit();
+    return e;
+  },
   planoTemDiagnostico() {
     const c = state.config;
     return (c.dispDiariaMin || 0) > 0 && Object.keys(c.niveisDisciplina || {}).length > 0;
@@ -9367,12 +9411,12 @@ export const store = {
       if (!x.coberto && x.nivel !== "domino") {
         const pgs = docs.reduce((a, d) => a + ((d.paginas && d.paginas.length) || 0), 0);
         base.push({
-          titulo: pgs ? `Estudar ${t.nome} (${pgs} pág. de material)` : `Estudar ${t.nome}`,
+          titulo: pgs ? `Estudar ${nomeTopicoCurto(t.nome)} (${pgs} pág. de material)` : `Estudar ${nomeTopicoCurto(t.nome)}`,
           categoria: "Materiais", topicoId: t.id, discId: t.disciplinaId, estimMin: 50,
         });
       }
       base.push({
-        titulo: qs.length ? `Resolver ${Math.min(20, qs.length)} questões de ${t.nome}` : `Praticar questões de ${t.nome}`,
+        titulo: qs.length ? `Resolver ${Math.min(20, qs.length)} questões de ${nomeTopicoCurto(t.nome)}` : `Praticar questões de ${nomeTopicoCurto(t.nome)}`,
         categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: 40,
       });
     }
