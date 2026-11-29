@@ -27,3 +27,6 @@ public/hoje-v3-refinado.html
 # Notas de migração que citam nomes de aula do cursinho — o repo é público e o
 # material é de terceiro. Ficam só no disco.
 NOTAS_IMPORT_CURSO_COMPLETO.md
+
+# Estado local do `wrangler pages dev` (R2/KV simulados)
+.wrangler/

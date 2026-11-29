@@ -19,6 +19,8 @@
 // o id é o hash da senha e o conteúdo é cifrado —, então o teto é a única barreira contra
 // abuso. O envelope real do usuário com o curso completo do cursinho tem ~29 MB.
 const LIMITE_BYTES = 96 * 1024 * 1024;
+
+import { reservarCriacao, respostaLimite } from "../../../cofre-servidor/orcamento.js";
 const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
 const CORS = {
@@ -72,6 +74,13 @@ export async function onRequestPut(context) {
   // funcionando, e é por isso que a checagem é opcional e não obrigatória.
   const ifMatch = context.request.headers.get("If-Match");
   if (context.env.COFRE_R2) {
+    // Cofre que ainda não existe no R2 é CRIAÇÃO: entra no orçamento diário (ver
+    // cofre-servidor/orcamento.js). Regravar um cofre existente não soma espaço e não conta.
+    if (!(await context.env.COFRE_R2.head("cofre:" + id))) {
+      const r = await reservarCriacao(context.env.COFRE_R2, { bytes: body.length, cofreNovo: true });
+      if (!r.ok) return respostaLimite(r.motivo, CORS);
+      console.log(JSON.stringify({ evento: "cofre-criado", bytes: body.length }));
+    }
     if (ifMatch) {
       try {
         const r = await context.env.COFRE_R2.put("cofre:" + id, body, {
