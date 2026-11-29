@@ -8,6 +8,17 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.5",
+    data: "novembro/2026",
+    titulo: "Código do cofre",
+    itens: [
+      "Em Configurações › Sincronização, o cofre agora tem um código. Quando todos os seus aparelhos estiverem nesta versão, use «Fechar o endereço antigo»: daí em diante, ninguém encontra o seu cofre só adivinhando a senha. Um aparelho novo entra com a senha e o código.",
+      "Ao conectar, o app pergunta antes de criar um cofre novo quando não encontra nenhum (antes, criava em silêncio).",
+      "Correção: uma tentativa de conectar com o código errado podia, na sincronização seguinte, criar um cofre novo separado do seu. Não acontece mais.",
+      "Os endereços de pré-visualização do site, que ficavam fora do login, não abrem mais o app.",
+    ],
+  },
+  {
     v: "0.9.4",
     data: "novembro/2026",
     titulo: "Cofre mais protegido e sincronização mais segura",
