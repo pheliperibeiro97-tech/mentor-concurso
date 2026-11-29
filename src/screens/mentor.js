@@ -5,6 +5,7 @@
 // cobertura, prova e metas, e devolve ações que voltam para as outras telas.
 import { bindActions, toast, header, avisoIA, seloBadge, imprimir, botaoImprimir, vazio, skeletonDoc, plural, revelarTexto, md, pedirTexto, confirmar } from "../ui.js";
 import { NATUREZAS, USOS } from "../memoria-aluno.js";
+import { aplicarItensDoPlano, NIVEIS, TIPOS_PLANO } from "../autonomia.js";
 import { esc, fmtMin, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES } from "../ciclo.js";
@@ -36,6 +37,8 @@ export default function renderMentor(root, app) {
     ${panoramaHTML(snap, pontos, ocultas)}
 
     ${memoriaHTML(store)}
+
+    ${autonomiaHTML(store)}
 
     ${recomendacoesHTML(store)}
 
@@ -149,6 +152,18 @@ export default function renderMentor(root, app) {
       app.refresh();
     },
     "aplicar-plano": () => aplicar(root, app),
+    // ---- Autonomia (Onda 5) ----
+    "aut-nivel": (el) => { store.setConfig({ mentorAutonomia: el.dataset.nivel }); toast(`Autonomia: ${NIVEIS[el.dataset.nivel].nome}.`, "ok"); app.refresh(); },
+    "aut-tipo": (el) => {
+      const atual = new Set(store.get().config.mentorAutoTipos || ["missoes"]);
+      if (el.checked) atual.add(el.dataset.tipo); else atual.delete(el.dataset.tipo);
+      store.setConfig({ mentorAutoTipos: [...atual] });
+    },
+    "aut-desfazer": (el) => {
+      const n = store.desfazerAcaoAutomatica(el.dataset.id);
+      toast(n ? "Desfeito: o que o Mentor aplicou foi removido." : "Nada a desfazer.", n ? "ok" : "erro");
+      app.refresh();
+    },
     // ---- Memória do aluno (Onda 5) ----
     "mem-add": () => {
       const texto = (root.querySelector("#mem-texto")?.value || "").trim();
@@ -197,6 +212,24 @@ export default function renderMentor(root, app) {
     if (store.iaDisponivel()) root.querySelector('[data-action="analisar"]')?.click();
     else avisoIA(app, "A análise do mentor");
   }
+}
+
+// ---------- Autonomia do Mentor (Onda 5) ----------
+function autonomiaHTML(store) {
+  const cfg = store.get().config;
+  const nivel = cfg.mentorAutonomia || "assistido";
+  const tipos = new Set(cfg.mentorAutoTipos || ["missoes"]);
+  const hist = store.acoesAutomaticas().slice(0, 8);
+  const data = (iso) => String(iso).slice(0, 16).replace("T", " ").split(" ")[0].split("-").reverse().join("/");
+  return `<section class="card mentor-autonomia">
+    <div class="plano-h"><h2 class="mentor-sec-t">${icone("sliders-horizontal")} Quanto o Mentor faz sozinho</h2></div>
+    <div class="aut-niveis" role="radiogroup" aria-label="Nível de autonomia">
+      ${Object.entries(NIVEIS).map(([k, v]) => `<button type="button" role="radio" aria-checked="${k === nivel}" class="aut-nivel${k === nivel ? " on" : ""}" data-action="aut-nivel" data-nivel="${k}"><b>${esc(v.nome)}</b><span class="small muted">${esc(v.desc)}</span></button>`).join("")}
+    </div>
+    ${nivel === "autonomo" ? `<div class="aut-tipos small"><span class="muted">Pode aplicar sozinho:</span> ${Object.entries(TIPOS_PLANO).map(([k, v]) => `<label class="inline"><input type="checkbox" data-action="aut-tipo" data-tipo="${k}" ${tipos.has(k) ? "checked" : ""}/> ${esc(v)}</label>`).join(" ")}</div>` : ""}
+    ${hist.length ? `<div class="aut-hist u-mt-8"><div class="small"><b>O que o Mentor aplicou sozinho</b></div><ul class="mem-lista">${hist.map((h) => `<li class="mem-item"><span class="small">${data(h.em)} · ${h.criados.length} ${h.criados.length === 1 ? "item" : "itens"} (${[...new Set(h.criados.map((c) => TIPOS_PLANO[c.tipo]))].map(esc).join(", ")})${h.resumo ? ` · <span class="muted">${esc(h.resumo)}</span>` : ""}</span>
+        <span class="small">${h.desfeitaEm ? `<span class="muted">desfeito em ${data(h.desfeitaEm)}</span>` : `<button type="button" class="lnk" data-action="aut-desfazer" data-id="${esc(h.id)}">desfazer</button>`}</span></li>`).join("")}</ul></div>` : ""}
+  </section>`;
 }
 
 // ---------- Recomendações: histórico e eficácia (Onda 5) ----------
@@ -478,7 +511,6 @@ function grupo(titulo, corpo, ico, n) {
 function aplicar(root, app) {
   const { store } = app;
   if (!plano) return;
-  const a = plano.acoes;
   const marcado = (tipo, i) => {
     const sel = i === undefined ? `.ap[data-tipo="${tipo}"]` : `.ap[data-tipo="${tipo}"][data-i="${i}"]`;
     const el = root.querySelector(sel);
@@ -488,52 +520,9 @@ function aplicar(root, app) {
     const t = store.acharTopicoPorNome(nome);
     return t ? t.id : null;
   };
-  const fonte = { tipo: "mentor", titulo: "Mentor (sugestão)" };
-  let n = 0;
-
-  if (a.metas && marcado("metas")) {
-    store.setConfig({ metaDiariaMin: a.metas.diariaMin, metaSemanalMin: a.metas.semanalMin });
-    n++;
-  }
-  a.missoes.forEach((m, i) => {
-    if (marcado("missao", i)) {
-      store.addMissao({ titulo: m.titulo, categoria: m.categoria, topicoId: topId(m.topico), origem: "mentor" });
-      n++;
-    }
-  });
-  a.flashcards.forEach((c, i) => {
-    if (marcado("flashcard", i)) {
-      store.addFlashcard({ frente: c.frente, verso: c.verso, topicoId: topId(c.topico), selo: "amarelo", fonte });
-      n++;
-    }
-  });
-  a.questoes.forEach((q, i) => {
-    if (marcado("questao", i)) {
-      // A IA às vezes devolve a questão sem `correta`. `addQuestao` recusa (antes virava a
-      // alternativa "A"), então só conta o que entrou de verdade — senão o aviso mentiria.
-      if (store.addQuestao({ enunciado: q.enunciado, alternativas: q.alternativas, gabarito: q.correta, topicoId: topId(q.topico), selo: "amarelo", fonte })) n++;
-    }
-  });
-  a.erros.forEach((e, i) => {
-    if (marcado("erro", i)) {
-      const tid = topId(e.topico);
-      const t = tid ? store.get().topicos.find((x) => x.id === tid) : null;
-      store.addErroManual({ descricao: e.descricao, correto: e.correto, motivoErro: e.motivo || null, topicoId: tid, disciplinaId: t ? t.disciplinaId : null });
-      n++;
-    }
-  });
-  (a.resumos || []).forEach((r, i) => {
-    if (marcado("resumo", i)) {
-      store.addResumo({ titulo: r.titulo, conteudoHTML: `<p>${esc(r.conteudo)}</p>`, topicoId: topId(r.topico), origem: { tipo: "ia", fonte: "Mentor (sugestão)" } });
-      n++;
-    }
-  });
-  (a.indicacoes || []).forEach((ind, i) => {
-    if (marcado("indicacao", i)) {
-      store.addIndicacao({ tipo: ind.tipo, modo: "meta", referencia: ind.referencia, topicoId: topId(ind.topico) });
-      n++;
-    }
-  });
+  // Mesmo caminho do aplicar automático (src/autonomia.js). Tipo do plano → checkbox da tela.
+  const NA_TELA = { metas: "metas", missoes: "missao", flashcards: "flashcard", questoes: "questao", erros: "erro", resumos: "resumo", indicacoes: "indicacao" };
+  const { n } = aplicarItensDoPlano(store, plano, (tipo, i) => (tipo === "metas" ? marcado("metas") : marcado(NA_TELA[tipo], i)));
 
   if (n) {
     registrarTarefasDoPlano(store, plano, (i) => marcado("missao", i), topId);

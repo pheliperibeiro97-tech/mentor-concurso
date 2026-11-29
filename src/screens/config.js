@@ -423,6 +423,10 @@ export default function renderConfig(root, app) {
         <input id="cfg-mentor-auto" type="checkbox" ${cfg.mentorAutoSemanal !== false ? "checked" : ""} />
         <span>Deixar o <b>Mentor IA</b> analisar o seu progresso <b>automaticamente uma vez por semana</b> (mesmo sem você acionar "Analisar"). Desmarque para analisar só quando você pedir.</span>
       </label>
+      ${cfg.iaProvider === "gemini" ? `<label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
+        <input id="cfg-ia-roteador" type="checkbox" ${cfg.iaRoteador !== false ? "checked" : ""} />
+        <span>Usar um <b>modelo mais forte</b> (Gemini Flash) só nas tarefas difíceis: a análise do progresso e a correção de redação. O resto continua no modelo econômico. Cada análise custa cerca de US$ 0,02, e o teto de gasto continua valendo. Se você escolheu um modelo acima, ele manda.</span>
+      </label>` : ""}
       <div class="form-acoes">
         <button class="btn btn-primary btn-sm" data-action="salvar-ia">Salvar IA</button>
         ${cfg.iaProvider === "gemini" ? `<button class="btn btn-ghost btn-sm" data-action="testar-ia">${icone("plug-zap")} Testar conexão</button>` : ""}
@@ -758,6 +762,10 @@ export default function renderConfig(root, app) {
     toast(e.target.checked ? "Revisão automática de tópicos ligada." : "Revisão automática de tópicos desligada.");
   });
 
+  root.querySelector("#cfg-ia-roteador")?.addEventListener("change", (e) => {
+    store.setConfig({ iaRoteador: e.target.checked });
+    toast(e.target.checked ? "Tarefas difíceis vão para o modelo mais forte." : "Todas as tarefas no mesmo modelo.");
+  });
   root.querySelector("#cfg-mentor-auto")?.addEventListener("change", (e) => {
     store.setConfig({ mentorAutoSemanal: e.target.checked });
     toast(e.target.checked ? "Mentor IA: análise automática semanal ligada." : "Mentor IA: análise automática só quando você pedir.");

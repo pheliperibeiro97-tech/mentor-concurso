@@ -5,6 +5,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
+import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
@@ -8060,6 +8061,41 @@ export const store = {
   // PANORAMA para o MENTOR PROATIVO: concatena todas as frentes do sistema num
   // retrato compacto (determinístico). Serve para a visão offline e como contexto
   // enviado à IA. É aqui que o sistema "conversa" consigo mesmo.
+  // ---- AUTONOMIA DO MENTOR (Onda 5; regras em src/autonomia.js) ----
+  // Depois de cada análise, aplica o que o nível permite; o que ele aplicou sai do plano (para
+  // não ser oferecido de novo) e fica no histórico, com desfazer.
+  aplicarPlanoAutomatico(plano) {
+    const tipos = tiposAutomaticos(state.config);
+    if (!tipos.size || !plano || !plano.acoes) return null;
+    const res = aplicarItensDoPlano(this, plano, (tipo) => tipos.has(tipo));
+    // As tarefas que ele aplicou contam como recomendações SEGUIDAS (decisão do nível escolhido).
+    const missoes = plano.acoes.missoes || [];
+    if (tipos.has("missoes") && missoes.length) {
+      this.registrarRecomendacoes(missoes.map((m) => {
+        const t = m.topico ? this.acharTopicoPorNome(m.topico) : null;
+        return { titulo: m.titulo, topicoId: t ? t.id : null, justificativa: m.porque || String(plano.analise || "").slice(0, 200), seguida: true };
+      }));
+    }
+    if (!res.n) return null;
+    const acoes = { ...plano.acoes };
+    for (const t of tipos) acoes[t] = t === "metas" ? null : [];
+    state.config.mentorPlano = { ...plano, acoes };
+    const reg = { id: uid("auto"), em: nowISO(), nivel: state.config.mentorAutonomia, resumo: String(plano.analise || "").slice(0, 160), criados: res.criados, metasAntes: res.metasAntes, desfeitaEm: null };
+    state.acoesAutomaticas = [...(state.acoesAutomaticas || []), reg].slice(-50);
+    commit();
+    return reg;
+  },
+  acoesAutomaticas() {
+    return [...(state.acoesAutomaticas || [])].reverse();
+  },
+  desfazerAcaoAutomatica(id) {
+    const reg = (state.acoesAutomaticas || []).find((x) => x.id === id);
+    if (!reg || reg.desfeitaEm) return 0;
+    const n = desfazerAplicacao(this, reg);
+    reg.desfeitaEm = nowISO();
+    commit();
+    return n;
+  },
   // ---- RECOMENDAÇÕES DO MENTOR (Onda 5; regras em src/recomendacoes.js) ----
   // Por concurso (coleção do perfil): a tarefa recomendada é sobre os tópicos deste edital.
   estatTopico(topicoId) {
@@ -8499,7 +8535,8 @@ export const store = {
     state.config.mentorUltimaAnalise = nowISO();
     state.config.mentorPlano = r || null;
     commit();
-    return r;
+    if (r) this.aplicarPlanoAutomatico(r); // autonomia (Onda 5): colaborativo/autônomo
+    return state.config.mentorPlano;
   },
   // Define/limpa o plano persistido do Mentor (usado ao descartar/aplicar).
   setMentorPlano(p) {
