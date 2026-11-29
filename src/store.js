@@ -26,6 +26,7 @@ import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
 import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCartao } from "./agendador.js";
+import { gerarUnidades } from "./unidades-recordacao.js";
 import * as ciclo from "./ciclo.js";
 import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
@@ -4839,6 +4840,28 @@ export const store = {
   // da revisão e desfaz o efeito no Caderno de Erros (o "Errei" que criou um registro
   // automático, ou o "Bom/Fácil" que removeu um). Devolve o card, ou null se não há o que
   // desfazer. Só o último, e só nesta sessão.
+  // ---- UNIDADES DE RECORDAÇÃO (Onda 7; regras em src/unidades-recordacao.js) ----
+  // Propostas a partir do TEXTO LITERAL do dispositivo; o aluno aceita em lote.
+  unidadesDaIndicacao(id) {
+    const i = (state.indicacoes || []).find((x) => x.id === id);
+    if (!i || !i.texto) return [];
+    return gerarUnidades({ referencia: i.referencia, texto: i.texto, topicoId: i.topicoId, indicacaoId: i.id });
+  },
+  criarUnidadesRecordacao(unidades) {
+    let n = 0;
+    for (const u of unidades || []) {
+      const f = this.addFlashcard({
+        frente: u.frente, verso: u.verso, topicoId: u.topicoId || null, selo: "verde",
+        fonte: { tipo: "lei", titulo: u.referencia || "Lei seca" },
+        tipo: u.tipo === "afirmacao" ? "afirmacao" : "qa", gabaritoCerto: u.gabaritoCerto,
+      });
+      if (!f) continue;
+      f.unidade = { tipo: u.tipo, origem: u.origem, indicacaoId: u.indicacaoId || null }; // de onde veio (literal ou alterada)
+      n++;
+    }
+    if (n) commit();
+    return n;
+  },
   // Contexto do agendador: o motor escolhido e os dias até a prova (teto dos intervalos).
   ctxAgendador() {
     const dp = state.config.dataProva;

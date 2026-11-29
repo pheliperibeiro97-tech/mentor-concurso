@@ -896,6 +896,7 @@ function menuArtigoHTML(i, tipo) {
   return [
     i.texto ? `<button class="lnk" data-action="ler-foco-art" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura em foco (tela cheia) neste artigo.">${icone("book-open")} Ler em foco</button>` : "",
     i.texto ? `<button class="lnk" data-action="estudar-artigo" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Certo/Errado só deste artigo — testa a letra (certo/errado).">${icone("repeat-2")} Estudar este artigo</button>` : "",
+    i.texto ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas nos prazos e nas palavras que decidem a questão, continuação de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
     i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}">${icone("brain")} Marcar para revisar</button>` : "",
     i.promovido ? `<button class="lnk" data-action="despromover-mem" data-id="${i.id}">${icone("brain")} Tirar da revisão</button>` : "",
     i.novidadeEm ? `<button class="lnk" data-action="limpar-novidade" data-id="${i.id}">${icone("check")} Já vi a novidade</button>` : "",
