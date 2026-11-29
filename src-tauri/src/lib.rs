@@ -353,6 +353,50 @@ async fn save_bytes(app: tauri::AppHandle, name: String, data: String) -> Result
     }
 }
 
+// ===== Segredos no Gerenciador de Credenciais do Windows (Onda 4) =====
+// A chave da IA e a senha do cofre ficavam em texto puro no SQLite, dentro do estado. Agora
+// moram no cofre do sistema, protegido pela conta do usuário. O frontend (src/segredos.js) só
+// tira o segredo do estado depois de `segredo_gravar` confirmar.
+const SERVICO_SEGREDOS: &str = "com.felipe.mentorconcurso";
+
+fn entrada_segredo(nome: &str) -> Result<keyring::Entry, String> {
+    // Só os nomes que o app usa: nada de ler credencial alheia por este comando.
+    const PERMITIDOS: [&str; 3] = ["config.iaKey", "config.iaKeyReserva", "config.syncNuvem.frase"];
+    if !PERMITIDOS.contains(&nome) {
+        return Err(format!("segredo desconhecido: {}", nome));
+    }
+    keyring::Entry::new(SERVICO_SEGREDOS, nome).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn segredo_ler(nome: String) -> Result<Option<String>, String> {
+    match entrada_segredo(&nome)?.get_password() {
+        Ok(v) => Ok(Some(v)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn segredo_gravar(nome: String, valor: String) -> Result<(), String> {
+    let e = entrada_segredo(&nome)?;
+    e.set_password(&valor).map_err(|x| x.to_string())?;
+    // Confere lendo de volta: o frontend só apaga o segredo do estado com esta confirmação.
+    match e.get_password() {
+        Ok(v) if v == valor => Ok(()),
+        Ok(_) => Err("o cofre do sistema devolveu outro valor".into()),
+        Err(x) => Err(x.to_string()),
+    }
+}
+
+#[tauri::command]
+fn segredo_apagar(nome: String) -> Result<(), String> {
+    match entrada_segredo(&nome)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -387,8 +431,30 @@ pub fn run() {
             set_license,
             sair_do_app,
             claude_prompt,
-            save_bytes
+            save_bytes,
+            segredo_ler,
+            segredo_gravar,
+            segredo_apagar
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o Mentor Concurso");
+}
+
+#[cfg(test)]
+mod testes_segredos {
+    // Ida e volta REAL no Gerenciador de Credenciais (nome de teste, apagado no fim).
+    #[test]
+    fn cofre_do_windows_grava_le_e_apaga() {
+        let e = keyring::Entry::new(super::SERVICO_SEGREDOS, "teste.ida-e-volta").unwrap();
+        e.set_password("valor de teste ç").unwrap();
+        assert_eq!(e.get_password().unwrap(), "valor de teste ç");
+        e.delete_credential().unwrap();
+        assert!(matches!(e.get_password(), Err(keyring::Error::NoEntry)));
+    }
+
+    #[test]
+    fn nome_fora_da_lista_e_recusado() {
+        assert!(super::entrada_segredo("config.outra").is_err());
+        assert!(super::entrada_segredo("config.iaKey").is_ok());
+    }
 }

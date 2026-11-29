@@ -10,6 +10,15 @@ function isTauri() {
   return typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
 }
 
+// Segredos (chave da IA, senha do cofre) no Gerenciador de Credenciais do Windows: ver
+// src/segredos.js. Só no desktop; na web continuam no IndexedDB.
+import { criarGuardaSegredos, configSemSegredos } from "./segredos.js";
+const guardaSegredos = criarGuardaSegredos({
+  ler: (nome) => tauriInvoke("segredo_ler", { nome }),
+  gravar: (nome, valor) => tauriInvoke("segredo_gravar", { nome, valor }),
+  apagar: (nome) => tauriInvoke("segredo_apagar", { nome }),
+});
+
 async function tauriInvoke(cmd, args) {
   // Import dinâmico para não quebrar no navegador (onde o módulo não existe).
   const { invoke } = await import("@tauri-apps/api/core");
@@ -139,7 +148,9 @@ export async function loadState() {
   try {
     if (isTauri()) {
       const json = await tauriInvoke("load_state");
-      return { estado: json ? JSON.parse(json) : null, falhou: false, erro: null };
+      const estado = json ? JSON.parse(json) : null;
+      if (estado) await guardaSegredos.aoCarregar(estado);
+      return { estado, falhou: false, erro: null };
     }
     if (temIndexedDB()) {
       const v = await idbGet(IDB_KEY);
@@ -209,9 +220,12 @@ export function estadoParaGravar(state, opts) {
     if (comBlobs) out.embeddings = undefined; // `undefined` some do JSON.stringify
     return out;
   };
-  if (Array.isArray(state && state.perfis)) return { ...state, perfis: state.perfis.map(enxugarPerfil) };
-  if (state && Array.isArray(state.documentos)) return { ...state, documentos: enxugarDocs(state.documentos) };
-  return state;
+  // Segredos já confirmados no cofre do sistema (desktop) saem do config gravado.
+  const fora = opts && opts.segredosFora;
+  const comConfig = (o) => (fora && fora.size && o && o.config ? { ...o, config: configSemSegredos(o.config, fora) } : o);
+  if (Array.isArray(state && state.perfis)) return comConfig({ ...state, perfis: state.perfis.map(enxugarPerfil) });
+  if (state && Array.isArray(state.documentos)) return comConfig({ ...state, documentos: enxugarDocs(state.documentos) });
+  return comConfig(state);
 }
 
 // Por que a última gravação falhou. O `saveState` devolve booleano (é o que os chamadores
@@ -230,7 +244,11 @@ export function ehErroDeEspaco(err) {
 }
 
 export async function saveState(state) {
-  const json = JSON.stringify(estadoParaGravar(state));
+  let segredosFora = null;
+  if (isTauri()) {
+    try { segredosFora = await guardaSegredos.antesDeGravar(state); } catch (_) { segredosFora = null; }
+  }
+  const json = JSON.stringify(estadoParaGravar(state, segredosFora ? { segredosFora } : undefined));
   try {
     if (isTauri()) {
       await tauriInvoke("save_state", { json });
