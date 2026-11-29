@@ -22,9 +22,11 @@ export function abrirPaleta(app) {
     { id: "revtopico", label: "Revisão de Tópicos", icone: "repeat-2", grupo: "Revisão" },
     { id: "pratica-ce", label: "Questões C/E", icone: "check-check", grupo: "Prática" },
   ];
+  // Ações (Onda 6): a nota rápida também tem que ser alcançável no celular, que não tem Alt+N.
+  const acoes = [{ kind: "nav", label: "Nota rápida", sub: "Alt+N · vai para um caderno", icone: "notebook-pen", run: () => import("./nota-rapida.js").then((m) => m.abrirNotaRapida(app)) }];
   const telas = [...NAV_ITENS, ...EXTRAS].map((it) => ({ kind: "nav", label: it.label, sub: it.grupo, icone: it.icone, run: () => app.navigate(it.id) }));
   const atalhos = (cfg.atalhos || []).map((a) => ({ kind: "nav", label: a.nome, sub: "Atalho", icone: a.icone || "star", run: () => ativarAtalho(app, a) }));
-  const navegaveis = [...telas, ...atalhos];
+  const navegaveis = [...acoes, ...telas, ...atalhos];
 
   const ov = document.createElement("div");
   ov.className = "paleta-overlay";

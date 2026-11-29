@@ -7438,3 +7438,12 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .mentor-autonomia .aut-tipos { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
 .mentor-autonomia .mem-lista { list-style: none; margin: 4px 0 0; padding: 0; }
 .mentor-autonomia .mem-item { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border, rgba(0,0,0,.08)); }
+
+/* Cadernos (Onda 6) */
+.cadernos-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; }
+.cadernos-barra .cad-chip { border: 1px solid var(--border, rgba(0,0,0,.12)); background: transparent; color: inherit; border-radius: 999px; padding: 3px 10px; font-size: .85rem; cursor: pointer; }
+.cadernos-barra .cad-chip.on { border-color: var(--primary, #1d4ed8); background: var(--soft, rgba(29,78,216,.08)); font-weight: 600; }
+.cadernos-barra .cad-n { opacity: .6; font-size: .75rem; margin-left: 2px; }
+.cadernos-barra .cad-rot { display: inline-flex; align-items: center; gap: 4px; }
+.tag-caderno { display: inline-flex; align-items: center; gap: 4px; opacity: .8; }
+.nota-rapida .nota-cad { display: block; margin-top: 6px; }

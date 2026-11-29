@@ -853,6 +853,11 @@ async function bootstrap() {
       e.preventDefault();
       abrirPaleta(app);
     }
+    // Nota rápida de qualquer tela (Onda 6). Alt+N: Ctrl+Shift+N é a janela anônima do navegador.
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyN")) {
+      e.preventDefault();
+      import("./nota-rapida.js").then((m) => m.abrirNotaRapida(app));
+    }
     // Esc fecha a gaveta do celular (teclado externo / tablet). Só age se ela estiver aberta
     // e não houver modal por cima — o modal tem o próprio Esc e vem primeiro.
     if (e.key === "Escape" && document.body.classList.contains("nav-aberta") && !document.querySelector(".mm-overlay, .modal-overlay, .paleta-overlay")) {

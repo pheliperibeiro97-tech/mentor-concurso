@@ -7182,12 +7182,81 @@ export const store = {
       titulo: (titulo || "").trim() || "Resumo sem título",
       conteudoHTML: conteudoHTML || "",
       origem: arguments[0].origem || null,
+      // Caderno (Onda 6). Sem caderno = "Sem caderno" (todos os resumos de antes ficam assim).
+      cadernoId: arguments[0].cadernoId || null,
       data: nowISO(),
     };
     registrarClassificacao(r, r.topicoId, r.data);
     state.resumos.push(r);
     commit();
     return r;
+  },
+  // ---- CADERNOS E NOTA RÁPIDA (Onda 6) ----
+  // Cadernos são pastas livres e hierárquicas (o aluno organiza do jeito dele), por concurso.
+  // A nota é um resumo: aparece em Resumos, no Dossiê do tópico, na busca e no chat sem nada
+  // novo. A "Caixa de entrada" recebe o que chega pela nota rápida.
+  cadernos() {
+    return state.cadernos || [];
+  },
+  garantirCaixaEntrada() {
+    if (!state.cadernos) state.cadernos = [];
+    let c = state.cadernos.find((x) => x.entrada);
+    if (!c) {
+      c = { id: uid("cad"), nome: "Caixa de entrada", paiId: null, entrada: true, criadoEm: nowISO() };
+      state.cadernos.push(c);
+      commit();
+    }
+    return c;
+  },
+  addCaderno(nome, paiId = null) {
+    const n = String(nome || "").trim().slice(0, 80);
+    if (!n) return null;
+    if (!state.cadernos) state.cadernos = [];
+    if (paiId && !state.cadernos.some((x) => x.id === paiId)) paiId = null;
+    const c = { id: uid("cad"), nome: n, paiId, criadoEm: nowISO() };
+    state.cadernos.push(c);
+    commit();
+    return c;
+  },
+  renomearCaderno(id, nome) {
+    const c = (state.cadernos || []).find((x) => x.id === id);
+    const n = String(nome || "").trim().slice(0, 80);
+    if (!c || !n) return null;
+    c.nome = n;
+    commit();
+    return c;
+  },
+  // Apagar um caderno NÃO apaga notas: os subcadernos sobem um nível e as notas vão para o
+  // caderno pai (ou ficam sem caderno). A Caixa de entrada não se apaga.
+  removerCaderno(id) {
+    const c = (state.cadernos || []).find((x) => x.id === id);
+    if (!c || c.entrada) return false;
+    for (const f of state.cadernos) if (f.paiId === id) f.paiId = c.paiId || null;
+    for (const r of state.resumos) if (r.cadernoId === id) r.cadernoId = c.paiId || null;
+    state.cadernos = state.cadernos.filter((x) => x.id !== id);
+    commit();
+    return true;
+  },
+  moverResumoParaCaderno(resumoId, cadernoId) {
+    const r = state.resumos.find((x) => x.id === resumoId);
+    if (!r) return null;
+    r.cadernoId = cadernoId && (state.cadernos || []).some((x) => x.id === cadernoId) ? cadernoId : null;
+    commit();
+    return r;
+  },
+  // Nota rápida: a 1ª linha vira o título; o resto, parágrafos. Vai para o caderno escolhido
+  // (padrão: Caixa de entrada) e guarda de que tela veio.
+  addNotaRapida({ texto, topicoId = null, cadernoId = null, tela = null }) {
+    const t = String(texto || "").replace(/\r/g, "").trim();
+    if (!t) return null;
+    const linhas = t.split("\n");
+    const primeira = linhas[0].trim();
+    const titulo = primeira.length > 80 ? primeira.slice(0, 78).replace(/\s+\S*$/, "") + "…" : primeira;
+    const corpo = (primeira.length > 80 ? linhas : linhas.slice(1)).join("\n").trim();
+    const escH = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const conteudoHTML = (corpo || primeira).split(/\n{2,}/).map((p) => `<p>${escH(p).replace(/\n/g, "<br>")}</p>`).join("");
+    const cad = cadernoId && (state.cadernos || []).some((x) => x.id === cadernoId) ? cadernoId : this.garantirCaixaEntrada().id;
+    return this.addResumo({ topicoId, titulo, conteudoHTML, cadernoId: cad, origem: { tipo: "nota-rapida", tela: tela || null } });
   },
   // Gera um resumo (rascunho editável) a partir de uma fonte do próprio usuário.
   // Síncrona por desenho (monta HTML na hora). No aparelho leve, um material ainda não baixado

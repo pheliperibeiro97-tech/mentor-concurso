@@ -1,7 +1,7 @@
 // Resumos: anotações em texto rico (negrito, itálico, sublinhado, marcador, cores,
 // listas), vinculadas a uma disciplina e (opcional) a um tópico. Importa de PDF/texto,
 // permite editar e imprimir.
-import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir, botaoImprimir, avisoIA, ligarDropZone, escolher, escolherTopicos, focarItem, iconImprimir, pedirNumero, abrirJanela, iconMapa , plural, skeletonDoc, comOcupado, dicaArquivo } from "../ui.js";
+import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir, botaoImprimir, avisoIA, ligarDropZone, escolher, escolherTopicos, focarItem, iconImprimir, pedirNumero, abrirJanela, iconMapa , plural, skeletonDoc, comOcupado, dicaArquivo, pedirTexto } from "../ui.js";
 import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
@@ -14,6 +14,9 @@ import { montarMarcacao } from "../marcacao.js";
 let marcarAberto = new Set(); // ids de resumos com a marcação tricromática aberta
 const filtroTop = { sel: [], aberto: false }; // multi-tópico (disciplinas/tópicos)
 let busca = "";
+// Caderno selecionado (Onda 6): "todos", "sem" (sem caderno) ou o id de um caderno (inclui os
+// subcadernos dele).
+let cadernoSel = "todos";
 let revModo = {}; // resumoId -> "reler" | "recordar" (modo da revisão vencida)
 let revRevelado = new Set(); // ids revelados no modo "recordar" (active recall)
 
@@ -74,6 +77,7 @@ export default function renderResumos(root, app) {
       <button class="btn btn-add btn-sm" data-action="novo">Novo resumo</button>
     </div>
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
+    ${cadernosBarraHTML(st)}
 
     <div class="plano-h"><h2>Resumos</h2>${st.resumos.length ? `<span class="cnt">${st.resumos.length}</span>` : ""}</div>
     <div class="lista-resumos">
@@ -156,6 +160,42 @@ export default function renderResumos(root, app) {
     editar: (el) => {
       const r = store.get().resumos.find((x) => x.id === el.getAttribute("data-id"));
       if (r) abrirEditarResumo(app, { resumo: r });
+    },
+    // ---- Cadernos (Onda 6) ----
+    "cad-sel": (el) => { cadernoSel = el.dataset.cad; app.refresh(); },
+    "cad-novo": async (el) => {
+      const pai = el.dataset.pai || null;
+      const nome = await pedirTexto(pai ? "Nome do subcaderno:" : "Nome do caderno:", { placeholder: "Ex.: Processo Civil · Recursos" });
+      if (!nome) return;
+      const c = store.addCaderno(nome, pai);
+      if (c) { cadernoSel = c.id; toast(`Caderno «${c.nome}» criado.`, "ok"); }
+      app.refresh();
+    },
+    "cad-renomear": async (el) => {
+      const c = store.cadernos().find((x) => x.id === el.dataset.cad);
+      if (!c) return;
+      const nome = await pedirTexto("Novo nome do caderno:", { valor: c.nome });
+      if (nome && store.renomearCaderno(c.id, nome)) app.refresh();
+    },
+    "cad-apagar": async (el) => {
+      const c = store.cadernos().find((x) => x.id === el.dataset.cad);
+      if (!c) return;
+      if (!(await confirmar(`Apagar o caderno «${c.nome}»? As notas NÃO são apagadas: vão para o caderno de cima (ou ficam sem caderno), e os subcadernos sobem um nível.`))) return;
+      store.removerCaderno(c.id);
+      cadernoSel = "todos";
+      app.refresh();
+    },
+    "mover-caderno": async (el) => {
+      const r = store.get().resumos.find((x) => x.id === el.dataset.id);
+      if (!r) return;
+      const cads = store.cadernos();
+      const caminho = (c) => { const p = []; let x = c; while (x) { p.unshift(x.nome); x = cads.find((y) => y.id === x.paiId); } return p.join(" › "); };
+      const opcoes = [{ value: "__sem", label: "Sem caderno" }, ...cads.map((c) => ({ value: c.id, label: caminho(c) })).sort((a, b) => a.label.localeCompare(b.label))];
+      const escolhido = await escolher(`Mover «${r.titulo}» para qual caderno?`, opcoes, { lista: true });
+      if (!escolhido) return;
+      store.moverResumoParaCaderno(r.id, escolhido === "__sem" ? null : escolhido);
+      toast("Movido.", "ok");
+      app.refresh();
     },
     remover: async (el) => {
       if (await confirmar("Remover este resumo?")) {
@@ -376,7 +416,8 @@ export function abrirEditarResumo(app, { resumo = null, prefill = null } = {}) {
           // Disciplina e tópico são OPCIONAIS: dá para anotar primeiro e organizar depois
           // (o resumo sem vínculo aparece na lista como "Sem disciplina").
           if (ehEdicao) { store.editarResumo(resumo.id, { titulo, disciplinaId, topicoId, conteudoHTML }); toast("Resumo atualizado."); }
-          else { store.addResumo({ titulo, disciplinaId, topicoId, conteudoHTML }); toast("Resumo salvo."); }
+          // (Onda 6) Novo resumo nasce no caderno que está aberto na lista.
+          else { store.addResumo({ titulo, disciplinaId, topicoId, conteudoHTML, cadernoId: cadernoSel !== "todos" && cadernoSel !== "sem" ? cadernoSel : null }); toast("Resumo salvo."); }
           fechar();
           app.refresh();
         },
@@ -439,6 +480,8 @@ function resumoHTML(st, r) {
   const vinc = topico
     ? `<button class="tag-topico lnk" data-action="ir-dossie" data-top="${topico.id}">${esc(nomeTopico(st, topico))}</button>`
     : `<span class="tag-topico">${esc(vinculoNome(st, r))}</span>`;
+  // (Onda 6) o caderno aparece junto, quando o resumo está num.
+  const cadR = r.cadernoId ? (st.cadernos || []).find((c) => c.id === r.cadernoId) : null;
   const vencida = !!(r.revisao && r.revisao.proxima <= todayISO());
   const modo = revModo[r.id] || "reler";
   const revelado = revRevelado.has(r.id);
@@ -451,7 +494,7 @@ function resumoHTML(st, r) {
       <div class="resumo-head">
         <b class="resumo-titulo" data-action="ler-resumo" data-id="${r.id}" role="button" tabindex="0" data-tip="Abrir/fechar a leitura do resumo">${esc(r.titulo)}</b>
         ${r.origem && r.origem.tipo === "ia-sintese" ? `<span class="selo selo-amarelo">${icone("bot")} síntese IA · confira</span>` : r.origem && (r.origem.tipo === "ia" || r.origem.tipo === "compilado") ? `<span class="selo selo-amarelo">${icone("bot")} rascunho · confira</span>` : ""}
-        ${vinc}
+        ${vinc}${cadR ? ` <span class="tag-caderno small" data-tip="Caderno">${icone("folder-open")} ${esc(cadR.nome)}</span>` : ""}
         <span class="spacer"></span>
         <span class="muted small">${fmtData(r.data)}</span>
       </div>
@@ -477,6 +520,7 @@ function resumoHTML(st, r) {
             <button class="lnk" data-action="mapa-mental" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gerar um mapa mental deste resumo (IA).">${iconMapa} Mapa mental</button>
             <button class="lnk" data-action="imprimir" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Imprimir ou salvar em PDF.">${iconImprimir} Imprimir</button>
             <button class="lnk" data-action="editar" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Editar este resumo.">${icone("square-pen")} Editar</button>
+            <button class="lnk" data-action="mover-caderno" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Guardar este resumo num caderno.">${icone("folder-open")} Mover para caderno</button>
             <button class="lnk lnk-danger" data-action="remover" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Remover este resumo.">${icone("x")} Remover</button>
           </div>
         </details>
@@ -528,9 +572,40 @@ function revisaoResumoHTML(r, vencida, modo, revelado) {
 
 // ---------- helpers ----------
 // Resumos após o filtro de disciplina + a busca atuais (fonte única para a lista e a impressão).
+// Ids do caderno e de todos os subcadernos dele.
+function cadernoEDescendentes(st, id) {
+  const cads = st.cadernos || [];
+  const out = new Set([id]);
+  let mudou = true;
+  while (mudou) { mudou = false; for (const c of cads) if (c.paiId && out.has(c.paiId) && !out.has(c.id)) { out.add(c.id); mudou = true; } }
+  return out;
+}
+// Barra de cadernos: Todos, Sem caderno e a árvore, com a contagem de cada um.
+function cadernosBarraHTML(st) {
+  const cads = st.cadernos || [];
+  if (cadernoSel !== "todos" && cadernoSel !== "sem" && !cads.some((c) => c.id === cadernoSel)) cadernoSel = "todos";
+  const n = (id) => { const ids = cadernoEDescendentes(st, id); return st.resumos.filter((r) => ids.has(r.cadernoId)).length; };
+  const semN = st.resumos.filter((r) => !r.cadernoId || !cads.some((c) => c.id === r.cadernoId)).length;
+  const chip = (cad, rot, cnt, nivel = 0) => `<button type="button" class="cad-chip${cadernoSel === cad ? " on" : ""}" data-action="cad-sel" data-cad="${esc(cad)}" style="${nivel ? `margin-left:${nivel * 10}px` : ""}">${nivel ? "↳ " : ""}${esc(rot)} <span class="cad-n">${cnt}</span></button>`;
+  const filhos = (pai) => cads.filter((c) => (c.paiId || null) === pai).sort((a, b) => (a.entrada ? -1 : b.entrada ? 1 : a.nome.localeCompare(b.nome)));
+  const arvore = [];
+  const andar = (pai, nivel) => { for (const c of filhos(pai)) { arvore.push(chip(c.id, c.nome, n(c.id), nivel)); andar(c.id, nivel + 1); } };
+  andar(null, 0);
+  const atual = cads.find((c) => c.id === cadernoSel);
+  return `<div class="cadernos-barra" aria-label="Cadernos">
+    <span class="cad-rot small muted">${icone("folder-open")} Cadernos:</span>
+    ${chip("todos", "Todos", st.resumos.length)}
+    ${semN && cads.length ? chip("sem", "Sem caderno", semN) : ""}
+    ${arvore.join("")}
+    <button type="button" class="lnk small" data-action="cad-novo">+ caderno</button>
+    ${atual ? `<span class="cad-acoes small">· <button type="button" class="lnk" data-action="cad-novo" data-pai="${esc(atual.id)}">+ subcaderno</button>${atual.entrada ? "" : ` · <button type="button" class="lnk" data-action="cad-renomear" data-cad="${esc(atual.id)}">renomear</button> · <button type="button" class="lnk lnk-danger" data-action="cad-apagar" data-cad="${esc(atual.id)}">apagar</button>`}</span>` : ""}
+  </div>`;
+}
 function resumosFiltrados(st) {
   // Recém-criados primeiro (padrão), como nos flashcards/questões.
   let l = [...st.resumos].sort((a, b) => (a.data < b.data ? 1 : -1));
+  if (cadernoSel === "sem") { const cads = st.cadernos || []; l = l.filter((r) => !r.cadernoId || !cads.some((c) => c.id === r.cadernoId)); }
+  else if (cadernoSel !== "todos") { const ids = cadernoEDescendentes(st, cadernoSel); l = l.filter((r) => ids.has(r.cadernoId)); }
   l = l.filter((r) => itemNoFiltro(st, r, filtroTop.sel));
   const q = busca.trim().toLowerCase();
   if (q) l = l.filter((r) => r.titulo.toLowerCase().includes(q) || textoPuro(r.conteudoHTML).toLowerCase().includes(q));
