@@ -25,6 +25,7 @@ const FORMULARIOS = [
   { top: "#res-top", disc: "#res-disc", fontes: ["#res-titulo", "#res-editor"] },
   { top: "#err-top", disc: "#err-disc", fontes: ["#err-desc", "#imp-texto"] },
   { top: "#fc-add-top", fontes: ["#fc-add-texto"] },
+  { top: "#nota-top", fontes: ["#nota-texto"] }, // nota rápida (Onda 6)
   // Questões: o seletor mora num bloco próprio ("Vincular todas ao tópico" + botão), que some
   // inteiro; a caixa entra antes da linha (que também tem "Importar de arquivo").
   { top: "#q-add-top", fontes: ["#q-add-texto"], botao: "#q-add-top-btn", bloco: ".inline", ancora: ".add-via-linha" },
