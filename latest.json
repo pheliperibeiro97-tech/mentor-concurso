@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmwrRkhrNVIxZFNvYU9JR2tWRXdsdWN6SnhjeGNxZVIxNzdVSnNnTmdjVks4V0hHTXpDTmxVVmxlRDdvWG5Jb0hISE8ybGJOZEtqbmNxTVBTK3k5QUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTM0NjgzCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4xX3g2NC1zZXR1cC5leGUKRHFOKy9BeTFUT0NJcTJDRXR4VDdTL3M0UDRIUTF0RGxkVWswdjh4TU84djdJV24xcXE0blVRRXB2NEJOQ1NqTlBKQ2M1NytYRm5EcElkRWtUZG0wQ3c9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmh2TG9oYkJXWFNaK09sUWJpUjVERE9UUDA0UHB5Y2xNdWRNT2J3SzZJQkgwNStTVWI4d01FdG1qM2hOSDBNYVNySDdWWm5ocGNmUGc1ejJvZjQ4YndRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTQxODAwCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4yX3g2NC1zZXR1cC5leGUKYW5GQkVScUxRRUJ4Q1V3TjF6bkxScnQ2KzZ3YndIVGpxT2owOTFQSGg4UHUwZE9teHZpWUh6dGdSTEJGaUppMlpmRmRoRDQyUzlBZXBxaUt1aGFVQWc9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.2_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T06:44:53Z",
-  "version": "0.9.1",
-  "notes": "O Mentor passou a ler de verdade os seus materiais: busca por pagina nas apostilas, citacao que abre a pagina, sumula e artigo procurados ao pe da letra, e um teto de gasto com IA."
+  "pub_date": "2026-11-29T08:43:35Z",
+  "version": "0.9.2",
+  "notes": "Menos cadastro: o Mentor propoe, voce confirma. Registro de sessao de um toque, disciplina e topico propostos nos formularios, caixa Mandar para o Mentor e fila A confirmar no Hoje, semana em um clique."
 }
