@@ -8,6 +8,20 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.1",
+    data: "novembro/2026",
+    titulo: "O Mentor passou a ler de verdade os seus materiais",
+    itens: [
+      "🔴 O Mentor podia dizer que respondeu \"com base no seu material\" sem ter olhado para ele: quando existia um índice de busca por significado, a busca nas apostilas era descartada, e esse índice cobria só 2 dos seus materiais. Agora as duas buscas se somam, e nenhuma é jogada fora.",
+      "A busca nas apostilas passou a ser por PÁGINA: a resposta cita o material e a página, e o botão «abrir pág.» mostra exatamente o trecho de onde veio.",
+      "Súmula, artigo, tema, informativo e lei citados na pergunta são procurados ao pé da letra: «Súmula 385» traz as páginas que citam a súmula, não as que só têm o número 385 solto. Expressão entre aspas também é procurada exatamente.",
+      "A busca ficou muito mais certeira e rápida: nos testes com as suas apostilas, achar o material certo entre os 5 primeiros subiu de 10–35% para 90–100%, e cada busca leva milésimos de segundo.",
+      "O rodapé da resposta diz de onde veio o apoio (seu material, suas questões e flashcards, ou o guia do app) e, com o Gemini, o que foi enviado ao Google.",
+      "Gasto com IA: Configurações › IA mostra quantas chamadas, tokens e quanto (estimado) você gastou hoje e no mês, e deixa definir um teto. Atingido o teto, nada mais é enviado até o dia virar.",
+      "Flashcards e questões gerados de um trecho guardam o material e a página de onde vieram.",
+    ],
+  },
+  {
     v: "0.9.0",
     data: "novembro/2026",
     titulo: "Um aparelho não apaga mais o que o outro fez",
