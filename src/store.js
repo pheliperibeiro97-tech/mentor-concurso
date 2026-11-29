@@ -4876,6 +4876,32 @@ export const store = {
     const dias = dp ? Math.round((Date.parse(dp + "T12:00:00") - Date.now()) / 86400000) : null;
     return { agendador: state.config.agendador === "escada" ? "escada" : "fsrs", diasAteProva: dias !== null && dias >= 1 ? dias : null };
   },
+  // MEDIR RECORDAÇÃO DE VERDADE (Onda 7): retenção estimada pelo FSRS (o quanto você lembraria
+  // agora), o que está esquecendo (menor retenção) e o acerto por tipo de cartão — e não "o que
+  // você abriu". Só conta cartão já revisado no FSRS e não suspenso.
+  metricasRecordacao() {
+    const agora = new Date();
+    const dias = this.ctxAgendador().diasAteProva;
+    const comRet = [];
+    for (const f of state.flashcards) {
+      if (f.suspenso || !f.fsrs) continue;
+      const r = retencaoCartao(f, agora, dias);
+      if (r !== null && !Number.isNaN(r)) comRet.push({ f, r });
+    }
+    const media = comRet.length ? comRet.reduce((a, x) => a + x.r, 0) / comRet.length : null;
+    const esquecendo = comRet.filter((x) => x.r < 0.85).sort((a, b) => a.r - b.r).slice(0, 5).map((x) => ({ id: x.f.id, frente: x.f.frente, retencao: x.r }));
+    // Acerto por tipo: nota ≥ 3 (Difícil, Bom, Fácil) é lembrou; < 3 (Errei) é esqueceu.
+    const tipoDe = new Map(state.flashcards.map((f) => [f.id, (f.unidade && f.unidade.tipo) || (f.tipo === "afirmacao" ? "afirmacao" : "comum")]));
+    const porTipo = {};
+    for (const rv of state.revisoes || []) {
+      const t = tipoDe.get(rv.flashcardId);
+      if (!t) continue;
+      const o = (porTipo[t] = porTipo[t] || { n: 0, lembrou: 0 });
+      o.n++;
+      if ((rv.nota || 0) >= 3) o.lembrou++;
+    }
+    return { cartoes: comRet.length, retencaoMedia: media, esquecendo, porTipo };
+  },
   previaDiasFlashcard(f, q) {
     return previaDiasCartao(f, q, this.ctxAgendador());
   },

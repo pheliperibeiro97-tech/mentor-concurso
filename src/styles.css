@@ -7494,3 +7494,6 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .rel-sugerida { opacity: .9; border-left: 3px dashed var(--primary, #1d4ed8); padding-left: 6px; }
 .rel-confirmada { border-left: 3px solid var(--success, #16a34a); padding-left: 6px; }
 .jm-chip.st-naoconf { color: var(--warn-ink, #92400e); background: var(--warn-bg, rgba(245,158,11,.15)); border: 1px solid var(--warn-line, rgba(245,158,11,.4)); }
+/* Sua memória — Flashcards (Onda 7) */
+.fc-memoria .fc-esquecendo { margin: 4px 0 0; padding-left: 18px; }
+.fc-memoria .mem-tipo { margin-right: 12px; white-space: nowrap; }
