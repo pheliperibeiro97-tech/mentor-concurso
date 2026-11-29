@@ -212,14 +212,19 @@ export default function renderErros(root, app) {
 }
 
 function salvarErro(root, store, editId) {
-  const disciplinaId = root.querySelector("#err-disc").value || null;
+  let disciplinaId = root.querySelector("#err-disc").value || null;
   const topicoId = root.querySelector("#err-top").value || null;
   const descricao = root.querySelector("#err-desc").value.trim();
   const correto = root.querySelector("#err-correto").value.trim();
   const suaResposta = root.querySelector("#err-sua").value.trim();
   const motivoErro = root.querySelector("#err-motivo").value || null;
   if (!descricao) { toast("Descreva o erro/questão.", "erro"); return false; }
-  if (!disciplinaId && !topicoId) { toast("Vincule a uma disciplina (e, se quiser, a um tópico).", "erro"); return false; }
+  // A disciplina deixou de ser obrigatória (Onda 3): se ninguém escolheu, o Mentor propõe pela
+  // descrição; se nem assim, o erro entra sem disciplina ("Tópico não definido") em vez de travar.
+  if (!disciplinaId && !topicoId) {
+    const r = store.classificarConteudo ? store.classificarConteudo(descricao) : null;
+    if (r) disciplinaId = r.disciplinaId;
+  }
   if (editId) {
     store.editarErroManual(editId, { disciplinaId, topicoId, descricao, correto, suaResposta, motivoErro });
     toast("Erro atualizado.");
@@ -347,10 +352,11 @@ function abrirAdicionarErro(app) {
       "cancelar-add": () => fechar(),
       "importar-erros": () => {
         const texto = corpo.querySelector("#imp-texto").value;
-        const disc = corpo.querySelector("#err-disc").value || null;
+        let disc = corpo.querySelector("#err-disc").value || null;
         const top = corpo.querySelector("#err-top").value || null;
         if (!texto.trim()) return toast("Digite ou cole ao menos um erro.", "erro");
-        if (!disc && !top) return toast("Vincule a uma disciplina (e, se quiser, a um tópico).", "erro");
+        // Sem disciplina escolhida, o Mentor propõe pelo texto (Onda 3); não trava mais.
+        if (!disc && !top && store.classificarConteudo) { const r = store.classificarConteudo(texto); if (r) disc = r.disciplinaId; }
         const itens = store.prepararErros(texto);
         if (!itens.length) return toast("Nada reconhecido. Use 'descrição | resposta correta | motivo' por linha.", "erro");
         estado.disc = disc || "";

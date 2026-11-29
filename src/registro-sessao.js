@@ -43,7 +43,7 @@ function aulasDoTopico(st, topicoId) {
 // formulário completo continua em "Ajustar", preenchido com a proposta.
 // Os nomes de tópico do edital são enumerações ("(2) Princípios… · Administração Pública e
 // Constituição · …"): na proposta vai só a 1ª parte, e o nome inteiro fica na dica.
-const nomeCurto = (nome) => String(nome || "").split(" · ")[0];
+const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 const ORIGEM_TOPICO = { cronometro: "do cronômetro", questoes: "das questões que você fez", foco: "o seu foco do dia" };
 export function abrirPropostaSessao(store, app) {
   const st = store.get();

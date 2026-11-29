@@ -2,6 +2,12 @@
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
+import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
+
+// Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
+// classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
+// apostila já vinculadas; refeito quando muda o edital ou o conjunto de materiais.
+let modeloClassif = null;
 import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
@@ -3525,6 +3531,28 @@ export const store = {
     await this.exigirConteudoDoc(fonteId);
     const pg = pagina && Array.isArray(d.paginas) ? d.paginas.find((x) => x && x.n === pagina) : null;
     return { titulo: rotuloDocumento(state, d), pagina: pg ? pagina : null, texto: pg ? pg.texto || "" : d.texto || "", temPdf: this.temPdfDoc(d) };
+  },
+
+  // Propõe disciplina e tópico para um texto livre (formulários, entrada única).
+  // Devolve o resultado de src/classificador.js ou null.
+  classificarConteudo(texto, opts = {}) {
+    const docs = state.documentos || [];
+    const sig = `${state.perfilAtivo}:${state.topicos.length}:${state.disciplinas.length}:${docs.length}:${docs.filter((d) => Array.isArray(d.paginas) && d.paginas.length).length}`;
+    if (!modeloClassif || modeloClassif.sig !== sig) {
+      const exemplos = [];
+      for (const d of docs) {
+        if (!Array.isArray(d.paginas) || !d.paginas.length) continue;
+        const porN = new Map(d.paginas.map((p) => [p.n, (p && p.texto) || ""]));
+        for (const b of (d.estrutura && d.estrutura.blocos) || []) {
+          if (!b.topicoId || !b.pIni) continue;
+          let t = "";
+          for (let n = b.pIni; n <= Math.min(b.pFim || b.pIni, b.pIni + 9); n++) t += (porN.get(n) || "") + "\n";
+          if (t.trim().length > 300) exemplos.push({ topicoId: b.topicoId, texto: t.slice(0, 4000) });
+        }
+      }
+      modeloClassif = { sig, m: treinarClassificador({ disciplinas: state.disciplinas, topicos: state.topicos, exemplos }) };
+    }
+    return classificarTexto(modeloClassif.m, texto, opts);
   },
 
   // Recuperação para o CHAT. HÍBRIDA DE VERDADE (Onda 2, achado A3): a busca por página nos
