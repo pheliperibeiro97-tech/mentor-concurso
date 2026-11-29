@@ -23,14 +23,22 @@ const chaveDia = (agora) => "ctl:dia:" + agora.toISOString().slice(0, 10);
 
 // Reserva espaço para UM objeto novo. Devolve { ok: true } ou { ok: false, motivo }.
 // A recusa NÃO grava nada: quem martela o endpoint acima do teto não gera escrita no R2.
-export async function reservarCriacao(r2, { bytes, cofreNovo }, agora = new Date()) {
+// `tetoCofres`: só o teste local o muda (variável COFRE_TETO_NOVOS_DIA no `wrangler pages dev`),
+// porque um roteiro de migração cria mais de 3 cofres numa execução. Na produção não há a
+// variável e vale o teto acima.
+export function tetoCofresDoAmbiente(env) {
+  const n = Number(env && env.COFRE_TETO_NOVOS_DIA);
+  return Number.isInteger(n) && n > 0 ? n : TETO_COFRES_NOVOS_DIA;
+}
+
+export async function reservarCriacao(r2, { bytes, cofreNovo, tetoCofres = TETO_COFRES_NOVOS_DIA }, agora = new Date()) {
   const k = chaveDia(agora);
   const obj = await r2.get(k);
   let c = { cofresNovos: 0, bytesNovos: 0 };
   if (obj) {
     try { c = { ...c, ...(await obj.json()) }; } catch (_) { /* contador ilegível: recomeça */ }
   }
-  if (cofreNovo && c.cofresNovos >= TETO_COFRES_NOVOS_DIA) return { ok: false, motivo: "cofres-novos" };
+  if (cofreNovo && c.cofresNovos >= tetoCofres) return { ok: false, motivo: "cofres-novos" };
   if (c.bytesNovos + bytes > TETO_BYTES_NOVOS_DIA) return { ok: false, motivo: "bytes-novos" };
   if (cofreNovo) c.cofresNovos++;
   c.bytesNovos += bytes;

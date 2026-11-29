@@ -16,7 +16,9 @@
 // Na web não há cofre do sistema: os segredos continuam no IndexedDB, sob a CSP. A limitação
 // está documentada (a CSP reduz o risco de um script alheio lê-los; não o elimina).
 
-export const SEGREDOS = [["iaKey"], ["iaKeyReserva"], ["syncNuvem", "frase"]];
+// `syncNuvem.cofreId` (Onda 4): o endereço aleatório do cofre. Quem o tem lê o envelope cifrado e
+// pode apagar conteúdo, então é tratado como segredo também.
+export const SEGREDOS = [["iaKey"], ["iaKeyReserva"], ["syncNuvem", "frase"], ["syncNuvem", "cofreId"]];
 export const MARCA = "segredosNoSistema";
 
 const nomeDe = (cam) => "config." + cam.join(".");

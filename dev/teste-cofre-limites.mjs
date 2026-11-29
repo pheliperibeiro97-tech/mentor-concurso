@@ -44,8 +44,18 @@ const envelope = (bytes) => {
   return JSON.stringify({ ...base, ct: "x".repeat(Math.max(0, bytes - JSON.stringify(base).length)) });
 };
 const idDe = (i) => ("cofre" + String(i).padStart(4, "0")).padEnd(43, "a");
-const put = async (env, id, bytes, headers = {}) =>
-  Cofre.onRequestPut({ env, params: { id }, request: new Request("https://x/v1/cofre/" + id, { method: "PUT", body: envelope(bytes), headers }) });
+// Como o app real (0.9.0+): lê a versão e manda `If-Match`, ou `If-None-Match: *` ao criar.
+// `cego` = como o app antigo, sem pré-condição nenhuma (desde a Onda 4, recusado com 428).
+const put = async (env, id, bytes, headers = {}, { cego = false } = {}) => {
+  const h = { ...headers };
+  if (!cego && !h["If-Match"] && !h["If-None-Match"]) {
+    const atual = await env.COFRE_R2.head("cofre:" + id);
+    if (atual) h["If-Match"] = atual.httpEtag; else h["If-None-Match"] = "*";
+  }
+  return Cofre.onRequestPut({ env, params: { id }, request: new Request("https://x/v1/cofre/" + id, { method: "PUT", body: envelope(bytes), headers: h }) });
+};
+const del = async (env, id, headers = {}) =>
+  Cofre.onRequestDelete({ env, params: { id }, request: new Request("https://x/v1/cofre/" + id, { method: "DELETE", headers }) });
 const putP = async (env, id, doc, bytes) =>
   Pacote.onRequestPut({ env, params: { id, doc }, request: new Request(`https://x/v1/cofre/${id}/p/${doc}`, { method: "PUT", body: envelope(bytes) }) });
 const contador = async (r2) => {
@@ -119,14 +129,40 @@ const silenciar = console.log; console.log = () => {}; // os logs de evento das 
   const novo = { "X-Mentor-Formato": "2" };
   ok((await put(env, idDe(1), 1000, { ...novo, "If-None-Match": "*" })).status === 200, "app novo cria o cofre (If-None-Match: *)");
   ok(r2.mapa.get("cofre:" + idDe(1)).meta?.formato === "2", "o cofre guarda o formato de quem gravou");
-  const antigo = await put(env, idDe(1), 1000);
-  ok(antigo.status === 409 && (await antigo.json()).codigo === "ATUALIZE", "app antigo num cofre do formato novo recebe 409 ATUALIZE");
+  // App antigo (sem pré-condição): desde a Onda 4 é recusado antes de qualquer outra regra.
+  const antigo = await put(env, idDe(1), 1000, {}, { cego: true });
+  ok(antigo.status === 428 && (await antigo.json()).codigo === "PRECONDICAO", "app antigo (sem pré-condição) recebe 428");
+  // Pré-condição certa, formato antigo declarado: continua barrado pelo formato.
+  const formatoVelho = await put(env, idDe(1), 1000, { "X-Mentor-Formato": "1" });
+  ok(formatoVelho.status === 409 && (await formatoVelho.json()).codigo === "ATUALIZE", "formato antigo num cofre do formato novo recebe 409 ATUALIZE");
   ok((await put(env, idDe(1), 1000, novo)).status === 200, "app novo continua gravando");
   ok((await put(env, idDe(1), 1000, { ...novo, "If-None-Match": "*" })).status === 412, "criar um cofre que já existe dá 412 (não sobrescreve)");
-  // Compatibilidade: cofre ainda no formato antigo aceita o app antigo, e o app novo o migra.
+  // Compatibilidade: cofre gravado sem formato (antes da Onda 1) é regravado pelo app novo.
   await put(env, idDe(2), 1000);
-  ok((await put(env, idDe(2), 1000)).status === 200, "cofre no formato antigo continua aceitando o app antigo");
   ok((await put(env, idDe(2), 1000, novo)).status === 200 && r2.mapa.get("cofre:" + idDe(2)).meta?.formato === "2", "o app novo grava e o cofre passa ao formato novo");
+}
+
+// 8. Onda 4: pré-condição obrigatória, endereço antigo vira ponteiro só de leitura, DELETE.
+{
+  const r2 = r2Falso(); const env = { COFRE_R2: r2 };
+  const novo = { "X-Mentor-Formato": "2" };
+  ok((await put(env, idDe(5), 1000, novo, { cego: true })).status === 428, "criar sem If-None-Match: * recebe 428");
+  ok(!r2.mapa.has("cofre:" + idDe(5)), "a recusa não cria nada");
+  ok((await put(env, idDe(5), 1000, novo)).status === 200, "criar com If-None-Match: * passa");
+  ok((await put(env, idDe(5), 1000, novo, { cego: true })).status === 428, "regravar sem If-Match recebe 428");
+  // Ponteiro: grava com X-Mentor-Movido e daí em diante é só de leitura.
+  ok((await put(env, idDe(5), 500, { ...novo, "X-Mentor-Movido": "1" })).status === 200, "gravar o ponteiro (X-Mentor-Movido) passa");
+  ok(r2.mapa.get("cofre:" + idDe(5)).meta?.movido === "1", "o cofre fica marcado como movido");
+  const depois = await put(env, idDe(5), 1000, novo);
+  ok(depois.status === 410 && (await depois.json()).codigo === "MOVIDO", "endereço movido recusa gravação (410 MOVIDO)");
+  ok((await putP(env, idDe(5), "doc-x", 1000)).status === 410, "endereço movido recusa conteúdo novo (410)");
+  const g = await Cofre.onRequestGet({ env, params: { id: idDe(5) }, request: new Request("https://x") });
+  ok(g.status === 200, "o ponteiro continua legível");
+  // DELETE exige If-Match com a versão lida.
+  ok((await del(env, idDe(5))).status === 428, "DELETE sem If-Match recebe 428");
+  ok((await del(env, idDe(5), { "If-Match": '"outra"' })).status === 412, "DELETE com versão errada recebe 412");
+  ok((await del(env, idDe(5), { "If-Match": (await r2.head("cofre:" + idDe(5))).httpEtag })).status === 200 && !r2.mapa.has("cofre:" + idDe(5)), "DELETE com a versão certa apaga");
+  ok((await del(env, idDe(5), { "If-Match": '"x"' })).status === 404, "DELETE de cofre inexistente: 404");
 }
 
 console.log = silenciar;
@@ -134,4 +170,4 @@ if (erros.length) {
   console.error("FALHOU:\n- " + erros.join("\n- "));
   process.exit(1);
 }
-console.log("OK: limites diários de criação no cofre; uso real (84 MB iniciais, sincronizações) passa");
+console.log("OK: limites diários de criação no cofre; uso real passa; pré-condição obrigatória, ponteiro só de leitura e DELETE condicional");

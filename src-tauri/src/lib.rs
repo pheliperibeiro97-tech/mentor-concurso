@@ -361,7 +361,7 @@ const SERVICO_SEGREDOS: &str = "com.felipe.mentorconcurso";
 
 fn entrada_segredo(nome: &str) -> Result<keyring::Entry, String> {
     // Só os nomes que o app usa: nada de ler credencial alheia por este comando.
-    const PERMITIDOS: [&str; 3] = ["config.iaKey", "config.iaKeyReserva", "config.syncNuvem.frase"];
+    const PERMITIDOS: [&str; 4] = ["config.iaKey", "config.iaKeyReserva", "config.syncNuvem.frase", "config.syncNuvem.cofreId"];
     if !PERMITIDOS.contains(&nome) {
         return Err(format!("segredo desconhecido: {}", nome));
     }
