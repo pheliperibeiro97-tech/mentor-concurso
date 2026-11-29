@@ -8,6 +8,17 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.8",
+    data: "novembro/2026",
+    titulo: "Ler e anotar, e notas que se ligam",
+    itens: [
+      "«Ler e anotar» em cada material (menu ⋯): o texto da página de um lado e as suas anotações do outro. Selecione um trecho para grifar em 3 cores ou comentar. No celular, as duas metades viram abas.",
+      "As anotações ficam presas ao trecho, não à posição: se a página for relida (Visão ou arquivo novo), elas acompanham o texto. Se o trecho sumir, a anotação aparece como «a revalidar» para você escolher de novo; nunca é pintada em outro lugar.",
+      "A página de cada tópico ganhou «Anotações de leitura»: um clique abre o leitor naquela página.",
+      "«Sugerir ligações» em cada resumo: a IA aponta as suas notas que complementam, aprofundam, exemplificam, são exceção ou contradizem aquela. As notas não mudam; você confirma, troca o tipo ou desfaz.",
+    ],
+  },
+  {
     v: "0.9.7",
     data: "novembro/2026",
     titulo: "Nota rápida e cadernos",
