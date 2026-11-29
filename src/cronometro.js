@@ -203,6 +203,7 @@ export function snapshot() {
     fase: s.fase,
     topicoId: s.topicoId,
     perfilId: s.perfilId,
+    iniciadoEm: s.iniciadoEm || 0,
     faseNome: s.faseNome,
     topicoLabel: s.topicoLabel,
     cor: s.cor,
@@ -241,6 +242,9 @@ export function onTick(fn) {
 export function iniciar() {
   if (s.running) return;
   garantirAudio(); // gesto do usuário: libera o som do alarme depois
+  // Hora em que a SESSÃO começou (não a retomada de uma pausa): é a janela em que o registro de
+  // um toque procura as questões feitas e as páginas lidas (src/proposta-sessao.js).
+  if (!s.base) s.iniciadoEm = Date.now();
   s.running = true;
   s.startedAt = Date.now();
   s.pausedAt = 0; // saiu da pausa
@@ -261,6 +265,7 @@ export function zerar() {
   s.running = false;
   s.startedAt = 0;
   s.base = 0;
+  s.iniciadoEm = 0;
   s.pausedAt = 0;
   s.alvoAtingido = false;
   // Pomodoro: zerar reinicia o ciclo (fase estudo, sessão 1, acumulado 0) — evita

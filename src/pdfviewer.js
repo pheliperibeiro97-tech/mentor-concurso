@@ -13,6 +13,7 @@
 import { esc } from "./util.js";
 import { baixarArquivo, toast, toastCarregando } from "./ui.js";
 import { icone } from "./icones.js";
+import { registrarAtividade } from "./atividade.js";
 
 function dataUrlToUint8(dataUrl) {
   const base64 = dataUrl.split(",")[1] || "";
@@ -48,6 +49,8 @@ function nomeDeArquivo(titulo) {
 }
 
 function abrirPdfNativo(dataUrl, titulo, paginaInicial) {
+  // O leitor nativo não conta as páginas viradas: fica registrada só a abertura.
+  registrarAtividade({ tipo: "leitura", titulo: titulo || "PDF", pagina: paginaInicial || 1 });
   const nome = nomeDeArquivo(titulo);
   const bytes = dataUrlToUint8(dataUrl);
   // `File` em vez de `Blob` porque ele carrega um nome — mas MEDIDO: o nome NÃO chega à URL
@@ -430,8 +433,12 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
   }
 
   // Atualiza o número da página conforme a rolagem (página cujo topo passou do meio).
+  // Cada página em que o leitor PARA vira rastro de leitura (o registro de sessão de um toque
+  // propõe "págs. 12 a 31" a partir dele; src/atividade.js descarta a repetição da mesma página).
   scroll.addEventListener("scroll", () => {
-    if (document.activeElement !== numInput) numInput.value = paginaAtual();
+    const atual = paginaAtual();
+    if (document.activeElement !== numInput) numInput.value = atual;
+    registrarAtividade({ tipo: "leitura", titulo: titulo || "PDF", pagina: atual });
   });
 
   numInput.addEventListener("change", () => irPara(parseInt(numInput.value, 10)));

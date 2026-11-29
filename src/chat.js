@@ -7,6 +7,7 @@ import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte } from "./
 import { esc, humanizarErroIA } from "./util.js";
 import { icone } from "./icones.js";
 import { skeletonDoc, plural, md, abrirJanela, toast } from "./ui.js";
+import { registrarAtividade } from "./atividade.js";
 import { rotuloDocumento } from "./estrutura.js";
 
 export function montarChat(store, app) {
@@ -438,6 +439,7 @@ async function abrirFonteCitada(store, fonteId, pagina) {
   try { p = await store.paginaDaFonte(fonteId, pagina); } catch (e) { return toast(e.message, "erro"); }
   if (!p) return toast("Não achei mais esse trecho (o material foi apagado ou mudou).", "erro");
   const titulo = `${p.titulo}${p.pagina ? ` · pág. ${p.pagina}` : ""}`;
+  registrarAtividade({ tipo: "leitura", titulo: p.titulo, pagina: p.pagina || null });
   const pdf = p.temPdf ? `<p class="u-mt-8"><button class="btn btn-soft btn-sm" data-abrir-pdf>${icone("file-text")} Abrir no PDF nesta página</button></p>` : "";
   abrirJanela({
     titulo,
