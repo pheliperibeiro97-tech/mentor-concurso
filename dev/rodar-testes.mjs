@@ -18,6 +18,14 @@ const raiz = resolve(aqui, "..");
 // tem duas falhas conhecidas ensina a ignorar falhas.
 const SEM_DADOS = new Set(["teste-trilha.mjs", "teste-incidencia.mjs"]);
 
+// Defeitos REPRODUZIDOS e ainda não corrigidos. O teste afirma o comportamento certo, então
+// hoje falha — e essa falha não derruba a suíte. Se ele passar, a suíte FALHA de propósito:
+// o defeito foi corrigido e o nome tem de sair daqui para o teste virar proteção de verdade.
+// Uma lista que só cresce vira o mesmo "ignore as falhas" que SEM_DADOS evita.
+const FALHA_ESPERADA = new Map([
+  ["teste-sync-divergencia.mjs", "A1: edição divergente perde dado; corrigido pela mesclagem por item"],
+]);
+
 const filtro = (process.argv.find((a) => a.startsWith("--so=")) || "").slice(5).split(",").filter(Boolean);
 
 const arquivos = readdirSync(aqui)
@@ -27,11 +35,22 @@ const arquivos = readdirSync(aqui)
   .sort();
 
 let falharam = [];
+let esperadas = 0;
 const t0 = Date.now();
 for (const f of arquivos) {
   const nome = f.replace(/^teste-|\.mjs$/g, "");
   const r = spawnSync(process.execPath, [resolve(aqui, f)], { cwd: raiz, encoding: "utf8" });
   const ok = r.status === 0;
+  if (FALHA_ESPERADA.has(f)) {
+    if (ok) {
+      process.stdout.write(`  PASSOU ${nome}: estava como falha esperada (${FALHA_ESPERADA.get(f)}). Tire-o de FALHA_ESPERADA.\n`);
+      falharam.push(nome);
+    } else {
+      process.stdout.write(`  xfail ${nome}: ${FALHA_ESPERADA.get(f)}\n`);
+      esperadas++;
+    }
+    continue;
+  }
   process.stdout.write(`${ok ? "  ok  " : "  FALHA"} ${nome}\n`);
   if (!ok) {
     falharam.push(nome);
@@ -47,5 +66,8 @@ if (falharam.length) {
   console.error(`\n${falharam.length} de ${arquivos.length} falharam em ${seg}s: ${falharam.join(", ")}`);
   process.exit(1);
 }
-console.log(`\n${arquivos.length} testes passaram em ${seg}s.`);
+console.log(
+  `\n${arquivos.length - esperadas} testes passaram em ${seg}s.` +
+    (esperadas ? ` ${esperadas} falha(s) esperada(s), de defeito conhecido.` : "")
+);
 if (SEM_DADOS.size) console.log(`(fora da suíte, por falta de arquivos de dados: ${[...SEM_DADOS].join(", ")})`);
