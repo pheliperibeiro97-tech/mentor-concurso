@@ -13,12 +13,22 @@ import { extrairPdfPaginas, rasterizarPaginas, rasterizarPaginasStream, arquivoP
 import { extrairTextoArquivo } from "../ia-provider.js";
 import { abrirVisualizadorPdf } from "../pdfviewer.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
+import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { detectarEstrutura, limparRuidoDePaginas, ehEstruturaForte, disciplinaDoDocumento, tituloCurtoDoc, ordenarDocumentos, cursosConhecidos, GRUPO_AVULSOS } from "../estrutura.js";
 
 // Grupos (disciplina/tópico) RECOLHIDOS na lista de materiais. Vive na sessão, como o
 // equivalente do Plano do cursinho: com uma aula por PDF, uma disciplina sozinha ocupa dezenas
 // de cartões e chegar à seguinte é rolagem pura.
 const gruposRecolhidos = new Set();
+
+// DESEMPENHO (Onda 4, 29/11/2026): com 495 materiais a tela montava 3.969 botões e 49.600 nós,
+// e cada clique redesenhava tudo (~280 ms no computador; de 3 a 5 vezes isso no celular). O
+// conteúdo de um <details> FECHADO — os dois menus do cartão, a lista de tópicos, um grupo
+// inteiro — só entra no DOM quando ele é aberto (src/adiado.js). Com muitos materiais, os
+// grupos começam recolhidos; sem agrupar, a lista mostra 60 por vez.
+let gruposIniciados = false;
+const MUITOS_MATERIAIS = 40;
+let limiteLista = 60;
 
 // Mini-diálogo de FAIXA DE PÁGINAS (de–até) para gerar/extrair de um trecho por número de página.
 // Devolve { de, ate } (validado, 1..maxPag) ou null se cancelar.
@@ -389,6 +399,10 @@ export default function renderDocumentos(root, app) {
   // que ele cobre). Quem tinha essa preferência gravada volta ao padrão em vez de ficar num
   // modo sem opção correspondente na tela.
   const agrup = st.config.materialAgrupamento === "nenhum" ? "nenhum" : "disciplina";
+  if (!gruposIniciados && docs.length) {
+    gruposIniciados = true;
+    if (docs.length > MUITOS_MATERIAIS && agrup === "disciplina") for (const g of agruparDocs(st, docs, agrup)) if (g.titulo) gruposRecolhidos.add(g.titulo);
+  }
 
   root.innerHTML = `
     ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.")}
@@ -433,22 +447,20 @@ export default function renderDocumentos(root, app) {
 
   // Abrir/fechar um grupo à mão: guarda sem re-renderizar (re-render fecharia o que acabou de abrir).
   // Também roda depois da busca, que reescreve a lista inteira sem passar pelo render da tela.
-  const ligarGrupos = () =>
-    root.querySelectorAll("details.doc-grupo[data-grupo]").forEach((det) =>
-      det.addEventListener("toggle", () => {
-        const nome = det.getAttribute("data-grupo");
-        if (det.open) gruposRecolhidos.delete(nome);
-        else gruposRecolhidos.add(nome);
-      })
-    );
-  ligarGrupos();
+  // Um ouvinte na lista (fase de captura: `toggle` não borbulha) serve aos grupos e aos menus,
+  // inclusive aos que a busca reescreve. Abrir: põe no DOM o conteúdo adiado.
+  ligarAdiados(root.querySelector(".lista-docs"), (det) => {
+    if (!det.matches("details.doc-grupo[data-grupo]")) return;
+    const nome = det.getAttribute("data-grupo");
+    if (det.open) gruposRecolhidos.delete(nome);
+    else gruposRecolhidos.add(nome);
+  });
 
   const buscaEl = root.querySelector("#busca");
   buscaEl?.addEventListener("input", (e) => {
     busca = e.target.value;
     const lista = root.querySelector(".lista-docs");
     lista.innerHTML = listaDocsHTML(store, st, docsFiltrados(store, st), agrup, busca);
-    ligarGrupos();
   });
 
 
@@ -794,6 +806,10 @@ export default function renderDocumentos(root, app) {
     },
     // Recolher/expandir TODOS os grupos de uma vez. O estado de cada um também é lembrado
     // quando o usuário abre ou fecha à mão (listener logo abaixo do render).
+    "doc-mostrar-mais": () => {
+      limiteLista += 100;
+      app.refresh();
+    },
     "doc-grupos-toggle": () => {
       const titulos = [...root.querySelectorAll("details.doc-grupo")].map((d) => d.getAttribute("data-grupo"));
       if (gruposRecolhidos.size) gruposRecolhidos.clear();
@@ -1398,6 +1414,7 @@ function buscaSemanticaHTML(store) {
 
 // Lista de materiais agrupada (por disciplina/tópico) ou plana.
 function listaDocsHTML(store, st, docs, modo, busca) {
+  limparAdiados(); // a lista anterior saiu do DOM: o que ela guardava não serve mais
   if (!docs.length) {
     if (busca) {
       return vazio("Nada encontrado para a busca\nTente outra palavra, ou limpe o campo de busca.", "", icone("search"));
@@ -1410,16 +1427,26 @@ function listaDocsHTML(store, st, docs, modo, busca) {
   }
   const grupos = agruparDocs(st, docs, modo);
   if (grupos.length === 1 && grupos[0].titulo === null) {
-    return docs.map((d) => docHTML(store, st, d, busca)).join("");
+    // Sem agrupar: 60 por vez; o material aberto sempre entra.
+    let lim = limiteLista;
+    const iAberto = abertoId ? docs.findIndex((d) => d.id === abertoId) : -1;
+    if (iAberto >= lim) lim = iAberto + 1;
+    const resto = docs.length - lim;
+    return docs.slice(0, lim).map((d) => docHTML(store, st, d, busca)).join("") +
+      (resto > 0 ? `<button class="btn btn-ghost btn-sm doc-mostrar-mais" data-action="doc-mostrar-mais">${icone("chevron-down")} Mostrar mais ${Math.min(resto, 100)} (faltam ${resto})</button>` : "");
   }
   return grupos
-    .map(
-      (g) => `
-      <details class="doc-grupo" data-grupo="${esc(g.titulo)}" ${busca || !gruposRecolhidos.has(g.titulo) ? "open" : ""}>
+    .map((g) => {
+      // O grupo do material aberto (vindo do Dossiê, por exemplo) nunca fica recolhido.
+      if (abertoId && g.docs.some((d) => d.id === abertoId)) gruposRecolhidos.delete(g.titulo);
+      const aberto = busca || !gruposRecolhidos.has(g.titulo);
+      const cartoes = () => g.docs.map((d) => docHTML(store, st, d, busca, modo === "disciplina" ? g.titulo : "")).join("");
+      return `
+      <details class="doc-grupo" data-grupo="${esc(g.titulo)}" ${aberto ? "open" : `data-adiado="${adiar(cartoes)}"`}>
         <summary class="doc-grupo-head"><span class="doc-grupo-seta">${icone("chevron-right")}</span>${esc(g.titulo)} <span class="doc-grupo-n">${g.docs.length}</span></summary>
-        ${g.docs.map((d) => docHTML(store, st, d, busca, modo === "disciplina" ? g.titulo : "")).join("")}
-      </details>`
-    )
+        ${aberto ? cartoes() : ""}
+      </details>`;
+    })
     .join("");
 }
 
@@ -1978,11 +2005,10 @@ function topicosVinculadosHTML(st, d) {
   if (tops.length === 1) return chip(tops[0]);
   const discs = [...new Set(tops.map((t) => (st.disciplinas.find((x) => x.id === t.disciplinaId) || {}).nome).filter(Boolean))];
   const resumoDiscs = discs.slice(0, 2).join(", ") + (discs.length > 2 ? ` +${discs.length - 2}` : "");
-  return `<details class="doc-topicos">
+  return `<details class="doc-topicos" data-adiado="${adiar(`<div class="doc-topicos-lista">${tops.map(chip).join("")}</div>`)}">
     <summary class="lnk" data-tip="Ver os tópicos do edital que este material cobre, com as páginas de cada um." data-tip-pos="cima-esq">
       ${icone("list-checks")} ${plural(tops.length, "tópico do edital", "tópicos do edital")}${resumoDiscs ? ` · ${esc(resumoDiscs)}` : ""} ${icone("chevron-down")}
     </summary>
-    <div class="doc-topicos-lista">${tops.map(chip).join("")}</div>
   </details>`;
 }
 
@@ -2101,40 +2127,16 @@ function docHTML(store, st, d, busca, grupoNome = "") {
     : naNuvem
     ? `<span class="doc-data" data-tip="O texto deste material está no seu cofre e ainda não foi baixado NESTE aparelho. Ele desce sozinho quando você usar o material — ou clique para baixar agora." data-tip-pos="cima-esq"><a href="#" class="lnk" data-action="baixar-conteudo" data-id="${d.id}">${icone("cloud")} baixar conteúdo</a></span>`
     : "";
-  const sub = [tipo.lb, nPag ? `${nPag} ${nPag === 1 ? "página" : "páginas"}` : "", nTop ? `${nTop} ${nTop === 1 ? "tópico" : "tópicos"}` : "", nFig ? `${nFig} ${nFig === 1 ? "figura" : "figuras"}` : "", selo, dataTxt].filter(Boolean).join(" · ");
-  return `
-    <div class="card doc-item" data-foco-id="${d.id}">
-      <div class="doc-head">
-        <div class="doc-ident">
-          <span class="doc-tipo-ico" data-tip="${tipo.lb}">${icone(tipo.ic)}</span>
-          <div class="doc-ident-txt">
-            <span class="doc-titulo" data-action="abrir" data-id="${d.id}" role="button" tabindex="0" data-tip="${esc(d.titulo)}">${esc(tituloCurtoDoc(d.titulo, grupoNome))}</span>
-            <div class="doc-sub muted small">${sub}</div>
-          </div>
-        </div>
-        <div class="doc-meta">
-          ${topicosVinculadosHTML(st, d)}
-          ${pend ? `<button class="tag-ocr" data-action="ir-ocr" data-id="${d.id}" data-tip="Abrir o material e ler estas páginas com a Visão (elas vieram escaneadas, sem texto)." data-tip-pos="cima-dir">${icone("hourglass")} ${plural(pend, "página escaneada", "páginas escaneadas")}</button>` : ""}
-          ${d.binarioDescartado ? `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>` : ""}
-          ${
-            // No aparelho leve o material chega SEM texto — e a condição por texto escondia o
-            // menu inteiro, deixando o usuário sem caminho para gerar a partir de um material
-            // que ele tem. O conteúdo desce sozinho quando ele escolhe uma das opções.
-            (d.texto || "").trim() || naNuvem
-              ? `<details class="doc-mais doc-gerar-menu">
-                   <summary class="lnk" data-tip-pos="cima-dir" data-tip="Criar flashcards, questões e mapa mental a partir deste material.">${icone("sparkles")} Gerar com IA ${icone("chevron-down")}</summary>
+  // Conteúdo dos dois menus: só vai ao DOM quando o menu é aberto (ver `adiar`).
+  const popGerar = `
                    <div class="doc-mais-pop" role="menu">
                      <button class="menu-item" data-action="doc-flashcards" data-id="${d.id}" data-tip="A IA CRIA flashcards (frente/verso) a partir do conteúdo deste material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("layers")}</span> Flashcards</button>
                      <button class="menu-item" data-action="doc-questoes" data-id="${d.id}" data-tip="A IA gera questões de múltipla escolha novas a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões (múltipla escolha)</button>
                      <button class="menu-item" data-action="doc-questoes-ce" data-id="${d.id}" data-tip="A IA gera afirmações Certo/Errado novas a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("check")}</span> Questões Certo/Errado</button>
                      <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Extrair questões prontas</button>
                      <button class="menu-item" data-action="doc-mapa" data-id="${d.id}" data-tip="A IA monta um mapa mental do conteúdo deste material." data-tip-pos="cima-esq"><span class="menu-ico">${iconMapa}</span> Mapa mental</button>
-                   </div>
-                 </details>`
-              : ""
-          }
-          <details class="doc-mais">
-            <summary class="lnk" data-tip-pos="cima-dir" data-tip="Mais ações para este material.">${icone("ellipsis")}</summary>
+                   </div>`;
+  const popMais = `
             <div class="doc-mais-pop" role="menu">
               <div class="menu-rotulo">Ler e ver</div>
               <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Ver sumário" : "Ver texto extraído"}</button>
@@ -2168,7 +2170,34 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia — dá para descartar o PDF interno sem perder o acesso." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
               ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído e o sumário permanecem." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
               <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover material</button>
-            </div>
+            </div>`;
+  const sub = [tipo.lb, nPag ? `${nPag} ${nPag === 1 ? "página" : "páginas"}` : "", nTop ? `${nTop} ${nTop === 1 ? "tópico" : "tópicos"}` : "", nFig ? `${nFig} ${nFig === 1 ? "figura" : "figuras"}` : "", selo, dataTxt].filter(Boolean).join(" · ");
+  return `
+    <div class="card doc-item" data-foco-id="${d.id}">
+      <div class="doc-head">
+        <div class="doc-ident">
+          <span class="doc-tipo-ico" data-tip="${tipo.lb}">${icone(tipo.ic)}</span>
+          <div class="doc-ident-txt">
+            <span class="doc-titulo" data-action="abrir" data-id="${d.id}" role="button" tabindex="0" data-tip="${esc(d.titulo)}">${esc(tituloCurtoDoc(d.titulo, grupoNome))}</span>
+            <div class="doc-sub muted small">${sub}</div>
+          </div>
+        </div>
+        <div class="doc-meta">
+          ${topicosVinculadosHTML(st, d)}
+          ${pend ? `<button class="tag-ocr" data-action="ir-ocr" data-id="${d.id}" data-tip="Abrir o material e ler estas páginas com a Visão (elas vieram escaneadas, sem texto)." data-tip-pos="cima-dir">${icone("hourglass")} ${plural(pend, "página escaneada", "páginas escaneadas")}</button>` : ""}
+          ${d.binarioDescartado ? `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>` : ""}
+          ${
+            // No aparelho leve o material chega SEM texto — e a condição por texto escondia o
+            // menu inteiro, deixando o usuário sem caminho para gerar a partir de um material
+            // que ele tem. O conteúdo desce sozinho quando ele escolhe uma das opções.
+            (d.texto || "").trim() || naNuvem
+              ? `<details class="doc-mais doc-gerar-menu" data-adiado="${adiar(popGerar)}">
+                   <summary class="lnk" data-tip-pos="cima-dir" data-tip="Criar flashcards, questões e mapa mental a partir deste material.">${icone("sparkles")} Gerar com IA ${icone("chevron-down")}</summary>
+                 </details>`
+              : ""
+          }
+          <details class="doc-mais" data-adiado="${adiar(popMais)}">
+            <summary class="lnk" data-tip-pos="cima-dir" data-tip="Mais ações para este material.">${icone("ellipsis")}</summary>
           </details>
         </div>
       </div>
