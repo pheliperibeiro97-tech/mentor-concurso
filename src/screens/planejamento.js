@@ -990,10 +990,10 @@ function blocoAvulsasHTML(st, store, opcoesTopico) {
 
 // Janela modal "Adicionar tarefas" (avulsas) — fluxo stateful (digitar/colar/importar →
 // preview editável → adicionar) com render-loop próprio (abrirJanelaFluxo).
-function abrirAdicionarTarefas(app) {
+export function abrirAdicionarTarefas(app, textoInicial = "") {
   const { store } = app;
   const opcoesTopico = store.get().topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(store.get(), t))}</option>`).join("");
-  const estado = { preview: null, texto: "", top: "", estim: "", extraindo: false };
+  const estado = { preview: null, texto: textoInicial || "", top: "", estim: "", extraindo: false };
   abrirJanelaFluxo({
     titulo: "Adicionar tarefas",
     render: (corpo, { rerender }) => {

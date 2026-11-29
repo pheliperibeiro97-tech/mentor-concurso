@@ -1,0 +1,82 @@
+// FILA "A CONFIRMAR" no Hoje (Onda 3, aprovada em 29/11/2026).
+//
+// O que o app fez ou propôs sozinho e precisa de UM toque do usuário — no Hoje, no máximo 5
+// por vez, nunca um painel à parte. Três fontes:
+//   1. sessão no cronômetro que não foi registrada (parou e fechou a proposta);
+//   2. questão recente sem tópico → 3 opções de um toque (src/classificador.js);
+//   3. vínculo suspeito entre seção de apostila e tópico do edital: o classificador discorda
+//      do vínculo que o app fez pelo título (~1/3 desses vínculos estava errado, medido).
+//      Calculado em segundo plano; aparecem 2 por vez, os mais seguros primeiro.
+// Nada é trocado sem o toque: "Trocar" e "Manter" ficam gravados no próprio bloco do sumário.
+
+import { esc, fmtTempo } from "./util.js";
+import { icone } from "./icones.js";
+import * as crono from "./cronometro.js";
+import { escolherTopico } from "./ui.js";
+
+const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
+const MAX_ITENS = 5;
+
+export function itensDaFila(store) {
+  const st = store.get();
+  const itens = [];
+  const nomeTop = (id) => { const t = st.topicos.find((x) => x.id === id); if (!t) return "?"; const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return `${d ? d.nome + " · " : ""}${nomeCurto(t.nome)}`; };
+
+  const sn = crono.snapshot();
+  const tempo = Math.round(sn.modo === "pomodoro" ? sn.pomoEstudoSeg || 0 : sn.elapsed || 0);
+  if (!sn.running && tempo >= 60) itens.push({ tipo: "sessao", tempo });
+
+  for (const q of store.questoesSemTopicoRecentes ? store.questoesSemTopicoRecentes(2) : []) {
+    const r = store.classificarConteudo(q.enunciado || "");
+    if (r && r.alternativas.length) itens.push({ tipo: "questao", q, r, nomeTop });
+  }
+  for (const v of store.vinculosSuspeitosProntos ? store.vinculosSuspeitosProntos(2) || [] : []) itens.push({ tipo: "vinculo", v, nomeTop });
+  return itens.slice(0, MAX_ITENS);
+}
+
+export function filaHTML(store) {
+  const itens = itensDaFila(store);
+  if (!itens.length) return "";
+  const corpo = itens.map((it) => {
+    if (it.tipo === "sessao") {
+      return `<div class="fila-item"><div class="fila-txt"><b>Sessão de ${esc(fmtTempo(it.tempo))} no cronômetro</b> <span class="muted">· ainda não registrada</span></div>
+        <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="sessao">Registrar</button><button type="button" class="btn btn-ghost btn-sm" data-fila="descartar">Descartar</button></div></div>`;
+    }
+    if (it.tipo === "questao") {
+      const d = it.r.disciplinaId ? (store.get().disciplinas.find((x) => x.id === it.r.disciplinaId) || {}).nome : "";
+      return `<div class="fila-item"><div class="fila-txt"><b>Questão sem tópico</b>${d ? ` · ${esc(d)}` : ""} <span class="muted">«${esc(String(it.q.enunciado).slice(0, 90))}…» Em qual tópico?</span></div>
+        <div class="fila-acoes classif-opcoes">${it.r.alternativas.map((a) => `<button type="button" class="classif-chip" data-fila="questao" data-q="${esc(it.q.id)}" data-top="${esc(a.topicoId)}">${esc(it.nomeTop(a.topicoId).split(" · ").slice(1).join(" · ") || it.nomeTop(a.topicoId))}</button>`).join("")}</div></div>`;
+    }
+    const v = it.v;
+    return `<div class="fila-item"><div class="fila-txt"><b>Vínculo suspeito</b> · a seção «${esc(String(v.titulo).slice(0, 70))}» <span class="muted">(${esc(String(v.docTitulo).slice(0, 50))})</span> está em <span class="fila-atual">${esc(it.nomeTop(v.atual))}</span>; pelo conteúdo, sugiro <b>${esc(it.nomeTop(v.sugerido))}</b>.</div>
+      <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="trocar" data-doc="${esc(v.docId)}" data-idx="${v.idx}" data-top="${esc(v.sugerido)}">Trocar</button><button type="button" class="btn btn-ghost btn-sm" data-fila="manter" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Manter</button><button type="button" class="btn btn-ghost btn-sm" data-fila="outro" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Outro tópico</button></div></div>`;
+  }).join("");
+  return `<section class="card fila-confirmar" data-fila-sec>
+    <div class="fila-cab"><h3>${icone("check-check")} A confirmar <span class="muted">(${itens.length})</span></h3>
+    <span class="muted small">O Mentor fez o trabalho; você só confere.</span></div>${corpo}</section>`;
+}
+
+export function ligarFila(raiz, app, { abrirProposta }) {
+  const sec = raiz.querySelector("[data-fila-sec]");
+  if (!sec) return;
+  sec.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-fila]");
+    if (!b) return;
+    const { store } = app;
+    const acao = b.dataset.fila;
+    if (acao === "sessao") return abrirProposta();
+    if (acao === "descartar") { crono.zerar(); return app.refresh(); }
+    if (acao === "questao") { store.editarQuestao(b.dataset.q, { topicoId: b.dataset.top }); return app.refresh(); }
+    // Nem o vínculo atual nem a sugestão servem: o usuário escolhe, e isso vale como "trocar".
+    if (acao === "outro") {
+      const escolhido = await escolherTopico(store.get(), "Vincular esta seção a qual tópico?", { semTopico: false });
+      if (!escolhido) return;
+      store.resolverVinculoSuspeito(b.dataset.doc, Number(b.dataset.idx), "trocar", escolhido);
+      return app.refresh();
+    }
+    if (acao === "trocar" || acao === "manter") {
+      store.resolverVinculoSuspeito(b.dataset.doc, Number(b.dataset.idx), acao, b.dataset.top);
+      return app.refresh();
+    }
+  });
+}

@@ -673,9 +673,9 @@ function fcPreviewHTML(itens) {
 
 // Janela modal "Criar flashcards" — fluxo stateful (editar → preview → adicionar)
 // com render-loop próprio (abrirJanelaFluxo). Substitui o painel inline antigo.
-function abrirCriarFlashcards(app) {
+export function abrirCriarFlashcards(app, textoInicial = "") {
   const { store } = app;
-  const estado = { preview: null, texto: "", topico: "" };
+  const estado = { preview: null, texto: textoInicial || "", topico: "" };
   const opcoesTopicoDe = (st) => st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
   const opcoesDocsDe = (st) => campoMaterialHTML(st, { id: "fc-add-doc", vazio: "— escolher —", incluirVazio: false });
 

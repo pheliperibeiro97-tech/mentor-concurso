@@ -6,7 +6,16 @@ import { esc, fmtMMSS, fmtTempo, fmtData, fmtMin, todayISO, diaLocal } from "../
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "../ciclo.js";
 import * as crono from "../cronometro.js";
-import { abrirRegistroSessao } from "../registro-sessao.js";
+import { abrirRegistroSessao, abrirPropostaSessao } from "../registro-sessao.js";
+import { entradaUnicaHTML, ligarEntradaUnica } from "../entrada-unica.js";
+import { filaHTML, ligarFila } from "../fila-confirmar.js";
+import { abrirAddQuestoes } from "./questoes-add.js";
+import { abrirAdicionarErro } from "./erros.js";
+import { abrirCriarFlashcards } from "./flashcards.js";
+import { abrirEditarResumo } from "./resumos.js";
+import { abrirAdicionarTarefas } from "./planejamento.js";
+import { abrirImportarMaterial } from "./documentos.js";
+import { abrirImportarLei } from "./leiseca/importar.js";
 import { progressRing } from "../viz.js";
 import { lembretesListaHTML, abrirLembretes, tratarCliqueLembrete } from "../lembretes.js";
 
@@ -59,6 +68,10 @@ function porqueFoco(store, st, topico) {
   const frase = sinais.slice(0, 2).join(" e ");
   return frase.charAt(0).toUpperCase() + frase.slice(1) + ".";
 }
+
+// Hoje enxuto (Onda 3): o tópico do edital é uma enumeração ("(2) Princípios… · … · …"); o foco
+// mostra só a 1ª parte, e o nome inteiro fica na dica.
+const nomeFocoCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 90 ? n.slice(0, 88).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 
 export default function renderHoje(root, app) {
   const { store } = app;
@@ -203,6 +216,9 @@ export default function renderHoje(root, app) {
 
     ${reta.ativo ? retaFinalHTML(metas) : ""}
 
+    ${entradaUnicaHTML()}
+    ${filaHTML(store)}
+
     <div class="hoje-grid">
     <section class="card foco-hero" style="--cor:${faseInfo.cor}">
       <div class="foco-top">
@@ -214,7 +230,7 @@ export default function renderHoje(root, app) {
       ${tarefaFoco ? `<div class="foco-disc">${esc(tarefaFoco.categoria && tarefaFoco.categoria !== "Não definida" ? tarefaFoco.categoria : (tarefaFoco.data ? "Tarefa de hoje" : "Tarefa avulsa"))}${discFoco ? ` · ${esc(discFoco.nome)}` : ""}</div>`
         : discFoco ? `<div class="foco-disc">${esc(discFoco.nome)}</div>` : ""}
       <div class="foco-topline">
-        <div class="foco-topico-nome">${tarefaFoco ? esc(tarefaFoco.titulo) : topicoSel ? esc(topicoSel.nome) : st.topicos.length ? "Escolha um tópico" : "Monte seu edital para o Mentor montar seu dia"}</div>
+        <div class="foco-topico-nome"${topicoSel && !tarefaFoco ? ` title="${esc(topicoSel.nome)}"` : ""}>${tarefaFoco ? esc(tarefaFoco.titulo) : topicoSel ? esc(nomeFocoCurto(topicoSel.nome)) : st.topicos.length ? "Escolha um tópico" : "Monte seu edital para o Mentor montar seu dia"}</div>
         ${st.topicos.length ? `<button class="btn btn-ghost btn-sm foco-trocar" data-action="trocar-topico" data-tip="${tarefaFoco && !topicoSel ? "Vincular um tópico do edital a esta tarefa (opcional)." : "Escolher outra disciplina e tópico."}">${icone("repeat-2")} ${tarefaFoco && !topicoSel ? "Vincular tópico" : "Trocar tópico"}</button>` : ""}
       </div>
       ${
@@ -258,6 +274,31 @@ export default function renderHoje(root, app) {
       <span class="muted small">Hoje: <b>${fmtTempo(tempoHoje(st))}</b> em foco · <b>${sessoesHoje(st)}</b> ${sessoesHoje(st) === 1 ? "sessão" : "sessões"} · <b>${questoesHoje(st)}</b> ${questoesHoje(st) === 1 ? "questão" : "questões"}</span>
       <button class="lnk small" data-action="hub-ir" data-rota="diagnostico">Ver acompanhamento completo →</button>
     </div>`;
+
+  // Onda 3: entrada única e fila "a confirmar". A entrada abre o formulário do tipo reconhecido,
+  // já preenchido (e cada formulário propõe disciplina e tópico sozinho).
+  const paragrafos = (t) => t.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  ligarEntradaUnica(root, app, {
+    questao: (t) => abrirAddQuestoes(app, { textoSalvo: t }, "me"),
+    "questao-ce": (t) => abrirAddQuestoes(app, { textoSalvo: t }, "ce"),
+    erro: (t) => abrirAdicionarErro(app, t),
+    flashcard: (t) => abrirCriarFlashcards(app, t),
+    resumo: (t) => abrirEditarResumo(app, { prefill: { titulo: t.split(/\n/)[0].slice(0, 80), conteudoHTML: paragrafos(t) } }),
+    tarefa: (t) => abrirAdicionarTarefas(app, t),
+    lei: (t) => { abrirImportarLei(app); toast(`Procure «${t.slice(0, 60)}» na importação de leis.`, "ok"); },
+    material: (_t, arquivos) => {
+      abrirImportarMaterial(app);
+      // Entrega os arquivos ao formulário como se tivessem sido arrastados para ele.
+      setTimeout(() => {
+        const alvo = document.querySelector(".form-doc");
+        if (!alvo || !arquivos || !arquivos.length) return;
+        const dt = new DataTransfer();
+        arquivos.forEach((f) => dt.items.add(f));
+        alvo.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      }, 150);
+    },
+  });
+  ligarFila(root, app, { abrirProposta: () => abrirPropostaSessao(store, app) });
 
   // Atmosfera (gap#3): count-up dos anéis na 1ª renderização (respeita reduced-motion; guarda
   // contra re-animar a cada ação). Em dados vazios os anéis são 0% → sem animação visível.

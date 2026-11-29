@@ -392,7 +392,7 @@ export function addQuestoesHandlers(root, app, estado, formato) {
 // Janela modal "Adicionar questões / itens C/E" — fluxo stateful com render-loop próprio
 // (abrirJanelaFluxo). Reusa addQuestoesPanelHTML/qPreviewHTML/provaImportHTML; lê o preview
 // do DOM (lerPreviewQ) a cada ação, então não precisa religar listeners por tecla.
-function abrirAddQuestoes(app, estado, formato) {
+export function abrirAddQuestoes(app, estado, formato) {
   const { store } = app;
   const ce = ehCE(formato);
   estado.aberto = true; // addQuestoesPanelHTML só renderiza com aberto=true

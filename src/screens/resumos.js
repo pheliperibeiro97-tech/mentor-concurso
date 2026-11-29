@@ -316,7 +316,7 @@ function gerarPanelHTML(st, aberto) {
 // Janela modal "Novo resumo / Editar" — editor de texto rico (contenteditable + toolbar
 // execCommand + importar arquivo). Passo único (sem re-render), então o conteúdo do editor
 // fica preservado: uso abrirJanela. Abre em JANELA normal; o botão "⛶ Tela cheia" expande.
-function abrirEditarResumo(app, { resumo = null, prefill = null } = {}) {
+export function abrirEditarResumo(app, { resumo = null, prefill = null } = {}) {
   const { store } = app;
   const st = store.get();
   const obj = resumo || prefill || null;

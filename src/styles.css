@@ -7375,6 +7375,22 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .prop-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .prop-rodape { margin: 0; }
 
+/* ===== Entrada única e fila "a confirmar" no Hoje (Onda 3) ===== */
+.entrada-unica { padding: 14px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.entrada-unica.eu-sobre { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+.eu-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.eu-texto { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font: inherit; }
+.eu-detectado { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.eu-aviso { color: var(--warning, #fbbf24); display: inline-flex; gap: 6px; align-items: center; }
+.eu-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fila-confirmar { padding: 14px 16px; margin-bottom: 14px; }
+.fila-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 4px; }
+.fila-cab h3 { margin: 0; font-size: 16px; display: inline-flex; gap: 6px; align-items: center; }
+.fila-item { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.fila-txt { flex: 1 1 320px; min-width: 0; font-size: 14px; }
+.fila-atual { color: var(--danger-ink, #f87171); }
+.fila-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
 /* ===== "Classifiquei em X · mudar" nos formulários (Onda 3) ===== */
 .classif { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; margin: 6px 0 10px; background: var(--primary-soft); border: 1px solid var(--primary-soft-border, var(--border)); border-radius: var(--radius-sm); font-size: 14px; }
 .classif-rot { color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
@@ -7382,3 +7398,5 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .classif-chip { font: inherit; font-size: 13px; padding: 6px 12px; min-height: 34px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .classif-chip:hover { border-color: var(--primary); }
 .classif-chip.on { border-color: var(--primary); background: var(--primary-soft); }
+/* Visível só para leitor de tela (rótulos de campos cuja função a tela já mostra). */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
