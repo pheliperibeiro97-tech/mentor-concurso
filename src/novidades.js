@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.9",
+    data: "novembro/2026",
+    titulo: "Memorização de lei seca e jurisprudência",
+    itens: [
+      "A revisão dos flashcards passa a usar o FSRS: os intervalos crescem com os acertos (2 → 11 → 46 → 163 dias), o que você esqueceu volta no dia seguinte e nenhuma revisão é marcada para depois da data da sua prova. A escada antiga (1/7/15/30) continua disponível.",
+      "«Gerar cartões de memorização» em cada artigo da Lei Seca e em cada tese: o Mentor propõe, a partir do texto literal, lacunas nos prazos e nas palavras que decidem a questão, continuar de memória, pergunta direta e «palavra que muda o sentido». Você desmarca o que não quiser e cria todos de uma vez.",
+      "O texto da lei nunca é reescrito como se fosse lei: a afirmação com palavra trocada avisa que pode estar alterada, e o verso traz o literal.",
+      "Jurisprudência com mais de 12 meses sem verificação aparece como «não confirmado», em vez de «vigente». «Confirmei hoje que vale» renova.",
+      "Em Flashcards, «Sua memória»: quanto você lembraria se revisasse agora, o que está esquecendo e o acerto por tipo de cartão.",
+    ],
+  },
+  {
     v: "0.9.8",
     data: "novembro/2026",
     titulo: "Ler e anotar, e notas que se ligam",
