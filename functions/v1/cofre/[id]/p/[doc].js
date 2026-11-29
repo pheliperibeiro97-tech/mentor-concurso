@@ -14,9 +14,12 @@
 // da senha e o conteúdo é cifrado de ponta a ponta), CORS liberado porque o desktop Tauri
 // chama de `tauri://localhost`, e um teto por requisição como única barreira contra abuso.
 
-// Teto por MATERIAL. O maior material real do usuário tem ~2,4 MB de texto cru; 24 MB dão
-// folga de uma ordem de grandeza e mantêm o abuso caro.
-const LIMITE_BYTES = 24 * 1024 * 1024;
+// Teto por MATERIAL. Medido no R2 em 29/11/2026: o maior objeto real tem 1,05 MB (cifrado e
+// comprimido; o p99 é 0,65 MB). 4 MB dão quase 4× de folga. O teto anterior, 24 MB, deixava
+// cada PUT anônimo encher o armazenamento 20 vezes mais rápido que o necessário.
+const LIMITE_BYTES = 4 * 1024 * 1024;
+
+import { reservarCriacao, respostaLimite } from "../../../../../cofre-servidor/orcamento.js";
 const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const DOC_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -55,6 +58,13 @@ export async function onRequestPut(context) {
     if (!env0 || !env0.ct || !env0.iv || !env0.salt) return json({ erro: "envelope inválido" }, 400);
   } catch (_) {
     return json({ erro: "corpo não é JSON" }, 400);
+  }
+  // Material novo é CRIAÇÃO e entra no orçamento diário de bytes. Não se exige que o cofre
+  // principal já exista: o app sobe o conteúdo ANTES do envelope (sync-nuvem.js), para o
+  // envelope nunca apontar para conteúdo ausente — exigir quebraria a criação de um cofre.
+  if (!(await context.env.COFRE_R2.head(chave(id, doc)))) {
+    const r = await reservarCriacao(context.env.COFRE_R2, { bytes: body.length, cofreNovo: false });
+    if (!r.ok) return respostaLimite(r.motivo, CORS);
   }
   await context.env.COFRE_R2.put(chave(id, doc), body, {
     httpMetadata: { contentType: "application/json" },
