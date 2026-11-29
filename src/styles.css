@@ -7402,3 +7402,18 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* Plano em um clique (Onda 3): aviso de que ritmo e nível foram estimados, com "Corrigir". */
 .plano-estimado { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; margin-bottom: 10px; background: var(--primary-soft); border: 1px solid var(--primary-soft-border, var(--border)); border-radius: var(--radius-sm); color: var(--text-2); }
+
+/* "O que o Mentor sabe de você" (Onda 5) */
+.mentor-memoria .mem-grupo { margin-top: 10px; }
+.mentor-memoria .mem-grupo-t { font-weight: 600; font-size: .9rem; display: flex; align-items: center; gap: 6px; }
+.mentor-memoria .mem-lista { list-style: none; margin: 4px 0 0; padding: 0; }
+.mentor-memoria .mem-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--border, rgba(0,0,0,.08)); }
+.mentor-memoria .mem-item:last-child { border-bottom: 0; }
+.mentor-memoria .mem-pendentes { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px; border-radius: 10px; background: var(--soft, rgba(29,78,216,.06)); }
+.mentor-memoria .mem-pendente { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mentor-memoria .mem-pendente-acoes { display: flex; gap: 6px; margin-left: auto; }
+.mentor-memoria .mem-novo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mentor-memoria .mem-novo #mem-texto { flex: 1 1 320px; min-width: 0; }
+.mentor-memoria .mem-natureza { width: auto; }
+.mentor-memoria .mem-ate { display: inline-flex; align-items: center; gap: 6px; }
+.mentor-memoria .mem-antigos { margin-top: 8px; }

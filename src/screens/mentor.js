@@ -3,19 +3,24 @@
 // questões e anotações de erro. Nada é aplicado sem APROVAÇÃO (checkbox + botão).
 // É o ponto onde o sistema conversa consigo mesmo: lê sessões, erros, observações,
 // cobertura, prova e metas, e devolve ações que voltam para as outras telas.
-import { bindActions, toast, header, avisoIA, seloBadge, imprimir, botaoImprimir, vazio, skeletonDoc, plural, revelarTexto, md } from "../ui.js";
+import { bindActions, toast, header, avisoIA, seloBadge, imprimir, botaoImprimir, vazio, skeletonDoc, plural, revelarTexto, md, pedirTexto, confirmar } from "../ui.js";
+import { NATUREZAS, USOS } from "../memoria-aluno.js";
 import { esc, fmtMin, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES } from "../ciclo.js";
 
 let plano = null; // resultado da última análise da IA (aguardando aprovação)
 let analiseStreamPlano = null; // objeto-plano cuja análise já foi "digitada" (stream 1x por análise)
+let memoriaAtualizadaEm = ""; // dia da última atualização da memória nesta sessão (Onda 5)
 
 export default function renderMentor(root, app) {
   const { store } = app;
   // Hidrata o plano persistido (ex.: a auto-análise semanal rodou no boot, antes de o
   // usuário abrir esta aba) — assim as sugestões aparecem mesmo sem ter clicado.
   if (plano == null) plano = store.get().config.mentorPlano || null;
+  // Memória do aluno: o que os dados mostram e o que venceu, recalculado 1x por dia de uso.
+  const hojeMem = new Date().toISOString().slice(0, 10);
+  if (memoriaAtualizadaEm !== hojeMem) { memoriaAtualizadaEm = hojeMem; store.atualizarMemoriaAluno(); }
   const snap = store.snapshotMentor();
   const pontos = store.pontosAtencao();
   const ocultas = store.atencaoOcultas();
@@ -29,6 +34,8 @@ export default function renderMentor(root, app) {
     ${header("Mentor IA", "Seu treinador de estudos: analisa todo o seu progresso e propõe um plano para você aprovar.", botaoImprimir(), { tituloClasse: "txt-ia" })}
 
     ${panoramaHTML(snap, pontos, ocultas)}
+
+    ${memoriaHTML(store)}
 
     <section class="card mentor-ia">
       <div class="plano-h">
@@ -138,6 +145,39 @@ export default function renderMentor(root, app) {
       app.refresh();
     },
     "aplicar-plano": () => aplicar(root, app),
+    // ---- Memória do aluno (Onda 5) ----
+    "mem-add": () => {
+      const texto = (root.querySelector("#mem-texto")?.value || "").trim();
+      const natureza = root.querySelector("#mem-natureza")?.value === "temporario" ? "temporario" : "declarado";
+      const validoAte = root.querySelector("#mem-ate input")?.value || null;
+      try {
+        store.addMemoria({ texto, natureza, validoAte });
+        toast("Guardado. O Mentor passa a considerar isso.", "ok");
+      } catch (e) { return toast(e.message, "erro"); }
+      app.refresh();
+    },
+    "mem-confirmar": (el) => { store.confirmarMemoria(el.dataset.id, true); toast("Confirmado: agora é um fato para o Mentor.", "ok"); app.refresh(); },
+    "mem-rejeitar": (el) => { store.confirmarMemoria(el.dataset.id, false); toast("Certo: o Mentor não vai mais supor isso.", "ok"); app.refresh(); },
+    "mem-corrigir": async (el) => {
+      const it = store.memoriaAluno().find((x) => x.id === el.dataset.id);
+      if (!it) return;
+      const novo = await pedirTexto("Corrija o que o Mentor sabe:", { valor: it.texto, multilinha: true });
+      if (novo === null || novo === undefined) return;
+      if (!store.editarMemoria(it.id, { texto: novo })) return toast("Escreva algo para guardar.", "erro");
+      toast("Corrigido.", "ok");
+      app.refresh();
+    },
+    "mem-apagar": async (el) => {
+      if (!(await confirmar("Apagar isto do que o Mentor sabe de você? Ele deixa de considerar e, se veio dos seus dados, não volta a sugerir."))) return;
+      store.apagarMemoria(el.dataset.id);
+      app.refresh();
+    },
+  });
+
+  // Memória: a data só aparece para "Só por um tempo".
+  root.querySelector("#mem-natureza")?.addEventListener("change", (e) => {
+    const d = root.querySelector("#mem-ate");
+    if (d) d.style.display = e.target.value === "temporario" ? "" : "none";
   });
 
   // Stream do texto da análise ("digitando") na 1ª pintura pós-análise; 1x por análise.
@@ -153,6 +193,46 @@ export default function renderMentor(root, app) {
     if (store.iaDisponivel()) root.querySelector('[data-action="analisar"]')?.click();
     else avisoIA(app, "A análise do mentor");
   }
+}
+
+// ---------- "O que o Mentor sabe de você" (Onda 5) ----------
+// Cada item mostra a natureza (você disse / seus dados mostram / o Mentor acha / por um tempo)
+// e dá para corrigir e apagar. Hipótese só vira fato com «Confirmar».
+function memoriaHTML(store) {
+  const itens = store.memoriaAluno();
+  const data = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
+  const acoes = (it) => `${it.natureza !== "observado" ? `<button type="button" class="lnk" data-action="mem-corrigir" data-id="${esc(it.id)}">corrigir</button> · ` : ""}<button type="button" class="lnk" data-action="mem-apagar" data-id="${esc(it.id)}">apagar</button>`;
+  const linha = (it) => `<li class="mem-item">
+      <span class="mem-txt">${esc(it.texto)}</span>
+      <span class="muted small mem-meta">${it.natureza === "temporario" && it.validoAte ? `até ${data(it.validoAte)} · ` : ""}${it.natureza === "observado" ? `atualizado em ${data(it.atualizadoEm)}` : `desde ${data(it.criadoEm)}`}${it.status === "desatualizado" && it.motivo ? ` · <b>desatualizado:</b> ${esc(it.motivo)}` : ""} · ${acoes(it)}</span>
+    </li>`;
+  const vigentes = itens.filter((i) => i.status === "vigente");
+  const pendentes = vigentes.filter((i) => i.natureza === "inferencia" && !i.confirmado);
+  const grupoDe = (nat) => vigentes.filter((i) => i.natureza === nat && !(nat === "inferencia" && !i.confirmado));
+  const antigos = itens.filter((i) => i.status === "desatualizado");
+  const grupos = ["declarado", "observado", "inferencia", "temporario"]
+    .map((nat) => [nat, grupoDe(nat)])
+    .filter(([, l]) => l.length)
+    .map(([nat, l]) => `<div class="mem-grupo"><div class="mem-grupo-t">${icone(NATUREZAS[nat].icone)} ${esc(nat === "inferencia" ? "O Mentor deduziu e você confirmou" : NATUREZAS[nat].nome)}</div><ul class="mem-lista">${l.map(linha).join("")}</ul></div>`)
+    .join("");
+  return `<section class="card mentor-memoria" data-mem>
+    <div class="plano-h"><h2 class="mentor-sec-t">${icone("brain")} O que o Mentor sabe de você</h2><span class="muted small mentor-sec-sub">usado em: ${USOS.join(", ")}</span></div>
+    ${pendentes.length ? `<div class="mem-pendentes">${pendentes.map((it) => `<div class="mem-pendente">${icone("sparkles")} <span><b>O Mentor acha:</b> ${esc(it.texto)}</span>
+        <span class="mem-pendente-acoes"><button type="button" class="btn btn-soft btn-sm" data-action="mem-confirmar" data-id="${esc(it.id)}">Confirmar</button><button type="button" class="btn btn-ghost btn-sm" data-action="mem-rejeitar" data-id="${esc(it.id)}">Não é bem assim</button></span></div>`).join("")}
+      <p class="muted small u-m-0">Enquanto você não confirma, o Mentor trata isso como hipótese, nunca como fato.</p></div>` : ""}
+    ${grupos || `<p class="muted small">O Mentor ainda não sabe nada sobre você além dos números. Conte abaixo o que ajuda a montar o seu estudo (rotina, horários, trabalho, uma semana diferente).</p>`}
+    ${antigos.length ? `<details class="mem-antigos"><summary class="muted small">Desatualizados (${antigos.length}): não vão mais para o Mentor</summary><ul class="mem-lista">${antigos.map(linha).join("")}</ul></details>` : ""}
+    <div class="mem-novo u-mt-8">
+      <label class="sr-only" for="mem-texto">Conte algo ao Mentor</label>
+      <input id="mem-texto" class="input" type="text" maxlength="300" placeholder="Conte algo ao Mentor: «trabalho até as 18 h», «estudo 2 h por dia», «viajo esta semana»…" />
+      <select id="mem-natureza" class="input mem-natureza" aria-label="Por quanto tempo vale">
+        <option value="declarado">Vale sempre</option>
+        <option value="temporario">Só por um tempo</option>
+      </select>
+      <label id="mem-ate" class="small mem-ate" style="display:none">até <input type="date" class="input" /></label>
+      <button type="button" class="btn btn-primary btn-sm" data-action="mem-add">Guardar</button>
+    </div>
+  </section>`;
 }
 
 // ---------- panorama offline (sempre disponível, sem IA) ----------
