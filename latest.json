@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmtKWmVINFgyQld2RjhCVS9UT2F4V2JxblhYUGlxZllKRTZ3VzNFaHJNSmZPQ2UvMjVKc3NVTXFLWWhqUlg5UWdHbCtEaFEwM29admJvVEN3d2hPOVFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTYzMTk5CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4zX3g2NC1zZXR1cC5leGUKSHVtRlR5S1JLRlpTY3VTaFQ3a2krQ1lWeldPVC9JMVhtVXQ3UkxlOHdacFI0NWhRcjE5WmR2ZHdHa2Q0MHhYdGs0YmdyZDdJR0lFTUVscVJxNU1hQ2c9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.3_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnA1SHFNbHY5RkhSbTI0Ly92OEpSWkM3MWVsUXdaV3BTalJ0NFgyR1JNRGJvaS94bnljMDh2eGNhdml4NGZSeFlTU3M3dTJZZnZzQ2pFSnM3ZmNZUUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTY3NDE4CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS40X3g2NC1zZXR1cC5leGUKV2FBR0hid1orSG43aVhrb21aZXVpWWxvNGJROXBMMDFocjJiZ0lNM3Nubm5Oek1JLzZDMTdLNFkzWUlXWitGc0xsbS9Oa3I1aks1RzhPeHdaMDN2Q0E9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.4_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T14:40:22Z",
-  "version": "0.9.3",
-  "notes": "Mais leve e mais seguro: Materiais e Edital abrem na hora, o app grava muito menos a cada clique, dados da prova lidos do cabecalho e historico de classificacao por item."
+  "pub_date": "2026-11-29T15:50:41Z",
+  "version": "0.9.4",
+  "notes": "Cofre mais protegido (endereco aleatorio, migracao automatica), chave da IA e senha do cofre no Gerenciador de Credenciais do Windows, e duas correcoes de sincronizacao."
 }
