@@ -23,7 +23,6 @@ const SEM_DADOS = new Set(["teste-trilha.mjs", "teste-incidencia.mjs"]);
 // o defeito foi corrigido e o nome tem de sair daqui para o teste virar proteção de verdade.
 // Uma lista que só cresce vira o mesmo "ignore as falhas" que SEM_DADOS evita.
 const FALHA_ESPERADA = new Map([
-  ["teste-sync-divergencia.mjs", "A1: edição divergente perde dado; corrigido pela mesclagem por item"],
 ]);
 
 const filtro = (process.argv.find((a) => a.startsWith("--so=")) || "").slice(5).split(",").filter(Boolean);

@@ -117,10 +117,13 @@ export function mesclar({ base = null, local, remoto, agora = new Date().toISOSt
   const ant = colecao(b ? b.conflitosSync : undefined, local.conflitosSync, remoto.conflitosSync, "conflitosSync", ctx) || [];
   const novos = rel.conflitos.map((c) => ({ id: "cf-" + hash([c.caminho, c.tipo, c.local, c.remoto]), em: agora, resolvido: !!c.automatico, ...c }));
   const vistos = new Set(ant.map((c) => c.id));
-  estado.conflitosSync = [...ant, ...novos.filter((c) => !vistos.has(c.id))];
+  // Resolvidos (inclusive os automáticos) ficam 30 dias para consulta e depois saem.
+  const limiteResolvidos = agoraMs - 30 * 86400000;
+  estado.conflitosSync = [...ant, ...novos.filter((c) => !vistos.has(c.id))].filter((c) => !c.resolvido || (Date.parse(c.resolvidoEm || c.em) || 0) >= limiteResolvidos);
   if (!estado.conflitosSync.length) delete estado.conflitosSync;
 
-  rel.apagados = marcasDeExclusao(b, estado, agora);
+  const indiceFinal = indexar(estado, "", new Map());
+  rel.apagados = marcasDeExclusao(b, indiceFinal, agora);
   estado.modificadoEm = [local.modificadoEm, remoto.modificadoEm].filter(Boolean).sort().pop() || agora;
   const todasMarcas = new Map(marcas);
   for (const m of rel.apagados) todasMarcas.set(m.caminho + "#" + m.id, m);
@@ -128,7 +131,9 @@ export function mesclar({ base = null, local, remoto, agora = new Date().toISOSt
     ...(remoto._sync || {}),
     ...(local._sync || {}),
     atualizadoEm: [local._sync?.atualizadoEm, remoto._sync?.atualizadoEm].filter(Boolean).sort().pop() || agora,
-    apagados: [...todasMarcas.values()].filter((m) => Date.parse(m.em) >= horizonte),
+    // Marca de item que existe no resultado (restaurado, ou recriado) sai: senão um aparelho
+    // sem base o apagaria de novo.
+    apagados: [...todasMarcas.values()].filter((m) => Date.parse(m.em) >= horizonte && !indiceFinal.has(m.caminho + "#" + m.id)),
   };
 
   rel.orfaos = acharOrfaos(estado, [b, local, remoto]);
@@ -204,8 +209,10 @@ function colecao(bv, lv, rv, caminho, ctx) {
       saida.push(clone(so));
       continue;
     }
-    // Não estava na base: criado num lado, OU (sem base) apagado no outro.
-    const m = ctx.marcas.get(caminho + "#" + id);
+    // Não estava na base: criado (ou restaurado de um backup) num lado. Só SEM base ele pode
+    // ser, em vez disso, algo que o outro lado apagou — e aí a marca de exclusão decide. Com
+    // base, a marca não vale: a base já diz que o item não existia, então quem o tem o criou.
+    const m = ctx.temBase ? null : ctx.marcas.get(caminho + "#" + id);
     if (m) {
       if (m.h === hash(so)) continue; // é exatamente o que foi apagado: não ressuscita
       ctx.rel.conflitos.push({ caminho: lugar, tipo: "apagado-e-editado", local: li || null, remoto: ri || null });
@@ -236,10 +243,9 @@ function indexar(o, caminho, mapa) {
 // Marcas de exclusão = o que estava na base e não está no resultado. Calculadas no fim, e não
 // durante a descida, porque um atalho ("este perfil não mudou do lado de lá") devolve a
 // subárvore inteira sem visitar as listas, e a exclusão de dentro dela passaria sem marca.
-function marcasDeExclusao(base, estado, agora) {
+function marcasDeExclusao(base, depois, agora) {
   if (!base) return [];
   const antes = indexar(base, "", new Map());
-  const depois = indexar(estado, "", new Map());
   const marcas = [];
   for (const [chave, item] of antes) {
     if (depois.has(chave)) continue;
@@ -284,4 +290,70 @@ function acharOrfaos(estado, lados) {
   };
   varrer(estado, "");
   return orfaos;
+}
+
+// ---- auxiliares para o ciclo de sync -----------------------------------------------------
+
+// Mesmo CONTEÚDO, ignorando o carimbo do estado e os metadados de sync (quem salvou, quando).
+// É o que decide se um lado precisa receber o resultado da mesclagem.
+export function mesmoConteudo(a, b) {
+  const sem = (s) => {
+    if (!ehObj(s)) return s;
+    const o = {};
+    for (const k of Object.keys(s)) if (!FORA.has(k)) o[k] = s[k];
+    return o;
+  };
+  return canon(sem(a)) === canon(sem(b));
+}
+
+// Marcas de exclusão que `a` tem e `b` não. Uma exclusão nova precisa subir mesmo quando o
+// conteúdo já bate, senão o aparelho sem base nunca fica sabendo dela.
+export function marcasNovas(a, b) {
+  const tem = new Set(((b && b._sync && b._sync.apagados) || []).map((m) => m.caminho + "#" + m.id));
+  return ((a && a._sync && a._sync.apagados) || []).filter((m) => !tem.has(m.caminho + "#" + m.id));
+}
+
+// Lê e grava um valor pelo caminho que a mesclagem registra ("perfis/p1.resumos/r1.html"):
+// ".chave" desce em objeto, "/id" escolhe o item de uma lista pelo id. Usado para resolver um
+// conflito com a outra versão. Devolve false se o caminho não existir mais.
+function passos(caminho) {
+  const out = [];
+  const re = /([^./]+)|\.([^./]+)|\/([^./]+)/g;
+  let m;
+  let primeiro = true;
+  while ((m = re.exec(caminho))) {
+    if (primeiro) { out.push({ chave: m[1] || m[2] || m[3] }); primeiro = false; continue; }
+    if (m[2] !== undefined) out.push({ chave: m[2] });
+    else if (m[3] !== undefined) out.push({ id: m[3] });
+    else out.push({ chave: m[1] });
+  }
+  return out;
+}
+export function aplicarNoCaminho(estado, caminho, valor) {
+  const ps = passos(caminho);
+  let alvo = estado;
+  for (let i = 0; i < ps.length - 1; i++) {
+    const p = ps[i];
+    alvo = p.id !== undefined ? (Array.isArray(alvo) ? alvo.find((x) => x && x.id === p.id) : undefined) : alvo ? alvo[p.chave] : undefined;
+    if (alvo === undefined || alvo === null) return false;
+  }
+  const ult = ps[ps.length - 1];
+  if (ult.id !== undefined) {
+    if (!Array.isArray(alvo)) return false;
+    const i = alvo.findIndex((x) => x && x.id === ult.id);
+    if (valor === null || valor === undefined) { if (i >= 0) alvo.splice(i, 1); return true; }
+    if (i >= 0) alvo[i] = clone(valor); else alvo.push(clone(valor));
+    return true;
+  }
+  if (!ehObj(alvo)) return false;
+  alvo[ult.chave] = clone(valor);
+  return true;
+}
+
+// O valor que está em uso hoje e a outra versão, de um conflito registrado. O registro descreve
+// o RESULTADO da mesclagem, então vale igual em qualquer aparelho que o veja.
+export function versoesDoConflito(c) {
+  if (c.tipo === "apagado-e-editado") return { mantida: c.local || c.remoto, outra: null };
+  if (c.tipo === "texto") return { mantida: c.local, outra: c.remoto };
+  return c.venceu === "remoto" ? { mantida: c.remoto, outra: c.local } : { mantida: c.local, outra: c.remoto };
 }

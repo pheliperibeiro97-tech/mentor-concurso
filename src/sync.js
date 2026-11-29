@@ -14,11 +14,16 @@
 
 import { store } from "./store.js";
 import { CONFIG_LOCAL, limparConfigLocal } from "./config-local.js";
+import { mesclar, mesmoConteudo, marcasNovas } from "./mesclagem.js";
 
 
 const IDB_DB = "mentor-sync";
-const IDB_BACKUPS = "backups"; // cópias do lado sobrescrito em conflito (últimos N)
-const MAX_BACKUPS = 5;
+const IDB_BACKUPS = "backups"; // cópias de segurança tiradas quando há conflito
+// Retenção por TEMPO (30 dias), com um teto de quantidade para não crescer sem limite. Antes
+// eram os últimos 5, tirados a CADA sincronização: em um dia de uso normal, o backup de um
+// conflito de verdade já tinha sido empurrado para fora antes de alguém perceber.
+const MAX_BACKUPS = 20;
+const RETENCAO_BACKUP_DIAS = 30;
 
 
 // ---- IndexedDB só para as cópias de segurança de conflito. ----------------------------
@@ -35,13 +40,16 @@ function idb() {
 }
 // Guarda o snapshot (sem binários) do lado que será sobrescrito num conflito; mantém os
 // últimos MAX_BACKUPS. Nunca lança (é rede de segurança, não pode quebrar a sync).
-export async function guardarBackupConflito(snap) {
+export async function guardarBackupConflito(snap, info = {}) {
   try {
     const db = await idb();
     const key = "bkp-" + Date.now();
+    // `info` diz o que levou ao backup (quantos conflitos, de qual lado é a cópia), para a
+    // tela de restauração mostrar algo mais útil que uma data.
+    const resumo = { lado: info.lado || "", conflitos: info.conflitos || 0, dispositivo: (snap && snap._sync && snap._sync.dispositivo) || "", itens: peso(snap) };
     await new Promise((res, rej) => {
       const tx = db.transaction(IDB_BACKUPS, "readwrite");
-      tx.objectStore(IDB_BACKUPS).put({ em: new Date().toISOString(), snap }, key);
+      tx.objectStore(IDB_BACKUPS).put({ em: new Date().toISOString(), resumo, snap }, key);
       tx.oncomplete = res; tx.onerror = () => rej(tx.error);
     });
     const keys = await new Promise((r) => {
@@ -49,13 +57,42 @@ export async function guardarBackupConflito(snap) {
       const rq = tx.objectStore(IDB_BACKUPS).getAllKeys();
       rq.onsuccess = () => r(rq.result || []); rq.onerror = () => r([]);
     });
-    const sobra = keys.sort().slice(0, Math.max(0, keys.length - MAX_BACKUPS));
+    const limite = Date.now() - RETENCAO_BACKUP_DIAS * 86400000;
+    const ordenadas = keys.sort();
+    const velhas = ordenadas.filter((k) => Number(String(k).slice(4)) < limite);
+    const excesso = ordenadas.slice(0, Math.max(0, ordenadas.length - MAX_BACKUPS));
+    const sobra = [...new Set([...velhas, ...excesso])];
     if (sobra.length) {
       const tx = db.transaction(IDB_BACKUPS, "readwrite");
       sobra.forEach((k) => tx.objectStore(IDB_BACKUPS).delete(k));
     }
   } catch (_) {}
 }
+// Lista os backups de conflito (mais recente primeiro), SEM o snapshot: só o que a tela mostra.
+export async function listarBackupsConflito() {
+  try {
+    const db = await idb();
+    const todos = await new Promise((r) => {
+      const tx = db.transaction(IDB_BACKUPS, "readonly");
+      const st = tx.objectStore(IDB_BACKUPS);
+      const kq = st.getAllKeys(), vq = st.getAll();
+      tx.oncomplete = () => r((kq.result || []).map((k, i) => ({ chave: k, em: vq.result[i]?.em, resumo: vq.result[i]?.resumo || null })));
+      tx.onerror = () => r([]);
+    });
+    return todos.sort((a, b) => String(b.chave).localeCompare(String(a.chave)));
+  } catch (_) { return []; }
+}
+export async function lerBackupConflito(chave) {
+  try {
+    const db = await idb();
+    return await new Promise((r) => {
+      const tx = db.transaction(IDB_BACKUPS, "readonly");
+      const rq = tx.objectStore(IDB_BACKUPS).get(chave);
+      rq.onsuccess = () => r(rq.result || null); rq.onerror = () => r(null);
+    });
+  } catch (_) { return null; }
+}
+
 // Retorna o backup de conflito mais recente ({em, snap}) ou null — para a tela exportar.
 export async function ultimoBackupConflito() {
   try {
@@ -250,7 +287,17 @@ export function montarSnapshotSync(state, dispositivo) {
         // texto de página e 5,9 MB as descrições de figura repetidas (elas já estão coladas no
         // texto da página). Mandar tudo junto obrigava o iPad a decifrar e fazer JSON.parse de
         // 128 MB para abrir UMA aula — o caminho para o app virar só-desktop.
-        if (!temPaginas) return base;
+        // Material sem conteúdo NESTE aparelho (ainda não baixado): a ficha leva marcas que são
+        // só daqui (pendente, desatualizado, baixadoHash). Subi-las faria a mesclagem ver
+        // "mudou" onde nada mudou, só porque um aparelho baixou e o outro não. Quem recebe
+        // recalcula essas marcas em `aplicarRemoto`.
+        if (!temPaginas) {
+          if (base.conteudo && typeof base.conteudo === "object") {
+            const { n, chars, figuras, hash } = base.conteudo;
+            base.conteudo = { n, chars, figuras, hash };
+          }
+          return base;
+        }
         base.paginas = null;
         base.figuras = null;
         base.conteudo = fichaConteudo(d);
@@ -389,6 +436,44 @@ export function decidir(localSnap, remoto) {
   return "igual";
 }
 
+
+// ---- CICLO DE SINCRONIZAÇÃO (puro) ------------------------------------------------------
+// Substitui o "o mais recente vence" (`decidir`, mantido só por compatibilidade de testes).
+// Mescla base, local e remoto (src/mesclagem.js) e diz o que cada lado precisa receber:
+//   acao "igual"  → nada muda em lugar nenhum
+//        "baixar" → só este aparelho recebe o resultado
+//        "subir"  → só a nuvem recebe
+//        "ambos"  → os dois
+// `guarda` liga quando o resultado encolheria muito um dos lados (a mesma guarda anti-perda de
+// antes, agora como segunda rede: a mesclagem não apaga nada que alguém não tenha apagado).
+export const FORMATO_SYNC = 2;
+export function cicloSync({ base, localSnap, remoto, agora = new Date().toISOString(), dispositivo = "?" }) {
+  if (!remoto) {
+    const mesclado = JSON.parse(JSON.stringify(localSnap));
+    mesclado._sync = { ...(mesclado._sync || {}), formato: FORMATO_SYNC };
+    // Cofre vazio: a nuvem recebe tudo, este aparelho não muda.
+    return { acao: "subir", criar: true, mudaLocal: false, mudaRemoto: true, mesclado, conflitos: [], perguntas: [], orfaos: [], guarda: false };
+  }
+  const m = mesclar({ base, local: localSnap, remoto, agora });
+  const mesclado = m.estado;
+  const mudaLocal = !mesmoConteudo(mesclado, localSnap);
+  const mudaRemoto = !mesmoConteudo(mesclado, remoto) || marcasNovas(mesclado, remoto).length > 0;
+  mesclado._sync = {
+    ...mesclado._sync,
+    app: "mentor-concurso",
+    versao: 1,
+    formato: FORMATO_SYNC,
+    // Se a nuvem não muda, o carimbo é o dela (senão os aparelhos se achariam sempre "novos").
+    atualizadoEm: mudaRemoto ? agora : (remoto._sync && remoto._sync.atualizadoEm) || agora,
+    dispositivo: mudaRemoto ? dispositivo : (remoto._sync && remoto._sync.dispositivo) || dispositivo,
+  };
+  const acao = mudaLocal && mudaRemoto ? "ambos" : mudaLocal ? "baixar" : mudaRemoto ? "subir" : "igual";
+  const pm = peso(mesclado), tm = pesoTexto(mesclado);
+  const guarda =
+    (mudaLocal && (encolheria(peso(localSnap), pm) || encolheriaTexto(pesoTexto(localSnap), tm))) ||
+    (mudaRemoto && (encolheria(peso(remoto), pm) || encolheriaTexto(pesoTexto(remoto), tm)));
+  return { acao, mudaLocal, mudaRemoto, mesclado, conflitos: m.conflitos, perguntas: m.perguntas, orfaos: m.orfaos, apagados: m.apagados, guarda };
+}
 
 // ---- API de alto nível usada pela tela -----------------------------------------------------
 

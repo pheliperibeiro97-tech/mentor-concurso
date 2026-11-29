@@ -17,6 +17,7 @@ const dir = mkdtempSync(join(tmpdir(), "sync-v3-"));
 // compartilhada com o backup). O modulo tem de viajar junto para o diretorio temporario,
 // senao o import falha e o teste morre por motivo que nao e o que ele afere.
 writeFileSync(join(dir, "config-local.js"), readFileSync("src/config-local.js", "utf8"));
+writeFileSync(join(dir, "mesclagem.js"), readFileSync("src/mesclagem.js", "utf8")); // importado por sync.js
 const arq = join(dir, "sync.mjs");
 writeFileSync(arq, src);
 const S = await import(pathToFileURL(arq).href);

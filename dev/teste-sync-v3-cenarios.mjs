@@ -10,6 +10,7 @@ const src = readFileSync("src/sync.js", "utf8").replace('import { store } from "
 // senao o import falha e o teste morre por motivo que nao e o que ele afere.
 const dirTmp = mkdtempSync(join(tmpdir(), "sync-cen-"));
 writeFileSync(join(dirTmp, "config-local.js"), readFileSync("src/config-local.js", "utf8"));
+writeFileSync(join(dirTmp, "mesclagem.js"), readFileSync("src/mesclagem.js", "utf8")); // importado por sync.js
 const arq = join(dirTmp, "sync.mjs");
 writeFileSync(arq, src);
 const S = await import(pathToFileURL(arq).href);

@@ -29,7 +29,7 @@ const CORS = {
   // `If-Match` precisa estar aqui, senão o navegador barra a requisição condicional antes de
   // ela sair; e `ETag` precisa ser EXPOSTO, senão o JavaScript não consegue lê-lo da resposta
   // (por padrão o CORS só entrega um punhado de cabeçalhos ao script).
-  "Access-Control-Allow-Headers": "Content-Type, Accept, If-Match",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, If-Match, If-None-Match, X-Mentor-Formato",
   "Access-Control-Expose-Headers": "ETag",
   "Access-Control-Max-Age": "86400",
 };
@@ -73,18 +73,38 @@ export async function onRequestPut(context) {
   // Sem o cabeçalho, o comportamento é o de sempre: aparelho em versão antiga continua
   // funcionando, e é por isso que a checagem é opcional e não obrigatória.
   const ifMatch = context.request.headers.get("If-Match");
+  // Formato que o app declara (ausente = app antigo, formato 0).
+  const formato = Number(context.request.headers.get("X-Mentor-Formato") || 0) || 0;
+  const metaFormato = formato ? { customMetadata: { formato: String(formato) } } : {};
   if (context.env.COFRE_R2) {
     // Cofre que ainda não existe no R2 é CRIAÇÃO: entra no orçamento diário (ver
     // cofre-servidor/orcamento.js). Regravar um cofre existente não soma espaço e não conta.
-    if (!(await context.env.COFRE_R2.head("cofre:" + id))) {
+    const atual = await context.env.COFRE_R2.head("cofre:" + id);
+    if (!atual) {
       const r = await reservarCriacao(context.env.COFRE_R2, { bytes: body.length, cofreNovo: true });
       if (!r.ok) return respostaLimite(r.motivo, CORS);
       console.log(JSON.stringify({ evento: "cofre-criado", bytes: body.length }));
+    } else {
+      // `If-None-Match: *` = "estou CRIANDO": o app não leu cofre nenhum. Se ele já existe,
+      // outro aparelho criou primeiro, e gravar por cima apagaria o que ele subiu.
+      if (context.request.headers.get("If-None-Match") === "*") {
+        return json({ erro: "o cofre já existe; baixe antes de enviar", codigo: "CONFLITO" }, 412);
+      }
+      // FORMATO (Onda 1, 29/11/2026). O app novo mescla em 3 vias; o antigo aplica "o mais
+      // recente vence" ao estado inteiro. Se o antigo gravar depois do novo, desfaz a mesclagem
+      // e apaga o que o outro aparelho fez. Então: cofre já gravado no formato N só aceita quem
+      // declara formato >= N. O app antigo recebe 409 e não grava; nada se perde, ele só
+      // precisa ser atualizado.
+      const formatoCofre = Number((atual.customMetadata && atual.customMetadata.formato) || 0);
+      if (formatoCofre > formato) {
+        return json({ erro: "Atualize o Mentor para continuar sincronizando: o cofre já está num formato mais novo.", codigo: "ATUALIZE", formato: formatoCofre }, 409);
+      }
     }
     if (ifMatch) {
       try {
         const r = await context.env.COFRE_R2.put("cofre:" + id, body, {
           httpMetadata: { contentType: "application/json" },
+          ...metaFormato,
           onlyIf: { etagMatches: ifMatch.replace(/^W\//, "").replace(/"/g, "") },
         });
         // O R2 devolve `null` quando a condição não bate: ninguém gravou, e quem chamou precisa
@@ -95,7 +115,7 @@ export async function onRequestPut(context) {
         return json({ erro: "falha na gravação condicional" }, 500);
       }
     }
-    await context.env.COFRE_R2.put("cofre:" + id, body, { httpMetadata: { contentType: "application/json" } });
+    await context.env.COFRE_R2.put("cofre:" + id, body, { httpMetadata: { contentType: "application/json" }, ...metaFormato });
   } else {
     await context.env.COFRE.put("cofre:" + id, body); // KV legado: não tem gravação condicional
   }

@@ -21,7 +21,7 @@ function r2Falso() {
   const objeto = (k) => {
     const v = m.get(k);
     if (!v) return null;
-    return { etag: v.etag, httpEtag: `"${v.etag}"`, size: v.texto.length, body: v.texto, json: async () => JSON.parse(v.texto), text: async () => v.texto };
+    return { etag: v.etag, httpEtag: `"${v.etag}"`, size: v.texto.length, customMetadata: v.meta || {}, body: v.texto, json: async () => JSON.parse(v.texto), text: async () => v.texto };
   };
   return {
     mapa: m,
@@ -32,7 +32,7 @@ function r2Falso() {
       const atual = m.get(k);
       if (opts.onlyIf && opts.onlyIf.etagMatches && (!atual || atual.etag !== opts.onlyIf.etagMatches)) return null;
       this.puts++;
-      m.set(k, { texto: String(texto), etag: "e" + ++n });
+      m.set(k, { texto: String(texto), etag: "e" + ++n, meta: opts.customMetadata });
       return { etag: "e" + n };
     },
     async delete(k) { m.delete(k); },
@@ -111,6 +111,22 @@ const silenciar = console.log; console.log = () => {}; // os logs de evento das 
   ok((await put(env, idDe(1), 1000, { "If-Match": '"nao-e-esse"' })).status === 412, "If-Match divergente continua dando 412");
   const g = await Cofre.onRequestGet({ env, params: { id: "ctl:dia:2026-11-29" }, request: new Request("https://x") });
   ok(g.status === 400, "o contador não pode ser lido pelo endpoint (id inválido)");
+}
+
+// 7. Formato (Onda 1): cofre gravado pelo app novo não aceita gravação do app antigo.
+{
+  const r2 = r2Falso(); const env = { COFRE_R2: r2 };
+  const novo = { "X-Mentor-Formato": "2" };
+  ok((await put(env, idDe(1), 1000, { ...novo, "If-None-Match": "*" })).status === 200, "app novo cria o cofre (If-None-Match: *)");
+  ok(r2.mapa.get("cofre:" + idDe(1)).meta?.formato === "2", "o cofre guarda o formato de quem gravou");
+  const antigo = await put(env, idDe(1), 1000);
+  ok(antigo.status === 409 && (await antigo.json()).codigo === "ATUALIZE", "app antigo num cofre do formato novo recebe 409 ATUALIZE");
+  ok((await put(env, idDe(1), 1000, novo)).status === 200, "app novo continua gravando");
+  ok((await put(env, idDe(1), 1000, { ...novo, "If-None-Match": "*" })).status === 412, "criar um cofre que já existe dá 412 (não sobrescreve)");
+  // Compatibilidade: cofre ainda no formato antigo aceita o app antigo, e o app novo o migra.
+  await put(env, idDe(2), 1000);
+  ok((await put(env, idDe(2), 1000)).status === 200, "cofre no formato antigo continua aceitando o app antigo");
+  ok((await put(env, idDe(2), 1000, novo)).status === 200 && r2.mapa.get("cofre:" + idDe(2)).meta?.formato === "2", "o app novo grava e o cofre passa ao formato novo");
 }
 
 console.log = silenciar;
