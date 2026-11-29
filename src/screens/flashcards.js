@@ -6,6 +6,7 @@ import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, 
 import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
 import * as sm2 from "../sm2.js";
+import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, Onda 7)
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono } from "./foco-quiz.js";
@@ -840,8 +841,8 @@ function atualizarFocoFlash(root, store) {
 function quizCardHTML(st, c) {
   const vinc = vinculoFlashcard(st, c);
   const notas = NOTAS.map((n, i) => {
-    const dias = sm2.revisar(c.sm2, n.q).intervaloDias;
-    const int = dias <= 1 ? "1d" : `${dias}d`;
+    const dias = store.previaDiasFlashcard(c, n.q);
+    const int = dias < 1 ? "hoje" : `${dias}d`;
     return `<button class="fq-nota ${n.cls}" data-action="nota" data-q="${n.q}" data-id="${c.id}" data-tip="Atalho ${i + 1}"><span class="fq-nota-l">${n.label}</span><span class="fq-nota-i">${int}</span></button>`;
   }).join("");
   return `
@@ -942,9 +943,9 @@ function cardRevisaoHTML(st, c) {
              ${explicacaoIAHTML(c.comentarioIA)}
              <div class="fc-notas">
                ${NOTAS.map((n, i) => {
-                 const dias = sm2.revisar(c.sm2, n.q).intervaloDias;
-                 const intCurto = dias <= 1 ? "1d" : `${dias}d`;
-                 const quando = dias <= 1 ? "volta em ~24h" : `volta em ~${dias} dias`;
+                 const dias = store.previaDiasFlashcard(c, n.q);
+                 const intCurto = dias < 1 ? "hoje" : `${dias}d`;
+                 const quando = dias < 1 ? "volta ainda hoje" : dias === 1 ? "volta amanhã" : `volta em ~${dias} dias`;
                  return `<button class="btn btn-nota ${n.cls}" data-action="nota" data-q="${n.q}" data-id="${c.id}" data-tip="Atalho ${i + 1} · ${esc(n.label)}: ${quando}."><span class="nota-lbl">${n.label}</span><span class="nota-int">${intCurto}</span></button>`;
                }).join("")}
              </div>
