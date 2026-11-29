@@ -177,8 +177,39 @@ async function gravarPonteiro(legado, env, precondicao) {
     body: JSON.stringify(env),
   });
 }
+// ---- CÓDIGO DE PAREAMENTO (Onda 4) ------------------------------------------
+// O código é o endereço aleatório do cofre, com um prefixo. Junto da senha, leva um aparelho
+// novo direto ao cofre, sem passar pelo endereço antigo — é o que permite fechá-lo.
+const PREFIXO_CODIGO = "MC1-";
+export function codigoDoCofre() {
+  const id = estadoSyncNuvem().cofreId;
+  return id ? PREFIXO_CODIGO + id : "";
+}
+export function lerCodigoCofre(txt) {
+  const t = String(txt || "").trim().replace(/\s+/g, "");
+  if (!t) return null;
+  const id = t.toUpperCase().startsWith(PREFIXO_CODIGO) ? t.slice(PREFIXO_CODIGO.length) : t;
+  if (!/^[A-Za-z0-9_-]{40,64}$/.test(id)) {
+    const e = new Error("Código do cofre inválido. Copie-o de novo em Configurações › Sincronização, no aparelho que já está conectado.");
+    e.code = "CODIGO_INVALIDO";
+    throw e;
+  }
+  return id;
+}
+
 // Abre o cofre de uma senha seguindo o ponteiro. Devolve { id, env, legado }.
-async function abrirCofrePorSenha(frase) {
+// Com `codigo`, vai direto ao endereço novo (o antigo pode já estar fechado).
+async function abrirCofrePorSenha(frase, codigo) {
+  if (codigo) {
+    const id = lerCodigoCofre(codigo);
+    const env = await baixarEnvelope(id);
+    if (!env) {
+      const e = new Error("Não encontrei cofre com esse código. Confira o código e o endereço do servidor.");
+      e.code = "COFRE_VAZIO";
+      throw e;
+    }
+    return { id, env, legado: await cofreId(frase) };
+  }
   const legado = await cofreId(frase);
   const env = await baixarEnvelope(legado);
   if (env && env.v === ENVELOPE_PONTEIRO) {
@@ -204,6 +235,13 @@ async function garantirEnderecoAleatorio(frase) {
   const legado = await cofreId(frase);
   const envLeg = await baixarEnvelope(legado);
   const etagLeg = etagLido;
+  if (!envLeg && sy.ultimaSync) {
+    // Este aparelho JÁ sincronizou com um cofre e agora não o acha (endereço antigo fechado, sem
+    // `cofreId`). Criar aqui faria um cofre novo e vazio em silêncio, longe do de verdade.
+    const e = new Error("Não encontrei o cofre deste aparelho. Desconecte e conecte de novo com a senha e o código do cofre.");
+    e.code = "COFRE_SUMIU";
+    throw e;
+  }
   if (!envLeg) {
     // Não existe cofre: o novo já nasce no endereço aleatório, e o endereço da senha recebe só o
     // ponteiro (é por ele que o 2º aparelho, que só sabe a senha, encontra o cofre). Se outro
@@ -590,6 +628,30 @@ export function sugerirFraseSenha() {
   return palavras.join("-") + "-" + (10 + (sorteio[n] % 90));
 }
 
+// FECHAR O ENDEREÇO ANTIGO (Onda 4). Enquanto o ponteiro existir, quem adivinhar a senha acha o
+// cofre por ele. Apagá-lo completa a proteção; daí em diante, um aparelho novo entra com a
+// senha E o código. Só apaga se o ponteiro aponta para o cofre deste aparelho.
+export function fecharEnderecoAntigo() {
+  return naFila(async () => {
+    const frase = fraseAtual();
+    const sy = estadoSyncNuvem();
+    if (!frase || !sy.cofreId) throw new Error("Este aparelho ainda não está no endereço novo do cofre. Sincronize primeiro.");
+    const legado = await cofreId(frase);
+    const r = await fetch(urlCofre(legado), { method: "GET", headers: { Accept: "application/json" } });
+    if (r.status === 404) { marcar({ enderecoAntigoFechadoEm: new Date().toISOString() }); return { ok: true, jaFechado: true }; }
+    if (!r.ok) throw new Error(`Cofre: HTTP ${r.status} ao ler o endereço antigo.`);
+    const etag = r.headers.get("ETag");
+    const env = JSON.parse(await r.text());
+    if (env.v !== ENVELOPE_PONTEIRO) throw new Error("O endereço antigo ainda guarda um cofre, não um ponteiro. Nada foi apagado.");
+    const p = await decifrar(frase, env);
+    if (!p || !p._movido || p._movido.para !== sy.cofreId) throw new Error("O ponteiro não aponta para o cofre deste aparelho. Nada foi apagado.");
+    const d = await fetch(urlCofre(legado), { method: "DELETE", headers: { "If-Match": etag } });
+    if (!d.ok) throw new Error(`Cofre: HTTP ${d.status} ao fechar o endereço antigo.`);
+    marcar({ enderecoAntigoFechadoEm: new Date().toISOString() });
+    return { ok: true };
+  });
+}
+
 // Mensagem única, para as duas portas de entrada dizerem a mesma coisa.
 function conferirSenha(frase) {
   if (frase.length < MIN_SENHA) {
@@ -604,7 +666,10 @@ function conferirSenha(frase) {
 
 // Conecta este aparelho ao cofre: valida a senha contra o que já existe na nuvem (se houver)
 // e faz a 1ª sincronização. Se o cofre estiver vazio, sobe o estado local.
-export async function conectarNuvem(frase, { endpoint, dica } = {}) {
+// `criar: false` = só conecta a um cofre que EXISTE; se não achar, lança NAO_ENCONTRADO para a
+// tela perguntar antes. Com o endereço antigo fechado, a senha sozinha não acha mais o cofre, e
+// criar em silêncio deixaria o aparelho num cofre novo e vazio, separado do de verdade.
+export async function conectarNuvem(frase, { endpoint, dica, codigo, criar = true } = {}) {
   if (!suportaSyncNuvem()) throw new Error("Este ambiente não suporta a sincronização na nuvem.");
   frase = (frase || "").trim();
   if (!frase) throw new Error("Escolha uma senha para o seu cofre.");
@@ -615,9 +680,15 @@ export async function conectarNuvem(frase, { endpoint, dica } = {}) {
   // era, a pergunta "este cofre existe?" ia para o endereço padrão — com um cofre próprio, o
   // app concluía errado e o cofre era criado no lugar errado. `restaurarDaNuvem` já fazia assim.
   if (endpoint !== undefined) marcar({ endpoint: (endpoint || "").trim() || undefined });
-  marcar({ cofreId: undefined }); // conectar é escolher o cofre pela senha: id antigo não vale
-  const { id, env, legado } = await abrirCofrePorSenha(frase);
-  if (id !== legado) marcar({ cofreId: id }); // o endereço antigo já aponta para o novo
+  // O endereço só muda DEPOIS de o cofre abrir: uma tentativa que falha (código errado, rede)
+  // não pode deixar este aparelho conectado e sem endereço — ele criaria um cofre novo.
+  const { id, env, legado } = await abrirCofrePorSenha(frase, codigo);
+  marcar({ cofreId: id !== legado ? id : undefined }); // conectar é escolher o cofre pela senha
+  if (!env && !criar) {
+    const e = new Error("Não encontrei um cofre com essa senha.");
+    e.code = "NAO_ENCONTRADO";
+    throw e;
+  }
   if (!env) conferirSenha(frase); // não existe cofre nesta senha: é criação
   // Grava a senha (e endpoint avançado) localmente ANTES de sincronizar.
   marcar({ frase, endpoint: (endpoint || "").trim() || undefined, ...(dica !== undefined ? { dica: String(dica).slice(0, 80) } : {}) });
@@ -641,7 +712,7 @@ export async function conectarNuvem(frase, { endpoint, dica } = {}) {
 export function restaurarDaNuvem(frase, opcoes = {}) {
   return naFila(() => restaurarDaNuvemAgora(frase, opcoes));
 }
-async function restaurarDaNuvemAgora(frase, { endpoint, dica } = {}) {
+async function restaurarDaNuvemAgora(frase, { endpoint, dica, codigo } = {}) {
   if (!suportaSyncNuvem()) throw new Error("Este ambiente não suporta a restauração segura.");
   frase = (frase || "").trim();
   // Sem mínimo aqui, de propósito: restaurar é o caminho de quem está TRAZENDO um cofre que já
@@ -649,10 +720,9 @@ async function restaurarDaNuvemAgora(frase, { endpoint, dica } = {}) {
   // o cofre quando o mínimo era 6.
   if (!frase) throw new Error("Digite a senha do seu cofre.");
   marcar({ frase, endpoint: (endpoint || "").trim() || undefined, ...(dica !== undefined ? { dica: String(dica).slice(0, 80) } : {}) });
-  marcar({ cofreId: undefined });
   // Segue o ponteiro do endereço antigo: aplicar o ponteiro como estudo esvaziaria o aparelho.
-  const { id, env: envRemoto, legado } = await abrirCofrePorSenha(frase);
-  if (id !== legado) marcar({ cofreId: id });
+  const { id, env: envRemoto, legado } = await abrirCofrePorSenha(frase, codigo);
+  marcar({ cofreId: id !== legado ? id : undefined });
   if (!envRemoto) { marcar({ frase: "", conectado: false }); const e = new Error("Não há dados na nuvem para essa senha."); e.code = "COFRE_VAZIO"; throw e; }
   const remoto = await decifrar(frase, envRemoto); // lança SENHA_ERRADA se a senha não bate
   // O cofre é da conta: restaurar traz TODOS os concursos de uma vez. É a intenção
