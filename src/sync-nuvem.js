@@ -66,6 +66,10 @@ const PBKDF2_ITER = 210000; // OWASP 2023 p/ PBKDF2-HMAC-SHA256
 // com "atualize o Mentor neste aparelho" em vez de aplicar um esqueleto por cima da
 // biblioteca cheia. O v1 e o v2 continuam sendo LIDOS (cofre antigo migra na 1ª subida).
 const ENVELOPE_VER = 3;
+// v4 = PONTEIRO (Onda 4): o endereço antigo (hash da senha) guarda só `{ _movido: { para } }`,
+// cifrado com a mesma senha. Mesma cifra do v3; a versão própria existe para o app ANTERIOR
+// recusá-lo com "atualize o Mentor" em vez de lê-lo como um estudo vazio.
+const ENVELOPE_PONTEIRO = 4;
 
 // ---- Ambiente --------------------------------------------------------------
 // Precisa de Web Crypto (subtle) + fetch. Presente em todo navegador moderno e no WebView2.
@@ -125,6 +129,137 @@ async function sha256b64url(txt) {
 export async function cofreId(frase) {
   return sha256b64url("mentor-concurso|cofre|v1|" + frase);
 }
+
+// ---- ENDEREÇO INDEPENDENTE DA SENHA (Onda 4, 29/11/2026) --------------------
+// O endereço acima é o hash da senha: quem tentasse senhas comuns contra o servidor achava o
+// cofre (A5 da auditoria). O cofre passa a morar num id ALEATÓRIO (`config.syncNuvem.cofreId`,
+// guardado como segredo). O endereço antigo vira um PONTEIRO cifrado para o novo e fica só de
+// leitura no servidor; é por ele que um aparelho que só sabe a senha encontra o cofre.
+//
+// Migração (uma vez, pelo primeiro aparelho atualizado que sincronizar):
+//   1. copia cada conteúdo de material e o envelope principal, COMO ESTÃO (sem decifrar), para
+//      o id novo, criando com `If-None-Match: *`;
+//   2. grava o ponteiro no endereço antigo com `If-Match` da versão lida. Se outro aparelho
+//      gravou no meio, a troca não acontece: o id novo é apagado e tudo segue no antigo;
+//   3. só então adota o id novo (e leva a base da mesclagem junto) e apaga o conteúdo do antigo.
+// Nada é apagado antes de o novo estar inteiro e o ponteiro gravado.
+export function novoIdCofre() {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return bufB64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function idEmUso(frase) {
+  const sy = estadoSyncNuvem();
+  return sy.cofreId ? Promise.resolve(sy.cofreId) : cofreId(frase);
+}
+async function copiarBase(de, para) {
+  try {
+    const b = await getBlob(CHAVE_BASE);
+    if (b && b.cofre === de.slice(0, 16)) await setBlob(CHAVE_BASE, { ...b, cofre: para.slice(0, 16) });
+  } catch (_) {}
+}
+// Materiais com conteúdo no cofre, segundo o snapshot (fichas `conteudo`).
+function docsComConteudo(snap) {
+  const ids = new Set();
+  const ver = (o) => { for (const d of (o && o.documentos) || []) if (d && d.id && d.conteudo && (d.conteudo.n || 0) > 0) ids.add(d.id); };
+  ver(snap);
+  for (const p of (snap && snap.perfis) || []) ver(p);
+  return [...ids];
+}
+async function cifrarPonteiro(frase, para) {
+  const pont = await cifrar(frase, { _movido: { para, em: new Date().toISOString() } });
+  if (pont.v !== ENVELOPE_VER) throw new Error("sem compressão: ponteiro não pode ser gravado");
+  return { ...pont, v: ENVELOPE_PONTEIRO };
+}
+async function gravarPonteiro(legado, env, precondicao) {
+  return fetch(urlCofre(legado), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-Mentor-Formato": String(FORMATO_SYNC), "X-Mentor-Movido": "1", ...precondicao },
+    body: JSON.stringify(env),
+  });
+}
+// Abre o cofre de uma senha seguindo o ponteiro. Devolve { id, env, legado }.
+async function abrirCofrePorSenha(frase) {
+  const legado = await cofreId(frase);
+  const env = await baixarEnvelope(legado);
+  if (env && env.v === ENVELOPE_PONTEIRO) {
+    const p = await decifrar(frase, env); // valida a senha
+    const para = p && p._movido && p._movido.para;
+    if (!para) throw new Error("Ponteiro do cofre inválido.");
+    return { id: para, env: await baixarEnvelope(para), legado };
+  }
+  return { id: legado, env, legado };
+}
+async function apagarCofreInteiro(id, docs) {
+  for (const docId of docs) { try { await fetch(urlConteudo(id, docId), { method: "DELETE" }); } catch (_) {} }
+  try {
+    const r = await fetch(urlCofre(id), { method: "GET", headers: { Accept: "application/json" } });
+    const etag = r.ok && r.headers.get("ETag");
+    if (etag) await fetch(urlCofre(id), { method: "DELETE", headers: { "If-Match": etag } });
+  } catch (_) {}
+}
+// Garante que este aparelho use o endereço aleatório, migrando se preciso. Devolve o id.
+async function garantirEnderecoAleatorio(frase) {
+  const sy = estadoSyncNuvem();
+  if (sy.cofreId) return sy.cofreId;
+  const legado = await cofreId(frase);
+  const envLeg = await baixarEnvelope(legado);
+  const etagLeg = etagLido;
+  if (!envLeg) {
+    // Não existe cofre: o novo já nasce no endereço aleatório, e o endereço da senha recebe só o
+    // ponteiro (é por ele que o 2º aparelho, que só sabe a senha, encontra o cofre). Se outro
+    // aparelho criou ao mesmo tempo (412), a próxima volta segue o ponteiro dele.
+    const novo = novoIdCofre();
+    try {
+      const r = await gravarPonteiro(legado, await cifrarPonteiro(frase, novo), { "If-None-Match": "*" });
+      if (!r.ok) { etagLido = null; return null; }
+    } catch (_) { etagLido = null; return null; }
+    marcar({ cofreId: novo, cofre: novo.slice(0, 8) });
+    etagLido = null;
+    return novo;
+  }
+  if (envLeg.v === ENVELOPE_PONTEIRO) {
+    const p = await decifrar(frase, envLeg);
+    const para = p && p._movido && p._movido.para;
+    if (!para) throw new Error("Ponteiro do cofre inválido.");
+    await copiarBase(legado, para);
+    marcar({ cofreId: para, cofre: para.slice(0, 8) });
+    etagLido = null;
+    return para;
+  }
+  if (envLeg.v !== ENVELOPE_VER) return legado; // cofre v1/v2: a 1ª subida o leva ao v3; migra depois
+  // Tentativa que falhou há pouco (orçamento diário do servidor, rede): espera 6 h. Sem isto,
+  // cada ciclo (a cada 3 min) recopiaria a biblioteca inteira e seria desfeito de novo.
+  if (sy.migracaoAdiadaAte && Date.now() < Date.parse(sy.migracaoAdiadaAte)) return legado;
+  const remoto = await decifrar(frase, envLeg);
+  const docs = docsComConteudo(remoto);
+  const novo = novoIdCofre();
+  marcar({ migrandoEndereco: { feitos: 0, total: docs.length } });
+  try {
+    let feitos = 0;
+    for (const docId of docs) {
+      const e = await baixarConteudo(legado, docId);
+      if (e) await subirConteudo(novo, docId, e);
+      if (++feitos % 25 === 0) marcar({ migrandoEndereco: { feitos, total: docs.length } });
+    }
+    etagLido = null;
+    await subirEnvelope(novo, envLeg); // cria (If-None-Match: *), cópia exata do principal
+    const r = await gravarPonteiro(legado, await cifrarPonteiro(frase, novo), { "If-Match": etagLeg || "" });
+    if (!r.ok) throw Object.assign(new Error(`ponteiro: HTTP ${r.status}`), { code: r.status === 412 ? "CONFLITO" : "PONTEIRO" });
+  } catch (e) {
+    // O antigo continua intacto (o ponteiro não foi gravado): desfaz o novo e segue no antigo.
+    await apagarCofreInteiro(novo, docs);
+    etagLido = null;
+    marcar({ migrandoEndereco: null, migracaoAdiadaAte: new Date(Date.now() + 6 * 3600 * 1000).toISOString() });
+    console.warn("[cofre] mudança de endereço adiada:", e && e.message);
+    return null;
+  }
+  await copiarBase(legado, novo);
+  marcar({ cofreId: novo, cofre: novo.slice(0, 8), enderecoMovidoEm: new Date().toISOString(), migrandoEndereco: null, migracaoAdiadaAte: undefined });
+  // O conteúdo no endereço antigo não é mais lido por ninguém (o ponteiro leva ao novo).
+  for (const docId of docs) { try { await fetch(urlConteudo(legado, docId), { method: "DELETE" }); } catch (_) {} }
+  etagLido = null;
+  return novo;
+}
 async function derivarChave(frase, saltBytes) {
   const base = await crypto.subtle.importKey("raw", enc.encode(frase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
@@ -165,7 +300,7 @@ async function cifrar(frase, obj) {
 // Decifra o envelope → objeto. Lança se a senha estiver errada (GCM falha a autenticação).
 async function decifrar(frase, env) {
   if (!env || !env.salt || !env.iv || !env.ct) throw new Error("Cofre em formato desconhecido.");
-  if (env.v !== 1 && env.v !== 2 && env.v !== ENVELOPE_VER) {
+  if (env.v !== 1 && env.v !== 2 && env.v !== ENVELOPE_VER && env.v !== ENVELOPE_PONTEIRO) {
     // Antes isto era um "formato desconhecido" seco. Um cofre gravado por uma versão mais
     // nova é o caso real, e o que resolve é atualizar ESTE aparelho — vale dizer isso.
     const e = new Error("Este cofre foi gravado por uma versão mais nova do app. Atualize o Mentor neste aparelho para sincronizar.");
@@ -344,7 +479,7 @@ export async function apagarConteudoMaterial(docId) {
   try {
     const frase = fraseAtual();
     if (!frase) return { ok: false };
-    const id = await cofreId(frase);
+    const id = await idEmUso(frase);
     const resp = await fetch(urlConteudo(id, docId), { method: "DELETE" });
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     return { ok: true };
@@ -387,7 +522,7 @@ async function drenarExclusoesPendentes(id) {
 export async function garantirConteudoMaterial(docId) {
   const frase = fraseAtual();
   if (!frase) return { ok: false, motivo: "sem-senha" };
-  const id = await cofreId(frase);
+  const id = await idEmUso(frase);
   const env = await baixarConteudo(id, docId);
   if (!env) return { ok: false, motivo: "sem-conteudo" };
   const fatia = await decifrar(frase, env);
@@ -409,6 +544,18 @@ function marcar(patch) {
 // sincronizações seguintes e deixava o botão "Sincronizar agora" desabilitado. A marca de
 // processo morre junto com a página, então é ela que decide se há uma sync em andamento.
 let emVoo = false;
+// FILA ÚNICA de ciclos (Onda 4, 29/11/2026). A sincronização automática pula quando há uma em
+// voo, mas a MANUAL não checava: um "sincronizar agora" (ou o teste) podia rodar junto de um
+// ciclo automático. Dois ciclos simultâneos no mesmo aparelho leem o estado em momentos
+// diferentes e um grava a base do outro — e a mesclagem seguinte lê "este aparelho apagou
+// isso". Medido no teste de migração do cofre: uma questão criada em um aparelho sumiu dos
+// dois. Agora sincronizar, restaurar e resolver pendência entram nesta fila, um de cada vez.
+let filaCiclos = Promise.resolve();
+function naFila(fn) {
+  const p = filaCiclos.then(fn, fn);
+  filaCiclos = p.catch(() => {});
+  return p;
+}
 
 // A senha viva só na memória do processo? Não: fica em config.syncNuvem.frase (local, e é
 // removida do snapshot antes de subir). Helper para lê-la.
@@ -468,8 +615,9 @@ export async function conectarNuvem(frase, { endpoint, dica } = {}) {
   // era, a pergunta "este cofre existe?" ia para o endereço padrão — com um cofre próprio, o
   // app concluía errado e o cofre era criado no lugar errado. `restaurarDaNuvem` já fazia assim.
   if (endpoint !== undefined) marcar({ endpoint: (endpoint || "").trim() || undefined });
-  const id = await cofreId(frase);
-  const env = await baixarEnvelope(id);
+  marcar({ cofreId: undefined }); // conectar é escolher o cofre pela senha: id antigo não vale
+  const { id, env, legado } = await abrirCofrePorSenha(frase);
+  if (id !== legado) marcar({ cofreId: id }); // o endereço antigo já aponta para o novo
   if (!env) conferirSenha(frase); // não existe cofre nesta senha: é criação
   // Grava a senha (e endpoint avançado) localmente ANTES de sincronizar.
   marcar({ frase, endpoint: (endpoint || "").trim() || undefined, ...(dica !== undefined ? { dica: String(dica).slice(0, 80) } : {}) });
@@ -490,7 +638,10 @@ export async function conectarNuvem(frase, { endpoint, dica } = {}) {
 // Restauração EXPLÍCITA (aparelho novo trazendo os dados pela senha): baixa e aplica o cofre
 // SEM newest-wins — a intenção é claramente "trazer o que está na nuvem para cá". Valida a
 // senha decifrando; erra se o cofre não existe (senha errada ou nunca sincronizou).
-export async function restaurarDaNuvem(frase, { endpoint, dica } = {}) {
+export function restaurarDaNuvem(frase, opcoes = {}) {
+  return naFila(() => restaurarDaNuvemAgora(frase, opcoes));
+}
+async function restaurarDaNuvemAgora(frase, { endpoint, dica } = {}) {
   if (!suportaSyncNuvem()) throw new Error("Este ambiente não suporta a restauração segura.");
   frase = (frase || "").trim();
   // Sem mínimo aqui, de propósito: restaurar é o caminho de quem está TRAZENDO um cofre que já
@@ -498,8 +649,10 @@ export async function restaurarDaNuvem(frase, { endpoint, dica } = {}) {
   // o cofre quando o mínimo era 6.
   if (!frase) throw new Error("Digite a senha do seu cofre.");
   marcar({ frase, endpoint: (endpoint || "").trim() || undefined, ...(dica !== undefined ? { dica: String(dica).slice(0, 80) } : {}) });
-  const id = await cofreId(frase);
-  const envRemoto = await baixarEnvelope(id);
+  marcar({ cofreId: undefined });
+  // Segue o ponteiro do endereço antigo: aplicar o ponteiro como estudo esvaziaria o aparelho.
+  const { id, env: envRemoto, legado } = await abrirCofrePorSenha(frase);
+  if (id !== legado) marcar({ cofreId: id });
   if (!envRemoto) { marcar({ frase: "", conectado: false }); const e = new Error("Não há dados na nuvem para essa senha."); e.code = "COFRE_VAZIO"; throw e; }
   const remoto = await decifrar(frase, envRemoto); // lança SENHA_ERRADA se a senha não bate
   // O cofre é da conta: restaurar traz TODOS os concursos de uma vez. É a intenção
@@ -538,24 +691,40 @@ export async function desconectarNuvem() {
   // Limpa também o status para o card não mostrar "Sincronizado há X" depois de desconectar.
   // A DICA sobrevive de propósito: sem a frase (que é apagada aqui), ela é o que resta para
   // você lembrar qual senha usou quando voltar a conectar neste aparelho.
-  marcar({ conectado: false, frase: "", pendente: null, ultimaSync: null, ultimoResultado: "", baseEm: "", erro: "", cofre: "" });
+  marcar({ conectado: false, frase: "", cofreId: undefined, pendente: null, ultimaSync: null, ultimoResultado: "", baseEm: "", erro: "", cofre: "" });
   await delBlob(CHAVE_BASE); // sem cofre, não há ancestral comum
 }
 
 // Núcleo: baixa o remoto (decifra), decide newest-wins com guarda anti-perda, e sobe/baixa.
-export async function sincronizarNuvem({ motivo = "manual", silencioso = false } = {}) {
+export function sincronizarNuvem(opcoes = {}) {
+  return naFila(() => cicloNuvem(opcoes));
+}
+async function cicloNuvem({ motivo = "manual", silencioso = false, _seguiu = false } = {}) {
   if (!suportaSyncNuvem()) { if (!silencioso) throw new Error("Ambiente sem suporte à nuvem."); return { ok: false, motivo: "sem-suporte" }; }
   const frase = fraseAtual();
   if (!frase) { if (!silencioso) throw new Error("Sem senha configurada. Conecte-se primeiro."); return { ok: false, motivo: "sem-senha" }; }
   emVoo = true; // marca de PROCESSO (some ao recarregar) — a de estado abaixo é só para a tela
   marcar({ sincronizando: true });
   try {
-    const id = await cofreId(frase);
+    // Endereço aleatório (Onda 4): migra na 1ª vez; se a migração for adiada, segue no antigo.
+    const id = (await garantirEnderecoAleatorio(frase)) || (await idEmUso(frase));
     await drenarExclusoesPendentes(id); // paga a dívida de pacotes apagados offline
     const state = store.get();
     const carimboInicio = state.modificadoEm || "";
     const localSnap = montarSnapshotSync(state, dispositivoId());
     const envRemoto = await baixarEnvelope(id);
+    if (envRemoto && envRemoto.v === ENVELOPE_PONTEIRO) {
+      // O endereço em uso virou ponteiro (outro aparelho acabou de migrar): NUNCA mesclar o
+      // ponteiro como se fosse o estudo. Segue para o endereço novo e recomeça, uma vez.
+      const p = await decifrar(frase, envRemoto);
+      const para = p && p._movido && p._movido.para;
+      if (!para || _seguiu) throw new Error("O cofre mudou de endereço, mas o ponteiro é inválido.");
+      await copiarBase(id, para);
+      marcar({ cofreId: para, cofre: para.slice(0, 8) });
+      etagLido = null;
+      emVoo = false;
+      return cicloNuvem({ motivo, silencioso, _seguiu: true }); // já está na fila: chama direto
+    }
     const remoto = envRemoto ? await decifrar(frase, envRemoto) : null;
     const agora = new Date().toISOString();
     const base = remoto ? await lerBase(id) : null;
@@ -636,11 +805,14 @@ export async function sincronizarNuvem({ motivo = "manual", silencioso = false }
 
 // Resolve a decisão pendente (quando a sync reduziria os dados). "local" = mantém os deste
 // aparelho e envia; "nuvem" = baixa e aplica o que está na nuvem (com backup).
-export async function resolverPendenciaNuvem(escolha) {
+export function resolverPendenciaNuvem(escolha) {
+  return naFila(() => resolverPendenciaAgora(escolha));
+}
+async function resolverPendenciaAgora(escolha) {
   if (!suportaSyncNuvem()) return { ok: false };
   const frase = fraseAtual();
   if (!frase) return { ok: false };
-  const id = await cofreId(frase);
+  const id = await idEmUso(frase);
   const agora = new Date().toISOString();
   const state = store.get();
   const localSnap = montarSnapshotSync(state, dispositivoId());
@@ -656,6 +828,12 @@ export async function resolverPendenciaNuvem(escolha) {
     return { ok: true, acao: "subiu" };
   }
   const envRemoto = await baixarEnvelope(id);
+  if (envRemoto && envRemoto.v === ENVELOPE_PONTEIRO) {
+    // Nunca aplicar o ponteiro como estudo: a próxima sincronização segue o endereço novo.
+    const e = new Error("O cofre mudou de endereço agora há pouco. Sincronize de novo e escolha outra vez.");
+    e.code = "MOVIDO";
+    throw e;
+  }
   const remoto = envRemoto ? await decifrar(frase, envRemoto) : null;
   if (!remoto) return { ok: false };
   await guardarBackupConflito(localSnap, { lado: "este aparelho" });

@@ -59,6 +59,12 @@ export async function onRequestPut(context) {
   } catch (_) {
     return json({ erro: "corpo não é JSON" }, 400);
   }
+  // Endereço antigo que virou ponteiro (Onda 4): só de leitura também para o conteúdo, senão
+  // um aparelho desatualizado continuaria subindo material para um lugar que ninguém lê.
+  const principal = await context.env.COFRE_R2.head("cofre:" + id);
+  if (principal && principal.customMetadata && principal.customMetadata.movido === "1") {
+    return json({ erro: "Este cofre mudou de endereço. Atualize o Mentor neste aparelho.", codigo: "MOVIDO" }, 410);
+  }
   // Material novo é CRIAÇÃO e entra no orçamento diário de bytes. Não se exige que o cofre
   // principal já exista: o app sobe o conteúdo ANTES do envelope (sync-nuvem.js), para o
   // envelope nunca apontar para conteúdo ausente — exigir quebraria a criação de um cofre.

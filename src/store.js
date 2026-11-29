@@ -1252,8 +1252,11 @@ function avisarGravacao(ok, erro) {
     }));
   } catch (_) {}
 }
+// Durante `importarBackup` nada mais grava: ver lá.
+let importando = false;
 function persist() {
   if (modoSomenteLeitura) return; // leitura falhou no boot: não escrever por cima do que está lá
+  if (importando) return; // a importação grava e relê o estado; o commit final dela persiste
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = null;
@@ -9875,8 +9878,20 @@ export const store = {
         }
       }
     }
-    await saveState(obj);
-    await this.init(); // recarrega e normaliza (backfills)
+    // CORRIDA (Onda 4, 29/11/2026, achada no teste de migração do cofre): a importação grava o
+    // estado novo e o RELÊ do disco (init). Uma gravação adiada (debounce de 250 ms, disparada
+    // por qualquer commit logo antes — a restauração marca a senha e o endereço) caía entre as
+    // duas e gravava o estado ANTIGO por cima: o aparelho "restaurava" e ficava vazio. Agora a
+    // gravação pendente é cancelada, a que está em voo termina antes, e nada grava até o fim.
+    importando = true;
+    try {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      await Promise.resolve(gravacaoEmVoo).catch(() => {});
+      await saveState(obj);
+      await this.init(); // recarrega e normaliza (backfills)
+    } finally {
+      importando = false;
+    }
     commit(opts && opts.semCarimbo ? { semCarimbo: true } : undefined);
     return state;
   },
