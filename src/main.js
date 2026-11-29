@@ -12,6 +12,7 @@ import { abrirPaleta } from "./paleta.js";
 import { ligarFaixasIA, ativarReveal, ativarCountUp } from "./ui.js";
 import { montarCronometro, setEstiloAlarme, montarCronoMini, setAoPedirRegistro, snapshot as cronoSnapshot, setModoTela as cronoFoco, onTick as cronoOnTick } from "./cronometro.js";
 import { abrirRegistroSessao, abrirPropostaSessao } from "./registro-sessao.js";
+import { observarClassificacao } from "./classificacao-ui.js";
 import { iniciarCapturaErros } from "./erro-log.js";
 import { dispararNotificacoesDevidas, iniciarAgendadorDiario } from "./notificacoes.js";
 import { checarLicenca } from "./licenca.js";
@@ -963,6 +964,8 @@ async function bootstrap() {
   // biblioteca inteira. Montado aqui, depois que a tela já abriu e em fatias, a primeira
   // pergunta ao Mentor não espera por ele.
   setTimeout(() => { try { store.garantirIndiceLexico().catch(() => {}); } catch (_) {} }, 8000);
+  // Onda 3: "Classifiquei em X · mudar" em todo formulário conhecido (tela ou janela).
+  observarClassificacao(store);
   // Aviso de 80% do teto de gasto com IA (o provedor dispara; a tela avisa uma vez por dia).
   window.addEventListener("mentor:ia-teto", (e) => {
     const pct = Math.round(((e.detail && e.detail.fracao) || 0.8) * 100);

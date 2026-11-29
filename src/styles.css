@@ -7374,3 +7374,11 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .prop-depois { margin: 0; font-size: 13px; color: var(--text-2); }
 .prop-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .prop-rodape { margin: 0; }
+
+/* ===== "Classifiquei em X · mudar" nos formulários (Onda 3) ===== */
+.classif { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; margin: 6px 0 10px; background: var(--primary-soft); border: 1px solid var(--primary-soft-border, var(--border)); border-radius: var(--radius-sm); font-size: 14px; }
+.classif-rot { color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+.classif-opcoes { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.classif-chip { font: inherit; font-size: 13px; padding: 6px 12px; min-height: 34px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classif-chip:hover { border-color: var(--primary); }
+.classif-chip.on { border-color: var(--primary); background: var(--primary-soft); }
