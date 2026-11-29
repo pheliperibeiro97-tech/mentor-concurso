@@ -962,6 +962,11 @@ async function bootstrap() {
   // biblioteca inteira. Montado aqui, depois que a tela já abriu e em fatias, a primeira
   // pergunta ao Mentor não espera por ele.
   setTimeout(() => { try { store.garantirIndiceLexico().catch(() => {}); } catch (_) {} }, 8000);
+  // Aviso de 80% do teto de gasto com IA (o provedor dispara; a tela avisa uma vez por dia).
+  window.addEventListener("mentor:ia-teto", (e) => {
+    const pct = Math.round(((e.detail && e.detail.fracao) || 0.8) * 100);
+    toast(`Você já usou ${pct}% do seu teto de gasto com IA. Ao atingir 100%, a IA em nuvem pausa até o dia virar (Configurações › IA).`, "ok");
+  });
   // E garante a sincronização ao FECHAR o app.
   ligarSyncAoFechar();
 

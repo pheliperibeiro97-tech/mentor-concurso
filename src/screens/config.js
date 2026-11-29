@@ -16,6 +16,39 @@ import { abrirGuia } from "./ajuda.js";
 import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito } from "../sync-nuvem.js";
 import { listarBackupsConflito } from "../sync.js";
 import { versoesDoConflito } from "../mesclagem.js";
+import { medidor, PRECOS_USD_POR_MILHAO } from "../ia-uso.js";
+
+// ---- Gasto com IA (Onda 2) ------------------------------------------------------------------
+const usd = (v) => "US$ " + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
+const milTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + " mi" : n >= 1e3 ? Math.round(n / 1e3) + " mil" : String(n));
+function cartaoGastoIA(cfg) {
+  if (cfg.iaProvider !== "gemini") return "";
+  const r = medidor.resumo();
+  const teto = { diaUSD: Number(cfg.iaTetoDiaUSD) || 0, mesUSD: Number(cfg.iaTetoMesUSD) || 0 };
+  const v = medidor.verificar(teto, cfg.iaTetoLiberadoAte || "");
+  const linha = (rot, x) => `<p class="small u-m-0"><b>${rot}:</b> ${x.chamadas} ${x.chamadas === 1 ? "chamada" : "chamadas"} · ${milTokens(x.entrada)} tokens enviados · ${milTokens(x.saida)} recebidos · <b>${usd(x.usd)}</b></p>`;
+  const bloqueado = !v.ok;
+  return `<section class="card">
+    <h3>${icone("bar-chart-3")} Gasto com IA <span class="muted small" data-tip="Estimativa com os tokens que o Google informa em cada resposta. A fatura é do Google; só o preço do Flash-Lite foi conferido na página oficial, os outros estão propositalmente altos.">${icone("info")}</span></h3>
+    ${linha("Hoje", r.dia)}
+    ${linha("Este mês", r.mes)}
+    <p class="muted small u-mt-4">Conta só o que <b>este aparelho</b> gastou. Com a chave gratuita o Google não cobra (mas usa os dados para treino); com o faturamento ativo, estes são os valores estimados.</p>
+    ${bloqueado ? `<p class="small u-mt-8" style="color:var(--danger)">${icone("triangle-alert")} Teto ${v.motivo === "dia" ? "de hoje" : "do mês"} atingido: a IA em nuvem está pausada.</p>` : v.fracao >= 0.8 ? `<p class="small u-mt-8">${icone("triangle-alert")} Você já usou ${Math.round(v.fracao * 100)}% do teto.</p>` : ""}
+    <div class="form-row u-mt-8">
+      <label>Teto por dia (US$)
+        <input id="cfg-teto-dia" type="number" min="0" step="0.05" value="${teto.diaUSD || ""}" placeholder="sem teto" />
+      </label>
+      <label>Teto por mês (US$)
+        <input id="cfg-teto-mes" type="number" min="0" step="0.5" value="${teto.mesUSD || ""}" placeholder="sem teto" />
+      </label>
+    </div>
+    <p class="muted small u-m-0">Ao chegar ao teto, o app <b>não envia</b> mais nada à IA até o dia (ou o mês) virar. Vazio = sem teto. O alerta de orçamento do Google só avisa; este bloqueia.</p>
+    <div class="form-acoes u-mt-8">
+      <button class="btn btn-soft btn-sm" data-action="salvar-teto-ia">Salvar tetos</button>
+      ${bloqueado && v.motivo === "dia" ? `<button class="btn btn-ghost btn-sm" data-action="liberar-teto-ia">Liberar até o fim de hoje</button>` : ""}
+    </div>
+  </section>`;
+}
 
 // ---- Conflitos da mesclagem (Onda 1) -------------------------------------------------------
 // Nome legível de um caminho de conflito ("perfis/p1.resumos/r1.html" → "Resumos › Contratos").
@@ -307,7 +340,7 @@ export default function renderConfig(root, app) {
     </section>
 
     <section class="card">
-      <h3>${icone("gauge")} Desempenho (semáforo)</h3>
+      <h3>${icone("bar-chart-3")} Desempenho (semáforo)</h3>
       <p class="muted small">Define as faixas de cor do aproveitamento (% de acertos) no Acompanhamento. Abaixo de <b>"ruim"</b> = vermelho; a partir de <b>"bom"</b> = verde; entre os dois = amarelo.</p>
       <div class="form-row" style="max-width:360px">
         <label>Limite "ruim" (%)
@@ -379,6 +412,7 @@ export default function renderConfig(root, app) {
       </div>
       <p class="small u-m-0 u-mt-12" id="ia-msg"></p>
     </section>
+    ${cartaoGastoIA(cfg)}
 
     </div>
 
@@ -898,6 +932,19 @@ export default function renderConfig(root, app) {
       if (!(await confirmar(`Remover a chave ${qual}? A IA para de funcionar até você colar outra.`))) return;
       store.setConfig({ [alvo]: "" });
       toast(`Chave ${qual} removida.`);
+      app.refresh();
+    },
+    "salvar-teto-ia": () => {
+      const num = (id) => Math.max(0, Number(root.querySelector(id)?.value || 0) || 0);
+      store.setConfig({ iaTetoDiaUSD: num("#cfg-teto-dia"), iaTetoMesUSD: num("#cfg-teto-mes") });
+      toast("Tetos de gasto salvos.", "ok");
+      app.refresh();
+    },
+    "liberar-teto-ia": async () => {
+      const ok = await confirmar("Liberar a IA até o fim de hoje, mesmo acima do teto diário? O teto volta a valer amanhã.");
+      if (!ok) return;
+      store.setConfig({ iaTetoLiberadoAte: medidor.hoje() });
+      toast("IA liberada até o fim de hoje.", "ok");
       app.refresh();
     },
     "salvar-ia": () => {

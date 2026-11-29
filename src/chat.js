@@ -321,6 +321,11 @@ export function montarChat(store, app) {
         } else {
           rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral — esse tema ainda não está no seu material. Confira.</p>`;
         }
+        // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
+        if (cfg.iaProvider === "gemini") {
+          const nEnv = res.filter((x) => x.tipo !== "guia").length;
+          rodape += `<p class="chat-nota muted">${icone("send")} Enviado ao Google (Gemini): a pergunta, a conversa recente${nEnv ? ` e ${plural(nEnv, "trecho", "trechos")}` : ""}. Nada mais do seu material saiu do aparelho.</p>`;
+        }
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = `<p>${md(r.texto)}</p>` + rodape;
         msgs.scrollTop = msgs.scrollHeight;
