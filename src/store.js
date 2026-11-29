@@ -16,7 +16,7 @@ const nomeTopicoCurto = (nome) => { const n = String(nome || "").split(" · ")[0
 // Vínculos seção → tópico que o classificador contesta (fila "a confirmar" do Hoje). Calculados
 // uma vez por sessão, em segundo plano (~3 mil seções, alguns segundos em fatias).
 let suspeitos = { lista: null, calculando: false };
-import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco } from "./persistence.js";
+import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco, figurasNoBlob } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
@@ -1151,13 +1151,19 @@ async function salvarEmbeddingsSujos() {
 // flashcards). Como o estado é reescrito INTEIRO a cada mudança, sem isto marcar um tópico
 // como estudado custava serializar a biblioteca toda. Continuam na MEMÓRIA (`d.paginas` segue
 // existindo para as 76 leituras espalhadas pelo app) e só vão ao disco quando mudam.
+// Desde a Onda 4 as FIGURAS vão no mesmo blob (`{ paginas, figuras }`; ver
+// persistence.figurasNoBlob): a assinatura conta também quantas são e o tamanho das descrições,
+// para "assinatura igual à gravada" provar que o blob tem estas figuras.
 const pagsSalvas = new Map(); // docId -> assinatura já gravada
 const assinaturaPaginas = (d) => {
   const ps = d && d.paginas;
   if (!Array.isArray(ps)) return "";
   let chars = 0;
   for (const p of ps) chars += (p && p.texto ? p.texto.length : 0) + (p && p.ocr ? 1 : 0);
-  return `${ps.length}:${chars}`;
+  const fs = Array.isArray(d.figuras) ? d.figuras : [];
+  let fchars = 0;
+  for (const f of fs) fchars += f && f.descricao ? f.descricao.length : 0;
+  return `${ps.length}:${chars}:${fs.length}:${fchars}`;
 };
 function esquecerPaginas(docId) {
   pagsSalvas.delete(docId);
@@ -1181,7 +1187,16 @@ async function restaurarPaginas() {
         }
         if (guardado && Array.isArray(guardado.paginas)) {
           d.paginas = guardado.paginas;
-          pagsSalvas.set(d.id, assinaturaPaginas(d)); // veio do disco: já está gravado
+          // Figuras: blob novo traz a lista; blob antigo, não (ela ainda está no estado). Vale a
+          // mais longa — figuras só crescem —, e a assinatura é a do que o BLOB contém: se o
+          // estado tem mais, ela não bate e a próxima gravação leva as figuras para o blob.
+          const doBlob = Array.isArray(guardado.figuras) ? guardado.figuras : null;
+          const doEstado = Array.isArray(d.figuras) ? d.figuras : null;
+          if (doBlob && (!doEstado || doBlob.length >= doEstado.length)) {
+            d.figuras = doBlob;
+            figurasNoBlob.add(doBlob);
+          }
+          pagsSalvas.set(d.id, assinaturaPaginas({ paginas: guardado.paginas, figuras: doBlob || [] }));
         }
         // Material com as páginas ainda EMBUTIDAS no estado (versão anterior) fica de fora do
         // `pagsSalvas` de propósito: assim a 1ª gravação as escreve na chave própria ANTES de
@@ -1196,9 +1211,19 @@ async function salvarPaginasSujas() {
     for (const d of p.documentos || []) {
       if (!Array.isArray(d.paginas) || !d.paginas.length) continue;
       const sig = assinaturaPaginas(d);
-      if (sig === (pagsSalvas.get(d.id) ?? null)) continue;
-      const ok = await setBlob(`pag:${d.id}`, { paginas: d.paginas });
-      if (ok) pagsSalvas.set(d.id, sig);
+      // Captura ANTES de esperar: se a leitura de figuras trocar `d.figuras` durante a gravação,
+      // a lista nova não foi escrita e não pode ser marcada como estando no blob.
+      const figsVivas = Array.isArray(d.figuras) ? d.figuras : null;
+      if (sig === (pagsSalvas.get(d.id) ?? null)) {
+        // O blob já tem exatamente isto (o sync, por exemplo, recria o array com o mesmo conteúdo).
+        if (figsVivas) figurasNoBlob.add(figsVivas);
+        continue;
+      }
+      const ok = await setBlob(`pag:${d.id}`, { paginas: d.paginas, figuras: figsVivas || [] });
+      if (ok) {
+        pagsSalvas.set(d.id, sig);
+        if (figsVivas) figurasNoBlob.add(figsVivas);
+      }
     }
   }
 }
@@ -9843,7 +9868,7 @@ export const store = {
       const perfis = Array.isArray(obj.perfis) ? obj.perfis : [obj];
       for (const p of perfis) {
         for (const d of p.documentos || []) {
-          if (Array.isArray(d.paginas) && d.paginas.length) await setBlob(`pag:${d.id}`, { paginas: d.paginas });
+          if (Array.isArray(d.paginas) && d.paginas.length) await setBlob(`pag:${d.id}`, { paginas: d.paginas, figuras: Array.isArray(d.figuras) ? d.figuras : [] });
         }
         if (p.id && p.embeddings && Array.isArray(p.embeddings.itens) && p.embeddings.itens.length) {
           await setBlob(`emb:${p.id}`, p.embeddings);
