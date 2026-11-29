@@ -8,6 +8,19 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.0",
+    data: "novembro/2026",
+    titulo: "Um aparelho não apaga mais o que o outro fez",
+    itens: [
+      "🔴 SINCRONIZAÇÃO — até aqui, quando dois aparelhos mudavam coisas diferentes, o que sincronizava por último apagava o trabalho do outro sem avisar. Agora o que cada aparelho faz se JUNTA, item por item: uma questão criada no computador e uma sessão registrada no celular ficam as duas.",
+      "Quando os dois aparelhos mudam a MESMA coisa (o mesmo resumo, por exemplo), nada se perde: a versão em uso fica no lugar, a outra fica guardada, e Configurações › Sincronização mostra as duas para você escolher.",
+      "Cópias de segurança da sincronização: quando há conflito, o app guarda os dois lados por 30 dias, e você pode restaurar. Restaurar JUNTA a cópia aos dados de hoje, sem apagar nada.",
+      "Item apagado num aparelho continua apagado nos outros, inclusive num aparelho reinstalado.",
+      "Importante: atualize o Mentor em todos os seus aparelhos. Uma versão antiga não consegue mais gravar no cofre depois que uma versão nova gravou (ela recebe um aviso de erro e não perde nada do que tem; só precisa ser atualizada).",
+      "O endereço personalizado do cofre (opção avançada) agora vale já na primeira conexão.",
+    ],
+  },
+  {
     v: "0.8.28",
     data: "setembro/2026",
     titulo: "Seus segredos pararam de circular, e o app na web virou produto de verdade",
