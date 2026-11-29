@@ -27,6 +27,21 @@ export const MODELO_PADRAO = {
   "claude-cli": "haiku",
 };
 
+// ---- ROTEADOR DE MODELOS (Onda 5) -------------------------------------------------------
+// Tarefa comum fica no modelo configurado (Flash-Lite por padrão: barato e rápido). Tarefa
+// DIFÍCIL — a análise do progresso e a correção de redação, que pesam no estudo e são raras —
+// vai para o Gemini Flash, que raciocina melhor. Continua passando pelo failover de modelo e
+// pelo TETO de gasto (conferirTeto). Só vale quando o aluno não escolheu um modelo à mão e não
+// desligou em Configurações (iaRoteador === false).
+export const MODELO_TAREFA_DIFICIL = "gemini-3.6-flash";
+export const TAREFAS_DIFICEIS = new Set(["analise-progresso", "correcao-redacao"]);
+export function cfgParaTarefa(cfg, tarefa) {
+  if (!cfg || cfg.iaProvider !== "gemini" || cfg.iaRoteador === false) return cfg;
+  const escolhido = (cfg.iaModelo || "").trim();
+  if (escolhido && escolhido !== MODELO_PADRAO.gemini) return cfg; // escolha do aluno manda
+  return TAREFAS_DIFICEIS.has(tarefa) ? { ...cfg, iaModelo: MODELO_TAREFA_DIFICIL } : cfg;
+}
+
 // ---- Medidor e teto de gasto (Onda 2; ver src/ia-uso.js) ----------------------------------
 // Toda chamada ao Gemini passa por `conferirTeto` ANTES de sair e por `registrarUso` depois de
 // voltar. O erro do teto não tem `status` nem é "transiente": o failover de modelo e de chave
@@ -1273,7 +1288,8 @@ export async function gerarPerguntaDiscursiva(cfg, { contexto, texto, tipo }) {
 // DISCURSIVA — corrige a resposta do aluno com feedback rico: o que deveria constar,
 // o que faltou, o que errou, pontos fortes e como melhorar. Com web=true (Gemini),
 // pesquisa na internet para checar fatos/atualidade e devolve as fontes.
-export async function corrigirDiscursiva(cfg, { enunciado, texto, tipo, web, palavras }) {
+export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, palavras }) {
+  const cfg = cfgParaTarefa(cfg0, "correcao-redacao");
   const usaWeb = web && cfg.iaProvider === "gemini";
   const ehRedacao = tipo === "redacao";
   const linhasEstim = palavras ? Math.max(1, Math.round(palavras / 11)) : null; // ~11 palavras/linha
@@ -1781,7 +1797,8 @@ export async function sugerirPalavrasChave(cfg, { texto, contexto }) {
 // MENTOR PROATIVO: recebe um panorama do progresso (JSON) e devolve análise +
 // um PLANO de ações concretas (metas, missões, flashcards, questões, anotações de
 // erro). Tudo 🤖 e sujeito à aprovação do aluno antes de aplicar.
-export async function analisarProgresso(cfg, snapshot) {
+export async function analisarProgresso(cfg0, snapshot) {
+  const cfg = cfgParaTarefa(cfg0, "analise-progresso");
   const system =
     PERSONA_MENTOR + " Recebe um PANORAMA " +
     "do progresso do aluno em JSON e devolve uma análise objetiva e um PLANO de ações concretas " +
