@@ -3,6 +3,7 @@
 // existentes ou gerar por IA. Usado no Treino e no setup do Simulado, em DOIS
 // formatos: 'mc' (múltipla escolha, padrão) e 'ce' (Certo/Errado). O estado
 // {aberto} é mantido pela tela que usa.
+import { detectarDadosProva, resumoDadosProva } from "../dados-prova.js";
 import { toast, avisoIA, ligarDropZone, pedirNumero, abrirJanelaFluxo , plural, comOcupado, escolherTopico, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
 import { lerArquivoTexto } from "../pdf.js";
 import { esc } from "../util.js";
@@ -392,6 +393,41 @@ export function addQuestoesHandlers(root, app, estado, formato) {
 // Janela modal "Adicionar questões / itens C/E" — fluxo stateful com render-loop próprio
 // (abrirJanelaFluxo). Reusa addQuestoesPanelHTML/qPreviewHTML/provaImportHTML; lê o preview
 // do DOM (lerPreviewQ) a cada ação, então não precisa religar listeners por tecla.
+// Preenche banca/ano/órgão/cargo/formato com o que está escrito no topo da prova colada, e mostra
+// o que detectou. Só toca em campo VAZIO ou que ele mesmo preencheu (data-auto): o que o usuário
+// digitou não é sobrescrito.
+function ligarDeteccaoProva(corpo) {
+  const ta = corpo.querySelector("#prova-texto");
+  if (!ta) return;
+  let aviso = corpo.querySelector("[data-prova-detectado]");
+  if (!aviso) {
+    aviso = document.createElement("p");
+    aviso.className = "muted small u-m-0";
+    aviso.dataset.provaDetectado = "1";
+    ta.insertAdjacentElement("afterend", aviso);
+  }
+  const campos = { banca: "#prova-banca", ano: "#prova-ano", orgao: "#prova-orgao", cargo: "#prova-cargo", formato: "#prova-formato" };
+  for (const sel of Object.values(campos)) {
+    const el = corpo.querySelector(sel);
+    if (el) el.addEventListener("input", () => { delete el.dataset.auto; }); // digitou: é do usuário
+  }
+  const aplicar = () => {
+    const d = detectarDadosProva(ta.value);
+    for (const [k, sel] of Object.entries(campos)) {
+      const el = corpo.querySelector(sel);
+      if (!el || !d[k]) continue;
+      const vazio = !el.value || (k === "formato" && el.value === "mc" && !el.dataset.mexido);
+      if (vazio || el.dataset.auto) { el.value = d[k]; el.dataset.auto = "1"; }
+    }
+    const r = resumoDadosProva(d);
+    aviso.textContent = r ? `Detectei no cabeçalho: ${r}. Confira em «Dados da prova e vínculo».` : "";
+  };
+  corpo.querySelector("#prova-formato")?.addEventListener("change", (e) => { e.target.dataset.mexido = "1"; delete e.target.dataset.auto; });
+  let espera = null;
+  ta.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(aplicar, 400); });
+  if (ta.value.trim()) aplicar();
+}
+
 export function abrirAddQuestoes(app, estado, formato) {
   const { store } = app;
   const ce = ehCE(formato);
@@ -403,6 +439,7 @@ export function abrirAddQuestoes(app, estado, formato) {
       corpo.innerHTML = addQuestoesPanelHTML(st, estado, formato);
       ligarAddQuestoesArquivo(corpo, app, formato); // wira #q-add-file, #prova-file, #gab-file (no corpo)
       ligarSeloTopico(corpo); // sincroniza o selo "sugerido"/"sua escolha" ao trocar o tópico no preview
+      ligarDeteccaoProva(corpo); // banca, ano, órgão, cargo e formato lidos do cabeçalho da prova
       // Persiste o "Vincular todas ao tópico" no estado do fluxo, para sobreviver a re-renders
       // (ex.: abrir/fechar seções) e ser aplicado a cada questão ao revisar. O <select> real
       // fica oculto; o botão abre o seletor agrupado/pesquisável (escolherTopico) — evita a
