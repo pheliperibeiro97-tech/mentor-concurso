@@ -6,7 +6,7 @@ import { iaDisponivel, responderChatStream, interpretarComando } from "./ia-prov
 import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte } from "./chat-acoes.js";
 import { esc, humanizarErroIA } from "./util.js";
 import { icone } from "./icones.js";
-import { skeletonDoc, plural, md } from "./ui.js";
+import { skeletonDoc, plural, md, abrirJanela, toast } from "./ui.js";
 import { rotuloDocumento } from "./estrutura.js";
 
 export function montarChat(store, app) {
@@ -242,11 +242,28 @@ export function montarChat(store, app) {
   async function responderPergunta(q) {
     const cfg = store.get().config;
     const res = await store.recuperarTrechos(q);
+    // Cada trecho de material/resumo leva um botão que ABRE a página citada (Onda 2): conferir a
+    // fonte tem de ser um toque, não uma busca manual pela apostila.
     const fontesHTML = res.length
       ? res
-          .map((r) => `<div class="chat-fonte"><div class="chat-trecho">${esc(r.trecho)}</div><div class="chat-origem">${icone("book-open")} ${esc(r.origem)}</div></div>`)
+          .map((r) => {
+            const abrir = r.fonteId && (r.tipo === "material" || r.tipo === "resumo")
+              ? ` <button class="lnk chat-abrir-fonte" data-fonte="${esc(r.fonteId)}" data-pag="${esc(String(r.pagina || ""))}">${icone("external-link")} ${r.pagina ? "abrir pág. " + esc(String(r.pagina)) : "abrir"}</button>`
+              : "";
+            return `<div class="chat-fonte"><div class="chat-trecho">${esc(r.trecho)}</div><div class="chat-origem">${icone("book-open")} ${esc(r.origem)}${abrir}</div></div>`;
+          })
           .join("")
       : "";
+    // O rodapé diz DE ONDE veio o apoio, sem chamar de "seu material" o que não é: o guia do app
+    // e os itens curtos (questões, flashcards, lei seca) são fontes diferentes da apostila.
+    const nMaterial = res.filter((r) => r.tipo === "material" || r.tipo === "resumo").length;
+    const nItens = res.filter((r) => r.tipo === "item").length;
+    const nGuia = res.filter((r) => r.tipo === "guia").length;
+    const descApoio = [
+      nMaterial ? `<b>${plural(nMaterial, "trecho", "trechos")} do seu material</b>` : "",
+      nItens ? `<b>${plural(nItens, "item", "itens")} do seu estudo</b> (questões, flashcards, lei seca)` : "",
+      nGuia ? `<b>o guia do app</b>` : "",
+    ].filter(Boolean).join(", ");
 
     if (iaDisponivel(cfg)) {
       const pensando = addPensando();
@@ -300,7 +317,7 @@ export function montarChat(store, app) {
             `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web — confira a fonte oficial.</p>` +
             (fontesHTML ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>` : "");
         } else if (res.length) {
-          rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em <b>${plural(res.length, "trecho", "trechos")} do seu material</b> — toque para conferir</summary>${fontesHTML}</details>`;
+          rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descApoio} — toque para conferir</summary>${fontesHTML}</details>`;
         } else {
           rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral — esse tema ainda não está no seu material. Confira.</p>`;
         }
@@ -395,6 +412,8 @@ export function montarChat(store, app) {
   msgs.addEventListener("click", (e) => {
     const chip = e.target.closest(".chat-chip");
     if (chip) enviar(chip.getAttribute("data-q"));
+    const fonte = e.target.closest(".chat-abrir-fonte");
+    if (fonte) abrirFonteCitada(store, fonte.getAttribute("data-fonte"), parseInt(fonte.getAttribute("data-pag"), 10) || null);
   });
 
   // Ponte para a paleta ⌘K: abre o chat e (opcional) já envia uma pergunta/comando,
@@ -406,6 +425,28 @@ export function montarChat(store, app) {
 }
 
 // md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
+
+// Abre a página citada numa janela com o TEXTO daquela página (funciona mesmo sem o PDF, que a
+// maioria dos materiais descarta) e, se o PDF estiver guardado, oferece abri-lo na página.
+async function abrirFonteCitada(store, fonteId, pagina) {
+  let p;
+  try { p = await store.paginaDaFonte(fonteId, pagina); } catch (e) { return toast(e.message, "erro"); }
+  if (!p) return toast("Não achei mais esse trecho (o material foi apagado ou mudou).", "erro");
+  const titulo = `${p.titulo}${p.pagina ? ` · pág. ${p.pagina}` : ""}`;
+  const pdf = p.temPdf ? `<p class="u-mt-8"><button class="btn btn-soft btn-sm" data-abrir-pdf>${icone("file-text")} Abrir no PDF nesta página</button></p>` : "";
+  abrirJanela({
+    titulo,
+    corpoHTML: `<div class="chat-pagina-texto" style="white-space:pre-wrap">${esc(p.texto)}</div>${pdf}`,
+    aoMontar: (overlay) => {
+      overlay.querySelector("[data-abrir-pdf]")?.addEventListener("click", async () => {
+        const { pdfData } = await store.binarioDoc(fonteId);
+        // Sob demanda: o leitor de PDF é pesado e o chat carrega na abertura do app.
+        if (pdfData) (await import("./pdfviewer.js")).abrirVisualizadorPdf(pdfData, p.titulo, p.pagina || 1);
+        else toast("O PDF deste material não está guardado neste aparelho.", "erro");
+      });
+    },
+  });
+}
 
 // Mostra/oculta o botão conforme o onboarding.
 export function atualizarChatVisibilidade(onboarded) {

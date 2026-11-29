@@ -958,6 +958,10 @@ async function bootstrap() {
   // Dois canais independentes: por arquivo (Drive/OneDrive, desktop) e por senha (celular + PC).
   // A nuvem por senha (celular + PCs) fica AUTOMÁTICA: abre, volta ao foco, alterou, saiu.
   iniciarSyncNuvemAuto();
+  // Busca nos materiais (Onda 2): o índice por página leva alguns segundos para montar com a
+  // biblioteca inteira. Montado aqui, depois que a tela já abriu e em fatias, a primeira
+  // pergunta ao Mentor não espera por ele.
+  setTimeout(() => { try { store.garantirIndiceLexico().catch(() => {}); } catch (_) {} }, 8000);
   // E garante a sincronização ao FECHAR o app.
   ligarSyncAoFechar();
 

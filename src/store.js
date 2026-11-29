@@ -1,6 +1,7 @@
 // Store central: estado do app + todas as operações de domínio.
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
+import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
@@ -402,6 +403,38 @@ function cosseno(a, b) {
   }
   return na && nb ? d / Math.sqrt(na * nb) : 0;
 }
+// ---- BUSCA LEXICAL por página (src/busca.js) -----------------------------------------------
+// O índice vive só na MEMÓRIA, por sessão, e é do concurso ativo. Medido com a biblioteca real
+// (58.764 páginas): ~3,5 s para montar, em fatias, e 2–19 ms por busca. A assinatura muda quando
+// muda o conteúdo (páginas, tamanho do texto, resumos) ou o concurso ativo, e aí ele é refeito.
+let buscaLex = { sig: "", idx: null, construindo: null, sigConstruindo: "" };
+function paginasParaBusca(st) {
+  const out = [];
+  for (const d of st.documentos || []) {
+    const titulo = rotuloDocumento(st, d);
+    if (Array.isArray(d.paginas) && d.paginas.length) {
+      for (const p of d.paginas) if (p && p.texto) out.push({ docId: d.id, tipo: "material", titulo, n: p.n, texto: p.texto });
+    } else if (d.texto) out.push({ docId: d.id, tipo: "material", titulo, n: null, texto: d.texto });
+  }
+  for (const r of st.resumos || []) {
+    if (r.conteudoHTML) out.push({ docId: r.id, tipo: "resumo", titulo: r.titulo, n: null, texto: String(r.conteudoHTML).replace(/<[^>]+>/g, " ") });
+  }
+  return out;
+}
+function assinaturaBusca(st) {
+  let s = (st.perfilAtivo || "") + "#";
+  for (const d of st.documentos || []) {
+    let chars = 0;
+    if (Array.isArray(d.paginas)) for (const p of d.paginas) chars += (p && p.texto ? p.texto.length : 0);
+    s += d.id + ":" + (Array.isArray(d.paginas) ? d.paginas.length : 0) + ":" + chars + ":" + (d.texto ? d.texto.length : 0) + "|";
+  }
+  for (const r of st.resumos || []) s += r.id + ":" + String(r.conteudoHTML || "").length + "|";
+  return s;
+}
+function origemPagina(tipo, titulo, n) {
+  return `${tipo === "resumo" ? "Resumo" : "Material"}: ${titulo}${n ? ` (pág. ${n})` : ""}`;
+}
+
 function origemDoItem(it) {
   const tipo = it.tipo === "resumo" ? "Resumo" : it.tipo === "leiseca" ? "Lei Seca" : it.tipo === "juris" ? "Jurisprudência" : "Material";
   return `${tipo}: ${it.titulo}${it.pagina ? ` (pág. ${it.pagina})` : ""}`;
@@ -3456,30 +3489,72 @@ export const store = {
     return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
   },
 
-  // Recuperação para o CHAT (híbrida): trechos semânticos do material/resumos quando há
-  // índice + IA; combina com a busca textual dos itens curtos (flashcards, questões, lei,
-  // anotações). Sem índice/IA, cai 100% na busca textual. Sempre devolve [{origem, trecho}].
-  async recuperarTrechos(query, { k = 5 } = {}) {
+  // Índice lexical do concurso ativo, montado sob demanda (ou pelo aquecimento após abrir o
+  // app). Se já está sendo montado para o mesmo conteúdo, espera aquela montagem.
+  async garantirIndiceLexico() {
+    const sig = assinaturaBusca(state);
+    if (buscaLex.idx && buscaLex.sig === sig) return buscaLex.idx;
+    if (buscaLex.construindo && buscaLex.sigConstruindo === sig) return buscaLex.construindo;
+    buscaLex.sigConstruindo = sig;
+    buscaLex.construindo = construirIndiceAos(paginasParaBusca(state)).then((idx) => {
+      if (buscaLex.sigConstruindo === sig) { buscaLex.idx = idx; buscaLex.sig = sig; buscaLex.construindo = null; }
+      return idx;
+    });
+    return buscaLex.construindo;
+  },
+  // Busca lexical por página nos materiais e resumos do concurso ativo.
+  // Devolve [{ tipo, fonteId, titulo, pagina, trecho, origem, citaRef, score }].
+  async buscaLexica(query, { k = 10, fonteIds = null } = {}) {
+    if (!String(query || "").trim()) return [];
+    const idx = await this.garantirIndiceLexico();
+    const filtro = fonteIds ? ((id) => fonteIds.includes(id)) : null;
+    return buscarLexico(idx, query, { k, filtroDoc: filtro }).map((r) => {
+      const tipo = idx.paginas.find((p) => p.docId === r.docId)?.tipo || "material";
+      return { tipo, fonteId: r.docId, titulo: r.titulo, pagina: r.n, trecho: r.trecho, origem: origemPagina(tipo, r.titulo, r.n), citaRef: r.citaRef, score: r.score };
+    });
+  },
+
+  // Texto de UMA página de um material (ou o resumo inteiro), para abrir a citação do chat.
+  // Baixa o conteúdo se ele ainda estiver só no cofre. Devolve null se a fonte não existe mais.
+  async paginaDaFonte(fonteId, pagina) {
+    const r = state.resumos.find((x) => x.id === fonteId);
+    if (r) return { titulo: r.titulo, pagina: null, texto: String(r.conteudoHTML || "").replace(/<[^>]+>/g, " ").replace(/[ \t]+/g, " ").trim(), temPdf: false };
+    const d = state.documentos.find((x) => x.id === fonteId);
+    if (!d) return null;
+    await this.exigirConteudoDoc(fonteId);
+    const pg = pagina && Array.isArray(d.paginas) ? d.paginas.find((x) => x && x.n === pagina) : null;
+    return { titulo: rotuloDocumento(state, d), pagina: pg ? pagina : null, texto: pg ? pg.texto || "" : d.texto || "", temPdf: this.temPdfDoc(d) };
+  },
+
+  // Recuperação para o CHAT. HÍBRIDA DE VERDADE (Onda 2, achado A3): a busca por página nos
+  // materiais e resumos, a semântica (quando há índice e IA) e a dos itens curtos (lei seca,
+  // questões, flashcards, anotações) são FUNDIDAS por RRF — nenhuma substitui a outra. Antes,
+  // havendo índice semântico, a textual dos materiais era jogada fora, e o índice cobria 2 dos
+  // 496 materiais. Quem cita literalmente a referência da pergunta (súmula, artigo…) vai à frente.
+  // Devolve [{ origem, trecho, tipo, fonteId, pagina }]; `tipo` "guia" marca o manual do app.
+  async recuperarTrechos(query, { k = 6 } = {}) {
     // O GUIA do sistema também é fonte do chat (perguntas de "como usar"): entra na frente.
-    const guia = buscarNoGuia(query);
-    let conteudo = ia.buscarNoConteudo(state, query);
+    const guia = buscarNoGuia(query).map((g) => ({ ...g, tipo: "guia" }));
+    const listas = [];
+    let lex = [];
+    try { lex = await this.buscaLexica(query, { k: 12 }); } catch (e) { console.warn("[busca] lexical falhou:", e); }
+    listas.push(lex);
     if (this.iaDisponivel() && state.embeddings.itens.length) {
-      try {
-        const sem = await this.buscaSemantica(query, { k });
-        const extras = conteudo.filter((t) => !/^Material:|^Resumo:/.test(t.origem));
-        const vistos = new Set();
-        const merged = [];
-        for (const s of [...sem, ...extras]) {
-          const chave = s.origem + "|" + String(s.trecho).slice(0, 60);
-          if (vistos.has(chave)) continue;
-          vistos.add(chave);
-          merged.push({ origem: s.origem, trecho: String(s.trecho).slice(0, 600) });
-        }
-        if (merged.length) conteudo = merged.slice(0, k + 2);
-      } catch (_) {
-        // qualquer falha (ex.: cota) → usa o textual
-      }
+      try { listas.push(await this.buscaSemantica(query, { k: 12 })); } catch (_) { /* cota/rede: segue sem */ }
     }
+    // Itens curtos: a busca antiga, SEM materiais e resumos (que a lexical já cobre por página).
+    listas.push(ia.buscarNoConteudo(state, query).filter((t) => !/^Material:|^Resumo:/.test(t.origem)).map((t) => ({ ...t, tipo: "item" })));
+    const chave = (x) => (x.fonteId ? `${x.fonteId}#${x.pagina || ""}` : x.origem + "|" + String(x.trecho).slice(0, 60));
+    const fundidos = fundirRRF(listas, chave);
+    const citam = fundidos.filter((x) => x.citaRef);
+    const ordem = [...citam, ...fundidos.filter((x) => !x.citaRef)];
+    const conteudo = ordem.slice(0, k + 2).map((x) => ({
+      origem: x.origem,
+      trecho: String(x.trecho).slice(0, 700),
+      tipo: x.tipo || "material",
+      fonteId: x.fonteId || null,
+      pagina: x.pagina || null,
+    }));
     return [...guia, ...conteudo];
   },
   buscarDocumentos(query) {
