@@ -8,6 +8,20 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.6",
+    data: "novembro/2026",
+    titulo: "O Mentor passa a conhecer você (e a prestar contas)",
+    itens: [
+      "Nova seção no Mentor: «O que o Mentor sabe de você». Cada item diz de onde veio: o que você disse, o que os seus dados mostram, o que o Mentor deduziu (só vira fato quando você confirma) e o que vale só por um tempo («viajo esta semana»). Dá para corrigir e apagar qualquer item.",
+      "O que vence, ou que os seus dados desmentem («estudo 4 h por dia» quando a média real é 1 h), deixa de ser usado e aparece como desatualizado.",
+      "O chat do Mentor agora conhece o seu panorama e o último plano, em vez de só o nome do concurso.",
+      "Recomendações anteriores: cada tarefa que o Mentor propôs, se você seguiu ou não, e o que aconteceu no tópico depois, comparado com tópicos de dificuldade parecida. É indício, não prova, e nada é concluído com menos de 10 questões.",
+      "Você escolhe quanto o Mentor faz sozinho: Assistido (como antes), Colaborativo (as tarefas entram sozinhas na agenda) ou Autônomo (aplica o que você autorizar). Tudo o que ele aplica fica no histórico, com desfazer.",
+      "A análise do progresso e a correção de redação passam a usar um modelo mais forte; o resto continua no econômico. Dá para desligar em Configurações › IA.",
+      "Correção: sessões lançadas só com a data contavam como estudo ao meio-dia, e o Mentor dizia que você rende de manhã sem base para isso.",
+    ],
+  },
+  {
     v: "0.9.5",
     data: "novembro/2026",
     titulo: "Código do cofre",
