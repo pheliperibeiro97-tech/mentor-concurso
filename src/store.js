@@ -4840,6 +4840,14 @@ export const store = {
   // da revisão e desfaz o efeito no Caderno de Erros (o "Errei" que criou um registro
   // automático, ou o "Bom/Fácil" que removeu um). Devolve o card, ou null se não há o que
   // desfazer. Só o último, e só nesta sessão.
+  // Atualidade (Onda 7; src/atualidade.js): o aluno conferiu na fonte oficial hoje.
+  confirmarVigencia(id) {
+    const i = (state.indicacoes || []).find((x) => x.id === id);
+    if (!i) return null;
+    i.verificadoEm = todayISO();
+    commit();
+    return i;
+  },
   // ---- UNIDADES DE RECORDAÇÃO (Onda 7; regras em src/unidades-recordacao.js) ----
   // Propostas a partir do TEXTO LITERAL do dispositivo; o aluno aceita em lote.
   unidadesDaIndicacao(id) {
