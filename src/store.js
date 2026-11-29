@@ -25,6 +25,7 @@ import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, b
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
+import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCartao } from "./agendador.js";
 import * as ciclo from "./ciclo.js";
 import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
@@ -4804,9 +4805,15 @@ export const store = {
     ultimaRevisao = {
       flashcardId: id,
       sm2: { ...f.sm2 },
+      fsrs: f.fsrs ? { ...f.fsrs } : null,
+      sm2Escada: f.sm2Escada ? { ...f.sm2Escada } : null,
       erroAuto: erroAuto ? { ...erroAuto } : null,
     };
-    f.sm2 = sm2.revisar(f.sm2, quality);
+    // Agendamento (Onda 7): FSRS com teto na data da prova; "escada" volta ao antigo.
+    const rev = revisarCartao(f, quality, this.ctxAgendador());
+    f.sm2 = rev.sm2;
+    if (rev.fsrs) f.fsrs = rev.fsrs;
+    if (rev.sm2Escada) f.sm2Escada = rev.sm2Escada;
     state.revisoes.push({ id: uid("rev"), flashcardId: id, nota: quality, data: nowISO() });
     // Loop de fraqueza por assunto: além do reagendamento (SM-2), a nota conecta o flashcard
     // ao Caderno de Erros — que é o razão de fraqueza do app (alimenta "erros para refazer" e
@@ -4832,12 +4839,27 @@ export const store = {
   // da revisão e desfaz o efeito no Caderno de Erros (o "Errei" que criou um registro
   // automático, ou o "Bom/Fácil" que removeu um). Devolve o card, ou null se não há o que
   // desfazer. Só o último, e só nesta sessão.
+  // Contexto do agendador: o motor escolhido e os dias até a prova (teto dos intervalos).
+  ctxAgendador() {
+    const dp = state.config.dataProva;
+    const dias = dp ? Math.round((Date.parse(dp + "T12:00:00") - Date.now()) / 86400000) : null;
+    return { agendador: state.config.agendador === "escada" ? "escada" : "fsrs", diasAteProva: dias !== null && dias >= 1 ? dias : null };
+  },
+  previaDiasFlashcard(f, q) {
+    return previaDiasCartao(f, q, this.ctxAgendador());
+  },
+  // Probabilidade de lembrar agora (FSRS), ou null se o cartão nunca foi revisado no FSRS.
+  retencaoFlashcard(f) {
+    return retencaoCartao(f, new Date(), this.ctxAgendador().diasAteProva);
+  },
   desfazerUltimaRevisao() {
     if (!ultimaRevisao) return null;
-    const { flashcardId, sm2: anterior, erroAuto } = ultimaRevisao;
+    const { flashcardId, sm2: anterior, erroAuto, fsrs: fsrsAnterior, sm2Escada: escadaAnterior } = ultimaRevisao;
     const f = state.flashcards.find((x) => x.id === flashcardId);
     if (!f) { ultimaRevisao = null; return null; }
     f.sm2 = anterior;
+    if (fsrsAnterior) f.fsrs = fsrsAnterior; else delete f.fsrs;
+    if (escadaAnterior) f.sm2Escada = escadaAnterior; else delete f.sm2Escada;
     // Tira o registro da revisão desfeita (o último daquele card).
     for (let i = state.revisoes.length - 1; i >= 0; i--) {
       if (state.revisoes[i].flashcardId === flashcardId) { state.revisoes.splice(i, 1); break; }
