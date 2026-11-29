@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnQ5dXRiTzdNSnMzNmU0bGYwaXM4cVpZdHJpTEZDaVVmcDRXL0lrOUVnQlF5bzdMZE9FMXJrMGVvWHRRaEhFdW9mOUpnWmNWTVhCcFFOd0JHUlg0N3djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTgyNTgyCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS42X3g2NC1zZXR1cC5leGUKZTBRVFExcUwyRXV5SkFndUxEK1FRakgxYkIzSG5BTUU2UWkyaEhuWE42TGFtcllIU2w5UFlLWG9UTzdHdHN1S2sxWUw3N2NrcVBJbmRoaGx6NVZmQ3c9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.6_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm9zc1JWMTZvUTFoNGQ4clNHK2gvYWQ5TjIvYTM0RVZGSFdVTHFaeTVHVEtnQkw0WUt3YzJodnNTOHoxaWpiclkrZlQ4OXdic3JQcEVLenZBRy93alFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTgzMjM1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS43X3g2NC1zZXR1cC5leGUKSHg3UE1KaURVbmRkMlpEeXUzV3ZkcDlsak5XOUEzU1o1aWxnNUxFWDVWTEs4YUhXSURBQ3hLV3VCd3dvek90Z09Sd2RUQWpMc1JmYzZGMFpMcVRtQmc9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.7_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T20:03:28Z",
-  "version": "0.9.6",
-  "notes": "O Mentor passa a conhecer voce: memoria com a natureza de cada item, chat com o panorama, recomendacoes com historico e eficacia, niveis de autonomia com desfazer."
+  "pub_date": "2026-11-29T20:14:13Z",
+  "version": "0.9.7",
+  "notes": "Nota rapida de qualquer tela (Alt+N), cadernos em Resumos e a pagina do topico com aulas e revisoes."
 }
