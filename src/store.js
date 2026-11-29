@@ -6,6 +6,7 @@ import { treinarClassificador, classificar as classificarTexto } from "./classif
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, localizar as localizarAncora } from "./ancoras.js";
+import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
 import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 
@@ -7191,6 +7192,49 @@ export const store = {
     state.resumos.push(r);
     commit();
     return r;
+  },
+  // ---- RELAÇÕES TIPADAS entre notas (Onda 6; regras em src/relacoes.js) ----
+  // Registro à parte: as notas não mudam. Sugerida pela IA → confirmada pelo aluno.
+  _notaParaRelacao(r) {
+    const txt = String(r.conteudoHTML || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return { id: r.id, titulo: r.titulo, texto: txt, topicoId: r.topicoId || null };
+  },
+  async sugerirRelacoesDe(resumoId) {
+    const r = state.resumos.find((x) => x.id === resumoId);
+    if (!r) return [];
+    if (!this.iaDisponivel()) { const e = new Error("Sugerir ligações usa a IA: conecte uma em Configurações."); e.code = "SEM_IA"; throw e; }
+    const alvo = this._notaParaRelacao(r);
+    const ja = new Set(relacoesDe(state.relacoes, r.id).map((x) => (x.de === r.id ? x.para : x.de)));
+    const recusadas = new Set((state.relacoes || []).filter((x) => x.estado === "rejeitada" && (x.de === r.id || x.para === r.id)).map((x) => (x.de === r.id ? x.para : x.de)));
+    const cand = candidatasRelacao(alvo, state.resumos.filter((x) => !ja.has(x.id) && !recusadas.has(x.id)).map((x) => this._notaParaRelacao(x)));
+    if (!cand.length) return [];
+    const resp = await iaProv.sugerirRelacoes(state.config, { nota: alvo, candidatas: cand });
+    const sug = validarSugestoes(resp, cand.map((c) => c.id));
+    const novas = sug.map((s) => ({ id: uid("rel"), de: r.id, para: s.id, tipo: s.tipo, motivo: s.motivo, origem: "ia", estado: "sugerida", criadoEm: nowISO() }));
+    if (novas.length) { state.relacoes = [...(state.relacoes || []), ...novas]; commit(); }
+    return novas;
+  },
+  relacoesDaNota(resumoId) {
+    return relacoesDe(state.relacoes, resumoId);
+  },
+  confirmarRelacao(id, { tipo } = {}) {
+    const rel = (state.relacoes || []).find((x) => x.id === id);
+    if (!rel) return null;
+    if (tipo && TIPOS_RELACAO[tipo]) { if (tipo !== rel.tipo) rel.tipoOriginal = rel.tipoOriginal || rel.tipo; rel.tipo = tipo; }
+    rel.estado = "confirmada";
+    rel.confirmadaEm = nowISO();
+    commit();
+    return rel;
+  },
+  // Recusar uma sugestão ou desfazer uma confirmada: fica registrada como rejeitada, para não
+  // ser sugerida de novo.
+  rejeitarRelacao(id) {
+    const rel = (state.relacoes || []).find((x) => x.id === id);
+    if (!rel) return null;
+    rel.estado = "rejeitada";
+    rel.rejeitadaEm = nowISO();
+    commit();
+    return rel;
   },
   // ---- ANOTAÇÕES DE LEITURA sobre o texto extraído (Onda 6; âncoras em src/ancoras.js) ----
   // Por concurso (coleção do perfil). Âncora = página + citação + contexto; o grifo nunca é

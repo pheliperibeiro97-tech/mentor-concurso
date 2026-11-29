@@ -7487,3 +7487,9 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
   .leitor-notas { border-left: 0; }
 }
 .leitor-barra[hidden] { display: none; }
+
+/* Ligações entre notas (Onda 6) */
+.rel-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rel-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rel-sugerida { opacity: .9; border-left: 3px dashed var(--primary, #1d4ed8); padding-left: 6px; }
+.rel-confirmada { border-left: 3px solid var(--success, #16a34a); padding-left: 6px; }

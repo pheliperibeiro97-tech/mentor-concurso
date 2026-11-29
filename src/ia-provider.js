@@ -926,6 +926,19 @@ export async function explicarFlashcard(cfg, { frente, verso, contexto }) {
 
 // Comenta UMA questão objetiva (sob demanda, 🤖): explica por que a alternativa correta
 // é a certa e, quando útil, por que as demais erram. Texto corrido, didático.
+// Relações tipadas entre notas (Onda 6). Recebe a nota e até 8 candidatas já escolhidas no
+// aparelho; devolve só as que se ligam de verdade, com o tipo e o porquê.
+export async function sugerirRelacoes(cfg, { nota, candidatas }) {
+  const system = PERSONA_MENTOR + " Você liga anotações de estudo para concursos. Para cada candidata, diga se ela tem uma relação REAL com a nota principal e qual: " +
+    "complementa (acrescenta algo ao mesmo assunto), aprofunda (vai mais fundo no mesmo ponto), exemplifica (é um exemplo/caso do que a nota diz), " +
+    "excecao (é uma exceção à regra da nota), contradiz (afirma o contrário — aponte, o aluno decide), prerequisito (precisa ser entendida antes). " +
+    "Não force: se não houver relação clara, não inclua. Responda só em JSON.";
+  const user = `NOTA PRINCIPAL:\n«${nota.titulo}»\n${String(nota.texto || "").slice(0, 1500)}\n\nCANDIDATAS:\n` +
+    candidatas.map((c) => `[${c.id}] «${c.titulo}»\n${String(c.texto || "").slice(0, 600)}`).join("\n\n") +
+    `\n\nResponda no formato EXATO: {"relacoes":[{"id":"<id da candidata>","tipo":"complementa|aprofunda|exemplifica|excecao|contradiz|prerequisito","motivo":"1 frase"}]}`;
+  return chamar(cfg, { system, user, json: true, temperature: 0.2 });
+}
+
 export async function comentarQuestao(cfg, { enunciado, alternativas, correta, formato, duvida }) {
   const ce = formato === "ce";
   const system =
