@@ -8579,6 +8579,42 @@ export const store = {
     commit();
     return atrasadas.length;
   },
+  // PANORAMA DO CHAT (Onda 5). O chat do Mentor recebia uma linha ("concurso · dias · cobertura")
+  // e respondia sem saber o que o próprio Mentor tinha analisado. Agora recebe um panorama
+  // COMPACTO — o mesmo snapshot da análise, sem a lista inteira de tópicos (401 tópicos custariam
+  // milhares de tokens a cada pergunta) — e o último plano. Teto de 6.000 caracteres.
+  contextoChatMentor() {
+    try {
+      const s = this.snapshotMentor();
+      const fracos = [];
+      for (const d of s.disciplinas || []) for (const t of d.topicos || []) {
+        if (t.percentAcerto !== null && t.percentAcerto !== undefined && (t.questoes || 0) >= 5) fracos.push({ disciplina: d.nome, topico: String(t.nome).slice(0, 80), acerto: t.percentAcerto, questoes: t.questoes });
+      }
+      fracos.sort((a, b) => a.acerto - b.acerto);
+      const p = state.config.mentorPlano;
+      const c = {
+        concurso: s.concurso,
+        prova: s.prova,
+        metas: s.metas,
+        memoriaAluno: s.memoriaAluno,
+        coberturaEdital: s.coberturaEdital,
+        revisao: s.revisao ? { atrasadas: s.revisao.atrasadas, paraHoje: s.revisao.paraHoje, flashcardsVencidos: s.revisao.flashcardsVencidos } : null,
+        aproveitamentoGeral: s.aproveitamentoGeral,
+        disciplinas: (s.disciplinas || []).map((d) => ({ nome: d.nome, acerto: d.percentAcerto, cobertura: d.cobertura, tempoMin: d.tempoMin, ultimoEstudo: d.ultimoEstudo })),
+        topicosMaisFracos: fracos.slice(0, 8),
+        simulados: s.simulados,
+        comportamento: s.comportamento,
+        planejadoHoje: s.planejado ? (s.planejado.hoje || []).slice(0, 6) : null,
+        ultimoPlano: p && p.analise
+          ? { em: (state.config.mentorUltimaAnalise || "").slice(0, 10) || null, analise: String(p.analise).slice(0, 600), tarefas: ((p.acoes && p.acoes.missoes) || []).slice(0, 6).map((m) => (m && m.titulo) || String(m)) }
+          : null,
+      };
+      const j = JSON.stringify(c);
+      return j.length > 6000 ? JSON.stringify({ ...c, disciplinas: c.disciplinas.slice(0, 12), comportamento: undefined }).slice(0, 6000) : j;
+    } catch (_) {
+      return this.contextoAlunoCurto();
+    }
+  },
   // Perfil curto do aluno (concurso, dias p/ prova, cobertura, pontos fracos) — para o chat/dossiê
   // personalizarem as respostas. Reusado pelo assistente e pelo chat do Dossiê.
   contextoAlunoCurto() {
