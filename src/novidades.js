@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.3",
+    data: "novembro/2026",
+    titulo: "Mais leve e mais seguro",
+    itens: [
+      "Materiais e Edital abrem na hora: com quase 500 materiais, a tela montava cerca de 4 mil botões a cada clique; agora monta só o que está aberto. As disciplinas começam recolhidas — um toque abre a que você quer.",
+      "O app grava muito menos a cada clique: as descrições de figuras das apostilas (quase 7 MB) passaram a ficar junto das páginas, e o resto do estudo encolheu de 8,6 MB para 1,8 MB.",
+      "Questões de prova anterior: ao colar a prova, banca, ano, órgão, cargo e formato são lidos do cabeçalho. O que você digitar prevalece.",
+      "Cada questão, erro, flashcard e resumo guarda quem pôs o tópico (o Mentor sozinho, uma sugestão dele que você escolheu, ou você) e quando. Em Configurações › IA, o cartão «Classificação automática» mostra quantas classificações do Mentor você precisou corrigir.",
+      "Segurança na versão web: política de conteúdo em modo de observação (o navegador avisa o que bloquearia; os avisos ficam só no aparelho e entram no relatório de diagnóstico) e links de fontes da IA aceitam só endereços http, https e e-mail.",
+    ],
+  },
+  {
     v: "0.9.2",
     data: "novembro/2026",
     titulo: "Menos cadastro: o Mentor propõe, você confirma",
