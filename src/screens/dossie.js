@@ -13,6 +13,9 @@ import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import
 import { gradeEstados, legendaEstadosHTML } from "../componentes.js";
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
 
+// Tipos da Central de Revisões, em português (Dossiê, Onda 6).
+const ROTULO_REV = { topico: "Tópico", resumo: "Resumo", mapa: "Mapa mental", lei: "Lei seca", juris: "Jurisprudência", flashcards: "Flashcards" };
+
 // Ordenação/edição das SESSÕES do tópico (mesma lógica do Acompanhamento, sem as
 // colunas de disciplina/tópico — aqui já está tudo vinculado a um tópico).
 let sessSort = { col: "data", dir: "desc" };
@@ -246,8 +249,17 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
         : vazioMini("Nenhum registro nesta seção. Crie em Flashcards.") },
     tarefas: { titulo: "Tarefas", kpi: { val: pendTarefas.length, label: "tarefas", tip: "Ver tarefas pendentes" }, print: "print-tarefas",
       corpo: corpoTarefas },
+    // Onda 6: o resto do "conhecimento conectado" do tópico num lugar só.
+    aulas: { titulo: "Aulas do cursinho", kpi: { val: (dos.aulas || []).length, label: "aulas", tip: "Ver as aulas que cobrem este tópico" }, print: "",
+      corpo: (dos.aulas || []).length
+        ? dos.aulas.map((a) => `<button class="mini-item mini-link" data-action="ir-aulas" data-tip-pos="cima-esq" data-tip="Abrir o plano do cursinho"><span class="mini-txt">${esc(a.nome || a.titulo || "Aula")}</span>${(a.topicoIds || []).length > 1 ? `<span class="mini-meta muted">cobre ${a.topicoIds.length} tópicos</span>` : ""}</button>`).join("")
+        : vazioMini("Nenhuma aula do cursinho ligada a este tópico.") },
+    revisoes: { titulo: "Revisões", kpi: { val: (dos.revisoes || []).length, label: "revisões", tip: "Ver as revisões deste tópico" }, print: "",
+      corpo: (dos.revisoes || []).length
+        ? dos.revisoes.map((it) => { const venc = String(it.proxima) <= todayISO(); return `<button class="mini-item mini-link" data-action="ir-revisao" data-rota="${esc(it.rota || "revisoes")}" data-tip-pos="cima-esq" data-tip="Abrir"><span class="mini-txt">${esc(ROTULO_REV[it.tipo] || it.tipo)}: ${esc(corta(it.titulo || "", 70))}</span><span class="mini-meta ${venc ? "ds-r" : "muted"}">${venc ? "vencida · " : ""}${fmtData(it.proxima)}</span></button>`; }).join("")
+        : vazioMini("Nenhuma revisão programada para este tópico.") },
   };
-  const ORDER_KEYS = ["material", "resumos", "marcacoes", "lei", "juris", "questoes", "pq", "erros", "flashcards", "tarefas"];
+  const ORDER_KEYS = ["material", "aulas", "resumos", "marcacoes", "lei", "juris", "questoes", "pq", "erros", "flashcards", "revisoes", "tarefas"];
   const ordemDossie = store.ordemDossie(ORDER_KEYS);
   // "Ocultar" agora RETRAI o conteúdo no lugar (título + funções continuam); não some.
   const retraida = (k) => store.dossieOculta(k);
@@ -406,6 +418,8 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     },
     "abrir-sessao": (el) => app.navigate("diagnostico", { focoSessaoId: el.getAttribute("data-id") }),
     "abrir-doc": (el) => app.navigate("documentos", { focoDocId: el.getAttribute("data-id") }),
+    "ir-aulas": () => app.navigate("edital"),
+    "ir-revisao": (el) => app.navigate(el.getAttribute("data-rota") || "revisoes"),
     "abrir-questao": (el) => {
       const id = el.getAttribute("data-id");
       const q = st.questoes.find((x) => x.id === id);
