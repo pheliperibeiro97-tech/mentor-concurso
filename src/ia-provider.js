@@ -1,4 +1,4 @@
-import { medidor, estimarTokens } from "./ia-uso.js";
+import { medidor, estimarTokens, tetoDaConfig } from "./ia-uso.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -33,7 +33,7 @@ export const MODELO_PADRAO = {
 // não o confunde com cota do Google e não tenta de novo por outro caminho.
 let avisoTetoEm = "";
 function conferirTeto(cfg) {
-  const teto = { diaUSD: Number(cfg.iaTetoDiaUSD) || 0, mesUSD: Number(cfg.iaTetoMesUSD) || 0 };
+  const teto = tetoDaConfig(cfg);
   if (!teto.diaUSD && !teto.mesUSD) return;
   const v = medidor.verificar(teto, cfg.iaTetoLiberadoAte || "");
   if (!v.ok) {

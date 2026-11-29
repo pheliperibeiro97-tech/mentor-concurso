@@ -16,7 +16,7 @@ import { abrirGuia } from "./ajuda.js";
 import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito } from "../sync-nuvem.js";
 import { listarBackupsConflito } from "../sync.js";
 import { versoesDoConflito } from "../mesclagem.js";
-import { medidor, PRECOS_USD_POR_MILHAO } from "../ia-uso.js";
+import { medidor, tetoDaConfig, TETO_MES_PADRAO_USD } from "../ia-uso.js";
 
 // ---- Gasto com IA (Onda 2) ------------------------------------------------------------------
 const usd = (v) => "US$ " + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
@@ -24,7 +24,7 @@ const milTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + " mi" : n >= 1e3 ? M
 function cartaoGastoIA(cfg) {
   if (cfg.iaProvider !== "gemini") return "";
   const r = medidor.resumo();
-  const teto = { diaUSD: Number(cfg.iaTetoDiaUSD) || 0, mesUSD: Number(cfg.iaTetoMesUSD) || 0 };
+  const teto = tetoDaConfig(cfg);
   const v = medidor.verificar(teto, cfg.iaTetoLiberadoAte || "");
   const linha = (rot, x) => `<p class="small u-m-0"><b>${rot}:</b> ${x.chamadas} ${x.chamadas === 1 ? "chamada" : "chamadas"} · ${milTokens(x.entrada)} tokens enviados · ${milTokens(x.saida)} recebidos · <b>${usd(x.usd)}</b></p>`;
   const bloqueado = !v.ok;
@@ -42,7 +42,7 @@ function cartaoGastoIA(cfg) {
         <input id="cfg-teto-mes" type="number" min="0" step="0.5" value="${teto.mesUSD || ""}" placeholder="sem teto" />
       </label>
     </div>
-    <p class="muted small u-m-0">Ao chegar ao teto, o app <b>não envia</b> mais nada à IA até o dia (ou o mês) virar. Vazio = sem teto. O alerta de orçamento do Google só avisa; este bloqueia.</p>
+    <p class="muted small u-m-0">Ao chegar ao teto, o app <b>não envia</b> mais nada à IA até o dia (ou o mês) virar. Vazio = sem teto. Padrão: US$ ${TETO_MES_PADRAO_USD} por mês, com aviso aos 80%. O alerta de orçamento do Google só avisa; este bloqueia.</p>
     <div class="form-acoes u-mt-8">
       <button class="btn btn-soft btn-sm" data-action="salvar-teto-ia">Salvar tetos</button>
       ${bloqueado && v.motivo === "dia" ? `<button class="btn btn-ghost btn-sm" data-action="liberar-teto-ia">Liberar até o fim de hoje</button>` : ""}

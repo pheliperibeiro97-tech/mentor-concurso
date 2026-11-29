@@ -87,3 +87,14 @@ export function criarMedidor({ armazem, agora = () => new Date() } = {}) {
 }
 
 export const medidor = criarMedidor();
+
+// Teto em vigor. PADRÃO de US$ 5/mês (decisão do usuário em 29/11/2026), com o aviso aos 80%
+// (US$ 4). Só vale o padrão enquanto o usuário nunca mexeu no campo: 0 salvo = "sem teto".
+export const TETO_MES_PADRAO_USD = 5;
+export function tetoDaConfig(cfg = {}) {
+  const definido = (v) => v !== undefined && v !== null && v !== "";
+  return {
+    diaUSD: Number(cfg.iaTetoDiaUSD) || 0,
+    mesUSD: definido(cfg.iaTetoMesUSD) ? Number(cfg.iaTetoMesUSD) || 0 : TETO_MES_PADRAO_USD,
+  };
+}
