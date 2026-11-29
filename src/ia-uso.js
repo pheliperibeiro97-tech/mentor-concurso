@@ -4,8 +4,10 @@
 // AVISA depois; não impede. Aqui o app conta o que gasta (tokens reais que a API devolve em
 // `usageMetadata`) e, se o usuário definir um teto, RECUSA a chamada seguinte ao atingi-lo.
 //
-// O custo é ESTIMATIVA: a fatura é do Google. Só o preço do Flash-Lite foi conferido na página
-// oficial (aistudio.google.com/docs/pricing, lida em 28/11/2026). Os demais são deliberadamente
+// O custo é ESTIMATIVA: a fatura é do Google. Preços conferidos LITERALMENTE na página oficial
+// (aistudio.google.com/docs/pricing, relida em 29/11/2026): gemini-3.5-flash-lite US$ 0,30 de
+// entrada e 2,50 de saída por milhão; gemini-3.6-flash US$ 0,75/3,75 até 31/12/2026 e
+// 1,50/7,50 a partir de 01/01/2027 — usamos o de 2027 (o maior). Os demais são deliberadamente
 // ALTOS: errar para mais trava antes; errar para menos deixaria passar do teto.
 //
 // O uso é contado POR APARELHO (localStorage): cada aparelho vê e limita o próprio gasto. A
@@ -13,7 +15,7 @@
 
 export const PRECOS_USD_POR_MILHAO = {
   "flash-lite": { entrada: 0.3, saida: 2.5, conferido: true },
-  flash: { entrada: 1.0, saida: 8.0, conferido: false },
+  flash: { entrada: 1.5, saida: 7.5, conferido: true },
   pro: { entrada: 4.0, saida: 20.0, conferido: false },
   embedding: { entrada: 0.15, saida: 0, conferido: false },
   outro: { entrada: 4.0, saida: 20.0, conferido: false },

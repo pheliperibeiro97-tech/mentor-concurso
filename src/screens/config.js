@@ -29,7 +29,7 @@ function cartaoGastoIA(cfg) {
   const linha = (rot, x) => `<p class="small u-m-0"><b>${rot}:</b> ${x.chamadas} ${x.chamadas === 1 ? "chamada" : "chamadas"} · ${milTokens(x.entrada)} tokens enviados · ${milTokens(x.saida)} recebidos · <b>${usd(x.usd)}</b></p>`;
   const bloqueado = !v.ok;
   return `<section class="card">
-    <h3>${icone("bar-chart-3")} Gasto com IA <span class="muted small" data-tip="Estimativa com os tokens que o Google informa em cada resposta. A fatura é do Google; só o preço do Flash-Lite foi conferido na página oficial, os outros estão propositalmente altos.">${icone("info")}</span></h3>
+    <h3>${icone("bar-chart-3")} Gasto com IA <span class="muted small" data-tip="Estimativa com os tokens que o Google informa em cada resposta. A fatura é do Google. Os preços do Flash-Lite e do Flash foram conferidos na página oficial em 29/11/2026; os outros modelos estão propositalmente altos.">${icone("info")}</span></h3>
     ${linha("Hoje", r.dia)}
     ${linha("Este mês", r.mes)}
     <p class="muted small u-mt-4">Conta só o que <b>este aparelho</b> gastou. Com a chave gratuita o Google não cobra (mas usa os dados para treino); com o faturamento ativo, estes são os valores estimados.</p>
