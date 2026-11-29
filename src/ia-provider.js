@@ -1,3 +1,4 @@
+import { medidor, estimarTokens } from "./ia-uso.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -25,6 +26,36 @@ export const MODELO_PADRAO = {
   // qualidade a um custo maior. O Claude Code aceita os atalhos haiku/sonnet/opus em --model.
   "claude-cli": "haiku",
 };
+
+// ---- Medidor e teto de gasto (Onda 2; ver src/ia-uso.js) ----------------------------------
+// Toda chamada ao Gemini passa por `conferirTeto` ANTES de sair e por `registrarUso` depois de
+// voltar. O erro do teto não tem `status` nem é "transiente": o failover de modelo e de chave
+// não o confunde com cota do Google e não tenta de novo por outro caminho.
+let avisoTetoEm = "";
+function conferirTeto(cfg) {
+  const teto = { diaUSD: Number(cfg.iaTetoDiaUSD) || 0, mesUSD: Number(cfg.iaTetoMesUSD) || 0 };
+  if (!teto.diaUSD && !teto.mesUSD) return;
+  const v = medidor.verificar(teto, cfg.iaTetoLiberadoAte || "");
+  if (!v.ok) {
+    const valor = v.motivo === "dia" ? teto.diaUSD : teto.mesUSD;
+    const e = new Error(
+      `Você atingiu o teto de gasto com IA ${v.motivo === "dia" ? "de hoje" : "deste mês"} (US$ ${valor.toFixed(2)}, estimado). ` +
+      `Nada foi enviado. Para continuar, libere em Configurações › IA${v.motivo === "dia" ? " ou espere até amanhã" : ""}.`
+    );
+    e.code = "TETO_IA";
+    throw e;
+  }
+  // Aviso a 80%, uma vez por dia, para a interface mostrar (o provedor não fala com a tela).
+  if (v.fracao >= 0.8 && !v.liberado && avisoTetoEm !== medidor.hoje()) {
+    avisoTetoEm = medidor.hoje();
+    try { window.dispatchEvent(new CustomEvent("mentor:ia-teto", { detail: { fracao: v.fracao } })); } catch (_) {}
+  }
+}
+function registrarUso(modelo, usage, tipo, entradaTexto = "") {
+  const entrada = (usage && usage.promptTokenCount) || estimarTokens(entradaTexto);
+  const saida = (usage && (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0)) || 0;
+  try { medidor.registrar({ modelo, entrada, saida, tipo }); } catch (_) {}
+}
 
 // Atalhos de modelo aceitos pelo Claude Code local (campo Modelo na config quando claude-cli).
 export const CLAUDE_MODELOS = ["haiku", "sonnet", "opus"];
@@ -266,6 +297,7 @@ function chamarGemini(cfg, opts) {
 }
 
 async function chamarGeminiRaw(cfg, { system, user, json, temperature }) {
+  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
@@ -285,6 +317,7 @@ async function chamarGeminiRaw(cfg, { system, user, json, temperature }) {
     body: JSON.stringify(body),
   }, "Gemini");
   const data = await resp.json();
+  registrarUso(modelo, data && data.usageMetadata, "geracao", (system || "") + user);
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts
     ? cand.content.parts.map((p) => p.text || "").join("")
@@ -1014,6 +1047,7 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
 // `onChunk(textoAcumulado)` é chamado a cada pedaço — como recebe o texto ACUMULADO,
 // um retry de modelo/chave (resiliente) apenas "reinicia" o balão, sem duplicar.
 async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools, onChunk, signal }) {
+  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:streamGenerateContent` + `?alt=sse`;
@@ -1037,6 +1071,7 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
   if (!resp.body || !resp.body.getReader) {
     // Ambiente sem ReadableStream (raro): degrada para a resposta inteira de uma vez.
     const data = await resp.json();
+    registrarUso(modelo, data && data.usageMetadata, "chat", JSON.stringify(contents));
     const cand = data && data.candidates && data.candidates[0];
     const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
     if (!texto) throw new Error("A IA não retornou conteúdo.");
@@ -1047,6 +1082,7 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
   const dec = new TextDecoder();
   let buf = "";
   let texto = "";
+  let uso = null; // o último pedaço do SSE traz o `usageMetadata` da resposta inteira
   const fontesWeb = [];
   const vistos = new Set();
   while (true) {
@@ -1062,6 +1098,7 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
       if (!payload || payload === "[DONE]") continue;
       let j;
       try { j = JSON.parse(payload); } catch (_) { continue; }
+      if (j.usageMetadata) uso = j.usageMetadata;
       const cand = j.candidates && j.candidates[0];
       if (!cand) continue;
       const t = cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
@@ -1078,6 +1115,7 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
       }
     }
   }
+  registrarUso(modelo, uso, "chat", JSON.stringify(contents));
   if (!texto) throw new Error("A IA não retornou conteúdo.");
   return { texto: texto.trim(), fontesWeb };
 }
@@ -1835,6 +1873,7 @@ function chamarGeminiVisao(cfg, opts) {
 }
 
 async function chamarGeminiVisaoRaw(cfg, { system, user, mimeType, dataB64, temperature = 0.1, json = false, timeoutMs }) {
+  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
@@ -1859,6 +1898,7 @@ async function chamarGeminiVisaoRaw(cfg, { system, user, mimeType, dataB64, temp
     body: JSON.stringify(body),
   }, "Gemini (visão)", timeoutMs);
   const data = await resp.json();
+  registrarUso(modelo, data && data.usageMetadata, "visao", (system || "") + user);
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts
     ? cand.content.parts.map((p) => p.text || "").join("")
@@ -2262,6 +2302,7 @@ function embedUm(cfg, modelo, texto, taskType) {
 }
 
 async function embedUmRaw(cfg, modelo, texto, taskType) {
+  conferirTeto(cfg);
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:embedContent`;
   const body = {
@@ -2276,6 +2317,7 @@ async function embedUmRaw(cfg, modelo, texto, taskType) {
     body: JSON.stringify(body),
   }, "Gemini (embedding)");
   const data = await resp.json();
+  registrarUso(modelo, null, "embedding", texto); // a API de embedding não devolve contagem
   return arredondarVetor((data && data.embedding && data.embedding.values) || []);
 }
 
