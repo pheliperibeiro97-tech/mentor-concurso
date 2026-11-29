@@ -4,7 +4,7 @@
 // Vínculo opcional a disciplina/tópico (sem vínculo → Geral). Jurisprudência
 // classifica tribunal (TJSP/STJ/STF) e categoria (súmula/tema/precedente).
 // Permite importar (texto/PDF) e gerar flashcards/questões.
-import { bindActions, toast, toastCarregando, header, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, escolher, focarItem, pedirNumero, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, comOcupado } from "../ui.js";
+import { bindActions, toast, toastCarregando, header, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, escolher, escolherVarios, focarItem, pedirNumero, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, comOcupado } from "../ui.js";
 import { esc, todayISO } from "../util.js";
 import { icone } from "../icones.js";
 import { montarMarcacao } from "../marcacao.js";
@@ -497,6 +497,20 @@ function renderIndicacoes(root, app, tipo) {
     "filtro-novidades": () => { S.lerFiltroNov[tipo] = !S.lerFiltroNov[tipo]; app.refresh(); },
     "conferir-atualizacao": () => abrirConferirAtualizacao(app),
     "art-temas": (el) => abrirEditarTemas(app, el.getAttribute("data-id")), // F3: editar temas do artigo
+    // Onda 7: unidades de recordação geradas do texto literal, aceitas em lote.
+    "gerar-unidades": async (el) => {
+      const us = store.unidadesDaIndicacao(el.getAttribute("data-id"));
+      if (!us.length) return toast("Este dispositivo não tem texto suficiente para gerar cartões.", "erro");
+      const NOME = { cloze: "Lacuna", ocultacao: "Continuar de memória", pergunta: "Pergunta direta", afirmacao: "Certo ou errado" };
+      // Rótulo = tipo + o trecho (sem repetir a referência nem o comando do cartão).
+      const trecho = (u) => (u.frente.includes("«") ? u.frente.slice(u.frente.indexOf("«")) : u.frente.replace(u.referencia || "", "").replace(/^\s*[—:]\s*/, ""));
+      const opcoes = us.map((u, k) => ({ value: String(k), label: `${NOME[u.tipo] || u.tipo}: ${trecho(u).slice(0, 120)}` }));
+      const sel = await escolherVarios(`O Mentor propõe ${us.length} cartões a partir do texto literal. Desmarque o que não quiser:`, opcoes, { pre: opcoes.map((o) => o.value) });
+      if (!sel || !sel.length) return;
+      const n = store.criarUnidadesRecordacao(sel.map((k) => us[Number(k)]));
+      toast(`${n} ${n === 1 ? "cartão criado" : "cartões criados"} em Flashcards (revisão pelo FSRS).`, "ok");
+      app.refresh();
+    },
     "art-nota": async (el) => { // #4: nota livre do artigo (não ancorada a grifo)
       const id = el.getAttribute("data-id");
       const ind = st.indicacoes.find((i) => i.id === id); if (!ind) return;
