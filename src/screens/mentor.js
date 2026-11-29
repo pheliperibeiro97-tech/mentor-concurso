@@ -37,6 +37,8 @@ export default function renderMentor(root, app) {
 
     ${memoriaHTML(store)}
 
+    ${recomendacoesHTML(store)}
+
     <section class="card mentor-ia">
       <div class="plano-h">
         <h2 class="mentor-sec-t"><span class="orb orb-sm" aria-hidden="true"></span> Análise do progresso</h2>
@@ -140,6 +142,8 @@ export default function renderMentor(root, app) {
       if (app.perguntarNoChat) app.perguntarNoChat(`Sobre o plano que você me sugeriu (${resumo.slice(0, 500)}): por que essas prioridades? O que devo fazer primeiro amanhã?`);
     },
     "descartar-plano": () => {
+      // Descartar o plano inteiro também é uma decisão: as tarefas ficam como recusadas.
+      registrarTarefasDoPlano(store, plano, () => false, (nome) => { const t = store.acharTopicoPorNome(nome); return t ? t.id : null; });
       plano = null;
       store.setMentorPlano(null);
       app.refresh();
@@ -193,6 +197,49 @@ export default function renderMentor(root, app) {
     if (store.iaDisponivel()) root.querySelector('[data-action="analisar"]')?.click();
     else avisoIA(app, "A análise do mentor");
   }
+}
+
+// ---------- Recomendações: histórico e eficácia (Onda 5) ----------
+// As tarefas de um plano viram recomendações (seguidas ou recusadas), com o porquê e o
+// acerto do tópico naquele momento. O resultado é dito como INDÍCIO (src/recomendacoes.js).
+function registrarTarefasDoPlano(store, p, foiSeguida, topId) {
+  const missoes = (p && p.acoes && p.acoes.missoes) || [];
+  if (!missoes.length || !store.registrarRecomendacoes) return;
+  store.registrarRecomendacoes(missoes.map((m, i) => ({
+    titulo: m.titulo,
+    topicoId: m.topico ? topId(m.topico) : null,
+    justificativa: m.porque || (p.analise ? String(p.analise).slice(0, 200) : null),
+    seguida: !!foiSeguida(i),
+  })));
+}
+const ROTULO_EFICACIA = {
+  "indicio-melhora": ["trending-up", "indício de que ajudou"],
+  "indicio-piora": ["trending-down", "indício de piora"],
+  "sem-diferenca": ["minus", "sem diferença clara"],
+  "amostra-pequena": ["hourglass", "ainda sem amostra"],
+  "sem-topico": ["minus", "sem tópico para medir"],
+  "sem-base": ["minus", "sem base anterior"],
+};
+function recomendacoesHTML(store) {
+  const recs = store.recomendacoesComEficacia ? store.recomendacoesComEficacia() : [];
+  if (!recs.length) return "";
+  const data = (iso) => String(iso).slice(0, 10).split("-").reverse().join("/");
+  const seguidas = recs.filter((r) => r.decisao === "seguida").length;
+  return `<section class="card mentor-recs">
+    <details>
+      <summary class="plano-h"><h2 class="mentor-sec-t">${icone("list-checks")} Recomendações anteriores</h2><span class="muted small mentor-sec-sub">${recs.length} · você seguiu ${seguidas}</span></summary>
+      <p class="muted small">Cada tarefa que o Mentor propôs, se você seguiu, e o que aconteceu no tópico depois. É <b>indício</b>, não prova: compara com tópicos de dificuldade parecida no mesmo período e não conclui nada com menos de 10 questões.</p>
+      <ul class="mem-lista">${recs.slice(0, 40).map((r) => {
+        const [ic, rot] = ROTULO_EFICACIA[r.eficacia.estado] || ["minus", ""];
+        return `<li class="mem-item">
+          <span class="mem-txt"><b>${esc(r.titulo)}</b> <span class="rec-decisao rec-${r.decisao}">${r.decisao === "seguida" ? "seguida" : "recusada"}</span></span>
+          <span class="muted small">${data(r.em)}${r.topicoNome ? ` · ${esc(String(r.topicoNome).slice(0, 80))}` : ""}${r.contexto && r.contexto.acerto !== null && r.contexto.acerto !== undefined ? ` · na época: ${r.contexto.acerto}% em ${r.contexto.questoes} questões` : ""}</span>
+          ${r.justificativa ? `<span class="small">Por quê: ${esc(r.justificativa)}</span>` : ""}
+          <span class="small rec-efic rec-${r.eficacia.estado}">${icone(ic)} <b>${esc(rot)}.</b> ${esc(r.eficacia.texto)}</span>
+        </li>`;
+      }).join("")}</ul>
+    </details>
+  </section>`;
 }
 
 // ---------- "O que o Mentor sabe de você" (Onda 5) ----------
@@ -489,6 +536,7 @@ function aplicar(root, app) {
   });
 
   if (n) {
+    registrarTarefasDoPlano(store, plano, (i) => marcado("missao", i), topId);
     plano = null;
     store.setMentorPlano(null);
     toast(`${plural(n, "item aplicado", "itens aplicados")} nas abas correspondentes.`);

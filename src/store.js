@@ -4,6 +4,7 @@ import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
+import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
@@ -8059,6 +8060,31 @@ export const store = {
   // PANORAMA para o MENTOR PROATIVO: concatena todas as frentes do sistema num
   // retrato compacto (determinístico). Serve para a visão offline e como contexto
   // enviado à IA. É aqui que o sistema "conversa" consigo mesmo.
+  // ---- RECOMENDAÇÕES DO MENTOR (Onda 5; regras em src/recomendacoes.js) ----
+  // Por concurso (coleção do perfil): a tarefa recomendada é sobre os tópicos deste edital.
+  estatTopico(topicoId) {
+    if (!topicoId) return null;
+    const ts = (state.tentativas || []).filter((t) => t.topicoId === topicoId);
+    return { acerto: ts.length ? Math.round((ts.filter((t) => t.acertou).length / ts.length) * 100) : null, questoes: ts.length };
+  },
+  // `itens`: [{ titulo, topicoId, justificativa, seguida }] — as tarefas de UM plano, as
+  // aplicadas e as recusadas.
+  registrarRecomendacoes(itens) {
+    if (!Array.isArray(itens) || !itens.length) return [];
+    const agora = new Date();
+    const novas = itens.map((it) => {
+      const t = it.topicoId ? state.topicos.find((x) => x.id === it.topicoId) : null;
+      return novaRecomendacao({ titulo: it.titulo, topicoId: it.topicoId, topicoNome: t ? t.nome : null, justificativa: it.justificativa, contexto: this.estatTopico(it.topicoId), decisao: it.seguida ? "seguida" : "recusada" }, agora);
+    });
+    state.recomendacoes = [...(state.recomendacoes || []), ...novas].slice(-300);
+    commit();
+    return novas;
+  },
+  recomendacoesComEficacia() {
+    const recs = state.recomendacoes || [];
+    const recomendados = new Set(recs.map((r) => r.topicoId).filter(Boolean));
+    return [...recs].reverse().map((r) => ({ ...r, eficacia: eficaciaRecomendacao(r, state.tentativas || [], { excluir: recomendados }) }));
+  },
   // ---- MEMÓRIA DO ALUNO (Onda 5; regras em src/memoria-aluno.js) ----
   _dadosParaMemoria() {
     const comp = this.comportamentoHorario();

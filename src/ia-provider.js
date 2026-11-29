@@ -1812,7 +1812,7 @@ export async function analisarProgresso(cfg, snapshot) {
     `"melhorar":["sugestão de melhoria","..."],` +
     `"acoes":{` +
     `"metas":{"diariaMin":0,"semanalMin":0,"justificativa":""},` +
-    `"missoes":[{"titulo":"...","categoria":"Prática","topico":""}],` +
+    `"missoes":[{"titulo":"...","categoria":"Prática","topico":"","porque":"1 frase: por que esta tarefa agora, com o dado que a justifica"}],` +
     `"flashcards":[{"frente":"...","verso":"...","topico":""}],` +
     `"questoes":[{"enunciado":"...","alternativas":["a","b","c","d"],"correta":0,"topico":""}],` +
     `"erros":[{"descricao":"confusão comum a fixar","correto":"o correto","topico":"","motivo":"Pegadinha"}],` +
