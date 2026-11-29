@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmwrMDVkMkpLUjFiOXR1cGRDWE41NlRhcWttV2o2ejRtRm04aXBycEpqaTRJMjZZbzhBQzJQUkFjQi8weGpLZmNNOXhwd09WRDkwS01Cb0cwL3p6alFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTMxNjM1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4wX3g2NC1zZXR1cC5leGUKMXRFcVpHSnJway85RGRsRmlvNTlYVGZobTNJK1QvVkRyV0l1eSs3eUF4Q2VzVXp4RHgvWG05bWVnek8vZXdZWFRWY3lBd0NaQjNjYWh1Q3l1blNIRHc9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmwrRkhrNVIxZFNvYU9JR2tWRXdsdWN6SnhjeGNxZVIxNzdVSnNnTmdjVks4V0hHTXpDTmxVVmxlRDdvWG5Jb0hISE8ybGJOZEtqbmNxTVBTK3k5QUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTM0NjgzCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4xX3g2NC1zZXR1cC5leGUKRHFOKy9BeTFUT0NJcTJDRXR4VDdTL3M0UDRIUTF0RGxkVWswdjh4TU84djdJV24xcXE0blVRRXB2NEJOQ1NqTlBKQ2M1NytYRm5EcElkRWtUZG0wQ3c9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.1_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T05:54:09Z",
-  "version": "0.9.0",
-  "notes": "Um aparelho nao apaga mais o que o outro fez: a sincronizacao junta o trabalho dos aparelhos item por item, guarda as duas versoes quando os dois mudam a mesma coisa e mostra para voce escolher. Atualize todos os aparelhos."
+  "pub_date": "2026-11-29T06:44:53Z",
+  "version": "0.9.1",
+  "notes": "O Mentor passou a ler de verdade os seus materiais: busca por pagina nas apostilas, citacao que abre a pagina, sumula e artigo procurados ao pe da letra, e um teto de gasto com IA."
 }
