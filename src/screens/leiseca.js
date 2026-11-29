@@ -497,6 +497,8 @@ function renderIndicacoes(root, app, tipo) {
     "filtro-novidades": () => { S.lerFiltroNov[tipo] = !S.lerFiltroNov[tipo]; app.refresh(); },
     "conferir-atualizacao": () => abrirConferirAtualizacao(app),
     "art-temas": (el) => abrirEditarTemas(app, el.getAttribute("data-id")), // F3: editar temas do artigo
+    // Onda 7: o aluno conferiu na fonte oficial que o entendimento continua valendo.
+    "confirmar-vigencia": (el) => { store.confirmarVigencia(el.getAttribute("data-id")); toast("Verificação registrada hoje.", "ok"); app.refresh(); },
     // Onda 7: unidades de recordação geradas do texto literal, aceitas em lote.
     "gerar-unidades": async (el) => {
       const us = store.unidadesDaIndicacao(el.getAttribute("data-id"));

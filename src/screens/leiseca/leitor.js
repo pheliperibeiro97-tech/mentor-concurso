@@ -3,6 +3,7 @@
 // da jurisprudência, config de leitura (Aa), personalizar barra e ações em lote da lei.
 // (Extraído mecanicamente de leiseca.js — comportamento idêntico.)
 import { bindActions, toast, toastCarregando, vazio, confirmar, avisoIA, abrirJanela, plural, comOcupado } from "../../ui.js";
+import { situacaoEntendimento } from "../../atualidade.js";
 import { esc, fmtData, todayISO } from "../../util.js";
 import { progressRing } from "../../viz.js";
 import { icone } from "../../icones.js";
@@ -900,6 +901,7 @@ function menuArtigoHTML(i, tipo) {
     i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}">${icone("brain")} Marcar para revisar</button>` : "",
     i.promovido ? `<button class="lnk" data-action="despromover-mem" data-id="${i.id}">${icone("brain")} Tirar da revisão</button>` : "",
     i.novidadeEm ? `<button class="lnk" data-action="limpar-novidade" data-id="${i.id}">${icone("check")} Já vi a novidade</button>` : "",
+    tipo === "juris" && !(i.status === "superado" || i.revogado) ? `<button class="lnk" data-action="confirmar-vigencia" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Você conferiu na fonte oficial que este entendimento continua valendo: renova a data de verificação (sem ela, depois de 12 meses ele aparece como «não confirmado»).">${icone("check")} Confirmei hoje que vale</button>` : "",
     `<button class="lnk" data-action="art-nota" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Nota livre deste artigo (lembrete, macete) — sem precisar grifar.">${icone("notebook-pen")} ${i.observacao ? "Editar nota" : "Adicionar nota"}</button>`,
     i.texto ? `<button class="lnk" data-action="art-temas" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Ver e corrigir os temas deste artigo (Prazo, Competência…).">${icone("tags")} Temas${(i.temas || []).length ? ` (${i.temas.length})` : ""}</button>` : "",
     `<button class="lnk" data-action="editar" data-id="${i.id}">${icone("square-pen")} Editar</button>`,
@@ -1012,9 +1014,12 @@ function jurisMetaHTML(i) {
   const ehTeses = /teses/i.test(i.categoria || "");
   const rotFonte = ehTeses ? "Ed." : "Inf.";
   const origem = i.nInformativo ? `<span class="jm-origem">${esc(i.tribunal || "")}${i.tribunal ? " · " : ""}${rotFonte} ${esc(i.nInformativo)}</span>` : "";
-  const stt = i.status === "importante"
-    ? `<span class="jm-chip st-import">★ importante</span>`
-    : (i.status === "superado" || i.revogado) ? "" : (i.status ? `<span class="jm-chip st-vig">● vigente</span>` : "");
+  // Onda 7: "vigente" só com verificação recente; acima de 12 meses, "não confirmado" (src/atualidade.js).
+  const sit = situacaoEntendimento(i);
+  const sttAtual = sit.estado === "nao-confirmado"
+    ? `<span class="jm-chip st-naoconf" data-tip="${esc(sit.texto)}. Confira na fonte oficial e use «Confirmei hoje que vale».">⚠ não confirmado</span>`
+    : sit.estado === "vigente" ? `<span class="jm-chip st-vig" data-tip="${esc(sit.texto)}">● vigente</span>` : "";
+  const stt = (i.status === "importante" ? `<span class="jm-chip st-import">★ importante</span>` : "") + sttAtual;
   const meta = [
     ramoChip,
     i.assunto ? `<span class="jm-sub">${esc(i.assunto)}</span>` : "",
@@ -1083,9 +1088,11 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   const menu = [
     i.texto && tipo !== "juris" ? `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura em foco (tela cheia) neste item.">${icone("book-open")} Ler em foco</button>` : "",
     i.fonteUrl ? `<button class="lnk" data-action="abrir-fonte" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir na fonte oficial (Planalto).">${icone("external-link")} Abrir no site oficial</button>` : "",
+    i.texto && !i.revogado ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas, continuar de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
     i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Entra na revisão espaçada (curva do esquecimento) — aparece na hora certa no Revisar. Não estuda agora; só agenda.">${icone("brain")} Marcar para revisar</button>` : "",
     i.promovido ? `<button class="lnk" data-action="despromover-mem" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Tirar da revisão espaçada. Continua no Ler.">${icone("brain")} Tirar da revisão</button>` : "",
     tipo === "juris" && (i.texto || "").length > 300 ? `<button class="lnk" data-action="quebrar-teses" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="A IA separa este informativo em teses individuais.">${icone("list-checks")} Quebrar em teses</button>` : "",
+    tipo === "juris" && !(i.status === "superado" || i.revogado) ? `<button class="lnk" data-action="confirmar-vigencia" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Você conferiu na fonte oficial que esta tese continua valendo: renova a data de verificação (sem ela, depois de 12 meses aparece «não confirmado»).">${icone("check")} Confirmei hoje que vale</button>` : "",
     tipo === "lei" ? `<button class="lnk" data-action="conferir-vigencia" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Marca que você conferiu a vigência hoje (o Mentor lembra quando faz muito tempo).">${icone("calendar-check")} Conferi a vigência</button>` : "",
     i.novidadeEm ? `<button class="lnk" data-action="limpar-novidade" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Já revisei esta novidade: remover o selo.">${icone("check")} Já vi a novidade</button>` : "",
     `<button class="lnk" data-action="editar" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Editar referência, vínculo e trecho.">${icone("square-pen")} Editar</button>`,
