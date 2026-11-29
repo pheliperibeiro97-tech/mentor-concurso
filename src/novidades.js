@@ -8,6 +8,22 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.9.2",
+    data: "novembro/2026",
+    titulo: "Menos cadastro: o Mentor propõe, você confirma",
+    itens: [
+      "Ao parar o cronômetro, a sessão já vem montada: tempo, tópico, questões que você fez e páginas que abriu. Um toque em «Registrar». O formulário completo continua em «Ajustar», já preenchido.",
+      "Nos formulários de material, resumo, erro, flashcard e questão, você não escolhe mais disciplina e tópico numa lista de 401: o Mentor lê o que você escreveu e propõe. Em texto curto, ele mostra 3 opções de um toque em vez de adivinhar. A sua escolha sempre manda.",
+      "Hoje ganhou a caixa «Mandar para o Mentor»: cole uma questão, um erro, um trecho, uma tarefa ou uma lei (ou arraste um PDF) e ele abre o lugar certo, já preenchido.",
+      "E a fila «A confirmar»: sessão do cronômetro não registrada, questão sem tópico e vínculos suspeitos entre as suas apostilas e o edital, cada um com um toque.",
+      "Vínculos suspeitos: conferindo 200 ligações que o app tinha feito sozinho entre seções das apostilas e tópicos do edital, 1 em cada 3 estava errada (títulos genéricos como «Requisitos» caindo em «Petição inicial»). Agora o Mentor aponta as que ele contesta pelo conteúdo, e você troca ou mantém.",
+      "«Montar a semana» em um clique: o ritmo e o nível de cada disciplina são estimados do que você já fez; a grade de 29 campos continua em «Corrigir».",
+      "No Caderno de Erros, a disciplina deixou de ser obrigatória: o Mentor propõe pela descrição.",
+      "Nomes de tópico mais curtos no foco do dia e nas tarefas (o nome inteiro aparece ao passar o mouse).",
+      "Gasto com IA: teto padrão de US$ 5 por mês também no aplicativo do computador.",
+    ],
+  },
+  {
     v: "0.9.1",
     data: "novembro/2026",
     titulo: "O Mentor passou a ler de verdade os seus materiais",
