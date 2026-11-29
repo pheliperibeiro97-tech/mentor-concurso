@@ -8,6 +8,9 @@ import { treinarClassificador, classificar as classificarTexto } from "./classif
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
 // apostila já vinculadas; refeito quando muda o edital ou o conjunto de materiais.
 let modeloClassif = null;
+// Vínculos seção → tópico que o classificador contesta (fila "a confirmar" do Hoje). Calculados
+// uma vez por sessão, em segundo plano (~3 mil seções, alguns segundos em fatias).
+let suspeitos = { lista: null, calculando: false };
 import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
@@ -3531,6 +3534,70 @@ export const store = {
     await this.exigirConteudoDoc(fonteId);
     const pg = pagina && Array.isArray(d.paginas) ? d.paginas.find((x) => x && x.n === pagina) : null;
     return { titulo: rotuloDocumento(state, d), pagina: pg ? pagina : null, texto: pg ? pg.texto || "" : d.texto || "", temPdf: this.temPdfDoc(d) };
+  },
+
+  // Questões criadas nos últimos 14 dias sem tópico, mais recentes primeiro (fila do Hoje).
+  questoesSemTopicoRecentes(max = 2) {
+    const limite = Date.now() - 14 * 86400000;
+    return (state.questoes || []).filter((q) => !q.topicoId && (Date.parse(q.criadoEm || 0) || 0) >= limite).slice(-max).reverse();
+  },
+  // Lista pronta dos vínculos suspeitos (os mais seguros primeiro), ou null enquanto não há
+  // cálculo — que então começa sozinho, sem travar a tela.
+  vinculosSuspeitosProntos(max = 2) {
+    if (!suspeitos.lista) {
+      if (!suspeitos.calculando) setTimeout(() => this.calcularVinculosSuspeitos().catch(() => { suspeitos.calculando = false; }), 3000);
+      return null;
+    }
+    return suspeitos.lista.filter((v) => {
+      const d = state.documentos.find((x) => x.id === v.docId);
+      const b = d && d.estrutura && (d.estrutura.blocos || [])[v.idx];
+      return b && !b.vinculoConferido && b.topicoId === v.atual;
+    }).slice(0, max);
+  },
+  async calcularVinculosSuspeitos() {
+    if (suspeitos.calculando) return;
+    suspeitos.calculando = true;
+    const lista = [];
+    let n = 0;
+    for (const d of state.documentos || []) {
+      if (!Array.isArray(d.paginas) || !d.paginas.length) continue;
+      const porN = new Map(d.paginas.map((p) => [p.n, (p && p.texto) || ""]));
+      const blocos = (d.estrutura && d.estrutura.blocos) || [];
+      for (let i = 0; i < blocos.length; i++) {
+        const b = blocos[i];
+        if (!b.topicoId || !b.pIni || b.vinculoConferido) continue;
+        let t = "";
+        for (let p = b.pIni; p <= Math.min(b.pFim || b.pIni, b.pIni + 9); p++) t += (porN.get(p) || "") + "\n";
+        if (t.trim().length < 300) continue;
+        const r = this.classificarConteudo(t.slice(0, 3000));
+        // Só o que o classificador contesta com alguma segurança: discordância "baixa" é ruído.
+        if (r && r.topicoId !== b.topicoId && r.confianca !== "baixa" && !r.curto) {
+          lista.push({ docId: d.id, idx: i, titulo: b.titulo, docTitulo: d.titulo, atual: b.topicoId, sugerido: r.topicoId, margem: r.margem });
+        }
+        if (++n % 100 === 0) await new Promise((ok) => setTimeout(ok, 0));
+      }
+    }
+    lista.sort((a, b) => b.margem - a.margem);
+    suspeitos = { lista, calculando: false };
+    try { window.dispatchEvent(new CustomEvent("mentor:fila")); } catch (_) {}
+  },
+  // "Trocar" grava o tópico sugerido no bloco do sumário (e recalcula os vínculos do material);
+  // "Manter" só marca como conferido. Os dois ficam no bloco: não voltam à fila.
+  resolverVinculoSuspeito(docId, idx, acao, topicoId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const b = d && d.estrutura && (d.estrutura.blocos || [])[idx];
+    if (!b) return false;
+    b.vinculoConferidoEm = nowISO();
+    if (acao === "trocar" && topicoId) {
+      b.vinculoAnterior = b.topicoId;
+      b.topicoId = topicoId;
+      b.vinculoConferido = "trocado";
+      this.aplicarEstruturaAoMaterial(docId, d.estrutura);
+    } else {
+      b.vinculoConferido = "mantido";
+      commit();
+    }
+    return true;
   },
 
   // Propõe disciplina e tópico para um texto livre (formulários, entrada única).

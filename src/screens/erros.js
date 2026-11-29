@@ -321,9 +321,10 @@ function errPreviewHTML(st, itens) {
 
 // Janela modal "Adicionar erro" — fluxo stateful (editar → preview → adicionar) com
 // render-loop próprio (abrirJanelaFluxo). Substitui o painel inline antigo.
-function abrirAdicionarErro(app) {
+// `textoInicial`: o que veio da entrada única do Hoje (Onda 3), já no formulário.
+export function abrirAdicionarErro(app, textoInicial = "") {
   const { store } = app;
-  const estado = { preview: null, texto: "", disc: "", top: "" };
+  const estado = { preview: null, texto: textoInicial || "", disc: "", top: "" };
   abrirJanelaFluxo({
     titulo: "Adicionar erro ao caderno",
     render: (corpo, { rerender }) => {

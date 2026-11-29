@@ -1535,7 +1535,7 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
 // então NÃO uso o render-loop completo; uso abrirJanela + estado local `pend`.
 // Os pendentes (pdf/img/paginas/estrutura) vivem em `pend` (não nos globais), p/ não
 // interferir nos handlers inline de estrutura dos materiais JÁ SALVOS.
-function abrirImportarMaterial(app, alvoId = null) {
+export function abrirImportarMaterial(app, alvoId = null) {
   const { store } = app;
   const st0 = store.get();
   const alvo = alvoId ? st0.documentos.find((d) => d.id === alvoId) || null : null;
