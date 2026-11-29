@@ -59,5 +59,10 @@ const antes = U2.medidor.resumo().dia.chamadas;
 try { await P.gerarFlashcards(cfg, { texto: "x", contexto: "y", n: 1 }); } catch (_) {}
 ok(chamadasRede === 1 && U2.medidor.resumo().dia.chamadas === antes + 1, "sem teto, a chamada sai e o uso é registrado");
 
+// Teto padrão: US$ 5/mês enquanto o usuário não mexeu; 0 salvo = sem teto.
+ok(U.tetoDaConfig({}).mesUSD === 5 && U.tetoDaConfig({}).diaUSD === 0, "sem configuração, o teto é US$ 5 por mês");
+ok(U.tetoDaConfig({ iaTetoMesUSD: 0 }).mesUSD === 0, "0 salvo pelo usuário = sem teto (o padrão não volta)");
+ok(U.tetoDaConfig({ iaTetoMesUSD: 12 }).mesUSD === 12, "o valor do usuário vale");
+
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("OK: medidor e teto de gasto com IA (o teto bloqueia antes de qualquer requisição)");
