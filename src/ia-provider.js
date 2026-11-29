@@ -1016,7 +1016,10 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
     : "(Sem trechos relevantes no material do usuário.)";
   // Perfil curto do aluno (concurso, dias p/ prova, cobertura, pontos fracos) para personalizar
   // a resposta — sem isso o chat responde "no vácuo", sem saber o contexto do aluno.
-  const perfilLinha = perfil ? `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n` : "";
+  const perfilLinha = !perfil ? ""
+    : String(perfil).trim().startsWith("{")
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar; não repita o JSON. Em memoriaAluno, HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
 
   if (web && cfg.iaProvider === "gemini") {
     const system =
@@ -1124,9 +1127,14 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
 // últimas trocas); vira `contents` multi-turno para follow-ups ("e o prazo disso?").
 // Fallback sem streaming (claude-cli): responde inteiro e dispara onChunk uma vez.
 export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, historico, onChunk, signal }) {
+  // Panorama em JSON (chat do Mentor, Onda 5) ou a linha curta (dossiê, lei seca).
   const contexto = (fontes || []).map((f, i) => `[${i + 1}] (${f.origem})\n${f.trecho}`).join("\n\n");
   const ancora = contexto ? `TRECHOS DO MATERIAL DO USUÁRIO:\n${corta(contexto, 6000)}` : "(Sem trechos relevantes no material do usuário.)";
-  const perfilLinha = perfil ? `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n` : "";
+  const panorama = perfil && String(perfil).trim().startsWith("{");
+  const perfilLinha = !perfil ? ""
+    : panorama
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar e para responder sobre o progresso dele; não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
   const system = web && cfg.iaProvider === "gemini"
     ? PERSONA_MENTOR +
       " Responda à pergunta usando BUSCA NA WEB quando ajudar, e também os trechos do material do aluno. " +

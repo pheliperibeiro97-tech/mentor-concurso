@@ -288,7 +288,8 @@ export function montarChat(store, app) {
           pergunta: q,
           fontes: res,
           web: webOn,
-          perfil: store.contextoAlunoCurto(),
+          // Onda 5: o panorama compacto do Mentor e o último plano, não mais uma linha.
+          perfil: store.contextoChatMentor ? store.contextoChatMentor() : store.contextoAlunoCurto(),
           historico,
           signal: ctrl ? ctrl.signal : undefined,
           onChunk: (parcial) => {
