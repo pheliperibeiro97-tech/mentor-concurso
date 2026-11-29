@@ -7400,3 +7400,5 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .classif-chip.on { border-color: var(--primary); background: var(--primary-soft); }
 /* Visível só para leitor de tela (rótulos de campos cuja função a tela já mostra). */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* Plano em um clique (Onda 3): aviso de que ritmo e nível foram estimados, com "Corrigir". */
+.plano-estimado { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 12px; margin-bottom: 10px; background: var(--primary-soft); border: 1px solid var(--primary-soft-border, var(--border)); border-radius: var(--radius-sm); color: var(--text-2); }
