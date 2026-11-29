@@ -16,6 +16,7 @@
 import { esc } from "./util.js";
 import { icone } from "./icones.js";
 import { escolherTopico } from "./ui.js";
+import { anotarClassificacao } from "./classificacao-origem.js";
 
 // Formulários conhecidos: seletor de tópico, de disciplina (se houver), campos de texto que o
 // classificador lê, e o botão que mostra o tópico (questões usa botão + select escondido).
@@ -116,7 +117,7 @@ function acoplar(store, cfg, topSel) {
       ultimo = r;
       if (!r) { desenhar(); return; }
       // Alta e texto longo: aplica. Senão: só a disciplina, e o tópico fica para um toque.
-      if (r.confianca === "alta" && !r.curto) aplicar({ disciplinaId: r.disciplinaId, topicoId: r.topicoId });
+      if (r.confianca === "alta" && !r.curto) { anotarClassificacao(r.topicoId, "mentor"); aplicar({ disciplinaId: r.disciplinaId, topicoId: r.topicoId }); }
       else aplicar({ disciplinaId: r.disciplinaId });
       desenhar();
     }).catch(() => { ultimo = null; desenhar(); });
@@ -130,13 +131,14 @@ function acoplar(store, cfg, topSel) {
   caixa.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.cTop) { manual = true; aplicar({ disciplinaId: topico(b.dataset.cTop)?.disciplinaId, topicoId: b.dataset.cTop }); }
+    if (b.dataset.cTop) { manual = true; anotarClassificacao(b.dataset.cTop, "sugestao"); aplicar({ disciplinaId: topico(b.dataset.cTop)?.disciplinaId, topicoId: b.dataset.cTop }); }
     else if (b.hasAttribute("data-c-limpar")) { manual = true; aplicar({ topicoId: "" }); }
     else if (b.hasAttribute("data-c-outro") || b.hasAttribute("data-c-mudar")) {
       if (b.hasAttribute("data-c-mudar") && ultimo && ultimo.alternativas.length > 1 && !manual) { manual = false; ultimo = { ...ultimo, confianca: "media" }; desenhar(); return; }
       const escolhido = await escolherTopico(st(), "Vincular a qual tópico?", { atual: topSel.value });
       if (escolhido === null || escolhido === undefined) return;
       manual = true;
+      anotarClassificacao(escolhido, "usuario");
       aplicar({ disciplinaId: escolhido ? topico(escolhido)?.disciplinaId : undefined, topicoId: escolhido });
     }
     desenhar();

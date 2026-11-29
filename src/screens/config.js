@@ -50,6 +50,22 @@ function cartaoGastoIA(cfg) {
   </section>`;
 }
 
+// ---- Classificação automática (histórico por item, 29/11/2026) ----------------------------
+// Quem pôs o tópico nas questões, erros, flashcards e resumos, e quantas classificações do
+// Mentor o usuário corrigiu depois: é o acerto do classificador medido no uso real.
+function cartaoClassificacao(store) {
+  const e = store.estatisticaClassificacao();
+  const total = e.mentor + e.sugestao + e.usuario + e.contexto;
+  if (!total) return "";
+  const pct = (n) => Math.round((n / total) * 100) + "%";
+  const mentor = e.mentor ? `o Mentor classificou sozinho <b>${e.mentor}</b> (${pct(e.mentor)}), e você mudou <b>${e.mentorCorrigido}</b> dessas depois (${Math.round((e.mentorCorrigido / e.mentor) * 100)}%).` : "o Mentor ainda não classificou nenhum sozinho.";
+  return `<section class="card">
+    <h3>${icone("tag")} Classificação automática</h3>
+    <p class="small u-m-0">De ${total} ${total === 1 ? "item classificado" : "itens classificados"} desde 29/11/2026: ${mentor} Você escolheu entre as sugestões dele em <b>${e.sugestao}</b>, na lista completa em <b>${e.usuario}</b>, e <b>${e.contexto}</b> vieram do lugar de origem (tópico aberto, material, importação).</p>
+    <p class="muted small u-mt-4 u-m-0">Se a parte corrigida passar de 1 em 5, o Mentor deveria perguntar mais antes de aplicar.</p>
+  </section>`;
+}
+
 // ---- Conflitos da mesclagem (Onda 1) -------------------------------------------------------
 // Nome legível de um caminho de conflito ("perfis/p1.resumos/r1.html" → "Resumos › Contratos").
 const NOMES_COLECAO = { questoes: "Questões", resumos: "Resumos", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
@@ -413,6 +429,7 @@ export default function renderConfig(root, app) {
       <p class="small u-m-0 u-mt-12" id="ia-msg"></p>
     </section>
     ${cartaoGastoIA(cfg)}
+    ${cartaoClassificacao(store)}
 
     </div>
 
