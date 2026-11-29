@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnA1SHFNbHY5RkhSbTI0Ly92OEpSWkM3MWVsUXdaV3BTalJ0NFgyR1JNRGJvaS94bnljMDh2eGNhdml4NGZSeFlTU3M3dTJZZnZzQ2pFSnM3ZmNZUUFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTY3NDE4CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS40X3g2NC1zZXR1cC5leGUKV2FBR0hid1orSG43aVhrb21aZXVpWWxvNGJROXBMMDFocjJiZ0lNM3Nubm5Oek1JLzZDMTdLNFkzWUlXWitGc0xsbS9Oa3I1aks1RzhPeHdaMDN2Q0E9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.4_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm5iZGRCS1krSTNSV0VQcjJGbXVNWVgyTWZqTUFjMG5oeWlPNVlDL0VBZEpNbHNPSlY2cUpMSFByNFVHUEplbW9FR1VnOGtZT01OSHN0Q3YrS0s5bVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTY5NzAxCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS41X3g2NC1zZXR1cC5leGUKWG8xRUtWOE1rK25hMDFvbkl5VHZOek5EcDl2WkF4aUQvb29qZWNXUUROdjdKR3ZFRG5ST1ZYak0rbzkxYnVSdVMyWDRvM0NaWitNcUVhUXoveEhoRGc9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.5_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T15:50:41Z",
-  "version": "0.9.4",
-  "notes": "Cofre mais protegido (endereco aleatorio, migracao automatica), chave da IA e senha do cofre no Gerenciador de Credenciais do Windows, e duas correcoes de sincronizacao."
+  "pub_date": "2026-11-29T16:28:48Z",
+  "version": "0.9.5",
+  "notes": "Codigo do cofre e fechar o endereco antigo; conectar pergunta antes de criar; correcao de cofre criado apos codigo errado."
 }
