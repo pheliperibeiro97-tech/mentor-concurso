@@ -4,6 +4,7 @@ import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
+import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
@@ -877,6 +878,9 @@ const GLOBAL_TOP = new Set([
   // caminho de cada um já diz em que perfil ele está. Sem isto, recolherOrfas() os levaria
   // para dentro do perfil ativo e a mesclagem seguinte não os acharia no topo.
   "conflitosSync",
+  // Memória do aluno (Onda 5, src/memoria-aluno.js): fala da PESSOA ("estudo à noite", "viajo
+  // esta semana"), não de um concurso, então vale para todos os perfis.
+  "memoriaAluno",
 ]);
 
 // Fase 0b: o que do CONFIG pertence ao concurso, e não ao aparelho/pessoa.
@@ -8055,6 +8059,73 @@ export const store = {
   // PANORAMA para o MENTOR PROATIVO: concatena todas as frentes do sistema num
   // retrato compacto (determinístico). Serve para a visão offline e como contexto
   // enviado à IA. É aqui que o sistema "conversa" consigo mesmo.
+  // ---- MEMÓRIA DO ALUNO (Onda 5; regras em src/memoria-aluno.js) ----
+  _dadosParaMemoria() {
+    const comp = this.comportamentoHorario();
+    const faixas = [0, 1, 2, 3].map((f) => comp.grade.reduce((a, linha) => a + (linha[f] || 0), 0));
+    const diag = this.diagnostico();
+    return {
+      sessoes: state.sessoes || [],
+      faixas,
+      sessoesComHora: comp.sessoesComHora,
+      disciplinas: diag.porDisciplina.map((l) => ({ nome: l.disciplina.nome, percentAcerto: l.percentAcerto, questoes: l.totalTentativas || 0 })),
+    };
+  },
+  // Recalcula o que os dados mostram e o que vence. Chamado ao abrir a tela da memória e antes
+  // da análise; o snapshot só LÊ (é chamado durante o render).
+  atualizarMemoriaAluno() {
+    const obs = observadosDe(this._dadosParaMemoria());
+    const { lista, mudou } = atualizarMemoria(state.memoriaAluno || [], { observados: obs, inferencias: inferenciasDe(obs) });
+    if (mudou) { state.memoriaAluno = lista; commit(); }
+    return state.memoriaAluno || [];
+  },
+  memoriaAluno() {
+    return (state.memoriaAluno || []).filter((i) => i.status !== "rejeitada");
+  },
+  addMemoria({ texto, natureza = "declarado", validoAte = null }) {
+    const it = novoItemMemoria({ texto, natureza, validoAte, minutosPorDia: natureza === "declarado" ? minutosDeclarados(texto) : null });
+    state.memoriaAluno = [...(state.memoriaAluno || []), it];
+    commit();
+    this.atualizarMemoriaAluno(); // um declarado pode já nascer contradito pelos dados
+    return it;
+  },
+  editarMemoria(id, { texto, validoAte }) {
+    const it = (state.memoriaAluno || []).find((x) => x.id === id);
+    if (!it || it.natureza === "observado") return null; // observado vem dos dados: não se edita
+    if (texto !== undefined) {
+      const t = String(texto).trim().slice(0, 300);
+      if (!t) return null;
+      it.texto = t;
+      if (it.natureza === "declarado") it.minutosPorDia = minutosDeclarados(t);
+    }
+    if (validoAte !== undefined && it.natureza === "temporario") it.validoAte = String(validoAte).slice(0, 10);
+    // Inferência editada pelo aluno passa a ser o que ele disse.
+    if (it.natureza === "inferencia") { it.natureza = "declarado"; it.confirmado = true; it.chave = it.chave ? it.chave + ":editada" : null; }
+    it.status = "vigente";
+    it.motivo = null;
+    it.atualizadoEm = nowISO();
+    commit();
+    this.atualizarMemoriaAluno();
+    return it;
+  },
+  confirmarMemoria(id, confirma) {
+    const it = (state.memoriaAluno || []).find((x) => x.id === id);
+    if (!it) return null;
+    if (confirma) { it.confirmado = true; it.status = "vigente"; }
+    else it.status = "rejeitada"; // não volta a ser sugerida
+    it.atualizadoEm = nowISO();
+    commit();
+    return it;
+  },
+  // Apagar o que veio dos DADOS ou foi DEDUZIDO marca como rejeitado (senão a próxima atualização
+  // o recriaria); o que o aluno escreveu some de vez.
+  apagarMemoria(id) {
+    const it = (state.memoriaAluno || []).find((x) => x.id === id);
+    if (!it) return;
+    if (it.chave) { it.status = "rejeitada"; it.atualizadoEm = nowISO(); }
+    else state.memoriaAluno = state.memoriaAluno.filter((x) => x.id !== id);
+    commit();
+  },
   snapshotMentor() {
     const diag = this.diagnostico();
     const m = this.metas();
@@ -8094,6 +8165,9 @@ export const store = {
 
     return {
       concurso: state.concurso ? state.concurso.cargo : null,
+      // O que o Mentor sabe do aluno, cada linha com a natureza (Onda 5): o que ele disse, o que
+      // os dados mostram, hipótese não confirmada, temporário com validade.
+      memoriaAluno: memoriaParaIA(state.memoriaAluno || []),
       prova: m.dataProva ? { data: m.dataProva, diasRestantes: m.diasProva } : null,
       metas: {
         diariaMin: m.metaDiariaMin,
@@ -8392,6 +8466,7 @@ export const store = {
     const planoAnterior = ant && ant.analise
       ? { analise: String(ant.analise).slice(0, 600), quando: state.config.mentorUltimaAnalise || null }
       : null;
+    this.atualizarMemoriaAluno(); // observados e vencimentos em dia antes de a IA ler
     const r = await iaProv.analisarProgresso(state.config, { ...this.snapshotMentor(), planoAnterior });
     // Registra quando analisou + PERSISTE o plano (para a auto-análise semanal sobreviver e
     // aparecer na aba Mentor mesmo sem o usuário ter clicado).
@@ -8515,6 +8590,7 @@ export const store = {
         s.prova ? `Faltam ${s.prova.diasRestantes} dias para a prova` : null,
         s.coberturaEdital ? `Cobertura do edital: ${s.coberturaEdital.pct}%` : null,
         fracas.length ? `Onde está mais fraco: ${fracas.join(", ")}` : null,
+        (s.memoriaAluno || []).length ? `O que o Mentor sabe do aluno: ${s.memoriaAluno.slice(0, 8).join(" ")}` : null,
       ].filter(Boolean).join(" · ") || null;
     } catch (_) { return null; }
   },
@@ -8730,21 +8806,29 @@ export const store = {
     const grade = Array.from({ length: 7 }, () => [0, 0, 0, 0]); // [dia][faixa]
     const somaFaixa = [0, 0, 0, 0];
     const faixaDe = (h) => (h < 6 ? 0 : h < 12 ? 1 : h < 18 ? 2 : 3);
-    let maxCel = 0, total = 0;
+    let maxCel = 0, total = 0, sessoesComHora = 0;
     for (const s of state.sessoes) {
       const t = s.tempoSeg || 0;
       if (!t) continue;
       const dt = new Date(s.data);
       if (isNaN(dt.getTime())) continue;
-      const dow = dt.getDay(), fx = faixaDe(dt.getHours());
-      dias[dow] += t; grade[dow][fx] += t; somaFaixa[fx] += t; total += t;
+      // Sessão lançada À MÃO só com a data é gravada como `yyyy-mm-ddT12:00:00.000Z` (ver
+      // util.diaLocal): o dia é real, a HORA não. Contá-la na faixa dizia ao Mentor que o aluno
+      // "rende de manhã" porque ele registrou sessões sem hora (Onda 5, 29/11/2026).
+      const semHora = /T12:00:00\.000Z$/.test(String(s.data));
+      const dow = semHora ? new Date(String(s.data).slice(0, 10) + "T12:00:00").getDay() : dt.getDay();
+      dias[dow] += t; total += t;
+      if (semHora) continue;
+      const fx = faixaDe(dt.getHours());
+      grade[dow][fx] += t; somaFaixa[fx] += t; sessoesComHora++;
       if (grade[dow][fx] > maxCel) maxCel = grade[dow][fx];
     }
     const idxMax = (arr) => arr.reduce((mi, v, i, a) => (v > a[mi] ? i : mi), 0);
     return {
       dias, grade, maxCel, total,
+      sessoesComHora,
       melhorDiaIdx: total ? idxMax(dias) : null,
-      melhorFaixaIdx: total ? idxMax(somaFaixa) : null,
+      melhorFaixaIdx: sessoesComHora ? idxMax(somaFaixa) : null,
     };
   },
 

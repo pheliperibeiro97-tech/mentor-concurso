@@ -1229,7 +1229,7 @@ function heatmapHorario(comp) {
     `<div class="hh-row"><span class="hh-dia">${d}</span>${comp.grade[di].map((v, fi) => `<span class="hh-cel hh-n${nivel(v)}" data-tip="${d} · ${faixasLbl[fi]}: ${fmtTempoCurto(v)}"></span>`).join("")}</div>`
   ).join("");
   const insight = comp.melhorDiaIdx != null
-    ? `<p class="hh-insight"><span class="orb orb-sm" aria-hidden="true"></span> Você rende mais: <b>${diasLbl[comp.melhorDiaIdx]}</b> · <b>${faixasLbl[comp.melhorFaixaIdx]}</b></p>`
+    ? `<p class="hh-insight"><span class="orb orb-sm" aria-hidden="true"></span> Você rende mais: <b>${diasLbl[comp.melhorDiaIdx]}</b>${comp.melhorFaixaIdx != null ? ` · <b>${faixasLbl[comp.melhorFaixaIdx]}</b>` : ` <span class="muted small">(o horário aparece quando houver sessões com hora: as lançadas só com a data não contam)</span>`}</p>`
     : "";
   // Legenda da intensidade (mesmo idioma da Constância: "menos → mais").
   const legenda = `<div class="hh-leg muted small">menos <span class="hh-cel hh-n1"></span><span class="hh-cel hh-n2"></span><span class="hh-cel hh-n3"></span><span class="hh-cel hh-n4"></span> mais tempo/dia</div>`;
