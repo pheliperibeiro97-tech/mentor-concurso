@@ -1228,7 +1228,7 @@ export default function renderDocumentos(root, app) {
       const { n, dificuldade } = pg;
       const rot = `do trecho «${(r.titulo || "busca").slice(0, 40)}»`;
       const lote = store.iniciarLoteGeracao(rot);
-      const cards = await comOcupado(() => store.gerarFlashcardsDeTrecho({ texto: r.trecho, contexto: r.titulo, fonteId: r.fonteId, tipo: r.tipo, n, dificuldade }), { botao: el, msg: "Gerando flashcards…" });
+      const cards = await comOcupado(() => store.gerarFlashcardsDeTrecho({ texto: r.trecho, contexto: r.titulo, fonteId: r.fonteId, tipo: r.tipo, pagina: r.pagina, n, dificuldade }), { botao: el, msg: "Gerando flashcards…" });
       store.encerrarLoteGeracao();
       if (cards == null) return;
       toast(cards.length ? `${plural(cards.length, "flashcard criado", "flashcards criados")}.` : "Nada gerado.", cards.length ? "ok" : "erro");
@@ -1243,7 +1243,7 @@ export default function renderDocumentos(root, app) {
       const { n, dificuldade } = pg;
       const rot = `do trecho «${(r.titulo || "busca").slice(0, 40)}»`;
       const lote = store.iniciarLoteGeracao(rot);
-      const qs = await comOcupado(() => store.gerarQuestoesDeTrecho({ texto: r.trecho, contexto: r.titulo, fonteId: r.fonteId, tipo: r.tipo, n, dificuldade }), { botao: el, msg: "Gerando questões…" });
+      const qs = await comOcupado(() => store.gerarQuestoesDeTrecho({ texto: r.trecho, contexto: r.titulo, fonteId: r.fonteId, tipo: r.tipo, pagina: r.pagina, n, dificuldade }), { botao: el, msg: "Gerando questões…" });
       store.encerrarLoteGeracao();
       if (qs == null) return;
       toast(qs.length ? `${plural(qs.length, "questão criada", "questões criadas")}.` : "Nada gerado.", qs.length ? "ok" : "erro");

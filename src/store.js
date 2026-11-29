@@ -3469,23 +3469,24 @@ export const store = {
     return d ? d.topicoId : null;
   },
   // Gera e salva flashcards a partir de UM trecho da busca semântica (online, ).
-  async gerarFlashcardsDeTrecho({ texto, contexto, fonteId, tipo, n = 5, dificuldade = "medio" }) {
+  async gerarFlashcardsDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 5, dificuldade = "medio" }) {
     const topicoId = this._topicoDaFonte(fonteId, tipo);
     const cards = await iaProv.gerarFlashcards(state.config, {
       texto, contexto: contexto || "geral", n,
       ...iaExtras(state, { topicoId, topico: contexto, dificuldade }),
     });
-    const fonte = { tipo: "busca", titulo: contexto || "Busca semântica" };
+    // Origem com material e PÁGINA (Onda 2): o card gerado de um trecho tem de levar de volta a ele.
+    const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
     return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
   },
   // Gera e salva questões a partir de UM trecho da busca semântica (online, ).
-  async gerarQuestoesDeTrecho({ texto, contexto, fonteId, tipo, n = 3, dificuldade = "medio" }) {
+  async gerarQuestoesDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 3, dificuldade = "medio" }) {
     const topicoId = this._topicoDaFonte(fonteId, tipo);
     const qs = await iaProv.gerarQuestoes(state.config, {
       texto, contexto: contexto || "geral", n,
       ...iaExtras(state, { topicoId, topico: contexto, dificuldade }),
     });
-    const fonte = { tipo: "busca", titulo: contexto || "Busca semântica" };
+    const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
     return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
   },
 
