@@ -2,6 +2,7 @@
 // "Ver senha" é estado de MÓDULO, não do DOM: o app re-renderiza a cada mudança do store
 // (inclusive quando uma sincronização termina), e um bloco montado à mão sumia sozinho.
 let senhaVisivel = false;
+let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
 import { bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
 import { pesoTexto, encolheriaTexto } from "../sync.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
@@ -13,7 +14,7 @@ import { backendName, espacoDoNavegador } from "../persistence.js";
 import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS, CLAUDE_MODELOS } from "../ia-provider.js";
 import { NAV_ITENS, NAV_FIXOS, ordemNavEfetiva, gruposNav } from "../main.js";
 import { abrirGuia } from "./ajuda.js";
-import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito } from "../sync-nuvem.js";
+import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito, codigoDoCofre, fecharEnderecoAntigo } from "../sync-nuvem.js";
 import { listarBackupsConflito } from "../sync.js";
 import { versoesDoConflito } from "../mesclagem.js";
 import { medidor, tetoDaConfig, TETO_MES_PADRAO_USD } from "../ia-uso.js";
@@ -608,6 +609,24 @@ export default function renderConfig(root, app) {
                           <p class="muted small u-m-0 u-mt-8">Esta é a senha guardada neste aparelho — use-a para conectar os outros.</p>
                         </div>`
                       : ""
+                  }
+                  ${
+                    // Onda 4: código do cofre (o endereço aleatório) e o fechamento do endereço antigo.
+                    sn.cofreId
+                      ? `<div class="u-mt-12">
+                          <p class="small u-m-0"><b>${icone("link")} Conectar outro aparelho</b>: lá, use a senha e este <b>código do cofre</b>.${sn.enderecoAntigoFechadoEm ? "" : " (Enquanto o endereço antigo estiver aberto, a senha sozinha também funciona.)"}</p>
+                          <div class="form-acoes u-mt-8">
+                            ${codigoVisivel ? `<code class="senha-revelada">${esc(codigoDoCofre())}</code>` : ""}
+                            <button class="btn btn-ghost btn-sm" data-action="nuvem-ver-codigo">${icone(codigoVisivel ? "eye-off" : "eye")} ${codigoVisivel ? "Ocultar código" : "Ver código"}</button>
+                            <button class="btn btn-soft btn-sm" data-action="nuvem-copiar-codigo">${icone("copy")} Copiar código</button>
+                          </div>
+                          ${
+                            sn.enderecoAntigoFechadoEm
+                              ? `<p class="muted small u-m-0 u-mt-8">${icone("lock")} Endereço antigo fechado em ${esc(String(sn.enderecoAntigoFechadoEm).slice(0, 10).split("-").reverse().join("/"))}: o cofre só é encontrado com o código.</p>`
+                              : `<p class="muted small u-m-0 u-mt-8">O cofre mudou para um endereço aleatório; no antigo, derivado da senha, ficou só um ponteiro, e quem adivinhar a senha ainda o encontra por ele. Quando <b>todos</b> os seus aparelhos estiverem na versão 0.9.4 ou mais nova, feche-o: daí em diante um aparelho novo precisa da senha <b>e</b> do código. <button type="button" class="lnk" data-action="nuvem-fechar-antigo">Fechar o endereço antigo</button></p>`
+                          }
+                        </div>`
+                      : ""
                   }`
                 : `${
                      // A dica fica GUARDADA NESTE APARELHO e sobrevive ao desconectar — é o
@@ -631,6 +650,11 @@ export default function renderConfig(root, app) {
                      <input id="nuvem-dica" type="text" class="input" autocomplete="off" maxlength="80" value="${esc(sn.dica || "")}" placeholder="algo que lembre a frase — não escreva a senha aqui" />
                    </div>
                    <p class="muted small u-m-0 u-mt-8">A dica fica <b>neste aparelho</b> e aparece aqui quando você voltar a conectar. Ela não vai para a nuvem nem para os outros aparelhos.</p>
+                   <div class="form-linha u-mt-8">
+                     <label class="small" for="nuvem-codigo">Código do cofre <span class="muted">(se você já tem um cofre)</span></label>
+                     <input id="nuvem-codigo" type="text" class="input" autocomplete="off" spellcheck="false" placeholder="MC1-… (em Configurações › Sincronização, no aparelho já conectado)" />
+                   </div>
+                   <p class="muted small u-m-0 u-mt-4">Sem o código, o app procura o cofre pela senha; isso deixa de funcionar quando o endereço antigo for fechado.</p>
                    <p class="muted small u-m-0 u-mt-8"><button type="button" class="lnk" data-action="ajuda-senha">Não sei a minha senha</button></p>
                    <div class="form-acoes u-mt-8">
                      <button class="btn btn-primary btn-sm" data-action="nuvem-conectar">${icone("lock")} Conectar</button>
@@ -820,11 +844,20 @@ export default function renderConfig(root, app) {
       const frase = (root.querySelector("#nuvem-frase")?.value || "").trim();
       const endpoint = (root.querySelector("#nuvem-endpoint")?.value || "").trim();
       const dica = (root.querySelector("#nuvem-dica")?.value || "").trim();
+      const codigo = (root.querySelector("#nuvem-codigo")?.value || "").trim();
       if (!frase) return toast("Digite a sua senha de sincronização.", "erro");
       if (dica && dica.toLowerCase() === frase.toLowerCase()) return toast("A dica não pode ser a própria senha.", "erro");
       toast("Conectando…");
       try {
-        const r = await conectarNuvem(frase, { endpoint, dica });
+        let r;
+        try {
+          r = await conectarNuvem(frase, { endpoint, dica, codigo: codigo || undefined, criar: false });
+        } catch (e) {
+          if (e.code !== "NAO_ENCONTRADO") throw e;
+          const criar = await confirmar("Não encontrei um cofre com essa senha. Criar um cofre NOVO com os dados deste aparelho? Se você já tem um cofre em outro aparelho, cancele e preencha o «Código do cofre» (em Configurações › Sincronização, no aparelho conectado).");
+          if (!criar) { app.refresh(); return; }
+          r = await conectarNuvem(frase, { endpoint, dica, criar: true });
+        }
         toast(r.acao === "baixou" ? "Conectado — dados baixados da nuvem." : r.acao === "subiu" ? "Conectado — dados enviados para a nuvem." : "Conectado e sincronizado.", "ok");
       } catch (e) { toast("Não foi possível conectar: " + e.message, "erro"); }
       app.refresh();
@@ -845,6 +878,20 @@ export default function renderConfig(root, app) {
     // "Ver senha" DEPOIS de já conectado (revela a frase guardada neste aparelho, com botão
     // de copiar) — feature diferente do olho acima, que é só do campo de digitação.
     "nuvem-ver-senha": () => { senhaVisivel = !senhaVisivel; app.refresh(); },
+    "nuvem-ver-codigo": () => { codigoVisivel = !codigoVisivel; app.refresh(); },
+    "nuvem-copiar-codigo": async () => {
+      const c = codigoDoCofre();
+      if (!c) return;
+      try { await navigator.clipboard.writeText(c); toast("Código copiado.", "ok"); }
+      catch (_) { toast("Não consegui copiar — use «Ver código» e copie manualmente.", "erro"); }
+    },
+    "nuvem-fechar-antigo": async () => {
+      const ok = await confirmar("Fechar o endereço antigo do cofre? Antes, confira que TODOS os seus aparelhos estão na versão 0.9.4 ou mais nova e sincronizaram uma vez. Depois disso, um aparelho novo só entra no cofre com a senha E o código do cofre (copie-o antes). Os aparelhos já conectados continuam funcionando normalmente.");
+      if (!ok) return;
+      try { await fecharEnderecoAntigo(); toast("Endereço antigo fechado: o cofre só é encontrado com o código.", "ok"); }
+      catch (e) { toast("Não fechei: " + e.message, "erro"); }
+      app.refresh();
+    },
     "nuvem-copiar-senha": async () => {
       const frase = (store.get().config.syncNuvem || {}).frase || "";
       if (!frase) return;
