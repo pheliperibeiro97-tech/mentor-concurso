@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmh2TG9oYkJXWFNaK09sUWJpUjVERE9UUDA0UHB5Y2xNdWRNT2J3SzZJQkgwNStTVWI4d01FdG1qM2hOSDBNYVNySDdWWm5ocGNmUGc1ejJvZjQ4YndRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTQxODAwCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4yX3g2NC1zZXR1cC5leGUKYW5GQkVScUxRRUJ4Q1V3TjF6bkxScnQ2KzZ3YndIVGpxT2owOTFQSGg4UHUwZE9teHZpWUh6dGdSTEJGaUppMlpmRmRoRDQyUzlBZXBxaUt1aGFVQWc9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.2_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmtKWmVINFgyQld2RjhCVS9UT2F4V2JxblhYUGlxZllKRTZ3VzNFaHJNSmZPQ2UvMjVKc3NVTXFLWWhqUlg5UWdHbCtEaFEwM29admJvVEN3d2hPOVFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTYzMTk5CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS4zX3g2NC1zZXR1cC5leGUKSHVtRlR5S1JLRlpTY3VTaFQ3a2krQ1lWeldPVC9JMVhtVXQ3UkxlOHdacFI0NWhRcjE5WmR2ZHdHa2Q0MHhYdGs0YmdyZDdJR0lFTUVscVJxNU1hQ2c9PQo=",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.3_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T08:43:35Z",
-  "version": "0.9.2",
-  "notes": "Menos cadastro: o Mentor propoe, voce confirma. Registro de sessao de um toque, disciplina e topico propostos nos formularios, caixa Mandar para o Mentor e fila A confirmar no Hoje, semana em um clique."
+  "pub_date": "2026-11-29T14:40:22Z",
+  "version": "0.9.3",
+  "notes": "Mais leve e mais seguro: Materiais e Edital abrem na hora, o app grava muito menos a cada clique, dados da prova lidos do cabecalho e historico de classificacao por item."
 }
