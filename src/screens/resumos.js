@@ -1,6 +1,7 @@
 // Resumos: anotações em texto rico (negrito, itálico, sublinhado, marcador, cores,
 // listas), vinculadas a uma disciplina e (opcional) a um tópico. Importa de PDF/texto,
 // permite editar e imprimir.
+import { TIPOS_RELACAO, relacoesDe } from "../relacoes.js";
 import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir, botaoImprimir, avisoIA, ligarDropZone, escolher, escolherTopicos, focarItem, iconImprimir, pedirNumero, abrirJanela, iconMapa , plural, skeletonDoc, comOcupado, dicaArquivo, pedirTexto } from "../ui.js";
 import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
@@ -161,6 +162,25 @@ export default function renderResumos(root, app) {
       const r = store.get().resumos.find((x) => x.id === el.getAttribute("data-id"));
       if (r) abrirEditarResumo(app, { resumo: r });
     },
+    // ---- Ligações entre notas (Onda 6) ----
+    "rel-sugerir": async (el) => {
+      if (!store.iaDisponivel()) return avisoIA(app, "Sugerir ligações");
+      const fim = toastCarregando ? toastCarregando("Procurando notas ligadas a esta…") : null;
+      try {
+        const novas = await store.sugerirRelacoesDe(el.dataset.id);
+        if (fim) fim();
+        toast(novas.length ? `${plural(novas.length, "ligação sugerida", "ligações sugeridas")}: confirme ou recuse no cartão.` : "Nenhuma ligação clara com as suas outras notas.", novas.length ? "ok" : undefined);
+      } catch (e) { if (fim) fim(); toast(e.message, "erro"); }
+      app.refresh();
+    },
+    "rel-confirmar": (el) => { store.confirmarRelacao(el.dataset.rel); app.refresh(); },
+    "rel-rejeitar": (el) => { store.rejeitarRelacao(el.dataset.rel); toast("Ligação desfeita."); app.refresh(); },
+    "rel-tipo": async (el) => {
+      const opcoes = Object.entries(TIPOS_RELACAO).map(([value, label]) => ({ value, label }));
+      const tipo = await escolher("Que tipo de ligação é esta?", opcoes, { lista: true });
+      if (tipo) { store.confirmarRelacao(el.dataset.rel, { tipo }); app.refresh(); }
+    },
+    "rel-abrir": (el) => app.navigate("resumos", { focoResumoId: el.dataset.id }),
     // ---- Cadernos (Onda 6) ----
     "cad-sel": (el) => { cadernoSel = el.dataset.cad; app.refresh(); },
     "cad-novo": async (el) => {
@@ -520,11 +540,13 @@ function resumoHTML(st, r) {
             <button class="lnk" data-action="mapa-mental" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gerar um mapa mental deste resumo (IA).">${iconMapa} Mapa mental</button>
             <button class="lnk" data-action="imprimir" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Imprimir ou salvar em PDF.">${iconImprimir} Imprimir</button>
             <button class="lnk" data-action="editar" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Editar este resumo.">${icone("square-pen")} Editar</button>
+            <button class="lnk" data-action="rel-sugerir" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="A IA aponta outras notas que complementam, aprofundam, exemplificam ou contradizem esta. Nada muda nas notas: você confirma ou recusa cada ligação.">${icone("link")} Sugerir ligações</button>
             <button class="lnk" data-action="mover-caderno" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Guardar este resumo num caderno.">${icone("folder-open")} Mover para caderno</button>
             <button class="lnk lnk-danger" data-action="remover" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Remover este resumo.">${icone("x")} Remover</button>
           </div>
         </details>
       </div>
+      ${ligacoesHTML(st, r)}
       ${revisaoResumoHTML(r, vencida, modo, revelado)}
       ${
         marcarAberto.has(r.id)
@@ -572,6 +594,27 @@ function revisaoResumoHTML(r, vencida, modo, revelado) {
 
 // ---------- helpers ----------
 // Resumos após o filtro de disciplina + a busca atuais (fonte única para a lista e a impressão).
+// Ligações desta nota com outras (Onda 6): confirmadas e sugestões pendentes.
+function ligacoesHTML(st, r) {
+  const rels = relacoesDe(st.relacoes || [], r.id);
+  if (!rels.length) return "";
+  const titulo = (id) => (st.resumos.find((x) => x.id === id) || {}).titulo || "(nota removida)";
+  const item = (rel) => {
+    const outro = rel.de === r.id ? rel.para : rel.de;
+    const rot = TIPOS_RELACAO[rel.tipo] || rel.tipo;
+    const frase = rel.de === r.id ? `esta ${esc(rot)} <b>«${esc(titulo(outro))}»</b>` : `<b>«${esc(titulo(outro))}»</b> ${esc(rot)} esta`;
+    return `<li class="rel-item rel-${rel.estado}">
+      <button type="button" class="lnk" data-action="rel-abrir" data-id="${esc(outro)}">${icone("link")}</button> ${frase}
+      ${rel.estado === "sugerida" ? `<span class="muted small">(sugestão da IA${rel.motivo ? `: ${esc(rel.motivo)}` : ""})</span>
+        <button type="button" class="btn btn-soft btn-sm" data-action="rel-confirmar" data-rel="${esc(rel.id)}">Confirmar</button>
+        <button type="button" class="lnk small" data-action="rel-tipo" data-rel="${esc(rel.id)}">outro tipo</button>
+        <button type="button" class="lnk small" data-action="rel-rejeitar" data-rel="${esc(rel.id)}">recusar</button>`
+        : `<button type="button" class="lnk small" data-action="rel-tipo" data-rel="${esc(rel.id)}">mudar tipo</button> · <button type="button" class="lnk small" data-action="rel-rejeitar" data-rel="${esc(rel.id)}">desfazer</button>`}
+    </li>`;
+  };
+  return `<ul class="rel-lista small">${rels.map(item).join("")}</ul>`;
+}
+
 // Ids do caderno e de todos os subcadernos dele.
 function cadernoEDescendentes(st, id) {
   const cads = st.cadernos || [];
