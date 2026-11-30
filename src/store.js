@@ -29,6 +29,7 @@ import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCart
 import { gerarUnidades } from "./unidades-recordacao.js";
 import { apagarBlocos as apagarBlocosAudio, LIMITE_PADRAO_MB, lerBloco as lerBlocoAudio, blobParaBase64, idAparelho } from "./gravacao.js";
 import * as transc from "./transcricao.js";
+import * as comparacao from "./comparacao.js";
 transc.usarArmazenamento({ getBlob, setBlob, delBlob });
 import * as ciclo from "./ciclo.js";
 import * as ia from "./ia.js";
@@ -4916,54 +4917,105 @@ export const store = {
   },
   // Carrega para a memória as transcrições do concurso ativo (a busca do chat lê de lá).
   async carregarTranscricoes() {
-    for (const g of state.gravacoes || []) if (this.audioAqui(g)) await transc.carregarTranscricao(g.id);
+    // Todas as que têm transcrição, inclusive as gravadas em OUTRO aparelho: o texto vem do cofre
+    // quando a cópia daqui não bate com a assinatura do estado (src/transcricao.js).
+    for (const g of state.gravacoes || []) {
+      if (g.transcricao && g.transcricao.feitos) await transc.carregarTranscricao(g.id, g.transcricao.hash || null);
+    }
   },
-  // TRANSCRIÇÃO (Onda 8, parte 2): bloco a bloco, retomável, até 3 em paralelo. Gemini com a
-  // chave do aluno, só depois de ele declarar que a chave tem faturamento (config.
-  // transcricaoChavePagaEm). Para no primeiro erro (o teto de gasto inclusive): os blocos já
-  // feitos ficam, e "Continuar" segue dos que faltam.
+  // Tipo da chave do Gemini, informado pelo aluno: "gratuito" | "pago" | null (não informado).
+  // A v0.11.0 só conhecia "declarei chave paga" (transcricaoChavePagaEm): vale como "pago".
+  planoIA() {
+    const c = state.config || {};
+    return c.iaPlano === "gratuito" || c.iaPlano === "pago" ? c.iaPlano : c.transcricaoChavePagaEm ? "pago" : null;
+  },
+  // O aluno já disse qual é a chave e aceitou mandar o áudio das aulas ao Google?
+  transcricaoAceita() {
+    const c = state.config || {};
+    return !!(this.planoIA() && (c.transcricaoAceiteEm || c.transcricaoChavePagaEm));
+  },
+  // TRANSCRIÇÃO (Onda 8, parte 2): em LOTES de até 5 trechos seguidos (5 min de áudio) por
+  // pedido, retomável. Gemini com a chave do aluno, gratuita ou paga (o app vai ser repassado:
+  // a gratuita tem de funcionar). Na gratuita: um pedido por vez, com intervalo, e a cota
+  // esgotada (429) vira pausa com aviso. Na paga: até 3 pedidos em paralelo, dentro do teto.
+  // Para no primeiro erro: os trechos já feitos ficam, e "Continuar" segue dos que faltam.
   async transcreverGravacao(id, { onProgress, parar } = {}) {
     const g = (state.gravacoes || []).find((x) => x.id === id);
     if (!g) throw new Error("Gravação não encontrada.");
     if (!this.audioAqui(g)) throw new Error("O áudio desta aula está em outro aparelho. Transcreva por lá.");
-    if (!state.config.transcricaoChavePagaEm) { const e = new Error("Confirme antes que a sua chave do Gemini tem faturamento ativo."); e.code = "PRECISA_DECLARAR"; throw e; }
+    if (!this.transcricaoAceita()) { const e = new Error("Diga antes qual é a sua chave do Gemini (gratuita ou paga)."); e.code = "PRECISA_DECLARAR"; throw e; }
     if (!this.iaDisponivel() || state.config.iaProvider !== "gemini") { const e = new Error("Conecte o Gemini em Configurações para transcrever."); e.code = "IA_OFFLINE"; throw e; }
-    await transc.carregarTranscricao(id);
+    const gratuito = this.planoIA() === "gratuito";
+    await transc.carregarTranscricao(id, (g.transcricao && g.transcricao.hash) || null);
     const inicios = transc.iniciosDosBlocos(g);
+    const durDe = (n) => (Array.isArray(g.durBlocos) && Number(g.durBlocos[n]) > 0 ? Number(g.durBlocos[n]) : g.blocos === 1 && g.duracaoSeg ? g.duracaoSeg : 60);
     const top = g.topicoId && state.topicos.find((t) => t.id === g.topicoId);
     const contexto = top ? top.nome : g.titulo;
     const feitos = () => transc.situacao(g, transc.transcricaoEmMemoria(id));
+    const feitosAgora = (transc.transcricaoEmMemoria(id) || {}).blocos || {};
     const pendentes = [];
-    for (let n = 0; n < g.blocos; n++) if (!((transc.transcricaoEmMemoria(id) || {}).blocos || {})[n]) pendentes.push(n);
+    for (let n = 0; n < g.blocos; n++) if (!feitosAgora[n]) pendentes.push(n);
+    const lotes = transc.planejarLotes(pendentes, Array.from({ length: g.blocos }, (_, n) => durDe(n)));
+    const LIMITE_ENVIO = 14 * 1024 * 1024; // um pedido inteiro, em bytes de áudio (o base64 cresce 1/3)
     let erro = null;
-    const LIMITE_ENVIO = 14 * 1024 * 1024;
-    const umBloco = async (n) => {
-      if (erro || (parar && parar())) return;
-      const blob = await lerBlocoAudio(id, n);
-      if (!blob) throw new Error(`O trecho ${n + 1} do áudio não foi encontrado neste aparelho.`);
-      if (blob.size > LIMITE_ENVIO) {
-        const e = new Error(`Este áudio tem ${Math.round(blob.size / 1048576)} MB num pedaço só, acima do limite de envio (14 MB). Converta para MP3 e importe de novo: em MP3 o app divide em partes de 5 minutos.`);
+    let proximoEm = 0; // ritmo da cota gratuita: um início de pedido a cada INTERVALO
+    const INTERVALO = gratuito ? 4500 : 0;
+    const esperarVez = async () => {
+      const agora = Date.now();
+      const espera = Math.max(0, proximoEm - agora);
+      proximoEm = Math.max(agora, proximoEm) + INTERVALO;
+      if (espera) await new Promise((ok) => setTimeout(ok, espera));
+    };
+    const enviar = async (ns) => {
+      const blobs = [];
+      for (const n of ns) {
+        const blob = await lerBlocoAudio(id, n);
+        if (!blob) throw new Error(`O trecho ${n + 1} do áudio não foi encontrado neste aparelho.`);
+        blobs.push(blob);
+      }
+      const bytes = blobs.reduce((a, b) => a + b.size, 0);
+      if (bytes > LIMITE_ENVIO) {
+        if (ns.length > 1) { for (const n of ns) await enviar([n]); return; } // lote grande demais: um por vez
+        const e = new Error(`Este áudio tem ${Math.round(bytes / 1048576)} MB num pedaço só, acima do limite de envio (14 MB). Importe em MP3 ou M4A (o app divide em partes de 5 minutos) ou em WAV.`);
         e.code = "GRANDE_DEMAIS";
         throw e;
       }
-      const dur = (Array.isArray(g.durBlocos) && g.durBlocos[n]) || (g.blocos === 1 ? g.duracaoSeg : 60) || null;
-      const resp = await iaProv.transcreverAudio(state.config, { dataB64: await blobParaBase64(blob), mimeType: blob.type || g.mime, duracaoSeg: dur, contexto });
-      await transc.salvarBlocoTranscrito(id, n, transc.normalizarSegmentos(resp, { offset: inicios[n] || 0, duracao: dur }));
+      if (erro || (parar && parar())) return;
+      const partes = [];
+      for (let k = 0; k < ns.length; k++) partes.push({ dataB64: await blobParaBase64(blobs[k]), mimeType: blobs[k].type || g.mime, duracaoSeg: durDe(ns[k]) });
+      await esperarVez(); // logo antes do envio: o intervalo é entre pedidos, não entre conversões
+      if (erro || (parar && parar())) return;
+      let resp;
+      try {
+        resp = await iaProv.transcreverAudio(state.config, { partes, contexto });
+      } catch (e) {
+        if (e && e.status === 429) {
+          const c = new Error(gratuito
+            ? "A cota gratuita do Gemini acabou por agora (limite por minuto ou por dia). Continue daqui a pouco; se for o limite do dia, amanhã."
+            : "O Gemini recusou por limite de uso (429). Continue daqui a pouco.");
+          c.code = "COTA";
+          throw c;
+        }
+        throw e;
+      }
+      const porBloco = transc.distribuirSegmentos(resp, ns.map((n) => ({ n, offset: inicios[n] || 0, dur: durDe(n) })));
+      for (const n of ns) await transc.salvarBlocoTranscrito(id, n, porBloco.get(n) || []);
       const s = feitos();
-      g.transcricao = { feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, em: nowISO(), erro: null };
+      g.transcricao = { feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, em: nowISO(), erro: null, hash: transc.assinatura(transc.transcricaoEmMemoria(id)) };
       commit();
       if (onProgress) onProgress(s.feitos, s.total);
     };
     let i = 0;
     const trabalhador = async () => {
-      while (i < pendentes.length && !erro && !(parar && parar())) {
-        const n = pendentes[i++];
-        try { await umBloco(n); } catch (e) { erro = erro || e; }
+      while (i < lotes.length && !erro && !(parar && parar())) {
+        const lote = lotes[i++];
+        try { await enviar(lote); } catch (e) { erro = erro || e; }
       }
     };
-    await Promise.all([trabalhador(), trabalhador(), trabalhador()]);
+    await Promise.all(Array.from({ length: gratuito ? 1 : 3 }, trabalhador));
     const s = feitos();
-    g.transcricao = { feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, em: nowISO(), erro: erro ? String(erro.message || erro).slice(0, 300) : null };
+    const dadosFim = transc.transcricaoEmMemoria(id);
+    g.transcricao = { feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, em: nowISO(), erro: erro ? String(erro.message || erro).slice(0, 300) : null, ...(dadosFim ? { hash: transc.assinatura(dadosFim) } : {}) };
     commit();
     if (erro) throw erro;
     if (s.completa) this.indexarFonteAuto(id); // busca por significado, se já estiver ligada (silencioso)
@@ -4972,8 +5024,57 @@ export const store = {
   async editarTrechoTranscricao(id, n, i, texto) {
     const ok = await transc.editarSegmento(id, n, i, texto);
     const g = (state.gravacoes || []).find((x) => x.id === id);
-    if (ok && g) { const s = transc.situacao(g, transc.transcricaoEmMemoria(id)); g.transcricao = { ...(g.transcricao || {}), feitos: s.feitos, total: s.total, duvidosos: s.duvidosos }; commit(); }
+    if (ok && g) { const d = transc.transcricaoEmMemoria(id); const s = transc.situacao(g, d); g.transcricao = { ...(g.transcricao || {}), feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, hash: transc.assinatura(d) }; commit(); }
     return ok;
+  },
+  // COMPARAÇÃO AULA × MATERIAL (Onda 8; regras em src/comparacao.js). Material = os documentos
+  // do tópico da aula (só as páginas dos blocos do índice casados com ele, quando houver); sem
+  // tópico, ou sem material no tópico, o material inteiro. Para cada trecho da aula, a busca
+  // por palavra acha as páginas parecidas; as melhores vão à IA com a transcrição. O resultado
+  // é CONFERIDO (tempo e página existem) e fica na gravação.
+  async compararAulaComMaterial(id) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (!g) throw new Error("Gravação não encontrada.");
+    if (!this.transcricaoAceita()) { const e = new Error("Diga antes qual é a sua chave do Gemini (gratuita ou paga)."); e.code = "PRECISA_DECLARAR"; throw e; }
+    await transc.carregarTranscricao(id, (g.transcricao && g.transcricao.hash) || null);
+    const trechos = transc.trechosParaBusca(transc.transcricaoEmMemoria(id));
+    if (!trechos.length) throw new Error("Transcreva a aula antes de comparar.");
+    const docs = g.topicoId ? this.materiaisDoEscopo([g.topicoId]) : [];
+    const fonteIds = docs.map((d) => d.id);
+    if (fonteIds.length) await this.garantirConteudoDocs(fonteIds);
+    // Páginas permitidas por material: as dos blocos do índice ligados ao tópico (se houver).
+    const permitidas = new Map();
+    for (const d of docs) {
+      const casados = ((d.estrutura && d.estrutura.blocos) || []).filter((b) => b.topicoId === g.topicoId && b.pIni);
+      if (casados.length) {
+        const set = new Set();
+        for (const b of casados) for (let n = b.pIni; n <= (b.pFim || b.pIni); n++) set.add(n);
+        permitidas.set(d.id, set);
+      }
+    }
+    const resultados = [];
+    for (const tr of trechos) {
+      const r = await this.buscaLexica(tr.texto.slice(0, 600), { k: 4, fonteIds: fonteIds.length ? fonteIds : null });
+      resultados.push(r.filter((x) => x.tipo === "material" && (!permitidas.has(x.fonteId) || permitidas.get(x.fonteId).has(x.pagina))));
+    }
+    const escolhidas = comparacao.escolherPaginas(resultados);
+    if (!escolhidas.length) throw new Error(fonteIds.length ? "Não achei, no material deste tópico, páginas parecidas com a aula." : "Não achei no seu material páginas parecidas com a aula. Ligue a aula a um tópico que tenha material.");
+    const material = [];
+    for (const p of escolhidas) {
+      const pg = await this.paginaDaFonte(p.fonteId, p.pagina);
+      if (pg && pg.texto && pg.texto.trim()) material.push({ fonteId: p.fonteId, pagina: pg.pagina, titulo: pg.titulo, texto: pg.texto.slice(0, comparacao.MAX_CHARS_PAGINA) });
+    }
+    const rotulos = comparacao.rotularPaginas(material.map((m) => ({ fonteId: m.fonteId, pagina: m.pagina, titulo: m.titulo })));
+    const top = g.topicoId && state.topicos.find((t) => t.id === g.topicoId);
+    const resp = await iaProv.compararAulaMaterial(state.config, {
+      aula: comparacao.aulaParaPrompt(trechos),
+      material: material.map((m, i) => ({ rotulo: `M${i + 1}`, titulo: m.titulo, pagina: m.pagina, texto: m.texto })),
+      contexto: top ? top.nome : g.titulo,
+    });
+    const v = comparacao.validarComparacao(resp, { temposValidos: trechos.map((t) => t.t), rotulos });
+    g.comparacao = { em: nowISO(), ...v, paginas: material.length, todoMaterial: !fonteIds.length };
+    commit();
+    return g.comparacao;
   },
   // Tópico provável da aula pelo classificador local (sem IA), a partir da transcrição.
   sugerirTopicoDaAula(id) {
@@ -4999,6 +5100,10 @@ export const store = {
     const g = (state.gravacoes || []).find((x) => x.id === id);
     if (g) await apagarBlocosAudio(id, g.blocos || 0);
     await transc.apagarTranscricao(id);
+    // E o texto no cofre (objeto `t_<id>`), best-effort como o conteúdo de material apagado.
+    if (g && g.transcricao && g.transcricao.hash) {
+      import("./sync-nuvem.js").then((m) => m.apagarConteudoMaterial && m.apagarConteudoMaterial("t_" + id)).catch(() => {});
+    }
     state.gravacoes = (state.gravacoes || []).filter((x) => x.id !== id);
     if (state.embeddings && state.embeddings.itens.some((it) => it.fonteId === id)) this.removerDoIndice([id]);
     commit();

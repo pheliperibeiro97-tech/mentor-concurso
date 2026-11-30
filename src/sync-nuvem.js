@@ -31,6 +31,7 @@ import {
 } from "./sync.js";
 import { getBlob, setBlob, delBlob } from "./persistence.js";
 import { mesclar, mesmoConteudo } from "./mesclagem.js";
+import * as transc from "./transcricao.js";
 
 // ---- BASE da mesclagem ------------------------------------------------------
 // O último estado que ESTE aparelho e a nuvem tinham em comum. É o ancestral da mesclagem em
@@ -511,6 +512,78 @@ async function subirConteudosAlterados(id, frase, localSnap, remotoAnterior, sta
   return { enviados, preservados, falhas, total: fila.length };
 }
 
+// ---- transcrição das aulas (Onda 8) -----------------------------------------
+// Só o TEXTO sincroniza (decisão do usuário, 29/11/2026): o áudio fica no aparelho que gravou.
+// Mesmo desenho do conteúdo de material: um objeto cifrado por gravação, `t_<gravação>`, ao
+// lado do cofre. A assinatura da transcrição vai no estado (`g.transcricao.hash`); sobe quem tem
+// o texto com a assinatura que o resultado da mesclagem escolheu, e só se o cofre ainda não tem
+// essa versão. Quem não tem busca sob demanda (transcricao.carregarTranscricao).
+const idTranscricao = (gravId) => "t_" + gravId;
+function gravacoesDe(snap) {
+  const out = [];
+  const colher = (o) => { for (const g of (o && o.gravacoes) || []) if (g && g.id && g.transcricao && g.transcricao.hash) out.push(g); };
+  colher(snap);
+  for (const pf of (snap && snap.perfis) || []) colher(pf);
+  return out;
+}
+async function subirTranscricoesAlteradas(id, frase, remotoAnterior, mesclado) {
+  const noCofre = new Map(gravacoesDe(remotoAnterior).map((g) => [g.id, g.transcricao.hash]));
+  const falhas = [];
+  let enviadas = 0;
+  for (const g of gravacoesDe(mesclado)) {
+    if (noCofre.get(g.id) === g.transcricao.hash) continue; // o cofre já tem esta versão
+    await transc.carregarTranscricao(g.id); // a cópia DESTE aparelho (sem buscar no cofre)
+    const dados = transc.transcricaoEmMemoria(g.id);
+    if (!dados || transc.assinatura(dados) !== g.transcricao.hash) continue; // quem tem a versão escolhida é outro aparelho
+    try {
+      await subirConteudo(id, idTranscricao(g.id), await cifrar(frase, { v: dados.v || 1, blocos: dados.blocos }));
+      enviadas++;
+    } catch (e) {
+      falhas.push({ id: g.id, titulo: g.titulo, erro: e.message });
+    }
+  }
+  // O esqueleto sobe mesmo com falha (como no material), já com a assinatura nova: sem esta
+  // fila, o cofre "pareceria" ter a versão e o texto nunca subiria. Drenada a cada sincronização.
+  if (falhas.length) {
+    const fila = new Set(estadoSyncNuvem().transPendentes || []);
+    falhas.forEach((f) => fila.add(f.id));
+    marcar({ transPendentes: [...fila].slice(-500) });
+  }
+  return { enviadas, falhas };
+}
+async function drenarTranscricoesPendentes(id, frase) {
+  const fila = estadoSyncNuvem().transPendentes || [];
+  if (!fila.length) return 0;
+  const porId = new Map(gravacoesDe(store.get()).map((g) => [g.id, g]));
+  const restam = [];
+  let enviadas = 0;
+  for (const gid of fila) {
+    const g = porId.get(gid);
+    if (!g) continue; // gravação apagada: nada a subir
+    await transc.carregarTranscricao(gid);
+    const dados = transc.transcricaoEmMemoria(gid);
+    if (!dados || transc.assinatura(dados) !== g.transcricao.hash) continue; // a versão do estado não é a daqui
+    try {
+      await subirConteudo(id, idTranscricao(gid), await cifrar(frase, { v: dados.v || 1, blocos: dados.blocos }));
+      enviadas++;
+    } catch (_) {
+      restam.push(gid);
+    }
+  }
+  marcar({ transPendentes: restam });
+  return enviadas;
+}
+// Busca no cofre o texto de UMA gravação (o aparelho cuja cópia não bate com o estado).
+transc.usarRemoto(async (gravId) => {
+  const frase = fraseAtual();
+  if (!frase) return null;
+  const id = await idEmUso(frase);
+  const env = await baixarConteudo(id, idTranscricao(gravId));
+  if (!env) return null;
+  const v = await decifrar(frase, env);
+  return v && v.blocos ? v : null;
+});
+
 // Apaga o pacote de conteúdo de um material excluído. Best-effort: falha de rede aqui não
 // pode impedir o usuário de apagar um material no app.
 export async function apagarConteudoMaterial(docId) {
@@ -779,6 +852,7 @@ async function cicloNuvem({ motivo = "manual", silencioso = false, _seguiu = fal
     // Endereço aleatório (Onda 4): migra na 1ª vez; se a migração for adiada, segue no antigo.
     const id = (await garantirEnderecoAleatorio(frase)) || (await idEmUso(frase));
     await drenarExclusoesPendentes(id); // paga a dívida de pacotes apagados offline
+    await drenarTranscricoesPendentes(id, frase); // e a de transcrições que não subiram
     const state = store.get();
     const carimboInicio = state.modificadoEm || "";
     const localSnap = montarSnapshotSync(state, dispositivoId());
@@ -844,6 +918,8 @@ async function cicloNuvem({ motivo = "manual", silencioso = false, _seguiu = fal
       // índice do que existe na nuvem; publicá-lo primeiro abriria uma janela em que outro
       // aparelho baixaria fichas apontando para objetos que ainda não estão lá.
       envio = await subirConteudosAlterados(id, frase, localSnap, remoto, state, c.mesclado);
+      const tr = await subirTranscricoesAlteradas(id, frase, remoto, c.mesclado); // texto das aulas, também antes do esqueleto
+      envio.falhas.push(...tr.falhas.map((f) => ({ ...f, titulo: `transcrição de «${f.titulo}»` })));
       await subirEnvelope(id, await cifrar(frase, c.mesclado)); // 412 lança CONFLITO, e a base não se move
     }
     if (c.mudaLocal) {

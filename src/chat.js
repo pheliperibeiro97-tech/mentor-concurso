@@ -253,7 +253,8 @@ export function montarChat(store, app) {
               : r.fonteId && (r.tipo === "material" || r.tipo === "resumo")
               ? ` <button class="lnk chat-abrir-fonte" data-fonte="${esc(r.fonteId)}" data-pag="${esc(String(r.pagina || ""))}">${icone("external-link")} ${r.pagina ? "abrir pág. " + esc(String(r.pagina)) : "abrir"}</button>`
               : "";
-            return `<div class="chat-fonte"><div class="chat-trecho">${esc(r.trecho)}</div><div class="chat-origem">${icone("book-open")} ${esc(r.origem)}${abrir}</div></div>`;
+            const [cls, rot] = origemDoTrecho(r);
+            return `<div class="chat-fonte"><div class="chat-trecho">${esc(r.trecho)}</div><div class="chat-origem"><span class="origem-rotulo origem-${cls}">${rot}</span> ${esc(r.origem)}${abrir}</div></div>`;
           })
           .join("")
       : "";
@@ -439,6 +440,19 @@ export function montarChat(store, app) {
 }
 
 // md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
+
+// SEPARAÇÃO DE ORIGEM (plano, Onda 8): cada trecho que apoia a resposta diz de onde veio —
+// "professor disse" (aula gravada), "material diz" (apostila, lei, jurisprudência), "você
+// anotou"/"seu estudo" (o que o próprio aluno produziu) e o guia do app. O que a IA disser além
+// disso é dela: o prompt manda avisar quando é conhecimento geral.
+function origemDoTrecho(r) {
+  if (r.tipo === "aula") return ["prof", "Professor disse"];
+  if (r.tipo === "material" || r.tipo === "leiseca" || r.tipo === "juris") return ["mat", "Material diz"];
+  if (r.tipo === "resumo") return ["voce", "Seu resumo"];
+  if (r.tipo === "guia") return ["guia", "Guia do app"];
+  if (/^Anota/.test(r.origem || "")) return ["voce", "Você anotou"];
+  return ["voce", "Seu estudo"];
+}
 
 // Abre a página citada numa janela com o TEXTO daquela página (funciona mesmo sem o PDF, que a
 // maioria dos materiais descarta) e, se o PDF estiver guardado, oferece abri-lo na página.

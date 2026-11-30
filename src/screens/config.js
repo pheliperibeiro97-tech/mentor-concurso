@@ -22,6 +22,8 @@ import { medidor, tetoDaConfig, TETO_MES_PADRAO_USD } from "../ia-uso.js";
 // ---- Gasto com IA (Onda 2) ------------------------------------------------------------------
 const usd = (v) => "US$ " + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
 const milTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + " mi" : n >= 1e3 ? Math.round(n / 1e3) + " mil" : String(n));
+// Tipo da chave informado pelo aluno (store.planoIA faz o mesmo; aqui só para a tela).
+const planoAtual = (cfg) => (cfg.iaPlano === "gratuito" || cfg.iaPlano === "pago" ? cfg.iaPlano : cfg.transcricaoChavePagaEm ? "pago" : "");
 function cartaoGastoIA(cfg) {
   if (cfg.iaProvider !== "gemini") return "";
   const r = medidor.resumo();
@@ -34,6 +36,14 @@ function cartaoGastoIA(cfg) {
     ${linha("Hoje", r.dia)}
     ${linha("Este mês", r.mes)}
     <p class="muted small u-mt-4">Conta só o que <b>este aparelho</b> gastou. Com a chave gratuita o Google não cobra (mas usa os dados para treino); com o faturamento ativo, estes são os valores estimados.</p>
+    <label class="u-mt-8">Sua chave do Gemini
+      <select id="cfg-ia-plano">
+        <option value="" ${!planoAtual(cfg) ? "selected" : ""}>Não informado</option>
+        <option value="gratuito" ${planoAtual(cfg) === "gratuito" ? "selected" : ""}>Gratuita (Google AI Studio): sem cobrança, o Google pode usar os dados, cota diária</option>
+        <option value="pago" ${planoAtual(cfg) === "pago" ? "selected" : ""}>Paga (faturamento ativo): o Google não usa para treino, conta no teto</option>
+      </select>
+    </label>
+    <p class="muted small u-m-0">O app funciona com as duas. Na gratuita, funções que mandam muitos pedidos (como a transcrição de aulas) vão mais devagar para caber na cota.</p>
     ${bloqueado ? `<p class="small u-mt-8" style="color:var(--danger)">${icone("triangle-alert")} Teto ${v.motivo === "dia" ? "de hoje" : "do mês"} atingido: a IA em nuvem está pausada.</p>` : v.fracao >= 0.8 ? `<p class="small u-mt-8">${icone("triangle-alert")} Você já usou ${Math.round(v.fracao * 100)}% do teto.</p>` : ""}
     <div class="form-row u-mt-8">
       <label>Teto por dia (US$)
@@ -762,6 +772,12 @@ export default function renderConfig(root, app) {
     toast(e.target.checked ? "Revisão automática de tópicos ligada." : "Revisão automática de tópicos desligada.");
   });
 
+  root.querySelector("#cfg-ia-plano")?.addEventListener("change", (e) => {
+    const v = e.target.value;
+    // Trocar o tipo da chave pede de novo o aceite da transcrição (as consequências mudam).
+    store.setConfig({ iaPlano: v || null, transcricaoAceiteEm: null, transcricaoChavePagaEm: null });
+    toast(v === "gratuito" ? "Chave gratuita: sem cobrança, dentro da cota do Google." : v === "pago" ? "Chave paga: os gastos contam no teto." : "Tipo da chave: não informado.");
+  });
   root.querySelector("#cfg-ia-roteador")?.addEventListener("change", (e) => {
     store.setConfig({ iaRoteador: e.target.checked });
     toast(e.target.checked ? "Tarefas difíceis vão para o modelo mais forte." : "Todas as tarefas no mesmo modelo.");

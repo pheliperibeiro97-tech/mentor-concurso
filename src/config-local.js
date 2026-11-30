@@ -9,7 +9,9 @@
 // A senha do cofre é a IDENTIDADE do cofre: quem a tem lê e SOBRESCREVE o estudo do dono em
 // qualquer aparelho. Por isso a lista vive aqui, num módulo que os dois caminhos importam —
 // acrescentar uma chave nova de segredo passa a valer para o cofre e para o backup de uma vez.
-export const CONFIG_LOCAL = ["sync", "syncNuvem", "iaProvider", "iaKey", "iaKeyReserva", "iaModelo"];
+// O tipo da chave (gratuita/paga) e o aceite da transcrição andam com a CHAVE, que é do aparelho;
+// o limite de espaço para áudio é do disco deste aparelho (Onda 8).
+export const CONFIG_LOCAL = ["sync", "syncNuvem", "iaProvider", "iaKey", "iaKeyReserva", "iaModelo", "iaPlano", "transcricaoAceiteEm", "transcricaoChavePagaEm", "audioLimiteMB"];
 
 // Tira as chaves locais do `config` de uma fatia JÁ CLONADA (não muta o estado vivo).
 // Devolve a mesma fatia, para encadear.

@@ -9,6 +9,7 @@
 // Importar MP3, WAV ou M4A guarda o arquivo como um bloco só.
 
 import { setBlob, getBlob, delBlob } from "./persistence.js";
+import { partesM4a, partesAdts } from "./m4a.js";
 
 export const SEG_BLOCO = 60;
 export const LIMITE_PADRAO_MB = 2000;
@@ -112,7 +113,8 @@ export function idAparelho() {
 // igual, e nenhuma chamada à IA passa do limite de envio. Sem decodificar o som:
 //   - MP3: corta na fronteira dos quadros; a duração sai exata da contagem de amostras;
 //   - WAV: corta os dados no alinhamento das amostras e põe um cabeçalho em cada parte.
-// Outros formatos (M4A, OGG…) ficam inteiros: não dá para cortar sem decodificar.
+//   - M4A (AAC em MP4) e AAC solto: os quadros AAC viram partes em ADTS (src/m4a.js).
+// Outros formatos (OGG, M4A "sem perdas"…) ficam inteiros: não dá para cortar sem decodificar.
 export const PARTE_SEG = 300; // 5 minutos
 export const PARTE_MAX_BYTES = 12 * 1024 * 1024;
 
@@ -189,9 +191,13 @@ export async function partesDoArquivo(arquivo) {
   const tipo = String(arquivo.type || "").toLowerCase();
   const ehMp3 = /mpeg|mp3/.test(tipo) || nome.endsWith(".mp3");
   const ehWav = /wav/.test(tipo) || nome.endsWith(".wav");
-  if (!ehMp3 && !ehWav) return [{ blob: arquivo, seg: null }];
+  const ehAac = /mp4|m4a|aac/.test(tipo) || /\.(m4a|mp4|aac)$/.test(nome);
+  if (!ehMp3 && !ehWav && !ehAac) return [{ blob: arquivo, seg: null }];
   const u8 = new Uint8Array(await arquivo.arrayBuffer());
-  if (ehMp3) {
+  if (ehAac) {
+    const p = u8[0] === 0xff || (u8[0] === 0x49 && u8[1] === 0x44 && u8[2] === 0x33) ? partesAdts(u8) : partesM4a(u8);
+    if (p && p.length) return p.map((x) => ({ blob: new Blob([x.bytes], { type: "audio/aac" }), seg: x.seg }));
+  } else if (ehMp3) {
     const p = partesMp3(u8);
     if (p && p.length) return p.map((x) => ({ blob: new Blob([u8.subarray(x.ini, x.fim)], { type: "audio/mpeg" }), seg: x.seg }));
   } else {

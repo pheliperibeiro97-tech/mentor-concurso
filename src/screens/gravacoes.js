@@ -6,16 +6,19 @@
 // mão, com os trechos duvidosos marcados; notas presas ao minuto da aula (durante a gravação,
 // pelo indicador, ou ouvindo); "ouvir neste ponto" a partir da transcrição e do chat.
 
-import { bindActions, toast, header, confirmar, pedirTexto, escolherTopico, vazio } from "../ui.js";
+import { bindActions, toast, header, confirmar, pedirTexto, escolherTopico, escolher, vazio } from "../ui.js";
 import { esc, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
 import { iniciarGravacao, guardarBloco, lerBloco, mimePreferido, partesDoArquivo } from "../gravacao.js";
-import { fmtTempo, iniciosDosBlocos, situacao, custoEstimadoUSD, carregarTranscricao, transcricaoEmMemoria } from "../transcricao.js";
+import { fmtTempo, iniciosDosBlocos, situacao, custoEstimadoUSD, carregarTranscricao, transcricaoEmMemoria, assinatura } from "../transcricao.js";
+import { totalItens } from "../comparacao.js";
 
 let sessao = null; // { id, ctrl, inicio } — sobrevive à troca de tela
 let tocando = null; // { audio, urls, id, n, inicios }
 let transcrevendo = null; // { id, feitos, total, parar }
 let aberta = null; // gravação com a transcrição aberta
+let comparando = null; // gravação sendo comparada com o material
+let importando = null; // gravação cujas partes ainda estão sendo guardadas
 let appRef = null;
 const tentadas = new Set(); // transcrições que já tentei carregar do blob nesta sessão
 const MB = 1024 * 1024;
@@ -97,16 +100,26 @@ const duracaoDe = (blob) => new Promise((ok) => {
 async function importarAudio(app, arquivo) {
   const { store } = app;
   if (!arquivo) return;
-  if (!/^audio\//.test(arquivo.type) && !/\.(mp3|wav|m4a)$/i.test(arquivo.name)) return toast("Escolha um arquivo de áudio (MP3, WAV ou M4A).", "erro");
-  const esp = store.espacoAudio();
-  if (esp.usado + arquivo.size > esp.limite) return toast("Este arquivo passa do limite de espaço para áudio.", "erro");
+  const ehVideo = /^video\//.test(arquivo.type) || /\.mp4$/i.test(arquivo.name);
+  if (!/^audio\//.test(arquivo.type) && !ehVideo && !/\.(mp3|wav|m4a|aac)$/i.test(arquivo.name)) return toast("Escolha um arquivo de áudio (MP3, M4A, WAV, AAC) ou um vídeo MP4.", "erro");
   const partes = await partesDoArquivo(arquivo);
-  const g = store.novaGravacao({ titulo: arquivo.name.replace(/\.[^.]+$/, ""), origem: "importada", mime: arquivo.type || "audio/mpeg" });
-  for (let n = 0; n < partes.length; n++) {
-    const p = partes[n];
-    const seg = p.seg != null ? p.seg : await duracaoDe(p.blob);
-    await guardarBloco(g.id, n, p.blob);
-    store.registrarBlocoGravacao(g.id, seg, p.blob.size);
+  // Vídeo: guarda só o áudio. Se não deu para tirar (vídeo sem AAC), não guarda o vídeo inteiro.
+  if (ehVideo && partes.length === 1 && partes[0].blob === arquivo) return toast("Não consegui tirar o áudio deste vídeo. Converta para MP3 ou M4A e importe de novo.", "erro");
+  // O limite conta o que vai ser GUARDADO (de um vídeo, só o áudio), não o arquivo escolhido.
+  const esp = store.espacoAudio();
+  if (esp.usado + partes.reduce((a, p) => a + p.blob.size, 0) > esp.limite) return toast("Este áudio passa do limite de espaço para áudio. Apague gravações antigas ou aumente o limite.", "erro");
+  const g = store.novaGravacao({ titulo: arquivo.name.replace(/\.[^.]+$/, ""), origem: "importada", mime: (partes[0] && partes[0].blob.type) || arquivo.type || "audio/mpeg" });
+  importando = g.id;
+  if (naTela(app)) app.refresh();
+  try {
+    for (let n = 0; n < partes.length; n++) {
+      const p = partes[n];
+      const seg = p.seg != null ? p.seg : await duracaoDe(p.blob);
+      await guardarBloco(g.id, n, p.blob);
+      store.registrarBlocoGravacao(g.id, seg, p.blob.size);
+    }
+  } finally {
+    importando = null;
   }
   toast(partes.length > 1 ? `Áudio importado em ${partes.length} partes de até 5 minutos.` : "Áudio importado.", "ok");
   app.refresh();
@@ -116,6 +129,7 @@ async function importarAudio(app, arquivo) {
 async function tocar(app, id, t = 0) {
   pararSom();
   const g = app.store.gravacoes().find((x) => x.id === id);
+  if (g && !app.store.audioAqui(g)) return toast("O áudio desta aula está no aparelho em que ela foi gravada; aqui há só a transcrição.", "erro");
   if (!g || !g.blocos) return;
   const inicios = iniciosDosBlocos(g);
   let n0 = 0;
@@ -144,22 +158,31 @@ function pararSom() {
 const tempoAtual = () => (tocando ? (tocando.inicios[tocando.n] || 0) + (tocando.audio.currentTime || 0) : 0);
 
 // ---- Transcrição ---------------------------------------------------------------------------
+// Na primeira vez que o áudio ou a transcrição de uma aula iria ao Google: qual é a chave?
+// Devolve false se o aluno desistiu.
+async function garantirAceite(store, g) {
+  if (store.transcricaoAceita()) return true;
+  // O app vai ser repassado: a chave GRATUITA do AI Studio tem de funcionar. A escolha é do
+  // aluno, com as consequências de cada uma por extenso (treino, cota, custo).
+  const plano = await escolher(
+    "A transcrição manda o áudio da aula ao Google (Gemini), com a SUA chave, em pedaços de até 5 minutos. Se algo falhar, o que já foi transcrito fica e você continua depois.\n\nQual é a sua chave do Gemini?",
+    [
+      { value: "gratuito", label: "Gratuita (Google AI Studio)", desc: "Sem cobrança. O Google pode usar o áudio enviado para melhorar os produtos dele, inclusive treinar modelos: pense nisso antes de mandar aula de cursinho. Há limite de pedidos por dia: aula longa pode levar mais de um dia." },
+      { value: "pago", label: "Paga (faturamento ativo)", desc: `O Google não usa o áudio para treino. Custo estimado: cerca de US$ 0,09 por hora de aula (esta: ${usd(custoEstimadoUSD(g.duracaoSeg))}), contado no seu teto de gasto.` },
+    ],
+    { lista: true }
+  );
+  if (!plano) return false;
+  store.setConfig({ iaPlano: plano, transcricaoAceiteEm: new Date().toISOString() });
+  return true;
+}
+
 async function transcrever(app, id) {
   const { store } = app;
   if (transcrevendo) return toast("Já há uma transcrição em andamento.", "erro");
   const g = store.gravacoes().find((x) => x.id === id);
   if (!g) return;
-  if (!store.get().config.transcricaoChavePagaEm) {
-    const ok = await confirmar(
-      "A transcrição manda o áudio da aula ao Google (Gemini), com a SUA chave.\n\n" +
-      "• Use só com a chave COM FATURAMENTO ativo. Na chave gratuita, o Google usa o áudio para treinar modelos, e aula de cursinho é material protegido.\n\n" +
-      `• Custo estimado: cerca de US$ 0,09 por hora de aula (esta: ${usd(custoEstimadoUSD(g.duracaoSeg))}), contado no seu teto de gasto (Configurações).\n\n` +
-      "• O áudio vai em trechos de até 5 minutos. Se algo falhar, os trechos já transcritos ficam e você continua depois.\n\n" +
-      "Confirmo que a minha chave do Gemini tem faturamento ativo."
-    );
-    if (!ok) return;
-    store.setConfig({ transcricaoChavePagaEm: new Date().toISOString() });
-  }
+  if (!(await garantirAceite(store, g))) return;
   transcrevendo = { id, feitos: (g.transcricao && g.transcricao.feitos) || 0, total: g.blocos, parar: false };
   if (naTela(app)) app.refresh();
   try {
@@ -170,7 +193,7 @@ async function transcrever(app, id) {
     if (s.completa) { aberta = id; toast(s.duvidosos ? `Transcrição pronta. ${s.duvidosos} ${s.duvidosos === 1 ? "trecho marcado" : "trechos marcados"} para conferir.` : "Transcrição pronta.", "ok"); }
     else toast(`Transcrição pausada em ${s.feitos} de ${s.total} trechos. «Continuar» segue de onde parou.`, "ok");
   } catch (e) {
-    const msg = e && (e.code === "TETO_IA" || e.code === "GRANDE_DEMAIS" || e.code === "IA_OFFLINE") ? e.message : humanizarErroIA(e);
+    const msg = e && (e.code === "TETO_IA" || e.code === "GRANDE_DEMAIS" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
     toast(`A transcrição parou: ${msg} Os trechos já feitos ficam.`, "erro");
   } finally {
     transcrevendo = null;
@@ -195,24 +218,62 @@ function painelTranscricao(store, st, g) {
   itens.sort((a, b) => a.t - b.t || (a.tipo === "nota" ? 1 : -1));
   const sug = !g.topicoId && store.sugerirTopicoDaAula(g.id);
   const nomeSug = sug && (st.topicos.find((t) => t.id === sug.topicoId) || {}).nome;
-  const tempoBtn = (t) => `<button class="lnk grav-t" data-action="grav-ouvir-em" data-id="${esc(g.id)}" data-t="${t}">${fmtTempo(t)}</button>`;
+  // Sem o áudio neste aparelho (gravado em outro), o tempo é só referência.
+  const tempoBtn = (t) => (store.audioAqui(g)
+    ? `<button class="lnk grav-t" data-action="grav-ouvir-em" data-id="${esc(g.id)}" data-t="${t}">${fmtTempo(t)}</button>`
+    : `<span class="grav-t muted">${fmtTempo(t)}</span>`);
   return `<div class="grav-transcricao" data-painel="${esc(g.id)}">
     <div class="grav-tr-topo">
       <span class="small muted">${dados ? "Transcrição automática: confira os trechos marcados; clique no texto para corrigir." : "Notas desta aula."}</span>
       <span class="spacer"></span>
       ${store.audioAqui(g) ? `<button class="btn btn-soft btn-sm" data-action="grav-anotar" data-id="${esc(g.id)}" data-tip="Nota presa ao ponto em que o áudio está tocando.">${icone("sticky-note")} Anotar neste ponto</button>` : ""}
     </div>
+    ${dados ? blocoComparacao(g) : ""}
     ${nomeSug ? `<p class="small grav-sugestao">${icone("tag")} Pelo conteúdo, esta aula parece ser de <b>${esc(nomeSug.slice(0, 80))}</b>. <button class="lnk" data-action="grav-aceitar-topico" data-id="${esc(g.id)}" data-top="${esc(sug.topicoId)}">ligar a este tópico</button></p>` : ""}
     ${itens.length ? itens.map((x) => x.tipo === "nota"
-      ? `<div class="grav-nota">${icone("sticky-note")} ${tempoBtn(x.t)} <span class="grav-nota-txt">${esc(x.nt.texto)}</span> <button class="lnk lnk-danger small" data-action="grav-nota-apagar" data-id="${esc(g.id)}" data-nota="${esc(x.nt.id)}">apagar</button></div>`
+      ? `<div class="grav-nota">${tempoBtn(x.t)} <span class="origem-rotulo origem-voce">Você anotou</span> <span class="grav-nota-txt">${esc(x.nt.texto)}</span> <button class="lnk lnk-danger small" data-action="grav-nota-apagar" data-id="${esc(g.id)}" data-nota="${esc(x.nt.id)}">apagar</button></div>`
       : `<div class="grav-seg${x.s.duvidoso ? " duvidoso" : ""}">${tempoBtn(x.t)} <span class="grav-seg-txt" contenteditable="true" spellcheck="true" data-grav="${esc(g.id)}" data-n="${x.n}" data-i="${x.i}"${x.s.duvidoso ? ` data-tip="A IA não ouviu este trecho com segurança: confira ouvindo."` : ""}>${esc(x.s.texto)}</span>${x.s.editado ? ` <span class="muted small">(corrigido)</span>` : ""}</div>`
     ).join("") : `<p class="small muted">Nada ainda. Transcreva a aula ou toque «Ouvir» e anote no ponto em que estiver.</p>`}
   </div>`;
 }
 
+// AULA × MATERIAL (src/comparacao.js): cada coisa com a sua origem à vista.
+function blocoComparacao(g) {
+  const c = g.comparacao;
+  const btn = comparando === g.id
+    ? `<span class="small grav-tr-status"><span class="orb orb-xs is-thinking" aria-hidden="true"></span> Comparando com o material…</span>`
+    : `<button class="btn btn-soft btn-sm" data-action="grav-comparar" data-id="${esc(g.id)}">${icone("arrow-left-right")} ${c ? "Refazer a comparação" : "Comparar com o material"}</button>`;
+  if (!c) return `<div class="grav-comp grav-comp-vazia"><span class="small muted">Compare o que o professor disse com a sua apostila: o que bate, o que só a aula trouxe, o que só o material traz e onde os dois divergem.</span><span class="spacer"></span>${btn}</div>`;
+  const tempo = (t) => `<button class="lnk origem-ref" data-action="grav-ouvir-em" data-id="${esc(g.id)}" data-t="${t}" data-tip="Ouvir a aula neste ponto.">${icone("play")} ${fmtTempo(t)}</button>`;
+  const pag = (m) => `<button class="lnk origem-ref" data-action="grav-abrir-pagina" data-fonte="${esc(m.fonteId)}" data-pag="${m.pagina || 1}" data-tip="Abrir o material nesta página.">${icone("book-open")} ${esc(String(m.titulo || "Material").slice(0, 50))}${m.pagina ? `, pág. ${m.pagina}` : ""}</button>`;
+  const item = (it, grupo) => `<li class="grav-comp-item">
+      <p class="u-m-0">${esc(it.texto)}${it.tipo ? ` <span class="chip-tipo">${esc(it.tipo)}</span>` : ""}</p>
+      ${grupo === "divergencias" ? `
+        ${it.professor ? `<p class="small u-m-0"><span class="origem-rotulo origem-prof">Professor disse</span> ${esc(it.professor)}</p>` : ""}
+        ${it.materialDiz ? `<p class="small u-m-0"><span class="origem-rotulo origem-mat">Material diz</span> ${esc(it.materialDiz)}</p>` : ""}
+        ${it.observacao ? `<p class="small u-m-0 origem-ia-txt"><span class="origem-rotulo origem-ia">IA inferiu</span> ${esc(it.observacao)}</p>` : ""}` : ""}
+      <p class="small u-m-0 grav-comp-refs">
+        ${it.aula.length ? `<span class="origem-rotulo origem-prof">Professor disse</span> ${it.aula.map(tempo).join(" ")}` : ""}
+        ${it.material.length ? `<span class="origem-rotulo origem-mat">Material diz</span> ${it.material.map(pag).join(" ")}` : ""}
+      </p>
+    </li>`;
+  const secao = (grupo, titulo, desc, abrir) => (c[grupo] && c[grupo].length
+    ? `<details class="grav-comp-grupo" data-grupo="${grupo}"${abrir ? " open" : ""}><summary><b>${titulo}</b> <span class="muted small">(${c[grupo].length})${desc ? " · " + desc : ""}</span></summary><ul>${c[grupo].map((it) => item(it, grupo)).join("")}</ul></details>`
+    : "");
+  return `<div class="grav-comp">
+    <div class="grav-tr-topo"><b>${icone("arrow-left-right")} Aula × material</b><span class="small muted">${dataLocal(c.em)} · ${c.paginas} ${c.paginas === 1 ? "página" : "páginas"} ${c.todoMaterial ? "do seu material inteiro (a aula não está ligada a um tópico com material)" : "do material do tópico"} · tempos e páginas conferidos</span><span class="spacer"></span>${btn}</div>
+    ${totalItens(c) ? "" : `<p class="small muted u-m-0">A IA não apontou nada com referência que eu pudesse conferir.</p>`}
+    ${secao("divergencias", "Divergências", "professor e material dizem coisas diferentes: confira antes de decorar", true)}
+    ${secao("soNaAula", "Só na aula", "dicas, exemplos e ênfases do professor", true)}
+    ${secao("soNoMaterial", "Só no material", "o que a aula não tocou", false)}
+    ${secao("emComum", "Em comum", "", false)}
+    <p class="small muted u-m-0 grav-comp-legenda"><span class="origem-rotulo origem-prof">Professor disse</span> tempo da aula · <span class="origem-rotulo origem-mat">Material diz</span> página da apostila · <span class="origem-rotulo origem-voce">Você anotou</span> as suas notas · <span class="origem-rotulo origem-ia">IA inferiu</span> explicação provável, não verificada</p>
+  </div>`;
+}
+
 function itemHTML(store, st, g) {
   const aqui = store.audioAqui(g);
-  const gravando = sessao && sessao.id === g.id;
+  const gravando = (sessao && sessao.id === g.id) || importando === g.id; // importando: ainda chegando, como na gravação
   const tr = g.transcricao || null;
   const dados = transcricaoEmMemoria(g.id);
   // Fora da memória (ainda carregando, ou outro aparelho): vale o resumo gravado no estado.
@@ -221,15 +282,15 @@ function itemHTML(store, st, g) {
   const nomeTop = g.topicoId && (st.topicos.find((x) => x.id === g.topicoId) || {}).nome;
   const temPainel = (tr && tr.feitos) || (g.notas && g.notas.length);
   const botaoTranscrever = !aqui || gravando || !g.blocos || s.completa || rodando ? ""
-    : `<button class="btn btn-soft btn-sm" data-action="grav-transcrever" data-id="${esc(g.id)}" data-tip="Gemini com a sua chave paga. Estimativa: ${usd(custoEstimadoUSD(g.duracaoSeg))}.">${icone("file-text")} ${s.feitos ? `Continuar a transcrição (${s.feitos} de ${s.total})` : "Transcrever"}</button>`;
+    : `<button class="btn btn-soft btn-sm" data-action="grav-transcrever" data-id="${esc(g.id)}" data-tip="${store.planoIA() === "gratuito" ? "Gemini com a sua chave gratuita: sem cobrança, dentro da cota diária." : `Gemini com a sua chave. Estimativa na chave paga: ${usd(custoEstimadoUSD(g.duracaoSeg))}.`}">${icone("file-text")} ${s.feitos ? `Continuar a transcrição (${s.feitos} de ${s.total})` : "Transcrever"}</button>`;
   return `<div class="card grav-item" data-grav="${esc(g.id)}">
     <div class="grav-topo">
       <b class="grav-titulo">${esc(g.titulo)}</b>
       <span class="muted small">${dataLocal(g.criadoEm)}${gravando ? "" : ` · ${dur(g.duracaoSeg || 0)} · ${g.origem === "importada" ? (g.blocos > 1 ? `importada, ${g.blocos} partes` : "importada") : `${g.blocos} ${g.blocos === 1 ? "bloco" : "blocos"} de 1 min`} · ${tam(g.bytes || 0)}`}</span>
     </div>
-    ${gravando ? `<p class="small grav-ao-vivo">● gravando agora… (salvo a cada minuto)</p>` : ""}
+    ${importando === g.id ? `<p class="small grav-tr-status"><span class="orb orb-xs is-thinking" aria-hidden="true"></span> importando…</p>` : gravando ? `<p class="small grav-ao-vivo">● gravando agora… (salvo a cada minuto)</p>` : ""}
     ${g.interrompida ? `<p class="small grav-aviso">${icone("triangle-alert")} A gravação parou sozinha (${esc(g.interrompida)}). O que foi salvo até o último minuto está aqui.</p>` : ""}
-    ${!aqui ? `<p class="small muted">${icone("info")} O áudio e a transcrição desta aula estão no aparelho em que ela foi gravada.</p>` : ""}
+    ${!aqui ? `<p class="small muted">${icone("info")} O áudio desta aula está no aparelho em que ela foi gravada${tr && tr.feitos ? "; aqui você tem a transcrição e as notas" : ". A transcrição, quando feita lá, aparece aqui"}.</p>` : ""}
     ${s.feitos && !rodando ? `<p class="small grav-tr-status">${icone("file-text")} ${s.completa ? "Transcrita" : `Transcrita em parte (${s.feitos} de ${s.total} trechos)`}${s.duvidosos ? ` · <span class="grav-aviso">${s.duvidosos} ${s.duvidosos === 1 ? "trecho" : "trechos"} para conferir</span>` : ""}</p>` : ""}
     ${tr && tr.erro && !rodando && !s.completa ? `<p class="small grav-aviso">${icone("triangle-alert")} A última transcrição parou: ${esc(tr.erro)}</p>` : ""}
     ${rodando ? `<p class="small grav-tr-status"><span class="orb orb-xs is-thinking" aria-hidden="true"></span> <span data-progresso="${esc(g.id)}">Transcrevendo ${transcrevendo.feitos} de ${transcrevendo.total} ${transcrevendo.total === 1 ? "trecho" : "trechos"}…</span> <button class="lnk" data-action="grav-tr-parar">pausar</button></p>` : ""}
@@ -252,17 +313,20 @@ export default function renderGravacoes(root, app) {
   const lista = store.gravacoes();
   const esp = store.espacoAudio();
   // Transcrições ainda fora da memória: carrega do blob e redesenha uma vez.
-  const faltam = lista.filter((g) => store.audioAqui(g) && g.transcricao && g.transcricao.feitos && !transcricaoEmMemoria(g.id) && !tentadas.has(g.id));
+  // Transcrições fora da memória, ou com assinatura diferente da do estado (outro aparelho
+  // transcreveu ou corrigiu): carrega (do blob ou do cofre) e redesenha uma vez por versão.
+  const chaveV = (g) => g.id + "#" + (g.transcricao.hash || "");
+  const faltam = lista.filter((g) => g.transcricao && g.transcricao.feitos && !tentadas.has(chaveV(g)) && (!transcricaoEmMemoria(g.id) || (g.transcricao.hash && assinatura(transcricaoEmMemoria(g.id)) !== g.transcricao.hash)));
   if (faltam.length) {
-    faltam.forEach((g) => tentadas.add(g.id));
-    Promise.all(faltam.map((g) => carregarTranscricao(g.id))).then(() => { if (naTela(app)) app.refresh(); });
+    faltam.forEach((g) => tentadas.add(chaveV(g)));
+    Promise.all(faltam.map((g) => carregarTranscricao(g.id, g.transcricao.hash || null))).then(() => { if (naTela(app)) app.refresh(); });
   }
   root.innerHTML = `
     ${header("Aulas gravadas", "Grave a aula ou importe o áudio, transcreva e anote no minuto certo. O áudio fica neste aparelho.")}
     <div class="barra-acoes">
       ${sessao ? `<button class="btn btn-primary btn-sm" data-action="grav-parar">${icone("circle-stop")} Parar a gravação</button>` : `<button class="btn btn-primary btn-sm" data-action="grav-comecar">${icone("mic")} Gravar aula</button>`}
-      <label class="btn btn-ghost btn-sm btn-file">${icone("upload")} Importar áudio (MP3, WAV, M4A)
-        <input id="grav-arquivo" type="file" accept="audio/*,.mp3,.wav,.m4a" hidden />
+      <label class="btn btn-ghost btn-sm btn-file" data-tip="MP3, M4A, WAV ou AAC; de um vídeo MP4, o app guarda só o áudio.">${icone("upload")} Importar áudio ou vídeo
+        <input id="grav-arquivo" type="file" accept="audio/*,video/mp4,.mp3,.wav,.m4a,.aac,.mp4" hidden />
       </label>
       <span class="spacer"></span>
       <span class="small muted" data-tip="O áudio ocupa espaço só neste aparelho. Ao chegar no limite, o app não grava mais até você apagar gravações ou aumentar o limite.">${icone("audio-lines")} ${tam(esp.usado)} de ${Math.round(esp.limite / MB)} MB</span>
@@ -294,6 +358,28 @@ export default function renderGravacoes(root, app) {
       app.refresh();
     },
     "grav-aceitar-topico": (el) => { store.editarGravacao(el.dataset.id, { topicoId: el.dataset.top }); app.refresh(); },
+    "grav-comparar": async (el) => {
+      const id = el.dataset.id;
+      if (comparando) return toast("Já há uma comparação em andamento.", "erro");
+      const g = store.gravacoes().find((x) => x.id === id);
+      if (!g || !(await garantirAceite(store, g))) return;
+      comparando = id;
+      app.refresh();
+      try {
+        const c = await store.compararAulaComMaterial(id);
+        const n = totalItens(c);
+        toast(n ? `Comparação pronta: ${c.divergencias.length} ${c.divergencias.length === 1 ? "divergência" : "divergências"}, ${c.soNaAula.length} só na aula.` : "Comparação feita, sem nada com referência conferida.", "ok");
+      } catch (e) {
+        toast(e && e.code === "TETO_IA" ? e.message : humanizarErroIA(e), "erro");
+      } finally {
+        comparando = null;
+        if (naTela(app)) app.refresh();
+      }
+    },
+    "grav-abrir-pagina": async (el) => {
+      const { abrirLeitor } = await import("../leitor.js");
+      abrirLeitor(app, el.dataset.fonte, Number(el.dataset.pag) || 1);
+    },
     "grav-limite": async () => {
       const atual = Math.round(store.espacoAudio().limite / MB);
       const t = await pedirTexto("Limite de espaço para áudio neste aparelho, em MB (1 hora de aula gravada ocupa cerca de 15 MB):", { valor: String(atual) });

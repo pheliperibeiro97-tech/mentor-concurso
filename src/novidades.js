@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.12.0",
+    data: "novembro/2026",
+    titulo: "Aula × material, e transcrição também com a chave gratuita",
+    itens: [
+      "«Comparar com o material» em cada aula transcrita: o que bate com a apostila, o que só o professor disse (dicas, ênfases), o que só o material traz e onde os dois divergem. Cada coisa mostra a origem (professor disse · material diz · você anotou · IA inferiu), com o tempo da aula e a página conferidos: referência inventada pela IA não aparece.",
+      "A transcrição funciona também com a chave gratuita do Google AI Studio. Na primeira vez, o app pergunta qual é a sua chave e explica a diferença: na gratuita não há cobrança, mas o Google pode usar o áudio; na paga, o gasto conta no seu teto. Na gratuita, vai mais devagar para caber na cota, com vários minutos num pedido só. O tipo da chave também fica em Configurações.",
+      "A transcrição e as notas aparecem nos seus outros aparelhos (e no chat deles). O áudio continua só no aparelho que gravou.",
+      "No chat, cada trecho de apoio diz de onde veio: professor, material, seu resumo ou suas anotações.",
+      "Importe M4A de qualquer tamanho e AAC: o app divide em partes de 5 minutos sem perder qualidade. De um vídeo MP4, guarda só o áudio.",
+    ],
+  },
+  {
     v: "0.11.0",
     data: "novembro/2026",
     titulo: "Transcrição das aulas e notas no minuto",
