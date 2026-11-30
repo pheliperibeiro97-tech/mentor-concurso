@@ -38,7 +38,7 @@ export function itensDaFila(store) {
 export function filaHTML(store) {
   const itens = itensDaFila(store);
   if (!itens.length) return "";
-  const corpo = itens.map((it) => {
+  const partes = itens.map((it) => {
     if (it.tipo === "sessao") {
       return `<div class="fila-item"><div class="fila-txt"><b>Sessão de ${esc(fmtTempo(it.tempo))} no cronômetro</b> <span class="muted">· ainda não registrada</span></div>
         <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="sessao">Registrar</button><button type="button" class="btn btn-ghost btn-sm" data-fila="descartar">Descartar</button></div></div>`;
@@ -51,15 +51,30 @@ export function filaHTML(store) {
     const v = it.v;
     return `<div class="fila-item"><div class="fila-txt"><b>Vínculo suspeito</b> · a seção «${esc(String(v.titulo).slice(0, 70))}» <span class="muted">(${esc(String(v.docTitulo).slice(0, 50))})</span> está em <span class="fila-atual">${esc(it.nomeTop(v.atual))}</span>; pelo conteúdo, sugiro <b>${esc(it.nomeTop(v.sugerido))}</b>.</div>
       <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="trocar" data-doc="${esc(v.docId)}" data-idx="${v.idx}" data-top="${esc(v.sugerido)}">Trocar</button><button type="button" class="btn btn-ghost btn-sm" data-fila="manter" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Manter</button><button type="button" class="btn btn-ghost btn-sm" data-fila="outro" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Outro tópico</button></div></div>`;
-  }).join("");
-  return `<section class="card fila-confirmar" data-fila-sec>
-    <div class="fila-cab"><h3>${icone("check-check")} A confirmar <span class="muted">(${itens.length})</span></h3>
-    <span class="muted small">O Mentor fez o trabalho; você só confere.</span></div>${corpo}</section>`;
+  });
+  // Redesign C14 (PR 9): a fila não empurra mais o foco para baixo. A sessão por registrar
+  // aparece inteira (é dinheiro na mesa: tempo que some se não for registrado); o resto
+  // (classificação de questões, vínculos suspeitos) fica recolhido numa linha só.
+  const sessao = itens[0].tipo === "sessao" ? partes[0] : "";
+  const resto = (sessao ? partes.slice(1) : partes).join("");
+  const nResto = itens.length - (sessao ? 1 : 0);
+  const descr = [...new Set(itens.filter((i) => i.tipo !== "sessao").map((i) => (i.tipo === "questao" ? "questões sem tópico" : "vínculos de apostila")))].join(" e ");
+  return `<section class="fila-confirmar" data-fila-sec aria-label="A confirmar">
+    ${sessao}
+    ${nResto ? `<details class="fila-resto"${filaAberta ? " open" : ""}>
+      <summary>${icone("check-check")} <b>${nResto} ${nResto === 1 ? "item" : "itens"} a confirmar</b> <span class="muted">· ${esc(descr)}</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
+      <div class="fila-resto-corpo">${resto}</div>
+    </details>` : ""}
+  </section>`;
 }
+
+let filaAberta = false;
 
 export function ligarFila(raiz, app, { abrirProposta }) {
   const sec = raiz.querySelector("[data-fila-sec]");
   if (!sec) return;
+  const det = sec.querySelector(".fila-resto");
+  if (det) det.addEventListener("toggle", () => { filaAberta = det.open; });
   sec.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-fila]");
     if (!b) return;

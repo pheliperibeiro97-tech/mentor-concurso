@@ -123,6 +123,7 @@ import arrowDown from "lucide-static/icons/arrow-down.svg?raw";
 import chevronUp from "lucide-static/icons/chevron-up.svg?raw";
 import info from "lucide-static/icons/info.svg?raw";
 import chevronDown from "lucide-static/icons/chevron-down.svg?raw";
+import plug from "lucide-static/icons/plug.svg?raw";
 import chevronRight from "lucide-static/icons/chevron-right.svg?raw";
 import gripVertical from "lucide-static/icons/grip-vertical.svg?raw";
 import cornerDownRight from "lucide-static/icons/corner-down-right.svg?raw";
@@ -274,6 +275,7 @@ const MAPA = {
   "arrow-up": arrowUp,
   "arrow-down": arrowDown,
   "chevron-down": chevronDown,
+  plug,
   "chevron-up": chevronUp,
   "chevron-right": chevronRight,
   info,

@@ -58,7 +58,7 @@ export default function renderMentor(root, app) {
           </div>
         </div>
 
-        ${iaOn ? "" : `<div class="mentor-sem-ia" role="status">${icone("info")} <span>A análise usa uma IA. Conecte uma em Configurações (o Gemini tem chave gratuita).${plano ? " O último plano salvo continua abaixo." : ""}</span></div>`}
+        ${iaOn ? "" : `<div class="mentor-sem-ia" role="status"><span class="msi-ico">${icone("plug")}</span><span class="msi-txt"><b>Sem IA conectada.</b> A análise nova precisa de uma IA; o Gemini tem chave gratuita.${plano ? " O último plano salvo continua abaixo." : ""}</span><button class="lnk msi-acao" data-action="ir-kpi" data-rota="config">Conectar →</button></div>`}
 
         <div id="mentor-plano-slot">${
           plano
@@ -132,6 +132,8 @@ export default function renderMentor(root, app) {
       el.disabled = true;
       el.classList.add("is-generating");
       el.textContent = "Analisando…";
+      el.setAttribute("aria-label", "Analisando…"); // o rótulo fixo («Reanalisar») não bate com o texto visível
+      el.setAttribute("aria-busy", "true");
       toast("O mentor está analisando todo o seu progresso…");
       // Esqueleto do plano "nascendo" enquanto a IA responde (em vez de tela parada).
       const slot = document.getElementById("mentor-plano-slot");
@@ -141,11 +143,9 @@ export default function renderMentor(root, app) {
         app.refresh();
       } catch (e) {
         toast(humanizarErroIA(e), "erro");
-        el.disabled = false;
-        el.classList.remove("is-generating");
-        // Restaura com o ícone (textContent apagava o sparkles e o botão "degradava").
-        el.innerHTML = `${icone("sparkles")} Analisar meu progresso`;
-        if (slot) slot.innerHTML = "";
+        // C14: re-renderiza em vez de esvaziar o slot — antes, uma falha de rede apagava da tela
+        // o último plano salvo (o esqueleto tinha tomado o lugar dele) até a próxima navegação.
+        app.refresh();
       }
     },
     // Fase 2: fio de conversa — abre o chat do Mentor com o plano no contexto da pergunta.

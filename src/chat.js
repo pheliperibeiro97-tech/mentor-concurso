@@ -38,14 +38,7 @@ export function montarChat(store, app) {
     </div>
     <div class="chat-msgs" id="chat-msgs"></div>
     <div class="chat-input">
-      <textarea id="chat-in" rows="1" placeholder="${
-        // O campo tem UMA linha: no celular a frase longa era cortada no meio ("…ex.: crie 5"
-        // e o resto sumia). Texto curto onde a largura é curta; o exemplo completo fica no
-        // computador, onde cabe.
-        typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 560px)").matches
-          ? "Pergunte ou peça uma ação"
-          : "Pergunte ou peça uma ação (ex.: crie 5 flashcards de...)"
-      }"></textarea>
+      <textarea id="chat-in" rows="1" aria-label="Mensagem para o Mentor" placeholder="Pergunte ou peça uma ação"></textarea>
       <button id="chat-send" title="Enviar">${icone("send")}</button>
     </div>`;
 
@@ -527,10 +520,10 @@ function msgInicial(store, rota) {
     (tops[1] ? chip(`Resuma o que eu tenho sobre ${tops[1].nome}`, `Resumir: ${tops[1].nome}`, false) : "") +
     chip("Quais são meus erros mais recentes?", "Meus erros recentes", false) +
     chip("Como funciona o app?", "Como usar o app?", false);
-  return `<div class="chat-msg bot">
-      <p>Oi! Sou o <b>Mentor</b> — pergunte qualquer coisa ou peça uma ação.</p>
-      <p>${icone("search")} <b>Respondo</b> com base no que você cadastrou (material, resumos, lei/juris, flashcards, questões), sempre com a <b>origem</b>.</p>
-      <p>${icone("sparkles")} <b>Executo ações</b>: criar flashcards/questões, agendar revisão, registrar sessão, abrir telas e mais — eu proponho, você confirma.</p>
+  // Redesign C14: boas-vindas curta (o que faço + garantia) e sugestões em lista, não em pílulas.
+  return `<div class="chat-boas">
+      <p class="chat-boas-t">Pergunte sobre o seu material ou peça uma ação.</p>
+      <p class="chat-boas-s">Respondo com a origem de cada trecho. Ações (criar flashcards, agendar revisão, registrar sessão) eu proponho e você confirma.</p>
       <div class="chat-sugestoes">${chips}</div>
     </div>`;
 }

@@ -209,8 +209,8 @@ export default function renderHoje(root, app) {
             : `<button class="btn btn-primary btn-lg" data-action="hub-ir" data-rota="edital">Montar meu edital →</button>`
         }
       </div>
-      ${st.topicos.length ? `<div class="seg seg-fases" role="tablist" aria-label="Fase do ciclo">
-          ${ORDEM_FASES.map((f) => `<button class="${f === sel.fase ? "on" : ""}" data-sel-fase="${f}" data-tip="${esc(FASES[f].desc)}">${FASES[f].nome}</button>`).join("")}
+      ${st.topicos.length ? `<div class="seg seg-fases" role="group" aria-label="Fase do ciclo">
+          ${ORDEM_FASES.map((f) => `<button class="${f === sel.fase ? "on" : ""}" aria-pressed="${f === sel.fase}" data-sel-fase="${f}" data-tip="${esc(FASES[f].desc)}">${FASES[f].nome}</button>`).join("")}
         </div>` : ""}
     </section>
       <aside class="hoje-side">

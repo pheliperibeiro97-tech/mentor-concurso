@@ -1,5 +1,5 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
-import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, botaoImprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo } from "../ui.js";
+import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo } from "../ui.js";
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
@@ -69,7 +69,7 @@ export default function renderPlanejamento(root, app) {
   const datasRevisao = todasDatas.filter((d) => d >= hojeISO && d <= limiteISO).sort();
 
   root.innerHTML = `
-    ${header("Planejamento", "Sua semana de estudos", botaoImprimir())}
+    ${header("Planejamento", rotuloSemana(store), cabecalhoAcoesHTML(st, store), { tituloClasse: "plan-h1" })}
 
     <div class="plano-resumo">
       <span class="plano-resumo-rec">${(() => {
@@ -285,12 +285,16 @@ export default function renderPlanejamento(root, app) {
     // Onda 3: sem diagnóstico, o app ESTIMA (ritmo e nível por disciplina) e monta a semana
     // direto; a grade de 29 campos fica em "corrigir", no aviso que acompanha o plano.
     "pedir-plano": () => {
+      tarefasView = "semana";
       if (!store.planoTemDiagnostico()) store.aplicarDiagnosticoEstimado();
       planoPreview = store.gerarPlanoSemana();
       planoDescartados = new Set();
       planoRefino = null;
       mostrarDiag = false;
       app.refresh();
+    },
+    "ir-folgas": () => {
+      toast("Marque a folga no próprio dia (botão «folga») ou defina todos os dias em Configurações ▸ Dias de estudo.", "ok", { acaoLabel: "Abrir Configurações", duracao: 7000, onAcao: () => app.navigate("config") });
     },
     "corrigir-diag": () => {
       mostrarDiag = true;
@@ -905,23 +909,43 @@ function exportarCronograma(st, formato, escopo = "semana") {
   }
 }
 
-// Barra de exportação reutilizável (semana = ics/csv/json/print · avulsas = csv/json/print).
-// Recolhida em <details> para não competir com o cronograma (protagonista da tela).
-function exportBarHTML(escopo) {
-  const ics =
-    escopo === "avulsas"
-      ? ""
-      : `<button class="menu-item" data-action="exp-crono-ics" data-escopo="${escopo}" data-tip="Arquivo .ics para o Google Agenda / celular.">${icone("calendar")} Calendário (.ics)</button>`;
-  return `<details class="doc-mais exportar-menu">
-    <summary data-tip="Exportar a agenda (.ics/.csv/.json) ou imprimir." data-tip-pos="cima-dir">${icone("download")} Exportar</summary>
-    <div class="doc-mais-pop">
-      ${ics}
-      <button class="menu-item" data-action="exp-crono-csv" data-escopo="${escopo}">${icone("table")} Planilha (.csv)</button>
-      <button class="menu-item" data-action="exp-crono-json" data-escopo="${escopo}">${icone("file-text")} Dados (.json)</button>
-      <button class="menu-item" data-action="exp-crono-print" data-escopo="${escopo}">${iconImprimir} Imprimir / PDF</button>
-    </div>
-  </details>`;
+// Redesign C14 (PR 9): o cabeçalho diz QUAL semana (sem navegação: a tela é sempre a atual) e
+// concentra as ações da agenda — «Montar a semana» à vista e o resto no ⋯ (exportar, imprimir,
+// limpar, folgas, legenda das cores). Antes eram 7 controles soltos em 3 linhas acima dos dias.
+function rotuloSemana(store) {
+  const sem = store.semanaAtual();
+  if (!sem || !sem.length) return "Sua semana de estudos";
+  const f = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  return `Semana de ${f(sem[0])} a ${f(sem[sem.length - 1])}`;
 }
+function cabecalhoAcoesHTML(st, store) {
+  const avulsas = tarefasView === "soltas";
+  const escopo = avulsas ? "avulsas" : "semana";
+  const nSoltas = st.missoes.filter((m) => !m.data).length;
+  const limpar = avulsas
+    ? nSoltas ? `<button class="menu-item menu-item-perigo" data-action="limpar-avulsas">${icone("trash-2")} Limpar tarefas sem data</button>` : ""
+    : `<button class="menu-item menu-item-perigo" data-action="limpar-semana">${icone("trash-2")} Limpar semana</button>`;
+  return `<div class="plan-acoes no-print">
+    <button class="btn btn-ghost btn-sm" data-action="pedir-plano" data-tip-pos="bottom" data-tip="Monta a semana inteira a partir do seu tempo, das folgas e da relevância dos tópicos. Cálculo do app, sem IA.">${icone("calendar-plus")} Montar a semana</button>
+    <details class="doc-mais plan-mais">
+      <summary class="btn btn-ghost btn-sm plan-mais-btn" aria-label="Mais ações da agenda">${icone("ellipsis")}</summary>
+      <div class="doc-mais-pop plan-mais-pop">
+        <p class="plan-mais-rot">Exportar</p>
+        ${avulsas ? "" : `<button class="menu-item" data-action="exp-crono-ics" data-escopo="${escopo}">${icone("calendar")} Calendário (.ics)</button>`}
+        <button class="menu-item" data-action="exp-crono-csv" data-escopo="${escopo}">${icone("table")} Planilha (.csv)</button>
+        <button class="menu-item" data-action="exp-crono-json" data-escopo="${escopo}">${icone("file-text")} Dados (.json)</button>
+        <button class="menu-item" data-action="exp-crono-print" data-escopo="${escopo}">${iconImprimir} Imprimir / PDF</button>
+        <hr class="plan-mais-sep" />
+        <button class="menu-item" data-action="ir-folgas">${icone("moon")} Dias de folga</button>
+        ${limpar}
+        <hr class="plan-mais-sep" />
+        <p class="plan-mais-rot">Cores das categorias</p>
+        <div class="plan-mais-leg">${CATEGORIAS.map((c) => `<span class="cat-leg"><i class="cat-dot cd-${CAT_CLASSE[c]}"></i>${c}</span>`).join("")}</div>
+      </div>
+    </details>
+  </div>`;
+}
+
 function icsEsc(s) {
   return String(s).replace(/[\\;,]/g, (m) => "\\" + m).replace(/\n/g, "\\n");
 }
@@ -970,9 +994,9 @@ function cronogramaCardHTML(st, store, opcoesTopico) {
       <span class="muted small" data-tip="Duas formas de ver o mesmo plano: Semana (por dia) e Tarefas (lista, com as sem data no fim). Nada é criado sem a sua aprovação." data-tip-pos="cima-dir">${icone("info")}</span>
     </div>
 
-    <div class="seg u-mb-16" role="tablist">
-      <button class="${tarefasView === "semana" ? "on" : ""}" data-action="ver-semana" data-tip="Por dia da semana, com folgas e a rotina recorrente.">${icone("calendar-days")} Semana</button>
-      <button class="${tarefasView === "soltas" ? "on" : ""}" data-action="ver-soltas" data-tip="Todas as tarefas numa lista: as da semana e, no fim, as sem data.">${icone("list-checks")} Tarefas</button>
+    <div class="seg u-mb-16" role="group" aria-label="Visão da agenda">
+      <button class="${tarefasView === "semana" ? "on" : ""}" aria-pressed="${tarefasView === "semana"}" data-action="ver-semana">${icone("calendar-days")} Semana</button>
+      <button class="${tarefasView === "soltas" ? "on" : ""}" aria-pressed="${tarefasView === "soltas"}" data-action="ver-soltas">${icone("list-checks")} Tarefas</button>
     </div>
 
     ${tarefasView === "soltas" ? blocoAvulsasHTML(st, store, opcoesTopico) : blocoSemanaHTML(st, store)}
@@ -989,7 +1013,6 @@ function blocoSemanaHTML(st, store) {
         ? ""
         : `<div class="add-toolbar">
             <button class="btn btn-add btn-sm" data-action="abrir-import" data-tip="Digite, cole (uma por linha) ou importe um arquivo. A IA detecta os dias e data as tarefas.">${icone("square-pen")} Adicionar tarefas</button>
-            <button class="btn btn-ghost btn-sm" data-action="pedir-plano" data-tip="Monta a semana inteira (tarefas datadas por dia) a partir do seu tempo, das folgas e da relevância dos tópicos. É cálculo do app, feito offline: não usa IA nem consome a sua chave.">${icone("calendar-days")} Montar a semana</button>
             ${store.tarefasAtrasadas().length ? `<button class="btn btn-soft btn-sm" data-action="adaptar-atrasadas" data-tip="Redistribui as tarefas atrasadas pelos próximos dias disponíveis (pulando folgas). Você confirma antes.">${icone("calendar-days")} Adaptar atrasadas (${store.tarefasAtrasadas().length})</button>` : ""}
           </div>`
     }
@@ -1383,7 +1406,7 @@ function soltasViewHTML(st, iaOn = false) {
   const pendentes = soltas.filter((m) => !m.concluida);
   const concluidas = soltas.filter((m) => m.concluida);
   return `
-    <div class="missoes-barra">
+    ${soltas.length ? `    <div class="missoes-barra">
       <span class="missoes-stats muted">${plural(pendentes.length, "pendente", "pendentes")} · ${plural(concluidas.length, "concluída", "concluídas")}</span>
       <span class="spacer"></span>
       <label class="inline">Ordenar por:
@@ -1394,16 +1417,7 @@ function soltasViewHTML(st, iaOn = false) {
           <option value="alfabetica" ${missSort === "alfabetica" ? "selected" : ""}>Alfabética</option>
         </select>
       </label>
-    </div>
-    <div class="cat-legenda">
-      <details class="cat-legenda-det">
-        <summary class="muted small">Categoria (cor da borda)</summary>
-        <span class="cat-legenda-cores">${CATEGORIAS.map((c) => `<span class="cat-leg"><i class="cat-dot cd-${CAT_CLASSE[c]}"></i>${c}</span>`).join("")}</span>
-      </details>
-      <span class="spacer"></span>
-      ${soltas.length ? `<button class="btn btn-ghost btn-sm" data-action="limpar-avulsas" data-tip-pos="cima-dir" data-tip="Remove todas as tarefas avulsas (sem dia). Não mexe nas tarefas datadas da semana.">${icone("trash-2")} Limpar avulsas</button>` : ""}
-      ${exportBarHTML("avulsas")}
-    </div>
+    </div>` : ""}
     ${
       soltas.length
         ? pendentes.length
@@ -1530,16 +1544,6 @@ function semanaViewHTML(st, store) {
   const nRot = st.rotinas.filter((r) => r.ativa !== false).length;
   return `
     ${semDataPend ? `<button class="lnk sem-data-link" data-action="ver-soltas">${icone("calendar-x")} ${plural(semDataPend, "tarefa sem data", "tarefas sem data")} · ver em Tarefas</button>` : ""}
-    <div class="cat-legenda">
-      <details class="cat-legenda-det">
-        <summary class="muted small">Categoria (cor da borda)</summary>
-        <span class="cat-legenda-cores">${CATEGORIAS.map((c) => `<span class="cat-leg"><i class="cat-dot cd-${CAT_CLASSE[c]}"></i>${c}</span>`).join("")}</span>
-      </details>
-      <span class="spacer"></span>
-      <span class="muted small nota-folga" data-tip-pos="cima-dir" data-tip="Marque um dia como folga no próprio dia, ou defina todos de uma vez em Configurações ▸ Dias de estudo. As duas telas usam a mesma configuração.">${icone("moon")} sobre folgas</span>
-      <button class="btn btn-ghost btn-sm" data-action="limpar-semana" data-tip-pos="cima-dir" data-tip="Remove as tarefas datadas desta semana (Seg→Dom). Não mexe na rotina recorrente nem nas avulsas.">${icone("trash-2")} Limpar semana</button>
-      ${exportBarHTML("semana")}
-    </div>
     <div class="semana-lista">${grid}</div>
     <div class="rotina-head">
       <button class="lnk" data-action="toggle-rotina-painel">${mostrarRotina ? icone("chevron-down") : icone("chevron-right")} Rotina semanal recorrente (${nRot})</button>

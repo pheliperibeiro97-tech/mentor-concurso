@@ -12,7 +12,8 @@
 // O modelo (store.registrarSessao) ganhou campos ricos (aulaId, materiais,
 // marcarConcluido, revisaoEscada) mantendo os legados preenchidos pelo item principal,
 // então Acompanhamento e estatísticas seguem intactos.
-import { abrirJanela, toast, celebrarMeta, escolherTopico } from "./ui.js";
+import { abrirJanela, toast, celebrarMeta, escolherTopico, escolher } from "./ui.js";
+import { sel as focoSel } from "./foco.js";
 import { icone } from "./icones.js";
 import { esc, fmtMMSS, fmtTempo, todayISO } from "./util.js";
 import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "./ciclo.js";
@@ -45,6 +46,28 @@ function aulasDoTopico(st, topicoId) {
 // Constituição · …"): na proposta vai só a 1ª parte, e o nome inteiro fica na dica.
 const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 const ORIGEM_TOPICO = { cronometro: "do cronômetro", questoes: "das questões que você fez", foco: "o seu foco do dia" };
+// REGRA DO FOCO (decisão do usuário, Ciclo 14): sessão registrada para a tarefa EM FOCO no Hoje,
+// sem marcar «Concluir a tarefa ao registrar» → o app pergunta. Sim → conclui (o foco passa
+// para a próxima tarefa no próximo render); Agora não → o foco continua nela.
+export function tarefaEmFocoPendente(store, missaoId = focoSel.missaoId) {
+  if (!missaoId || missaoId !== focoSel.missaoId) return null;
+  const m = (store.get().missoes || []).find((x) => x.id === missaoId);
+  return m && !m.concluida ? m : null;
+}
+export async function perguntarConcluirFoco(store, missaoId) {
+  const m = tarefaEmFocoPendente(store, missaoId);
+  if (!m) return false;
+  const nome = String(m.titulo || m.texto || "esta tarefa");
+  const r = await escolher(`Concluir a tarefa «${nome.length > 80 ? nome.slice(0, 78) + "…" : nome}»?`, [
+    { label: "Agora não", value: "nao" },
+    { label: "Sim, concluir", value: "sim", cls: "btn-primary" },
+  ]);
+  if (r !== "sim" || !tarefaEmFocoPendente(store, missaoId)) return false;
+  store.toggleMissao(missaoId);
+  toast("Tarefa concluída. O foco passou para a próxima.", "ok");
+  return true;
+}
+
 export function abrirPropostaSessao(store, app) {
   const st = store.get();
   const snap = crono.snapshot();
@@ -60,6 +83,8 @@ export function abrirPropostaSessao(store, app) {
   // Menos de 1 minuto: não há o que propor; segue o caminho de sempre (que avisa).
   if (p.tempoSeg < 60) return abrirRegistroSessao(store, app, { modo: "crono" });
   const t = p.topicoId ? st.topicos.find((x) => x.id === p.topicoId) : null;
+  const mFoco = tarefaEmFocoPendente(store);
+  const missaoFoco = mFoco && (!mFoco.topicoId || mFoco.topicoId === p.topicoId) ? mFoco.id : null;
   const ini = new Date(p.inicio), fim = new Date();
   const hm = (d) => `${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`;
   const totQ = p.qAcertos + p.qErros;
@@ -101,6 +126,7 @@ export function abrirPropostaSessao(store, app) {
           modo: "crono",
           fasePadrao: p.fase,
           topicoPadrao: p.topicoId,
+          missaoPadrao: missaoFoco,
           preenchimento: { acertos: p.qAcertos, erros: p.qErros, leituras: p.leituras, comentario: (q("#prop-obs")?.value || "").trim() },
         });
       });
@@ -121,6 +147,7 @@ export function abrirPropostaSessao(store, app) {
           qErros: p.qErros,
           comentario: (q("#prop-obs")?.value || "").trim(),
           materiais: Object.keys(materiais).length ? materiais : null,
+          missaoId: missaoFoco,
           // undefined = a regra de sempre do store (revisão automática se configurada).
           agendarRevisao: undefined,
         });
@@ -132,6 +159,7 @@ export function abrirPropostaSessao(store, app) {
           onAcao: () => { store.removerSessao(s.id); toast("Registro desfeito. O tempo não volta ao cronômetro; registre de novo pelo botão «Registrar sessão» se quiser.", "ok"); },
         });
         celebrarMeta(store, metaAntes);
+        if (missaoFoco) setTimeout(() => perguntarConcluirFoco(store, missaoFoco), 350);
       });
     },
   });
@@ -689,6 +717,8 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         const revChk = q("#rs-rev-on");
         const agendarRevisao = topicoId ? (revChk && !revChk.closest("[hidden]") ? revChk.checked : undefined) : undefined;
 
+        const missaoId = q("#rs-missao")?.value || null;
+        const concluirMissao = !!q("#rs-missao-concluir")?.checked;
         const metaAntes = store.metas();
         store.registrarSessao({
           fase,
@@ -708,8 +738,8 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
           materiais: Object.keys(materiais).length ? materiais : null,
           marcarConcluido: !!q("#rs-concluir-topico")?.checked,
           data: modo === "manual" ? data : undefined,
-          missaoId: q("#rs-missao")?.value || null,
-          concluirMissao: !!q("#rs-missao-concluir")?.checked,
+          missaoId,
+          concluirMissao,
           agendarRevisao,
           revisaoEscada: agendarRevisao ? escadaSel : undefined,
         });
@@ -731,6 +761,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         toast(`Sessão registrada: ${partes.join(" · ")} em ${FASES[fase].nome}.`, "ok");
         celebrarMeta(store, metaAntes);
         fechar();
+        if (missaoId && !concluirMissao && tarefaEmFocoPendente(store, missaoId)) { setTimeout(() => perguntarConcluirFoco(store, missaoId), 350); return; }
         // Fase 3 — micro-feedback do Mentor no momento certo: aproveitamento baixo com
         // amostra razoável → oferta imediata de reconstruir a base (1 toque, via chat).
         const totQ = ac + er;
