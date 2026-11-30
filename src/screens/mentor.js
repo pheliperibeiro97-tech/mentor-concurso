@@ -12,7 +12,9 @@ import { FASES } from "../ciclo.js";
 
 let plano = null; // resultado da última análise da IA (aguardando aprovação)
 let analiseStreamPlano = null; // objeto-plano cuja análise já foi "digitada" (stream 1x por análise)
-let memoriaAtualizadaEm = ""; // dia da última atualização da memória nesta sessão (Onda 5)
+let memoriaAtualizadaEm = "";
+// Redesign C13 (PR 7): quais seções recolhidas estão abertas (sobrevive a app.refresh()).
+const secoesAbertas = new Set(); // dia da última atualização da memória nesta sessão (Onda 5)
 
 export default function renderMentor(root, app) {
   const { store } = app;
@@ -31,49 +33,63 @@ export default function renderMentor(root, app) {
   // (aplicar itens, etc.) o texto já aparece inteiro. Respeita reduced-motion (via revelarTexto).
   const streamAnalise = !!(plano && plano.analise && analiseStreamPlano !== plano);
 
+  const recs = store.recomendacoesComEficacia ? store.recomendacoesComEficacia() : [];
+  const memPend = store.memoriaAluno().filter((i) => i.status === "vigente" && i.natureza === "inferencia" && !i.confirmado).length;
+  const nivelAut = (NIVEIS[store.get().config.mentorAutonomia || "assistido"] || {}).nome || "";
+  const secao = (id, titulo, resumo, corpo) => corpo ? `<details class="mentor-sec" data-sec="${id}"${secoesAbertas.has(id) ? " open" : ""}>
+      <summary><span class="mentor-sec-chev" aria-hidden="true">${icone("chevron-right")}</span><span class="mentor-sec-tit">${titulo}</span>${resumo ? `<span class="mentor-sec-res">${resumo}</span>` : ""}</summary>
+      <div class="mentor-sec-corpo">${corpo}</div>
+    </details>` : "";
+  const ultima = diasAnalise === null ? "Ainda sem análise" : diasAnalise <= 0 ? "Análise de hoje" : `Última análise há ${plural(diasAnalise, "dia", "dias")}${diasAnalise >= 7 ? " · vale reanalisar" : ""}`;
+
   root.innerHTML = `
-    ${header("Mentor IA", "Seu treinador de estudos: analisa todo o seu progresso e propõe um plano para você aprovar.", botaoImprimir(), { tituloClasse: "txt-ia" })}
+    <div class="mentor-layout">
+      <div class="mentor-col">
+        <div class="page-head mentor-head">
+          <div>
+            <div class="hoje-data">${iaOn ? `${esc(ultima)} · gerada pela IA` : "Mentor IA desligado"}</div>
+            <h1>Mentor</h1>
+          </div>
+          <div class="mentor-head-acoes">
+            ${iaOn
+              ? `<button class="btn" data-action="analisar" aria-label="${plano ? "Reanalisar" : "Analisar meu progresso"}" data-tip="A IA lê o seu progresso e sugere metas, tarefas, flashcards, questões, resumos e leituras para você aprovar.">${plano ? `${icone("refresh-cw")} <span class="rot-l">Reanalisar</span>` : `${icone("sparkles")} <span class="rot-l">Analisar meu progresso</span>`}</button>`
+              : `<button class="btn" data-action="ir-kpi" data-rota="config" aria-label="Conectar uma IA">${icone("settings")} <span class="rot-l">Conectar uma IA</span></button>`}
+            ${botaoImprimir()}
+          </div>
+        </div>
 
-    ${panoramaHTML(snap, pontos, ocultas)}
+        ${iaOn ? "" : `<div class="mentor-sem-ia" role="status">${icone("info")} <span>A análise usa uma IA. Conecte uma em Configurações (o Gemini tem chave gratuita).${plano ? " O último plano salvo continua abaixo." : ""}</span></div>`}
 
-    ${memoriaHTML(store)}
+        <div id="mentor-plano-slot">${
+          plano
+            ? planoHTML(plano, streamAnalise, store)
+            : iaOn
+            ? vazio(
+                "Pronto para sua primeira análise\nO mentor lê o seu progresso e propõe metas, tarefas, flashcards, questões e anotações, cada uma com seu selo de origem. Você aprova o que quiser antes de aplicar.",
+                `<button class="btn btn-primary" data-action="analisar">${icone("sparkles")} Analisar meu progresso</button>`,
+                icone("search")
+              )
+            : ""
+        }</div>
 
-    ${autonomiaHTML(store)}
-
-    ${recomendacoesHTML(store)}
-
-    <section class="card mentor-ia">
-      <div class="plano-h">
-        <h2 class="mentor-sec-t"><span class="orb orb-sm" aria-hidden="true"></span> Análise do progresso</h2>
-        <span class="muted small mentor-sec-sub">(progresso geral → sugestões)</span>
-        <span class="sp"></span>
-        <button class="btn btn-ia" data-action="analisar" data-tip="A IA lê o panorama acima e sugere metas, tarefas, flashcards, questões, resumos e leituras para você aprovar.">${plano ? `${icone("refresh-cw")} Reanalisar` : `${icone("sparkles")} Analisar meu progresso`}</button>
+        <div class="mentor-secoes">
+          ${secao("panorama", "Panorama", `${plural(pontos.length, "ponto de atenção", "pontos de atenção")}`, panoramaHTML(snap, pontos, ocultas))}
+          ${secao("memoria", "O que o Mentor sabe de você", memPend ? plural(memPend, "hipótese para confirmar", "hipóteses para confirmar") : "", memoriaHTML(store))}
+          ${secao("historico", "Histórico de sugestões", recs.length ? `${recs.length} · você seguiu ${recs.filter((r) => r.decisao === "seguida").length}` : "", recomendacoesHTML(store))}
+          ${secao("autonomia", "Quanto o Mentor faz sozinho", esc(nivelAut), autonomiaHTML(store))}
+        </div>
       </div>
-      ${iaOn ? `<p class="mentor-periodo muted small">${
-        diasAnalise === null
-          ? "O mentor ainda não analisou seu progresso. Que tal começar?"
-          : diasAnalise <= 0
-          ? "Última análise: hoje."
-          : `Última análise: há ${plural(diasAnalise, "dia", "dias")}.${diasAnalise >= 7 ? " Já faz um tempo — vale reanalisar." : ""}`
-      }</p>` : ""}
-      <div id="mentor-plano-slot">${
-        plano
-          ? planoHTML(plano, streamAnalise)
-          : iaOn
-          ? vazio(
-              "Pronto para sua primeira análise\nO mentor lê o panorama acima e propõe metas, tarefas, flashcards, questões e anotações, cada uma com seu selo de origem. Você aprova o que quiser antes de aplicar.",
-              `<button class="btn btn-ia" data-action="analisar">${icone("sparkles")} Analisar meu progresso</button>`,
-              icone("search")
-            )
-          : vazio(
-              "Conecte uma IA para começar\nO mentor analisa seu progresso e propõe metas, tarefas, flashcards, questões e anotações. Conecte uma IA em Configurações para liberar a análise.",
-              "",
-              icone("bot")
-            )
-      }</div>
-    </section>
+    </div>`;
 
-    <p class="mentor-cross muted small">${icone("sparkles")} Para <b>conversar com o Mentor</b> em qualquer tela (perguntar, criar um flashcard, resumir um tópico), use o botão flutuante no canto inferior direito — é o mesmo Mentor, em modo conversa.</p>`;
+  // Seções recolhidas: lembra o que está aberto.
+  root.querySelectorAll("details.mentor-sec").forEach((d) => d.addEventListener("toggle", () => {
+    if (d.open) secoesAbertas.add(d.dataset.sec); else secoesAbertas.delete(d.dataset.sec);
+  }));
+  // Conversa ancorada (≥1200 px): o mesmo #chat-panel numa coluna à direita (chat.js).
+  const mqLargo = window.matchMedia("(min-width: 1201px)");
+  const ancorar = () => { if (app.ancorarChat) app.ancorarChat(mqLargo.matches); };
+  ancorar();
+  mqLargo.addEventListener("change", ancorar);
 
   // Fase 3: abrir a tela COM plano = plano visto (apaga o selo "plano novo" da barra).
   if (plano && store.marcarPlanoVisto) store.marcarPlanoVisto();
@@ -110,6 +126,7 @@ export default function renderMentor(root, app) {
       app.navigate(rota, params);
     },
     "ir-kpi": (el) => app.navigate(el.getAttribute("data-rota")),
+    conversar: () => { if (app.perguntarNoChat) app.perguntarNoChat(); },
     analisar: async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "A análise do mentor");
       el.disabled = true;
@@ -212,6 +229,11 @@ export default function renderMentor(root, app) {
     if (store.iaDisponivel()) root.querySelector('[data-action="analisar"]')?.click();
     else avisoIA(app, "A análise do mentor");
   }
+
+  return () => {
+    mqLargo.removeEventListener("change", ancorar);
+    if (app.ancorarChat) app.ancorarChat(false);
+  };
 }
 
 // ---------- Autonomia do Mentor (Onda 5) ----------
@@ -258,9 +280,8 @@ function recomendacoesHTML(store) {
   if (!recs.length) return "";
   const data = (iso) => String(iso).slice(0, 10).split("-").reverse().join("/");
   const seguidas = recs.filter((r) => r.decisao === "seguida").length;
-  return `<section class="card mentor-recs">
-    <details>
-      <summary class="plano-h"><h2 class="mentor-sec-t">${icone("list-checks")} Recomendações anteriores</h2><span class="muted small mentor-sec-sub">${recs.length} · você seguiu ${seguidas}</span></summary>
+  void seguidas;
+  return `<div class="mentor-recs">
       <p class="muted small">Cada tarefa que o Mentor propôs, se você seguiu, e o que aconteceu no tópico depois. É <b>indício</b>, não prova: compara com tópicos de dificuldade parecida no mesmo período e não conclui nada com menos de 10 questões.</p>
       <ul class="mem-lista">${recs.slice(0, 40).map((r) => {
         const [ic, rot] = ROTULO_EFICACIA[r.eficacia.estado] || ["minus", ""];
@@ -271,8 +292,7 @@ function recomendacoesHTML(store) {
           <span class="small rec-efic rec-${r.eficacia.estado}">${icone(ic)} <b>${esc(rot)}.</b> ${esc(r.eficacia.texto)}</span>
         </li>`;
       }).join("")}</ul>
-    </details>
-  </section>`;
+  </div>`;
 }
 
 // ---------- "O que o Mentor sabe de você" (Onda 5) ----------
@@ -413,11 +433,25 @@ function printMentor(snap, pontos, p) {
 }
 
 // ---------- plano da IA (com aprovação) ----------
-function planoHTML(p, stream = false) {
+// «Seus dados» de uma tarefa sugerida: fatos lidos do store pelo tópico (sem comparar com o
+// texto da IA — redesign C13). Sem tópico reconhecido, não há linha.
+function dadosDoTopico(store, nomeTopico) {
+  if (!store || !nomeTopico || !store.acharTopicoPorNome) return "";
+  const t = store.acharTopicoPorNome(nomeTopico);
+  if (!t) return "";
+  const partes = [];
+  try { const d = store.dossie(t.id); if (d && d.totalTentativas) partes.push(`${d.acertos} ${d.acertos === 1 ? "acerto" : "acertos"} em ${plural(d.totalTentativas, "questão", "questões")}`); } catch (_) {}
+  const ses = (store.get().sessoes || []).filter((x) => x.topicoId === t.id).map((x) => x.data).sort().pop();
+  if (ses) partes.push(`última sessão em ${ses.slice(8, 10)}/${ses.slice(5, 7)}`);
+  try { const rv = store.revisaoTopicoDe(t.id); if (rv && rv.proxima) partes.push(`revisão em ${rv.proxima.slice(8, 10)}/${rv.proxima.slice(5, 7)}`); } catch (_) {}
+  return partes.length ? partes.join(" · ") : "nenhuma questão nem sessão neste tópico ainda";
+}
+
+function planoHTML(p, stream = false, store = null) {
   const a = p.acoes;
   const blocos = [];
 
-  if (p.analise) blocos.push(`<div class="mentor-analise"><div class="mentor-analise-h"><span class="orb orb-sm" aria-hidden="true"></span>${seloBadge("amarelo")}</div><div class="mentor-analise-txt">${stream ? "" : md(p.analise)}</div></div>`);
+  if (p.analise) blocos.push(`<div class="mentor-analise"><div class="mentor-analise-h">${seloBadge("amarelo")}</div><div class="mentor-analise-txt">${stream ? "" : md(p.analise)}</div></div>`);
   if (p.atencao.length || p.melhorar.length) {
     blocos.push(`<div class="mentor-listas">
       ${p.atencao.length ? `<div><b>${icone("triangle-alert")} Atenção</b><ul>${p.atencao.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
@@ -435,11 +469,21 @@ function planoHTML(p, stream = false) {
   }
   // Missões
   if (a.missoes.length) {
-    blocos.push(grupo("Tarefas", a.missoes.map((m, i) => `
-      <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="missao" data-i="${i}" checked />
-        <span><span class="mini-tag">${esc(m.categoria)}</span> ${esc(m.titulo)}${m.topico ? ` <i class="muted">(${esc(m.topico)})</i>` : ""}</span>
-      </label>`).join(""), "list-checks", a.missoes.length));
+    blocos.push(grupo("Tarefas sugeridas", a.missoes.map((m, i) => {
+      const dados = dadosDoTopico(store, m.topico);
+      return `
+      <div class="mentor-rec">
+        <label class="mentor-item">
+          <input type="checkbox" class="ap" data-tipo="missao" data-i="${i}" checked />
+          <span class="mentor-rec-tit">${esc(m.titulo)}</span>
+        </label>
+        <div class="mentor-rec-meta">${[m.categoria, m.topico].filter(Boolean).map(esc).join(" · ")}</div>
+        ${dados || m.porque ? `<dl class="mentor-ev">
+          ${dados ? `<dt class="ev-app">${icone("database")} Seus dados</dt><dd>${esc(dados)}</dd>` : ""}
+          ${m.porque ? `<dt class="ev-ia">${icone("sparkles")} Motivo da IA</dt><dd>${esc(m.porque)}</dd>` : ""}
+        </dl>` : ""}
+      </div>`;
+    }).join(""), "list-checks", a.missoes.length));
   }
   // Flashcards
   if (a.flashcards.length) {
@@ -480,7 +524,7 @@ function planoHTML(p, stream = false) {
     blocos.push(grupo("Lei Seca e Jurisprudência", indicacoes.map((ind, i) => `
       <label class="mentor-item">
         <input type="checkbox" class="ap" data-tipo="indicacao" data-i="${i}" checked />
-        <span><span class="mini-tag">${ind.tipo === "juris" ? "Jurisprudência" : "Lei Seca"}</span> ${esc(ind.referencia)}${ind.topico ? ` <i class="muted">(${esc(ind.topico)})</i>` : ""}</span>
+        <span><span class="mini-tag">${ind.tipo === "juris" ? "Jurisprudência" : "Lei Seca"}</span> ${esc(ind.referencia)}${ind.topico ? ` <i class="muted">(${esc(ind.topico)})</i>` : ""} <span class="tag-nao-conferida">${icone("triangle-alert")} Indicação da IA, não conferida</span></span>
       </label>`).join(""), "scale", indicacoes.length));
   }
 
@@ -490,12 +534,12 @@ function planoHTML(p, stream = false) {
     ${blocos.join("")}
     ${
       temAcoes
-        ? `<div class="form-acoes u-mt-12">
-            <span class="muted small">Marque o que aprovar (tudo já vem marcado). Ao aplicar, os itens são criados nas abas correspondentes, com o selo de origem.</span>
-            <span class="spacer"></span>
-            <button class="btn btn-ghost" data-action="perguntar-plano" data-tip="Abre a conversa com o Mentor já com este plano no contexto — pergunte o porquê, peça ajustes.">Perguntar sobre o plano</button>
-            <button class="btn btn-ghost" data-action="descartar-plano">Descartar</button>
+        ? `<p class="muted small u-mt-12">Marque o que aprovar (tudo já vem marcado). Ao aplicar, os itens são criados nas abas correspondentes, com o selo de origem.</p>
+          <div class="form-acoes mentor-acoes">
             <button class="btn btn-primary" data-action="aplicar-plano" data-tip="Cria os itens marcados nas abas (Planejamento, Flashcards, Questões, Caderno de Erros).">${icone("check")} Aplicar selecionados</button>
+            <button class="btn" data-action="perguntar-plano" data-tip="Abre a conversa com o Mentor já com este plano no contexto — pergunte o porquê, peça ajustes.">Perguntar sobre o plano</button>
+            <button class="btn mentor-conversar" data-action="conversar">${icone("message-circle")} Conversar</button>
+            <button class="btn btn-ghost mentor-descartar" data-action="descartar-plano">Descartar</button>
           </div>`
         : `<p class="muted">O mentor não propôs ações novas desta vez. <button class="lnk" data-action="descartar-plano">Fechar</button></p>`
     }`;
