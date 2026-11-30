@@ -58,7 +58,7 @@ export default function renderMentor(root, app) {
           </div>
         </div>
 
-        ${iaOn ? "" : `<div class="mentor-sem-ia" role="status">${icone("info")} <span>A análise usa uma IA. Conecte uma em Configurações (o Gemini tem chave gratuita).${plano ? " O último plano salvo continua abaixo." : ""}</span></div>`}
+        ${iaOn ? "" : `<div class="mentor-sem-ia" role="status"><span class="msi-ico">${icone("plug")}</span><span class="msi-txt"><b>Sem IA conectada.</b> A análise nova precisa de uma IA; o Gemini tem chave gratuita.${plano ? " O último plano salvo continua abaixo." : ""}</span><button class="lnk msi-acao" data-action="ir-kpi" data-rota="config">Conectar →</button></div>`}
 
         <div id="mentor-plano-slot">${
           plano
