@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmtQb05OSWJ4Mm00MU1lblRTNUVZN1FVSjkrZVlmUklUK0o0bk9tVkZ0V25tcy9PVVZ0UmhSeVVIdFZEYU9MMk1PNFhjVWlaR3gvR0hTbFcwS0t2RUE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDAzMjIxCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTEuMF94NjQtc2V0dXAuZXhlCjRobit6V1ZMZGNmQ0hUMDRtb1ExeTRCaVZMbDVTMWhubFFmYkcrLzBwL0FES1Y3UElWZXdCZXdXQWZkVXBxak1jS2RWUVl4N1VidVV2N3d5OHRKekJnPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.11.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnJNRlpLdGhvQUlGb0NoTVNXYUtXeHMzVnRBWWtGTjU1T0dLaTJJWmd2TDRXWm9ITHlwQ0NMU0VWclcyWExUcEhyRFp2Z0JCK2JzVzFXdis2NTk0M2dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDA2MjM5CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTIuMF94NjQtc2V0dXAuZXhlCmhMMzROaVFPRTA0bU1laW9ja014aDlKSFMySm5vNEMrM0M2ajlSTy94ang0NHo4dVhwenVMV3hUT0Z3UnoycUlBWUQyMkNzR2J3YXBmcUZSN09iV0F3PT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.12.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-30T01:47:10Z",
-  "version": "0.11.0",
-  "notes": "Transcricao das aulas gravadas (Gemini com chave paga, retomavel, editavel), notas no minuto da aula e aula no chat do Mentor com o tempo."
+  "pub_date": "2026-11-30T02:37:29Z",
+  "version": "0.12.0",
+  "notes": "Aula x material com referencias conferidas, transcricao tambem com a chave gratuita, M4A/AAC/video MP4 em partes, transcricao sincronizada entre aparelhos."
 }
