@@ -29,6 +29,8 @@ import bot from "lucide-static/icons/bot.svg?raw";
 import notebookPen from "lucide-static/icons/notebook-pen.svg?raw";
 import timer from "lucide-static/icons/timer.svg?raw"; // redesign C13: CTA «Ver sessão»
 import messageCircle from "lucide-static/icons/message-circle.svg?raw"; // redesign C13: «Conversar»
+import calendarX from "lucide-static/icons/calendar-x.svg?raw"; // redesign C13: «Sem data»
+import calendarPlus from "lucide-static/icons/calendar-plus.svg?raw"; // redesign C13: «Agendar»
 import landmark from "lucide-static/icons/landmark.svg?raw";
 // Configurações + Hoje (cabeçalhos de seção e botões)
 import palette from "lucide-static/icons/palette.svg?raw";
@@ -186,6 +188,8 @@ const MAPA = {
   "notebook-pen": notebookPen,
   timer,
   "message-circle": messageCircle,
+  "calendar-x": calendarX,
+  "calendar-plus": calendarPlus,
   landmark,
   palette,
   bell,

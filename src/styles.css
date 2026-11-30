@@ -4327,10 +4327,25 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-mais-menu .lnk { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: var(--radius-sm); text-align: left; }
 .dia-mais-menu .lnk:hover { background: var(--surface-2); }
 .dia-mais-menu .dia-mover-sel { display: block; width: 100%; height: 40px; margin: 0 0 2px; font-size: var(--fs-sm); }
+/* Redesign C13 (PR 8): visão Tarefas — as datadas da semana em lista; depois, as sem data. */
+.sem-data-link { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; font-weight: var(--fw-medium); }
+.tarefas-datadas { margin-bottom: 8px; }
+.tarefas-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
+.tarefas-barra h3 { margin: 0; font-size: var(--fs-md); display: flex; gap: 8px; align-items: baseline; }
+.seg.seg-sm button { padding: 4px 12px; font-size: var(--fs-xs); }
+/* Sem colunas de dia para soltar: aqui o «⋯» (com «Mover para…») aparece também no computador. */
+.tarefas-datadas .dia-grip { visibility: hidden; }
+.tarefas-datadas .dia-mais { display: block; }
+.tarefas-datadas .dia-item-acoes { display: none; }
+.tarefas-feitas { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+.secao-sem-data { display: flex; align-items: baseline; gap: 8px; margin: 28px 0 10px; padding-top: 18px; border-top: 1px solid var(--border); font-size: var(--fs-md); }
+.miss-agendar { width: auto !important; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; color: var(--primary-d); border-color: var(--primary-soft-border); }
 @media (hover: none), (max-width: 560px) {
   .dia-item { grid-template-columns: 0 36px minmax(0, 1fr) auto; }
   .dia-item-acoes { display: none; }
   .dia-mais { display: block; }
+  .miss-agendar .rot-l { display: none; }
+  .miss-agendar { width: 44px !important; height: 44px; justify-content: center; padding: 0; }
 }
 .tarefa-tempo { flex-shrink: 0; white-space: nowrap; }
 .dia-tempo { white-space: nowrap; }
@@ -7656,6 +7671,8 @@ body:not(:has(.fc-foco)) .cf:not(.ativo) .cf-btn { width: 40px; }
 body:not(:has(.fc-foco)) .cf.ativo .cf-btn { min-width: 96px; padding: 0 12px; }
 body:not(:has(.fc-foco)) .cf .cf-btn-t { font-family: var(--font-mono); color: var(--text); }
 /* O topo reserva o espaço da pílula (maior quando o cronômetro mostra o tempo). */
+/* A pílula fica no topo: o «esconder botões ao rolar/digitar» (fabs-ocultos/fabs-digitando) não vale para ela. */
+body:not(:has(.fc-foco)).fabs-ocultos #crono-fab, body:not(:has(.fc-foco)).fabs-digitando #crono-fab { transform: none; opacity: 1; pointer-events: auto; }
 body:not(.onboarding) .topbar-inner { padding-right: 76px; }
 body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
 @media (max-width: 900px) {
