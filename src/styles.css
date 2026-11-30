@@ -7518,3 +7518,21 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .grav-nota { background: var(--surface-2); border-radius: 6px; padding: 4px 8px; }
 .grav-nota-txt { flex: 1; white-space: pre-wrap; }
 .grav-sugestao { margin: 0; }
+
+/* Origem de cada coisa (Onda 8): professor disse · material diz · você anotou · IA inferiu */
+.origem-rotulo { display: inline-block; font-size: var(--fs-2xs, 11px); font-weight: 600; line-height: 1.4; padding: 0 6px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; vertical-align: 1px; }
+.origem-prof { background: var(--primary-soft); color: var(--primary-d); border-color: var(--primary-soft-border); }
+.origem-mat { background: var(--success-soft); color: var(--success-ink); }
+.origem-voce { background: var(--warn-soft); color: var(--warn-ink); }
+.origem-ia { background: var(--surface-2); color: var(--muted); border-color: var(--border); font-style: italic; }
+.origem-guia { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.origem-ia-txt { color: var(--muted); font-style: italic; }
+.origem-ref { margin-right: 6px; white-space: nowrap; }
+.grav-comp { margin: 4px 0 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; }
+.grav-comp-vazia { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+.grav-comp-grupo summary { cursor: pointer; }
+.grav-comp-grupo ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.grav-comp-item p + p { margin-top: 2px; }
+.grav-comp-refs { margin-top: 2px; }
+.grav-comp-legenda { margin-top: 2px; }
+.chip-tipo { font-size: var(--fs-2xs, 11px); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }

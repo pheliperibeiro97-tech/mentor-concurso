@@ -41,6 +41,26 @@ ok(sit.feitos === 2 && sit.total === 3 && !sit.completa && sit.duvidosos === 1, 
 ok(T.situacao({ blocos: 2 }, dados).completa, "completa quando todos os blocos têm transcrição");
 ok(perto(T.custoEstimadoUSD(3600), 0.0886, 0.001), "custo estimado de 1 h: " + T.custoEstimadoUSD(3600));
 
+// ---- Lotes (cota gratuita: até 5 trechos seguidos, até 5 min por pedido)
+const lotes = T.planejarLotes([0, 1, 2, 3, 4, 5, 6, 9, 10], [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]);
+ok(JSON.stringify(lotes) === "[[0,1,2,3,4],[5,6],[9,10]]", "lotes de até 5 trechos SEGUIDOS: " + JSON.stringify(lotes));
+ok(JSON.stringify(T.planejarLotes([0, 1, 2], [300, 300, 120])) === "[[0],[1],[2]]", "partes de 5 min vão sozinhas");
+ok(JSON.stringify(T.planejarLotes([0, 1, 2], [120, 120, 120])) === "[[0,1],[2]]", "não passa de 5 min por pedido");
+ok(JSON.stringify(T.planejarLotes([3, 1, 2], [])) === "[[1,2,3]]", "sem durações: 60 s cada, em ordem");
+const partesLote = [{ n: 4, offset: 240, dur: 60 }, { n: 5, offset: 300, dur: 60 }, { n: 6, offset: 360, dur: 30 }];
+const dist = T.distribuirSegmentos({ segmentos: [
+  { parte: 1, inicio: "00:10", texto: "primeira parte, tempo da parte" },
+  { parte: 2, inicio: "00:05", texto: "segunda parte, tempo da parte" },
+  { parte: 2, inicio: "01:10", texto: "segunda parte, tempo contado do começo do lote" },
+  { inicio: "02:05", texto: "sem parte: o tempo do lote decide (terceira)" },
+] }, partesLote);
+ok(dist.get(4).length === 1 && dist.get(4)[0].t === 250, "parte 1: tempo absoluto = offset + tempo da parte");
+ok(dist.get(5).length === 2 && dist.get(5)[0].t === 305 && dist.get(5)[1].t === 310, "parte 2: aceita tempo da parte E tempo do lote: " + JSON.stringify(dist.get(5).map((x) => x.t)));
+ok(dist.get(6).length === 1 && dist.get(6)[0].t === 365, "sem «parte»: vai para o trecho certo pelo tempo do lote");
+const vazio = T.distribuirSegmentos({ segmentos: [] }, partesLote);
+ok([4, 5, 6].every((n) => Array.isArray(vazio.get(n)) && vazio.get(n).length === 0), "silêncio: todo trecho do lote aparece (vazio), para contar como feito");
+ok(T.distribuirSegmentos({ segmentos: [{ inicio: "00:03", texto: "um só" }] }, [{ n: 0, offset: 0, dur: 60 }]).get(0)[0].t === 3, "lote de um trecho sem «parte»");
+
 // ---- Cache + armazenamento (blob falso)
 const mem = new Map();
 T.usarArmazenamento({ getBlob: async (k) => mem.get(k), setBlob: async (k, v) => { mem.set(k, JSON.parse(JSON.stringify(v))); }, delBlob: async (k) => { mem.delete(k); } });
@@ -54,6 +74,21 @@ await T.apagarTranscricao("g1");
 ok(!mem.has("trans:g1") && !T.transcricaoEmMemoria("g1"), "apagar tira do blob e da memória");
 mem.set("trans:g2", { v: 1, blocos: { 0: [{ t: 0, texto: "do blob" }] } });
 ok((await T.carregarTranscricao("g2")).blocos[0][0].texto === "do blob" && T.transcricaoEmMemoria("g2"), "carregar traz do blob para a memória");
+
+// ---- Sincronização: a versão do estado manda; pedidos simultâneos fazem UMA busca
+const velha = { v: 1, blocos: { 0: [{ t: 0, texto: "versão velha" }] } };
+const nova = { v: 1, blocos: { 0: [{ t: 0, texto: "versão corrigida em outro aparelho" }] } };
+mem.set("trans:g3", JSON.parse(JSON.stringify(velha)));
+let chamadas = 0;
+T.usarRemoto(async (id) => { chamadas++; await new Promise((ok) => setTimeout(ok, 30)); return id === "g3" ? JSON.parse(JSON.stringify(nova)) : null; });
+const [r1, r2] = await Promise.all([T.carregarTranscricao("g3", T.assinatura(nova)), T.carregarTranscricao("g3", T.assinatura(nova))]);
+ok(chamadas === 1 && r1.blocos[0][0].texto === nova.blocos[0][0].texto && r2 === r1, `pedidos simultâneos: uma busca só, os dois com a versão nova (${chamadas} busca)`);
+ok(mem.get("trans:g3").blocos[0][0].texto === nova.blocos[0][0].texto, "a versão do cofre fica guardada neste aparelho");
+ok((await T.carregarTranscricao("g3", T.assinatura(nova))) && chamadas === 1, "com a cópia certa, não busca de novo");
+ok((await T.carregarTranscricao("g3")).blocos[0][0].texto === nova.blocos[0][0].texto && chamadas === 1, "sem assinatura esperada: só a cópia daqui");
+ok((await T.carregarTranscricao("g4", "outra")) === null && chamadas === 2, "sem cópia e sem objeto no cofre: nada (e não insiste antes de 1 minuto)");
+ok((await T.carregarTranscricao("g4", "outra")) === null && chamadas === 2, "intervalo de 1 minuto entre buscas da mesma versão");
+T.usarRemoto(null);
 
 // ---- MP3: corte na fronteira dos quadros, duração exata, ID3 e lixo tolerados
 const QUADRO = 417; // MPEG-1 Layer III, 128 kbps, 44,1 kHz, sem padding

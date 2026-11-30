@@ -63,6 +63,59 @@ export function normalizarSegmentos(resp, { offset = 0, duracao = null } = {}) {
   return out;
 }
 
+// ---- Lotes: vários trechos num pedido só ----------------------------------------------------
+// A cota GRATUITA do Gemini conta pedidos por dia: 1 hora de aula em trechos de 1 minuto seriam
+// 60 pedidos. Num pedido vão até 5 trechos SEGUIDOS (no máximo 5 minutos de áudio), cada um
+// rotulado; 1 hora vira 12 pedidos. Trecho importado de 5 minutos vai sozinho.
+export const LOTE_MAX_PARTES = 5;
+export const LOTE_MAX_SEG = 300;
+export function planejarLotes(pendentes, durBlocos = [], { maxPartes = LOTE_MAX_PARTES, maxSeg = LOTE_MAX_SEG } = {}) {
+  const dur = (n) => (Number(durBlocos[n]) > 0 ? Number(durBlocos[n]) : 60);
+  const lotes = [];
+  let atual = null, seg = 0;
+  for (const n of [...pendentes].sort((a, b) => a - b)) {
+    const cabe = atual && atual[atual.length - 1] === n - 1 && atual.length < maxPartes && seg + dur(n) <= maxSeg;
+    if (!cabe) { atual = [n]; seg = dur(n); lotes.push(atual); }
+    else { atual.push(n); seg += dur(n); }
+  }
+  return lotes;
+}
+
+// Resposta de um lote → segmentos por trecho, com tempo ABSOLUTO. `partes`: [{ n, offset, dur }]
+// na ordem enviada. Cada segmento deveria trazer `parte` (1..N) e o tempo contado do começo
+// DAQUELA parte; quando a IA conta o tempo do começo do LOTE (tempo maior que a parte) ou não
+// diz a parte, o tempo decide a qual trecho ele pertence. Devolve Map n → segmentos (todo
+// trecho do lote aparece, nem que seja vazio: silêncio também é trecho transcrito).
+export function distribuirSegmentos(resp, partes) {
+  const lista = Array.isArray(resp) ? resp : resp && Array.isArray(resp.segmentos) ? resp.segmentos : [];
+  const inicioNoLote = [];
+  let acc = 0;
+  for (const p of partes) { inicioNoLote.push(acc); acc += p.dur || 0; }
+  const total = acc;
+  const porTempoNoLote = (t) => {
+    let i = 0;
+    for (let k = 0; k < partes.length; k++) if (inicioNoLote[k] <= t) i = k;
+    return { i, rel: t - inicioNoLote[i] };
+  };
+  const brutos = new Map(partes.map((p) => [p.n, []]));
+  for (const s of lista) {
+    const t = lerTempo(s && (s.inicio ?? s.t ?? s.start));
+    let i = Number(s && s.parte) - 1;
+    let rel = t;
+    if (!(i >= 0 && i < partes.length)) {
+      if (t === null) i = partes.length === 1 ? 0 : -1;
+      else ({ i, rel } = porTempoNoLote(t));
+    } else if (t !== null && partes.length > 1 && t > (partes[i].dur || 0) + 2 && t <= total + 2 && t >= inicioNoLote[i]) {
+      rel = t - inicioNoLote[i]; // a IA contou do começo do lote
+    }
+    if (i < 0) i = 0;
+    brutos.get(partes[i].n).push({ ...s, inicio: rel === null ? undefined : rel });
+  }
+  const out = new Map();
+  for (const p of partes) out.set(p.n, normalizarSegmentos(brutos.get(p.n), { offset: p.offset, duracao: p.dur || null }));
+  return out;
+}
+
 // Todos os segmentos de uma transcrição, em ordem de tempo.
 export function segmentosEmOrdem(dados) {
   const blocos = (dados && dados.blocos) || {};
@@ -109,14 +162,66 @@ let blobs = null; // { getBlob, setBlob, delBlob } injetados (o teste roda sem p
 export function usarArmazenamento(b) { blobs = b; }
 const chave = (id) => `trans:${id}`;
 
-export async function carregarTranscricao(id) {
-  if (cache.has(id)) return cache.get(id);
-  if (!blobs) return null;
-  try {
-    const v = await blobs.getBlob(chave(id));
-    if (v && v.blocos) { cache.set(id, v); versao++; return v; }
-  } catch (_) {}
-  return null;
+// ---- Sincronização (só o TEXTO; o áudio fica no aparelho que gravou) ----------------------
+// A assinatura da transcrição vai no estado da gravação (`g.transcricao.hash`), que sincroniza.
+// O aparelho que tem o texto com a assinatura vencedora sobe o texto cifrado para o cofre
+// (src/sync-nuvem.js, objeto `t_<gravação>`); o aparelho cuja cópia não bate busca de lá.
+export function assinatura(dados) {
+  const s = Object.keys((dados && dados.blocos) || {}).map(Number).sort((a, b) => a - b)
+    .map((n) => n + ":" + (dados.blocos[n] || []).map((x) => `${x.t}|${x.texto}|${x.duvidoso ? 1 : 0}|${x.editado ? 1 : 0}`).join("\u0001"))
+    .join("\u0002");
+  // cyrb53: 53 bits, rápido e estável (não é criptográfico; só identifica a versão).
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+let remoto = null; // async (id) => dados | null — registrado pelo src/sync-nuvem.js
+export function usarRemoto(fn) { remoto = fn; }
+// Última busca no cofre por versão (id#hash): no máximo uma a cada minuto, para não martelar o
+// cofre a cada redesenho — e sem desistir para sempre se o outro aparelho ainda não subiu.
+const ultimaBusca = new Map();
+const INTERVALO_BUSCA = 60000;
+
+// Traz a transcrição para a memória. `hashEsperado` (o do estado): se a cópia daqui não bate
+// (outro aparelho transcreveu ou corrigiu), busca no cofre e guarda a nova aqui. Pedidos
+// simultâneos da mesma versão esperam a MESMA busca: antes, o segundo (a tela redesenhando
+// enquanto o chat carregava) via "já tentei" e devolvia a cópia velha.
+const emCurso = new Map();
+export function carregarTranscricao(id, hashEsperado = null) {
+  const k = id + "#" + (hashEsperado || "");
+  if (emCurso.has(k)) return emCurso.get(k);
+  const p = carregarAgora(id, hashEsperado).finally(() => emCurso.delete(k));
+  emCurso.set(k, p);
+  return p;
+}
+async function carregarAgora(id, hashEsperado) {
+  const bate = (v) => !hashEsperado || assinatura(v) === hashEsperado;
+  if (cache.has(id) && bate(cache.get(id))) return cache.get(id);
+  let local = cache.get(id) || null;
+  if (!local && blobs) {
+    try {
+      const v = await blobs.getBlob(chave(id));
+      if (v && v.blocos) local = v;
+    } catch (_) {}
+  }
+  if (local && bate(local)) { cache.set(id, local); versao++; return local; }
+  const kBusca = id + "#" + hashEsperado;
+  if (hashEsperado && remoto && Date.now() - (ultimaBusca.get(kBusca) || 0) > INTERVALO_BUSCA) {
+    ultimaBusca.set(kBusca, Date.now());
+    try {
+      const v = await remoto(id);
+      if (v && v.blocos) {
+        cache.set(id, v);
+        versao++;
+        if (blobs) await blobs.setBlob(chave(id), v);
+        return v;
+      }
+    } catch (_) {}
+  }
+  if (local) { cache.set(id, local); versao++; }
+  return local;
 }
 export async function salvarBlocoTranscrito(id, n, segmentos) {
   const d = cache.get(id) || { v: 1, blocos: {} };

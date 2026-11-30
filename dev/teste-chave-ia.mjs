@@ -29,7 +29,10 @@ ok(!/[?&]key=/.test(codigo), "não pode sobrar `?key=` montado na URL do Gemini"
 
 // Todas as chamadas ao Gemini têm de mandar o cabeçalho oficial.
 const comHeader = [...prov.matchAll(/headers: cabecalhosGemini\(cfg\)/g)].length;
-ok(comHeader === 5, `esperava as 5 chamadas do Gemini com o cabeçalho (achei ${comHeader})`);
+// Conta os PONTOS DE CHAMADA (fetchIA/fetch com POST) em vez de um número fixo: cada função
+// nova que chama o Gemini (ex.: a transcrição em lotes, Onda 8) entra na conta sozinha.
+const pontos = [...codigo.matchAll(/await fetchIA\(url,|await fetch\(url, \{ method: "POST"/g)].length;
+ok(pontos >= 6 && comHeader === pontos, `toda chamada do Gemini manda o cabeçalho: ${comHeader} com cabeçalho em ${pontos} pontos de chamada`);
 ok(/"x-goog-api-key": \(cfg\.iaKey \|\| ""\)\.trim\(\)/.test(prov),
   "o cabeçalho tem de ser o `x-goog-api-key` da API");
 
