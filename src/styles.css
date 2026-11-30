@@ -4500,11 +4500,11 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-panel.oculto { opacity: 0; transform: translateY(12px) scale(0.98); pointer-events: none; }
 .chat-panel.expandido { width: min(560px, calc(100vw - 32px)); height: calc(100vh - 120px); }
 .chat-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
-  background: linear-gradient(135deg, var(--primary), var(--accent-d)); color: #fff; }
+  background: var(--surface); color: var(--text); border-bottom: 1px solid var(--border); }
 .chat-head .chat-sub { font-size: var(--fs-2xs); opacity: 0.85; }
 .chat-head-id { min-width: 0; }
-.chat-x, .chat-exp { background: rgba(255,255,255,0.15); border: none; color: #fff; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; flex-shrink: 0; font-size: var(--fs-md); line-height: 1; }
-.chat-x:hover, .chat-exp:hover { background: rgba(255,255,255,0.28); }
+.chat-x, .chat-exp { background: transparent; border: none; color: var(--muted); width: 28px; height: 28px; border-radius: 6px; cursor: pointer; flex-shrink: 0; font-size: var(--fs-md); line-height: 1; }
+.chat-x:hover, .chat-exp:hover { background: var(--surface-2); color: var(--text); }
 /* Limpar conversa: link discreto na barra de controles (não no header, ao lado do fechar) */
 .chat-limpar { background: none; border: none; color: var(--muted); cursor: pointer; font-size: var(--fs-2xs); padding: 2px 4px; border-radius: 6px; }
 .chat-limpar:hover { color: var(--danger); text-decoration: underline; }
@@ -4995,6 +4995,58 @@ label.inline > select{margin-left:6px}
   border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--border);
   font: 700 .72rem/1 var(--font-num); color: var(--text-2); }
 .mentor-item { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+/* ===== Redesign C13 (PR 7): tela Mentor ===== */
+.mentor-head { display: flex; align-items: flex-end; gap: 12px; }
+.mentor-head h1 { margin: 2px 0 0; }
+.mentor-head-acoes { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.mentor-sem-ia { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin: 0 0 18px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); }
+.mentor-sem-ia .ico { color: var(--accent); margin-top: 2px; }
+#mentor-plano-slot .mentor-grupo:first-of-type { border-top: 0; margin-top: 4px; }
+.mentor-rec { padding: 12px 0; border-top: 1px solid var(--border); }
+.mentor-rec:first-of-type { border-top: 0; }
+.mentor-rec .mentor-item { align-items: center; }
+.mentor-rec-tit { font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.mentor-rec-meta { margin: 2px 0 0 26px; color: var(--muted); font-size: var(--fs-xs); }
+.mentor-ev { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 8px 0 0 26px; font-size: var(--fs-sm); align-items: baseline; }
+.mentor-ev dt { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: .02em; white-space: nowrap; }
+.mentor-ev dt .ico { width: 14px; height: 14px; }
+.mentor-ev dd { margin: 0; color: var(--text-2); }
+.mentor-ev .ev-app { color: var(--primary-d); }
+.mentor-ev .ev-ia { color: var(--accent-d); }
+.tag-nao-conferida { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-pill); font-size: var(--fs-2xs); font-weight: var(--fw-bold);
+  color: var(--warn-ink); border: 1px solid var(--warn-line); background: var(--warn-soft); }
+.tag-nao-conferida .ico { width: 12px; height: 12px; }
+.mentor-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.mentor-descartar { color: var(--muted); }
+.mentor-secoes { margin-top: 32px; border-top: 1px solid var(--border); }
+.mentor-sec { border-bottom: 1px solid var(--border); }
+.mentor-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 52px; cursor: pointer; font-weight: var(--fw-semibold); }
+.mentor-sec > summary::-webkit-details-marker { display: none; }
+.mentor-sec-chev { display: inline-flex; color: var(--muted); transition: transform var(--dur-1); }
+.mentor-sec[open] .mentor-sec-chev { transform: rotate(90deg); }
+.mentor-sec-res { margin-left: auto; color: var(--muted); font-weight: var(--fw-regular); font-size: var(--fs-sm); }
+.mentor-sec-corpo { padding: 0 0 16px; }
+/* As seções antigas viram conteúdo da seção recolhida: sem moldura de cartão nem título repetido. */
+.mentor-sec-corpo > .card { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; }
+.mentor-sec-corpo > .card > .plano-h:first-child { display: none; }
+/* Conversa ancorada (≥1200 px): o MESMO #chat-panel vira a coluna da direita (chat.js ancorarChat). */
+@media (min-width: 1201px) {
+  .chat-panel.ancorado { top: calc(57px + 24px + env(safe-area-inset-top)); bottom: 24px; right: 24px; width: 400px; height: auto; max-height: none; }
+  .chat-panel.ancorado .chat-x, .chat-panel.ancorado .chat-exp { display: none; }
+  body:has(.chat-panel.ancorado) .content[data-rota="mentor"] { padding-right: calc(400px + 24px + clamp(18px, 3.2vw, 48px)); max-width: none; }
+  .mentor-conversar { display: none; }
+}
+@media (max-width: 560px) {
+  .mentor-head .rot-l { display: none; }
+  .page-head.mentor-head { flex-direction: row; align-items: flex-end; }
+  .mentor-head-acoes .btn-imprimir, .mentor-head-acoes [data-action="imprimir"] { display: none; }
+  .mentor-ev { grid-template-columns: 1fr; gap: 2px; margin-left: 26px; }
+  .mentor-ev dd { margin-bottom: 6px; }
+  .mentor-acoes { position: sticky; bottom: 0; z-index: 3; padding: 10px 0; background: var(--bg); box-shadow: 0 -1px 0 var(--border), 0 -12px 20px -8px var(--bg), 0 40px 0 0 var(--bg); }
+  .mentor-acoes .btn-primary { flex: 1; }
+  .mentor-acoes [data-action="perguntar-plano"] { display: none; }
+  .mentor-descartar { flex-basis: 100%; }
+}
 /* Checkbox premium do plano do Mentor (antes eram as caixinhas nativas do SO — quebravam o ultrapremium). */
 .mentor-item input.ap { appearance: none; -webkit-appearance: none; width: 17px; height: 17px; margin: 2px 0 0; flex: none;
   border: 1.5px solid var(--border); border-radius: 5px; background: var(--surface); cursor: pointer; position: relative;

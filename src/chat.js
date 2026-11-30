@@ -437,6 +437,20 @@ export function montarChat(store, app) {
     abrir();
     if (texto != null && String(texto).trim()) enviar(texto);
   };
+
+  // Redesign C13 (PR 7): na tela Mentor larga, o MESMO painel fica ancorado numa coluna à
+  // direita (só CSS: .chat-panel.ancorado). Mostra sem roubar o foco; ao sair, volta a fechado.
+  app.ancorarChat = (on) => {
+    if (on) {
+      panel.classList.add("ancorado");
+      panel.classList.remove("oculto");
+      panel.removeAttribute("inert");
+      input.removeAttribute("tabindex");
+    } else if (panel.classList.contains("ancorado")) {
+      panel.classList.remove("ancorado");
+      fechar();
+    }
+  };
 }
 
 // md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
