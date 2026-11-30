@@ -1467,8 +1467,8 @@ body.onboarding #crono-fab { display: none !important; }
 .cf-modos { display: flex; flex: 1; gap: 2px; margin: 0; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 3px; }
 .cf-modo { flex: 1; border: 0; background: transparent; color: var(--text-2); font: 600 0.78rem inherit; font-family: inherit; padding: 8px 4px; border-radius: 8px; cursor: pointer; }
 .cf-modo.on { background: var(--surface); color: var(--primary-d); box-shadow: var(--shadow-sm); }
-.cf-disp { text-align: center; padding: 14px; }
-.cf-big { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; font-weight: var(--fw-black); font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); }
+.cf-disp { text-align: center; padding: 20px 14px 14px; }
+.cf-big { font-weight: 600; font-size: 2.75rem; line-height: 1; letter-spacing: -0.02em; color: var(--text); }
 .cf.rodando .cf-big { color: var(--crono-cor, var(--primary)); }
 .cf.extra .cf-big { color: var(--warn); }
 .cf-cap { margin-top: 6px; font-size: .76rem; color: var(--muted); }
@@ -1478,29 +1478,32 @@ body.onboarding #crono-fab { display: none !important; }
 .cf-vinc svg { width: 13px; height: 13px; color: var(--primary); flex: none; }
 .cf-vinc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cf-presets { display: flex; gap: 6px; justify-content: center; align-items: center; margin: 0 14px; flex-wrap: wrap; }
-.cf-preset { border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-family: ui-monospace, monospace; font-weight: var(--fw-medium); font-size: .8rem; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.cf-presets .cf-preset, .cf-presets .cf-min { height: 34px; }
+.cf-preset { min-width: 44px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-family: var(--font-num, inherit); font-variant-numeric: tabular-nums; font-weight: 600; font-size: .82rem; padding: 0 10px; border-radius: var(--radius-pill); cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1); }
+.cf-preset:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); color: var(--text); }
 .cf-preset.on { border-color: var(--primary); color: var(--primary-d); background: var(--primary-soft); }
-.cf-livre { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--text-2); }
-.cf-min { width: 54px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); text-align: center; font-family: ui-monospace, monospace; font-weight: var(--fw-medium); font-size: .82rem; }
+.cf-livre { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; font-size: .78rem; line-height: 1; color: var(--muted); }
+.cf-min { width: 52px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); text-align: center; font-family: var(--font-num, inherit); font-variant-numeric: tabular-nums; font-weight: 600; font-size: .82rem; }
 .cf-pomo-fases { display: flex; gap: 6px; justify-content: center; margin: 0 14px; }
 .cf-fase { border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-weight: var(--fw-medium); font-size: .72rem; padding: 6px 10px; border-radius: 20px; }
 .cf-fase.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .cf-fase.on.pausa { background: var(--accent); border-color: var(--accent); }
 .cf-pomo-sess { text-align: center; margin-top: 8px; font-size: .76rem; color: var(--muted); font-weight: var(--fw-medium); }
-.cf-pomo-cfg { margin: 8px 14px 0; }
+.cf-pomo-cfg { margin: 8px 14px 0; text-align: center; }
+.cf-pomo-cfg[open] { text-align: left; }
 .cf-pomo-cfg > summary { list-style: none; cursor: pointer; font-size: .74rem; color: var(--primary-d); display: inline-flex; align-items: center; gap: 6px; user-select: none; }
 .cf-pomo-cfg > summary::-webkit-details-marker { display: none; }
 .cf-pomo-cfg > summary svg { width: 13px; height: 13px; }
 .cf-pomo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .cf-pomo-grid label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: .74rem; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 4px 8px; }
-.cf-pomo-grid input { width: 42px; height: 26px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); text-align: center; font-family: ui-monospace, monospace; font-weight: var(--fw-medium); font-size: .8rem; }
-.cf-ctrl { display: flex; align-items: center; gap: 8px; padding: 14px; }
-.cf-play { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); cursor: pointer; display: grid; place-items: center; box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--primary) 70%, transparent); }
+.cf-pomo-grid input { width: 42px; height: 26px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); text-align: center; font-family: var(--font-num, inherit); font-variant-numeric: tabular-nums; font-weight: 600; font-size: .8rem; }
+.cf-ctrl { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; padding: 16px 14px; }
+.cf-play { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); cursor: pointer; display: grid; place-items: center; box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--primary) 70%, transparent); }
 .cf-play svg { width: 22px; height: 22px; }
 .cf-sec { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); cursor: pointer; display: grid; place-items: center; }
 .cf-sec svg { width: 17px; height: 17px; }
 .cf-sec:hover { border-color: var(--primary); color: var(--text); }
-.cf-reg { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--primary); color: var(--on-primary); font-weight: var(--fw-medium); font-size: .8rem; font-family: inherit; cursor: pointer; }
+.cf-reg { order: 9; flex: 1 0 100%; justify-content: center; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--primary); color: var(--on-primary); font-weight: var(--fw-medium); font-size: .8rem; font-family: inherit; cursor: pointer; }
 .cf-reg svg { width: 16px; height: 16px; }
 @media (max-width: 560px) { .cf { right: 22px; bottom: 146px; } .cf-pop { width: calc(100vw - 24px); } }
 
@@ -1515,7 +1518,7 @@ body.onboarding #crono-fab { display: none !important; }
   background: var(--surface); color: var(--text-2); cursor: pointer; display: grid; place-items: center; box-shadow: var(--elev-2); }
 .cf-full-fechar:hover { color: var(--text); border-color: var(--primary); }
 .cf-full-fechar svg { width: 18px; height: 18px; }
-.cf-full-big { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; font-weight: var(--fw-black);
+.cf-full-big { font-weight: 600; letter-spacing: -0.02em;
   font-size: clamp(3.2rem, 12vw, 7rem); line-height: 1; font-variant-numeric: tabular-nums; color: var(--crono-cor, var(--primary)); }
 .cf-full-cap { font-size: 1rem; color: var(--muted); }
 .cf-full-ctrl { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
@@ -7679,6 +7682,8 @@ body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
   body:not(.onboarding) .topbar-inner { padding-right: 72px; }
   body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 128px; }
   .cf-pop, .lf-pop { max-height: calc(100dvh - 140px); overflow-y: auto; }
+  /* A pílula está no topo: o painel abre logo abaixo dela (antes herdava a âncora da barra inferior). */
+  body:not(:has(.fc-foco)) .cf-pop { top: calc(60px + env(safe-area-inset-top)); bottom: auto; max-height: calc(100dvh - 140px - env(safe-area-inset-top)); }
   .chat-panel { bottom: calc(68px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 128px); }
   .content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   /* O «« de recolher a barra lateral não existe no celular (lá ela é um menu deslizante). */
@@ -7826,3 +7831,20 @@ body:not(:has(.fc-foco)):has(#chat-panel:not(.oculto)) #crono-fab { display: fle
 .mentor-sem-ia .msi-ico svg { width: 16px; height: 16px; }
 .mentor-sem-ia .msi-txt { flex: 1; min-width: 0; }
 .mentor-sem-ia .msi-acao { flex: none; font-weight: var(--fw-semibold); }
+
+/* Alto contraste do Windows (forced-colors): o navegador apaga fundos e sombras, e com eles
+   sumiam o preenchimento das barras de progresso e a marca do item escolhido nos
+   seletores. Aqui as barras ganham contorno e preenchimento na cor de destaque do sistema,
+   e o item escolhido fica com o fundo de destaque. */
+@media (forced-colors: active) {
+  .and-barra, .ed-prog-track, .g-track, .ce-bar, .ebl-bar, .lmp-bar, .ls-inc-bar, .lb-card-bar { border: 1px solid CanvasText; }
+  .and-barra > i, .ed-prog-bar, .g-bar-cob, .g-bar-aprov, .g-bar-sem-ok, .ce-bar > span, .ebl-bar > span, .lmp-bar > span, .ls-inc-bar > span, .lb-card-bar > span {
+    forced-color-adjust: none; background: Highlight;
+  }
+  .seg > button.on, .seg-fases > button.on, button[aria-pressed="true"], .cf-modo.on, .cf-preset.on, .cf-fase.on,
+  .nav-item.ativo, .mbb-item.ativo {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
+  }
+  .seg > button.on svg, .nav-item.ativo svg, .mbb-item.ativo svg { color: HighlightText; }
+  .cf-play { border: 2px solid ButtonText; }
+}

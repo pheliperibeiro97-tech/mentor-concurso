@@ -8,6 +8,21 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.14.0",
+    data: "novembro/2026",
+    titulo: "Visual novo: mais limpo, com o foco no que fazer agora",
+    itens: [
+      "Visual redesenhado em todo o app: tipografia nova, menos caixas e bordas, cores mais sóbrias e o mesmo cuidado nos temas claro e escuro.",
+      "Hoje: um cartão de foco com a tarefa do momento e «Começar agora». O botão não zera mais uma sessão que está rodando ou pausada; nesse caso ele vira «Continuar».",
+      "Ao registrar uma sessão da tarefa em foco, o app pergunta «Concluir a tarefa?». Sim: o foco passa para a próxima. Agora não: o foco fica nela. Marcar a tarefa no «Plano de hoje» também passa o foco adiante.",
+      "Sem botões flutuando por cima do texto: o cronômetro virou uma pílula no canto superior direito, que mostra o tempo enquanto roda. Lembretes ficam no Hoje e no menu lateral; a conversa com o Mentor, na tela Mentor e na busca (Ctrl K). No celular, a barra de baixo tem Hoje, Plano, Progresso e Mais.",
+      "Planejamento com duas visões, Semana e Tarefas, e as tarefas sem data dentro de Tarefas com o botão «Agendar». «Montar a semana» fica no topo; exportar, folgas e limpar, no menu ⋯.",
+      "Painel do cronômetro redesenhado: controles centralizados e, no celular, abrindo logo abaixo da pílula.",
+      "Funciona com o alto contraste do Windows: barras de progresso e o item escolhido continuam visíveis.",
+      "App de computador: a atualização automática voltou a funcionar (desde a 0.10.0 ela não encontrava a versão nova).",
+    ],
+  },
+  {
     v: "0.13.0",
     data: "novembro/2026",
     titulo: "Celular sem botões por cima do texto, mais legível e acessível",
