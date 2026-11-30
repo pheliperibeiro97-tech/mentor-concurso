@@ -70,7 +70,7 @@ export default function renderPlanejamento(root, app) {
     ${header("Planejamento", "Sua semana de estudos", botaoImprimir())}
 
     <div class="plano-resumo">
-      <span class="plano-resumo-rec">Agora: <b style="color:${plano.faseInfo.cor}">${plano.faseInfo.nome}</b>${plano.topico ? ` em <b>${esc(plano.topico.nome)}</b>` : ""}</span>
+      <span class="plano-resumo-rec">Agora: <b style="color:color-mix(in srgb, ${plano.faseInfo.cor} 55%, var(--text))">${plano.faseInfo.nome}</b>${plano.topico ? ` em <b>${esc(plano.topico.nome)}</b>` : ""}</span>
       <button class="lnk" data-action="ir-hoje">Ir para Hoje →</button>
       <span class="spacer"></span>
       <details class="plano-ciclo-det">

@@ -266,13 +266,18 @@ export const GUIA = [
       </ul>` },
 
   { id: "plataformas", grupo: "IA, dados e privacidade", titulo: "Onde usar: computador, navegador e celular", html: `
-      <p>São <b>três formas</b> de usar o Mentor, com os <b>mesmos dados</b> (basta ligar a sincronização por senha):</p>
-      <ul>
-        <li><b>Aplicativo de computador</b> (instalado): a versão mais completa. Tem os <b>recursos nativos</b> — buscar a lei direto no <b>Planalto</b>, salvar arquivos, notificações do sistema e atualização automática.</li>
-        <li><b>Navegador no computador</b>: abra o endereço do app no Chrome/Edge. Funciona igual, exceto os recursos nativos acima (nesses casos o app avisa "melhor no aplicativo").</li>
-        <li><b>Celular (navegador)</b>: abra o endereço e use <b>"Adicionar à tela inicial"</b> — vira um ícone e abre em tela cheia, como um app. Ideal para <b>revisar e estudar</b> (ler a lei, flashcards, questões, o Mentor); a parte de <b>montar</b> (importar PDF, organizar edital) fica melhor no computador.</li>
-      </ul>
-      <p class="muted small">Dica: comece pelo computador (onde você monta e importa) e use o celular para revisar nos intervalos — a senha mantém os dois em dia.</p>` },
+      <p>Você usa o Mentor no computador e no celular com os <b>mesmos dados</b> (basta ligar a sincronização por senha). A tabela diz o que já foi <b>testado</b> em cada lugar e o que <b>ainda não</b>: o app não promete o que não foi conferido.</p>
+      <table class="guia-tab">
+        <thead><tr><th>Onde</th><th>Situação</th><th>O que saber</th></tr></thead>
+        <tbody>
+          <tr><td><b>Aplicativo para Windows</b></td><td>Testado (é o principal)</td><td>A versão mais completa: lei direto do Planalto, arquivos na pasta, notificações do sistema e atualização automática.</td></tr>
+          <tr><td><b>Navegador no computador</b> (Chrome, Edge)</td><td>Testado</td><td>Igual ao aplicativo, menos os recursos nativos acima; nesses casos o app avisa "melhor no aplicativo".</td></tr>
+          <tr><td><b>Aplicativo para Mac</b></td><td>Gerado, ainda <b>não testado</b> num Mac</td><td>Sem assinatura da Apple: na primeira vez, abra por Ajustes › Privacidade e Segurança › "Abrir Mesmo Assim". Ainda sem atualização automática: baixe a versão nova.</td></tr>
+          <tr><td><b>Android</b> (Chrome)</td><td>Ainda <b>não testado</b> em aparelho</td><td>Instale por "Adicionar à tela inicial". Instalado, o Mentor aparece no "Compartilhar" de outros apps (o texto cai em "Mandar para o Mentor"). A gravação de aula pode parar com a tela apagada; o app avisa e guarda o que já gravou.</td></tr>
+          <tr><td><b>iPhone e iPad</b> (Safari)</td><td>Ainda <b>não testado</b> em aparelho</td><td>Instale por Compartilhar › "Adicionar à Tela de Início". Não aparece no "Compartilhar" de outros apps (o iOS não permite a apps da web). A gravação para ao bloquear a tela ou trocar de app. Sem instalar, o Safari pode apagar dados de site sem uso por 7 dias: instale e mantenha a sincronização ligada.</td></tr>
+        </tbody>
+      </table>
+      <p class="muted small">Dica: monte e importe no computador e use o celular para revisar nos intervalos; a senha mantém os dois em dia. A tabela é atualizada à medida que cada aparelho é testado de verdade.</p>` },
 ];
 
 // Versão para busca: título + texto puro (sem tags) de cada seção.

@@ -156,7 +156,7 @@ export function linhaConstanciaMes(sessoes, { folgaDias = [] } = {}) {
     cels += `<button class="ml-d l${n} ${ehFolga ? "ml-folga" : ""} ${iso === hoje ? "ml-hoje" : ""}" data-action="dia" data-dia="${iso}" data-tip="${esc(tip)}" data-tip-pos="cima">${dia}</button>`;
   }
   return `
-    <div class="mes-linha" role="img" aria-label="Constância de ${MES_LONGO[m - 1]}">
+    <div class="mes-linha" role="group" aria-label="Constância de ${MES_LONGO[m - 1]}">
       <div class="ml-mes muted small">${MES_LONGO[m - 1]}</div>
       <div class="ml-dias">${cels}</div>
       <div class="hm-legenda muted small">

@@ -91,6 +91,24 @@ export function entradaUnicaHTML() {
   </section>`;
 }
 
+// RASCUNHO (Onda 9): o texto sobrevive a um redesenho da tela Hoje. Antes, qualquer redesenho
+// em segundo plano (sincronização, fim do carregamento) trocava o campo por um vazio e levava o
+// que a pessoa estava digitando; o conteúdo vindo do "Compartilhar" do celular sumia assim.
+let rascunho = "";
+let mostrarAoLigar = false;
+// Põe um texto no campo (vindo de fora: o "Compartilhar" do celular). Vale mesmo que a tela
+// ainda não esteja montada: entra quando ela for desenhada. Sem dar foco: no celular o foco abre
+// o teclado por cima justamente do que chegou; a tela só rola até o cartão, com "Mandar" pronto.
+export function preencherEntradaUnica(texto) {
+  rascunho = String(texto || "");
+  mostrarAoLigar = true;
+  const ta = typeof document !== "undefined" && document.querySelector("#eu-texto");
+  if (ta) {
+    ta.value = rascunho;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
 // Abre o formulário do tipo, preenchido. `abridores` vem do chamador (as telas), para este
 // módulo não importar todas elas.
 export function ligarEntradaUnica(raiz, app, abridores) {
@@ -114,7 +132,12 @@ export function ligarEntradaUnica(raiz, app, abridores) {
       ${parecida ? `<span class="eu-aviso small">${icone("triangle-alert")} Parecida com uma questão que você já tem: «${esc(String(parecida.enunciado).slice(0, 70))}…»</span>` : ""}`;
   };
   let espera = null;
-  ta.addEventListener("input", () => { escolhido = null; clearTimeout(espera); espera = setTimeout(desenhar, 250); });
+  ta.addEventListener("input", () => { rascunho = ta.value; escolhido = null; clearTimeout(espera); espera = setTimeout(desenhar, 250); });
+  if (rascunho && !ta.value) {
+    ta.value = rascunho;
+    desenhar();
+    if (mostrarAoLigar) { mostrarAoLigar = false; setTimeout(() => card.scrollIntoView({ block: "center" }), 0); }
+  }
   det.addEventListener("click", (e) => { const b = e.target.closest("[data-eu-tipo]"); if (b) { escolhido = b.dataset.euTipo; desenhar(); } });
   const mandar = (arquivos) => {
     const texto = ta.value.trim();
@@ -123,7 +146,7 @@ export function ligarEntradaUnica(raiz, app, abridores) {
     const abrir = abridores[tipo];
     if (!abrir) return;
     abrir(texto, arquivos);
-    ta.value = ""; escolhido = null; desenhar();
+    ta.value = ""; rascunho = ""; escolhido = null; desenhar();
   };
   btn.addEventListener("click", () => mandar(null));
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); mandar(null); } });
