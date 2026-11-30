@@ -23,5 +23,8 @@ serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 machine-uid = "0.5"
 base64 = "0.22"
-# Gerenciador de Credenciais do Windows para a chave da IA e a senha do cofre (Onda 4).
-keyring = { version = "3", features = ["windows-native"] }
+# Cofre de segredos do SISTEMA para a chave da IA e a senha do cofre (Onda 4): Gerenciador de
+# Credenciais no Windows e Keychain no macOS (Onda 9). Sem o recurso da plataforma, o keyring 3
+# usa um armazenamento de TESTE que não persiste: no Mac, a chave sairia do banco e sumiria ao
+# fechar o app.
+keyring = { version = "3", features = ["windows-native", "apple-native"] }

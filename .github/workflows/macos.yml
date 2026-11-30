@@ -1,0 +1,68 @@
+# Build do app para macOS (Onda 9 da reconstrução, 29/11/2026).
+#
+# Universal (Apple Silicon + Intel), assinatura AD-HOC, SEM notarização: o Mac avisa que o
+# desenvolvedor não foi verificado e a pessoa abre por Ajustes > Privacidade e Segurança >
+# "Abrir Mesmo Assim". Sem os artefatos do atualizador: a chave de assinatura do atualizador
+# não sai da máquina do dono (não vai para os segredos do GitHub), então a atualização no Mac,
+# por ora, é baixar o .dmg de novo.
+#
+# Roda: em PR que mexe no Rust/Tauri (pega código que só compila no Windows, como o `cmd /C`
+# e o keyring sem o Keychain, achados na Onda 9), em cada release publicada e sob demanda.
+# Runner de macOS é gratuito em repositório público. Só usa o que já vem na imagem (rustup).
+name: macOS
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build universal (sem notarização)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Rust com os dois alvos do Mac
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - run: npm ci
+
+      - name: Build (universal, ad-hoc, sem atualizador)
+        run: >
+          npm run tauri build --
+          --target universal-apple-darwin
+          --bundles app,dmg
+          --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+
+      - name: Conferir o pacote
+        run: |
+          ls -la src-tauri/target/universal-apple-darwin/release/bundle/dmg/
+          lipo -info "src-tauri/target/universal-apple-darwin/release/bundle/macos/Mentor Concurso.app/Contents/MacOS/"*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mentor-concurso-macos
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          retention-days: 30
+          if-no-files-found: error
