@@ -610,6 +610,9 @@ function atualizarWidget() {
   // Botão FAB: tempo ao vivo quando ativo; "Cronômetro" quando ocioso.
   const btnT = widget.querySelector(".cf-btn-t");
   if (btnT) btnT.textContent = ativo() ? (over ? "+" : "") + fmtMMSS(displaySeg()) : "Cronômetro";
+  // Nome acessível = texto visível + função (WCAG 2.5.3): o tempo aparece na pílula do topo.
+  const btnF = widget.querySelector(".cf-btn");
+  if (btnF && btnT) btnF.setAttribute("aria-label", ativo() ? `${btnT.textContent}, abrir o cronômetro` : "Cronômetro");
   atualizarTelaCheia(); // independente do popover — a tela cheia pode estar aberta com o pop fechado
   if (!popAberto) return; // só atualiza o miolo do popover quando aberto
   widget.querySelectorAll(".cf-modo").forEach((b) => b.classList.toggle("on", b.getAttribute("data-modo") === s.modo));

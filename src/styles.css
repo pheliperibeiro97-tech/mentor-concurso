@@ -7602,7 +7602,7 @@ body:not(:has(.fc-foco)) .cf { top: calc(10px + env(safe-area-inset-top)); botto
 body:not(:has(.fc-foco)) .cf .cf-btn { height: 40px; min-width: 40px; border-radius: var(--radius-pill); box-shadow: var(--elev-1); transform: none; }
 body:not(:has(.fc-foco)) .cf:not(.ativo) .cf-btn { width: 40px; }
 body:not(:has(.fc-foco)) .cf.ativo .cf-btn { min-width: 96px; padding: 0 12px; }
-body:not(:has(.fc-foco)) .cf .cf-btn-t { font-family: var(--font-mono); }
+body:not(:has(.fc-foco)) .cf .cf-btn-t { font-family: var(--font-mono); color: var(--text); }
 /* O topo reserva o espaço da pílula (maior quando o cronômetro mostra o tempo). */
 body:not(.onboarding) .topbar-inner { padding-right: 76px; }
 body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
