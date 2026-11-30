@@ -7543,34 +7543,32 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .grav-comp-legenda { margin-top: 2px; }
 .chip-tipo { font-size: var(--fs-2xs, 11px); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
 
-/* ===== Onda 9: os botões flutuantes param de cobrir o conteúdo =====
-   Desktop: uma faixa à direita só deles (a coluna da direita das telas ficava por baixo da
-   pilha). Celular: os três ENCAIXADOS na barra inferior, à direita, com a altura dela — antes
-   eram uma fileira de três círculos por cima da leitura, que só descia ao rolar. Continuam em
-   todas as telas; no modo foco (sem barra inferior) voltam a flutuar acima dos controles. */
-@media (min-width: 901px) {
-  body:not(.onboarding) .content { padding-right: calc(clamp(18px, 3.2vw, 48px) + 64px); }
-}
+/* ===== Redesign C13 (PR 4): navegação sem botões flutuantes (decisão do usuário, 30/11) =====
+   Revoga o encaixe da Onda 9. Embaixo, só os 4 destinos; no topo, a busca e o cronômetro em
+   pílula. Chat e lembretes sem botão próprio: a conversa abre pela paleta («Continuar conversa
+   com o Mentor») e pela tela Mentor; os lembretes pela seção do Hoje e pelo item do menu.
+   Exceção (decisão antiga do usuário): no modo de leitura em foco (.fc-foco) os três continuam
+   flutuando — ali não há topo nem barra inferior. */
+body:not(:has(.fc-foco)) #chat-fab, body:not(:has(.fc-foco)) #lem-fab { display: none !important; }
+/* Cronômetro: o contêiner (#crono-fab, que também guarda o painel e a tela cheia) fica no canto
+   do TOPO; a pílula vem primeiro e o painel abre para baixo dela. */
+body:not(:has(.fc-foco)) .cf { top: calc(10px + env(safe-area-inset-top)); bottom: auto; right: 20px; flex-direction: column-reverse; z-index: calc(var(--z-nav) + 12); }
+body:not(:has(.fc-foco)) .cf .cf-btn { height: 40px; min-width: 40px; border-radius: var(--radius-pill); box-shadow: var(--elev-1); transform: none; }
+body:not(:has(.fc-foco)) .cf:not(.ativo) .cf-btn { width: 40px; }
+body:not(:has(.fc-foco)) .cf.ativo .cf-btn { min-width: 96px; padding: 0 12px; }
+body:not(:has(.fc-foco)) .cf .cf-btn-t { font-family: var(--font-mono); }
+/* O topo reserva o espaço da pílula (maior quando o cronômetro mostra o tempo). */
+body:not(.onboarding) .topbar-inner { padding-right: 76px; }
+body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
 @media (max-width: 900px) {
-  .mobile-bottombar { padding-right: 156px; }
   .mbb-lbl { white-space: nowrap; }
-  .chat-fab, .lf, .cf { bottom: calc(8px + env(safe-area-inset-bottom)); }
-  .chat-fab { width: 44px; height: 44px; right: 8px; z-index: calc(var(--z-nav) + 12); }
-  .lf { right: 56px; z-index: calc(var(--z-nav) + 12); }
-  .cf { right: 104px; z-index: calc(var(--z-nav) + 12); }
-  .lf-btn, .cf:not(.ativo) .cf-btn { width: 44px; height: 44px; }
-  /* Cronômetro rodando: o tempo cabe DENTRO do botão, embaixo do ícone (como os rótulos da barra) */
-  .cf.ativo .cf-btn { width: 48px; height: 44px; padding: 0; flex-direction: column; justify-content: center; gap: 0; border-radius: 12px; }
-  .cf.ativo .cf-btn svg { width: 16px; height: 16px; }
-  .cf.ativo .cf-btn-t { font-size: 10px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-  .cf-pop, .lf-pop { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  body:not(:has(.fc-foco)) .cf { right: 10px; top: calc(8px + env(safe-area-inset-top)); }
+  body:not(.onboarding) .topbar-inner { padding-right: 72px; }
+  body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 128px; }
+  .cf-pop, .lf-pop { max-height: calc(100dvh - 140px); overflow-y: auto; }
   .chat-panel { bottom: calc(68px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 128px); }
   .content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-  /* Encaixados na barra, não precisam mais sair da frente ao rolar. */
-  body.fabs-ocultos #chat-fab, body.fabs-digitando #chat-fab,
-  body.fabs-ocultos #crono-fab, body.fabs-digitando #crono-fab,
-  body.fabs-ocultos #lem-fab, body.fabs-digitando #lem-fab { transform: none; opacity: 1; pointer-events: auto; }
-  /* O "«" de recolher a barra lateral não existe no celular (lá ela é um menu deslizante). */
+  /* O «« de recolher a barra lateral não existe no celular (lá ela é um menu deslizante). */
   .sidebar-toggle, [data-sidebar-toggle] { display: none !important; }
   /* Modo foco: sem barra inferior, os botões voltam a flutuar acima dos controles do foco. */
   body:has(.fc-foco) .chat-fab, body:has(.fc-foco) .lf, body:has(.fc-foco) .cf { bottom: calc(96px + env(safe-area-inset-bottom)); }

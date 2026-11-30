@@ -22,7 +22,7 @@ import { verificarAtualizacao } from "./updater.js";
 import { sincronizarNuvemAoFechar, iniciarSyncNuvemAuto } from "./sync-nuvem.js";
 import { icone } from "./icones.js";
 import { temNovidade, abrirNovidades } from "./novidades.js";
-import { montarLembretesFab } from "./lembretes.js";
+import { montarLembretesFab, abrirLembretes } from "./lembretes.js";
 import { initTooltips, esconderTooltip } from "./tooltip.js";
 import { montarOrbs, setOrbsOffline } from "./orb.js";
 
@@ -295,6 +295,7 @@ function navHTML() {
         <div class="nav-secs">${colapsaveisHTML}</div>
         ${atalhosHTML ? `<div class="nav-atalhos">${atalhosHTML}</div>` : ""}
         <div class="nav-sistema">
+          <button class="nav-item" data-lembretes-menu title="Lembretes" data-tip="Lembretes" data-tip-trilho>${icone("notebook-pen")}<span>Lembretes</span></button>
           <button class="nav-item nav-novidades" data-novidades title="Novidades">${icone("sparkles")}<span>Novidades</span>${novidadeBadge ? '<span class="nov-badge"></span>' : ""}</button>
           ${configHTML}
         </div>
@@ -427,13 +428,16 @@ function bottomBarHTML() {
   const itens = AREAS.map((id) => {
     const r = ROTAS.find((x) => x.id === id);
     if (!r) return "";
-    return `<button class="mbb-item ${id === rotaAtual ? "ativo" : ""}" data-rota="${id}" aria-label="${esc(r.label)}">
+    const ativo = id === rotaAtual;
+    return `<button class="mbb-item ${ativo ? "ativo" : ""}" data-rota="${id}" title="${esc(r.label)}"${ativo ? ' aria-current="page"' : ""}>
       <span class="mbb-ico">${icone(r.icone)}</span><span class="mbb-lbl">${esc(ROTULO_CURTO[id] || r.label)}</span>
     </button>`;
   }).join("");
-  return `<nav class="mobile-bottombar">
+  // Redesign C13: rota fora das três (Mentor, Questões…) acende o «Mais» — a pessoa sabe onde está.
+  const noMais = !AREAS.includes(rotaAtual);
+  return `<nav class="mobile-bottombar" aria-label="Navegação principal">
     ${itens}
-    <button class="mbb-item mbb-mais" data-mbb-mais><span class="mbb-ico">${icone("menu")}</span><span class="mbb-lbl">Mais</span></button>
+    <button class="mbb-item mbb-mais ${noMais ? "ativo" : ""}" data-mbb-mais${noMais ? ' aria-current="page"' : ""}><span class="mbb-ico">${icone("menu")}</span><span class="mbb-lbl">Mais</span></button>
   </nav>`;
 }
 
@@ -656,6 +660,11 @@ function render(preservarScroll = true) {
   });
   root.querySelector("[data-toggle-sidebar]")?.addEventListener("click", () => {
     store.setConfig({ navFixa: !store.get().config.navFixa });
+  });
+  // Redesign C13: lembretes saíram do botão flutuante — o menu abre o mesmo painel do Hoje.
+  root.querySelector("[data-lembretes-menu]")?.addEventListener("click", () => {
+    document.body.classList.remove("nav-aberta");
+    abrirLembretes(store, () => { if (rotaAtual === "hoje") render(); });
   });
   root.querySelector("[data-novidades]")?.addEventListener("click", () => {
     abrirNovidades(store);
