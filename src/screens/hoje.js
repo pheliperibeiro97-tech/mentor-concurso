@@ -6,6 +6,7 @@ import { esc, fmtMMSS, fmtTempo, fmtData, fmtMin, todayISO, diaLocal } from "../
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "../ciclo.js";
 import * as crono from "../cronometro.js";
+import { estadoCtaFoco, executarCtaFoco, CTA_FOCO } from "../cta-foco.js";
 import { abrirRegistroSessao, abrirPropostaSessao } from "../registro-sessao.js";
 import { entradaUnicaHTML, ligarEntradaUnica } from "../entrada-unica.js";
 import { filaHTML, ligarFila } from "../fila-confirmar.js";
@@ -201,6 +202,8 @@ export default function renderHoje(root, app) {
     topicoRev: revFoco && revFoco.proxima && revFoco.proxima <= todayISO() && topicoSel ? topicoSel.id : "",
   };
   const ondePareiFase = ultimaSess ? (FASES[ultimaSess.fase] && FASES[ultimaSess.fase].nome) || "" : "";
+  // CTA do foco: Começar / Continuar / Ver sessão conforme o cronômetro (src/cta-foco.js).
+  const ctaFoco = estadoCtaFoco(crono.snapshot());
 
   root.innerHTML = `
     <div class="page-head hoje-head">
@@ -244,7 +247,7 @@ export default function renderHoje(root, app) {
       <div class="foco-acoes">
         ${
           st.topicos.length
-            ? `<button class="btn btn-primary btn-lg btn-foco" data-action="foco-comecar">${icone("play")} Começar agora</button>
+            ? `<button class="btn btn-primary btn-lg btn-foco" data-action="foco-comecar" data-cta-foco="${ctaFoco}" data-tip="${esc(CTA_FOCO[ctaFoco].dica)}">${icone(CTA_FOCO[ctaFoco].icone)} ${CTA_FOCO[ctaFoco].rotulo}</button>
         <button class="btn btn-ghost" data-action="ir-pratica" data-tip="Praticar questões deste tópico.">Questões</button>
         <button class="btn btn-ghost" data-action="foco-revisar" data-topico="${topicoSel ? topicoSel.id : ""}" data-tip="Revisar os flashcards do tópico em foco. (As demais revisões ficam no hub 'Revisões de hoje' abaixo.)">Revisar tópico atual</button>`
             : `<button class="btn btn-primary btn-lg" data-action="hub-ir" data-rota="edital">Montar meu edital →</button>`
@@ -350,6 +353,22 @@ export default function renderHoje(root, app) {
   // o confete ao cruzar o alvo do bloco enquanto o usuário está aqui.
   crono.setTelaHoje(true);
 
+  // O rótulo do CTA acompanha o cronômetro (iniciar/pausar pelo flutuante, pelo atalho ou pela
+  // janela não redesenham a Hoje). Troca só o botão, e só na TRANSIÇÃO de estado, não a cada
+  // tique — o ouvinte é chamado a cada segundo enquanto roda.
+  let ctaAtual = ctaFoco;
+  const pararCta = crono.onTick((snap) => {
+    const novo = estadoCtaFoco(snap);
+    if (novo === ctaAtual) return;
+    ctaAtual = novo;
+    const btn = root.querySelector("[data-cta-foco]");
+    if (!btn) return;
+    const c = CTA_FOCO[novo];
+    btn.setAttribute("data-cta-foco", novo);
+    btn.setAttribute("data-tip", c.dica);
+    btn.innerHTML = `${icone(c.icone)} ${c.rotulo}`;
+  });
+
   // Rotas que sabem filtrar por um tópico (via params.topicoId). Só nelas faz sentido
   // perguntar o ESCOPO (deste tópico x geral); nas demais abre o conteúdo como está.
   const ESCOPO_TOPICO = new Set(["pratica", "pratica-ce", "flashcards", "erros", "resumos", "mapas"]);
@@ -368,18 +387,9 @@ export default function renderHoje(root, app) {
   };
 
   bindActions(root, {
-    // "Começar agora": inicia o cronômetro e entra em modo foco (tela cheia imersiva).
-    "foco-comecar": () => {
-      // Bloco planejado tem duração definida → estuda como Timer (regressivo) desse tamanho,
-      // ligando o tempo do plano ao cronômetro mesmo se o modo atual for Pomodoro/Cronômetro.
-      // Sem bloco (foco do Mentor), mantém o modo e o tempo que o usuário já usa.
-      if (sel.blocoMin) {
-        crono.setModo("regressivo");
-        crono.setTarget(sel.blocoMin * 60);
-      }
-      crono.iniciar();
-      crono.setModoTela("focus");
-    },
+    // CTA do foco — Começar / Continuar / Ver sessão. Nunca zera uma sessão em andamento: o bloco do plano
+    // só é aplicado quando o cronômetro está parado e zerado (src/cta-foco.js).
+    "foco-comecar": () => executarCtaFoco(crono, { blocoMin: sel.blocoMin }),
     // Ícone de cronômetro: abre a tela cheia SEM iniciar — o usuário define modo/tempo e
     // dá play ali (deixa o cronômetro visível/acessível de novo, sem forçar o início).
     "abrir-crono": () => crono.setModoTela("focus"),
@@ -495,6 +505,7 @@ export default function renderHoje(root, app) {
     // Ao sair da tela: religa o mini-relógio flutuante em qualquer tela.
     // NÃO para o cronômetro — ele continua ticando no módulo global.
     crono.setTelaHoje(false);
+    pararCta();
   };
 }
 
