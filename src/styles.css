@@ -4297,7 +4297,6 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-item.m-revisao::before { background: var(--amber); } .dia-item.m-geral::before { background: var(--muted-2); }
 .dia-item > .dia-grip, .dia-item > .dia-grip-vazio { grid-column: 1; }
 .dia-chk { grid-column: 2; display: grid; place-items: center; width: 32px; height: 40px; cursor: pointer; }
-.dia-item-corpo { grid-column: 3; }
 .dia-item > .dia-item-acoes, .dia-item > .dia-mais, .dia-item > .rot-badge { grid-column: 4; justify-self: end; }
 .dia-item .missao-check { width: 18px; height: 18px; margin: 0; flex-shrink: 0; cursor: pointer; }
 .dia-item-corpo { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; grid-column: 3; }
