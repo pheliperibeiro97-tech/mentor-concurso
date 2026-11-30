@@ -17,7 +17,6 @@ import { abrirEditarResumo } from "./resumos.js";
 import { abrirAdicionarTarefas } from "./planejamento.js";
 import { abrirImportarMaterial } from "./documentos.js";
 import { abrirImportarLei } from "./leiseca/importar.js";
-import { progressRing } from "../viz.js";
 import { lembretesListaHTML, abrirLembretes, tratarCliqueLembrete } from "../lembretes.js";
 
 // Foco de agora. `tarefaId`/`tarefaTipo` apontam a TAREFA em foco — o foco não é mais só um
@@ -168,23 +167,24 @@ export default function renderHoje(root, app) {
     // clicável quando tinha um dos dois, e tarefa de cronograma importado não tem nenhum —
     // ficava impossível colocá-la em foco.
     const emFoco = !it.concluida && sel.tarefaId === it.id && sel.tarefaTipo === it.tipo;
-    return `<div class="pb pb-task${it.concluida ? " pb-done" : ""}${emFoco ? " pb-foco" : ""}" style="--c:${cor}"${!it.concluida ? ` data-action="focar-tarefa" data-tarefa="${it.id}" data-tarefa-tipo="${it.tipo}"` : ""}>
-        <span class="pb-stripe"></span>
-        <div class="pb-top"><span class="pb-tag">${tag}</span><span class="pb-src pb-you">${it.tipo === "rotina" ? "Sua rotina" : it.data ? "Você planejou" : "Sem dia marcado"}</span>${it.estimMin ? `<span class="pb-tm">≈ ${fmtMin(it.estimMin)}</span>` : ""}${emFoco ? `<span class="pb-tm pb-emfoco">em foco</span>` : ""}</div>
-        <h4><span class="pb-chk" data-action="th-toggle" data-tipo="${it.tipo}" data-id="${it.id}"${it.concluida ? " data-on" : ""}></span>${esc(it.titulo)}</h4>
-      </div>`;
+    // Redesign C13: linha (não cartão). O título leva ao foco; o quadradinho conclui.
+    void cor;
+    return `<li class="hl${it.concluida ? " hl-feito" : ""}${emFoco ? " hl-foco" : ""}">
+        <button type="button" class="hl-chk pb-chk" data-action="th-toggle" data-tipo="${it.tipo}" data-id="${it.id}"${it.concluida ? " data-on" : ""} role="checkbox" aria-checked="${it.concluida ? "true" : "false"}" aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}"></button>
+        ${!it.concluida ? `<button type="button" class="hl-tit" data-action="focar-tarefa" data-tarefa="${it.id}" data-tarefa-tipo="${it.tipo}" data-tip="Pôr em foco">${esc(it.titulo)}</button>` : `<span class="hl-tit">${esc(it.titulo)}</span>`}
+        ${emFoco ? `<span class="hl-emfoco">em foco</span>` : ""}
+        <span class="hl-meta">${[tag !== "Tarefa" ? tag : "", it.estimMin ? fmtMin(it.estimMin) : ""].filter(Boolean).join(" · ")}</span>
+      </li>`;
   };
   const planoSec = `
     <section class="plano-sec">
       <div class="plano-h"><h2>Plano de hoje</h2>${nPlano ? `<span class="cnt">${plural(nPlano, "item", "itens")}${minPlano ? ` · ${fmtMin(minPlano)}` : ""}</span>` : ""}<span class="sp"></span><a data-action="hub-ir" data-rota="planejamento">Ver semana →</a></div>
-      <div class="plano-blocos">
+      <ul class="hl-lista">
         ${tarefasDia.map(pbTask).join("")}
-        <button class="pb pb-add" data-action="hub-ir" data-rota="planejamento">
-          <span class="pb-add-pl">${icone("plus")}</span><span class="pb-add-t">Adicionar ao dia</span><span class="pb-add-m">Outra matéria, tarefa ou sessão</span>
-        </button>
-      </div>
+      </ul>
+      <button class="lnk hl-add" data-action="hub-ir" data-rota="planejamento">${icone("plus")} Adicionar ao dia</button>
       ${tarefasAvulsas.length ? `<div class="plano-avulsas-h muted small">${icone("clipboard-list")} ${plural(avulsasPendentes, "tarefa avulsa pendente", "tarefas avulsas pendentes")}${avulsasFeitasHoje ? ` · ${plural(avulsasFeitasHoje, "concluída hoje", "concluídas hoje")}` : ""} (sem dia marcado)</div>
-      <div class="plano-blocos">${tarefasAvulsas.map(pbTask).join("")}</div>` : ""}
+      <ul class="hl-lista">${tarefasAvulsas.map(pbTask).join("")}</ul>` : ""}
     </section>`;
 
   // Recomposição visual (gap nº1): o card de FOCO é o herói (topo) e é o ÚNICO lugar do
@@ -202,68 +202,61 @@ export default function renderHoje(root, app) {
     topicoRev: revFoco && revFoco.proxima && revFoco.proxima <= todayISO() && topicoSel ? topicoSel.id : "",
   };
   const ondePareiFase = ultimaSess ? (FASES[ultimaSess.fase] && FASES[ultimaSess.fase].nome) || "" : "";
+  const dataExtenso = (() => { const d = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }); return d.charAt(0).toUpperCase() + d.slice(1); })();
   // CTA do foco: Começar / Continuar / Ver sessão conforme o cronômetro (src/cta-foco.js).
   const ctaFoco = estadoCtaFoco(crono.snapshot());
 
   root.innerHTML = `
     <div class="page-head hoje-head">
       <div>
-        <h1 class="hoje-hero">${topicoSel ? `Seu foco de hoje está <span class="g">pronto</span>.` : "Hoje"}</h1>
-        ${topicoSel ? "" : `<p class="sub">Seu dia de estudo, num relance.</p>`}
-      </div>
-      <div class="hoje-head-acoes">
-        <button class="btn btn-ghost btn-sm side-crono" data-action="abrir-crono" data-tip="Abrir o cronômetro de foco — definir o tempo e iniciar quando quiser.">Cronômetro</button>
-        <button class="btn btn-ghost btn-sm side-registrar" data-action="abrir-registro" data-tip="Lançar uma sessão de estudo (com ou sem cronômetro), páginas ou questões.">Registrar sessão</button>
+        <div class="hoje-data">${esc(dataExtenso)}</div>
+        <h1 class="hoje-hero">Seu dia de estudo</h1>
       </div>
     </div>
 
     ${reta.ativo ? retaFinalHTML(metas) : ""}
 
-    ${entradaUnicaHTML()}
     ${filaHTML(store)}
 
     <div class="hoje-grid">
-    <section class="card foco-hero" style="--cor:${faseInfo.cor}">
-      <div class="foco-top">
-        <div class="foco-eyebrow"><span class="orb orb-xs" aria-hidden="true"></span> Seu foco agora${focoDoPlano ? ` <span class="foco-selo foco-selo-voce">do seu plano de hoje</span>` : focoEhSugestao ? ` <span class="foco-selo">sugerido pelo Mentor</span>` : topicoSel ? ` <span class="foco-selo foco-selo-voce">sua escolha</span>` : ""}</div>
-        <div class="seg seg-fases" role="tablist">
-          ${ORDEM_FASES.map((f) => `<button class="${f === sel.fase ? "on" : ""}" data-sel-fase="${f}" style="--cor:${FASES[f].cor}" data-tip="${esc(FASES[f].desc)}">${FASES[f].nome}</button>`).join("")}
-        </div>
+    <section class="foco-hero" style="--cor:${faseInfo.cor}" aria-labelledby="foco-titulo">
+      <div class="foco-rotulo"><span class="foco-ponto" aria-hidden="true"></span><span>${esc([
+        tarefaFoco ? (tarefaFoco.categoria && tarefaFoco.categoria !== "Não definida" ? tarefaFoco.categoria : (tarefaFoco.data ? "Tarefa de hoje" : "Tarefa avulsa")) : "",
+        discFoco ? discFoco.nome : "",
+      ].filter(Boolean).join(" · ") || "Seu foco agora")}</span>${focoDoPlano ? `<span class="foco-origem">do seu plano de hoje</span>` : focoEhSugestao ? `<span class="foco-origem">sugestão do ciclo</span>` : topicoSel ? `<span class="foco-origem">sua escolha</span>` : ""}
+        ${st.topicos.length ? `<details class="foco-mais">
+          <summary class="btn-fechar foco-mais-btn" aria-label="Mais ações do foco">${icone("ellipsis")}</summary>
+          <div class="foco-mais-menu">
+            <button class="lnk" data-action="trocar-topico">${icone("repeat-2")} ${tarefaFoco && !topicoSel ? "Vincular tópico" : "Trocar tópico"}</button>
+            <button class="lnk" data-action="foco-revisar" data-topico="${topicoSel ? topicoSel.id : ""}">${icone("repeat-2")} Revisar o tópico atual</button>
+            <button class="lnk" data-action="abrir-registro">${icone("square-pen")} Registrar uma sessão</button>
+          </div>
+        </details>` : ""}
       </div>
-      ${tarefaFoco ? `<div class="foco-disc">${esc(tarefaFoco.categoria && tarefaFoco.categoria !== "Não definida" ? tarefaFoco.categoria : (tarefaFoco.data ? "Tarefa de hoje" : "Tarefa avulsa"))}${discFoco ? ` · ${esc(discFoco.nome)}` : ""}</div>`
-        : discFoco ? `<div class="foco-disc">${esc(discFoco.nome)}</div>` : ""}
-      <div class="foco-topline">
-        <div class="foco-topico-nome"${topicoSel && !tarefaFoco ? ` title="${esc(topicoSel.nome)}"` : ""}>${tarefaFoco ? esc(tarefaFoco.titulo) : topicoSel ? esc(nomeFocoCurto(topicoSel.nome)) : st.topicos.length ? "Escolha um tópico" : "Monte seu edital para o Mentor montar seu dia"}</div>
-        ${st.topicos.length ? `<button class="btn btn-ghost btn-sm foco-trocar" data-action="trocar-topico" data-tip="${tarefaFoco && !topicoSel ? "Vincular um tópico do edital a esta tarefa (opcional)." : "Escolher outra disciplina e tópico."}">${icone("repeat-2")} ${tarefaFoco && !topicoSel ? "Vincular tópico" : "Trocar tópico"}</button>` : ""}
-      </div>
-      ${
-        st.topicos.length
-          ? `<div class="foco-meta">
-        <div class="fm"><span class="fm-k">Bloco${sel.blocoMin ? " · do plano" : ""}</span><span class="fm-v">${sel.blocoMin || st.config.pomodoroFoco || 25} min</span></div>
-        ${ondePareiFase ? `<div class="fm"><span class="fm-k">Onde parei</span><span class="fm-v">${esc(ondePareiFase)}</span></div>` : ""}
-      </div>`
-          : ""
-      }
+      <h2 class="foco-topico-nome" id="foco-titulo"${topicoSel && !tarefaFoco ? ` title="${esc(topicoSel.nome)}"` : ""}>${tarefaFoco ? esc(tarefaFoco.titulo) : topicoSel ? esc(nomeFocoCurto(topicoSel.nome)) : st.topicos.length ? "Escolha um tópico" : "Monte seu edital para o Mentor montar seu dia"}</h2>
+      ${st.topicos.length ? `<div class="foco-meta-l">Bloco de <span class="num">${sel.blocoMin || st.config.pomodoroFoco || 25} min</span>${sel.blocoMin ? " do plano" : ""}${ondePareiFase ? ` · Onde parei: ${esc(ondePareiFase)}` : ""}</div>` : ""}
       <div class="foco-acoes">
         ${
           st.topicos.length
             ? `<button class="btn btn-primary btn-lg btn-foco" data-action="foco-comecar" data-cta-foco="${ctaFoco}" data-tip="${esc(CTA_FOCO[ctaFoco].dica)}">${icone(CTA_FOCO[ctaFoco].icone)} ${CTA_FOCO[ctaFoco].rotulo}</button>
-        <button class="btn btn-ghost" data-action="ir-pratica" data-tip="Praticar questões deste tópico.">Questões</button>
-        <button class="btn btn-ghost" data-action="foco-revisar" data-topico="${topicoSel ? topicoSel.id : ""}" data-tip="Revisar os flashcards do tópico em foco. (As demais revisões ficam no hub 'Revisões de hoje' abaixo.)">Revisar tópico atual</button>`
+        <button class="btn" data-action="ir-pratica" data-tip="Praticar questões deste tópico.">Questões</button>`
             : `<button class="btn btn-primary btn-lg" data-action="hub-ir" data-rota="edital">Montar meu edital →</button>`
         }
       </div>
+      ${st.topicos.length ? `<div class="seg seg-fases" role="tablist" aria-label="Fase do ciclo">
+          ${ORDEM_FASES.map((f) => `<button class="${f === sel.fase ? "on" : ""}" data-sel-fase="${f}" data-tip="${esc(FASES[f].desc)}">${FASES[f].nome}</button>`).join("")}
+        </div>` : ""}
     </section>
       <aside class="hoje-side">
-        ${ringsHTML(store)}
+        ${andamentoHTML(store)}
         ${mentorVozHTML(store, st, topicoSel, focoRevVenceHoje ? `A revisão de ${topicoSel.nome} vence hoje — quer resolver agora?` : porqueHoje || (pontoInsight ? pontoInsight.txt : ""), sugestaoMentor)}
       </aside>
     </div>
 
+    ${planoSec}
     <div class="hoje-split">
       <div class="hoje-split-main">
         ${hubRevisoesHTML(store)}
-        ${planoSec}
       </div>
       <section class="plano-sec hoje-lembretes hoje-split-side">
         <div class="plano-h"><h2>Lembretes</h2>${lembPend ? `<span class="cnt">${lembPend}</span>` : ""}<span class="sp"></span>
@@ -272,6 +265,8 @@ export default function renderHoje(root, app) {
         ${lembPend ? lembretesListaHTML(store, { soPendentes: true }) : `<p class="muted small lem-sec-vazia">Sem lembretes${lembTotal ? " pendentes" : ""}. Anote o que não pode esquecer — prova, inscrição, boleto… <a data-lem-novo>criar o primeiro →</a></p>`}
       </section>
     </div>
+
+    ${entradaUnicaHTML()}
 
     <div class="hoje-rodape">
       <span class="muted small">Hoje: <b>${fmtTempo(tempoHoje(st))}</b> em foco · <b>${sessoesHoje(st)}</b> ${sessoesHoje(st) === 1 ? "sessão" : "sessões"} · <b>${questoesHoje(st)}</b> ${questoesHoje(st) === 1 ? "questão" : "questões"}</span>
@@ -511,28 +506,32 @@ export default function renderHoje(root, app) {
 
 // Hub unificado "Revisões de hoje" (dir.2+3): junta flashcards + memória lei/juris +
 // revisão de tópico num só lugar; cada item leva à sua tela.
-// Anéis de progresso (KPIs num relance) — reusa os mesmos números do Acompanhamento
-// (store.diagnostico + store.metas). Degrada com contexto quando não há dado (usuário novo).
-function ringsHTML(store) {
+// Andamento (redesign C13): texto + barra fina, no lugar dos 4 anéis. Os números são os MESMOS
+// do Acompanhamento (store.metas, coberturaEdital, diagnostico). «Sem dado» nunca vira 0%:
+// meta não definida ou nenhuma questão aparecem como convite, não como anel vazio.
+function andamentoHTML(store) {
   const m = store.metas();
   let diag;
   try { diag = store.diagnostico(); } catch (_) { diag = { porDisciplina: [], percentGeral: null }; }
-  // O MESMO número que o Acompanhamento e o Mentor mostram. Este anel calculava a média não
-  // ponderada da cobertura por disciplina, o que fazia uma matéria de 2 tópicos pesar igual a
-  // uma de 200: as três telas exibiam percentuais diferentes sob o mesmo rótulo.
-  const cob = store.coberturaEdital().pct;
+  const cob = store.coberturaEdital();
   const aprov = diag.percentGeral;
-  const metaSem = m.metaSemanalMin > 0 ? Math.min(100, Math.round((m.feitoSemanaMin / m.metaSemanalMin) * 100)) : null;
-  const metaDia = m.metaDiariaMin > 0 ? Math.min(100, Math.round((m.feitoHojeMin / m.metaDiariaMin) * 100)) : null;
-  const ring = (pct, rot, sub) => `<div class="hr-item">
-      ${progressRing(pct == null ? 0 : pct, { size: 52, stroke: 6, grad: true, count: true })}
-      <div class="hr-txt"><div class="hr-k">${rot}</div>${sub ? `<div class="hr-s">${esc(sub)}</div>` : ""}</div>
-    </div>`;
-  return `<section class="card hoje-rings">
-      ${ring(cob, "Edital coberto", cob ? "" : "marque tópicos")}
-      ${ring(aprov, "Aproveitamento", aprov == null ? "sem questões" : "")}
-      ${ring(metaSem, "Meta da semana", metaSem == null ? "defina em Config" : `${m.feitoSemanaMin} / ${m.metaSemanalMin} min`)}
-      ${ring(metaDia, "Meta do dia", metaDia == null ? "defina em Config" : `${m.feitoHojeMin} / ${m.metaDiariaMin} min`)}
+  const barra = (feito, total, rot) => {
+    const pct = Math.max(0, Math.min(100, Math.round((feito / total) * 100)));
+    return `<div class="and-barra" role="progressbar" aria-label="${rot}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${feito}"><i style="width:${pct}%"></i></div>`;
+  };
+  const linha = (rot, valor, extra = "") => `<div class="and-l"><span>${rot}</span>${valor}</div>${extra}`;
+  const convite = (txt, rota, acao) => `<span class="and-sem">${txt} · <a data-action="hub-ir" data-rota="${rota}">${acao}</a></span>`;
+  const temTopicos = store.get().topicos.length > 0;
+  return `<section class="hoje-andamento" aria-labelledby="and-t">
+      <h2 id="and-t">Andamento</h2>
+      ${m.metaDiariaMin > 0
+        ? linha("Hoje", `<b class="num">${m.feitoHojeMin} de ${m.metaDiariaMin} min</b>`, barra(m.feitoHojeMin, m.metaDiariaMin, "Meta de hoje"))
+        : linha("Hoje", convite("sem meta diária", "config", "definir"))}
+      ${m.metaSemanalMin > 0
+        ? linha("Semana", `<b class="num">${fmtMin(m.feitoSemanaMin)} de ${fmtMin(m.metaSemanalMin)}</b>`, barra(m.feitoSemanaMin, m.metaSemanalMin, "Meta da semana"))
+        : linha("Semana", convite("sem meta semanal", "config", "definir"))}
+      ${linha("Aproveitamento", aprov == null ? `<span class="and-sem">sem questões ainda</span>` : `<b class="num">${aprov}%</b>`)}
+      ${linha("Edital coberto", !temTopicos ? convite("sem edital", "edital", "montar") : cob.pct ? `<b class="num">${cob.pct}%</b>` : convite("nenhum tópico marcado", "edital", "marcar"))}
     </section>`;
 }
 
@@ -557,8 +556,8 @@ function mentorVozHTML(store, st, topicoSel, insightTxt, sugestao) {
   if (planoNovo && planoNovo.analise) {
     const nSug = Object.values((planoNovo.acoes || {})).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0);
     const frase = String(planoNovo.analise).split(/(?<=\.)\s/)[0].slice(0, 220);
-    return `<section class="card card-ia hoje-mentor-voz">
-        <div class="hmv-head"><span class="orb orb-sm" aria-hidden="true"></span><b>Mentor <span class="txt-ia">IA</span></b><span class="hmv-badge">plano novo</span></div>
+    return `<section class="hoje-mentor-voz">
+        <div class="hmv-head"><h2>Mentor sugere</h2><span class="hmv-badge">plano novo</span></div>
         <p class="hmv-porque">${icone("sparkles")} <span class="hmv-txt" data-stream>Analisei seu progresso: ${esc(frase)}</span></p>
         <div class="hmv-sugs">
           <button class="chip hmv-sug" data-action="ver-plano" data-tip="Abre o plano completo para você revisar.">${icone("arrow-right")} Ver o plano completo${nSug ? ` (${nSug} ${nSug === 1 ? "sugestão" : "sugestões"})` : ""}</button>
@@ -570,8 +569,8 @@ function mentorVozHTML(store, st, topicoSel, insightTxt, sugestao) {
     : topicoSel
     ? "Peça questões, um resumo ou o replanejamento do dia."
     : "Escolha um tópico e eu ajudo com questões, resumo e plano.";
-  return `<section class="card card-ia hoje-mentor-voz">
-      <div class="hmv-head"><span class="orb orb-sm" aria-hidden="true"></span><b>Mentor <span class="txt-ia">IA</span></b><span class="hmv-badge">sugere</span></div>
+  return `<section class="hoje-mentor-voz">
+      <div class="hmv-head"><h2>Mentor sugere</h2></div>
       <p class="hmv-porque${insightTxt ? "" : " muted"}">${insightTxt ? `${icone("sparkles")} <span class="hmv-txt" data-stream>${txt}</span>` : `<span class="hmv-txt">${txt}</span>`}</p>
       <div class="hmv-sugs">
         ${sugFoco}

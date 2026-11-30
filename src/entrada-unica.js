@@ -74,19 +74,28 @@ export function questaoParecida(texto, questoes) {
   return (questoes || []).find((q) => normal(q.enunciado).slice(0, 60) === alvo) || null;
 }
 
+// Redesign C13 (PR 5): a captura fica RECOLHIDA numa linha no fim do Hoje e abre por escolha,
+// ou sozinha quando há rascunho, conteúdo do «Compartilhar» ou um arquivo arrastado. O nome
+// muda para «Adicionar conteúdo»: o reconhecimento é local, não há IA (o nome antigo prometia).
+let euAberta = false;
 export function entradaUnicaHTML() {
+  const aberta = euAberta || !!rascunho || mostrarAoLigar;
   return `
-  <section class="card entrada-unica" data-eu>
-    <div class="eu-cab">${icone("sparkles")} <b>Mandar para o Mentor</b>
-      <span class="muted small">Cole uma questão, um erro, um trecho, uma tarefa ou uma lei, ou arraste um PDF. Ele reconhece e abre o lugar certo, já preenchido.</span></div>
+  <section class="entrada-unica${aberta ? "" : " eu-fechada"}" data-eu>
+    <button type="button" class="eu-abrir" data-eu-abrir aria-expanded="${aberta}" aria-controls="eu-corpo">${icone("plus")}<b>Adicionar conteúdo</b><span class="muted">questão, erro, trecho, tarefa, lei ou PDF</span></button>
+    <div class="eu-corpo" id="eu-corpo">
+    <div class="eu-cab">${icone("plus")} <b>Adicionar conteúdo</b>
+      <span class="muted small">Cole uma questão, um erro, um trecho, uma tarefa ou uma lei, ou arraste um PDF. O app reconhece o tipo e abre o lugar certo, já preenchido.</span>
+      <button type="button" class="btn-fechar eu-fechar" data-eu-fechar aria-label="Recolher">${icone("chevron-up")}</button></div>
     <label class="sr-only" for="eu-texto">O que você quer guardar</label>
     <textarea id="eu-texto" class="eu-texto" rows="2" placeholder="Ex.: (TJSP 2023) Concedida a tutela antecipada… a) … b) … Gabarito: B"></textarea>
     <div class="eu-detectado" data-eu-det hidden></div>
     <div class="eu-acoes">
-      <button type="button" class="btn btn-primary btn-sm" data-eu-mandar disabled>Mandar</button>
+      <button type="button" class="btn btn-primary btn-sm" data-eu-mandar disabled>Adicionar</button>
       <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} PDF ou imagem
         <input id="eu-arquivo" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" multiple hidden />
       </label>
+    </div>
     </div>
   </section>`;
 }
@@ -102,6 +111,12 @@ let mostrarAoLigar = false;
 export function preencherEntradaUnica(texto) {
   rascunho = String(texto || "");
   mostrarAoLigar = true;
+  euAberta = true; // chegou conteúdo: a captura abre (redesign C13 — ela fica recolhida por padrão)
+  const card = typeof document !== "undefined" && document.querySelector("[data-eu]");
+  if (card) {
+    card.classList.remove("eu-fechada");
+    card.querySelector("[data-eu-abrir]")?.setAttribute("aria-expanded", "true");
+  }
   const ta = typeof document !== "undefined" && document.querySelector("#eu-texto");
   if (ta) {
     ta.value = rascunho;
@@ -117,6 +132,20 @@ export function ligarEntradaUnica(raiz, app, abridores) {
   const ta = card.querySelector("#eu-texto");
   const det = card.querySelector("[data-eu-det]");
   const btn = card.querySelector("[data-eu-mandar]");
+  const abrirCaptura = (focar) => {
+    euAberta = true;
+    card.classList.remove("eu-fechada");
+    card.querySelector("[data-eu-abrir]").setAttribute("aria-expanded", "true");
+    if (focar) setTimeout(() => ta.focus(), 0);
+  };
+  card.querySelector("[data-eu-abrir]").addEventListener("click", () => abrirCaptura(true));
+  card.querySelector("[data-eu-fechar]").addEventListener("click", () => {
+    euAberta = false;
+    card.classList.add("eu-fechada");
+    const ab = card.querySelector("[data-eu-abrir]");
+    ab.setAttribute("aria-expanded", "false");
+    ab.focus();
+  });
   let escolhido = null;
   let deteccao = null;
   const desenhar = () => {
@@ -151,7 +180,7 @@ export function ligarEntradaUnica(raiz, app, abridores) {
   btn.addEventListener("click", () => mandar(null));
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); mandar(null); } });
   card.querySelector("#eu-arquivo").addEventListener("change", (e) => { const f = [...(e.target.files || [])]; if (f.length) mandar(f); e.target.value = ""; });
-  card.addEventListener("dragover", (e) => { e.preventDefault(); card.classList.add("eu-sobre"); });
+  card.addEventListener("dragover", (e) => { e.preventDefault(); card.classList.add("eu-sobre"); if (card.classList.contains("eu-fechada")) abrirCaptura(false); });
   card.addEventListener("dragleave", () => card.classList.remove("eu-sobre"));
   card.addEventListener("drop", (e) => {
     e.preventDefault();

@@ -70,6 +70,7 @@
   /* Tipografia: Inter (texto) + JetBrains Mono (números tabulares). Bundladas via @fontsource. */
   --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --font-num: var(--font-sans); /* números de dados: Inter + tabular-nums */
   /* Escala tipográfica (ritmo consistente; centros dos clusters reais p/ shift mínimo).
      Aplicada à faixa de texto/corpo (≤1.3rem); títulos grandes ficam por conta de cada tela. */
   --fs-2xs: 0.72rem;    /* ~11.5px  legendas, rótulos, selos */
@@ -169,20 +170,22 @@ body {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
 
-/* Números em mono tabular (cronômetro + KPIs): alinham por coluna e dão ar de "produto de dados". */
-.crono-display,
-.cmw-time,
+/* Redesign C13: JetBrains Mono SÓ no tempo do cronômetro; os demais números usam --font-num
+   (Inter com algarismos de largura fixa). */
+.crono-display, .cmw-time, .cf-big, .cf-full-big {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 .sc-num,
 .diag-kpi b {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "cv01" 1;
 }
 /* Utilitário: números que não "dançam" ao trocar (sem forçar a fonte mono). */
 .nums { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
-/* Número "tecnológico" (KPI/contagem/percentual): mono + tabular. Envolver números soltos
-   em contagens/subtítulos/percentuais com <span class="num"> para bater com o Hoje (Fase 4). */
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+/* Número de dado (KPI/contagem/percentual): algarismos de largura fixa (Inter, não mono). */
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 /* Placares/pílulas numéricas que ainda não tinham tabular-nums. */
 .ed-sem, .painel-num, .oficial-kpis b, .chip-count { font-variant-numeric: tabular-nums; }
 
@@ -1018,13 +1021,13 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .ed-ap { display: flex; align-items: center; gap: 8px; }
 .ed-apb { flex: 1; min-width: 50px; height: 6px; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; }
 .ed-apb i { display: block; height: 100%; border-radius: var(--radius-pill); }
-.ed-ap b { font: 700 .8rem/1 var(--font-mono); min-width: 30px; text-align: right; }
+.ed-ap b { font: 700 .8rem/1 var(--font-num); min-width: 30px; text-align: right; }
 .ed-ap.g .ed-apb i { background: var(--success); } .ed-ap.g b { color: var(--success); }
 .ed-ap.y .ed-apb i { background: var(--warn); } .ed-ap.y b { color: var(--warn); }
 .ed-ap.r .ed-apb i { background: var(--danger); } .ed-ap.r b { color: var(--danger); }
 .ed-ap.z b { color: var(--muted); }
 /* Estudo em duas colunas: Vezes | Última vez (mesmo estilo tabular) */
-.ed-vez { font: 700 .86rem/1 var(--font-mono); color: var(--text); }
+.ed-vez { font: 700 .86rem/1 var(--font-num); color: var(--text); }
 .ed-ult { font-variant-numeric: tabular-nums; font-size: .84rem; color: var(--text-2); }
 .ed-est.none { color: var(--muted); opacity: .6; font-size: .84rem; }
 .ed-top-mais-sum { list-style: none; cursor: pointer; color: var(--muted); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; }
@@ -1050,7 +1053,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .cur-aula-row:first-child { border-top: 0; }
 .cur-aula-head { display: flex; align-items: flex-start; gap: 10px; }
 .cur-aula-nome { flex: 0 1 auto; min-width: 0; font-size: .92rem; font-weight: var(--fw-medium); color: var(--text); line-height: 1.35; }
-.cur-prog { font: 700 .82rem/1 var(--font-mono); color: var(--text-2); }
+.cur-prog { font: 700 .82rem/1 var(--font-num); color: var(--text-2); }
 .cur-edit { color: var(--muted); display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; flex: none; }
 .cur-edit:hover { background: var(--surface-2); color: var(--text); }
 .cur-edit .ico { width: 15px; height: 15px; }
@@ -1178,13 +1181,29 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 /* ===== Home minimalista: bloco de FOCO dominante (1 ação principal) ===== */
 /* HERÓI da tela: elevado acima dos demais cards (sombra + borda da cor da fase) p/ dar
    hierarquia clara — é a ação principal do dia. */
-.foco-hero { padding: 30px 32px; border: 1px solid color-mix(in srgb, var(--cor, var(--primary)) 22%, var(--border));
-  border-left: 4px solid var(--cor, var(--primary));
-  box-shadow: 0 2px 6px rgba(15,23,42,0.06), 0 24px 48px -20px color-mix(in srgb, var(--cor, var(--primary)) 45%, transparent);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--cor, var(--primary)) 9%, var(--surface)), var(--surface) 68%);
-  display: flex; flex-direction: column; }
-/* Ações vão para o rodapé do card quando ele estica (mantém as bordas alinhadas com a lateral). */
-.foco-hero .foco-acoes { margin-top: auto; padding-top: 4px; }
+.foco-hero { position: relative; padding: 26px 30px; border: 1px solid var(--border); border-radius: 18px;
+  background: var(--surface-2); box-shadow: var(--elev-1); display: flex; flex-direction: column; gap: 6px; }
+/* Redesign C13 (Hoje): rótulo · título · meta · ações · fases, nesta ordem. */
+.foco-hero .foco-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.foco-rotulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.foco-ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); flex: none; }
+.foco-origem { font-weight: var(--fw-regular); }
+.foco-origem::before { content: "· "; }
+.foco-hero .foco-topico-nome { margin: 4px 0 0; font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.65rem); font-weight: var(--fw-bold); letter-spacing: -0.02em; line-height: 1.2; }
+.foco-meta-l { color: var(--muted); font-size: var(--fs-sm); }
+.foco-hero .seg-fases { align-self: flex-start; margin-top: 12px; }
+@media (max-width: 560px) { .foco-hero .seg-fases { align-self: stretch; display: flex; } .foco-hero .seg-fases button { flex: 1; } .foco-hero { padding: 20px; } }
+.foco-mais { margin-left: auto; position: relative; }
+.foco-mais-btn { list-style: none; width: 40px; height: 40px; }
+.foco-mais-btn::-webkit-details-marker { display: none; }
+.foco-mais-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-overlay); min-width: 230px; display: flex; flex-direction: column; gap: 2px;
+  padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--elev-2); }
+.foco-mais-menu .lnk { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: var(--radius-sm); color: var(--text); text-align: left; }
+.foco-mais-menu .lnk:hover { background: var(--surface-2); text-decoration: none; }
+.hoje-data { font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-medium); }
+/* Redesign C13: largura de leitura por tela (conteúdo útil 1120 px; Mentor 1320 px por causa do chat). */
+.content[data-rota="hoje"], .content[data-rota="planejamento"] { max-width: calc(1120px + 2 * clamp(18px, 3.2vw, 48px)); }
+.content[data-rota="mentor"] { max-width: calc(1320px + 2 * clamp(18px, 3.2vw, 48px)); }
 .foco-eyebrow { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.14em; text-transform: uppercase; color: var(--cor, var(--muted)); }
 .foco-fase { font-size: var(--fs-3xl); font-weight: var(--fw-black); letter-spacing: -0.035em; color: var(--text); line-height: 1.08; margin-top: 4px; }
 .foco-desc { color: var(--text-2); margin: 6px 0 18px; max-width: 54ch; font-size: var(--fs-base); }
@@ -1205,7 +1224,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 /* Marcador [?] do glossário de métricas (Etapa F.3): círculo discreto, tooltip via portal. */
 .kpi-info { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--border-strong); color: var(--muted); font-size: 11px; font-weight: var(--fw-bold); line-height: 1; cursor: help; vertical-align: 1px; transition: color var(--dur-2) var(--ease-std), border-color var(--dur-2) var(--ease-std); flex-shrink: 0; }
 .kpi-info:hover, .kpi-info:focus-visible { color: var(--primary); border-color: var(--primary); outline: none; }
-.sc-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
+.sc-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
   font-size: 2.1rem; font-weight: var(--fw-bold); letter-spacing: -0.03em; color: var(--text); line-height: 1.05; }
 .sc-prova .sc-num { color: var(--primary); }
 .sc-rot { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
@@ -2180,7 +2199,7 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .alt.selected, .sim-alt.selected { background: var(--primary-soft); border-color: var(--primary); font-weight: var(--fw-regular); }
 .alt.selected .alt-letra, .sim-alt.selected .alt-letra { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .sim-resultado { text-align: center; }
-.sim-nota { font-size: 3.2rem; font-weight: var(--fw-black); letter-spacing: -0.03em; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.sim-nota { font-size: 3.2rem; font-weight: var(--fw-black); letter-spacing: -0.03em; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .sim-placar { font-size: var(--fs-xl); margin-bottom: 4px; }
 .sim-status { font-size: var(--fs-2xs); padding: 2px 8px; border-radius: var(--radius-pill); margin-left: 6px; font-weight: var(--fw-medium); }
 .sim-status.ok { background: var(--success-soft); color: var(--success-ink); }
@@ -3203,7 +3222,7 @@ button.fq-tag-topico.expandido { max-width: none; white-space: normal; text-alig
 .pring-g1 { stop-color: var(--accent); }
 .pring-val { transition: stroke-dashoffset var(--dur-4) var(--ease-decel); }
 .pring-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: var(--fw-bold); color: var(--text); line-height: 1; }
+  font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: var(--fw-bold); color: var(--text); line-height: 1; }
 .pring-txt i { font-style: normal; font-size: .62em; opacity: .7; margin-left: 1px; }
 .pring-num { display: inline-flex; align-items: baseline; font-weight: inherit; white-space: nowrap; }
 .pring-txt small { font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: var(--muted); font-family: var(--font-sans); }
@@ -3218,7 +3237,7 @@ button.fq-tag-topico.expandido { max-width: none; white-space: normal; text-alig
 .disc-card-metas { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .disc-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .disc-meta-lbl { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: var(--fw-semibold); }
-.disc-meta-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold); color: var(--text-2); }
+.disc-meta-val { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold); color: var(--text-2); }
 .disc-card-foot { padding-top: 10px; border-top: 1px solid var(--border); }
 .pring-vazio { display: inline-flex; align-items: center; justify-content: center; border: 2px dashed var(--border-strong); border-radius: 50%; text-align: center; }
 
@@ -4974,7 +4993,7 @@ label.inline > select{margin-left:6px}
 .mentor-grupo h4 svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
 .mentor-grupo-n { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 4px;
   border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--border);
-  font: 700 .72rem/1 var(--font-mono); color: var(--text-2); }
+  font: 700 .72rem/1 var(--font-num); color: var(--text-2); }
 .mentor-item { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 /* Checkbox premium do plano do Mentor (antes eram as caixinhas nativas do SO — quebravam o ultrapremium). */
 .mentor-item input.ap { appearance: none; -webkit-appearance: none; width: 17px; height: 17px; margin: 2px 0 0; flex: none;
@@ -5455,7 +5474,7 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .foco-meta { display: flex; gap: 30px; flex-wrap: wrap; margin: 0 0 22px; }
 .foco-meta .fm { display: flex; flex-direction: column; gap: 2px; }
 .foco-meta .fm-k { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: var(--fw-bold); }
-.foco-meta .fm-v { font-family: var(--font-mono); font-size: var(--fs-lg); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1; }
+.foco-meta .fm-v { font-family: var(--font-num); font-size: var(--fs-lg); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1; }
 .foco-hero .foco-retomar { margin: 0 0 14px; }
 /* Seletor de disciplina → tópico (dentro da janela modal). Disciplina = <details> recolhido —
    evita todas as disciplinas com todos os tópicos abertas de uma vez. */
@@ -5474,31 +5493,40 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .seltop-top:hover { border-color: var(--primary); color: var(--text); background: var(--surface); }
 .seltop-top[hidden] { display: none; }
 /* Fase 3b: grid (herói | lateral) + anéis + card do Mentor com voz */
-.hoje-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.hoje-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(280px, 4fr); gap: 32px; align-items: start; }
 @media (max-width: 1200px) { .hoje-grid { grid-template-columns: 1fr; } }
 /* Mesmas colunas do grid do herói (1.6fr/1fr, gap 16px): Revisões+Plano de hoje ficam sob
    o card de foco, e os Lembretes começam exatamente na RETA do card do Mentor (à direita). */
-.hoje-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
+.hoje-split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; margin-top: 32px; }
 .hoje-split-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .hoje-split-main > .plano-sec, .hoje-split-main > .revhub-sec { margin: 0; }
 .hoje-split-side { min-width: 0; margin: 0; }
 @media (max-width: 1200px) { .hoje-split { grid-template-columns: 1fr; gap: 20px; } }
 /* A lateral fica na sua altura natural; o card de foco ESTICA até a mesma altura,
    deixando as bordas inferiores das duas colunas na mesma reta (feedback do usuário). */
-.hoje-side { display: flex; flex-direction: column; gap: 16px; align-self: start; }
+.hoje-side { display: flex; flex-direction: column; gap: 28px; align-self: start; }
 /* "＋ Registrar sessão": link discreto no canto, acima dos anéis. */
 /* Ações na linha do título (canto sup. dir., acima do grid): atalho "Abrir cronômetro" +
    "Registrar sessão". Ficam aqui para o TOPO do card de foco alinhar com o topo dos anéis. */
 .hoje-head-acoes { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 .side-crono, .side-registrar { color: var(--text-2, var(--muted)); gap: 4px; }
 .side-crono:hover, .side-registrar:hover { color: var(--primary); }
-.hoje-rings { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding: 16px 18px; }
+.hoje-andamento h2, .hoje-mentor-voz h2 { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); margin: 0 0 10px; letter-spacing: .01em; }
+.and-l { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: var(--fs-sm); margin-top: 12px; }
+.and-l:first-of-type { margin-top: 0; }
+.and-l b { font-weight: var(--fw-semibold); }
+.and-sem { color: var(--muted); font-size: var(--fs-xs); text-align: right; }
+.and-sem a { color: var(--link); font-weight: var(--fw-medium); cursor: pointer; }
+.and-barra { height: 6px; border-radius: var(--radius-pill); background: var(--border); overflow: hidden; margin-top: 8px; }
+.and-barra i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+[data-tema="escuro"] .and-barra i { background: var(--side-active); }
 .hr-item { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .hr-txt { min-width: 0; }
 .hr-txt .hr-k { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: var(--fw-bold); line-height: 1.25; }
 .hr-txt .hr-s { font-size: var(--fs-2xs); color: var(--muted); opacity: 0.85; margin-top: 1px; }
-.hoje-mentor-voz { padding: 15px 17px; }
-.hmv-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); margin-bottom: 8px; }
+.hoje-mentor-voz { padding: 0; }
+.hmv-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); margin-bottom: 4px; }
+.hmv-head h2 { margin: 0; }
 .hmv-head .orb-sm { width: 22px; height: 22px; }
 .hmv-head .hmv-badge { margin-left: auto; font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: 0.06em;
   padding: 3px 8px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-d); }
@@ -5508,9 +5536,19 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .hmv-nota { margin-top: 12px; }
 /* Grupo B (#2): "Plano de hoje" em BLOCOS (Foco ✦Mentor + tarefas + adicionar) */
 .plano-sec { margin-top: 8px; }
+.hoje-grid + .plano-sec { margin-top: 40px; }
+.hl-lista { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--border); }
+.hl { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 4px; border-bottom: 1px solid var(--border); }
+.hl .hl-chk { flex: none; position: relative; width: 20px; height: 20px; margin: 0 8px; }
+.hl-tit { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 6px 0; font: inherit; font-weight: var(--fw-medium); color: var(--text); cursor: pointer; }
+button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 3px; }
+.hl-feito .hl-tit { color: var(--muted); text-decoration: line-through; }
+.hl-emfoco { font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--primary-d); letter-spacing: .03em; }
+.hl-meta { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hl-add { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; }
 .plano-h { display: flex; align-items: baseline; gap: 12px; margin: 0 0 3px; }
 .plano-h h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01em; margin: 0; }
-.plano-h .cnt { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 8px; }
+.plano-h .cnt { font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 8px; }
 .plano-h .sp { flex: 1; }
 .plano-h a { font-size: var(--fs-xs); color: var(--primary); text-decoration: none; font-weight: var(--fw-medium); cursor: pointer; }
 .plano-h a:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 2px; }
@@ -5529,7 +5567,7 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .pb-ai-src { color: var(--accent-d); background: var(--accent-soft); display: inline-flex; align-items: center; gap: 3px; }
 .pb-ai-src svg { width: 11px; height: 11px; }
 .pb-you { color: var(--muted); background: var(--surface-3); }
-.pb-tm { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); }
+.pb-tm { margin-left: auto; font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); }
 .pb h4 { font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: -0.01em; line-height: 1.3; margin: 0 0 4px; display: flex; align-items: flex-start; gap: 8px; color: var(--text); }
 .pb-meta { font-size: var(--fs-2xs); color: var(--muted); }
 .pb-chk { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--border-strong); flex: none; margin-top: 1px; display: grid; place-items: center; transition: var(--dur-1); cursor: pointer; }
@@ -5743,7 +5781,7 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .ddx-disc-tit .lnk { font-size: 1rem; font-weight: var(--fw-bold); color: var(--text); letter-spacing: -0.01em; }
 .ddx-disc-tit .lnk:hover { color: var(--primary-d); }
 .ddx-disc-tit .lnk:hover .mapa-abrir-ico { opacity: 1; }
-.ddx-disc-cont { font: 700 .78rem/1 var(--font-mono); color: var(--text-2); }
+.ddx-disc-cont { font: 700 .78rem/1 var(--font-num); color: var(--text-2); }
 /* Só na visão-resumo do Dossiê (dossieResumoHTML): nome vira <span> (o <summary> inteiro já
    expande/recolhe) e o link "abrir painel" fica pequeno/discreto — a variante "grade" acima
    (gradeEstados) continua com o nome como .lnk grande, intocada. */
@@ -5766,7 +5804,7 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .ddx-linha-nome { font-weight: var(--fw-semibold); color: var(--text); }
 .ddx-linha-meio { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 .ddx-barra { flex: 1; max-width: 220px; }
-.ddx-pct { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+.ddx-pct { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
 .ddx-linha-stats { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .ddx-chev { font-size: 1.1rem; color: var(--muted); }
 .ddx-analise { padding: 14px 16px; margin-bottom: 18px; background: var(--surface); }
@@ -5928,7 +5966,7 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .rev-resumo-tit { font-weight: var(--fw-semibold); color: var(--text); font-size: var(--fs-md); }
 .rev-resumo-sub { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; }
 .rev-resumo-atraso { color: var(--danger-ink); font-weight: var(--fw-bold); }
-.rev-resumo-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); font-weight: var(--fw-black);
+.rev-resumo-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); font-weight: var(--fw-black);
   color: var(--text); flex: none; letter-spacing: -0.02em; }
 .rev-resumo-num.ok { color: var(--success-ink); }
 .rev-resumo-num.baixo { color: var(--danger-ink); }
@@ -7382,7 +7420,15 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .prop-rodape { margin: 0; }
 
 /* ===== Entrada única e fila "a confirmar" no Hoje (Onda 3) ===== */
-.entrada-unica { padding: 14px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.entrada-unica { margin: 32px 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.eu-abrir { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border-radius: var(--radius); border: 1px dashed var(--border-strong);
+  background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.eu-abrir b { color: var(--text); font-weight: var(--fw-semibold); }
+.eu-abrir:hover { background: var(--surface); border-style: solid; }
+.entrada-unica:not(.eu-fechada) .eu-abrir { display: none; }
+.entrada-unica.eu-fechada .eu-corpo { display: none; }
+.eu-corpo { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.eu-fechar { margin-left: auto; }
 .entrada-unica.eu-sobre { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
 .eu-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
 .eu-texto { width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px; font: inherit; }

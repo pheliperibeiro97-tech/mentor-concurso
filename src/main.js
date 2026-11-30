@@ -503,7 +503,7 @@ function receberCompartilhado() {
   // Pelo rascunho da entrada única: sobrevive aos redesenhos do fim do carregamento.
   preencherEntradaUnica(texto);
   if (rotaAtual !== "hoje") app.navigate("hoje");
-  setTimeout(() => toast("Recebido de outro aplicativo. Confira e toque em Mandar.", "ok"), 150);
+  setTimeout(() => toast("Recebido de outro aplicativo. Confira e toque em Adicionar.", "ok"), 150);
 }
 let ariaSegObserver = null;
 function iniciarAriaSeg() {
@@ -765,6 +765,7 @@ function render(preservarScroll = true) {
     content.classList.add("rota-enter");
     rotaRenderizada = rotaAtual;
   }
+  content.setAttribute("data-rota", rota.id); // redesign C13: largura máxima por tela (CSS)
   cleanupAtual = rota.render(content, app) || null;
   ligarFaixasIA(content, app); // camada de IA contextual: ativa faixas de insight da tela
   ativarReveal(content); // FASE 0: revela seções [data-reveal] ao entrarem na viewport
