@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmx3ejhVU3N4T2NZaXRkay9GZG16cVltZ2tUMWUyZkpYcm5vbFRlZHY2Z0Y4U25IQk93cHd5WElwcjgxcjJkai9NTEVxaUxBam9Oak1rTGtZRzd1MXc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDA5MjkxCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTMuMF94NjQtc2V0dXAuZXhlCndMYndGTkp1enkra1dDd0xVZ2tIL2lRUmNaNVFnN0p0blFDZUNka0FhRVpFY1FkVnJ6NEhLM1hJb1Z6WHROSzRSNkp1UlBlN2NlblR2TVFuWkhrYUNBPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.13.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnJ2ZWVXOWd0c2svYk03M3hNTWhyNXZGaHVEandBTkpIVE9mSS9lOHpqS0JaeS9KNHcxYkpzaENQU2FVUE1vY2I1UlU4WmVkYnNiNW5SKzZsUm0rRmdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDgyMjY3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTQuMF94NjQtc2V0dXAuZXhlCk5wYTFjVm1BWEg2ZXNrRnc2bi93L09aUFNETjNSL0dFU1kwSTViUEVjUEhIMzFqTzdpbTlGS25SZVVJV2orSjNoWitBalBUSDVpc1Rva1dVeWRwVEN3PT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.14.0/Mentor.Concurso_0.14.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-30T03:28:18Z",
-  "version": "0.13.0",
-  "notes": "Celular com Cronometro, Lembretes e Mentor encaixados na barra inferior; acessibilidade WCAG AA em todas as telas; Compartilhar do Android; Guia com a situacao por plataforma."
+  "pub_date": "2026-11-30T23:53:08Z",
+  "version": "0.14.0",
+  "notes": "Visual novo em todo o app; foco com a pergunta Concluir a tarefa?; cronometro no topo, sem botoes flutuantes; Planejamento com Semana e Tarefas; alto contraste do Windows; atualizacao automatica corrigida."
 }
