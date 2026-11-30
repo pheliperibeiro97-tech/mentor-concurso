@@ -26,8 +26,8 @@ export const GUIA = [
       <ul>
         <li><b>Revisões de hoje</b> — hub com flashcards vencidos, lei/jurisprudência, tópicos, mapas e resumos a revisar; cada item abre a tela certa.</li>
         <li><b>Registrar sessão</b> — pelo cronômetro ou lançamento manual, num fluxo de <b>4 etapas</b> (Essenciais, Tempo, Materiais, Finalização). A faixa <b>"Detectei hoje no app"</b> preenche com um toque as questões e flashcards que você já fez aqui; na Finalização dá para marcar o tópico como concluído e programar a revisão (escada editável).</li>
-        <li><b>Cronômetro flutuante</b> — botão no canto inferior direito, presente em todas as telas (inclusive no Modo Foco), com os modos Cronômetro, Timer e Pomodoro (durações configuráveis).</li>
-        <li><b>Lembretes</b> — recados rápidos (texto e, se quiser, uma data), num card do Hoje e num botão flutuante acima do cronômetro; marque como concluído quando resolver.</li>
+        <li><b>Cronômetro</b> — a pílula no canto superior direito, presente em todas as telas (no Modo Foco ela flutua sobre a leitura); com a sessão rodando, mostra o tempo. Abre com os modos Cronômetro, Timer e Pomodoro (durações configuráveis).</li>
+        <li><b>Lembretes</b> — recados rápidos (texto e, se quiser, uma data), no card do Hoje e no item «Lembretes» do menu lateral (ou em «Mais», no celular); marque como concluído quando resolver.</li>
         <li>Aviso da prova (dias restantes) e o resumo do dia.</li>
       </ul>` },
 
@@ -52,7 +52,7 @@ export const GUIA = [
       </ul>` },
 
   { id: "mentor", grupo: "Rotina", titulo: "Mentor IA (Análise do progresso)", html: `
-      <p>O Mentor lê seu panorama e <b>sugere</b> ações — nunca executa sozinho (você sempre aprova). O botão flutuante de conversa é o <b>mesmo Mentor</b> (ver "Mentor em conversa").</p>
+      <p>O Mentor lê seu panorama e <b>sugere</b> ações — nunca executa sozinho (você sempre aprova). A conversa (painel ao lado da tela Mentor, ou pela paleta) é o <b>mesmo Mentor</b> (ver "Mentor em conversa").</p>
       <ul>
         <li><b>Pontos de atenção</b> (offline) — cobertura baixa, aproveitamento abaixo da meta, flashcards/erros acumulados, revisões vencidas; cada ponto tem um botão que leva à tela certa.</li>
         <li><b>Análise com IA</b> — sugere um <b>mix</b> para aprovar: metas, flashcards, questões, resumos e leituras de lei/jurisprudência.</li>
@@ -204,8 +204,8 @@ export const GUIA = [
       </ul>
       <p>Os realces coloridos saem como <b>negrito + sublinhado</b>, para não sumirem em preto e branco.</p>` },
 
-  { id: "assistente", grupo: "Recursos que atravessam as telas", titulo: "Mentor em conversa (o botão flutuante)", html: `
-      <p>O botão flutuante de <b>estrelinhas</b> (canto inferior direito) abre o <b>Mentor em modo conversa</b> — é a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; "Limpar conversa" apaga).</p>
+  { id: "assistente", grupo: "Recursos que atravessam as telas", titulo: "Mentor em conversa", html: `
+      <p>A <b>conversa com o Mentor</b> fica ao lado do plano na tela Mentor (no computador) ou abre pelo botão «Conversar»; em qualquer tela, a paleta (Ctrl+K, ou a busca no topo do celular) tem «Continuar conversa com o Mentor». É o <b>Mentor em modo conversa</b> — é a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; "Limpar conversa" apaga).</p>
       <ul>
         <li>Responde com <b>quatro fontes</b>: o seu material (busca por significado), este guia (perguntas de "como usar"), a IA conectada e, opcionalmente, a <b>web</b> (botão "Buscar na web", desligado por padrão; requer IA com suporte a busca).</li>
         <li>As respostas mostram <b>selos de origem</b>: do seu material · gerado por IA (confira) · da web.</li>
