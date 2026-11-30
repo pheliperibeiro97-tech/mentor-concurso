@@ -53,7 +53,7 @@ let s = {
   perfilId: null,
   faseNome: "",
   topicoLabel: "",
-  cor: "#2563eb",
+  cor: "#2E8E6E",
   pausedAt: 0, // epoch(ms) em que pausou — alimenta o contador de pausa efêmero
   modoTela: "pill", // "pill" (flutuante pequeno e arrastável) | "focus" (tela cheia)
   pos: null, // posição do pill arrastado {x,y}; null = posição padrão (CSS)
@@ -587,7 +587,7 @@ function atualizarWidget() {
   if (!widget) return;
   const over = emOvertime();
   const pausadoSeg = !s.running && s.base > 0 ? Math.max(0, (Date.now() - (s.pausedAt || Date.now())) / 1000) : 0;
-  widget.style.setProperty("--crono-cor", s.cor || "#2563eb");
+  widget.style.setProperty("--crono-cor", s.cor || "#2E8E6E");
   widget.classList.toggle("rodando", s.running);
   widget.classList.toggle("ativo", ativo());
   widget.classList.toggle("extra", over);
@@ -748,7 +748,7 @@ export function montarCronoMini() {
   const pintar = () => {
     const over = emOvertime();
     const pausadoSeg = !s.running && s.base > 0 ? Math.max(0, (Date.now() - (s.pausedAt || Date.now())) / 1000) : 0;
-    el.style.setProperty("--crono-cor", s.cor || "#2563eb");
+    el.style.setProperty("--crono-cor", s.cor || "#2E8E6E");
     el.classList.toggle("rodando", s.running);
     el.classList.toggle("extra", over);
     el.classList.toggle("pausado", pausadoSeg > 0);

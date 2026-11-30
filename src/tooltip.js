@@ -76,6 +76,8 @@ function posicionar(alvo) {
   // getBoundingClientRect() dá tudo zero e o balão gruda num canto (mesmo problema que o
   // hover-preview do Edital tinha).
   if (!alvo.isConnected) return esconder();
+  // Itens da navegação: a dica só existe no trilho de ícones (barra aberta já mostra o nome).
+  if (alvo.hasAttribute("data-tip-trilho") && !document.body.classList.contains("nav-rail")) return esconder();
   const bruto = alvo.getAttribute("data-tip");
   if (!bruto) return esconder();
   // No toque, a dica perde a parte que ensina tecla; se não sobrar nada, nem abre o balão.
