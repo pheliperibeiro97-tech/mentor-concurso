@@ -4,17 +4,17 @@ import { todayISO, diaLocal } from "./util.js";
 import { vencidos } from "./sm2.js";
 
 export const FASES = {
-  E: { codigo: "E", nome: "Estudo", cor: "#3b82f6", desc: "Aprender conteúdo novo" },
+  E: { codigo: "E", nome: "Estudo", cor: "#2E8E6E", desc: "Aprender conteúdo novo" },
   // ATENÇÃO — LEGADO PROPOSITAL, NÃO "CONSERTAR": a chave é "A" mas o código exibido é "P".
   // "A" (de "Aplicação", nome antigo da fase) é a chave HISTÓRICA persistida nos dados dos
   // usuários (sessoes[].fase === "A", ORDEM_FASES, FASE_ICON...). Renomear a chave para "P"
   // quebraria todo dado já salvo e exigiria migração. O rótulo/código visível ("P" de
   // "Prática") vive no campo `codigo`; a chave fica "A" para sempre.
-  A: { codigo: "P", nome: "Prática", cor: "#10b981", desc: "Resolver questões" },
-  R: { codigo: "R", nome: "Revisão", cor: "#f59e0b", desc: "Flashcards e caderno de erros" },
+  A: { codigo: "P", nome: "Prática", cor: "#5B7FA3", desc: "Resolver questões" },
+  R: { codigo: "R", nome: "Revisão", cor: "#B7791F", desc: "Flashcards e caderno de erros" },
   // A 4ª etapa não é uma sessão cronometrada: é o ajuste de rota, feito no
   // Planejamento com apoio do Mentor IA. Mantida só para exibir dados antigos.
-  Pl: { codigo: "Pl", nome: "Planejamento", cor: "#8b5cf6", desc: "Ajuste de rota com o Mentor IA" },
+  Pl: { codigo: "Pl", nome: "Planejamento", cor: "#8A7FB0", desc: "Ajuste de rota com o Mentor IA" },
 };
 
 // Fases que o usuário registra (cronômetro / lançamento manual). Planejamento fica de fora.

@@ -188,7 +188,7 @@ function desenhar() {
   ctx.fillStyle = CSS_VAR("--surface-1", "#0f172a");
   ctx.fillRect(0, 0, L, A);
   // Faixa da cor do foco à esquerda: identifica a sessão de relance, como o pill dentro do app.
-  ctx.fillStyle = e.extra ? "#dc2626" : e.cor || "#2563eb";
+  ctx.fillStyle = e.extra ? "#dc2626" : e.cor || "#2E8E6E";
   ctx.fillRect(0, 0, faixaL, A);
 
   ctx.textAlign = "center";
