@@ -27,7 +27,9 @@ import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inic
 import * as sm2 from "./sm2.js";
 import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCartao } from "./agendador.js";
 import { gerarUnidades } from "./unidades-recordacao.js";
-import { apagarBlocos as apagarBlocosAudio, LIMITE_PADRAO_MB } from "./gravacao.js";
+import { apagarBlocos as apagarBlocosAudio, LIMITE_PADRAO_MB, lerBloco as lerBlocoAudio, blobParaBase64, idAparelho } from "./gravacao.js";
+import * as transc from "./transcricao.js";
+transc.usarArmazenamento({ getBlob, setBlob, delBlob });
 import * as ciclo from "./ciclo.js";
 import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
@@ -402,10 +404,20 @@ function fontesIndexaveis(state) {
     if (t.length < 20) continue;
     out.push({ id: i.id, tipo: i.tipo === "juris" ? "juris" : "leiseca", titulo: `${i.referencia}${i.tribunal ? " (" + i.tribunal + ")" : ""}`, texto: t, paginas: null, sig: sigTexto(t) });
   }
+  // Aula gravada (Onda 8): a transcrição, em trechos de ~90 s com o tempo de início no lugar da
+  // página. Só as que estão na memória deste aparelho (o texto mora no blob `trans:`).
+  for (const g of state.gravacoes || []) {
+    const dados = transc.transcricaoEmMemoria(g.id);
+    if (!dados) continue;
+    const trechos = transc.trechosParaBusca(dados);
+    const t = trechos.map((x) => x.texto).join("\n");
+    out.push({ id: g.id, tipo: "aula", titulo: g.titulo, texto: t, paginas: trechos.map((x) => ({ n: x.t, texto: x.texto })), sig: sigTexto(t) });
+  }
   return out.filter((f) => f.texto.trim().length >= 20);
 }
 // Trechos (com página, quando houver) de uma fonte.
 function chunksDaFonte(f) {
+  if (f.tipo === "aula" && Array.isArray(f.paginas)) return f.paginas.map((p) => ({ texto: p.texto, pagina: p.n }));
   if (f.tipo === "material" && Array.isArray(f.paginas) && f.paginas.length) {
     const out = [];
     for (const p of f.paginas) {
@@ -441,6 +453,10 @@ function paginasParaBusca(st) {
   for (const r of st.resumos || []) {
     if (r.conteudoHTML) out.push({ docId: r.id, tipo: "resumo", titulo: r.titulo, n: null, texto: String(r.conteudoHTML).replace(/<[^>]+>/g, " ") });
   }
+  for (const g of st.gravacoes || []) {
+    const dados = transc.transcricaoEmMemoria(g.id);
+    if (dados) for (const x of transc.trechosParaBusca(dados)) out.push({ docId: g.id, tipo: "aula", titulo: g.titulo, n: x.t, texto: x.texto });
+  }
   return out;
 }
 function assinaturaBusca(st) {
@@ -451,13 +467,19 @@ function assinaturaBusca(st) {
     s += d.id + ":" + (Array.isArray(d.paginas) ? d.paginas.length : 0) + ":" + chars + ":" + (d.texto ? d.texto.length : 0) + "|";
   }
   for (const r of st.resumos || []) s += r.id + ":" + String(r.conteudoHTML || "").length + "|";
+  s += "aulas:" + transc.versaoTranscricoes() + ":" + (st.gravacoes || []).map((g) => g.id + "=" + g.titulo).join(",");
   return s;
 }
+// Aula gravada: o rótulo diz ao aluno E à IA que é FALA DO PROFESSOR transcrita por máquina, e
+// não o texto do material (separação "professor disse" x "material diz" do plano).
+const origemAula = (titulo, t) => `Aula gravada (fala do professor, transcrição automática): ${titulo} · ${transc.fmtTempo(t || 0)}`;
 function origemPagina(tipo, titulo, n) {
+  if (tipo === "aula") return origemAula(titulo, n);
   return `${tipo === "resumo" ? "Resumo" : "Material"}: ${titulo}${n ? ` (pág. ${n})` : ""}`;
 }
 
 function origemDoItem(it) {
+  if (it.tipo === "aula") return origemAula(it.titulo, it.pagina);
   const tipo = it.tipo === "resumo" ? "Resumo" : it.tipo === "leiseca" ? "Lei Seca" : it.tipo === "juris" ? "Jurisprudência" : "Material";
   return `${tipo}: ${it.titulo}${it.pagina ? ` (pág. ${it.pagina})` : ""}`;
 }
@@ -1665,7 +1687,7 @@ export const store = {
         await delBlob(`pag:${d.id}`); // páginas
       }
       for (const m of alvo.mapasMentais || []) await delBlob(m.id);
-      for (const g of alvo.gravacoes || []) await apagarBlocosAudio(g.id, g.blocos || 0); // áudio das aulas
+      for (const g of alvo.gravacoes || []) { await apagarBlocosAudio(g.id, g.blocos || 0); await transc.apagarTranscricao(g.id); } // áudio e transcrição das aulas
       await delBlob(`emb:${alvo.id}`); // índice semântico do perfil
     })();
     instalarAcessores();
@@ -3520,6 +3542,10 @@ export const store = {
       const r = state.resumos.find((x) => x.id === fonteId);
       return r ? r.topicoId : null;
     }
+    if (tipo === "aula") {
+      const g = (state.gravacoes || []).find((x) => x.id === fonteId);
+      return g ? g.topicoId : null;
+    }
     const d = state.documentos.find((x) => x.id === fonteId);
     return d ? d.topicoId : null;
   },
@@ -4856,7 +4882,7 @@ export const store = {
     return [...(state.gravacoes || [])].sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
   },
   novaGravacao({ titulo, origem = "gravada", mime = "" }) {
-    const g = { id: uid("grav"), titulo: String(titulo || "Aula").slice(0, 120), topicoId: null, criadoEm: nowISO(), duracaoSeg: 0, blocos: 0, bytes: 0, mime, origem, interrompida: null };
+    const g = { id: uid("grav"), titulo: String(titulo || "Aula").slice(0, 120), topicoId: null, criadoEm: nowISO(), duracaoSeg: 0, blocos: 0, durBlocos: [], bytes: 0, mime, origem, interrompida: null, aparelho: idAparelho(), notas: [] };
     state.gravacoes = [...(state.gravacoes || []), g];
     commit();
     return g;
@@ -4865,7 +4891,98 @@ export const store = {
     const g = (state.gravacoes || []).find((x) => x.id === id);
     if (!g) return;
     g.blocos++; g.duracaoSeg += seg || 0; g.bytes += bytes || 0;
+    (g.durBlocos = Array.isArray(g.durBlocos) ? g.durBlocos : []).push(Math.round((seg || 0) * 100) / 100);
     commit();
+  },
+  // O áudio desta gravação está NESTE aparelho? (Gravação antiga, sem a marca: sim.)
+  audioAqui(g) {
+    return !g || !g.aparelho || g.aparelho === idAparelho();
+  },
+  // NOTAS NO MINUTO DA AULA (Onda 8): `t` em segundos desde o início da gravação.
+  anotarNaAula(id, t, texto) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    const txt = String(texto || "").trim();
+    if (!g || !txt) return null;
+    const n = { id: uid("nta"), t: Math.max(0, Math.round(Number(t) || 0)), texto: txt.slice(0, 2000), criadoEm: nowISO() };
+    g.notas = [...(g.notas || []), n].sort((a, b) => a.t - b.t);
+    commit();
+    return n;
+  },
+  removerNotaAula(id, notaId) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (!g) return;
+    g.notas = (g.notas || []).filter((n) => n.id !== notaId);
+    commit();
+  },
+  // Carrega para a memória as transcrições do concurso ativo (a busca do chat lê de lá).
+  async carregarTranscricoes() {
+    for (const g of state.gravacoes || []) if (this.audioAqui(g)) await transc.carregarTranscricao(g.id);
+  },
+  // TRANSCRIÇÃO (Onda 8, parte 2): bloco a bloco, retomável, até 3 em paralelo. Gemini com a
+  // chave do aluno, só depois de ele declarar que a chave tem faturamento (config.
+  // transcricaoChavePagaEm). Para no primeiro erro (o teto de gasto inclusive): os blocos já
+  // feitos ficam, e "Continuar" segue dos que faltam.
+  async transcreverGravacao(id, { onProgress, parar } = {}) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (!g) throw new Error("Gravação não encontrada.");
+    if (!this.audioAqui(g)) throw new Error("O áudio desta aula está em outro aparelho. Transcreva por lá.");
+    if (!state.config.transcricaoChavePagaEm) { const e = new Error("Confirme antes que a sua chave do Gemini tem faturamento ativo."); e.code = "PRECISA_DECLARAR"; throw e; }
+    if (!this.iaDisponivel() || state.config.iaProvider !== "gemini") { const e = new Error("Conecte o Gemini em Configurações para transcrever."); e.code = "IA_OFFLINE"; throw e; }
+    await transc.carregarTranscricao(id);
+    const inicios = transc.iniciosDosBlocos(g);
+    const top = g.topicoId && state.topicos.find((t) => t.id === g.topicoId);
+    const contexto = top ? top.nome : g.titulo;
+    const feitos = () => transc.situacao(g, transc.transcricaoEmMemoria(id));
+    const pendentes = [];
+    for (let n = 0; n < g.blocos; n++) if (!((transc.transcricaoEmMemoria(id) || {}).blocos || {})[n]) pendentes.push(n);
+    let erro = null;
+    const LIMITE_ENVIO = 14 * 1024 * 1024;
+    const umBloco = async (n) => {
+      if (erro || (parar && parar())) return;
+      const blob = await lerBlocoAudio(id, n);
+      if (!blob) throw new Error(`O trecho ${n + 1} do áudio não foi encontrado neste aparelho.`);
+      if (blob.size > LIMITE_ENVIO) {
+        const e = new Error(`Este áudio tem ${Math.round(blob.size / 1048576)} MB num pedaço só, acima do limite de envio (14 MB). Converta para MP3 e importe de novo: em MP3 o app divide em partes de 5 minutos.`);
+        e.code = "GRANDE_DEMAIS";
+        throw e;
+      }
+      const dur = (Array.isArray(g.durBlocos) && g.durBlocos[n]) || (g.blocos === 1 ? g.duracaoSeg : 60) || null;
+      const resp = await iaProv.transcreverAudio(state.config, { dataB64: await blobParaBase64(blob), mimeType: blob.type || g.mime, duracaoSeg: dur, contexto });
+      await transc.salvarBlocoTranscrito(id, n, transc.normalizarSegmentos(resp, { offset: inicios[n] || 0, duracao: dur }));
+      const s = feitos();
+      g.transcricao = { feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, em: nowISO(), erro: null };
+      commit();
+      if (onProgress) onProgress(s.feitos, s.total);
+    };
+    let i = 0;
+    const trabalhador = async () => {
+      while (i < pendentes.length && !erro && !(parar && parar())) {
+        const n = pendentes[i++];
+        try { await umBloco(n); } catch (e) { erro = erro || e; }
+      }
+    };
+    await Promise.all([trabalhador(), trabalhador(), trabalhador()]);
+    const s = feitos();
+    g.transcricao = { feitos: s.feitos, total: s.total, duvidosos: s.duvidosos, em: nowISO(), erro: erro ? String(erro.message || erro).slice(0, 300) : null };
+    commit();
+    if (erro) throw erro;
+    if (s.completa) this.indexarFonteAuto(id); // busca por significado, se já estiver ligada (silencioso)
+    return s;
+  },
+  async editarTrechoTranscricao(id, n, i, texto) {
+    const ok = await transc.editarSegmento(id, n, i, texto);
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (ok && g) { const s = transc.situacao(g, transc.transcricaoEmMemoria(id)); g.transcricao = { ...(g.transcricao || {}), feitos: s.feitos, total: s.total, duvidosos: s.duvidosos }; commit(); }
+    return ok;
+  },
+  // Tópico provável da aula pelo classificador local (sem IA), a partir da transcrição.
+  sugerirTopicoDaAula(id) {
+    const dados = transc.transcricaoEmMemoria(id);
+    if (!dados) return null;
+    const texto = transc.segmentosEmOrdem(dados).map((s) => s.texto).join(" ");
+    if (texto.length < 300) return null;
+    const r = this.classificarConteudo(texto.slice(0, 6000));
+    return r && r.topicoId && r.confianca !== "baixa" ? r : null;
   },
   marcarInterrupcaoGravacao(id, motivo) {
     const g = (state.gravacoes || []).find((x) => x.id === id);
@@ -4881,7 +4998,9 @@ export const store = {
   async removerGravacao(id) {
     const g = (state.gravacoes || []).find((x) => x.id === id);
     if (g) await apagarBlocosAudio(id, g.blocos || 0);
+    await transc.apagarTranscricao(id);
     state.gravacoes = (state.gravacoes || []).filter((x) => x.id !== id);
+    if (state.embeddings && state.embeddings.itens.some((it) => it.fonteId === id)) this.removerDoIndice([id]);
     commit();
   },
   espacoAudio() {
@@ -10414,7 +10533,7 @@ export const store = {
     for (const p of state.perfis || []) {
       for (const d of p.documentos || []) { esquecerPaginas(d.id); delBlob(d.id); }
       for (const m of p.mapasMentais || []) delBlob(m.id);
-      for (const g of p.gravacoes || []) apagarBlocosAudio(g.id, g.blocos || 0);
+      for (const g of p.gravacoes || []) { apagarBlocosAudio(g.id, g.blocos || 0); transc.apagarTranscricao(g.id); }
       delBlob(`emb:${p.id}`);
       embSalvos.delete(p.id);
     }

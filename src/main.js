@@ -970,7 +970,8 @@ async function bootstrap() {
   // Busca nos materiais (Onda 2): o índice por página leva alguns segundos para montar com a
   // biblioteca inteira. Montado aqui, depois que a tela já abriu e em fatias, a primeira
   // pergunta ao Mentor não espera por ele.
-  setTimeout(() => { try { store.garantirIndiceLexico().catch(() => {}); } catch (_) {} }, 8000);
+  // Onda 8: as transcrições das aulas (blob deste aparelho) entram na memória ANTES, para o chat achá-las.
+  setTimeout(() => { try { store.carregarTranscricoes().catch(() => {}).then(() => store.garantirIndiceLexico()).catch(() => {}); } catch (_) {} }, 8000);
   // Onda 3: "Classifiquei em X · mudar" em todo formulário conhecido (tela ou janela).
   observarClassificacao(store);
   // A fila "a confirmar" do Hoje ganha os vínculos suspeitos quando o cálculo de fundo termina.

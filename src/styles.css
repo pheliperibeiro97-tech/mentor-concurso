@@ -7507,3 +7507,14 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .grav-item .grav-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .grav-aviso { color: var(--warn-ink, #92400e); }
 .grav-ao-vivo { color: #dc2626; font-weight: 600; }
+.grav-tr-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 0; }
+.grav-transcricao { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.grav-tr-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grav-seg, .grav-nota { display: flex; align-items: baseline; gap: 8px; line-height: 1.55; }
+.grav-t { font-variant-numeric: tabular-nums; min-width: 3.4em; text-align: right; flex: none; }
+.grav-seg-txt { flex: 1; border-radius: 4px; padding: 1px 4px; outline: none; }
+.grav-seg-txt:focus { background: var(--surface-2); box-shadow: 0 0 0 1px var(--border); }
+.grav-seg.duvidoso .grav-seg-txt { text-decoration: underline wavy var(--warn-ink, #b45309); text-underline-offset: 3px; }
+.grav-nota { background: var(--surface-2); border-radius: 6px; padding: 4px 8px; }
+.grav-nota-txt { flex: 1; white-space: pre-wrap; }
+.grav-sugestao { margin: 0; }
