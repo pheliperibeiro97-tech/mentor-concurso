@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.10.0",
+    data: "novembro/2026",
+    titulo: "Aulas gravadas",
+    itens: [
+      "Nova tela «Aulas gravadas» (grupo Estudo): grave a aula pelo microfone ou importe o áudio (MP3, WAV ou M4A), ouça, dê nome e ligue a um tópico.",
+      "A gravação é salva a cada minuto. Se algo interromper (uma ligação, o microfone desligado), você perde no máximo o último minuto, e o app avisa que parou.",
+      "Enquanto grava, um indicador fica fixo no topo, em qualquer tela, com o tempo e o botão Parar.",
+      "O áudio fica só neste aparelho (não vai para a nuvem). O espaço usado aparece na tela, com limite que você ajusta; 1 hora de aula ocupa cerca de 15 MB.",
+      "A transcrição das aulas vem na próxima versão.",
+    ],
+  },
+  {
     v: "0.9.9",
     data: "novembro/2026",
     titulo: "Memorização de lei seca e jurisprudência",

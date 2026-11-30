@@ -130,6 +130,8 @@ import zoomIn from "lucide-static/icons/zoom-in.svg?raw";
 import zoomOut from "lucide-static/icons/zoom-out.svg?raw";
 import moveHorizontal from "lucide-static/icons/move-horizontal.svg?raw";
 import circleStop from "lucide-static/icons/circle-stop.svg?raw";
+import mic from "lucide-static/icons/mic.svg?raw"; // Onda 8: gravação de aulas
+import audioLines from "lucide-static/icons/audio-lines.svg?raw";
 import barChart3 from "lucide-static/icons/bar-chart-3.svg?raw";
 import ellipsis from "lucide-static/icons/ellipsis.svg?raw";
 import externalLink from "lucide-static/icons/external-link.svg?raw";
@@ -277,6 +279,8 @@ const MAPA = {
   "zoom-out": zoomOut,
   "move-horizontal": moveHorizontal,
   "circle-stop": circleStop,
+  mic,
+  "audio-lines": audioLines,
   "bar-chart-3": barChart3,
   ellipsis,
   "external-link": externalLink,

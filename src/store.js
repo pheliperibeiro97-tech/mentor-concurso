@@ -27,6 +27,7 @@ import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inic
 import * as sm2 from "./sm2.js";
 import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCartao } from "./agendador.js";
 import { gerarUnidades } from "./unidades-recordacao.js";
+import { apagarBlocos as apagarBlocosAudio, LIMITE_PADRAO_MB } from "./gravacao.js";
 import * as ciclo from "./ciclo.js";
 import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
@@ -1664,6 +1665,7 @@ export const store = {
         await delBlob(`pag:${d.id}`); // páginas
       }
       for (const m of alvo.mapasMentais || []) await delBlob(m.id);
+      for (const g of alvo.gravacoes || []) await apagarBlocosAudio(g.id, g.blocos || 0); // áudio das aulas
       await delBlob(`emb:${alvo.id}`); // índice semântico do perfil
     })();
     instalarAcessores();
@@ -4847,6 +4849,45 @@ export const store = {
     i.verificadoEm = todayISO();
     commit();
     return i;
+  },
+  // ---- AULAS GRAVADAS (Onda 8; regras em src/gravacao.js) ----
+  // O estado guarda só os metadados; o áudio fica em blobs `aud:<id>:<n>` neste aparelho.
+  gravacoes() {
+    return [...(state.gravacoes || [])].sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+  },
+  novaGravacao({ titulo, origem = "gravada", mime = "" }) {
+    const g = { id: uid("grav"), titulo: String(titulo || "Aula").slice(0, 120), topicoId: null, criadoEm: nowISO(), duracaoSeg: 0, blocos: 0, bytes: 0, mime, origem, interrompida: null };
+    state.gravacoes = [...(state.gravacoes || []), g];
+    commit();
+    return g;
+  },
+  registrarBlocoGravacao(id, seg, bytes) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (!g) return;
+    g.blocos++; g.duracaoSeg += seg || 0; g.bytes += bytes || 0;
+    commit();
+  },
+  marcarInterrupcaoGravacao(id, motivo) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (g) { g.interrompida = String(motivo || "interrompida"); commit(); }
+  },
+  editarGravacao(id, { titulo, topicoId }) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (!g) return;
+    if (titulo !== undefined && String(titulo).trim()) g.titulo = String(titulo).trim().slice(0, 120);
+    if (topicoId !== undefined) g.topicoId = topicoId || null;
+    commit();
+  },
+  async removerGravacao(id) {
+    const g = (state.gravacoes || []).find((x) => x.id === id);
+    if (g) await apagarBlocosAudio(id, g.blocos || 0);
+    state.gravacoes = (state.gravacoes || []).filter((x) => x.id !== id);
+    commit();
+  },
+  espacoAudio() {
+    const usado = (state.gravacoes || []).reduce((a, g) => a + (g.bytes || 0), 0);
+    const limite = (Number(state.config.audioLimiteMB) || LIMITE_PADRAO_MB) * 1024 * 1024;
+    return { usado, limite, cheio: usado >= limite };
   },
   // ---- UNIDADES DE RECORDAÇÃO (Onda 7; regras em src/unidades-recordacao.js) ----
   // Propostas a partir do TEXTO LITERAL do dispositivo; o aluno aceita em lote.
@@ -10373,6 +10414,7 @@ export const store = {
     for (const p of state.perfis || []) {
       for (const d of p.documentos || []) { esquecerPaginas(d.id); delBlob(d.id); }
       for (const m of p.mapasMentais || []) delBlob(m.id);
+      for (const g of p.gravacoes || []) apagarBlocosAudio(g.id, g.blocos || 0);
       delBlob(`emb:${p.id}`);
       embSalvos.delete(p.id);
     }

@@ -7497,3 +7497,13 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 /* Sua memória — Flashcards (Onda 7) */
 .fc-memoria .fc-esquecendo { margin: 4px 0 0; padding-left: 18px; }
 .fc-memoria .mem-tipo { margin-right: 12px; white-space: nowrap; }
+
+/* Aulas gravadas (Onda 8) */
+#grav-indicador { position: fixed; z-index: 9000; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 14px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,.25)); font-weight: 600; }
+#grav-indicador .grav-ponto { width: 10px; height: 10px; border-radius: 50%; background: #dc2626; animation: grav-pulsa 1.2s ease-in-out infinite; }
+@keyframes grav-pulsa { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #grav-indicador .grav-ponto { animation: none; } }
+.grav-item .grav-topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; justify-content: space-between; }
+.grav-item .grav-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.grav-aviso { color: var(--warn-ink, #92400e); }
+.grav-ao-vivo { color: #dc2626; font-weight: 600; }
