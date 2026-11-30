@@ -7,6 +7,7 @@ import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "../ciclo.js";
 import * as crono from "../cronometro.js";
 import { estadoCtaFoco, executarCtaFoco, CTA_FOCO } from "../cta-foco.js";
+import { sel, aplicarTarefaAoFoco, resolverFoco } from "../foco.js";
 import { abrirRegistroSessao, abrirPropostaSessao } from "../registro-sessao.js";
 import { entradaUnicaHTML, ligarEntradaUnica } from "../entrada-unica.js";
 import { filaHTML, ligarFila } from "../fila-confirmar.js";
@@ -19,30 +20,9 @@ import { abrirImportarMaterial } from "./documentos.js";
 import { abrirImportarLei } from "./leiseca/importar.js";
 import { lembretesListaHTML, abrirLembretes, tratarCliqueLembrete } from "../lembretes.js";
 
-// Foco de agora. `tarefaId`/`tarefaTipo` apontam a TAREFA em foco — o foco não é mais só um
-// tópico: "ler lei seca" e "ver informativo" são tarefas legítimas e muitas nem têm tópico
-// (as importadas de cronograma nunca têm). `manual` marca que o usuário escolheu o tópico à
-// mão, para a semente do plano não atropelar a escolha dele. `dia` faz o foco expirar na virada.
-let sel = { fase: null, topicoId: null, blocoMin: null, missaoId: null, tarefaId: null, tarefaTipo: null, faseDeTarefa: null, manual: false, dia: null };
+// Foco de agora: estado e regra vivem em src/foco.js (compartilhado com o Planejamento).
 let anelAnimou = false; // count-up dos anéis só na 1ª renderização da sessão (não re-anima a cada ação)
 let mentorFalou = false; // streaming do texto do Mentor só uma vez por sessão (não re-digita a cada ação)
-
-// Categoria da tarefa → fase do estudo. É o único uso funcional da categoria no app: sem isso
-// ela é só uma etiqueta colorida no Planejamento.
-const CAT_FASE = { "Prática": "A", "Revisão": "R", "Materiais": "E", "Lei Seca": "E", "Jurisprudência": "E" };
-// Põe uma tarefa no foco. Aplicada tanto pela semente do plano quanto pelo clique — antes cada
-// caminho fazia uma coisa diferente, e a categoria só virava fase na primeiríssima renderização.
-function aplicarTarefaAoFoco(t, st) {
-  sel.tarefaId = t.id;
-  sel.tarefaTipo = t.tipo;
-  sel.missaoId = t.tipo === "missao" ? t.id : null;
-  sel.blocoMin = t.estimMin || null;
-  // Tópico é OPCIONAL: tarefa sem tópico (lei seca, informativo, importada de cronograma) vira
-  // foco do mesmo jeito e não arrasta um tópico velho junto, que confundiria o registro.
-  sel.topicoId = t.topicoId && (st.topicos || []).some((x) => x.id === t.topicoId) ? t.topicoId : null;
-  // A fase vem da categoria a cada troca de tarefa; trocar de aba depois continua livre.
-  if (CAT_FASE[t.categoria] && sel.faseDeTarefa !== t.id) { sel.fase = CAT_FASE[t.categoria]; sel.faseDeTarefa = t.id; }
-}
 
 // "Por quê" data-driven do foco de hoje (voz de IA de verdade, não filler): usa SÓ sinais
 // que existem no app — revisão vencida, desempenho fraco, flashcards vencidos, relevância.
@@ -87,25 +67,11 @@ export default function renderHoje(root, app) {
   // importação de cronograma (que nasce sem tópico) nunca podiam ser o foco.
   // Tarefa AVULSA (sem dia marcado) não entra sozinha: vira foco só no clique.
   const hojeISO = todayISO();
-  if (sel.dia !== hojeISO) sel = { fase: null, topicoId: null, blocoMin: null, missaoId: null, tarefaId: null, tarefaTipo: null, faseDeTarefa: null, manual: false, dia: hojeISO };
-  const tarefasDia = store.tarefasDoDia(hojeISO);
-  const tarefasTodas = [...tarefasDia, ...store.tarefasAvulsasHoje()];
-  // A tarefa em foco é relida a cada render: concluída, apagada ou de outro dia, ela cai
-  // sozinha e o foco volta a se semear — em vez de grudar até recarregar o app.
-  let tarefaFoco = sel.tarefaId ? tarefasTodas.find((t) => t.id === sel.tarefaId && t.tipo === sel.tarefaTipo && !t.concluida) : null;
-  if (sel.tarefaId && !tarefaFoco) { sel.tarefaId = null; sel.tarefaTipo = null; sel.missaoId = null; sel.blocoMin = null; }
-  if (!tarefaFoco && !sel.manual) {
-    tarefaFoco = tarefasDia.find((t) => !t.concluida);
-    if (tarefaFoco) aplicarTarefaAoFoco(tarefaFoco, st);
-  }
-  if (!sel.fase) sel.fase = plano.fase;
+  const { tarefaFoco, tarefasDia } = resolverFoco(store, plano, hojeISO);
   if (app.params && app.params.reta) {
     sel.fase = "R";
     app.params.reta = null;
   }
-  // Sem tarefa em foco, o tópico do ciclo assume. COM tarefa em foco, não: uma tarefa sem
-  // tópico tem de poder ficar sem tópico, senão o registro grava a sessão no tópico errado.
-  if (!sel.topicoId && !tarefaFoco && plano.topico) sel.topicoId = plano.topico.id;
   // Quando ocioso e em modo regressivo, alinha o alvo ao tempo do BLOCO planejado em foco
   // (se houver) ou, na falta dele, ao bloco padrão das configurações.
   if (crono.snapshot().modo === "regressivo") crono.setTargetIfIdle((sel.blocoMin || st.config.pomodoroFoco || 25) * 60);

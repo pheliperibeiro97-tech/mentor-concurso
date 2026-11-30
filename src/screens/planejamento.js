@@ -3,6 +3,7 @@ import { bindActions, toast, header, vazio, confirmar, imprimir, botaoImprimir, 
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
+import { resumoFoco } from "../foco.js";
 import { lerArquivoTexto, ligarImportArquivo } from "../pdf.js";
 
 let mostrarConcluidas = false;
@@ -70,7 +71,14 @@ export default function renderPlanejamento(root, app) {
     ${header("Planejamento", "Sua semana de estudos", botaoImprimir())}
 
     <div class="plano-resumo">
-      <span class="plano-resumo-rec">Agora: <b style="color:color-mix(in srgb, ${plano.faseInfo.cor} 55%, var(--text))">${plano.faseInfo.nome}</b>${plano.topico ? ` em <b>${esc(plano.topico.nome)}</b>` : ""}</span>
+      <span class="plano-resumo-rec">${(() => {
+        // Redesign C13 (PR 6): a MESMA resposta do Hoje (src/foco.js). Antes esta faixa mostrava
+        // sempre a fase do ciclo e contradizia o foco do Hoje quando havia tarefa ou escolha.
+        const f = resumoFoco(store, FASES);
+        if (!f) return `Próxima fase sugerida pelo ciclo: <b>${esc(plano.faseInfo.nome)}</b>`;
+        if (f.origem === "ciclo") return `Sugestão do ciclo: <b>${esc(f.fase)}</b> em <b>${esc(f.titulo)}</b>`;
+        return `Em foco em Hoje: <b>${esc(f.titulo)}</b>${f.fase ? ` · ${esc(f.fase)}` : ""}${f.origem === "escolha" ? " · sua escolha" : ""}`;
+      })()}</span>
       <button class="lnk" data-action="ir-hoje">Ir para Hoje →</button>
       <span class="spacer"></span>
       <details class="plano-ciclo-det">
