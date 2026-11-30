@@ -15,7 +15,7 @@ import { rotuloDocumento } from "./estrutura.js";
 const NOME_TELA = {
   hoje: "Hoje", planejamento: "Planejamento", diagnostico: "Acompanhamento", mentor: "Mentor IA",
   edital: "Edital", documentos: "Materiais", leiseca: "Lei Seca", jurisprudencia: "Jurisprudência",
-  resumos: "Resumos", mapas: "Mapas mentais",
+  resumos: "Resumos", mapas: "Mapas mentais", gravacoes: "Aulas gravadas",
   pratica: "Questões", "pratica-ce": "Questões C/E", correcao: "Escrita", simulados: "Simulados",
   revisoes: "Revisões", flashcards: "Flashcards", revtopico: "Revisão de Tópicos", erros: "Caderno de Erros",
   config: "Configurações", ajuda: "Guia do sistema", comecar: "Por onde começar",
