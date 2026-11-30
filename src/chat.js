@@ -248,7 +248,9 @@ export function montarChat(store, app) {
     const fontesHTML = res.length
       ? res
           .map((r) => {
-            const abrir = r.fonteId && (r.tipo === "material" || r.tipo === "resumo")
+            const abrir = r.fonteId && r.tipo === "aula"
+              ? ` <button class="lnk chat-ouvir-aula" data-grav="${esc(r.fonteId)}" data-t="${esc(String(r.pagina || 0))}">${icone("play")} ouvir neste ponto</button>`
+              : r.fonteId && (r.tipo === "material" || r.tipo === "resumo")
               ? ` <button class="lnk chat-abrir-fonte" data-fonte="${esc(r.fonteId)}" data-pag="${esc(String(r.pagina || ""))}">${icone("external-link")} ${r.pagina ? "abrir pág. " + esc(String(r.pagina)) : "abrir"}</button>`
               : "";
             return `<div class="chat-fonte"><div class="chat-trecho">${esc(r.trecho)}</div><div class="chat-origem">${icone("book-open")} ${esc(r.origem)}${abrir}</div></div>`;
@@ -258,10 +260,12 @@ export function montarChat(store, app) {
     // O rodapé diz DE ONDE veio o apoio, sem chamar de "seu material" o que não é: o guia do app
     // e os itens curtos (questões, flashcards, lei seca) são fontes diferentes da apostila.
     const nMaterial = res.filter((r) => r.tipo === "material" || r.tipo === "resumo").length;
+    const nAula = res.filter((r) => r.tipo === "aula").length;
     const nItens = res.filter((r) => r.tipo === "item").length;
     const nGuia = res.filter((r) => r.tipo === "guia").length;
     const descApoio = [
       nMaterial ? `<b>${plural(nMaterial, "trecho", "trechos")} do seu material</b>` : "",
+      nAula ? `<b>${plural(nAula, "trecho", "trechos")} de aula gravada</b> (fala do professor, transcrita por máquina)` : "",
       nItens ? `<b>${plural(nItens, "item", "itens")} do seu estudo</b> (questões, flashcards, lei seca)` : "",
       nGuia ? `<b>o guia do app</b>` : "",
     ].filter(Boolean).join(", ");
@@ -421,6 +425,9 @@ export function montarChat(store, app) {
     if (chip) enviar(chip.getAttribute("data-q"));
     const fonte = e.target.closest(".chat-abrir-fonte");
     if (fonte) abrirFonteCitada(store, fonte.getAttribute("data-fonte"), parseInt(fonte.getAttribute("data-pag"), 10) || null);
+    // Trecho de aula gravada: abre "Aulas gravadas" tocando daquele ponto (src/screens/gravacoes.js).
+    const aula = e.target.closest(".chat-ouvir-aula");
+    if (aula) window.dispatchEvent(new CustomEvent("mentor:ouvir-aula", { detail: { id: aula.getAttribute("data-grav"), t: Number(aula.getAttribute("data-t")) || 0 } }));
   });
 
   // Ponte para a paleta ⌘K: abre o chat e (opcional) já envia uma pergunta/comando,

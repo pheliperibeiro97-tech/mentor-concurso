@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.11.0",
+    data: "novembro/2026",
+    titulo: "Transcrição das aulas e notas no minuto",
+    itens: [
+      "«Transcrever» em cada aula gravada: o Gemini, com a sua chave paga, transcreve trecho a trecho, com o tempo de cada frase. Se algo falhar, os trechos prontos ficam e «Continuar» segue de onde parou. Custo estimado: cerca de US$ 0,09 por hora de aula, dentro do seu teto de gasto.",
+      "O que a IA não ouviu com segurança (nome, número de lei, artigo, prazo) vem sublinhado para você conferir. Clique no texto para corrigir; clique no tempo para ouvir daquele ponto.",
+      "Notas presas ao minuto da aula: «Anotar» no indicador enquanto grava, ou «Anotar neste ponto» enquanto ouve.",
+      "O chat do Mentor passa a achar o que o professor disse nas aulas transcritas, com o tempo e o botão «ouvir neste ponto», e diz que é fala do professor, não texto do material.",
+      "MP3 e WAV longos importados viram partes de 5 minutos, para tocar e transcrever sem limite de tamanho.",
+    ],
+  },
+  {
     v: "0.10.0",
     data: "novembro/2026",
     titulo: "Aulas gravadas",
