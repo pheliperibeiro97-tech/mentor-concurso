@@ -27,6 +27,8 @@ import rocket from "lucide-static/icons/rocket.svg?raw";
 import bookOpen from "lucide-static/icons/book-open.svg?raw";
 import bot from "lucide-static/icons/bot.svg?raw";
 import notebookPen from "lucide-static/icons/notebook-pen.svg?raw";
+import timer from "lucide-static/icons/timer.svg?raw"; // redesign C13: CTA «Ver sessão»
+import messageCircle from "lucide-static/icons/message-circle.svg?raw"; // redesign C13: «Conversar»
 import landmark from "lucide-static/icons/landmark.svg?raw";
 // Configurações + Hoje (cabeçalhos de seção e botões)
 import palette from "lucide-static/icons/palette.svg?raw";
@@ -182,6 +184,8 @@ const MAPA = {
   "book-open": bookOpen,
   bot,
   "notebook-pen": notebookPen,
+  timer,
+  "message-circle": messageCircle,
   landmark,
   palette,
   bell,

@@ -56,6 +56,13 @@ export function abrirPaleta(app) {
     const t = q.trim().toLowerCase();
     const nav = (t ? navegaveis.filter((it) => it.label.toLowerCase().includes(t)) : navegaveis).slice(0, 8);
     resultados = nav.slice();
+    // Redesign C13: sem o botão flutuante, a conversa com o Mentor começa aqui. Com a busca
+    // vazia, o 1º item retoma a conversa (o mesmo #chat-panel, com o histórico).
+    if (!t && typeof app.perguntarNoChat === "function") {
+      let temHist = false;
+      try { temHist = !!(app.store && app.store.chatHistorico && app.store.chatHistorico().length); } catch (_) {}
+      resultados.unshift({ kind: "conversa", label: temHist ? "Continuar conversa com o Mentor" : "Conversar com o Mentor" });
+    }
     if (t) resultados.push({ kind: "ia", texto: q.trim() });
     sel = 0;
     render();
@@ -66,6 +73,9 @@ export function abrirPaleta(app) {
       resultados
         .map((r, i) => {
           const on = i === sel ? "on" : "";
+          if (r.kind === "conversa") {
+            return `<button class="paleta-item ${on}" data-i="${i}">${icone("message-circle")}<span class="paleta-lbl">${esc(r.label)}</span><span class="paleta-sub">Mentor</span></button>`;
+          }
           if (r.kind === "ia") {
             return `<button class="paleta-item ${on}" data-i="${i}">${icone("sparkles")}<span class="paleta-lbl">Perguntar / fazer: <b>“${esc(r.texto)}”</b></span><span class="paleta-sub">IA</span></button>`;
           }
@@ -79,7 +89,9 @@ export function abrirPaleta(app) {
     const r = resultados[i];
     if (!r) return;
     fechar();
-    if (r.kind === "ia") {
+    if (r.kind === "conversa") {
+      app.perguntarNoChat();
+    } else if (r.kind === "ia") {
       if (typeof app.perguntarNoChat === "function") app.perguntarNoChat(r.texto);
     } else {
       try { r.run(); } catch (_) {}
