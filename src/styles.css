@@ -1500,7 +1500,7 @@ body.onboarding #crono-fab { display: none !important; }
 .cf-sec { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); cursor: pointer; display: grid; place-items: center; }
 .cf-sec svg { width: 17px; height: 17px; }
 .cf-sec:hover { border-color: var(--primary); color: var(--text); }
-.cf-reg { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--success); color: #fff; font-weight: var(--fw-medium); font-size: .8rem; font-family: inherit; cursor: pointer; }
+.cf-reg { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--primary); color: var(--on-primary); font-weight: var(--fw-medium); font-size: .8rem; font-family: inherit; cursor: pointer; }
 .cf-reg svg { width: 16px; height: 16px; }
 @media (max-width: 560px) { .cf { right: 22px; bottom: 146px; } .cf-pop { width: calc(100vw - 24px); } }
 

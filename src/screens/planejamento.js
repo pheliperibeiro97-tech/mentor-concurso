@@ -1406,7 +1406,7 @@ function soltasViewHTML(st, iaOn = false) {
   const pendentes = soltas.filter((m) => !m.concluida);
   const concluidas = soltas.filter((m) => m.concluida);
   return `
-    <div class="missoes-barra">
+    ${soltas.length ? `    <div class="missoes-barra">
       <span class="missoes-stats muted">${plural(pendentes.length, "pendente", "pendentes")} · ${plural(concluidas.length, "concluída", "concluídas")}</span>
       <span class="spacer"></span>
       <label class="inline">Ordenar por:
@@ -1417,7 +1417,7 @@ function soltasViewHTML(st, iaOn = false) {
           <option value="alfabetica" ${missSort === "alfabetica" ? "selected" : ""}>Alfabética</option>
         </select>
       </label>
-    </div>
+    </div>` : ""}
     ${
       soltas.length
         ? pendentes.length
