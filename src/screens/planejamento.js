@@ -1,5 +1,5 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
-import { bindActions, toast, header, vazio, confirmar, imprimir, botaoImprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo } from "../ui.js";
+import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, botaoImprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo } from "../ui.js";
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
@@ -9,6 +9,7 @@ import { lerArquivoTexto, ligarImportArquivo } from "../pdf.js";
 let mostrarConcluidas = false;
 let mostrarReplan = false;
 let missSort = "custom";
+let tarefasSort = "data"; // redesign C13 (PR 8): ordenação das tarefas DATADAS na visão Tarefas
 let missComent = new Set(); // ids de tarefas com o editor de nota aberto
 let missComentAberto = new Set(); // ids com a nota EXPANDIDA (por padrão vem recolhida em 2 linhas)
 let missEdit = new Set(); // ids de tarefas com o título em edição
@@ -484,6 +485,21 @@ export default function renderPlanejamento(root, app) {
       tarefasView = "soltas";
       app.refresh();
     },
+    // Redesign C13 (PR 8): ordenação das tarefas datadas na visão Tarefas.
+    "tarefas-ordem": (el) => { tarefasSort = el.getAttribute("data-ordem") || "data"; app.refresh(); },
+    // Agendar (F2, aprovado pelo usuário em 30/11): dá um dia a uma tarefa sem data — a mesma
+    // gravação do «mover» (store.setMissaoData). Próximos 14 dias, sem as folgas.
+    "agendar-miss": async (el) => {
+      const id = el.getAttribute("data-id");
+      const hojeISO = todayISO();
+      const dias = Array.from({ length: 14 }, (_, i) => addDays(hojeISO, i)).filter((d) => !store.diaEhFolga(weekdayISO(d), d));
+      const opcoes = dias.map((d, i) => ({ value: d, label: `${i === 0 ? "Hoje" : i === 1 ? "Amanhã" : DIAS_SEMANA[weekdayISO(d)]}`, desc: `${d.slice(8, 10)}/${d.slice(5, 7)}`, ico: "calendar-days" }));
+      const escolhido = await escolher("Em que dia?", opcoes, { lista: true });
+      if (!escolhido) return;
+      store.setMissaoData(id, escolhido);
+      toast(`Tarefa agendada para ${escolhido.slice(8, 10)}/${escolhido.slice(5, 7)}.`);
+      app.refresh();
+    },
     "ver-semana": () => {
       tarefasView = "semana";
       app.refresh();
@@ -951,12 +967,12 @@ function cronogramaCardHTML(st, store, opcoesTopico) {
     <div class="plano-h">
       <h2>Agenda de estudos</h2>
       <span class="sp"></span>
-      <span class="muted small" data-tip="Escolha o destino (Semana = com dia · Tarefas avulsas = sem dia) e adicione como preferir. Nada é criado sem a sua aprovação." data-tip-pos="cima-dir">${icone("info")}</span>
+      <span class="muted small" data-tip="Duas formas de ver o mesmo plano: Semana (por dia) e Tarefas (lista, com as sem data no fim). Nada é criado sem a sua aprovação." data-tip-pos="cima-dir">${icone("info")}</span>
     </div>
 
     <div class="seg u-mb-16" role="tablist">
-      <button class="${tarefasView === "semana" ? "on" : ""}" data-action="ver-semana" data-tip="Tarefas organizadas por dia da semana + sua rotina recorrente.">${icone("calendar-days")} Semana</button>
-      <button class="${tarefasView === "soltas" ? "on" : ""}" data-action="ver-soltas" data-tip="Tarefas sem dia marcado (lista livre).">${icone("clipboard-list")} Tarefas avulsas</button>
+      <button class="${tarefasView === "semana" ? "on" : ""}" data-action="ver-semana" data-tip="Por dia da semana, com folgas e a rotina recorrente.">${icone("calendar-days")} Semana</button>
+      <button class="${tarefasView === "soltas" ? "on" : ""}" data-action="ver-soltas" data-tip="Todas as tarefas numa lista: as da semana e, no fim, as sem data.">${icone("list-checks")} Tarefas</button>
     </div>
 
     ${tarefasView === "soltas" ? blocoAvulsasHTML(st, store, opcoesTopico) : blocoSemanaHTML(st, store)}
@@ -998,6 +1014,8 @@ function blocoAvulsasHTML(st, store, opcoesTopico) {
           </div>`
     }
     ${mostrarReplan ? replanHTML(store) : ""}
+    ${tarefasDatadasHTML(st, store)}
+    <h3 class="secao-sem-data">${icone("calendar-x")} Sem data <span class="muted small">ainda não estão em nenhum dia</span></h3>
     ${soltasViewHTML(st, iaOn)}`;
 }
 
@@ -1410,9 +1428,44 @@ function soltasViewHTML(st, iaOn = false) {
     }`;
 }
 
+// ---- Visão "Tarefas" (redesign C13, PR 8): as tarefas DATADAS da semana numa lista contínua,
+// com a mesma linha da Semana (diaItemHTML: concluir, mover, editar, remover). A data vira
+// metadado; ordena por data (padrão), disciplina ou categoria. Pendentes primeiro; as concluídas
+// aparecem com o mesmo «Concluídas» da lista de avulsas. As sem data vêm logo abaixo.
+function tarefasDatadasHTML(st, store) {
+  const semana = store.semanaAtual();
+  const diasMover = semana
+    .filter((dd) => !store.diaEhFolga(weekdayISO(dd), dd))
+    .map((dd) => ({ data: dd, label: `${DIAS_SEMANA_CURTO[weekdayISO(dd)]} ${dd.slice(8, 10)}/${dd.slice(5, 7)}` }));
+  const hoje = todayISO();
+  const itens = semana.flatMap((d) => store.tarefasDoDia(d).map((it) => ({ ...it, data: it.data || d })));
+  const discDe = (it) => { const t = st.topicos.find((x) => x.id === it.topicoId); const d = t && st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : "~"; };
+  const ordem = {
+    data: (a, b) => a.data.localeCompare(b.data),
+    disciplina: (a, b) => discDe(a).localeCompare(discDe(b), "pt-BR") || a.data.localeCompare(b.data),
+    categoria: (a, b) => String(a.categoria || "~").localeCompare(String(b.categoria || "~"), "pt-BR") || a.data.localeCompare(b.data),
+  }[tarefasSort] || ((a, b) => a.data.localeCompare(b.data));
+  const pend = itens.filter((it) => !it.concluida).sort(ordem);
+  const feitas = itens.filter((it) => it.concluida).sort(ordem);
+  const rotData = (d) => `${DIAS_SEMANA_CURTO[weekdayISO(d)]} ${d.slice(8, 10)}/${d.slice(5, 7)}${d === hoje ? " · hoje" : ""}`;
+  const linha = (it) => diaItemHTML(st, { ...it, rotuloData: rotData(it.data) }, diasMover);
+  const seg = (v, rot) => `<button type="button" class="${tarefasSort === v ? "on" : ""}" aria-pressed="${tarefasSort === v}" data-action="tarefas-ordem" data-ordem="${v}">${rot}</button>`;
+  return `<section class="tarefas-datadas">
+    <div class="tarefas-barra">
+      <h3>Nesta semana <span class="muted small">${plural(pend.length, "pendente", "pendentes")}</span></h3>
+      <span class="spacer"></span>
+      <div class="seg seg-sm" role="group" aria-label="Ordenar as tarefas da semana">${seg("data", "Data")}${seg("disciplina", "Disciplina")}${seg("categoria", "Categoria")}</div>
+    </div>
+    ${pend.length ? `<ul class="dia-itens">${pend.map(linha).join("")}</ul>` : `<p class="muted small">Nada pendente nesta semana. Monte a semana na visão Semana ou adicione tarefas.</p>`}
+    ${feitas.length ? `<button class="lnk tarefas-feitas" data-action="toggle-concluidas">${mostrarConcluidas ? icone("chevron-down") : icone("chevron-right")} ${icone("check")} ${plural(feitas.length, "concluída", "concluídas")} nesta semana</button>
+      ${mostrarConcluidas ? `<ul class="dia-itens">${feitas.map(linha).join("")}</ul>` : ""}` : ""}
+  </section>`;
+}
+
 // ---- Visão "Semana": grade Seg→Dom da semana corrente + rotina recorrente. ----
 function semanaViewHTML(st, store) {
   const semana = store.semanaAtual();
+  const semDataPend = st.missoes.filter((m) => !m.data && !m.concluida).length;
   const hoje = todayISO();
   // Dias-destino para "mover para…" no toque: dias da semana que NÃO são folga (espelha o alvo do arrastar).
   const diasMover = semana
@@ -1476,6 +1529,7 @@ function semanaViewHTML(st, store) {
     .join("");
   const nRot = st.rotinas.filter((r) => r.ativa !== false).length;
   return `
+    ${semDataPend ? `<button class="lnk sem-data-link" data-action="ver-soltas">${icone("calendar-x")} ${plural(semDataPend, "tarefa sem data", "tarefas sem data")} · ver em Tarefas</button>` : ""}
     <div class="cat-legenda">
       <details class="cat-legenda-det">
         <summary class="muted small">Categoria (cor da borda)</summary>
@@ -1535,7 +1589,7 @@ function diaItemHTML(st, it, diasMover) {
   // inteira e quebra por palavra; tempo e categoria descem para a linha de metadados; as ações
   // ficam numa coluna própria. No toque/celular as ações vão para o menu «⋯» — antes, o seletor
   // «mover…» dentro da pílula espremia o título até uma letra por linha.
-  const meta = [it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : ""].filter(Boolean).join(" · ");
+  const meta = [it.rotuloData ? esc(it.rotuloData) : "", it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : ""].filter(Boolean).join(" · ");
   const acoes = it.tipo === "rotina"
     ? `<span class="rot-badge" role="img" data-tip="Tarefa da sua rotina semanal (gerencie abaixo)" aria-label="Tarefa da rotina semanal">${icone("repeat-2")}</span>`
     : `<span class="dia-item-acoes">
@@ -1635,7 +1689,7 @@ function missoesHTML(st, missoes, sortMode) {
       const arrastavel = podeReordenar && !missEdit.has(m.id);
       return `<li class="missao-item m-${cls} ${arrastavel ? "arrastavel" : ""}" data-id="${m.id}" data-foco-id="${m.id}" ${arrastavel ? `draggable="true"` : ""}>
         ${arrastavel ? `<span class="dia-grip miss-grip" data-tip="Arraste para reordenar">${icone("grip-vertical")}</span>` : ""}
-        <input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" ${m.concluida ? "checked" : ""} />
+        <input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" ${m.concluida ? "checked" : ""} aria-label="${m.concluida ? "Reabrir" : "Concluir"}: ${esc(m.titulo)}" />
         <div class="missao-corpo">
           ${
             missEdit.has(m.id)
@@ -1678,8 +1732,9 @@ function missoesHTML(st, missoes, sortMode) {
                  <button class="lnk toque-reord" data-action="miss-desce" data-id="${m.id}" ${i === lista.length - 1 ? "disabled" : ""} data-tip="Descer" data-tip-pos="cima-dir">${icone("chevron-down")}</button>`
               : ""
           }
-          <button class="mover-btn" data-action="edit-titulo" data-id="${m.id}" data-tip="Editar a tarefa">${icone("square-pen")}</button>
-          <button class="mover-btn mover-del" data-action="del-miss" data-id="${m.id}" data-tip="Remover tarefa">${icone("x")}</button>
+          ${!m.concluida ? `<button class="mover-btn miss-agendar" data-action="agendar-miss" data-id="${m.id}" data-tip="Agendar: escolher um dia" aria-label="Agendar: ${esc(m.titulo)}">${icone("calendar-plus")}<span class="rot-l">Agendar</span></button>` : ""}
+          <button class="mover-btn" data-action="edit-titulo" data-id="${m.id}" data-tip="Editar a tarefa" aria-label="Editar a tarefa">${icone("square-pen")}</button>
+          <button class="mover-btn mover-del" data-action="del-miss" data-id="${m.id}" data-tip="Remover tarefa" aria-label="Remover a tarefa">${icone("x")}</button>
         </div>
       </li>`;
     })
