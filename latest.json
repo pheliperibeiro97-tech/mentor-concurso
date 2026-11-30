@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnNWN2lZRzJmTmxGNU43MTRsKzdyNGRMbWdnSmYzd1lWTGtxa1hsZmdmTC9VM3pROW5XYTV0YUhROEpFMHJ2S3lqWUxRUnc4Y2pMNjBSWUV0ZUpzL3dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTg4ODQ5CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuOS45X3g2NC1zZXR1cC5leGUKaGc1SmtLQWRwVXZwZExpdmh5UUhFa204NlRBNDVtbXlNaEVwVFZhazJ2OUJHVEhUc3RWVW9wL0Z1aGMvc25tbkZZZG92QWxWWjE4Ky9WNStPbmc0Q1E9PQo=",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.9.9_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnNWbGxoOVU3SHg4c0N6RkVOM2QxSm9kYUNZbFJpZzQ5dFFQZTFGQm1vMTN6dWhZcXcwS0tTbVpFUWluaTJBMkpUYm83ZnlRd2ZDUHZnZU1aQ1hZaEE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDAxNTYzCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTAuMF94NjQtc2V0dXAuZXhlCkIwMU9nNHZ0WlNCZ0dTazl3VDFhcFdTWHlBVGwwaGtrQXdZSE9FcG5SVjNCb2hxbTZjQ08yamZGem1QT0JUOVpodGRHbzVjUE16RDBBeFp5Q0hjMkFBPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/latest/download/Mentor.Concurso_0.10.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-11-29T21:47:47Z",
-  "version": "0.9.9",
-  "notes": "Memorizacao de lei seca e jurisprudencia: revisao FSRS com teto na prova, cartoes gerados do texto literal, atualidade da jurisprudencia e Sua memoria."
+  "pub_date": "2026-11-30T01:19:43Z",
+  "version": "0.10.0",
+  "notes": "Aulas gravadas: gravar a aula em blocos de 1 minuto (interrupcao perde no maximo 1 minuto), importar MP3/WAV/M4A, ouvir, ligar a topico; audio so no aparelho."
 }
