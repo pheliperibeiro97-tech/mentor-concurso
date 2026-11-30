@@ -8,6 +8,19 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.13.0",
+    data: "novembro/2026",
+    titulo: "Celular sem botões por cima do texto, mais legível e acessível",
+    itens: [
+      "No celular, Cronômetro, Lembretes e o Mentor ficam encaixados na barra de baixo, em vez de flutuarem por cima do que você lê. Com o cronômetro rodando, o tempo aparece no próprio botão. A barra ficou com Hoje, Plano, Progresso e Mais; a tela do Mentor IA está no Mais.",
+      "No computador, os botões flutuantes ganharam uma faixa só deles: não cobrem mais os cartões da direita.",
+      "Android: com o app instalado, o Mentor aparece no «Compartilhar» de outros aplicativos. O texto ou link cai em «Mandar para o Mentor», pronto para mandar.",
+      "Mais legível: o texto secundário e os links do tema escuro ganharam contraste (padrão de acessibilidade WCAG AA em todas as telas, nos dois temas). Botões só com ícone passaram a ter nome para leitores de tela.",
+      "O que você digita em «Mandar para o Mentor» não some mais se a tela se atualizar sozinha.",
+      "O Guia (Onde usar) agora diz o que já foi testado em cada aparelho e o que ainda não, com as limitações conhecidas.",
+    ],
+  },
+  {
     v: "0.12.0",
     data: "novembro/2026",
     titulo: "Aula × material, e transcrição também com a chave gratuita",

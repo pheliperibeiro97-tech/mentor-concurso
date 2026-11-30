@@ -7,6 +7,7 @@ import "@fontsource-variable/jetbrains-mono/wght.css";
 import { store } from "./store.js";
 import { tentarSerAbaDona, pedirArmazenamentoPersistente } from "./persistence.js";
 import { toast, toastCarregando, plural, confirmar, pedirTexto } from "./ui.js";
+import { preencherEntradaUnica } from "./entrada-unica.js";
 import { esc, fmtMMSS } from "./util.js";
 import { montarChat, atualizarChatVisibilidade } from "./chat.js";
 import { abrirPaleta } from "./paleta.js";
@@ -478,15 +479,19 @@ function montarPlexus() {
   loop();
 }
 
-// Barra inferior do mobile: as 4 áreas conceituais + "Mais" (abre a sidebar como drawer).
-// Sempre no DOM; só aparece via CSS abaixo do breakpoint.
+// Barra inferior do mobile: três áreas + "Mais" (abre a sidebar como drawer). Sempre no DOM;
+// só aparece via CSS abaixo do breakpoint. Onda 9: Cronômetro, Lembretes e Mentor (chat) ficam
+// ENCAIXADOS à direita desta barra (CSS, fim do styles.css) em vez de flutuarem por cima da
+// leitura; a tela "Mentor IA" segue no "Mais", e o botão do Mentor abre o chat. Rótulos curtos
+// para caber em 360 px junto com os três botões.
+const ROTULO_CURTO = { planejamento: "Plano", diagnostico: "Progresso" };
 function bottomBarHTML() {
-  const AREAS = ["hoje", "planejamento", "diagnostico", "mentor"];
+  const AREAS = ["hoje", "planejamento", "diagnostico"];
   const itens = AREAS.map((id) => {
     const r = ROTAS.find((x) => x.id === id);
     if (!r) return "";
-    return `<button class="mbb-item ${id === rotaAtual ? "ativo" : ""}" data-rota="${id}">
-      <span class="mbb-ico">${icone(r.icone)}</span><span class="mbb-lbl">${esc(r.label)}</span>
+    return `<button class="mbb-item ${id === rotaAtual ? "ativo" : ""}" data-rota="${id}" aria-label="${esc(r.label)}">
+      <span class="mbb-ico">${icone(r.icone)}</span><span class="mbb-lbl">${esc(ROTULO_CURTO[id] || r.label)}</span>
     </button>`;
   }).join("");
   return `<nav class="mobile-bottombar">
@@ -512,6 +517,53 @@ function aplicarAriaSeg() {
     });
   });
 }
+// ===== Onda 9 (a11y): nome acessível de botões só com ícone, summaries e campos =====
+// A auditoria (axe-core, 29/11/2026) achou 196 botões só com ícone sem nome (o leitor de tela
+// dizia "botão"), summaries e campos de data/filtro sem rótulo. Todos já tinham a informação
+// à vista: a dica (data-tip), o title, o placeholder ou o rótulo da pílula ao lado. Em vez de
+// editar tela a tela, a mesma passada central do ARIA dos segmented copia esse texto para o
+// aria-label de quem não tem nome nenhum. Não mexe em quem já tem texto, aria-label ou label.
+function nomeDeDica(el) {
+  const dica = el.getAttribute("data-tip") || el.getAttribute("title") || el.getAttribute("placeholder");
+  if (dica) return dica;
+  const vizinho = el.previousElementSibling;
+  if (vizinho && /lbl|rot/.test(vizinho.className || "")) return vizinho.textContent.trim();
+  return "";
+}
+function aplicarNomesAcessiveis() {
+  document.querySelectorAll("button:not([aria-label]):not([aria-labelledby]), summary:not([aria-label]), [role=button]:not([aria-label]), a[href]:not([aria-label])").forEach((el) => {
+    if (el.textContent.trim()) return;
+    const n = nomeDeDica(el);
+    if (n) el.setAttribute("aria-label", n);
+  });
+  document.querySelectorAll("select:not([aria-label]):not([aria-labelledby]), input:not([type=hidden]):not([aria-label]):not([aria-labelledby]), textarea:not([aria-label]):not([aria-labelledby])").forEach((el) => {
+    if (el.closest("label") || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`))) return;
+    const n = nomeDeDica(el);
+    if (n) el.setAttribute("aria-label", n);
+  });
+}
+// ===== Onda 9: "Compartilhar" do celular (share_target do manifesto, vite.config.js) =====
+// No Android, com o app instalado, o Mentor aparece no menu Compartilhar de outros apps. O
+// texto/link chega como parâmetros na abertura (?compartilhado_texto=…); cai no "Mandar para o
+// Mentor" da tela Hoje, já preenchido, para a pessoa conferir e mandar. O iPhone não tem esse
+// recurso para apps da web (fica na tabela de limitações). A URL é limpa logo depois, para um
+// recarregar não colar de novo.
+let compartilhadoTratado = false;
+function receberCompartilhado() {
+  if (compartilhadoTratado || typeof location === "undefined") return;
+  const q = new URLSearchParams(location.search);
+  const partes = ["compartilhado_titulo", "compartilhado_texto", "compartilhado_link"].map((k) => (q.get(k) || "").trim()).filter(Boolean);
+  if (!partes.length) { compartilhadoTratado = true; return; }
+  if (!store.isOnboarded()) return; // espera o onboarding terminar
+  compartilhadoTratado = true;
+  // Título e texto às vezes chegam repetidos (o link vem dentro do texto no Android): sem duplicar.
+  const texto = partes.filter((p, i) => !partes.some((o, j) => j !== i && o.length > p.length && o.includes(p))).join("\n");
+  try { history.replaceState(null, "", location.pathname + location.hash); } catch (_) {}
+  // Pelo rascunho da entrada única: sobrevive aos redesenhos do fim do carregamento.
+  preencherEntradaUnica(texto);
+  if (rotaAtual !== "hoje") app.navigate("hoje");
+  setTimeout(() => toast("Recebido de outro aplicativo. Confira e toque em Mandar.", "ok"), 150);
+}
 let ariaSegObserver = null;
 function iniciarAriaSeg() {
   if (ariaSegObserver) return;
@@ -519,7 +571,7 @@ function iniciarAriaSeg() {
   const agendar = () => {
     if (agendado) return;
     agendado = true;
-    requestAnimationFrame(() => { agendado = false; aplicarAriaSeg(); });
+    requestAnimationFrame(() => { agendado = false; aplicarAriaSeg(); aplicarNomesAcessiveis(); });
   };
   ariaSegObserver = new MutationObserver(agendar);
   // Só childList/class: os setAttribute de role/aria-selected acima NÃO reentram no observer.
@@ -772,6 +824,7 @@ function render(preservarScroll = true) {
   ativarReveal(content); // FASE 0: revela seções [data-reveal] ao entrarem na viewport
   ativarCountUp(content); // FASE 0: anima números [data-count] (KPIs)
   iniciarAriaSeg(); // Fase 8 (a11y): role=tab/aria-selected nos .seg (liga o observer 1x)
+  receberCompartilhado(); // Onda 9: conteúdo vindo do "Compartilhar" do celular (uma vez por abertura)
   setOrbsOffline(!store.iaDisponivel()); // Fase 2: orb informa o estado (apagado sem IA)
   montarOrbs(document); // orb "vivo" (plasma canvas) em todo .orb novo; ignora os já montados
   ligarAutoOcultarFabs(content); // celular: os 3 flutuantes saem da frente ao rolar

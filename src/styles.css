@@ -12,7 +12,7 @@
   /* Texto em slate (Etapa A): fim do quase-preto agressivo → contraste "caro" (padrão Linear). */
   --text: #1e293b;
   --text-2: #334155;
-  --muted: #64748b;
+  --muted: #56657a; /* Onda 9: era #64748b, 3,98–4,43:1 nos fundos acinzentados (AA pede 4,5) */
   --muted-2: #94a3b8; /* slate intermediário — tinta secundária, MESMO valor nos 2 temas */
   /* Chrome de UI tokenizado (antes hardcoded e VAZAVA cor clara no tema escuro) */
   --border-hover: #c4cad5;          /* hover de borda em btn/chip/input */
@@ -34,11 +34,12 @@
   --primary: #1d4ed8;
   --primary-d: #1e40af;
   --primary-l: #3b82f6;
+  --link: var(--primary);
   --primary-soft: #e7eefb;
   --ring: 0 0 0 3px rgba(29, 78, 216, 0.30);
   /* Acento de IA: ciano/verde-neon = inteligência ativa, algoritmos, velocidade */
   --accent: #06b6d4;
-  --accent-d: #0891b2;
+  --accent-d: #0e7490; /* Onda 9: era #0891b2, 3,4:1 como texto */
   --accent-soft: #def7fb;
   --accent-green: #10b981;
   --success: #0d9b6c;
@@ -131,7 +132,7 @@
   /* Âmbar vivo unificado (fim da dupla var(--amber) hardcoded × --warn) */
   --amber: #f59e0b;
   /* Rampa do heatmap Constância (antes hardcoded em par claro/escuro) */
-  --heat-1: #bbf7d0; --heat-2: #6ee7a8; --heat-3: #22b573; --heat-4: #0f8a55;
+  --heat-1: #bbf7d0; --heat-2: #6ee7a8; --heat-3: #22b573; --heat-4: #0b7a4b; /* Onda 9: heat-4 era #0f8a55 (número branco a 4,4:1) */
   /* Superfícies fixas tokenizadas (tooltip/toast são escuros nos 2 temas por decisão) */
   --tooltip-bg: #1e2433; --tooltip-ink: #eaf1fb;
   --toast-bg: #1b2230; --toast-ink: #ffffff; --toast-danger: #b3203a;
@@ -234,7 +235,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   --ler-sep: #26334e; /* separador do leitor no tema escuro */
   --text: #eaf1fb;
   --text-2: #b6c4da;
-  --muted: #8395b0;
+  --muted: #93a3bd; /* Onda 9: era #8395b0, 4,09:1 no --surface-3 */
   --muted-2: #94a3b8; /* mesmo valor do tema claro (tinta neutra intermediária) */
   /* Chrome adaptado ao escuro (corrige o vazamento de cor clara) */
   --border-hover: var(--border-strong);
@@ -243,8 +244,9 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   --scrollbar: #2b3a57;
   --scrollbar-hover: #3a4a6b;
   --primary: #3b82f6;
-  --primary-d: #2563eb;
+  --primary-d: #93c5fd; /* Onda 9: no escuro é TEXTO em 106 lugares; #2563eb dava 2,4–3,3:1. Os 2 fundos têm regra própria no fim do arquivo */
   --primary-l: #60a5fa;
+  --link: var(--primary-l); /* Onda 9: link no escuro em azul claro (5,8:1 no --surface-2; o --primary dava 4,0) */
   --primary-soft: #16223c;
   --ring: 0 0 0 3px rgba(59, 130, 246, 0.30);
   --accent: #22d3ee;
@@ -294,7 +296,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 h1 { font-size: 1.5rem; margin: 0; font-weight: var(--fw-bold); letter-spacing: -0.022em; }
 h3 { margin: 0 0 14px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); letter-spacing: -0.012em; }
 h4 { margin: 0 0 8px; font-size: var(--fs-base); font-weight: var(--fw-semibold); letter-spacing: -0.005em; }
-a, .lnk { color: var(--primary); cursor: pointer; transition: color var(--dur-1); }
+a, .lnk { color: var(--link, var(--primary)); cursor: pointer; transition: color var(--dur-1); }
 /* Botões herdam a cor do texto por padrão (a cor de sistema é escura e quebrava
    no tema escuro). Componentes com cor própria (.btn, chips etc.) continuam mandando. */
 button { color: inherit; }
@@ -2082,7 +2084,7 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .juris-idx { position: sticky; top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 10px; box-shadow: var(--shadow); max-height: calc(100vh - 40px); overflow-y: auto; }
 .ji-head { font-size: var(--fs-2xs); font-weight: var(--fw-black); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2, var(--fg)); padding: 2px 6px 8px; display: flex; align-items: center; gap: 8px; }
 .ji-head svg { width: 15px; height: 15px; }
-.ji-ia { font-size: 10px; font-weight: var(--fw-bold); color: var(--accent, var(--accent)); background: color-mix(in srgb, var(--accent, var(--accent)) 15%, transparent); border-radius: 6px; padding: 2px 6px; letter-spacing: .02em; text-transform: none; }
+.ji-ia { font-size: 10px; font-weight: var(--fw-bold); color: var(--accent-d); background: color-mix(in srgb, var(--accent, var(--accent)) 15%, transparent); border-radius: 6px; padding: 2px 6px; letter-spacing: .02em; text-transform: none; }
 .ji-tree { display: flex; flex-direction: column; gap: 1px; }
 .ji-ramo > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: var(--fs-sm); }
 .ji-ramo > summary::-webkit-details-marker { display: none; }
@@ -4272,7 +4274,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
    definida"; um neutro escuro uniforme lê como "divisor de dia", não como categoria. */
 .dr-0, .dr-1, .dr-2, .dr-3, .dr-4, .dr-5, .dr-6 { --dia-cor: #334155; }
 [data-tema="escuro"] .dr-0, [data-tema="escuro"] .dr-1, [data-tema="escuro"] .dr-2, [data-tema="escuro"] .dr-3,
-[data-tema="escuro"] .dr-4, [data-tema="escuro"] .dr-5, [data-tema="escuro"] .dr-6 { --dia-cor: #64748b; }
+[data-tema="escuro"] .dr-4, [data-tema="escuro"] .dr-5, [data-tema="escuro"] .dr-6 { --dia-cor: #a8b6cc; } /* Onda 9: era #64748b, 3,1:1 */
 .dia-tag { display: inline-block; width: fit-content; margin-top: 4px; font-size: 0.7rem; font-weight: var(--fw-black); letter-spacing: .03em; text-transform: uppercase; color: #fff; background: var(--primary); padding: 2px 8px; border-radius: 8px; }
 .dia-conteudo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; justify-content: center; padding: 8px 14px; }
 .dia-vazio { padding: 1px 0; }
@@ -5139,7 +5141,7 @@ label.inline > select{margin-left:6px}
 /* ===== Semáforo de desempenho (aproveitamento) — usado no Acompanhamento e no Edital ===== */
 .perf-ruim { color: var(--danger); font-weight: var(--fw-medium); }
 .perf-regular { color: var(--warn, #d97706); font-weight: var(--fw-medium); }
-.perf-bom { color: var(--success); font-weight: var(--fw-medium); }
+.perf-bom { color: var(--success-ink); font-weight: var(--fw-medium); } /* Onda 9: --success como texto dava 3,5:1 */
 .perf-na { color: var(--muted); }
 
 /* ===== Ofensiva (linha discreta, sem caixa) ===== */
@@ -5552,7 +5554,7 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .revitem:hover { border-color: var(--warn-line); color: var(--text); background: var(--warn-soft); }
 .revitem svg { width: 15px; height: 15px; color: var(--muted); }
 .revitem b { color: var(--text); font-variant-numeric: tabular-nums; }
-.seg-fases > button.on { color: var(--cor); box-shadow: inset 0 -2px 0 var(--cor), var(--shadow-sm); }
+.seg-fases > button.on { color: color-mix(in srgb, var(--cor) 55%, var(--text)); box-shadow: inset 0 -2px 0 var(--cor), var(--shadow-sm); } /* Onda 9: a cor da fase pura (âmbar) dava 2:1 como texto */
 /* "Começar agora" adota a COR DA FASE ativa (casa com o tom do card). Levemente escurecida
    para o texto branco ficar legível mesmo em fases claras (âmbar/esmeralda), e o brilho
    segue a mesma cor, mais suave (antes era um glow azul fixo forte que destoava). */
@@ -7536,3 +7538,70 @@ button.ml-d:hover { box-shadow: 0 0 0 2px var(--primary-l); transform: translate
 .grav-comp-refs { margin-top: 2px; }
 .grav-comp-legenda { margin-top: 2px; }
 .chip-tipo { font-size: var(--fs-2xs, 11px); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
+
+/* ===== Onda 9: os botões flutuantes param de cobrir o conteúdo =====
+   Desktop: uma faixa à direita só deles (a coluna da direita das telas ficava por baixo da
+   pilha). Celular: os três ENCAIXADOS na barra inferior, à direita, com a altura dela — antes
+   eram uma fileira de três círculos por cima da leitura, que só descia ao rolar. Continuam em
+   todas as telas; no modo foco (sem barra inferior) voltam a flutuar acima dos controles. */
+@media (min-width: 901px) {
+  body:not(.onboarding) .content { padding-right: calc(clamp(18px, 3.2vw, 48px) + 64px); }
+}
+@media (max-width: 900px) {
+  .mobile-bottombar { padding-right: 156px; }
+  .mbb-lbl { white-space: nowrap; }
+  .chat-fab, .lf, .cf { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .chat-fab { width: 44px; height: 44px; right: 8px; z-index: calc(var(--z-nav) + 12); }
+  .lf { right: 56px; z-index: calc(var(--z-nav) + 12); }
+  .cf { right: 104px; z-index: calc(var(--z-nav) + 12); }
+  .lf-btn, .cf:not(.ativo) .cf-btn { width: 44px; height: 44px; }
+  /* Cronômetro rodando: o tempo cabe DENTRO do botão, embaixo do ícone (como os rótulos da barra) */
+  .cf.ativo .cf-btn { width: 48px; height: 44px; padding: 0; flex-direction: column; justify-content: center; gap: 0; border-radius: 12px; }
+  .cf.ativo .cf-btn svg { width: 16px; height: 16px; }
+  .cf.ativo .cf-btn-t { font-size: 10px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .cf-pop, .lf-pop { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .chat-panel { bottom: calc(68px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 128px); }
+  .content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* Encaixados na barra, não precisam mais sair da frente ao rolar. */
+  body.fabs-ocultos #chat-fab, body.fabs-digitando #chat-fab,
+  body.fabs-ocultos #crono-fab, body.fabs-digitando #crono-fab,
+  body.fabs-ocultos #lem-fab, body.fabs-digitando #lem-fab { transform: none; opacity: 1; pointer-events: auto; }
+  /* O "«" de recolher a barra lateral não existe no celular (lá ela é um menu deslizante). */
+  .sidebar-toggle, [data-sidebar-toggle] { display: none !important; }
+  /* Modo foco: sem barra inferior, os botões voltam a flutuar acima dos controles do foco. */
+  body:has(.fc-foco) .chat-fab, body:has(.fc-foco) .lf, body:has(.fc-foco) .cf { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+
+/* Onda 9: os dois FUNDOS que usavam --primary-d (que no escuro virou azul claro, de texto). */
+[data-tema="escuro"] .cal-dia.hoje .cal-num, [data-tema="escuro"] .chat-input button:hover { background: #2563eb; }
+
+/* Onda 9: link-botão de texto ("renomear · apagar") com área de toque de 32 px de altura no
+   celular, na largura do próprio link (não invade o vizinho ao lado). Mesma técnica do ::after
+   dos ícones pequenos, logo acima. */
+@media (pointer: coarse) {
+  button.lnk:not(.lnk-ic) { position: relative; }
+  button.lnk:not(.lnk-ic)::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 32px; transform: translateY(-50%); }
+}
+
+/* Onda 9: número dos dias no calendário de constância legível em todo nível de cor. */
+.ml-d { color: var(--muted); }
+.ml-d.l1, .ml-d.l2, .ml-d.l3 { color: var(--text); }
+.ml-d.l4 { color: #fff; }
+[data-tema="escuro"] .ml-d.l3, [data-tema="escuro"] .ml-d.l4 { color: #052e16; }
+
+/* Onda 9 (WCAG 2.5.8): alvo mínimo de 24×24 px. Link-botão só com ícone (editar, remover…) e os
+   links de texto dos dias do Planejamento tinham 15–20 px de altura. */
+button.lnk:has(> svg:only-child) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.dia-add, .dia-folga-set, .dia-folga-btn { min-height: 24px; display: inline-flex; align-items: center; }
+/* Etiqueta do dia no tema escuro: branco sobre o --primary claro dava 3,7:1. */
+[data-tema="escuro"] .dia-tag { background: #2563eb; }
+
+/* Onda 9: tabela do Guia (situação por plataforma). No celular, cada linha vira um bloco. */
+.guia-tab { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); margin: 10px 0; }
+.guia-tab th, .guia-tab td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.guia-tab th { color: var(--muted); font-weight: var(--fw-medium); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
+@media (max-width: 560px) {
+  .guia-tab thead { display: none; }
+  .guia-tab tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .guia-tab td { display: block; border: 0; padding: 2px 0; }
+}

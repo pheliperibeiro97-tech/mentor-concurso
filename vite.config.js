@@ -40,6 +40,13 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
+        // Onda 9: aparece no "Compartilhar" do Android (app instalado). GET: chega como
+        // parâmetros na abertura e cai no "Mandar para o Mentor" (main.js, receberCompartilhado).
+        share_target: {
+          action: "/",
+          method: "GET",
+          params: { title: "compartilhado_titulo", text: "compartilhado_texto", url: "compartilhado_link" },
+        },
         background_color: "#ffffff",
         theme_color: "#1d4ed8",
         // Android pede 192 e 512; iOS usa o maior que achar. Havia só um 256x256, que não é
