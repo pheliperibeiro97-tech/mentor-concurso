@@ -161,17 +161,33 @@ async fn escolher_arquivo(app: tauri::AppHandle) -> Result<Option<String>, Strin
     }
 }
 
-// Abre o arquivo no aplicativo padrão do sistema. `start` precisa de um título vazio antes
-// do caminho, senão trata o primeiro argumento entre aspas como título da janela.
+// Abre o arquivo no aplicativo padrão do sistema. No Windows, `start` precisa de um título
+// vazio antes do caminho, senão trata o primeiro argumento entre aspas como título da janela.
+// No macOS é `open`; no Linux, `xdg-open` (Onda 9: o `cmd` só existe no Windows).
 #[tauri::command]
 fn abrir_no_sistema(caminho: String) -> Result<(), String> {
     if !std::path::Path::new(&caminho).exists() {
         return Err("Arquivo não encontrado neste caminho.".into());
     }
-    std::process::Command::new("cmd")
-        .args(["/C", "start", "", &caminho])
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", "", &caminho]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&caminho);
+        c
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&caminho);
+        c
+    };
+    cmd.spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
 
