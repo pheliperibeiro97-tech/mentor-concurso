@@ -1523,18 +1523,30 @@ function diaItemHTML(st, it, diasMover) {
   }
   // Só tarefas datadas (missao) são arrastáveis entre dias; ocorrências de rotina ficam fixas.
   const arrastavel = it.tipo === "missao";
+  // Redesign PR 2: a tarefa é uma LINHA (grade), não uma pílula. O título ocupa a coluna do meio
+  // inteira e quebra por palavra; tempo e categoria descem para a linha de metadados; as ações
+  // ficam numa coluna própria. No toque/celular as ações vão para o menu «⋯» — antes, o seletor
+  // «mover…» dentro da pílula espremia o título até uma letra por linha.
+  const meta = [it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : ""].filter(Boolean).join(" · ");
+  const acoes = it.tipo === "rotina"
+    ? `<span class="rot-badge" role="img" data-tip="Tarefa da sua rotina semanal (gerencie abaixo)" aria-label="Tarefa da rotina semanal">${icone("repeat-2")}</span>`
+    : `<span class="dia-item-acoes">
+         <button class="mover-btn dia-edit" data-action="edit-titulo" data-id="${it.id}" data-tip="Editar a tarefa" aria-label="Editar a tarefa">${icone("square-pen")}</button>
+         <button class="mover-btn mover-del dia-del" data-action="del-dia-miss" data-id="${it.id}" data-tip="Remover tarefa" aria-label="Remover a tarefa">${icone("x")}</button>
+       </span>
+       <details class="dia-mais">
+         <summary class="dia-mais-btn" aria-label="Mais ações: mover, editar, remover">${icone("ellipsis")}</summary>
+         <div class="dia-mais-menu">
+           ${diasMoverSelectHTML(it, diasMover)}
+           <button class="lnk" data-action="edit-titulo" data-id="${it.id}">${icone("square-pen")} Editar</button>
+           <button class="lnk lnk-danger" data-action="del-dia-miss" data-id="${it.id}">${icone("x")} Remover</button>
+         </div>
+       </details>`;
   return `<li class="dia-item m-${cls} ${it.concluida ? "feito" : ""} ${arrastavel ? "arrastavel" : ""}" data-id="${it.id}" ${arrastavel ? `draggable="true"` : ""}>
-    ${arrastavel ? `<span class="dia-grip" data-tip="Arraste para outro dia">${icone("grip-vertical")}</span>` : ""}
-    <input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${it.concluida ? "checked" : ""} />
-    <span class="dia-item-txt">${esc(it.titulo)}</span>
-    ${it.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido.">≈ ${fmtMin(it.estimMin)}</span>` : ""}
-    ${
-      it.tipo === "rotina"
-        ? `<span class="rot-badge" data-tip="Tarefa da sua rotina semanal (gerencie abaixo)">${icone("repeat-2")}</span>`
-        : `${diasMoverSelectHTML(it, diasMover)}
-           <button class="mover-btn dia-edit" data-action="edit-titulo" data-id="${it.id}" data-tip="Editar a tarefa">${icone("square-pen")}</button>
-           <button class="mover-btn mover-del dia-del" data-action="del-dia-miss" data-id="${it.id}" data-tip="Remover tarefa">${icone("x")}</button>`
-    }
+    ${arrastavel ? `<span class="dia-grip" data-tip="Arraste para outro dia" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
+    <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
+    <span class="dia-item-corpo"><span class="dia-item-txt">${esc(it.titulo)}</span>${meta ? `<span class="dia-item-meta">${meta}</span>` : ""}</span>
+    ${acoes}
   </li>`;
 }
 
