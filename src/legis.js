@@ -163,6 +163,11 @@ export function parsearLeiHTML(html, opts = {}) {
   const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
   const body = doc.body;
   if (!body) return { norma: opts.norma || null, artigos: [] };
+  // Fora do texto da lei: scripts, estilos e afins. O Planalto injeta no fim da página um script
+  // anti-robô (F5, «function(){var f5_cspm=…»} com um código ALEATÓRIO por acesso): ele grudava no
+  // último artigo (CF: Art. 138 do ADCT, ~10 mil caracteres de JavaScript) e, como muda a cada
+  // consulta, toda «Conferir atualização» acusava esse artigo como alterado.
+  doc.querySelectorAll("script, style, noscript, template, iframe, object").forEach((el) => el.remove());
   // Norma: explícita > URL do catálogo (ex.: del2848compilado → "CP" → "Código Penal") > detecção no texto.
   const doCatalogo = opts.url ? CATALOGO_LEIS.find((c) => c.url === opts.url) : null;
   const norma = opts.norma || (doCatalogo && doCatalogo.nome) || detectarNormaTexto(body.textContent) || null;
