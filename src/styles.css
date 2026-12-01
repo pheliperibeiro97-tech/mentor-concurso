@@ -716,6 +716,8 @@ body.onboarding #lem-fab { display: none !important; }
   .mobile-bottombar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-nav) + 10);
     background: var(--surface); border-top: 1px solid var(--border);
     box-shadow: 0 -6px 20px -10px rgba(15,23,42,0.22); padding: 6px 4px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  /* A barra fixa cobre ~60 px do #content: a rolagem automática (ir até o item, foco) desconta. */
+  #content { scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .mbb-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
     background: none; border: none; cursor: pointer; color: var(--muted); padding: 6px 2px; border-radius: 8px; }
   .mbb-item.ativo { color: var(--primary); }

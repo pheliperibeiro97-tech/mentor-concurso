@@ -73,8 +73,8 @@ function contar(n, ad) {
 
 const flex = (ad, f, m) => (ad.masc ? m : f);
 
-function checkHTML(i, dentro) {
-  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
+function checkHTML(i, dentro, n) {
+  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir o item ${esc(String(n))}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
 }
 
 function editorHTML(itens, i, ad) {
@@ -94,7 +94,7 @@ function itemListaHTML(itens, i, pv, ad) {
   const editando = pv.editando === i;
   const podeEditar = !!ad.editor && (ad.editavel ? ad.editavel(it) : true);
   return `<li class="pv-item${dentro ? "" : " is-fora"}${alerta ? " is-alerta" : ""}${editando ? " is-editando" : ""}" data-i="${i}">
-      ${checkHTML(i, dentro)}
+      ${checkHTML(i, dentro, ad.numero ? ad.numero(it, i) : i + 1)}
       <span class="pv-num">${ad.numero ? ad.numero(it, i) : i + 1}</span>
       <div class="pv-conteudo">
         ${editando ? editorHTML(itens, i, ad) : ad.linha(it, i, { pv, modo: "lista", espiado: pv.espiar.has(i) })}
