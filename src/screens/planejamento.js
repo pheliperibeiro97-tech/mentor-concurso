@@ -184,7 +184,21 @@ export default function renderPlanejamento(root, app) {
   focarItem(root, focoMiss);
 
   bindActions(root, {
-    ...pvAcoes({ get: () => (importPreview && importPv ? { itens: importPreview, pv: importPv, ad: adCronograma(store) } : null), rerender: () => app.refresh(), corpo: root }),
+    ...pvAcoes({
+      get: () => (planoPreview && planoPv && planoPreview.itens.length ? { itens: planoPreview.itens, pv: planoPv, ad: adPlano(store) }
+        : importPreview && importPv ? { itens: importPreview, pv: importPv, ad: adCronograma(store) } : null),
+      rerender: () => app.refresh(),
+      corpo: root,
+    }),
+    "plano-dia": async (el) => {
+      const t = planoPreview && planoPreview.itens[+el.dataset.i];
+      if (!t) return;
+      pvSalvarEdicao(root, planoPreview.itens, planoPv, adPlano(store));
+      const v = await escolher(`Mover «${(t.titulo || "tarefa").slice(0, 60)}» para`, [...store.semanaAtual().map((d) => ({ label: rotuloDia(d), value: d })), { label: "Sem dia", value: "" }]);
+      if (v === null || v === undefined) return;
+      t.data = v || null;
+      app.refresh();
+    },
     imprimir: () => imprimir("Planejamento — Mentor Concurso", printPlanejamento(st, plano, datasRevisao, porData)),
     // Atrasadas não aparecem aqui (esta seção é "próximas"). Quando existem, o vazio vira um
     // caminho: abre a Central JÁ no filtro de atrasadas, em vez de deixar o usuário procurar.
@@ -466,6 +480,7 @@ export default function renderPlanejamento(root, app) {
     },
     "aceitar-plano": () => {
       if (!planoPreview) return;
+      if (planoPv) { pvSalvarEdicao(root, planoPreview.itens, planoPv, adPlano(store)); planoPv.editando = -1; }
       const mantidos = planoPreview.itens.filter((_, i) => !planoDescartados.has(i));
       if (!mantidos.length) return toast("Nenhuma tarefa selecionada.", "erro");
       const n = store.aceitarPlanoSemana(mantidos);
@@ -587,23 +602,6 @@ export default function renderPlanejamento(root, app) {
       const id = el.getAttribute("data-id");
       if (el.getAttribute("data-tipo") === "rotina") store.toggleRotinaFeita(id, el.getAttribute("data-data"));
       else store.toggleMissao(id);
-    })
-  );
-
-  // Checkboxes do preview do plano: marcar/desmarcar item antes de aceitar.
-  root.querySelectorAll(".plano-cb").forEach((el) =>
-    el.addEventListener("change", () => {
-      const i = parseInt(el.getAttribute("data-i"), 10);
-      if (el.checked) planoDescartados.delete(i);
-      else planoDescartados.add(i);
-      const card = el.closest(".plano-item");
-      if (card) card.classList.toggle("plano-off", !el.checked);
-      const btn = root.querySelector('[data-action="aceitar-plano"]');
-      if (btn) {
-        const n = planoPreview ? planoPreview.itens.length - planoDescartados.size : 0;
-        btn.textContent = `Aceitar plano (${n})`;
-        btn.disabled = !n;
-      }
     })
   );
 
@@ -994,7 +992,7 @@ function blocoSemanaHTML(st, store) {
             ${store.tarefasAtrasadas().length ? `<button class="btn btn-soft btn-sm" data-action="adaptar-atrasadas" data-tip="Redistribui as tarefas atrasadas pelos próximos dias disponíveis (pulando folgas). Você confirma antes.">${icone("calendar-days")} Adaptar atrasadas (${store.tarefasAtrasadas().length})</button>` : ""}
           </div>`
     }
-    ${importando ? `<section class="card"><div class="ai-frame">${skeletonDoc(5)}</div></section>` : mostrarDiag ? diagHTML(st) : planoPreview ? previewHTML(st) : mostrarImport ? importPanelHTML(st, store) : importPreview ? importPreviewHTML(st, store) : ""}
+    ${importando ? `<section class="card"><div class="ai-frame">${skeletonDoc(5)}</div></section>` : mostrarDiag ? diagHTML(st) : planoPreview ? previewHTML(st, store) : mostrarImport ? importPanelHTML(st, store) : importPreview ? importPreviewHTML(st, store) : ""}
     ${semanaViewHTML(st, store)}`;
 }
 
@@ -1279,7 +1277,7 @@ function rotuloDia(d) {
   return d ? `${DIAS_SEMANA_CURTO[weekdayISO(d)]} ${fmtData(d).slice(0, 5)}` : "Sem dia";
 }
 
-function adCronograma(store) {
+function adCronograma(store, { acaoDia = "imp-dia" } = {}) {
   return {
     singular: "tarefa",
     plural: "tarefas",
@@ -1299,7 +1297,7 @@ function adCronograma(store) {
         <div class="pv-meta">
           <span class="pv-chip"><span class="pv-dot m-${cls}" aria-hidden="true"></span>${esc(t.categoria || "Não definida")}</span>
           ${t.estimMin ? `<span class="pv-chip pv-mono">${esc(fmtMin(t.estimMin))}</span>` : ""}
-          <button type="button" class="pv-chip pv-chip-acao" data-action="imp-dia" data-i="${i}" data-tip="Mover para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
+          <button type="button" class="pv-chip pv-chip-acao" data-action="${acaoDia}" data-i="${i}" data-tip="Mover para outro dia" aria-label="${esc(rotuloDia(t.data))} — mover «${esc(t.titulo || "tarefa")}» para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
         </div>`;
     },
     editor: (t) => {
@@ -1409,83 +1407,64 @@ function avisoEstimativaHTML(st) {
   return `<div class="plano-estimado small">${icone("sparkles")} Montei com ${ritmo} e o nível de ${n === st.disciplinas.length ? "cada disciplina" : `${n} disciplinas`} <b>estimado</b> pelas suas questões e sessões. <button type="button" class="lnk" data-action="corrigir-diag">Corrigir</button></div>`;
 }
 
-function previewHTML(st) {
+// PLANO SEMANAL GERADO («Montar a semana», v0.22 — kit src/revisao-lote.js). Mesma revisão do
+// cronograma (por dia, total das incluídas, mover de dia pela etiqueta, ✎ na tarefa) + o «Por
+// quê» de cada tarefa em uma linha. O topo virou UMA faixa (cobertura, prova, dias × tempo/dia);
+// o resto (ritmo, já agendados, adiadas, sobra) fica recolhido em «Como montei».
+let planoPv = null;
+
+function adPlano(store) {
+  const base = adCronograma(store, { acaoDia: "plano-dia" });
+  return {
+    ...base,
+    verbo: "Aceitar",
+    legenda: () => "Proposta do Mentor: desmarque o que não quiser, mova de dia pela etiqueta ou ajuste com ✎. Nada entra na semana antes de «Aceitar».",
+    rotuloPe: (n, total, incl) => {
+      const min = incl.reduce((s, t) => s + (Number(t.estimMin) || 0), 0);
+      return n ? `Aceitar ${plural(n, "tarefa", "tarefas")}${min ? ` · ${fmtMin(min)}` : ""}` : "Aceitar";
+    },
+  };
+}
+
+function previewHTML(st, store) {
   const p = planoPreview;
   const macro = p.macro;
-  const porDia = {};
-  p.itens.forEach((it, i) => {
-    const k = it.data || "_semdia";
-    (porDia[k] = porDia[k] || []).push({ it, i });
-  });
-  // Renderiza por TODAS as datas presentes (não só a semana), + grupo "sem dia" ao final.
-  const chavesData = Object.keys(porDia).filter((k) => k !== "_semdia").sort();
-  if (porDia["_semdia"]) chavesData.push("_semdia");
-  const mantidos = p.itens.length - planoDescartados.size;
   const semanasRestantes = macro.diasProva && macro.diasProva > 0 ? Math.ceil(macro.diasProva / 7) : null;
-  const macroTxt = macro.dataProva
-    ? `Faltam <b>${macro.diasProva} ${macro.diasProva === 1 ? "dia" : "dias"}</b> (~${plural(semanasRestantes, "semana", "semanas")}) para a prova (${fmtData(macro.dataProva)})`
-    : `Sem data de prova (plano por rotina semanal)`;
   const pct = macro.coberturaPct || 0;
-  return `<div class="plano-preview">
+  const ritmo = macro.ritmo ? `${macro.ritmo.minPorPagina != null ? `~${String(macro.ritmo.minPorPagina).replace(".", ",")} min/página` : "leitura no padrão (registre páginas nas sessões)"} · ~${Math.round(macro.ritmo.segPorQuestao / 6) / 10 > 0 ? String(Math.round(macro.ritmo.segPorQuestao / 6) / 10).replace(".", ",") : "2,5"} min/questão${macro.ritmo.proprioQuestoes ? "" : " (padrão)"}` : "";
+  const detalhes = [
+    ritmo ? `${icone("gauge")} Ritmo: ${ritmo}` : "",
+    macro.jaAgendados ? `${icone("calendar-check")} ${plural(macro.jaAgendados, "tópico já tem", "tópicos já têm")} tarefa nesta semana (não repeti)` : "",
+    macro.sobra > 0 ? `${icone("corner-down-right")} ${plural(macro.sobra, "tarefa", "tarefas")} ${macro.sobra === 1 ? "fica" : "ficam"} para as próximas semanas` : "",
+    macro.adiadas && macro.adiadas.length ? `${icone("pause")} Adiadas (fora do plano): ${esc(macro.adiadas.join(", "))}` : "",
+  ].filter(Boolean);
+  const faixa = `<div class="plano-faixa">
+      <div class="plano-faixa-cob" data-tip="${macro.cobertos}/${macro.totalTopicos} tópicos do edital já estudados">
+        <span class="plano-faixa-rot">Cobertura</span>
+        <span class="pmc-barra" role="img" aria-label="Cobertura do edital: ${pct}%"><span class="pmc-fill" style="width:${pct}%"></span></span>
+        <b class="pv-mono">${pct}%</b>
+      </div>
+      <span class="plano-faixa-kpi">${icone("calendar")} ${macro.dataProva ? `Prova em <b class="pv-mono">${macro.diasProva}</b> ${macro.diasProva === 1 ? "dia" : "dias"}${semanasRestantes ? ` <span class="pv-muted">(~${plural(semanasRestantes, "semana", "semanas")})</span>` : ""}` : "Sem data de prova"}</span>
+      <span class="plano-faixa-kpi">${icone("calendar-days")} <b class="pv-mono">${macro.diasEstudo}</b> ${macro.diasEstudo === 1 ? "dia" : "dias"} × ~${fmtMin(macro.capDiaMin)}</span>
+      <span class="pv-sp"></span>
+      <button class="btn btn-ghost btn-sm" data-action="refazer-diag" data-tip-pos="cima-dir" data-tip="Reabrir tempo/dia e níveis por disciplina.">${icone("sliders-horizontal")} Diagnóstico</button>
+      <button class="btn btn-ghost btn-sm" data-action="refinar-plano" ${refinandoPlano ? "disabled" : ""} data-tip-pos="cima-dir" data-tip="A IA comenta o equilíbrio do plano e sugere ajustes.">${icone("sparkles")} ${refinandoPlano ? "Analisando…" : "Refinar com IA"}</button>
+    </div>
+    ${detalhes.length ? `<details class="plano-como"><summary>${icone("info")} Como montei</summary><ul>${detalhes.map((d) => `<li>${d}</li>`).join("")}</ul></details>` : ""}`;
+  if (!p.itens.length) {
+    return `<section class="card pv-card-pagina plano-vazio">${avisoEstimativaHTML(st)}${faixa}${planoPreview.semDiaUtil
+      ? `<p class="muted">Não sobrou nenhum dia útil nesta semana: todos os dias restantes estão marcados como folga ou feriado. Ajuste em <b>Configurações</b>, ou espere a semana virar.</p>`
+      : `<p class="muted">Sem tarefas a sugerir agora (tudo concluído/dominado, ou faltam tópicos/relevância no Edital). Cadastre tópicos e marque os "que mais caem" no Edital.</p>`}
+      <div class="form-acoes"><span class="spacer"></span><button class="btn btn-ghost" data-action="descartar-plano">Fechar</button></div></section>`;
+  }
+  // A seleção do kit É o planoDescartados (o mesmo Set): refino e aceitar continuam lendo dele.
+  if (!planoPv || planoPv.ref !== p.itens || planoPv.fora !== planoDescartados) { planoPv = novoPv(); planoPv.ref = p.itens; planoPv.fora = planoDescartados; }
+  return `<section class="card pv-card-pagina">
     ${avisoEstimativaHTML(st)}
-    <div class="plano-macro-visual">
-      <div class="plano-macro-cobertura">
-        <div class="pmc-rotulo"><span>${icone("library")} Cobertura do edital</span><b class="num">${pct}%</b></div>
-        <div class="pmc-barra"><div class="pmc-fill" style="width:${pct}%"></div></div>
-        <span class="muted small"><span class="num">${macro.cobertos}/${macro.totalTopicos}</span> tópicos</span>
-      </div>
-      <div class="plano-macro-info">
-        <span>${icone("calendar")} ${macroTxt}</span>
-        <span>${icone("calendar-days")} ${plural(macro.diasEstudo, "dia", "dias")} de estudo esta semana · ~${fmtMin(macro.capDiaMin)}/dia</span>
-        ${macro.ritmo ? `<span data-tip="As durações saem do seu ritmo registrado (sessões com páginas e tempo das questões). Sem histórico suficiente, usa um padrão — e diz isso.">${icone("gauge")} Ritmo: ${macro.ritmo.minPorPagina != null ? `~${String(macro.ritmo.minPorPagina).replace(".", ",")} min/página` : "leitura no padrão (registre páginas nas sessões)"} · ~${Math.round(macro.ritmo.segPorQuestao / 6) / 10 > 0 ? String(Math.round(macro.ritmo.segPorQuestao / 6) / 10).replace(".", ",") : "2,5"} min/questão${macro.ritmo.proprioQuestoes ? "" : " (padrão)"}</span>` : ""}
-        ${macro.jaAgendados ? `<span>${icone("calendar-check")} ${plural(macro.jaAgendados, "tópico já tem", "tópicos já têm")} tarefa nesta semana (não repeti)</span>` : ""}
-        ${macro.sobra > 0 ? `<span>${icone("corner-down-right")} ${plural(macro.sobra, "tarefa", "tarefas")} ${macro.sobra === 1 ? "fica" : "ficam"} para as próximas semanas</span>` : ""}
-        ${macro.adiadas && macro.adiadas.length ? `<span>${icone("pause")} Adiadas (fora do plano): ${esc(macro.adiadas.join(", "))}</span>` : ""}
-      </div>
-    </div>
-    ${
-      p.itens.length
-        ? chavesData
-            .map((d) => {
-              const grupo = porDia[d] || [];
-              if (!grupo.length) return "";
-              const semDia = d === "_semdia";
-              const wd = semDia ? null : weekdayISO(d);
-              const rotulo = semDia
-                ? `<div class="plano-dia-rotulo dr-0"><b>Sem dia</b></div>`
-                : `<div class="plano-dia-rotulo dr-${wd}"><b>${DIAS_SEMANA_CURTO[wd]}</b> <span class="muted small">${d.split("-")[2]}/${d.split("-")[1]}</span></div>`;
-              return `<div class="plano-dia">
-                ${rotulo}
-                <ul class="plano-itens">
-                  ${grupo
-                    .map(({ it, i }) => {
-                      const cls = CAT_CLASSE[it.categoria] || "geral";
-                      const off = planoDescartados.has(i);
-                      return `<li class="plano-item m-${cls} ${off ? "plano-off" : ""}">
-                        <input type="checkbox" class="plano-cb" data-i="${i}" ${off ? "" : "checked"} aria-label="Incluir: ${esc(it.titulo)}" />
-                        <span class="plano-item-txt">${esc(it.titulo)}${it.observacao ? `<span class="plano-porque">${esc(String(it.observacao).replace(/^Por quê:\s*/, ""))}</span>` : ""}</span>
-                        <span class="mini-tag">${esc(it.categoria)}</span>
-                        <span class="muted small plano-estim">${fmtMin(it.estimMin)}</span>
-                      </li>`;
-                    })
-                    .join("")}
-                </ul>
-              </div>`;
-            })
-            .join("")
-        : planoPreview.semDiaUtil
-        ? `<p class="muted" style="padding:10px 0">Não sobrou nenhum dia útil nesta semana: todos os dias restantes estão marcados como folga ou feriado. Ajuste em <b>Configurações</b>, ou espere a semana virar.</p>`
-        : `<p class="muted" style="padding:10px 0">Sem tarefas a sugerir agora (tudo concluído/dominado, ou faltam tópicos/relevância no Edital). Cadastre tópicos e marque os "que mais caem" no Edital.</p>`
-    }
+    ${faixa}
     ${planoRefino ? refinoHTML(planoRefino) : ""}
-    <div class="form-acoes plano-acoes">
-      <button class="btn btn-ghost btn-sm" data-action="refazer-diag" data-tip-pos="cima-esq" data-tip="Reabrir tempo/dia e níveis por disciplina.">Refazer diagnóstico</button>
-      <button class="btn btn-ghost btn-sm" data-action="refinar-plano" ${refinandoPlano ? "disabled" : ""} data-tip-pos="cima-esq" data-tip="A IA comenta o equilíbrio do plano e sugere ajustes.">${refinandoPlano ? "Analisando…" : "Refinar com IA"}</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-plano">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-plano" ${mantidos ? "" : "disabled"}>Aceitar plano (${mantidos})</button>
-    </div>
-  </div>`;
+    ${pvHTML(p.itens, planoPv, adPlano(store), { voltar: null, descartar: "descartar-plano", aceitar: "aceitar-plano" }, { inline: true })}
+  </section>`;
 }
 
 // ---- Visão "Soltas": a lista livre de sempre, restrita às tarefas sem dia. ----
