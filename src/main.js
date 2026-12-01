@@ -507,6 +507,16 @@ function receberCompartilhado() {
   if (rotaAtual !== "hoje") app.navigate("hoje");
   setTimeout(() => toast("Recebido de outro aplicativo. Confira e toque em Adicionar.", "ok"), 150);
 }
+// Altura REAL da barra inferior do celular (muda com zoom, fonte maior e área segura do
+// aparelho) em --altura-barra-inf: a rolagem automática desconta exatamente o que ela cobre.
+let barraInfObserver = null;
+function medirBarraInferior() {
+  const barra = document.querySelector(".mobile-bottombar");
+  if (!barra || barraInfObserver === barra) return;
+  const aplicar = () => document.documentElement.style.setProperty("--altura-barra-inf", `${Math.ceil(barra.getBoundingClientRect().height)}px`);
+  aplicar();
+  if (typeof ResizeObserver === "function") { new ResizeObserver(aplicar).observe(barra); barraInfObserver = barra; }
+}
 let ariaSegObserver = null;
 function iniciarAriaSeg() {
   if (ariaSegObserver) return;
@@ -783,6 +793,7 @@ function render(preservarScroll = true) {
   ativarReveal(content); // FASE 0: revela seções [data-reveal] ao entrarem na viewport
   ativarCountUp(content); // FASE 0: anima números [data-count] (KPIs)
   iniciarAriaSeg(); // Fase 8 (a11y): role=tab/aria-selected nos .seg (liga o observer 1x)
+  medirBarraInferior(); // --altura-barra-inf para a rolagem automática no celular
   receberCompartilhado(); // Onda 9: conteúdo vindo do "Compartilhar" do celular (uma vez por abertura)
   setOrbsOffline(!store.iaDisponivel()); // Fase 2: orb informa o estado (apagado sem IA)
   montarOrbs(document); // orb "vivo" (plasma canvas) em todo .orb novo; ignora os já montados

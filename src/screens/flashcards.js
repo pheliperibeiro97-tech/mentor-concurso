@@ -644,6 +644,7 @@ function adFlashcards(st, estado) {
     singular: "flashcard",
     plural: "flashcards",
     masc: true,
+    titulo: (c) => c.frente,
     verbo: "Adicionar",
     atencao: (c) => (!(c.frente || "").trim() ? "Frente vazia" : !(c.verso || "").trim() ? "Verso vazio" : ""),
     linha: (c, i, { modo, espiado }) => {

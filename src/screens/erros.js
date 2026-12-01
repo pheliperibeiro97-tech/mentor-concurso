@@ -304,6 +304,7 @@ function adErros() {
     singular: "erro",
     plural: "erros",
     masc: true,
+    titulo: (it) => it.descricao,
     verbo: "Adicionar",
     atencao: (it) => (!(it.descricao || "").trim() ? "Sem descrição" : ""),
     linha: (it, i, { modo }) => {

@@ -1269,6 +1269,7 @@ function adCronograma(store) {
     singular: "tarefa",
     plural: "tarefas",
     verbo: "Lançar",
+    titulo: (t) => t.titulo,
     atencao: (t) => (!(t.titulo || "").trim() ? "Sem título" : ""),
     grupo: (t) => ({ chave: t.data || "~", rotulo: t.data ? `${DIAS_SEMANA[weekdayISO(t.data)]} ${fmtData(t.data).slice(0, 5)}` : "Sem dia", ordem: t.data || "9999" }),
     resumoGrupo: (ts) => {

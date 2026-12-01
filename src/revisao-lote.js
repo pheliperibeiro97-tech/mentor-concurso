@@ -21,6 +21,7 @@
 //     lerEditor(el, item)                            // copia os campos do editor para o item
 //     editavel?(item) → false para itens que não se editam (padrão: todos, se houver editor)
 //     numero?(item, i) → número exibido (padrão i + 1; a prova usa a numeração oficial)
+//     titulo?(item) → texto curto do item, para os rótulos acessíveis («Incluir tarefa: …»)
 //     masc?: true quando o substantivo é masculino («itens» → «incluídos», «Todos»)
 //     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
@@ -73,8 +74,15 @@ function contar(n, ad) {
 
 const flex = (ad, f, m) => (ad.masc ? m : f);
 
-function checkHTML(i, dentro, n) {
-  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir o item ${esc(String(n))}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
+// Nome acessível com contexto: «questão 3: São atributos do ato…» — ao percorrer vários
+// controles iguais com o leitor de tela, a pessoa sabe de qual item é cada um.
+function nomeItem(ad, it, n) {
+  const t = String((ad.titulo ? ad.titulo(it) : "") || "").replace(/\s+/g, " ").trim();
+  return `${ad.singular} ${n}${t ? `: ${t.length > 60 ? t.slice(0, 57) + "…" : t}` : ""}`;
+}
+
+function checkHTML(i, dentro, rotulo) {
+  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
 }
 
 function editorHTML(itens, i, ad) {
@@ -94,12 +102,12 @@ function itemListaHTML(itens, i, pv, ad) {
   const editando = pv.editando === i;
   const podeEditar = !!ad.editor && (ad.editavel ? ad.editavel(it) : true);
   return `<li class="pv-item${dentro ? "" : " is-fora"}${alerta ? " is-alerta" : ""}${editando ? " is-editando" : ""}" data-i="${i}">
-      ${checkHTML(i, dentro, ad.numero ? ad.numero(it, i) : i + 1)}
+      ${checkHTML(i, dentro, nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1))}
       <span class="pv-num">${ad.numero ? ad.numero(it, i) : i + 1}</span>
       <div class="pv-conteudo">
         ${editando ? editorHTML(itens, i, ad) : ad.linha(it, i, { pv, modo: "lista", espiado: pv.espiar.has(i) })}
       </div>
-      ${!editando && podeEditar ? `<button type="button" class="pv-ico" data-action="pv-editar" data-i="${i}" aria-label="Editar item ${i + 1}" data-tip="Editar">${icone("pencil-line")}</button>` : ""}
+      ${!editando && podeEditar ? `<button type="button" class="pv-ico" data-action="pv-editar" data-i="${i}" aria-label="Editar ${esc(nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1))}" data-tip="Editar">${icone("pencil-line")}</button>` : ""}
     </li>`;
 }
 
@@ -250,6 +258,25 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
     b.closest(".pv-editor")?.querySelectorAll(`[data-pv-opcao="${g}"]`).forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); });
     b.classList.add("on");
     b.setAttribute("aria-pressed", "true");
+  });
+  // Foco de teclado nunca atrás dos fixos: mede o elemento focado, o cabeçalho e o rodapé
+  // fixos e a barra inferior do celular (alturas REAIS — mudam com zoom e largura) e rola o
+  // que faltar. `corpo` é o próprio contêiner que rola (.mm-corpo na janela, #content na página).
+  if (primeiraVez) corpo.addEventListener("focusin", (e) => {
+    const alvo = e.target;
+    const shell = alvo.closest?.(".pv-shell");
+    if (!shell || alvo.closest(".pv-cab, .pv-pe")) return;
+    requestAnimationFrame(() => {
+      const b = alvo.getBoundingClientRect();
+      const cab = shell.querySelector(".pv-cab");
+      const pe = shell.querySelector(".pv-pe");
+      const nav = [...document.querySelectorAll(".mobile-bottombar")].find((x) => x.getBoundingClientRect().height > 0);
+      const topo = cab && getComputedStyle(cab).position === "sticky" ? cab.getBoundingClientRect().bottom : corpo.getBoundingClientRect().top;
+      const baixo = Math.min(pe ? pe.getBoundingClientRect().top : innerHeight, nav ? nav.getBoundingClientRect().top : innerHeight);
+      const folga = 12;
+      if (b.bottom > baixo - folga) corpo.scrollTop += b.bottom - (baixo - folga);
+      else if (b.top < topo + folga) corpo.scrollTop -= topo + folga - b.top;
+    });
   });
   if (primeiraVez) corpo.addEventListener("keydown", (e) => {
     const ctx = get();

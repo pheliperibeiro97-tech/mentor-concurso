@@ -190,6 +190,7 @@ function adQuestoes(ce, st) {
     plural: ce ? "itens" : "questões",
     masc: ce,
     verbo: "Adicionar",
+    titulo: (q) => q.enunciado,
     atencao: (q) => {
       if (!(q.enunciado || "").trim()) return ce ? "Sem afirmação" : "Sem enunciado";
       if (ce) return "";
@@ -210,6 +211,7 @@ function adProva() {
     singular: "questão",
     plural: "questões",
     verbo: "Importar",
+    titulo: (q) => q.enunciado,
     numero: (q, i) => (Number.isInteger(q.numero) ? q.numero : i + 1),
     atencao: (q) => (q.semGabarito ? "Sem gabarito oficial" : ""),
     linha: (q, i, { modo }) => {

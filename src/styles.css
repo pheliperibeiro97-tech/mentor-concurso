@@ -717,7 +717,7 @@ body.onboarding #lem-fab { display: none !important; }
     background: var(--surface); border-top: 1px solid var(--border);
     box-shadow: 0 -6px 20px -10px rgba(15,23,42,0.22); padding: 6px 4px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
   /* A barra fixa cobre ~60 px do #content: a rolagem automática (ir até o item, foco) desconta. */
-  #content { scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  #content { scroll-padding-bottom: calc(var(--altura-barra-inf, 64px) + 16px); }
   .mbb-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
     background: none; border: none; cursor: pointer; color: var(--muted); padding: 6px 2px; border-radius: 8px; }
   .mbb-item.ativo { color: var(--primary); }
@@ -8306,6 +8306,10 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 /* Sem o respiro de cima/baixo da janela: o cabeçalho e o rodapé fixos encostam nas bordas sem
    margem negativa (a negativa empurrava o rodapé por cima do último item no fim da rolagem). */
 .mm-corpo:has(> .pv-shell) { padding-top: 0; padding-bottom: 0; }
+/* Foco de teclado nunca atrás do cabeçalho/rodapé fixos: a rolagem até o elemento focado
+   desconta os dois (em rem, acompanha fonte maior). */
+.mm-corpo:has(> .pv-shell) { scroll-padding-top: 7.5rem; scroll-padding-bottom: 5.5rem; }
+/* Na página (#content) a correção é por JS no focusin (revisao-lote.js): o rodapé fixo muda de altura com a largura. */
 .pv-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .pv-muted { color: var(--muted); }
 .pv-sp { flex: 1 1 auto; }
