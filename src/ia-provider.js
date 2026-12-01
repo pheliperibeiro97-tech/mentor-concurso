@@ -1439,7 +1439,7 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
 // HTML simples (parágrafos curtos, listas, **negrito** em termos-chave). Diferente da
 // compilação offline (que só concatena fielmente), aqui a IA organiza e enxuga — sempre
 // FIEL ao conteúdo dado, sem inventar. Texto corrido em HTML (sem JSON).
-export async function sintetizarResumo(cfg, { texto, contexto }) {
+export async function sintetizarResumo(cfg, { texto, contexto, foco = null, limite = 12000, varias = false }) {
   const system =
     "Você é um mentor de estudos para concursos públicos brasileiros. Recebe o material de " +
     "estudo do aluno (trechos de apostila, flashcards, erros, lei e jurisprudência) e produz " +
@@ -1455,8 +1455,10 @@ export async function sintetizarResumo(cfg, { texto, contexto }) {
     "títulos de seção quando ajudar. NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
+    (foco ? `FOCO PEDIDO PELO ALUNO: «${foco}». Resuma SÓ o que o conteúdo diz sobre esse foco (e o mínimo de contexto para entendê-lo); deixe de fora o resto.\n` : "") +
+    (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3 — 14:05)).\n" : "") +
     `Sintetize o CONTEÚDO abaixo num resumo enxuto, fiel e bem estruturado.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, 12000)}\n"""`;
+    `CONTEÚDO:\n"""\n${corta(texto, limite)}\n"""`;
   const t = await chamar(cfg, { system, user, json: false, temperature: 0.3 });
   return limparHTMLResumo(t);
 }
@@ -2207,9 +2209,9 @@ function normalizaMapa(r, contexto) {
 
 // Gera um MAPA MENTAL (árvore hierárquica) a partir de um conteúdo de estudo (TEXTO).
 // Retorna { titulo, ramos: [{ titulo, ramos: [...] }] } com até ~3 níveis.
-export async function gerarMapaMental(cfg, { texto, contexto }) {
+export async function gerarMapaMental(cfg, { texto, contexto, limite = 8000 }) {
   if (!iaDisponivel(cfg)) { const e = new Error("Conecte o Gemini em Configurações."); e.code = "IA_OFFLINE"; throw e; }
-  const user = `Tema/contexto: ${contexto || "geral"}\n\nCONTEÚDO:\n"""\n${corta(texto, 8000)}\n"""`;
+  const user = `Tema/contexto: ${contexto || "geral"}\n\nCONTEÚDO:\n"""\n${corta(texto, limite)}\n"""`;
   const r = (await chamar(cfg, { system: sysMapaMental(false), user, json: true, temperature: 0.4 })) || {};
   return normalizaMapa(r, contexto);
 }

@@ -8324,6 +8324,17 @@ export const store = {
   // MESMO raciocínio de gerarQuestoesDeTopicos: um só texto combinado com "gere N" não garante
   // que a IA cubra todos os blocos, então a divisão é decidida aqui, não pelo modelo. "agregado"
   // chama a IA com o texto somado e vincula fonte/topicoId do escopo a cada item.
+  // VÁRIAS FONTES (src/fontes-multi.js): cada parte cabe num pedido à IA. Com n menor que o
+  // número de partes, usa n partes espalhadas (do começo ao fim da seleção), uma questão cada.
+  async _gerarEmPartes(escopo, n, chamar) {
+    const partes = (escopo.partes && escopo.partes.length ? escopo.partes : [escopo.texto]).filter(Boolean);
+    const k = Math.max(1, Math.min(n, partes.length));
+    const usadas = Array.from({ length: k }, (_, i) => partes[Math.floor((i * partes.length) / k)]);
+    const fatias = this.distribuirN(n, k);
+    const out = [];
+    for (let i = 0; i < k; i++) if (fatias[i]) out.push(...((await chamar(usadas[i], fatias[i])) || []));
+    return out;
+  },
   async gerarFlashcardsDeEscopo(escopo, n = 6, dificuldade = "medio") {
     if (!escopo || !escopo.texto) return [];
     if (escopo.modo === "material") return this.gerarFlashcardsDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
@@ -8335,6 +8346,10 @@ export const store = {
         resultados.push(...await this.gerarFlashcardsDeDoc(escopo.docIds[0], fatias[i], dificuldade, escopo.blocos[i]));
       }
       return resultados;
+    }
+    if (escopo.modo === "multi") {
+      const cards = await this._gerarEmPartes(escopo, n, (texto, k) => iaProv.gerarFlashcards(state.config, { texto, contexto: escopo.contexto || "geral", n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
     }
     const cards = await iaProv.gerarFlashcards(state.config, {
       texto: escopo.texto, contexto: escopo.contexto || "geral", n,
@@ -8354,6 +8369,10 @@ export const store = {
       }
       return resultados;
     }
+    if (escopo.modo === "multi") {
+      const qs = await this._gerarEmPartes(escopo, n, (texto, k) => iaProv.gerarQuestoes(state.config, { texto, contexto: escopo.contexto || "geral", n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }));
+      return qs.map((q) => this.addQuestao({ ...q, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean);
+    }
     const qs = await iaProv.gerarQuestoes(state.config, {
       texto: escopo.texto, contexto: escopo.contexto || "geral", n,
       ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
@@ -8372,6 +8391,10 @@ export const store = {
       }
       return resultados;
     }
+    if (escopo.modo === "multi") {
+      const itens = await this._gerarEmPartes(escopo, n, (texto, k) => iaProv.gerarQuestoesCE(state.config, { texto, contexto: escopo.contexto || "geral", n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }));
+      return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId: escopo.topicoId, fonte: escopo.fonte }));
+    }
     const itens = await iaProv.gerarQuestoesCE(state.config, {
       texto: escopo.texto, contexto: escopo.contexto || "geral", n,
       ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
@@ -8383,7 +8406,7 @@ export const store = {
   async gerarMapaMentalDeEscopo(escopo) {
     if (!escopo || !escopo.texto) return null;
     if (escopo.modo === "material") return this.gerarMapaMentalDeMaterial(escopo.docIds[0], escopo.bloco || null);
-    const arv = await iaProv.gerarMapaMental(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral" });
+    const arv = await iaProv.gerarMapaMental(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", limite: escopo.modo === "multi" ? 24000 : 8000 });
     return this.addMapaMental({ titulo: arv.titulo || escopo.contexto, arvore: arv, topicoId: escopo.topicoId || null, origem: "topico" });
   },
   // Extração (best-effort): 1 material, com bloco/blocos ou inteiro. Multi-material → [].
@@ -8411,9 +8434,12 @@ export const store = {
   // texto somado do escopo). Vincula topicoId/origem.
   async gerarResumoDeEscopo(escopo) {
     if (!escopo || !escopo.texto) return null;
-    const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral" });
+    const multi = escopo.modo === "multi";
+    const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, limite: multi ? 50000 : 12000, varias: multi });
     if (!conteudoHTML || !conteudoHTML.trim()) return null;
-    const titulo = "Resumo sintetizado (IA)" + (escopo.contexto ? ` — ${escopo.contexto}` : "");
+    const titulo = multi
+      ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)} — resumo de ${(escopo.fonte.fontes || []).length} fontes` : `Resumo de ${(escopo.fonte.fontes || []).length} fontes`)
+      : "Resumo sintetizado (IA)" + (escopo.contexto ? ` — ${escopo.contexto}` : "");
     return this.addResumo({ titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo" } });
   },
 

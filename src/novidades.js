@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.17.0",
+    data: "dezembro/2026",
+    titulo: "Gerar a partir de várias fontes, com foco",
+    itens: [
+      "Materiais › «Gerar de várias fontes» (e o modo «Várias fontes» em Gerar com IA): marque materiais, resumos, notas, aulas transcritas e até arquivos do computador, diga o foco — por exemplo, «prescrição e decadência» — e gere um resumo, questões, itens C/E, flashcards ou um mapa mental sobre aquilo.",
+      "A IA recebe os trechos que mais falam do foco, de TODAS as fontes marcadas (antes, só um material por vez e só o começo dele). Questões e flashcards são divididos entre as partes, para cobrir a seleção inteira.",
+      "O resumo junta as fontes num texto único, avisa quando elas divergem, cita de onde veio cada parte (página da apostila, minuto da aula) e sai com o botão «Salvar em PDF».",
+    ],
+  },
+  {
     v: "0.16.0",
     data: "dezembro/2026",
     titulo: "Jurisprudência em Teses do STJ direto do site oficial",

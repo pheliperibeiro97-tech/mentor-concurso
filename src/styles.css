@@ -7857,3 +7857,16 @@ body:not(:has(.fc-foco)):has(#chat-panel:not(.oculto)) #crono-fab { display: fle
   .seg > button.on svg, .nav-item.ativo svg, .mbb-item.ativo svg { color: HighlightText; }
   .cf-play { border: 2px solid ButtonText; }
 }
+
+/* Gerar com IA › Várias fontes (01/12/2026). */
+.vf-seg { margin-bottom: 2px; }
+.vf-foco-lbl { display: block; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.vf-foco { display: block; width: 100%; margin-top: 6px; }
+.vf-barra { display: flex; gap: 8px; align-items: center; }
+.vf-barra input[type="search"] { flex: 1; min-width: 0; }
+.vf-lista { display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow-y: auto; margin-top: 8px; padding: 2px 2px 2px 0; }
+.vf-grupo { display: flex; flex-direction: column; gap: 3px; }
+.vf-grupo-tit { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 2px 4px; }
+.vf-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: var(--fs-sm); text-align: left; }
+.vf-item .escolha-item-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vf-item .escolha-item-desc { font-size: var(--fs-2xs); color: var(--muted); font-weight: 400; }

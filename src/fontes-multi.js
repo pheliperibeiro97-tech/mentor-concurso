@@ -1,0 +1,197 @@
+// GERAR A PARTIR DE VÁRIAS FONTES (01/12/2026).
+//
+// O aluno marca materiais importados, resumos/notas, aulas transcritas e até arquivos soltos do
+// computador, diz (se quiser) o FOCO — «prescrição e decadência» — e gera um resumo, questões,
+// itens C/E, flashcards ou um mapa sobre aquilo, cruzando tudo.
+//
+// Por que não somar os textos: cada gerador da IA recebe no máximo alguns milhares de caracteres
+// (6 mil nas questões). Somar três apostilas e mandar faria a IA ver só o começo da primeira.
+// Aqui cada fonte vira TRECHOS; com foco, ficam os trechos que mais falam dele (pontuação por
+// termos, todas as fontes representadas); sem foco, uma amostra proporcional de cada fonte.
+// O resultado é um ESCOPO no mesmo formato de store.resolverEscopo, com `modo: "multi"` e
+// `partes` (cada uma cabe num pedido à IA) — os geradores dividem a quantidade entre as partes.
+import { rotuloDocumento } from "./estrutura.js";
+import { carregarTranscricao, transcricaoEmMemoria, trechosParaBusca, fmtTempo } from "./transcricao.js";
+
+const TAM_TRECHO = 1600; // caracteres por trecho
+export const ORCAMENTO = 48000; // total que segue para a IA (resumo/mapa usam o todo)
+export const TAM_PARTE = 6000; // um pedido de questões/flashcards
+
+const stripHTML = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
+
+// ---------------------------------------------------------------- catálogo de fontes
+// [{ id, tipo: "material"|"resumo"|"nota"|"aula", titulo, sub, tamanho, topicoId }]
+export function listarFontes(store) {
+  const st = store.get();
+  const out = [];
+  for (const d of st.documentos || []) {
+    const pend = store.conteudoPendente ? store.conteudoPendente(d) : false;
+    const tam = Array.isArray(d.paginas) && d.paginas.length ? d.paginas.reduce((a, p) => a + (p.texto || "").length, 0) : (d.texto || "").length;
+    if (!tam && !pend) continue;
+    out.push({ id: "doc:" + d.id, tipo: "material", titulo: rotuloDocumento(st, d), sub: pend ? "no cofre (baixa ao gerar)" : `${Math.max(1, Math.round(tam / 1800))} pág.`, tamanho: tam, topicoId: d.topicoId || (d.topicoIds || [])[0] || null });
+  }
+  for (const r of st.resumos || []) {
+    const t = stripHTML(r.conteudoHTML);
+    if (t.length < 40) continue;
+    const nota = !!(r.cadernoId || (r.origem && r.origem.tipo === "nota-rapida"));
+    out.push({ id: "res:" + r.id, tipo: nota ? "nota" : "resumo", titulo: r.titulo || (nota ? "Nota" : "Resumo"), sub: `${t.length.toLocaleString("pt-BR")} caracteres`, tamanho: t.length, topicoId: r.topicoId || null });
+  }
+  for (const g of st.gravacoes || []) {
+    if (!g.transcricao || !g.transcricao.feitos) continue;
+    out.push({ id: "aula:" + g.id, tipo: "aula", titulo: g.titulo || "Aula gravada", sub: "aula transcrita", tamanho: 0, topicoId: g.topicoId || null });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- texto em trechos
+function fatiar(texto, rotuloBase, { numerar = true } = {}) {
+  const t = String(texto || "").replace(/\r/g, "").trim();
+  if (!t) return [];
+  const out = [];
+  const paras = t.split(/\n{2,}|(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/);
+  let atual = "";
+  for (const p of paras) {
+    if (atual && (atual + " " + p).length > TAM_TRECHO) { out.push(atual); atual = ""; }
+    atual = atual ? atual + " " + p : p;
+    while (atual.length > TAM_TRECHO * 1.5) { out.push(atual.slice(0, TAM_TRECHO)); atual = atual.slice(TAM_TRECHO); }
+  }
+  if (atual.trim()) out.push(atual);
+  return out.map((x, i) => ({ rotulo: numerar && out.length > 1 ? `${rotuloBase} (parte ${i + 1})` : rotuloBase, texto: x.trim() }));
+}
+
+// Trechos de UMA fonte: [{ rotulo, texto }]. Baixa o material do cofre / a transcrição se preciso.
+export async function trechosDaFonte(store, fonte, arquivos = {}) {
+  const st = store.get();
+  const [tipo, id] = [fonte.id.slice(0, fonte.id.indexOf(":")), fonte.id.slice(fonte.id.indexOf(":") + 1)];
+  if (tipo === "doc") {
+    let d = (st.documentos || []).find((x) => x.id === id);
+    if (!d) return [];
+    if (store.conteudoPendente && store.conteudoPendente(d) && store.garantirConteudoDoc) {
+      await store.garantirConteudoDoc(id);
+      d = (store.get().documentos || []).find((x) => x.id === id) || d;
+    }
+    const rot = rotuloDocumento(st, d);
+    if (Array.isArray(d.paginas) && d.paginas.length) {
+      // Página a página (a referência «p. N» viaja com o trecho); páginas longas são partidas.
+      return d.paginas.flatMap((p) => fatiar(p.texto || "", `${rot}, p. ${p.n}`, { numerar: false }));
+    }
+    return fatiar(d.texto || "", rot);
+  }
+  if (tipo === "res") {
+    const r = (st.resumos || []).find((x) => x.id === id);
+    return r ? fatiar(stripHTML(r.conteudoHTML), r.titulo || "Resumo") : [];
+  }
+  if (tipo === "aula") {
+    const g = (st.gravacoes || []).find((x) => x.id === id);
+    if (!g) return [];
+    let dados = transcricaoEmMemoria(id);
+    if (!dados) { try { dados = await carregarTranscricao(id, (g.transcricao && g.transcricao.hash) || null); } catch (_) { dados = null; } }
+    if (!dados) return [];
+    // Trechos de ~3 min com o minuto de início (a fala do professor, não o material).
+    return trechosParaBusca(dados, 180).map((x) => ({ rotulo: `${g.titulo || "Aula"} — ${fmtTempo(x.t)} (fala do professor)`, texto: x.texto }));
+  }
+  if (tipo === "arq") {
+    const a = arquivos[id];
+    return a ? fatiar(a.texto, a.nome) : [];
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------- relevância pelo foco
+const VAZIAS = new Set("a o e é de da do das dos em no na nos nas um uma uns umas por para com sem que se ao aos à às ou como mais menos sobre entre seu sua seus suas pelo pela pelos pelas art lei".split(" "));
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+export function termosDoFoco(foco) {
+  return [...new Set(norm(foco).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !VAZIAS.has(w)))];
+}
+// Pontuação de um trecho: ocorrências de cada termo (raiz de 5 letras, para pegar plurais e
+// flexões: «prescricao» casa «prescricional»), com bônus quando vários termos aparecem juntos.
+export function pontuar(texto, termos) {
+  if (!termos.length) return 0;
+  const t = norm(texto);
+  let soma = 0, distintos = 0;
+  for (const w of termos) {
+    const raiz = w.length > 6 ? w.slice(0, Math.max(5, w.length - 3)) : w;
+    const n = t.split(raiz).length - 1;
+    if (n) { distintos++; soma += Math.min(n, 8); }
+  }
+  return soma * (1 + distintos / termos.length);
+}
+
+// Escolhe os trechos dentro do orçamento. Com foco: os mais relevantes, mas cada fonte que tem
+// algo relevante garante ao menos uma parte do orçamento. Sem foco: amostra proporcional
+// espalhada pela fonte (começo, meio e fim), não só o começo.
+export function selecionarTrechos(porFonte, foco, orcamento = ORCAMENTO) {
+  const termos = termosDoFoco(foco);
+  const fontes = porFonte.filter((f) => f.trechos.length);
+  if (!fontes.length) return { escolhidos: [], semRelevancia: [] };
+  const escolhidos = [];
+  const semRelevancia = [];
+  let usado = 0;
+  const cabe = (t) => usado + t.texto.length <= orcamento;
+  const pegar = (f, t) => { escolhidos.push({ ...t, fonte: f.fonte, ordem: f.trechos.indexOf(t), fi: fontes.indexOf(f) }); usado += t.texto.length; };
+  if (termos.length) {
+    const pont = fontes.map((f) => f.trechos.map((t) => ({ t, p: pontuar(t.texto, termos) })).filter((x) => x.p > 0).sort((a, b) => b.p - a.p));
+    fontes.forEach((f, i) => { if (!pont[i].length) semRelevancia.push(f.fonte.titulo); });
+    // 1ª rodada: a cota de cada fonte relevante; 2ª: o resto por pontuação global.
+    const relevantes = pont.filter((x) => x.length).length || 1;
+    const cota = Math.floor(orcamento / relevantes / 2);
+    pont.forEach((lista, i) => { let u = 0; for (const x of lista) { if (u + x.t.texto.length > cota || !cabe(x.t)) break; pegar(fontes[i], x.t); u += x.t.texto.length; x.usado = true; } });
+    const resto = pont.flatMap((lista, i) => lista.filter((x) => !x.usado).map((x) => ({ ...x, i }))).sort((a, b) => b.p - a.p);
+    for (const x of resto) if (cabe(x.t)) pegar(fontes[x.i], x.t);
+  } else {
+    const total = fontes.reduce((a, f) => a + f.trechos.reduce((b, t) => b + t.texto.length, 0), 0);
+    fontes.forEach((f) => {
+      const tam = f.trechos.reduce((b, t) => b + t.texto.length, 0);
+      const cota = Math.max(TAM_TRECHO, Math.floor(orcamento * (tam / total)));
+      if (tam <= cota) { f.trechos.forEach((t) => cabe(t) && pegar(f, t)); return; }
+      const k = Math.max(1, Math.floor(cota / TAM_TRECHO));
+      const passo = f.trechos.length / k;
+      for (let j = 0; j < k; j++) { const t = f.trechos[Math.floor(j * passo)]; if (t && cabe(t)) pegar(f, t); }
+    });
+  }
+  // Ordem de leitura: fonte a fonte, na ordem original de cada uma.
+  escolhidos.sort((a, b) => a.fi - b.fi || a.ordem - b.ordem);
+  return { escolhidos, semRelevancia };
+}
+
+// Agrupa os trechos em partes que cabem num pedido (questões/flashcards), sem misturar
+// pedaços de fontes diferentes além do necessário.
+export function montarPartes(escolhidos, tam = TAM_PARTE) {
+  const partes = [];
+  let atual = "";
+  for (const t of escolhidos) {
+    const bloco = `[${t.rotulo}]\n${t.texto}`;
+    if (atual && (atual + "\n\n" + bloco).length > tam) { partes.push(atual); atual = ""; }
+    atual = atual ? atual + "\n\n" + bloco : bloco;
+  }
+  if (atual) partes.push(atual);
+  return partes;
+}
+
+// ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").
+export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {} } = {}) {
+  const catalogo = listarFontes(store);
+  const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
+  const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
+  const porFonte = [];
+  for (const f of fontes) porFonte.push({ fonte: f, trechos: await trechosDaFonte(store, f, arquivos) });
+  const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
+  const { escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco);
+  const texto = escolhidos.map((t) => `[${t.rotulo}]\n${t.texto}`).join("\n\n");
+  const tops = [...new Set(fontes.map((f) => f.topicoId).filter(Boolean))];
+  const nomes = fontes.map((f) => f.titulo);
+  const rotFontes = nomes.length <= 2 ? nomes.join(" + ") : `${nomes.length} fontes`;
+  const focoLimpo = String(foco || "").trim();
+  return {
+    modo: "multi",
+    texto,
+    partes: montarPartes(escolhidos),
+    foco: focoLimpo || null,
+    contexto: focoLimpo ? `${focoLimpo} (a partir de: ${nomes.join("; ").slice(0, 300)})` : `Conteúdo combinado de: ${nomes.join("; ").slice(0, 300)}`,
+    fonte: { tipo: "multi", titulo: focoLimpo ? `${focoLimpo} — ${rotFontes}` : rotFontes, fontes: nomes },
+    topicoId: tops.length === 1 ? tops[0] : null,
+    docIds: fontes.filter((f) => f.id.startsWith("doc:")).map((f) => f.id.slice(4)),
+    bloco: null,
+    avisos: { vazias, semRelevancia, trechos: escolhidos.length, caracteres: texto.length },
+  };
+}
