@@ -679,10 +679,10 @@ body.onboarding #lem-fab { display: none !important; }
 .tb-crono.rodando svg { color: var(--crono-cor, var(--primary)); }
 .tb-crono.rodando .tb-crono-time { color: var(--crono-cor, var(--primary-d)); }
 .topbar-inner .cmdbar { width: auto; min-width: 230px; max-width: 320px; flex: none; }
-.tb-tema { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: var(--radius-sm);
+.tb-tema, .tb-mentor { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: var(--radius-sm);
   background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); cursor: pointer; flex: none; transition: color var(--dur-1), border-color var(--dur-1); }
-.tb-tema:hover { color: var(--text); border-color: var(--border-hover); }
-.tb-tema svg { width: 17px; height: 17px; }
+.tb-tema:hover, .tb-mentor:hover { color: var(--text); border-color: var(--border-hover); }
+.tb-tema svg, .tb-mentor svg { width: 17px; height: 17px; }
 .cmdbar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 460px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
   padding: 8px 12px; cursor: pointer; color: var(--muted); font-size: var(--fs-sm);
@@ -1861,6 +1861,9 @@ body.onboarding #crono-fab { display: none !important; }
    seta mas não fazia nada. Compactamos o chevron para caber na pill. */
 .ls-fpill-sel { border: 0; background-color: transparent; color: var(--fg); font-size: var(--fs-xs); font-weight: var(--fw-medium); padding: 0 17px 0 2px; cursor: pointer; max-width: 150px; appearance: none; -webkit-appearance: none; -moz-appearance: none; color-scheme: light dark; background-position: right 1px center; background-size: 13px; }
 .ls-fpill-sel::-ms-expand { display: none; }
+/* A regra geral dá 40 px aos <select>: dentro da pílula de 30 px o texto descia e ficava desalinhado do rótulo. */
+.ls-fpill .ls-fpill-sel { height: 28px; min-height: 0; line-height: 28px; padding-top: 0; padding-bottom: 0; margin: 0; align-self: center; vertical-align: middle; }
+.ls-fpill .ls-fpill-lbl { line-height: 28px; align-self: center; }
 [data-tema="escuro"] .ls-fpill-sel { color-scheme: dark; }
 /* O <select> é transparente; sem cor/fundo explícitos as opções somem no tema escuro. */
 .ls-fpill-sel option { background: var(--surface); color: var(--text); }
@@ -4450,7 +4453,8 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cal-mes { flex: 1; font-weight: var(--fw-medium); font-size: var(--fs-md); text-align: center; }
 /* Largura máxima: sem isso, como seção full-width as células (aspect-ratio:1) ficam enormes. */
-#cal-container { max-width: 600px; }
+#cal-container { max-width: 600px; margin-inline: auto; }
+#cal-container .cal-filtros { justify-content: center; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(34px, 1fr)); gap: 4px; }
 .cal-semana { margin-bottom: 4px; }
 .cal-wd { text-align: center; font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--muted); padding: 2px 0; }
@@ -5112,6 +5116,7 @@ label.inline > select{margin-left:6px}
 
 /* ===== Impressão ===== */
 #print-area { display: none; }
+@page { margin: 16mm 15mm; }
 @media print {
   /* Página sempre branca (o tema escuro não deve pintar o fundo do papel). */
   html, body { background: #ffffff !important; }
@@ -5131,6 +5136,13 @@ label.inline > select{margin-left:6px}
   #print-area.pa-mapa .mm-print-svg svg { display: inline-block; width: auto; height: auto; max-width: 100%; }
   #print-area h1 { font-size: 1.4rem; margin: 0 0 2px; }
   #print-area h2 { font-size: var(--fs-lg); margin: 16px 0 6px; border-bottom: 1px solid #999; padding-bottom: 3px; }
+  /* Página do Caderno no papel igual à tela (02/12/2026): sem o sublinhado dos títulos de
+     relatório e com as CORES do editor mesmo com «Gráficos de fundo» desligado na impressão
+     (marca-texto, tarefas marcadas, destaque e cabeçalho da tabela sumiam no papel). */
+  #print-area .resumo-corpo h2 { border-bottom: 0; padding-bottom: 0; }
+  #print-area .resumo-corpo :is(mark, blockquote.rt-callout, table.rt-tabela th, pre) { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #print-area .resumo-corpo ul.rt-check > li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #print-area .resumo-corpo :is(p, li, blockquote, table) { break-inside: avoid; }
   #print-area .print-cabec { color: #555; font-size: var(--fs-xs); margin-bottom: 14px; }
   #print-area .print-item { border: 1px solid #bbb; border-radius: 6px; padding: 8px 10px; margin: 8px 0; page-break-inside: avoid; }
   /* Impressão da LEI (crua ou grifada) — texto corrido, grifos coloridos preservados. */
@@ -7923,7 +7935,8 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .cad-lado-topo { padding: 12px 12px 6px; }
 .cad-busca { width: 100%; }
 .cad-arvore { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
-.cad-lado-acoes { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
+.cad-lado-acoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
+.cad-lado-acoes .cad-gerar { flex: 1 0 100%; }
 .cad-lado-acoes .btn { flex: 1; justify-content: center; }
 .cad-no { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 32px; padding-left: calc(var(--nivel, 0) * 14px); border-radius: 8px; }
 .cad-no-cad:hover, .cad-no-pag:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
@@ -7973,3 +7986,17 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rt-al-centro { text-align: center; } .rt-al-direita { text-align: right; } .rt-al-just { text-align: justify; hyphens: auto; }
 .rt-recuo1 { text-indent: 2em; }
 .rt-ind-1 { margin-left: 2em; } .rt-ind-2 { margin-left: 4em; } .rt-ind-3 { margin-left: 6em; } .rt-ind-4 { margin-left: 8em; }
+
+/* Mentor ao lado do cronômetro (computador). No celular a conversa fica na tela Mentor e na busca. */
+.tb-mentor { color: var(--primary-d, var(--primary)); }
+@media (max-width: 900px) { .tb-mentor { display: none; } }
+.cad-salvo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cad-salvo .ico { width: 13px; height: 13px; color: var(--primary); }
+.cad-salvando { color: var(--muted); }
+/* Revisão de um Informativo/Teses: a edição original a um clique. */
+.ind-fonte-oficial { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: var(--fs-sm); }
+.ind-fonte-oficial .ico { width: 15px; height: 15px; color: var(--primary); }
+/* Fila «A confirmar» no Edital (questões sem tópico e vínculos de apostila). */
+.fila-edital { display: flex; flex-direction: column; gap: 8px; }
+.fila-edital-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fila-edital-topo .ico { width: 16px; height: 16px; color: var(--primary); }

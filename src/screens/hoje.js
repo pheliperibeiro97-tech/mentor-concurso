@@ -182,7 +182,7 @@ export default function renderHoje(root, app) {
 
     ${reta.ativo ? retaFinalHTML(metas) : ""}
 
-    ${filaHTML(store)}
+    ${filaHTML(store, { onde: "hoje" })}
 
     <div class="hoje-grid">
     <section class="foco-hero" style="--cor:${faseInfo.cor}" aria-labelledby="foco-titulo">

@@ -11,6 +11,7 @@
 // Acesso: no desktop, o plugin HTTP do Tauri (domínios liberados na capability); na web, a
 // função /v1/fontes do próprio site (CORS). O estado da consulta fica no aparelho (localStorage).
 import { esc } from "./util.js";
+import { buscarFonteOficial } from "./fonte-oficial.js";
 
 export const FEED_STJ = "https://processo.stj.jus.br/jurisprudencia/externo/InformativoFeed";
 export const urlSTF = (n) => `https://www.stf.jus.br/arquivo/informativo/documento/informativo${n}.htm`;
@@ -20,15 +21,8 @@ const CHAVE = "mentor_informativos_oficiais_v1";
 const INTERVALO_MS = 12 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------- rede
-async function obter(url) {
-  const temTauri = typeof window !== "undefined" && (window.__TAURI_INTERNALS__ || window.__TAURI__);
-  if (temTauri) {
-    let f;
-    try { f = (await import("@tauri-apps/plugin-http")).fetch; } catch { f = window.__TAURI__?.http?.fetch; }
-    if (f) return f(url, { method: "GET", headers: { "User-Agent": "Mozilla/5.0" } });
-  }
-  return fetch("/v1/fontes?u=" + encodeURIComponent(url));
-}
+// App: comando próprio (o plugin HTTP era bloqueado pelo STJ); navegador: /v1/fontes.
+const obter = (url) => buscarFonteOficial(url);
 
 // Baixa e decodifica pelo charset (cabeçalho ou <meta>); ISO-8859-1 vira windows-1252.
 export async function baixarTexto(url) {
@@ -361,7 +355,7 @@ export async function importarInformativoUI(app, trib, n) {
   fecharCarregando();
   const { abrirAdicionarIndicacao } = await import("./screens/leiseca/importar.js");
   if (r.itens.length) {
-    abrirAdicionarIndicacao(app, "juris", "meta", { itens: r.itens, tribunal: trib === "JT" ? "STJ" : trib });
+    abrirAdicionarIndicacao(app, "juris", "meta", { itens: r.itens, tribunal: trib === "JT" ? "STJ" : trib, fonte: { rotulo: trib === "JT" ? `Jurisprudência em Teses ${alvo} (STJ)` : `Informativo ${alvo} do ${trib}`, url: r.url } });
     toast(`${r.itens.length} ${trib === "JT" ? "teses" : "julgados"} d${nomeEdicao(trib, alvo)}. Revise e adicione.`);
   } else {
     abrirAdicionarIndicacao(app, "juris", "meta", { textoInicial: `${trib === "JT" ? "Jurisprudência em Teses" : "Informativo"} nº ${alvo} — ${trib === "JT" ? "STJ" : trib}\n\n${r.texto}` });

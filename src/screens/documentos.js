@@ -663,8 +663,7 @@ export default function renderDocumentos(root, app) {
     "gerar-varias": async () => {
       const t = await escolher("O que gerar a partir das fontes que você escolher?", [
         { value: "resumo", label: "Resumo (com opção de salvar em PDF)", cls: "btn-primary" },
-        { value: "questoes", label: "Questões de múltipla escolha" },
-        { value: "ce", label: "Itens Certo/Errado" },
+        { value: "questoes", label: "Questões (múltipla escolha ou Certo/Errado)" },
         { value: "flashcards", label: "Flashcards" },
         { value: "mapa", label: "Mapa mental" },
       ], { lista: true });
@@ -1133,19 +1132,21 @@ export default function renderDocumentos(root, app) {
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
       if (!escopo) return;
-      const r = await pedirNumero("Quantas questões a IA deve gerar?", { padrao: 5, min: 1, max: 30, nivel: true });
+      const r = await pedirNumero("Quantas questões a IA deve gerar?", { padrao: 5, min: 1, max: 30, nivel: true, formato: true });
       if (!r) return;
       const { n, dificuldade } = r;
+      const ce = r.formato === "ce";
+      const fn = ce ? store.gerarQuestoesCEDeDoc.bind(store) : store.gerarQuestoesDeDoc.bind(store);
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(
-        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarQuestoesDeDoc.bind(store)) : store.gerarQuestoesDeDoc(id, n, dificuldade, escopo.bloco),
-        { botao: el, msg: "Gerando questões…" }
+        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, fn) : fn(id, n, dificuldade, escopo.bloco),
+        { botao: el, msg: ce ? "Gerando itens Certo/Errado…" : "Gerando questões…" }
       );
       store.encerrarLoteGeracao();
       if (qs == null) return;
-      toast(qs.length ? `${plural(qs.length, "questão criada", "questões criadas")}.` : "Nada gerado.", qs.length ? "ok" : "erro");
-      if (qs.length) app.navigate("pratica", { lote, loteRotulo: rot });
+      toast(qs.length ? (ce ? `${plural(qs.length, "item C/E criado", "itens C/E criados")}.` : `${plural(qs.length, "questão criada", "questões criadas")}.`) : "Nada gerado.", qs.length ? "ok" : "erro");
+      if (qs.length) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
     }),
     "doc-questoes-ce": exigeConteudo(async (el) => {
       el.closest("details")?.removeAttribute("open");
@@ -2149,8 +2150,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
   const popGerar = `
                    <div class="doc-mais-pop" role="menu">
                      <button class="menu-item" data-action="doc-flashcards" data-id="${d.id}" data-tip="A IA CRIA flashcards (frente/verso) a partir do conteúdo deste material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("layers")}</span> Flashcards</button>
-                     <button class="menu-item" data-action="doc-questoes" data-id="${d.id}" data-tip="A IA gera questões de múltipla escolha novas a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões (múltipla escolha)</button>
-                     <button class="menu-item" data-action="doc-questoes-ce" data-id="${d.id}" data-tip="A IA gera afirmações Certo/Errado novas a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("check")}</span> Questões Certo/Errado</button>
+                     <button class="menu-item" data-action="doc-questoes" data-id="${d.id}" data-tip="A IA gera questões novas a partir do conteúdo — você escolhe múltipla escolha ou Certo/Errado." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões (múltipla escolha)</button>
                      <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Extrair questões prontas</button>
                      <button class="menu-item" data-action="doc-mapa" data-id="${d.id}" data-tip="A IA monta um mapa mental do conteúdo deste material." data-tip-pos="cima-esq"><span class="menu-ico">${iconMapa}</span> Mapa mental</button>
                    </div>`;

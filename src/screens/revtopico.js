@@ -317,16 +317,17 @@ function bindReview(root, app, store, topico) {
     },
     "exp-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
-      const r = await pedirNumero("Quantas questões a IA deve gerar?", { padrao: 3, min: 1, max: 30, nivel: true });
+      const r = await pedirNumero("Quantas questões a IA deve gerar?", { padrao: 3, min: 1, max: 30, nivel: true, formato: true });
       if (!r) return;
       const { n, dificuldade } = r;
+      const ce = r.formato === "ce";
       const rot = extraTopicos.length ? `de «${(topico.nome || "tópico").slice(0, 30)}» + ${extraTopicos.length}` : `do tópico «${(topico.nome || "tópico").slice(0, 40)}»`;
       const lote = store.iniciarLoteGeracao(rot);
-      const qs = await comOcupado(() => store.gerarQuestoesDeTopicos(topico.id, fonteExport(store, topico), extraTopicos, n, dificuldade), { botao: el, msg: "Gerando questões (tópico + avaliação)…" });
+      const qs = await comOcupado(() => store.gerarQuestoesDeTopicos(topico.id, fonteExport(store, topico), extraTopicos, n, dificuldade, r.formato), { botao: el, msg: ce ? "Gerando itens Certo/Errado…" : "Gerando questões (tópico + avaliação)…" });
       store.encerrarLoteGeracao();
       if (qs == null) return;
-      toast(`${plural(qs.length, "questão criada", "questões criadas")}.`);
-      if (qs.length) app.navigate("pratica", { lote, loteRotulo: rot });
+      toast(ce ? `${plural(qs.length, "item C/E criado", "itens C/E criados")}.` : `${plural(qs.length, "questão criada", "questões criadas")}.`);
+      if (qs.length) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
     },
     nota: (el) => {
       const r = el.getAttribute("data-r");

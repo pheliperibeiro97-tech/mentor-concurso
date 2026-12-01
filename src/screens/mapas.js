@@ -137,7 +137,7 @@ export default function renderMapas(root, app) {
   const imprimirBtn = `<span class="mapa-print-actions">${btnImprimirPadrao}</span>
     <input id="mapa-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" hidden />`;
   // Gerar fica na MESMA LINHA de "Todos os mapas".
-  const gerarBtn = `<button class="btn btn-add btn-sm" data-action="gerar-mapa" data-tip="Criar um mapa mental: por IA (tópico/material/resumo/tema/arquivo) ou colando uma estrutura escrita.">${icone("plus")} Gerar mapa mental</button>`;
+  const gerarBtn = `<button class="btn btn-add btn-sm" data-action="gerar-mapa" data-tip="Criar um mapa mental: por IA (tópico/material/resumo/tema/arquivo) ou colando uma estrutura escrita.">${icone("sparkles")} Gerar mapa mental</button>`;
 
   root.innerHTML = `
     ${header("Mapas mentais", "Suas ideias em árvore. Crie a partir de tópico, material, resumo, tema, arquivo ou do zero; revise na escada da memória e gere flashcards e questões a partir deles.", imprimirBtn)}

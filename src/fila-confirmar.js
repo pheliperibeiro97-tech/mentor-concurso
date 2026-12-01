@@ -1,4 +1,6 @@
-// FILA "A CONFIRMAR" no Hoje (Onda 3, aprovada em 29/11/2026).
+// FILA "A CONFIRMAR" (Onda 3, aprovada em 29/11/2026; dividida em 02/12/2026 a pedido do usuário:
+// no HOJE fica só a sessão por registrar — coisa do dia; a classificação de questões e os
+// vínculos de apostila vão para o EDITAL, onde mora a organização por tópicos).
 //
 // O que o app fez ou propôs sozinho e precisa de UM toque do usuário — no Hoje, no máximo 5
 // por vez, nunca um painel à parte. Três fontes:
@@ -18,25 +20,26 @@ import { anotarClassificacao } from "./classificacao-origem.js";
 const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 const MAX_ITENS = 5;
 
-export function itensDaFila(store) {
+export function itensDaFila(store, { onde = "todos" } = {}) {
   const st = store.get();
   const itens = [];
   const nomeTop = (id) => { const t = st.topicos.find((x) => x.id === id); if (!t) return "?"; const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return `${d ? d.nome + " · " : ""}${nomeCurto(t.nome)}`; };
 
   const sn = crono.snapshot();
   const tempo = Math.round(sn.modo === "pomodoro" ? sn.pomoEstudoSeg || 0 : sn.elapsed || 0);
-  if (!sn.running && tempo >= 60) itens.push({ tipo: "sessao", tempo });
+  if (onde !== "edital" && !sn.running && tempo >= 60) itens.push({ tipo: "sessao", tempo });
+  if (onde === "hoje") return itens;
 
   for (const q of store.questoesSemTopicoRecentes ? store.questoesSemTopicoRecentes(2) : []) {
     const r = store.classificarConteudo(q.enunciado || "");
     if (r && r.alternativas.length) itens.push({ tipo: "questao", q, r, nomeTop });
   }
   for (const v of store.vinculosSuspeitosProntos ? store.vinculosSuspeitosProntos(2) || [] : []) itens.push({ tipo: "vinculo", v, nomeTop });
-  return itens.slice(0, MAX_ITENS);
+  return itens.slice(0, onde === "edital" ? 8 : MAX_ITENS);
 }
 
-export function filaHTML(store) {
-  const itens = itensDaFila(store);
+export function filaHTML(store, { onde = "hoje" } = {}) {
+  const itens = itensDaFila(store, { onde });
   if (!itens.length) return "";
   const partes = itens.map((it) => {
     if (it.tipo === "sessao") {
@@ -59,6 +62,12 @@ export function filaHTML(store) {
   const resto = (sessao ? partes.slice(1) : partes).join("");
   const nResto = itens.length - (sessao ? 1 : 0);
   const descr = [...new Set(itens.filter((i) => i.tipo !== "sessao").map((i) => (i.tipo === "questao" ? "questões sem tópico" : "vínculos de apostila")))].join(" e ");
+  if (onde === "edital") {
+    return `<section class="card fila-confirmar fila-edital" data-fila-sec aria-label="A confirmar">
+      <div class="fila-edital-topo">${icone("check-check")} <b>A confirmar</b> <span class="muted small">· ${esc(descr)} — o app classificou sozinho; um toque confirma ou corrige</span></div>
+      ${resto}
+    </section>`;
+  }
   return `<section class="fila-confirmar" data-fila-sec aria-label="A confirmar">
     ${sessao}
     ${nResto ? `<details class="fila-resto"${filaAberta ? " open" : ""}>

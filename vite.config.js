@@ -64,6 +64,9 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    // O vigia não entra no Rust/compilação: durante o build do app, as DLLs travadas em
+    // src-tauri/target derrubavam o servidor de desenvolvimento (EBUSY).
+    watch: { ignored: ["**/src-tauri/**"] },
   },
   build: {
     target: "es2021",

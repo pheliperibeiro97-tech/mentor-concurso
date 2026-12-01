@@ -6,7 +6,7 @@
 // Enquanto o cursor está no editor, o app não redesenha a tela a cada gravação (main.js respeita
 // [data-sem-rerender]); o redesenho pendente acontece quando o foco sai da página.
 import { bindActions, toast, escolher, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
-import { esc, fmtData } from "../util.js";
+import { esc } from "../util.js";
 import { icone } from "../icones.js";
 import { toolbarHTML, ligarEditor, htmlDoEditor } from "../editor-rico.js";
 import { sanitize, previaTexto } from "./resumos.js";
@@ -19,6 +19,16 @@ const salvarAbertos = () => { try { localStorage.setItem(CHAVE_ABERTOS, JSON.str
 
 export function abrirPaginaNoCaderno(id) { paginaSel = id; }
 
+// «✓ Salvo às 14:32» (hoje) ou «✓ Salvo em 28/11 às 09:10». Tudo que se escreve grava sozinho
+// após uma pausa curta; o aviso deixa claro que dá para sair da página.
+function salvoHTML(iso) {
+  const d = new Date(iso || Date.now());
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const hoje = new Date().toDateString() === d.toDateString();
+  const quando = hoje ? `às ${hora}` : `em ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${hora}`;
+  return `${icone("check")} Salvo ${quando}`;
+}
+
 const caminhoCaderno = (cads, id) => { const p = []; let x = cads.find((c) => c.id === id); while (x) { p.unshift(x); x = cads.find((c) => c.id === x.paiId); } return p; };
 const titulo = (r) => (r.titulo || "").trim() || "Sem título";
 
@@ -28,7 +38,7 @@ function arvoreHTML(st) {
   const paginas = (cadId) => st.resumos.filter((r) => (r.cadernoId || null) === cadId).sort((a, b) => titulo(a).localeCompare(titulo(b), "pt-BR"));
   const pag = (r, nivel) => `<button type="button" class="cad-no cad-no-pag${r.id === paginaSel ? " on" : ""}" data-action="cad-abrir" data-id="${esc(r.id)}" style="--nivel:${nivel}" ${r.id === paginaSel ? 'aria-current="page"' : ""}>${icone("file-text")}<span class="cad-no-txt" data-tit-pag="${esc(r.id)}">${esc(titulo(r))}</span></button>`;
   const no = (c, nivel) => {
-    const aberto = abertos.has(c.id) || (paginaSel && caminhoCaderno(cads, (st.resumos.find((r) => r.id === paginaSel) || {}).cadernoId).some((x) => x.id === c.id));
+    const aberto = !!(abertos.has(c.id) || (paginaSel && caminhoCaderno(cads, (st.resumos.find((r) => r.id === paginaSel) || {}).cadernoId).some((x) => x.id === c.id)));
     const ps = paginas(c.id);
     const fs = filhos(c.id);
     const n = ps.length;
@@ -83,7 +93,7 @@ function paginaHTML(st, r) {
   return `<div class="cad-pag-topo">
       <button type="button" class="cad-voltar lnk" data-action="cad-fechar">${icone("chevron-left")} Cadernos</button>
       <nav class="cad-caminho small muted" aria-label="Caminho">${caminho.length ? caminho.map((c) => esc(c.nome)).join(` <span aria-hidden="true">›</span> `) : "Sem caderno"}</nav>
-      <span class="cad-salvo small muted" data-cad-salvo aria-live="polite">${fmtData(r.data)}</span>
+      <span class="cad-salvo small muted" data-cad-salvo aria-live="polite">${salvoHTML(r.editadoEm || r.data)}</span>
       <button type="button" class="btn btn-ghost btn-sm" data-action="cad-pdf" data-tip="Salvar em PDF ou imprimir">${icone("file-down")} PDF</button>
       <button type="button" class="btn btn-ghost btn-sm cad-mais" data-action="cad-pag-menu" aria-label="Mais ações da página">${icone("ellipsis")}</button>
     </div>
@@ -115,6 +125,7 @@ export function renderCaderno(cont, app) {
       <div class="cad-lado-acoes">
         <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">${icone("file-plus")} Página</button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">${icone("folder-plus")} Caderno</button>
+        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes, de um material) ou compilar do seu conteúdo — ele abre como página aqui.">${icone("sparkles")} Gerar</button>
       </div>
     </aside>
     <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r)}</section>
@@ -138,9 +149,9 @@ export function renderCaderno(cont, app) {
       clearTimeout(tm);
       tm = setTimeout(() => {
         store.editarResumo(r.id, { titulo: tit.value.trim() || "Sem título", conteudoHTML: sanitize(htmlDoEditor(ed)) });
-        if (salvoEl) salvoEl.textContent = "Salvo";
+        if (salvoEl) salvoEl.innerHTML = salvoHTML(new Date().toISOString());
       }, 600);
-      if (salvoEl) salvoEl.textContent = "Salvando…";
+      if (salvoEl) salvoEl.innerHTML = `<span class="cad-salvando">Salvando…</span>`;
     };
     ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar });
     tit.addEventListener("input", () => {
@@ -170,6 +181,18 @@ export function renderCaderno(cont, app) {
 
   bindActions(cont, {
     "cad-abrir": (el) => { paginaSel = el.dataset.id; app.refresh(); },
+    "cad-gerar": async () => {
+      const cadId = cadAtual() || "";
+      const v = await escolher("Gerar um resumo (abre como página do caderno)", [
+        { value: "varias", label: "De várias fontes, com um foco", desc: "materiais, resumos, notas, aulas e arquivos do computador", ico: "sparkles", cls: "btn-primary" },
+        { value: "material", label: "De um material", desc: "o material inteiro ou subtópicos do índice", ico: "file-text" },
+        { value: "compilar", label: "Compilar do meu conteúdo", desc: "flashcards, caderno de erros, lei seca e jurisprudência", ico: "layers" },
+      ], { lista: true });
+      if (!v) return;
+      if (v === "compilar") { const { abrirGerarResumo } = await import("./resumos.js"); return abrirGerarResumo(app, { cadernoId: cadId }); }
+      const { abrirSeletorEscopo } = await import("./seletor-escopo.js");
+      abrirSeletorEscopo(app, v === "varias" ? { tipo: "resumo", titulo: "Resumo de várias fontes", varias: true, cadernoId: cadId } : { tipo: "resumo", titulo: "Resumo de um material", cadernoId: cadId });
+    },
     "cad-fechar": () => { paginaSel = null; app.refresh(); },
     "cad-alternar": (el) => { const id = el.dataset.cad; if (abertos.has(id)) abertos.delete(id); else abertos.add(id); salvarAbertos(); cont.querySelector(".cad-arvore").innerHTML = arvoreHTML(store.get()); },
     "cad-nova-pag": (el) => novaPagina(el.dataset.cad || cadAtual()),
@@ -218,13 +241,14 @@ export function renderCaderno(cont, app) {
         if (dest) { store.moverResumoParaCaderno(r.id, dest === "__sem" ? null : dest); if (dest !== "__sem") abertos.add(dest); salvarAbertos(); app.refresh(); }
       } else if (op === "flash" || op === "quest") {
         if (!store.iaDisponivel()) return avisoIA(app, "Gerar da página");
-        const q = await pedirNumero(op === "flash" ? "Quantos flashcards?" : "Quantas questões?", { padrao: op === "flash" ? 6 : 5, min: 1, max: 30, nivel: true });
+        const q = await pedirNumero(op === "flash" ? "Quantos flashcards?" : "Quantas questões?", { padrao: op === "flash" ? 6 : 5, min: 1, max: 30, nivel: true, formato: op === "quest" });
+        const ce = q && q.formato === "ce";
         if (!q) return;
         const rot = `da página «${titulo(r).slice(0, 40)}»`;
         const lote = store.iniciarLoteGeracao(rot);
-        const itens = await comOcupado(() => (op === "flash" ? store.gerarFlashcardsDeResumo(r.id, q.n, q.dificuldade) : store.gerarQuestoesDeResumo(r.id, q.n, q.dificuldade)), { msg: "Gerando com a IA…" });
+        const itens = await comOcupado(() => (op === "flash" ? store.gerarFlashcardsDeResumo(r.id, q.n, q.dificuldade) : ce ? store.gerarQuestoesCEDeResumo(r.id, q.n, q.dificuldade) : store.gerarQuestoesDeResumo(r.id, q.n, q.dificuldade)), { msg: "Gerando com a IA…" });
         store.encerrarLoteGeracao();
-        if (itens && itens.length) { toast(op === "flash" ? `${plural(itens.length, "flashcard gerado", "flashcards gerados")}.` : `${plural(itens.length, "questão gerada", "questões geradas")}.`); app.navigate(op === "flash" ? "flashcards" : "pratica", { lote, loteRotulo: rot }); }
+        if (itens && itens.length) { toast(op === "flash" ? `${plural(itens.length, "flashcard gerado", "flashcards gerados")}.` : `${plural(itens.length, "questão gerada", "questões geradas")}.`); app.navigate(op === "flash" ? "flashcards" : ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot }); }
       } else if (op === "apagar" && (await confirmar(`Excluir a página «${titulo(r)}»?`))) {
         store.removerResumo(r.id);
         paginaSel = null;

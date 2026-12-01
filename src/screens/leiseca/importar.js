@@ -476,7 +476,11 @@ export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
     render: (corpo, { rerender }) => {
       const st = store.get();
       if (estado.preview) {
-        corpo.innerHTML = indPreviewHTML(st, tipo, modo, r, estado.preview, store);
+        // Edição oficial (Informativo/Teses): o original fica a um clique — ler, imprimir, conferir.
+        const fonteBarra = entrada.fonte && entrada.fonte.url
+          ? `<div class="ind-fonte-oficial">${icone("scale")} <b>${esc(entrada.fonte.rotulo || "Fonte oficial")}</b><a class="lnk" href="${esc(entrada.fonte.url)}" target="_blank" rel="noopener">Abrir o original no site ↗</a><span class="muted small">para ler na íntegra ou imprimir</span></div>`
+          : "";
+        corpo.innerHTML = fonteBarra + indPreviewHTML(st, tipo, modo, r, estado.preview, store);
         const live = (sel, set) => corpo.querySelectorAll(sel).forEach((el) =>
           el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) set(estado.preview[i], el.value); }));
         live(".ind-ref-edit", (it, v) => (it.referencia = v));

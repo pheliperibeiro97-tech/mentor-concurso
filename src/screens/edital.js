@@ -1,5 +1,6 @@
 // Tela Edital: gerenciar disciplinas, tópicos e destaques a qualquer momento
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
+import { filaHTML, ligarFila } from "../fila-confirmar.js";
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
 import { progressRing } from "../viz.js";
 import { esc, fmtData, urlSegura } from "../util.js";
@@ -1461,6 +1462,8 @@ export default function renderEdital(root, app) {
 
     ${edModosSeg}
 
+    ${filaHTML(store, { onde: "edital" })}
+
     <section class="card cobertura-edital">
       <div class="cob-edital-num">
         ${(() => { const anima = !edCountAnimou; edCountAnimou = true; return progressRing(cob.pct, { size: 92, stroke: 9, grad: true, count: anima }); })()}
@@ -1640,6 +1643,8 @@ export default function renderEdital(root, app) {
   );
   ligarDiscLote(root, aulasPreview);
 
+  // Questões sem tópico e vínculos de apostila a confirmar (vieram do Hoje em 02/12/2026).
+  ligarFila(root, app, { abrirProposta: () => {} });
   bindActions(root, {
     "compatibilizar-aulas-ia": async () => {
       if (!store.iaDisponivel()) return avisoIA(app, "Compatibilizar o plano do cursinho com o edital");

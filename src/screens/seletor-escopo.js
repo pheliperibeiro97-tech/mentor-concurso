@@ -39,17 +39,17 @@ function contextoDoMaterial(st, doc) {
   return t ? t.nome : "";
 }
 
-export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar com IA", permiteExtrair = false, varias = false } = {}) {
+export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar com IA", permiteExtrair = false, varias = false, cadernoId = "" } = {}) {
   const store = app.store;
   if (!store.iaDisponivel()) return avisoIA(app, titulo);
-  const cfg = TIPOS[tipo] || TIPOS.flashcards;
+  let cfg = TIPOS[tipo] || TIPOS.flashcards; // muda se a pessoa trocar múltipla escolha ↔ Certo/Errado
   // matBlocos: subtópicos (índices) marcados — pode ser mais de um, para gerar combinando
   // vários de uma vez (pedido do usuário: "e se eu quiser dois?"). Vazio = material inteiro.
   const estado = { docId: "", matBlocos: [], n: cfg.padrao, dificuldade: "medio",
     // Várias fontes: ids marcados ("doc:…", "res:…", "aula:…", "arq:…"), foco e arquivos soltos.
     varias: !!varias, sel: new Set(), foco: "", filtro: "", arquivos: {}, lendo: 0,
     // Resumo: em qual caderno a página nasce ("" = sem caderno).
-    cadernoId: "" };
+    cadernoId: cadernoId || "" };
   let ocupado = false;
   let rerender = () => {};
   let fecharJanela = () => {};
@@ -262,6 +262,16 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
         <p class="muted small" style="margin-top:10px; display:flex; align-items:center; gap:7px"><span class="orb orb-xs" aria-hidden="true"></span><span>${estado.varias ? "Junte <b>materiais, resumos, notas, aulas transcritas e arquivos</b> do computador, e diga o <b>foco</b>." : "A IA gera a partir do <b>material importado</b> que você escolher (ou de um <b>subtópico</b> específico dele)."}</span></p>
         ${estado.varias ? variasHTML() : materialHTML(st)}
         ${
+          tipo === "questoes" || tipo === "ce"
+            ? `<div class="num-linha u-mt-12">Tipo
+                <div class="nivel-chips" role="group" aria-label="Tipo de questão">
+                  <button type="button" class="chip${tipo === "questoes" ? " on" : ""}" data-se="tipoq" data-v="questoes" aria-pressed="${tipo === "questoes"}">Múltipla escolha</button>
+                  <button type="button" class="chip${tipo === "ce" ? " on" : ""}" data-se="tipoq" data-v="ce" aria-pressed="${tipo === "ce"}">Certo/Errado</button>
+                </div>
+              </div>`
+            : ""
+        }
+        ${
           cfg.pedeQuantidade
             ? `<div class="form-row" style="gap:14px; margin-top:12px; align-items:flex-end">
                 <label class="inline">Quantidade <input type="number" data-se="n" min="1" max="30" value="${estado.n}" style="width:64px; margin-left:6px" /></label>
@@ -316,6 +326,7 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
       });
       corpo.querySelector('[data-se="gerar"]')?.addEventListener("click", () => gerar());
       corpo.querySelector('[data-se="caderno"]')?.addEventListener("change", (e) => { estado.cadernoId = e.target.value; });
+      corpo.querySelectorAll('[data-se="tipoq"]').forEach((b) => b.addEventListener("click", () => { tipo = b.dataset.v; cfg = TIPOS[tipo]; estado.n = cfg.padrao; rerender(); }));
       corpo.querySelectorAll('[data-se="modo"]').forEach((b) => b.addEventListener("click", () => { estado.varias = b.dataset.v === "varias"; rerender(); }));
       corpo.querySelectorAll('[data-se="fonte"]').forEach((chk) => chk.addEventListener("change", (e) => {
         if (e.target.checked) estado.sel.add(e.target.value); else estado.sel.delete(e.target.value);

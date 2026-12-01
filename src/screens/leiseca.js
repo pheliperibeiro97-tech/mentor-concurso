@@ -386,7 +386,7 @@ function renderIndicacoes(root, app, tipo) {
     if (total) app.navigate("flashcards", { lote, loteRotulo: rot }); // abre mostrando só os recém-gerados
   };
   // Gera questões de múltipla escolha do escopo (IA) — mesmo padrão dos flashcards.
-  const gerarQuestoesEscopo = async (el, n, dificuldade) => {
+  const gerarQuestoesEscopo = async (el, n, dificuldade, formato = "mc") => {
     if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
     const itens = escopoItens();
     if (!itens.length) return toast("Adicione o texto dos artigos na aba Ler primeiro.", "erro");
@@ -398,7 +398,7 @@ function renderIndicacoes(root, app, tipo) {
     let total = 0;
     try {
       let i = 0;
-      for (const it of alvo) { fim(`Gerando questões com IA… ${++i}/${alvo.length}`); try { const qs = await store.gerarQuestoesDeIndicacao(it.id, n, dificuldade, "mc"); total += qs.length; } catch (e) { console.error(e); } }
+      for (const it of alvo) { fim(`Gerando questões com IA… ${++i}/${alvo.length}`); try { const qs = await store.gerarQuestoesDeIndicacao(it.id, n, dificuldade, formato); total += qs.length; } catch (e) { console.error(e); } }
     } finally {
       fim();
       if (el) { el.classList.remove("carregando"); el.disabled = false; el.removeAttribute("aria-busy"); }
@@ -633,9 +633,9 @@ function renderIndicacoes(root, app, tipo) {
     },
     "estudar-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
-      const g = await pedirNumero("Quantas questões de múltipla escolha por artigo?", { padrao: 2, min: 1, max: 5, nivel: true });
+      const g = await pedirNumero("Quantas questões por artigo?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
       if (!g) return;
-      gerarQuestoesEscopo(el, g.n, g.dificuldade);
+      gerarQuestoesEscopo(el, g.n, g.dificuldade, g.formato);
     },
     "estudar-revisar": () => app.navigate("revisoes"),
     "estudar-grifos": () => {
@@ -814,15 +814,15 @@ function renderIndicacoes(root, app, tipo) {
     "card-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
       const id = el.getAttribute("data-id");
-      const g = await pedirNumero("Quantas questões de múltipla escolha desta tese?", { padrao: 2, min: 1, max: 5, nivel: true });
+      const g = await pedirNumero("Quantas questões desta tese?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
       if (!g) return;
       const rot = rotuloDispositivo(store, id);
       const lote = store.iniciarLoteGeracao(rot); // abre a tela mostrando só o recém-gerado
-      const qs = await comOcupado(() => store.gerarQuestoesDeIndicacao(id, g.n, g.dificuldade, "mc"), { botao: el, msg: "Gerando questões…" });
+      const qs = await comOcupado(() => store.gerarQuestoesDeIndicacao(id, g.n, g.dificuldade, g.formato), { botao: el, msg: "Gerando questões…" });
       store.encerrarLoteGeracao();
       if (qs == null) return;
       toast(qs.length ? `${plural(qs.length, "questão gerada", "questões geradas")}.` : "A IA não retornou questões.", qs.length ? "ok" : "erro");
-      if (qs.length) app.navigate("pratica", { lote, loteRotulo: rot });
+      if (qs.length) app.navigate(g.formato === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
     },
     "card-flash": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards");

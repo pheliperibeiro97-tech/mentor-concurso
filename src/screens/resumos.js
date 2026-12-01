@@ -86,7 +86,7 @@ export default function renderResumos(root, app) {
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />
       ${filtroTopicosBotaoHTML(st, filtroTop.sel, filtroTop.aberto)}
       <span class="spacer"></span>
-      <button class="btn btn-add btn-sm" data-action="toggle-gerar" data-tip="Compila do seu material/flashcards/erros/lei/juris, ou a IA sintetiza por tópico, aula e subtópico.">${icone("plus")} Gerar resumo de…</button>
+      <button class="btn btn-add btn-sm" data-action="toggle-gerar" data-tip="Compila do seu material/flashcards/erros/lei/juris, ou a IA sintetiza por tópico, aula e subtópico.">${icone("sparkles")} Gerar resumo de…</button>
       <button class="btn btn-add btn-sm" data-action="novo">Novo resumo</button>
     </div>
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
@@ -139,11 +139,16 @@ export default function renderResumos(root, app) {
       fn: (id, n, d) => store.gerarQuestoesCEDeResumo(id, n, d), ok: (k) => `${plural(k, "afirmação Certo/Errado gerada", "afirmações Certo/Errado geradas")} do resumo.`, vazio: "A IA não retornou itens." },
   };
 
-  async function gerarDoResumo(el, tipo) {
+  async function gerarDoResumo(el, tipo, jaEscolhido = null) {
     const cfg = GER_RESUMO[tipo];
     if (!store.iaDisponivel()) return avisoIA(app, "Gerar do resumo");
-    const r = await pedirNumero(cfg.pergunta, { padrao: cfg.padrao, min: 1, max: 30, nivel: true });
+    if (jaEscolhido) return concluirGeracao(el, cfg, jaEscolhido);
+    const r = await pedirNumero(cfg.pergunta, { padrao: cfg.padrao, min: 1, max: 30, nivel: true, formato: tipo === "questoes" });
     if (!r) return;
+    if (tipo === "questoes" && r.formato === "ce") return gerarDoResumo(el, "ce", r); // mesmo fluxo, versão C/E
+    return concluirGeracao(el, cfg, r);
+  }
+  async function concluirGeracao(el, cfg, r) {
     const id = el.getAttribute("data-id");
     const res = store.get().resumos.find((x) => x.id === id);
     const rot = `do resumo «${String((res && res.titulo) || "resumo").slice(0, 40)}»`;
@@ -307,7 +312,7 @@ const FONTES_RESUMO = [
 // Janela modal "Gerar resumo de..." — painel de fontes + escopo → Compilar (offline) ou
 // Sintetizar (IA). Passo único: aplica e fecha (abrirJanela). No modal não há o "tremido"
 // de layout que motivava o toggle por `hidden` na versão inline.
-function abrirGerarResumo(app) {
+export function abrirGerarResumo(app, { cadernoId = "" } = {}) {
   const { store } = app;
   // "todos" | array de topicoIds — seleção múltipla via escolherTopicos (antes era um <select>
   // de 1 tópico só; sem seleção nenhuma = todos os tópicos, igual ao <select> antigo).
@@ -325,7 +330,8 @@ function abrirGerarResumo(app) {
       bindActions(corpo, {
         // Síntese por ESCOPO (tópico → aula → subtópico, ou material): fecha este modal e
         // abre o seletor de escopo unificado (mesmo das outras telas).
-        "gerar-escopo": () => { fechar(); abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Sintetizar resumo" }); },
+        "gerar-escopo": () => { fechar(); abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Sintetizar resumo", cadernoId }); },
+        "gerar-varias": () => { fechar(); abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Resumo de várias fontes", varias: true, cadernoId }); },
         "escopo-topicos": async () => {
           const ids = await escolherTopicos(store.get(), "Gerar resumo de quais tópicos? (nenhum marcado = todos)", { pre: Array.isArray(escopoSel) ? escopoSel : [] });
           if (ids === null) return; // cancelou
@@ -336,6 +342,7 @@ function abrirGerarResumo(app) {
           const fontes = [...corpo.querySelectorAll(".ger-fonte:checked")].map((c) => c.value);
           if (!fontes.length) return toast("Marque pelo menos uma fonte.", "erro");
           const r = store.gerarResumoMulti(fontes, escopoSel);
+          if (r && r.id && cadernoId) store.moverResumoParaCaderno(r.id, cadernoId);
           if (r) { toast("Resumo compilado — abri no caderno para você editar."); fechar(); if (r.id) app.navigate("resumos", { abrirPagina: r.id }); else app.refresh(); }
           else toast("Sem conteúdo nessas fontes/escopo.", "erro");
         },
@@ -352,6 +359,7 @@ function abrirGerarResumo(app) {
           const fim = toastCarregando("Sintetizando com a IA…");
           try {
             const r = await store.gerarResumoSinteseIA(fontes, escopo);
+            if (r && r.id && cadernoId) store.moverResumoParaCaderno(r.id, cadernoId);
             if (r) { toast("Resumo sintetizado pela IA — abri no caderno para você conferir e ajustar."); fechar(); if (r.id) app.navigate("resumos", { abrirPagina: r.id }); else app.refresh(); }
             else { toast("Sem conteúdo nessas fontes/escopo.", "erro"); skel.remove(); el.classList.remove("lnk-disabled"); el.removeAttribute("disabled"); }
           } catch (e) {
@@ -381,8 +389,11 @@ function gerarPanelHTML(st, aberto) {
         <button class="btn btn-primary btn-sm" data-action="gerar" data-tip="Compila um rascunho fiel (offline): apenas concatena o seu conteúdo, sem IA.">Compilar (offline)</button>
         <button class="btn btn-ghost btn-sm" data-action="sintetizar-ia" data-tip="A IA condensa e organiza o MESMO conteúdo num resumo didático (com selo de origem, confira).">${icone("sparkles")} Sintetizar com IA</button>
       </div>
-      <div class="add-sep">Ou sintetizar por tópico, aula ou subtópico do índice:</div>
-      <button class="btn btn-ia btn-sm" data-action="gerar-escopo" data-tip="A IA sintetiza um resumo escolhendo tópico → aula → subtópico (ou um material direto).">${icone("sparkles")} Sintetizar de tópico/aula/material</button>
+      <div class="add-sep">Ou com a IA, a partir dos seus materiais:</div>
+      <div class="u-flex" style="gap:8px; flex-wrap:wrap">
+        <button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Junte materiais, resumos, notas, aulas transcritas e arquivos do computador, com um foco.">${icone("sparkles")} De várias fontes (com foco)</button>
+        <button class="btn btn-ia btn-sm" data-action="gerar-escopo" data-tip="A IA sintetiza um resumo de um material (ou de subtópicos do índice dele).">${icone("sparkles")} De um material</button>
+      </div>
     </div>`;
 }
 
@@ -503,8 +514,7 @@ function resumoHTML(st, r) {
                 : ""
             }
             <button class="lnk" data-action="ger-flashcards" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera flashcards com IA a partir deste resumo.">${icone("layers")} Flashcards</button>
-            <button class="lnk" data-action="ger-questoes" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera questões de múltipla escolha (IA) a partir deste resumo.">${icone("notebook-pen")} Questões (múltipla escolha)</button>
-            <button class="lnk" data-action="ger-questoes-ce" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera afirmações Certo/Errado (IA) a partir deste resumo.">${icone("check-check")} Questões Certo/Errado</button>
+            <button class="lnk" data-action="ger-questoes" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera questões (IA) a partir deste resumo — múltipla escolha ou Certo/Errado.">${icone("notebook-pen")} Questões</button>
             ${
               temTexto
                 ? marcarAberto.has(r.id)

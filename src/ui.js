@@ -698,8 +698,12 @@ export function abrirJanelaFluxo({ titulo = "", telaCheia = false, render, handl
 // existentes NÃO mudam. `nivelPadrao` define o nível pré-selecionado ("medio").
 export function pedirNumero(
   msg,
-  { min = 1, max = 50, padrao = 5, presets = [3, 5, 10], rotuloOk = "Gerar", nivel = false, nivelPadrao = "medio" } = {}
+  { min = 1, max = 50, padrao = 5, presets = [3, 5, 10], rotuloOk = "Gerar", nivel = false, nivelPadrao = "medio", formato = false } = {}
 ) {
+  // `formato` (questões): mostra «Múltipla escolha | Certo/Errado» e devolve { n, dificuldade,
+  // formato: "mc"|"ce" }. Sem valor fixo, usa a última escolha da pessoa (fica no aparelho).
+  const CHAVE_FMT = "mentor_formato_questao";
+  let formatoSel = formato === "mc" || formato === "ce" ? formato : (() => { try { return localStorage.getItem(CHAVE_FMT) || "mc"; } catch { return "mc"; } })();
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
@@ -717,9 +721,18 @@ export function pedirNumero(
           </div>
         </div>`
       : "";
+    const blocoFormato = formato
+      ? `<div class="num-linha">Tipo
+          <div class="nivel-chips" role="group" aria-label="Tipo de questão">
+            <button type="button" class="chip${formatoSel === "mc" ? " on" : ""}" data-formato="mc" aria-pressed="${formatoSel === "mc"}">Múltipla escolha</button>
+            <button type="button" class="chip${formatoSel === "ce" ? " on" : ""}" data-formato="ce" aria-pressed="${formatoSel === "ce"}">Certo/Errado</button>
+          </div>
+        </div>`
+      : "";
     ov.innerHTML = `
       <div class="modal" role="dialog" aria-modal="true">
         <p class="modal-msg">${esc(msg)}</p>
+        ${blocoFormato}
         <div class="num-presets">${presets.map((p) => `<button class="btn btn-ghost btn-sm" data-preset="${p}">${p}</button>`).join("")}</div>
         <label class="num-linha">Quantidade <input class="num-input" type="number" min="${min}" max="${max}" value="${padrao}" /></label>
         ${blocoNivel}
@@ -740,11 +753,20 @@ export function pedirNumero(
       return isNaN(v) ? null : clamp(v);
     };
     // Quando nivel=true devolve {n, dificuldade}; senão só o número (retrocompatível).
-    const empacotar = (n) => (nivel ? { n, dificuldade: nivelSel } : n);
+    const empacotar = (n) => {
+      if (formato) { try { localStorage.setItem(CHAVE_FMT, formatoSel); } catch { /* sem espaço */ } return { n, dificuldade: nivelSel, formato: formatoSel }; }
+      return nivel ? { n, dificuldade: nivelSel } : n;
+    };
     const fechar = (val) => { soltarFoco(); fecharAnimado(ov); resolve(val); };
     // Fase 8: Esc fecha com o foco em QUALQUER elemento do modal (antes, só no input).
     ov.addEventListener("keydown", (e) => { if (e.key === "Escape") fechar(null); });
     ov.addEventListener("click", (e) => {
+      const fmt = e.target.closest("[data-formato]");
+      if (fmt) {
+        formatoSel = fmt.getAttribute("data-formato");
+        ov.querySelectorAll("[data-formato]").forEach((c) => { const on = c === fmt; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
+        return;
+      }
       const chip = e.target.closest("[data-nivel]");
       if (chip) {
         nivelSel = chip.getAttribute("data-nivel");

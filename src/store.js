@@ -6062,8 +6062,13 @@ export const store = {
     const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
     return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
   },
-  async gerarQuestoesDeTopico(topicoId, texto, n = 3, dificuldade = "medio", contexto = null) {
+  async gerarQuestoesDeTopico(topicoId, texto, n = 3, dificuldade = "medio", contexto = null, formato = "mc") {
     const t = state.topicos.find((x) => x.id === topicoId);
+    if (formato === "ce") {
+      const itens = await iaProv.gerarQuestoesCE(state.config, { texto, contexto: contexto || (t ? t.nome : "geral"), n, ...iaExtras(state, { topicoId, dificuldade }) });
+      const fonteCE = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
+      return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte: fonteCE }));
+    }
     const qs = await iaProv.gerarQuestoes(state.config, {
       texto, contexto: contexto || (t ? t.nome : "geral"), n,
       ...iaExtras(state, { topicoId, dificuldade }),
@@ -6103,16 +6108,16 @@ export const store = {
     }
     return resultados;
   },
-  async gerarQuestoesDeTopicos(topicoId, texto, extraTopicoIds = [], n = 3, dificuldade = "medio") {
-    if (!extraTopicoIds.length) return this.gerarQuestoesDeTopico(topicoId, texto, n, dificuldade);
+  async gerarQuestoesDeTopicos(topicoId, texto, extraTopicoIds = [], n = 3, dificuldade = "medio", formato = "mc") {
+    if (!extraTopicoIds.length) return this.gerarQuestoesDeTopico(topicoId, texto, n, dificuldade, null, formato);
     const extras = extraTopicoIds.map((id) => state.topicos.find((x) => x.id === id)).filter(Boolean);
     const fatias = this.distribuirN(n, 1 + extras.length);
     const resultados = [];
-    if (fatias[0]) resultados.push(...await this.gerarQuestoesDeTopico(topicoId, texto, fatias[0], dificuldade));
+    if (fatias[0]) resultados.push(...await this.gerarQuestoesDeTopico(topicoId, texto, fatias[0], dificuldade, null, formato));
     for (let i = 0; i < extras.length; i++) {
       if (!fatias[i + 1]) continue;
       const t = extras[i];
-      resultados.push(...await this.gerarQuestoesDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id)}`, fatias[i + 1], dificuldade));
+      resultados.push(...await this.gerarQuestoesDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id)}`, fatias[i + 1], dificuldade, null, formato));
     }
     return resultados;
   },
@@ -7882,6 +7887,8 @@ export const store = {
   editarResumo(id, patch) {
     const r = state.resumos.find((x) => x.id === id);
     if (!r) return;
+    // Hora da última edição (o Caderno mostra «Salvo às …»). Só muda se algo mudou de fato.
+    if ((patch.titulo !== undefined && patch.titulo.trim() && patch.titulo.trim() !== r.titulo) || (patch.conteudoHTML !== undefined && patch.conteudoHTML !== r.conteudoHTML)) r.editadoEm = nowISO();
     if (patch.titulo !== undefined) r.titulo = patch.titulo.trim() || r.titulo;
     if (patch.conteudoHTML !== undefined) r.conteudoHTML = patch.conteudoHTML;
     if (patch.topicoId !== undefined) {

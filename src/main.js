@@ -19,6 +19,7 @@ import { iniciarCapturaErros } from "./erro-log.js";
 import { dispararNotificacoesDevidas, iniciarAgendadorDiario } from "./notificacoes.js";
 import { checarLicenca } from "./licenca.js";
 import { verificarAtualizacao } from "./updater.js";
+import { ligarLinksExternos } from "./abrir-link.js";
 import { sincronizarNuvemAoFechar, iniciarSyncNuvemAuto } from "./sync-nuvem.js";
 import { icone } from "./icones.js";
 import { temNovidade, abrirNovidades } from "./novidades.js";
@@ -412,6 +413,7 @@ function topbarHTML(store) {
               : `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`
           }
         </button>
+        <button class="tb-mentor" data-tb-mentor type="button" data-tip="Conversar com o Mentor" data-tip-pos="bottom" aria-label="Conversar com o Mentor">${icone("bot")}</button>
       </div>
     </header>`;
 }
@@ -672,6 +674,12 @@ function render(preservarScroll = true) {
   });
   // Barra de comando no topo: abre a mesma paleta do atalho Ctrl/⌘+K.
   root.querySelector("[data-cmdk]")?.addEventListener("click", () => abrirPaleta(app));
+  // Mentor ao lado do cronômetro (computador): abre/fecha a conversa.
+  root.querySelector("[data-tb-mentor]")?.addEventListener("click", () => {
+    const painel = document.getElementById("chat-panel");
+    if (painel && !painel.classList.contains("oculto")) document.getElementById("chat-fab")?.click();
+    else if (typeof app.perguntarNoChat === "function") app.perguntarNoChat();
+  });
   // Chips do topbar que navegam (ex.: ofensiva → constância).
   root.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => app.navigate(b.getAttribute("data-nav"))));
   // Toggle de tema no topbar (move a função que estava só em Configurações).
@@ -929,6 +937,14 @@ async function bootstrap() {
   // cada pausa na digitação; redesenhar o app aí tiraria o cursor do lugar. O redesenho fica
   // PENDENTE e acontece quando o foco sai da página — depois do clique que tirou o foco (o
   // listener de clique no document roda depois dos da tela) ou, sem clique (Tab), logo em seguida.
+  // A MOLDURA do app não rola: só o #content. Um «ir até o item» (scrollIntoView) consegue rolar
+  // até ancestrais com overflow:hidden — a faixa do topo subia e ficava encoberta, enquanto a
+  // pílula do cronômetro (fixa) continuava no lugar. Qualquer rolagem da moldura volta a zero.
+  document.addEventListener("scroll", (e) => {
+    const t = e.target === document ? document.scrollingElement : e.target;
+    if (t && t.scrollTop && (t === document.scrollingElement || t === document.body || (t.matches && t.matches("#app, .shell, .main-col")))) t.scrollTop = 0;
+  }, true);
+  ligarLinksExternos(); // app de computador: links externos abrem no navegador padrão
   let renderPendente = false;
   // Campo marcado com [data-manter-foco] (busca do Caderno) volta a ter foco e cursor depois do
   // redesenho — senão o clique que tirou o foco da página caía num campo que deixava de existir.
