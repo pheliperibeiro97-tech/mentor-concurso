@@ -36,7 +36,7 @@ import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
 import * as bancas from "./bancas.js";
 import * as areas from "./areas.js";
-import { parsearLeiHTML, buscarLeiPlanalto, selecionarArtigos } from "./legis.js";
+import { parsearLeiHTML, buscarLeiPlanalto, selecionarArtigos, limparScriptColado } from "./legis.js";
 import * as provas from "./provas.js";
 import * as pdf from "./pdf.js";
 import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
@@ -755,6 +755,27 @@ function hashLei(s) {
   let h = 5381;
   for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
+}
+// Reparo direcionado (ver o uso em load): devolve { artigos, porNorma:{norma:n} }.
+let ultimoReparoScriptLei = { artigos: 0, porNorma: {} };
+function repararScriptColadoEmLeis(st) {
+  const res = { artigos: 0, porNorma: {} };
+  const listas = new Set([st && st.indicacoes, ...((st && st.perfis) || []).map((p) => p && p.indicacoes)].filter(Array.isArray));
+  for (const lista of listas) {
+    for (const ind of lista) {
+      if (!ind || ind.tipo !== "lei" || typeof ind.texto !== "string" || !ind.texto.includes("f5_cspm")) continue;
+      const limpo = limparScriptColado(ind.texto);
+      if (limpo === ind.texto) continue;
+      ind.texto = limpo;
+      if (ind.leiHash) ind.leiHash = hashLei(limpo);
+      if (Array.isArray(ind.redacoes)) ind.redacoes = ind.redacoes.map((r) => (r && typeof r.texto === "string" ? { ...r, texto: limparScriptColado(r.texto) } : r));
+      if (typeof ind.textoAnterior === "string") ind.textoAnterior = limparScriptColado(ind.textoAnterior);
+      const norma = normaDaReferencia(ind.referencia) || "(sem norma)";
+      res.porNorma[norma] = (res.porNorma[norma] || 0) + 1;
+      res.artigos++;
+    }
+  }
+  return res;
 }
 // Detecta o ANO de um julgado/enunciado só quando há sinal CLARO de data (evita pegar número
 // solto): "de 2018", "em 2018", "j. 2018", "(2018)", "/2018". Faixa 1988 (CF) → ano corrente+1.
@@ -1514,6 +1535,12 @@ export const store = {
         if (m.categoria === "Geral") m.categoria = "Não definida";
         if (m.categoria === "Material PDF") m.categoria = "Materiais";
       });
+      // REPARO v0.22.1: a v0.22.0 gravava o script anti-robô do Planalto no fim do último artigo
+      // importado (CF: Art. 138, ADCT). Corta SÓ esse texto, em todos os perfis. Não apaga nada
+      // de treino, respostas, anotações ou vínculos (o artigo é o mesmo); só recalcula o leiHash,
+      // senão a próxima «Conferir atualização» acusaria o artigo como alterado.
+      ultimoReparoScriptLei = repararScriptColadoEmLeis(state);
+      if (ultimoReparoScriptLei.artigos) commit({ semCarimbo: true });
       // Migração dos binários (materiais E mapas) para fora do estado. Roda no fim, depois
       // de TODOS os backfills terem varrido as duas coleções. Em segundo plano e um a um:
       // são dezenas de MB por PDF, e travar a abertura do app por causa disso seria pior
@@ -7057,6 +7084,10 @@ export const store = {
       add(`${refBase} do ${tribFake}: ${tese}`, false, trib, tribFake);
     }
     return criados;
+  },
+  // Resultado do reparo do script do Planalto feito ao abrir ({ artigos, porNorma }).
+  reparoScriptLei() {
+    return ultimoReparoScriptLei;
   },
   // Remove os itens de treino desta indicação (e as tentativas ligadas a eles) — para regerar.
   // Quantos itens de treino (e respostas) existem para um artigo — a revisão da atualização mostra
