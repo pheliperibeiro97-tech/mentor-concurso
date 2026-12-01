@@ -6750,6 +6750,9 @@ export const store = {
       const ind = state.indicacoes.find((x) => x.id === a.indId);
       if (!ind) continue;
       ind.textoAnterior = ind.texto; // guarda a redação anterior (histórico leve)
+      // Histórico que ACUMULA (v0.22): antes, uma 2ª atualização sobrescrevia textoAnterior e a
+      // redação mais antiga se perdia em silêncio.
+      ind.redacoes = [...(Array.isArray(ind.redacoes) ? ind.redacoes : []), { texto: ind.texto, ate: hoje }];
       ind.texto = a.texto;
       ind.leiHash = hashLei(a.texto);
       ind.novidadeEm = hoje;
@@ -7053,6 +7056,12 @@ export const store = {
     return criados;
   },
   // Remove os itens de treino desta indicação (e as tentativas ligadas a eles) — para regerar.
+  // Quantos itens de treino (e respostas) existem para um artigo — a revisão da atualização mostra
+  // antes de aplicar, porque aplicar a nova redação apaga esse treino (era da redação antiga).
+  contarTreinoDeIndicacao(id) {
+    const ids = new Set(state.questoes.filter((q) => q.treino && q.treino.indicacaoId === id).map((q) => q.id));
+    return { itens: ids.size, respostas: state.tentativas.filter((t) => ids.has(t.questaoId)).length };
+  },
   limparTreinoDeIndicacao(id) {
     const ids = new Set(state.questoes.filter((q) => q.treino && q.treino.indicacaoId === id).map((q) => q.id));
     if (!ids.size) return 0;

@@ -28,10 +28,13 @@
 //       senão o kit escreve o motivo da atenção na linha (fundo colorido sem motivo não diz nada)
 //     filtrosExtra?: [{ f, rot, teste(item, i) }] — filtros próprios (ex.: «Já no sistema»)
 //     rotuloPe?(n, total, incluidos) → texto do botão principal
+//     travado?(item) → texto: o item não pode ser incluído (ex.: «já no acervo»); a caixa fica
+//       desabilitada com o motivo no nome acessível
+//     limite?: n — lista longa mostra n itens e «Mostrar mais» (pv.limite cresce)
 //     masc?: true quando o substantivo é masculino («itens» → «incluídos», «Todos»)
 //     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
-//     resumoGrupo?(incluidos) → texto ao lado do rótulo do grupo (ex.: «2h10»)
+//     resumoGrupo?(incluidos, todos) → texto ao lado do rótulo do grupo (ex.: «2h10»)
 //     rotuloPe?(n, total) → texto do botão principal }
 //
 // Ações (data-action) tratadas aqui: pv-incluir, pv-todas, pv-nenhuma, pv-filtro, pv-modo,
@@ -91,7 +94,8 @@ function nomeItem(ad, it, n) {
   return `${ad.singular} ${n}${t && t.length <= 60 ? `: ${t}` : ""}`;
 }
 
-function checkHTML(i, dentro, rotulo) {
+function checkHTML(i, dentro, rotulo, travado) {
+  if (travado) return `<button type="button" class="pv-check is-travado" role="checkbox" aria-checked="false" aria-disabled="true" aria-label="${esc(rotulo)}: ${esc(travado)}" data-tip="${esc(travado)}" disabled></button>`;
   return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" aria-describedby="pv-txt-${i}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
 }
 
@@ -112,7 +116,7 @@ function itemListaHTML(itens, i, pv, ad) {
   const editando = pv.editando === i;
   const podeEditar = !!ad.editor && (ad.editavel ? ad.editavel(it) : true);
   return `<li class="pv-item${dentro ? "" : " is-fora"}${alerta ? " is-alerta" : ""}${editando ? " is-editando" : ""}" data-i="${i}">
-      ${checkHTML(i, dentro, nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1))}
+      ${checkHTML(i, dentro, nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1), ad.travado ? ad.travado(it) : "")}
       <span class="pv-num">${ad.numero ? ad.numero(it, i) : i + 1}</span>
       <div class="pv-conteudo">
         ${editando ? editorHTML(itens, i, ad) : ad.linha(it, i, { pv, modo: "lista", espiado: pv.espiar.has(i) })}
@@ -165,7 +169,7 @@ function listaHTML(itens, vis, pv, ad) {
     .sort((a, b) => String(a.ordem).localeCompare(String(b.ordem)))
     .map((g) => {
       const dentro = g.idx.filter((i) => !pv.fora.has(i)).map((i) => itens[i]);
-      const resumo = ad.resumoGrupo ? ad.resumoGrupo(dentro) : "";
+      const resumo = ad.resumoGrupo ? ad.resumoGrupo(dentro, g.idx.map((i) => itens[i])) : "";
       return `<section class="pv-grupo">
           <h4 class="pv-grupo-cab"><span>${esc(g.rotulo)}</span>${resumo ? `<span class="pv-grupo-resumo">${esc(resumo)}</span>` : ""}</h4>
           <ul class="pv-lista">${g.idx.map((i) => itemListaHTML(itens, i, pv, ad)).join("")}</ul>
@@ -210,17 +214,22 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         ${nFora ? filtro("fora", "Fora", nFora) : ""}
         ${(ad.filtrosExtra || []).map((x) => { const q = itens.filter((it, i) => x.teste(it, i)).length; return q ? filtro(x.f, x.rot, q) : ""; }).join("")}
         <span class="pv-sp"></span>
-        ${ad.ferramentas ? ad.ferramentas() : ""}
+        ${ad.ferramentas ? ad.ferramentas(pv) : ""}
         <button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>
         <button type="button" class="lnk pv-lnk" data-action="pv-nenhuma" ${n ? "" : "disabled"}>${flex(ad, "Nenhuma", "Nenhum")}</button>
       </div>
       ${ad.legenda ? `<p class="pv-legenda">${icone("info")}<span>${ad.legenda()}</span></p>` : ""}
     </div>`;
 
+  // Lista longa (ex.: Código Civil, 2.000 artigos): mostra em blocos, para o redesenho de cada
+  // clique não refazer milhares de linhas.
+  const lim = ad.limite ? (pv.limite || ad.limite) : Infinity;
+  const visLista = vis.slice(0, lim);
+  const mais = vis.length - visLista.length;
   const corpo = pv.modo === "uma"
     ? umaHTML(itens, vis, pv, ad)
     : vis.length
-      ? listaHTML(itens, vis, pv, ad)
+      ? listaHTML(itens, visLista, pv, ad) + (mais > 0 ? `<button type="button" class="btn btn-ghost pv-mais" data-action="pv-mais">Mostrar mais ${Math.min(mais, ad.limite)} <span class="pv-muted">(faltam ${mais})</span></button>` : "")
       : `<p class="pv-vazio">Nenhum item neste filtro.</p>`;
 
   const rotulo = ad.rotuloPe ? ad.rotuloPe(n, total, pvIncluidos(itens, pv)) : `${ad.verbo} ${n === total ? contar(n, ad) : `${n} de ${contar(total, ad)}`}`;
@@ -333,7 +342,15 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
       if (pv.modo === "uma") corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
       else focar(`.pv-item[data-i="${i}"] .pv-check`);
     }),
-    "pv-todas": com((ctx) => { salvar(ctx); ctx.pv.fora.clear(); rerender(); focar('[data-action="pv-nenhuma"]'); }),
+    "pv-todas": com((ctx) => { salvar(ctx); ctx.pv.fora.clear(); if (ctx.ad.travado) ctx.itens.forEach((it, i) => { if (ctx.ad.travado(it)) ctx.pv.fora.add(i); }); rerender(); focar('[data-action="pv-nenhuma"]'); }),
+    "pv-mais": com((ctx) => {
+      const antes = ctx.pv.limite || ctx.ad.limite || 0;
+      ctx.pv.limite = antes + (ctx.ad.limite || 50);
+      rerender();
+      // o foco vai para o 1º item novo (quem usa teclado continua de onde parou)
+      const vis = visiveis(ctx.itens, ctx.pv, ctx.ad);
+      if (vis[antes] !== undefined) focar(`.pv-item[data-i="${vis[antes]}"] .pv-check, .pv-item[data-i="${vis[antes]}"] .pv-texto`);
+    }),
     "pv-nenhuma": com((ctx) => { salvar(ctx); ctx.itens.forEach((_, i) => ctx.pv.fora.add(i)); rerender(); focar('[data-action="pv-todas"]'); }),
     "pv-filtro": com((ctx, el) => { salvar(ctx); ctx.pv.filtro = el.dataset.f; ctx.pv.cursor = 0; ctx.pv.editando = -1; rerender(); focar(`[data-action="pv-filtro"][data-f="${el.dataset.f}"]`); }),
     "pv-modo": com((ctx, el) => {

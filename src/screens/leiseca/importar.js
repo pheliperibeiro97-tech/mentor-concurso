@@ -9,7 +9,7 @@ import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoes
 import { icone } from "../../icones.js";
 import { CATALOGO_LEIS } from "../../legis.js";
 import { rotulos } from "./estado.js";
-import { normaDeRef, comDivisoriasEstrutura } from "./leitor.js";
+import { normaDeRef } from "./leitor.js";
 import { CATEGORIAS_JURIS, datalistTribunais, tribunalPickerHTML, categoriaPickerHTML, topicoOptions, bindCascata, ligarTribunalPicker, ligarCategoriaPicker, sincronizarTribPicker } from "./pickers.js";
 
 // Caixa ÚNICA de adição: digitar 1, colar várias (uma por linha) ou importar arquivo.
@@ -168,6 +168,126 @@ function adJuris({ store, tipo, opts, r, fonte }) {
   };
 }
 
+// LEI OFICIAL (v0.22 — kit src/revisao-lote.js). Importar: filtros-abas Vigentes | Revogados |
+// Já no acervo (a seleção vive em memória: trocar de filtro não apaga nada); artigos agrupados
+// pela estrutura da lei (Título/Capítulo), em blocos; texto em 3 linhas com «Ver inteiro».
+// REVOGADO é estado jurídico normal (riscado, etiqueta neutra), nunca parece vigente nem alerta:
+// decisão Excluir (padrão = fora) | Manter riscado | Está vigente. Artigo já no acervo fica TRAVADO
+// (não duplica nem sobrescreve anotações) — mudanças nele vêm por «Conferir atualização».
+const leiNorm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+const rotEstr = (est) => (est || []).slice(-2).map((e) => `${e.rotulo || ""}${e.titulo ? ` — ${e.titulo}` : ""}`.trim()).filter(Boolean).join(" › ");
+
+function adLeiOficial(st, norma, artigos) {
+  const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura && normaDeRef(i.referencia) === norma).map((i) => leiNorm(i.referencia)));
+  const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo — fica como está; para trazer mudanças, use «Conferir atualização»" : "");
+  const temEstrutura = artigos.some((a) => Array.isArray(a.estrutura) && a.estrutura.length);
+  const ordemGrupo = new Map();
+  artigos.forEach((a, i) => { const k = rotEstr(a.estrutura) || "—"; if (!ordemGrupo.has(k)) ordemGrupo.set(k, String(i).padStart(6, "0")); });
+  const dec = (a, i, pv) => (pv.fora.has(i) ? "excluir" : a._dec === "vigente" ? "vigente" : "riscar");
+  const nRev = artigos.filter((a) => a.revogado && !ja(a)).length;
+  return {
+    singular: "artigo",
+    plural: "artigos",
+    masc: true,
+    verbo: "Importar",
+    titulo: (a) => a.referencia,
+    alertaNaLinha: false,
+    limite: 80,
+    travado: (a) => (ja(a) ? "Já no seu acervo" : ""),
+    foraInicial: (a) => !!ja(a) || !!a.revogado, // revogado começa em «Excluir»
+    filtrosExtra: [
+      { f: "vig", rot: "Vigentes", teste: (a) => !a.revogado },
+      { f: "rev", rot: "Revogados", teste: (a) => !!a.revogado },
+      { f: "ja", rot: "Já no acervo", teste: (a) => !!ja(a) },
+    ],
+    grupo: temEstrutura ? (a) => { const k = rotEstr(a.estrutura) || "—"; return { chave: k, rotulo: k === "—" ? "Sem divisão" : k, ordem: ordemGrupo.get(k) }; } : undefined,
+    // total do grupo (no filtro atual) e, se diferente, quantos estão incluídos — «0 artigos» com
+    // dois na tela confundia.
+    resumoGrupo: (incl, todos) => `${plural(todos.length, "artigo", "artigos")}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "incluído" : "incluídos"}` : ""}`,
+    atencao: (a) => (!leiNorm(a.texto) ? "Artigo sem texto" : ""),
+    legenda: () => `A letra exata da fonte oficial. <b>Revogados</b> começam em «Excluir» — você pode mantê-los riscados (ficam no acervo, fora do estudo) ou marcar como vigentes se o Planalto errou.${existentes.size ? " Artigos que <b>já estão no seu acervo</b> ficam como estão: as suas anotações não são tocadas." : ""}`,
+    // O lote dos revogados só aparece no filtro Revogados (fora dele, só poluía a barra).
+    ferramentas: (pv) => (nRev && pv && pv.filtro === "rev" ? `<span class="pv-muted pv-lnk">Para todos:</span>${[["excluir", "Excluir todos"], ["riscar", "Riscar todos"], ["vigente", "Vigentes todos"]].map(([v, r]) => `<button type="button" class="lnk pv-lnk" data-action="lei-dec-todos" data-v="${v}">${r}</button>`).join("")}` : ""),
+    rotuloPe: (n, total, incl) => {
+      const validos = incl.filter((a) => !ja(a));
+      const risc = validos.filter((a) => a.revogado && a._dec !== "vigente").length;
+      return validos.length ? `Importar ${plural(validos.length, "artigo", "artigos")}${risc ? ` (${risc} ${risc === 1 ? "riscado" : "riscados"})` : ""}` : "Importar";
+    },
+    linha: (a, i, { pv, modo, espiado }) => {
+      const d = a.revogado ? dec(a, i, pv) : "";
+      const riscado = a.revogado && d !== "vigente";
+      const ref = `${riscado ? `<s>${esc(a.referencia)}</s>` : `<b>${esc(a.referencia)}</b>`}${a.nomeJuridico ? ` <span class="pv-muted">— ${esc(a.nomeJuridico)}</span>` : ""}`;
+      const txt = String(a.texto || "").trim();
+      const longo = txt.length > 260;
+      const inteiro = modo === "uma" || espiado || !longo;
+      const texto = txt ? `<p class="pv-art-txt${inteiro ? "" : " is-curto"}${riscado ? " is-riscado" : ""}" id="pv-tese-${i}">${esc(txt)}</p>${longo && modo !== "uma" ? `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "chevron-up" : "chevron-down")} ${espiado ? "Recolher" : "Ver inteiro"}</button>` : ""}` : "";
+      let decisao = "";
+      if (a.revogado && !ja(a)) {
+        const seg = (v, rot) => `<button type="button" class="${d === v ? "on" : ""}" data-action="lei-dec" data-i="${i}" data-v="${v}" aria-pressed="${d === v}">${rot}</button>`;
+        const efeito = d === "excluir" ? "Não entra no acervo." : d === "riscar" ? "Entra riscado: fica no acervo como revogado, fora do estudo." : "Entra como vigente (o texto oficial marcou por engano).";
+        decisao = `<div class="pv-ju-dup pv-lei-rev"><div class="seg pv-seg pv-ju-seg" role="group" aria-label="O que fazer com ${esc(a.referencia)}, revogado">${seg("excluir", "Excluir")}${seg("riscar", "Manter riscado")}${seg("vigente", "Está vigente")}</div><p class="pv-ju-efeito">${efeito}</p></div>`;
+      }
+      return `${pvTexto(ref, i, modo)}
+        ${texto}
+        ${a.revogado || ja(a) ? `<div class="pv-meta">${a.revogado ? `<span class="pv-chip is-revogado">revogado</span>` : ""}${ja(a) ? `<span class="pv-chip is-dup">${icone("copy")} já no seu acervo</span>` : ""}</div>` : ""}
+        ${decisao}`;
+    },
+    editor: null,
+  };
+}
+
+// Destaque do que MUDOU entre duas redações: corta o começo e o fim iguais (por palavra) e marca
+// só o miolo — barato e certeiro quando a alteração é localizada (o caso comum).
+function leiDiffHTML(antes, depois) {
+  const a = String(antes || "").split(/(\s+)/), b = String(depois || "").split(/(\s+)/);
+  let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const parte = (arr, ini, fim) => esc(arr.slice(ini, fim).join(""));
+  return {
+    antes: `${parte(a, 0, i)}<mark class="pv-diff-sai">${parte(a, i, a.length - j)}</mark>${parte(a, a.length - j, a.length)}`,
+    depois: `${parte(b, 0, i)}<mark class="pv-diff-entra">${parte(b, i, b.length - j)}</mark>${parte(b, b.length - j, b.length)}`,
+  };
+}
+
+// CONFERIR ATUALIZAÇÃO: Alterados | Novos | Revogados, tudo marcado; cada alterado mostra a
+// redação guardada × a nova com o trecho que mudou e diz o que acontece com o que é SEU:
+// anotações/marcações/vínculos ficam (é o mesmo artigo), a redação guardada vai para o histórico,
+// e o treino gerado da redação antiga (itens e respostas) é apagado — com a contagem.
+function adNovidades(store) {
+  const ORD = { alterados: "0", novos: "1", revogados: "2" };
+  const ROT = { alterados: "Alterados", novos: "Novos", revogados: "Revogados" };
+  return {
+    singular: "novidade",
+    plural: "novidades",
+    verbo: "Aplicar",
+    titulo: (x) => x.referencia,
+    alertaNaLinha: false,
+    grupo: (x) => ({ chave: x.grp, rotulo: ROT[x.grp], ordem: ORD[x.grp] }),
+    resumoGrupo: (incl, todos) => `${todos.length}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "marcado" : "marcados"}` : ""}`,
+    atencao: () => "",
+    legenda: () => "Tudo vem marcado: desmarque o que não quiser aplicar. Nada é aplicado sem o seu clique.",
+    rotuloPe: (n, total, incl) => {
+      const c = { alterados: 0, novos: 0, revogados: 0 };
+      incl.forEach((x) => c[x.grp]++);
+      const p = [c.alterados ? plural(c.alterados, "alteração", "alterações") : "", c.novos ? plural(c.novos, "novo", "novos") : "", c.revogados ? plural(c.revogados, "revogação", "revogações") : ""].filter(Boolean);
+      return p.length ? `Aplicar ${p.join(" · ")}` : "Aplicar";
+    },
+    linha: (x, i, { modo }) => {
+      if (x.grp === "alterados") {
+        const df = leiDiffHTML(x.textoAntigo, x.textoNovo);
+        const tr = store.contarTreinoDeIndicacao ? store.contarTreinoDeIndicacao(x.indId) : { itens: 0, respostas: 0 };
+        const treino = tr.itens ? ` <b>Apaga ${plural(tr.itens, "item", "itens")} de treino deste artigo${tr.respostas ? ` (e ${plural(tr.respostas, "resposta", "respostas")})` : ""}</b>, feitos sobre a redação antiga.` : "";
+        return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}
+          <div class="pv-ju-comp pv-lei-comp"><div class="pv-ju-reg"><span class="pv-ju-rot">Redação guardada</span><p>${df.antes}</p></div><div class="pv-ju-reg"><span class="pv-ju-rot">Nova redação</span><p>${df.depois}</p></div></div>
+          <p class="pv-ju-efeito">Mantém as suas anotações, marcações e vínculos (é o mesmo artigo); a redação guardada vai para o histórico.${treino}</p>`;
+      }
+      if (x.grp === "novos") return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}<p class="pv-art-txt" id="pv-tese-${i}">${esc(x.texto || "")}</p><p class="pv-ju-efeito">Entra no acervo com o selo «novidade».</p>`;
+      return `${pvTexto(`<s>${esc(x.referencia)}</s>`, i, modo)}<div class="pv-meta"><span class="pv-chip is-revogado">revogado na fonte</span></div><p class="pv-ju-efeito">Fica riscado no seu acervo, fora do estudo — com as suas anotações.</p>`;
+    },
+    editor: null,
+  };
+}
+
 // Janela "Importar lei oficial": traz a LETRA EXATA da lei do site do Planalto (app desktop) ou
 // de um HTML/texto colado. O usuário escolhe a lei do catálogo (ou informa URL/cola), pode limitar
 // a um intervalo de artigos, e decide o que fazer com os REVOGADOS (excluir/manter riscado/vigente).
@@ -232,40 +352,10 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     </div>`;
   };
 
-  const trunc = (s, n = 220) => { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; };
+  const adLeiDo = () => adLeiOficial(store.get(), estado.norma, estado.artigos);
   const previewHTML = () => {
-    const vig = estado.artigos.filter((a) => !a.revogado);
-    const rev = estado.artigos.map((a, i) => ({ a, i })).filter((x) => x.a.revogado);
-    return `<div class="card form-leiseca">
-      <h3>${icone("scroll-text")} ${esc(estado.norma || "Lei")} — ${estado.artigos.length} ${estado.artigos.length === 1 ? "artigo" : "artigos"}</h3>
-      <p class="muted small u-m-0 u-mb-8">Confira antes de gravar. ${rev.length ? `Há <b>${rev.length}</b> ${rev.length === 1 ? "artigo revogado" : "artigos revogados"} (o Planalto marca tachado); por padrão ficam de fora.` : "Nenhum artigo revogado detectado."}</p>
-      ${rev.length ? `<div class="imp-rev-bloco">
-        <div class="imp-rev-tit">${icone("eye")} Revogados — decida o que fazer:</div>
-        ${rev.length > 1 ? `<div class="imp-rev-todos">
-          <span class="muted small">Aplicar a todos os ${rev.length}:</span>
-          <button class="btn btn-ghost btn-sm" data-action="imp-todos" data-v="excluir">Excluir todos</button>
-          <button class="btn btn-ghost btn-sm" data-action="imp-todos" data-v="riscar">Manter riscado todos</button>
-          <button class="btn btn-ghost btn-sm" data-action="imp-todos" data-v="vigente">Está vigente todos</button>
-        </div>` : ""}
-        ${rev.map(({ a, i }) => `<div class="imp-rev-item">
-          <div class="imp-rev-ref"><s>${esc(a.referencia)}</s></div>
-          <div class="imp-rev-opts">
-            <label><input type="radio" class="imp-rev-radio" name="rev-${i}" value="excluir" ${(estado.decis[i] || "excluir") === "excluir" ? "checked" : ""} data-i="${i}" /> Excluir</label>
-            <label><input type="radio" class="imp-rev-radio" name="rev-${i}" value="riscar" ${estado.decis[i] === "riscar" ? "checked" : ""} data-i="${i}" /> Manter riscado</label>
-            <label><input type="radio" class="imp-rev-radio" name="rev-${i}" value="vigente" ${estado.decis[i] === "vigente" ? "checked" : ""} data-i="${i}" /> Está vigente (foi engano)</label>
-          </div>
-        </div>`).join("")}
-      </div>` : ""}
-      <div class="imp-vig-lista">
-        ${comDivisoriasEstrutura(vig.slice(0, 60), (a) => `<div class="imp-vig-item"><b>${esc(a.referencia)}</b><span class="muted small"> ${esc(trunc(a.texto))}</span></div>`)}
-        ${vig.length > 60 ? `<div class="muted small">…e mais ${vig.length - 60} artigos.</div>` : ""}
-      </div>
-      <div class="form-acoes">
-        <button class="btn btn-ghost" data-action="imp-voltar">${icone("arrow-left")} Voltar</button>
-        <span class="spacer"></span>
-        <button class="btn btn-primary" data-action="imp-gravar">Importar</button>
-      </div>
-    </div>`;
+    if (!estado.pv || estado.pv.ref !== estado.artigos) { estado.pv = novoPv(); estado.pv.ref = estado.artigos; }
+    return pvHTML(estado.artigos, estado.pv, adLeiDo(), { voltar: "imp-voltar", descartar: "imp-cancelar", aceitar: "imp-gravar" });
   };
 
   // Lê os campos do formulário para o estado (antes de preparar/rerender).
@@ -283,6 +373,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
       const st = store.get();
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", estado.etapa === "preview");
       corpo.innerHTML = estado.etapa === "preview" ? previewHTML() : formHTML(st);
       corpo.querySelectorAll("[data-imp-aba]").forEach((b) => b.addEventListener("click", () => { lerForm(corpo); estado.aba = b.dataset.impAba; estado.msg = ""; rerender(); }));
       // Catálogo → preenche URL (o listener é recriado a cada render, no elemento novo).
@@ -292,12 +383,23 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
         const inpUrl = corpo.querySelector("#imp-url");
         if (inpUrl) inpUrl.value = estado.form.url;
       });
-      // Rádios dos revogados por 'change' (não 'data-action': o bindActions dá preventDefault e
-      // travaria a marcação do rádio). Cada mudança grava a decisão do artigo.
-      corpo.querySelectorAll(".imp-rev-radio").forEach((el) =>
-        el.addEventListener("change", () => { estado.decis[+el.getAttribute("data-i")] = el.value; }));
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.etapa === "preview" && estado.pv ? { itens: estado.artigos, pv: estado.pv, ad: adLeiDo() } : null), rerender, corpo }),
+      // Revogado: Excluir (= de fora) | Manter riscado | Está vigente.
+      "lei-dec": (el) => {
+        const i = +el.dataset.i, v = el.dataset.v, a = estado.artigos[i];
+        if (!a) return;
+        if (v === "excluir") estado.pv.fora.add(i); else { estado.pv.fora.delete(i); a._dec = v; }
+        rerender();
+        corpo.querySelector(`[data-action="lei-dec"][data-i="${i}"][data-v="${v}"]`)?.focus({ preventScroll: true });
+      },
+      "lei-dec-todos": (el) => {
+        const v = el.dataset.v, ad = adLeiDo();
+        estado.artigos.forEach((a, i) => { if (!a.revogado || ad.travado(a)) return; if (v === "excluir") estado.pv.fora.add(i); else { estado.pv.fora.delete(i); a._dec = v; } });
+        rerender();
+        corpo.querySelector(`[data-action="lei-dec-todos"][data-v="${v}"]`)?.focus({ preventScroll: true });
+      },
       "imp-preparar": async () => {
         lerForm(corpo);
         const colar = estado.aba === "colar";
@@ -313,7 +415,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
           estado.processando = false;
           if (!r.artigos.length) { estado.msg = "Não encontrei artigos nesse conteúdo. Confira o link/texto ou o intervalo informado."; toast(estado.msg, "erro"); return rerender(); }
           estado.norma = r.norma; estado.artigos = r.artigos; estado.revogados = r.revogados;
-          estado.decis = {}; estado.etapa = "preview"; rerender();
+          estado.pv = null; estado.etapa = "preview"; rerender();
           toast(`${r.artigos.length} ${r.artigos.length === 1 ? "artigo encontrado" : "artigos encontrados"}. Confira e importe.`, "ok");
         } catch (e) {
           console.error("[importar-lei]", e);
@@ -325,24 +427,17 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
           rerender();
         }
       },
-      // Aplicar uma decisão a TODOS os revogados de uma vez (o usuário ainda pode ajustar 1 a 1).
-      "imp-todos": (el) => {
-        const v = el.getAttribute("data-v");
-        estado.artigos.forEach((a, i) => { if (a.revogado) estado.decis[i] = v; });
-        rerender();
-        toast(v === "excluir" ? "Todos os revogados marcados para excluir." : v === "riscar" ? "Todos os revogados serão mantidos riscados." : "Todos os revogados marcados como vigentes.", "ok");
-      },
       "imp-voltar": () => { estado.etapa = "form"; estado.msg = ""; rerender(); },
       "imp-cancelar": () => fechar(),
       "imp-lista": () => { fechar(); abrirAdicionarIndicacao(app, "lei", "meta"); },
       "imp-gravar": () => {
-        const final = estado.artigos.map((a, i) => {
-          if (!a.revogado) return a;
-          const d = estado.decis[i] || "excluir";
-          if (d === "excluir") return null;
-          if (d === "vigente") return { ...a, revogado: false };
-          return a; // "riscar" → mantém revogado (renderiza tachado)
-        }).filter(Boolean);
+        const ad = adLeiDo();
+        // Só os incluídos e que NÃO estão no acervo (esses ficam como estão). Revogado incluído
+        // = «Manter riscado», salvo se marcado «Está vigente».
+        const final = pvIncluidos(estado.artigos, estado.pv || novoPv())
+          .filter((a) => !ad.travado(a))
+          .map((a) => (a.revogado && a._dec === "vigente" ? { ...a, revogado: false } : a));
+        if (!final.length) return toast("Nenhum artigo incluído para importar.", "erro");
         const res = store.aceitarLei(final, {
           incluirRevogados: true,
           disciplinaId: estado.form.disciplinaId || null,
@@ -365,7 +460,6 @@ export function abrirConferirAtualizacao(app) {
   // Busca automática na fonte oficial em todo aparelho (desktop pelo Tauri; web e celular pela
   // função /v1/fontes do site).
   const estado = { etapa: "form", processando: false, msg: "", diff: null, form: { norma: normas[0]?.norma || "", url: normas[0]?.url || "", html: "", intervalo: "" } };
-  const trunc = (s, n = 160) => { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; };
 
   const formHTML = () => {
     const opc = normas.length
@@ -405,22 +499,9 @@ export function abrirConferirAtualizacao(app) {
       <p class="muted small">Nenhuma diferença entre o texto guardado e a fonte. ${d.semMudanca} ${d.semMudanca === 1 ? "artigo conferido" : "artigos conferidos"}.</p>
       <div class="form-acoes"><span class="spacer"></span><button class="btn btn-primary" data-action="ca-cancelar">Fechar</button></div>
     </div>`;
-    const sec = (titulo, ico, itens, render) => itens.length ? `<div class="ca-sec"><div class="ca-sec-tit">${icone(ico)} ${titulo} (${itens.length})</div>${itens.map(render).join("")}</div>` : "";
-    return `<div class="card form-leiseca">
-      <h3>${icone("sparkles")} ${esc(d.norma || "Lei")} — ${nMud} ${nMud === 1 ? "novidade" : "novidades"}</h3>
-      <p class="muted small u-m-0 u-mb-8">Marque o que aplicar. Alterados atualizam o texto (a redação anterior fica guardada); novos entram no acervo; revogados saem do estudo. Tudo recebe o selo <span class="mini-tag nov-tag">novidade</span> para você treinar.</p>
-      ${sec("Alterados", "square-pen", d.alterados, (a, i) => `<label class="ca-item"><input type="checkbox" class="ca-chk" data-grp="alterados" data-i="${i}" checked />
-        <span><b>${esc(a.referencia)}</b><div class="ca-diff"><span class="ls-diff-red">${esc(trunc(a.textoAntigo))}</span> <span class="muted">→</span> <span class="ls-diff-green">${esc(trunc(a.textoNovo))}</span></div></span></label>`)}
-      ${sec("Novos", "download", d.novos, (a, i) => `<label class="ca-item"><input type="checkbox" class="ca-chk" data-grp="novos" data-i="${i}" checked />
-        <span><b>${esc(a.referencia)}</b><div class="muted small">${esc(trunc(a.texto))}</div></span></label>`)}
-      ${sec("Revogados", "eye", d.revogados, (a, i) => `<label class="ca-item"><input type="checkbox" class="ca-chk" data-grp="revogados" data-i="${i}" checked />
-        <span><s>${esc(a.referencia)}</s> <span class="muted small">— sai do estudo</span></span></label>`)}
-      <div class="form-acoes">
-        <button class="btn btn-ghost" data-action="ca-voltar">${icone("arrow-left")} Voltar</button>
-        <span class="spacer"></span>
-        <button class="btn btn-primary" data-action="ca-aplicar">Aplicar selecionados</button>
-      </div>
-    </div>`;
+    if (!estado.itens) estado.itens = [...d.alterados.map((x) => ({ ...x, grp: "alterados" })), ...d.novos.map((x) => ({ ...x, grp: "novos" })), ...d.revogados.map((x) => ({ ...x, grp: "revogados" }))];
+    if (!estado.pv) estado.pv = novoPv();
+    return pvHTML(estado.itens, estado.pv, adNovidades(store), { voltar: "ca-voltar", descartar: "ca-cancelar", aceitar: "ca-aplicar" });
   };
 
   abrirJanelaFluxo({
@@ -429,6 +510,7 @@ export function abrirConferirAtualizacao(app) {
     semTelaCheia: true,
     render: (corpo) => {
       corpo.innerHTML = estado.etapa === "preview" ? previewHTML() : formHTML();
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!corpo.querySelector(".pv-shell"));
       corpo.querySelector("#ca-norma")?.addEventListener("change", (e) => {
         estado.form.norma = e.target.value;
         estado.form.url = e.target.selectedOptions[0]?.getAttribute("data-url") || "";
@@ -436,8 +518,9 @@ export function abrirConferirAtualizacao(app) {
       });
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.etapa === "preview" && estado.itens && estado.pv ? { itens: estado.itens, pv: estado.pv, ad: adNovidades(store) } : null), rerender, corpo }),
       "ca-cancelar": () => fechar(),
-      "ca-voltar": () => { estado.etapa = "form"; estado.msg = ""; rerender(); },
+      "ca-voltar": () => { estado.etapa = "form"; estado.msg = ""; estado.itens = null; estado.pv = null; rerender(); },
       "ca-conferir": async () => {
         estado.form.norma = corpo.querySelector("#ca-norma")?.value || corpo.querySelector("#ca-norma-txt")?.value?.trim() || estado.form.norma;
         estado.form.url = corpo.querySelector("#ca-url")?.value?.trim() || "";
@@ -454,7 +537,7 @@ export function abrirConferirAtualizacao(app) {
             url: estado.form.html.trim() ? undefined : estado.form.url,
             intervalo: estado.form.intervalo,
           });
-          estado.processando = false; estado.diff = d; estado.etapa = "preview"; rerender();
+          estado.processando = false; estado.diff = d; estado.itens = null; estado.pv = null; estado.etapa = "preview"; rerender();
           // Conferir atualização já é, na prática, conferir vigência: carimba a data de hoje
           // em todos os artigos da norma (o usuário reconsultou a fonte oficial agora).
           try { const any = store.get().indicacoes.find((x) => x.tipo === "lei" && normaDeRef(x.referencia) === estado.form.norma); if (any) store.marcarVigenciaConferida(any.id); } catch {}
@@ -469,12 +552,11 @@ export function abrirConferirAtualizacao(app) {
         } finally { fimConf(); }
       },
       "ca-aplicar": () => {
-        const d = estado.diff;
-        const marc = (grp) => [...corpo.querySelectorAll(`.ca-chk[data-grp="${grp}"]`)].filter((c) => c.checked).map((c) => +c.getAttribute("data-i"));
+        const inc = pvIncluidos(estado.itens || [], estado.pv || novoPv());
         const decisoes = {
-          alterados: marc("alterados").map((i) => ({ indId: d.alterados[i].indId, texto: d.alterados[i].textoNovo })),
-          novos: marc("novos").map((i) => ({ referencia: d.novos[i].referencia, texto: d.novos[i].texto })),
-          revogados: marc("revogados").map((i) => ({ indId: d.revogados[i].indId, acao: "revogar" })),
+          alterados: inc.filter((x) => x.grp === "alterados").map((x) => ({ indId: x.indId, texto: x.textoNovo })),
+          novos: inc.filter((x) => x.grp === "novos").map((x) => ({ referencia: x.referencia, texto: x.texto, estrutura: x.estrutura || null })),
+          revogados: inc.filter((x) => x.grp === "revogados").map((x) => ({ indId: x.indId, acao: "revogar" })),
         };
         const res = store.aplicarNovidadesLei(decisoes);
         const total = res.alterados + res.novos + res.revogados;
