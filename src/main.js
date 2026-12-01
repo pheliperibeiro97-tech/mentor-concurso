@@ -981,7 +981,7 @@ async function bootstrap() {
       for (const nv of inf.novidadesPendentes(store.get())) {
         if ((e.avisados || {})[nv.trib] >= nv.n) continue;
         inf.marcarAvisado(nv.trib, nv.n);
-        toast(`Saiu o Informativo ${nv.n} do ${nv.trib}.`, "ok", { acaoLabel: "Importar", duracao: 12000, onAcao: () => inf.importarInformativoUI(app, nv.trib, nv.n) });
+        toast(nv.trib === "JT" ? `Saiu a Jurisprudência em Teses ${nv.n}${nv.titulo ? `: ${nv.titulo}` : ""}.` : `Saiu o Informativo ${nv.n} do ${nv.trib}.`, "ok", { acaoLabel: "Importar", duracao: 12000, onAcao: () => inf.importarInformativoUI(app, nv.trib, nv.n) });
       }
       if (app.rotaAtual === "jurisprudencia") app.refresh();
     } catch (_) { /* sem rede: tenta na próxima abertura */ }

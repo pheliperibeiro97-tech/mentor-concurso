@@ -472,7 +472,7 @@ function renderIndicacoes(root, app, tipo) {
       const e = await comOcupado(() => verificarNovidades({ forcar: true }), { botao: el, msg: "Consultando o STF e o STJ…" });
       if (!e) return;
       const erros = Object.keys(e.erros || {});
-      const ok = ["STF", "STJ"].filter((t) => e[t]).map((t) => `${t} nº ${e[t].n}`).join(" · ");
+      const ok = ["STF", "STJ", "JT"].filter((t) => e[t]).map((t) => `${t === "JT" ? "Teses STJ" : t} nº ${e[t].n}`).join(" · ");
       toast(erros.length ? `Não consegui consultar: ${erros.join(", ")}.${ok ? ` Último: ${ok}.` : ""}` : `Último publicado: ${ok}.`, erros.length ? "erro" : "ok");
       app.refresh();
     },
@@ -482,9 +482,17 @@ function renderIndicacoes(root, app, tipo) {
       if (tipo !== "lei") {
         const v = await escolher("Como você quer trazer a jurisprudência?", [
           { value: "oficial", label: "Um Informativo do STF ou do STJ, direto do site oficial", cls: "btn-primary" },
+          { value: "teses", label: "Uma edição da Jurisprudência em Teses do STJ, direto do site oficial" },
           { value: "colar", label: "Colar o texto, enviar um PDF ou extrair de um material" },
         ], { lista: true });
         if (v === "colar") return abrirAdicionarIndicacao(app, tipo, "meta");
+        if (v === "teses") {
+          const num = await pedirTexto("Número da edição da Jurisprudência em Teses (vazio = a mais recente)", { placeholder: "ex.: 285", rotuloOk: "Importar" });
+          if (num === null || num === undefined) return;
+          let n = parseInt(String(num).replace(/\D/g, ""), 10) || null;
+          if (!n) { try { const e = await verificarNovidades({ forcar: true }); n = e.JT?.n || null; } catch (_) { /* segue sem número */ } }
+          return importarInformativoUI(app, "JT", n);
+        }
         if (v !== "oficial") return;
         const trib = await escolher("De qual tribunal?", [{ value: "STJ", label: "STJ" }, { value: "STF", label: "STF" }]);
         if (!trib) return;

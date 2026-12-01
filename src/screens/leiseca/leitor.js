@@ -990,10 +990,20 @@ export function ultimoInfoBadgeHTML(st) {
     return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${site}</span>`;
   };
   const oficiais = lerInformativosOficiais();
+  // Jurisprudência em Teses (STJ): última edição importada × última publicada.
+  const itemTeses = () => {
+    let nImp = 0;
+    for (const i of st.indicacoes || []) if (i.tipo === "juris" && /teses/i.test(i.categoria || "")) { const n = parseInt((String(i.nInformativo || "").match(/\d+/) || ["0"])[0], 10); if (n > nImp) nImp = n; }
+    const of = oficiais.JT;
+    const num = nImp ? ` nº <b class="tabnums">${nImp}</b>` : ` <span class="muted small">— nenhuma ainda</span>`;
+    const novo = of && of.n > nImp ? ` ${chipNovidadeHTML("JT", of)}` : "";
+    return `<span class="ui-item"><b>Teses STJ</b>${num}${novo} <a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abrir a Jurisprudência em Teses no site do STJ.">site ↗</a></span>`;
+  };
   const quando = oficiais.verificadoEm ? new Date(oficiais.verificadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
   return `<div class="ultimo-info">
     <span class="ui-lbl">${icone("scale")} Informativos</span>
     ${todos.map(item).join('<span class="ui-div"></span>')}
+    <span class="ui-div"></span>${itemTeses()}
     <button class="ui-verificar" data-action="verificar-informativos" data-tip="${quando ? `Consultado nos sites do STF e do STJ em ${esc(quando)}.` : "Consultar agora os sites do STF e do STJ."}" aria-label="Verificar novos informativos">${icone("refresh-cw")} Verificar</button>
   </div>`;
 }

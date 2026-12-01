@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmtyMHNjSDFRSVpZK05RM1VrRmRaeDRlaG9UMkdXUE5URGdUQStVdzRSZzVLbi9oanVkNDdXbTdmakFvNUkrVXFyWmJrRTA1ZW5ydWhGeWtudHg3T1F3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDg3MDUzCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTUuMF94NjQtc2V0dXAuZXhlCnRacXRGcjlFbEozbEI0YTQ1NGtsKzRRbkordnJYWGEzK1l3TVBJNHRHTFI0cXM0M0RxSEFsUUVzbFdhMjFFYTFRUkVLNE9xWEMyUGMxS1RINGgxU0NBPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.15.0/Mentor.Concurso_0.15.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmpWa0hXeGVPSjRrcnFoTG15UUtuRVFqcEVqdmY1OFpxaUR1cUZjRHVGWDNlK2plUzBsL3EzVHpyeGJyQ3BzMytaV1BqL0dkMTI4UnNsOVNEallvZlE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDg5ODg3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTYuMF94NjQtc2V0dXAuZXhlCmUvYTFRNzhGWDljcjRoZEd6YWhLWVhDUXNic2FWN1h5aXd1LytwN00rUzA2V3BNdlhsT3JKTW85Q0kvM0x3Ulovakc0V2pJa3FRV3EraFlSbHZ0aEJRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.16.0/Mentor.Concurso_0.16.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-12-01T01:15:43Z",
-  "version": "0.15.0",
-  "notes": "Informativos do STF e do STJ direto do site oficial, com aviso de numero novo; lei do Planalto tambem no navegador e no celular."
+  "pub_date": "2026-12-01T01:51:33Z",
+  "version": "0.16.0",
+  "notes": "Jurisprudencia em Teses do STJ direto do site oficial; categoria Controle concentrado corrigida nos informativos do STF."
 }

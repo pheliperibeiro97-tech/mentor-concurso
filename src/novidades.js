@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.16.0",
+    data: "dezembro/2026",
+    titulo: "Jurisprudência em Teses do STJ direto do site oficial",
+    itens: [
+      "Jurisprudência › Importar › «Uma edição da Jurisprudência em Teses do STJ»: informe o número (ou deixe vazio para a mais recente). As teses chegam separadas, com o ramo, o tema da edição e os precedentes, para revisar antes de adicionar. Teses que o próprio STJ marca como superadas já entram como «superado».",
+      "A faixa Informativos ganhou «Teses STJ»: mostra a última edição importada e avisa quando sai uma nova.",
+      "Informativos do STF: ADI, ADC, ADO e ADPF voltaram a entrar na categoria «Controle concentrado».",
+    ],
+  },
+  {
     v: "0.15.0",
     data: "novembro/2026",
     titulo: "Informativos do STF e do STJ direto do site oficial",

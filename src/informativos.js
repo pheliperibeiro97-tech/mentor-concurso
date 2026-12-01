@@ -51,7 +51,7 @@ const dataExtenso = (s) => (String(s || "").match(new RegExp(`\\d{1,2}\\s+de\\s+
 // "DIREITO DO CONSUMIDOR" → "Direito do Consumidor"
 function tituloPt(s) {
   const minus = new Set(["de", "do", "da", "dos", "das", "e", "em", "a", "o"]);
-  return limpa(s).toLowerCase().split(" ").map((w, i) => (i && minus.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+  return limpa(s).toLowerCase().split(" ").map((w, i) => (/^[ivxl]+$/.test(w) && w.length > 1 ? w.toUpperCase() : i && minus.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
 }
 // Texto de um nó preservando parágrafos.
 function textoNo(el) {
@@ -193,7 +193,7 @@ export function parseInformativoSTF(html, { n } = {}) {
       processo,
       tema,
       dataJulgamento: mData ? `${mData[1].padStart(2, "0")}/${mData[2].padStart(2, "0")}/${mData[3]}` : null,
-      categoria: tema ? "Repercussão Geral" : /^(ADI|ADC|ADO|ADPF)/.test(processo || "") ? "Controle concentrado (ADI/ADC/ADPF)" : "Jurisprudência",
+      categoria: tema ? "Repercussão Geral" : /^(ADI|ADC|ADO|ADPF)\b/.test(processo || "") ? "Controle concentrado (ADI/ADC/ADPF)" : "Jurisprudência",
       status: "vigente",
       nInformativo: nInf,
       dataDivulgacao: dataDiv,
@@ -242,14 +242,75 @@ async function ultimoSTF(conhecido) {
   return atual;
 }
 
-// Consulta os dois tribunais (no máximo a cada 12 h, salvo `forcar`). Falha de um não derruba o outro.
+// ---------------------------------------------------------------- Jurisprudência em Teses (STJ)
+// Edições temáticas (ex.: «EDIÇÃO N. 285: DIREITO À EDUCAÇÃO III»), cada uma com teses numeradas e os
+// julgados que as sustentam. Lista recente em /SCON/jt/jt.jsp; edição em doc.jsp?livre='N' INPATH(TIT).
+export const LISTA_JT = "https://processo.stj.jus.br/SCON/jt/jt.jsp";
+export const urlJT = (n) => `https://processo.stj.jus.br/SCON/jt/doc.jsp?livre=%27${n}%27%20INPATH(TIT)`;
+
+export function parseListaJT(html) {
+  const ed = {};
+  for (const m of String(html).matchAll(/EDI[ÇC][ÃA]O\s+N\.\s*(\d+)\s*:\s*([^<\n]+)/gi)) ed[+m[1]] = ed[+m[1]] || limpa(m[2]);
+  return Object.keys(ed).map(Number).sort((a, b) => b - a).map((n) => ({ n, titulo: ed[n], url: urlJT(n) }));
+}
+
+export function parseJT(html, { n } = {}) {
+  const bruto = String(html);
+  // Cabeçalho (o site deixa parte dele dentro de comentário HTML: lido do texto bruto).
+  const mTit = bruto.match(/EDI[ÇC][ÃA]O\s+N\.\s*(\d+)\s*:\s*([^<\n]+)/i);
+  const nEd = String(n || (mTit && mTit[1]) || "") || null;
+  const titulo = mTit ? limpa(mTit[2]) : null;
+  const materia = (bruto.match(/clsMateriaJT">\s*([^<]+)</) || [])[1];
+  const data = (bruto.match(/disponibilizada em:\s*(?:<[^>]+>\s*)*(\d{2}\/\d{2}\/\d{4})/i) || [])[1] || null;
+  const doc = new DOMParser().parseFromString(bruto, "text/html");
+  doc.querySelectorAll("script, style").forEach((e) => e.remove());
+  const itens = [];
+  doc.querySelectorAll(".clsTemasJT.redacaoAtual").forEach((bloco) => {
+    const bruta = limpa(bloco.querySelector(".clsSubmitPesquisaTema")?.textContent);
+    const m = bruta.match(/^(\d+)\)\s*([\s\S]+)$/);
+    if (!m || m[2].length < 15) return;
+    const precedentes = [...limpa(bloco.textContent).matchAll(/((?:(?:AgInt|AgRg|EDcl|EREsp)\s+(?:n[oa]s?\s+)?)*(?:REsp|AREsp|RHC|HC|CC|RMS|MS|EREsp|Pet|Rcl|AgInt|AgRg|EDcl)\s+\d[\d.]*\/[A-Z]{2})\s*,\s*Rel\./g)].map((x) => limpa(x[1]));
+    itens.push({
+      referencia: `Jurisprudência em Teses ${nEd}, tese ${m[1]} STJ`,
+      texto: limpa(m[2]),
+      observacao: precedentes.length ? `Precedentes: ${[...new Set(precedentes)].slice(0, 3).join("; ")}` : "",
+      tribunal: "STJ",
+      orgao: null,
+      ramo: materia ? tituloPt(materia) : null,
+      assunto: titulo ? tituloPt(titulo).slice(0, 90) : null,
+      processo: null,
+      tema: null,
+      dataJulgamento: null,
+      categoria: "Jurisprudência em Teses",
+      // O próprio STJ marca a tese que caiu («12) Tese superada pelo Tema … do STF»).
+      status: /\b(tese\s+)?(superad[ao]|cancelad[ao])\b/i.test(m[2].slice(0, 80)) ? "superado" : "vigente",
+      nInformativo: nEd,
+      dataDivulgacao: data,
+    });
+  });
+  return itens;
+}
+
+async function ultimoJT() {
+  const { status, texto } = await baixarTexto(LISTA_JT);
+  if (status !== 200 || !texto) throw new Error(`STJ (Teses) respondeu ${status}`);
+  const ed = parseListaJT(texto);
+  if (!ed.length) throw new Error("lista da Jurisprudência em Teses sem edições");
+  return { n: ed[0].n, data: null, titulo: ed[0].titulo, url: ed[0].url };
+}
+
+// Fontes: STF e STJ (Informativos) e JT (Jurisprudência em Teses do STJ).
+export const FONTES = ["STF", "STJ", "JT"];
+export const rotuloFonte = (f) => (f === "JT" ? "Teses STJ" : f);
+const nomeEdicao = (f, n) => (f === "JT" ? `a Jurisprudência em Teses ${n}` : `o Informativo ${n} do ${f}`);
+
+// Consulta as fontes (no máximo a cada 12 h, salvo `forcar`). Falha de uma não derruba as outras.
 export async function verificarNovidades({ forcar = false } = {}) {
   const e = lerEstado();
   if (!forcar && e.verificadoEm && Date.now() - e.verificadoEm < INTERVALO_MS) return e;
-  const [stf, stj] = await Promise.allSettled([ultimoSTF(e.STF), ultimoSTJ()]);
+  const res = await Promise.allSettled([ultimoSTF(e.STF), ultimoSTJ(), ultimoJT()]);
   const novo = { ...e, verificadoEm: Date.now(), erros: {} };
-  if (stf.status === "fulfilled") novo.STF = stf.value; else novo.erros.STF = String(stf.reason?.message || stf.reason);
-  if (stj.status === "fulfilled") novo.STJ = stj.value; else novo.erros.STJ = String(stj.reason?.message || stj.reason);
+  FONTES.forEach((f, i) => { if (res[i].status === "fulfilled") novo[f] = res[i].value; else novo.erros[f] = String(res[i].reason?.message || res[i].reason); });
   gravarEstado(novo);
   return novo;
 }
@@ -260,12 +321,13 @@ export function marcarAvisado(trib, n) {
   gravarEstado(e);
 }
 
-// Maior nº de informativo já importado, por tribunal.
-export function ultimoImportado(st, trib) {
+// Maior nº já importado, por fonte (JT = edições da Jurisprudência em Teses).
+export function ultimoImportado(st, fonte) {
   let max = 0;
   for (const i of st.indicacoes || []) {
-    if (i.tipo !== "juris" || !i.nInformativo || String(i.tribunal || "").toUpperCase() !== trib) continue;
-    if (/teses|enunciado/i.test(i.categoria || "")) continue;
+    if (i.tipo !== "juris" || !i.nInformativo) continue;
+    const ehTeses = /teses/i.test(i.categoria || "");
+    if (fonte === "JT" ? !ehTeses : (ehTeses || /enunciado/i.test(i.categoria || "") || String(i.tribunal || "").toUpperCase() !== fonte)) continue;
     const n = parseInt((String(i.nInformativo).match(/\d+/) || ["0"])[0], 10);
     if (n > max) max = n;
   }
@@ -275,39 +337,40 @@ export function ultimoImportado(st, trib) {
 // Edições oficiais mais novas que o importado (para o selo e o aviso).
 export function novidadesPendentes(st) {
   const e = lerEstado();
-  return ["STF", "STJ"].filter((t) => e[t] && e[t].n > ultimoImportado(st, t)).map((t) => ({ trib: t, ...e[t] }));
+  return FONTES.filter((t) => e[t] && e[t].n > ultimoImportado(st, t)).map((t) => ({ trib: t, ...e[t] }));
 }
 
 // Baixa uma edição e devolve { itens, texto } (itens vazios → o chamador cai no caminho com IA).
 export async function baixarInformativo(trib, n) {
-  const url = trib === "STF" ? urlSTF(n) : urlSTJ(n);
+  const url = trib === "STF" ? urlSTF(n) : trib === "JT" ? urlJT(n) : urlSTJ(n);
   const { status, texto } = await baixarTexto(url);
-  if (status !== 200 || !texto) throw new Error(`O site do ${trib} respondeu ${status || "sem conexão"}.`);
-  const itens = trib === "STF" ? parseInformativoSTF(texto, { n }) : parseInformativoSTJ(texto, { n });
+  if (status !== 200 || !texto) throw new Error(`O site do ${trib === "JT" ? "STJ" : trib} respondeu ${status || "sem conexão"}.`);
+  const itens = trib === "STF" ? parseInformativoSTF(texto, { n }) : trib === "JT" ? parseJT(texto, { n }) : parseInformativoSTJ(texto, { n });
   return { itens, texto: itens.length ? "" : textoDaPagina(texto), url };
 }
 
-// Fluxo completo de interface: baixa, monta os julgados e abre a revisão do importador.
+// Fluxo completo de interface: baixa, monta os itens e abre a revisão do importador.
 export async function importarInformativoUI(app, trib, n) {
   const { toast, toastCarregando } = await import("./ui.js");
   const alvo = n || lerEstado()[trib]?.n;
-  if (!alvo) return toast(`Ainda não sei qual é o último Informativo do ${trib}. Toque em «Verificar».`, "erro");
-  const fecharCarregando = toastCarregando(`Baixando o Informativo ${alvo} do ${trib}…`);
+  if (!alvo) return toast(`Ainda não sei qual é a última edição (${rotuloFonte(trib)}). Toque em «Verificar».`, "erro");
+  const fecharCarregando = toastCarregando(`Baixando ${nomeEdicao(trib, alvo)}…`);
   let r;
   try { r = await baixarInformativo(trib, alvo); }
-  catch (err) { fecharCarregando(); return toast(err.message || "Não consegui baixar o informativo.", "erro"); }
+  catch (err) { fecharCarregando(); return toast(err.message || "Não consegui baixar a edição.", "erro"); }
   fecharCarregando();
   const { abrirAdicionarIndicacao } = await import("./screens/leiseca/importar.js");
   if (r.itens.length) {
-    abrirAdicionarIndicacao(app, "juris", "meta", { itens: r.itens, tribunal: trib });
-    toast(`${r.itens.length} julgados do Informativo ${alvo} do ${trib}. Revise e adicione.`);
+    abrirAdicionarIndicacao(app, "juris", "meta", { itens: r.itens, tribunal: trib === "JT" ? "STJ" : trib });
+    toast(`${r.itens.length} ${trib === "JT" ? "teses" : "julgados"} d${nomeEdicao(trib, alvo)}. Revise e adicione.`);
   } else {
-    abrirAdicionarIndicacao(app, "juris", "meta", { textoInicial: `Informativo nº ${alvo} — ${trib}\n\n${r.texto}` });
+    abrirAdicionarIndicacao(app, "juris", "meta", { textoInicial: `${trib === "JT" ? "Jurisprudência em Teses" : "Informativo"} nº ${alvo} — ${trib === "JT" ? "STJ" : trib}\n\n${r.texto}` });
     toast("Não reconheci o formato desta edição; o texto veio para você conferir e processar.", "erro");
   }
 }
 
 // Linha do selo: «Saiu o nº N · Importar» para o que é novo.
 export function chipNovidadeHTML(trib, info) {
-  return `<button class="ui-novo" data-action="importar-informativo" data-trib="${esc(trib)}" data-n="${esc(info.n)}" data-tip="Baixar o Informativo ${esc(info.n)} do ${esc(trib)} e revisar os julgados antes de adicionar.">Saiu o nº ${esc(info.n)} · Importar</button>`;
+  const dica = trib === "JT" ? `Baixar a Jurisprudência em Teses ${info.n}${info.titulo ? ` (${info.titulo})` : ""} e revisar as teses antes de adicionar.` : `Baixar o Informativo ${info.n} do ${trib} e revisar os julgados antes de adicionar.`;
+  return `<button class="ui-novo" data-action="importar-informativo" data-trib="${esc(trib)}" data-n="${esc(info.n)}" data-tip="${esc(dica)}">Saiu o nº ${esc(info.n)} · Importar</button>`;
 }
