@@ -50,8 +50,8 @@ function visiveis(itens, pv, ad) {
 // clicar (ou Enter); no «uma a uma» aparece inteiro.
 export function pvTexto(html, i, modo) {
   return modo === "lista"
-    ? `<div class="pv-texto is-curto" data-action="pv-ir" data-i="${i}" role="button" tabindex="0" data-tip="Abrir para ler inteiro">${html}</div>`
-    : `<div class="pv-texto">${html}</div>`;
+    ? `<div class="pv-texto is-curto" id="pv-txt-${i}" data-action="pv-ir" data-i="${i}" role="button" tabindex="0" data-tip="Abrir para ler inteiro">${html}</div>`
+    : `<div class="pv-texto" id="pv-txt-${i}">${html}</div>`;
 }
 
 // Escolha única dentro do editor (ex.: motivo do erro): botões com data-pv-opcao="grupo" e
@@ -76,13 +76,15 @@ const flex = (ad, f, m) => (ad.masc ? m : f);
 
 // Nome acessível com contexto: «questão 3: São atributos do ato…» — ao percorrer vários
 // controles iguais com o leitor de tela, a pessoa sabe de qual item é cada um.
+// Título curto vai inteiro no nome; título longo (enunciado) NÃO é cortado: o nome fica
+// «questão 3» e o texto completo chega como descrição (aria-describedby → pvTexto).
 function nomeItem(ad, it, n) {
   const t = String((ad.titulo ? ad.titulo(it) : "") || "").replace(/\s+/g, " ").trim();
-  return `${ad.singular} ${n}${t ? `: ${t.length > 60 ? t.slice(0, 57) + "…" : t}` : ""}`;
+  return `${ad.singular} ${n}${t && t.length <= 60 ? `: ${t}` : ""}`;
 }
 
 function checkHTML(i, dentro, rotulo) {
-  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
+  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" aria-describedby="pv-txt-${i}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
 }
 
 function editorHTML(itens, i, ad) {
@@ -243,6 +245,10 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
     fn(ctx, el, ev);
   };
   const salvar = (ctx) => pvSalvarEdicao(corpo, ctx.itens, ctx.pv, ctx.ad);
+  // O redesenho troca o DOM: o foco volta ao MESMO controle (quem navega por teclado não é
+  // jogado para o começo da janela a cada clique). Se ele não existir mais, nada acontece.
+  const focar = (seletor) => { const el = corpo.querySelector(seletor); if (el && !el.disabled) el.focus({ preventScroll: true }); else if (el) el.closest(".pv-barra")?.querySelector("button:not([disabled])")?.focus({ preventScroll: true }); };
+  const focarEditar = (i) => focar(`[data-action="pv-editar"][data-i="${i}"]`);
   const mover = (ctx, d) => {
     const vis = visiveis(ctx.itens, ctx.pv, ctx.ad);
     salvar(ctx);
@@ -300,10 +306,11 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
       }
       rerender();
       if (pv.modo === "uma") corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
+      else focar(`.pv-item[data-i="${i}"] .pv-check`);
     }),
-    "pv-todas": com((ctx) => { salvar(ctx); ctx.pv.fora.clear(); rerender(); }),
-    "pv-nenhuma": com((ctx) => { salvar(ctx); ctx.itens.forEach((_, i) => ctx.pv.fora.add(i)); rerender(); }),
-    "pv-filtro": com((ctx, el) => { salvar(ctx); ctx.pv.filtro = el.dataset.f; ctx.pv.cursor = 0; ctx.pv.editando = -1; rerender(); }),
+    "pv-todas": com((ctx) => { salvar(ctx); ctx.pv.fora.clear(); rerender(); focar('[data-action="pv-nenhuma"]'); }),
+    "pv-nenhuma": com((ctx) => { salvar(ctx); ctx.itens.forEach((_, i) => ctx.pv.fora.add(i)); rerender(); focar('[data-action="pv-todas"]'); }),
+    "pv-filtro": com((ctx, el) => { salvar(ctx); ctx.pv.filtro = el.dataset.f; ctx.pv.cursor = 0; ctx.pv.editando = -1; rerender(); focar(`[data-action="pv-filtro"][data-f="${el.dataset.f}"]`); }),
     "pv-modo": com((ctx, el) => {
       salvar(ctx);
       ctx.pv.modo = el.dataset.m;
@@ -329,12 +336,13 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
       rerender();
       corpo.querySelector(`[data-pv-editor="${ctx.pv.editando}"] textarea, [data-pv-editor="${ctx.pv.editando}"] input`)?.focus();
     }),
-    "pv-concluir": com((ctx) => { salvar(ctx); ctx.pv.editando = -1; rerender(); }),
-    "pv-cancelar": com((ctx) => { ctx.pv.editando = -1; rerender(); }),
+    "pv-concluir": com((ctx) => { const i = ctx.pv.editando; salvar(ctx); ctx.pv.editando = -1; rerender(); focarEditar(i); }),
+    "pv-cancelar": com((ctx) => { const i = ctx.pv.editando; ctx.pv.editando = -1; rerender(); focarEditar(i); }),
     "pv-espiar": com((ctx, el) => {
       const i = +el.dataset.i;
       if (ctx.pv.espiar.has(i)) ctx.pv.espiar.delete(i); else ctx.pv.espiar.add(i);
       rerender();
+      focar(`[data-action="pv-espiar"][data-i="${i}"]`);
     }),
   };
 }

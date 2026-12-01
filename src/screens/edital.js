@@ -425,59 +425,220 @@ function addDiscPanelHTML(texto = "", porItem = false) {
   </div>`;
 }
 
-function editalPreviewHTML(discs) {
-  const totTop = discs.reduce((a, d) => a + (d.topicos || []).length, 0);
-  return `<div class="card">
-    <div class="plano-h"><h2>Revisar ${plural(discs.length, "disciplina", "disciplinas")} e ${plural(totTop, "tópico", "tópicos")} antes de aplicar</h2></div>
-    <p class="muted small u-m-0 u-mb-8">Edite os nomes, remova (✕) o que não quiser e acrescente tópicos. Só o que estiver aqui será criado.</p>
-    <div class="u-mb-12"><button class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA — útil quando o texto veio bagunçado (OCR, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button> <span class="muted small">use se a separação automática não ficou boa</span></div>
-    <div class="ed-prev-lista">
-      ${discs
-        .map((d, di) => {
-          return `<div class="prev-card m-material ed-prev-disc">
-            <div class="prev-card-l1">
-              <input class="prev-inp ed-disc-nome" data-d="${di}" value="${esc(d.nome || "")}" placeholder="DISCIPLINA" />
-              <button class="prev-remover" data-action="remover-ed-disc" data-d="${di}" data-tip-pos="cima-dir" data-tip="Remover esta disciplina e seus tópicos">${icone("x")}</button>
-            </div>
-            <ul class="ed-prev-tops">
-              ${(d.topicos || [])
-                .map((t, ti) => `<li class="ed-prev-top">
-                  <input class="prev-inp ed-top-nome" data-d="${di}" data-t="${ti}" value="${esc(t || "")}" placeholder="Tópico" />
-                  <button class="prev-remover" data-action="remover-ed-top" data-d="${di}" data-t="${ti}" data-tip-pos="cima-dir" data-tip="Remover este tópico">${icone("x")}</button>
-                </li>`)
-                .join("")}
-            </ul>
-            <button class="lnk ed-prev-addtop" data-action="add-ed-top" data-d="${di}">${icone("plus")} tópico</button>
-          </div>`;
-        })
-        .join("")}
-    </div>
-    <button class="lnk u-mt-8" data-action="add-ed-disc">${icone("plus")} disciplina</button>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="voltar-ed" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-ed">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-ed">Aplicar ao edital</button>
-    </div>
-  </div>`;
+// REVISÃO DO EDITAL EM ÁRVORE (v0.22 — piloto). Disciplina → tópicos, leitura primeiro:
+//   • incluir por tópico; a caixa da disciplina marca/desmarca TODOS os tópicos dela, menos os
+//     que já estão no edital (estado «misto» quando só parte entra) — dito na própria tela;
+//   • duplicado (já no edital, ou repetido nesta lista) vem DE FORA, com etiqueta; incluir é
+//     escolha explícita item a item (sem o diálogo «pular repetidos?» no fim);
+//   • edital grande (> 40 tópicos) abre recolhido; abrir/fechar é botão com aria-expanded;
+//   • filtro «Atenção» (tópico vazio, muito longo — talvez vários juntos —, disciplina sem nome);
+//   • ✎ edita só o nome escolhido; rodapé fixo «Adicionar 8 disciplinas e 42 tópicos».
+// Estado em memória: estado.preview (dado) + estado.ev (seleção/visão), índices estáveis.
+const ED_LONGO = 180;
+const edChave = (d, t) => `${d}:${t}`;
+
+function novoEv(discs, st) {
+  const ev = { fora: new Set(), foraDisc: new Set(), abertos: new Set(), editando: null, novo: null, filtro: "todos", foco: null };
+  const info = edInfo(discs, st);
+  discs.forEach((d, di) => (d.topicos || []).forEach((_, ti) => { if (info.dup(di, ti)) ev.fora.add(edChave(di, ti)); }));
+  const total = discs.reduce((n, d) => n + (d.topicos || []).length, 0);
+  if (total <= 40) discs.forEach((_, di) => ev.abertos.add(di));
+  return ev;
+}
+
+// O que já existe no edital (por nome de disciplina) e o que se repete nesta lista.
+function edInfo(discs, st) {
+  const existentes = new Map();
+  for (const d of st.disciplinas) existentes.set(d.nome.trim().toLowerCase(), new Set(st.topicos.filter((t) => t.disciplinaId === d.id).map((t) => t.nome.trim().toLowerCase())));
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  const discExiste = (di) => existentes.has(norm(discs[di].nome));
+  const dupMotivo = (di, ti) => {
+    const n = norm(discs[di].topicos[ti]);
+    if (!n) return "";
+    if (existentes.get(norm(discs[di].nome))?.has(n)) return "Já no edital";
+    if (discs[di].topicos.slice(0, ti).some((x) => norm(x) === n)) return "Repetido nesta lista";
+    return "";
+  };
+  const alertaTop = (di, ti) => {
+    const t = String(discs[di].topicos[ti] || "").trim();
+    if (!t) return "Tópico vazio";
+    if (t.length > ED_LONGO) return "Muito longo — talvez sejam vários tópicos";
+    return "";
+  };
+  const alertaDisc = (di) => (!String(discs[di].nome || "").trim() ? "Disciplina sem nome" : "");
+  return { discExiste, dup: dupMotivo, alertaTop, alertaDisc };
+}
+
+function edEstadoDisc(discs, ev, info, di) {
+  const tops = discs[di].topicos || [];
+  if (!tops.length) return ev.foraDisc.has(di) ? "nao" : "sim";
+  const dentro = tops.filter((_, ti) => !ev.fora.has(edChave(di, ti))).length;
+  const elegiveis = tops.filter((_, ti) => !info.dup(di, ti)).length;
+  if (!dentro) return "nao";
+  return dentro >= elegiveis && tops.every((_, ti) => info.dup(di, ti) || !ev.fora.has(edChave(di, ti))) ? "sim" : "misto";
+}
+
+function edContagem(discs, ev, info) {
+  let nd = 0, nt = 0;
+  discs.forEach((d, di) => {
+    const nTop = (d.topicos || []).filter((_, ti) => !ev.fora.has(edChave(di, ti))).length;
+    nt += nTop;
+    if (nTop || (!(d.topicos || []).length && !ev.foraDisc.has(di))) nd++;
+  });
+  return { nd, nt };
+}
+
+function editalArvoreHTML(estado, st) {
+  const discs = estado.preview;
+  const ev = estado.ev;
+  const info = edInfo(discs, st);
+  const total = discs.reduce((n, d) => n + (d.topicos || []).length, 0);
+  const { nd, nt } = edContagem(discs, ev, info);
+  let nAtencao = 0, nDup = 0;
+  discs.forEach((d, di) => { if (info.alertaDisc(di)) nAtencao++; (d.topicos || []).forEach((_, ti) => { if (info.alertaTop(di, ti)) nAtencao++; if (info.dup(di, ti)) nDup++; }); });
+  if (ev.filtro === "atencao" && !nAtencao) ev.filtro = "todos";
+  if (ev.filtro === "dup" && !nDup) ev.filtro = "todos";
+  const filtrando = ev.filtro !== "todos";
+  const topVisivel = (di, ti) => ev.filtro === "atencao" ? !!info.alertaTop(di, ti) : ev.filtro === "dup" ? !!info.dup(di, ti) : true;
+  const discVisivel = (di) => !filtrando || (ev.filtro === "atencao" && info.alertaDisc(di)) || (discs[di].topicos || []).some((_, ti) => topVisivel(di, ti));
+  const ed = ev.editando;
+
+  const filtro = (f, rot, qtd, cls = "") => `<button type="button" class="pv-filtro${ev.filtro === f ? " on" : ""} ${cls}" data-action="ed-filtro" data-f="${f}" aria-pressed="${ev.filtro === f}">${rot} <span class="pv-mono">${qtd}</span></button>`;
+  const check = (estadoSel, action, attrs, rotulo) => `<button type="button" class="pv-check${estadoSel === "sim" ? " on" : estadoSel === "misto" ? " on is-misto" : ""}" role="checkbox" aria-checked="${estadoSel === "sim" ? "true" : estadoSel === "misto" ? "mixed" : "false"}" aria-label="${esc(rotulo)}" data-action="${action}" ${attrs}>${estadoSel === "sim" ? icone("check") : estadoSel === "misto" ? icone("minus") : ""}</button>`;
+  const editorLinha = (valor, rotulo, multi) => `<div class="pv-arv-editor">
+      ${multi ? `<textarea class="pv-inp" data-ed-campo rows="2" aria-label="${esc(rotulo)}">${esc(valor)}</textarea>` : `<input class="pv-inp" data-ed-campo value="${esc(valor)}" aria-label="${esc(rotulo)}" />`}
+      <div class="pv-editor-acoes"><button type="button" class="btn btn-ghost btn-sm" data-action="ed-cancelar">Cancelar</button><button type="button" class="btn btn-soft btn-sm" data-action="ed-concluir">${icone("check")} Concluir</button></div>
+    </div>`;
+
+  const discHTML = (d, di) => {
+    if (!discVisivel(di)) return "";
+    const tops = d.topicos || [];
+    const sel = edEstadoDisc(discs, ev, info, di);
+    const aberto = filtrando || ev.abertos.has(di);
+    const nome = String(d.nome || "").trim();
+    const alerta = info.alertaDisc(di);
+    const dentro = tops.filter((_, ti) => !ev.fora.has(edChave(di, ti))).length;
+    const editandoNome = ed && ed.d === di && ed.t === -1;
+    const topHTML = (t, ti) => {
+      if (!topVisivel(di, ti)) return "";
+      const k = edChave(di, ti);
+      const inc = !ev.fora.has(k);
+      const dup = info.dup(di, ti);
+      const al = info.alertaTop(di, ti);
+      const txt = String(t || "").trim();
+      if (ed && ed.d === di && ed.t === ti) {
+        return `<li class="pv-arv-top is-editando">${check(inc ? "sim" : "nao", "ed-inc-top", `data-d="${di}" data-t="${ti}"`, `Incluir tópico: ${txt || "(vazio)"}`)}<div class="pv-arv-top-corpo">${editorLinha(txt, "Nome do tópico", true)}</div></li>`;
+      }
+      return `<li class="pv-arv-top${inc ? "" : " is-fora"}${al ? " is-alerta" : ""}">
+          ${check(inc ? "sim" : "nao", "ed-inc-top", `data-d="${di}" data-t="${ti}"`, `Incluir tópico: ${txt || "(vazio)"}${dup ? ` (${dup.toLowerCase()})` : ""}`)}
+          <div class="pv-arv-top-corpo">
+            <span class="pv-arv-top-txt">${txt ? esc(txt) : '<span class="pv-muted">(tópico vazio)</span>'}</span>
+            ${dup ? `<span class="pv-chip is-dup">${icone("copy")} ${esc(dup)}${inc ? " · vai duplicar" : ""}</span>` : ""}
+            ${al ? `<span class="pv-alerta-tag">${icone("triangle-alert")} ${esc(al)}</span>` : ""}
+          </div>
+          <button type="button" class="pv-ico" data-action="ed-editar" data-d="${di}" data-t="${ti}" aria-label="Editar tópico: ${esc(txt || "(vazio)")}" data-tip="Editar">${icone("pencil-line")}</button>
+        </li>`;
+    };
+    return `<section class="pv-arv-disc${sel === "nao" ? " is-fora" : ""}${alerta ? " is-alerta" : ""}">
+        <div class="pv-arv-cab">
+          ${check(sel, "ed-inc-disc", `data-d="${di}"`, `Incluir a disciplina ${nome || "(sem nome)"} e todos os seus tópicos, menos os que já estão no edital`)}
+          ${editandoNome
+            ? `<div class="pv-arv-top-corpo">${editorLinha(nome, "Nome da disciplina", false)}</div>`
+            : `<button type="button" class="pv-arv-toggle" data-action="ed-abrir" data-d="${di}" aria-expanded="${aberto}" aria-controls="ed-tops-${di}"${filtrando ? " disabled" : ""}>
+                ${icone("chevron-right")}
+                <span class="pv-arv-nome">${nome ? esc(nome) : '<span class="pv-muted">(disciplina sem nome)</span>'}</span>
+                <span class="pv-arv-conta">${tops.length ? `${dentro} de ${plural(tops.length, "tópico", "tópicos")}` : "sem tópicos"}</span>
+              </button>
+              ${info.discExiste(di) ? `<span class="pv-chip" data-tip="Os tópicos marcados entram nesta disciplina que você já tem.">já existe</span>` : ""}
+              ${alerta ? `<span class="pv-alerta-tag">${icone("triangle-alert")} ${esc(alerta)}</span>` : ""}
+              <button type="button" class="pv-ico" data-action="ed-editar" data-d="${di}" data-t="-1" aria-label="Renomear disciplina ${esc(nome || "(sem nome)")}" data-tip="Renomear">${icone("pencil-line")}</button>`}
+        </div>
+        <ul class="pv-arv-tops" id="ed-tops-${di}"${aberto ? "" : " hidden"}>
+          ${tops.map(topHTML).join("")}
+          ${filtrando ? "" : `<li class="pv-arv-add"><button type="button" class="lnk pv-lnk" data-action="ed-add-top" data-d="${di}">${icone("plus")} tópico</button></li>`}
+        </ul>
+      </section>`;
+  };
+
+  const cab = `<div class="pv-cab">
+      <div class="pv-resumo">
+        <span class="pv-total"><b class="pv-mono">${discs.length}</b> ${discs.length === 1 ? "disciplina" : "disciplinas"} · <b class="pv-mono">${total}</b> ${total === 1 ? "tópico" : "tópicos"}</span>
+        <span class="pv-sep">·</span><span><b class="pv-mono">${nt}</b> ${nt === 1 ? "tópico incluído" : "tópicos incluídos"}</span>
+        ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção</span>` : ""}
+        <span class="pv-sp"></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA — útil quando o texto veio bagunçado (OCR, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
+      </div>
+      <div class="pv-barra">
+        ${filtro("todos", "Todas", discs.length)}
+        ${nAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
+        ${nDup ? filtro("dup", "Já no edital", nDup) : ""}
+        <span class="pv-sp"></span>
+        ${filtrando ? "" : `<button type="button" class="lnk pv-lnk" data-action="ed-expandir">Expandir tudo</button><button type="button" class="lnk pv-lnk" data-action="ed-recolher">Recolher tudo</button>`}
+        <button type="button" class="lnk pv-lnk" data-action="ed-todas">Marcar todas</button>
+        <button type="button" class="lnk pv-lnk" data-action="ed-nenhuma">Nenhuma</button>
+      </div>
+      <p class="pv-legenda">${icone("info")} Marcar uma disciplina inclui todos os tópicos dela, menos os que já estão no edital — esses vêm de fora e só entram se você marcar um a um.</p>
+    </div>`;
+
+  const rotulo = nd || nt ? `Adicionar ${plural(nd, "disciplina", "disciplinas")}${nt ? ` e ${plural(nt, "tópico", "tópicos")}` : ""}` : "Adicionar";
+  const pe = `<div class="pv-pe">
+      <button type="button" class="btn btn-ghost" data-action="voltar-ed" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
+      <button type="button" class="lnk pv-lnk" data-action="ed-add-disc">${icone("plus")} disciplina</button>
+      <span class="pv-sp"></span>
+      <button type="button" class="btn btn-ghost pv-descartar" data-action="descartar-ed">Descartar</button>
+      <button type="button" class="btn btn-primary" data-action="aceitar-ed" ${nd || nt ? "" : "disabled"}>${esc(rotulo)}</button>
+    </div>`;
+  const corpo = discs.map(discHTML).join("") || `<p class="pv-vazio">Nada neste filtro.</p>`;
+  return `<div class="pv-shell pv-arv">${cab}${nd || nt ? "" : `<p class="pv-aviso-vazio">Nada incluído. Marque ao menos uma disciplina ou tópico, ou volte para corrigir o texto.</p>`}<div class="pv-arv-lista">${corpo}</div>${pe}</div>`;
+}
+
+// Copia o campo em edição (se houver) para o dado. Tópico novo deixado vazio some.
+function edSalvarEdicao(corpo, estado, cancelar = false) {
+  const ev = estado.ev;
+  const ed = ev && ev.editando;
+  if (!ed) return;
+  const campo = corpo.querySelector("[data-ed-campo]");
+  const disc = estado.preview[ed.d];
+  if (!cancelar && campo && disc) {
+    const v = campo.value.replace(/\s+/g, " ").trim();
+    if (ed.t === -1) disc.nome = v; else disc.topicos[ed.t] = v;
+  }
+  if (ev.novo && ev.novo.d === ed.d && ev.novo.t === ed.t && disc && !String(ed.t === -1 ? disc.nome : disc.topicos[ed.t] || "").trim()) {
+    if (ed.t === -1 && !disc.topicos.length) estado.preview.splice(ed.d, 1);
+    else if (ed.t >= 0 && ed.t === disc.topicos.length - 1) disc.topicos.pop();
+  }
+  ev.novo = null;
+  ev.editando = null;
 }
 
 // Janela modal "Adicionar ao edital" — fluxo stateful (digitar/colar/importar → preview
 // editável → aplicar) com render-loop próprio (abrirJanelaFluxo).
 function abrirAddEdital(app) {
   const { store } = app;
-  const estado = { preview: null, texto: "", porItem: false };
+  const estado = { preview: null, ev: null, texto: "", porItem: false };
   abrirJanelaFluxo({
     titulo: "Adicionar ao edital",
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.preview);
       if (estado.preview) {
-        corpo.innerHTML = editalPreviewHTML(estado.preview);
-        corpo.querySelectorAll(".ed-disc-nome").forEach((el) =>
-          el.addEventListener("input", () => { const d = +el.getAttribute("data-d"); if (estado.preview[d]) estado.preview[d].nome = el.value; }));
-        corpo.querySelectorAll(".ed-top-nome").forEach((el) =>
-          el.addEventListener("input", () => { const d = +el.getAttribute("data-d"); const t = +el.getAttribute("data-t"); if (estado.preview[d] && estado.preview[d].topicos) estado.preview[d].topicos[t] = el.value; }));
+        if (!estado.ev) estado.ev = novoEv(estado.preview, store.get());
+        corpo.innerHTML = editalArvoreHTML(estado, store.get());
+        // Campo em edição: Enter conclui, Esc cancela (sem fechar a janela).
+        const campo = corpo.querySelector("[data-ed-campo]");
+        if (campo) {
+          campo.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); corpo.querySelector('[data-action="ed-concluir"]')?.click(); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); corpo.querySelector('[data-action="ed-cancelar"]')?.click(); }
+          });
+          campo.focus();
+          if (campo.setSelectionRange) campo.setSelectionRange(campo.value.length, campo.value.length);
+        } else if (estado.ev.foco) {
+          // O redesenho troca o DOM: devolve o foco ao mesmo controle (navegação por teclado).
+          corpo.querySelector(estado.ev.foco)?.focus({ preventScroll: true });
+        }
+        estado.ev.foco = null;
         return;
       }
       corpo.innerHTML = addDiscPanelHTML(estado.texto, estado.porItem);
@@ -516,6 +677,7 @@ function abrirAddEdital(app) {
             const ds = await store.estruturarEditalDePDF(dataB64, f.type || "application/pdf");
             if (ds && ds.length) {
               estado.preview = ds;
+              estado.ev = null;
               const tot = ds.reduce((a, d) => a + d.topicos.length, 0);
               toast(`${plural(ds.length, "disciplina", "disciplinas")} e ${plural(tot, "tópico", "tópicos")} organizados pela IA. Revise e aplique.`, "ok");
               rerender();
@@ -564,6 +726,7 @@ function abrirAddEdital(app) {
         if (!estrutura.length || (!total && estrutura.every((d) => !d.nome))) return toast("Não consegui identificar disciplinas nem tópicos. Confira o texto.", "erro");
         estado.texto = texto;
         estado.preview = estrutura;
+        estado.ev = null;
         rerender();
       },
       // Reestrutura o edital com IA (formatos bagunçados: OCR, 2 colunas, numerado).
@@ -573,46 +736,113 @@ function abrirAddEdital(app) {
         if (!texto.trim()) return toast("Não há texto do edital para estruturar.", "erro");
         const ds = await comOcupado(() => store.estruturarEditalIA(texto), { botao: el, msg: "Estruturando o edital com a IA…" });
         if (ds == null) return;
-        if (ds.length) { estado.texto = texto; estado.preview = ds; toast(`${plural(ds.length, "disciplina estruturada", "disciplinas estruturadas")} pela IA. Revise e aplique.`, "ok"); rerender(); }
+        if (ds.length) { estado.texto = texto; estado.preview = ds; estado.ev = null; toast(`${plural(ds.length, "disciplina estruturada", "disciplinas estruturadas")} pela IA. Revise e aplique.`, "ok"); rerender(); }
         else toast("A IA não retornou uma estrutura. Mantive a versão atual.", "erro");
       },
-      "remover-ed-disc": (el) => {
-        const d = parseInt(el.getAttribute("data-d"), 10);
-        if (estado.preview) estado.preview.splice(d, 1);
-        if (estado.preview && !estado.preview.length) estado.preview = null;
-        rerender();
-      },
-      "remover-ed-top": (el) => {
-        const d = parseInt(el.getAttribute("data-d"), 10); const t = parseInt(el.getAttribute("data-t"), 10);
-        if (estado.preview && estado.preview[d]) estado.preview[d].topicos.splice(t, 1);
-        rerender();
-      },
-      "add-ed-top": (el) => {
-        const d = parseInt(el.getAttribute("data-d"), 10);
-        if (estado.preview && estado.preview[d]) estado.preview[d].topicos.push("");
-        rerender();
-      },
-      "add-ed-disc": () => { if (estado.preview) estado.preview.push({ nome: "", topicos: [] }); rerender(); },
-      "voltar-ed": () => { estado.preview = null; rerender(); },
+      ...(() => {
+        const ev = () => estado.ev;
+        const dd = (el) => +el.getAttribute("data-d");
+        const tt = (el) => +el.getAttribute("data-t");
+        const sel = (acao, d, t) => `[data-action="${acao}"][data-d="${d}"]${t === undefined ? "" : `[data-t="${t}"]`}`;
+        const info = () => edInfo(estado.preview, store.get());
+        const incluirDisc = (di, sim) => {
+          const i = info();
+          (estado.preview[di].topicos || []).forEach((_, ti) => {
+            const k = edChave(di, ti);
+            if (sim && !i.dup(di, ti)) ev().fora.delete(k);
+            else if (!sim) ev().fora.add(k);
+          });
+          if (sim) ev().foraDisc.delete(di); else ev().foraDisc.add(di);
+        };
+        return {
+          "ed-inc-top": (el) => {
+            edSalvarEdicao(corpo, estado);
+            const k = edChave(dd(el), tt(el));
+            if (ev().fora.has(k)) ev().fora.delete(k); else ev().fora.add(k);
+            ev().foco = sel("ed-inc-top", dd(el), tt(el));
+            rerender();
+          },
+          "ed-inc-disc": (el) => {
+            edSalvarEdicao(corpo, estado);
+            const di = dd(el);
+            incluirDisc(di, edEstadoDisc(estado.preview, ev(), info(), di) !== "sim");
+            ev().foco = sel("ed-inc-disc", di);
+            rerender();
+          },
+          "ed-abrir": (el) => {
+            const di = dd(el);
+            if (ev().abertos.has(di)) ev().abertos.delete(di); else ev().abertos.add(di);
+            ev().foco = sel("ed-abrir", di);
+            rerender();
+          },
+          "ed-expandir": () => { estado.preview.forEach((_, di) => ev().abertos.add(di)); ev().foco = '[data-action="ed-expandir"]'; rerender(); },
+          "ed-recolher": () => { ev().abertos.clear(); ev().foco = '[data-action="ed-recolher"]'; rerender(); },
+          "ed-todas": () => { edSalvarEdicao(corpo, estado); estado.preview.forEach((_, di) => incluirDisc(di, true)); ev().foco = '[data-action="ed-todas"]'; rerender(); },
+          "ed-nenhuma": () => { edSalvarEdicao(corpo, estado); estado.preview.forEach((_, di) => incluirDisc(di, false)); ev().foco = '[data-action="ed-nenhuma"]'; rerender(); },
+          "ed-filtro": (el) => { edSalvarEdicao(corpo, estado); ev().filtro = el.dataset.f; ev().foco = `[data-action="ed-filtro"][data-f="${el.dataset.f}"]`; rerender(); },
+          "ed-editar": (el) => {
+            edSalvarEdicao(corpo, estado);
+            ev().editando = { d: dd(el), t: tt(el) };
+            if (tt(el) >= 0) ev().abertos.add(dd(el));
+            rerender();
+          },
+          "ed-concluir": () => {
+            const ed = ev().editando;
+            edSalvarEdicao(corpo, estado);
+            if (ed && estado.preview[ed.d]) ev().foco = sel("ed-editar", ed.d, ed.t);
+            rerender();
+          },
+          "ed-cancelar": () => {
+            const ed = ev().editando;
+            edSalvarEdicao(corpo, estado, true);
+            if (ed && estado.preview[ed.d]) ev().foco = sel("ed-editar", ed.d, ed.t);
+            rerender();
+          },
+          "ed-add-top": (el) => {
+            edSalvarEdicao(corpo, estado);
+            const di = dd(el);
+            estado.preview[di].topicos.push("");
+            const ti = estado.preview[di].topicos.length - 1;
+            ev().abertos.add(di);
+            ev().editando = { d: di, t: ti };
+            ev().novo = { d: di, t: ti };
+            rerender();
+          },
+          "ed-add-disc": () => {
+            edSalvarEdicao(corpo, estado);
+            estado.preview.push({ nome: "", topicos: [] });
+            const di = estado.preview.length - 1;
+            ev().abertos.add(di);
+            ev().filtro = "todos";
+            ev().editando = { d: di, t: -1 };
+            ev().novo = { d: di, t: -1 };
+            rerender();
+          },
+        };
+      })(),
+      "voltar-ed": () => { estado.preview = null; estado.ev = null; rerender(); },
       "descartar-ed": () => fechar(),
-      "aceitar-ed": async () => {
-        const estrutura = (estado.preview || [])
-          .map((d) => ({ nome: (d.nome || "").trim(), topicos: (d.topicos || []).map((t) => (t || "").trim()).filter(Boolean) }))
-          .filter((d) => d.nome || d.topicos.length);
-        if (!estrutura.length) return toast("Nada para acrescentar.", "erro");
-        let modo = "pular";
-        const dup = store.analisarEditalDup(estrutura);
-        if (dup.repetidos > 0) {
-          const escolha = await escolher(`${plural(dup.repetidos, "tópico desta importação já existe", "tópicos desta importação já existem")} no edital. O que você quer fazer?`, [
-            { label: "Pular os repetidos", value: "pular", cls: "btn-primary" },
-            { label: "Adicionar mesmo assim", value: "duplicar" },
-            { label: "Cancelar", value: "cancelar" },
-          ]);
-          if (!escolha || escolha === "cancelar") return;
-          modo = escolha;
+      "aceitar-ed": () => {
+        edSalvarEdicao(corpo, estado);
+        const ev = estado.ev;
+        const semNome = estado.preview.some((d, di) => !String(d.nome || "").trim() && edEstadoDisc(estado.preview, ev, edInfo(estado.preview, store.get()), di) !== "nao");
+        if (semNome) {
+          ev.filtro = "atencao";
+          rerender();
+          return toast("Há disciplina incluída sem nome. Dê um nome ou deixe-a de fora.", "erro");
         }
-        const r = store.aplicarEdital(estrutura, modo);
-        toast(`${plural(r.disciplinas, "disciplina", "disciplinas")} e ${plural(r.topicos, "tópico", "tópicos")} acrescentados${r.pulados ? ` · ${plural(r.pulados, "repetido pulado", "repetidos pulados")}` : ""}.`);
+        const estrutura = estado.preview
+          .map((d, di) => ({
+            nome: String(d.nome || "").trim(),
+            topicos: (d.topicos || []).map((t, ti) => (ev.fora.has(edChave(di, ti)) ? "" : String(t || "").trim())).filter(Boolean),
+            soDisc: !(d.topicos || []).length && !ev.foraDisc.has(di),
+          }))
+          .filter((d) => d.nome && (d.topicos.length || d.soDisc))
+          .map(({ nome, topicos }) => ({ nome, topicos }));
+        if (!estrutura.length) return toast("Nada incluído para acrescentar.", "erro");
+        // Os repetidos que ficaram incluídos foram marcados um a um: entram ("duplicar").
+        const r = store.aplicarEdital(estrutura, "duplicar");
+        toast(`${plural(r.disciplinas, "disciplina", "disciplinas")} e ${plural(r.topicos, "tópico", "tópicos")} acrescentados.`);
         fechar();
         app.refresh();
       },
