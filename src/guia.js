@@ -79,6 +79,7 @@ export const GUIA = [
         <li><b>Busca no material</b> — palavra exata, offline, conforme você digita.</li>
         <li><b>Busca por significado</b> (IA) — acha pelo sentido; é preciso indexar ("separar") os materiais antes.</li>
         <li>Cada material pode ser <b>grifado</b> (selecione o texto) e ter os <b>tópicos detectados</b> pela IA para agendar revisão.</li>
+        <li><b>Gerar de várias fontes</b> — junte materiais, resumos, notas, aulas transcritas e até arquivos do computador, diga o <b>foco</b> (ex.: «prescrição e decadência») e gere um <b>resumo</b> (com «Salvar em PDF»), questões, itens C/E, flashcards ou um mapa. A IA recebe os trechos que mais falam do foco, de todas as fontes marcadas, e o resumo cita de onde veio cada parte. O mesmo modo aparece em «Gerar com IA» de Resumos, Questões, Flashcards e Mapas.</li>
       </ul>` },
 
   { id: "leijuris", grupo: "Estudar", titulo: "Lei Seca · Jurisprudência", html: `

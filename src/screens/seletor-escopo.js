@@ -4,7 +4,10 @@
 // material (nunca "o conhecimento do Mentor" solto). Resolve um ESCOPO (store.resolverEscopo).
 // Janela via abrirJanelaFluxo + shim { store, refresh } (o app.refresh real não alcança a
 // janela, que vive fora do root) — mesmo padrão dos outros modais.
-import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
+import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir } from "../ui.js";
+import { listarFontes, montarEscopoMulti } from "../fontes-multi.js";
+import { lerArquivoTexto } from "../pdf.js";
+import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
 import { esc, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
@@ -36,13 +39,15 @@ function contextoDoMaterial(st, doc) {
   return t ? t.nome : "";
 }
 
-export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar com IA", permiteExtrair = false } = {}) {
+export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar com IA", permiteExtrair = false, varias = false } = {}) {
   const store = app.store;
   if (!store.iaDisponivel()) return avisoIA(app, titulo);
   const cfg = TIPOS[tipo] || TIPOS.flashcards;
   // matBlocos: subtópicos (índices) marcados — pode ser mais de um, para gerar combinando
   // vários de uma vez (pedido do usuário: "e se eu quiser dois?"). Vazio = material inteiro.
-  const estado = { docId: "", matBlocos: [], n: cfg.padrao, dificuldade: "medio" };
+  const estado = { docId: "", matBlocos: [], n: cfg.padrao, dificuldade: "medio",
+    // Várias fontes: ids marcados ("doc:…", "res:…", "aula:…", "arq:…"), foco e arquivos soltos.
+    varias: !!varias, sel: new Set(), foco: "", filtro: "", arquivos: {}, lendo: 0 };
   let ocupado = false;
   let rerender = () => {};
   let fecharJanela = () => {};
@@ -70,6 +75,7 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
 
   async function gerar() {
     if (ocupado) return;
+    if (estado.varias) return gerarVarias();
     // Conteúdo sob demanda: neste aparelho o material pode existir só como ficha. Sem baixar
     // antes, `resolverEscopo` devolveria texto vazio e o usuário levaria um "escolha um
     // material" logo depois de ter escolhido um — o erro mais confuso possível.
@@ -102,6 +108,68 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
       if (qtd) abrirResultado(lote, rot);
       else rerender();
     }
+  }
+
+  // Várias fontes: monta o escopo (baixa material do cofre e transcrição se preciso) e gera.
+  async function gerarVarias() {
+    if (!estado.sel.size) return toast("Marque ao menos uma fonte.", "erro");
+    ocupado = true;
+    rerender();
+    let escopo;
+    try { escopo = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos }); }
+    catch (e) { ocupado = false; rerender(); return toast("Não consegui ler as fontes escolhidas agora.", "erro"); }
+    if (!escopo.texto) { ocupado = false; rerender(); return toast("As fontes marcadas não têm texto para usar.", "erro"); }
+    const av = escopo.avisos || {};
+    if (estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) {
+      ocupado = false; rerender();
+      return toast(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`, "erro");
+    }
+    toast(`Gerando ${cfg.rotulo} com IA a partir de ${estado.sel.size} fonte${estado.sel.size > 1 ? "s" : ""}…`);
+    const rot = rotuloLote(escopo);
+    const lote = store.iniciarLoteGeracao(rot);
+    let qtd = 0;
+    try {
+      const res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
+      qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
+      const fora = av.semRelevancia && av.semRelevancia.length ? ` (sem nada sobre o foco: ${av.semRelevancia.join(", ").slice(0, 120)})` : "";
+      if (!qtd) toast("A IA não retornou nada.", "erro");
+      else if (tipo === "resumo" && res && res.id) {
+        // «Gerar um PDF sobre aquele aspecto»: o resumo já sai com o atalho para salvar em PDF.
+        toast(`Resumo pronto${fora}.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 15000, onAcao: () => imprimir(`Resumo — ${res.titulo}`, `<div class="print-meta">Fontes: ${esc((escopo.fonte.fontes || []).join("; "))}</div><div class="resumo-corpo">${sanitize(res.conteudoHTML || "")}</div>`) });
+      } else toast(`Gerei ${qtd} ${cfg.rotulo} (IA)${fora}.`);
+    } catch (e) {
+      toast(humanizarErroIA(e), "erro");
+    } finally {
+      store.encerrarLoteGeracao();
+      ocupado = false;
+      if (qtd) abrirResultado(lote, rot);
+      else rerender();
+    }
+  }
+
+  // Lista de fontes (materiais, resumos/notas, aulas transcritas, arquivos soltos) com busca.
+  function variasHTML() {
+    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador` }))];
+    const f = estado.filtro.trim().toLowerCase();
+    const visiveis = f ? todas.filter((x) => (x.titulo + " " + x.sub).toLowerCase().includes(f) || estado.sel.has(x.id)) : todas;
+    const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos"], ["nota", "Notas"], ["aula", "Aulas transcritas"]];
+    const grupos = GRUPOS.map(([t, nome]) => {
+      const itens = visiveis.filter((x) => x.tipo === t);
+      if (!itens.length) return "";
+      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span></span></label>`).join("")}</div>`;
+    }).join("");
+    const n = estado.sel.size;
+    return `
+      <label class="vf-foco-lbl u-mt-8">Foco <span class="muted small">(opcional — o assunto que você quer; vazio = o conteúdo todo)</span>
+        <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="ex.: prescrição e decadência" class="vf-foco" />
+      </label>
+      <div class="vf-barra u-mt-12">
+        <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
+        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos do computador<input type="file" data-se="arquivos" multiple accept=".pdf,.txt,.md,image/*" hidden /></label>
+      </div>
+      ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}
+      <div class="vf-lista" data-rolagem="vf-lista">${grupos || `<p class="muted small">Nada encontrado.</p>`}</div>
+      <p class="muted small u-mt-8">${n ? `${n} fonte${n > 1 ? "s" : ""} marcada${n > 1 ? "s" : ""}.` : "Marque as fontes que entram."} Com foco, a IA recebe os trechos que mais falam dele, de todas as fontes marcadas.</p>`;
   }
 
   async function extrair() {
@@ -164,9 +232,14 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
       const soNaNuvem = !!(docSel && store.conteudoPendente(docSel));
       const temConteudo = !!(escopo && escopo.texto) || soNaNuvem;
 
+      const podeGerar = estado.varias ? estado.sel.size > 0 && !estado.lendo : temConteudo;
       corpo.innerHTML = `
-        <p class="muted small" style="margin-top:0; display:flex; align-items:center; gap:7px"><span class="orb orb-xs" aria-hidden="true"></span><span>A IA gera a partir do <b>material importado</b> que você escolher (ou de um <b>subtópico</b> específico dele).</span></p>
-        ${materialHTML(st)}
+        <div class="seg vf-seg" role="group" aria-label="De onde gerar">
+          <button type="button" data-se="modo" data-v="um" class="${estado.varias ? "" : "on"}" aria-pressed="${!estado.varias}">Um material</button>
+          <button type="button" data-se="modo" data-v="varias" class="${estado.varias ? "on" : ""}" aria-pressed="${estado.varias}">Várias fontes</button>
+        </div>
+        <p class="muted small" style="margin-top:10px; display:flex; align-items:center; gap:7px"><span class="orb orb-xs" aria-hidden="true"></span><span>${estado.varias ? "Junte <b>materiais, resumos, notas, aulas transcritas e arquivos</b> do computador, e diga o <b>foco</b>." : "A IA gera a partir do <b>material importado</b> que você escolher (ou de um <b>subtópico</b> específico dele)."}</span></p>
+        ${estado.varias ? variasHTML() : materialHTML(st)}
         ${
           cfg.pedeQuantidade
             ? `<div class="form-row" style="gap:14px; margin-top:12px; align-items:flex-end">
@@ -187,14 +260,14 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
               </div>`
             : ""
         }
-        <p class="muted small u-mt-12">${
+        <p class="muted small u-mt-12" ${estado.varias ? "hidden" : ""}>${
           temConteudo
             ? "Escopo: " + esc(escopo.contexto || "")
             : "Escolha um material."
         }</p>
         <div class="form-acoes">
-          ${cfg.extrair && permiteExtrair ? `<button class="btn btn-ghost" data-se="extrair" ${ocupado ? "disabled" : ""} data-tip="Puxa itens que JÁ existem no material (não inventa).">${icone("clipboard-list")} Extrair do material</button>` : ""}
-          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!temConteudo || ocupado ? "disabled" : ""} data-tip="Gera a partir do material do escopo escolhido.">${ocupado ? "Processando…" : `${icone("sparkles")} Gerar`}</button>
+          ${cfg.extrair && permiteExtrair && !estado.varias ? `<button class="btn btn-ghost" data-se="extrair" ${ocupado ? "disabled" : ""} data-tip="Puxa itens que JÁ existem no material (não inventa).">${icone("clipboard-list")} Extrair do material</button>` : ""}
+          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""} data-tip="Gera a partir do material do escopo escolhido.">${ocupado ? "Processando…" : `${icone("sparkles")} Gerar`}</button>
         </div>`;
 
       // ---- listeners (reatados a cada rerender) ----
@@ -220,6 +293,30 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
         estado.dificuldade = e.target.value;
       });
       corpo.querySelector('[data-se="gerar"]')?.addEventListener("click", () => gerar());
+      corpo.querySelectorAll('[data-se="modo"]').forEach((b) => b.addEventListener("click", () => { estado.varias = b.dataset.v === "varias"; rerender(); }));
+      corpo.querySelectorAll('[data-se="fonte"]').forEach((chk) => chk.addEventListener("change", (e) => {
+        if (e.target.checked) estado.sel.add(e.target.value); else estado.sel.delete(e.target.value);
+        rerender();
+      }));
+      // Foco: sem redesenhar a cada tecla (não perde o cursor). Filtro: redesenha e devolve o cursor.
+      corpo.querySelector('[data-se="foco"]')?.addEventListener("input", (e) => { estado.foco = e.target.value; });
+      corpo.querySelector('[data-se="filtro"]')?.addEventListener("input", (e) => {
+        estado.filtro = e.target.value; const pos = e.target.selectionStart; rerender();
+        const novo = corpo.querySelector('[data-se="filtro"]'); if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch (_) { /* tipo search */ } }
+      });
+      corpo.querySelector('[data-se="arquivos"]')?.addEventListener("change", async (e) => {
+        const files = [...(e.target.files || [])];
+        if (!files.length) return;
+        estado.lendo += files.length; rerender();
+        for (const f of files) {
+          try {
+            const texto = (await lerArquivoTexto(f, store.get().config, "material de estudo para concurso: transcreva fielmente o texto")) || "";
+            if (texto.trim()) { const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); estado.arquivos[id] = { nome: f.name, texto }; estado.sel.add("arq:" + id); }
+            else toast(`${f.name}: sem texto reconhecido.`, "erro");
+          } catch (_) { toast(`${f.name}: não consegui ler.`, "erro"); }
+          estado.lendo--; rerender();
+        }
+      });
       corpo.querySelector('[data-se="extrair"]')?.addEventListener("click", extrair);
     },
   });

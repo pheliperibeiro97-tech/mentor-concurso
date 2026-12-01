@@ -405,7 +405,7 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.")}
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar de várias fontes</button>`)}
 
     ${
       docs.length
@@ -659,6 +659,20 @@ export default function renderDocumentos(root, app) {
   };
 
   bindActions(root, {
+    // Várias fontes → resumo/questões/C-E/flashcards/mapa (src/fontes-multi.js).
+    "gerar-varias": async () => {
+      const t = await escolher("O que gerar a partir das fontes que você escolher?", [
+        { value: "resumo", label: "Resumo (com opção de salvar em PDF)", cls: "btn-primary" },
+        { value: "questoes", label: "Questões de múltipla escolha" },
+        { value: "ce", label: "Itens Certo/Errado" },
+        { value: "flashcards", label: "Flashcards" },
+        { value: "mapa", label: "Mapa mental" },
+      ], { lista: true });
+      if (!t) return;
+      const { abrirSeletorEscopo } = await import("./seletor-escopo.js");
+      const tit = { resumo: "Resumo de várias fontes", questoes: "Questões de várias fontes", ce: "Itens C/E de várias fontes", flashcards: "Flashcards de várias fontes", mapa: "Mapa mental de várias fontes" }[t];
+      abrirSeletorEscopo(app, { tipo: t, titulo: tit, varias: true });
+    },
     "toggle-form": () => abrirImportarMaterial(app),
     // Baixar em LOTE: tudo, ou só a matéria que está sendo estudada.
     "baixar-todos-conteudos": async (el) => baixarLote(el, store.pendentesParaBaixar(), "todos os materiais"),
