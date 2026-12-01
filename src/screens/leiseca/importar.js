@@ -5,6 +5,7 @@
 import { abrirJanelaFluxo, toast, toastCarregando, avisoIA, comOcupado, ligarDropZone, plural, dicaArquivo, campoMaterialHTML, ligarCampoMaterial } from "../../ui.js";
 import { ligarImportArquivo } from "../../pdf.js";
 import { esc } from "../../util.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../../revisao-lote.js";
 import { icone } from "../../icones.js";
 import { CATALOGO_LEIS } from "../../legis.js";
 import { rotulos } from "./estado.js";
@@ -64,70 +65,107 @@ art. 312, CP | Apropriar-se o funcionário público de dinheiro...`;
     </div>`;
 }
 
-// Preview EDITÁVEL das indicações (antes de gravar): referência, trecho e observação por item,
-// + tribunal/categoria na jurisprudência. Editar, remover (✕), voltar para editar e então adicionar.
-function indPreviewHTML(st, tipo, modo, r, itens, store) {
+// REVISÃO de jurisprudência / lei seca (v0.22 — kit src/revisao-lote.js). Leitura primeiro:
+// referência como título, a TESE INTEIRA em texto (nunca mais o campo de 1 linha) e os dados do
+// julgado em etiquetas; ✎ edita só o item. Na juris, o julgado que JÁ ESTÁ no sistema mostra o
+// registro existente e uma decisão — Pular (padrão seguro, = de fora) | Enriquecer | Substituir —
+// dizendo exatamente o que cada uma faz: enriquecer lista os campos que serão PREENCHIDOS e a fonte
+// somada (a tese do existente fica); substituir apaga o existente e grava o novo. Tese igual: um
+// resumo «mesma tese»; diferente: os dois lado a lado (empilhados no celular).
+const juNorm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+const CAMPOS_ENRIQ = [["ramo", "ramo", "ramo"], ["assunto", "assunto", "assunto"], ["orgao", "orgao", "órgão julgador"], ["processo", "processo", "processo"], ["tema", "temaNum", "tema"], ["dataJulgamento", "dataJulgamento", "data do julgamento"], ["dataDivulgacao", "dataDivulgacao", "data de divulgação"], ["nInformativo", "nInformativo", "nº do informativo"]];
+
+// O que «enriquecer» faria com o existente — mesma regra de store._enriquecerIndicacao.
+function juEnriquece(ex, it, opts) {
+  const muda = [];
+  for (const [de, para, rot] of CAMPOS_ENRIQ) if (it[de] && !ex[para]) muda.push(rot);
+  const fonte = it.nInformativo ? `${String(it.tribunal || opts.tribunal || "").toUpperCase()} Inf. ${it.nInformativo}` : opts.fonteRotulo || "esta importação";
+  if (!(ex.fontes || []).includes(fonte)) muda.push(`fonte «${fonte}»`);
+  if (it.observacao && !String(ex.observacao || "").includes(it.observacao)) muda.push("observação");
+  if (it.status === "superado" && !ex.revogado) muda.push("marca como superado");
+  return muda;
+}
+
+function adJuris({ store, tipo, opts, r, fonte }) {
+  const linkFonte = fonte && fonte.url ? ` <a class="lnk" href="${esc(fonte.url)}" target="_blank" rel="noopener">${icone("scale")} ${esc(fonte.rotulo || "Fonte oficial")}: abrir o original ↗</a>` : "";
   const ehJuris = tipo === "juris";
-  const catOpcoes = (sel) => `<option value="">— categoria —</option>` + CATEGORIAS_JURIS.map((c) => `<option ${sel === c ? "selected" : ""}>${c}</option>`).join("");
-  // F1 — meta rica do julgado (extração de informativo) em chips read-only.
-  const metaChips = (it) => {
+  const dupDe = (it) => (ehJuris ? store.dupIndicacao({ ...it, tribunal: it.tribunal || opts.tribunal }) : null);
+  const decisao = (it, i, pv) => (pv.fora.has(i) ? "pular" : it._acao === "substituir" ? "substituir" : "enriquecer");
+  const chips = (it) => {
     if (!ehJuris) return "";
-    const chip = (txt, cls) => txt ? `<span class="prev-chip ${cls || ""}">${esc(txt)}</span>` : "";
-    const stt = it.status === "superado" ? chip("superado", "st-super") : it.status === "importante" ? chip("importante", "st-import") : (it.status ? chip("vigente", "st-vig") : "");
-    return `<div class="prev-meta">
-      ${chip(it.ramo, "ramo")}${it.assunto ? `<span class="prev-chip sub">${esc(it.assunto)}</span>` : ""}
-      ${chip(it.orgao)}${chip(it.processo, "mono")}${it.tema ? chip("Tema " + it.tema) : ""}${chip(it.dataJulgamento, "mono")}${stt}
-    </div>`;
+    const c = (txt, cls = "") => (txt ? `<span class="pv-chip ${cls}">${esc(txt)}</span>` : "");
+    const trib = it.tribunal || opts.tribunal;
+    const st = it.status === "superado" ? c("superado", "is-errado") : it.status === "importante" ? c("importante", "is-anulada") : it.status ? c("vigente", "is-certo") : "";
+    return `<div class="pv-meta">${c(trib)}${c(it.categoria || opts.categoria)}${c(it.ramo)}${c(it.assunto)}${c(it.orgao)}${c(it.processo, "pv-mono")}${it.tema ? c("Tema " + it.tema) : ""}${c(it.dataJulgamento, "pv-mono")}${st}</div>`;
   };
-  // F1 — dedup: se o julgado já existe, marca e oferece pular/enriquecer/substituir.
-  const dupBloco = (it, i) => {
-    const dup = ehJuris && store ? store.dupIndicacao(it) : null;
-    if (!dup) return "";
-    const acao = it._acao || "enriquecer";
-    return `<div class="prev-dup">
-      <span class="prev-dup-tag">${icone("info")} já no sistema${dup.nInformativo ? ` (Inf. ${esc(dup.nInformativo)})` : dup.tribunal ? ` (${esc(dup.tribunal)})` : ""}</span>
-      <select class="ind-acao-edit" data-i="${i}" data-tip="Enriquecer = soma esta fonte ao item existente; Pular = ignora; Substituir = troca pelo novo.">
-        <option value="enriquecer" ${acao === "enriquecer" ? "selected" : ""}>enriquecer o existente</option>
-        <option value="pular" ${acao === "pular" ? "selected" : ""}>pular (já tenho)</option>
-        <option value="substituir" ${acao === "substituir" ? "selected" : ""}>substituir</option>
-      </select>
-    </div>`;
+  return {
+    singular: "item",
+    plural: "itens",
+    masc: true,
+    verbo: "Adicionar",
+    titulo: (it) => it.referencia,
+    alertaNaLinha: false,
+    legenda: () => (ehJuris
+      ? "Julgado <b>já no sistema</b> começa em <b>Pular</b>. <b>Enriquecer</b> só preenche o que falta no existente e soma a fonte (a tese dele fica); <b>Substituir</b> apaga o existente e grava o novo."
+      : "Cada item entra como referência de lei seca, com o vínculo escolhido na entrada.") + linkFonte,
+    foraInicial: (it) => !!dupDe(it),
+    filtrosExtra: ehJuris ? [{ f: "dup", rot: "Já no sistema", teste: (it) => !!dupDe(it) }] : [],
+    atencao: (it) => {
+      if (!juNorm(it.referencia)) return "Sem referência";
+      if (ehJuris && !(it.tribunal || opts.tribunal)) return "Sem tribunal";
+      return "";
+    },
+    rotuloPe: (n, total, incluidos) => {
+      if (!ehJuris) return `Adicionar ${n === total ? plural(n, "item", "itens") : `${n} de ${plural(total, "item", "itens")}`}`;
+      let novos = 0, enr = 0, sub = 0;
+      for (const it of incluidos) { if (!juNorm(it.referencia)) continue; if (!dupDe(it)) novos++; else if (it._acao === "substituir") sub++; else enr++; } // sem referência não entra
+      const partes = [novos ? `adicionar ${novos}` : "", enr ? `enriquecer ${enr}` : "", sub ? `substituir ${sub}` : ""].filter(Boolean);
+      const t = partes.join(" · ") || "Adicionar";
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    },
+    linha: (it, i, { pv, modo, espiado }) => {
+      const ref = String(it.referencia || "").trim();
+      const tese = String(it.texto || "").trim();
+      const ex = dupDe(it);
+      let dupHTML = "";
+      if (ex) {
+        const dec = decisao(it, i, pv);
+        const mesmaTese = juNorm(ex.texto) === juNorm(tese);
+        const enriq = juEnriquece(ex, it, opts);
+        const efeito = dec === "pular" ? "Nada muda: o registro existente fica como está."
+          : dec === "substituir" ? `Apaga o registro existente (com as anotações dele) e grava este${mesmaTese ? "" : " — a tese passa a ser a nova"}.`
+          : enriq.length ? `Acrescenta ao existente: ${enriq.join(", ")}. A tese dele não muda.` : "Nada novo a acrescentar — só fica registrado que veio desta fonte.";
+        const seg = (v, rot) => `<button type="button" class="${dec === v ? "on" : ""}" data-action="ju-acao" data-i="${i}" data-v="${v}" aria-pressed="${dec === v}">${rot}</button>`;
+        const registro = (rot, x) => `<div class="pv-ju-reg"><span class="pv-ju-rot">${rot}</span><b>${esc(x.referencia || "")}</b>${x.texto ? `<p>${esc(x.texto)}</p>` : '<p class="pv-muted">(sem tese)</p>'}${(x.fontes || []).length ? `<span class="pv-muted">Fontes: ${esc(x.fontes.join(", "))}</span>` : ""}</div>`;
+        const comparar = !mesmaTese || espiado;
+        dupHTML = `<div class="pv-ju-dup">
+            <p class="pv-ju-dup-tit">${icone("copy")} Já no sistema${ex.nInformativo ? ` (Inf. ${esc(ex.nInformativo)})` : ex.tribunal ? ` (${esc(ex.tribunal)})` : ""} · ${mesmaTese ? "mesma tese" : "<b>tese diferente</b>"}</p>
+            <div class="seg pv-seg pv-ju-seg" role="group" aria-label="O que fazer com ${esc(ref)}, que já está no sistema">${seg("pular", "Pular")}${seg("enriquecer", "Enriquecer")}${seg("substituir", "Substituir")}</div>
+            <p class="pv-ju-efeito">${esc(efeito)}</p>
+            ${comparar ? `<div class="pv-ju-comp">${registro("No sistema", ex)}${registro("Nesta importação", { referencia: ref, texto: tese, fontes: [] })}</div>` : ""}
+            ${mesmaTese ? `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar os dois registros" : "Ver os dois registros"}</button>` : ""}
+          </div>`;
+      }
+      // A tese é o conteúdo: em leitura, inteira (no «uma a uma» e na lista).
+      return `${pvTexto(ref ? `<b>${esc(ref)}</b>` : '<span class="pv-muted">(sem referência)</span>', i, modo)}
+        ${tese && !(ex && (juNorm(ex.texto) !== juNorm(tese) || espiado)) ? `<p class="pv-tese" id="pv-tese-${i}">${esc(tese)}</p>` : ""}
+        ${String(it.observacao || "").trim() ? `<p class="pv-obs-linha">${esc(it.observacao)}</p>` : ""}
+        ${chips(it)}
+        ${dupHTML}`;
+    },
+    editor: (it) => `<label class="pv-campo"><span>${esc(r.ph || "Referência")}</span><input class="pv-inp" data-k="referencia" value="${esc(it.referencia || "")}" /></label>
+      <label class="pv-campo"><span>${ehJuris ? "Tese / trecho" : "Trecho / conteúdo"} (opcional)</span><textarea class="pv-inp" data-k="texto" rows="5">${esc(it.texto || "")}</textarea></label>
+      <label class="pv-campo"><span>Observação (opcional)</span><textarea class="pv-inp" data-k="observacao" rows="2">${esc(it.observacao || "")}</textarea></label>
+      ${ehJuris ? `<label class="pv-campo pv-campo-curto"><span>Tribunal</span><input class="pv-inp" data-k="tribunal" value="${esc(it.tribunal || "")}" /></label>
+      <div class="pv-campo"><span>Categoria</span>${pvOpcoesHTML("cat", [{ v: "", rot: "—" }, ...CATEGORIAS_JURIS.map((c) => ({ v: c, rot: c }))], it.categoria || "").replace('class="seg pv-seg"', 'class="seg pv-seg is-quebra"')}</div>` : ""}`,
+    lerEditor: (el, it) => {
+      const v = (k) => el.querySelector(`[data-k="${k}"]`)?.value;
+      for (const k of ["referencia", "texto", "observacao"]) if (v(k) !== undefined) it[k] = v(k);
+      if (v("tribunal") !== undefined) it.tribunal = v("tribunal").trim() || null;
+      const cat = pvValorOpcao(el, "cat");
+      if (cat !== null) it.categoria = cat || null;
+    },
   };
-  const nDup = ehJuris && store ? itens.filter((it) => store.dupIndicacao(it)).length : 0;
-  return `<div class="card form-leiseca">
-    <h3>${icone("download")} Revisar ${itens.length} ${itens.length === 1 ? "item" : "itens"} antes de adicionar</h3>
-    <p class="muted small u-m-0 u-mb-8">Edite a referência, o trecho e a observação de cada item; remova (✕) o que não quiser. O vínculo (disciplina/tópico${ehJuris ? "/tribunal" : ""}) escolhido acima vale para todos.${nDup ? ` <b>${nDup} já ${nDup === 1 ? "está" : "estão"} no sistema</b> — escolha enriquecer, pular ou substituir.` : ""}</p>
-    <ul class="prev-editavel">
-      ${itens
-        .map((it, i) => {
-          return `<li class="prev-card m-leiseca">
-            <div class="prev-card-l1">
-              <input class="prev-inp ind-ref-edit" data-i="${i}" value="${esc(it.referencia || "")}" placeholder="${r.ph}" />
-              <button class="prev-remover" data-action="remover-ind" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover este item">${icone("x")}</button>
-            </div>
-            ${metaChips(it)}
-            <textarea class="prev-inp ind-texto-edit" data-i="${i}" rows="3" placeholder="Trecho / conteúdo (opcional)" aria-label="Trecho ou tese">${esc(it.texto || "")}</textarea>
-            <input class="prev-inp prev-obs ind-obs-edit" data-i="${i}" value="${esc(it.observacao || "")}" placeholder="observação (opcional) — lembrete, ressalva" />
-            ${
-              ehJuris
-                ? `<div class="prev-card-campos">
-                    <input class="ind-trib-edit" data-i="${i}" list="trib-list" autocomplete="off" placeholder="Tribunal" value="${esc(it.tribunal || "")}" style="width:120px" />
-                    <select class="ind-cat-edit" data-i="${i}">${catOpcoes(it.categoria || "")}</select>
-                  </div>${datalistTribunais(st)}`
-                : ""
-            }
-            ${dupBloco(it, i)}
-          </li>`;
-        })
-        .join("")}
-    </ul>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="voltar-ind" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-ind">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-ind" ${itens.length ? "" : "disabled"}>Adicionar (${itens.length})</button>
-    </div>
-  </div>`;
 }
 
 // Janela "Importar lei oficial": traz a LETRA EXATA da lei do site do Planalto (app desktop) ou
@@ -469,26 +507,16 @@ export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
     tribunal: (corpo.querySelector("#add-trib")?.value || "").trim() || null,
     categoria: corpo.querySelector("#add-cat")?.value || null,
   });
+  // Edição oficial (Informativo/Teses): o original fica a um clique, na legenda da revisão.
+  const adJurisDo = () => adJuris({ store, tipo, opts: estado.opts || { tipo, modo }, r, fonte: entrada.fonte });
   abrirJanelaFluxo({
     titulo: tipo === "juris" ? "Adicionar jurisprudência" : "Adicionar lei seca",
     render: (corpo, { rerender }) => {
       const st = store.get();
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.preview);
       if (estado.preview) {
-        // Edição oficial (Informativo/Teses): o original fica a um clique — ler, imprimir, conferir.
-        const fonteBarra = entrada.fonte && entrada.fonte.url
-          ? `<div class="ind-fonte-oficial">${icone("scale")} <b>${esc(entrada.fonte.rotulo || "Fonte oficial")}</b><a class="lnk" href="${esc(entrada.fonte.url)}" target="_blank" rel="noopener">Abrir o original no site ↗</a><span class="muted small">para ler na íntegra ou imprimir</span></div>`
-          : "";
-        corpo.innerHTML = fonteBarra + indPreviewHTML(st, tipo, modo, r, estado.preview, store);
-        const live = (sel, set) => corpo.querySelectorAll(sel).forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) set(estado.preview[i], el.value); }));
-        live(".ind-ref-edit", (it, v) => (it.referencia = v));
-        live(".ind-texto-edit", (it, v) => (it.texto = v));
-        live(".ind-obs-edit", (it, v) => (it.observacao = v));
-        live(".ind-trib-edit", (it, v) => (it.tribunal = v.trim() || null));
-        corpo.querySelectorAll(".ind-cat-edit").forEach((el) =>
-          el.addEventListener("change", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].categoria = el.value || null; }));
-        corpo.querySelectorAll(".ind-acao-edit").forEach((el) =>
-          el.addEventListener("change", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i]._acao = el.value; }));
+        if (!estado.pv || estado.pv.ref !== estado.preview) { estado.pv = novoPv(); estado.pv.ref = estado.preview; }
+        corpo.innerHTML = pvHTML(estado.preview, estado.pv, adJurisDo(), { voltar: "voltar-ind", descartar: "descartar-ind", aceitar: "aceitar-ind" });
         return;
       }
       corpo.innerHTML = addPanelHTML(st, tipo, modo, r, estado.texto, estado.processando);
@@ -522,6 +550,16 @@ export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
       }
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.preview && estado.pv ? { itens: estado.preview, pv: estado.pv, ad: adJurisDo() } : null), rerender, corpo }),
+      // Decisão do julgado que já está no sistema: Pular (= de fora) | Enriquecer | Substituir.
+      "ju-acao": (el) => {
+        const i = +el.dataset.i, v = el.dataset.v, it = estado.preview && estado.preview[i];
+        if (!it) return;
+        pvSalvarEdicao(corpo, estado.preview, estado.pv, adJurisDo());
+        if (v === "pular") { estado.pv.fora.add(i); it._acao = "pular"; } else { estado.pv.fora.delete(i); it._acao = v; }
+        rerender();
+        corpo.querySelector(`[data-action="ju-acao"][data-i="${i}"][data-v="${v}"]`)?.focus({ preventScroll: true });
+      },
       "cancelar-add": () => fechar(),
       adicionar: async () => {
         const texto = corpo.querySelector("#add-texto").value;
@@ -544,17 +582,18 @@ export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
         estado.preview = itens;
         rerender();
       },
-      "remover-ind": (el) => {
-        const i = parseInt(el.getAttribute("data-i"), 10);
-        if (estado.preview) estado.preview.splice(i, 1);
-        if (estado.preview && !estado.preview.length) estado.preview = null;
-        rerender();
-      },
-      "voltar-ind": () => { estado.preview = null; rerender(); },
+      "voltar-ind": () => { estado.preview = null; estado.pv = null; rerender(); },
       "descartar-ind": () => fechar(),
       "aceitar-ind": () => {
-        const itens = (estado.preview || []).filter((it) => (it.referencia || "").trim());
-        if (!itens.length) return toast("Nenhum item para adicionar.", "erro");
+        pvSalvarEdicao(corpo, estado.preview || [], estado.pv, adJurisDo());
+        if (estado.pv) estado.pv.editando = -1;
+        // Só os incluídos. O julgado já no sistema que ficou incluído vai com a decisão explícita
+        // (enriquecer, a menos que tenha escolhido substituir); o que ficou de fora = pulado.
+        const ad = adJurisDo();
+        const itens = pvIncluidos(estado.preview || [], estado.pv || novoPv())
+          .filter((it) => (it.referencia || "").trim())
+          .map((it) => (ad.foraInicial(it) ? { ...it, _acao: it._acao === "substituir" ? "substituir" : "enriquecer" } : it));
+        if (!itens.length) return toast("Nenhum item incluído para adicionar.", "erro");
         const n = store.aceitarIndicacoes(itens, estado.opts || { tipo, modo });
         toast(`${plural(n, "item adicionado", "itens adicionados")}.`);
         fechar();

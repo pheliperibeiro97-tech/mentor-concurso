@@ -8501,6 +8501,20 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-legenda > span { flex: 1 1 auto; min-width: 0; } /* um bloco só: <b> no meio não vira coluna */
 .pv-alerta-linha { align-self: flex-start; }
 
+/* Jurisprudência: tese inteira em leitura; julgado já no sistema com decisão e efeito */
+.pv-tese { margin: 0; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); white-space: pre-line; overflow-wrap: break-word; background: var(--surface-2); border-radius: var(--radius-sm); }
+.pv-ju-dup { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pv-ju-dup-tit { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
+.pv-ju-dup-tit .ico { width: 14px; height: 14px; }
+.pv-ju-dup-tit b { color: var(--warn-ink); }
+.pv-ju-seg > button { padding: 5px 14px; font-size: var(--fs-xs); }
+.pv-ju-efeito { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-2); }
+.pv-ju-comp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pv-ju-reg { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 10px; font-size: var(--fs-sm); background: var(--surface-2); border-radius: var(--radius-sm); }
+.pv-ju-reg p { margin: 0; line-height: 1.5; color: var(--text-2); white-space: pre-line; overflow-wrap: break-word; }
+.pv-ju-reg > .pv-muted { font-size: var(--fs-2xs); }
+.pv-ju-rot { font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+
 .pv-vazio { margin: 0; padding: 28px 0; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
 .pv-aviso-vazio { margin: 0; padding: 8px 12px; font-size: var(--fs-xs); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-sm); }
 
@@ -8521,6 +8535,12 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
   .pv-uma-nav .btn { padding-left: 10px; padding-right: 10px; }
   .pv-dica { display: none; }
   .pv-arv-tops { padding-left: 14px; }
+  .pv-ju-comp { grid-template-columns: 1fr; } /* celular: os dois registros empilhados, tese inteira */
+  .pv-ju-seg { display: flex; width: 100%; flex-wrap: nowrap; }
+  .pv-ju-seg > button { flex: 1 1 0; padding-left: 6px; padding-right: 6px; }
+  /* No celular o cabeçalho (resumo, filtros, legenda) ROLA com o conteúdo: fixo, comia ~1/3 da
+     tela. O rodapé — contagem e ação — continua fixo. */
+  .pv-cab { position: static; }
   /* Linha da aula/disciplina: nome inteiro na 1ª linha; contagem e etiquetas descem. */
   .pv-arv-cab { flex-wrap: wrap; row-gap: 4px; }
   .pv-arv-toggle { flex: 1 1 calc(100% - 76px); flex-wrap: wrap; }
