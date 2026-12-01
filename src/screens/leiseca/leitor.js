@@ -310,6 +310,8 @@ export function bibliotecaLeisHTML(st, store, normas) {
 export function nomeAmigavelLei(norma) {
   if (!norma) return norma;
   if (S._nomesLeis[norma]) return S._nomesLeis[norma]; // apelido do usuário tem prioridade
+  // O ADCT vem junto com a CF (não está no catálogo): nome completo, não a sigla solta.
+  if (norma === "ADCT") return "ADCT — Ato das Disposições Constitucionais Transitórias";
   const c = CATALOGO_LEIS.find((l) => l.nome === norma);
   return c ? c.titulo : norma;
 }
@@ -802,12 +804,29 @@ export function corpoArtigoLimpo(texto) {
   return sem || t;
 }
 
+// Um «§ N» / «Parágrafo único» só abre bloco quando COMEÇA o dispositivo. No meio da frase é
+// REMISSÃO — «o disposto no art. 174, § 3º e § 4º» (CF, art. 231, § 7º) virava três linhas soltas;
+// na CF inteira eram dezenas («nos termos do art. 37, § 4º», «nos §§ 14 a 16»). Sinais de início,
+// medidos na CF real: vem depois de fim de frase (. ; :) ou de «(Revogado)» — OU é seguido de
+// palavra MAIÚSCULA («§ 4º O Brasil…», «§ 1º São…»), porque a anotação do Planalto removida às
+// vezes deixa o texto anterior sem pontuação. A remissão segue minúscula/vírgula («§ 3º e»,
+// «§ 4º deste», «§ 2º, I»). Só exibição: o texto guardado não muda (os grifos continuam no lugar).
+function inicioDeParagrafo(txt, idx) {
+  let j = idx - 1;
+  while (j >= 0 && /[\s(]/.test(txt[j])) j--; // «( § 4º»: parêntese órfão de anotação removida
+  if (j < 0 || /[.;:)]/.test(txt[j])) return true;
+  const resto = txt.slice(idx, idx + 40);
+  // «§ 2º O…» (com º, sem ponto) e «§ 10. O…» (dois dígitos, com ponto) são rótulos; «§ 2º. DA
+  // SAÚDE» é fim de frase seguido de título vazado (CF, art. 195) — não abre parágrafo.
+  return /^(?:§\s*\d+(?:[ºo°](?:-[A-Z])?|\.)|Parágrafo\s+único\.?)\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(resto);
+}
+
 // F1c: indenta o dispositivo em blocos — caput · § parágrafos · incisos (I, II…) · alíneas (a, b…).
 // Heurística SEGURA (só insere quebras nas fronteiras, nunca apaga/embaralha). Preserva a letra.
 function formatarTextoLei(texto) {
   const SEP = String.fromCharCode(1); // separador interno (não aparece na letra da lei)
   let t = String(texto || "");
-  t = t.replace(/\s+(?=(?:§\s*\d+[ºo°]?|Parágrafo\s+único)\b)/gi, SEP + "P"); // parágrafos
+  t = t.replace(/\s+(?=(?:§\s*\d+[ºo°]?|Parágrafo\s+único)\b)/g, (m, off, str) => (inicioDeParagrafo(str, off + m.length) ? SEP + "P" : m)); // parágrafos (não remissão)
   t = t.replace(/(?<=[;:]\s)(?=[IVXLCDM]{1,4}\s*[-–]\s)/g, SEP + "I");         // incisos (após ; ou :)
   t = t.replace(/(?<=[;:]\s)(?=[a-z]\)\s)/g, SEP + "A");                        // alíneas
   const cls = { P: "lei-par", I: "lei-inc", A: "lei-ali" };
@@ -833,8 +852,8 @@ function segmentosLei(rawTexto) {
   const body = raw.slice(base);
   const bnds = [];
   let m;
-  const reP = /(?:§\s*\d+[ºo°]?|Parágrafo\s+único)\b/gi;
-  while ((m = reP.exec(body))) bnds.push({ pos: m.index, cls: "lei-par" });
+  const reP = /(?:§\s*\d+[ºo°]?|Parágrafo\s+único)\b/g;
+  while ((m = reP.exec(body))) if (inicioDeParagrafo(body, m.index)) bnds.push({ pos: m.index, cls: "lei-par" });
   const reI = /(?<=[;:]\s)[IVXLCDM]{1,4}\s*[-–]\s/g;
   while ((m = reI.exec(body))) bnds.push({ pos: m.index, cls: "lei-inc" });
   const reA = /(?<=[;:]\s)[a-z]\)\s/g;
@@ -888,7 +907,10 @@ export function renderLeiComMarcas(rawTexto, marcas, opts = {}) {
   }
   const segs = segmentosLei(rawTexto);
   if (!segs.length) return esc(corpoArtigoLimpo(rawTexto));
-  return segs.map((seg) => `<div class="${seg.cls}" data-raw="${seg.raw}">${trechoComMarcas(seg.texto, seg.raw, marcas, opts)}</div>`).join("");
+  // «§ 3º», «art. 174»: espaço INSEPARÁVEL entre o sinal e o número, para a quebra de linha não
+  // deixar «§» numa linha e «3º» na outra (celular). Mesmo comprimento → os offsets dos grifos não mudam.
+  const colar = (t) => t.replace(/(§|\barts?\.) (?=\d)/gi, "$1 ");
+  return segs.map((seg) => `<div class="${seg.cls}" data-raw="${seg.raw}">${trechoComMarcas(colar(seg.texto), seg.raw, marcas, opts)}</div>`).join("");
 }
 
 // Menu "⋯" do artigo (organizar/gerenciar) — usado pelo render do leitor.
