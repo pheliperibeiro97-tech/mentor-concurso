@@ -28,16 +28,16 @@ export function abrirPaleta(app) {
   // imports são dinâmicos: a paleta não puxa as telas para o carregamento inicial.
   const estudio = (o) => import("./screens/seletor-escopo.js").then((m) => m.abrirSeletorEscopo(app, o));
   const acoes = [
-    { kind: "nav", label: "Gerar com IA", sub: "resumo, questões, flashcards ou mapa", icone: "sparkles", run: () => estudio({ tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true }) },
+    { kind: "nav", label: "Gerar com IA", sub: "resumo, questões, flashcards ou mapa", busca: "criar estudio", icone: "sparkles", run: () => estudio({ tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true }) },
     { kind: "nav", label: "Nota rápida", sub: "Alt+N · vai para um caderno", icone: "notebook-pen", run: () => import("./nota-rapida.js").then((m) => m.abrirNotaRapida(app)) },
   ];
   const adicionar = [
-    { label: "Adicionar questões", icone: "list-checks", run: () => import("./screens/questoes-add.js").then((m) => m.abrirAddQuestoes(app, {}, "mc")) },
-    { label: "Adicionar material", icone: "library", run: () => import("./screens/documentos.js").then((m) => m.abrirImportarMaterial(app)) },
-    { label: "Criar flashcards", icone: "layers", run: () => import("./screens/flashcards.js").then((m) => m.abrirCriarFlashcards(app)) },
-    { label: "Adicionar erro ao caderno", icone: "bandage", run: () => import("./screens/erros.js").then((m) => m.abrirAdicionarErro(app)) },
-    { label: "Adicionar tarefas", icone: "calendar-plus", run: () => import("./screens/planejamento.js").then((m) => m.abrirAdicionarTarefas(app)) },
-    { label: "Importar lei", icone: "scroll-text", run: () => import("./screens/leiseca/importar.js").then((m) => m.abrirImportarLei(app)) },
+    { label: "Adicionar questões", busca: "importar colar prova oficial qconcursos certo errado c/e", icone: "list-checks", run: () => import("./screens/questoes-add.js").then((m) => m.abrirAddQuestoes(app, {}, "mc")) },
+    { label: "Adicionar material", busca: "importar pdf arquivo apostila aula documento", icone: "library", run: () => import("./screens/documentos.js").then((m) => m.abrirImportarMaterial(app)) },
+    { label: "Criar flashcards", busca: "adicionar cartoes anki", icone: "layers", run: () => import("./screens/flashcards.js").then((m) => m.abrirCriarFlashcards(app)) },
+    { label: "Adicionar erro ao caderno", busca: "caderno de erros pegadinha", icone: "bandage", run: () => import("./screens/erros.js").then((m) => m.abrirAdicionarErro(app)) },
+    { label: "Adicionar tarefas", busca: "cronograma semana importar plano", icone: "calendar-plus", run: () => import("./screens/planejamento.js").then((m) => m.abrirAdicionarTarefas(app)) },
+    { label: "Importar lei", busca: "adicionar lei seca planalto", icone: "scroll-text", run: () => import("./screens/leiseca/importar.js").then((m) => m.abrirImportarLei(app)) },
   ].map((x) => ({ kind: "nav", sub: "Adicionar", ...x }));
   const telas = [...NAV_ITENS, ...EXTRAS].map((it) => ({ kind: "nav", label: it.label, sub: it.grupo, icone: it.icone, run: () => app.navigate(it.id) }));
   const atalhos = (cfg.atalhos || []).map((a) => ({ kind: "nav", label: a.nome, sub: "Atalho", icone: a.icone || "star", run: () => ativarAtalho(app, a) }));
@@ -67,10 +67,24 @@ export function abrirPaleta(app) {
 
   const fechar = () => { if (!aberta) return; aberta = false; fecharAnimado(ov); document.removeEventListener("keydown", onEscGlobal, true); };
 
+  // Busca sem acento e por palavras (todas têm de aparecer em rótulo, grupo ou sinônimos):
+  // «importar pdf» acha «Adicionar material»; «cronograma» acha «Adicionar tarefas».
+  const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const casa = (it, termos) => { const alvo = norm(`${it.label} ${it.sub || ""} ${it.busca || ""}`); return termos.every((w) => alvo.includes(w)); };
   function filtrar(q) {
     const t = q.trim().toLowerCase();
-    const nav = (t ? navegaveis.filter((it) => it.label.toLowerCase().includes(t) || (it.sub || "").toLowerCase().includes(t)) : navegaveis).slice(0, 8);
-    resultados = nav.slice();
+    if (t) {
+      const termos = norm(t).split(/\s+/).filter(Boolean);
+      resultados = navegaveis.filter((it) => casa(it, termos)).slice(0, 10);
+    } else {
+      // Busca vazia: em SEÇÕES, para «Adicionar…» não ficar escondido atrás das telas (antes a
+      // lista única era cortada em 8 e as ações de adicionar nunca apareciam).
+      resultados = [
+        { kind: "cab", label: "Criar" }, ...acoes, ...adicionar,
+        { kind: "cab", label: "Ir para" }, ...telas,
+        ...(atalhos.length ? [{ kind: "cab", label: "Atalhos" }, ...atalhos] : []),
+      ];
+    }
     // Redesign C13: sem o botão flutuante, a conversa com o Mentor começa aqui. Com a busca
     // vazia, o 1º item retoma a conversa (o mesmo #chat-panel, com o histórico).
     if (!t && typeof app.perguntarNoChat === "function") {
@@ -79,7 +93,7 @@ export function abrirPaleta(app) {
       resultados.unshift({ kind: "conversa", label: temHist ? "Continuar conversa com o Mentor" : "Conversar com o Mentor" });
     }
     if (t) resultados.push({ kind: "ia", texto: q.trim() });
-    sel = 0;
+    sel = resultados.findIndex((r) => r.kind !== "cab");
     render();
   }
 
@@ -88,6 +102,7 @@ export function abrirPaleta(app) {
       resultados
         .map((r, i) => {
           const on = i === sel ? "on" : "";
+          if (r.kind === "cab") return `<div class="paleta-cab" role="presentation">${esc(r.label)}</div>`;
           if (r.kind === "conversa") {
             return `<button class="paleta-item ${on}" data-i="${i}">${icone("message-circle")}<span class="paleta-lbl">${esc(r.label)}</span><span class="paleta-sub">Mentor</span></button>`;
           }
@@ -102,7 +117,7 @@ export function abrirPaleta(app) {
 
   function ativar(i) {
     const r = resultados[i];
-    if (!r) return;
+    if (!r || r.kind === "cab") return;
     fechar();
     if (r.kind === "conversa") {
       app.perguntarNoChat();
@@ -115,8 +130,10 @@ export function abrirPaleta(app) {
 
   input.addEventListener("input", () => filtrar(input.value));
   input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, resultados.length - 1); render(); scrollSel(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); render(); scrollSel(); }
+    // As setas pulam os cabeçalhos de seção (não são escolhíveis).
+    const passo = (d) => { let i = sel; do { i += d; } while (i >= 0 && i < resultados.length && resultados[i].kind === "cab"); if (i >= 0 && i < resultados.length) sel = i; };
+    if (e.key === "ArrowDown") { e.preventDefault(); passo(1); render(); scrollSel(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); passo(-1); render(); scrollSel(); }
     else if (e.key === "Enter") { e.preventDefault(); ativar(sel); }
     else if (e.key === "Escape") { e.preventDefault(); fechar(); }
   });

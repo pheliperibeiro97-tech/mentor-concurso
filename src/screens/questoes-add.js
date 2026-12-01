@@ -10,6 +10,7 @@ import { esc, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { mesclarBancas } from "../bancas.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../revisao-lote.js";
 
 const ehCE = (formato) => formato === "ce";
 
@@ -27,7 +28,8 @@ export function addQuestoesPanelHTML(st, estado, formato) {
   const aberto = estado && estado.aberto;
   if (!aberto) return "";
   const ce = ehCE(formato);
-  if (estado.preview) return qPreviewHTML(estado.preview, ce, st);
+  prepararRevisaoQ(estado);
+  if (estado.preview) return qPreviewHTML(estado, ce, st);
   const vinc = estado.vincularTop || "";
   const opcoesVincular =
     `<option value="">— sem tópico —</option>` +
@@ -61,6 +63,8 @@ Prazo da apelação? | *15 dias úteis | 5 dias | 10 dias`;
   // Abas (02/12/2026, auditorias): uma forma de trazer por vez. Gerar questões NOVAS com IA
   // não mora aqui — tem botão próprio (Estúdio de geração); aqui só um atalho discreto.
   const aba = estado.abaAdd || (estado.provaRevisao ? "prova" : "colar");
+  // Revisão da prova: ocupa a janela inteira (sem as abas de entrada), como a das questões.
+  if (aba === "prova" && estado.provaRevisao) return provaImportHTML(st, estado);
   const bAba = (v, rot) => `<button type="button" data-q-aba="${v}" class="${aba === v ? "on" : ""}" aria-pressed="${aba === v}">${rot}</button>`;
   const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vêm">${bAba("colar", "Colar ou arquivo")}${temDocs ? bAba("material", "De um material") : ""}${bAba("prova", "Prova oficial")}</div>`;
   const linhaTopico = `<div class="cfg-resumo q-top-linha">${icone("tag")} Vincular ao tópico
@@ -93,121 +97,163 @@ Prazo da apelação? | *15 dias úteis | 5 dias | 10 dias`;
   return `<div class="form-questao">${abas}${corpo}</div>`;
 }
 
-// Preview EDITÁVEL das questões com RESPOSTA OCULTA (não estraga a prática): o enunciado/afirmação
-// fica visível; alternativas+correta (MC) ou gabarito+justificativa (C/E) ficam atrás de "".
-// Editar, remover (✕), voltar para editar e então adicionar.
-function qPreviewHTML(itens, ce, st) {
-  const topOpts = (sel) =>
-    `<option value="">— sem tópico —</option>` +
-    (st ? st.topicos.map((t) => `<option value="${t.id}" ${sel === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("") : "");
-  // Linha de ORIGEM/metadados (visível: não é a resposta). Vêm preenchidos só na importação de arquivo.
-  // Selo honesto do tópico: "sugerido" (ciano/IA) só enquanto o valor bater com a sugestão
-  // ORIGINAL do Mentor; ao trocar para outro tópico vira "sua escolha" (azul = você); ao voltar,
-  // restaura. A sugestão baseline é guardada por índice em data-sug e sobrevive a re-renders
-  // via q.topicoSugerido (preservado por lerPreviewQ). Sincroniza ao vivo em ligarSeloTopico.
-  const metaRow = (q, i) => {
-    const sug = q.topicoSugerido !== undefined ? q.topicoSugerido || "" : q.topicoId || "";
-    const cur = q.topicoId || "";
-    let seloHTML = "";
-    if (sug) {
-      if (cur === sug) seloHTML = `<span class="mini-tag q-top-selo" data-i="${i}" data-sug="${esc(sug)}" data-tip="Sugerido pelo assunto — confira.">sugerido</span>`;
-      else if (!cur) seloHTML = `<span class="mini-tag q-top-selo" data-i="${i}" data-sug="${esc(sug)}" data-tip="Sugerido pelo assunto — confira." hidden>sugerido</span>`;
-      else seloHTML = `<span class="mini-tag q-top-selo foco-selo-voce" data-i="${i}" data-sug="${esc(sug)}" data-tip="Você escolheu este tópico.">sua escolha</span>`;
-    }
-    // Compacto: o tópico fica à vista; a origem (ref./assunto/banca/ano/órgão) num resumo de 1
-    // linha que abre para editar — antes eram 5 campos abertos em cada questão.
-    const origem = [q.referencia, q.banca, q.ano, q.orgao].filter(Boolean).join(" · ") || "sem dados de origem";
-    return `<div class="q-meta-compacto">
-      <label class="q-top-lbl">Tópico ${seloHTML}
-        <select class="q-topico" data-i="${i}">${topOpts(q.topicoId || "")}</select>
-      </label>
-      <details class="q-origem"><summary>${esc(origem)}</summary><div class="q-meta-row">
-      <input class="prev-inp q-ref" data-i="${i}" value="${esc(q.referencia || "")}" placeholder="Referência (cód.)" />
-      <input class="prev-inp q-assunto" data-i="${i}" value="${esc(q.assunto || "")}" placeholder="Assunto" />
-      <input class="prev-inp q-banca" data-i="${i}" value="${esc(q.banca || "")}" placeholder="Banca" />
-      <input class="prev-inp q-ano" data-i="${i}" value="${esc(q.ano || "")}" placeholder="Ano" />
-      <input class="prev-inp q-orgao" data-i="${i}" value="${esc(q.orgao || "")}" placeholder="Órgão/Prova" />
-    </div></details></div>`;
-  };
-  const card = (q, i) => {
-    if (ce) {
-      return `<li class="prev-card m-pratica q-prev-card" data-i="${i}">
-        <div class="prev-card-l1">
-          <textarea class="prev-inp q-enun" data-i="${i}" rows="3" placeholder="Afirmação">${esc(q.enunciado || "")}</textarea>
-          <button class="prev-remover" data-action="remover-q-prev" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover este item">${icone("x")}</button>
-        </div>
-        ${metaRow(q, i)}
-        <details class="prev-spoiler">
-          <summary>${icone("eye")} ver/editar gabarito e justificativa</summary>
-          <div class="prev-card-campos">
-            <label class="inline small">Gabarito:
-              <select class="q-ce-gab" data-i="${i}"><option value="C" ${q.certo ? "selected" : ""}>Certo</option><option value="E" ${!q.certo ? "selected" : ""}>Errado</option></select>
-            </label>
-          </div>
-          <input class="prev-inp q-just" data-i="${i}" value="${esc(q.justificativa || "")}" placeholder="Justificativa (opcional)" />
-        </details>
-      </li>`;
-    }
-    const alts = q.alternativas || [];
-    return `<li class="prev-card m-pratica q-prev-card" data-i="${i}">
-      <div class="prev-card-l1">
-        <textarea class="prev-inp q-enun" data-i="${i}" rows="3" placeholder="Enunciado">${esc(q.enunciado || "")}</textarea>
-        <button class="prev-remover" data-action="remover-q-prev" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover esta questão">${icone("x")}</button>
-      </div>
-      ${metaRow(q, i)}
-      ${q.gabarito == null ? `<p class="q-sem-gab small u-m-0 u-mb-4">${icone("alert-triangle")} <b>Sem gabarito.</b> A linha não trouxe <code>*</code> na alternativa correta. Marque-a abaixo, ou remova a questão. Sem isso ela não é adicionada.</p>` : ""}
-      <details class="prev-spoiler"${q.gabarito == null ? " open" : ""}>
-        <summary>${icone("eye")} ver/editar alternativas e gabarito</summary>
-        <p class="muted small u-m-0 u-mb-4">Marque a alternativa correta no botão à esquerda.</p>
-        <ul class="q-alts" style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:5px">
-          ${alts
-            .map((a, ai) => `<li class="q-alt-linha u-flex-6">
-              <input type="radio" name="gab-${i}" class="q-gab" data-i="${i}" data-a="${ai}" ${ai === q.gabarito ? "checked" : ""} style="width:auto;margin:0;flex-shrink:0" />
-              <input class="prev-inp q-alt" data-i="${i}" data-a="${ai}" value="${esc(a || "")}" placeholder="Alternativa ${ai + 1}" />
-            </li>`)
-            .join("")}
-        </ul>
-      </details>
-    </li>`;
-  };
-  return `<div class="card form-questao">
-    <h3>${icone("download")} Revisar ${plural(itens.length, ce ? "item" : "questão", ce ? "itens" : "questões")} antes de adicionar</h3>
-    <p class="muted small u-m-0 u-mb-12">O enunciado e a origem (referência/assunto/banca…) ficam visíveis; ${ce ? "o gabarito e a justificativa" : "as alternativas e a correta"} ficam ocultos para não estragar a prática — revele só se quiser conferir. Edite e remova (✕) à vontade.</p>
-    <ul class="prev-editavel">${itens.map(card).join("")}</ul>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="voltar-q" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-q">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-q" ${itens.length ? "" : "disabled"}>Adicionar (${itens.length})</button>
-    </div>
-  </div>`;
+// REVISÃO das questões antes de adicionar (v0.21 — kit src/revisao-lote.js). Leitura primeiro:
+// enunciado como texto, tópico e origem como etiquetas; a RESPOSTA continua oculta (não estraga
+// a prática) atrás de «Ver gabarito». Cada questão tem «incluir» (aceitar só uma parte), o modo
+// «uma a uma» para conferir em sequência, e ✎ abre a edição só daquela questão. Questão sem
+// gabarito mostra as alternativas para marcar a correta com 1 clique.
+const LETRA = (ai) => String.fromCharCode(65 + ai);
+
+function seloTopicoHTML(q) {
+  const sug = q.topicoSugerido || "";
+  const cur = q.topicoId || "";
+  if (!sug || !cur) return "";
+  return cur === sug
+    ? `<span class="mini-tag q-top-selo" data-tip="Sugerido pelo assunto — confira.">sugerido</span>`
+    : `<span class="mini-tag q-top-selo foco-selo-voce" data-tip="Você escolheu este tópico.">sua escolha</span>`;
 }
 
-// Lê o preview de volta do DOM (preserva edições sem listeners por tecla, evitando perder o foco).
-function lerPreviewQ(root, ce) {
-  const val = (c, sel) => (c.querySelector(sel)?.value || "").trim() || null;
-  return [...root.querySelectorAll(".q-prev-card")].map((c) => {
-    const enunciado = c.querySelector(".q-enun")?.value || "";
-    const seloEl = c.querySelector(".q-top-selo");
-    const meta = {
-      referencia: val(c, ".q-ref"),
-      assunto: val(c, ".q-assunto"),
-      banca: val(c, ".q-banca"),
-      ano: val(c, ".q-ano"),
-      orgao: val(c, ".q-orgao"),
-      topicoId: (c.querySelector(".q-topico")?.value || "") || null,
-      // Preserva a sugestão ORIGINAL do Mentor entre re-renders (não é o valor atual do select).
-      topicoSugerido: seloEl ? seloEl.getAttribute("data-sug") || "" : "",
-    };
-    if (ce) {
-      return { enunciado, certo: (c.querySelector(".q-ce-gab")?.value || "C") === "C", justificativa: c.querySelector(".q-just")?.value || "", ...meta };
+function adQuestoes(ce, st) {
+  const nomeTop = (id) => { const t = id && st.topicos.find((x) => x.id === id); return t ? nomeTopico(st, t) : ""; };
+  const linha = (q, i, { modo, espiado }) => {
+    const enun = (q.enunciado || "").trim();
+    const alts = q.alternativas || [];
+    const nome = nomeTop(q.topicoId);
+    const topico = st.topicos.length
+      ? `<button type="button" class="pv-chip pv-chip-acao${nome ? "" : " is-vazio"}" data-action="q-topico" data-i="${i}" data-tip="Trocar o tópico desta ${ce ? "afirmação" : "questão"}">${icone("tag")} ${nome ? esc(nome) : "Sem tópico"}</button>${seloTopicoHTML(q)}`
+      : "";
+    const origem = [
+      q.referencia ? `<span class="pv-chip pv-mono">${esc(q.referencia)}</span>` : "",
+      q.banca || q.ano ? `<span class="pv-chip">${esc([q.banca, q.ano].filter(Boolean).join(" · "))}</span>` : "",
+      q.orgao ? `<span class="pv-chip">${esc(q.orgao)}</span>` : "",
+    ].join("");
+    let resposta = "";
+    if (!ce && q.gabarito == null && alts.filter((a) => (a || "").trim()).length >= 2) {
+      // Sem gabarito: a correção é a própria escolha — mostra as alternativas para marcar.
+      resposta = `<div class="pv-fix">
+          <p class="pv-fix-tit">${icone("triangle-alert")} Sem gabarito. Qual é a correta?</p>
+          <div class="pv-alts-marcar">${alts.map((a, ai) => (a || "").trim() ? `<button type="button" class="pv-alt-btn" data-action="q-marcar" data-i="${i}" data-a="${ai}"><b>${LETRA(ai)}</b> ${esc(a)}</button>` : "").join("")}</div>
+        </div>`;
+    } else if (!ce) {
+      // No «uma a uma» as alternativas aparecem (sem marcar a certa); na lista ficam recolhidas.
+      const lista = (comCerta) => `<ol class="pv-alts">${alts.map((a, ai) => `<li class="${comCerta && ai === q.gabarito ? "is-certa" : ""}"><b>${LETRA(ai)}</b> <span>${esc(a || "")}</span>${comCerta && ai === q.gabarito ? ` ${icone("check")}` : ""}</li>`).join("")}</ol>`;
+      const ver = `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar gabarito" : modo === "uma" ? "Ver gabarito" : "Ver alternativas e gabarito"}</button>`;
+      resposta = modo === "uma" || espiado ? `${lista(espiado)}${ver}` : ver;
+    } else {
+      const ver = `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar gabarito" : "Ver gabarito"}</button>`;
+      resposta = espiado
+        ? `<div class="pv-gab-ce"><span class="pv-chip ${q.certo ? "is-certo" : "is-errado"}">${q.certo ? "Certo" : "Errado"}</span>${q.justificativa ? `<span class="pv-just">${esc(q.justificativa)}</span>` : ""}</div>${ver}`
+        : ver;
     }
-    const alternativas = [...c.querySelectorAll(".q-alt")].map((i) => i.value);
-    const gabRadio = c.querySelector(".q-gab:checked");
-    // `null`, não 0: nenhum rádio marcado significa "não sei a correta", e não "é a A".
-    const gabarito = gabRadio ? parseInt(gabRadio.getAttribute("data-a"), 10) : null;
-    return { enunciado, alternativas, gabarito, ...meta };
+    return `${pvTexto(enun ? esc(enun) : `<span class="pv-muted">(${ce ? "sem afirmação" : "sem enunciado"})</span>`, i, modo)}
+      ${topico || origem ? `<div class="pv-meta">${topico}${origem}</div>` : ""}
+      ${resposta}`;
+  };
+  const editor = (q, i) => {
+    const campo = (k, rot, v, cls = "") => `<label class="pv-campo ${cls}"><span>${rot}</span><input class="pv-inp" data-k="${k}" value="${esc(v || "")}" /></label>`;
+    // Origem recolhida: raramente se corrige, e 5 campos vazios abertos voltariam a ser formulário.
+    const resumoOrigem = [q.referencia, q.banca, q.ano, q.orgao].filter(Boolean).join(" · ") || "referência, banca, ano, órgão";
+    const origem = `<details class="pv-origem-ed"><summary>${icone("chevron-right")} Origem <span class="pv-muted">— ${esc(resumoOrigem)}</span></summary><div class="pv-grid">
+        ${campo("referencia", "Referência", q.referencia)}${campo("banca", "Banca", q.banca)}${campo("ano", "Ano", q.ano, "is-curto")}
+        ${campo("orgao", "Órgão / prova", q.orgao)}${campo("assunto", "Assunto", q.assunto, "is-largo")}
+      </div></details>`;
+    if (ce) {
+      return `<label class="pv-campo"><span>Afirmação</span><textarea class="pv-inp" data-k="enunciado" rows="3">${esc(q.enunciado || "")}</textarea></label>
+        <div class="pv-campo"><span>Gabarito</span><div class="seg pv-seg" role="group" aria-label="Gabarito">
+          <button type="button" class="${q.certo ? "on" : ""}" data-ce="C" aria-pressed="${!!q.certo}">Certo</button>
+          <button type="button" class="${!q.certo ? "on" : ""}" data-ce="E" aria-pressed="${!q.certo}">Errado</button></div></div>
+        <label class="pv-campo"><span>Justificativa (opcional)</span><textarea class="pv-inp" data-k="justificativa" rows="2">${esc(q.justificativa || "")}</textarea></label>
+        ${origem}`;
+    }
+    const alts = (q.alternativas || []).length ? q.alternativas : ["", ""];
+    return `<label class="pv-campo"><span>Enunciado</span><textarea class="pv-inp" data-k="enunciado" rows="4">${esc(q.enunciado || "")}</textarea></label>
+      <div class="pv-campo"><span>Alternativas <em class="pv-muted">— toque na letra da correta</em></span>
+        <ul class="pv-alts-ed">${alts.map((a, ai) => `<li><button type="button" class="pv-letra${ai === q.gabarito ? " on" : ""}" data-gab="${ai}" aria-pressed="${ai === q.gabarito}" aria-label="Marcar ${LETRA(ai)} como correta">${LETRA(ai)}</button><input class="pv-inp" data-k="alt" value="${esc(a || "")}" /></li>`).join("")}</ul>
+      </div>
+      ${origem}`;
+  };
+  const lerEditor = (el, q) => {
+    const v = (k) => el.querySelector(`[data-k="${k}"]`)?.value ?? "";
+    q.enunciado = v("enunciado");
+    for (const k of ["referencia", "banca", "ano", "orgao", "assunto"]) q[k] = v(k).trim() || null;
+    if (ce) {
+      q.certo = (el.querySelector("[data-ce].on")?.dataset.ce || (q.certo ? "C" : "E")) === "C";
+      q.justificativa = v("justificativa");
+    } else {
+      q.alternativas = [...el.querySelectorAll('[data-k="alt"]')].map((x) => x.value);
+      const on = el.querySelector("[data-gab].on");
+      q.gabarito = on ? +on.dataset.gab : null; // nenhuma marcada = «não sei», não «é a A»
+    }
+  };
+  return {
+    singular: ce ? "item" : "questão",
+    plural: ce ? "itens" : "questões",
+    masc: ce,
+    verbo: "Adicionar",
+    atencao: (q) => {
+      if (!(q.enunciado || "").trim()) return ce ? "Sem afirmação" : "Sem enunciado";
+      if (ce) return "";
+      if ((q.alternativas || []).filter((a) => (a || "").trim()).length < 2) return "Menos de 2 alternativas";
+      if (q.gabarito == null) return "Sem gabarito";
+      return "";
+    },
+    linha,
+    editor,
+    lerEditor,
+    ferramentas: () => st.topicos.length ? `<button type="button" class="lnk pv-lnk" data-action="q-topico-todas">${icone("tag")} Tópico para ${ce ? "todos" : "todas"}</button>` : "",
+  };
+}
+
+// A prova oficial: só incluir/deixar de fora e conferir (o gabarito é o OFICIAL; não se edita aqui).
+function adProva() {
+  return {
+    singular: "questão",
+    plural: "questões",
+    verbo: "Importar",
+    numero: (q, i) => (Number.isInteger(q.numero) ? q.numero : i + 1),
+    atencao: (q) => (q.semGabarito ? "Sem gabarito oficial" : ""),
+    linha: (q, i, { modo }) => {
+      const enun = (q.enunciado || "").replace(/\s+/g, " ").trim();
+      const alts = q.alternativas || [];
+      const tags = (q.anulada ? `<span class="pv-chip is-anulada">anulada</span>` : "") +
+        (!q.anulada && !q.semGabarito ? `<span class="pv-chip pv-muted">${icone("check")} gabarito oficial aplicado</span>` : "");
+      return `${pvTexto(enun ? esc(enun) : `<span class="pv-muted">(sem enunciado)</span>`, i, modo)}
+        ${tags ? `<div class="pv-meta">${tags}</div>` : ""}
+        ${modo === "uma" && alts.length ? `<ol class="pv-alts">${alts.map((a, ai) => `<li><b>${LETRA(ai)}</b> <span>${esc(a || "")}</span></li>`).join("")}</ol>` : ""}`;
+    },
+    editor: null,
+  };
+}
+
+// Liga os botões do editor aberto (letra da correta, Certo/Errado): só alternam a marca, sem
+// re-render (o que foi digitado fica onde está; lerEditor lê na hora de concluir).
+function ligarEditorQ(corpo) {
+  corpo.querySelectorAll(".pv-editor").forEach((ed) => {
+    ed.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-gab], [data-ce]");
+      if (!b) return;
+      const sel = b.dataset.gab !== undefined ? "[data-gab]" : "[data-ce]";
+      // Clicar sempre MARCA (não desmarca): desmarcar a correta por engano deixaria a questão
+      // sem gabarito e barraria o «Adicionar» sem motivo aparente.
+      ed.querySelectorAll(sel).forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); });
+      b.classList.add("on");
+      b.setAttribute("aria-pressed", "true");
+    });
   });
+}
+
+// Prepara o estado da revisão na 1ª vez que o preview aparece: o «sugerido» do tópico é a
+// sugestão ORIGINAL (guardada uma vez), para o selo virar «sua escolha» quando você trocar.
+function prepararRevisaoQ(estado) {
+  if (estado.preview && !estado.pv) {
+    for (const q of estado.preview) if (q.topicoSugerido === undefined) q.topicoSugerido = q.topicoId || "";
+    estado.pv = novoPv();
+  }
+  if (estado.provaRevisao && !estado.pvProva) estado.pvProva = novoPv();
+}
+
+function qPreviewHTML(estado, ce, st) {
+  return pvHTML(estado.preview, estado.pv, adQuestoes(ce, st), { voltar: "voltar-q", descartar: "descartar-q", aceitar: "aceitar-q" });
 }
 
 // ---- Importar prova anterior (provas oficiais que o usuário baixa do site da banca) ----
@@ -224,7 +270,8 @@ function provaImportHTML(st, estado) {
     `<option value="">— sem tópico —</option>` +
     st.topicos.map((t) => `<option value="${t.id}" ${pf.topicoId === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("");
 
-  const corpo = rev ? provaRevisaoHTML(rev) : `
+  if (rev) return pvHTML(rev.questoes || [], estado.pvProva || (estado.pvProva = novoPv()), adProva(), { voltar: "prova-voltar", descartar: "descartar-q", aceitar: "prova-confirmar" });
+  const corpo = `
       <p class="muted small u-m-0 u-mb-8">A IA extrai as questões da prova e aplica o <b>gabarito oficial</b> (selo definitivo).</p>
       <div class="prova-campo">
         <div class="prova-campo-tit"><b>Prova</b>
@@ -270,32 +317,6 @@ function provaImportHTML(st, estado) {
       </div>`;
 
   return `<div class="prova-aba">${corpo}</div>`;
-}
-
-function provaRevisaoHTML(rev) {
-  const qs = rev.questoes || [];
-  const anuladas = qs.filter((q) => q.anulada).length;
-  const semGab = qs.filter((q) => q.semGabarito).length;
-  const comGab = qs.filter((q) => !q.anulada && !q.semGabarito).length;
-  // Lista: só os enunciados (para conferir a extração). O GABARITO fica OCULTO na importação
-  // (não se mostra a resposta antes de praticar) — o app confirma quantos têm gabarito aplicado.
-  const linhas = qs
-    .map((q, i) => {
-      const flags =
-        (q.anulada ? ` <span class="selo selo-manual">anulada</span>` : "") +
-        (q.semGabarito ? ` <span class="selo selo-amarelo">sem gabarito</span>` : "");
-      const txt = (q.enunciado || "").replace(/\s+/g, " ").trim();
-      const num = Number.isInteger(q.numero) ? q.numero : i + 1;
-      return `<div class="prova-rev-item"><b>${num}.</b> ${esc(txt.slice(0, 110))}${txt.length > 110 ? "…" : ""}${flags}</div>`;
-    })
-    .join("");
-  return `
-    <p class="small"><b>${qs.length}</b> ${qs.length === 1 ? "questão extraída" : "questões extraídas"} · <b>${comGab}</b> com gabarito aplicado${anuladas ? ` · <b>${anuladas}</b> ${anuladas === 1 ? "anulada" : "anuladas"}` : ""}${semGab ? ` · <b>${semGab}</b> sem gabarito` : ""}. Revise os enunciados e confirme (o gabarito fica oculto até a prática).</p>
-    <div class="prova-rev-lista">${linhas || '<span class="muted small">Nada extraído. Volte e confira o texto colado.</span>'}</div>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="prova-voltar">Voltar</button>
-      <button class="btn btn-primary" data-action="prova-confirmar" ${qs.length ? "" : "disabled"}>Confirmar importação (${qs.length})</button>
-    </div>`;
 }
 
 // Liga o upload de arquivo do painel (chamar após o render). Wira o import normal e os
@@ -348,35 +369,6 @@ export function ligarAddQuestoesArquivo(root, app, formato) {
   wire("#gab-file", "#gab-texto", true, "o GABARITO de uma prova: a lista de respostas corretas por número de questão (ex.: 1-A, 2-C, 3-E...), apenas o mapa de respostas");
 }
 
-// Sincroniza ao vivo o selo do tópico no preview: enquanto o select bate com a sugestão
-// original do Mentor (data-sug) mostra "sugerido"; ao trocar para outro tópico vira
-// "sua escolha" (azul); ao esvaziar, esconde; ao voltar à sugestão, restaura. Sem re-render
-// (não perde o foco). Chamado após cada render do fluxo modal.
-function ligarSeloTopico(corpo) {
-  corpo.querySelectorAll(".q-prev-card .q-topico").forEach((selEl) => {
-    const selo = selEl.parentElement.querySelector(".q-top-selo");
-    if (!selo) return; // sem sugestão original → nunca houve selo
-    const sug = selo.getAttribute("data-sug") || "";
-    if (!sug) return;
-    selEl.addEventListener("change", () => {
-      const val = selEl.value || "";
-      if (val === sug) {
-        selo.hidden = false;
-        selo.className = "mini-tag q-top-selo";
-        selo.textContent = "sugerido";
-        selo.setAttribute("data-tip", "Sugerido pelo assunto — confira.");
-      } else if (!val) {
-        selo.hidden = true;
-      } else {
-        selo.hidden = false;
-        selo.className = "mini-tag q-top-selo foco-selo-voce";
-        selo.textContent = "sua escolha";
-        selo.setAttribute("data-tip", "Você escolheu este tópico.");
-      }
-    });
-  });
-}
-
 // Handler do botão: abre a JANELA modal de adicionar (substitui o painel inline).
 // `estado` = objeto de estado do widget mantido pela tela-pai. `formato` = 'mc' | 'ce'.
 export function addQuestoesHandlers(root, app, estado, formato) {
@@ -387,7 +379,7 @@ export function addQuestoesHandlers(root, app, estado, formato) {
 
 // Janela modal "Adicionar questões / itens C/E" — fluxo stateful com render-loop próprio
 // (abrirJanelaFluxo). Reusa addQuestoesPanelHTML/qPreviewHTML/provaImportHTML; lê o preview
-// do DOM (lerPreviewQ) a cada ação, então não precisa religar listeners por tecla.
+// e a revisão (src/revisao-lote.js), cujo estado fica em memória (estado.preview + estado.pv).
 // Preenche banca/ano/órgão/cargo/formato com o que está escrito no topo da prova colada, e mostra
 // o que detectou. Só toca em campo VAZIO ou que ele mesmo preencheu (data-auto): o que o usuário
 // digitou não é sobrescrito.
@@ -441,7 +433,9 @@ export function abrirAddQuestoes(app, estado, formato) {
         rerender();
       }));
       ligarAddQuestoesArquivo(corpo, app, formato); // wira #q-add-file, #prova-file, #gab-file (no corpo)
-      ligarSeloTopico(corpo); // sincroniza o selo "sugerido"/"sua escolha" ao trocar o tópico no preview
+      ligarEditorQ(corpo); // letra da correta / Certo-Errado no item em edição
+      // A revisão pede mais largura que a entrada (lê-se enunciado e alternativas).
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!corpo.querySelector(".pv-shell"));
       ligarDeteccaoProva(corpo); // banca, ano, órgão, cargo e formato lidos do cabeçalho da prova
       // Persiste o "Vincular todas ao tópico" no estado do fluxo, para sobreviver a re-renders
       // (ex.: abrir/fechar seções) e ser aplicado a cada questão ao revisar. O <select> real
@@ -478,10 +472,41 @@ export function abrirAddQuestoes(app, estado, formato) {
         estado.provaAberto = false;
         estado.provaForm = null;
         estado.provaRevisao = null;
+        estado.pv = null;
+        estado.pvProva = null;
         estado.abaAdd = null;
         fechar();
       };
+      // Qual revisão está na tela (questões coladas/extraídas ou a prova oficial).
+      const revisaoAtual = () => {
+        if (estado.preview && estado.pv) return { itens: estado.preview, pv: estado.pv, ad: adQuestoes(ce, store.get()) };
+        if (estado.provaRevisao && estado.pvProva) return { itens: estado.provaRevisao.questoes || [], pv: estado.pvProva, ad: adProva() };
+        return null;
+      };
+      const salvarEdicao = () => { const r = revisaoAtual(); if (r) pvSalvarEdicao(corpo, r.itens, r.pv, r.ad); };
+      const trocarTopico = async (titulo, alvos) => {
+        salvarEdicao();
+        const st = store.get();
+        const escolhido = await escolherTopico(st, titulo, { atual: alvos.length === 1 ? alvos[0].topicoId || "" : "" });
+        if (escolhido === null) return;
+        for (const q of alvos) q.topicoId = escolhido || null;
+        rerender();
+      };
       return {
+        ...pvAcoes({ get: revisaoAtual, rerender, corpo }),
+        "q-topico": (el) => { const q = estado.preview && estado.preview[+el.dataset.i]; if (q) trocarTopico(ce ? "Tópico deste item" : "Tópico desta questão", [q]); },
+        "q-topico-todas": () => {
+          if (!estado.preview) return;
+          const alvos = pvIncluidos(estado.preview, estado.pv);
+          if (alvos.length) trocarTopico(`Tópico para ${plural(alvos.length, ce ? "o item incluído" : "a questão incluída", ce ? "os itens incluídos" : "as questões incluídas")}`, alvos);
+        },
+        "q-marcar": (el) => {
+          const q = estado.preview && estado.preview[+el.dataset.i];
+          if (!q) return;
+          salvarEdicao();
+          q.gabarito = +el.dataset.a;
+          rerender();
+        },
         "cancelar-addq": () => cerrar(),
         // "Revisar": parseia e abre o PREVIEW editável (resposta oculta), sem gravar ainda.
         // Determinístico p/ texto `|`; PDF de banca → extração rica por IA (ref/assunto/banca/ano/órgão + gabarito final).
@@ -515,28 +540,24 @@ export function abrirAddQuestoes(app, estado, formato) {
           estado.previewTop = top;
           estado.textoSalvo = texto;
           estado.preview = itens;
+          estado.pv = null; // revisão nova: começa tudo incluído, em lista
           rerender();
         },
-        "remover-q-prev": (el) => {
-          const i = parseInt(el.getAttribute("data-i"), 10);
-          estado.preview = lerPreviewQ(corpo, ce); // preserva edições antes de remover
-          estado.preview.splice(i, 1);
-          if (!estado.preview.length) estado.preview = null;
-          rerender();
-        },
-        "voltar-q": () => { estado.preview = null; rerender(); },
+        "voltar-q": () => { estado.preview = null; estado.pv = null; rerender(); },
         "descartar-q": () => cerrar(),
         "aceitar-q": () => {
-          const itens = lerPreviewQ(corpo, ce);
+          salvarEdicao();
+          estado.pv.editando = -1;
+          const itens = pvIncluidos(estado.preview, estado.pv); // só as incluídas
           // Questão sem gabarito não entra, e não entra em silêncio: o preview esconde as
           // alternativas de propósito (para não estragar a prática), então quem colou uma linha
           // sem `*` não teria como perceber que a resposta foi inventada. Barra tudo e diz onde.
           if (!ce) {
             const semGab = itens.filter((q) => q.gabarito == null).length;
             if (semGab) {
-              estado.preview = itens; // preserva as edições já feitas
+              estado.pv.filtro = "atencao"; // leva direto às que faltam
               rerender();
-              return toast(`${plural(semGab, "questão está sem gabarito", "questões estão sem gabarito")}. Marque a alternativa correta, ou remova, antes de adicionar.`, "erro");
+              return toast(`${plural(semGab, "questão incluída está sem gabarito", "questões incluídas estão sem gabarito")}. Marque a correta, ou deixe de fora, antes de adicionar.`, "erro");
             }
           }
           const r = ce ? store.aceitarQuestoesCE(itens, estado.previewTop || null) : store.aceitarQuestoes(itens, estado.previewTop || null);
@@ -557,6 +578,7 @@ export function abrirAddQuestoes(app, estado, formato) {
           estado.previewTop = (doc && doc.topicoId) || corpo.querySelector("#q-add-top")?.value || null;
           estado.textoSalvo = "";
           estado.preview = itens;
+          estado.pv = null;
           toast(`${plural(itens.length, ce ? "item extraído" : "questão extraída", ce ? "itens extraídos" : "questões extraídas")} (confira e ajuste).`);
           rerender();
         },
@@ -569,7 +591,7 @@ export function abrirAddQuestoes(app, estado, formato) {
 
         // ---- Importar prova anterior ----
         "prova-cancelar": () => { estado.provaAberto = false; estado.provaForm = null; estado.provaRevisao = null; rerender(); },
-        "prova-voltar": () => { estado.provaRevisao = null; rerender(); },
+        "prova-voltar": () => { estado.provaRevisao = null; estado.pvProva = null; rerender(); },
         "prova-extrair": async (el) => {
           const pf = {
             banca: corpo.querySelector("#prova-banca")?.value.trim() || "",
@@ -595,6 +617,7 @@ export function abrirAddQuestoes(app, estado, formato) {
           try {
             const rev = await store.prepararProvaDeTexto({ textoProva: pf.textoProva, textoGabarito: pf.textoGabarito, formato: pf.formato, onProgress: (msg) => setStatus(msg) });
             estado.provaRevisao = rev;
+            estado.pvProva = null;
             if (!rev.questoes.length) { setStatus("Não consegui extrair questões. Verifique se colou o texto da prova (e tente novamente).", "erro"); el.disabled = false; el.textContent = "Extrair e revisar"; return; }
             rerender(); // mostra o preview da prova
           } catch (e) {
@@ -607,10 +630,11 @@ export function abrirAddQuestoes(app, estado, formato) {
         "prova-confirmar": () => {
           const pf = estado.provaForm || {};
           const rev = estado.provaRevisao;
-          if (!rev || !rev.questoes.length) return toast("Nada para importar.", "erro");
+          const incluidas = rev ? pvIncluidos(rev.questoes, estado.pvProva || novoPv()) : [];
+          if (!incluidas.length) return toast("Nada para importar.", "erro");
           const r = store.importarProva({
             referencia: { banca: pf.banca, ano: pf.ano, orgao: pf.orgao, cargo: pf.cargo, url: pf.url },
-            questoes: rev.questoes,
+            questoes: incluidas, // só as que ficaram incluídas na revisão
             topicoId: pf.topicoId || null,
           });
           if (r.duplicada) return toast("Esta prova já foi importada antes.", "erro");

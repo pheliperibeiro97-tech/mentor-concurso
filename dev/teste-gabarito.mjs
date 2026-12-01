@@ -64,8 +64,9 @@ ok(gabaritoDaLinha("Enunciado | a | b | ref: Lei 8.112") === null,
 
 // ---- 4. A tela ---------------------------------------------------------------------------
 const tela = readFileSync(resolve(aqui, "../src/screens/questoes-add.js"), "utf8");
-ok(/gabRadio \? parseInt\(gabRadio\.getAttribute\("data-a"\), 10\) : null/.test(tela),
-  "o preview deve ler `null` quando nenhum rádio está marcado");
+// v0.21: a revisão lê a letra marcada no editor (botões .pv-letra), não mais um rádio.
+ok(/q\.gabarito = on \? \+on\.dataset\.gab : null/.test(tela),
+  "o preview deve ler `null` quando nenhuma letra está marcada");
 ok(/q\.gabarito == null/.test(tela),
   "o preview deve marcar visualmente a questão sem gabarito");
 ok(/semGab\)/.test(tela) && /antes de adicionar/.test(tela),

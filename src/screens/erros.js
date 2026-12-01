@@ -1,9 +1,10 @@
 // Caderno de Erros: erros de questões respondidas + erros incluídos/importados
 // manualmente (vinculados a disciplina e/ou tópico). Permite classificar motivo,
 // editar o comentário e (para manuais) editar/remover.
-import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher } from "../ui.js";
 import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
 
 let filtroMotivo = "todos";
@@ -295,36 +296,33 @@ function addErroPanelHTML(st, texto = "") {
     </div>`;
 }
 
-// Preview EDITÁVEL dos erros (antes de gravar): descrição, resposta correta e motivo por item.
-// Editar, remover (✕), voltar para editar e então adicionar. Disciplina/tópico vêm do painel.
-function errPreviewHTML(st, itens) {
-  const motivoOpcoes = (sel) => `<option value="">— motivo (opcional) —</option>` + MOTIVOS.map((m) => `<option ${sel === m ? "selected" : ""}>${esc(m)}</option>`).join("");
-  return `<div class="card form-erro">
-    <h3>${icone("download")} Revisar ${itens.length} ${itens.length === 1 ? "erro" : "erros"} antes de adicionar</h3>
-    <p class="muted small u-m-0 u-mb-8">Edite a descrição, a resposta correta e o motivo de cada erro; remova (✕) o que não quiser. A disciplina/tópico escolhidos acima valem para todos.</p>
-    <ul class="prev-editavel">
-      ${itens
-        .map((it, i) => {
-          return `<li class="prev-card m-geral">
-            <div class="prev-card-l1">
-              <input class="prev-inp err-desc-edit" data-i="${i}" value="${esc(it.descricao || "")}" placeholder="Descrição do erro / pegadinha" />
-              <button class="prev-remover" data-action="remover-err" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover este erro">${icone("x")}</button>
-            </div>
-            <input class="prev-inp err-correto-edit" data-i="${i}" value="${esc(it.correto || "")}" placeholder="Resposta correta (opcional)" />
-            <div class="prev-card-campos">
-              <select class="err-motivo-edit" data-i="${i}" data-tip="Motivo do erro">${motivoOpcoes(it.motivoErro || "")}</select>
-            </div>
-          </li>`;
-        })
-        .join("")}
-    </ul>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="voltar-err" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">← Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-err">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-err" ${itens.length ? "" : "disabled"}>Adicionar (${itens.length})</button>
-    </div>
-  </div>`;
+// REVISÃO dos erros antes de adicionar (v0.21 — kit src/revisao-lote.js): descrição como texto,
+// resposta correta logo abaixo, motivo como etiqueta que se troca com 1 clique. Incluir/fora,
+// uma a uma, ✎ só no item. Disciplina/tópico vêm da entrada e valem para todos.
+function adErros() {
+  return {
+    singular: "erro",
+    plural: "erros",
+    masc: true,
+    verbo: "Adicionar",
+    atencao: (it) => (!(it.descricao || "").trim() ? "Sem descrição" : ""),
+    linha: (it, i, { modo }) => {
+      const desc = (it.descricao || "").trim();
+      const certo = (it.correto || "").trim();
+      return `${pvTexto(desc ? esc(desc) : `<span class="pv-muted">(sem descrição)</span>`, i, modo)}
+        ${certo ? `<p class="pv-correto">${icone("arrow-right")} <span>${esc(certo)}</span></p>` : ""}
+        <div class="pv-meta"><button type="button" class="pv-chip pv-chip-acao${it.motivoErro ? "" : " is-vazio"}" data-action="err-motivo" data-i="${i}" data-tip="Trocar o motivo">${it.motivoErro ? esc(it.motivoErro) : "Motivo (opcional)"} ${icone("chevron-down")}</button></div>`;
+    },
+    editor: (it) => `<label class="pv-campo"><span>Descrição do erro / pegadinha</span><textarea class="pv-inp" data-k="descricao" rows="2">${esc(it.descricao || "")}</textarea></label>
+      <label class="pv-campo"><span>Resposta correta (opcional)</span><textarea class="pv-inp" data-k="correto" rows="2">${esc(it.correto || "")}</textarea></label>
+      <div class="pv-campo"><span>Motivo</span>${pvOpcoesHTML("motivo", [{ v: "", rot: "Nenhum" }, ...MOTIVOS.map((m) => ({ v: m, rot: m }))], it.motivoErro || "")}</div>`,
+    lerEditor: (el, it) => {
+      it.descricao = el.querySelector('[data-k="descricao"]')?.value ?? it.descricao;
+      it.correto = el.querySelector('[data-k="correto"]')?.value ?? it.correto;
+      const m = pvValorOpcao(el, "motivo");
+      if (m !== null) it.motivoErro = m || null;
+    },
+  };
 }
 
 // Janela modal "Adicionar erro" — fluxo stateful (editar → preview → adicionar) com
@@ -333,24 +331,17 @@ function errPreviewHTML(st, itens) {
 export function abrirAdicionarErro(app, textoInicial = "") {
   const { store } = app;
   const multi = (textoInicial || "").trim().split(/\r?\n/).filter((l) => l.trim()).length > 1;
-  const estado = { aba: multi ? "varios" : "um", preview: null, texto: textoInicial || "", disc: "", top: "" };
+  const estado = { aba: multi ? "varios" : "um", preview: null, pv: null, texto: textoInicial || "", disc: "", top: "" };
   abrirJanelaFluxo({
     titulo: "Adicionar erro ao caderno",
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
       const st = store.get();
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.preview);
       if (estado.preview) {
-        corpo.innerHTML = errPreviewHTML(st, estado.preview);
-        corpo.querySelectorAll(".err-desc-edit").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].descricao = el.value; })
-        );
-        corpo.querySelectorAll(".err-correto-edit").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].correto = el.value; })
-        );
-        corpo.querySelectorAll(".err-motivo-edit").forEach((el) =>
-          el.addEventListener("change", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].motivoErro = el.value || null; })
-        );
+        if (!estado.pv) estado.pv = novoPv();
+        corpo.innerHTML = pvHTML(estado.preview, estado.pv, adErros(), { voltar: "voltar-err", descartar: "descartar-err", aceitar: "aceitar-err" });
         return;
       }
       if (estado.aba === "um") {
@@ -371,6 +362,16 @@ export function abrirAdicionarErro(app, textoInicial = "") {
       bindCascata(corpo, st, "#err-disc", "#err-top");
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.preview && estado.pv ? { itens: estado.preview, pv: estado.pv, ad: adErros() } : null), rerender, corpo }),
+      "err-motivo": async (el) => {
+        const it = estado.preview && estado.preview[+el.dataset.i];
+        if (!it) return;
+        pvSalvarEdicao(corpo, estado.preview, estado.pv, adErros());
+        const v = await escolher("Motivo do erro", [...MOTIVOS.map((m) => ({ label: m, value: m })), { label: "Sem motivo", value: "" }]);
+        if (v === null || v === undefined) return;
+        it.motivoErro = v || null;
+        rerender();
+      },
       "cancelar-add": () => fechar(),
       "salvar-erro": () => { if (salvarErro(corpo, store, null)) { fechar(); app.refresh(); } },
       "importar-erros": () => {
@@ -386,19 +387,16 @@ export function abrirAdicionarErro(app, textoInicial = "") {
         estado.top = top || "";
         estado.texto = texto;
         estado.preview = itens;
+        estado.pv = null; // revisão nova: tudo incluído, em lista
         rerender();
       },
-      "remover-err": (el) => {
-        const i = parseInt(el.getAttribute("data-i"), 10);
-        if (estado.preview) estado.preview.splice(i, 1);
-        if (estado.preview && !estado.preview.length) estado.preview = null;
-        rerender();
-      },
-      "voltar-err": () => { estado.preview = null; rerender(); },
+      "voltar-err": () => { estado.preview = null; estado.pv = null; rerender(); },
       "descartar-err": () => fechar(),
       "aceitar-err": () => {
-        const itens = (estado.preview || []).filter((it) => (it.descricao || "").trim());
-        if (!itens.length) return toast("Nenhum erro para adicionar.", "erro");
+        pvSalvarEdicao(corpo, estado.preview, estado.pv, adErros());
+        estado.pv.editando = -1;
+        const itens = pvIncluidos(estado.preview || [], estado.pv).filter((it) => (it.descricao || "").trim());
+        if (!itens.length) return toast("Nenhum erro incluído para adicionar.", "erro");
         const n = store.aceitarErros(itens, estado.disc || null, estado.top || null);
         toast(`${plural(n, "erro adicionado", "erros adicionados")}.`);
         fechar();

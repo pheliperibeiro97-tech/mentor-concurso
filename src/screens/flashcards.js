@@ -9,6 +9,7 @@ import * as sm2 from "../sm2.js";
 import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, Onda 7)
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../revisao-lote.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import * as crono from "../cronometro.js";
@@ -634,43 +635,40 @@ function parseFlashcards(texto) {
     .filter((c) => c.frente);
 }
 
-// Preview EDITÁVEL dos flashcards com VERSO OCULTO (não estraga o recall ativo): a frente fica
-// visível; o verso (resposta) só aparece ao clicar "ver verso". Editar, remover, voltar, criar.
-function fcPreviewHTML(itens) {
-  return `<div class="card form-flashcard">
-    <h3>${icone("download")} Revisar ${plural(itens.length, "flashcard", "flashcards")} antes de adicionar</h3>
-    <p class="muted small u-m-0 u-mb-12">A <b>frente</b> fica visível; o <b>verso</b> (resposta) fica oculto para não estragar a prática — abra "ver verso" só se quiser conferir. Edite e remova (✕) à vontade.</p>
-    <ul class="prev-editavel">
-      ${itens
-        .map((c, i) => {
-          const semVerso = !(c.verso || "").trim();
-          return `<li class="prev-card m-geral">
-            <div class="prev-card-l1">
-              <input class="prev-inp fc-frente-edit" data-i="${i}" value="${esc(c.frente || "")}" placeholder="Frente (pergunta)" />
-              <button class="prev-remover" data-action="remover-fc-prev" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover este cartão">${icone("x")}</button>
-            </div>
-            <details class="prev-spoiler">
-              <summary>${icone("eye")} ver/editar verso${semVerso ? ' <b style="color:var(--danger,#dc2626)">(vazio!)</b>' : ""}</summary>
-              <input class="prev-inp fc-verso-edit" data-i="${i}" value="${esc(c.verso || "")}" placeholder="Verso (resposta)" />
-            </details>
-          </li>`;
-        })
-        .join("")}
-    </ul>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="voltar-fc" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">← Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-fc">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-fc" ${itens.length ? "" : "disabled"}>Adicionar (${itens.length})</button>
-    </div>
-  </div>`;
+// REVISÃO dos flashcards antes de adicionar (v0.21 — kit src/revisao-lote.js). A frente é o
+// texto; o VERSO continua oculto (não estraga o recall) atrás de «Ver verso». Incluir/fora, uma
+// a uma, ✎ só no cartão aberto. Verso vazio pede atenção e abre direto para escrever.
+function adFlashcards(st, estado) {
+  const tituloTop = () => { const t = estado.topico && st.topicos.find((x) => x.id === estado.topico); return t ? t.nome : "Sem tópico"; };
+  return {
+    singular: "flashcard",
+    plural: "flashcards",
+    masc: true,
+    verbo: "Adicionar",
+    atencao: (c) => (!(c.frente || "").trim() ? "Frente vazia" : !(c.verso || "").trim() ? "Verso vazio" : ""),
+    linha: (c, i, { modo, espiado }) => {
+      const frente = (c.frente || "").trim();
+      const verso = (c.verso || "").trim();
+      const corpoVerso = !verso
+        ? `<div class="pv-fix"><p class="pv-fix-tit">${icone("triangle-alert")} Verso vazio — sem ele o cartão não entra.</p><button type="button" class="btn btn-soft btn-sm" data-action="pv-editar" data-i="${i}">${icone("pencil-line")} Escrever o verso</button></div>`
+        : `${espiado ? `<div class="pv-verso">${esc(verso)}</div>` : ""}<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar verso" : "Ver verso"}</button>`;
+      return `${pvTexto(frente ? esc(frente) : `<span class="pv-muted">(frente vazia)</span>`, i, modo)}${corpoVerso}`;
+    },
+    editor: (c) => `<label class="pv-campo"><span>Frente</span><textarea class="pv-inp" data-k="frente" rows="2">${esc(c.frente || "")}</textarea></label>
+      <label class="pv-campo"><span>Verso</span><textarea class="pv-inp" data-k="verso" rows="3">${esc(c.verso || "")}</textarea></label>`,
+    lerEditor: (el, c) => {
+      c.frente = el.querySelector('[data-k="frente"]')?.value ?? c.frente;
+      c.verso = el.querySelector('[data-k="verso"]')?.value ?? c.verso;
+    },
+    ferramentas: () => st.topicos.length ? `<button type="button" class="lnk pv-lnk" data-action="fc-topico" data-tip="Tópico de todos os cartões">${icone("tag")} ${esc(tituloTop())}</button>` : "",
+  };
 }
 
 // Janela modal "Criar flashcards" — fluxo stateful (editar → preview → adicionar)
 // com render-loop próprio (abrirJanelaFluxo). Substitui o painel inline antigo.
 export function abrirCriarFlashcards(app, textoInicial = "") {
   const { store } = app;
-  const estado = { aba: textoInicial ? "varios" : "um", preview: null, texto: textoInicial || "", topico: "", topicoQ: "", umFrente: "", umVerso: "" };
+  const estado = { aba: textoInicial ? "varios" : "um", preview: null, pv: null, texto: textoInicial || "", topico: "", topicoQ: "", umFrente: "", umVerso: "" };
   // Guarda o que já foi digitado antes de redesenhar (trocar de aba, escolher tópico).
   const guardar = (corpo) => {
     const v = (sel) => corpo.querySelector(sel);
@@ -696,14 +694,10 @@ export function abrirCriarFlashcards(app, textoInicial = "") {
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
       const st = store.get();
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.preview);
       if (estado.preview) {
-        corpo.innerHTML = fcPreviewHTML(estado.preview);
-        corpo.querySelectorAll(".fc-frente-edit").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].frente = el.value; })
-        );
-        corpo.querySelectorAll(".fc-verso-edit").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].verso = el.value; })
-        );
+        if (!estado.pv) estado.pv = novoPv();
+        corpo.innerHTML = pvHTML(estado.preview, estado.pv, adFlashcards(st, estado), { voltar: "voltar-fc", descartar: "descartar-fc", aceitar: "aceitar-fc" });
         return;
       }
       corpo.innerHTML = criarPanelHTML(st, estado);
@@ -725,6 +719,7 @@ export function abrirCriarFlashcards(app, textoInicial = "") {
       }
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.preview && estado.pv ? { itens: estado.preview, pv: estado.pv, ad: adFlashcards(store.get(), estado) } : null), rerender, corpo }),
       "cancelar-criar": () => fechar(),
       "fc-um-salvar": () => salvarUm(corpo, fechar, rerender, true),
       "fc-um-outro": () => salvarUm(corpo, fechar, rerender, false),
@@ -747,19 +742,23 @@ export function abrirCriarFlashcards(app, textoInicial = "") {
         const itens = parseFlashcards(texto);
         if (!itens.length) return toast("Nada reconhecido. Use 'frente ; verso' por linha.", "erro");
         estado.preview = itens;
+        estado.pv = null; // revisão nova: tudo incluído, em lista
         rerender();
       },
-      "remover-fc-prev": (el) => {
-        const i = parseInt(el.getAttribute("data-i"), 10);
-        if (estado.preview) estado.preview.splice(i, 1);
-        if (estado.preview && !estado.preview.length) estado.preview = null;
-        rerender();
-      },
-      "voltar-fc": () => { estado.preview = null; rerender(); },
+      "voltar-fc": () => { estado.preview = null; estado.pv = null; rerender(); },
       "descartar-fc": () => fechar(),
       "aceitar-fc": () => {
-        const itens = (estado.preview || []).filter((c) => (c.frente || "").trim() && (c.verso || "").trim());
-        if (!itens.length) return toast("Cada cartão precisa de frente e verso.", "erro");
+        pvSalvarEdicao(corpo, estado.preview, estado.pv, adFlashcards(store.get(), estado));
+        estado.pv.editando = -1;
+        const incluidos = pvIncluidos(estado.preview, estado.pv);
+        const incompletos = incluidos.filter((c) => !(c.frente || "").trim() || !(c.verso || "").trim()).length;
+        if (incompletos) {
+          estado.pv.filtro = "atencao"; // leva direto aos que faltam
+          rerender();
+          return toast(`${plural(incompletos, "cartão incluído está incompleto", "cartões incluídos estão incompletos")}. Escreva frente e verso, ou deixe de fora.`, "erro");
+        }
+        const itens = incluidos;
+        if (!itens.length) return toast("Marque ao menos um cartão.", "erro");
         itens.forEach((c) => store.addFlashcard({ frente: c.frente, verso: c.verso, topicoId: estado.topico || null, selo: "manual" }));
         toast(`${plural(itens.length, "flashcard adicionado", "flashcards adicionados")}.`);
         fechar();
