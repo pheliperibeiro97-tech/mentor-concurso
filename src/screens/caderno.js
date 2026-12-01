@@ -181,17 +181,11 @@ export function renderCaderno(cont, app) {
 
   bindActions(cont, {
     "cad-abrir": (el) => { paginaSel = el.dataset.id; app.refresh(); },
+    // Estúdio de geração com o resumo como padrão e este caderno como destino (dá para trocar a
+    // saída — questões, flashcards, mapa — dentro dele).
     "cad-gerar": async () => {
-      const cadId = cadAtual() || "";
-      const v = await escolher("Gerar um resumo (abre como página do caderno)", [
-        { value: "varias", label: "De várias fontes, com um foco", desc: "materiais, resumos, notas, aulas e arquivos do computador", ico: "sparkles", cls: "btn-primary" },
-        { value: "material", label: "De um material", desc: "o material inteiro ou subtópicos do índice", ico: "file-text" },
-        { value: "compilar", label: "Compilar do meu conteúdo", desc: "flashcards, caderno de erros, lei seca e jurisprudência", ico: "layers" },
-      ], { lista: true });
-      if (!v) return;
-      if (v === "compilar") { const { abrirGerarResumo } = await import("./resumos.js"); return abrirGerarResumo(app, { cadernoId: cadId }); }
       const { abrirSeletorEscopo } = await import("./seletor-escopo.js");
-      abrirSeletorEscopo(app, v === "varias" ? { tipo: "resumo", titulo: "Resumo de várias fontes", varias: true, cadernoId: cadId } : { tipo: "resumo", titulo: "Resumo de um material", cadernoId: cadId });
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadAtual() || "" });
     },
     "cad-fechar": () => { paginaSel = null; app.refresh(); },
     "cad-alternar": (el) => { const id = el.dataset.cad; if (abertos.has(id)) abertos.delete(id); else abertos.add(id); salvarAbertos(); cont.querySelector(".cad-arvore").innerHTML = arvoreHTML(store.get()); },

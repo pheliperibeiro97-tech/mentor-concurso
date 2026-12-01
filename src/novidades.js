@@ -8,6 +8,24 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.20.0",
+    data: "dezembro/2026",
+    titulo: "Estúdio de geração, janelas de adicionar em abas e paletas de cor",
+    itens: [
+      "«Gerar com IA» virou uma janela só, em todo o app (Materiais, Caderno, Questões, Flashcards, Mapas, Dossiê, Aulas gravadas e a paleta Ctrl+K): escolha o que gerar (resumo, questões, flashcards ou mapa), de onde (um material, várias fontes — inclusive lei seca e jurisprudência, ou «De um tópico» — ou, no resumo, compilar do acervo) e ajuste quantidade, formato e nível só se quiser. A janela lembra a sua última escolha.",
+      "Gerar questões pergunta sempre Múltipla escolha ou Certo/Errado, em todo lugar.",
+      "Adicionar em abas, uma forma por vez: Flashcards (Um cartão · Vários/Anki · Das minhas questões), Questões (Colar ou arquivo · De um material · Prova oficial), Erros (Um erro · Vários), Tarefas (Na semana · Avulsas), Lei seca (Do Planalto · Colar o texto), Jurisprudência (Informativo STF/STJ · Teses do STJ · Colar, PDF ou material), O que mais cai (IA · Estatística) e Metas (Por estrutura · Intervalo · Livre · Cronograma). Arquivos entram por uma área de arrastar.",
+      "O tópico é proposto pelo texto também em Tarefas, Lei seca/Jurisprudência e Metas; a Nova meta já vem com a lei que está aberta no leitor.",
+      "Paleta Ctrl+K: «Gerar com IA» e atalhos «Adicionar questões / material / erro / tarefas», «Criar flashcards» e «Importar lei», de qualquer tela (também no celular).",
+      "«Montar a semana» individualizado: cada tópico é pesado pelo seu aproveitamento, erros pendentes, dias sem contato, flashcards vencidos e a distância da prova; as durações saem do seu ritmo (páginas por minuto e tempo por questão); tópico que já tem tarefa na semana não se repete; e cada tarefa diz o porquê.",
+      "Paletas de cor: Floresta, Azul, Neutra e Ameixa, cada uma com versão clara e escura (Configurações › Aparência).",
+      "Edital: Estrutura, Dossiê por tópico e Plano do cursinho com o mesmo visual de card. Ícone do Mentor ao lado do cronômetro no computador; a fila «A confirmar» (vínculos de apostila e questões sem tópico) mora no Edital.",
+      "Informativos: STJ volta a funcionar no app instalado; «ler nº N ↗» e «Abrir o original no site» abrem a edição oficial no navegador.",
+      "Caderno: aviso «Salvo às HH:MM»; o PDF impresso mantém margens e cores mesmo sem «gráficos de fundo».",
+      "Corrigidos: o «Todos» desalinhado nos filtros de Lei seca; o calendário do Acompanhamento centralizado; o cronômetro que saía da faixa ao rolar.",
+    ],
+  },
+  {
     v: "0.19.0",
     data: "dezembro/2026",
     titulo: "Caderno no menu, desfazer completo e formatação de parágrafo",

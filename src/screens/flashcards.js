@@ -1,8 +1,8 @@
 // Flashcards / Revisão: recall ativo + repetição espaçada (escada fixa 24h/7/15/30, ver
 // sm2.js: NÃO é o algoritmo SM-2) + exportação para o Anki (.txt).
-// Criar cards num painel único (digitar/colar/importar, gerar do material com IA,
-// ou gerar das questões offline). Revisão filtrável por disciplina/tópicos.
-import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
+// Criar cards em abas (um cartão, vários/Anki, das minhas questões); gerar com IA pelo Estúdio
+// de geração (botão próprio na barra). Revisão filtrável por disciplina/tópicos.
+import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico } from "../ui.js";
 import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
 import * as sm2 from "../sm2.js";
@@ -161,7 +161,8 @@ export default function renderFlashcards(root, app) {
     ${memoriaRecordacaoHTML(store)}
 
     <div class="barra-acoes">
-      <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Digite/cole, importe um arquivo, gere do material (IA) ou das suas questões.">Criar flashcards</button>
+      <button class="btn btn-ia btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${icone("sparkles")} Gerar com IA</button>
+      <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">${icone("plus")} Criar flashcards</button>
       ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações — usa o filtro atual. Espaço vira, 1–4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="toggle-lista" data-tip-pos="cima-dir" data-tip="Lista todos os seus flashcards em tabela.">${mostrarLista ? "Ocultar lista" : "Ver todos"}</button>
@@ -339,17 +340,7 @@ export default function renderFlashcards(root, app) {
       editandoId = null;
       app.refresh();
     },
-    "gerar-escopo": () => abrirSeletorEscopo(app, { tipo: "flashcards", titulo: "Gerar flashcards" }),
-    "gerar-questoes": () => {
-      const filtro = root.querySelector("#fc-add-top-q").value;
-      const cards = store.gerarFlashcardsDeQuestoes(filtro);
-      toast(cards.length ? `${plural(cards.length, "flashcard", "flashcards")} com gabarito comentado.` : "Nenhuma questão para gerar.", cards.length ? "ok" : "erro");
-    },
-    "gerar-afirmacoes": () => {
-      const filtro = root.querySelector("#fc-add-top-q").value;
-      const cards = store.gerarAfirmacoesDeQuestoes(filtro);
-      toast(cards.length ? `${plural(cards.length, "afirmação Certo/Errado gerada", "afirmações Certo/Errado geradas")} (revise).` : "Nenhuma questão para gerar.", cards.length ? "ok" : "erro");
-    },
+    "fc-gerar": () => abrirSeletorEscopo(app, { tipo: "flashcards", titulo: "Gerar flashcards" }),
     "comentar-fc": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Comentar este flashcard com IA");
       const r = await comOcupado(() => store.comentarFlashcardIA(el.getAttribute("data-id")), { botao: el, msg: "Explicando este cartão com a IA…" });
@@ -561,47 +552,49 @@ export default function renderFlashcards(root, app) {
   return () => { document.removeEventListener("keydown", onKey); if (offTick) offTick(); };
 }
 
-// Painel ÚNICO de criação: digitar/colar/importar (frente · verso), gerar do
-// material (IA) ou gerar das questões (offline).
-function criarPanelHTML(st, opcoesTopico, opcoesDocs, texto = "") {
-  return `
-    <div class="card form-flashcard">
-      <h3>Criar flashcards</h3>
-      <p class="muted small u-m-0 u-mb-8">Um cartão por linha: a <b>frente (pergunta)</b> e o <b>verso (resposta)</b>, separados por <b>Tab</b>, <b>;</b>, <b>|</b> ou vírgula. Compatível com o Anki.</p>
-      <label class="inline">Vincular ao tópico: <select id="fc-add-top"><option value="">— sem tópico —</option>${opcoesTopico}</select></label>
-      <label class="btn btn-ghost btn-file u-m-0 u-mt-8 u-mb-8" data-tip-pos="cima-esq" data-tip="${dicaArquivo("Importar de um arquivo .txt/.csv (formato Anki).")}">${icone("paperclip")} Importar de arquivo
-        <input id="fc-add-file" type="file" accept=".txt,.csv,.tsv,text/plain" hidden />
-      </label>
-      <textarea id="fc-add-texto" rows="4" placeholder="${esc('Ex.:\nCapital do Brasil ; Brasília\nPrazo da apelação | 15 dias úteis (art. 1.003, CPC)')}">${esc(texto)}</textarea>
+// «Criar flashcards» (02/12/2026, auditorias): uma forma por vez, em abas — Um cartão (salva
+// em 1 clique), Vários/Anki (colar ou arquivo, com revisão) e Das minhas questões (sem IA).
+// Gerar com IA tem botão próprio na barra (Estúdio de geração), não se repete aqui.
+function nomeTopicoSel(st, id) {
+  const t = id && st.topicos.find((x) => x.id === id);
+  return t ? nomeTopico(st, t) : "";
+}
+function criarPanelHTML(st, estado) {
+  const aba = estado.aba;
+  const b = (v, rot) => `<button type="button" data-fc-aba="${v}" class="${aba === v ? "on" : ""}" aria-pressed="${aba === v}">${rot}</button>`;
+  const topo = `<div class="seg mb-abas" role="group" aria-label="Como criar">${b("um", "Um cartão")}${b("varios", "Vários / Anki")}${st.questoes.length ? b("questoes", "Das minhas questões") : ""}</div>`;
+  const nomeT = nomeTopicoSel(st, estado.topico);
+  // O <select> escondido é o que o classificador (classificacao-ui.js) preenche pelo texto.
+  const topicoLinha = `<div class="cfg-resumo fc-top-linha"><select id="fc-add-top" hidden aria-hidden="true" tabindex="-1"><option value="">— sem tópico —</option>${nomeT ? `<option value="${esc(estado.topico)}" selected>${esc(nomeT)}</option>` : ""}</select>${icone("tag")} <b>${nomeT ? esc(nomeT) : "Sem tópico"}</b> · <button type="button" class="lnk" data-action="fc-topico">${nomeT ? "trocar" : "vincular a um tópico"}</button></div>`;
+  if (aba === "um") {
+    return `${topo}
+      <label class="mb-campo">Frente (pergunta)<textarea id="fc-um-frente" rows="2" placeholder="Ex.: Prazo da apelação no CPC?">${esc(estado.umFrente || "")}</textarea></label>
+      <label class="mb-campo">Verso (resposta)<textarea id="fc-um-verso" rows="3" placeholder="Ex.: 15 dias úteis (art. 1.003, § 5º)">${esc(estado.umVerso || "")}</textarea></label>
+      ${topicoLinha}
       <div class="form-acoes">
-        <button class="btn btn-ghost" data-action="cancelar-criar">Cancelar</button>
-        <button class="btn btn-primary" data-action="adicionar-fc">Revisar</button>
-      </div>
-      ${
-        st.documentos.length || st.questoes.length || st.resumos.length
-          ? `<div class="add-sep">Ou gerar automaticamente:</div>
-             <div class="form-row" style="align-items:flex-end; gap:12px; flex-wrap:wrap">
-               ${
-                 st.documentos.length
-                   ? `<div class="inline">Do material: ${opcoesDocs}</div>
-                      <button class="btn btn-ia btn-sm" data-action="gerar-do-material" data-tip="A IA extrai flashcards diretamente deste material e abre mostrando só os recém-gerados.">${icone("sparkles")} Gerar deste material</button>`
-                   : ""
-               }
-               ${
-                 st.documentos.length || st.resumos.length
-                   ? `<button class="btn btn-ghost btn-sm" data-action="gerar-escopo" data-tip="Escolha o tópico, a aula e (se houver índice) o subtópico; a IA gera a partir do material/resumo vinculado.">${icone("sparkles")} Por tópico/aula</button>`
-                   : ""
-               }
-               ${
-                 st.questoes.length
-                   ? `<label class="inline">Das questões: <select id="fc-add-top-q"><option value="todos">Todas</option>${opcoesTopico}</select></label>
-                      <button class="btn btn-ghost btn-sm" data-action="gerar-questoes" data-tip="Cria 1 cartão por questão. Frente = enunciado; verso = a alternativa correta destacada. Não explica o porquê.">Gerar</button>
-                      <button class="btn btn-ghost btn-sm" data-action="gerar-afirmacoes" data-tip="Transforma cada questão em afirmações para julgar Certo ou Errado (a correta vira CERTO; um distrator vira ERRADO).">C/E</button>`
-                   : ""
-               }
-             </div>`
-          : ""
-      }
+        <button class="btn btn-ghost" data-action="fc-um-outro">Salvar e criar outro</button>
+        <button class="btn btn-primary" data-action="fc-um-salvar">Salvar</button>
+      </div>`;
+  }
+  if (aba === "questoes") {
+    const tq = nomeTopicoSel(st, estado.topicoQ);
+    return `${topo}
+      <p class="muted small u-m-0 u-mb-8">Transforma questões que você já tem em cartões — sem IA.</p>
+      <div class="cfg-resumo">${icone("tag")} <b>${tq ? esc(tq) : "Todas as questões"}</b> · <button type="button" class="lnk" data-action="fc-topico-q">${tq ? "trocar" : "só de um tópico"}</button>${tq ? ` · <button type="button" class="lnk" data-action="fc-topico-q-todas">todas</button>` : ""}</div>
+      <div class="mb-opcoes modal-lista">
+        <button type="button" class="btn btn-ghost escolha-item" data-action="gerar-questoes">${icone("layers")}<span class="escolha-item-txt">Pergunta e resposta<span class="escolha-item-desc">Frente = o enunciado; verso = a alternativa correta.</span></span></button>
+        <button type="button" class="btn btn-ghost escolha-item" data-action="gerar-afirmacoes">${icone("check-check")}<span class="escolha-item-txt">Afirmações Certo/Errado<span class="escolha-item-desc">A correta vira CERTO; um distrator vira ERRADO.</span></span></button>
+      </div>`;
+  }
+  return `${topo}
+    <label class="drop-zona" data-tip="${dicaArquivo("Arquivo .txt/.csv (formato Anki).")}">${icone("paperclip")}<span><b>Arquivo do Anki ou .txt</b> — clique ou arraste</span>
+      <input id="fc-add-file" type="file" accept=".txt,.csv,.tsv,text/plain" hidden /></label>
+    <label class="mb-campo u-mt-12">Ou cole: um cartão por linha, frente e verso separados por Tab, ; ou |
+      <textarea id="fc-add-texto" rows="5" placeholder="${esc("Capital do Brasil ; Brasília\nPrazo da apelação | 15 dias úteis (art. 1.003, CPC)")}">${esc(estado.texto || "")}</textarea></label>
+    ${topicoLinha}
+    <div class="form-acoes">
+      <button class="btn btn-ghost" data-action="cancelar-criar">Cancelar</button>
+      <button class="btn btn-primary" data-action="adicionar-fc">Revisar</button>
     </div>`;
 }
 
@@ -677,12 +670,30 @@ function fcPreviewHTML(itens) {
 // com render-loop próprio (abrirJanelaFluxo). Substitui o painel inline antigo.
 export function abrirCriarFlashcards(app, textoInicial = "") {
   const { store } = app;
-  const estado = { preview: null, texto: textoInicial || "", topico: "" };
-  const opcoesTopicoDe = (st) => st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
-  const opcoesDocsDe = (st) => campoMaterialHTML(st, { id: "fc-add-doc", vazio: "— escolher —", incluirVazio: false });
+  const estado = { aba: textoInicial ? "varios" : "um", preview: null, texto: textoInicial || "", topico: "", topicoQ: "", umFrente: "", umVerso: "" };
+  // Guarda o que já foi digitado antes de redesenhar (trocar de aba, escolher tópico).
+  const guardar = (corpo) => {
+    const v = (sel) => corpo.querySelector(sel);
+    if (v("#fc-um-frente")) estado.umFrente = v("#fc-um-frente").value;
+    if (v("#fc-um-verso")) estado.umVerso = v("#fc-um-verso").value;
+    if (v("#fc-add-texto")) estado.texto = v("#fc-add-texto").value;
+    if (v("#fc-add-top")) estado.topico = v("#fc-add-top").value;
+  };
+  const salvarUm = (corpo, fechar, rerender, fecharDepois) => {
+    guardar(corpo);
+    const frente = (estado.umFrente || "").trim(), verso = (estado.umVerso || "").trim();
+    if (!frente || !verso) return toast("Preencha a frente e o verso.", "erro");
+    store.addFlashcard({ frente, verso, topicoId: estado.topico || null, selo: "manual" });
+    toast("Flashcard criado.");
+    estado.umFrente = ""; estado.umVerso = "";
+    if (fecharDepois) { fechar(); app.refresh(); }
+    else { rerender(); corpo.querySelector("#fc-um-frente")?.focus(); }
+  };
 
   abrirJanelaFluxo({
     titulo: "Criar flashcards",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
       const st = store.get();
       if (estado.preview) {
@@ -695,10 +706,8 @@ export function abrirCriarFlashcards(app, textoInicial = "") {
         );
         return;
       }
-      corpo.innerHTML = criarPanelHTML(st, opcoesTopicoDe(st), opcoesDocsDe(st), estado.texto);
-      ligarCampoMaterial(corpo, st, { id: "fc-add-doc", msg: "Criar flashcards de qual material?", incluirVazio: false });
-      const topEl = corpo.querySelector("#fc-add-top");
-      if (topEl && estado.topico) topEl.value = estado.topico;
+      corpo.innerHTML = criarPanelHTML(st, estado);
+      corpo.querySelectorAll("[data-fc-aba]").forEach((b) => b.addEventListener("click", () => { guardar(corpo); estado.aba = b.dataset.fcAba; rerender(); }));
       const addFile = corpo.querySelector("#fc-add-file");
       if (addFile) {
         ligarDropZone(addFile);
@@ -717,14 +726,26 @@ export function abrirCriarFlashcards(app, textoInicial = "") {
     },
     handlers: ({ rerender, fechar, corpo }) => ({
       "cancelar-criar": () => fechar(),
+      "fc-um-salvar": () => salvarUm(corpo, fechar, rerender, true),
+      "fc-um-outro": () => salvarUm(corpo, fechar, rerender, false),
+      "fc-topico": async () => {
+        guardar(corpo);
+        const id = await escolherTopico(store.get(), "Vincular a qual tópico?", { atual: estado.topico });
+        if (id === null || id === undefined) return;
+        estado.topico = id; rerender();
+      },
+      "fc-topico-q": async () => {
+        const id = await escolherTopico(store.get(), "Questões de qual tópico?", { atual: estado.topicoQ, semTopico: false });
+        if (!id) return;
+        estado.topicoQ = id; rerender();
+      },
+      "fc-topico-q-todas": () => { estado.topicoQ = ""; rerender(); },
       "adicionar-fc": () => {
-        const texto = corpo.querySelector("#fc-add-texto").value;
-        const top = corpo.querySelector("#fc-add-top")?.value || "";
+        guardar(corpo);
+        const texto = estado.texto || "";
         if (!texto.trim()) return toast("Digite ou cole ao menos um cartão.", "erro");
         const itens = parseFlashcards(texto);
         if (!itens.length) return toast("Nada reconhecido. Use 'frente ; verso' por linha.", "erro");
-        estado.texto = texto;
-        estado.topico = top;
         estado.preview = itens;
         rerender();
       },
@@ -744,30 +765,14 @@ export function abrirCriarFlashcards(app, textoInicial = "") {
         fechar();
         app.refresh();
       },
-      "gerar-do-material": async (el) => {
-        if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards");
-        const docId = corpo.querySelector("#fc-add-doc")?.value;
-        if (!docId) return toast("Escolha o material de onde extrair.", "erro");
-        const r = await pedirNumero("Quantos flashcards a IA deve gerar deste material?", { padrao: 6, min: 1, max: 30, nivel: true });
-        if (!r) return;
-        const doc = store.get().documentos.find((d) => d.id === docId);
-        const rot = `do material «${(doc && doc.titulo) || "material"}»`;
-        const lote = store.iniciarLoteGeracao(rot);
-        const cards = await comOcupado(() => store.gerarFlashcardsDeDoc(docId, r.n, r.dificuldade), { botao: el, msg: "Gerando flashcards…" });
-        store.encerrarLoteGeracao();
-        if (cards == null) return;
-        toast(cards.length ? `${plural(cards.length, "flashcard criado", "flashcards criados")}.` : "Nada gerado — confira se o material tem texto.", cards.length ? "ok" : "erro");
-        if (cards.length) { fechar(); app.navigate("flashcards", { lote, loteRotulo: rot }); }
-      },
-      "gerar-escopo": () => abrirSeletorEscopo(app, { tipo: "flashcards", titulo: "Gerar flashcards" }),
       "gerar-questoes": () => {
-        const filtro = corpo.querySelector("#fc-add-top-q").value;
+        const filtro = estado.topicoQ || "todos";
         const cards = store.gerarFlashcardsDeQuestoes(filtro);
         toast(cards.length ? `${plural(cards.length, "flashcard", "flashcards")} com gabarito comentado.` : "Nenhuma questão para gerar.", cards.length ? "ok" : "erro");
         if (cards.length) { fechar(); app.refresh(); }
       },
       "gerar-afirmacoes": () => {
-        const filtro = corpo.querySelector("#fc-add-top-q").value;
+        const filtro = estado.topicoQ || "todos";
         const cards = store.gerarAfirmacoesDeQuestoes(filtro);
         toast(cards.length ? `${plural(cards.length, "afirmação Certo/Errado gerada", "afirmações Certo/Errado geradas")} (revise).` : "Nenhuma questão para gerar.", cards.length ? "ok" : "erro");
         if (cards.length) { fechar(); app.refresh(); }

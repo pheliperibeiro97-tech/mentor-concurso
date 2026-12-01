@@ -2,6 +2,7 @@
 // edital. Cada item abre a respectiva tela já apontando para ele (deep-link via focarItem).
 // NÃO é rota própria: vive embutido no Edital. Exporta dossieResumoHTML (visão de todo o
 // edital) e renderDossieDetalhe (a pasta viva de um tópico).
+import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar } from "../ui.js";
 import { esc, fmtTempo, pct, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
@@ -74,14 +75,19 @@ export function dossieCompactoHTML(store, abertas) {
         estados: [Boolean(mat.get(t.id)), Boolean(qs.get(t.id)), Boolean(fcs.get(t.id)), Boolean(t.concluido)],
       }));
       return `
-        <details class="dossie-disc" data-dossie-grupo="${d.id}" ${!abertas || abertas.has(d.id) ? "open" : ""}>
+        <div class="ddx-disc-wrap">
+        <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${store.corDisciplina(d.id)}" ${!abertas || abertas.has(d.id) ? "open" : ""}>
           <summary class="ddx-disc-tit">
             <span class="cur-dot" style="background:${store.corDisciplina(d.id)}"></span>
-            <button class="lnk" data-action="ir-dossie-disc" data-id="${d.id}">${esc(d.nome)} <span class="mapa-abrir-ico">${icone("external-link")}</span></button>
+            <span class="ddx-disc-nome">${esc(d.nome)}</span>
             <span class="ddx-disc-cont">${concl}/${tops.length}</span>
+            <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
+            <span class="cur-disc-chev">${icone("chevron-down")}</span>
           </summary>
-          ${itens.length ? gradeEstados({ itens, etapas: ETAPAS, acao: "ir-dossie" }) : `<p class="muted">Sem tópicos.</p>`}
-        </details>`;
+          <div class="dossie-tops">${itens.length ? gradeEstados({ itens, etapas: ETAPAS, acao: "ir-dossie" }) : `<p class="muted">Sem tópicos.</p>`}</div>
+        </details>
+        <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
+        </div>`;
     })
     .join("");
 }
@@ -105,12 +111,14 @@ export function dossieResumoHTML(store, abertas) {
       const cor = store.corDisciplina(d.id);
       const concl = tops.filter((t) => t.concluido).length;
       return `
-        <details class="dossie-disc" data-dossie-grupo="${d.id}" ${(abertas ? abertas.has(d.id) : i === 0) ? "open" : ""}>
+        <div class="ddx-disc-wrap">
+        <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${cor}" ${(abertas ? abertas.has(d.id) : i === 0) ? "open" : ""}>
           <summary class="ddx-disc-tit">
             <span class="cur-dot" style="background:${cor}"></span>
             <span class="ddx-disc-nome">${esc(d.nome)}</span>
             <span class="ddx-disc-cont">${concl}/${tops.length}</span>
-            <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
+            <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
+            <span class="cur-disc-chev">${icone("chevron-down")}</span>
           </summary>
           <div class="dossie-tops">
             ${
@@ -141,7 +149,9 @@ export function dossieResumoHTML(store, abertas) {
                 : `<p class="muted">Sem tópicos.</p>`
             }
           </div>
-        </details>`;
+        </details>
+        <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
+        </div>`;
     })
     .join("");
 }
@@ -317,7 +327,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="praticar" data-tip-pos="bottom" data-tip="Abre a tela de Questões já filtrada por este tópico, para treinar.">Praticar</button>
       <button class="btn btn-ghost btn-sm" data-action="estudar" data-tip-pos="bottom-dir" data-tip="Vai para o Hoje, onde você inicia o cronômetro ou registra uma sessão de estudo.">Estudar agora</button>
-      <button class="btn btn-ghost btn-sm" data-action="dossie-mapa" data-tip-pos="bottom-dir" data-tip="Gera um mapa mental deste tópico (IA, a partir dos materiais e resumos vinculados).">Mapa mental</button>
+      <button class="btn btn-ia btn-sm" data-action="dossie-gerar" data-tip-pos="bottom-dir" data-tip="Resumo, questões, flashcards ou mapa deste tópico — com os materiais, resumos, aulas, lei e juris dele já marcados.">${icone("sparkles")} Gerar deste tópico</button>
     </div>
 
     ${
@@ -363,6 +373,11 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
 
   bindActions(root, {
     "dossie-mapa": () => gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeTopico(topicoId)),
+    // Estúdio com as fontes do tópico já marcadas (e o resultado escolhido lá dentro).
+    "dossie-gerar": () => {
+      const tp = store.get().topicos.find((x) => x.id === topicoId);
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: `Gerar de «${String((tp && tp.nome) || "tópico").slice(0, 50)}»`, escolherTipo: true, topicoId, varias: true });
+    },
     "abrir-mapa": (el) => { const m = store.get().mapasMentais.find((x) => x.id === el.getAttribute("data-id")); if (m) abrirMapaCompleto(store, app, m); },
     imprimir: async () => {
       // Impressão SELETIVA: o usuário escolhe as seções; cada uma sai INTEGRAL (sem recolher).

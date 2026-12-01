@@ -553,7 +553,11 @@ export function abrirAjudaSenha() {
   });
 }
 
-export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, semTelaCheia = false, aoMontar } = {}) {
+// `tamanho` (02/12/2026, auditoria dos fluxos de criação): "sm" (520 px: ações rápidas, um campo
+// ou dois), "md" (660 px: gerar e adicionar/importar) ou "lg" (1080 px: mapa, leitor, editor).
+// Janela pequena não oferece «Tela cheia» (nada a expandir).
+export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, semTelaCheia = false, aoMontar, tamanho = "lg" } = {}) {
+  if (tamanho === "sm") semTelaCheia = true;
   // Reabrir a MESMA janela (mesmo título) empilhava um segundo .mm-overlay por cima. O de
   // baixo continuava no DOM capturando os cliques, e os botões da janela visível paravam de
   // responder — sem nenhum sinal na tela. Janela de título diferente ainda pode empilhar
@@ -568,7 +572,7 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
   const overlay = document.createElement("div");
   overlay.className = "mm-overlay";
   overlay.innerHTML = `
-    <div class="mm-modal" role="dialog" aria-modal="true">
+    <div class="mm-modal mm-modal--${tamanho === "sm" || tamanho === "md" ? tamanho : "lg"}" role="dialog" aria-modal="true">
       <div class="mm-head">
         <b class="mm-titulo">${esc(titulo)}</b>
         <span class="spacer"></span>
@@ -660,10 +664,12 @@ export function ligarArrastar(container, seletor, onSoltar) {
 //
 // `handlers({ rerender, fechar, corpo })` (opcional) devolve o mapa de [data-action];
 // é ligado UMA vez por delegação no corpo (sobrevive aos rerenders, sem duplicar).
-export function abrirJanelaFluxo({ titulo = "", telaCheia = false, render, handlers } = {}) {
+export function abrirJanelaFluxo({ titulo = "", telaCheia = false, render, handlers, tamanho = "lg", semTelaCheia = false } = {}) {
   return abrirJanela({
     titulo,
     telaCheia,
+    tamanho,
+    semTelaCheia,
     aoMontar: (overlay, fechar) => {
       const corpo = overlay.querySelector(".mm-corpo");
       // O render reescreve o corpo inteiro (innerHTML), então TODA rolagem se perde: marcar um

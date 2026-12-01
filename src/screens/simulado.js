@@ -238,6 +238,8 @@ function renderSetup(root, app, st, formato) {
               <button class="lnk sim-modo-limpar" data-action="modo-limpar" data-tip="Zera as cotas.">limpar</button>
             </div>
 
+            <details class="sim-filtros"${cfg.status !== "todas" || cfg.material ? " open" : ""}>
+            <summary>${icone("list-filter")} Filtrar: <b>${esc({ todas: "todas as questões", pendente: "só pendentes", errei: "só as que errei", acertei: "só as que acertei", fracos: "pontos fracos" }[cfg.status] || "todas as questões")}</b>${cfg.material ? ` · <b>${esc((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "material")}</b>` : ""}</summary>
             <div class="sim-situacao">
               <label for="sim-status">Considerar</label>
               <select id="sim-status">
@@ -267,7 +269,8 @@ function renderSetup(root, app, st, formato) {
                     }
                   </div>`
                 : ""
-            }`
+            }
+            </details>`
           : ""
       }
 

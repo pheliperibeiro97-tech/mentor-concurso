@@ -159,6 +159,8 @@ export default function renderErros(root, app) {
       if (!e) return;
       abrirJanela({
         titulo: "Editar erro",
+        tamanho: "md",
+        semTelaCheia: true,
         corpoHTML: formErroHTML(st, e),
         aoMontar: (jan, fechar) => {
           bindCascata(jan, st, "#err-disc", "#err-top");
@@ -262,13 +264,19 @@ function formErroHTML(st, e) {
       </label>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="cancelar-add">Cancelar</button>
-        <button class="btn btn-primary" data-action="salvar-erro" data-id="${e.id}">Salvar</button>
+        <button class="btn btn-primary" data-action="salvar-erro" data-id="${esc(sel.id || "")}">Salvar</button>
       </div>
     </div>`;
 }
 
 // Painel ÚNICO de adicionar: digite um erro OU cole vários (um por linha). Os campos
 // estruturados (sua resposta, motivo do seletor) ficam disponíveis ao EDITAR o erro.
+// Abas (02/12/2026, auditorias): «Um erro» (campos próprios, salva direto) e «Vários de uma vez»
+// (colar um por linha, com revisão). Antes só existia o formato em lote, com «|».
+function abasErroHTML(aba) {
+  const b = (v, rot) => `<button type="button" data-err-aba="${v}" class="${aba === v ? "on" : ""}" aria-pressed="${aba === v}">${rot}</button>`;
+  return `<div class="seg mb-abas" role="group" aria-label="Quantos erros">${b("um", "Um erro")}${b("varios", "Vários de uma vez")}</div>`;
+}
 function addErroPanelHTML(st, texto = "") {
   const opcoesDisc = `<option value="">— selecione —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   return `
@@ -324,9 +332,12 @@ function errPreviewHTML(st, itens) {
 // `textoInicial`: o que veio da entrada única do Hoje (Onda 3), já no formulário.
 export function abrirAdicionarErro(app, textoInicial = "") {
   const { store } = app;
-  const estado = { preview: null, texto: textoInicial || "", disc: "", top: "" };
+  const multi = (textoInicial || "").trim().split(/\r?\n/).filter((l) => l.trim()).length > 1;
+  const estado = { aba: multi ? "varios" : "um", preview: null, texto: textoInicial || "", disc: "", top: "" };
   abrirJanelaFluxo({
     titulo: "Adicionar erro ao caderno",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
       const st = store.get();
       if (estado.preview) {
@@ -342,7 +353,17 @@ export function abrirAdicionarErro(app, textoInicial = "") {
         );
         return;
       }
-      corpo.innerHTML = addErroPanelHTML(st, estado.texto);
+      if (estado.aba === "um") {
+        corpo.innerHTML = abasErroHTML("um") + formErroHTML(st, { descricao: estado.texto });
+        bindCascata(corpo, st, "#err-disc", "#err-top");
+      } else corpo.innerHTML = abasErroHTML("varios") + addErroPanelHTML(st, estado.texto);
+      corpo.querySelectorAll("[data-err-aba]").forEach((b) => b.addEventListener("click", () => {
+        const t = corpo.querySelector("#err-desc") || corpo.querySelector("#imp-texto");
+        if (t) estado.texto = t.value;
+        estado.aba = b.dataset.errAba;
+        rerender();
+      }));
+      if (estado.aba === "um") return;
       // Restaura disciplina/tópico escolhidos (e popula a cascata) ao voltar do preview.
       const dEl = corpo.querySelector("#err-disc");
       const tEl = corpo.querySelector("#err-top");
@@ -351,6 +372,7 @@ export function abrirAdicionarErro(app, textoInicial = "") {
     },
     handlers: ({ rerender, fechar, corpo }) => ({
       "cancelar-add": () => fechar(),
+      "salvar-erro": () => { if (salvarErro(corpo, store, null)) { fechar(); app.refresh(); } },
       "importar-erros": () => {
         const texto = corpo.querySelector("#imp-texto").value;
         let disc = corpo.querySelector("#err-disc").value || null;

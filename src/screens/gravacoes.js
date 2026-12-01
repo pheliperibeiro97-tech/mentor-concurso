@@ -6,6 +6,7 @@
 // mão, com os trechos duvidosos marcados; notas presas ao minuto da aula (durante a gravação,
 // pelo indicador, ou ouvindo); "ouvir neste ponto" a partir da transcrição e do chat.
 
+import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, confirmar, pedirTexto, escolherTopico, escolher, vazio } from "../ui.js";
 import { esc, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
@@ -297,6 +298,7 @@ function itemHTML(store, st, g) {
     <div class="grav-acoes">
       ${tocando && tocando.id === g.id ? `<button class="btn btn-soft btn-sm" data-action="grav-pausar">${icone("pause")} Parar</button>` : `<button class="btn btn-soft btn-sm" data-action="grav-tocar" data-id="${esc(g.id)}" ${g.blocos && aqui ? "" : "disabled"}>${icone("play")} Ouvir</button>`}
       ${botaoTranscrever}
+      ${s.feitos && !rodando ? `<button class="btn btn-ia btn-sm" data-action="grav-gerar" data-id="${esc(g.id)}" data-tip="Resumo, questões, flashcards ou mapa desta aula (dá para juntar com apostilas, lei e juris).">${icone("sparkles")} Gerar</button>` : ""}
       ${temPainel ? `<button class="btn btn-ghost btn-sm" data-action="grav-ver" data-id="${esc(g.id)}">${icone(aberta === g.id ? "chevron-up" : "chevron-down")} ${aberta === g.id ? "Fechar" : (tr && tr.feitos ? "Ver transcrição" : "Ver notas")}</button>` : ""}
       <button class="lnk" data-action="grav-topico" data-id="${esc(g.id)}">${nomeTop ? esc(nomeTop.slice(0, 60)) : "ligar a um tópico"}</button>
       · <button class="lnk" data-action="grav-renomear" data-id="${esc(g.id)}">renomear</button>
@@ -344,6 +346,10 @@ export default function renderGravacoes(root, app) {
     "grav-ouvir-em": (el) => tocar(app, el.dataset.id, Number(el.dataset.t) || 0),
     "grav-transcrever": (el) => transcrever(app, el.dataset.id),
     "grav-tr-parar": () => { if (transcrevendo) { transcrevendo.parar = true; toast("Pausando: os trechos em andamento terminam e a transcrição para.", "ok"); } },
+    "grav-gerar": (el) => {
+      const g = (store.get().gravacoes || []).find((x) => x.id === el.dataset.id);
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: `Gerar da aula «${String((g && g.titulo) || "aula").slice(0, 50)}»`, escolherTipo: true, preSel: ["aula:" + el.dataset.id], varias: true });
+    },
     "grav-ver": (el) => { aberta = aberta === el.dataset.id ? null : el.dataset.id; app.refresh(); },
     "grav-anotar": async (el) => {
       const id = el.dataset.id;

@@ -24,11 +24,14 @@ const FORMULARIOS = [
   { top: "#doc-top", fontes: ["#doc-titulo"] }, // a disciplina do material vale para a importação inteira: não mexe nela
   { top: "#res-top", disc: "#res-disc", fontes: ["#res-titulo", "#res-editor"] },
   { top: "#err-top", disc: "#err-disc", fontes: ["#err-desc", "#imp-texto"] },
-  { top: "#fc-add-top", fontes: ["#fc-add-texto"] },
+  { top: "#fc-add-top", fontes: ["#fc-um-frente", "#fc-um-verso", "#fc-add-texto"], bloco: ".fc-top-linha", ancora: ".fc-top-linha" },
   { top: "#nota-top", fontes: ["#nota-texto"] }, // nota rápida (Onda 6)
-  // Questões: o seletor mora num bloco próprio ("Vincular todas ao tópico" + botão), que some
-  // inteiro; a caixa entra antes da linha (que também tem "Importar de arquivo").
-  { top: "#q-add-top", fontes: ["#q-add-texto"], botao: "#q-add-top-btn", bloco: ".inline", ancora: ".add-via-linha" },
+  { top: "#extrair-top", fontes: ["#extrair-texto"] }, // tarefas avulsas (02/12/2026)
+  { top: "#add-top", disc: "#add-disc", fontes: ["#add-texto"] }, // Lei Seca/Juris: referências
+  { top: "#meta-top", disc: "#meta-disc", fontes: ["#meta-ref", "#meta-etapas", "#meta-obs"] }, // metas de leitura
+  // Questões e flashcards (janelas em abas, 02/12/2026): a linha «Vincular ao tópico» some
+  // inteira e a caixa do classificador entra no lugar dela.
+  { top: "#q-add-top", fontes: ["#q-add-texto"], botao: "#q-add-top-btn", bloco: ".q-top-linha", ancora: ".q-top-linha" },
 ];
 const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
 const MIN_PALAVRAS = 3;

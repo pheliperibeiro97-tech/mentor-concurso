@@ -247,6 +247,10 @@ export default function renderConfig(root, app) {
           <span>Escuro</span>
         </button>
       </div>
+      <div class="pal-opcoes" role="group" aria-label="Paleta de cores">
+        ${[["floresta", "Floresta"], ["azul", "Azul"], ["neutra", "Neutra"], ["ameixa", "Ameixa"]].map(([v, rot]) => `<button class="pal-opt ${(cfg.paletaCores || "floresta") === v ? "on" : ""}" data-action="set-paleta" data-paleta="${v}" aria-pressed="${(cfg.paletaCores || "floresta") === v}"><span class="pal-amostra pal-amostra-${v}"></span><span>${rot}</span></button>`).join("")}
+      </div>
+      <p class="muted small u-m-0 u-mt-8">Cada paleta tem versão clara e escura — vale o tema escolhido acima.</p>
     </section>
 
     <section class="card">
@@ -997,6 +1001,9 @@ export default function renderConfig(root, app) {
         );
         window.location.href = `mailto:${EMAIL_SUPORTE}?subject=${assunto}&body=${corpo}`;
       }
+    },
+    "set-paleta": (el) => {
+      store.setConfig({ paletaCores: el.getAttribute("data-paleta") });
     },
     "set-tema": (el) => {
       store.setConfig({ tema: el.getAttribute("data-tema") });

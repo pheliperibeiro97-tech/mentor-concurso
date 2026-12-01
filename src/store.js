@@ -10170,9 +10170,12 @@ export const store = {
     return (c.dispDiariaMin || 0) > 0 && Object.keys(c.niveisDisciplina || {}).length > 0;
   },
   // Gera uma PROPOSTA de plano para a SEMANA corrente (micro) + um panorama MACRO.
-  // Determinístico: prioriza por relevância (peso) + lacuna de cobertura + nível;
-  // intercala disciplinas (interleaving); reserva tempo de revisão; respeita folga e
-  // a disponibilidade diária. NÃO grava nada — só devolve a proposta para aprovação.
+  // v2 (02/12/2026): individualizado. Cada tópico é pontuado pelos SEUS dados — relevância no
+  // edital, lacuna de cobertura, aproveitamento nas questões dele, erros pendentes, há quantos
+  // dias não é visto, flashcards vencidos dele e a distância da prova — e cada tarefa leva o
+  // «por quê» (vira a observação da tarefa). As durações saem do SEU ritmo (páginas/min das
+  // sessões de leitura, segundos por questão das tentativas), não de blocos fixos. Tópico que já
+  // tem tarefa nesta semana não é repetido. NÃO grava nada — só devolve a proposta.
   gerarPlanoSemana() {
     const c = state.config;
     const niveis = c.niveisDisciplina || {};
@@ -10181,43 +10184,107 @@ export const store = {
     // este 120 é rede de segurança, não uma carga inventada nas costas do aluno.
     const capDia = (c.dispDiariaMin || 0) > 0 ? c.dispDiariaMin : 120;
     const hoje = todayISO();
-    const dias = this.semanaAtual().filter((d) => d >= hoje && !this.diaEhFolga(weekdayISO(d), d));
+    const semana = this.semanaAtual();
+    const dias = semana.filter((d) => d >= hoje && !this.diaEhFolga(weekdayISO(d), d));
     // Sem dia disponível, a causa é folga/feriado, e não falta de tópico. Sem isto a tela dizia
     // "tudo coberto/dominado", que manda o aluno procurar o problema no lugar errado.
     const semDiaUtil = dias.length === 0;
+    const m = this.metas();
+    const reta = m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30; // reta final: mais prática
 
-    // Ranking de tópicos: relevância (peso) + lacuna de cobertura + nível da disciplina.
+    // ---- Ritmo pessoal (com piso/teto e padrão honesto quando não há histórico) ----
+    const sessLeitura = (state.sessoes || []).filter((s) => (s.paginas || 0) > 0 && (s.tempoSeg || 0) > 0);
+    const pagTot = sessLeitura.reduce((a, s) => a + s.paginas, 0);
+    const minLeitura = sessLeitura.reduce((a, s) => a + s.tempoSeg, 0) / 60;
+    const minPorPagina = pagTot >= 10 ? Math.min(8, Math.max(1, minLeitura / pagTot)) : null; // ≥10 páginas p/ valer
+    const tentComTempo = (state.tentativas || []).filter((t) => (t.tempoSeg || 0) > 5 && t.tempoSeg < 1800);
+    const segPorQuestao = tentComTempo.length >= 10 ? Math.min(600, Math.max(45, tentComTempo.reduce((a, t) => a + t.tempoSeg, 0) / tentComTempo.length)) : 150;
+    const ritmoProprio = { leitura: minPorPagina != null, questoes: tentComTempo.length >= 10 };
+    const arred5 = (x) => Math.max(15, Math.round(x / 5) * 5);
+
+    // ---- Sinais por tópico ----
+    const porTop = new Map();
+    const sinal = (id) => { if (!porTop.has(id)) porTop.set(id, { q: 0, ok: 0, ultimo: "", errosPend: 0 }); return porTop.get(id); };
+    const ultimaPorQuestao = new Map();
+    for (const t of state.tentativas || []) {
+      if (!t.topicoId) continue;
+      const s = sinal(t.topicoId);
+      s.q++; if (t.acertou) s.ok++;
+      const d = t.data ? diaLocal(t.data) : "";
+      if (d > s.ultimo) s.ultimo = d;
+      const ant = ultimaPorQuestao.get(t.questaoId);
+      if (!ant || (t.data || "") >= (ant.data || "")) ultimaPorQuestao.set(t.questaoId, t);
+    }
+    for (const t of ultimaPorQuestao.values()) if (t.topicoId && !t.acertou && !t.foraDoCaderno) sinal(t.topicoId).errosPend++;
+    for (const e of state.errosManuais || []) if (e.topicoId) sinal(e.topicoId).errosPend++;
+    for (const s of state.sessoes || []) {
+      if (!s.topicoId) continue;
+      const d = s.data ? diaLocal(s.data) : "";
+      const x = sinal(s.topicoId);
+      if (d > x.ultimo) x.ultimo = d;
+    }
+    const fcVenc = new Map();
+    for (const f of this.flashcardsVencidos()) if (f.topicoId) fcVenc.set(f.topicoId, (fcVenc.get(f.topicoId) || 0) + 1);
+    // Tópicos que já têm tarefa aberta nesta semana: não duplicar.
+    const jaNaSemana = new Set((state.missoes || []).filter((x) => !x.concluida && x.topicoId && x.data && semana.includes(x.data)).map((x) => x.topicoId));
+    const diasDesde = (iso) => (iso ? Math.max(0, Math.round((Date.parse(hoje) - Date.parse(iso)) / 86400000)) : null);
+
+    // ---- Ranking com o «por quê» ----
     const rank = state.topicos
-      .filter((t) => !adiadas.has(t.disciplinaId)) // respeita as disciplinas adiadas (fixadas)
+      .filter((t) => !adiadas.has(t.disciplinaId) && !jaNaSemana.has(t.id))
       .map((t) => {
         const coberto = topicoCoberto(state, t);
         const nivel = niveis[t.disciplinaId] || "pouco";
+        const s = porTop.get(t.id) || { q: 0, ok: 0, ultimo: "", errosPend: 0 };
+        const acerto = s.q >= 3 ? Math.round((s.ok / s.q) * 100) : null;
+        const desde = diasDesde(s.ultimo);
+        const venc = fcVenc.get(t.id) || 0;
+        const motivos = [];
         let score = t.peso || 0;
-        if (!coberto) score += 40; // lacuna pesa
-        if (nivel === "nunca") score += 25;
+        if (t.peso) motivos.push(`relevância ${t.peso}`);
+        if (!coberto) { score += 30; motivos.push("ainda não estudado"); }
+        if (nivel === "nunca") score += 15;
         if (nivel === "domino") score -= 20;
-        return { t, coberto, nivel, score };
+        if (acerto != null && acerto < 70) { score += Math.round((70 - acerto) * 0.6); motivos.push(`${acerto}% de acerto em ${s.q} questões`); }
+        if (s.errosPend) { score += Math.min(24, s.errosPend * 8); motivos.push(`${s.errosPend} ${s.errosPend === 1 ? "erro pendente" : "erros pendentes"}`); }
+        if (coberto && desde != null && desde >= 14) { score += Math.min(20, Math.round(desde / 2)); motivos.push(`sem contato há ${desde} dias`); }
+        if (venc) { score += Math.min(15, venc * 3); motivos.push(`${venc} ${venc === 1 ? "flashcard vencido" : "flashcards vencidos"}`); }
+        if (reta && coberto) score += 15; // perto da prova: consolidar o que já foi visto
+        return { t, coberto, nivel, s, acerto, venc, score, motivos };
       })
-      .filter((x) => !(x.coberto && x.nivel === "domino")) // já dominado e coberto: fora da fila
+      .filter((x) => !(x.coberto && x.nivel === "domino" && !x.s.errosPend && (x.acerto == null || x.acerto >= 80)))
       .sort((a, b) => b.score - a.score);
 
-    // Trilha por tópico: Estudo (se não coberto e não domina) + Prática. Cirúrgica quando há dados.
+    // ---- Trilha por tópico, com duração pelo ritmo pessoal ----
     const base = [];
     for (const x of rank) {
       const t = x.t;
+      const nome = nomeTopicoCurto(t.nome);
+      const porque = x.motivos.length ? `Por quê: ${x.motivos.join(" · ")}.` : "Por quê: próximo tópico do edital na fila.";
       const docs = state.documentos.filter((d) => docCobre(d, t.id));
       const qs = state.questoes.filter((q) => q.topicoId === t.id);
-      if (!x.coberto && x.nivel !== "domino") {
+      // Estudo: só se não está coberto e não domina — e, na reta final, só se é relevante.
+      if (!x.coberto && x.nivel !== "domino" && !(reta && !(t.peso >= 50))) {
         const pgs = docs.reduce((a, d) => a + ((d.paginas && d.paginas.length) || 0), 0);
+        // Bloco de no máx. ~2/3 do dia; o resto do material fica para os próximos dias.
+        const tetoMin = Math.max(30, Math.round(capDia * 0.66));
+        const pgsBloco = pgs && minPorPagina ? Math.max(1, Math.min(pgs, Math.floor(tetoMin / minPorPagina))) : pgs ? Math.min(pgs, 25) : 0;
+        const min = pgsBloco ? arred5(pgsBloco * (minPorPagina || 2.5)) : 50;
         base.push({
-          titulo: pgs ? `Estudar ${nomeTopicoCurto(t.nome)} (${pgs} pág. de material)` : `Estudar ${nomeTopicoCurto(t.nome)}`,
-          categoria: "Materiais", topicoId: t.id, discId: t.disciplinaId, estimMin: 50,
+          titulo: pgsBloco ? `Ler ${nome} (${pgsBloco}${pgsBloco < pgs ? ` de ${pgs}` : ""} pág.)` : `Estudar ${nome}`,
+          categoria: "Materiais", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(min, Math.max(30, capDia)), observacao: porque,
         });
       }
-      base.push({
-        titulo: qs.length ? `Resolver ${Math.min(20, qs.length)} questões de ${nomeTopicoCurto(t.nome)}` : `Praticar questões de ${nomeTopicoCurto(t.nome)}`,
-        categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: 40,
-      });
+      // Prática: quantidade proporcional à fraqueza; refaz os erros primeiro.
+      const nQ = x.s.errosPend ? Math.min(20, Math.max(x.s.errosPend, 10)) : x.acerto != null && x.acerto < 60 ? 15 : 10;
+      const disponiveis = qs.length;
+      const n = disponiveis ? Math.min(nQ, disponiveis) : nQ;
+      const minQ = arred5((n * segPorQuestao) / 60 + 5); // + 5 min de correção/anotação
+      const nErr = Math.min(x.s.errosPend, n), novas = Math.max(0, n - nErr);
+      const tituloQ = x.s.errosPend
+        ? `Refazer ${nErr} ${nErr === 1 ? "erro" : "erros"}${novas ? ` e resolver ${novas} ${novas === 1 ? "questão nova" : "questões novas"}` : ""} de ${nome}`
+        : disponiveis ? `Resolver ${n} questões de ${nome}` : `Praticar ${n} questões de ${nome} (gere ou importe)`;
+      base.push({ titulo: tituloQ, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(minQ, capDia), observacao: porque });
     }
 
     // Ordenação: por padrão interleaving entre disciplinas; se a base de estudo é o CURSINHO
@@ -10230,28 +10297,34 @@ export const store = {
     } else {
       intercaladas = intercalarPorDisciplina(base); // interleaving entre disciplinas
     }
-    // Mesma régua do ciclo: erro PENDENTE, não erro histórico. Com `some((t) => !t.acertou)`,
-    // um erro de março fazia todos os dias do plano abrirem com 25 min de revisão, para sempre.
-    const temRevisao = this.flashcardsVencidos().length > 0 || ciclo.temErroPendente(state);
 
-    // Distribui pelos dias respeitando a capacidade diária; cada dia abre com revisão.
+    // Revisão do dia: só quando há o que revisar, e do tamanho do que há (não 25 min fixos).
+    // Erros de tópico já entram na prática do tópico («Refazer N erros de X»); aqui só os sem
+    // tópico, para não contar o mesmo erro duas vezes.
+    const nVenc = this.flashcardsVencidos().length;
+    const nErros = this.cadernoErros().filter((e) => !(e.topicoId || (e.questao && e.questao.topicoId))).length;
+    const temRevisao = nVenc > 0 || nErros > 0;
+    const minRevisao = temRevisao ? Math.min(40, arred5(nVenc * 0.4 + Math.min(nErros, 15) * 1.5)) : 0;
+    const tituloRev = [nVenc ? `${nVenc} ${nVenc === 1 ? "flashcard vencido" : "flashcards vencidos"}` : "", nErros ? `${nErros} ${nErros === 1 ? "erro" : "erros"} do caderno` : ""].filter(Boolean).join(" e ");
+
+    // Distribui pelos dias respeitando a capacidade diária; a revisão abre o 1º dia e volta a
+    // cada 2 dias (repetição curta), não todos os dias.
     const itens = [];
     let idx = 0;
-    for (const d of dias) {
+    dias.forEach((d, k) => {
       let usado = 0;
-      if (temRevisao) {
-        itens.push({ data: d, titulo: "Revisar flashcards vencidos e caderno de erros", categoria: "Revisão", topicoId: null, estimMin: 25 });
-        usado += 25;
+      if (temRevisao && k % 2 === 0) {
+        itens.push({ data: d, titulo: `Revisar ${tituloRev || "flashcards e caderno de erros"}`, categoria: "Revisão", topicoId: null, estimMin: minRevisao, observacao: "Por quê: revisão espaçada do que já venceu." });
+        usado += minRevisao;
       }
       while (idx < intercaladas.length && usado + intercaladas[idx].estimMin <= capDia) {
         const tb = intercaladas[idx++];
-        itens.push({ data: d, titulo: tb.titulo, categoria: tb.categoria, topicoId: tb.topicoId, estimMin: tb.estimMin });
+        itens.push({ data: d, titulo: tb.titulo, categoria: tb.categoria, topicoId: tb.topicoId, estimMin: tb.estimMin, observacao: tb.observacao });
         usado += tb.estimMin;
       }
-    }
+    });
     const sobra = intercaladas.length - idx; // não coube nesta semana (vai para as próximas)
 
-    const m = this.metas();
     const cob = this.coberturaEdital();
     return {
       itens,
@@ -10267,6 +10340,14 @@ export const store = {
         coberturaPct: cob.pct,
         naFila: intercaladas.length,
         sobra,
+        jaAgendados: jaNaSemana.size,
+        reta,
+        ritmo: {
+          minPorPagina: minPorPagina != null ? Math.round(minPorPagina * 10) / 10 : null,
+          segPorQuestao: Math.round(segPorQuestao),
+          proprioLeitura: ritmoProprio.leitura,
+          proprioQuestoes: ritmoProprio.questoes,
+        },
         adiadas: [...adiadas].map((id) => (state.disciplinas.find((d) => d.id === id) || {}).nome).filter(Boolean),
       },
     };

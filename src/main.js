@@ -610,6 +610,10 @@ function render(preservarScroll = true) {
   // Tema visual (claro/escuro): atributo no <html>, dirige todos os tokens de cor.
   const tema = store.get().config.tema === "escuro" ? "escuro" : "claro";
   document.documentElement.setAttribute("data-tema", tema);
+  // Paleta de cores (02/12/2026): «floresta» é a do :root; as outras trocam os tokens.
+  const pal = store.get().config.paletaCores;
+  if (pal && pal !== "floresta") document.documentElement.setAttribute("data-paleta", pal);
+  else document.documentElement.removeAttribute("data-paleta");
 
   // Paleta da marcação tricromática (acessibilidade/daltonismo): classe no body.
   const paleta = store.get().config.paletaMarcacao || "padrao";

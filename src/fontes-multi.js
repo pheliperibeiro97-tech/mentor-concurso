@@ -13,6 +13,43 @@
 import { rotuloDocumento } from "./estrutura.js";
 import { carregarTranscricao, transcricaoEmMemoria, trechosParaBusca, fmtTempo } from "./transcricao.js";
 
+// Lei seca e jurisprudência viram FONTES agrupadas (02/12/2026): a lei pela norma («CDC», «CF»),
+// a jurisprudência pela edição (Informativo 911 do STJ, Jurisprudência em Teses 285) ou, sem
+// edição, pela categoria e tribunal (Súmulas do STJ…). Cada dispositivo/tese vai com a referência.
+function normaDe(ref) {
+  const segs = String(ref || "").split(",").map((x) => x.trim()).filter(Boolean);
+  for (let k = segs.length - 1; k >= 0; k--) {
+    const x = segs[k];
+    if (k < segs.length - 1 && /^(caput|§|par[áa]grafo\s*[úu]nico|par[áa]grafo|inc\.?|inciso|al[íi]nea|[ivxlcdm]+|[a-z])$/i.test(x)) continue;
+    if (/^art/i.test(x)) continue;
+    return x;
+  }
+  return "Lei seca";
+}
+function grupoJuris(i) {
+  const trib = String(i.tribunal || "").toUpperCase() || "Tribunal";
+  if (i.nInformativo && /teses/i.test(i.categoria || "")) return { chave: `jt-${i.nInformativo}`, titulo: `Jurisprudência em Teses ${i.nInformativo} (${trib})` };
+  if (i.nInformativo) return { chave: `inf-${trib}-${i.nInformativo}`, titulo: `Informativo ${i.nInformativo} do ${trib}` };
+  const cat = i.categoria || "Jurisprudência";
+  return { chave: `cat-${trib}-${cat}`, titulo: `${cat} — ${trib}` };
+}
+function gruposDeIndicacoes(st) {
+  const lei = new Map(), juris = new Map();
+  for (const i of st.indicacoes || []) {
+    if (!(i.texto || "").trim() || i.revogado) continue;
+    if ((i.tipo || "lei") === "juris") {
+      const g = grupoJuris(i);
+      if (!juris.has(g.chave)) juris.set(g.chave, { titulo: g.titulo, itens: [] });
+      juris.get(g.chave).itens.push(i);
+    } else {
+      const n = normaDe(i.referencia);
+      if (!lei.has(n)) lei.set(n, { titulo: n, itens: [] });
+      lei.get(n).itens.push(i);
+    }
+  }
+  return { lei, juris };
+}
+
 const TAM_TRECHO = 1600; // caracteres por trecho
 export const ORCAMENTO = 48000; // total que segue para a IA (resumo/mapa usam o todo)
 export const TAM_PARTE = 6000; // um pedido de questões/flashcards
@@ -40,7 +77,26 @@ export function listarFontes(store) {
     if (!g.transcricao || !g.transcricao.feitos) continue;
     out.push({ id: "aula:" + g.id, tipo: "aula", titulo: g.titulo || "Aula gravada", sub: "aula transcrita", tamanho: 0, topicoId: g.topicoId || null });
   }
+  const { lei, juris } = gruposDeIndicacoes(st);
+  for (const [chave, g] of lei) out.push({ id: "lei:" + chave, tipo: "lei", titulo: g.titulo, sub: `${g.itens.length} dispositivo${g.itens.length > 1 ? "s" : ""}`, tamanho: 0, topicoIds: [...new Set(g.itens.map((i) => i.topicoId).filter(Boolean))] });
+  for (const [chave, g] of juris) out.push({ id: "jur:" + chave, tipo: "juris", titulo: g.titulo, sub: `${g.itens.length} ${g.itens.length > 1 ? "teses/julgados" : "tese/julgado"}`, tamanho: 0, topicoIds: [...new Set(g.itens.map((i) => i.topicoId).filter(Boolean))] });
   return out;
+}
+
+// Fontes ligadas a um TÓPICO do edital (atalho «deste tópico»): materiais que o cobrem, resumos e
+// notas dele, aulas vinculadas e grupos de lei/juris com dispositivos do tópico.
+export function fontesDoTopico(store, topicoId) {
+  if (!topicoId) return [];
+  const st = store.get();
+  const ids = new Set();
+  for (const d of st.documentos || []) {
+    const tops = [d.topicoId, ...(d.topicoIds || []), ...(((d.estrutura && d.estrutura.blocos) || []).map((b) => b.topicoId))].filter(Boolean);
+    if (tops.includes(topicoId)) ids.add("doc:" + d.id);
+  }
+  for (const f of listarFontes(store)) {
+    if (f.topicoId === topicoId || (f.topicoIds || []).includes(topicoId)) ids.add(f.id);
+  }
+  return [...ids];
 }
 
 // ---------------------------------------------------------------- texto em trechos
@@ -89,6 +145,13 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
     if (!dados) return [];
     // Trechos de ~3 min com o minuto de início (a fala do professor, não o material).
     return trechosParaBusca(dados, 180).map((x) => ({ rotulo: `${g.titulo || "Aula"} — ${fmtTempo(x.t)} (fala do professor)`, texto: x.texto }));
+  }
+  if (tipo === "lei" || tipo === "jur") {
+    const { lei, juris } = gruposDeIndicacoes(st);
+    const g = (tipo === "lei" ? lei : juris).get(id);
+    if (!g) return [];
+    // Um trecho por dispositivo/tese, com a referência (o texto da lei vai literal).
+    return g.itens.map((i) => ({ rotulo: `${i.referencia}${tipo === "jur" && i.tribunal && !String(i.referencia).includes(i.tribunal) ? " — " + i.tribunal : ""}`, texto: String(i.texto || "").trim() }));
   }
   if (tipo === "arq") {
     const a = arquivos[id];

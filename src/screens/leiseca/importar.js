@@ -134,66 +134,63 @@ function indPreviewHTML(st, tipo, modo, r, itens, store) {
 // de um HTML/texto colado. O usuário escolhe a lei do catálogo (ou informa URL/cola), pode limitar
 // a um intervalo de artigos, e decide o que fazer com os REVOGADOS (excluir/manter riscado/vigente).
 // Nada de OCR nem IA adivinhando a letra — só parsing do texto oficial.
-export function abrirImportarLei(app) {
+export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
   const { store } = app;
-  // (Histórico: a busca automática era só do app desktop; a store rejeitava com SEM_DESKTOP
-  // rejeita com SEM_DESKTOP no navegador/celular. No mobile, escondemos o catálogo/link e
-  // priorizamos o caminho que funciona em qualquer aparelho: colar o texto da lei.
-  // Busca automática na fonte oficial em TODO aparelho (30/11/2026): desktop pelo Tauri, web e
-  // celular pela função /v1/fontes do site. (O nome ficou do tempo em que era só no desktop.)
-  const ehDesktop = true;
+  // Abas (02/12/2026, auditorias): «Do Planalto» (catálogo ou link; busca automática em todo
+  // aparelho — desktop pelo Tauri, web pela função /v1/fontes) e «Colar o texto».
+  // `buscaInicial` (entrada única do Hoje): pré-escolhe a lei do catálogo que casar com o texto.
+  const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // Pontua cada lei: sigla como palavra (CPC, CP) vale mais; depois a fração das palavras do
+  // título presentes no texto. Exige o título inteiro (ou a sigla), para «processo civil» não
+  // cair no Código Penal só por ter «código».
+  const achada = (() => {
+    if (!buscaInicial) return null;
+    const b = norm(buscaInicial);
+    const toks = new Set(b.split(/[^a-z0-9.\/]+/).filter(Boolean));
+    let melhor = null, nota = 0;
+    for (const l of CATALOGO_LEIS) {
+      const palavras = norm(l.titulo).split(/\s+/).filter((w) => w.length > 2);
+      const casou = palavras.filter((w) => b.includes(w)).length;
+      const sigla = norm(l.nome), num = sigla.replace(/^lei\s+/, "");
+      const n = (toks.has(sigla) || (/\d/.test(num) && b.includes(num)) ? 10 : 0) + (casou === palavras.length ? casou : 0);
+      if (n > nota) { nota = n; melhor = l; }
+    }
+    return melhor;
+  })();
   const estado = {
-    etapa: "form", processando: false, msg: "",
+    etapa: "form", processando: false, msg: "", aba: "planalto",
     norma: "", artigos: [], revogados: 0, decis: {},
-    form: { catalogo: "", url: "", html: "", intervalo: "", disciplinaId: "", comMeta: false },
+    form: { catalogo: "", url: achada ? achada.url : "", norma: achada ? achada.nome : "", html: "", intervalo: "", disciplinaId: "", comMeta: false },
   };
 
   const formHTML = (st) => {
-    const opcCat = `<option value="">— escolha (ou link/texto abaixo) —</option>` +
+    const opcCat = `<option value="">— escolha uma lei —</option>` +
       CATALOGO_LEIS.map((l) => `<option value="${esc(l.url)}" data-nome="${esc(l.nome)}" ${estado.form.url === l.url ? "selected" : ""}>${esc(l.titulo)} (${esc(l.nome)})</option>`).join("");
     const opcDisc = `<option value="">— Geral (sem vínculo) —</option>` +
       st.disciplinas.map((d) => `<option value="${d.id}" ${estado.form.disciplinaId === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
-    const intervaloHTML = `<label style="flex:1 1 160px">Artigos (opcional)
-          <input id="imp-intervalo" value="${esc(estado.form.intervalo)}" placeholder="ex.: 1-5, 37, 121-127" data-tip="Deixe vazio para trazer a lei inteira. Ou informe artigos/intervalos: 1-5, 37, 213-217." /></label>`;
-    // No desktop: catálogo + link (busca automática) como caminho principal, texto como alternativa.
-    // No mobile: colar o texto é o caminho principal; a busca automática não roda aqui.
-    const ajudaHTML = ehDesktop
-      ? `<details class="ed-ajuda"><summary>Como funciona a importação</summary>
-        <div class="ed-ajuda-corpo">
-          <p>Traz a <b>letra exata</b> do texto oficial. A busca é automática no site do Planalto, em qualquer aparelho.</p>
-          <p>Você também pode colar o <b>texto/HTML</b> da página. O app detecta sozinho o que está <b>revogado</b>.</p>
-        </div></details>`
-      : `<details class="ed-ajuda"><summary>Como funciona no celular</summary>
-        <div class="ed-ajuda-corpo">
-          <p>No celular, <b>cole o texto da lei</b>: abra a página oficial (Planalto), selecione tudo (toque longo) e copie; depois cole no campo abaixo. O app detecta sozinho o que está <b>revogado</b>.</p>
-          <p>A busca automática pelo catálogo ou por link <b>só funciona no computador</b>.</p>
-        </div></details>`;
-    const buscaAutomaticaHTML = ehDesktop
-      ? `<div class="form-row">
-        <label style="flex:1 1 260px">Lei mais cobrada (catálogo)
-          <select id="imp-cat">${opcCat}</select></label>
-        ${intervaloHTML}
-      </div>
-      <label class="u-block u-mt-4 u-mb-8">Ou link direto da página oficial
-        <input id="imp-url" value="${esc(estado.form.url)}" placeholder="https://www.planalto.gov.br/…" /></label>
-      <label class="u-block u-mt-4 u-mb-8">Ou traga o texto/HTML da lei (no navegador)
-        <textarea id="imp-html" rows="5" placeholder="texto da página oficial da lei (Ctrl+A, Ctrl+C na página do Planalto)">${esc(estado.form.html)}</textarea></label>`
-      : `<label class="u-block u-mb-8">Cole aqui o texto da lei
-        <textarea id="imp-html" rows="7" placeholder="cole o texto da página oficial da lei (Planalto)">${esc(estado.form.html)}</textarea></label>
-      <div class="form-row u-flex-12 u-wrap">${intervaloHTML}</div>
-      <p class="muted small u-m-0 u-mt-4">A busca automática pelo catálogo ou link só funciona no computador.</p>`;
+    const b = (v, rot) => `<button type="button" data-imp-aba="${v}" class="${estado.aba === v ? "on" : ""}" aria-pressed="${estado.aba === v}">${rot}</button>`;
+    const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vem a lei">${b("planalto", "Do Planalto")}${b("colar", "Colar o texto")}</div>`;
+    const corpoAba = estado.aba === "colar"
+      ? `<label class="mb-campo">Texto ou HTML da página oficial (Ctrl+A, Ctrl+C na página do Planalto)
+          <textarea id="imp-html" rows="7" placeholder="Art. 1º …">${esc(estado.form.html)}</textarea></label>`
+      : `<label class="mb-campo">Lei mais cobrada (catálogo)<select id="imp-cat">${opcCat}</select></label>
+        <label class="mb-campo">Ou o link da página oficial<input id="imp-url" value="${esc(estado.form.url)}" placeholder="https://www.planalto.gov.br/…" /></label>`;
     return `<div class="card form-leiseca">
-      ${ajudaHTML}
-      ${buscaAutomaticaHTML}
-      <div class="form-row u-flex-12 u-wrap">
-        <label class="inline">Vincular à disciplina <select id="imp-disc">${opcDisc}</select></label>
+      ${abas}
+      ${corpoAba}
+      <div class="form-row">
+        <label style="flex:1 1 160px">Artigos (opcional)
+          <input id="imp-intervalo" value="${esc(estado.form.intervalo)}" placeholder="ex.: 1-5, 37, 121-127" data-tip="Deixe vazio para trazer a lei inteira. Ou informe artigos/intervalos: 1-5, 37, 213-217." /></label>
+        <label style="flex:1 1 200px">Disciplina <select id="imp-disc">${opcDisc}</select></label>
       </div>
-      ${estado.processando ? `<div class="prova-status lendo u-flex u-mt-8"><span class="mini-spin"></span> ${ehDesktop ? "Buscando a lei no site oficial e extraindo os artigos… (leis grandes, como a CF, podem levar alguns segundos)" : "Extraindo os artigos do texto…"}</div>` : ""}
-      ${!estado.processando && estado.msg ? `<p class="${/desktop|traga|adicione|computador/i.test(estado.msg) ? "muted" : "erro-msg"} small u-m-0 u-mt-8">${esc(estado.msg)}</p>` : ""}
+      <p class="muted small u-m-0">Traz a <b>letra exata</b> do texto oficial; o que está revogado é detectado sozinho.</p>
+      ${estado.processando ? `<div class="prova-status lendo u-flex u-mt-8"><span class="mini-spin"></span> ${estado.aba === "colar" ? "Extraindo os artigos do texto…" : "Buscando a lei no site oficial e extraindo os artigos… (leis grandes, como a CF, podem levar alguns segundos)"}</div>` : ""}
+      ${!estado.processando && estado.msg ? `<p class="erro-msg small u-m-0 u-mt-8">${esc(estado.msg)}</p>` : ""}
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="imp-cancelar" ${estado.processando ? "disabled" : ""}>Cancelar</button>
-        <button class="btn btn-primary ${estado.processando ? "carregando" : ""}" data-action="imp-preparar" ${estado.processando ? "disabled" : ""}>${estado.processando ? (ehDesktop ? "Buscando…" : "Preparando…") : (ehDesktop ? "Buscar / Preparar" : "Preparar")}</button>
+        <button class="btn btn-primary ${estado.processando ? "carregando" : ""}" data-action="imp-preparar" ${estado.processando ? "disabled" : ""}>${estado.processando ? "Buscando…" : estado.aba === "colar" ? "Preparar" : "Buscar"}</button>
       </div>
+      <p class="muted small u-mt-12 u-m-0">Tem só uma lista de artigos, um PDF ou um material? <button type="button" class="lnk" data-action="imp-lista">Importar referências</button></p>
     </div>`;
   };
 
@@ -235,18 +232,21 @@ export function abrirImportarLei(app) {
 
   // Lê os campos do formulário para o estado (antes de preparar/rerender).
   const lerForm = (corpo) => {
-    estado.form.url = corpo.querySelector("#imp-url")?.value.trim() || "";
-    estado.form.html = corpo.querySelector("#imp-html")?.value || "";
+    const u = corpo.querySelector("#imp-url"), h = corpo.querySelector("#imp-html");
+    if (u) estado.form.url = u.value.trim();
+    if (h) estado.form.html = h.value;
     estado.form.intervalo = corpo.querySelector("#imp-intervalo")?.value.trim() || "";
     estado.form.disciplinaId = corpo.querySelector("#imp-disc")?.value || "";
   };
 
   abrirJanelaFluxo({
     titulo: "Importar lei oficial",
-    render: (corpo) => {
+    tamanho: "md",
+    semTelaCheia: true,
+    render: (corpo, { rerender }) => {
       const st = store.get();
       corpo.innerHTML = estado.etapa === "preview" ? previewHTML() : formHTML(st);
-      ligarCampoMaterial(corpo, st, { id: "add-doc", msg: "Extrair de qual material?", incluirVazio: false });
+      corpo.querySelectorAll("[data-imp-aba]").forEach((b) => b.addEventListener("click", () => { lerForm(corpo); estado.aba = b.dataset.impAba; estado.msg = ""; rerender(); }));
       // Catálogo → preenche URL (o listener é recriado a cada render, no elemento novo).
       corpo.querySelector("#imp-cat")?.addEventListener("change", (e) => {
         estado.form.url = e.target.value || "";
@@ -262,13 +262,13 @@ export function abrirImportarLei(app) {
     handlers: ({ rerender, fechar, corpo }) => ({
       "imp-preparar": async () => {
         lerForm(corpo);
-        if (!estado.form.html.trim() && !estado.form.url) { estado.msg = ehDesktop ? "Escolha uma lei do catálogo, informe um link ou traga o texto da lei." : "Cole o texto da lei no campo acima."; toast(estado.msg, "erro"); return rerender(); }
+        const colar = estado.aba === "colar";
+        if (colar ? !estado.form.html.trim() : !estado.form.url) { estado.msg = colar ? "Cole o texto da lei." : "Escolha uma lei do catálogo ou informe o link."; toast(estado.msg, "erro"); return rerender(); }
         estado.processando = true; estado.msg = ""; rerender();
-        toast(estado.form.html.trim() ? "Extraindo os artigos do texto…" : "Buscando a lei no Planalto…");
         try {
           const r = await store.prepararLei({
-            html: estado.form.html.trim() || undefined,
-            url: estado.form.html.trim() ? undefined : estado.form.url,
+            html: colar ? estado.form.html.trim() : undefined,
+            url: colar ? undefined : estado.form.url,
             norma: estado.form.norma || undefined,
             intervalo: estado.form.intervalo,
           });
@@ -296,6 +296,7 @@ export function abrirImportarLei(app) {
       },
       "imp-voltar": () => { estado.etapa = "form"; estado.msg = ""; rerender(); },
       "imp-cancelar": () => fechar(),
+      "imp-lista": () => { fechar(); abrirAdicionarIndicacao(app, "lei", "meta"); },
       "imp-gravar": () => {
         const final = estado.artigos.map((a, i) => {
           if (!a.revogado) return a;
@@ -323,14 +324,9 @@ export function abrirImportarLei(app) {
 export function abrirConferirAtualizacao(app) {
   const { store } = app;
   const normas = store.normasComFonte("lei");
-  // A busca automática na fonte oficial usa o cliente HTTP do Tauri e rejeita com SEM_DESKTOP
-  // no navegador/celular. Sem este gate, o campo de link vinha PREENCHIDO, a validação
-  // passava e a conferência falhava SEMPRE no telefone — sem indicar o caminho que funciona
-  // (colar o texto). Mesmo tratamento que abrirImportarLei já fazia.
-  // Busca automática na fonte oficial em TODO aparelho (30/11/2026): desktop pelo Tauri, web e
-  // celular pela função /v1/fontes do site. (O nome ficou do tempo em que era só no desktop.)
-  const ehDesktop = true;
-  const estado = { etapa: "form", processando: false, msg: "", diff: null, form: { norma: normas[0]?.norma || "", url: ehDesktop ? normas[0]?.url || "" : "", html: "", intervalo: "" } };
+  // Busca automática na fonte oficial em todo aparelho (desktop pelo Tauri; web e celular pela
+  // função /v1/fontes do site).
+  const estado = { etapa: "form", processando: false, msg: "", diff: null, form: { norma: normas[0]?.norma || "", url: normas[0]?.url || "", html: "", intervalo: "" } };
   const trunc = (s, n = 160) => { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; };
 
   const formHTML = () => {
@@ -341,7 +337,7 @@ export function abrirConferirAtualizacao(app) {
       <details class="ed-ajuda"><summary>Como funciona a conferência</summary>
         <div class="ed-ajuda-corpo">
           <p>Reconsulta a <b>fonte oficial</b> e compara com o texto guardado: mostra o que <b>mudou</b>, foi <b>adicionado</b> ou <b>revogado</b> (diff mecânico, sem IA).</p>
-          <p>${ehDesktop ? "A busca na fonte oficial é automática." : "Neste aparelho, abra a página oficial da lei, <b>selecione tudo</b> (toque longo) e <b>copie</b>; depois cole o texto no campo abaixo."}</p>
+          <p>A busca na fonte oficial é automática.</p>
         </div></details>
       ${normas.length ? `<div class="form-row">
         <label style="flex:1 1 260px">Norma (importada com origem oficial)
@@ -349,10 +345,10 @@ export function abrirConferirAtualizacao(app) {
         <label style="flex:0 1 160px">Artigos (opcional)
           <input id="ca-intervalo" value="${esc(estado.form.intervalo)}" placeholder="ex.: 1-30" /></label>
       </div>
-      ${ehDesktop ? `<label class="u-block u-mt-4 u-mb-8">Link da fonte (edite se mudou)
-        <input id="ca-url" value="${esc(estado.form.url)}" placeholder="https://www.planalto.gov.br/…" /></label>` : ""}` : `<p class="muted small">Nenhuma lei foi importada com <b>origem oficial</b> ainda. Traga abaixo o texto atualizado e informe a norma no campo.</p>
+      <label class="u-block u-mt-4 u-mb-8">Link da fonte (edite se mudou)
+        <input id="ca-url" value="${esc(estado.form.url)}" placeholder="https://www.planalto.gov.br/…" /></label>` : `<p class="muted small">Nenhuma lei foi importada com <b>origem oficial</b> ainda. Traga abaixo o texto atualizado e informe a norma no campo.</p>
       <label class="u-block u-mt-4 u-mb-8">Norma <input id="ca-norma-txt" placeholder="Ex.: Lei 8.112/1990" value="${esc(estado.form.norma)}" /></label>`}
-      <label class="u-block u-mt-4 u-mb-8">${ehDesktop ? "Ou traga o texto/HTML atualizado (no navegador)" : "Cole aqui o texto atualizado da lei"}
+      <label class="u-block u-mt-4 u-mb-8">Ou cole o texto atualizado da lei
         <textarea id="ca-html" rows="5" placeholder="texto atualizado da página oficial">${esc(estado.form.html)}</textarea></label>
       ${estado.processando ? `<div class="prova-status lendo u-flex u-mt-8"><span class="mini-spin"></span> Consultando a fonte oficial e comparando com o texto guardado…</div>` : ""}
       ${!estado.processando && estado.msg ? `<p class="${/desktop|traga|adicione/i.test(estado.msg) ? "muted" : "erro-msg"} small u-m-0 u-mt-8">${esc(estado.msg)}</p>` : ""}
@@ -391,6 +387,8 @@ export function abrirConferirAtualizacao(app) {
 
   abrirJanelaFluxo({
     titulo: "Conferir atualização (novidade legislativa)",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo) => {
       corpo.innerHTML = estado.etapa === "preview" ? previewHTML() : formHTML();
       corpo.querySelector("#ca-norma")?.addEventListener("change", (e) => {
@@ -408,7 +406,7 @@ export function abrirConferirAtualizacao(app) {
         estado.form.html = corpo.querySelector("#ca-html")?.value || "";
         estado.form.intervalo = corpo.querySelector("#ca-intervalo")?.value?.trim() || "";
         if (!estado.form.norma) { estado.msg = "Informe a norma."; return rerender(); }
-        if (!estado.form.html.trim() && !estado.form.url) { estado.msg = ehDesktop ? "Traga o texto atualizado ou informe o link da fonte." : "Cole o texto atualizado da lei no campo acima."; return rerender(); }
+        if (!estado.form.html.trim() && !estado.form.url) { estado.msg = "Traga o texto atualizado ou informe o link da fonte."; return rerender(); }
         estado.processando = true; estado.msg = ""; rerender();
         const fimConf = toastCarregando("Consultando a fonte oficial…");
         try {
@@ -581,17 +579,22 @@ export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
 // lista com checkboxes → aplicar. Render-loop próprio (abrirJanelaFluxo).
 export function abrirMarcarPQ(app, tipo) {
   const { store } = app;
-  const estado = { analise: null, corte: 30, sugerindo: false };
+  // Abas (02/12/2026, auditorias): «Sugerir com IA» | «Estatística» (arquivo ou colar).
+  const estado = { analise: null, corte: 30, sugerindo: false, aba: store.iaDisponivel() ? "ia" : "est" };
   abrirJanelaFluxo({
     titulo: "O que mais cai",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
-      corpo.innerHTML = pqImportHTML(tipo, estado.corte, estado.sugerindo, estado.analise);
+      corpo.innerHTML = pqImportHTML(tipo, estado.corte, estado.sugerindo, estado.analise, estado.aba);
+      corpo.querySelectorAll("[data-pq-aba]").forEach((b) => b.addEventListener("click", () => { estado.aba = b.dataset.pqAba; estado.analise = null; rerender(); }));
       corpo.querySelector("#pq-corte")?.addEventListener("change", (e) => {
         estado.corte = parseInt(e.target.value, 10) || 0;
         if (estado.analise) rerender();
       });
       // Importar estatística de ARQUIVO (.txt/.csv/.pdf) — antes só dava p/ colar.
-      ligarImportArquivo(corpo.querySelector("#pq-file"), {
+      const pqFile = corpo.querySelector("#pq-file");
+      if (pqFile) ligarImportArquivo(pqFile, {
         getCfg: () => store.get().config,
         contexto: "estatística de incidência (o que mais cai)",
         onTexto: (texto) => {
@@ -636,22 +639,19 @@ export function abrirMarcarPQ(app, tipo) {
 
 // Painel para marcar Prováveis Questões (PQ): dois caminhos (IA sugere OU importar
 // estatística), ambos casados com as referências CADASTRADAS NESTA ABA. O usuário confirma.
-function pqImportHTML(tipo, corte = 30, sugerindo = false, analise = null) {
+function pqImportHTML(tipo, corte = 30, sugerindo = false, analise = null, aba = "ia") {
   const ondeBase = tipo === "juris" ? "Jurisprudência" : "Lei Seca";
+  const b = (v, rot) => `<button type="button" data-pq-aba="${v}" class="${aba === v ? "on" : ""}" aria-pressed="${aba === v}">${rot}</button>`;
+  const corpoAba = aba === "ia"
+    ? `<p class="muted small u-m-0 u-mb-12">A IA estima a incidência pelas suas referências de ${ondeBase}. Você confirma antes de marcar.</p>
+      <button class="btn btn-ia" data-action="pq-ia-sugere" ${sugerindo ? "disabled" : ""}>${icone("sparkles")} ${sugerindo ? "Analisando…" : "Sugerir com IA"}</button>`
+    : `<label class="drop-zona u-mb-12" data-tip="Arquivo (.txt/.csv/.pdf) com 'referência ; número' por linha.">${icone("paperclip")}<span><b>Arquivo da estatística</b> — clique ou arraste</span><input type="file" id="pq-file" accept=".txt,.csv,.md,.pdf" hidden /></label>
+      <label class="mb-campo">Ou cole: uma por linha, <b>referência ; número</b>
+        <textarea id="pq-texto" rows="4" placeholder="art. 37, CF ; 45&#10;Súmula 473 STF ; 30"></textarea></label>
+      <button class="btn btn-ghost btn-sm" data-action="pq-analisar">Analisar</button>`;
   return `<div class="card pq-import">
-    <h3><span class="orb orb-sm" aria-hidden="true" style="display:inline-block;vertical-align:middle"></span> ${icone("star")} Marcar o que mais cai <span class="muted small pq-info" data-tip-pos="bottom" data-tip="Pontos de alta incidência (o que mais cai) num tópico. A IA estima pelas suas referências de ${ondeBase}; ou importe/cole uma estatística. Você confirma antes de aplicar.">${icone("info")}</span></h3>
-
-    <div class="pq-acoes">
-      <button class="btn btn-ia btn-sm" data-action="pq-ia-sugere" ${sugerindo ? "disabled" : ""}>${icone("sparkles")} ${sugerindo ? "Analisando…" : "Sugerir com IA"}</button>
-      <span class="muted small">ou importe uma estatística:</span>
-      <label class="btn btn-ghost btn-sm btn-file" data-tip="Arquivo (.txt/.csv/.pdf) com 'referência ; número' por linha."><input type="file" id="pq-file" accept=".txt,.csv,.md,.pdf" hidden />${icone("paperclip")} Importar arquivo</label>
-    </div>
-
-    <div class="pq-colar">
-      <p class="muted small pq-colar-dica">Uma por linha: <b>referência ; número</b> — importe um arquivo (cai aqui embaixo) ou digite/cole. Ex.: <code>art. 37, CF ; 45</code></p>
-      <textarea id="pq-texto" rows="4" placeholder="art. 37, CF ; 45&#10;Súmula 473 STF ; 30"></textarea>
-      <div class="u-mt-8"><button class="btn btn-ghost btn-sm" data-action="pq-analisar">Analisar</button></div>
-    </div>
+    <div class="seg mb-abas" role="group" aria-label="Como descobrir">${b("ia", "Sugerir com IA")}${b("est", "Estatística (arquivo ou colar)")}</div>
+    ${corpoAba}
 
     ${analise ? `<div class="pq-corte-linha"><label class="inline small">Já marcar quando a incidência ≥ <input id="pq-corte" type="number" min="0" max="100" value="${corte}" style="width:64px; margin:0 6px" /></label> <span class="muted small">(opcional · abaixo vêm desmarcadas)</span></div>` : ""}
     ${analise ? pqResultadoHTML(corte, analise) : ""}

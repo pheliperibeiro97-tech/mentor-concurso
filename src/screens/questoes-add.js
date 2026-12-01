@@ -1,6 +1,6 @@
-// Widget reutilizável "Adicionar questões": digitar/colar (1 ou várias),
-// importar PDF/.txt, ou — a partir de um material já cadastrado — extrair as
-// existentes ou gerar por IA. Usado no Treino e no setup do Simulado, em DOIS
+// Widget reutilizável "Adicionar questões", em abas: colar ou arquivo (PDF/.txt/foto,
+// inclusive o export do Qconcursos), extrair as que já existem num material, ou prova
+// oficial com gabarito definitivo. Gerar com IA fica no Estúdio de geração. Usado no Treino e no setup do Simulado, em DOIS
 // formatos: 'mc' (múltipla escolha, padrão) e 'ce' (Certo/Errado). O estado
 // {aberto} é mantido pela tela que usa.
 import { detectarDadosProva, resumoDadosProva } from "../dados-prova.js";
@@ -58,44 +58,39 @@ Servidor em estágio probatório não pode ser exonerado | E | Pode, se reprovad
 Prazo da apelação? | *15 dias úteis | 5 dias | 10 dias`;
   const placeholder = `Ex.:\n${exemplo}`;
 
-  return `
-    <div class="card form-questao">
-      <h3>${ce ? "Adicionar itens Certo/Errado" : "Adicionar questões"}</h3>
+  // Abas (02/12/2026, auditorias): uma forma de trazer por vez. Gerar questões NOVAS com IA
+  // não mora aqui — tem botão próprio (Estúdio de geração); aqui só um atalho discreto.
+  const aba = estado.abaAdd || (estado.provaRevisao ? "prova" : "colar");
+  const bAba = (v, rot) => `<button type="button" data-q-aba="${v}" class="${aba === v ? "on" : ""}" aria-pressed="${aba === v}">${rot}</button>`;
+  const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vêm">${bAba("colar", "Colar ou arquivo")}${temDocs ? bAba("material", "De um material") : ""}${bAba("prova", "Prova oficial")}</div>`;
+  const linhaTopico = `<div class="cfg-resumo q-top-linha">${icone("tag")} Vincular ao tópico
+      <select id="q-add-top" hidden aria-hidden="true" tabindex="-1">${opcoesVincular}</select>
+      <button type="button" id="q-add-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${vincTopico ? esc(nomeTopico(st, vincTopico)) : "— sem tópico —"}</span>${icone("chevron-down")}</button></div>`;
+  const atalhoIA = `<p class="muted small u-mt-12 u-m-0">Quer ${ce ? "itens novos, criados" : "questões novas, criadas"} pela IA? <button type="button" class="lnk" data-action="gerar-escopo">Gerar com IA</button></p>`;
 
-      <div class="add-via">
-        <div class="add-via-linha">
-          <div class="inline" style="flex:1; min-width:220px">Vincular todas ao tópico
-            <select id="q-add-top" hidden aria-hidden="true" tabindex="-1">${opcoesVincular}</select>
-            <button type="button" id="q-add-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${vincTopico ? esc(nomeTopico(st, vincTopico)) : "— sem tópico —"}</span>${icone("chevron-down")}</button>
-          </div>
-          <label class="btn btn-ghost btn-sm btn-file" data-tip-pos="bottom-dir" data-tip="Importar de um PDF ou arquivo .txt. Você também pode arrastar o arquivo para cá.">${icone("paperclip")} Importar de arquivo
-            <input id="q-add-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" hidden />
-          </label>
-        </div>
-        <textarea id="q-add-texto" rows="4" placeholder="${esc(placeholder)}">${esc(estado.textoSalvo || "")}</textarea>
-        ${ajuda}
-        <div class="form-acoes">
-          <button class="btn btn-ghost" data-action="cancelar-addq">Cancelar</button>
-          <button class="btn btn-primary" data-action="adicionar-questoes" ${estado.processando ? "disabled" : ""}>${estado.processando ? "Processando…" : "Revisar"}</button>
-        </div>
-      </div>
-
-      ${
-        temDocs
-          ? `<details class="add-via add-via-alt">
-              <summary>${icone("library")} De um material já cadastrado</summary>
-              <p class="muted small u-m-0 u-mb-12">Use uma aula ou conteúdo que você importou em Materiais: o app extrai ${ce ? "os itens C/E" : "as questões"} que já existem nele, ou a IA gera ${ce ? "itens novos" : "questões novas"}.</p>
-              <div class="add-via-linha">
-                <div class="inline" style="flex:1; min-width:200px">Material ${opcoesDocs}</div>
-                <button class="btn btn-ghost btn-sm" data-action="extrair-doc" data-tip="Puxa ${ce ? "os itens C/E" : "as questões"} que JÁ existem no material (não inventa).">${icone("clipboard-list")} Extrair do material</button>
-                <button class="btn btn-ia btn-sm" data-action="gerar-escopo" data-tip="A IA cria ${ce ? "itens Certo/Errado novos" : "questões novas"}: escolha tópico, aula e subtópico do índice.">${icone("sparkles")} Gerar com IA</button>
-              </div>
-            </details>`
-          : ""
-      }
-
-      ${provaImportHTML(st, estado)}
-    </div>`;
+  let corpo;
+  if (aba === "prova") corpo = provaImportHTML(st, estado);
+  else if (aba === "material" && temDocs) {
+    corpo = `<p class="muted small u-m-0 u-mb-12">Puxa ${ce ? "os itens C/E" : "as questões"} que <b>já existem</b> numa aula ou apostila de Materiais — não inventa.</p>
+      <div class="add-via-linha"><div class="inline" style="flex:1; min-width:200px">Material ${opcoesDocs}</div></div>
+      ${linhaTopico}
+      <div class="form-acoes">
+        <button class="btn btn-ghost" data-action="cancelar-addq">Cancelar</button>
+        <button class="btn btn-primary" data-action="extrair-doc">${icone("clipboard-list")} Extrair e revisar</button>
+      </div>${atalhoIA}`;
+  } else {
+    corpo = `<label class="drop-zona" data-tip="PDF (inclusive o exportado do Qconcursos), .txt ou foto.">${icone("paperclip")}<span><b>PDF, .txt ou foto</b> — clique ou arraste</span>
+        <input id="q-add-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" hidden /></label>
+      <label class="mb-campo u-mt-12">Ou cole ${ce ? "os itens" : "as questões"}
+        <textarea id="q-add-texto" rows="5" placeholder="${esc(placeholder)}">${esc(estado.textoSalvo || "")}</textarea></label>
+      ${ajuda}
+      ${linhaTopico}
+      <div class="form-acoes">
+        <button class="btn btn-ghost" data-action="cancelar-addq">Cancelar</button>
+        <button class="btn btn-primary" data-action="adicionar-questoes" ${estado.processando ? "disabled" : ""}>${estado.processando ? "Processando…" : "Revisar"}</button>
+      </div>${atalhoIA}`;
+  }
+  return `<div class="form-questao">${abas}${corpo}</div>`;
 }
 
 // Preview EDITÁVEL das questões com RESPOSTA OCULTA (não estraga a prática): o enunciado/afirmação
@@ -119,16 +114,20 @@ function qPreviewHTML(itens, ce, st) {
       else if (!cur) seloHTML = `<span class="mini-tag q-top-selo" data-i="${i}" data-sug="${esc(sug)}" data-tip="Sugerido pelo assunto — confira." hidden>sugerido</span>`;
       else seloHTML = `<span class="mini-tag q-top-selo foco-selo-voce" data-i="${i}" data-sug="${esc(sug)}" data-tip="Você escolheu este tópico.">sua escolha</span>`;
     }
-    return `<div class="q-meta-row">
+    // Compacto: o tópico fica à vista; a origem (ref./assunto/banca/ano/órgão) num resumo de 1
+    // linha que abre para editar — antes eram 5 campos abertos em cada questão.
+    const origem = [q.referencia, q.banca, q.ano, q.orgao].filter(Boolean).join(" · ") || "sem dados de origem";
+    return `<div class="q-meta-compacto">
+      <label class="q-top-lbl">Tópico ${seloHTML}
+        <select class="q-topico" data-i="${i}">${topOpts(q.topicoId || "")}</select>
+      </label>
+      <details class="q-origem"><summary>${esc(origem)}</summary><div class="q-meta-row">
       <input class="prev-inp q-ref" data-i="${i}" value="${esc(q.referencia || "")}" placeholder="Referência (cód.)" />
       <input class="prev-inp q-assunto" data-i="${i}" value="${esc(q.assunto || "")}" placeholder="Assunto" />
       <input class="prev-inp q-banca" data-i="${i}" value="${esc(q.banca || "")}" placeholder="Banca" />
       <input class="prev-inp q-ano" data-i="${i}" value="${esc(q.ano || "")}" placeholder="Ano" />
       <input class="prev-inp q-orgao" data-i="${i}" value="${esc(q.orgao || "")}" placeholder="Órgão/Prova" />
-      <label class="q-top-lbl">Tópico ${seloHTML}
-        <select class="q-topico" data-i="${i}">${topOpts(q.topicoId || "")}</select>
-      </label>
-    </div>`;
+    </div></details></div>`;
   };
   const card = (q, i) => {
     if (ce) {
@@ -212,13 +211,12 @@ function lerPreviewQ(root, ce) {
 }
 
 // ---- Importar prova anterior (provas oficiais que o usuário baixa do site da banca) ----
-// Sub-fluxo dentro do widget: cola o texto da prova + o gabarito + a referência; a IA
+// Aba «Prova oficial» do widget: cola o texto da prova + o gabarito + a referência; a IA
 // extrai as questões e o GABARITO é o OFICIAL (selo ), com tela de revisão antes de
 // confirmar. O transitório (form e revisão) vive no `estado` da tela (persiste no render).
 function provaImportHTML(st, estado) {
   const pf = estado.provaForm || {};
   const rev = estado.provaRevisao;
-  const aberto = !!estado.provaAberto || !!rev; // <details> recolhível (igual "De um material"); abre sozinho na revisão
   const lista = mesclarBancas(st.bancas || []);
   const dataOpts = lista.map((b) => `<option value="${esc(b.nome)}"></option>`).join("");
   const sites = lista.filter((b) => b.siteOficial);
@@ -267,14 +265,11 @@ function provaImportHTML(st, estado) {
         </div>
       </details>
       <div class="form-acoes">
-        <button class="btn btn-ghost" data-action="prova-cancelar">Cancelar</button>
+        <button class="btn btn-ghost" data-action="cancelar-addq">Cancelar</button>
         <button class="btn btn-primary" data-action="prova-extrair">Extrair e revisar</button>
       </div>`;
 
-  return `<details class="add-via add-via-alt prova-details" ${aberto ? "open" : ""}>
-    <summary>${icone("file-text")} De uma prova anterior <span class="muted small" style="font-weight:400">(gabarito definitivo)</span></summary>
-    ${corpo}
-  </details>`;
+  return `<div class="prova-aba">${corpo}</div>`;
 }
 
 function provaRevisaoHTML(rev) {
@@ -434,9 +429,17 @@ export function abrirAddQuestoes(app, estado, formato) {
   estado.aberto = true; // addQuestoesPanelHTML só renderiza com aberto=true
   abrirJanelaFluxo({
     titulo: ce ? "Adicionar itens Certo/Errado" : "Adicionar questões",
-    render: (corpo) => {
+    tamanho: "md",
+    semTelaCheia: true,
+    render: (corpo, { rerender }) => {
       const st = store.get();
       corpo.innerHTML = addQuestoesPanelHTML(st, estado, formato);
+      corpo.querySelectorAll("[data-q-aba]").forEach((b) => b.addEventListener("click", () => {
+        const ta = corpo.querySelector("#q-add-texto");
+        if (ta) estado.textoSalvo = ta.value;
+        estado.abaAdd = b.dataset.qAba;
+        rerender();
+      }));
       ligarAddQuestoesArquivo(corpo, app, formato); // wira #q-add-file, #prova-file, #gab-file (no corpo)
       ligarSeloTopico(corpo); // sincroniza o selo "sugerido"/"sua escolha" ao trocar o tópico no preview
       ligarDeteccaoProva(corpo); // banca, ano, órgão, cargo e formato lidos do cabeçalho da prova
@@ -455,9 +458,6 @@ export function abrirAddQuestoes(app, estado, formato) {
         corpo.querySelector("#q-add-top-btn .rsx-topsel-txt").textContent = t ? nomeTopico(st, t) : "— sem tópico —";
         topSel.dispatchEvent(new Event("change"));
       });
-      // "De uma prova anterior" agora é <details> nativo — sincroniza o aberto/fechado no estado
-      // para sobreviver a re-renders (ex.: importar arquivo re-renderiza o painel).
-      corpo.querySelector(".prova-details")?.addEventListener("toggle", (e) => { estado.provaAberto = e.target.open; });
       const provaTopSel = corpo.querySelector("#prova-topico");
       corpo.querySelector("#prova-topico-btn")?.addEventListener("click", async () => {
         const escolhido = await escolherTopico(st, "Vincular ao tópico", { atual: provaTopSel.value });
@@ -478,6 +478,7 @@ export function abrirAddQuestoes(app, estado, formato) {
         estado.provaAberto = false;
         estado.provaForm = null;
         estado.provaRevisao = null;
+        estado.abaAdd = null;
         fechar();
       };
       return {
