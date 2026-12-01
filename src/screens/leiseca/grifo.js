@@ -45,7 +45,8 @@ export function garantirGrifoFlutuante() {
     // Fase 5 (grifo único): vale em QUALQUER corpo com data-art-corpo — leitor, Foco e os cards
     // de texto (juris/metas), que perderam o painel-pincel e grifam só pelo gesto de seleção.
     const corpo = el && el.closest ? el.closest("[data-art-corpo]") : null;
-    return corpo ? { range, corpo, texto: sel.toString().trim() } : null;
+    // A exibição cola «§ 3º»/«art. 174» com espaço inseparável: o texto copiado volta ao espaço comum.
+    return corpo ? { range, corpo, texto: sel.toString().replace(/ /g, " ").trim() } : null;
   };
   const capturar = (s) => {
     if (!s || !s.corpo) return null;

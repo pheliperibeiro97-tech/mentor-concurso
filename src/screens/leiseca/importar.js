@@ -183,8 +183,13 @@ function adLeiOficial(st, norma, artigos) {
   const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura).map((i) => leiNorm(i.referencia)));
   const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo — fica como está; para trazer mudanças, use «Conferir atualização»" : "");
   const temEstrutura = artigos.some((a) => Array.isArray(a.estrutura) && a.estrutura.length);
+  // Grupo exibido: a estrutura da lei; os artigos do ADCT (a página da CF traz os dois) formam o
+  // grupo «ADCT — Ato das…», em vez de «Sem divisão». Só o RÓTULO: referência e estrutura ficam.
+  const ADCT = "ADCT — Ato das Disposições Constitucionais Transitórias";
+  const ehAdct = (a) => /,\s*ADCT$/.test(String(a.referencia || ""));
+  const chaveGrupo = (a) => { const e = rotEstr(a.estrutura); return ehAdct(a) ? (e ? `${ADCT} › ${e}` : ADCT) : e || "—"; };
   const ordemGrupo = new Map();
-  artigos.forEach((a, i) => { const k = rotEstr(a.estrutura) || "—"; if (!ordemGrupo.has(k)) ordemGrupo.set(k, String(i).padStart(6, "0")); });
+  artigos.forEach((a, i) => { const k = chaveGrupo(a); if (!ordemGrupo.has(k)) ordemGrupo.set(k, String(i).padStart(6, "0")); });
   const dec = (a, i, pv) => (pv.fora.has(i) ? "excluir" : a._dec === "vigente" ? "vigente" : "riscar");
   const nRev = artigos.filter((a) => a.revogado && !ja(a)).length;
   return {
@@ -204,7 +209,7 @@ function adLeiOficial(st, norma, artigos) {
       { f: "rev", rot: "Revogados", teste: (a) => !!a.revogado },
       { f: "ja", rot: "Já no acervo", teste: (a) => !!ja(a) },
     ],
-    grupo: temEstrutura ? (a) => { const k = rotEstr(a.estrutura) || "—"; return { chave: k, rotulo: k === "—" ? "Sem divisão" : k, ordem: ordemGrupo.get(k) }; } : undefined,
+    grupo: temEstrutura ? (a) => { const k = chaveGrupo(a); return { chave: k, rotulo: k === "—" ? "Sem divisão" : k, ordem: ordemGrupo.get(k) }; } : undefined,
     // total do grupo (no filtro atual) e, se diferente, quantos estão incluídos — «0 artigos» com
     // dois na tela confundia.
     resumoGrupo: (incl, todos) => `${plural(todos.length, "artigo", "artigos")}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "incluído" : "incluídos"}` : ""}`,
