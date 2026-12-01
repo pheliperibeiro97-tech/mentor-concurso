@@ -158,12 +158,14 @@ function detectarEstrutura(texto) {
 
 // Reparo (v0.22.1) do que a v0.22.0 já tinha gravado: corta o script anti-robô do Planalto
 // («(function(){var f5_cspm=…») colado no FIM de um artigo, com o « * » que o antecede. Só age
-// quando o marcador aparece; o resto do texto fica intacto. Devolve o mesmo texto se não houver nada.
+// quando o script INTEIRO está no FIM: começa em «(function(){var f5_cspm» e termina exatamente
+// como o do Planalto termina («f5_cspm.go();}());»). Citar «f5_cspm» no meio do texto, ou um
+// começo de script sem esse fim, não corta nada. Devolve o mesmo texto se não houver o que cortar.
+const SCRIPT_F5_NO_FIM = /\s*\*?\s*\(\s*function\s*\(\s*\)\s*\{\s*var\s+f5_cspm\s*=[\s\S]*\bf5_cspm\.go\(\)\s*;?\s*\}\s*\(\s*\)\s*\)\s*;?\s*$/;
 export function limparScriptColado(texto) {
   const t = String(texto == null ? "" : texto);
-  const i = t.search(/\(\s*function\s*\(\s*\)\s*\{\s*var\s+f5_cspm\b/);
-  if (i < 0) return t;
-  return t.slice(0, i).replace(/\s*\*?\s*$/, "");
+  const m = SCRIPT_F5_NO_FIM.exec(t);
+  return m ? t.slice(0, m.index) : t;
 }
 
 // Parseia o HTML de uma lei (Planalto) → { norma, artigos:[{referencia, texto, revogado, estrutura}] }.
