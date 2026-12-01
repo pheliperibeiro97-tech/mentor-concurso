@@ -73,6 +73,9 @@ function limparRubricas(vivo) {
 // Só age quando o marcador é seguido DIRETAMENTE por outro marcador ou pelo fim (sem conteúdo).
 function corrigirOrfaos(corpo) {
   return String(corpo || "")
+    // Alínea: quando o Planalto só RISCA o texto (sem escrever "(Revogada)"), sobrava "a) b)" vazio
+    // (CF, art. 7º, XXIX) — a pessoa não sabia se foi revogada ou se o sistema perdeu o texto.
+    .replace(/(?<=^|[\s;:.])([a-z])\)\s*(?=(?:[a-z]\)|[IVXLCDM]{1,4}\s*[–-]|§|Parágrafo|$))/g, "$1) (Revogada) ")
     .replace(/\b([IVXLCDM]{1,4})\s*[–-]\s*(?=(?:[IVXLCDM]{1,4}\s*[–-])|§|$)/g, "$1 - (Revogado) ")
     .replace(/§\s*(\d+)\s*[ºoO°]?\s*(-\s*[A-Za-z])?\s*(?=§|$)/g, (m, n, suf) => `§ ${n}º${suf ? "-" + suf.replace(/[-\s]/g, "").toUpperCase() : ""} (Revogado) `)
     .replace(/\s+/g, " ").trim();
