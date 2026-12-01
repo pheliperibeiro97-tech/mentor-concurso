@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmpWa0hXeGVPSjRrcnFoTG15UUtuRVFqcEVqdmY1OFpxaUR1cUZjRHVGWDNlK2plUzBsL3EzVHpyeGJyQ3BzMytaV1BqL0dkMTI4UnNsOVNEallvZlE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDg5ODg3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTYuMF94NjQtc2V0dXAuZXhlCmUvYTFRNzhGWDljcjRoZEd6YWhLWVhDUXNic2FWN1h5aXd1LytwN00rUzA2V3BNdlhsT3JKTW85Q0kvM0x3Ulovakc0V2pJa3FRV3EraFlSbHZ0aEJRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.16.0/Mentor.Concurso_0.16.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnVGK29kUkVabjlXUGFHZDVIQ1BEclFWblNTNDRBS09BL0w1N29mbWtvcXJ0a2gwWHlZbklRMHh0Q0hsM3JLYkJYTlZDaSt4dnp4V1lkbkplOXVGQ1EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDkyNzAwCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTcuMF94NjQtc2V0dXAuZXhlCmJqY09Ta3lqejhjUFdsSHJ2OG5pNS9iVHJpQlhjZG0xeFFzaFhGbmdTa21aWjdxZGJ1ZWJRRzhyZFlad01rRHZFeGcvckU0VFF3akRhU2Q3N1MwL0FnPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.17.0/Mentor.Concurso_0.17.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-12-01T01:51:33Z",
-  "version": "0.16.0",
-  "notes": "Jurisprudencia em Teses do STJ direto do site oficial; categoria Controle concentrado corrigida nos informativos do STF."
+  "pub_date": "2026-12-01T02:38:27Z",
+  "version": "0.17.0",
+  "notes": "Gerar resumo, questoes, itens C/E, flashcards ou mapa a partir de varias fontes, com foco; resumo com Salvar em PDF."
 }
