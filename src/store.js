@@ -763,13 +763,31 @@ function repararScriptColadoEmLeis(st) {
   const listas = new Set([st && st.indicacoes, ...((st && st.perfis) || []).map((p) => p && p.indicacoes)].filter(Array.isArray));
   for (const lista of listas) {
     for (const ind of lista) {
-      if (!ind || ind.tipo !== "lei" || typeof ind.texto !== "string" || !ind.texto.includes("f5_cspm")) continue;
-      const limpo = limparScriptColado(ind.texto);
-      if (limpo === ind.texto) continue;
-      ind.texto = limpo;
-      if (ind.leiHash) ind.leiHash = hashLei(limpo);
-      if (Array.isArray(ind.redacoes)) ind.redacoes = ind.redacoes.map((r) => (r && typeof r.texto === "string" ? { ...r, texto: limparScriptColado(r.texto) } : r));
-      if (typeof ind.textoAnterior === "string") ind.textoAnterior = limparScriptColado(ind.textoAnterior);
+      if (!ind || ind.tipo !== "lei") continue;
+      // Cada campo por si: o script pode estar só no histórico (uma «Conferir atualização»
+      // aplicada na v0.22.0 levou o texto sujo para `redacoes`/`textoAnterior`).
+      let mexeu = false;
+      if (typeof ind.texto === "string") {
+        const limpo = limparScriptColado(ind.texto);
+        if (limpo !== ind.texto) {
+          ind.texto = limpo;
+          if (ind.leiHash) ind.leiHash = hashLei(limpo);
+          mexeu = true;
+        }
+      }
+      if (typeof ind.textoAnterior === "string") {
+        const limpo = limparScriptColado(ind.textoAnterior);
+        if (limpo !== ind.textoAnterior) { ind.textoAnterior = limpo; mexeu = true; }
+      }
+      if (Array.isArray(ind.redacoes)) {
+        for (let k = 0; k < ind.redacoes.length; k++) {
+          const r = ind.redacoes[k];
+          if (!r || typeof r.texto !== "string") continue;
+          const limpo = limparScriptColado(r.texto);
+          if (limpo !== r.texto) { ind.redacoes[k] = { ...r, texto: limpo }; mexeu = true; }
+        }
+      }
+      if (!mexeu) continue;
       const norma = normaDaReferencia(ind.referencia) || "(sem norma)";
       res.porNorma[norma] = (res.porNorma[norma] || 0) + 1;
       res.artigos++;
@@ -1539,8 +1557,12 @@ export const store = {
       // importado (CF: Art. 138, ADCT). Corta SÓ esse texto, em todos os perfis. Não apaga nada
       // de treino, respostas, anotações ou vínculos (o artigo é o mesmo); só recalcula o leiHash,
       // senão a próxima «Conferir atualização» acusaria o artigo como alterado.
+      // COM carimbo (modificadoEm): é mudança de dado e tem de SUBIR para a nuvem já. Sem ele,
+      // a sincronização automática (que dispara pelo carimbo) só levaria o texto limpo na
+      // varredura seguinte. Também roda quando a sync BAIXA (importarBackup → init): a cópia
+      // suja que vier da nuvem é limpa na chegada e a versão limpa volta para lá.
       ultimoReparoScriptLei = repararScriptColadoEmLeis(state);
-      if (ultimoReparoScriptLei.artigos) commit({ semCarimbo: true });
+      if (ultimoReparoScriptLei.artigos) commit();
       // Migração dos binários (materiais E mapas) para fora do estado. Roda no fim, depois
       // de TODOS os backfills terem varrido as duas coleções. Em segundo plano e um a um:
       // são dezenas de MB por PDF, e travar a abertura do app por causa disso seria pior
