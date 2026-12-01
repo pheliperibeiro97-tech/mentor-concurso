@@ -870,6 +870,12 @@ async function bootstrap() {
     mostrarTelaRecuperacao(store.erroDeLeitura());
     return; // não monta o resto do app: nada de chat, sync ou agendador escrevendo por cima
   }
+  // Reparo v0.22.1 (texto técnico do Planalto colado no fim de um artigo): avisa uma vez, por lei.
+  const rep = store.reparoScriptLei ? store.reparoScriptLei() : null;
+  if (rep && rep.artigos) {
+    const porLei = Object.entries(rep.porNorma).map(([n, k]) => `${n}: ${plural(k, "artigo", "artigos")}`).join(" · ");
+    setTimeout(() => toast(`Lei Seca corrigida (${porLei}): saiu um texto técnico do site do Planalto que tinha grudado no fim do artigo. Treino, respostas e anotações ficaram intactos.`, "ok"), 600);
+  }
   montarChat(store, app); // widget flutuante persistente (fora do #app)
   // Paleta de comando ⌘K (launcher): de qualquer tela, navega rápido (offline) e repassa
   // pergunta/ação ao chat. Só liga depois do app pronto (não no onboarding/crono).

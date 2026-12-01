@@ -288,7 +288,16 @@ function adNovidades(store) {
       const c = { alterados: 0, novos: 0, revogados: 0 };
       incl.forEach((x) => c[x.grp]++);
       const p = [c.alterados ? plural(c.alterados, "alteração", "alterações") : "", c.novos ? plural(c.novos, "novo", "novos") : "", c.revogados ? plural(c.revogados, "revogação", "revogações") : ""].filter(Boolean);
-      return p.length ? `Aplicar ${p.join(" · ")}` : "Aplicar";
+      // A consequência que não se desfaz fica NO BOTÃO: aplicar alterações apaga o treino feito
+      // sobre a redação antiga. Total dos marcados, para ninguém aplicar em lote sem ver.
+      let itensTr = 0, respTr = 0;
+      for (const x of incl) {
+        if (x.grp !== "alterados" || !store.contarTreinoDeIndicacao) continue;
+        const tr = store.contarTreinoDeIndicacao(x.indId);
+        itensTr += tr.itens; respTr += tr.respostas;
+      }
+      const apaga = itensTr ? ` — apaga ${plural(itensTr, "item", "itens")} de treino${respTr ? ` e ${plural(respTr, "resposta", "respostas")}` : ""}` : "";
+      return p.length ? `Aplicar ${p.join(" · ")}${apaga}` : "Aplicar";
     },
     linha: (x, i, { modo, espiado }) => {
       if (x.grp === "alterados") {

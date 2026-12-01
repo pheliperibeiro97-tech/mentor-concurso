@@ -156,6 +156,16 @@ function detectarEstrutura(texto) {
   return { heads, snaps };
 }
 
+// Reparo (v0.22.1) do que a v0.22.0 já tinha gravado: corta o script anti-robô do Planalto
+// («(function(){var f5_cspm=…») colado no FIM de um artigo, com o « * » que o antecede. Só age
+// quando o marcador aparece; o resto do texto fica intacto. Devolve o mesmo texto se não houver nada.
+export function limparScriptColado(texto) {
+  const t = String(texto == null ? "" : texto);
+  const i = t.search(/\(\s*function\s*\(\s*\)\s*\{\s*var\s+f5_cspm\b/);
+  if (i < 0) return t;
+  return t.slice(0, i).replace(/\s*\*?\s*$/, "");
+}
+
 // Parseia o HTML de uma lei (Planalto) → { norma, artigos:[{referencia, texto, revogado, estrutura}] }.
 // Rastreia o tachado (strike) por caractere para marcar o revogado com precisão.
 export function parsearLeiHTML(html, opts = {}) {
