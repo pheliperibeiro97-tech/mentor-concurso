@@ -2505,6 +2505,28 @@ export const store = {
   },
   // Importa a estrutura parseada (separarEdital): cada "disciplina" = uma AULA; seus itens
   // são os tópicos que ela cobre (casados por nome+aliases). Reporta os que não casaram.
+  // PRÉVIA dos vínculos assunto → tópico, com o MESMO cálculo de importarAulasCursinho, para a
+  // revisão mostrar antes de gravar. tipo: "exato" (nome/sinônimo igual), "parcial" (casou por
+  // trecho do nome — incerto, confira), "sem" (nenhum tópico) ou "fora" (disciplina fora do edital).
+  previsaoVinculosAulas(estrutura) {
+    const itens = estrutura || [];
+    const discIds = this._disciplinasDoPlano(itens);
+    const declarou = itens.some((i) => String(i.disciplina || "").trim());
+    return itens.map((item, k) => {
+      const disciplinaId = discIds[k];
+      const fora = declarou && !disciplinaId;
+      const assuntos = (item.topicos || []).map((tn) => {
+        const alvo = String(tn || "").trim().toLowerCase();
+        if (fora) return { topicoId: null, tipo: "fora" };
+        if (!alvo) return { topicoId: null, tipo: "sem" };
+        const t = this.acharTopicoPorNome(tn, { disciplinaId, restrito: !!disciplinaId });
+        if (!t) return { topicoId: null, tipo: "sem" };
+        const exato = [t.nome, ...(t.aliases || [])].some((n) => String(n).toLowerCase() === alvo);
+        return { topicoId: t.id, tipo: exato ? "exato" : "parcial" };
+      });
+      return { disciplinaId, foraDoEdital: fora, assuntos };
+    });
+  },
   importarAulasCursinho(estrutura) {
     const itens = (estrutura || []).filter((i) => (i.nome || "").trim());
     const discIds = this._disciplinasDoPlano(itens);
@@ -2517,11 +2539,16 @@ export const store = {
       // Disciplina declarada e ausente do edital: a aula entra no plano, sem vínculo nenhum.
       const foraDoEdital = declarouAlgum && !disciplinaId;
       const topicoIds = [];
-      for (const tn of item.topicos || []) {
-        const t = foraDoEdital ? null : this.acharTopicoPorNome(tn, { disciplinaId, restrito: !!disciplinaId });
+      (item.topicos || []).forEach((tn, idx) => {
+        // Vínculo escolhido na revisão (v0.22): id = esse tópico; "" = sem vínculo de propósito;
+        // ausente = automático pelo nome. Nunca CRIA tópico: só liga ao que existe no edital.
+        const manual = Array.isArray(item.vinculos) ? item.vinculos[idx] : undefined;
+        const t = manual !== undefined && manual !== null
+          ? (manual ? state.topicos.find((x) => x.id === manual) || null : null)
+          : foraDoEdital ? null : this.acharTopicoPorNome(tn, { disciplinaId, restrito: !!disciplinaId });
         if (t) { if (!topicoIds.includes(t.id)) topicoIds.push(t.id); }
         else naoCasados.push(tn);
-      }
+      });
       state.aulas.push({ id: uid("aula"), nome: (item.nome || "").trim(), topicoIds, disciplinaId, disciplinaNome: item.disciplina || (d ? d.nome : null), assuntos: item.topicos || [] });
       criadas++;
     });

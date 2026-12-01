@@ -1,7 +1,8 @@
 // Tela Edital: gerenciar disciplinas, tópicos e destaques a qualquer momento
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
 import { filaHTML, ligarFila } from "../fila-confirmar.js";
-import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
+import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
+import { pvFocoVisivel } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
 import { esc, fmtData, urlSegura } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
@@ -13,6 +14,8 @@ import { renderDossieDetalhe, dossieResumoHTML, dossieCompactoHTML, renderDossie
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos } from "./questoes-filtro.js";
 
 let aulasPreview = null; // proposta de aulas do cursinho (preview editável)
+// A mesma revisão em árvore serve à tela (primeira vez) e à janela: a da tela lê/grava aulasPreview.
+const aulasEstInline = { get preview() { return aulasPreview; }, set preview(v) { aulasPreview = v; }, ev: null, inline: true };
 let aulasTextoSalvo = "";
 let aulaTopAberto = null; // aulaId com o editor de tópicos da aula aberto (Fase 4)
 let aulasImportAberto = false; // mostrar a caixa de importar aulas mesmo já tendo aulas
@@ -580,7 +583,11 @@ function editalArvoreHTML(estado, st) {
       <p class="pv-legenda">${icone("info")} Marcar uma disciplina inclui todos os tópicos dela, menos os que já estão no edital — esses vêm de fora e só entram se você marcar um a um.</p>
     </div>`;
 
-  const rotulo = nd || nt ? `Adicionar ${plural(nd, "disciplina", "disciplinas")}${nt ? ` e ${plural(nt, "tópico", "tópicos")}` : ""}` : "Adicionar";
+  // O botão diz o que acontece: tópicos EM disciplinas, e quantas delas são novas (a existente
+  // é reaproveitada — «Adicionar 2 disciplinas» soaria como duas novas).
+  const novas = discs.filter((d, di) => !info.discExiste(di) && edEstadoDisc(discs, ev, info, di) !== "nao" && String(d.nome || "").trim()).length;
+  const qualDisc = novas === nd ? (nd === 1 ? " nova" : " novas") : novas ? ` (${novas} ${novas === 1 ? "nova" : "novas"})` : (nd === 1 ? " existente" : " existentes");
+  const rotulo = nt ? `Adicionar ${plural(nt, "tópico", "tópicos")} em ${plural(nd, "disciplina", "disciplinas")}${qualDisc}` : nd ? `Adicionar ${plural(novas || nd, "disciplina", "disciplinas")}${novas ? (novas === 1 ? " nova" : " novas") : ""}` : "Adicionar";
   const pe = `<div class="pv-pe">
       <button type="button" class="btn btn-ghost" data-action="voltar-ed" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
       <button type="button" class="lnk pv-lnk" data-action="ed-add-disc">${icone("plus")} disciplina</button>
@@ -625,6 +632,7 @@ function abrirAddEdital(app) {
       if (estado.preview) {
         if (!estado.ev) estado.ev = novoEv(estado.preview, store.get());
         corpo.innerHTML = editalArvoreHTML(estado, store.get());
+        pvFocoVisivel(corpo);
         // Campo em edição: Enter conclui, Esc cancela (sem fechar a janela).
         const campo = corpo.querySelector("[data-ed-campo]");
         if (campo) {
@@ -850,75 +858,350 @@ function abrirAddEdital(app) {
   });
 }
 
-// Disciplina do lote, quando todas as aulas vieram do mesmo arquivo (é o caso do cursinho:
-// um PDF por disciplina). Um campo só, no topo, em vez de repetir a mesma coisa em 47 cards.
-// Importa porque é o que liga a aula à disciplina quando os assuntos não casam com tópicos.
-// A disciplina é ESCOLHIDA na lista do edital, não digitada: digitar "Const." onde o edital diz
-// "Direito Constitucional" não casa nada, e o erro só aparece depois, no plano montado. "Outra"
-// existe para o curso de matéria que não está no edital — aí nada é vinculado, de propósito.
-function aulasDisciplinaHTML(aulas, disciplinas) {
-  const nomes = new Set((aulas || []).map((a) => (a.disciplina || "").trim()));
-  if (nomes.size !== 1) return "";
-  const disc = [...nomes][0];
-  const doEdital = (disciplinas || []).find((d) => (d.nome || "").toLowerCase() === disc.toLowerCase());
-  const outra = !!disc && !doEdital;
-  return `<label class="ed-prev-disc-lote">
-    <span class="muted small">Disciplina destas aulas${disc ? "" : " — escolha: os assuntos só casam com tópicos dela"}</span>
-    <select class="prev-inp aula-disc-sel">
-      <option value="" ${!disc ? "selected" : ""}>Escolha a disciplina…</option>
-      ${(disciplinas || []).map((d) => `<option value="${esc(d.nome)}" ${doEdital && doEdital.id === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}
-      <option value="__outra" ${outra ? "selected" : ""}>Outra (fora do meu edital)</option>
-    </select>
-    <input class="prev-inp aula-disc-lote" value="${esc(outra ? disc : "")}" placeholder="Nome da disciplina" ${outra ? "" : "hidden"} />
-    <span class="muted small aula-disc-aviso" ${outra ? "" : "hidden"}>Fora do edital: as aulas ficam no plano, mas sem vínculo com tópico nenhum.</span>
-  </label>`;
+
+// REVISÃO DAS AULAS DO CURSINHO EM ÁRVORE (v0.22) — mesma linguagem do Edital, semântica própria:
+//   • aula → assuntos; a DISCIPLINA só organiza (cabeçalho de grupo com «Trocar»), não é um nível
+//     que se marca;
+//   • marcar a aula inclui ela e os assuntos dela (menos os repetidos); desmarcar tira tudo;
+//   • VINCULAR assunto → tópico é outra ação: a etiqueta mostra o vínculo (exato / incerto / sem
+//     tópico), e clicar escolhe um tópico EXISTENTE ou «sem vínculo» — nunca cria tópico;
+//   • incerto e sem tópico pedem atenção, mas não impedem importar;
+//   • aula que já está no plano ou repetida na lista vem de fora; assunto repetido na aula também;
+//   • contagens separadas: aulas, assuntos, ligados a tópicos, sem tópico.
+// Estado: est.preview (dado) + est.ev (seleção, vínculos à mão, visão). Serve à janela e à tela.
+const auChave = (a, t) => `${a}:${t}`;
+const auNorm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+function auInfo(aulas, st, store) {
+  const previa = store.previsaoVinculosAulas(aulas.map((a) => ({ nome: a.nome, topicos: a.topicos || [], disciplina: a.disciplina || null })));
+  // Repetida = mesma DISCIPLINA + mesmo nome: «Aula 01» de Civil e de Penal são aulas diferentes.
+  const chaveDe = (discId, discNome, nome) => `${discId || `n:${auNorm(discNome)}`}|${auNorm(nome)}`;
+  const existentes = new Set((st.aulas || []).map((a) => chaveDe(a.disciplinaId, a.disciplinaNome, a.nome)));
+  const chave = (ai) => chaveDe(previa[ai]?.disciplinaId, aulas[ai].disciplina, aulas[ai].nome);
+  const aulaDup = (ai) => {
+    if (!auNorm(aulas[ai].nome)) return "";
+    if (existentes.has(chave(ai))) return "Já no seu plano";
+    if (aulas.slice(0, ai).some((_, k) => chave(k) === chave(ai))) return "Repetida nesta lista";
+    return "";
+  };
+  const assuntoDup = (ai, ti) => {
+    const n = auNorm(aulas[ai].topicos[ti]);
+    return n && aulas[ai].topicos.slice(0, ti).some((x) => auNorm(x) === n) ? "Repetido nesta aula" : "";
+  };
+  return { previa, aulaDup, assuntoDup };
 }
 
-// Preview EDITÁVEL das aulas do cursinho: cada aula é um card com nome + assuntos editáveis.
-function aulasPreviewHTML(aulas, disciplinas) {
-  // Plano com mais de uma disciplina (cabeçalhos no texto): o campo único não serve, e esconder
-  // a disciplina de cada aula obrigaria a confiar no parser sem poder conferir nem corrigir.
-  const porAula = new Set((aulas || []).map((a) => (a.disciplina || "").trim())).size > 1;
-  return `<div class="card cursinho-card">
-    <div class="plano-h"><h2>Revisar ${plural(aulas.length, "aula", "aulas")} antes de montar o plano</h2></div>
-    <p class="muted small u-m-0 u-mb-12">Edite o nome da aula e os assuntos; remova (✕) o que não quiser. Os assuntos serão ligados aos seus tópicos pelo nome (＋ sinônimos).</p>
-    ${aulasDisciplinaHTML(aulas, disciplinas)}
-    ${porAula ? `<p class="muted small u-mb-8">${icone("shuffle")} Este plano tem <b>mais de uma disciplina</b>: confira a de cada aula abaixo (veio dos cabeçalhos do texto).</p>` : ""}
-    <div class="ed-prev-lista">
-      ${aulas
-        .map((a, ai) => {
-          const dsc = (a.disciplina || "").trim();
-          const noEdital = (disciplinas || []).find((d) => (d.nome || "").toLowerCase() === dsc.toLowerCase());
-          return `<div class="prev-card m-pratica ed-prev-disc">
-            <div class="prev-card-l1">
-              <input class="prev-inp aula-nome" data-a="${ai}" value="${esc(a.nome || "")}" placeholder="Aula" />
-              <button class="prev-remover" data-action="remover-aula-prev" data-a="${ai}" data-tip-pos="cima-dir" data-tip="Remover esta aula">${icone("x")}</button>
-            </div>
-            ${porAula ? `<select class="prev-inp aula-disc-uma u-mt-8" data-a="${ai}" data-tip="Disciplina desta aula — só os tópicos dela podem ser vinculados.">
-              <option value="" ${!dsc ? "selected" : ""}>Sem disciplina…</option>
-              ${(disciplinas || []).map((d) => `<option value="${esc(d.nome)}" ${noEdital && noEdital.id === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}
-              ${dsc && !noEdital ? `<option value="${esc(dsc)}" selected>${esc(dsc)} (fora do edital)</option>` : ""}
-            </select>` : ""}
-            <ul class="ed-prev-tops">
-              ${(a.topicos || [])
-                .map((t, ti) => `<li class="ed-prev-top">
-                  <input class="prev-inp aula-top" data-a="${ai}" data-t="${ti}" value="${esc(t || "")}" placeholder="Assunto" />
-                  <button class="prev-remover" data-action="remover-aula-top" data-a="${ai}" data-t="${ti}" data-tip-pos="cima-dir" data-tip="Remover este assunto">${icone("x")}</button>
-                </li>`)
-                .join("")}
-            </ul>
-            <button class="lnk ed-prev-addtop" data-action="add-aula-top" data-a="${ai}">${icone("plus")} assunto</button>
-          </div>`;
-        })
-        .join("")}
-    </div>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="voltar-aulas" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-aulas">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-aulas">Montar plano do cursinho</button>
-    </div>
-  </div>`;
+function auGrupoChave(info, aulas, ai) {
+  const p = info.previa[ai] || {};
+  return p.disciplinaId || (p.foraDoEdital ? `fora:${auNorm(aulas[ai].disciplina)}` : "sem");
+}
+
+function novoAuEv(aulas, st, store) {
+  const ev = { ref: aulas, foraAula: new Set(), fora: new Set(), vinc: new Map(), abertos: new Set(), editando: null, novo: null, filtro: "todos", foco: null };
+  const info = auInfo(aulas, st, store);
+  aulas.forEach((a, ai) => {
+    if (info.aulaDup(ai)) ev.foraAula.add(ai);
+    (a.topicos || []).forEach((_, ti) => { if (info.assuntoDup(ai, ti)) ev.fora.add(auChave(ai, ti)); });
+  });
+  const total = aulas.reduce((n, a) => n + (a.topicos || []).length, 0);
+  if (total <= 40) aulas.forEach((_, ai) => ev.abertos.add(ai));
+  return ev;
+}
+
+// Vínculo efetivo de um assunto: o escolhido à mão vence o automático.
+function auVinculo(ev, info, ai, ti) {
+  const k = auChave(ai, ti);
+  if (ev.vinc.has(k)) { const id = ev.vinc.get(k); return { topicoId: id || null, tipo: id ? "manual" : "nenhum" }; }
+  return info.previa[ai]?.assuntos[ti] || { topicoId: null, tipo: "sem" };
+}
+
+function auEstadoAula(aulas, ev, info, ai) {
+  if (ev.foraAula.has(ai)) return "nao";
+  const tops = aulas[ai].topicos || [];
+  const algumElegivelFora = tops.some((_, ti) => !info.assuntoDup(ai, ti) && ev.fora.has(auChave(ai, ti)));
+  return algumElegivelFora ? "misto" : "sim";
+}
+
+function auContagem(aulas, ev, info) {
+  let na = 0, ns = 0, nl = 0, nsem = 0;
+  aulas.forEach((a, ai) => {
+    if (ev.foraAula.has(ai) || !auNorm(a.nome)) return;
+    na++;
+    (a.topicos || []).forEach((t, ti) => {
+      if (ev.fora.has(auChave(ai, ti)) || !auNorm(t)) return;
+      ns++;
+      const v = auVinculo(ev, info, ai, ti);
+      if (v.topicoId) nl++; else if (v.tipo !== "fora") nsem++;
+    });
+  });
+  return { na, ns, nl, nsem };
+}
+
+function aulasArvoreHTML(est, st, store) {
+  const aulas = est.preview;
+  const ev = est.ev;
+  const info = auInfo(aulas, st, store);
+  const nomeTop = (id) => { const t = id && st.topicos.find((x) => x.id === id); return t ? t.nome : ""; };
+  const nomeDisc = (id) => (st.disciplinas.find((d) => d.id === id) || {}).nome || "";
+  const { na, ns, nl, nsem } = auContagem(aulas, ev, info);
+  const alertaAssunto = (ai, ti) => {
+    if (!auNorm(aulas[ai].topicos[ti])) return "Assunto vazio";
+    const v = auVinculo(ev, info, ai, ti);
+    return v.tipo === "parcial" ? "Vínculo incerto" : v.tipo === "sem" ? "Sem tópico" : "";
+  };
+  const alertaAula = (ai) => (!auNorm(aulas[ai].nome) ? "Aula sem nome" : !(aulas[ai].topicos || []).length ? "Sem assuntos" : "");
+  let nAtencao = 0;
+  aulas.forEach((a, ai) => { if (ev.foraAula.has(ai)) return; if (alertaAula(ai)) nAtencao++; (a.topicos || []).forEach((_, ti) => { if (!ev.fora.has(auChave(ai, ti)) && alertaAssunto(ai, ti)) nAtencao++; }); });
+  const nDup = aulas.filter((_, ai) => info.aulaDup(ai)).length;
+  if (ev.filtro === "atencao" && !nAtencao) ev.filtro = "todos";
+  if (ev.filtro === "dup" && !nDup) ev.filtro = "todos";
+  const filtrando = ev.filtro !== "todos";
+  const assuntoVisivel = (ai, ti) => ev.filtro !== "atencao" || (!ev.fora.has(auChave(ai, ti)) && !!alertaAssunto(ai, ti));
+  const aulaVisivel = (ai) => ev.filtro === "dup" ? !!info.aulaDup(ai)
+    : ev.filtro === "atencao" ? !ev.foraAula.has(ai) && (!!alertaAula(ai) || (aulas[ai].topicos || []).some((_, ti) => assuntoVisivel(ai, ti)))
+    : true;
+  const ed = ev.editando;
+
+  const filtro = (f, rot, qtd, cls = "") => `<button type="button" class="pv-filtro${ev.filtro === f ? " on" : ""} ${cls}" data-action="au-filtro" data-f="${f}" aria-pressed="${ev.filtro === f}">${rot} <span class="pv-mono">${qtd}</span></button>`;
+  const check = (sel, action, attrs, rotulo) => `<button type="button" class="pv-check${sel === "sim" ? " on" : sel === "misto" ? " on is-misto" : ""}" role="checkbox" aria-checked="${sel === "sim" ? "true" : sel === "misto" ? "mixed" : "false"}" aria-label="${esc(rotulo)}" data-action="${action}" ${attrs}>${sel === "sim" ? icone("check") : sel === "misto" ? icone("minus") : ""}</button>`;
+  const editor = (valor, rotulo) => `<div class="pv-arv-editor"><input class="pv-inp" data-ed-campo value="${esc(valor)}" aria-label="${esc(rotulo)}" />
+      <div class="pv-editor-acoes"><button type="button" class="btn btn-ghost btn-sm" data-action="au-cancelar">Cancelar</button><button type="button" class="btn btn-soft btn-sm" data-action="au-concluir">${icone("check")} Concluir</button></div></div>`;
+  const vinculoHTML = (ai, ti, assunto) => {
+    const v = auVinculo(ev, info, ai, ti);
+    if (v.tipo === "fora") return `<span class="pv-chip" data-tip="A disciplina destas aulas está fora do seu edital: nada é vinculado.">fora do edital</span>`;
+    const rot = v.topicoId ? `${icone("link")} ${esc(nomeTop(v.topicoId))}` : v.tipo === "nenhum" ? "sem vínculo (escolhido)" : "sem tópico";
+    const cls = v.tipo === "exato" || v.tipo === "manual" ? " is-ligado" : v.tipo === "parcial" ? " is-incerto" : v.tipo === "nenhum" ? "" : " is-sem";
+    const dica = v.tipo === "parcial" ? "Casou por parte do nome — confira ou escolha outro tópico." : v.tipo === "sem" ? "Nenhum tópico do edital com esse nome. Escolha um existente, ou deixe sem vínculo." : "Trocar o tópico ligado a este assunto";
+    // O nome acessível COMEÇA pelo texto visível (quem usa comando de voz diz o que vê).
+    const visivel = v.topicoId ? `${nomeTop(v.topicoId)}${v.tipo === "parcial" ? " · incerto" : ""}` : v.tipo === "nenhum" ? "sem vínculo (escolhido)" : "sem tópico";
+    return `<button type="button" class="pv-chip pv-chip-acao${cls}" data-action="au-vinc" data-a="${ai}" data-t="${ti}" aria-label="${esc(visivel)} — tópico ligado ao assunto ${esc(assunto)}; trocar" data-tip="${esc(dica)}">${rot}${v.tipo === "parcial" ? " · incerto" : ""} ${icone("chevron-down")}</button>`;
+  };
+
+  const aulaHTML = (a, ai, multiDisc) => {
+    if (!aulaVisivel(ai)) return "";
+    const tops = a.topicos || [];
+    const sel = auEstadoAula(aulas, ev, info, ai);
+    const aberto = filtrando || ev.abertos.has(ai);
+    const nome = String(a.nome || "").trim();
+    const dup = info.aulaDup(ai);
+    const alerta = alertaAula(ai);
+    const dentro = sel === "nao" ? 0 : tops.filter((_, ti) => !ev.fora.has(auChave(ai, ti))).length;
+    const ligados = sel === "nao" ? 0 : tops.filter((_, ti) => !ev.fora.has(auChave(ai, ti)) && auVinculo(ev, info, ai, ti).topicoId).length;
+    const assuntoHTML = (t, ti) => {
+      if (!assuntoVisivel(ai, ti)) return "";
+      const k = auChave(ai, ti);
+      const inc = sel !== "nao" && !ev.fora.has(k);
+      const txt = String(t || "").trim();
+      const rep = info.assuntoDup(ai, ti);
+      if (ed && ed.a === ai && ed.t === ti) return `<li class="pv-arv-top is-editando">${check(inc ? "sim" : "nao", "au-inc-assunto", `data-a="${ai}" data-t="${ti}"`, `Incluir assunto: ${txt || "(vazio)"}`)}<div class="pv-arv-top-corpo">${editor(txt, "Assunto")}</div></li>`;
+      const al = inc ? alertaAssunto(ai, ti) : "";
+      return `<li class="pv-arv-top${inc ? "" : " is-fora"}${al && al !== "Vínculo incerto" && al !== "Sem tópico" ? " is-alerta" : ""}">
+          ${check(inc ? "sim" : "nao", "au-inc-assunto", `data-a="${ai}" data-t="${ti}"`, `Incluir assunto: ${txt || "(vazio)"}`)}
+          <div class="pv-arv-top-corpo">
+            <span class="pv-arv-top-txt">${txt ? esc(txt) : '<span class="pv-muted">(assunto vazio)</span>'}</span>
+            ${txt ? vinculoHTML(ai, ti, txt) : ""}
+            ${rep ? `<span class="pv-chip is-dup">${icone("copy")} ${esc(rep)}</span>` : ""}
+          </div>
+          <button type="button" class="pv-ico" data-action="au-editar" data-a="${ai}" data-t="${ti}" aria-label="Editar assunto: ${esc(txt || "(vazio)")}" data-tip="Editar">${icone("pencil-line")}</button>
+        </li>`;
+    };
+    const discAula = info.previa[ai]?.disciplinaId;
+    return `<section class="pv-arv-disc pv-arv-aula${sel === "nao" ? " is-fora" : ""}${alerta && alerta !== "Sem assuntos" ? " is-alerta" : ""}">
+        <div class="pv-arv-cab">
+          ${check(sel, "au-inc-aula", `data-a="${ai}"`, `Incluir a aula ${nome || "(sem nome)"} e os assuntos dela`)}
+          ${ed && ed.a === ai && ed.t === -1
+            ? `<div class="pv-arv-top-corpo">${editor(nome, "Nome da aula")}</div>`
+            : `<button type="button" class="pv-arv-toggle" data-action="au-abrir" data-a="${ai}" aria-expanded="${aberto}" aria-controls="au-tops-${ai}"${filtrando ? " disabled" : ""}>
+                ${icone("chevron-right")}
+                <span class="pv-arv-nome">${nome ? esc(nome) : '<span class="pv-muted">(aula sem nome)</span>'}</span>
+                <span class="pv-arv-conta">${tops.length ? `${plural(dentro, "assunto", "assuntos")} · ${ligados} ${ligados === 1 ? "ligado" : "ligados"}` : "sem assuntos"}</span>
+              </button>
+              ${dup ? `<span class="pv-chip is-dup">${icone("copy")} ${esc(dup)}</span>` : ""}
+              ${alerta ? `<span class="pv-alerta-tag">${icone("triangle-alert")} ${esc(alerta)}</span>` : ""}
+              ${multiDisc ? `<button type="button" class="pv-chip pv-chip-acao" data-action="au-disc-aula" data-a="${ai}" aria-label="${esc(nomeDisc(discAula) || a.disciplina || "Sem disciplina")} — disciplina da aula ${esc(nome)}; trocar">${esc(nomeDisc(discAula) || a.disciplina || "Sem disciplina")} ${icone("chevron-down")}</button>` : ""}
+              <button type="button" class="pv-ico" data-action="au-editar" data-a="${ai}" data-t="-1" aria-label="Renomear aula ${esc(nome || "(sem nome)")}" data-tip="Renomear">${icone("pencil-line")}</button>`}
+        </div>
+        <ul class="pv-arv-tops" id="au-tops-${ai}"${aberto ? "" : " hidden"}>
+          ${tops.map(assuntoHTML).join("")}
+          ${filtrando ? "" : `<li class="pv-arv-add"><button type="button" class="lnk pv-lnk" data-action="au-add-assunto" data-a="${ai}">${icone("plus")} assunto</button></li>`}
+        </ul>
+      </section>`;
+  };
+
+  // Agrupa pela disciplina (organiza; não se marca). Um grupo = um cabeçalho com «Trocar».
+  const grupos = new Map();
+  aulas.forEach((a, ai) => {
+    const p = info.previa[ai] || {};
+    const chave = auGrupoChave(info, aulas, ai);
+    if (!grupos.has(chave)) grupos.set(chave, { rotulo: p.disciplinaId ? nomeDisc(p.disciplinaId) : p.foraDoEdital ? `${a.disciplina} (fora do edital)` : "Sem disciplina", fora: !!p.foraDoEdital, sem: !p.disciplinaId && !p.foraDoEdital, idx: [] });
+    grupos.get(chave).idx.push(ai);
+  });
+  const multiDisc = grupos.size > 1;
+  const corpo = [...grupos.values()].map((g) => {
+    const html = g.idx.map((ai) => aulaHTML(aulas[ai], ai, multiDisc)).join("");
+    if (!html) return "";
+    return `<div class="pv-arv-grupo">
+        <div class="pv-grupo-cab"><span>${icone("book-open")} ${esc(g.rotulo)}</span><span class="pv-grupo-resumo">${plural(g.idx.length, "aula", "aulas")}</span>
+          <button type="button" class="lnk pv-lnk" data-action="au-disc-grupo" data-a="${g.idx[0]}" data-tip="A disciplina limita com quais tópicos os assuntos podem ser ligados.">Trocar disciplina</button></div>
+        ${g.sem ? `<p class="pv-legenda is-aviso">${icone("triangle-alert")} Sem disciplina, os assuntos são procurados no edital inteiro.</p>` : g.fora ? `<p class="pv-legenda">${icone("info")} Fora do edital: as aulas entram no plano, sem vínculo com tópico.</p>` : ""}
+        ${html}
+      </div>`;
+  }).join("") || `<p class="pv-vazio">Nada neste filtro.</p>`;
+
+  const cab = `<div class="pv-cab">
+      <div class="pv-resumo">
+        <span class="pv-total"><b class="pv-mono">${aulas.length}</b> ${aulas.length === 1 ? "aula" : "aulas"}</span>
+        <span class="pv-sep">·</span><span><b class="pv-mono">${ns}</b> ${ns === 1 ? "assunto" : "assuntos"}</span>
+        <span class="pv-sep">·</span><span><b class="pv-mono">${nl}</b> ligados a tópicos</span>
+        ${nsem ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${nsem} sem tópico</span>` : ""}
+      </div>
+      <div class="pv-barra">
+        ${filtro("todos", "Todas", aulas.length)}
+        ${nAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
+        ${nDup ? filtro("dup", "Já no plano", nDup) : ""}
+        <span class="pv-sp"></span>
+        ${filtrando ? "" : `<button type="button" class="lnk pv-lnk" data-action="au-expandir">Expandir tudo</button><button type="button" class="lnk pv-lnk" data-action="au-recolher">Recolher tudo</button>`}
+        <button type="button" class="lnk pv-lnk" data-action="au-todas">Marcar todas</button>
+        <button type="button" class="lnk pv-lnk" data-action="au-nenhuma">Nenhuma</button>
+      </div>
+      <p class="pv-legenda">${icone("info")} Marcar a aula inclui os assuntos dela. Ligar um assunto a um tópico é à parte: só liga ao que já existe no edital — nenhum tópico é criado.</p>
+    </div>`;
+  const rotulo = na ? `Adicionar ${plural(na, "aula", "aulas")}${ns ? ` e ${plural(ns, "assunto", "assuntos")} (${nl} ${nl === 1 ? "ligado" : "ligados"})` : ""}` : "Adicionar";
+  const pe = `<div class="pv-pe">
+      <button type="button" class="btn btn-ghost" data-action="voltar-aulas" data-tip-pos="cima-esq" data-tip="Volta ao texto para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
+      <span class="pv-sp"></span>
+      <button type="button" class="btn btn-ghost pv-descartar" data-action="descartar-aulas">Descartar</button>
+      <button type="button" class="btn btn-primary" data-action="aceitar-aulas" ${na ? "" : "disabled"}>${esc(rotulo)}</button>
+    </div>`;
+  return `<div class="pv-shell pv-arv${est.inline ? " pv-shell--inline" : ""}">${cab}${na ? "" : `<p class="pv-aviso-vazio">Nenhuma aula incluída.</p>`}<div class="pv-arv-lista">${corpo}</div>${pe}</div>`;
+}
+
+function auSalvarEdicao(corpo, est, cancelar = false) {
+  const ev = est.ev;
+  const ed = ev && ev.editando;
+  if (!ed) return;
+  const campo = corpo.querySelector("[data-ed-campo]");
+  const aula = est.preview[ed.a];
+  if (!cancelar && campo && aula) {
+    const v = campo.value.replace(/\s+/g, " ").trim();
+    if (ed.t === -1) aula.nome = v; else aula.topicos[ed.t] = v;
+  }
+  if (ev.novo && ev.novo.a === ed.a && ev.novo.t === ed.t && aula && ed.t >= 0 && !String(aula.topicos[ed.t] || "").trim() && ed.t === aula.topicos.length - 1) aula.topicos.pop();
+  ev.novo = null;
+  ev.editando = null;
+}
+
+// Estrutura para gravar: só o incluído, com os vínculos escolhidos alinhados aos assuntos.
+function aulasEstruturaIncluida(est) {
+  const ev = est.ev;
+  return est.preview
+    .map((a, ai) => {
+      if (ev.foraAula.has(ai)) return null;
+      const topicos = [], vinculos = [];
+      (a.topicos || []).forEach((t, ti) => {
+        const k = auChave(ai, ti);
+        if (ev.fora.has(k) || !String(t || "").trim()) return;
+        topicos.push(String(t).trim());
+        vinculos.push(ev.vinc.has(k) ? ev.vinc.get(k) || "" : undefined);
+      });
+      return { nome: String(a.nome || "").trim(), topicos, vinculos, disciplina: a.disciplina || null };
+    })
+    .filter((a) => a && a.nome);
+}
+
+// Ações da árvore (janela ou tela). `est` = { preview, ev, inline? }.
+function aulasArvoreAcoes({ est, corpo, rerender, store }) {
+  const ev = () => est.ev;
+  const aa = (el) => +el.getAttribute("data-a");
+  const tt = (el) => +el.getAttribute("data-t");
+  const sel = (acao, a, t) => `[data-action="${acao}"][data-a="${a}"]${t === undefined ? "" : `[data-t="${t}"]`}`;
+  const info = () => auInfo(est.preview, store.get(), store);
+  const salvar = () => auSalvarEdicao(corpo, est);
+  const incluirAula = (ai, sim) => {
+    const i = info();
+    if (sim) {
+      ev().foraAula.delete(ai);
+      (est.preview[ai].topicos || []).forEach((_, ti) => { if (!i.assuntoDup(ai, ti)) ev().fora.delete(auChave(ai, ti)); });
+    } else ev().foraAula.add(ai);
+  };
+  const escolherDisciplina = async (titulo, atual) => {
+    const st = store.get();
+    const v = await escolher(titulo, [...st.disciplinas.map((d) => ({ label: d.nome, value: d.nome })), { label: "Outra (fora do meu edital)…", value: "__outra" }]);
+    if (v === null || v === undefined) return null;
+    if (v === "__outra") { const n = await pedirTexto("Nome da disciplina (fora do edital — as aulas entram sem vínculo)", { valor: atual || "", rotuloOk: "Usar" }); return n && n.trim() ? n.trim() : null; }
+    return v;
+  };
+  return {
+    "au-inc-aula": (el) => { salvar(); const ai = aa(el); incluirAula(ai, auEstadoAula(est.preview, ev(), info(), ai) === "nao"); ev().foco = sel("au-inc-aula", ai); rerender(); },
+    "au-inc-assunto": (el) => {
+      salvar();
+      const ai = aa(el), k = auChave(ai, tt(el));
+      if (ev().foraAula.has(ai)) { ev().foraAula.delete(ai); (est.preview[ai].topicos || []).forEach((_, ti) => ev().fora.add(auChave(ai, ti))); ev().fora.delete(k); }
+      else if (ev().fora.has(k)) ev().fora.delete(k); else ev().fora.add(k);
+      ev().foco = sel("au-inc-assunto", ai, tt(el));
+      rerender();
+    },
+    "au-abrir": (el) => { const ai = aa(el); if (ev().abertos.has(ai)) ev().abertos.delete(ai); else ev().abertos.add(ai); ev().foco = sel("au-abrir", ai); rerender(); },
+    "au-expandir": () => { est.preview.forEach((_, ai) => ev().abertos.add(ai)); ev().foco = '[data-action="au-expandir"]'; rerender(); },
+    "au-recolher": () => { ev().abertos.clear(); ev().foco = '[data-action="au-recolher"]'; rerender(); },
+    "au-todas": () => { salvar(); const i = info(); est.preview.forEach((_, ai) => { if (!i.aulaDup(ai)) incluirAula(ai, true); }); ev().foco = '[data-action="au-todas"]'; rerender(); },
+    "au-nenhuma": () => { salvar(); est.preview.forEach((_, ai) => incluirAula(ai, false)); ev().foco = '[data-action="au-nenhuma"]'; rerender(); },
+    "au-filtro": (el) => { salvar(); ev().filtro = el.dataset.f; ev().foco = `[data-action="au-filtro"][data-f="${el.dataset.f}"]`; rerender(); },
+    "au-editar": (el) => { salvar(); ev().editando = { a: aa(el), t: tt(el) }; if (tt(el) >= 0) ev().abertos.add(aa(el)); rerender(); },
+    "au-concluir": () => { const ed = ev().editando; salvar(); if (ed) ev().foco = sel("au-editar", ed.a, ed.t); rerender(); },
+    "au-cancelar": () => { const ed = ev().editando; auSalvarEdicao(corpo, est, true); if (ed) ev().foco = sel("au-editar", ed.a, ed.t); rerender(); },
+    "au-add-assunto": (el) => {
+      salvar();
+      const ai = aa(el);
+      est.preview[ai].topicos = est.preview[ai].topicos || [];
+      est.preview[ai].topicos.push("");
+      const ti = est.preview[ai].topicos.length - 1;
+      ev().abertos.add(ai); ev().editando = { a: ai, t: ti }; ev().novo = { a: ai, t: ti };
+      rerender();
+    },
+    // Vincular é escolher um tópico EXISTENTE (ou nenhum) — não cria tópico.
+    "au-vinc": async (el) => {
+      salvar();
+      const ai = aa(el), ti = tt(el), st = store.get();
+      const atual = auVinculo(ev(), info(), ai, ti).topicoId || "";
+      const v = await escolherTopico(st, `Ligar «${String(est.preview[ai].topicos[ti] || "").slice(0, 60)}» a qual tópico?`, { atual });
+      if (v === null || v === undefined) return;
+      ev().vinc.set(auChave(ai, ti), v || "");
+      ev().foco = sel("au-vinc", ai, ti);
+      rerender();
+    },
+    "au-disc-aula": async (el) => {
+      salvar();
+      const ai = aa(el);
+      const v = await escolherDisciplina("Disciplina desta aula", est.preview[ai].disciplina);
+      if (v === null) return;
+      est.preview[ai].disciplina = v;
+      ev().foco = sel("au-disc-aula", ai);
+      rerender();
+    },
+    "au-disc-grupo": async (el) => {
+      salvar();
+      const ai = aa(el), i = info();
+      const chave = auGrupoChave(i, est.preview, ai);
+      const v = await escolherDisciplina("Disciplina destas aulas", est.preview[ai].disciplina);
+      if (v === null) return;
+      est.preview.forEach((a, k) => { if (auGrupoChave(i, est.preview, k) === chave) a.disciplina = v; });
+      rerender();
+    },
+  };
+}
+
+// Liga o campo em edição (Enter conclui, Esc cancela) e devolve o foco depois do redesenho.
+function ligarAulasArvore(corpo, est) {
+  const campo = corpo.querySelector("[data-ed-campo]");
+  if (campo) {
+    campo.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); corpo.querySelector('[data-action="au-concluir"]')?.click(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); corpo.querySelector('[data-action="au-cancelar"]')?.click(); }
+    });
+    campo.focus();
+  } else if (est.ev && est.ev.foco) corpo.querySelector(est.ev.foco)?.focus({ preventScroll: true });
+  if (est.ev) est.ev.foco = null;
 }
 
 // Campo unificado de "Adicionar aulas": toggle Acrescentar × Atualizar + campo (colar/importar).
@@ -974,31 +1257,6 @@ function abrirMapearCursos(app) {
   });
 }
 
-// Liga o seletor de disciplina do preview às aulas em edição: escolha do edital, ou "Outra",
-// que revela o campo de texto. Um só lugar, porque o preview aparece em dois (tela e modal).
-function ligarDiscLote(raiz, aulas) {
-  const sel = raiz.querySelector(".aula-disc-sel");
-  const inp = raiz.querySelector(".aula-disc-lote");
-  const aviso = raiz.querySelector(".aula-disc-aviso");
-  if (!aulas) return;
-  // Plano de várias disciplinas: um seletor por aula, e não o do lote.
-  raiz.querySelectorAll(".aula-disc-uma").forEach((el) =>
-    el.addEventListener("change", () => {
-      const a = parseInt(el.getAttribute("data-a"), 10);
-      if (aulas[a]) aulas[a].disciplina = el.value.trim() || null;
-    })
-  );
-  if (!sel) return;
-  const aplicar = (v) => aulas.forEach((a) => (a.disciplina = v || null));
-  sel.addEventListener("change", () => {
-    const outra = sel.value === "__outra";
-    if (inp) inp.hidden = !outra;
-    if (aviso) aviso.hidden = !outra;
-    if (outra) { if (inp) { inp.focus(); aplicar(inp.value.trim()); } }
-    else aplicar(sel.value);
-  });
-  inp?.addEventListener("input", () => { if (sel.value === "__outra") aplicar(inp.value.trim()); });
-}
 
 // Adicionar aulas UNIFICADO: um modal com toggle Acrescentar (parse→preview→cria) ou Atualizar
 // (parse→diff→aplica). Substitui os antigos "Colar mais aulas" e "Atualizar grade".
@@ -1010,11 +1268,11 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.preview);
       if (estado.preview) {
-        corpo.innerHTML = aulasPreviewHTML(estado.preview, store.get().disciplinas);
-        corpo.querySelectorAll(".aula-nome").forEach((el) => el.addEventListener("input", () => { const a = +el.getAttribute("data-a"); if (estado.preview[a]) estado.preview[a].nome = el.value; }));
-        corpo.querySelectorAll(".aula-top").forEach((el) => el.addEventListener("input", () => { const a = +el.getAttribute("data-a"); const t = +el.getAttribute("data-t"); if (estado.preview[a] && estado.preview[a].topicos) estado.preview[a].topicos[t] = el.value; }));
-        ligarDiscLote(corpo, estado.preview);
+        if (!estado.ev || estado.ev.ref !== estado.preview) estado.ev = novoAuEv(estado.preview, store.get(), store);
+        corpo.innerHTML = aulasArvoreHTML(estado, store.get(), store);
+        ligarAulasArvore(corpo, estado);
         return;
       }
       if (estado.diff) { corpo.innerHTML = aulasDiffHTML(estado.diff, store.get()); return; }
@@ -1057,6 +1315,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
       });
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...aulasArvoreAcoes({ est: estado, corpo, rerender, store }),
       "aulas-modo": (el) => { const ta = corpo.querySelector("#aulas-texto"); if (ta) estado.texto = ta.value; estado.modo = el.getAttribute("data-modo"); rerender(); },
       "aulas-add-cancelar": () => fechar(),
       "aulas-add-continuar": () => {
@@ -1074,14 +1333,12 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
         }
       },
       // Preview (acrescentar)
-      "remover-aula-prev": (el) => { const a = +el.getAttribute("data-a"); if (estado.preview) estado.preview.splice(a, 1); if (estado.preview && !estado.preview.length) estado.preview = null; rerender(); },
-      "remover-aula-top": (el) => { const a = +el.getAttribute("data-a"); const t = +el.getAttribute("data-t"); if (estado.preview && estado.preview[a]) estado.preview[a].topicos.splice(t, 1); rerender(); },
-      "add-aula-top": (el) => { const a = +el.getAttribute("data-a"); if (estado.preview && estado.preview[a]) estado.preview[a].topicos.push(""); rerender(); },
       "voltar-aulas": () => { estado.preview = null; rerender(); },
       "descartar-aulas": () => fechar(),
       "aceitar-aulas": () => {
-        const estrutura = (estado.preview || []).map((a) => ({ nome: (a.nome || "").trim(), topicos: (a.topicos || []).map((t) => (t || "").trim()).filter(Boolean), disciplina: a.disciplina || null })).filter((a) => a.nome);
-        if (!estrutura.length) return toast("Nenhuma aula para criar.", "erro");
+        auSalvarEdicao(corpo, estado);
+        const estrutura = aulasEstruturaIncluida(estado); // só o incluído, com os vínculos escolhidos
+        if (!estrutura.length) return toast("Nenhuma aula incluída para criar.", "erro");
         const r = store.importarAulasCursinho(estrutura);
         toast(r.criadas ? `${plural(r.criadas, "aula criada", "aulas criadas")}.${r.naoCasados.length ? ` ${plural(r.naoCasados.length, "assunto não casou", "assuntos não casaram")} com seus tópicos.` : ""}` : "Não reconheci aulas.", r.criadas ? "ok" : "erro");
         fechar(); app.refresh();
@@ -1691,7 +1948,10 @@ export default function renderEdital(root, app) {
     <div class="dossie-lista">${compacto ? dossieCompactoHTML(store, dossieAcAberta) : dossieResumoHTML(store, dossieAcAberta)}</div>`;
 
   let cursinhoBody;
-  if (aulasPreview) cursinhoBody = aulasPreviewHTML(aulasPreview, st.disciplinas) + (st.aulas.length ? aulasListaHTML(store, st) : "");
+  if (aulasPreview) {
+    if (!aulasEstInline.ev || aulasEstInline.ev.ref !== aulasPreview) aulasEstInline.ev = novoAuEv(aulasPreview, st, store);
+    cursinhoBody = `<section class="card pv-card-pagina">${aulasArvoreHTML(aulasEstInline, st, store)}</section>` + (st.aulas.length ? aulasListaHTML(store, st) : "");
+  }
   else if (aulasImportAberto) cursinhoBody = aulasImportHTML(aulasTextoSalvo) + (st.aulas.length ? aulasListaHTML(store, st) : "");
   else if (st.aulas.length === 0) cursinhoBody = aulasConviteHTML();
   else cursinhoBody = aulasListaHTML(store, st);
@@ -1874,25 +2134,12 @@ export default function renderEdital(root, app) {
     })
   );
 
-  // Edição ao vivo do preview das aulas (edital migrou para a janela modal).
-  root.querySelectorAll(".aula-nome").forEach((el) =>
-    el.addEventListener("input", () => {
-      const a = parseInt(el.getAttribute("data-a"), 10);
-      if (aulasPreview && aulasPreview[a]) aulasPreview[a].nome = el.value;
-    })
-  );
-  root.querySelectorAll(".aula-top").forEach((el) =>
-    el.addEventListener("input", () => {
-      const a = parseInt(el.getAttribute("data-a"), 10);
-      const t = parseInt(el.getAttribute("data-t"), 10);
-      if (aulasPreview && aulasPreview[a] && aulasPreview[a].topicos) aulasPreview[a].topicos[t] = el.value;
-    })
-  );
-  ligarDiscLote(root, aulasPreview);
+  if (aulasPreview) { ligarAulasArvore(root, aulasEstInline); pvFocoVisivel(root); }
 
   // Questões sem tópico e vínculos de apostila a confirmar (vieram do Hoje em 02/12/2026).
   ligarFila(root, app, { abrirProposta: () => {} });
   bindActions(root, {
+    ...aulasArvoreAcoes({ est: aulasEstInline, corpo: root, rerender: () => app.refresh(), store }),
     "compatibilizar-aulas-ia": async () => {
       if (!store.iaDisponivel()) return avisoIA(app, "Compatibilizar o plano do cursinho com o edital");
       if (!st.topicos.length) return toast("Crie ou importe os tópicos do edital primeiro.", "erro");
@@ -1944,23 +2191,6 @@ export default function renderEdital(root, app) {
       aulasImportAberto = false;
       app.refresh();
     },
-    "remover-aula-prev": (el) => {
-      const a = parseInt(el.getAttribute("data-a"), 10);
-      if (aulasPreview) aulasPreview.splice(a, 1);
-      if (aulasPreview && !aulasPreview.length) { aulasPreview = null; aulasImportAberto = true; }
-      app.refresh();
-    },
-    "remover-aula-top": (el) => {
-      const a = parseInt(el.getAttribute("data-a"), 10);
-      const t = parseInt(el.getAttribute("data-t"), 10);
-      if (aulasPreview && aulasPreview[a]) aulasPreview[a].topicos.splice(t, 1);
-      app.refresh();
-    },
-    "add-aula-top": (el) => {
-      const a = parseInt(el.getAttribute("data-a"), 10);
-      if (aulasPreview && aulasPreview[a]) aulasPreview[a].topicos.push("");
-      app.refresh();
-    },
     "voltar-aulas": () => {
       aulasPreview = null;
       aulasImportAberto = true;
@@ -1972,10 +2202,10 @@ export default function renderEdital(root, app) {
       app.refresh();
     },
     "aceitar-aulas": () => {
-      const estrutura = (aulasPreview || [])
-        .map((a) => ({ nome: (a.nome || "").trim(), topicos: (a.topicos || []).map((t) => (t || "").trim()).filter(Boolean), disciplina: a.disciplina || null }))
-        .filter((a) => a.nome);
-      if (!estrutura.length) return toast("Nenhuma aula para criar.", "erro");
+      if (!aulasPreview) return;
+      auSalvarEdicao(root, aulasEstInline);
+      const estrutura = aulasEstruturaIncluida(aulasEstInline); // só o incluído, com os vínculos escolhidos
+      if (!estrutura.length) return toast("Nenhuma aula incluída para criar.", "erro");
       const r = store.importarAulasCursinho(estrutura);
       aulasPreview = null;
       aulasTextoSalvo = "";

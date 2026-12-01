@@ -228,6 +228,31 @@ export function pvSalvarEdicao(corpo, itens, pv, ad) {
 // Mapa de ações do kit. `get()` devolve { itens, pv, ad } atuais (o preview pode ser trocado
 // entre renders). Liga também as setas ← → do modo «uma a uma» (uma vez, no corpo).
 const LIGADOS = new WeakMap();
+const FOCO_LIGADO = new WeakSet();
+
+// Foco de teclado nunca atrás dos fixos (cabeçalho/rodapé da revisão e barra inferior do
+// celular). Exportada: as árvores (Edital, Aulas) usam a mesma regra. Liga 1x por contêiner.
+export function pvFocoVisivel(corpo) {
+  if (!corpo || FOCO_LIGADO.has(corpo)) return;
+  FOCO_LIGADO.add(corpo);
+  corpo.addEventListener("focusin", (e) => {
+    const alvo = e.target;
+    const shell = alvo.closest?.(".pv-shell");
+    if (!shell || alvo.closest(".pv-cab, .pv-pe")) return;
+    requestAnimationFrame(() => {
+      const b = alvo.getBoundingClientRect();
+      const cab = shell.querySelector(".pv-cab");
+      const pe = shell.querySelector(".pv-pe");
+      const nav = [...document.querySelectorAll(".mobile-bottombar")].find((x) => x.getBoundingClientRect().height > 0);
+      const topo = cab && getComputedStyle(cab).position === "sticky" ? cab.getBoundingClientRect().bottom : corpo.getBoundingClientRect().top;
+      const baixo = Math.min(pe ? pe.getBoundingClientRect().top : innerHeight, nav ? nav.getBoundingClientRect().top : innerHeight);
+      const folga = 12;
+      if (b.bottom > baixo - folga) corpo.scrollTop += b.bottom - (baixo - folga);
+      else if (b.top < topo + folga) corpo.scrollTop -= topo + folga - b.top;
+    });
+  });
+}
+
 
 export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
   // A tela inteira pode chamar isto a cada render (Planejamento): os ouvintes do contêiner
@@ -265,25 +290,7 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
     b.classList.add("on");
     b.setAttribute("aria-pressed", "true");
   });
-  // Foco de teclado nunca atrás dos fixos: mede o elemento focado, o cabeçalho e o rodapé
-  // fixos e a barra inferior do celular (alturas REAIS — mudam com zoom e largura) e rola o
-  // que faltar. `corpo` é o próprio contêiner que rola (.mm-corpo na janela, #content na página).
-  if (primeiraVez) corpo.addEventListener("focusin", (e) => {
-    const alvo = e.target;
-    const shell = alvo.closest?.(".pv-shell");
-    if (!shell || alvo.closest(".pv-cab, .pv-pe")) return;
-    requestAnimationFrame(() => {
-      const b = alvo.getBoundingClientRect();
-      const cab = shell.querySelector(".pv-cab");
-      const pe = shell.querySelector(".pv-pe");
-      const nav = [...document.querySelectorAll(".mobile-bottombar")].find((x) => x.getBoundingClientRect().height > 0);
-      const topo = cab && getComputedStyle(cab).position === "sticky" ? cab.getBoundingClientRect().bottom : corpo.getBoundingClientRect().top;
-      const baixo = Math.min(pe ? pe.getBoundingClientRect().top : innerHeight, nav ? nav.getBoundingClientRect().top : innerHeight);
-      const folga = 12;
-      if (b.bottom > baixo - folga) corpo.scrollTop += b.bottom - (baixo - folga);
-      else if (b.top < topo + folga) corpo.scrollTop -= topo + folga - b.top;
-    });
-  });
+  if (primeiraVez) pvFocoVisivel(corpo);
   if (primeiraVez) corpo.addEventListener("keydown", (e) => {
     const ctx = get();
     if (!ctx || !ctx.itens) return;

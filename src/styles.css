@@ -8467,7 +8467,7 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-arv-toggle[disabled]:hover { background: transparent; }
 .pv-arv-toggle > .ico { width: 15px; height: 15px; flex-shrink: 0; color: var(--muted); transition: transform 0.15s ease; }
 .pv-arv-toggle[aria-expanded="true"] > .ico { transform: rotate(90deg); }
-.pv-arv-nome { min-width: 0; font-weight: var(--fw-semibold); font-size: var(--fs-base); overflow-wrap: anywhere; }
+.pv-arv-nome { min-width: 0; font-weight: var(--fw-semibold); font-size: var(--fs-base); overflow-wrap: break-word; } /* break-word: «Aula 01» não vira coluna de letras */
 .pv-arv-conta { flex-shrink: 0; margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .pv-arv-disc.is-fora .pv-arv-nome { color: var(--muted); }
 .pv-arv-tops { list-style: none; margin: 0 0 8px; padding: 0 0 0 30px; display: flex; flex-direction: column; }
@@ -8484,6 +8484,18 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-arv-editor { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; }
 .pv-chip.is-dup { color: var(--accent-d); background: var(--accent-soft); }
 .pv-check.is-misto { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-d); }
+/* Aulas: grupo pela disciplina (organiza, não se marca) e etiqueta do vínculo assunto → tópico */
+.pv-arv-grupo + .pv-arv-grupo { margin-top: 10px; }
+.pv-arv-grupo > .pv-grupo-cab { align-items: center; }
+.pv-arv-grupo > .pv-grupo-cab > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.pv-arv-grupo > .pv-grupo-cab .ico { width: 15px; height: 15px; color: var(--muted); }
+.pv-arv-grupo > .pv-grupo-cab .pv-lnk { margin-left: auto; }
+.pv-arv-grupo > .pv-legenda { padding: 6px 8px 0; }
+.pv-chip.is-ligado { color: var(--primary-d); background: var(--primary-soft); border-color: var(--primary-soft-border); }
+.pv-chip.is-incerto { color: var(--warn-ink); background: var(--warn-soft); border-color: var(--warn-line); }
+.pv-chip.is-sem { color: var(--warn-ink); background: transparent; border-color: var(--warn-line); }
+.pv-arv-top.is-fora .pv-chip { filter: grayscale(1); }
+.pv-legenda.is-aviso { color: var(--warn-ink); }
 .pv-legenda { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-2xs); color: var(--muted); }
 .pv-legenda .ico { width: 13px; height: 13px; flex-shrink: 0; }
 
@@ -8507,6 +8519,11 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
   .pv-uma-nav .btn { padding-left: 10px; padding-right: 10px; }
   .pv-dica { display: none; }
   .pv-arv-tops { padding-left: 14px; }
+  /* Linha da aula/disciplina: nome inteiro na 1ª linha; contagem e etiquetas descem. */
+  .pv-arv-cab { flex-wrap: wrap; row-gap: 4px; }
+  .pv-arv-toggle { flex: 1 1 calc(100% - 76px); flex-wrap: wrap; }
+  .pv-arv-conta { margin-left: 0; flex-basis: 100%; padding-left: 23px; }
+  .pv-arv-cab > .pv-chip, .pv-arv-cab > .pv-alerta-tag { margin-left: 30px; }
   .pv-arv-add { padding-left: 34px; }
 
   .pv-card-pagina { --pv-pad: 16px; }
