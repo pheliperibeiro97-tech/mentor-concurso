@@ -234,7 +234,7 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
 
   const rotulo = ad.rotuloPe ? ad.rotuloPe(n, total, pvIncluidos(itens, pv)) : `${ad.verbo} ${n === total ? contar(n, ad) : `${n} de ${contar(total, ad)}`}`;
   const pe = `<div class="pv-pe">
-      <button type="button" class="btn btn-ghost" data-action="${acoesPe.voltar}" data-tip-pos="cima-esq" data-tip="Volta à entrada para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
+      ${acoesPe.voltar ? `<button type="button" class="btn btn-ghost" data-action="${acoesPe.voltar}" data-tip-pos="cima-esq" data-tip="Volta à entrada para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>` : ""}
       <span class="pv-sp"></span>
       <button type="button" class="btn btn-ghost pv-descartar" data-action="${acoesPe.descartar}">Descartar</button>
       <button type="button" class="btn btn-primary" data-action="${acoesPe.aceitar}" ${n ? "" : "disabled"}>${esc(rotulo)}</button>
