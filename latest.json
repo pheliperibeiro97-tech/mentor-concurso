@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmlLc2JuU1hEb3JMUy9lMG4rRHBHSkE5aENKQURybHFCYnJCdkdrT0t6Vm8yc0ZLdWNOOVhjWDRFWnRJdmorOVV3ajhxWm1BaVhqWEdzaSt5MjN2OWdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDk2MzY3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTguMF94NjQtc2V0dXAuZXhlCnVNZVZvTUowcmFSdm16V0FaSFJydjVrYTJ6aE8xQUQ0QlZaaDNGRWxWMEhGeTJudVF1ZlJCL3VITjdZdVBRM1ZhSXJMY0JEQmxWZmxCRFV4T1FOVENnPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.18.0/Mentor.Concurso_0.18.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm1lK2lXaTVHc3VJeml2OWFsMnorZHVsbU9aZVp5OVc5TTF1V2MybVptckhKb1dQUkY4dmkxMm40K0J6RFNBTmdSMEl6S0F1NmhQUEtYZnMzSHZwREFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDk4NDU3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMTkuMF94NjQtc2V0dXAuZXhlCmN0T2VwU3piUGJlaVJMUVg5bmdGTUc3d3pxb2o0RVJhTXdod0pQajU0dXV1ZVFKOFZHWGRFMDE3WEkxREhhd1drTzNzaFpDc21lT3pRQ1BWSnNyZUR3PT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.19.0/Mentor.Concurso_0.19.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-12-01T03:39:34Z",
-  "version": "0.18.0",
-  "notes": "Caderno digital com editor de blocos; resumo gerado editavel no caderno; PDF do Qconcursos sem IA; marca-texto que persiste."
+  "pub_date": "2026-12-01T04:14:34Z",
+  "version": "0.19.0",
+  "notes": "Caderno no menu; desfazer e refazer completos no editor; alinhamento, justificado e recuo da primeira linha."
 }

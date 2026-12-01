@@ -71,7 +71,7 @@ export default function renderResumos(root, app) {
   if (focoRes || abrirNovoTopico) visao = "lista";
   const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
   if (visao === "caderno") {
-    root.innerHTML = `${header("Resumos", "Seu caderno: cadernos, seções e páginas", segVisaoHTML())}<div class="cad-host"></div>`;
+    root.innerHTML = `${header("Caderno", "Seus cadernos, seções e páginas — resumos e anotações", segVisaoHTML())}<div class="cad-host"></div>`;
     renderCaderno(root.querySelector(".cad-host"), app);
     bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
     return;
@@ -80,7 +80,7 @@ export default function renderResumos(root, app) {
   const lista = resumosFiltrados(st);
 
   root.innerHTML = `
-    ${header("Resumos", "Suas anotações com formatação, por disciplina e tópico", segVisaoHTML() + botaoImprimir())}
+    ${header("Caderno", "Lista dos resumos e notas, com revisão espaçada", segVisaoHTML() + botaoImprimir())}
 
     <div class="barra-acoes">
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />

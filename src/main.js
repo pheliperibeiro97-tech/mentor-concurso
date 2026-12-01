@@ -62,7 +62,7 @@ const ROTAS = [
   { id: "leiseca", label: "Lei Seca", icone: "scroll-text", cor: "#7c3aed", grupo: "Estudo", render: renderLeiSeca },
   { id: "jurisprudencia", label: "Jurisprudência", icone: "scale", cor: "#7c3aed", grupo: "Estudo", render: renderJurisprudencia },
   // Fase 1: Resumos e Mapas são ARTEFATOS DE ESTUDO (criação); a revisão deles vive na Central.
-  { id: "resumos", label: "Resumos", icone: "file-text", cor: "#7c3aed", grupo: "Estudo", render: renderResumos },
+  { id: "resumos", label: "Caderno", icone: "notebook-pen", cor: "#7c3aed", grupo: "Estudo", render: renderResumos },
   { id: "mapas", label: "Mapas mentais", icone: "network", cor: "#7c3aed", grupo: "Estudo", render: renderMapas },
   { id: "gravacoes", label: "Aulas gravadas", icone: "mic", cor: "#7c3aed", grupo: "Estudo", render: renderGravacoes }, // Onda 8
 

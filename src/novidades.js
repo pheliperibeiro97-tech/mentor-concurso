@@ -8,6 +8,17 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.19.0",
+    data: "dezembro/2026",
+    titulo: "Caderno no menu, desfazer completo e formatação de parágrafo",
+    itens: [
+      "O caderno ganhou nome próprio no menu: «Caderno» (antes «Resumos»). No celular, fica em Mais.",
+      "Desfazer e refazer completos no editor (Ctrl+Z; Ctrl+Y ou Ctrl+Shift+Z, e os botões da barra): valem também para os atalhos de bloco, a lista de tarefas, as cores, o alinhamento e os recuos. A digitação é desfeita por trechos, não letra por letra.",
+      "Parágrafo: alinhar à esquerda, centralizar, à direita ou justificar; recuo da primeira linha; recuo do parágrafo inteiro (Tab / Shift+Tab). Tudo continua no PDF.",
+      "Corrigido: o recuo de um parágrafo comum virava citação depois de salvar.",
+    ],
+  },
+  {
     v: "0.18.0",
     data: "dezembro/2026",
     titulo: "Caderno digital e questões do Qconcursos sem IA",
