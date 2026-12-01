@@ -8526,6 +8526,12 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-diff-entra { color: var(--primary-d); background: var(--primary-soft); border-radius: 3px; padding: 0 2px; }
 .pv-lei-rev { gap: 6px; padding: 8px 10px; }
 
+/* Com uma revisão aberta, o rodapé fixo tem a ação principal: o aviso (toast) vai para o TOPO,
+   para nunca cobrir «Importar/Adicionar/Aplicar» (antes subia por cima do rodapé). */
+body:has(.pv-shell) #toasts { top: calc(16px + env(safe-area-inset-top)); bottom: auto; }
+body:has(.pv-shell) .toast { transform: translateY(-10px) scale(0.98); }
+body:has(.pv-shell) .toast.show { transform: none; }
+
 .pv-vazio { margin: 0; padding: 28px 0; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
 .pv-aviso-vazio { margin: 0; padding: 8px 12px; font-size: var(--fs-xs); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-sm); }
 

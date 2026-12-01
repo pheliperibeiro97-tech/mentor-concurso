@@ -2,7 +2,7 @@
 // conferir atualização (diff), adicionar indicações (colar/PDF/material, com preview
 // editável) e marcar "o que mais cai" (IA/estatística).
 // (Extraído mecanicamente de leiseca.js — comportamento idêntico.)
-import { abrirJanelaFluxo, toast, toastCarregando, avisoIA, comOcupado, ligarDropZone, plural, dicaArquivo, campoMaterialHTML, ligarCampoMaterial } from "../../ui.js";
+import { abrirJanelaFluxo, toast, toastCarregando, avisoIA, comOcupado, ligarDropZone, plural, dicaArquivo, campoMaterialHTML, ligarCampoMaterial, escolher } from "../../ui.js";
 import { ligarImportArquivo } from "../../pdf.js";
 import { esc } from "../../util.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../../revisao-lote.js";
@@ -206,8 +206,9 @@ function adLeiOficial(st, norma, artigos) {
     resumoGrupo: (incl, todos) => `${plural(todos.length, "artigo", "artigos")}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "incluído" : "incluídos"}` : ""}`,
     atencao: (a) => (!leiNorm(a.texto) ? "Artigo sem texto" : ""),
     legenda: () => `A letra exata da fonte oficial. <b>Revogados</b> começam em «Excluir» — você pode mantê-los riscados (ficam no acervo, fora do estudo) ou marcar como vigentes se o Planalto errou.${existentes.size ? " Artigos que <b>já estão no seu acervo</b> ficam como estão: as suas anotações não são tocadas." : ""}`,
-    // O lote dos revogados só aparece no filtro Revogados (fora dele, só poluía a barra).
-    ferramentas: (pv) => (nRev && pv && pv.filtro === "rev" ? `<span class="pv-muted pv-lnk">Para todos:</span>${[["excluir", "Excluir todos"], ["riscar", "Riscar todos"], ["vigente", "Vigentes todos"]].map(([v, r]) => `<button type="button" class="lnk pv-lnk" data-action="lei-dec-todos" data-v="${v}">${r}</button>`).join("")}` : ""),
+    // Lote dos revogados: UM botão «Para todos…» (só no filtro Revogados), e a escolha diz a
+    // quantidade e o efeito — «Vigentes todos» não deixava claro que muda o estado jurídico.
+    ferramentas: (pv) => (nRev && pv && pv.filtro === "rev" ? `<button type="button" class="lnk pv-lnk" data-action="lei-dec-todos" aria-haspopup="dialog">${icone("list-checks")} Para todos os ${nRev} revogados…</button>` : ""),
     rotuloPe: (n, total, incl) => {
       const validos = incl.filter((a) => !ja(a));
       const risc = validos.filter((a) => a.revogado && a._dec !== "vigente").length;
@@ -394,11 +395,19 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
         rerender();
         corpo.querySelector(`[data-action="lei-dec"][data-i="${i}"][data-v="${v}"]`)?.focus({ preventScroll: true });
       },
-      "lei-dec-todos": (el) => {
-        const v = el.dataset.v, ad = adLeiDo();
+      "lei-dec-todos": async () => {
+        const ad = adLeiDo();
+        const n = estado.artigos.filter((a) => a.revogado && !ad.travado(a)).length;
+        const v = await escolher(`O que fazer com os ${n} artigos revogados?`, [
+          { label: `Excluir os ${n} — não entram no acervo`, value: "excluir" },
+          { label: `Manter os ${n} riscados — ficam no acervo como revogados, fora do estudo`, value: "riscar" },
+          { label: `Marcar os ${n} como VIGENTES — só se o texto oficial marcou por engano`, value: "vigente" },
+        ]);
+        if (!v) return;
         estado.artigos.forEach((a, i) => { if (!a.revogado || ad.travado(a)) return; if (v === "excluir") estado.pv.fora.add(i); else { estado.pv.fora.delete(i); a._dec = v; } });
         rerender();
-        corpo.querySelector(`[data-action="lei-dec-todos"][data-v="${v}"]`)?.focus({ preventScroll: true });
+        corpo.querySelector('[data-action="lei-dec-todos"]')?.focus({ preventScroll: true });
+        toast(v === "excluir" ? `Os ${n} revogados ficam de fora.` : v === "riscar" ? `Os ${n} revogados entram riscados.` : `Os ${n} revogados entram como vigentes.`, "ok");
       },
       "imp-preparar": async () => {
         lerForm(corpo);
