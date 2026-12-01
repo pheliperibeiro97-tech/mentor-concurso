@@ -104,6 +104,17 @@ Prazo da apelação? | *15 dias úteis | 5 dias | 10 dias`;
 // gabarito mostra as alternativas para marcar a correta com 1 clique.
 const LETRA = (ai) => String.fromCharCode(65 + ai);
 
+// O Qconcursos manda o órgão como «ADM&TEC - 2018 - Prefeitura de X - Cargo»: banca e ano já
+// estão na etiqueta ao lado, então saem do começo (sem mexer no dado gravado).
+function orgaoSemRepetir(q) {
+  let o = String(q.orgao || "").trim();
+  for (const parte of [q.banca, q.ano]) {
+    const p = String(parte || "").trim();
+    if (p && o.toLowerCase().startsWith(p.toLowerCase())) o = o.slice(p.length).replace(/^\s*[-–—·|]\s*/, "");
+  }
+  return o;
+}
+
 function seloTopicoHTML(q) {
   const sug = q.topicoSugerido || "";
   const cur = q.topicoId || "";
@@ -125,7 +136,7 @@ function adQuestoes(ce, st) {
     const origem = [
       q.referencia ? `<span class="pv-chip pv-mono">${esc(q.referencia)}</span>` : "",
       q.banca || q.ano ? `<span class="pv-chip">${esc([q.banca, q.ano].filter(Boolean).join(" · "))}</span>` : "",
-      q.orgao ? `<span class="pv-chip">${esc(q.orgao)}</span>` : "",
+      orgaoSemRepetir(q) ? `<span class="pv-chip">${esc(orgaoSemRepetir(q))}</span>` : "",
     ].join("");
     let resposta = "";
     if (!ce && q.gabarito == null && alts.filter((a) => (a || "").trim()).length >= 2) {
