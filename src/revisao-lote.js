@@ -26,6 +26,8 @@
 //     foraInicial?(item, i, itens) → true para começar DE FORA (ex.: já existe / repetido)
 //     alertaNaLinha?: true quando a própria linha já mostra a correção (ex.: «Qual é a correta?»);
 //       senão o kit escreve o motivo da atenção na linha (fundo colorido sem motivo não diz nada)
+//     filtrosExtra?: [{ f, rot, teste(item, i) }] — filtros próprios (ex.: «Já no sistema»)
+//     rotuloPe?(n, total, incluidos) → texto do botão principal
 //     masc?: true quando o substantivo é masculino («itens» → «incluídos», «Todos»)
 //     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
@@ -47,6 +49,8 @@ function visiveis(itens, pv, ad) {
   const idx = itens.map((_, i) => i);
   if (pv.filtro === "atencao") return idx.filter((i) => ad.atencao(itens[i]));
   if (pv.filtro === "fora") return idx.filter((i) => pv.fora.has(i));
+  const extra = (ad.filtrosExtra || []).find((x) => x.f === pv.filtro);
+  if (extra) return idx.filter((i) => extra.teste(itens[i], i));
   return idx;
 }
 
@@ -184,6 +188,8 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
   const nAtencao = itens.filter((it) => ad.atencao(it)).length;
   if (pv.filtro === "atencao" && !nAtencao) pv.filtro = "todos";
   if (pv.filtro === "fora" && !nFora) pv.filtro = "todos";
+  const fx = (ad.filtrosExtra || []).find((x) => x.f === pv.filtro);
+  if (fx && !itens.some((it, i) => fx.teste(it, i))) pv.filtro = "todos";
   const vis = visiveis(itens, pv, ad);
 
   const filtro = (f, rot, qtd, cls = "") => `<button type="button" class="pv-filtro${pv.filtro === f ? " on" : ""} ${cls}" data-action="pv-filtro" data-f="${f}" aria-pressed="${pv.filtro === f}">${rot} <span class="pv-mono">${qtd}</span></button>`;
@@ -202,6 +208,7 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         ${filtro("todos", flex(ad, "Todas", "Todos"), total)}
         ${nAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
         ${nFora ? filtro("fora", "Fora", nFora) : ""}
+        ${(ad.filtrosExtra || []).map((x) => { const q = itens.filter((it, i) => x.teste(it, i)).length; return q ? filtro(x.f, x.rot, q) : ""; }).join("")}
         <span class="pv-sp"></span>
         ${ad.ferramentas ? ad.ferramentas() : ""}
         <button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>
@@ -216,7 +223,7 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
       ? listaHTML(itens, vis, pv, ad)
       : `<p class="pv-vazio">Nenhum item neste filtro.</p>`;
 
-  const rotulo = ad.rotuloPe ? ad.rotuloPe(n, total) : `${ad.verbo} ${n === total ? contar(n, ad) : `${n} de ${contar(total, ad)}`}`;
+  const rotulo = ad.rotuloPe ? ad.rotuloPe(n, total, pvIncluidos(itens, pv)) : `${ad.verbo} ${n === total ? contar(n, ad) : `${n} de ${contar(total, ad)}`}`;
   const pe = `<div class="pv-pe">
       <button type="button" class="btn btn-ghost" data-action="${acoesPe.voltar}" data-tip-pos="cima-esq" data-tip="Volta à entrada para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
       <span class="pv-sp"></span>
