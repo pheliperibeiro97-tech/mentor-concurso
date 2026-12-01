@@ -1077,14 +1077,10 @@ export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
         }
         return;
       }
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.preview);
       if (estado.preview) {
-        corpo.innerHTML = extrairPreviewHTML(st, estado.preview);
-        corpo.querySelectorAll(".extrair-titulo-edit").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].titulo = el.value; }));
-        corpo.querySelectorAll(".extrair-obs-edit").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].observacao = el.value; }));
-        corpo.querySelectorAll(".extrair-estim").forEach((el) =>
-          el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].estimMin = el.value === "" ? null : Math.max(0, parseInt(el.value, 10) || 0); }));
+        if (!estado.pv || estado.pv.ref !== estado.preview) { estado.pv = novoPv(); estado.pv.ref = estado.preview; }
+        corpo.innerHTML = pvHTML(estado.preview, estado.pv, adAvulsas(st, estado.preview), { voltar: "voltar-extrair", descartar: "descartar-extrair", aceitar: "aceitar-extrair" });
         return;
       }
       corpo.innerHTML = abas() + extrairBoxHTML(opcoesTopico, store, estado.texto, estado.top, estado.estim, estado.extraindo);
@@ -1100,6 +1096,7 @@ export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
       }
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.preview && estado.pv ? { itens: estado.preview, pv: estado.pv, ad: adAvulsas(store.get(), estado.preview) } : null), rerender, corpo }),
       "cancelar-extrair": () => fechar(),
       "semana-fiel": () => semanaCom((t) => store.importarCronograma(t), corpo, rerender, fechar),
       "semana-adaptar": () => {
@@ -1126,15 +1123,13 @@ export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
       },
       "voltar-extrair": () => { estado.preview = null; rerender(); },
       "descartar-extrair": () => fechar(),
-      "remover-extrair": (el) => {
-        const i = parseInt(el.getAttribute("data-i"), 10);
-        if (estado.preview) estado.preview.splice(i, 1);
-        if (estado.preview && !estado.preview.length) estado.preview = null;
-        rerender();
-      },
       "aceitar-extrair": () => {
-        const itens = (estado.preview || []).filter((t) => (t.titulo || "").trim());
-        if (!itens.length) return toast("Nenhuma tarefa para adicionar.", "erro");
+        pvSalvarEdicao(corpo, estado.preview || [], estado.pv, adAvulsas(store.get(), estado.preview || []));
+        if (estado.pv) estado.pv.editando = -1;
+        const itens = pvIncluidos(estado.preview || [], estado.pv)
+          .filter((t) => (t.titulo || "").trim())
+          .map((t) => ({ ...t, estimMin: t.estimMin != null && t.estimMin >= 0 && t.estimMin <= 1440 ? t.estimMin : null }));
+        if (!itens.length) return toast("Nenhuma tarefa incluída para adicionar.", "erro");
         const n = store.aceitarExtracaoTarefas(itens, estado.top || null);
         tarefasView = "soltas";
         toast(`${plural(n, "tarefa adicionada", "tarefas adicionadas")}.`);
@@ -1193,33 +1188,53 @@ function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", e
   </div>`;
 }
 
-// Preview das tarefas avulsas extraídas: editar campos, remover, voltar a editar e então criar.
-function extrairPreviewHTML(st, itens) {
-  return `<div class="plano-preview">
-    <div class="plano-macro"><span>${icone("download")} ${plural(itens.length, "tarefa avulsa", "tarefas avulsas")}. Edite, remova (✕) o que não quiser — depois "Adicionar".</span></div>
-    <ul class="prev-editavel">
-      ${itens
-        .map((it, i) => {
-          return `<li class="prev-card m-geral">
-            <div class="prev-card-l1">
-              <input class="prev-inp extrair-titulo-edit" data-i="${i}" value="${esc(it.titulo)}" placeholder="Tarefa" />
-              <button class="prev-remover" data-action="remover-extrair" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover esta tarefa">${icone("x")}</button>
-            </div>
-            <input class="prev-inp prev-obs extrair-obs-edit" data-i="${i}" value="${esc(it.observacao || "")}" placeholder="observação (opcional) — lembretes, ressalvas" />
-            <div class="prev-card-campos">
-              <input type="number" min="0" max="1440" class="extrair-estim" data-i="${i}" value="${it.estimMin || ""}" placeholder="min" data-tip="Tempo sugerido (min), opcional" />
-            </div>
-          </li>`;
-        })
-        .join("")}
-    </ul>
-    <div class="form-acoes plano-acoes">
-      <button class="btn btn-ghost" data-action="voltar-extrair" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e extrair de novo.">${icone("arrow-left")} Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-extrair">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-extrair" ${itens.length ? "" : "disabled"}>Adicionar (${itens.length})</button>
-    </div>
-  </div>`;
+// REVISÃO das tarefas avulsas (v0.22 — kit src/revisao-lote.js): título, observação e tempo em
+// leitura; ✎ abre só a tarefa. «Sem dia» é o estado NORMAL da avulsa (agenda-se depois, em
+// Tarefas) — aparece como etiqueta neutra, não como erro. Atenção sem bloqueio: título vazio,
+// tempo inválido, já está nas suas tarefas / repetida na lista (essas começam de fora).
+function adAvulsas(st, lista = []) {
+  const norm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const abertas = new Set(st.missoes.filter((m) => !m.data && !m.feita).map((m) => norm(m.titulo)));
+  const dup = (t, i, itens) => {
+    const n = norm(t.titulo);
+    if (!n) return "";
+    if (abertas.has(n)) return "Já está nas suas tarefas";
+    return itens.slice(0, i).some((x) => norm(x.titulo) === n) ? "Repetida nesta lista" : "";
+  };
+  return {
+    singular: "tarefa",
+    plural: "tarefas",
+    verbo: "Adicionar",
+    titulo: (t) => t.titulo,
+    legenda: () => "Avulsas entram <b>sem dia</b> — você agenda depois, em Tarefas. Repetidas começam de fora.",
+    foraInicial: (t, i, itens) => !!dup(t, i, itens),
+    atencao: (t) => {
+      if (!norm(t.titulo)) return "Sem título";
+      if (t.estimMin != null && (t.estimMin < 0 || t.estimMin > 1440)) return "Tempo inválido";
+      return "";
+    },
+    linha: (t, i, { modo }) => {
+      const titulo = String(t.titulo || "").trim();
+      const rep = dup(t, i, lista);
+      return `${pvTexto(titulo ? esc(titulo) : '<span class="pv-muted">(sem título)</span>', i, modo)}
+        ${String(t.observacao || "").trim() ? `<p class="pv-obs-linha">${esc(t.observacao)}</p>` : ""}
+        <div class="pv-meta">
+          ${t.estimMin ? `<span class="pv-chip pv-mono">${esc(fmtMin(t.estimMin))}</span>` : ""}
+          <span class="pv-chip">${icone("calendar-x")} sem dia</span>
+          ${rep ? `<span class="pv-chip is-dup">${icone("copy")} ${esc(rep)}</span>` : ""}
+        </div>`;
+    },
+    editor: (t) => `<label class="pv-campo"><span>Tarefa</span><input class="pv-inp" data-k="titulo" value="${esc(t.titulo || "")}" /></label>
+      <label class="pv-campo"><span>Observação (opcional)</span><textarea class="pv-inp" data-k="observacao" rows="2">${esc(t.observacao || "")}</textarea></label>
+      <label class="pv-campo pv-campo-curto"><span>Tempo (min, opcional)</span><input class="pv-inp" type="number" min="0" max="1440" data-k="estimMin" value="${t.estimMin || ""}" /></label>`,
+    lerEditor: (el, t) => {
+      const v = (k) => el.querySelector(`[data-k="${k}"]`)?.value;
+      if (v("titulo") !== undefined) t.titulo = v("titulo");
+      if (v("observacao") !== undefined) t.observacao = v("observacao");
+      const m = v("estimMin");
+      if (m !== undefined) t.estimMin = m === "" ? null : parseInt(m, 10);
+    },
+  };
 }
 
 // "Adicionar tarefas" da aba SEMANA: digitar/colar (uma por linha) ou importar arquivo;

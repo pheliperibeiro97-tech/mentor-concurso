@@ -644,6 +644,7 @@ function adFlashcards(st, estado) {
     singular: "flashcard",
     plural: "flashcards",
     masc: true,
+    alertaNaLinha: (c) => !!(c.frente || "").trim() && !(c.verso || "").trim(), // «Escrever o verso» já está na linha
     titulo: (c) => c.frente,
     verbo: "Adicionar",
     atencao: (c) => (!(c.frente || "").trim() ? "Frente vazia" : !(c.verso || "").trim() ? "Verso vazio" : ""),
