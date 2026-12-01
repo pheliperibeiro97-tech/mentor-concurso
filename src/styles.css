@@ -8349,7 +8349,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-check.on { background: var(--primary); border-color: var(--primary); }
 .pv-check .ico { width: 14px; height: 14px; stroke-width: 3; }
 .pv-check:focus-visible, .pv-ico:focus-visible, .pv-decisao:focus-visible, .pv-letra:focus-visible, .pv-texto.is-curto:focus-visible { outline: none; box-shadow: var(--ring); }
-.pv-num { padding-top: 3px; text-align: right; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted-2); font-variant-numeric: tabular-nums; }
+.pv-num { padding-top: 3px; text-align: right; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; } /* --muted: AA também sobre o fundo de alerta/fora */
 .pv-conteudo { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .pv-texto { font-size: var(--fs-base); line-height: 1.5; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
 .pv-texto.is-curto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; cursor: pointer; border-radius: 4px; }
@@ -8514,6 +8514,17 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-ju-reg p { margin: 0; line-height: 1.5; color: var(--text-2); white-space: pre-line; overflow-wrap: break-word; }
 .pv-ju-reg > .pv-muted { font-size: var(--fs-2xs); }
 .pv-ju-rot { font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+
+/* Lei oficial: artigo em 3 linhas («Ver inteiro»), revogado riscado como ESTADO (neutro), diff */
+.pv-art-txt { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); white-space: pre-line; overflow-wrap: break-word; }
+.pv-art-txt.is-curto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: normal; }
+.pv-art-txt.is-riscado { text-decoration: line-through; text-decoration-color: var(--muted-2); color: var(--muted); }
+.pv-chip.is-revogado { color: var(--muted); background: transparent; border-color: var(--border-strong); text-decoration: line-through; }
+.pv-check.is-travado { background: var(--surface-2); border-style: dashed; cursor: not-allowed; opacity: 0.7; }
+.pv-mais { align-self: center; margin: 8px auto 4px; }
+.pv-diff-sai { color: var(--danger-ink); background: var(--danger-soft); text-decoration: line-through; border-radius: 3px; padding: 0 2px; }
+.pv-diff-entra { color: var(--primary-d); background: var(--primary-soft); border-radius: 3px; padding: 0 2px; }
+.pv-lei-rev { gap: 6px; padding: 8px 10px; }
 
 .pv-vazio { margin: 0; padding: 28px 0; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
 .pv-aviso-vazio { margin: 0; padding: 8px 12px; font-size: var(--fs-xs); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-sm); }
