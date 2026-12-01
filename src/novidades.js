@@ -8,6 +8,19 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.18.0",
+    data: "dezembro/2026",
+    titulo: "Caderno digital e questões do Qconcursos sem IA",
+    itens: [
+      "Resumos ganhou a visão Caderno: cadernos e seções à esquerda, páginas à direita, escrevendo direto na página com salvamento automático e busca por título e conteúdo.",
+      "Editor novo: títulos, marca-texto e cor do texto, lista de tarefas, citação, destaque, bloco recolhível, divisória, tabela, código e link. Digite / para inserir um bloco, ou use atalhos (# título, - lista, [] tarefa, > citação).",
+      "Corrigido: o marca-texto e a cor do texto sumiam ao salvar um resumo.",
+      "Resumo gerado (de um material ou de várias fontes) abre como página editável no Caderno — complete, reescreva, marque — e o PDF fica a um toque. Dá para escolher em qual caderno ele nasce.",
+      "PDF de questões do Qconcursos (Imprimir → Salvar como PDF) entra sem IA: código, assunto, banca, prova, alternativas e gabarito, inclusive questões Certo/Errado e as que atravessam páginas. Antes, as alternativas repetidas sumiam na leitura do PDF.",
+      "Na revisão das questões importadas, o enunciado mantém os parágrafos (antes as palavras grudavam).",
+    ],
+  },
+  {
     v: "0.17.0",
     data: "dezembro/2026",
     titulo: "Gerar a partir de várias fontes, com foco",

@@ -159,6 +159,25 @@ import typeIcon from "lucide-static/icons/type.svg?raw";
 import layoutPanelTop from "lucide-static/icons/layout-panel-top.svg?raw";
 import indentIncrease from "lucide-static/icons/indent-increase.svg?raw";
 import indentDecrease from "lucide-static/icons/indent-decrease.svg?raw";
+import ic_quote from "lucide-static/icons/quote.svg?raw";
+import ic_listTodo from "lucide-static/icons/list-todo.svg?raw";
+import ic_separatorHorizontal from "lucide-static/icons/separator-horizontal.svg?raw";
+import ic_listCollapse from "lucide-static/icons/list-collapse.svg?raw";
+import ic_code from "lucide-static/icons/code.svg?raw";
+import ic_heading1 from "lucide-static/icons/heading-1.svg?raw";
+import ic_heading2 from "lucide-static/icons/heading-2.svg?raw";
+import ic_heading3 from "lucide-static/icons/heading-3.svg?raw";
+import ic_undo2 from "lucide-static/icons/undo-2.svg?raw";
+import ic_redo2 from "lucide-static/icons/redo-2.svg?raw";
+import ic_filePlus from "lucide-static/icons/file-plus.svg?raw";
+import ic_folderPlus from "lucide-static/icons/folder-plus.svg?raw";
+import ic_panelLeft from "lucide-static/icons/panel-left.svg?raw";
+import ic_messageSquareQuote from "lucide-static/icons/message-square-quote.svg?raw";
+import ic_pilcrow from "lucide-static/icons/pilcrow.svg?raw";
+import ic_baseline from "lucide-static/icons/baseline.svg?raw";
+import ic_fileDown from "lucide-static/icons/file-down.svg?raw";
+import ic_notebook from "lucide-static/icons/notebook.svg?raw";
+import ic_squareCheck from "lucide-static/icons/square-check.svg?raw";
 import heading from "lucide-static/icons/heading.svg?raw";
 import pictureInPicture2 from "lucide-static/icons/picture-in-picture-2.svg?raw";
 import scissors from "lucide-static/icons/scissors.svg?raw";
@@ -312,6 +331,25 @@ const MAPA = {
   "layout-panel-top": layoutPanelTop,
   "indent-increase": indentIncrease,
   "indent-decrease": indentDecrease,
+  "quote": ic_quote,
+  "list-todo": ic_listTodo,
+  "separator-horizontal": ic_separatorHorizontal,
+  "list-collapse": ic_listCollapse,
+  "code": ic_code,
+  "heading-1": ic_heading1,
+  "heading-2": ic_heading2,
+  "heading-3": ic_heading3,
+  "undo-2": ic_undo2,
+  "redo-2": ic_redo2,
+  "file-plus": ic_filePlus,
+  "folder-plus": ic_folderPlus,
+  "panel-left": ic_panelLeft,
+  "message-square-quote": ic_messageSquareQuote,
+  "pilcrow": ic_pilcrow,
+  "baseline": ic_baseline,
+  "file-down": ic_fileDown,
+  "notebook": ic_notebook,
+  "square-check": ic_squareCheck,
   heading,
   scissors,
 };
