@@ -1,0 +1,45 @@
+// FONTES OFICIAIS PARA A WEB (30/11/2026).
+//
+// No app desktop, o plugin HTTP do Tauri busca o Planalto e os informativos do STF/STJ direto
+// (sem CORS). No navegador, esses sites não liberam CORS; esta função faz a mesma busca do lado do
+// servidor e devolve o corpo como veio (bytes + content-type, para o app decodificar o charset).
+//
+// Não é um proxy aberto: só GET, só HTTPS e só os domínios abaixo. Resposta guardada no cache da
+// borda por 30 min, o que também mantém a frequência de consulta aos tribunais baixa.
+const HOSTS = new Set([
+  "www.planalto.gov.br", "planalto.gov.br",
+  "processo.stj.jus.br", "ww2.stj.jus.br", "www.stj.jus.br", "scon.stj.jus.br",
+  "www.stf.jus.br", "portal.stf.jus.br",
+]);
+
+const erro = (status, msg) => new Response(msg, {
+  status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+});
+
+export async function onRequestGet(context) {
+  const alvo = new URL(context.request.url).searchParams.get("u") || "";
+  let u;
+  try { u = new URL(alvo); } catch { return erro(400, "Endereço inválido."); }
+  if (u.protocol !== "https:" || !HOSTS.has(u.hostname)) return erro(403, "Fonte não permitida.");
+
+  let r;
+  try {
+    r = await fetch(u.toString(), {
+      headers: { "User-Agent": "Mozilla/5.0 (MentorConcurso; estudo pessoal)", Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+      redirect: "follow",
+      cf: { cacheTtl: 1800, cacheEverything: true },
+    });
+  } catch {
+    return erro(502, "Não consegui acessar a fonte.");
+  }
+  // O destino final do redirecionamento também tem de ser permitido.
+  try { if (!HOSTS.has(new URL(r.url).hostname)) return erro(403, "Fonte não permitida."); } catch { /* sem url final: segue */ }
+  return new Response(r.body, {
+    status: r.status,
+    headers: {
+      "Content-Type": r.headers.get("content-type") || "text/html",
+      "Cache-Control": "private, max-age=600",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}

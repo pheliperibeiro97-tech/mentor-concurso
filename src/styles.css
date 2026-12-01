@@ -2084,6 +2084,14 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .ui-site { font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: var(--primary-d, var(--primary)); text-decoration: none; margin-left: 4px; }
 .ui-site:hover { text-decoration: underline; }
 .ui-div { width: 1px; height: 20px; background: var(--border); align-self: center; }
+/* Edição oficial nova (consulta ao STF/STJ): pílula de ação ao lado do nº importado. */
+.ui-novo { align-self: center; margin-left: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: var(--primary-soft); color: var(--primary-d, var(--primary)); font: 600 var(--fs-2xs) / 1 inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.ui-novo:hover { border-color: var(--primary); }
+.ui-verificar { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+  background: transparent; color: var(--text-2); font: 600 var(--fs-2xs) / 1 inherit; font-family: inherit; cursor: pointer; }
+.ui-verificar:hover { color: var(--text); border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.ui-verificar svg { width: 13px; height: 13px; }
 /* F2 — layout de duas colunas (índice | lista) da jurisprudência */
 .juris-layout { display: grid; grid-template-columns: 236px 1fr; gap: 18px; align-items: start; margin-top: 8px; }
 @media (max-width: 900px) { .juris-layout { grid-template-columns: 1fr; } .juris-idx { display: none; } }
@@ -4308,7 +4316,8 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-item-corpo { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; grid-column: 3; }
 .dia-item-txt { line-height: 1.35; overflow-wrap: normal; word-break: normal; hyphens: auto; min-width: 0; font-weight: var(--fw-medium); }
 .dia-item-meta { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; }
-.dia-item.feito { opacity: .65; }
+/* Sem opacity: com ela o texto (já em --muted) caía abaixo do contraste AA; tachado + cor bastam. */
+.dia-item.feito .dia-item-meta { color: var(--muted); }
 .dia-item.feito .dia-item-txt { text-decoration: line-through; color: var(--muted); }
 .dia-item.arrastavel { cursor: grab; }
 .dia-item.arrastavel:active { cursor: grabbing; }

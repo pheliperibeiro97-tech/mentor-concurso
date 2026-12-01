@@ -8,6 +8,18 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.15.0",
+    data: "novembro/2026",
+    titulo: "Informativos do STF e do STJ direto do site oficial",
+    itens: [
+      "Jurisprudência › Importar › «Um Informativo do STF ou do STJ»: informe o número (ou deixe vazio para o mais recente) e o app baixa a edição do site oficial. Os julgados chegam separados, com tese, processo, órgão, ramo, data e tema, para você revisar antes de adicionar. Sem IA: não gasta cota e não corta edição longa.",
+      "No topo da Jurisprudência, a faixa Informativos mostra o último número que você importou de cada tribunal e avisa quando sai um novo («Saiu o nº N · Importar»). O botão «Verificar» consulta os sites na hora.",
+      "Se você estuda jurisprudência, o app confere os sites uma vez a cada 12 horas e avisa quando sai um Informativo novo.",
+      "A letra da lei direto do Planalto agora funciona também no navegador e no celular (antes era só no app de computador).",
+      "Tarefas concluídas no Planejamento ficaram mais legíveis (contraste adequado).",
+    ],
+  },
+  {
     v: "0.14.0",
     data: "novembro/2026",
     titulo: "Visual novo: mais limpo, com o foco no que fazer agora",

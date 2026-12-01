@@ -17,6 +17,7 @@ import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, ab
 import { estudarCorpoHTML } from "./leiseca/estudar.js";
 import { metasCorpoHTML, abrirNovaMeta, abrirQuebrarMeta, abrirImportarMetas } from "./leiseca/metas.js";
 import { abrirImportarLei, abrirConferirAtualizacao, abrirAdicionarIndicacao, abrirMarcarPQ } from "./leiseca/importar.js";
+import { verificarNovidades, importarInformativoUI } from "../informativos.js";
 import { imprimirLeiHTML, imprimirLeiContexto, printLista, acaoImprimirGrifos } from "./leiseca/impressao.js";
 
 // Fecha o menu "..." (details.ls-mais) ao clicar fora ou apertar Esc — o <details> nativo não faz.
@@ -465,10 +466,34 @@ function renderIndicacoes(root, app, tipo) {
       app.refresh();
     },
     "toggle-add": () => abrirAdicionarIndicacao(app, tipo, "meta"),
+    // Informativos oficiais (STF/STJ): importar a edição nova e consultar os sites agora.
+    "importar-informativo": (el) => importarInformativoUI(app, el.getAttribute("data-trib"), parseInt(el.getAttribute("data-n"), 10) || null),
+    "verificar-informativos": async (el) => {
+      const e = await comOcupado(() => verificarNovidades({ forcar: true }), { botao: el, msg: "Consultando o STF e o STJ…" });
+      if (!e) return;
+      const erros = Object.keys(e.erros || {});
+      const ok = ["STF", "STJ"].filter((t) => e[t]).map((t) => `${t} nº ${e[t].n}`).join(" · ");
+      toast(erros.length ? `Não consegui consultar: ${erros.join(", ")}.${ok ? ` Último: ${ok}.` : ""}` : `Último publicado: ${ok}.`, erros.length ? "erro" : "ok");
+      app.refresh();
+    },
     "importar-lei": () => abrirImportarLei(app),
     // Importar UNIFICADO: um botão só. Lei pergunta a fonte; jurisprudência abre o colar/PDF.
     "importar": async () => {
-      if (tipo !== "lei") return abrirAdicionarIndicacao(app, tipo, "meta");
+      if (tipo !== "lei") {
+        const v = await escolher("Como você quer trazer a jurisprudência?", [
+          { value: "oficial", label: "Um Informativo do STF ou do STJ, direto do site oficial", cls: "btn-primary" },
+          { value: "colar", label: "Colar o texto, enviar um PDF ou extrair de um material" },
+        ], { lista: true });
+        if (v === "colar") return abrirAdicionarIndicacao(app, tipo, "meta");
+        if (v !== "oficial") return;
+        const trib = await escolher("De qual tribunal?", [{ value: "STJ", label: "STJ" }, { value: "STF", label: "STF" }]);
+        if (!trib) return;
+        const num = await pedirTexto(`Número do Informativo do ${trib} (vazio = o mais recente)`, { placeholder: trib === "STF" ? "ex.: 1238" : "ex.: 911", rotuloOk: "Importar" });
+        if (num === null || num === undefined) return;
+        let n = parseInt(String(num).replace(/\D/g, ""), 10) || null;
+        if (!n) { try { const e = await verificarNovidades({ forcar: true }); n = e[trib]?.n || null; } catch (_) { /* segue sem número */ } }
+        return importarInformativoUI(app, trib, n);
+      }
       const v = await escolher("Como você quer trazer a lei?", [
         { value: "planalto", label: "A letra da lei (texto oficial) — do Planalto ou colando", cls: "btn-primary" },
         { value: "lista", label: "Uma lista de referências, ou extrair de um PDF/material" },

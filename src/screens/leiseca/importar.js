@@ -136,10 +136,12 @@ function indPreviewHTML(st, tipo, modo, r, itens, store) {
 // Nada de OCR nem IA adivinhando a letra — só parsing do texto oficial.
 export function abrirImportarLei(app) {
   const { store } = app;
-  // Busca automática no Planalto (catálogo/URL) só existe no app desktop (Tauri); a store
+  // (Histórico: a busca automática era só do app desktop; a store rejeitava com SEM_DESKTOP
   // rejeita com SEM_DESKTOP no navegador/celular. No mobile, escondemos o catálogo/link e
   // priorizamos o caminho que funciona em qualquer aparelho: colar o texto da lei.
-  const ehDesktop = typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
+  // Busca automática na fonte oficial em TODO aparelho (30/11/2026): desktop pelo Tauri, web e
+  // celular pela função /v1/fontes do site. (O nome ficou do tempo em que era só no desktop.)
+  const ehDesktop = true;
   const estado = {
     etapa: "form", processando: false, msg: "",
     norma: "", artigos: [], revogados: 0, decis: {},
@@ -158,7 +160,7 @@ export function abrirImportarLei(app) {
     const ajudaHTML = ehDesktop
       ? `<details class="ed-ajuda"><summary>Como funciona a importação</summary>
         <div class="ed-ajuda-corpo">
-          <p>Traz a <b>letra exata</b> do texto oficial. No app <b>desktop</b>, a busca é automática no site do Planalto.</p>
+          <p>Traz a <b>letra exata</b> do texto oficial. A busca é automática no site do Planalto, em qualquer aparelho.</p>
           <p>Você também pode colar o <b>texto/HTML</b> da página. O app detecta sozinho o que está <b>revogado</b>.</p>
         </div></details>`
       : `<details class="ed-ajuda"><summary>Como funciona no celular</summary>
@@ -325,7 +327,9 @@ export function abrirConferirAtualizacao(app) {
   // no navegador/celular. Sem este gate, o campo de link vinha PREENCHIDO, a validação
   // passava e a conferência falhava SEMPRE no telefone — sem indicar o caminho que funciona
   // (colar o texto). Mesmo tratamento que abrirImportarLei já fazia.
-  const ehDesktop = typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
+  // Busca automática na fonte oficial em TODO aparelho (30/11/2026): desktop pelo Tauri, web e
+  // celular pela função /v1/fontes do site. (O nome ficou do tempo em que era só no desktop.)
+  const ehDesktop = true;
   const estado = { etapa: "form", processando: false, msg: "", diff: null, form: { norma: normas[0]?.norma || "", url: ehDesktop ? normas[0]?.url || "" : "", html: "", intervalo: "" } };
   const trunc = (s, n = 160) => { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; };
 
@@ -337,7 +341,7 @@ export function abrirConferirAtualizacao(app) {
       <details class="ed-ajuda"><summary>Como funciona a conferência</summary>
         <div class="ed-ajuda-corpo">
           <p>Reconsulta a <b>fonte oficial</b> e compara com o texto guardado: mostra o que <b>mudou</b>, foi <b>adicionado</b> ou <b>revogado</b> (diff mecânico, sem IA).</p>
-          <p>${ehDesktop ? "No <b>aplicativo instalado</b> a busca é automática." : "Neste aparelho, abra a página oficial da lei, <b>selecione tudo</b> (toque longo) e <b>copie</b>; depois cole o texto no campo abaixo."}</p>
+          <p>${ehDesktop ? "A busca na fonte oficial é automática." : "Neste aparelho, abra a página oficial da lei, <b>selecione tudo</b> (toque longo) e <b>copie</b>; depois cole o texto no campo abaixo."}</p>
         </div></details>
       ${normas.length ? `<div class="form-row">
         <label style="flex:1 1 260px">Norma (importada com origem oficial)
@@ -451,7 +455,13 @@ export function abrirConferirAtualizacao(app) {
 export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
   const { store } = app;
   const r = rotulos(tipo);
-  const estado = { preview: null, texto: entrada.textoInicial || "", processando: false, opts: { disciplinaId: null, topicoId: null, tribunal: null, categoria: null } };
+  // entrada.itens: julgados já montados (Informativo oficial do STF/STJ) → abre direto na revisão.
+  const estado = {
+    preview: Array.isArray(entrada.itens) && entrada.itens.length ? entrada.itens : null,
+    texto: entrada.textoInicial || "",
+    processando: false,
+    opts: { tipo, modo, disciplinaId: null, topicoId: null, tribunal: entrada.tribunal || null, categoria: null },
+  };
   // Lê o vínculo escolhido (disciplina/tópico/tribunal/categoria) dos campos do painel.
   const lerOpts = (corpo) => ({
     tipo,

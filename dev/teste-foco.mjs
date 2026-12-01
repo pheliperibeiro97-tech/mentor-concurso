@@ -21,7 +21,12 @@ function storeFalso() {
     planoHoje: () => ({ fase: dados.cicloFase, faseInfo: FASES[dados.cicloFase], topico: dados.cicloTopico }),
   };
 }
-const DIA = "2026-11-30";
+// O dia do teste é HOJE (como no app): resumoFoco usa todayISO(), e um dia fixo dispararia a
+// «virada do dia» e limparia a escolha manual em qualquer outra data (falhou assim no CI de 01/12).
+const { todayISO } = await import(pathToFileURL(resolve(aqui, "..", "src/util.js")).href);
+const DIA = todayISO();
+const somaDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const AMANHA = somaDias(DIA, 1), DEPOIS = somaDias(DIA, 2);
 
 // 1) dia sem tarefa → sugestão do ciclo
 { const s = storeFalso();
@@ -59,8 +64,8 @@ const DIA = "2026-11-30";
 
   // 6) virada do dia → zera
   Object.assign(F.sel, { manual: true, topicoId: "t1" });
-  F.resolverFoco(s, s.planoHoje(), "2026-12-01");
-  ok(!F.sel.manual && F.sel.dia === "2026-12-01", "virada do dia zera a escolha"); }
+  F.resolverFoco(s, s.planoHoje(), AMANHA);
+  ok(!F.sel.manual && F.sel.dia === AMANHA, "virada do dia zera a escolha"); }
 
 // 6b) concluir a ÚLTIMA tarefa sem escolha manual → cai no ciclo (não fica o tópico da tarefa)
 { const s = storeFalso();
@@ -72,7 +77,7 @@ const DIA = "2026-11-30";
   ok(F.resumoFoco(s, FASES).origem === "ciclo", "Planejamento: sugestão do ciclo, igual ao Hoje"); }
 
 // 7) o objeto é único (as telas leem o mesmo estado)
-{ const ref = F.sel; const s = storeFalso(); F.resolverFoco(s, s.planoHoje(), "2026-12-02");
+{ const ref = F.sel; const s = storeFalso(); F.resolverFoco(s, s.planoHoje(), DEPOIS);
   ok(ref === F.sel, "sel nunca é substituído (só zerado no lugar)"); }
 
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
