@@ -1,11 +1,11 @@
 {
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm9rN2pvQlRNZTlsTXVnVU93Z2M3cUxYZTRkYUFHb2s0N0pvZkRTdHpzSkk2S3FtQXFtRG9ONzN0NFQ1dStlNXVvZWtiT0p5MTdabmlZQXZIdElsY0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTA3MTQyCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjAuMF94NjQtc2V0dXAuZXhlCmZDWTRVTXhLTXV2NjNTVlR4aXZUM2lZcVV3RVFXK040OTBrd1JqWk9odjR2ZlcySDBKbE1adnlISGxacWY5RHBBbmp0Rzcyd0lsNVRIYW81MDFLcERRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.20.0/Mentor.Concurso_0.20.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnRvU3BjcnNRdE1OUHlUS3FIc0RHTVlNVDlLU2pyY203OHdEd05CcDZWSkNsT2UxcmlqWnIvSWtVQjhUSUFQdmxRWFBHdGt2UG1ST2MyeFNFL3NqYVFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTU2OTQ3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjIuMF94NjQtc2V0dXAuZXhlCkhPemRxT2V3bW9hMXZDb2JHTDRkOWwzY3l6ODhlSmRWaTFlY01wQzUzaGtKWWl3NHI4MGhOSTF2VDRSUVFYdkpkcUxGN3RnbGtMYmxPSysrTWwvdUFRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.22.0/Mentor.Concurso_0.22.0_x64-setup.exe"
     }
   },
-  "pub_date": "2026-12-01T06:39:10Z",
-  "version": "0.20.0",
-  "notes": "Estúdio de geração; janelas de adicionar em abas; Montar a semana individual; paletas de cor; Edital com visual único."
+  "pub_date": "2026-12-01T20:29:30Z",
+  "version": "0.22.0",
+  "notes": "Revisão antes de adicionar: aceite só parte, revise um a um, edite só o item escolhido; Edital e Aulas em árvore; lei oficial com revogados riscados e atualização que preserva suas notas."
 }
