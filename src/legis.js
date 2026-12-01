@@ -1,3 +1,4 @@
+import { buscarFonteOficial } from "./fonte-oficial.js";
 // Legislação: parser do HTML oficial (Planalto) → artigos com a LETRA EXATA e detecção de
 // REVOGADO (o Planalto marca revogado com <strike>/<s>/<del>, e às vezes zero texto "(Revogado)",
 // então SÓ o HTML revela). Nada de OCR nem IA adivinhando a letra. Também busca a página no
@@ -296,15 +297,8 @@ export function selecionarArtigos(artigos, spec) {
 // Usa o plugin-http do TAURI v2 (fetch → Response). A URL precisa estar na allowlist da
 // capability http:default (planalto.gov.br). O Planalto é ISO-8859-1 → decodifica pelo charset.
 export async function buscarLeiPlanalto(url) {
-  const temTauri = typeof window !== "undefined" && (window.__TAURI_INTERNALS__ || window.__TAURI__);
-  // fetch do plugin-http (Tauri v2); fallback ao global antigo se existir. Na WEB (sem Tauri), a
-  // função /v1/fontes do próprio site busca o Planalto do lado do servidor (o CORS barra o direto).
-  let fetchTauri = null;
-  if (temTauri) {
-    try { fetchTauri = (await import("@tauri-apps/plugin-http")).fetch; }
-    catch { fetchTauri = window.__TAURI__?.http?.fetch; }
-  }
-  if (!fetchTauri) fetchTauri = (u) => fetch("/v1/fontes?u=" + encodeURIComponent(u));
+  // App: comando `buscar_fonte`; web: /v1/fontes (src/fonte-oficial.js).
+  const fetchTauri = (u) => buscarFonteOficial(u);
 
   let res;
   try {

@@ -135,9 +135,9 @@ export default function renderMapas(root, app) {
   // Topo: IMPRIMIR — abre o MODO SELEÇÃO (os checkboxes só aparecem aí; fora disso ficam ocultos).
   const btnImprimirPadrao = `<button class="btn btn-ghost btn-sm" data-action="imprimir-modo" data-tip-pos="bottom" data-tip="Selecionar mapas para imprimir (ou todos do filtro).">${icone("printer")} Imprimir</button>`;
   const imprimirBtn = `<span class="mapa-print-actions">${btnImprimirPadrao}</span>
-    <input id="mapa-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" hidden />`;
+`;
   // Gerar fica na MESMA LINHA de "Todos os mapas".
-  const gerarBtn = `<button class="btn btn-add btn-sm" data-action="gerar-mapa" data-tip="Criar um mapa mental: por IA (tópico/material/resumo/tema/arquivo) ou colando uma estrutura escrita.">${icone("plus")} Gerar mapa mental</button>`;
+  const gerarBtn = `<button class="btn btn-add btn-sm" data-action="gerar-mapa" data-tip="Criar um mapa mental: por IA (tópico/material/resumo/tema/arquivo) ou colando uma estrutura escrita.">${icone("sparkles")} Gerar mapa mental</button>`;
 
   root.innerHTML = `
     ${header("Mapas mentais", "Suas ideias em árvore. Crie a partir de tópico, material, resumo, tema, arquivo ou do zero; revise na escada da memória e gere flashcards e questões a partir deles.", imprimirBtn)}
@@ -168,24 +168,6 @@ export default function renderMapas(root, app) {
   const abrir = (id) => { const m = store.get().mapasMentais.find((x) => x.id === id); if (m) abrirMapaCompleto(store, app, m); };
 
   root.querySelector("#mapa-filtro")?.addEventListener("change", (e) => { filtroTop = e.target.value; app.refresh(); });
-
-  // Arquivo (PDF/imagem) → Visão lê (1 chamada), monta a árvore e GUARDA o original (visual).
-  const mapaFile = root.querySelector("#mapa-file");
-  if (mapaFile) {
-    mapaFile.addEventListener("change", async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      if (!store.iaDisponivel()) return avisoIA(app, "Gerar mapa de arquivo");
-      const ehPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
-      const ehImg = (f.type || "").startsWith("image/");
-      if (!ehPdf && !ehImg) return toast("Envie um PDF ou uma imagem.", "erro");
-      if (f.size > 14 * 1024 * 1024) return toast("Arquivo muito grande (máx. 14 MB).", "erro");
-      const dataB64 = await arquivoParaBase64(f);
-      const mimeType = ehPdf ? "application/pdf" : f.type || "image/png";
-      const contexto = (f.name || "").replace(/\.[^.]+$/, "");
-      gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeArquivo(dataB64, mimeType, { contexto }));
-    });
-  }
 
   const sairSelecao = () => {
     root.classList.remove("mapas-sel");
@@ -228,94 +210,9 @@ export default function renderMapas(root, app) {
       toast("Vínculo de tópico atualizado.");
       app.refresh();
     },
-    "gerar-mapa": async () => {
-      let fonte = await escolher("Criar mapa mental a partir de quê?", [
-        { value: "escopo", label: "Material importado" },
-        { value: "topico", label: "Tópico do edital" },
-        { value: "resumo", label: "Resumo" },
-        { value: "tema", label: "Tema livre" },
-        { value: "arquivo", label: "Arquivo (PDF/imagem)" },
-        { value: "manual", label: "Montar manualmente" },
-      ]);
-      if (!fonte) return;
-      // Material (com subtópico opcional) cai no seletor de escopo unificado (janela própria),
-      // que já pergunta a quantidade de mapas.
-      if (fonte === "escopo") return abrirSeletorEscopo(app, { tipo: "mapa", titulo: "Gerar mapa mental" });
-      // Montar manualmente (offline): colar uma estrutura escrita OU começar em branco.
-      if (fonte === "manual") {
-        const modo = await escolher("Como quer montar?", [
-          { value: "outline", label: "Colar uma estrutura escrita", cls: "btn-primary" },
-          { value: "zero", label: "Começar em branco" },
-        ]);
-        if (!modo) return;
-        if (modo === "zero") {
-          const m = store.addMapaMental({ titulo: "Novo mapa mental", arvore: { titulo: "Novo mapa mental", ramos: [] }, origem: "manual" });
-          app.refresh();
-          abrirMapaCompleto(store, app, m, { editar: true });
-          return;
-        }
-        // modo === "outline": cai no fluxo de colar estrutura abaixo.
-        fonte = "outline";
-      }
-      // Import OFFLINE de estrutura escrita — não exige IA.
-      if (fonte === "outline") {
-        const txt = await pedirTexto("Cole a estrutura do mapa (um item por linha; indente com espaços/tab ou use - para os sub-itens):", {
-          multilinha: true,
-          rotuloOk: "Criar",
-          placeholder: "Tema central\n  Ramo 1\n    sub-ramo\n  Ramo 2",
-        });
-        if (!txt || !txt.trim()) return;
-        const arv = parseOutline(txt);
-        if (!arv || !arv.ramos.length) return toast("Não consegui ler a estrutura. Use uma linha por item, com indentação.", "erro");
-        const m = store.addMapaMental({ titulo: arv.titulo, arvore: arv, origem: "outline" });
-        toast("Mapa mental criado.", "ok");
-        app.refresh();
-        abrirMapaCompleto(store, app, m);
-        return;
-      }
-      // Demais fontes usam IA.
-      if (!store.iaDisponivel()) return avisoIA(app, "Gerar mapa mental");
-      if (fonte === "arquivo") { root.querySelector("#mapa-file")?.click(); return; }
-      if (fonte === "tema") {
-        const tema = await pedirTexto("Sobre o que é o mapa mental?", { placeholder: "Ex.: Controle de constitucionalidade", rotuloOk: "Gerar" });
-        if (!tema || !tema.trim()) return;
-        return gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeTema(tema));
-      }
-      const s = store.get();
-      // Tópico do edital: seleção MÚLTIPLA (pode marcar mais de um tópico da mesma disciplina
-      // — a IA gera UM mapa considerando o conteúdo inteiro de todos, não só o primeiro).
-      if (fonte === "topico") {
-        const ids = await escolherTopicos(s, "De quais tópicos?");
-        if (!ids || !ids.length) return;
-        return gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeTopicos(ids));
-      }
-      let opcoes = [];
-      let grupos = null;
-      if (fonte === "material") {
-        // Agrupado por disciplina e SEM corte: o `slice(0, 80)` de antes escondia material de
-        // verdade assim que a biblioteca passou de 80 itens — e uma aula por PDF passa disso
-        // numa disciplina e meia. A busca do próprio `escolher` resolve o tamanho.
-        const docs = ordenarDocumentos(s, (s.documentos || []).filter((d) => (d.texto || "").trim()));
-        const porGrupo = new Map();
-        for (const d of docs) {
-          const disc = disciplinaDoDocumento(s, d);
-          const nome = disc ? disc.nome : GRUPO_AVULSOS;
-          if (!porGrupo.has(nome)) porGrupo.set(nome, []);
-          porGrupo.get(nome).push({ label: tituloCurtoDoc(d.titulo, disc && disc.nome) || "Material", value: d.id });
-        }
-        grupos = [...porGrupo.entries()]
-          .sort((a, b) => (a[0] === GRUPO_AVULSOS ? 1 : b[0] === GRUPO_AVULSOS ? -1 : a[0].localeCompare(b[0], "pt")))
-          .map(([rotulo, itens]) => ({ rotulo, itens }));
-        if (!grupos.length) return toast("Nada disponível nessa fonte ainda.", "erro");
-      } else if (fonte === "resumo") opcoes = s.resumos.filter((r) => (r.conteudoHTML || "").replace(/<[^>]+>/g, " ").trim()).map((r) => ({ value: r.id, label: r.titulo || "Resumo" }));
-      if (!grupos && !opcoes.length) return toast("Nada disponível nessa fonte ainda.", "erro");
-      const id = grupos
-        ? await escolher("Escolha a fonte do mapa:", [], { grupos })
-        : await escolher("Escolha a fonte do mapa:", opcoes, { lista: true });
-      if (!id) return;
-      const ger = fonte === "material" ? () => store.gerarMapaMentalDeMaterial(id) : () => store.gerarMapaMentalDeResumo(id);
-      return gerarEAbrirMapa(store, app, ger);
-    },
+    // Estúdio de geração (um material, várias fontes); as outras formas (tema livre, tópicos,
+    // arquivo, montar à mão) ficam como atalhos dentro dele — sem a cascata de escolhas.
+    "gerar-mapa": () => abrirSeletorEscopo(app, { tipo: "mapa", titulo: "Gerar mapa mental" }),
     // (Agendar/cancelar a revisão espaçada vivem no modal do mapa, em mapa-mental.js —
     // nenhum elemento desta lista emite "rev-agendar"/"rev-cancelar".)
     "rev-ok": (el) => { const d = store.revisarMapa(el.getAttribute("data-id"), "ok"); toast(`Boa! Próxima revisão em ${plural(d, "dia", "dias")}.`); app.refresh(); },
@@ -323,4 +220,64 @@ export default function renderMapas(root, app) {
     "rev-esqueci": (el) => { const d = store.revisarMapa(el.getAttribute("data-id"), "esqueci"); toast(`Sem problema. Revisar de novo em ${plural(d, "dia", "dias")}.`); app.refresh(); },
     remover: async (el) => { if (await confirmar("Remover este mapa mental?")) { store.removerMapaMental(el.getAttribute("data-id")); toast("Mapa removido."); app.refresh(); } },
   });
+}
+
+
+// Outras formas de criar um mapa (chamadas do Estúdio de geração): tema livre, tópicos do edital,
+// arquivo (PDF/imagem lido pela Visão, guardando o original) ou montar à mão.
+export async function abrirOutraFormaMapa(app, forma) {
+  const { store } = app;
+  if (forma === "manual") {
+    const modo = await escolher("Como quer montar?", [
+      { value: "outline", label: "Colar uma estrutura escrita", cls: "btn-primary" },
+      { value: "zero", label: "Começar em branco" },
+    ]);
+    if (!modo) return;
+    if (modo === "zero") {
+      const m = store.addMapaMental({ titulo: "Novo mapa mental", arvore: { titulo: "Novo mapa mental", ramos: [] }, origem: "manual" });
+      app.navigate("mapas");
+      abrirMapaCompleto(store, app, m, { editar: true });
+      return;
+    }
+    const txt = await pedirTexto("Cole a estrutura do mapa (um item por linha; indente com espaços/tab ou use - para os sub-itens):", {
+      multilinha: true, rotuloOk: "Criar", placeholder: "Tema central\n  Ramo 1\n    sub-ramo\n  Ramo 2",
+    });
+    if (!txt || !txt.trim()) return;
+    const arv = parseOutline(txt);
+    if (!arv || !arv.ramos.length) return toast("Não consegui ler a estrutura. Use uma linha por item, com indentação.", "erro");
+    const m = store.addMapaMental({ titulo: arv.titulo, arvore: arv, origem: "outline" });
+    toast("Mapa mental criado.", "ok");
+    app.navigate("mapas");
+    abrirMapaCompleto(store, app, m);
+    return;
+  }
+  if (!store.iaDisponivel()) return avisoIA(app, "Gerar mapa mental");
+  if (forma === "tema") {
+    const tema = await pedirTexto("Sobre o que é o mapa mental?", { placeholder: "Ex.: Controle de constitucionalidade", rotuloOk: "Gerar" });
+    if (!tema || !tema.trim()) return;
+    return gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeTema(tema));
+  }
+  if (forma === "topicos") {
+    const ids = await escolherTopicos(store.get(), "De quais tópicos?");
+    if (!ids || !ids.length) return;
+    return gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeTopicos(ids));
+  }
+  if (forma === "arquivo") {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
+    inp.addEventListener("change", async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const ehPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
+      const ehImg = (f.type || "").startsWith("image/");
+      if (!ehPdf && !ehImg) return toast("Envie um PDF ou uma imagem.", "erro");
+      if (f.size > 14 * 1024 * 1024) return toast("Arquivo muito grande (máx. 14 MB).", "erro");
+      const dataB64 = await arquivoParaBase64(f);
+      const mimeType = ehPdf ? "application/pdf" : f.type || "image/png";
+      const contexto = (f.name || "").replace(/\.[^.]+$/, "");
+      gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeArquivo(dataB64, mimeType, { contexto }));
+    });
+    inp.click();
+  }
 }

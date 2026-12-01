@@ -264,7 +264,7 @@ export default function renderPlanejamento(root, app) {
       mostrarReplan = false;
       toast(n ? `${plural(n, "tarefa adicionada", "tarefas adicionadas")} ao plano.` : "Nenhuma selecionada.", n ? "ok" : "erro");
     },
-    "toggle-extrair": () => abrirAdicionarTarefas(app),
+    "toggle-extrair": () => abrirAdicionarTarefas(app, "", { aba: "avulsas" }),
     "del-miss": async (el) => {
       const m = store.get().missoes.find((x) => x.id === el.getAttribute("data-id"));
       const msg = m && m.indicacaoId
@@ -384,11 +384,7 @@ export default function renderPlanejamento(root, app) {
       toast(`${plural(n, "ajuste aplicado", "ajustes aplicados")} ao plano.`);
       app.refresh();
     },
-    "abrir-import": () => {
-      mostrarImport = true;
-      importPreview = null;
-      app.refresh();
-    },
+    "abrir-import": () => abrirAdicionarTarefas(app, "", { aba: "semana" }),
     "cancelar-import": () => {
       mostrarImport = false;
       importTextoSalvo = "";
@@ -431,8 +427,8 @@ export default function renderPlanejamento(root, app) {
     "voltar-import": () => {
       importPreview = null;
       importDescartados = new Set();
-      mostrarImport = true;
       app.refresh();
+      abrirAdicionarTarefas(app, importTextoSalvo, { aba: "semana" });
     },
     "descartar-import": () => {
       importPreview = null;
@@ -444,7 +440,7 @@ export default function renderPlanejamento(root, app) {
     "remover-import": (el) => {
       const i = parseInt(el.getAttribute("data-i"), 10);
       if (importPreview) importPreview.splice(i, 1);
-      if (importPreview && !importPreview.length) { importPreview = null; mostrarImport = true; }
+      if (importPreview && !importPreview.length) importPreview = null;
       app.refresh();
     },
     "aceitar-import": () => {
@@ -1044,14 +1040,61 @@ function blocoAvulsasHTML(st, store, opcoesTopico) {
 
 // Janela modal "Adicionar tarefas" (avulsas) — fluxo stateful (digitar/colar/importar →
 // preview editável → adicionar) com render-loop próprio (abrirJanelaFluxo).
-export function abrirAdicionarTarefas(app, textoInicial = "") {
+export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
   const { store } = app;
   const opcoesTopico = store.get().topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(store.get(), t))}</option>`).join("");
-  const estado = { preview: null, texto: textoInicial || "", top: "", estim: "", extraindo: false };
+  // Uma janela só (02/12/2026, auditorias): «Na semana» (com dia) e «Avulsas» (sem dia). Antes,
+  // a da semana era um painel dentro da página e a das avulsas, esta janela.
+  const abaIni = aba || (tarefasView === "soltas" ? "avulsas" : "semana");
+  const estado = { aba: abaIni, preview: null, texto: abaIni === "avulsas" ? textoInicial || "" : "", textoSemana: abaIni === "semana" ? textoInicial || "" : "", top: "", estim: "", extraindo: false, processandoSemana: false };
+  const guardarTextos = (corpo) => {
+    const a = corpo.querySelector("#extrair-texto"), b = corpo.querySelector("#import-texto");
+    if (a) estado.texto = a.value;
+    if (b) estado.textoSemana = b.value;
+  };
+  const semanaCom = async (fn, corpo, rerender, fechar) => {
+    guardarTextos(corpo);
+    const texto = estado.textoSemana || "";
+    if (!texto.trim()) return toast("Cole o cronograma.", "erro");
+    estado.processandoSemana = true; rerender();
+    try {
+      importPreview = await fn(texto);
+      importDescartados = new Set();
+      importTextoSalvo = texto;
+      mostrarImport = false;
+      tarefasView = "semana";
+      fechar();
+      app.navigate("planejamento");
+    } catch (e) {
+      estado.processandoSemana = false; rerender();
+      toast("Não consegui montar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+    }
+  };
   abrirJanelaFluxo({
     titulo: "Adicionar tarefas",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
       const st = store.get();
+      const abas = () => {
+        const b = (v, rot) => `<button type="button" data-tf-aba="${v}" class="${estado.aba === v ? "on" : ""}" aria-pressed="${estado.aba === v}">${rot}</button>`;
+        return `<div class="seg mb-abas" role="group" aria-label="Com ou sem dia">${b("semana", "Na semana (com dia)")}${b("avulsas", "Avulsas (sem dia)")}</div>`;
+      };
+      const ligarAbas = () => corpo.querySelectorAll("[data-tf-aba]").forEach((x) => x.addEventListener("click", () => { guardarTextos(corpo); estado.aba = x.dataset.tfAba; rerender(); }));
+      if (!estado.preview && estado.aba === "semana") {
+        corpo.innerHTML = abas() + semanaModalHTML(estado.textoSemana, store.iaDisponivel(), estado.processandoSemana);
+        ligarAbas();
+        const fImp = corpo.querySelector("#import-file");
+        if (fImp) {
+          ligarDropZone(fImp);
+          ligarImportArquivo(fImp, {
+            getCfg: () => store.get().config,
+            contexto: "um cronograma ou plano de estudos organizado por dias/semanas: extraia as datas/dias, as disciplinas e os assuntos de cada período, preservando a estrutura temporal",
+            onTexto: (texto) => { const ta = corpo.querySelector("#import-texto"); if (ta) ta.value = texto; estado.textoSemana = texto; if (texto.trim()) toast("Cronograma carregado. Revise e escolha Fiel ou Adaptar."); },
+          });
+        }
+        return;
+      }
       if (estado.preview) {
         corpo.innerHTML = extrairPreviewHTML(st, estado.preview);
         corpo.querySelectorAll(".extrair-titulo-edit").forEach((el) =>
@@ -1062,7 +1105,8 @@ export function abrirAdicionarTarefas(app, textoInicial = "") {
           el.addEventListener("input", () => { const i = +el.getAttribute("data-i"); if (estado.preview[i]) estado.preview[i].estimMin = el.value === "" ? null : Math.max(0, parseInt(el.value, 10) || 0); }));
         return;
       }
-      corpo.innerHTML = extrairBoxHTML(opcoesTopico, store, estado.texto, estado.top, estado.estim, estado.extraindo);
+      corpo.innerHTML = abas() + extrairBoxHTML(opcoesTopico, store, estado.texto, estado.top, estado.estim, estado.extraindo);
+      ligarAbas();
       const fileEl = corpo.querySelector("#extrair-file");
       if (fileEl) {
         ligarDropZone(fileEl);
@@ -1075,6 +1119,11 @@ export function abrirAdicionarTarefas(app, textoInicial = "") {
     },
     handlers: ({ rerender, fechar, corpo }) => ({
       "cancelar-extrair": () => fechar(),
+      "semana-fiel": () => semanaCom((t) => store.importarCronograma(t), corpo, rerender, fechar),
+      "semana-adaptar": () => {
+        if (!store.iaDisponivel()) return toast("Conecte a IA (Gemini) para adaptar o cronograma.", "erro");
+        return semanaCom((t) => store.adaptarCronograma(t), corpo, rerender, fechar);
+      },
       extrair: async () => {
         const texto = corpo.querySelector("#extrair-texto").value;
         const top = corpo.querySelector("#extrair-top").value || "";
@@ -1114,6 +1163,27 @@ export function abrirAdicionarTarefas(app, textoInicial = "") {
   });
 }
 
+// Aba «Na semana» da janela «Adicionar tarefas»: cronograma por dia → a IA (ou o parser
+// offline) data as tarefas; a revisão continua na própria aba Semana.
+function semanaModalHTML(texto, iaOn, processando) {
+  return `<div class="extrair-box">
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do cronograma.")}">${icone("paperclip")}<span><b>PDF ou .txt do cronograma</b> — clique ou arraste</span>
+      <input id="import-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
+    <label class="mb-campo">Ou digite/cole: o dia numa linha, as tarefas abaixo
+      <textarea id="import-texto" rows="7" placeholder="Ex.:&#10;Segunda&#10;Direito Constitucional — princípios (50 min)&#10;20 questões de Administrativo (40 min)&#10;Terça&#10;Ler súmulas do STJ (1h) // focar nas de 2024">${esc(texto)}</textarea></label>
+    <details class="ed-ajuda"><summary>Formato e as duas formas de montar</summary><div class="ed-ajuda-corpo">
+      <p><b>Dia:</b> uma linha só com o dia («Segunda» ou «Segunda-feira»). <b>Tarefas:</b> uma por linha. <b>Tempo</b> opcional no fim: <code>(50 min)</code>, <code>(1h30)</code>. <b>Observação</b> opcional depois de <code>//</code>.</p>
+      <p><b>Fiel:</b> vira tarefas exatamente como está.${iaOn ? "" : " Sem IA, cada linha vira uma tarefa."} <b>Adaptar à minha realidade:</b> a IA redistribui a carga ao seu tempo por dia, folgas, dias até a prova e lacunas.${iaOn ? "" : " <i>(Requer IA.)</i>"}</p>
+    </div></details>
+    <div class="form-acoes">
+      <button class="btn btn-ghost" data-action="cancelar-extrair">Cancelar</button>
+      <span class="spacer"></span>
+      <button class="btn ${iaOn ? "btn-ghost" : "btn-primary"}" data-action="semana-fiel" ${processando ? "disabled" : ""}>${processando ? "Processando…" : "Fiel"}</button>
+      <button class="btn ${iaOn ? "btn-primary" : "btn-ghost"}" data-action="semana-adaptar" ${processando || !iaOn ? "disabled" : ""}>Adaptar à minha realidade</button>
+    </div>
+  </div>`;
+}
+
 // "Adicionar tarefas" da aba AVULSAS: digitar/colar (uma por linha) ou importar arquivo;
 // as tarefas entram SEM dia e podem ser vinculadas a um tópico.
 function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", extraindo = false) {
@@ -1128,10 +1198,9 @@ function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", e
     <label>Tarefas
       <textarea id="extrair-texto" rows="4" placeholder="Ex.: Ler a Lei 8.112 // atenção aos arts. 116 e 117 (45 min)&#10;Resolver 20 questões de licitações // focar na Lei 14.133 (30 min)">${esc(texto)}</textarea>
     </label>
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt.")}">${icone("paperclip")}<span><b>PDF ou .txt</b> — clique ou arraste</span>
+      <input id="extrair-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
     <div class="form-row" style="align-items:flex-end; flex-wrap:wrap; gap:10px">
-      <label class="btn btn-ghost btn-sm btn-file u-m-0" data-tip="${dicaArquivo("Importar de um PDF ou .txt.")}">${icone("paperclip")} Importar de arquivo
-        <input id="extrair-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
-      </label>
       <label class="inline u-m-0">Vincular ao tópico: <select id="extrair-top">${opTop}</select></label>
       <label class="inline u-m-0" data-tip="Aplica este tempo a cada tarefa, A MENOS que a linha já traga um tempo, ex.: (50 min). Opcional; nunca interrompe nada.">Tempo p/ cada (min): <input id="extrair-estim" type="number" min="0" max="1440" placeholder="opcional" style="width:84px" value="${esc(estim)}" /></label>
     </div>
@@ -1351,6 +1420,8 @@ function previewHTML(st) {
       <div class="plano-macro-info">
         <span>${icone("calendar")} ${macroTxt}</span>
         <span>${icone("calendar-days")} ${plural(macro.diasEstudo, "dia", "dias")} de estudo esta semana · ~${fmtMin(macro.capDiaMin)}/dia</span>
+        ${macro.ritmo ? `<span data-tip="As durações saem do seu ritmo registrado (sessões com páginas e tempo das questões). Sem histórico suficiente, usa um padrão — e diz isso.">${icone("gauge")} Ritmo: ${macro.ritmo.minPorPagina != null ? `~${String(macro.ritmo.minPorPagina).replace(".", ",")} min/página` : "leitura no padrão (registre páginas nas sessões)"} · ~${Math.round(macro.ritmo.segPorQuestao / 6) / 10 > 0 ? String(Math.round(macro.ritmo.segPorQuestao / 6) / 10).replace(".", ",") : "2,5"} min/questão${macro.ritmo.proprioQuestoes ? "" : " (padrão)"}</span>` : ""}
+        ${macro.jaAgendados ? `<span>${icone("calendar-check")} ${plural(macro.jaAgendados, "tópico já tem", "tópicos já têm")} tarefa nesta semana (não repeti)</span>` : ""}
         ${macro.sobra > 0 ? `<span>${icone("corner-down-right")} ${plural(macro.sobra, "tarefa", "tarefas")} ${macro.sobra === 1 ? "fica" : "ficam"} para as próximas semanas</span>` : ""}
         ${macro.adiadas && macro.adiadas.length ? `<span>${icone("pause")} Adiadas (fora do plano): ${esc(macro.adiadas.join(", "))}</span>` : ""}
       </div>
@@ -1374,8 +1445,8 @@ function previewHTML(st) {
                       const cls = CAT_CLASSE[it.categoria] || "geral";
                       const off = planoDescartados.has(i);
                       return `<li class="plano-item m-${cls} ${off ? "plano-off" : ""}">
-                        <input type="checkbox" class="plano-cb" data-i="${i}" ${off ? "" : "checked"} />
-                        <span class="plano-item-txt">${esc(it.titulo)}</span>
+                        <input type="checkbox" class="plano-cb" data-i="${i}" ${off ? "" : "checked"} aria-label="Incluir: ${esc(it.titulo)}" />
+                        <span class="plano-item-txt">${esc(it.titulo)}${it.observacao ? `<span class="plano-porque">${esc(String(it.observacao).replace(/^Por quê:\s*/, ""))}</span>` : ""}</span>
                         <span class="mini-tag">${esc(it.categoria)}</span>
                         <span class="muted small plano-estim">${fmtMin(it.estimMin)}</span>
                       </li>`;

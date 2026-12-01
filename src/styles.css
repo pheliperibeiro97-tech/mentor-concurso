@@ -679,10 +679,10 @@ body.onboarding #lem-fab { display: none !important; }
 .tb-crono.rodando svg { color: var(--crono-cor, var(--primary)); }
 .tb-crono.rodando .tb-crono-time { color: var(--crono-cor, var(--primary-d)); }
 .topbar-inner .cmdbar { width: auto; min-width: 230px; max-width: 320px; flex: none; }
-.tb-tema { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: var(--radius-sm);
+.tb-tema, .tb-mentor { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: var(--radius-sm);
   background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); cursor: pointer; flex: none; transition: color var(--dur-1), border-color var(--dur-1); }
-.tb-tema:hover { color: var(--text); border-color: var(--border-hover); }
-.tb-tema svg { width: 17px; height: 17px; }
+.tb-tema:hover, .tb-mentor:hover { color: var(--text); border-color: var(--border-hover); }
+.tb-tema svg, .tb-mentor svg { width: 17px; height: 17px; }
 .cmdbar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 460px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
   padding: 8px 12px; cursor: pointer; color: var(--muted); font-size: var(--fs-sm);
@@ -1861,6 +1861,9 @@ body.onboarding #crono-fab { display: none !important; }
    seta mas não fazia nada. Compactamos o chevron para caber na pill. */
 .ls-fpill-sel { border: 0; background-color: transparent; color: var(--fg); font-size: var(--fs-xs); font-weight: var(--fw-medium); padding: 0 17px 0 2px; cursor: pointer; max-width: 150px; appearance: none; -webkit-appearance: none; -moz-appearance: none; color-scheme: light dark; background-position: right 1px center; background-size: 13px; }
 .ls-fpill-sel::-ms-expand { display: none; }
+/* A regra geral dá 40 px aos <select>: dentro da pílula de 30 px o texto descia e ficava desalinhado do rótulo. */
+.ls-fpill .ls-fpill-sel { height: 28px; min-height: 0; line-height: 28px; padding-top: 0; padding-bottom: 0; margin: 0; align-self: center; vertical-align: middle; }
+.ls-fpill .ls-fpill-lbl { line-height: 28px; align-self: center; }
 [data-tema="escuro"] .ls-fpill-sel { color-scheme: dark; }
 /* O <select> é transparente; sem cor/fundo explícitos as opções somem no tema escuro. */
 .ls-fpill-sel option { background: var(--surface); color: var(--text); }
@@ -4450,7 +4453,8 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cal-mes { flex: 1; font-weight: var(--fw-medium); font-size: var(--fs-md); text-align: center; }
 /* Largura máxima: sem isso, como seção full-width as células (aspect-ratio:1) ficam enormes. */
-#cal-container { max-width: 600px; }
+#cal-container { max-width: 600px; margin-inline: auto; }
+#cal-container .cal-filtros { justify-content: center; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(34px, 1fr)); gap: 4px; }
 .cal-semana { margin-bottom: 4px; }
 .cal-wd { text-align: center; font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--muted); padding: 2px 0; }
@@ -5112,6 +5116,7 @@ label.inline > select{margin-left:6px}
 
 /* ===== Impressão ===== */
 #print-area { display: none; }
+@page { margin: 16mm 15mm; }
 @media print {
   /* Página sempre branca (o tema escuro não deve pintar o fundo do papel). */
   html, body { background: #ffffff !important; }
@@ -5131,6 +5136,13 @@ label.inline > select{margin-left:6px}
   #print-area.pa-mapa .mm-print-svg svg { display: inline-block; width: auto; height: auto; max-width: 100%; }
   #print-area h1 { font-size: 1.4rem; margin: 0 0 2px; }
   #print-area h2 { font-size: var(--fs-lg); margin: 16px 0 6px; border-bottom: 1px solid #999; padding-bottom: 3px; }
+  /* Página do Caderno no papel igual à tela (02/12/2026): sem o sublinhado dos títulos de
+     relatório e com as CORES do editor mesmo com «Gráficos de fundo» desligado na impressão
+     (marca-texto, tarefas marcadas, destaque e cabeçalho da tabela sumiam no papel). */
+  #print-area .resumo-corpo h2 { border-bottom: 0; padding-bottom: 0; }
+  #print-area .resumo-corpo :is(mark, blockquote.rt-callout, table.rt-tabela th, pre) { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #print-area .resumo-corpo ul.rt-check > li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #print-area .resumo-corpo :is(p, li, blockquote, table) { break-inside: avoid; }
   #print-area .print-cabec { color: #555; font-size: var(--fs-xs); margin-bottom: 14px; }
   #print-area .print-item { border: 1px solid #bbb; border-radius: 6px; padding: 8px 10px; margin: 8px 0; page-break-inside: avoid; }
   /* Impressão da LEI (crua ou grifada) — texto corrido, grifos coloridos preservados. */
@@ -7360,7 +7372,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
    perde a associação nome ↔ pontos — justamente o que a grade existe para dar. */
 .grade-estados { display: flex; flex-direction: column; gap: 8px; max-width: 56rem; }
 .ge-legendas { display: flex; flex-wrap: wrap; gap: 14px; font-size: var(--fs-2xs); color: var(--muted); margin-bottom: 4px; }
-.ge-leg-off { opacity: 0.75; }
+.ge-leg-off { color: var(--muted); } /* era opacity .75: o texto caía abaixo de 4,5:1 */
 .ge-leg { display: inline-flex; align-items: center; gap: 5px; }
 .ge-corpo { display: flex; flex-direction: column; }
 .ge-linha {
@@ -7923,7 +7935,8 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .cad-lado-topo { padding: 12px 12px 6px; }
 .cad-busca { width: 100%; }
 .cad-arvore { flex: 1; overflow-y: auto; padding: 4px 6px 10px; }
-.cad-lado-acoes { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
+.cad-lado-acoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
+.cad-lado-acoes .cad-gerar { flex: 1 0 100%; }
 .cad-lado-acoes .btn { flex: 1; justify-content: center; }
 .cad-no { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 32px; padding-left: calc(var(--nivel, 0) * 14px); border-radius: 8px; }
 .cad-no-cad:hover, .cad-no-pag:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
@@ -7973,3 +7986,308 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rt-al-centro { text-align: center; } .rt-al-direita { text-align: right; } .rt-al-just { text-align: justify; hyphens: auto; }
 .rt-recuo1 { text-indent: 2em; }
 .rt-ind-1 { margin-left: 2em; } .rt-ind-2 { margin-left: 4em; } .rt-ind-3 { margin-left: 6em; } .rt-ind-4 { margin-left: 8em; }
+
+/* Mentor ao lado do cronômetro (computador). No celular a conversa fica na tela Mentor e na busca. */
+.tb-mentor { color: var(--primary-d, var(--primary)); }
+@media (max-width: 900px) { .tb-mentor { display: none; } }
+.cad-salvo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cad-salvo .ico { width: 13px; height: 13px; color: var(--primary); }
+.cad-salvando { color: var(--muted); }
+/* Revisão de um Informativo/Teses: a edição original a um clique. */
+.ind-fonte-oficial { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: var(--fs-sm); }
+.ind-fonte-oficial .ico { width: 15px; height: 15px; color: var(--primary); }
+/* Fila «A confirmar» no Edital (questões sem tópico e vínculos de apostila). */
+.fila-edital { display: flex; flex-direction: column; gap: 8px; }
+.fila-edital-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fila-edital-topo .ico { width: 16px; height: 16px; color: var(--primary); }
+
+/* ===== Fundação dos fluxos de criar/gerar (02/12/2026; auditorias de UX) ===== */
+/* Escala de largura das janelas: sm (ações rápidas), md (gerar/adicionar), lg (mapa, leitor). */
+.mm-modal.mm-modal--sm { width: min(520px, 100%); }
+.mm-modal.mm-modal--md { width: min(660px, 100%); }
+/* O modal já é a superfície: um .card dentro dele vira caixa dupla. */
+.mm-modal--sm .mm-corpo > .card, .mm-modal--md .mm-corpo > .card { border: 0; box-shadow: none; background: transparent; padding: 0; margin: 0; }
+.mm-modal--sm .mm-corpo > .card > h3:first-child, .mm-modal--md .mm-corpo > .card > h3:first-child { display: none; }
+/* Linha de ajustes recolhível: «5 questões · Médio · Ajustar». */
+.cfg-resumo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--text-2); }
+.cfg-resumo b { color: var(--text); font-weight: 600; }
+.cfg-resumo .lnk { font-size: var(--fs-sm); }
+.cfg-painel { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.cfg-painel[hidden] { display: none; }
+/* Área de arquivo: arraste ou clique. */
+.drop-zona { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 22px 16px; border: 1.5px dashed var(--border-strong); border-radius: 12px; background: var(--surface-2); color: var(--text-2); text-align: center; cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1); }
+.drop-zona:hover, .drop-zona.sobre { border-color: var(--primary); background: var(--primary-soft); }
+.drop-zona .ico { width: 22px; height: 22px; color: var(--primary); }
+.drop-zona b { color: var(--text); }
+/* Abas de um modal de entrada (uma forma de trazer o conteúdo por vez). */
+.mb-abas { margin-bottom: 14px; }
+.mb-painel[hidden] { display: none; }
+/* Campo rotulado dentro dos modais md/sm (rótulo acima, campo em largura total). */
+.mb-campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: var(--fs-sm); color: var(--text-2); }
+.mb-campo textarea, .mb-campo input { width: 100%; }
+.mb-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.mb-opcoes .escolha-item { justify-content: flex-start; border: 1px solid var(--border); border-radius: 10px; }
+/* Nos modais sm/md as ações ficam à direita, como nas demais janelas. */
+.mm-modal--sm .mm-corpo .form-acoes, .mm-modal--md .mm-corpo .form-acoes { justify-content: flex-end; margin-top: 16px; }
+/* Preview de questões: tópico à vista, origem recolhida em uma linha. */
+.q-meta-compacto { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.q-origem > summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); list-style: none; }
+.q-origem > summary::before { content: "▸ "; }
+.q-origem[open] > summary::before { content: "▾ "; }
+.q-origem > summary::-webkit-details-marker { display: none; }
+.form-questao .cfg-resumo { margin-top: 12px; }
+/* Simulado: filtros (situação/material) recolhidos numa linha. */
+.sim-filtros { margin-bottom: 12px; }
+.sim-filtros > summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); list-style: none; padding: 4px 0; }
+.sim-filtros > summary::-webkit-details-marker { display: none; }
+.sim-filtros > summary .ico { width: 15px; height: 15px; }
+.sim-filtros[open] > summary { margin-bottom: 10px; }
+.meta-opcionais > summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
+/* Montar a semana v2: o «por quê» de cada tarefa, logo abaixo do título. */
+.plano-porque { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+
+/* ===== Paletas de cor (02/12/2026) — cada uma com claro e escuro. «Floresta» é a do :root.
+   Contraste conferido por script (texto ≥ 7:1, secundário/links ≥ 4,5:1, foco ≥ 3:1). ===== */
+:root[data-paleta="azul"]:not([data-tema="escuro"]) {
+  --bg: rgb(241, 244, 249);
+  --surface: rgb(252, 253, 255);
+  --surface-2: rgb(234, 239, 247);
+  --surface-3: rgb(223, 230, 241);
+  --border: rgb(215, 222, 234);
+  --border-strong: rgb(193, 204, 221);
+  --border-hover: rgb(172, 186, 207);
+  --primary-soft-border: rgb(193, 210, 240);
+  --placeholder: rgb(112, 124, 145);
+  --scrollbar: rgb(200, 209, 224);
+  --scrollbar-hover: rgb(172, 186, 207);
+  --text: rgb(17, 25, 41);
+  --text-2: rgb(40, 52, 74);
+  --muted: rgb(74, 87, 110);
+  --side-bg-1: rgb(15, 28, 54);
+  --side-bg-2: rgb(15, 28, 54);
+  --side-text: rgb(226, 233, 245);
+  --side-text-soft: rgb(200, 211, 230);
+  --side-dim: rgb(154, 171, 201);
+  --side-ico: rgb(212, 222, 240);
+  --side-active: rgb(125, 196, 255);
+  --side-mentor: rgb(212, 222, 240);
+  --side-sub: rgb(154, 171, 201);
+  --primary: rgb(29, 78, 216);
+  --primary-d: rgb(30, 58, 160);
+  --primary-l: rgb(59, 113, 235);
+  --link: rgb(29, 78, 216);
+  --primary-soft: rgb(226, 234, 252);
+  --foco: rgb(29, 78, 216);
+  --on-primary: rgb(255, 255, 255);
+  --ring: 0 0 0 3px rgba(29, 78, 216, 0.30);
+}
+:root[data-paleta="azul"][data-tema="escuro"] {
+  --bg: rgb(10, 15, 27);
+  --surface: rgb(16, 23, 38);
+  --surface-2: rgb(23, 32, 51);
+  --surface-3: rgb(30, 41, 63);
+  --border: rgb(37, 49, 74);
+  --border-strong: rgb(52, 67, 97);
+  --border-hover: rgb(52, 67, 97);
+  --primary-soft-border: rgb(38, 60, 105);
+  --placeholder: rgb(124, 138, 163);
+  --scrollbar: rgb(44, 57, 85);
+  --scrollbar-hover: rgb(61, 79, 115);
+  --text: rgb(232, 237, 246);
+  --text-2: rgb(196, 206, 223);
+  --muted: rgb(163, 177, 201);
+  --side-bg-1: rgb(27, 40, 67);
+  --side-bg-2: rgb(27, 40, 67);
+  --side-text: rgb(236, 241, 250);
+  --side-text-soft: rgb(210, 220, 237);
+  --side-dim: rgb(172, 187, 214);
+  --side-ico: rgb(220, 228, 243);
+  --side-active: rgb(125, 196, 255);
+  --side-mentor: rgb(220, 228, 243);
+  --side-sub: rgb(172, 187, 214);
+  --primary: rgb(122, 167, 255);
+  --primary-d: rgb(176, 203, 255);
+  --primary-l: rgb(150, 186, 255);
+  --link: rgb(150, 186, 255);
+  --primary-soft: rgb(25, 40, 74);
+  --foco: rgb(125, 196, 255);
+  --on-primary: rgb(8, 15, 32);
+  --ring: 0 0 0 3px rgba(125, 196, 255, 0.40);
+  --ler-sep: rgb(37, 49, 74);
+}
+:root[data-paleta="neutra"]:not([data-tema="escuro"]) {
+  --bg: rgb(246, 246, 247);
+  --surface: rgb(255, 255, 255);
+  --surface-2: rgb(242, 242, 244);
+  --surface-3: rgb(233, 233, 236);
+  --border: rgb(225, 225, 229);
+  --border-strong: rgb(206, 206, 212);
+  --border-hover: rgb(180, 180, 188);
+  --primary-soft-border: rgb(212, 212, 218);
+  --placeholder: rgb(118, 118, 128);
+  --scrollbar: rgb(210, 210, 216);
+  --scrollbar-hover: rgb(180, 180, 188);
+  --text: rgb(24, 24, 27);
+  --text-2: rgb(50, 50, 56);
+  --muted: rgb(92, 92, 101);
+  --side-bg-1: rgb(28, 28, 31);
+  --side-bg-2: rgb(28, 28, 31);
+  --side-text: rgb(236, 236, 239);
+  --side-text-soft: rgb(212, 212, 216);
+  --side-dim: rgb(161, 161, 170);
+  --side-ico: rgb(222, 222, 226);
+  --side-active: rgb(255, 255, 255);
+  --side-mentor: rgb(222, 222, 226);
+  --side-sub: rgb(161, 161, 170);
+  --primary: rgb(32, 32, 36);
+  --primary-d: rgb(16, 16, 18);
+  --primary-l: rgb(82, 82, 91);
+  --link: rgb(29, 78, 216);
+  --primary-soft: rgb(237, 237, 240);
+  --foco: rgb(29, 78, 216);
+  --on-primary: rgb(255, 255, 255);
+  --ring: 0 0 0 3px rgba(29, 78, 216, 0.28);
+}
+:root[data-paleta="neutra"][data-tema="escuro"] {
+  --bg: rgb(12, 12, 13);
+  --surface: rgb(21, 21, 23);
+  --surface-2: rgb(29, 29, 32);
+  --surface-3: rgb(38, 38, 42);
+  --border: rgb(45, 45, 50);
+  --border-strong: rgb(63, 63, 70);
+  --border-hover: rgb(63, 63, 70);
+  --primary-soft-border: rgb(63, 63, 70);
+  --placeholder: rgb(128, 128, 138);
+  --scrollbar: rgb(50, 50, 56);
+  --scrollbar-hover: rgb(70, 70, 78);
+  --text: rgb(237, 237, 239);
+  --text-2: rgb(206, 206, 211);
+  --muted: rgb(163, 163, 172);
+  --side-bg-1: rgb(30, 30, 33);
+  --side-bg-2: rgb(30, 30, 33);
+  --side-text: rgb(240, 240, 242);
+  --side-text-soft: rgb(214, 214, 218);
+  --side-dim: rgb(170, 170, 178);
+  --side-ico: rgb(225, 225, 229);
+  --side-active: rgb(255, 255, 255);
+  --side-mentor: rgb(225, 225, 229);
+  --side-sub: rgb(170, 170, 178);
+  --primary: rgb(230, 230, 233);
+  --primary-d: rgb(245, 245, 246);
+  --primary-l: rgb(212, 212, 216);
+  --link: rgb(147, 180, 255);
+  --primary-soft: rgb(39, 39, 43);
+  --foco: rgb(147, 180, 255);
+  --on-primary: rgb(17, 17, 19);
+  --ring: 0 0 0 3px rgba(147, 180, 255, 0.40);
+  --ler-sep: rgb(45, 45, 50);
+}
+:root[data-paleta="ameixa"]:not([data-tema="escuro"]) {
+  --bg: rgb(246, 243, 250);
+  --surface: rgb(253, 252, 255);
+  --surface-2: rgb(240, 236, 248);
+  --surface-3: rgb(231, 225, 243);
+  --border: rgb(222, 215, 237);
+  --border-strong: rgb(203, 193, 225);
+  --border-hover: rgb(184, 172, 212);
+  --primary-soft-border: rgb(213, 198, 245);
+  --placeholder: rgb(122, 112, 143);
+  --scrollbar: rgb(210, 201, 229);
+  --scrollbar-hover: rgb(184, 172, 212);
+  --text: rgb(29, 21, 46);
+  --text-2: rgb(53, 43, 77);
+  --muted: rgb(92, 81, 116);
+  --side-bg-1: rgb(37, 22, 66);
+  --side-bg-2: rgb(37, 22, 66);
+  --side-text: rgb(238, 232, 250);
+  --side-text-soft: rgb(215, 206, 238);
+  --side-dim: rgb(176, 163, 214);
+  --side-ico: rgb(225, 216, 246);
+  --side-active: rgb(221, 190, 255);
+  --side-mentor: rgb(225, 216, 246);
+  --side-sub: rgb(176, 163, 214);
+  --primary: rgb(109, 40, 217);
+  --primary-d: rgb(86, 28, 176);
+  --primary-l: rgb(139, 92, 246);
+  --link: rgb(109, 40, 217);
+  --primary-soft: rgb(238, 232, 253);
+  --foco: rgb(109, 40, 217);
+  --on-primary: rgb(255, 255, 255);
+  --ring: 0 0 0 3px rgba(109, 40, 217, 0.28);
+}
+:root[data-paleta="ameixa"][data-tema="escuro"] {
+  --bg: rgb(16, 12, 26);
+  --surface: rgb(24, 19, 38);
+  --surface-2: rgb(33, 26, 51);
+  --surface-3: rgb(42, 34, 64);
+  --border: rgb(52, 42, 78);
+  --border-strong: rgb(70, 58, 102);
+  --border-hover: rgb(70, 58, 102);
+  --primary-soft-border: rgb(66, 48, 110);
+  --placeholder: rgb(136, 124, 165);
+  --scrollbar: rgb(55, 44, 82);
+  --scrollbar-hover: rgb(76, 62, 112);
+  --text: rgb(238, 234, 247);
+  --text-2: rgb(208, 200, 226);
+  --muted: rgb(172, 162, 198);
+  --side-bg-1: rgb(45, 32, 76);
+  --side-bg-2: rgb(45, 32, 76);
+  --side-text: rgb(242, 238, 251);
+  --side-text-soft: rgb(220, 211, 241);
+  --side-dim: rgb(186, 174, 220);
+  --side-ico: rgb(229, 221, 248);
+  --side-active: rgb(221, 190, 255);
+  --side-mentor: rgb(229, 221, 248);
+  --side-sub: rgb(186, 174, 220);
+  --primary: rgb(180, 152, 255);
+  --primary-d: rgb(214, 197, 255);
+  --primary-l: rgb(198, 177, 255);
+  --link: rgb(198, 177, 255);
+  --primary-soft: rgb(44, 32, 76);
+  --foco: rgb(221, 190, 255);
+  --on-primary: rgb(20, 12, 38);
+  --ring: 0 0 0 3px rgba(221, 190, 255, 0.40);
+  --ler-sep: rgb(52, 42, 78);
+}
+.pal-amostra-floresta { background: linear-gradient(135deg, rgb(244, 243, 235) 0 45%, rgb(22, 36, 31) 45% 70%, rgb(23, 107, 88) 70%); }
+.pal-amostra-azul { background: linear-gradient(135deg, rgb(241, 244, 249) 0 45%, rgb(15, 28, 54) 45% 70%, rgb(29, 78, 216) 70%); }
+.pal-amostra-neutra { background: linear-gradient(135deg, rgb(246, 246, 247) 0 45%, rgb(28, 28, 31) 45% 70%, rgb(32, 32, 36) 70%); }
+.pal-amostra-ameixa { background: linear-gradient(135deg, rgb(246, 243, 250) 0 45%, rgb(37, 22, 66) 45% 70%, rgb(109, 40, 217) 70%); }
+.pal-opcoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.pal-opt { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; cursor: pointer; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.pal-opt:hover { border-color: var(--primary-l); }
+.pal-opt.on { border-color: var(--primary); box-shadow: var(--ring); }
+.pal-amostra { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; border: 1px solid var(--border-strong); }
+
+/* ===== Edital: uma régua visual nas três visões (02/12/2026) =====
+   Referência: o card de disciplina do Plano do cursinho (.cur-disc) — fundo de superfície,
+   borda de 1px, raio 12, barra de 4px na cor da disciplina, cabeçalho 14/16px, nome em
+   0,95rem negrito, contagem discreta e chevron à direita. Estrutura e Dossiê passam a usar
+   exatamente isso. As ações da disciplina (⋯ e «painel») saem de dentro do <summary>
+   (um botão dentro de outro controle é inacessível) e ficam sobrepostas no cabeçalho. */
+.ed-disc-wrap, .ddx-disc-wrap { position: relative; margin-top: 14px; }
+.ed-disc-wrap:first-child, .ddx-disc-wrap:first-child { margin-top: 0; }
+.ed-disc-wrap > .ed-disc-acc, .ddx-disc-wrap > .dossie-disc {
+  position: relative; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; box-shadow: var(--elev-1), var(--stroke-inner); overflow: hidden; }
+.ed-disc-wrap > .ed-disc-acc::before, .ddx-disc-wrap > .dossie-disc::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--acc); }
+.ed-disc-wrap > .ed-disc-acc > summary.ed-disc-sum, .ddx-disc-wrap > .dossie-disc > summary.ddx-disc-tit {
+  display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 16px 14px 19px; border-radius: 0; }
+.ed-disc-wrap > .ed-disc-acc > summary:hover, .ddx-disc-wrap > .dossie-disc > summary:hover { background: var(--surface-2); }
+.ed-disc-wrap > .ed-disc-acc[open] > summary { border-bottom: 1px solid var(--border); }
+.ed-disc-wrap .ed-disc-nome, .ddx-disc-wrap .ddx-disc-nome { font-size: .95rem; font-weight: var(--fw-bold); letter-spacing: -.01em; color: var(--text); }
+.ed-disc-wrap .disc-cor { width: 9px; height: 9px; border-radius: 50%; }
+.ddx-disc-wrap .ddx-disc-cont { color: var(--muted); font: var(--fw-medium) .75rem/1 var(--font-num); }
+.ddx-disc-wrap > .dossie-disc > summary::before { display: none; }
+.ddx-disc-wrap > .dossie-disc[open] > summary .cur-disc-chev { transform: rotate(180deg); }
+.ddx-disc-wrap > .dossie-disc > .dossie-tops, .ddx-disc-wrap > .dossie-disc > div { padding: 4px 16px 16px 19px; }
+/* Vagas no cabeçalho para as ações sobrepostas (mesma largura do controle). */
+.ed-disc-mais-vaga { width: 30px; flex: none; }
+.ddx-abrir-vaga { width: 64px; flex: none; }
+.ed-disc-wrap > .ed-disc-mais { position: absolute; top: 9px; right: 44px; z-index: 2; }
+.ddx-disc-wrap > .ddx-disc-abrir { position: absolute; top: 15px; right: 44px; z-index: 2; margin: 0; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
+.ddx-disc-wrap > .ddx-disc-abrir:hover { color: var(--primary-d); }
+.ddx-disc-wrap > .ddx-disc-abrir .ico { width: 13px; height: 13px; }
+/* O modal já é a superfície: caixas internas de formulário não desenham outra caixa. */
+.mm-modal--md .mm-corpo .extrair-box, .mm-modal--sm .mm-corpo .extrair-box, .mm-modal--md .mm-corpo .pq-import, .mm-modal--md .mm-corpo .form-questao { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }

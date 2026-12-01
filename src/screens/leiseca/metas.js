@@ -40,21 +40,26 @@ export function abrirNovaMeta(app, tipo) {
   const opcDisc = `<option value="">— Geral (sem vínculo) —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const normas = tipo === "lei" ? normasComTexto(st) : [];
   const temEstrutura = normas.length > 0;
-  const opcLei = normas.map((n) => `<option value="${esc(n)}">${esc(nomeAmigavelLei(n))}</option>`).join("");
+  // A lei aberta no leitor já vem escolhida (02/12/2026, auditorias).
+  const leiAberta = tipo === "lei" && S.leiAtiva && normas.includes(S.leiAtiva.lei) ? S.leiAtiva.lei : normas[0];
+  const opcLei = normas.map((n) => `<option value="${esc(n)}" ${n === leiAberta ? "selected" : ""}>${esc(nomeAmigavelLei(n))}</option>`).join("");
   const secoesHTML = (norma) => { const secs = secoesDaLei(st, norma); return secs.length ? secs.map((s, i) => `<option value="${i}">${esc(s.label)} — ${s.n} art.</option>`).join("") : `<option value="">(sem seções detectadas nesta lei)</option>`; };
   let modo = temEstrutura ? "estrutura" : "livre"; // #22: estruturada por padrão quando a lei tem estrutura
   const { fechar } = abrirJanela({
     titulo: tipo === "juris" ? "Nova meta de leitura (jurisprudência)" : "Nova meta de leitura (lei seca)",
+    tamanho: "md",
+    semTelaCheia: true,
     corpoHTML: `<div class="card form-leiseca">
-      ${temEstrutura ? `<div class="seg seg-sm meta-modos u-mb-12" role="tablist">
-        <button class="on" data-meta-modo="estrutura">Por estrutura</button>
-        <button data-meta-modo="intervalo">Por intervalo</button>
-        <button data-meta-modo="livre">Livre</button>
-      </div>` : ""}
+      <div class="seg mb-abas meta-modos" role="group" aria-label="Como montar a meta">
+        ${temEstrutura ? `<button class="on" data-meta-modo="estrutura">Por estrutura</button>
+        <button data-meta-modo="intervalo">Por intervalo</button>` : ""}
+        <button class="${temEstrutura ? "" : "on"}" data-meta-modo="livre">Livre</button>
+        <button data-meta-modo="cronograma" data-tip="Várias metas de uma vez, a partir de um cronograma de leitura.">Cronograma</button>
+      </div>
       ${temEstrutura ? `<div class="meta-sec" data-sec="estrutura">
         <p class="muted small u-m-0 u-mb-12">Escolha uma <b>Parte / Título / Capítulo</b> — a meta cobre exatamente esses artigos e mostra o progresso.</p>
         <div class="form-row"><label class="u-grow">Lei <select id="meta-lei">${opcLei}</select></label></div>
-        <label class="u-block u-mt-8">Seção <select id="meta-secao">${secoesHTML(normas[0])}</select></label>
+        <label class="u-block u-mt-8">Seção <select id="meta-secao">${secoesHTML(leiAberta)}</select></label>
         <div class="meta-preview muted small u-mt-8" id="meta-prev"></div>
       </div>
       <div class="meta-sec" data-sec="intervalo" hidden>
@@ -72,12 +77,14 @@ export function abrirNovaMeta(app, tipo) {
         <label class="inline u-mb-8" data-tip="Uma etapa por linha vira uma tarefa separada."><input type="checkbox" id="meta-dividir" /> Dividir em etapas (uma tarefa por linha)</label>
         <textarea id="meta-etapas" rows="4" placeholder="${esc("Ex.:\nLer art. 1º a 5º\nLer art. 6º a 11\nLer art. 12 a 20")}" style="display:none; margin-bottom:8px"></textarea>
       </div>
+      <details class="meta-opcionais u-mt-8"><summary>Vincular e observação (opcional)</summary>
       <div class="form-row u-mt-8">
         <label>Disciplina <select id="meta-disc">${opcDisc}</select></label>
         <label>Tópico (opcional) <select id="meta-top"><option value="">— sem tópico —</option></select></label>
       </div>
       <label class="u-block u-m-0 u-mt-8">Observação (opcional)
         <input id="meta-obs" placeholder="lembrete, prazo, prioridade…" /></label>
+      </details>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="meta-cancelar">Cancelar</button>
         <button class="btn btn-primary" data-action="meta-salvar">Criar</button>
@@ -91,6 +98,7 @@ export function abrirNovaMeta(app, tipo) {
       chk?.addEventListener("change", () => { ta.style.display = chk.checked ? "" : "none"; if (chk.checked) ta.focus(); });
       // Troca de modo (mostra só a seção do modo ativo).
       corpo.querySelectorAll("[data-meta-modo]").forEach((b) => b.addEventListener("click", () => {
+        if (b.getAttribute("data-meta-modo") === "cronograma") { fechar(); abrirImportarMetas(app, tipo); return; }
         modo = b.getAttribute("data-meta-modo");
         corpo.querySelectorAll("[data-meta-modo]").forEach((x) => x.classList.toggle("on", x === b));
         corpo.querySelectorAll(".meta-sec").forEach((s) => { s.hidden = s.getAttribute("data-sec") !== modo; });
@@ -188,6 +196,8 @@ export function abrirImportarMetas(app, tipo) {
   const limpar = (l) =>
     String(l || "").replace(/\t+/g, " ").replace(/\s*\|\s*/g, " · ").replace(/^\s*\d+[\).\-]\s*/, "").replace(/\s{2,}/g, " ").trim();
   abrirJanelaFluxo({
+    tamanho: "md",
+    semTelaCheia: true,
     titulo: "Importar metas de leitura",
     render: (corpo, { rerender, fechar }) => {
       if (estado.linhas) {

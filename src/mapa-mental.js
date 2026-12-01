@@ -36,33 +36,19 @@ export async function abrirMapaCompleto(store, app, mapa, opts = {}) {
         },
       },
       {
-        label: "Gerar questões (múltipla escolha)",
+        label: "Gerar questões",
         fn: async () => {
           if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões do mapa");
-          const r = await pedirNumero("Quantas questões de múltipla escolha a IA deve gerar deste mapa?", { padrao: 5, min: 1, max: 30, nivel: true });
+          const r = await pedirNumero("Quantas questões a IA deve gerar deste mapa?", { padrao: 5, min: 1, max: 30, nivel: true, formato: true });
           if (!r) return;
+          const ce = r.formato === "ce";
           const rot = `do mapa «${(mapa.titulo || "mapa").slice(0, 40)}»`;
           const lote = store.iniciarLoteGeracao(rot);
-          const qs = await comOcupado(() => store.gerarQuestoesDeMapa(mapa.id, r.n, r.dificuldade), { msg: "Gerando questões com a IA…" });
+          const qs = await comOcupado(() => (ce ? store.gerarQuestoesCEDeMapa(mapa.id, r.n, r.dificuldade) : store.gerarQuestoesDeMapa(mapa.id, r.n, r.dificuldade)), { msg: ce ? "Gerando itens Certo/Errado com a IA…" : "Gerando questões com a IA…" });
           store.encerrarLoteGeracao();
           if (qs == null) return;
-          toast(qs.length ? `${plural(qs.length, "questão gerada", "questões geradas")}.` : "A IA não retornou nada.", qs.length ? "ok" : "erro");
-          if (qs.length) app.navigate("pratica", { lote, loteRotulo: rot });
-        },
-      },
-      {
-        label: "Gerar questões Certo/Errado",
-        fn: async () => {
-          if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões Certo/Errado do mapa");
-          const r = await pedirNumero("Quantas afirmações Certo/Errado a IA deve gerar deste mapa?", { padrao: 6, min: 1, max: 30, nivel: true });
-          if (!r) return;
-          const rot = `do mapa «${(mapa.titulo || "mapa").slice(0, 40)}»`;
-          const lote = store.iniciarLoteGeracao(rot);
-          const qs = await comOcupado(() => store.gerarQuestoesCEDeMapa(mapa.id, r.n, r.dificuldade), { msg: "Gerando afirmações Certo/Errado com a IA…" });
-          store.encerrarLoteGeracao();
-          if (qs == null) return;
-          toast(qs.length ? `${plural(qs.length, "afirmação Certo/Errado gerada", "afirmações Certo/Errado geradas")}.` : "A IA não retornou nada.", qs.length ? "ok" : "erro");
-          if (qs.length) app.navigate("pratica-ce", { lote, loteRotulo: rot });
+          toast(qs.length ? (ce ? `${plural(qs.length, "item Certo/Errado gerado", "itens Certo/Errado gerados")}.` : `${plural(qs.length, "questão gerada", "questões geradas")}.`) : "A IA não retornou nada.", qs.length ? "ok" : "erro");
+          if (qs.length) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
         },
       },
       {

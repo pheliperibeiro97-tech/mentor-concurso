@@ -160,6 +160,7 @@ function abrirRegistrarExterno(store, app) {
     </div>`;
   abrirJanela({
     titulo: "Registrar simulado externo",
+    tamanho: "sm",
     corpoHTML,
     aoMontar: (overlay, fechar) => {
       const q = (s) => overlay.querySelector(s);

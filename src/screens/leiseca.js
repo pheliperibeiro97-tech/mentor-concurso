@@ -185,7 +185,6 @@ function renderIndicacoes(root, app, tipo) {
       ${modo === "ler" && !modoLeitor && !mostrarBiblioteca ? `<button class="btn btn-ghost btn-sm" data-action="toggle-pq-import" data-tip-pos="cima-esq" data-tip="Marque o que mais cai (incidência): a IA sugere ou você importa uma estatística.">${icone("star")} O que mais cai</button>` : ""}
       ${modo === "ler" && !modoLeitor && !mostrarBiblioteca && tipo === "juris" && st.indicacoes.some((i) => i.tipo === "juris" && (i.texto || "").trim().length >= 10) ? `<button class="btn btn-ghost btn-sm" data-action="buscar-juris" data-tip-pos="cima-esq" data-tip="Buscar nas súmulas e teses por palavra, tribunal, número ou significado (IA).">${icone("search")} Buscar</button>` : ""}
       ${modo === "metas" ? `<button class="btn btn-add btn-sm" data-action="nova-meta" data-tip-pos="cima-esq" data-tip="Criar uma meta de leitura (ex.: 'ler art. 1º a 20'). Dá para dividir em etapas; vira tarefa no Planejamento.">${icone("calendar-check")} Nova meta</button>` : ""}
-      ${modo === "metas" ? `<button class="btn btn-ghost btn-sm" data-action="importar-metas" data-tip-pos="cima-esq" data-tip="Importar um cronograma/tabela de metas de leitura (colar ou PDF). Cada linha vira uma meta.">${icone("download")} Importar metas</button>` : ""}
       <span class="spacer"></span>
       ${modo === "ler" && !modoLeitor && !mostrarBiblioteca && novidadesN ? `<button class="btn ${S.lerFiltroNov[tipo] ? "btn-soft" : "btn-ghost"} btn-sm" data-action="filtro-novidades" data-tip-pos="cima-dir" data-tip="Mostrar só os dispositivos com novidade legislativa (mudaram/entraram na última conferência).">${icone("file-clock")} Novidades <span class="mini-tag nov-tag">${novidadesN}</span></button>` : ""}
       ${modo !== "estudar" && !mostrarBiblioteca && tipo !== "juris" ? filtroTopicosBotaoHTML(st, S.filtroTop[tipo].sel, S.filtroTop[tipo].aberto) : ""}
@@ -386,7 +385,7 @@ function renderIndicacoes(root, app, tipo) {
     if (total) app.navigate("flashcards", { lote, loteRotulo: rot }); // abre mostrando só os recém-gerados
   };
   // Gera questões de múltipla escolha do escopo (IA) — mesmo padrão dos flashcards.
-  const gerarQuestoesEscopo = async (el, n, dificuldade) => {
+  const gerarQuestoesEscopo = async (el, n, dificuldade, formato = "mc") => {
     if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
     const itens = escopoItens();
     if (!itens.length) return toast("Adicione o texto dos artigos na aba Ler primeiro.", "erro");
@@ -398,7 +397,7 @@ function renderIndicacoes(root, app, tipo) {
     let total = 0;
     try {
       let i = 0;
-      for (const it of alvo) { fim(`Gerando questões com IA… ${++i}/${alvo.length}`); try { const qs = await store.gerarQuestoesDeIndicacao(it.id, n, dificuldade, "mc"); total += qs.length; } catch (e) { console.error(e); } }
+      for (const it of alvo) { fim(`Gerando questões com IA… ${++i}/${alvo.length}`); try { const qs = await store.gerarQuestoesDeIndicacao(it.id, n, dificuldade, formato); total += qs.length; } catch (e) { console.error(e); } }
     } finally {
       fim();
       if (el) { el.classList.remove("carregando"); el.disabled = false; el.removeAttribute("aria-busy"); }
@@ -478,37 +477,9 @@ function renderIndicacoes(root, app, tipo) {
     },
     "importar-lei": () => abrirImportarLei(app),
     // Importar UNIFICADO: um botão só. Lei pergunta a fonte; jurisprudência abre o colar/PDF.
-    "importar": async () => {
-      if (tipo !== "lei") {
-        const v = await escolher("Como você quer trazer a jurisprudência?", [
-          { value: "oficial", label: "Um Informativo do STF ou do STJ, direto do site oficial", cls: "btn-primary" },
-          { value: "teses", label: "Uma edição da Jurisprudência em Teses do STJ, direto do site oficial" },
-          { value: "colar", label: "Colar o texto, enviar um PDF ou extrair de um material" },
-        ], { lista: true });
-        if (v === "colar") return abrirAdicionarIndicacao(app, tipo, "meta");
-        if (v === "teses") {
-          const num = await pedirTexto("Número da edição da Jurisprudência em Teses (vazio = a mais recente)", { placeholder: "ex.: 285", rotuloOk: "Importar" });
-          if (num === null || num === undefined) return;
-          let n = parseInt(String(num).replace(/\D/g, ""), 10) || null;
-          if (!n) { try { const e = await verificarNovidades({ forcar: true }); n = e.JT?.n || null; } catch (_) { /* segue sem número */ } }
-          return importarInformativoUI(app, "JT", n);
-        }
-        if (v !== "oficial") return;
-        const trib = await escolher("De qual tribunal?", [{ value: "STJ", label: "STJ" }, { value: "STF", label: "STF" }]);
-        if (!trib) return;
-        const num = await pedirTexto(`Número do Informativo do ${trib} (vazio = o mais recente)`, { placeholder: trib === "STF" ? "ex.: 1238" : "ex.: 911", rotuloOk: "Importar" });
-        if (num === null || num === undefined) return;
-        let n = parseInt(String(num).replace(/\D/g, ""), 10) || null;
-        if (!n) { try { const e = await verificarNovidades({ forcar: true }); n = e[trib]?.n || null; } catch (_) { /* segue sem número */ } }
-        return importarInformativoUI(app, trib, n);
-      }
-      const v = await escolher("Como você quer trazer a lei?", [
-        { value: "planalto", label: "A letra da lei (texto oficial) — do Planalto ou colando", cls: "btn-primary" },
-        { value: "lista", label: "Uma lista de referências, ou extrair de um PDF/material" },
-      ], { lista: true });
-      if (v === "planalto") abrirImportarLei(app);
-      else if (v === "lista") abrirAdicionarIndicacao(app, tipo, "meta");
-    },
+    // Importar UNIFICADO: um botão só. Lei abre o importador oficial (que leva à lista de
+    // referências); jurisprudência abre a janela em abas.
+    "importar": () => (tipo === "lei" ? abrirImportarLei(app) : abrirImportarJuris(app)),
     "importar-metas": () => abrirImportarMetas(app, tipo),
     // Fase 6 — índice de busca semântica DENTRO do módulo (Lei Seca/Jurisprudência), não mais em Materiais.
     "abrir-indice": () => { if (!store.iaDisponivel()) return avisoIA(app, "Busca por significado"); abrirIndiceModulo(app, tipo); },
@@ -633,9 +604,9 @@ function renderIndicacoes(root, app, tipo) {
     },
     "estudar-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
-      const g = await pedirNumero("Quantas questões de múltipla escolha por artigo?", { padrao: 2, min: 1, max: 5, nivel: true });
+      const g = await pedirNumero("Quantas questões por artigo?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
       if (!g) return;
-      gerarQuestoesEscopo(el, g.n, g.dificuldade);
+      gerarQuestoesEscopo(el, g.n, g.dificuldade, g.formato);
     },
     "estudar-revisar": () => app.navigate("revisoes"),
     "estudar-grifos": () => {
@@ -814,15 +785,15 @@ function renderIndicacoes(root, app, tipo) {
     "card-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
       const id = el.getAttribute("data-id");
-      const g = await pedirNumero("Quantas questões de múltipla escolha desta tese?", { padrao: 2, min: 1, max: 5, nivel: true });
+      const g = await pedirNumero("Quantas questões desta tese?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
       if (!g) return;
       const rot = rotuloDispositivo(store, id);
       const lote = store.iniciarLoteGeracao(rot); // abre a tela mostrando só o recém-gerado
-      const qs = await comOcupado(() => store.gerarQuestoesDeIndicacao(id, g.n, g.dificuldade, "mc"), { botao: el, msg: "Gerando questões…" });
+      const qs = await comOcupado(() => store.gerarQuestoesDeIndicacao(id, g.n, g.dificuldade, g.formato), { botao: el, msg: "Gerando questões…" });
       store.encerrarLoteGeracao();
       if (qs == null) return;
       toast(qs.length ? `${plural(qs.length, "questão gerada", "questões geradas")}.` : "A IA não retornou questões.", qs.length ? "ok" : "erro");
-      if (qs.length) app.navigate("pratica", { lote, loteRotulo: rot });
+      if (qs.length) app.navigate(g.formato === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
     },
     "card-flash": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards");
@@ -1042,3 +1013,49 @@ function abrirIndiceModulo(app, tipo) {
     }),
   });
 }
+
+// «Importar jurisprudência» (02/12/2026, auditorias): uma janela com abas no lugar da cascata
+// de três perguntas (como? → tribunal? → número?). Informativo e Teses vêm do site oficial;
+// colar/PDF/material abre o importador de referências.
+function abrirImportarJuris(app) {
+  const est = { aba: "inf", trib: "STJ" };
+  abrirJanelaFluxo({
+    titulo: "Importar jurisprudência",
+    tamanho: "md",
+    semTelaCheia: true,
+    render: (corpo, { rerender }) => {
+      const b = (v, rot) => `<button type="button" data-jr-aba="${v}" class="${est.aba === v ? "on" : ""}" aria-pressed="${est.aba === v}">${rot}</button>`;
+      const t = (v) => `<button type="button" data-jr-trib="${v}" class="${est.trib === v ? "on" : ""}" aria-pressed="${est.trib === v}">${v}</button>`;
+      let corpoAba;
+      if (est.aba === "colar") {
+        corpoAba = `<p class="muted small u-m-0 u-mb-12">Súmulas, teses ou ementas coladas, um PDF, ou extraídas de um material seu.</p>
+          <div class="form-acoes"><button class="btn btn-ghost" data-action="jr-cancelar">Cancelar</button><button class="btn btn-primary" data-action="jr-colar">Continuar</button></div>`;
+      } else {
+        const ehInf = est.aba === "inf";
+        corpoAba = `${ehInf ? `<div class="seg u-mb-12" role="group" aria-label="Tribunal">${t("STJ")}${t("STF")}</div>` : ""}
+          <label class="mb-campo">Número da edição <input id="jr-num" inputmode="numeric" placeholder="vazio = a mais recente · ex.: ${ehInf ? (est.trib === "STF" ? "1238" : "911") : "285"}" /></label>
+          <p class="muted small u-m-0">Vem do site oficial ${ehInf ? `do ${est.trib}` : "do STJ"}; você revisa cada julgado antes de entrar.</p>
+          <div class="form-acoes"><button class="btn btn-ghost" data-action="jr-cancelar">Cancelar</button><button class="btn btn-primary" data-action="jr-importar">Buscar</button></div>`;
+      }
+      corpo.innerHTML = `<div class="seg mb-abas" role="group" aria-label="De onde vem">${b("inf", "Informativo STF/STJ")}${b("teses", "Teses do STJ")}${b("colar", "Colar, PDF ou material")}</div>${corpoAba}`;
+      corpo.querySelectorAll("[data-jr-aba]").forEach((x) => x.addEventListener("click", () => { est.aba = x.dataset.jrAba; rerender(); }));
+      corpo.querySelectorAll("[data-jr-trib]").forEach((x) => x.addEventListener("click", () => { est.trib = x.dataset.jrTrib; rerender(); }));
+      corpo.querySelector("#jr-num")?.addEventListener("keydown", (e) => { if (e.key === "Enter") corpo.querySelector('[data-action="jr-importar"]')?.click(); });
+    },
+    handlers: ({ fechar, corpo }) => ({
+      "jr-cancelar": () => fechar(),
+      "jr-colar": () => { fechar(); abrirAdicionarIndicacao(app, "juris", "meta"); },
+      "jr-importar": async (el) => {
+        const chave = est.aba === "teses" ? "JT" : est.trib;
+        let n = parseInt(String(corpo.querySelector("#jr-num")?.value || "").replace(/\D/g, ""), 10) || null;
+        if (!n) {
+          const e = await comOcupado(() => verificarNovidades({ forcar: true }).catch(() => null), { botao: el, msg: "Procurando a edição mais recente…" });
+          n = (e && e[chave]?.n) || null;
+        }
+        fechar();
+        importarInformativoUI(app, chave, n);
+      },
+    }),
+  });
+}
+

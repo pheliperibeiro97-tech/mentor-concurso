@@ -67,13 +67,15 @@ export default function renderCorrecao(root, app) {
           // Com texto no campo, o rótulo anuncia que a IA parte DELE — senão a opção
           // "O que eu escrevi acima" ficaria escondida atrás de um botão que promete
           // "criar", palavra que sugere jogar fora o que já está escrito.
+          // (02/12/2026, auditorias) a caixa nasce FECHADA: a tela abre limpa, com o campo e
+          // um botão; o gerador aparece quando pedido.
           temBrief
             ? `${icone("sparkles")} Gerar a partir do que escrevi`
-            : `${icone("x")} Fechar gerador`
+            : `${icone("sparkles")} ${ehSentenca ? "Criar caso com IA" : "Criar tema com IA"}`
         }</button>
       </div>
       <textarea id="cor-enun" rows="${ehSentenca ? 8 : 3}" placeholder="${ehSentenca ? "Cole aqui o caso da prova (ou peça à IA para criar um)…" : "Escreva aqui o tema/enunciado…"}" class="u-mb-16">${esc(rascunho.enun)}</textarea>
-      <div id="ia-gen-box" class="ia-gen-box"${rascunho.enun.trim() ? " hidden" : ""}>
+      <div id="ia-gen-box" class="ia-gen-box" hidden>
         <div class="form-row u-items-end">
           <label>De onde
             <select id="gen-fonte">

@@ -1,5 +1,6 @@
 // Tela Edital: gerenciar disciplinas, tópicos e destaques a qualquer momento
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
+import { filaHTML, ligarFila } from "../fila-confirmar.js";
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
 import { progressRing } from "../viz.js";
 import { esc, fmtData, urlSegura } from "../util.js";
@@ -409,11 +410,11 @@ function addDiscPanelHTML(texto = "", porItem = false) {
       <p><b>Por frase</b> (padrão): cada frase do texto vira um tópico — bom para edital escrito em texto corrido. O corte é no ponto final, respeitando abreviações ("arts. 1º a 12") e o que está entre parênteses.</p>
       <p><b>Por item do edital</b>: cada item <b>numerado</b> vira UM tópico e o número é preservado ("(39) Propriedade · Função social · …"). Use quando o edital for numerado — em concurso de magistratura o item numerado é o <b>ponto</b> sorteado na prova oral.</p>
     </div></details>
-    <div class="seg u-mb-8" role="group" aria-label="Como quebrar os tópicos">
+    <div class="seg u-mb-8 ed-modo-seg" role="group" aria-label="Como quebrar os tópicos"${(texto || "").trim().split("\n").filter((l) => l.trim()).length > 1 ? "" : " hidden"}>
       <button type="button" class="${porItem ? "" : "on"}" data-action="ed-modo" data-modo="frase" data-tip="Cada frase vira um tópico. Bom para edital em texto corrido.">Por frase</button>
       <button type="button" class="${porItem ? "on" : ""}" data-action="ed-modo" data-modo="item" data-tip="Cada item numerado vira um tópico, com o número preservado. Bom para edital numerado.">Por item do edital</button>
     </div>
-    <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="${dicaArquivo("Importar de um PDF ou .txt.")}">${icone("paperclip")} Importar de arquivo
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do edital.")}">${icone("paperclip")}<span><b>PDF ou .txt do edital</b> — clique ou arraste</span>
       <input id="ed-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
     </label>
     <textarea id="ed-texto" rows="7" placeholder="Ex.: uma disciplina (uma linha):&#10;Direito Previdenciário&#10;&#10;Ou o edital completo:&#10;DIREITO CONSTITUCIONAL&#10;Princípios fundamentais; Direitos e garantias fundamentais&#10;Organização do Estado&#10;&#10;DIREITO ADMINISTRATIVO:&#10;Atos administrativos; Licitações; Servidores públicos">${esc(texto)}</textarea>
@@ -468,6 +469,8 @@ function abrirAddEdital(app) {
   const estado = { preview: null, texto: "", porItem: false };
   abrirJanelaFluxo({
     titulo: "Adicionar ao edital",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
       if (estado.preview) {
         corpo.innerHTML = editalPreviewHTML(estado.preview);
@@ -478,6 +481,11 @@ function abrirAddEdital(app) {
         return;
       }
       corpo.innerHTML = addDiscPanelHTML(estado.texto, estado.porItem);
+      // «Por frase | Por item» só importa quando há um edital inteiro (várias linhas); para
+      // uma disciplina só, a escolha é ruído.
+      const taEd = corpo.querySelector("#ed-texto"), segModo = corpo.querySelector(".ed-modo-seg");
+      const mostrarModo = () => { if (segModo && taEd) segModo.hidden = taEd.value.trim().split("\n").filter((l) => l.trim()).length < 2; };
+      taEd?.addEventListener("input", mostrarModo);
       const fileInput = corpo.querySelector("#ed-file");
       if (!fileInput) return;
       ligarDropZone(fileInput);
@@ -493,6 +501,7 @@ function abrirAddEdital(app) {
         const ta = corpo.querySelector("#ed-texto");
         if (ta) ta.value = t;
         estado.texto = t;
+        mostrarModo();
       };
       fileInput.addEventListener("change", async (e) => {
         const f = e.target.files && e.target.files[0];
@@ -768,6 +777,8 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
   const estado = { modo: modoInicial, texto: "", preview: null, diff: null };
   abrirJanelaFluxo({
     titulo: "Adicionar aulas",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
       if (estado.preview) {
         corpo.innerHTML = aulasPreviewHTML(estado.preview, store.get().disciplinas);
@@ -881,6 +892,8 @@ function abrirDestaques(app) {
   const { store } = app;
   abrirJanela({
     titulo: "Temas que mais caem",
+    tamanho: "md",
+    semTelaCheia: true,
     corpoHTML: destaquesPanelHTML(),
     aoMontar: (overlay, fechar) => {
       const corpo = overlay.querySelector(".mm-corpo");
@@ -920,6 +933,7 @@ export function abrirAnexarLink(app, topicoId) {
   const { store } = app;
   abrirJanela({
     titulo: "Anexar link ao tópico",
+    tamanho: "sm",
     corpoHTML: `
       <p class="muted small u-m-0 u-mb-8">Videoaula, PDF, caderno de questões… O link fica guardado no <b>dossiê</b> do tópico. O título é opcional — sem ele, usamos o nome do site.</p>
       <div class="form-inline-mini"><input id="lnk-url" type="url" placeholder="https://… (obrigatório)" /></div>
@@ -955,6 +969,8 @@ function abrirSugestaoIA(app) {
   const estado = { carregando: "", rel: null };
   abrirJanelaFluxo({
     titulo: "Sugerir relevância (pesquisa)",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo) => {
       corpo.innerHTML = sugIAHTML(store, estado.carregando, estado.rel);
     },
@@ -1027,6 +1043,8 @@ function abrirOficial(app) {
   const estado = { recolar: false, diff: null };
   abrirJanelaFluxo({
     titulo: "Checklist da banca",
+    tamanho: "md",
+    semTelaCheia: true,
     render: (corpo, { rerender }) => {
       corpo.innerHTML = oficialHTML(store, estado.recolar, estado.diff);
       // arquivo (cola na textarea) + vínculo de lacuna a tópico (select change).
@@ -1461,6 +1479,8 @@ export default function renderEdital(root, app) {
 
     ${edModosSeg}
 
+    ${filaHTML(store, { onde: "edital" })}
+
     <section class="card cobertura-edital">
       <div class="cob-edital-num">
         ${(() => { const anima = !edCountAnimou; edCountAnimou = true; return progressRing(cob.pct, { size: 92, stroke: 9, grad: true, count: anima }); })()}
@@ -1640,6 +1660,8 @@ export default function renderEdital(root, app) {
   );
   ligarDiscLote(root, aulasPreview);
 
+  // Questões sem tópico e vínculos de apostila a confirmar (vieram do Hoje em 02/12/2026).
+  ligarFila(root, app, { abrirProposta: () => {} });
   bindActions(root, {
     "compatibilizar-aulas-ia": async () => {
       if (!store.iaDisponivel()) return avisoIA(app, "Compatibilizar o plano do cursinho com o edital");
@@ -1929,7 +1951,8 @@ function discHTML(store, st, d) {
   // Aberta se: modo seleção OU há filtro ativo OU o usuário deixou aberta.
   const aberta = selMode || filtroEd.sel.length > 0 || discAcAberta.has(d.id);
   return `
-    <details class="card ed-disc ed-disc-acc" data-disc-id="${d.id}" ${aberta ? "open" : ""}>
+    <div class="ed-disc-wrap">
+    <details class="card ed-disc ed-disc-acc" data-disc-id="${d.id}" style="--acc:${store.corDisciplina(d.id)}" ${aberta ? "open" : ""}>
       <summary class="ed-disc-sum">
         <span class="disc-cor" style="background:${store.corDisciplina(d.id)}"></span>
         <strong class="ed-disc-nome">${esc(d.nome)}</strong>
@@ -1939,22 +1962,24 @@ function discHTML(store, st, d) {
           <span class="ed-disc-cont muted small nums" data-tip="Tópicos concluídos.">${concluidos}/${tops.length}</span>
         </span>
         <span class="spacer"></span>
-        <details class="doc-mais ed-top-mais">
-          <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Ações da disciplina.">${icone("ellipsis")}</summary>
-          <div class="doc-mais-pop" role="menu">
-            <button class="menu-item" data-action="add-top" data-disc="${d.id}"><span class="menu-ico">${icone("plus")}</span> Adicionar tópico</button>
-            <button class="menu-item" data-action="ren-disc" data-id="${d.id}"><span class="menu-ico">${icone("square-pen")}</span> Renomear disciplina</button>
-            <div class="menu-sep"></div>
-            <button class="menu-item menu-item-danger" data-action="del-disc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover disciplina</button>
-          </div>
-        </details>
+        <span class="ed-disc-mais-vaga" aria-hidden="true"></span>
         <span class="ed-disc-chev">${icone("chevron-down")}</span>
       </summary>
       ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab">
         <thead><tr><th class="edc-chk"></th><th data-tip="Abre o dossiê — a pasta viva do assunto.">Tópico</th><th class="edc-rel" data-tip="O quanto o tema cai na sua banca (Não cai a Altíssima) — use a pílula para definir.">Relevância</th><th class="edc-ap" data-tip="Seu percentual de acertos nas questões deste tópico.">Aproveitamento</th><th class="edc-est" data-tip="Quantas vezes e há quanto tempo você estudou o tópico.">Estudo</th><th class="edc-acts"></th></tr></thead>
         <tbody>${tops.map((t, i) => topHTML(store, st, t, i + 1)).join("")}</tbody>
       </table></div>` : `<p class="muted small ed-semtop">Sem tópicos ainda. Use o "+" acima para adicionar.</p>`}
-    </details>`;
+    </details>
+    <details class="doc-mais ed-top-mais ed-disc-mais">
+      <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Ações da disciplina." aria-label="Ações da disciplina ${esc(d.nome)}">${icone("ellipsis")}</summary>
+      <div class="doc-mais-pop" role="menu">
+        <button class="menu-item" data-action="add-top" data-disc="${d.id}"><span class="menu-ico">${icone("plus")}</span> Adicionar tópico</button>
+        <button class="menu-item" data-action="ren-disc" data-id="${d.id}"><span class="menu-ico">${icone("square-pen")}</span> Renomear disciplina</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item menu-item-danger" data-action="del-disc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover disciplina</button>
+      </div>
+    </details>
+    </div>`;
 }
 
 // Acervo do tópico (materiais · questões · flashcards) como selo discreto na própria linha.

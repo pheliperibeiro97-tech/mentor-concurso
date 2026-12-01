@@ -161,6 +161,82 @@ async fn escolher_arquivo(app: tauri::AppHandle) -> Result<Option<String>, Strin
     }
 }
 
+// Busca uma FONTE OFICIAL (Planalto, STF, STJ) para os informativos e a letra da lei.
+// Não usa o plugin HTTP: ele sempre acrescenta o cabeçalho Origin (o endereço do app), e o
+// firewall do STJ responde a isso com uma página falsa de «não encontrada» — o STF passava, o STJ
+// não. Só GET, só HTTPS e só estes domínios (inclusive depois de redirecionamento).
+// Devolve «status», quebra de linha, «content-type», quebra de linha e o corpo em bytes (o
+// charset é decodificado no app).
+const HOSTS_FONTES: [&str; 8] = [
+    "www.planalto.gov.br", "planalto.gov.br",
+    "processo.stj.jus.br", "ww2.stj.jus.br", "www.stj.jus.br", "scon.stj.jus.br",
+    "www.stf.jus.br", "portal.stf.jus.br",
+];
+fn host_fonte_ok(u: &tauri::Url) -> bool {
+    u.scheme() == "https" && u.host_str().map(|h| HOSTS_FONTES.contains(&h)).unwrap_or(false)
+}
+#[tauri::command]
+async fn buscar_fonte(url: String) -> Result<tauri::ipc::Response, String> {
+    let u = tauri::Url::parse(url.trim()).map_err(|_| "Endereço inválido.".to_string())?;
+    if !host_fonte_ok(&u) {
+        return Err("Fonte não permitida.".into());
+    }
+    let cliente = tauri_plugin_http::reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) MentorConcurso")
+        .timeout(std::time::Duration::from_secs(40))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = cliente.get(u).send().await.map_err(|e| e.to_string())?;
+    if !host_fonte_ok(r.url()) {
+        return Err("Fonte não permitida.".into());
+    }
+    let status = r.status().as_u16();
+    let tipo = r
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .replace('\n', " ");
+    let corpo = r.bytes().await.map_err(|e| e.to_string())?;
+    let mut saida = format!("{status}\n{tipo}\n").into_bytes();
+    saida.extend_from_slice(&corpo);
+    Ok(tauri::ipc::Response::new(saida))
+}
+
+// Abre um endereço da internet no navegador padrão (links «site ↗», links dentro das notas…).
+// No webview do app, <a target="_blank"> não faz nada: sem isto, todo link externo ficava mudo.
+// Só http(s), sem espaço nem aspas (nada de esquema estranho ou argumento extra para o shell).
+#[tauri::command]
+fn abrir_link(url: String) -> Result<(), String> {
+    let u = url.trim().to_string();
+    let esquema_ok = u.starts_with("https://") || u.starts_with("http://");
+    if !esquema_ok || u.len() > 2048 || u.chars().any(|c| c.is_whitespace() || c == '"' || c.is_control()) {
+        return Err("Endereço inválido.".into());
+    }
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        // rundll32 + url.dll entrega o endereço ao navegador padrão sem passar pelo cmd (que
+        // interpretaria o «&» das URLs como separador de comandos).
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &u]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&u);
+        c
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&u);
+        c
+    };
+    cmd.spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 // Abre o arquivo no aplicativo padrão do sistema. No Windows, `start` precisa de um título
 // vazio antes do caminho, senão trata o primeiro argumento entre aspas como título da janela.
 // No macOS é `open`; no Linux, `xdg-open` (Onda 9: o `cmd` só existe no Windows).
@@ -442,6 +518,8 @@ pub fn run() {
             get_blob_bin,
             escolher_arquivo,
             abrir_no_sistema,
+            abrir_link,
+            buscar_fonte,
             get_machine_id,
             get_license,
             set_license,

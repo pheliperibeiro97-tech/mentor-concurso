@@ -6,6 +6,7 @@
 // Gemini só entra nas PÁGINAS-LACUNA (sem camada de texto) e SOB CLIQUE — nunca
 // transcreve o PDF inteiro. Offline, as páginas sem texto ficam como pendência
 // registrada até a IA estar conectada.
+import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
 import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
@@ -660,19 +661,8 @@ export default function renderDocumentos(root, app) {
 
   bindActions(root, {
     // Várias fontes → resumo/questões/C-E/flashcards/mapa (src/fontes-multi.js).
-    "gerar-varias": async () => {
-      const t = await escolher("O que gerar a partir das fontes que você escolher?", [
-        { value: "resumo", label: "Resumo (com opção de salvar em PDF)", cls: "btn-primary" },
-        { value: "questoes", label: "Questões de múltipla escolha" },
-        { value: "ce", label: "Itens Certo/Errado" },
-        { value: "flashcards", label: "Flashcards" },
-        { value: "mapa", label: "Mapa mental" },
-      ], { lista: true });
-      if (!t) return;
-      const { abrirSeletorEscopo } = await import("./seletor-escopo.js");
-      const tit = { resumo: "Resumo de várias fontes", questoes: "Questões de várias fontes", ce: "Itens C/E de várias fontes", flashcards: "Flashcards de várias fontes", mapa: "Mapa mental de várias fontes" }[t];
-      abrirSeletorEscopo(app, { tipo: t, titulo: tit, varias: true });
-    },
+    // Estúdio direto: o resultado (resumo, questões, flashcards, mapa) é escolhido dentro dele.
+    "gerar-varias": () => abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", varias: true, escolherTipo: true }),
     "toggle-form": () => abrirImportarMaterial(app),
     // Baixar em LOTE: tudo, ou só a matéria que está sendo estudada.
     "baixar-todos-conteudos": async (el) => baixarLote(el, store.pendentesParaBaixar(), "todos os materiais"),
@@ -1089,6 +1079,12 @@ export default function renderDocumentos(root, app) {
     "ir-pratica": (el) => app.navigate("pratica", { topicoId: el.getAttribute("data-top") }),
 
     // Gerar a partir do material (pergunta o escopo: inteiro × tópico do sumário × faixa de páginas).
+    "doc-estudio": (el) => {
+      el.closest("details")?.removeAttribute("open");
+      const tipo = el.getAttribute("data-tipo");
+      const tit = { resumo: "Resumo do material", questoes: "Questões do material", flashcards: "Flashcards do material", mapa: "Mapa mental do material" }[tipo] || "Gerar com IA";
+      abrirSeletorEscopo(app, { tipo, titulo: tit, docId: el.getAttribute("data-id") });
+    },
     "doc-mapa": exigeConteudo(async (el) => {
       el.closest("details")?.removeAttribute("open");
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar mapa mental");
@@ -1133,19 +1129,21 @@ export default function renderDocumentos(root, app) {
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
       if (!escopo) return;
-      const r = await pedirNumero("Quantas questões a IA deve gerar?", { padrao: 5, min: 1, max: 30, nivel: true });
+      const r = await pedirNumero("Quantas questões a IA deve gerar?", { padrao: 5, min: 1, max: 30, nivel: true, formato: true });
       if (!r) return;
       const { n, dificuldade } = r;
+      const ce = r.formato === "ce";
+      const fn = ce ? store.gerarQuestoesCEDeDoc.bind(store) : store.gerarQuestoesDeDoc.bind(store);
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(
-        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarQuestoesDeDoc.bind(store)) : store.gerarQuestoesDeDoc(id, n, dificuldade, escopo.bloco),
-        { botao: el, msg: "Gerando questões…" }
+        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, fn) : fn(id, n, dificuldade, escopo.bloco),
+        { botao: el, msg: ce ? "Gerando itens Certo/Errado…" : "Gerando questões…" }
       );
       store.encerrarLoteGeracao();
       if (qs == null) return;
-      toast(qs.length ? `${plural(qs.length, "questão criada", "questões criadas")}.` : "Nada gerado.", qs.length ? "ok" : "erro");
-      if (qs.length) app.navigate("pratica", { lote, loteRotulo: rot });
+      toast(qs.length ? (ce ? `${plural(qs.length, "item C/E criado", "itens C/E criados")}.` : `${plural(qs.length, "questão criada", "questões criadas")}.`) : "Nada gerado.", qs.length ? "ok" : "erro");
+      if (qs.length) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
     }),
     "doc-questoes-ce": exigeConteudo(async (el) => {
       el.closest("details")?.removeAttribute("open");
@@ -1559,14 +1557,18 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
           <input id="doc-curso" type="text" value="${esc(cursoSelecionado)}" placeholder="Ex.: Legislação Penal Especial" />
         </label>
       </div>
-      <p class="muted small u-mt-0">Curso que não é disciplina do seu edital (Legislação Penal Especial, Difusos e Coletivos) entra pelo nome dele e ganha grupo próprio. Material geral (edital, guia, resumo de véspera) pode ficar sem nenhum — vai para "Avulsos (sem disciplina)", no fim da lista e dos seletores.</p>
-      <label class="btn btn-ghost btn-file" data-tip="PDF, imagem ou texto (.txt). Pode escolher VÁRIOS de uma vez (eles entram em fila) ou arrastar os arquivos para este cartão.">${icone("paperclip")} ${alvo ? "Selecionar arquivo" : "Selecionar arquivos"}
+      <label class="drop-zona" data-tip="PDF, imagem ou texto (.txt). Pode escolher VÁRIOS de uma vez (eles entram em fila).">${icone("paperclip")}<span><b>${alvo ? "O arquivo novo" : "PDF, imagem ou .txt"}</b> — clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
         <input id="doc-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
       </label>
-      <label>Conteúdo <textarea id="doc-texto" rows="6" placeholder="${esc("Cole aqui o conteúdo da aula (ou importe um arquivo acima).\nEx.: Atos administrativos são toda manifestação unilateral de vontade da Administração… Atributos: presunção de legitimidade, imperatividade, autoexecutoriedade…")}"></textarea></label>
+      <label class="mb-campo u-mt-12">Conteúdo — preenchido pelo arquivo, ou cole aqui <textarea id="doc-texto" rows="5" placeholder="Ex.: Atos administrativos são toda manifestação unilateral de vontade da Administração… Atributos: presunção de legitimidade, imperatividade, autoexecutoriedade…"></textarea></label>
       <div id="doc-estrutura"></div>
-      <p class="muted small">De PDFs e imagens, o texto é extraído automaticamente. Páginas escaneadas ou com tabelas e organogramas ficam pendentes e podem ser processadas com a Visão (IA) quando você quiser (apenas nelas).</p>
-      <p class="muted small">Importe apenas material que você tem direito de usar. O conteúdo fica só neste dispositivo. PDFs protegidos por senha/DRM não são abertos (o app não burla proteções).</p>
+      <details class="ed-ajuda"><summary>Como a importação funciona</summary>
+        <ul class="u-m-0">
+          <li>De PDFs e imagens, o texto é extraído automaticamente. Páginas escaneadas ou com tabelas e organogramas ficam pendentes e podem ser lidas com a Visão (IA) depois, só nelas.</li>
+          <li>Curso que não é disciplina do edital (Legislação Penal Especial, Difusos e Coletivos) entra pelo nome dele e ganha grupo próprio. Material geral pode ficar sem disciplina — vai para «Avulsos».</li>
+          <li>O conteúdo fica só neste dispositivo. PDFs protegidos por senha/DRM não são abertos.</li>
+        </ul>
+      </details>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="cancelar-form">Cancelar</button>
         <button class="btn btn-primary" data-action="add-doc">${alvo ? "Atualizar material" : "Salvar na base"}</button>
@@ -1580,7 +1582,7 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
 // então NÃO uso o render-loop completo; uso abrirJanela + estado local `pend`.
 // Os pendentes (pdf/img/paginas/estrutura) vivem em `pend` (não nos globais), p/ não
 // interferir nos handlers inline de estrutura dos materiais JÁ SALVOS.
-export function abrirImportarMaterial(app, alvoId = null) {
+export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = null } = {}) {
   const { store } = app;
   const st0 = store.get();
   const alvo = alvoId ? st0.documentos.find((d) => d.id === alvoId) || null : null;
@@ -1601,6 +1603,8 @@ export function abrirImportarMaterial(app, alvoId = null) {
   const pend = { pdf: null, img: null, paginas: null, estrutura: null };
   abrirJanela({
     titulo: alvo ? "Atualizar material" : "Adicionar material",
+    tamanho: "md",
+    semTelaCheia: true,
     corpoHTML: formHTML(opcoesTopico, alvo, opcoesDisciplina, discAtual, cursoAtual),
     aoMontar: (overlay, fechar) => {
       const corpo = overlay.querySelector(".mm-corpo");
@@ -1930,6 +1934,13 @@ export function abrirImportarMaterial(app, alvoId = null) {
           if (arquivos.length > 1) return importarFila(arquivos);
           await lerArquivo(arquivos[0]);
         });
+        // Arquivos que chegaram de fora (a entrada única do Hoje): entram pelo mesmo caminho.
+        if (arquivosIniciais && arquivosIniciais.length) {
+          const dt = new DataTransfer();
+          arquivosIniciais.forEach((f) => dt.items.add(f));
+          fileInput.files = dt.files;
+          fileInput.dispatchEvent(new Event("change"));
+        }
       }
 
       bindActions(corpo, {
@@ -2146,13 +2157,14 @@ function docHTML(store, st, d, busca, grupoNome = "") {
     ? `<span class="doc-data" data-tip="O texto deste material está no seu cofre e ainda não foi baixado NESTE aparelho. Ele desce sozinho quando você usar o material — ou clique para baixar agora." data-tip-pos="cima-esq"><a href="#" class="lnk" data-action="baixar-conteudo" data-id="${d.id}">${icone("cloud")} baixar conteúdo</a></span>`
     : "";
   // Conteúdo dos dois menus: só vai ao DOM quando o menu é aberto (ver `adiar`).
+  // Cada saída abre o Estúdio de geração já com ESTE material (um passo só, com ajustes recolhidos).
   const popGerar = `
                    <div class="doc-mais-pop" role="menu">
-                     <button class="menu-item" data-action="doc-flashcards" data-id="${d.id}" data-tip="A IA CRIA flashcards (frente/verso) a partir do conteúdo deste material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("layers")}</span> Flashcards</button>
-                     <button class="menu-item" data-action="doc-questoes" data-id="${d.id}" data-tip="A IA gera questões de múltipla escolha novas a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões (múltipla escolha)</button>
-                     <button class="menu-item" data-action="doc-questoes-ce" data-id="${d.id}" data-tip="A IA gera afirmações Certo/Errado novas a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("check")}</span> Questões Certo/Errado</button>
+                     <button class="menu-item" data-action="doc-estudio" data-tipo="resumo" data-id="${d.id}" data-tip="Um resumo deste material, que abre como página editável no Caderno." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Resumo</button>
+                     <button class="menu-item" data-action="doc-estudio" data-tipo="questoes" data-id="${d.id}" data-tip="Questões novas a partir do conteúdo — múltipla escolha ou Certo/Errado." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões</button>
+                     <button class="menu-item" data-action="doc-estudio" data-tipo="flashcards" data-id="${d.id}" data-tip="Flashcards (frente/verso) a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("layers")}</span> Flashcards</button>
+                     <button class="menu-item" data-action="doc-estudio" data-tipo="mapa" data-id="${d.id}" data-tip="Um mapa mental do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${iconMapa}</span> Mapa mental</button>
                      <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Extrair questões prontas</button>
-                     <button class="menu-item" data-action="doc-mapa" data-id="${d.id}" data-tip="A IA monta um mapa mental do conteúdo deste material." data-tip-pos="cima-esq"><span class="menu-ico">${iconMapa}</span> Mapa mental</button>
                    </div>`;
   const popMais = `
             <div class="doc-mais-pop" role="menu">

@@ -23,10 +23,25 @@ export function abrirPaleta(app) {
     { id: "pratica-ce", label: "Questões C/E", icone: "check-check", grupo: "Prática" },
   ];
   // Ações (Onda 6): a nota rápida também tem que ser alcançável no celular, que não tem Alt+N.
-  const acoes = [{ kind: "nav", label: "Nota rápida", sub: "Alt+N · vai para um caderno", icone: "notebook-pen", run: () => import("./nota-rapida.js").then((m) => m.abrirNotaRapida(app)) }];
+  // (02/12/2026, auditorias) Criar de qualquer tela, inclusive no celular: «Gerar com IA» abre o
+  // Estúdio de geração (escolhendo a saída) e «Adicionar …» abre a janela de cada tipo. Os
+  // imports são dinâmicos: a paleta não puxa as telas para o carregamento inicial.
+  const estudio = (o) => import("./screens/seletor-escopo.js").then((m) => m.abrirSeletorEscopo(app, o));
+  const acoes = [
+    { kind: "nav", label: "Gerar com IA", sub: "resumo, questões, flashcards ou mapa", icone: "sparkles", run: () => estudio({ tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true }) },
+    { kind: "nav", label: "Nota rápida", sub: "Alt+N · vai para um caderno", icone: "notebook-pen", run: () => import("./nota-rapida.js").then((m) => m.abrirNotaRapida(app)) },
+  ];
+  const adicionar = [
+    { label: "Adicionar questões", icone: "list-checks", run: () => import("./screens/questoes-add.js").then((m) => m.abrirAddQuestoes(app, {}, "mc")) },
+    { label: "Adicionar material", icone: "library", run: () => import("./screens/documentos.js").then((m) => m.abrirImportarMaterial(app)) },
+    { label: "Criar flashcards", icone: "layers", run: () => import("./screens/flashcards.js").then((m) => m.abrirCriarFlashcards(app)) },
+    { label: "Adicionar erro ao caderno", icone: "bandage", run: () => import("./screens/erros.js").then((m) => m.abrirAdicionarErro(app)) },
+    { label: "Adicionar tarefas", icone: "calendar-plus", run: () => import("./screens/planejamento.js").then((m) => m.abrirAdicionarTarefas(app)) },
+    { label: "Importar lei", icone: "scroll-text", run: () => import("./screens/leiseca/importar.js").then((m) => m.abrirImportarLei(app)) },
+  ].map((x) => ({ kind: "nav", sub: "Adicionar", ...x }));
   const telas = [...NAV_ITENS, ...EXTRAS].map((it) => ({ kind: "nav", label: it.label, sub: it.grupo, icone: it.icone, run: () => app.navigate(it.id) }));
   const atalhos = (cfg.atalhos || []).map((a) => ({ kind: "nav", label: a.nome, sub: "Atalho", icone: a.icone || "star", run: () => ativarAtalho(app, a) }));
-  const navegaveis = [...acoes, ...telas, ...atalhos];
+  const navegaveis = [...acoes, ...telas, ...adicionar, ...atalhos];
 
   const ov = document.createElement("div");
   ov.className = "paleta-overlay";
@@ -54,7 +69,7 @@ export function abrirPaleta(app) {
 
   function filtrar(q) {
     const t = q.trim().toLowerCase();
-    const nav = (t ? navegaveis.filter((it) => it.label.toLowerCase().includes(t)) : navegaveis).slice(0, 8);
+    const nav = (t ? navegaveis.filter((it) => it.label.toLowerCase().includes(t) || (it.sub || "").toLowerCase().includes(t)) : navegaveis).slice(0, 8);
     resultados = nav.slice();
     // Redesign C13: sem o botão flutuante, a conversa com o Mentor começa aqui. Com a busca
     // vazia, o 1º item retoma a conversa (o mesmo #chat-panel, com o histórico).

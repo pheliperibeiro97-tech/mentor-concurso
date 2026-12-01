@@ -3,6 +3,7 @@
 //  • 'ce' = Certo/Errado     (rota "pratica-ce", título "Questões C/E")
 // Itens C/E são modelados como questão de 2 alternativas ["Certo","Errado"],
 // então tentativas, Caderno de Erros e Acompanhamento funcionam igual.
+import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, pedirTexto, focarItem, explicacaoIAHTML, abrirJanela , plural, comOcupado } from "../ui.js";
 import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
@@ -169,6 +170,7 @@ function renderTreino(root, app, formato) {
   root.innerHTML = `
     <div class="barra-acoes">
       ${addQuestoesBotaoHTML(s.addState.aberto, formato)}
+      <button class="btn btn-ia btn-sm" data-action="pr-gerar" data-tip="A IA cria ${formato === "ce" ? "itens Certo/Errado" : "questões"} a partir de um material ou de várias fontes${s.filtroTop.sel.length === 1 ? " (já com o tópico do filtro)" : ""}.">${icone("sparkles")} Gerar com IA</button>
       ${nPraticar ? "" : `<button class="btn btn-sm fc-foco-btn" data-action="entrar-foco" ${questoes.length ? "" : "disabled"} data-tip="Resolver uma a uma, em tela cheia, sem distração (respeita o filtro atual).">${icone("expand")} Modo foco</button>`}
       <button class="btn btn-sm btn-treinar" data-action="treinar-erradas" ${nErradas ? "" : "disabled"} data-tip="Refaz, em branco, todas as que você errou. Cada uma sai da lista quando você acerta.">Treinar erros (<span class="num">${nErradas}</span>)</button>
       <span class="spacer"></span>
@@ -237,6 +239,12 @@ function renderTreino(root, app, formato) {
   }
 
   bindActions(root, {
+    // Estúdio de geração: herda o formato da tela e o tópico do filtro (se houver só um).
+    "pr-gerar": () => {
+      const st0 = app.store.get();
+      const tid = s.filtroTop.sel.length === 1 && st0.topicos.some((t) => t.id === s.filtroTop.sel[0]) ? s.filtroTop.sel[0] : null;
+      abrirSeletorEscopo(app, { tipo: formato === "ce" ? "ce" : "questoes", titulo: formato === "ce" ? "Gerar itens Certo/Errado" : "Gerar questões", topicoId: tid });
+    },
     ...addQuestoesHandlers(root, app, s.addState, formato),
     ...bindFocoCrono({}), // cronômetro do foco (toggle/prog/reg/livre) — módulo compartilhado
     "entrar-foco": () => {

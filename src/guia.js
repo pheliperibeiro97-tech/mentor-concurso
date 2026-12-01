@@ -37,8 +37,8 @@ export const GUIA = [
         <li><b>Soltas</b> — lista livre, sem dia.</li>
         <li><b>Rotina semanal</b> — modelos recorrentes (ex.: toda segunda: X).</li>
         <li><b>Datadas</b> — num dia específico (arrastáveis entre os dias); dá para marcar <b>dias de folga</b>.</li>
-        <li><b>Pedir plano ao Mentor</b> (IA) — a partir de um diagnóstico (tempo/dia e nível por disciplina), monta tarefas datadas priorizando relevância e lacunas, com <b>preview editável</b>; também refina o plano e corrige a rota das atrasadas.</li>
-        <li><b>Importar</b> um cronograma externo (a IA estrutura) e <b>exportar</b> (.ics, .csv, .json ou imprimir).</li>
+        <li><b>Montar a semana</b> — sem IA e individual: cada tópico é pesado pela relevância, pelo que falta estudar, pelo seu <b>aproveitamento</b>, <b>erros pendentes</b>, <b>dias sem contato</b>, <b>flashcards vencidos</b> e pela distância da prova; as durações saem do <b>seu ritmo</b> (páginas por minuto e tempo por questão registrados); tópico que já tem tarefa na semana não se repete; e cada tarefa mostra <b>o porquê</b>. Você confere tudo no <b>preview editável</b> e pode refinar com a IA.</li>
+        <li><b>Adicionar tarefas</b> — uma janela com <b>Na semana</b> (cronograma por dia: fiel ao texto ou adaptado à sua realidade pela IA) e <b>Avulsas</b> (sem dia). Também <b>exportar</b> (.ics, .csv, .json ou imprimir).</li>
       </ul>` },
 
   { id: "acompanhamento", grupo: "Rotina", titulo: "Acompanhamento", html: `
@@ -80,6 +80,15 @@ export const GUIA = [
         <li><b>Busca por significado</b> (IA) — acha pelo sentido; é preciso indexar ("separar") os materiais antes.</li>
         <li>Cada material pode ser <b>grifado</b> (selecione o texto) e ter os <b>tópicos detectados</b> pela IA para agendar revisão.</li>
         <li><b>Gerar de várias fontes</b> — junte materiais, resumos, notas, aulas transcritas e até arquivos do computador, diga o <b>foco</b> (ex.: «prescrição e decadência») e gere um <b>resumo</b> (com «Salvar em PDF»), questões, itens C/E, flashcards ou um mapa. A IA recebe os trechos que mais falam do foco, de todas as fontes marcadas, e o resumo cita de onde veio cada parte. O mesmo modo aparece em «Gerar com IA» de Resumos, Questões, Flashcards e Mapas.</li>
+      </ul>` },
+
+  { id: "gerar", grupo: "Estudar", titulo: "Gerar com IA e adicionar", html: `
+      <p>Duas famílias de botões, com o mesmo jeito em todo o app:</p>
+      <ul>
+        <li><b>✦ Gerar com IA</b> abre sempre o <b>Estúdio de geração</b>: escolha <b>o que</b> (resumo, questões, flashcards ou mapa mental), <b>de onde</b> (um material, com as partes do índice se quiser; <b>várias fontes</b> — materiais, resumos, notas, aulas, lei seca, jurisprudência, arquivos do computador ou tudo <b>de um tópico</b>; ou, no resumo, <b>compilar do acervo</b>) e, só se quiser, <b>Ajustar</b> quantidade, formato (Múltipla escolha ou Certo/Errado) e nível. A janela lembra a última escolha.</li>
+        <li><b>Adicionar / Criar / Importar</b> abre uma janela em <b>abas</b>, uma forma de trazer por vez — por exemplo, em Flashcards: <b>Um cartão</b>, <b>Vários / Anki</b> ou <b>Das minhas questões</b>; em Questões: <b>Colar ou arquivo</b> (inclusive o PDF do Qconcursos), <b>De um material</b> ou <b>Prova oficial</b>. Arquivos entram pela área de arrastar.</li>
+        <li>Nos formulários, o Mentor <b>propõe o tópico</b> pelo que você escreve («Classifiquei em …»); você troca com um toque.</li>
+        <li>Da paleta <b>Ctrl+K</b> (no celular, a barra «Ir para… ou perguntar»), qualquer tela chega ao «Gerar com IA» e aos atalhos «Adicionar …».</li>
       </ul>` },
 
   { id: "leijuris", grupo: "Estudar", titulo: "Lei Seca · Jurisprudência", html: `
@@ -251,7 +260,7 @@ export const GUIA = [
   { id: "dados", grupo: "IA, dados e privacidade", titulo: "Dados, backup e privacidade", html: `
       <p>Seus dados ficam <b>no seu dispositivo</b> (navegador: localStorage; app desktop: SQLite) — nada é enviado a um servidor do app. Quando você usa um recurso de IA, apenas o conteúdo daquela operação vai ao provedor que você conectou.</p>
       <ul>
-        <li>Configurações está em <b>abas</b>: <b>Estudo &amp; prova</b> (metas, dias, revisão de tópicos, desempenho), <b>IA</b>, <b>Aparência</b> (tema Claro/Escuro, notificações, cores da marcação, barra lateral) e <b>Dados &amp; concurso</b> (concurso, sincronização na nuvem, backup e a zona de risco do "apagar tudo").</li>
+        <li>Configurações está em <b>abas</b>: <b>Estudo &amp; prova</b> (metas, dias, revisão de tópicos, desempenho), <b>IA</b>, <b>Aparência</b> (tema Claro/Escuro, paleta de cores — Floresta, Azul, Neutra ou Ameixa —, notificações, cores da marcação, barra lateral) e <b>Dados &amp; concurso</b> (concurso, sincronização na nuvem, backup e a zona de risco do "apagar tudo").</li>
         <li>As Configurações <b>salvam automaticamente</b> conforme você mexe.</li>
         <li>Em <b>Dados &amp; concurso</b> você pode <b>exportar</b> (backup), <b>importar</b> e <b>apagar</b> tudo.</li>
         <li>As <b>notificações</b> (lembrete diário, revisões, inatividade, marcos) são opcionais e só disparam no app desktop.</li>

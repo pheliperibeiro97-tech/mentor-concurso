@@ -182,7 +182,7 @@ export default function renderHoje(root, app) {
 
     ${reta.ativo ? retaFinalHTML(metas) : ""}
 
-    ${filaHTML(store)}
+    ${filaHTML(store, { onde: "hoje" })}
 
     <div class="hoje-grid">
     <section class="foco-hero" style="--cor:${faseInfo.cor}" aria-labelledby="foco-titulo">
@@ -243,24 +243,14 @@ export default function renderHoje(root, app) {
   // já preenchido (e cada formulário propõe disciplina e tópico sozinho).
   const paragrafos = (t) => t.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   ligarEntradaUnica(root, app, {
-    questao: (t) => abrirAddQuestoes(app, { textoSalvo: t }, "me"),
+    questao: (t) => abrirAddQuestoes(app, { textoSalvo: t }, "mc"),
     "questao-ce": (t) => abrirAddQuestoes(app, { textoSalvo: t }, "ce"),
     erro: (t) => abrirAdicionarErro(app, t),
     flashcard: (t) => abrirCriarFlashcards(app, t),
     resumo: (t) => abrirEditarResumo(app, { prefill: { titulo: t.split(/\n/)[0].slice(0, 80), conteudoHTML: paragrafos(t) } }),
     tarefa: (t) => abrirAdicionarTarefas(app, t),
-    lei: (t) => { abrirImportarLei(app); toast(`Procure «${t.slice(0, 60)}» na importação de leis.`, "ok"); },
-    material: (_t, arquivos) => {
-      abrirImportarMaterial(app);
-      // Entrega os arquivos ao formulário como se tivessem sido arrastados para ele.
-      setTimeout(() => {
-        const alvo = document.querySelector(".form-doc");
-        if (!alvo || !arquivos || !arquivos.length) return;
-        const dt = new DataTransfer();
-        arquivos.forEach((f) => dt.items.add(f));
-        alvo.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
-      }, 150);
-    },
+    lei: (t) => abrirImportarLei(app, { buscaInicial: t }),
+    material: (_t, arquivos) => abrirImportarMaterial(app, null, { arquivosIniciais: arquivos }),
   });
   ligarFila(root, app, { abrirProposta: () => abrirPropostaSessao(store, app) });
 

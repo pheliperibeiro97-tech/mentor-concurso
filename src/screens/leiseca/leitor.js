@@ -987,7 +987,9 @@ export function ultimoInfoBadgeHTML(st) {
     // Edição oficial mais nova que a importada (consulta automática ao tribunal): importar com um toque.
     const of = oficiais[t];
     const novo = of && of.n > (p ? p.n : 0) ? ` ${chipNovidadeHTML(t, of)}` : "";
-    return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${site}</span>`;
+    const ultimaUrl = of && of.url;
+    const verUltimo = ultimaUrl ? ` <a class="ui-site" href="${esc(ultimaUrl)}" target="_blank" rel="noopener" data-tip="Abrir o nº ${esc(of.n)} no site oficial (ler na íntegra ou imprimir).">ler nº ${esc(of.n)} ↗</a>` : "";
+    return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${verUltimo || site}</span>`;
   };
   const oficiais = lerInformativosOficiais();
   // Jurisprudência em Teses (STJ): última edição importada × última publicada.
@@ -997,7 +999,8 @@ export function ultimoInfoBadgeHTML(st) {
     const of = oficiais.JT;
     const num = nImp ? ` nº <b class="tabnums">${nImp}</b>` : ` <span class="muted small">— nenhuma ainda</span>`;
     const novo = of && of.n > nImp ? ` ${chipNovidadeHTML("JT", of)}` : "";
-    return `<span class="ui-item"><b>Teses STJ</b>${num}${novo} <a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abrir a Jurisprudência em Teses no site do STJ.">site ↗</a></span>`;
+    const link = of && of.url ? `<a class="ui-site" href="${esc(of.url)}" target="_blank" rel="noopener" data-tip="Abrir a edição ${esc(of.n)} no site do STJ (ler ou imprimir).">ler nº ${esc(of.n)} ↗</a>` : `<a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abrir a Jurisprudência em Teses no site do STJ.">site ↗</a>`;
+    return `<span class="ui-item"><b>Teses STJ</b>${num}${novo} ${link}</span>`;
   };
   const quando = oficiais.verificadoEm ? new Date(oficiais.verificadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
   return `<div class="ultimo-info">
