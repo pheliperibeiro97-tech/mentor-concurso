@@ -297,16 +297,14 @@ export function selecionarArtigos(artigos, spec) {
 // capability http:default (planalto.gov.br). O Planalto é ISO-8859-1 → decodifica pelo charset.
 export async function buscarLeiPlanalto(url) {
   const temTauri = typeof window !== "undefined" && (window.__TAURI_INTERNALS__ || window.__TAURI__);
-  if (!temTauri) {
-    const e = new Error("A busca direta no Planalto só funciona no app desktop. Cole o texto da lei aqui.");
-    e.code = "SEM_DESKTOP";
-    throw e;
+  // fetch do plugin-http (Tauri v2); fallback ao global antigo se existir. Na WEB (sem Tauri), a
+  // função /v1/fontes do próprio site busca o Planalto do lado do servidor (o CORS barra o direto).
+  let fetchTauri = null;
+  if (temTauri) {
+    try { fetchTauri = (await import("@tauri-apps/plugin-http")).fetch; }
+    catch { fetchTauri = window.__TAURI__?.http?.fetch; }
   }
-  // fetch do plugin-http (Tauri v2); fallback ao global antigo se existir.
-  let fetchTauri;
-  try { fetchTauri = (await import("@tauri-apps/plugin-http")).fetch; }
-  catch { fetchTauri = window.__TAURI__?.http?.fetch; }
-  if (!fetchTauri) { const e = new Error("A busca direta no Planalto só funciona no app desktop. Cole o texto da lei aqui."); e.code = "SEM_DESKTOP"; throw e; }
+  if (!fetchTauri) fetchTauri = (u) => fetch("/v1/fontes?u=" + encodeURIComponent(u));
 
   let res;
   try {

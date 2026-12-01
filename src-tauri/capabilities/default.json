@@ -18,7 +18,12 @@
         { "url": "https://script.google.com/*" },
         { "url": "https://script.googleusercontent.com/*" },
         { "url": "https://www.planalto.gov.br/*" },
-        { "url": "https://planalto.gov.br/*" }
+        { "url": "https://planalto.gov.br/*" },
+        { "url": "https://processo.stj.jus.br/*" },
+        { "url": "https://ww2.stj.jus.br/*" },
+        { "url": "https://www.stj.jus.br/*" },
+        { "url": "https://www.stf.jus.br/*" },
+        { "url": "https://portal.stf.jus.br/*" }
       ]
     }
   ]

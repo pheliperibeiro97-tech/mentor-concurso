@@ -8,6 +8,7 @@ import { esc, fmtData, todayISO } from "../../util.js";
 import { progressRing } from "../../viz.js";
 import { icone } from "../../icones.js";
 import { CATALOGO_LEIS } from "../../legis.js";
+import { lerEstado as lerInformativosOficiais, chipNovidadeHTML } from "../../informativos.js";
 import { S, rotuloRevogado } from "./estado.js";
 import { nomeTopico } from "./pickers.js";
 
@@ -982,12 +983,18 @@ export function ultimoInfoBadgeHTML(st) {
   const item = (t) => {
     const p = porTrib[t];
     const num = p ? ` nº <b class="tabnums">${p.n}</b>${p.data ? ` <span class="muted">· ${esc(p.data)}</span>` : ""}` : ` <span class="muted small">— nenhum ainda</span>`;
-    const site = SITES_INFORMATIVO[t] ? ` <a class="ui-site" href="${SITES_INFORMATIVO[t]}" target="_blank" rel="noopener" data-tip="Abrir os informativos no site oficial — copie o texto ou baixe o PDF e importe aqui.">abrir site ↗</a>` : "";
-    return `<span class="ui-item"><b>${esc(t)}</b>${num}${site}</span>`;
+    const site = SITES_INFORMATIVO[t] ? ` <a class="ui-site" href="${SITES_INFORMATIVO[t]}" target="_blank" rel="noopener" data-tip="Abrir os informativos no site oficial.">site ↗</a>` : "";
+    // Edição oficial mais nova que a importada (consulta automática ao tribunal): importar com um toque.
+    const of = oficiais[t];
+    const novo = of && of.n > (p ? p.n : 0) ? ` ${chipNovidadeHTML(t, of)}` : "";
+    return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${site}</span>`;
   };
+  const oficiais = lerInformativosOficiais();
+  const quando = oficiais.verificadoEm ? new Date(oficiais.verificadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
   return `<div class="ultimo-info">
     <span class="ui-lbl">${icone("scale")} Informativos</span>
     ${todos.map(item).join('<span class="ui-div"></span>')}
+    <button class="ui-verificar" data-action="verificar-informativos" data-tip="${quando ? `Consultado nos sites do STF e do STJ em ${esc(quando)}.` : "Consultar agora os sites do STF e do STJ."}" aria-label="Verificar novos informativos">${icone("refresh-cw")} Verificar</button>
   </div>`;
 }
 // F2 — cor do chip de ramo do direito (leitura visual instantânea na lista de jurisprudência).
