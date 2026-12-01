@@ -580,7 +580,7 @@ function editalArvoreHTML(estado, st) {
         <button type="button" class="lnk pv-lnk" data-action="ed-todas">Marcar todas</button>
         <button type="button" class="lnk pv-lnk" data-action="ed-nenhuma">Nenhuma</button>
       </div>
-      <p class="pv-legenda">${icone("info")} Marcar uma disciplina inclui todos os tópicos dela, menos os que já estão no edital — esses vêm de fora e só entram se você marcar um a um.</p>
+      <p class="pv-legenda">${icone("info")}<span>Marcar uma disciplina inclui todos os tópicos dela, menos os que já estão no edital — esses vêm de fora e só entram se você marcar um a um.</span></p>
     </div>`;
 
   // O botão diz o que acontece: tópicos EM disciplinas, e quantas delas são novas (a existente
@@ -1043,7 +1043,7 @@ function aulasArvoreHTML(est, st, store) {
     return `<div class="pv-arv-grupo">
         <div class="pv-grupo-cab"><span>${icone("book-open")} ${esc(g.rotulo)}</span><span class="pv-grupo-resumo">${plural(g.idx.length, "aula", "aulas")}</span>
           <button type="button" class="lnk pv-lnk" data-action="au-disc-grupo" data-a="${g.idx[0]}" data-tip="A disciplina limita com quais tópicos os assuntos podem ser ligados.">Trocar disciplina</button></div>
-        ${g.sem ? `<p class="pv-legenda is-aviso">${icone("triangle-alert")} Sem disciplina, os assuntos são procurados no edital inteiro.</p>` : g.fora ? `<p class="pv-legenda">${icone("info")} Fora do edital: as aulas entram no plano, sem vínculo com tópico.</p>` : ""}
+        ${g.sem ? `<p class="pv-legenda is-aviso">${icone("triangle-alert")}<span>Sem disciplina, os assuntos são procurados no edital inteiro.</span></p>` : g.fora ? `<p class="pv-legenda">${icone("info")}<span>Fora do edital: as aulas entram no plano, sem vínculo com tópico.</span></p>` : ""}
         ${html}
       </div>`;
   }).join("") || `<p class="pv-vazio">Nada neste filtro.</p>`;
@@ -1064,7 +1064,7 @@ function aulasArvoreHTML(est, st, store) {
         <button type="button" class="lnk pv-lnk" data-action="au-todas">Marcar todas</button>
         <button type="button" class="lnk pv-lnk" data-action="au-nenhuma">Nenhuma</button>
       </div>
-      <p class="pv-legenda">${icone("info")} Marcar a aula inclui os assuntos dela. Ligar um assunto a um tópico é à parte: só liga ao que já existe no edital — nenhum tópico é criado.</p>
+      <p class="pv-legenda">${icone("info")}<span>Marcar a aula inclui os assuntos dela. Ligar um assunto a um tópico é à parte: só liga ao que já existe no edital — nenhum tópico é criado.</span></p>
     </div>`;
   const rotulo = na ? `Adicionar ${plural(na, "aula", "aulas")}${ns ? ` e ${plural(ns, "assunto", "assuntos")} (${nl} ${nl === 1 ? "ligado" : "ligados"})` : ""}` : "Adicionar";
   const pe = `<div class="pv-pe">

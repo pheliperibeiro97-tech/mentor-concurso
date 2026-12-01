@@ -2,6 +2,7 @@
 // nova meta (estrutura/intervalo/livre), dividir em etapas e importar cronograma.
 // (Extraído mecanicamente de leiseca.js — comportamento idêntico.)
 import { abrirJanela, abrirJanelaFluxo, bindActions, toast, vazio, plural } from "../../ui.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../../revisao-lote.js";
 import { ligarImportArquivo } from "../../pdf.js";
 import { esc, fmtData } from "../../util.js";
 import { icone } from "../../icones.js";
@@ -185,13 +186,62 @@ export function abrirQuebrarMeta(app, tipo, id) {
   });
 }
 
+// REVISÃO das metas de leitura (v0.22 — kit src/revisao-lote.js). Cada linha é uma META (não
+// uma tarefa genérica): mostra a referência na ORDEM do cronograma (etapa 1, 2, …) com a norma e
+// o intervalo de artigos reconhecidos; ✎ corrige só aquela. Atenção sem bloqueio: referência
+// sem norma nem artigos, vazia; já é meta / repetida na lista começam de fora.
+function adMetas(st, disciplinaNome, lista = []) {
+  const norm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const jaMetas = new Set(st.indicacoes.filter((i) => i.metaLeitura).map((i) => norm(i.referencia)));
+  const intervalo = (s) => {
+    const m = String(s || "").match(/art(?:igos?|s)?\.?\s*(\d+)\s*[ºo°]?\s*(?:a|at[ée]|[-–—])\s*(\d+)/i);
+    return m ? `arts. ${Math.min(+m[1], +m[2])}–${Math.max(+m[1], +m[2])}` : (String(s || "").match(/art(?:igo)?\.?\s*(\d+)\s*[ºo°]?/i) ? `art. ${String(s).match(/art(?:igo)?\.?\s*(\d+)/i)[1]}` : "");
+  };
+  const dup = (ref, i, itens) => {
+    const n = norm(ref);
+    if (!n) return "";
+    if (jaMetas.has(n)) return "Já é uma meta";
+    return itens.slice(0, i).some((x) => norm(x.ref) === n) ? "Repetida nesta lista" : "";
+  };
+  return {
+    singular: "meta",
+    plural: "metas",
+    verbo: "Lançar",
+    titulo: (m) => m.ref,
+    numero: (m, i) => i + 1,
+    legenda: () => `Na ordem do cronograma: cada meta vira uma tarefa no Planejamento${disciplinaNome ? `, ligada a <b>${esc(disciplinaNome)}</b>` : ""}. A meta continua sendo de leitura (artigo e norma ficam guardados).`,
+    foraInicial: (m, i, itens) => !!dup(m.ref, i, itens),
+    atencao: (m) => {
+      const r = String(m.ref || "").trim();
+      if (!r) return "Referência vazia";
+      if (!normaDoTextoMeta(r) && !intervalo(r)) return "Referência incompleta — sem norma nem artigos";
+      return "";
+    },
+    linha: (m, i, { modo }) => {
+      const r = String(m.ref || "").trim();
+      const norma = normaDoTextoMeta(r);
+      const arts = intervalo(r);
+      const rep = dup(r, i, lista);
+      return `${pvTexto(r ? esc(r) : '<span class="pv-muted">(vazia)</span>', i, modo)}
+        <div class="pv-meta">
+          ${norma ? `<span class="pv-chip">${icone("scroll-text")} ${esc(nomeAmigavelLei ? nomeAmigavelLei(norma) || norma : norma)}</span>` : ""}
+          ${arts ? `<span class="pv-chip pv-mono">${esc(arts)}</span>` : ""}
+          ${rep ? `<span class="pv-chip is-dup">${icone("copy")} ${esc(rep)}</span>` : ""}
+        </div>`;
+    },
+    editor: (m) => `<label class="pv-campo"><span>Referência de leitura</span><input class="pv-inp" data-k="ref" value="${esc(m.ref || "")}" /></label>`,
+    lerEditor: (el, m) => { const v = el.querySelector('[data-k="ref"]')?.value; if (v !== undefined) m.ref = v; },
+  };
+}
+
 // Janela "Importar metas": cola um cronograma/tabela (ou PDF) → uma meta por linha, com
 // PREVIEW editável antes de lançar. Cada meta vira tarefa no Planejamento.
 export function abrirImportarMetas(app, tipo) {
   const { store } = app;
   const st = store.get();
   const opcDisc = `<option value="">— Geral (sem vínculo) —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
-  const estado = { linhas: null, texto: "", disciplinaId: "" };
+  const estado = { linhas: null, texto: "", disciplinaId: "", pv: null };
+  const adMetasDo = (st2, e) => adMetas(st2, (st2.disciplinas.find((d) => d.id === e.disciplinaId) || {}).nome || "", e.linhas || []);
   // Limpa uma linha de tabela/cronograma → instrução de leitura (tira nº de coluna, datas soltas, |, tabs).
   const limpar = (l) =>
     String(l || "").replace(/\t+/g, " ").replace(/\s*\|\s*/g, " · ").replace(/^\s*\d+[\).\-]\s*/, "").replace(/\s{2,}/g, " ").trim();
@@ -200,14 +250,10 @@ export function abrirImportarMetas(app, tipo) {
     semTelaCheia: true,
     titulo: "Importar metas de leitura",
     render: (corpo, { rerender, fechar }) => {
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.linhas);
       if (estado.linhas) {
-        corpo.innerHTML = `<div class="card form-leiseca">
-          <h3>${icone("calendar-check")} Revisar ${estado.linhas.length} ${estado.linhas.length === 1 ? "meta" : "metas"} antes de lançar</h3>
-          <p class="muted small u-m-0 u-mb-8">Edite ou remova (✕). Cada linha vira uma tarefa no Planejamento, vinculada à disciplina escolhida.</p>
-          <ul class="prev-editavel">${estado.linhas.map((t, i) => `<li class="prev-card"><div class="prev-card-l1"><input class="prev-inp im-meta" data-i="${i}" value="${esc(t)}" /><button class="prev-remover" data-action="im-rm" data-i="${i}">${icone("x")}</button></div></li>`).join("")}</ul>
-          <div class="form-acoes"><button class="btn btn-ghost" data-action="im-voltar">${icone("arrow-left")} Voltar</button><span class="spacer"></span><button class="btn btn-primary" data-action="im-lancar" ${estado.linhas.length ? "" : "disabled"}>Lançar ${estado.linhas.length} ${estado.linhas.length === 1 ? "meta" : "metas"}</button></div>
-        </div>`;
-        corpo.querySelectorAll(".im-meta").forEach((el) => el.addEventListener("input", () => { estado.linhas[+el.getAttribute("data-i")] = el.value; }));
+        if (!estado.pv) estado.pv = novoPv();
+        corpo.innerHTML = pvHTML(estado.linhas, estado.pv, adMetasDo(store.get(), estado), { voltar: "im-voltar", descartar: "im-cancelar", aceitar: "im-lancar" });
         return;
       }
       corpo.innerHTML = `<div class="card form-leiseca">
@@ -221,20 +267,24 @@ export function abrirImportarMetas(app, tipo) {
       if (file) ligarImportArquivo(file, { getCfg: () => store.get().config, contexto: "cronograma de metas de leitura (uma por linha)", onTexto: (t) => { const a = corpo.querySelector("#im-texto"); if (a) a.value = t; } });
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.linhas && estado.pv ? { itens: estado.linhas, pv: estado.pv, ad: adMetasDo(store.get(), estado) } : null), rerender, corpo }),
       "im-cancelar": () => fechar(),
-      "im-voltar": () => { estado.linhas = null; rerender(); },
-      "im-rm": (el) => { estado.linhas.splice(+el.getAttribute("data-i"), 1); rerender(); },
+      "im-voltar": () => { estado.linhas = null; estado.pv = null; rerender(); },
       "im-revisar": () => {
         estado.texto = corpo.querySelector("#im-texto")?.value || "";
         estado.disciplinaId = corpo.querySelector("#im-disc")?.value || "";
         const linhas = estado.texto.split(/\n+/).map(limpar).filter((l) => l.length > 2);
         if (!linhas.length) return toast("Cole ao menos uma linha de meta.", "erro");
-        estado.linhas = linhas;
+        estado.linhas = linhas.map((ref) => ({ ref })); // objeto: a revisão edita no lugar
+        estado.pv = null;
         rerender();
       },
       "im-lancar": () => {
+        pvSalvarEdicao(corpo, estado.linhas, estado.pv, adMetasDo(store.get(), estado));
+        estado.pv.editando = -1;
         let n = 0;
-        for (const ref of estado.linhas) if (store.criarMetaLeitura({ tipo, referencia: ref, disciplinaId: estado.disciplinaId || null })) n++;
+        for (const m of pvIncluidos(estado.linhas, estado.pv)) if (store.criarMetaLeitura({ tipo, referencia: m.ref, disciplinaId: estado.disciplinaId || null })) n++;
+        if (!n) return toast("Nenhuma meta incluída para lançar.", "erro");
         toast(`${n} ${n === 1 ? "meta criada" : "metas criadas"} (viraram tarefas no Planejamento).`, "ok");
         fechar();
         app.refresh();

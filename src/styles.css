@@ -8498,6 +8498,8 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-legenda.is-aviso { color: var(--warn-ink); }
 .pv-legenda { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-2xs); color: var(--muted); }
 .pv-legenda .ico { width: 13px; height: 13px; flex-shrink: 0; }
+.pv-legenda > span { flex: 1 1 auto; min-width: 0; } /* um bloco só: <b> no meio não vira coluna */
+.pv-alerta-linha { align-self: flex-start; }
 
 .pv-vazio { margin: 0; padding: 28px 0; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
 .pv-aviso-vazio { margin: 0; padding: 8px 12px; font-size: var(--fs-xs); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-sm); }

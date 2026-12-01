@@ -22,6 +22,10 @@
 //     editavel?(item) → false para itens que não se editam (padrão: todos, se houver editor)
 //     numero?(item, i) → número exibido (padrão i + 1; a prova usa a numeração oficial)
 //     titulo?(item) → texto curto do item, para os rótulos acessíveis («Incluir tarefa: …»)
+//     legenda?() → linha curta no topo explicando o efeito (ex.: «cada meta vira tarefa…»)
+//     foraInicial?(item, i, itens) → true para começar DE FORA (ex.: já existe / repetido)
+//     alertaNaLinha?: true quando a própria linha já mostra a correção (ex.: «Qual é a correta?»);
+//       senão o kit escreve o motivo da atenção na linha (fundo colorido sem motivo não diz nada)
 //     masc?: true quando o substantivo é masculino («itens» → «incluídos», «Todos»)
 //     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
@@ -108,6 +112,7 @@ function itemListaHTML(itens, i, pv, ad) {
       <span class="pv-num">${ad.numero ? ad.numero(it, i) : i + 1}</span>
       <div class="pv-conteudo">
         ${editando ? editorHTML(itens, i, ad) : ad.linha(it, i, { pv, modo: "lista", espiado: pv.espiar.has(i) })}
+        ${!editando && alerta && !(typeof ad.alertaNaLinha === "function" ? ad.alertaNaLinha(it) : ad.alertaNaLinha) ? `<span class="pv-alerta-tag pv-alerta-linha">${icone("triangle-alert")} ${esc(alerta)}</span>` : ""}
       </div>
       ${!editando && podeEditar ? `<button type="button" class="pv-ico" data-action="pv-editar" data-i="${i}" aria-label="Editar ${esc(nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1))}" data-tip="Editar">${icone("pencil-line")}</button>` : ""}
     </li>`;
@@ -168,6 +173,11 @@ function listaHTML(itens, vis, pv, ad) {
 // Markup completo da revisão. `acoesPe` = { voltar, descartar, aceitar } (nomes de data-action).
 // `opts.inline`: a revisão mora na própria página (não numa janela) — sem margens de janela.
 export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
+  // 1ª renderização: o que já existe (ou se repete) começa de fora — incluir é escolha explícita.
+  if (!pv.iniciado) {
+    pv.iniciado = true;
+    if (ad.foraInicial) itens.forEach((it, i) => { if (ad.foraInicial(it, i, itens)) pv.fora.add(i); });
+  }
   const total = itens.length;
   const nFora = [...pv.fora].filter((i) => i < total).length;
   const n = total - nFora;
@@ -197,6 +207,7 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         <button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>
         <button type="button" class="lnk pv-lnk" data-action="pv-nenhuma" ${n ? "" : "disabled"}>${flex(ad, "Nenhuma", "Nenhum")}</button>
       </div>
+      ${ad.legenda ? `<p class="pv-legenda">${icone("info")}<span>${ad.legenda()}</span></p>` : ""}
     </div>`;
 
   const corpo = pv.modo === "uma"

@@ -201,6 +201,8 @@ function adQuestoes(ce, st) {
     plural: ce ? "itens" : "questões",
     masc: ce,
     verbo: "Adicionar",
+    // «Qual é a correta?» já está na linha quando falta só o gabarito; os outros motivos o kit escreve.
+    alertaNaLinha: (q) => !ce && q.gabarito == null && (q.alternativas || []).filter((x) => (x || "").trim()).length >= 2 && !!(q.enunciado || "").trim(),
     titulo: (q) => q.enunciado,
     atencao: (q) => {
       if (!(q.enunciado || "").trim()) return ce ? "Sem afirmação" : "Sem enunciado";
