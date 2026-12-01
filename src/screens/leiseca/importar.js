@@ -196,7 +196,9 @@ function adLeiOficial(st, norma, artigos) {
     alertaNaLinha: false,
     limite: 80,
     travado: (a) => (ja(a) ? "Já no seu acervo" : ""),
-    foraInicial: (a) => !!ja(a) || !!a.revogado, // revogado começa em «Excluir»
+    // Revogado entra RISCADO por padrão, como o Planalto mostra: se sumisse, a pessoa não saberia
+    // se foi revogado ou se o sistema perdeu o artigo. «Não importar» é a escolha explícita.
+    foraInicial: (a) => !!ja(a),
     filtrosExtra: [
       { f: "vig", rot: "Vigentes", teste: (a) => !a.revogado },
       { f: "rev", rot: "Revogados", teste: (a) => !!a.revogado },
@@ -207,7 +209,7 @@ function adLeiOficial(st, norma, artigos) {
     // dois na tela confundia.
     resumoGrupo: (incl, todos) => `${plural(todos.length, "artigo", "artigos")}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "incluído" : "incluídos"}` : ""}`,
     atencao: (a) => (!leiNorm(a.texto) ? "Artigo sem texto" : ""),
-    legenda: () => `A letra exata da fonte oficial. <b>Revogados</b> começam em «Excluir» — você pode mantê-los riscados (ficam no acervo, fora do estudo) ou marcar como vigentes se o Planalto errou.${existentes.size ? " Artigos que <b>já estão no seu acervo</b> ficam como estão: as suas anotações não são tocadas." : ""}`,
+    legenda: () => `A letra exata da fonte oficial. <b>Revogados</b> entram <b>riscados</b>, como no Planalto: ficam no acervo, à vista, fora do estudo. Você pode não importá-los ou marcar como vigentes se o texto oficial errou.${existentes.size ? " Artigos que <b>já estão no seu acervo</b> ficam como estão: as suas anotações não são tocadas." : ""}`,
     // Lote dos revogados: UM botão «Para todos…» (só no filtro Revogados), e a escolha diz a
     // quantidade e o efeito — «Vigentes todos» não deixava claro que muda o estado jurídico.
     ferramentas: (pv) => (nRev && pv && pv.filtro === "rev" ? `<button type="button" class="lnk pv-lnk" data-action="lei-dec-todos" aria-haspopup="dialog">${icone("list-checks")} Para todos os ${nRev} revogados…</button>` : ""),
@@ -229,8 +231,8 @@ function adLeiOficial(st, norma, artigos) {
       let decisao = "";
       if (a.revogado && !ja(a)) {
         const seg = (v, rot) => `<button type="button" class="${d === v ? "on" : ""}" data-action="lei-dec" data-i="${i}" data-v="${v}" aria-pressed="${d === v}">${rot}</button>`;
-        const efeito = d === "excluir" ? "Não entra no acervo." : d === "riscar" ? "Entra riscado: fica no acervo como revogado, fora do estudo." : "Entra como vigente (o texto oficial marcou por engano).";
-        decisao = `<div class="pv-ju-dup pv-lei-rev"><div class="seg pv-seg pv-ju-seg" role="group" aria-label="O que fazer com ${esc(a.referencia)}, revogado">${seg("excluir", "Excluir")}${seg("riscar", "Manter riscado")}${seg("vigente", "Está vigente")}</div><p class="pv-ju-efeito">${efeito}</p></div>`;
+        const efeito = d === "excluir" ? "Não entra no acervo — você não o verá na Lei Seca." : d === "riscar" ? "Entra riscado, como no Planalto: fica no acervo à vista, marcado como revogado e fora do estudo." : "Entra como vigente (o texto oficial marcou por engano).";
+        decisao = `<div class="pv-ju-dup pv-lei-rev"><div class="seg pv-seg pv-ju-seg" role="group" aria-label="O que fazer com ${esc(a.referencia)}, revogado">${seg("riscar", "Riscado")}${seg("excluir", "Não importar")}${seg("vigente", "Está vigente")}</div><p class="pv-ju-efeito">${efeito}</p></div>`;
       }
       return `${pvTexto(ref, i, modo)}
         ${texto}
@@ -410,15 +412,15 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
         const ad = adLeiDo();
         const n = estado.artigos.filter((a) => a.revogado && !ad.travado(a)).length;
         const v = await escolher(`O que fazer com os ${n} artigos revogados?`, [
-          { label: `Excluir os ${n} — não entram no acervo`, value: "excluir" },
-          { label: `Manter os ${n} riscados — ficam no acervo como revogados, fora do estudo`, value: "riscar" },
+          { label: `Manter os ${n} riscados — como no Planalto: à vista no acervo, fora do estudo`, value: "riscar" },
+          { label: `Não importar os ${n} — não aparecem na Lei Seca`, value: "excluir" },
           { label: `Marcar os ${n} como VIGENTES — só se o texto oficial marcou por engano`, value: "vigente" },
         ]);
         if (!v) return;
         estado.artigos.forEach((a, i) => { if (!a.revogado || ad.travado(a)) return; if (v === "excluir") estado.pv.fora.add(i); else { estado.pv.fora.delete(i); a._dec = v; } });
         rerender();
         corpo.querySelector('[data-action="lei-dec-todos"]')?.focus({ preventScroll: true });
-        toast(v === "excluir" ? `Os ${n} revogados ficam de fora.` : v === "riscar" ? `Os ${n} revogados entram riscados.` : `Os ${n} revogados entram como vigentes.`, "ok");
+        toast(v === "excluir" ? `Os ${n} revogados não serão importados.` : v === "riscar" ? `Os ${n} revogados entram riscados.` : `Os ${n} revogados entram como vigentes.`, "ok");
       },
       "imp-preparar": async () => {
         lerForm(corpo);
