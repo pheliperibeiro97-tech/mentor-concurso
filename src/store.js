@@ -39,6 +39,7 @@ import * as areas from "./areas.js";
 import { parsearLeiHTML, buscarLeiPlanalto, selecionarArtigos } from "./legis.js";
 import * as provas from "./provas.js";
 import * as pdf from "./pdf.js";
+import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
 import { detectarEstrutura, montarEstruturaDeTopicos, acharPaginaSumario, paginasDeSumario, acharTopicoDoBloco, disciplinaDoMaterial, disciplinaDoDocumento, rotuloDocumento } from "./estrutura.js";
 import { buscarNoGuia } from "./guia.js";
 
@@ -3897,6 +3898,11 @@ export const store = {
   // (ex.: texto de PDF de banca tipo Qconcursos) e houver IA, faz a EXTRAÇÃO RICA (referência,
   // assunto, banca, ano, órgão + gabarito do bloco de respostas no final).
   async prepararQuestoesAuto(texto, formato) {
+    // PDF do Qconcursos: leitor próprio, sem IA (código, assunto, banca, prova e gabarito).
+    if (ehQconcursos(texto)) {
+      const qc = parseQconcursos(texto).filter((q) => !q.ce && q.alternativas.length >= 2);
+      if (qc.length) return qc;
+    }
     const det = this.prepararQuestoes(texto);
     if (det.length) return det;
     if (this.iaDisponivel()) {
@@ -4290,6 +4296,10 @@ export const store = {
   },
   // PREVIEW inteligente C/E: determinístico `|` primeiro; se nada e houver IA, extração rica do PDF.
   async prepararQuestoesCEAuto(texto) {
+    if (ehQconcursos(texto)) {
+      const qc = parseQconcursos(texto).filter((q) => q.ce && q.certo !== null).map((q) => ({ enunciado: q.enunciado, certo: q.certo, justificativa: "", referencia: q.referencia, assunto: q.assunto, banca: q.banca, ano: q.ano, orgao: q.orgao, numero: q.numero }));
+      if (qc.length) return qc;
+    }
     const det = this.prepararQuestoesCE(texto);
     if (det.length) return det;
     if (this.iaDisponivel()) {

@@ -95,8 +95,14 @@ const FRACAO_PAGINAS_FUNDO = 0.6; // acima disto, imagem de página cheia é fun
 // girados no lugar. A limpeza tem de acontecer aqui, e não só em Materiais: quem importava o
 // edital em PDF recebia "TRIBUNAL DE JUSTIÇA DE SÃO PAULO" repetido em toda página, e o
 // separador de edital lia essa linha como DISCIPLINA.
+// Exportação de caderno de questões (Qconcursos, TEC): o filtro de linhas repetidas entre páginas,
+// feito para cabeçalho/rodapé de apostila, apagava as ALTERNATIVAS — elas se repetem de uma
+// questão para outra («A As duas afirmativas são verdadeiras.»). Nesses PDFs vai o texto bruto.
+export const ehExportQuestoes = (t) => /qconcursos\.com|tecconcursos\.com\.br/i.test(String(t || "").slice(0, 6000));
 export async function extrairPdf(file) {
   const { paginas } = await extrairPdfPaginas(file);
+  const bruto = paginas.map((p) => p.texto).join("\n\n").trim();
+  if (ehExportQuestoes(bruto)) return bruto;
   return reordenarRotulosDeEdital(limparRuidoDePaginas(paginas)).map((p) => p.texto).join("\n\n").trim();
 }
 

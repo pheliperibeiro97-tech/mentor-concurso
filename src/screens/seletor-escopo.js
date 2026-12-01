@@ -47,7 +47,9 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
   // vários de uma vez (pedido do usuário: "e se eu quiser dois?"). Vazio = material inteiro.
   const estado = { docId: "", matBlocos: [], n: cfg.padrao, dificuldade: "medio",
     // Várias fontes: ids marcados ("doc:…", "res:…", "aula:…", "arq:…"), foco e arquivos soltos.
-    varias: !!varias, sel: new Set(), foco: "", filtro: "", arquivos: {}, lendo: 0 };
+    varias: !!varias, sel: new Set(), foco: "", filtro: "", arquivos: {}, lendo: 0,
+    // Resumo: em qual caderno a página nasce ("" = sem caderno).
+    cadernoId: "" };
   let ocupado = false;
   let rerender = () => {};
   let fecharJanela = () => {};
@@ -60,8 +62,15 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
   // app.refresh() com a janela ainda aberta por cima — no computador dava para ver a lista
   // atrás da caixa; no celular a janela ocupa a tela toda e a impressão era de que nada
   // acontecera depois de gerar.
-  function abrirResultado(lote, rot) {
+  function abrirResultado(lote, rot, res) {
     fecharJanela();
+    // Resumo vira PÁGINA do Caderno, aberta para editar (completar, reescrever, marcar) — e,
+    // dali, «PDF». Antes ia para a lista de resumos.
+    if (tipo === "resumo" && res && res.id) {
+      if (estado.cadernoId) store.moverResumoParaCaderno(res.id, estado.cadernoId);
+      app.navigate("resumos", { abrirPagina: res.id });
+      return;
+    }
     app.navigate(DESTINO[tipo] || "flashcards", { lote, loteRotulo: rot });
   }
 
@@ -95,17 +104,17 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
     toast(`Gerando ${cfg.rotulo} com IA…`);
     const rot = rotuloLote(escopo);
     const lote = store.iniciarLoteGeracao(rot);
-    let qtd = 0;
+    let qtd = 0, res = null;
     try {
-      const res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
+      res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
       qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
-      toast(qtd ? `Gerei ${qtd} ${cfg.rotulo} (IA).` : "A IA não retornou nada.", qtd ? "ok" : "erro");
+      toast(qtd ? (tipo === "resumo" ? "Resumo pronto — abri no caderno para você revisar e ajustar." : `Gerei ${qtd} ${cfg.rotulo} (IA).`) : "A IA não retornou nada.", qtd ? "ok" : "erro");
     } catch (e) {
       toast(humanizarErroIA(e), "erro");
     } finally {
       store.encerrarLoteGeracao();
       ocupado = false;
-      if (qtd) abrirResultado(lote, rot);
+      if (qtd) abrirResultado(lote, rot, res);
       else rerender();
     }
   }
@@ -127,22 +136,23 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
     toast(`Gerando ${cfg.rotulo} com IA a partir de ${estado.sel.size} fonte${estado.sel.size > 1 ? "s" : ""}…`);
     const rot = rotuloLote(escopo);
     const lote = store.iniciarLoteGeracao(rot);
-    let qtd = 0;
+    let qtd = 0, res = null;
     try {
-      const res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
+      res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
       qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
       const fora = av.semRelevancia && av.semRelevancia.length ? ` (sem nada sobre o foco: ${av.semRelevancia.join(", ").slice(0, 120)})` : "";
       if (!qtd) toast("A IA não retornou nada.", "erro");
       else if (tipo === "resumo" && res && res.id) {
-        // «Gerar um PDF sobre aquele aspecto»: o resumo já sai com o atalho para salvar em PDF.
-        toast(`Resumo pronto${fora}.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 15000, onAcao: () => imprimir(`Resumo — ${res.titulo}`, `<div class="print-meta">Fontes: ${esc((escopo.fonte.fontes || []).join("; "))}</div><div class="resumo-corpo">${sanitize(res.conteudoHTML || "")}</div>`) });
+        // A página abre no Caderno para editar; o «Salvar em PDF» fica aqui também.
+        const fontesTxt = (escopo.fonte.fontes || []).join("; ");
+        toast(`Resumo pronto${fora} — abri no caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo — ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
       } else toast(`Gerei ${qtd} ${cfg.rotulo} (IA)${fora}.`);
     } catch (e) {
       toast(humanizarErroIA(e), "erro");
     } finally {
       store.encerrarLoteGeracao();
       ocupado = false;
-      if (qtd) abrirResultado(lote, rot);
+      if (qtd) abrirResultado(lote, rot, res);
       else rerender();
     }
   }
@@ -170,6 +180,17 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
       ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}
       <div class="vf-lista" data-rolagem="vf-lista">${grupos || `<p class="muted small">Nada encontrado.</p>`}</div>
       <p class="muted small u-mt-8">${n ? `${n} fonte${n > 1 ? "s" : ""} marcada${n > 1 ? "s" : ""}.` : "Marque as fontes que entram."} Com foco, a IA recebe os trechos que mais falam dele, de todas as fontes marcadas.</p>`;
+  }
+
+  // Onde a página do resumo nasce (Caderno).
+  function cadernoDestinoHTML(st) {
+    const cads = st.cadernos || [];
+    if (!cads.length) return "";
+    const caminho = (c) => { const p = []; let x = c; while (x) { p.unshift(x.nome); x = cads.find((y) => y.id === x.paiId); } return p.join(" › "); };
+    const ops = cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR"));
+    return `<label class="vf-foco-lbl u-mt-12">Guardar no caderno
+        <select data-se="caderno" class="vf-foco"><option value="">— sem caderno —</option>${ops.map((o) => `<option value="${esc(o.id)}" ${estado.cadernoId === o.id ? "selected" : ""}>${esc(o.rot)}</option>`).join("")}</select>
+      </label>`;
   }
 
   async function extrair() {
@@ -265,6 +286,7 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
             ? "Escopo: " + esc(escopo.contexto || "")
             : "Escolha um material."
         }</p>
+        ${tipo === "resumo" ? cadernoDestinoHTML(st) : ""}
         <div class="form-acoes">
           ${cfg.extrair && permiteExtrair && !estado.varias ? `<button class="btn btn-ghost" data-se="extrair" ${ocupado ? "disabled" : ""} data-tip="Puxa itens que JÁ existem no material (não inventa).">${icone("clipboard-list")} Extrair do material</button>` : ""}
           <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""} data-tip="Gera a partir do material do escopo escolhido.">${ocupado ? "Processando…" : `${icone("sparkles")} Gerar`}</button>
@@ -293,6 +315,7 @@ export function abrirSeletorEscopo(app, { tipo = "flashcards", titulo = "Gerar c
         estado.dificuldade = e.target.value;
       });
       corpo.querySelector('[data-se="gerar"]')?.addEventListener("click", () => gerar());
+      corpo.querySelector('[data-se="caderno"]')?.addEventListener("change", (e) => { estado.cadernoId = e.target.value; });
       corpo.querySelectorAll('[data-se="modo"]').forEach((b) => b.addEventListener("click", () => { estado.varias = b.dataset.v === "varias"; rerender(); }));
       corpo.querySelectorAll('[data-se="fonte"]').forEach((chk) => chk.addEventListener("change", (e) => {
         if (e.target.checked) estado.sel.add(e.target.value); else estado.sel.delete(e.target.value);

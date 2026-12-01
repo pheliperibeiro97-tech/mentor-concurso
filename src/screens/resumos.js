@@ -2,7 +2,7 @@
 // listas), vinculadas a uma disciplina e (opcional) a um tópico. Importa de PDF/texto,
 // permite editar e imprimir.
 import { TIPOS_RELACAO, relacoesDe } from "../relacoes.js";
-import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir, botaoImprimir, avisoIA, ligarDropZone, escolher, escolherTopicos, focarItem, iconImprimir, pedirNumero, abrirJanela, iconMapa , plural, skeletonDoc, comOcupado, dicaArquivo, pedirTexto } from "../ui.js";
+import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir, botaoImprimir, avisoIA, ligarDropZone, escolher, escolherTopicos, focarItem, iconImprimir, pedirNumero, abrirJanela, iconMapa , plural, skeletonDoc, comOcupado, pedirTexto } from "../ui.js";
 import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
@@ -11,6 +11,8 @@ import { lerArquivoTexto } from "../pdf.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { montarMarcacao } from "../marcacao.js";
+import { toolbarHTML, ligarEditor, htmlDoEditor } from "../editor-rico.js";
+import { renderCaderno, abrirPaginaNoCaderno } from "./caderno.js";
 
 let marcarAberto = new Set(); // ids de resumos com a marcação tricromática aberta
 const filtroTop = { sel: [], aberto: false }; // multi-tópico (disciplinas/tópicos)
@@ -20,21 +22,16 @@ let busca = "";
 let cadernoSel = "todos";
 let revModo = {}; // resumoId -> "reler" | "recordar" (modo da revisão vencida)
 let revRevelado = new Set(); // ids revelados no modo "recordar" (active recall)
+// Visão da tela (01/12/2026): "caderno" (páginas, árvore, editor direto) | "lista" (cartões,
+// revisão espaçada, marcação). Fica no aparelho.
+const CHAVE_VISAO = "mentor_resumos_visao";
+let visao = (() => { try { return localStorage.getItem(CHAVE_VISAO) || "caderno"; } catch { return "caderno"; } })();
+const segVisaoHTML = () => `<div class="seg" role="group" aria-label="Visão dos resumos">
+    <button type="button" class="${visao === "caderno" ? "on" : ""}" aria-pressed="${visao === "caderno"}" data-action="res-visao" data-v="caderno">${icone("notebook")} Caderno</button>
+    <button type="button" class="${visao === "lista" ? "on" : ""}" aria-pressed="${visao === "lista"}" data-action="res-visao" data-v="lista">${icone("list")} Lista</button>
+  </div>`;
 
-// Cores de TEXTO legíveis nos DOIS temas (antes havia "preto" #111827, que sumia no tema
-// escuro). Sem preto: o texto sem cor já usa var(--text), que acompanha o tema.
-const CORES_TEXTO = [
-  ["#ef4444", "vermelho"],
-  ["#3b82f6", "azul"],
-  ["#16a34a", "verde"],
-  ["#a855f7", "roxo"],
-];
-const CORES_MARCA = [
-  ["#fff3a0", "amarelo"],
-  ["#bbf7d0", "verde"],
-  ["#bfdbfe", "azul"],
-  ["#fbcfe8", "rosa"],
-];
+// Cores do marca-texto e do texto: src/editor-rico.js (viram classes mk-*/tx-* ao salvar).
 
 export default function renderResumos(root, app) {
   const { store } = app;
@@ -65,10 +62,25 @@ export default function renderResumos(root, app) {
     app.params.novoResumoTopico = null;
   }
 
+  // Abrir uma página no caderno (ex.: resumo recém-gerado → «Abrir no caderno»).
+  if (app.params && app.params.abrirPagina) {
+    abrirPaginaNoCaderno(app.params.abrirPagina);
+    app.params.abrirPagina = null;
+    visao = "caderno";
+  }
+  if (focoRes || abrirNovoTopico) visao = "lista";
+  const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
+  if (visao === "caderno") {
+    root.innerHTML = `${header("Resumos", "Seu caderno: cadernos, seções e páginas", segVisaoHTML())}<div class="cad-host"></div>`;
+    renderCaderno(root.querySelector(".cad-host"), app);
+    bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
+    return;
+  }
+
   const lista = resumosFiltrados(st);
 
   root.innerHTML = `
-    ${header("Resumos", "Suas anotações com formatação, por disciplina e tópico", botaoImprimir())}
+    ${header("Resumos", "Suas anotações com formatação, por disciplina e tópico", segVisaoHTML() + botaoImprimir())}
 
     <div class="barra-acoes">
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />
@@ -144,6 +156,7 @@ export default function renderResumos(root, app) {
   }
 
   bindActions(root, {
+    "res-visao": (el) => trocarVisao(el.dataset.v),
     novo: () => abrirEditarResumo(app),
     // Clicar no título abre/fecha a leitura do resumo (o mesmo que "Ler resumo").
     "ler-resumo": (el) => {
@@ -323,7 +336,7 @@ function abrirGerarResumo(app) {
           const fontes = [...corpo.querySelectorAll(".ger-fonte:checked")].map((c) => c.value);
           if (!fontes.length) return toast("Marque pelo menos uma fonte.", "erro");
           const r = store.gerarResumoMulti(fontes, escopoSel);
-          if (r) { toast("Resumo compilado. Edite se quiser."); fechar(); app.refresh(); }
+          if (r) { toast("Resumo compilado — abri no caderno para você editar."); fechar(); if (r.id) app.navigate("resumos", { abrirPagina: r.id }); else app.refresh(); }
           else toast("Sem conteúdo nessas fontes/escopo.", "erro");
         },
         "sintetizar-ia": async (el) => {
@@ -339,7 +352,7 @@ function abrirGerarResumo(app) {
           const fim = toastCarregando("Sintetizando com a IA…");
           try {
             const r = await store.gerarResumoSinteseIA(fontes, escopo);
-            if (r) { toast("Resumo sintetizado pela IA. Confira e edite se quiser."); fechar(); app.refresh(); }
+            if (r) { toast("Resumo sintetizado pela IA — abri no caderno para você conferir e ajustar."); fechar(); if (r.id) app.navigate("resumos", { abrirPagina: r.id }); else app.refresh(); }
             else { toast("Sem conteúdo nessas fontes/escopo.", "erro"); skel.remove(); el.classList.remove("lnk-disabled"); el.removeAttribute("disabled"); }
           } catch (e) {
             toast("Não consegui sintetizar o resumo agora. Tente de novo em instantes.", "erro");
@@ -390,28 +403,14 @@ export function abrirEditarResumo(app, { resumo = null, prefill = null } = {}) {
       const discEl = corpo.querySelector("#res-disc");
       const topEl = corpo.querySelector("#res-top");
       if (discEl && topEl) discEl.addEventListener("change", () => { topEl.innerHTML = topicoOptions(st, discEl.value || "", null); });
-      // editor rico
+      // editor rico (src/editor-rico.js: blocos, menu «/», atalhos, tarefas, cores que persistem)
       const editor = corpo.querySelector("#res-editor");
       if (editor) {
         if (obj && obj.conteudoHTML) editor.innerHTML = sanitize(obj.conteudoHTML);
-        corpo.querySelectorAll(".rt-btn, .rt-swatch").forEach((b) => {
-          b.addEventListener("mousedown", (ev) => {
-            ev.preventDefault();
-            editor.focus();
-            const cmd = b.getAttribute("data-cmd");
-            const val = b.getAttribute("data-val");
-            if (cmd === "hilite") document.execCommand("hiliteColor", false, val);
-            else if (cmd === "forecolor") document.execCommand("foreColor", false, val);
-            else if (cmd === "formatBlock") document.execCommand("formatBlock", false, val);
-            else document.execCommand(cmd, false, null);
-          });
-        });
-        editor.addEventListener("keydown", (ev) => {
-          if (ev.key === "Tab") { ev.preventDefault(); document.execCommand(ev.shiftKey ? "outdent" : "indent", false, null); }
-        });
+        ligarEditor(editor, corpo.querySelector(".rt-toolbar"));
       }
       // importar PDF/txt para o editor
-      const fileEl = corpo.querySelector("#res-file");
+      const fileEl = corpo.querySelector("[data-rt-arquivo]");
       if (fileEl) {
         ligarDropZone(fileEl);
         ligarImportArquivo(fileEl, {
@@ -431,7 +430,7 @@ export function abrirEditarResumo(app, { resumo = null, prefill = null } = {}) {
           const titulo = corpo.querySelector("#res-titulo").value.trim();
           const disciplinaId = corpo.querySelector("#res-disc").value || null;
           const topicoId = corpo.querySelector("#res-top").value || null;
-          const conteudoHTML = sanitize(corpo.querySelector("#res-editor").innerHTML);
+          const conteudoHTML = sanitize(htmlDoEditor(corpo.querySelector("#res-editor")));
           if (!titulo) return toast("Dê um título ao resumo.", "erro");
           // Disciplina e tópico são OPCIONAIS: dá para anotar primeiro e organizar depois
           // (o resumo sem vínculo aparece na lista como "Sem disciplina").
@@ -462,31 +461,7 @@ function formHTML(st, e) {
         <label>Disciplina <span class="ob-tag-opt">opcional</span> <select id="res-disc">${opcoesDisc}</select></label>
         <label>Tópico <span class="ob-tag-opt">opcional</span> <select id="res-top">${topicoOptions(st, discId, sel.topicoId)}</select></label>
       </div>
-      <div class="rt-toolbar">
-        <button type="button" class="rt-btn" data-cmd="formatBlock" data-val="h3" data-tip="Título de seção">${icone("heading")}</button>
-        <button type="button" class="rt-btn" data-cmd="bold" data-tip="Negrito">${icone("bold")}</button>
-        <button type="button" class="rt-btn" data-cmd="italic" data-tip="Itálico">${icone("italic")}</button>
-        <button type="button" class="rt-btn" data-cmd="underline" data-tip="Sublinhado">${icone("underline")}</button>
-        <button type="button" class="rt-btn" data-cmd="strikeThrough" data-tip="Tachado">${icone("strikethrough")}</button>
-        <span class="rt-sep"></span>
-        <span class="rt-grupo" data-tip="Cor do marcador">
-          ${CORES_MARCA.map(([c, n]) => `<button type="button" class="rt-swatch" data-cmd="hilite" data-val="${c}" data-tip="Marcador ${n}" style="background:${c}"></button>`).join("")}
-        </span>
-        <span class="rt-sep"></span>
-        <span class="rt-grupo" data-tip="Cor do texto">A
-          ${CORES_TEXTO.map(([c, n]) => `<button type="button" class="rt-swatch" data-cmd="forecolor" data-val="${c}" data-tip="Texto ${n}" style="background:${c}"></button>`).join("")}
-        </span>
-        <span class="rt-sep"></span>
-        <button type="button" class="rt-btn" data-cmd="insertUnorderedList" data-tip="Lista (tópicos)">${icone("list")}</button>
-        <button type="button" class="rt-btn" data-cmd="insertOrderedList" data-tip="Lista numerada">${icone("list-ordered")}</button>
-        <button type="button" class="rt-btn" data-cmd="outdent" data-tip="Subir nível (menos recuo)">${icone("indent-decrease")}</button>
-        <button type="button" class="rt-btn" data-cmd="indent" data-tip="Sub-tópico (mais recuo)">${icone("indent-increase")}</button>
-        <button type="button" class="rt-btn" data-cmd="removeFormat" data-tip="Limpar formatação">${icone("eraser")}</button>
-        <span class="spacer"></span>
-        <label class="btn btn-ghost btn-sm btn-file" data-tip="${dicaArquivo("Importar texto de um PDF ou arquivo .txt para o editor.")}">${icone("paperclip")} Importar de arquivo
-          <input id="res-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
-        </label>
-      </div>
+      ${toolbarHTML({ arquivo: true })}
       <div id="res-editor" class="rt-editor" contenteditable="true"></div>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="cancelar">Cancelar</button>
@@ -508,7 +483,7 @@ function resumoHTML(st, r) {
   const ocultar = vencida && modo === "recordar" && !revelado; // active recall: esconde até revelar
   const temTexto = !!textoPuro(r.conteudoHTML).trim();
   // Prévia compacta do conteúdo (2-3 linhas via line-clamp); o texto completo abre num <details>.
-  const previa = temTexto ? esc(textoPuro(r.conteudoHTML).trim()) : "";
+  const previa = temTexto ? esc(previaTexto(r.conteudoHTML)) : "";
   return `
     <div class="card resumo-item ${vencida ? "resumo-revisar" : ""}" data-foco-id="${r.id}">
       <div class="resumo-head">
@@ -682,6 +657,13 @@ function vinculoNome(st, r) {
 }
 // <template> parseia em documento inerte: imagens não carregam e handlers on*
 // não disparam durante a extração — um div solto executaria onerror de conteúdo hostil.
+// Prévia do cartão: separa os blocos (título, parágrafo, item) com espaço — sem isso
+// «<h3>Conceito</h3><p>A prescrição…» virava «ConceitoA prescrição…».
+export function previaTexto(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = String(html || "").replace(/<\/(p|h[1-6]|li|div|blockquote|summary|tr|td|th|pre)>|<br\s*\/?>/gi, (m) => m + " ");
+  return (tpl.content.textContent || "").replace(/\s+/g, " ").trim();
+}
 function textoPuro(html) {
   const tpl = document.createElement("template");
   tpl.innerHTML = html || "";
@@ -704,7 +686,11 @@ const TAGS_OK = new Set([
   "p", "br", "hr", "div", "span", "b", "strong", "i", "em", "u", "s", "mark", "small", "sub", "sup",
   "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
   "blockquote", "pre", "code", "kbd", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "a",
+  "details", "summary", // bloco recolhível do editor (01/12/2026)
 ]);
+// Classes: só as do editor (rt-*: blocos, rt-mk-* marca-texto, rt-tx-* cor do texto). Uma classe
+// do próprio app («modal-overlay», «fc-foco»…) dentro de uma nota mexeria no layout da tela.
+const CLASSE_OK = /^rt-[a-z0-9-]+$/;
 // `style` fica de fora de propósito: `style="..."` carrega `url()`, `position:fixed` e coisas
 // que servem para disfarçar um clique. Cor e negrito vêm das tags.
 const ATTRS_OK = new Set(["href", "title", "colspan", "rowspan", "start", "type", "class"]);
@@ -729,7 +715,13 @@ export function sanitize(html) {
     }
     for (const a of [...n.attributes]) {
       const nome = a.name.toLowerCase();
+      if (nome === "open" && tag === "details") continue;
       if (!ATTRS_OK.has(nome)) { n.removeAttribute(a.name); continue; }
+      if (nome === "class") {
+        const ok = a.value.split(/\s+/).filter((c) => CLASSE_OK.test(c));
+        if (ok.length) n.setAttribute("class", ok.join(" ")); else n.removeAttribute("class");
+        continue;
+      }
       if (nome === "href") {
         const seguro = hrefSeguro(a.value);
         if (seguro) { n.setAttribute("href", seguro); n.setAttribute("rel", "noopener noreferrer"); n.setAttribute("target", "_blank"); }

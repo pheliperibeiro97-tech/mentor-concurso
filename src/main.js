@@ -925,9 +925,30 @@ async function bootstrap() {
   // é exatamente o "parece que recarregou" ao passar de card — quase invisível no desktop e
   // muito evidente no celular, onde reconstruir o app inteiro custa caro. Quem fecha o foco
   // sempre chama `app.refresh()`, então a tela de trás volta atualizada.
+  // Página do Caderno em edição ([data-sem-rerender], 01/12/2026): o salvamento automático grava a
+  // cada pausa na digitação; redesenhar o app aí tiraria o cursor do lugar. O redesenho fica
+  // PENDENTE e acontece quando o foco sai da página — depois do clique que tirou o foco (o
+  // listener de clique no document roda depois dos da tela) ou, sem clique (Tab), logo em seguida.
+  let renderPendente = false;
+  // Campo marcado com [data-manter-foco] (busca do Caderno) volta a ter foco e cursor depois do
+  // redesenho — senão o clique que tirou o foco da página caía num campo que deixava de existir.
+  const renderMantendoFoco = () => {
+    const ae = document.activeElement;
+    const chave = ae && ae.getAttribute && ae.getAttribute("data-manter-foco");
+    const pos = chave && typeof ae.selectionStart === "number" ? ae.selectionStart : null;
+    render();
+    if (!chave) return;
+    const novo = document.querySelector(`[data-manter-foco="${chave}"]`);
+    if (novo) { novo.focus(); if (pos !== null) try { novo.setSelectionRange(pos, pos); } catch (_) { /* tipo sem cursor */ } }
+  };
+  const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && ae.closest("[data-sem-rerender]")); };
+  const descarregar = () => { if (renderPendente && !editando()) { renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
+  document.addEventListener("focusout", () => { if (renderPendente) setTimeout(descarregar, 900); });
+  document.addEventListener("click", () => { if (renderPendente) setTimeout(descarregar, 0); });
   store.subscribe(() => {
     if (document.querySelector(".fc-foco")) return;
-    render();
+    if (editando()) { renderPendente = true; return; }
+    renderMantendoFoco();
   });
   render();
   // Virada do dia / da faixa horária com o app aberto: saudação e data do topo são

@@ -134,7 +134,7 @@ function qPreviewHTML(itens, ce, st) {
     if (ce) {
       return `<li class="prev-card m-pratica q-prev-card" data-i="${i}">
         <div class="prev-card-l1">
-          <input class="prev-inp q-enun" data-i="${i}" value="${esc(q.enunciado || "")}" placeholder="Afirmação" />
+          <textarea class="prev-inp q-enun" data-i="${i}" rows="3" placeholder="Afirmação">${esc(q.enunciado || "")}</textarea>
           <button class="prev-remover" data-action="remover-q-prev" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover este item">${icone("x")}</button>
         </div>
         ${metaRow(q, i)}
@@ -152,7 +152,7 @@ function qPreviewHTML(itens, ce, st) {
     const alts = q.alternativas || [];
     return `<li class="prev-card m-pratica q-prev-card" data-i="${i}">
       <div class="prev-card-l1">
-        <input class="prev-inp q-enun" data-i="${i}" value="${esc(q.enunciado || "")}" placeholder="Enunciado" />
+        <textarea class="prev-inp q-enun" data-i="${i}" rows="3" placeholder="Enunciado">${esc(q.enunciado || "")}</textarea>
         <button class="prev-remover" data-action="remover-q-prev" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover esta questão">${icone("x")}</button>
       </div>
       ${metaRow(q, i)}
