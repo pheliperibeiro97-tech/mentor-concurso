@@ -1439,11 +1439,12 @@ function previewHTML(st, store) {
     macro.adiadas && macro.adiadas.length ? `${icone("pause")} Adiadas (fora do plano): ${esc(macro.adiadas.join(", "))}` : "",
   ].filter(Boolean);
   const faixa = `<div class="plano-faixa">
-      <div class="plano-faixa-cob" data-tip="${macro.cobertos}/${macro.totalTopicos} tópicos do edital já estudados">
-        <span class="plano-faixa-rot">Cobertura</span>
-        <span class="pmc-barra" role="img" aria-label="Cobertura do edital: ${pct}%"><span class="pmc-fill" style="width:${pct}%"></span></span>
-        <b class="pv-mono">${pct}%</b>
-      </div>
+      ${macro.totalTopicos
+        ? `<div class="plano-faixa-cob" data-tip="Tópico concluído = estudado e com o ciclo fechado no Edital. É o que mede o quanto do edital já foi vencido.">
+            <span class="pmc-barra" aria-hidden="true"><span class="pmc-fill" style="width:${pct}%"></span></span>
+            <span>Edital: <b class="pv-mono">${macro.cobertos}</b> de <b class="pv-mono">${macro.totalTopicos}</b> tópicos concluídos</span>
+          </div>`
+        : `<span class="plano-faixa-kpi pv-muted">${icone("library")} Edital sem tópicos ainda</span>`}
       <span class="plano-faixa-kpi">${icone("calendar")} ${macro.dataProva ? `Prova em <b class="pv-mono">${macro.diasProva}</b> ${macro.diasProva === 1 ? "dia" : "dias"}${semanasRestantes ? ` <span class="pv-muted">(~${plural(semanasRestantes, "semana", "semanas")})</span>` : ""}` : "Sem data de prova"}</span>
       <span class="plano-faixa-kpi">${icone("calendar-days")} <b class="pv-mono">${macro.diasEstudo}</b> ${macro.diasEstudo === 1 ? "dia" : "dias"} × ~${fmtMin(macro.capDiaMin)}</span>
       <span class="pv-sp"></span>

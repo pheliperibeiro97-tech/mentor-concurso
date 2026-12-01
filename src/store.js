@@ -6720,9 +6720,12 @@ export const store = {
   async compararLeiComFonte({ norma, url, html, intervalo } = {}) {
     const prep = await this.prepararLei({ html, url, norma, intervalo });
     const normaAlvo = norma || prep.norma;
-    // Guardados desta norma (a letra; ignora metas cruas). Compara pelo último segmento da ref.
+    // Guardados das normas PRESENTES no texto (a letra; ignora metas cruas). A página da CF traz
+    // também o ADCT («Art. 1º, ADCT»): comparar só com a «CF» mostrava os 146 artigos do ADCT, já
+    // guardados, como «novos» — e aplicar duplicava todos.
+    const normasDoTexto = new Set([normaAlvo, ...prep.artigos.map((a) => normaDaReferencia(a.referencia)).filter(Boolean)]);
     const guardados = state.indicacoes.filter(
-      (i) => i.tipo === "lei" && !i.metaLeitura && normaDaReferencia(i.referencia) === normaAlvo
+      (i) => i.tipo === "lei" && !i.metaLeitura && normasDoTexto.has(normaDaReferencia(i.referencia))
     );
     const porRef = new Map(guardados.map((i) => [i.referencia, i]));
     const alterados = [], novos = [], revogados = [];

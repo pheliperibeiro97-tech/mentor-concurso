@@ -178,7 +178,9 @@ const leiNorm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase()
 const rotEstr = (est) => (est || []).slice(-2).map((e) => `${e.rotulo || ""}${e.titulo ? ` — ${e.titulo}` : ""}`.trim()).filter(Boolean).join(" › ");
 
 function adLeiOficial(st, norma, artigos) {
-  const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura && normaDeRef(i.referencia) === norma).map((i) => leiNorm(i.referencia)));
+  // Pela referência COMPLETA (já traz a norma: «Art. 5º, CF» ≠ «Art. 5º, ADCT»). Filtrar pela norma
+  // principal deixava o ADCT, já guardado, de fora — e reimportar a CF o duplicaria.
+  const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura).map((i) => leiNorm(i.referencia)));
   const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo — fica como está; para trazer mudanças, use «Conferir atualização»" : "");
   const temEstrutura = artigos.some((a) => Array.isArray(a.estrutura) && a.estrutura.length);
   const ordemGrupo = new Map();
@@ -212,7 +214,9 @@ function adLeiOficial(st, norma, artigos) {
     rotuloPe: (n, total, incl) => {
       const validos = incl.filter((a) => !ja(a));
       const risc = validos.filter((a) => a.revogado && a._dec !== "vigente").length;
-      return validos.length ? `Importar ${plural(validos.length, "artigo", "artigos")}${risc ? ` (${risc} ${risc === 1 ? "riscado" : "riscados"})` : ""}` : "Importar";
+      // Com artigo já no acervo na lista, o botão diz «novos»: o travado não conta nem é atualizado.
+      const algumJa = artigos.some((a) => ja(a));
+      return validos.length ? `Importar ${plural(validos.length, algumJa ? "artigo novo" : "artigo", algumJa ? "artigos novos" : "artigos")}${risc ? ` (${risc} ${risc === 1 ? "riscado" : "riscados"})` : ""}` : "Importar";
     },
     linha: (a, i, { pv, modo, espiado }) => {
       const d = a.revogado ? dec(a, i, pv) : "";
@@ -239,14 +243,20 @@ function adLeiOficial(st, norma, artigos) {
 
 // Destaque do que MUDOU entre duas redações: corta o começo e o fim iguais (por palavra) e marca
 // só o miolo — barato e certeiro quando a alteração é localizada (o caso comum).
-function leiDiffHTML(antes, depois) {
+// `contexto`: em artigo longo (o Art. 5º da CF tem 13 mil caracteres), mostra só esse tanto de
+// texto igual em volta da mudança, com «…» — a palavra alterada não se perde no meio.
+function leiDiffHTML(antes, depois, contexto = Infinity) {
   const a = String(antes || "").split(/(\s+)/), b = String(depois || "").split(/(\s+)/);
   let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
   let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   const parte = (arr, ini, fim) => esc(arr.slice(ini, fim).join(""));
+  const pre = a.slice(0, i).join(""), pos = a.slice(a.length - j).join("");
+  const cortaPre = pre.length > contexto ? "… " + esc(pre.slice(-contexto).replace(/^\S*\s/, "")) : esc(pre);
+  const cortaPos = pos.length > contexto ? esc(pos.slice(0, contexto).replace(/\s\S*$/, "")) + " …" : esc(pos);
   return {
-    antes: `${parte(a, 0, i)}<mark class="pv-diff-sai">${parte(a, i, a.length - j)}</mark>${parte(a, a.length - j, a.length)}`,
-    depois: `${parte(b, 0, i)}<mark class="pv-diff-entra">${parte(b, i, b.length - j)}</mark>${parte(b, b.length - j, b.length)}`,
+    antes: `${cortaPre}<mark class="pv-diff-sai">${parte(a, i, a.length - j)}</mark>${cortaPos}`,
+    depois: `${cortaPre}<mark class="pv-diff-entra">${parte(b, i, b.length - j)}</mark>${cortaPos}`,
+    cortado: pre.length > contexto || pos.length > contexto,
   };
 }
 
@@ -273,13 +283,14 @@ function adNovidades(store) {
       const p = [c.alterados ? plural(c.alterados, "alteração", "alterações") : "", c.novos ? plural(c.novos, "novo", "novos") : "", c.revogados ? plural(c.revogados, "revogação", "revogações") : ""].filter(Boolean);
       return p.length ? `Aplicar ${p.join(" · ")}` : "Aplicar";
     },
-    linha: (x, i, { modo }) => {
+    linha: (x, i, { modo, espiado }) => {
       if (x.grp === "alterados") {
-        const df = leiDiffHTML(x.textoAntigo, x.textoNovo);
+        const df = leiDiffHTML(x.textoAntigo, x.textoNovo, espiado ? Infinity : 180);
         const tr = store.contarTreinoDeIndicacao ? store.contarTreinoDeIndicacao(x.indId) : { itens: 0, respostas: 0 };
         const treino = tr.itens ? ` <b>Apaga ${plural(tr.itens, "item", "itens")} de treino deste artigo${tr.respostas ? ` (e ${plural(tr.respostas, "resposta", "respostas")})` : ""}</b>, feitos sobre a redação antiga.` : "";
         return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}
           <div class="pv-ju-comp pv-lei-comp"><div class="pv-ju-reg"><span class="pv-ju-rot">Redação guardada</span><p>${df.antes}</p></div><div class="pv-ju-reg"><span class="pv-ju-rot">Nova redação</span><p>${df.depois}</p></div></div>
+          ${df.cortado || espiado ? `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${!!espiado}">${icone(espiado ? "chevron-up" : "chevron-down")} ${espiado ? "Mostrar só o trecho que mudou" : "Ver os textos inteiros"}</button>` : ""}
           <p class="pv-ju-efeito">Mantém as suas anotações, marcações e vínculos (é o mesmo artigo); a redação guardada vai para o histórico.${treino}</p>`;
       }
       if (x.grp === "novos") return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}<p class="pv-art-txt" id="pv-tese-${i}">${esc(x.texto || "")}</p><p class="pv-ju-efeito">Entra no acervo com o selo «novidade».</p>`;
