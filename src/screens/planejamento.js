@@ -2,6 +2,7 @@
 import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo } from "../ui.js";
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { resumoFoco } from "../foco.js";
 import { lerArquivoTexto, ligarImportArquivo } from "../pdf.js";
@@ -183,6 +184,7 @@ export default function renderPlanejamento(root, app) {
   focarItem(root, focoMiss);
 
   bindActions(root, {
+    ...pvAcoes({ get: () => (importPreview && importPv ? { itens: importPreview, pv: importPv, ad: adCronograma(store) } : null), rerender: () => app.refresh(), corpo: root }),
     imprimir: () => imprimir("Planejamento — Mentor Concurso", printPlanejamento(st, plano, datasRevisao, porData)),
     // Atrasadas não aparecem aqui (esta seção é "próximas"). Quando existem, o vazio vira um
     // caminho: abre a Central JÁ no filtro de atrasadas, em vez de deixar o usuário procurar.
@@ -436,16 +438,19 @@ export default function renderPlanejamento(root, app) {
       importTextoSalvo = "";
       app.refresh();
     },
-    // Remove uma tarefa do preview da semana (✕) — some da proposta antes de aceitar.
-    "remover-import": (el) => {
-      const i = parseInt(el.getAttribute("data-i"), 10);
-      if (importPreview) importPreview.splice(i, 1);
-      if (importPreview && !importPreview.length) importPreview = null;
+    "imp-dia": async (el) => {
+      const t = importPreview && importPreview[+el.dataset.i];
+      if (!t) return;
+      pvSalvarEdicao(root, importPreview, importPv, adCronograma(store));
+      const v = await escolher(`Mover «${(t.titulo || "tarefa").slice(0, 60)}» para`, [...store.semanaAtual().map((d) => ({ label: rotuloDia(d), value: d })), { label: "Sem dia", value: "" }]);
+      if (v === null || v === undefined) return;
+      t.data = v || null;
       app.refresh();
     },
     "aceitar-import": () => {
-      const itens = (importPreview || []).filter((t) => (t.titulo || "").trim());
-      if (!itens.length) return toast("Nenhuma tarefa para importar.", "erro");
+      if (importPv) { pvSalvarEdicao(root, importPreview || [], importPv, adCronograma(store)); importPv.editando = -1; }
+      const itens = (importPv ? pvIncluidos(importPreview || [], importPv) : importPreview || []).filter((t) => (t.titulo || "").trim());
+      if (!itens.length) return toast("Nenhuma tarefa incluída para lançar.", "erro");
       const n = store.aceitarPlanoSemana(itens);
       importPreview = null;
       importDescartados = new Set();
@@ -585,29 +590,6 @@ export default function renderPlanejamento(root, app) {
     })
   );
 
-  // ---- Preview EDITÁVEL da semana (campos por tarefa, sem re-render p/ não perder foco) ----
-  const liveImport = (sel, set) =>
-    root.querySelectorAll(sel).forEach((el) =>
-      el.addEventListener("input", () => {
-        const i = parseInt(el.getAttribute("data-i"), 10);
-        if (importPreview && importPreview[i]) set(importPreview[i], el.value);
-      })
-    );
-  liveImport(".import-titulo-edit", (it, v) => (it.titulo = v));
-  liveImport(".import-obs-edit", (it, v) => (it.observacao = v));
-  liveImport(".import-estim", (it, v) => (it.estimMin = v === "" ? null : Math.max(0, parseInt(v, 10) || 0)));
-  root.querySelectorAll(".import-cat").forEach((el) =>
-    el.addEventListener("change", () => {
-      const i = parseInt(el.getAttribute("data-i"), 10);
-      if (importPreview && importPreview[i]) { importPreview[i].categoria = el.value; app.refresh(); }
-    })
-  );
-  root.querySelectorAll(".import-dia").forEach((el) =>
-    el.addEventListener("change", () => {
-      const i = parseInt(el.getAttribute("data-i"), 10);
-      if (importPreview && importPreview[i]) importPreview[i].data = el.value || null;
-    })
-  );
   // Checkboxes do preview do plano: marcar/desmarcar item antes de aceitar.
   root.querySelectorAll(".plano-cb").forEach((el) =>
     el.addEventListener("change", () => {
@@ -1272,44 +1254,64 @@ function importPanelHTML(st, store) {
   </div>`;
 }
 
+// REVISÃO do cronograma importado/adaptado (v0.21 — kit src/revisao-lote.js): a semana aparece
+// COMO SEMANA — agrupada por dia, com o total de horas das tarefas incluídas em cada dia; «Sem
+// dia» num grupo próprio. Incluir/fora, uma a uma, ✎ só na tarefa aberta. Mover de dia é o
+// ajuste mais comum: a etiqueta do dia troca com 1 clique, sem abrir a edição.
+let importPv = null; // estado da revisão; recriado quando chega um importPreview novo
+
+function rotuloDia(d) {
+  return d ? `${DIAS_SEMANA_CURTO[weekdayISO(d)]} ${fmtData(d).slice(0, 5)}` : "Sem dia";
+}
+
+function adCronograma(store) {
+  return {
+    singular: "tarefa",
+    plural: "tarefas",
+    verbo: "Lançar",
+    titulo: (t) => t.titulo,
+    atencao: (t) => (!(t.titulo || "").trim() ? "Sem título" : ""),
+    grupo: (t) => ({ chave: t.data || "~", rotulo: t.data ? `${DIAS_SEMANA[weekdayISO(t.data)]} ${fmtData(t.data).slice(0, 5)}` : "Sem dia", ordem: t.data || "9999" }),
+    resumoGrupo: (ts) => {
+      const min = ts.reduce((n, t) => n + (Number(t.estimMin) || 0), 0);
+      return `${plural(ts.length, "tarefa", "tarefas")}${min ? ` · ${fmtMin(min)}` : ""}`;
+    },
+    linha: (t, i, { modo }) => {
+      const cls = CAT_CLASSE[t.categoria] || "geral";
+      const titulo = (t.titulo || "").trim();
+      return `${pvTexto(titulo ? esc(titulo) : `<span class="pv-muted">(sem título)</span>`, i, modo)}
+        ${(t.observacao || "").trim() ? `<p class="pv-obs-linha">${esc(t.observacao)}</p>` : ""}
+        <div class="pv-meta">
+          <span class="pv-chip"><span class="pv-dot m-${cls}" aria-hidden="true"></span>${esc(t.categoria || "Não definida")}</span>
+          ${t.estimMin ? `<span class="pv-chip pv-mono">${esc(fmtMin(t.estimMin))}</span>` : ""}
+          <button type="button" class="pv-chip pv-chip-acao" data-action="imp-dia" data-i="${i}" data-tip="Mover para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
+        </div>`;
+    },
+    editor: (t) => {
+      const dias = [{ v: "", rot: "Sem dia" }, ...store.semanaAtual().map((d) => ({ v: d, rot: rotuloDia(d) }))];
+      return `<label class="pv-campo"><span>Tarefa</span><input class="pv-inp" data-k="titulo" value="${esc(t.titulo || "")}" /></label>
+        <label class="pv-campo"><span>Observação (opcional)</span><textarea class="pv-inp" data-k="observacao" rows="2">${esc(t.observacao || "")}</textarea></label>
+        <div class="pv-campo"><span>Dia</span>${pvOpcoesHTML("dia", dias, t.data || "").replace('class="seg pv-seg"', 'class="seg pv-seg is-quebra"')}</div>
+        <div class="pv-campo"><span>Categoria</span>${pvOpcoesHTML("cat", CATEGORIAS.map((c) => ({ v: c, rot: c })), t.categoria || "Não definida").replace('class="seg pv-seg"', 'class="seg pv-seg is-quebra"')}</div>
+        <label class="pv-campo pv-campo-curto"><span>Tempo (min)</span><input class="pv-inp" type="number" min="0" max="1440" data-k="estimMin" value="${t.estimMin || ""}" /></label>`;
+    },
+    lerEditor: (el, t) => {
+      const v = (k) => el.querySelector(`[data-k="${k}"]`)?.value;
+      if (v("titulo") !== undefined) t.titulo = v("titulo");
+      if (v("observacao") !== undefined) t.observacao = v("observacao");
+      const min = v("estimMin");
+      if (min !== undefined) t.estimMin = min === "" ? null : Math.max(0, parseInt(min, 10) || 0);
+      const dia = pvValorOpcao(el, "dia");
+      if (dia !== null) t.data = dia || null;
+      const cat = pvValorOpcao(el, "cat");
+      if (cat !== null) t.categoria = cat;
+    },
+  };
+}
+
 function importPreviewHTML(st, store) {
-  const itens = importPreview;
-  // Opções de dia: as 7 datas desta semana + "sem dia". Permite remanejar/dividir a tarefa.
-  const semana = store.semanaAtual();
-  const diaOpcoes = (sel) =>
-    `<option value="" ${!sel ? "selected" : ""}>— sem dia —</option>` +
-    semana
-      .map((d) => `<option value="${d}" ${sel === d ? "selected" : ""}>${DIAS_SEMANA_CURTO[weekdayISO(d)]} ${fmtData(d).slice(0, 5)}</option>`)
-      .join("");
-  const catOpcoes = (sel) => CATEGORIAS.map((c) => `<option value="${c}" ${sel === c ? "selected" : ""}>${c}</option>`).join("");
-  return `<div class="plano-preview">
-    <div class="plano-macro"><span>${icone("download")} ${plural(itens.length, "tarefa", "tarefas")}. Edite os campos, remova (✕) o que não quiser e ajuste o dia — depois "Aceitar".</span></div>
-    <ul class="prev-editavel">
-      ${itens
-        .map((it, i) => {
-          const cls = CAT_CLASSE[it.categoria] || "geral";
-          return `<li class="prev-card m-${cls}">
-            <div class="prev-card-l1">
-              <input class="prev-inp import-titulo-edit" data-i="${i}" value="${esc(it.titulo)}" placeholder="Tarefa" />
-              <button class="prev-remover" data-action="remover-import" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover esta tarefa">${icone("x")}</button>
-            </div>
-            <input class="prev-inp prev-obs import-obs-edit" data-i="${i}" value="${esc(it.observacao || "")}" placeholder="observação (opcional) — lembretes, ressalvas" />
-            <div class="prev-card-campos">
-              <select class="import-cat" data-i="${i}" data-tip="Categoria">${catOpcoes(it.categoria)}</select>
-              <select class="import-dia" data-i="${i}" data-tip="Dia desta tarefa (ou divida em outro dia)">${diaOpcoes(it.data || "")}</select>
-              <input type="number" min="0" max="1440" class="import-estim" data-i="${i}" value="${it.estimMin || ""}" placeholder="min" data-tip="Tempo sugerido (min), opcional" />
-            </div>
-          </li>`;
-        })
-        .join("")}
-    </ul>
-    <div class="form-acoes plano-acoes">
-      <button class="btn btn-ghost" data-action="voltar-import" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e estruturar de novo.">${icone("arrow-left")} Voltar para editar</button>
-      <span class="spacer"></span>
-      <button class="btn btn-ghost" data-action="descartar-import">Descartar</button>
-      <button class="btn btn-primary" data-action="aceitar-import" ${itens.length ? "" : "disabled"}>Aceitar (${itens.length})</button>
-    </div>
-  </div>`;
+  if (!importPv || importPv.ref !== importPreview) { importPv = novoPv(); importPv.ref = importPreview; }
+  return `<section class="card pv-card-pagina">${pvHTML(importPreview, importPv, adCronograma(store), { voltar: "voltar-import", descartar: "descartar-import", aceitar: "aceitar-import" }, { inline: true })}</section>`;
 }
 
 function diagHTML(st) {

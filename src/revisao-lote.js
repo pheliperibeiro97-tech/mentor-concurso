@@ -1,0 +1,340 @@
+// REVISÃO EM LOTE — a etapa de conferir antes de adicionar (v0.21, auditorias de 01/12/2026).
+//
+// Substitui o preview-formulário (todo item aberto em <input>/<textarea>, «✕» que apagava na
+// hora) por uma leitura limpa:
+//   • cada item tem «incluir» (marcado por padrão) — aceitar uma parte e deixar outra de fora,
+//     sem apagar nada; «Marcar todas» / «Nenhuma» no topo;
+//   • dois modos: LISTA (1 linha por item, para bater o olho) e UMA A UMA (um item inteiro por
+//     vez, com Anterior/Próxima e as setas ← →);
+//   • editar é sob demanda e só no item aberto (✎); o resto continua texto;
+//   • filtro «Atenção (N)» quando algum item tem problema (sem gabarito, verso vazio…);
+//   • rodapé fixo com o verbo e a contagem real («Adicionar 18 de 24 questões»).
+//
+// O ESTADO mora em memória (não no DOM): `itens` é o array do fluxo e `pv` guarda modo, filtro,
+// cursor, item em edição e o conjunto dos que ficaram de fora (por índice — nada é removido do
+// array, então os índices não mudam). Quem usa fornece um ADAPTADOR com o desenho do conteúdo:
+//
+//   { singular, plural, verbo,                      // «questão», «questões», «Adicionar»
+//     atencao(item) → "" | "motivo curto",           // item que pede conferência
+//     linha(item, i, ctx) → HTML do item em leitura  // ctx = { pv, modo: "lista"|"uma", espiado }
+//     editor(item, i) → HTML dos campos | null       // null = item não se edita aqui
+//     lerEditor(el, item)                            // copia os campos do editor para o item
+//     editavel?(item) → false para itens que não se editam (padrão: todos, se houver editor)
+//     numero?(item, i) → número exibido (padrão i + 1; a prova usa a numeração oficial)
+//     titulo?(item) → texto curto do item, para os rótulos acessíveis («Incluir tarefa: …»)
+//     masc?: true quando o substantivo é masculino («itens» → «incluídos», «Todos»)
+//     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
+//     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
+//     resumoGrupo?(incluidos) → texto ao lado do rótulo do grupo (ex.: «2h10»)
+//     rotuloPe?(n, total) → texto do botão principal }
+//
+// Ações (data-action) tratadas aqui: pv-incluir, pv-todas, pv-nenhuma, pv-filtro, pv-modo,
+// pv-ant, pv-prox, pv-ir, pv-editar, pv-concluir, pv-cancelar, pv-espiar. As do rodapé
+// (voltar/descartar/aceitar) são do chamador, com os nomes que ele passar em `acoesPe`.
+import { esc } from "./util.js";
+import { icone } from "./icones.js";
+
+export function novoPv() {
+  return { modo: "lista", filtro: "todos", cursor: 0, editando: -1, fora: new Set(), espiar: new Set() };
+}
+
+// Índices visíveis no filtro atual (sempre em ordem).
+function visiveis(itens, pv, ad) {
+  const idx = itens.map((_, i) => i);
+  if (pv.filtro === "atencao") return idx.filter((i) => ad.atencao(itens[i]));
+  if (pv.filtro === "fora") return idx.filter((i) => pv.fora.has(i));
+  return idx;
+}
+
+// Texto principal do item. Na LISTA fica em 2 linhas e abre o item no modo «uma a uma» ao
+// clicar (ou Enter); no «uma a uma» aparece inteiro.
+export function pvTexto(html, i, modo) {
+  return modo === "lista"
+    ? `<div class="pv-texto is-curto" data-action="pv-ir" data-i="${i}" role="button" tabindex="0" data-tip="Abrir para ler inteiro">${html}</div>`
+    : `<div class="pv-texto">${html}</div>`;
+}
+
+// Escolha única dentro do editor (ex.: motivo do erro): botões com data-pv-opcao="grupo" e
+// data-v="valor". Só alternam a marca (pvAcoes liga o clique); lerEditor lê com pvValorOpcao.
+export function pvOpcoesHTML(grupo, opcoes, atual) {
+  return `<div class="seg pv-seg" role="group">${opcoes.map((o) => `<button type="button" class="${o.v === atual ? "on" : ""}" data-pv-opcao="${esc(grupo)}" data-v="${esc(o.v)}" aria-pressed="${o.v === atual}">${esc(o.rot)}</button>`).join("")}</div>`;
+}
+export function pvValorOpcao(el, grupo) {
+  const on = el.querySelector(`[data-pv-opcao="${grupo}"].on`);
+  return on ? on.dataset.v : null;
+}
+
+export function pvIncluidos(itens, pv) {
+  return itens.filter((_, i) => !pv.fora.has(i));
+}
+
+function contar(n, ad) {
+  return `${n} ${n === 1 ? ad.singular : ad.plural}`;
+}
+
+const flex = (ad, f, m) => (ad.masc ? m : f);
+
+// Nome acessível com contexto: «questão 3: São atributos do ato…» — ao percorrer vários
+// controles iguais com o leitor de tela, a pessoa sabe de qual item é cada um.
+function nomeItem(ad, it, n) {
+  const t = String((ad.titulo ? ad.titulo(it) : "") || "").replace(/\s+/g, " ").trim();
+  return `${ad.singular} ${n}${t ? `: ${t.length > 60 ? t.slice(0, 57) + "…" : t}` : ""}`;
+}
+
+function checkHTML(i, dentro, rotulo) {
+  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
+}
+
+function editorHTML(itens, i, ad) {
+  return `<div class="pv-editor" data-pv-editor="${i}">
+      ${ad.editor(itens[i], i)}
+      <div class="pv-editor-acoes">
+        <button type="button" class="btn btn-ghost btn-sm" data-action="pv-cancelar">Cancelar</button>
+        <button type="button" class="btn btn-soft btn-sm" data-action="pv-concluir">${icone("check")} Concluir</button>
+      </div>
+    </div>`;
+}
+
+function itemListaHTML(itens, i, pv, ad) {
+  const it = itens[i];
+  const dentro = !pv.fora.has(i);
+  const alerta = ad.atencao(it);
+  const editando = pv.editando === i;
+  const podeEditar = !!ad.editor && (ad.editavel ? ad.editavel(it) : true);
+  return `<li class="pv-item${dentro ? "" : " is-fora"}${alerta ? " is-alerta" : ""}${editando ? " is-editando" : ""}" data-i="${i}">
+      ${checkHTML(i, dentro, nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1))}
+      <span class="pv-num">${ad.numero ? ad.numero(it, i) : i + 1}</span>
+      <div class="pv-conteudo">
+        ${editando ? editorHTML(itens, i, ad) : ad.linha(it, i, { pv, modo: "lista", espiado: pv.espiar.has(i) })}
+      </div>
+      ${!editando && podeEditar ? `<button type="button" class="pv-ico" data-action="pv-editar" data-i="${i}" aria-label="Editar ${esc(nomeItem(ad, it, ad.numero ? ad.numero(it, i) : i + 1))}" data-tip="Editar">${icone("pencil-line")}</button>` : ""}
+    </li>`;
+}
+
+function umaHTML(itens, vis, pv, ad) {
+  if (!vis.length) return `<p class="pv-vazio">Nenhum item neste filtro.</p>`;
+  const pos = Math.min(Math.max(pv.cursor, 0), vis.length - 1);
+  pv.cursor = pos;
+  const i = vis[pos];
+  const it = itens[i];
+  const dentro = !pv.fora.has(i);
+  const alerta = ad.atencao(it);
+  const editando = pv.editando === i;
+  const podeEditar = !!ad.editor && (ad.editavel ? ad.editavel(it) : true);
+  return `<div class="pv-uma${dentro ? "" : " is-fora"}${alerta ? " is-alerta" : ""}" data-i="${i}">
+      <div class="pv-uma-topo">
+        <span class="pv-uma-pos"><b class="pv-mono">${pos + 1}</b> de ${vis.length}${ad.numero ? ` <span class="pv-muted">· nº ${esc(String(ad.numero(it, i)))}</span>` : ""}</span>
+        ${alerta ? `<span class="pv-alerta-tag">${icone("triangle-alert")} ${esc(alerta)}</span>` : ""}
+        <span class="pv-sp"></span>
+        ${!editando && podeEditar ? `<button type="button" class="btn btn-ghost btn-sm" data-action="pv-editar" data-i="${i}">${icone("pencil-line")} Editar</button>` : ""}
+      </div>
+      <div class="pv-uma-corpo">
+        ${editando ? editorHTML(itens, i, ad) : ad.linha(it, i, { pv, modo: "uma", espiado: pv.espiar.has(i) })}
+      </div>
+      <div class="pv-uma-nav">
+        <button type="button" class="btn btn-ghost" data-action="pv-ant" ${pos === 0 ? "disabled" : ""} aria-label="Anterior">${icone("chevron-left")} Anterior</button>
+        <button type="button" class="pv-decisao${dentro ? " on" : ""}" data-action="pv-incluir" data-i="${i}" data-avancar="1" aria-pressed="${dentro}">
+          ${dentro ? `${icone("check")} ${flex(ad, "Incluída", "Incluído")}` : `${icone("x")} Fora`}
+        </button>
+        <button type="button" class="btn btn-ghost" data-action="pv-prox" ${pos >= vis.length - 1 ? "disabled" : ""} aria-label="Próxima">Próxima ${icone("chevron-right")}</button>
+      </div>
+      <p class="pv-dica">Setas <kbd>←</kbd> <kbd>→</kbd> para navegar. Clique em «${flex(ad, "Incluída", "Incluído")}» para deixar de fora e já ir para a próxima.</p>
+    </div>`;
+}
+
+function listaHTML(itens, vis, pv, ad) {
+  if (!ad.grupo) return `<ul class="pv-lista">${vis.map((i) => itemListaHTML(itens, i, pv, ad)).join("")}</ul>`;
+  const grupos = new Map();
+  for (const i of vis) {
+    const g = ad.grupo(itens[i]);
+    if (!grupos.has(g.chave)) grupos.set(g.chave, { ...g, idx: [] });
+    grupos.get(g.chave).idx.push(i);
+  }
+  return [...grupos.values()]
+    .sort((a, b) => String(a.ordem).localeCompare(String(b.ordem)))
+    .map((g) => {
+      const dentro = g.idx.filter((i) => !pv.fora.has(i)).map((i) => itens[i]);
+      const resumo = ad.resumoGrupo ? ad.resumoGrupo(dentro) : "";
+      return `<section class="pv-grupo">
+          <h4 class="pv-grupo-cab"><span>${esc(g.rotulo)}</span>${resumo ? `<span class="pv-grupo-resumo">${esc(resumo)}</span>` : ""}</h4>
+          <ul class="pv-lista">${g.idx.map((i) => itemListaHTML(itens, i, pv, ad)).join("")}</ul>
+        </section>`;
+    })
+    .join("");
+}
+
+// Markup completo da revisão. `acoesPe` = { voltar, descartar, aceitar } (nomes de data-action).
+// `opts.inline`: a revisão mora na própria página (não numa janela) — sem margens de janela.
+export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
+  const total = itens.length;
+  const nFora = [...pv.fora].filter((i) => i < total).length;
+  const n = total - nFora;
+  const nAtencao = itens.filter((it) => ad.atencao(it)).length;
+  if (pv.filtro === "atencao" && !nAtencao) pv.filtro = "todos";
+  if (pv.filtro === "fora" && !nFora) pv.filtro = "todos";
+  const vis = visiveis(itens, pv, ad);
+
+  const filtro = (f, rot, qtd, cls = "") => `<button type="button" class="pv-filtro${pv.filtro === f ? " on" : ""} ${cls}" data-action="pv-filtro" data-f="${f}" aria-pressed="${pv.filtro === f}">${rot} <span class="pv-mono">${qtd}</span></button>`;
+  const modo = (m, ico, rot) => `<button type="button" class="${pv.modo === m ? "on" : ""}" data-action="pv-modo" data-m="${m}" aria-pressed="${pv.modo === m}">${icone(ico)} ${rot}</button>`;
+
+  const cab = `<div class="pv-cab">
+      <div class="pv-resumo">
+        <span class="pv-total"><b class="pv-mono">${total}</b> ${total === 1 ? ad.singular : ad.plural}</span>
+        <span class="pv-sep">·</span>
+        <span><b class="pv-mono">${n}</b> ${n === 1 ? flex(ad, "incluída", "incluído") : flex(ad, "incluídas", "incluídos")}</span>
+        ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção</span>` : ""}
+        <span class="pv-sp"></span>
+        <div class="seg pv-modos" role="group" aria-label="Como ver">${modo("lista", "list", "Lista")}${modo("uma", "layout-panel-top", "Uma a uma")}</div>
+      </div>
+      <div class="pv-barra">
+        ${filtro("todos", flex(ad, "Todas", "Todos"), total)}
+        ${nAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
+        ${nFora ? filtro("fora", "Fora", nFora) : ""}
+        <span class="pv-sp"></span>
+        ${ad.ferramentas ? ad.ferramentas() : ""}
+        <button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>
+        <button type="button" class="lnk pv-lnk" data-action="pv-nenhuma" ${n ? "" : "disabled"}>${flex(ad, "Nenhuma", "Nenhum")}</button>
+      </div>
+    </div>`;
+
+  const corpo = pv.modo === "uma"
+    ? umaHTML(itens, vis, pv, ad)
+    : vis.length
+      ? listaHTML(itens, vis, pv, ad)
+      : `<p class="pv-vazio">Nenhum item neste filtro.</p>`;
+
+  const rotulo = ad.rotuloPe ? ad.rotuloPe(n, total) : `${ad.verbo} ${n === total ? contar(n, ad) : `${n} de ${contar(total, ad)}`}`;
+  const pe = `<div class="pv-pe">
+      <button type="button" class="btn btn-ghost" data-action="${acoesPe.voltar}" data-tip-pos="cima-esq" data-tip="Volta à entrada para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
+      <span class="pv-sp"></span>
+      <button type="button" class="btn btn-ghost pv-descartar" data-action="${acoesPe.descartar}">Descartar</button>
+      <button type="button" class="btn btn-primary" data-action="${acoesPe.aceitar}" ${n ? "" : "disabled"}>${esc(rotulo)}</button>
+    </div>`;
+  const vazio = !n ? `<p class="pv-aviso-vazio">Nenhum item incluído. Marque ao menos um, ou volte para corrigir a entrada.</p>` : "";
+
+  return `<div class="pv-shell${opts.inline ? " pv-shell--inline" : ""}" data-pv-modo="${pv.modo}">${cab}${vazio}${corpo}${pe}</div>`;
+}
+
+// Copia o editor aberto (se houver) para o item. Chamar antes de QUALQUER ação que mude de
+// tela, para não perder o que foi digitado.
+export function pvSalvarEdicao(corpo, itens, pv, ad) {
+  if (pv.editando < 0) return;
+  const el = corpo.querySelector(`[data-pv-editor="${pv.editando}"]`);
+  if (el && itens[pv.editando]) ad.lerEditor(el, itens[pv.editando]);
+}
+
+// Mapa de ações do kit. `get()` devolve { itens, pv, ad } atuais (o preview pode ser trocado
+// entre renders). Liga também as setas ← → do modo «uma a uma» (uma vez, no corpo).
+const LIGADOS = new WeakMap();
+
+export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
+  // A tela inteira pode chamar isto a cada render (Planejamento): os ouvintes do contêiner
+  // são ligados UMA vez e sempre usam o get/rerender mais recente.
+  let reg = LIGADOS.get(corpo);
+  const primeiraVez = !reg;
+  if (!reg) { reg = {}; LIGADOS.set(corpo, reg); }
+  reg.get = get0;
+  reg.rerender = rerender0;
+  const get = () => reg.get();
+  const rerender = () => reg.rerender();
+  const com = (fn) => (el, ev) => {
+    const ctx = get();
+    if (!ctx || !ctx.itens) return;
+    fn(ctx, el, ev);
+  };
+  const salvar = (ctx) => pvSalvarEdicao(corpo, ctx.itens, ctx.pv, ctx.ad);
+  const mover = (ctx, d) => {
+    const vis = visiveis(ctx.itens, ctx.pv, ctx.ad);
+    salvar(ctx);
+    ctx.pv.editando = -1;
+    ctx.pv.cursor = Math.min(Math.max(ctx.pv.cursor + d, 0), Math.max(vis.length - 1, 0));
+    rerender();
+    corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
+  };
+  if (primeiraVez) corpo.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pv-opcao]");
+    if (!b) return;
+    const g = b.dataset.pvOpcao;
+    b.closest(".pv-editor")?.querySelectorAll(`[data-pv-opcao="${g}"]`).forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); });
+    b.classList.add("on");
+    b.setAttribute("aria-pressed", "true");
+  });
+  // Foco de teclado nunca atrás dos fixos: mede o elemento focado, o cabeçalho e o rodapé
+  // fixos e a barra inferior do celular (alturas REAIS — mudam com zoom e largura) e rola o
+  // que faltar. `corpo` é o próprio contêiner que rola (.mm-corpo na janela, #content na página).
+  if (primeiraVez) corpo.addEventListener("focusin", (e) => {
+    const alvo = e.target;
+    const shell = alvo.closest?.(".pv-shell");
+    if (!shell || alvo.closest(".pv-cab, .pv-pe")) return;
+    requestAnimationFrame(() => {
+      const b = alvo.getBoundingClientRect();
+      const cab = shell.querySelector(".pv-cab");
+      const pe = shell.querySelector(".pv-pe");
+      const nav = [...document.querySelectorAll(".mobile-bottombar")].find((x) => x.getBoundingClientRect().height > 0);
+      const topo = cab && getComputedStyle(cab).position === "sticky" ? cab.getBoundingClientRect().bottom : corpo.getBoundingClientRect().top;
+      const baixo = Math.min(pe ? pe.getBoundingClientRect().top : innerHeight, nav ? nav.getBoundingClientRect().top : innerHeight);
+      const folga = 12;
+      if (b.bottom > baixo - folga) corpo.scrollTop += b.bottom - (baixo - folga);
+      else if (b.top < topo + folga) corpo.scrollTop -= topo + folga - b.top;
+    });
+  });
+  if (primeiraVez) corpo.addEventListener("keydown", (e) => {
+    const ctx = get();
+    if (!ctx || !ctx.itens) return;
+    if (e.key === "Enter" && e.target.matches?.('[data-action="pv-ir"]')) { e.preventDefault(); e.target.click(); return; }
+    if (ctx.pv.modo !== "uma" || ctx.pv.editando >= 0) return;
+    if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); mover(ctx, 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); mover(ctx, -1); }
+  });
+  return {
+    "pv-incluir": com((ctx, el) => {
+      const i = +el.dataset.i;
+      const { pv } = ctx;
+      salvar(ctx);
+      if (pv.fora.has(i)) pv.fora.delete(i); else pv.fora.add(i);
+      // No «uma a uma», decidir já leva à próxima (revisão em sequência, sem 2 cliques).
+      if (el.dataset.avancar && pv.fora.has(i)) {
+        const vis = visiveis(ctx.itens, pv, ctx.ad);
+        if (pv.cursor < vis.length - 1 && pv.filtro !== "fora") pv.cursor++;
+      }
+      rerender();
+      if (pv.modo === "uma") corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
+    }),
+    "pv-todas": com((ctx) => { salvar(ctx); ctx.pv.fora.clear(); rerender(); }),
+    "pv-nenhuma": com((ctx) => { salvar(ctx); ctx.itens.forEach((_, i) => ctx.pv.fora.add(i)); rerender(); }),
+    "pv-filtro": com((ctx, el) => { salvar(ctx); ctx.pv.filtro = el.dataset.f; ctx.pv.cursor = 0; ctx.pv.editando = -1; rerender(); }),
+    "pv-modo": com((ctx, el) => {
+      salvar(ctx);
+      ctx.pv.modo = el.dataset.m;
+      ctx.pv.editando = -1;
+      rerender();
+      if (ctx.pv.modo === "uma") corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
+    }),
+    "pv-ir": com((ctx, el) => {
+      salvar(ctx);
+      const i = +el.dataset.i;
+      const pos = visiveis(ctx.itens, ctx.pv, ctx.ad).indexOf(i);
+      ctx.pv.modo = "uma";
+      ctx.pv.editando = -1;
+      ctx.pv.cursor = Math.max(pos, 0);
+      rerender();
+      corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
+    }),
+    "pv-ant": com((ctx) => mover(ctx, -1)),
+    "pv-prox": com((ctx) => mover(ctx, 1)),
+    "pv-editar": com((ctx, el) => {
+      salvar(ctx);
+      ctx.pv.editando = +el.dataset.i;
+      rerender();
+      corpo.querySelector(`[data-pv-editor="${ctx.pv.editando}"] textarea, [data-pv-editor="${ctx.pv.editando}"] input`)?.focus();
+    }),
+    "pv-concluir": com((ctx) => { salvar(ctx); ctx.pv.editando = -1; rerender(); }),
+    "pv-cancelar": com((ctx) => { ctx.pv.editando = -1; rerender(); }),
+    "pv-espiar": com((ctx, el) => {
+      const i = +el.dataset.i;
+      if (ctx.pv.espiar.has(i)) ctx.pv.espiar.delete(i); else ctx.pv.espiar.add(i);
+      rerender();
+    }),
+  };
+}

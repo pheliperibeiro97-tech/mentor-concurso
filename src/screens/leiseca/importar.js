@@ -106,7 +106,7 @@ function indPreviewHTML(st, tipo, modo, r, itens, store) {
               <button class="prev-remover" data-action="remover-ind" data-i="${i}" data-tip-pos="cima-dir" data-tip="Remover este item">${icone("x")}</button>
             </div>
             ${metaChips(it)}
-            <input class="prev-inp ind-texto-edit" data-i="${i}" value="${esc(it.texto || "")}" placeholder="Trecho / conteúdo (opcional)" />
+            <textarea class="prev-inp ind-texto-edit" data-i="${i}" rows="3" placeholder="Trecho / conteúdo (opcional)" aria-label="Trecho ou tese">${esc(it.texto || "")}</textarea>
             <input class="prev-inp prev-obs ind-obs-edit" data-i="${i}" value="${esc(it.observacao || "")}" placeholder="observação (opcional) — lembrete, ressalva" />
             ${
               ehJuris
