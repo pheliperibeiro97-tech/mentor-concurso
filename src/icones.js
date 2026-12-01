@@ -159,6 +159,11 @@ import typeIcon from "lucide-static/icons/type.svg?raw";
 import layoutPanelTop from "lucide-static/icons/layout-panel-top.svg?raw";
 import indentIncrease from "lucide-static/icons/indent-increase.svg?raw";
 import indentDecrease from "lucide-static/icons/indent-decrease.svg?raw";
+import ic_alignLeft from "lucide-static/icons/align-left.svg?raw";
+import ic_alignCenter from "lucide-static/icons/align-center.svg?raw";
+import ic_alignRight from "lucide-static/icons/align-right.svg?raw";
+import ic_alignJustify from "lucide-static/icons/align-justify.svg?raw";
+import ic_pilcrowRight from "lucide-static/icons/pilcrow-right.svg?raw";
 import ic_quote from "lucide-static/icons/quote.svg?raw";
 import ic_listTodo from "lucide-static/icons/list-todo.svg?raw";
 import ic_separatorHorizontal from "lucide-static/icons/separator-horizontal.svg?raw";
@@ -331,6 +336,11 @@ const MAPA = {
   "layout-panel-top": layoutPanelTop,
   "indent-increase": indentIncrease,
   "indent-decrease": indentDecrease,
+  "align-left": ic_alignLeft,
+  "align-center": ic_alignCenter,
+  "align-right": ic_alignRight,
+  "align-justify": ic_alignJustify,
+  "pilcrow-right": ic_pilcrowRight,
   "quote": ic_quote,
   "list-todo": ic_listTodo,
   "separator-horizontal": ic_separatorHorizontal,

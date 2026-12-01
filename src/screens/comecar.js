@@ -10,7 +10,7 @@ const FUNCS = [
   { rota: "documentos", ico: icone("library"), nome: "Materiais", txt: "Importe PDFs e materiais; com a IA viram flashcards, questões e resumos." },
   { rota: "pratica", ico: icone("pencil-line"), nome: "Questões e Simulados", txt: "Resolva questões e monte simulados; os erros vão para o Caderno de Erros." },
   { rota: "flashcards", ico: icone("layers"), nome: "Flashcards", txt: "Revisão espaçada (curva do esquecimento) para fixar o que importa." },
-  { rota: "resumos", ico: icone("file-text"), nome: "Resumos", txt: "Resumos com marcação por cores e revisão programada." },
+  { rota: "resumos", ico: icone("notebook-pen"), nome: "Caderno", txt: "Caderno digital: cadernos, seções e páginas com resumos e anotações; revisão programada." },
   { rota: "mentor", ico: icone("compass"), nome: "Mentor IA", txt: "A camada de inteligência: sugere, organiza e conversa com você (opcional)." },
   { rota: "hoje", ico: icone("clock-3"), nome: "Hoje", txt: "Seu painel diário com o cronômetro de foco e o ciclo de estudos." },
   { rota: "diagnostico", ico: icone("trending-up"), nome: "Acompanhamento", txt: "Sua evolução em gráficos: cobertura, aproveitamento e constância." },

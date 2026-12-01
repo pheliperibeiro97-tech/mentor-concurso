@@ -93,11 +93,11 @@ export const GUIA = [
         <li><b>Jurisprudência</b> — marque cancelada/superada (sai do estudo, fica riscada), classifique como Súmula Vinculante e registre o ano do entendimento (o app avisa quando é antigo); súmula que cita um artigo aparece ligada a ele.</li>
       </ul>` },
 
-  { id: "resumos", grupo: "Estudar", titulo: "Resumos e Caderno", html: `
-      <p>Seu caderno digital. Em <b>Resumos</b>, escolha a visão <b>Caderno</b> (páginas) ou <b>Lista</b> (cartões com revisão espaçada).</p>
+  { id: "resumos", grupo: "Estudar", titulo: "Caderno (resumos e anotações)", html: `
+      <p>Seu caderno digital: item <b>Caderno</b> do menu lateral (no celular, em <b>Mais</b>). No topo, escolha a visão <b>Caderno</b> (páginas) ou <b>Lista</b> (cartões com revisão espaçada).</p>
       <ul>
         <li><b>Caderno</b> — à esquerda, os cadernos (por disciplina ou material), as seções (subcadernos) e as páginas; à direita, a página aberta para escrever direto, com <b>salvamento automático</b>. O <b>+</b> ao lado de um caderno cria uma página nele; o <b>⋯</b> cria seção, renomeia ou apaga. A busca acha pelo título e pelo conteúdo.</li>
-        <li><b>Editor</b> — títulos, negrito, itálico, sublinhado, tachado, <b>marca-texto</b> e <b>cor do texto</b>, listas, <b>lista de tarefas</b> (clique no quadradinho), citação, <b>destaque</b>, bloco recolhível, divisória, tabela, código e link. Digite <b>/</b> para escolher um bloco, ou use os atalhos: <b>#</b> título, <b>-</b> lista, <b>1.</b> numerada, <b>[]</b> tarefa, <b>&gt;</b> citação, <b>!</b> destaque, <b>---</b> divisória.</li>
+        <li><b>Editor</b> — títulos, negrito, itálico, sublinhado, tachado, <b>marca-texto</b> e <b>cor do texto</b>, listas, <b>lista de tarefas</b> (clique no quadradinho), citação, <b>destaque</b>, bloco recolhível, divisória, tabela, código e link; no parágrafo, <b>alinhar</b> (inclusive justificar), <b>recuo da primeira linha</b> e recuo do parágrafo (Tab). <b>Desfazer/refazer</b>: Ctrl+Z e Ctrl+Y (ou os botões da barra), valendo para tudo. Digite <b>/</b> para escolher um bloco, ou use os atalhos: <b>#</b> título, <b>-</b> lista, <b>1.</b> numerada, <b>[]</b> tarefa, <b>&gt;</b> citação, <b>!</b> destaque, <b>---</b> divisória.</li>
         <li>Todo resumo gerado (pela IA ou compilado) abre como <b>página editável</b> no Caderno: complete, reescreva e marque; o botão <b>PDF</b> salva ou imprime.</li>
         <li>Importe de PDF/texto ou <b>gere um rascunho</b>: compilando (offline, fiel ao conteúdo) ou pedindo à IA para sintetizar por tópico, aula ou material.</li>
         <li><b>Grife</b> o texto selecionando o trecho (marcação).</li>

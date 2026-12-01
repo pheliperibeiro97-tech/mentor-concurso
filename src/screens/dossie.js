@@ -225,7 +225,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     resumos: { titulo: "Resumos", kpi: { val: dos.resumos.length, label: "resumos", tip: "Ver os resumos" }, print: "print-resumos",
       corpo: dos.resumos.length
         ? dos.resumos.map((r) => `<button class="mini-item mini-link" data-action="abrir-resumo" data-id="${r.id}" data-tip-pos="cima-esq" data-tip="Abrir em Resumos: ${esc(r.titulo)}"><span class="mini-txt">${esc(r.titulo)}</span> ${r.origem && r.origem.tipo === "ia" ? seloMini("amarelo", r.origem) : ""}</button>`).join("")
-        : vazioMini("Nenhum registro nesta seção. Crie em Resumos.") },
+        : vazioMini("Nenhum registro nesta seção. Crie no Caderno.") },
     marcacoes: { titulo: "Marcações", kpi: { val: marc.total, label: "marcações", tip: "Ver as marcações (grifos e comentários)" }, print: marc.total ? "print-marcacoes" : "",
       corpo: marcacoesDossieHTML(marc) },
     lei: { titulo: "Lei Seca (decorar)", kpi: { val: memLei.length, label: "lei seca", tip: "Ver a lei seca para decorar" }, print: "print-lei",

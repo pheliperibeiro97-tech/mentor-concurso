@@ -7969,3 +7969,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
   .cad-mini { opacity: 1; }
   .cad-pagina { padding: 12px 14px 32px; }
 }
+/* Parágrafo: alinhamento e recuos (classes do editor; valem também na leitura e no PDF). */
+.rt-al-centro { text-align: center; } .rt-al-direita { text-align: right; } .rt-al-just { text-align: justify; hyphens: auto; }
+.rt-recuo1 { text-indent: 2em; }
+.rt-ind-1 { margin-left: 2em; } .rt-ind-2 { margin-left: 4em; } .rt-ind-3 { margin-left: 6em; } .rt-ind-4 { margin-left: 8em; }
