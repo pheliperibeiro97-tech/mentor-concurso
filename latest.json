@@ -1,11 +1,11 @@
 {
-  "version": "0.22.1",
-  "notes": "Correção: remove um texto técnico do site do Planalto que podia ter grudado no fim do último artigo importado (ex.: Art. 138 do ADCT), sem mexer no seu treino. «Conferir atualização» agora diz, antes de aplicar, quanto treino será apagado.",
-  "pub_date": "2026-12-01T23:39:54Z",
+  "version": "0.23.0",
+  "notes": "Revisão antes de aplicar também nas comparações do edital e da grade, no «O que mais cai» e na relevância sugerida; gerar questões e flashcards de um trecho selecionado no leitor; importação de material em etapas, com fila que mostra o resultado de cada arquivo.",
+  "pub_date": "2026-12-02T02:30:56Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmxwUG9pMkFMbVRDcWtCTnMzNXhQSkhFRG1ocDRGbGhKYmhsQ09naWJGd3dlYlRkOEZjTHBoTnFwbVowUWZqWmNPZCtLb0RhMThLa3ZQVWxOUlRKTUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTY4Mzg2CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjIuMV94NjQtc2V0dXAuZXhlCjU2aGpNY01XQjR1UVcwSlA4V3dubmJUNW04eHVYLzhUNnZ2aVBQejVRdExTOUI4TjZ6UlZsWnJDZmI5VUw3citkRnV6Umh6SXo2Vk5IcGp0b1VGdENRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.22.1/Mentor.Concurso_0.22.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmhPK3psMmV0ZXVDT3U1eWpLOVZ3eGpoWUZ6NjV1bk5xcVpDQ2ZscU15ZzlWT3h4UTZEMTJFMUE0OWtyaHg3THB0MFNUK3YyOHRtaUExY0NzazlaWFFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTc4NjQ0CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjMuMF94NjQtc2V0dXAuZXhlCmFPdUkzc3dOODFEbzU4VytqSWptVFFGaGkzWmdMQ09kdkYxbGtidWNEeS9kNkdBSWh4YjJ1UkRCM3BJSGlzdVhoYmNhVXc1TEJPMTNka0t6ajlLb0N3PT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.23.0/Mentor.Concurso_0.23.0_x64-setup.exe"
     }
   }
 }
