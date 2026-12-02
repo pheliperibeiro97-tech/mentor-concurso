@@ -158,7 +158,7 @@ function adSugRel(store, r, estado) {
         ? `De “${esc(r.titulo)}”: o percentual é a fatia do tema dentro da disciplina; o nível vem do acumulado (primeiros 50% = 95, até 75% = 70, até 90% = 40, resto = 15).`
         : `Pela web: estimativa. Confira nas fontes.`;
   const fontes = r.fonte === "web" && (r.fontesWeb || []).length
-    ? ` Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ↗</a>`).join(" · ")}`
+    ? ` Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ${icone("external-link")}</a>`).join(" · ")}`
     : "";
   return {
     singular: "tópico", plural: "tópicos", verbo: "Aplicar", masc: true,

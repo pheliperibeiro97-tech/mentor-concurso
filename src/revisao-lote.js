@@ -27,6 +27,8 @@
 //     alertaNaLinha?: true quando a própria linha já mostra a correção (ex.: «Qual é a correta?»);
 //       senão o kit escreve o motivo da atenção na linha (fundo colorido sem motivo não diz nada)
 //     filtrosExtra?: [{ f, rot, teste(item, i) }] — filtros próprios (ex.: «Já no sistema»)
+//     rotulos?: { fora, pedemAtencao(n) } — nomes próprios do fluxo; semFiltroAtencao: true quando
+//       os filtros próprios já separam os casos (evita «Atenção» e «Incompletas» com os mesmos itens)
 //     rotuloPe?(n, total, incluidos) → texto do botão principal
 //     travado?(item) → texto: o item não pode ser incluído (ex.: «já no acervo»); a caixa fica
 //       desabilitada com o motivo no nome acessível
@@ -206,14 +208,14 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         <span class="pv-total"><b class="pv-mono">${total}</b> ${total === 1 ? ad.singular : ad.plural}</span>
         <span class="pv-sep">·</span>
         <span><b class="pv-mono">${n}</b> ${n === 1 ? flex(ad, "incluída", "incluído") : flex(ad, "incluídas", "incluídos")}</span>
-        ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção</span>` : ""}
+        ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${ad.rotulos && ad.rotulos.pedemAtencao ? ad.rotulos.pedemAtencao(nAtencao) : `${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção`}</span>` : ""}
         <span class="pv-sp"></span>
         <div class="seg pv-modos" role="group" aria-label="Como ver">${modo("lista", "list", "Lista")}${modo("uma", "layout-panel-top", "Uma a uma")}</div>
       </div>
       <div class="pv-barra">
         ${filtro("todos", flex(ad, "Todas", "Todos"), total)}
-        ${nAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
-        ${nFora ? filtro("fora", "Fora", nFora) : ""}
+        ${nAtencao && !ad.semFiltroAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
+        ${nFora ? filtro("fora", (ad.rotulos && ad.rotulos.fora) || "Fora", nFora) : ""}
         ${(ad.filtrosExtra || []).map((x) => { const q = itens.filter((it, i) => x.teste(it, i)).length; return q ? filtro(x.f, x.rot, q) : ""; }).join("")}
         <span class="pv-sp"></span>
         ${ad.ferramentas ? ad.ferramentas(pv) : ""}

@@ -304,7 +304,30 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!escolherTipo) return "";
     const atual = tipo === "ce" ? "questoes" : tipo;
     const saidas = estado.modo === "trecho" ? SAIDAS.filter(([v]) => TRECHO_ACEITA.includes(v)) : SAIDAS;
-    return `<div class="est-saidas" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico, desc]) => `<button type="button" class="est-saida${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}"><span class="est-saida-ico">${icone(ico)}</span><span class="est-saida-txt"><b>${rot}</b><span>${desc}</span></span></button>`).join("")}</div>`;
+    // v0.24c: faixa compacta (antes, quatro cartões grandes competiam com a escolha das fontes).
+    return `<div class="est-tipos" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico, desc]) => `<button type="button" class="est-tipo${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}" data-tip="${esc(rot)}: ${esc(desc)}">${icone(ico)}<span>${rot}</span></button>`).join("")}</div>`;
+  }
+
+  // v0.24c: a escolha das fontes é a área principal da janela; o resto é secundário.
+  function fontesSecHTML(st) {
+    if (estado.modo === "trecho") return `<section class="est-sec est-sec-fontes">${origemHTML()}</section>`;
+    return `<section class="est-sec est-sec-fontes" aria-labelledby="est-h-fontes">
+      <div class="est-sec-cab"><h3 class="est-sec-tit" id="est-h-fontes">Fontes</h3>${origemHTML()}</div>
+      <div class="est-corpo">${estado.modo === "varias" ? variasHTML() : materialHTML(st)}</div>
+      ${focoHTML()}
+    </section>`;
+  }
+  function focoHTML() {
+    if (estado.modo !== "varias" || semMontagemIA()) return "";
+    return `<label class="est-foco">${icone("target")}<span class="est-foco-rot">Foco</span>
+      <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="opcional, ex.: prescrição e decadência" aria-describedby="est-foco-d" /></label>
+      <p class="est-desc" id="est-foco-d">Vazio: usa o conteúdo todo das fontes marcadas.</p>`;
+  }
+  function comoSaiHTML() {
+    if (tipo !== "resumo") return "";
+    const m = montagemHTML(), r = modoResumoHTML();
+    if (!m && !r) return "";
+    return `<section class="est-sec est-sec-como" aria-labelledby="est-h-como"><h3 class="est-sec-tit" id="est-h-como">Como o resumo sai</h3>${m}${r}</section>`;
   }
 
   function origemHTML() {
@@ -359,10 +382,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     }).join("");
     const n = estado.sel.size;
     return `
-      ${semMontagemIA() ? `<p class="muted small vf-sem-foco">${icone("list-tree")}<span><b>Organizar sem IA</b> inclui <b>tudo</b> o que você marcar, na ordem, com a localização de cada trecho. Para recortar por um foco, use «Sintetizar com IA».</span></p>` : `<label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
-        <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="ex.: prescrição e decadência" class="vf-foco" />
-      </label>`}
-      <div class="vf-barra u-mt-12">
+      <div class="vf-barra">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
         <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.txt,.md,image/*" hidden /></label>
@@ -378,22 +398,26 @@ export function abrirSeletorEscopo(app, o = {}) {
   function semMontagemIA() { return tipo === "resumo" && estado.modo !== "trecho" && estado.montagem === "sem-ia"; }
   function montagemHTML() {
     if (tipo !== "resumo" || estado.modo === "trecho") return "";
-    const op = (v, rot, desc) => `<button type="button" class="est-rm-op${estado.montagem === v ? " on" : ""}" data-se="montagem" data-v="${v}" aria-pressed="${estado.montagem === v}" ${semIA && v === "ia" ? `data-precisa-ia="1"` : ""}><b>${rot}</b><span>${desc}</span></button>`;
-    return `<div class="est-montagem" role="group" aria-label="Como montar o resumo">
-      ${op("ia", `${icone("sparkles")} Sintetizar com IA`, "reescreve num texto didático, com a profundidade escolhida")}
-      ${op("sem-ia", `${icone("list-tree")} Organizar sem IA`, "copia todos os trechos marcados, na ordem, com a localização")}
-    </div>${semIA ? `<p class="muted small est-sem-ia">${icone("plug")}<span>Sem IA conectada: organizar sem IA funciona normalmente. Sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</span></p>` : ""}`;
+    const op = (v, ico, rot) => `<button type="button" class="${estado.montagem === v ? "on" : ""}" data-se="montagem" data-v="${v}" aria-pressed="${estado.montagem === v}" ${semIA && v === "ia" ? `data-precisa-ia="1"` : ""}>${icone(ico)} ${rot}</button>`;
+    const desc = estado.montagem === "sem-ia"
+      ? "Copia tudo o que você marcar, na ordem, com a localização de cada trecho. Nada é resumido nem reescrito; foco e profundidade valem só para a síntese."
+      : "A IA reescreve as fontes num texto didático, na profundidade escolhida.";
+    return `<div class="est-linha"><span class="est-rot" id="est-r-mont">Montagem</span><div class="est-linha-ops">
+      <div class="seg est-seg" role="group" aria-labelledby="est-r-mont">${op("ia", "sparkles", "Sintetizar com IA")}${op("sem-ia", "list-tree", "Organizar sem IA")}</div>
+      <p class="est-desc">${desc}</p>
+      ${semIA ? `<p class="est-desc est-sem-ia">${icone("plug")}<span>Sem IA conectada: só «Organizar sem IA» funciona; sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</span></p>` : ""}
+    </div></div>`;
   }
   function modoResumoHTML() {
     if (tipo !== "resumo" || semMontagemIA()) return "";
-    return `<div class="est-resumo-modo" role="group" aria-label="Como o resumo deve sair">
-      <div class="est-rm-linha"><span class="est-rm-rot">Profundidade</span>
-        <div class="est-rm-ops">${Object.entries(PROFUNDIDADES_RESUMO).map(([v, x]) => `<button type="button" class="est-rm-op${estado.profundidade === v ? " on" : ""}" data-se="prof" data-v="${v}" aria-pressed="${estado.profundidade === v}"><b>${esc(x.nome)}</b><span>${esc(x.desc)}</span></button>`).join("")}</div></div>
-      <div class="est-rm-linha"><span class="est-rm-rot">Forma</span>
-        <div class="seg seg-sm" role="group" aria-label="Forma"><button type="button" data-se="estilo" data-v="topicos" class="${estado.estilo === "topicos" ? "on" : ""}" aria-pressed="${estado.estilo === "topicos"}">Tópicos</button><button type="button" data-se="estilo" data-v="texto" class="${estado.estilo === "texto" ? "on" : ""}" aria-pressed="${estado.estilo === "texto"}">Texto guiado</button></div></div>
-      <div class="est-rm-linha"><span class="est-rm-rot">Incluir</span>
-        <div class="nivel-chips">${Object.entries(FORMAS_RESUMO).map(([v, x]) => `<button type="button" class="chip${estado.forma.has(v) ? " on" : ""}" data-se="forma" data-v="${v}" aria-pressed="${estado.forma.has(v)}">${esc(x.nome)}</button>`).join("")}</div></div>
-    </div>`;
+    const p = PROFUNDIDADES_RESUMO[estado.profundidade] || PROFUNDIDADES_RESUMO.equilibrado;
+    return `<div class="est-linha"><span class="est-rot" id="est-r-prof">Profundidade</span><div class="est-linha-ops">
+        <div class="seg est-seg" role="group" aria-labelledby="est-r-prof">${Object.entries(PROFUNDIDADES_RESUMO).map(([v, x]) => `<button type="button" class="${estado.profundidade === v ? "on" : ""}" data-se="prof" data-v="${v}" aria-pressed="${estado.profundidade === v}">${esc(x.nome)}</button>`).join("")}</div>
+        <p class="est-desc">${esc(p.desc.charAt(0).toUpperCase() + p.desc.slice(1))}.</p></div></div>
+      <div class="est-linha"><span class="est-rot" id="est-r-forma">Forma</span><div class="est-linha-ops">
+        <div class="seg est-seg" role="group" aria-labelledby="est-r-forma"><button type="button" data-se="estilo" data-v="topicos" class="${estado.estilo === "topicos" ? "on" : ""}" aria-pressed="${estado.estilo === "topicos"}">Tópicos</button><button type="button" data-se="estilo" data-v="texto" class="${estado.estilo === "texto" ? "on" : ""}" aria-pressed="${estado.estilo === "texto"}">Texto guiado</button></div></div></div>
+      <div class="est-linha"><span class="est-rot" id="est-r-inc">Incluir</span><div class="est-linha-ops">
+        <div class="nivel-chips est-chips" role="group" aria-labelledby="est-r-inc">${Object.entries(FORMAS_RESUMO).map(([v, x]) => `<button type="button" class="chip${estado.forma.has(v) ? " on" : ""}" data-se="forma" data-v="${v}" aria-pressed="${estado.forma.has(v)}">${esc(x.nome)}</button>`).join("")}</div></div></div>`;
   }
 
   // Linha recolhida dos ajustes + painel.
@@ -404,9 +428,12 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!cfg.semNivel) partes.push((NIVEIS.find((x) => x[0] === estado.dificuldade) || NIVEIS[1])[1]);
     const cads = st.cadernos || [];
     if (tipo === "resumo" && cads.length) { const c = cads.find((x) => x.id === estado.cadernoId); partes.push(c ? `no caderno «${c.nome}»` : "sem caderno"); }
+    // v0.24c: o resumo mostra no rodapé como vai sair (a seção fica abaixo da dobra) e leva até ela.
+    if (tipo === "resumo") partes.unshift(...(semMontagemIA() ? ["Organizar sem IA"] : [(PROFUNDIDADES_RESUMO[estado.profundidade] || PROFUNDIDADES_RESUMO.equilibrado).nome, estado.estilo === "texto" ? "Texto guiado" : "Tópicos"]));
     if (!partes.length) return "";
+    const irComo = tipo === "resumo" ? ` · <button type="button" class="lnk" data-se="ir-como">Mudar</button>` : "";
     const caminho = (c) => { const p = []; let x = c; while (x) { p.unshift(x.nome); x = cads.find((y) => y.id === x.paiId); } return p.join(" › "); };
-    return `<div class="cfg-resumo est-ajustes">${partes.map((p) => `<b>${esc(p)}</b>`).join(" · ")} · <button type="button" class="lnk" data-se="ajustar" aria-expanded="${estado.ajustes}">${estado.ajustes ? "Fechar ajustes" : "Ajustar"}</button></div>
+    return `<div class="cfg-resumo est-ajustes">${partes.map((p) => `<b>${esc(p)}</b>`).join(" · ")}${irComo}${tipo === "resumo" && !cads.length ? "" : ` · <button type="button" class="lnk" data-se="ajustar" aria-expanded="${estado.ajustes}">${estado.ajustes ? "Fechar ajustes" : "Ajustar"}</button>`}</div>
       <div class="cfg-painel" ${estado.ajustes ? "" : "hidden"}>
         ${tipo === "questoes" || tipo === "ce" ? `<div class="num-linha">Tipo <div class="nivel-chips" role="group" aria-label="Tipo de questão">
           <button type="button" class="chip${tipo === "questoes" ? " on" : ""}" data-se="tipoq" data-v="questoes" aria-pressed="${tipo === "questoes"}">Múltipla escolha</button>
@@ -435,14 +462,12 @@ export function abrirSeletorEscopo(app, o = {}) {
       const podeGerar = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : !!estado.docId;
       corpo.innerHTML = `
         ${saidaHTML()}
-        ${origemHTML()}
-        ${montagemHTML()}
-        ${estado.modo === "trecho" ? "" : `<div class="est-corpo">${estado.modo === "varias" ? variasHTML() : materialHTML(st)}</div>`}
+        ${fontesSecHTML(st)}
         ${outrasFormasMapaHTML()}
-        ${modoResumoHTML()}
+        ${comoSaiHTML()}
         <div class="est-rodape">
           ${ajustesHTML(st)}
-          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone("sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
+          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone(semMontagemIA() ? "list-tree" : "sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
         </div>`;
 
       // ---- listeners (reatados a cada rerender) ----
@@ -502,6 +527,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         }
       });
       q('[data-se="ajustar"]')?.addEventListener("click", () => { estado.ajustes = !estado.ajustes; rerender(); });
+      q('[data-se="ir-como"]')?.addEventListener("click", () => { const s = q(".est-sec-como"); if (s) { s.scrollIntoView({ block: "start", behavior: "smooth" }); s.querySelector("button.on, button")?.focus({ preventScroll: true }); } });
       qa('[data-se="tipoq"]').forEach((b) => b.addEventListener("click", () => { trocarTipo(b.dataset.v); rerender(); }));
       qa('[data-se="nq"]').forEach((b) => b.addEventListener("click", () => { estado.n = parseInt(b.dataset.v, 10); rerender(); }));
       q('[data-se="n"]')?.addEventListener("input", (e) => { estado.n = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || cfg.padrao)); });

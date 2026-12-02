@@ -25,6 +25,7 @@ import { icone } from "./icones.js";
 import { temNovidade, abrirNovidades } from "./novidades.js";
 import { montarLembretesFab, abrirLembretes } from "./lembretes.js";
 import { initTooltips, esconderTooltip } from "./tooltip.js";
+import { iniciarListasProprias } from "./lista-escolha.js";
 import { montarOrbs, setOrbsOffline } from "./orb.js";
 
 iniciarCapturaErros(); // captura erros não tratados desde o início (para o relatório de diagnóstico)
@@ -946,6 +947,7 @@ async function bootstrap() {
   // Onda 3: parar o cronômetro abre a PROPOSTA de um toque; o formulário completo fica em "Ajustar".
   setAoPedirRegistro(() => abrirPropostaSessao(store, app));
   initTooltips(); // tooltips via portal (imunes a overflow:hidden dos ancestrais)
+  iniciarListasProprias(); // v0.24c: lista própria nos <select> (nada da lista do sistema)
   setEstiloAlarme(store.get().config.somAlarme); // aplica a preferência de som do alarme
   // Re-render em qualquer mudança de estado — EXCETO com o Modo Foco aberto.
   // Com o overlay no ar, cada tela troca o miolo NO LUGAR (atualizarFocoFlash /

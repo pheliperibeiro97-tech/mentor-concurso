@@ -201,13 +201,20 @@ export const incluirPorPadrao = (c) => c.estado === "explicita";
 //              registro próprio, ligado a ele (para não perder a proveniência);
 //   "meta"     já é meta de leitura: idem, registro próprio ligado.
 // Itens sem o dado que distingue (sem lei / sem tribunal) nunca casam com nada.
+// Tipo visível de uma indicação: a citada guarda o seu em `citada.tipo` (o `tipo` dela é «citacao»,
+// para versões antigas não a listarem); registros do contrato anterior (tipo lei/juris) continuam valendo.
+export function tipoIndicacao(i) {
+  if (!i) return "lei";
+  if (i.citada) return i.citada.tipo || (i.tipo === "juris" ? "juris" : "lei");
+  return i.tipo || "lei";
+}
 export function acharExistente(c, indicacoes) {
   if (String(c.chave || "").includes("#")) return null;
   // Prioridade: a referência CITADA igual (soma a origem nela) > texto importado > meta. Sem isso,
   // com texto importado E citada já existentes, criava-se uma segunda citada.
   let achado = null;
   for (const i of indicacoes || []) {
-    if ((i.tipo || "lei") !== c.tipo) continue;
+    if (tipoIndicacao(i) !== c.tipo) continue;
     const [lida] = extrairCitacoes([{ local: "", texto: i.referencia || "" }]);
     if (!lida || lida.chave !== c.chave) continue;
     const como = i.citada ? "citada" : i.metaLeitura ? "meta" : "importada";
@@ -215,6 +222,37 @@ export function acharExistente(c, indicacoes) {
     if (!achado || (achado.como === "meta" && como === "importada")) achado = { ind: i, como };
   }
   return achado;
+}
+// Junta citadas com a MESMA referência (mesmo tipo visível e mesma chave; nunca as «#», que não
+// se fundem). Fica a mais antiga (criadoEm, depois id), com a união das origens em ordem fixa
+// (em, docId, local); o estado mais firme vence (explícita > inferida > incompleta > não localizada).
+// Determinística: aparelhos diferentes com o mesmo conjunto chegam ao mesmo resultado. Edita a
+// guardada NO LUGAR e devolve os ids a remover.
+const FIRMEZA = { explicita: 4, inferida: 3, incompleta: 2, "nao-localizada": 1 };
+export function consolidarCitadasEm(indicacoes) {
+  const grupos = new Map();
+  for (const i of indicacoes || []) {
+    if (!i || !i.citada) continue;
+    const [lida] = extrairCitacoes([{ local: "", texto: i.referencia || "" }]);
+    const k = lida && !String(lida.chave || "").includes("#") ? tipoIndicacao(i) + "|" + lida.chave : null;
+    if (!k) continue;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(i);
+  }
+  const removidas = [];
+  for (const g of grupos.values()) {
+    if (g.length < 2) continue;
+    g.sort((a, b) => String(a.criadoEm || "").localeCompare(String(b.criadoEm || "")) || String(a.id).localeCompare(String(b.id)));
+    const [fica, ...resto] = g;
+    const todas = g.flatMap((x) => x.citada.origens || []).slice().sort((a, b) => String(a.em || "").localeCompare(String(b.em || "")) || String(a.docId || "").localeCompare(String(b.docId || "")) || String(a.local || "").localeCompare(String(b.local || "")));
+    const vistas = new Set(); const origens = [];
+    for (const o of todas) { const k = (o.docId || "-") + "|" + (o.local || ""); if (vistas.has(k)) continue; vistas.add(k); origens.push(o.id ? o : { id: k, ...o }); }
+    const estado = g.map((x) => x.citada.estado).sort((a, b) => (FIRMEZA[b] || 0) - (FIRMEZA[a] || 0))[0] || fica.citada.estado;
+    const ligadaA = fica.citada.ligadaA || (resto.find((x) => x.citada.ligadaA) || { citada: {} }).citada.ligadaA || null;
+    fica.citada = { ...fica.citada, estado, ligadaA, origens };
+    for (const x of resto) removidas.push(x.id);
+  }
+  return { removidas };
 }
 export const ROTULO_EXISTENTE = {
   citada: "já citada em outro material: confirmar soma esta origem",

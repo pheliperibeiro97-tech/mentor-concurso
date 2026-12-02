@@ -10,13 +10,13 @@
 // concurso; as outras são só contadas («N citadas em materiais de outros concursos»).
 import { esc } from "../../util.js";
 import { icone } from "../../icones.js";
-import { acharExistente, extrairCitacoes } from "../../citacoes.js";
+import { acharExistente, extrairCitacoes, tipoIndicacao } from "../../citacoes.js";
 
 const ROT_ESTADO = { explicita: "citação explícita", incompleta: "citação incompleta", inferida: "inferida pela IA", "nao-localizada": "não localizada no texto" };
 
 export function citadasDoContexto(st, tipo) {
   const docs = new Set((st.documentos || []).map((d) => d.id));
-  const todas = (st.indicacoes || []).filter((i) => i.citada && i.tipo === tipo);
+  const todas = (st.indicacoes || []).filter((i) => i.citada && tipoIndicacao(i) === tipo);
   const aqui = todas.filter((i) => (i.citada.origens || []).some((o) => o.docId && docs.has(o.docId)));
   return { aqui, outras: todas.length - aqui.length };
 }

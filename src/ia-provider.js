@@ -1,4 +1,5 @@
 import { medidor, estimarTokens, tetoDaConfig } from "./ia-uso.js";
+import { extrairCitacoes } from "./citacoes.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -1449,7 +1450,7 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
 export const PROFUNDIDADES_RESUMO = {
   rapida: { nome: "Revisão rápida", desc: "só o essencial para relembrar", regra: "Produza uma REVISÃO RÁPIDA: só o essencial cobrável (conceitos-chave, requisitos, prazos, exceções mais cobradas), em frases curtas. Corte exemplos e explicações longas, mas não omita nenhum tema do conteúdo." },
   equilibrado: { nome: "Equilibrado", desc: "conceitos, requisitos e exceções", regra: "Produza um resumo EQUILIBRADO: cubra TODOS os temas do conteúdo com definições, requisitos, classificações, prazos, exceções e pegadinhas, sem repetição nem enrolação." },
-  explicativo: { nome: "Explicativo", desc: "explica o porquê, com exemplos", regra: "Produza um resumo EXPLICATIVO: cubra TODOS os temas e explique o porquê de cada regra em linguagem simples, como um bom professor; inclua um exemplo prático curto quando ajudar a entender." },
+  explicativo: { nome: "Explicativo", desc: "explica o porquê, com exemplos", regra: "Produza um resumo EXPLICATIVO: cubra TODOS os temas e explique o porquê de cada regra em linguagem simples, como um bom professor. Para CADA instituto ou regra principal, escreva uma linha que comece com <b>Por quê:</b> (a razão da regra) e, quando ajudar, outra que comece com <b>Exemplo:</b> (um caso concreto curto)." },
   completo: { nome: "Completo", desc: "não deixa nada de fora", regra: "Produza um resumo COMPLETO e APROFUNDADO: preserve TODA informação examinável do conteúdo (cada definição, requisito, exceção, prazo, número, artigo citado, posição de tribunal, divergência). Reorganize e elimine só repetição; NUNCA corte conteúdo para encurtar." },
 };
 export const FORMAS_RESUMO = {
@@ -1460,7 +1461,17 @@ export const FORMAS_RESUMO = {
   mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto (marque com <b>Para lembrar:</b>)." },
 };
 const PARTE_RESUMO = 60000; // caracteres por chamada (cabe com folga no contexto e na resposta)
-const MAX_PARTES_RESUMO = 8;
+// v0.24c: o NÍVEL decide o tamanho do pedaço lido por chamada. Medido com a IA real (flash-lite,
+// 4 materiais públicos × 4 níveis): o modelo devolve ~700 a 1.400 palavras por chamada qualquer
+// que seja a meta pedida, então com o mesmo pedaço os níveis saíam com tamanhos trocados (a
+// «Revisão rápida» da CF maior que o «Completo»). Com pedaços menores nos níveis mais fundos, a
+// extensão cresce com o nível por construção; a meta de palavras continua indo em cada chamada.
+export const LEITURA_POR_NIVEL = {
+  rapida: { parte: 60000, maxPartes: 8 },
+  equilibrado: { parte: 24000, maxPartes: 16 },
+  explicativo: { parte: 16000, maxPartes: 20 },
+  completo: { parte: 10000, maxPartes: 30 },
+};
 
 export function dividirEmPartes(texto, tam = PARTE_RESUMO) {
   const t = String(texto || "");
@@ -1484,6 +1495,15 @@ export function dividirEmPartes(texto, tam = PARTE_RESUMO) {
   return partes;
 }
 
+// v0.24c: o que o material cita com identificação completa (lei, súmula, tema, julgado com tribunal)
+// e o resumo não menciona. Medido com a IA real: nem o «Completo» traz todas (6 de 14 num texto
+// didático); em vez de prometer, o resumo declara o que ficou de fora.
+export function referenciasForaDoResumo(texto, html) {
+  const chaves = (t) => { const m = new Map(); for (const c of extrairCitacoes([{ local: "", texto: t }])) if (!String(c.chave).includes("#")) m.set(c.chave, c.referencia); return m; };
+  const fonte = chaves(String(texto || "")), saida = chaves(String(html || "").replace(/<[^>]+>/g, " "));
+  return [...fonte].filter(([k]) => !saida.has(k)).map(([, r]) => r);
+}
+
 export async function sintetizarResumo(cfg, { texto, contexto, foco = null, varias = false, profundidade = "equilibrado", forma = [], estilo = "topicos", onProgresso = null }) {
   const prof = PROFUNDIDADES_RESUMO[profundidade] || PROFUNDIDADES_RESUMO.equilibrado;
   const extras = (forma || []).filter((k) => FORMAS_RESUMO[k]);
@@ -1505,8 +1525,9 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
       ? "FORMA: texto corrido e guiado, em parágrafos curtos que conduzem o raciocínio; listas só para enumerações.\n"
       : "FORMA: tópicos hierárquicos (títulos e listas), fáceis de bater o olho.\n") +
     extras.map((k) => "- " + FORMAS_RESUMO[k].regra + "\n").join("");
-  const partes = dividirEmPartes(texto);
-  const usadas = partes.slice(0, MAX_PARTES_RESUMO);
+  const leitura = LEITURA_POR_NIVEL[profundidade] || LEITURA_POR_NIVEL.equilibrado;
+  const partes = dividirEmPartes(texto, leitura.parte);
+  const usadas = partes.slice(0, leitura.maxPartes);
   // Meta de tamanho proporcional ao conteúdo: sem ela o modelo encurta demais (medido com a IA
   // real: 40 mil caracteres da CF viravam 4,9 mil, com 2 artigos citados).
   const PROPORCAO = { rapida: 0.12, equilibrado: 0.3, explicativo: 0.4, completo: 0.55 };
@@ -1519,7 +1540,9 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     const user =
       `Disciplina/contexto: ${contexto || "geral"}\n\n` +
       `PROFUNDIDADE: ${prof.regra}\n` +
-      `TAMANHO: escreva cerca de ${metaPalavras(usadas[i])} palavras para este conteúdo (é proporcional ao tamanho dele; não resuma em poucas linhas o que tem muitas regras). Cite o dispositivo (art., §, inciso, súmula) de cada regra sempre que o conteúdo o indicar.\n` +
+      (profundidade === "rapida"
+        ? `TAMANHO: NO MÁXIMO ${Math.round(metaPalavras(usadas[i]) * 1.2)} palavras. Só o essencial, em itens curtos; corte explicações. Cite o dispositivo (art., súmula) junto da regra quando o conteúdo o indicar.\n`
+        : `TAMANHO: escreva cerca de ${metaPalavras(usadas[i])} palavras para este conteúdo, e não menos de ${Math.round(metaPalavras(usadas[i]) * 0.8)} (é proporcional ao tamanho dele; não resuma em poucas linhas o que tem muitas regras). Cite o dispositivo (art., §, inciso, súmula) de cada regra sempre que o conteúdo o indicar.\n`) +
       formaTxt +
       (foco ? `FOCO PEDIDO PELO ALUNO: «${foco}». Resuma SÓ o que o conteúdo diz sobre esse foco (e o mínimo de contexto para entendê-lo); deixe de fora o resto.\n` : "") +
       (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3, 14:05)).\n" : "") +
@@ -1535,7 +1558,10 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   let nota = "";
   if (usadas.length < partes.length) nota = `<p><i>Cobertura: o conteúdo tinha ${total.toLocaleString("pt-BR")} caracteres; este resumo cobre os primeiros ${pct}% (${usadas.length} partes). Para o resto, gere outro resumo escolhendo as partes seguintes do material.</i></p>`;
   else if (usadas.length > 1) nota = `<p><i>Cobertura: todo o conteúdo (${total.toLocaleString("pt-BR")} caracteres), resumido em ${usadas.length} partes, na ordem.</i></p>`;
-  return nota + html.join("");
+  const faltam = referenciasForaDoResumo(usadas.join("\n\n"), html.join(""));
+  const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
+  return nota + html.join("") + rodape;
 }
 
 // Normaliza a saída da IA para o HTML simples esperado pelo editor de resumos: remove
