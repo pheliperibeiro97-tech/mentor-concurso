@@ -1,11 +1,11 @@
 {
-  "version": "0.23.0",
-  "notes": "Revisão antes de aplicar também nas comparações do edital e da grade, no «O que mais cai» e na relevância sugerida; gerar questões e flashcards de um trecho selecionado no leitor; importação de material em etapas, com fila que mostra o resultado de cada arquivo.",
-  "pub_date": "2026-12-02T02:30:56Z",
+  "version": "0.24.0",
+  "notes": "Revisão de coerência do app inteiro e Caderno mais completo. Resumo pela IA sempre com o material INTEIRO (o nível muda só a profundidade; o foco, só a ênfase), com aviso antes quando forem muitos pedidos e «Como foi feito» discreto, fora da impressão. Índice «Neste resumo» clicável e links que abrem no navegador. Várias fontes aceita Excel, CSV e PowerPoint; PDF escaneado é lido página por página e cada arquivo diz o que foi lido e o que faltou, com «Ler as que faltaram». Imagens lidas pela IA; sem IA, recusadas com o motivo. Proteções: restauração de backup só com cópia conferida; arquivos que se expandem demais são recusados.",
+  "pub_date": "2026-12-02T22:32:09Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmhPK3psMmV0ZXVDT3U1eWpLOVZ3eGpoWUZ6NjV1bk5xcVpDQ2ZscU15ZzlWT3h4UTZEMTJFMUE0OWtyaHg3THB0MFNUK3YyOHRtaUExY0NzazlaWFFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTc4NjQ0CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjMuMF94NjQtc2V0dXAuZXhlCmFPdUkzc3dOODFEbzU4VytqSWptVFFGaGkzWmdMQ09kdkYxbGtidWNEeS9kNkdBSWh4YjJ1UkRCM3BJSGlzdVhoYmNhVXc1TEJPMTNka0t6ajlLb0N3PT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.23.0/Mentor.Concurso_0.23.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnNJMEhIMW5GVTJPT0Q0VlRuV2R4SXRrMFVBelcvcEE1ZHY0L1ZsdFcrZkNyN1l3dWdOTExDVzhMcFFUKzFDMXFWTUVuVVFLc2NUa08yRHBqb2pBNVFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjUwNzE3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjQuMF94NjQtc2V0dXAuZXhlCmxpek5paFV5UCtXSnN4N3VGMWhYWE5oaHdsWElrTlFFQ2Q1UXRpNDdrRStLZTZzM200S2xncUo3OFRHaHA1WDRVWWh1SzF5NEZ5UzB5bFJGOFdjcURRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.24.0/Mentor.Concurso_0.24.0_x64-setup.exe"
     }
   }
 }
