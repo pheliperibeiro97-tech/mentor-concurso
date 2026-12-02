@@ -30,3 +30,4 @@ NOTAS_IMPORT_CURSO_COMPLETO.md
 
 # Estado local do `wrangler pages dev` (R2/KV simulados)
 .wrangler/
+dev/fixtures-office/.gerados/

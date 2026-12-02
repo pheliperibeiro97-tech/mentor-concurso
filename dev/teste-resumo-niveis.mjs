@@ -11,7 +11,10 @@ const ok = (c, msg) => { if (!c) erros.push(msg); };
 const N = M.LEITURA_POR_NIVEL;
 const ordem = ["rapida", "equilibrado", "explicativo", "completo"];
 ok(ordem.every((k, i) => i === 0 || N[k].parte < N[ordem[i - 1]].parte), "quanto mais fundo o nível, menor o pedaço lido por chamada (mais chamadas, texto maior)");
-ok(ordem.every((k) => N[k].parte * N[k].maxPartes >= 240000), "todo nível cobre ao menos 240 mil caracteres antes de avisar corte");
+// v0.24l: o material vai sempre inteiro; o nível só define o tamanho de cada pedido.
+ok(ordem.every((k) => N[k].maxPartes === undefined), "nenhum nível tem teto de partes (o fim do material não é cortado)");
+const t1m = "y".repeat(1000000);
+ok(ordem.every((k) => M.planoDoResumo(t1m, k).partes === M.dividirEmPartes(t1m, N[k].parte).length && M.planoDoResumo(t1m, k).partes >= Math.ceil(1000000 / N[k].parte)), "1 milhão de caracteres: o plano conta TODAS as partes, em qualquer nível");
 const t74 = "x".repeat(74000);
 const partes = ordem.map((k) => M.dividirEmPartes(t74, N[k].parte).length);
 ok(partes.every((n, i) => i === 0 || n > partes[i - 1]), `74 mil caracteres: partes crescem com o nível (${partes})`);

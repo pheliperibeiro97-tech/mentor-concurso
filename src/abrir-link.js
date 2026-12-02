@@ -19,12 +19,14 @@ export async function abrirLinkExterno(url) {
   return !!w || true;
 }
 
-// No app: todo clique em link para fora do app vai para o navegador padrão.
+// No app: todo clique em link para fora do app vai para o navegador padrão. Na versão web
+// (v0.24l): links escritos nas páginas (Caderno e leitura dos resumos) abrem numa aba nova,
+// sem tirar a pessoa do app.
 export function ligarLinksExternos() {
-  if (!ehApp()) return;
   document.addEventListener("click", (e) => {
     const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
     if (!a) return;
+    if (!ehApp() && !a.closest(".resumo-corpo, .rt-editor, .cad-editor")) return;
     const href = a.getAttribute("href") || "";
     if (!/^https?:\/\//i.test(href)) return;
     try { if (new URL(href).origin === location.origin) return; } catch (_) { return; }

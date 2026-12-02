@@ -14,9 +14,10 @@
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
-import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural } from "../ui.js";
+import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar } from "../ui.js";
+import { planoDoResumo } from "../ia-provider.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
-import { lerArquivoTexto } from "../pdf.js";
+import { lerArquivoFonte } from "../leitura-fontes.js";
 import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
 import { esc, humanizarErroIA } from "../util.js";
@@ -83,6 +84,9 @@ function contextoDoMaterial(st, doc) {
  *               item gerado guarda material, página e citação. Texto solto sem origem não entra.
  *  aoAbrirResultado  chamado antes de ir para o resultado (o leitor fecha para não cobrir a tela)
  */
+// Acima disto, o resumo pede confirmação antes (tempo e cota da IA).
+const LIMIAR_AVISO_PEDIDOS = 8;
+
 export function abrirSeletorEscopo(app, o = {}) {
   let { tipo = "flashcards" } = o;
   const { titulo = "Gerar com IA", permiteExtrair = true, escolherTipo = false, docId = "", bis = null, topicoId = null, preSel = null, cadernoId = "", aoAbrirResultado = null } = o;
@@ -109,7 +113,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
     estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
     forma: new Set((prefs.resumo && prefs.resumo.forma) || ["pegadinhas"]),
-    sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0,
+    sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0, lendoTxt: "", pararLeitura: false,
     cadernoId: cadernoId || "",
     ajustes: false,
     topicosMarcados: topicoId ? [topicoId] : [],
@@ -166,6 +170,15 @@ export function abrirSeletorEscopo(app, o = {}) {
     let escopo;
     try { escopo = await fnEscopo(); } catch (e) { ocupado = false; rerender(); return toast(e && e.message ? e.message : "Não consegui ler o conteúdo agora.", "erro"); }
     if (!escopo) { ocupado = false; return rerender(); }
+    // v0.24l: o material vai inteiro. Muitos pedidos? Avisa ANTES (tempo e cota) e deixa decidir.
+    if (tipo === "resumo") {
+      const pl = planoDoResumo(escopo.texto, estado.profundidade);
+      if (pl.partes > LIMIAR_AVISO_PEDIDOS) {
+        const min = Math.max(1, Math.round((pl.partes * 30) / 60));
+        const okGerar = await confirmar(`Resumo do material inteiro: ${pl.caracteres.toLocaleString("pt-BR")} caracteres, em ${pl.partes} pedidos à IA (cerca de ${min} min). Com a chave grátis, tantos pedidos podem esbarrar no limite por minuto ou do dia; se parar no meio, o resumo sai marcado como incompleto, dizendo até onde foi. Gerar agora?`, { ok: "Gerar o resumo completo", perigo: false });
+        if (!okGerar) { ocupado = false; return rerender(); }
+      }
+    }
     toast(`Gerando ${cfg.rotulo} com IA…`);
     const rot = rotuloLote(escopo);
     const lote = store.iniciarLoteGeracao(rot);
@@ -239,14 +252,29 @@ export function abrirSeletorEscopo(app, o = {}) {
     return executar(async () => escopoTrecho(), msgPadrao);
   }
 
+  // «Ler as que faltaram» / «Ler as figuras» / «Ler as imagens que faltaram» (só com IA e algo pendente).
+  function botoesPendentes(x) {
+    const p = x.pend;
+    if (!p || estado.lendo) return "";
+    const b = (pedido, rot) => `<button type="button" class="lnk small vf-reler" data-se="reler" data-id="${esc(x.arqId)}" data-pedido="${pedido}">${rot}</button>`;
+    const out = [];
+    if (p.paginas && p.paginas.length) out.push(b("paginas", `Ler as ${plural(p.paginas.length, "página que faltou", "páginas que faltaram")}`));
+    if (p.imagens && p.imagens.length) out.push(b("imagens", `Ler as ${plural(p.imagens.length, "imagem que faltou", "imagens que faltaram")}`));
+    if (p.figuras && p.figuras.length) out.push(b("figuras", `Ler as figuras pela IA (${plural(p.figuras.length, "página", "páginas")}; envia a página inteira)`));
+    if (p.pequenas && p.pequenas.length) out.push(b("pequenas", `Ler também as pequenas (${plural(p.pequenas.length, "imagem", "imagens")})`));
+    return out.length ? `<span class="vf-reler-linha">${out.join("")}</span>` : "";
+  }
+  function novoIdArquivo() { return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
   async function gerarVarias() {
     if (!estado.sel.size) return toast("Marque ao menos uma fonte.", "erro");
     let avisos = null;
     return executar(async () => {
-      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined });
+      // Resumo: material inteiro (o foco só orienta a ênfase). Os outros geradores filtram pelo foco.
+      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo" });
       if (!e.texto) throw new Error("As fontes marcadas não têm texto para usar.");
       const av = e.avisos || {};
-      if (estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);
+      if (tipo !== "resumo" && estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);
       avisos = av;
       return e;
     }, (res, qtd, escopo) => {
@@ -331,7 +359,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (estado.modo !== "varias" || semMontagemIA()) return "";
     return `<label class="est-foco">${icone("target")}<span class="est-foco-rot">Foco</span>
       <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="opcional, ex.: prescrição e decadência" aria-describedby="est-foco-d" /></label>
-      <p class="est-desc" id="est-foco-d">Vazio: usa o conteúdo todo das fontes marcadas.</p>`;
+      <p class="est-desc" id="est-foco-d">${tipo === "resumo" ? "O resumo cobre sempre tudo o que você marcou; o foco só diz em que assunto aprofundar." : "Vazio: usa o conteúdo todo das fontes marcadas. Preenchido: só os trechos que falam do assunto."}</p>`;
   }
   function comoSaiHTML() {
     if (tipo !== "resumo") return "";
@@ -381,24 +409,24 @@ export function abrirSeletorEscopo(app, o = {}) {
   }
 
   function variasHTML() {
-    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador` }))];
+    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.resumo ? a.resumo + " · " : ""}${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador`, avisos: a.avisos, pend: a.pendentes, arqId: id }))];
     const f = estado.filtro.trim().toLowerCase();
     const visiveis = f ? todas.filter((x) => (x.titulo + " " + x.sub).toLowerCase().includes(f) || estado.sel.has(x.id)) : todas;
     const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos gerados"], ["pagina", "Páginas do Caderno"], ["aula", "Aulas transcritas"], ["flashcard", "Flashcards"], ["erro", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
     const grupos = GRUPOS.map(([t, nome]) => {
       const itens = visiveis.filter((x) => x.tipo === t);
       if (!itens.length) return "";
-      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span></span></label>`).join("")}</div>`;
+      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span>${(x.avisos || []).length ? `<span class="vf-avisos">${x.avisos.map((a) => `<span class="vf-aviso${/^NÃO lid/.test(a) ? " vf-aviso-falta" : ""}">${icone(/^NÃO lid/.test(a) ? "triangle-alert" : "info")}<span>${esc(a)}</span></span>`).join("")}</span>` : ""}${botoesPendentes(x)}</span></label>`).join("")}</div>`;
     }).join("");
     const n = estado.sel.size;
     return `
       <div class="vf-barra">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
-        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.txt,.md,image/*" hidden /></label>
+        <label class="btn btn-ghost btn-sm btn-file" data-tip="PDF, Word (.docx), Excel (.xlsx; .xlsm só os dados, macros nunca rodam), CSV ou TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
       </div>
       ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
-      ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}
+      ${estado.lendo ? `<p class="muted small u-mt-8 vf-lendo"><span class="mini-spin"></span> <span data-se="lendo-txt">${esc(estado.lendoTxt || `Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…`)}</span> <button type="button" class="lnk" data-se="parar-leitura" ${estado.pararLeitura ? "disabled" : ""}>${estado.pararLeitura ? "parando…" : "parar"}</button></p>` : ""}
       <div class="vf-lista" data-rolagem="vf-lista">${grupos || `<p class="muted small">Nada encontrado.</p>`}</div>
       <p class="muted small u-mt-8">${n ? `${plural(n, "fonte marcada", "fontes marcadas")}.` : "Marque as fontes que entram."}${n ? ` <button type="button" class="lnk" data-se="limpar">limpar</button>` : ""}</p>`;
   }
@@ -524,19 +552,41 @@ export function abrirSeletorEscopo(app, o = {}) {
         toast(`${plural(ids.length, "fonte marcada", "fontes marcadas")}.`);
         rerender();
       });
+      // v0.24l: leitura com cobertura real (leitura-fontes.js). Nada entra como «lido» sem ter sido.
+      const progresso = (t) => { estado.lendoTxt = t; const el = q('[data-se="lendo-txt"]'); if (el) el.textContent = t; };
+      const lerUm = async (f, extra = {}) => lerArquivoFonte(f, store.get().config, { progresso, parar: () => estado.pararLeitura, ...extra });
       q('[data-se="arquivos"]')?.addEventListener("change", async (e) => {
         const files = [...(e.target.files || [])];
         if (!files.length) return;
-        estado.lendo += files.length; rerender();
+        estado.lendo += files.length; estado.pararLeitura = false; rerender();
         for (const f of files) {
+          if (estado.pararLeitura) { estado.lendo--; continue; }
           try {
-            const texto = (await lerArquivoTexto(f, store.get().config, "material de estudo para concurso: transcreva fielmente o texto")) || "";
-            if (texto.trim()) { const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); estado.arquivos[id] = { nome: f.name, texto }; estado.sel.add("arq:" + id); }
-            else toast(`${f.name}: sem texto reconhecido.`, "erro");
-          } catch (_) { toast(`${f.name}: não consegui ler.`, "erro"); }
-          estado.lendo--; rerender();
+            const r = await lerUm(f);
+            const id = novoIdArquivo();
+            estado.arquivos[id] = { ...r, nome: f.name, arquivo: f };
+            estado.sel.add("arq:" + id);
+            if (r.pendentes && (r.pendentes.paginas.length || r.pendentes.imagens.length)) toast(`${f.name}: parte não foi lida. Veja o aviso na lista.`, "erro", { duracao: 8000 });
+          } catch (err) {
+            // erro com código já explica o motivo; sem código (inesperado), diz só que não leu
+            toast(`${f.name}: ${err && err.code && err.message ? err.message : "não consegui ler."}`, "erro", { duracao: 9000 });
+          }
+          estado.lendo--; estado.lendoTxt = ""; rerender();
         }
+        estado.pararLeitura = false;
       });
+      q('[data-se="parar-leitura"]')?.addEventListener("click", (e) => { e.preventDefault(); estado.pararLeitura = true; const b = e.currentTarget; b.disabled = true; b.textContent = "parando…"; });
+      qa('[data-se="reler"]').forEach((b) => b.addEventListener("click", async (e) => {
+        e.preventDefault(); e.stopPropagation(); // o botão está dentro da linha (label): não marca/desmarca
+        const id = b.dataset.id, a = estado.arquivos[id];
+        if (!a || !a.arquivo || estado.lendo) return;
+        estado.lendo++; estado.pararLeitura = false; rerender();
+        try {
+          const r = await lerUm(a.arquivo, { anterior: a, pedido: b.dataset.pedido });
+          estado.arquivos[id] = { ...r, nome: a.nome, arquivo: a.arquivo };
+        } catch (err) { toast(`${a.nome}: ${err && err.message ? err.message : "não consegui ler."}`, "erro", { duracao: 9000 }); }
+        estado.lendo--; estado.lendoTxt = ""; estado.pararLeitura = false; rerender();
+      }));
       q('[data-se="ajustar"]')?.addEventListener("click", () => { estado.ajustes = !estado.ajustes; rerender(); });
       q('[data-se="cancelar"]')?.addEventListener("click", () => { if (!cancelamento) return; cancelamento.cancelado = true; toast("Cancelando: paro ao fim da parte em curso e não salvo nada."); rerender(); });
       q('[data-se="ir-como"]')?.addEventListener("click", () => { const s = q(".est-sec-como"); if (s) { s.scrollIntoView({ block: "start", behavior: "smooth" }); s.querySelector("button.on, button")?.focus({ preventScroll: true }); } });

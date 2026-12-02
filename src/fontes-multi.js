@@ -52,8 +52,9 @@ function gruposDeIndicacoes(st) {
 
 const TAM_TRECHO = 1600; // caracteres por trecho
 export const ORCAMENTO = 48000; // total que segue para a IA (questões, flashcards, mapa)
-// v0.24 (G10): o RESUMO lê muito mais (é resumido em partes de 60 mil caracteres no provedor).
-export const ORCAMENTO_RESUMO = 480000;
+// v0.24l: o RESUMO leva TUDO o que foi marcado (sem amostra automática); o provedor resume em
+// partes. Com foco, entram todos os trechos que falam dele.
+export const ORCAMENTO_RESUMO = Infinity;
 export const TAM_PARTE = 6000; // um pedido de questões/flashcards
 
 const stripHTML = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
@@ -191,9 +192,45 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
   }
   if (tipo === "arq") {
     const a = arquivos[id];
-    return a ? fatiar(a.texto, a.nome) : [];
+    if (!a) return [];
+    return a.secoes ? fatiarSecoes(a.secoes) : fatiar(a.texto, a.nome);
   }
   return [];
+}
+
+// Planilha/CSV/apresentação (office.js): cada seção já sabe de onde veio; os trechos juntam LINHAS
+// inteiras (nunca cortam uma linha da planilha ao meio) e dizem o intervalo: «aba «X» · linhas 2–40».
+// `local: true` = o rótulo já é a localização (organizarSemIA não renumera).
+export function fatiarSecoes(secoes) {
+  const out = [];
+  for (const s of secoes || []) {
+    // PDF: um trecho por PÁGINA (a origem fica exata e diz qual página veio da IA); página longa
+    // vira partes, cada uma ainda com o número da página.
+    if (s.unidade === "paginas") {
+      for (const it of s.itens || []) {
+        const base = it.figura ? `${s.rotulo}, p. ${it.ref} · figuras (texto lido pela IA)` : `${s.rotulo}, p. ${it.ref}${it.ia ? " (lida pela IA)" : ""}`;
+        fatiar(it.texto, base).forEach((t) => out.push({ ...t, local: true }));
+      }
+      continue;
+    }
+    const grupos = [];
+    let atual = [], tam = 0;
+    for (const it of s.itens || []) {
+      if (atual.length && tam + it.texto.length > TAM_TRECHO) { grupos.push(atual); atual = []; tam = 0; }
+      atual.push(it); tam += it.texto.length + 1;
+    }
+    if (atual.length) grupos.push(atual);
+    grupos.forEach((g, i) => {
+      let rotulo = s.rotulo;
+      if (s.unidade === "linhas") {
+        const refs = g.map((x) => x.ref).filter((x) => x != null);
+        const a = Math.min(...refs), b = Math.max(...refs);
+        rotulo += a === b ? ` · linha ${a}` : ` · linhas ${a}–${b}`;
+      } else if (grupos.length > 1) rotulo += ` (parte ${i + 1} de ${grupos.length})`;
+      out.push({ rotulo, texto: g.map((x) => x.texto).join("\n"), local: true });
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- relevância pelo foco
@@ -299,7 +336,7 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
     blocos.push({ cab: true, html: `<h3>${escH(f.titulo)}</h3>`, tam: 0, fonte: f.titulo });
     const paginado = trechos.some((t) => / p\. \d+$/.test(t.rotulo));
     trechos.forEach((t, i) => {
-      const local = paginado || trechos.length === 1 ? t.rotulo : `${t.rotulo.replace(/ \(parte \d+\)$/, "")} · trecho ${i + 1} de ${trechos.length}`;
+      const local = paginado || t.local || trechos.length === 1 ? t.rotulo : `${t.rotulo.replace(/ \(parte \d+\)$/, "")} · trecho ${i + 1} de ${trechos.length}`;
       const corpo = escH(t.texto).split(/\n{2,}/).map((p) => p.replace(/\n/g, "<br>")).join("</p><p>");
       blocos.push({ html: `<p><i>${escH(local)}</i></p><blockquote><p>${corpo}</p></blockquote>`, tam: t.texto.length, fonte: f.titulo });
       rel.trechos++;
@@ -331,6 +368,7 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
     const itens = [...comuns];
     itens.push(`Cobertura: ${rel.fontesComTexto} de ${rel.fontesMarcadas} fontes marcadas e todos os ${rel.trechos} trechos delas${partes.length > 1 ? `, divididos em ${partes.length} partes (limite de ${maxPagina.toLocaleString("pt-BR")} caracteres por página). Esta é a parte ${k + 1} de ${partes.length}, com ${nT} trechos` : ""}.`);
     if (rel.vazias.length) itens.push(`Sem texto disponível (ficaram de fora): ${rel.vazias.map(escH).join("; ")}. Abra a fonte para conferir; material «no cofre» precisa estar baixado.`);
+    for (const l of avisosDosArquivos(ids, arquivos)) itens.push(escH(l));
     // v0.24j: o relatório é dado da página (expansível discreto no Caderno), não texto dela.
     relatorios.push({ titulo: "Como esta página foi montada", linhas: itens, faltam: [] });
     return blks.map((b) => b.html).join("");
@@ -338,15 +376,34 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
   return { paginas, relatorios, relatorio: rel };
 }
 
+// O que não foi lido nos arquivos marcados (gráficos, imagens, fórmulas…), para o relatório da página.
+export function avisosDosArquivos(ids, arquivos = {}) {
+  const out = [];
+  for (const id of ids || []) {
+    if (!String(id).startsWith("arq:")) continue;
+    const a = arquivos[id.slice(4)];
+    if (a && (a.avisos || []).length) out.push(`${a.nome}: ${a.avisos.join(" ")}`);
+  }
+  return out;
+}
+
 // ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").
-export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO } = {}) {
+// `integral: true` (o RESUMO): todos os trechos de todas as fontes marcadas, na ordem; o foco NÃO
+// filtra, só orienta a ênfase da IA (decisão do usuário: o resumo leva o material inteiro).
+// Sem `integral` (questões, flashcards, mapa): o foco seleciona os trechos que falam dele.
+export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO, integral = false } = {}) {
   const catalogo = listarFontes(store);
   const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
   const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
   const porFonte = [];
   for (const f of fontes) porFonte.push({ fonte: f, trechos: await trechosDaFonte(store, f, arquivos) });
   const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
-  const { escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco, orcamento);
+  let escolhidos, semRelevancia;
+  if (integral) {
+    const termos = termosDoFoco(foco);
+    semRelevancia = termos.length ? porFonte.filter((x) => x.trechos.length && !x.trechos.some((t) => pontuar(t.texto, termos) > 0)).map((x) => x.fonte.titulo) : [];
+    escolhidos = porFonte.flatMap((x, fi) => x.trechos.map((t, ordem) => ({ ...t, fonte: x.fonte, ordem, fi })));
+  } else ({ escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco, orcamento));
   const disponivel = porFonte.reduce((a, f) => a + f.trechos.reduce((b, t) => b + t.texto.length, 0), 0);
   const texto = escolhidos.map((t) => `[${t.rotulo}]\n${t.texto}`).join("\n\n");
   const tops = [...new Set(fontes.map((f) => f.topicoId).filter(Boolean))];
@@ -358,11 +415,13 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
     texto,
     partes: montarPartes(escolhidos),
     foco: focoLimpo || null,
+    integral: !!integral,
     contexto: focoLimpo ? `${focoLimpo} (a partir de: ${nomes.join("; ").slice(0, 300)})` : `Conteúdo combinado de: ${nomes.join("; ").slice(0, 300)}`,
     fonte: { tipo: "multi", titulo: focoLimpo ? `${focoLimpo} · ${rotFontes}` : rotFontes, fontes: nomes },
     topicoId: tops.length === 1 ? tops[0] : null,
     docIds: fontes.filter((f) => f.id.startsWith("doc:")).map((f) => f.id.slice(4)),
     bloco: null,
     avisos: { vazias, semRelevancia, trechos: escolhidos.length, caracteres: texto.length, disponivel },
+    avisosArquivos: avisosDosArquivos(ids, arquivos).map((x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;")),
   };
 }

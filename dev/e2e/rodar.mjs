@@ -1,0 +1,20 @@
+// Testes de navegador da v0.24l (índice, formatos Office, leitura com IA simulada).
+// Uso: npm run test:e2e   (ver dev/e2e/README.md: precisa do app rodando em E2E_APP e do Edge/Chromium)
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const APP = process.env.E2E_APP || "http://localhost:1420";
+try { const r = await fetch(APP); if (!r.ok) throw new Error(String(r.status)); }
+catch (e) { console.error(`O app não respondeu em ${APP}. Rode «npm run dev» em outro terminal (ou defina E2E_APP).`); process.exit(2); }
+let falhas = 0;
+for (const t of ["e2e-indice.mjs", "e2e-office.mjs", "e2e-leitura.mjs"]) {
+  console.log(`\n=== ${t}`);
+  const r = spawnSync(process.execPath, [path.join(aqui, t), ...process.argv.slice(2)], { stdio: "pipe", encoding: "utf8" });
+  const saida = (r.stdout || "") + (r.stderr || "");
+  console.log(saida.trim().split("\n").filter((l) => /^(OK|FALHA)|OK, |Error/.test(l)).join("\n"));
+  const m = /(\d+) OK, (\d+) FALHA/.exec(saida);
+  if (r.status !== 0 || !m || +m[2] > 0) falhas++;
+}
+console.log(falhas ? `\n${falhas} arquivo(s) de teste com falha.` : "\nTodos os testes de navegador passaram.");
+process.exit(falhas ? 1 : 0);

@@ -460,5 +460,11 @@ export async function lerArquivoTexto(file, cfg, contexto) {
     }
   }
   if (ehPdf) return extrairPdf(file);
+  // v0.24l: imagem sem IA NÃO é texto (antes, file.text() devolvia os bytes do PNG como «texto»).
+  if (ehImg) {
+    const e = new Error("Imagens precisam de IA para ler o texto. Conecte o Google Gemini em Configurações (a chave é grátis).");
+    e.code = "IMG_SEM_IA";
+    throw e;
+  }
   return file.text();
 }
