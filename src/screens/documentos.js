@@ -1541,37 +1541,60 @@ function resultadosSemHTML(res) {
 // modo o destino é explícito: não se procura material de mesmo título, então renomear o
 // arquivo no cursinho não cria mais uma cópia solta.
 function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "", cursoSelecionado = "") {
+  // IMPORTAÇÃO EM ETAPAS (v0.23; parecer técnico, item 3): 1 arquivo ou texto → 2 conferir o
+  // conteúdo (etapas do PDF, texto extraído editável, sumário) → 3 organizar (título, disciplina,
+  // tópico) → confirmar. A etapa visível vem de data-etapa no .form-doc (entrada | conferir |
+  // fila); os campos e ids são os mesmos de antes — a leitura e a gravação não mudaram.
   return `
-    <div class="card form-doc">
-      <h3>${alvo ? `Atualizar “${esc(alvo.titulo)}”` : "Adicionar material"}</h3>
-      ${alvo ? `<p class="muted small u-mt-0">Traga a versão nova do arquivo. As questões, flashcards e mapas gerados daqui, os tópicos do edital já vinculados e o histórico de estudo <b>continuam valendo</b>; o texto e o sumário são substituídos pelos do arquivo novo.</p>` : ""}
-      <div class="form-row">
-        <label class="u-grow-2">Título <input id="doc-titulo" type="text" value="${alvo ? esc(alvo.titulo) : ""}" placeholder="Ex.: Aula 3: Atos administrativos" /></label>
-        <label class="u-grow">Tópico <select id="doc-top"><option value="">— sem tópico —</option>${opcoesTopico}</select></label>
-      </div>
-      <div class="form-row">
-        <label class="u-grow" data-tip="Vale para TODOS os arquivos desta importação. É o que agrupa a lista, organiza os seletores de «Gerar com IA» e limita a quais tópicos do edital o sumário pode se vincular." data-tip-pos="cima-esq">Disciplina
-          <select id="doc-disc"><option value="">— deduzir pelo nome do arquivo —</option>${opcoesDisciplina}</select>
+    <div class="card form-doc" data-etapa="entrada">
+      ${alvo ? `<div class="doc-atualiza">
+        <p class="u-m-0"><b>Atualizar “${esc(alvo.titulo)}”</b> com a versão nova do arquivo.</p>
+        <ul class="doc-atualiza-lista">
+          <li><span class="doc-atualiza-rot">Substitui</span> o texto e o sumário.</li>
+          <li><span class="doc-atualiza-rot is-fica">Preserva</span> questões, flashcards e mapas gerados daqui, os tópicos do edital já vinculados e o histórico de estudo.</li>
+        </ul>
+      </div>` : ""}
+      <section class="doc-etapa doc-etapa-entrada" aria-labelledby="doc-et1">
+        <h3 class="doc-etapa-tit" id="doc-et1"><span class="doc-etapa-n">1</span> ${alvo ? "O arquivo novo" : "Arquivo ou texto"}</h3>
+        <label class="drop-zona" data-tip="PDF, imagem ou texto (.txt)${alvo ? "" : ". Vários de uma vez entram em fila, e cada um é salvo por si"}.">${icone("paperclip")}<span><b>${alvo ? "Escolha o arquivo novo" : "PDF, imagem ou .txt"}</b> — clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
+          <input id="doc-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
         </label>
-        <label class="u-grow" id="doc-curso-wrap" ${discSelecionada === "__outro" ? "" : "hidden"}>Nome do curso
-          <input id="doc-curso" type="text" value="${esc(cursoSelecionado)}" placeholder="Ex.: Legislação Penal Especial" />
-        </label>
-      </div>
-      <label class="drop-zona" data-tip="PDF, imagem ou texto (.txt). Pode escolher VÁRIOS de uma vez (eles entram em fila).">${icone("paperclip")}<span><b>${alvo ? "O arquivo novo" : "PDF, imagem ou .txt"}</b> — clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
-        <input id="doc-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
-      </label>
-      <label class="mb-campo u-mt-12">Conteúdo — preenchido pelo arquivo, ou cole aqui <textarea id="doc-texto" rows="5" placeholder="Ex.: Atos administrativos são toda manifestação unilateral de vontade da Administração… Atributos: presunção de legitimidade, imperatividade, autoexecutoriedade…"></textarea></label>
-      <div id="doc-estrutura"></div>
+        <p class="doc-ou muted small">ou <button type="button" class="lnk" data-action="doc-colar">colar o texto</button></p>
+        <ol class="doc-fila" hidden></ol>
+      </section>
+      <section class="doc-etapa doc-etapa-conferir" aria-labelledby="doc-et2">
+        <h3 class="doc-etapa-tit" id="doc-et2"><span class="doc-etapa-n">2</span> Conferir o conteúdo</h3>
+        <p class="doc-et2-vazio muted small u-m-0">O texto extraído aparece aqui, para você conferir e corrigir antes de salvar.</p>
+        <label class="mb-campo doc-texto-campo"><span class="doc-campo-rot">Texto extraído <span class="muted small">— corrija ou complete à vontade</span></span>
+          <textarea id="doc-texto" rows="7" placeholder="Ex.: Atos administrativos são toda manifestação unilateral de vontade da Administração… Atributos: presunção de legitimidade, imperatividade, autoexecutoriedade…"></textarea></label>
+        <div id="doc-estrutura"></div>
+      </section>
+      <section class="doc-etapa doc-etapa-org" aria-labelledby="doc-et3">
+        <h3 class="doc-etapa-tit" id="doc-et3"><span class="doc-etapa-n">3</span> Organizar <span class="muted small doc-fila-so">— vale para todos os arquivos da fila</span></h3>
+        <div class="form-row doc-org-item">
+          <label class="u-grow-2">Título <input id="doc-titulo" type="text" value="${alvo ? esc(alvo.titulo) : ""}" placeholder="Ex.: Aula 3: Atos administrativos" /></label>
+          <label class="u-grow">Tópico <select id="doc-top"><option value="">— sem tópico —</option>${opcoesTopico}</select></label>
+        </div>
+        <div class="form-row">
+          <label class="u-grow" data-tip="Vale para TODOS os arquivos desta importação. É o que agrupa a lista, organiza os seletores de «Gerar com IA» e limita a quais tópicos do edital o sumário pode se vincular." data-tip-pos="cima-esq">Disciplina
+            <select id="doc-disc"><option value="">— deduzir pelo nome do arquivo —</option>${opcoesDisciplina}</select>
+          </label>
+          <label class="u-grow" id="doc-curso-wrap" ${discSelecionada === "__outro" ? "" : "hidden"}>Nome do curso
+            <input id="doc-curso" type="text" value="${esc(cursoSelecionado)}" placeholder="Ex.: Legislação Penal Especial" />
+          </label>
+        </div>
+      </section>
       <details class="ed-ajuda"><summary>Como a importação funciona</summary>
         <ul class="u-m-0">
           <li>De PDFs e imagens, o texto é extraído automaticamente. Páginas escaneadas ou com tabelas e organogramas ficam pendentes e podem ser lidas com a Visão (IA) depois, só nelas.</li>
+          <li>Com vários arquivos, cada um é lido e salvo por si; o que falhar não impede os outros, e um material de mesmo título é atualizado (vínculos preservados).</li>
           <li>Curso que não é disciplina do edital (Legislação Penal Especial, Difusos e Coletivos) entra pelo nome dele e ganha grupo próprio. Material geral pode ficar sem disciplina — vai para «Avulsos».</li>
           <li>O conteúdo fica só neste dispositivo. PDFs protegidos por senha/DRM não são abertos.</li>
         </ul>
       </details>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="cancelar-form">Cancelar</button>
-        <button class="btn btn-primary" data-action="add-doc">${alvo ? "Atualizar material" : "Salvar na base"}</button>
+        <button class="btn btn-primary" data-action="add-doc">${alvo ? "Atualizar material" : "Adicionar material"}</button>
       </div>
     </div>`;
 }
@@ -1609,6 +1632,9 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
     aoMontar: (overlay, fechar) => {
       const corpo = overlay.querySelector(".mm-corpo");
       const reEstrutura = () => { const c = corpo.querySelector("#doc-estrutura"); if (c) c.innerHTML = pend.estrutura ? estruturaResumoHTML(pend.estrutura, store) : ""; };
+      // Etapa visível (entrada → conferir; fila para vários arquivos). Só muda o que aparece.
+      const form = corpo.querySelector(".form-doc");
+      const setEtapa = (e) => { if (form) form.dataset.etapa = e; };
 
       // ---- upload de arquivo (#doc-file): mesma lógica do importador inline antigo,
       // escopada ao corpo da janela e gravando em `pend`. ----
@@ -1745,6 +1771,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
         let emFila = false;
         const lerArquivo = async (f) => {
           if (!f) return;
+          if (!emFila) setEtapa("conferir");
           const tituloEl = corpo.querySelector("#doc-titulo");
           if (!tituloEl.value) tituloEl.value = f.name.replace(/\.[^.]+$/, "");
           // Pré-seleciona a disciplina pelo nome do arquivo, sem passar por cima da escolha
@@ -1846,11 +1873,11 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
               pend.img = await fileToDataUrl(f);
               pend.paginas = [{ n: 1, texto: "", vazia: true, temImagem: true, ocr: false }];
               corpo.querySelector("#doc-texto").value = "";
-              toast(iaOn ? "Imagem carregada. Salve e toque em “Ler páginas escaneadas” para extrair o texto." : "Imagem carregada. O texto será extraído por Visão quando você conectar a IA (fica pendente).", "ok");
+              if (!emFila) toast(iaOn ? "Imagem carregada. Salve e toque em “Ler páginas escaneadas” para extrair o texto." : "Imagem carregada. O texto será extraído por Visão quando você conectar a IA (fica pendente).", "ok");
             } else {
               texto = await f.text();
               corpo.querySelector("#doc-texto").value = texto;
-              toast("Texto carregado. Confira e salve.", "ok");
+              if (!emFila) toast("Texto carregado. Confira e salve.", "ok"); // na fila não há o que conferir: cada linha diz o resultado
             }
             docStatus.className = "import-status ok";
             docStatus.innerHTML = `${icone("check")} ${esc(f.name)} — pronto`;
@@ -1889,6 +1916,23 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
             if (!segue) return;
           }
           emFila = true;
+          setEtapa("fila");
+          // Uma linha POR ARQUIVO com o estado real (não uma caixa de texto que pareça de todos).
+          const lista = corpo.querySelector(".doc-fila");
+          const ESTADO = { espera: ["clock-3", "na fila"], lendo: ["refresh-cw", "lendo e salvando…"], novo: ["check", "adicionado"], atualizado: ["check", "atualizado (vínculos preservados)"], erro: ["x", "falhou"] };
+          const marcar = (i, est, nota) => {
+            const li = lista && lista.children[i];
+            if (!li) return;
+            li.className = `doc-fila-item is-${est}`;
+            const [ico, rot] = ESTADO[est];
+            li.querySelector(".doc-fila-ico").innerHTML = est === "lendo" ? `<span class="import-spin">${icone(ico)}</span>` : icone(ico);
+            li.querySelector(".doc-fila-est").textContent = nota ? `${rot}: ${nota}` : rot;
+          };
+          if (lista) {
+            lista.hidden = false;
+            lista.innerHTML = arquivos.map((f) => `<li class="doc-fila-item is-espera"><span class="doc-fila-ico"></span><span class="doc-fila-nome">${esc(f.name)}</span><span class="doc-fila-est muted small"></span></li>`).join("");
+            arquivos.forEach((_, i) => marcar(i, "espera"));
+          }
           const tituloEl = corpo.querySelector("#doc-titulo");
           const botaoSalvar = corpo.querySelector('[data-action="add-doc"]');
           if (botaoSalvar) botaoSalvar.disabled = true;
@@ -1907,18 +1951,21 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
             const f = arquivos[i];
             fila.textContent = `Importando ${i + 1} de ${arquivos.length} — ${f.name}`;
             tituloEl.value = ""; // cada arquivo traz o próprio nome
+            marcar(i, "lendo");
             try {
               await comTeto(lerArquivo(f), f.name);
-              await comTeto(salvarPendente({ silencioso: true }), f.name);
+              const r = await comTeto(salvarPendente({ silencioso: true }), f.name);
               feitos.push(f.name);
+              marcar(i, r === "atualizado" ? "atualizado" : "novo");
             } catch (err) {
               console.error(err);
               falhos.push(f.name);
+              marcar(i, "erro", err && err.code === "PDF_PROTEGIDO" ? "PDF protegido por senha" : err && /15 minutos/.test(err.message || "") ? "passou de 15 minutos" : "não consegui ler");
             }
           }
           emFila = false;
           if (botaoSalvar) botaoSalvar.disabled = false;
-          fila.textContent = `${plural(feitos.length, "material importado", "materiais importados")}${falhos.length ? ` · ${falhos.length} falharam: ${falhos.join(", ")}` : ""}`;
+          fila.textContent = `${plural(feitos.length, "material importado", "materiais importados")}${falhos.length ? ` · ${plural(falhos.length, "falhou", "falharam")}` : ""}`;
           toast(
             `${plural(feitos.length, "material importado", "materiais importados")}${falhos.length ? `; ${plural(falhos.length, "arquivo falhou", "arquivos falharam")}` : ""}.` +
               (store.iaDisponivel() ? " A busca por significado e a descrição de figuras ficam para quando você pedir (evita estourar a cota da IA de uma vez)." : ""),
@@ -1945,6 +1992,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
 
       bindActions(corpo, {
         "cancelar-form": () => fechar(),
+        "doc-colar": () => { setEtapa("conferir"); corpo.querySelector("#doc-texto")?.focus(); },
         "add-doc": async (el) => {
           const texto = corpo.querySelector("#doc-texto").value.trim();
           if (!texto && !pend.pdf && !pend.img) return toast("O conteúdo está vazio.", "erro");
