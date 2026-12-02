@@ -57,7 +57,7 @@ export function toolbarHTML({ arquivo = false } = {}) {
     <span class="rt-sep"></span>
     ${btn("ul", "list", "Lista com tópicos  ( - )")}${btn("ol", "list-ordered", "Lista numerada  ( 1. )")}${btn("check", "list-todo", "Lista de tarefas  ( [] )")}
     ${btn("callout", "message-square-quote", "Destaque  ( ! )")}${btn("toggle", "list-collapse", "Bloco recolhível")}${btn("hr", "separator-horizontal", "Divisória  ( --- )")}${btn("table", "table", "Tabela")}
-    ${btn("link", "link", "Link (Ctrl+K)")}
+    ${btn("link", "link", "Link (Ctrl+K). Clique num link do texto para abrir no navegador; com o cursor nele, Ctrl+K edita.")}
     <span class="rt-sep"></span>
     ${btn("al-esq", "align-left", "Alinhar à esquerda")}${btn("al-centro", "align-center", "Centralizar")}${btn("al-direita", "align-right", "Alinhar à direita")}${btn("al-just", "align-justify", "Justificar")}
     ${btn("recuo1", "pilcrow-right", "Recuo da primeira linha (liga/desliga)")}
@@ -468,11 +468,11 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       const val = b.dataset.val;
       if (cmd === "undo") return hist.desfazer();
       if (cmd === "redo") return hist.refazer();
+      if (cmd === "link") return pedirLink();
       op(() => {
         document.execCommand("styleWithCSS", false, false);
         if (cmd === "marca") document.execCommand("hiliteColor", false, (CORES_MARCA.find((c) => c[0] === val) || [])[1]);
         else if (cmd === "cor") document.execCommand("foreColor", false, (CORES_TEXTO.find((c) => c[0] === val) || [])[1]);
-        else if (cmd === "link") pedirLink();
         else if (cmd in ALINHAMENTOS) alinhar(ed, cmd);
         else if (cmd === "recuo1") recuoPrimeiraLinha(ed);
         else if (cmd === "indent" || cmd === "outdent") recuarParagrafo(ed, cmd === "indent" ? 1 : -1);
@@ -492,13 +492,50 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       op(() => aplicarTamanho(ed, tam.value));
     });
   }
-  function pedirLink() {
-    const url = prompt("Endereço do link (https://…):", "https://");
-    if (url && /^https?:\/\//i.test(url.trim())) {
-      if (getSelection().isCollapsed) document.execCommand("insertHTML", false, `<a href="${esc(url.trim())}">${esc(url.trim())}</a>`);
-      else document.execCommand("createLink", false, url.trim());
-    }
+  // v0.24l: link pela janela do app (não a caixa nativa do navegador). Com o cursor num link,
+  // edita o endereço; endereço vazio tira o link. «www.site» ganha o https:// sozinho.
+  async function pedirLink() {
+    const s0 = getSelection();
+    const guardado = s0.rangeCount && ed.contains(s0.anchorNode) ? s0.getRangeAt(0).cloneRange() : null;
+    let no = guardado && guardado.startContainer;
+    if (no && no.nodeType === 3) no = no.parentNode;
+    const atual = no && no.closest ? no.closest("a[href]") : null;
+    const dentro = atual && ed.contains(atual) ? atual : null;
+    const { pedirTexto, toast } = await import("./ui.js");
+    const v = await pedirTexto(dentro ? "Endereço do link (apague para tirar o link):" : "Endereço do link:", { valor: dentro ? dentro.getAttribute("href") : "", placeholder: "https://…", rotuloOk: dentro ? "Salvar" : "Inserir" });
+    if (v === null || v === undefined) return;
+    let url = String(v).trim();
+    if (/^www\./i.test(url)) url = "https://" + url;
+    ed.focus();
+    const s = getSelection();
+    if (guardado) { s.removeAllRanges(); s.addRange(guardado); }
+    op(() => {
+      if (dentro) {
+        if (!url) { const r = document.createRange(); r.selectNodeContents(dentro); s.removeAllRanges(); s.addRange(r); document.execCommand("unlink", false, null); return; }
+        if (/^https?:\/\//i.test(url)) dentro.setAttribute("href", url);
+        return;
+      }
+      if (!url) return;
+      if (!/^https?:\/\//i.test(url)) { toast("Use um endereço que comece com https:// (ou www.).", "erro"); return; }
+      const feito = s.isCollapsed ? document.execCommand("insertHTML", false, `<a href="${esc(url)}">${esc(url)}</a>&nbsp;`) : document.execCommand("createLink", false, url);
+      // Sem foco na janela (voltou de outra), o comando pode ser recusado: monta o link direto.
+      if (!feito && guardado && ed.contains(guardado.commonAncestorContainer)) {
+        const a = document.createElement("a");
+        a.setAttribute("href", url);
+        if (guardado.collapsed) a.textContent = url; else a.appendChild(guardado.extractContents());
+        guardado.insertNode(a);
+      }
+    });
   }
+  // v0.24l: clicar num link do texto abre o navegador (no app e na versão web); Ctrl+K sobre ele edita.
+  ed.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || !ed.contains(a) || e.defaultPrevented) return;
+    const href = a.getAttribute("href") || "";
+    if (!/^https?:\/\//i.test(href)) return;
+    e.preventDefault();
+    import("./abrir-link.js").then(({ abrirLinkExterno }) => abrirLinkExterno(href));
+  });
   ed.addEventListener("keydown", (e) => {
     if (estadoSlash && estadoSlash.tecla(e)) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -506,7 +543,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) hist.refazer(); else hist.desfazer(); return; }
     if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); hist.refazer(); return; }
     if (e.key === "Tab") { e.preventDefault(); op(() => recuarParagrafo(ed, e.shiftKey ? -1 : 1)); return; }
-    if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); op(pedirLink); return; }
+    if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); pedirLink(); return; }
     // Negrito/itálico/sublinhado pelo teclado também entram no histórico.
     if (mod && ["b", "i", "u"].includes(e.key.toLowerCase())) { e.preventDefault(); op(() => document.execCommand({ b: "bold", i: "italic", u: "underline" }[e.key.toLowerCase()], false, null)); return; }
     if (e.key === " ") {

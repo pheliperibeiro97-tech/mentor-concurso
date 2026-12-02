@@ -1,41 +1,14 @@
-// LEITOR DE .DOCX (v0.24) — sem dependência: o .docx é um zip; lemos o diretório central, tiramos
-// `word/document.xml` com o DecompressionStream nativo ("deflate-raw", WebView2/Chromium e Safari
-// 16.4+) e convertemos parágrafos, títulos, listas e TABELAS. Imagens e caixas de texto ficam de
+// LEITOR DE .DOCX (v0.24) — sem dependência: o .docx é um zip (lido por zip.js); tiramos
+// `word/document.xml` e convertemos parágrafos, títulos, listas e TABELAS. Imagens e caixas de texto ficam de
 // fora (o texto delas não é extraído). Nada sai do aparelho.
 
-async function inflarRaw(bytes) {
-  const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
+import { abrirZip } from "./zip.js";
 
-// Lê um arquivo do zip pelo nome (diretório central → cabeçalho local → dados).
+// Lê word/document.xml (o zip comum está em zip.js).
 async function lerDoZip(buf, nome) {
-  const dv = new DataView(buf);
-  let eocd = -1;
-  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error("Arquivo .docx inválido (não é um zip).");
-  const total = dv.getUint16(eocd + 10, true);
-  let p = dv.getUint32(eocd + 16, true);
-  const dec = new TextDecoder();
-  for (let k = 0; k < total; k++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) break;
-    const metodo = dv.getUint16(p + 10, true);
-    const tamComp = dv.getUint32(p + 20, true);
-    const nLen = dv.getUint16(p + 28, true), xLen = dv.getUint16(p + 30, true), cLen = dv.getUint16(p + 32, true);
-    const local = dv.getUint32(p + 42, true);
-    const n = dec.decode(new Uint8Array(buf, p + 46, nLen));
-    if (n === nome) {
-      const lnLen = dv.getUint16(local + 26, true), lxLen = dv.getUint16(local + 28, true);
-      const ini = local + 30 + lnLen + lxLen;
-      const dados = new Uint8Array(buf, ini, tamComp);
-      const bytes = metodo === 0 ? dados : metodo === 8 ? await inflarRaw(dados) : null;
-      if (!bytes) throw new Error("Compressão do .docx não suportada.");
-      return dec.decode(bytes);
-    }
-    p += 46 + nLen + xLen + cLen;
-  }
-  throw new Error("O .docx não tem o conteúdo principal (word/document.xml).");
+  const t = await abrirZip(buf).ler(nome);
+  if (t == null) throw new Error("O .docx não tem o conteúdo principal (word/document.xml).");
+  return t;
 }
 
 const escH = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

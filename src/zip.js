@@ -1,0 +1,89 @@
+// LEITOR DE ZIP mínimo (v0.24l), comum ao .docx, .xlsx e .pptx (todos são zip de XML).
+// Sem dependência: diretório central → cabeçalho local → dados, com o DecompressionStream nativo
+// ("deflate-raw"; WebView2/Chromium e Safari 16.4+). Nada sai do aparelho.
+// Erros com `code`: ZIP_INVALIDO (não é zip ou está cortado), ZIP_COMPRESSAO (método não suportado).
+
+async function inflarRaw(bytes) {
+  const ds = new DecompressionStream("deflate-raw");
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function erro(code, msg) { const e = new Error(msg); e.code = code; return e; }
+
+// Abre o zip e devolve { nomes, tem(nome), ler(nome) → texto | null }.
+export function abrirZip(buf) {
+  if (!buf || buf.byteLength < 22) throw erro("ZIP_INVALIDO", "Arquivo vazio ou cortado.");
+  const dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw erro("ZIP_INVALIDO", "O arquivo não é um documento do Office válido (zip não reconhecido).");
+  const total = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  const entradas = new Map();
+  for (let k = 0; k < total; k++) {
+    if (p + 46 > buf.byteLength || dv.getUint32(p, true) !== 0x02014b50) throw erro("ZIP_INVALIDO", "O arquivo está corrompido (índice interno incompleto).");
+    const metodo = dv.getUint16(p + 10, true);
+    const tamComp = dv.getUint32(p + 20, true);
+    const nLen = dv.getUint16(p + 28, true), xLen = dv.getUint16(p + 30, true), cLen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const nome = dec.decode(new Uint8Array(buf, p + 46, nLen));
+    entradas.set(nome, { metodo, tamComp, local });
+    p += 46 + nLen + xLen + cLen;
+  }
+  const cache = new Map();
+  return {
+    nomes: [...entradas.keys()],
+    tem: (nome) => entradas.has(nome),
+    async ler(nome) {
+      const e = entradas.get(nome);
+      if (!e) return null;
+      if (cache.has(nome)) return cache.get(nome);
+      if (e.local + 30 > buf.byteLength || dv.getUint32(e.local, true) !== 0x04034b50) throw erro("ZIP_INVALIDO", "O arquivo está corrompido.");
+      const lnLen = dv.getUint16(e.local + 26, true), lxLen = dv.getUint16(e.local + 28, true);
+      const ini = e.local + 30 + lnLen + lxLen;
+      if (ini + e.tamComp > buf.byteLength) throw erro("ZIP_INVALIDO", "O arquivo está cortado (download incompleto?).");
+      const dados = new Uint8Array(buf, ini, e.tamComp);
+      let bytes;
+      if (e.metodo === 0) bytes = dados;
+      else if (e.metodo === 8) {
+        try { bytes = await inflarRaw(dados); } catch (_) { throw erro("ZIP_INVALIDO", "O arquivo está corrompido (dados compactados ilegíveis)."); }
+      } else throw erro("ZIP_COMPRESSAO", "Compressão do arquivo não suportada.");
+      const txt = dec.decode(bytes);
+      cache.set(nome, txt);
+      return txt;
+    },
+  };
+}
+
+// Caminho de um alvo de relação (.rels) relativo à pasta da parte de origem.
+export function resolverAlvo(base, alvo) {
+  if (!alvo) return "";
+  if (alvo.startsWith("/")) return alvo.slice(1);
+  const partes = base.split("/").slice(0, -1);
+  for (const s of alvo.split("/")) {
+    if (s === "..") partes.pop();
+    else if (s && s !== ".") partes.push(s);
+  }
+  return partes.join("/");
+}
+
+// Lê um .rels e devolve [{ id, tipo, alvo (caminho completo), externo }].
+export async function lerRels(zip, parte) {
+  const i = parte.lastIndexOf("/");
+  const relsNome = `${parte.slice(0, i + 1)}_rels/${parte.slice(i + 1)}.rels`;
+  const xml = await zip.ler(relsNome);
+  if (!xml) return [];
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  return [...doc.getElementsByTagName("Relationship")].map((r) => {
+    const externo = r.getAttribute("TargetMode") === "External";
+    return { id: r.getAttribute("Id"), tipo: (r.getAttribute("Type") || "").split("/").pop(), alvo: externo ? r.getAttribute("Target") : resolverAlvo(parte, r.getAttribute("Target")), externo };
+  });
+}
+
+export function xmlDoc(xml) {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw erro("ZIP_INVALIDO", "O arquivo está corrompido (XML interno ilegível).");
+  return doc;
+}

@@ -9085,3 +9085,58 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .resumo-leia > summary { display: inline-flex; align-items: center; gap: 6px; }
 .resumo-leia > summary::before { content: ""; width: 0; height: 0; flex: none; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid currentColor; background: none; transition: transform var(--dur-2) var(--ease-std); }
 .resumo-leia[open] > summary::before { transform: rotate(90deg); }
+
+/* ===== v0.24l: «Neste resumo», links e avisos de arquivos ===== */
+/* Os dois auxiliares da página (índice e «Como foi feito») numa linha discreta; o que abre
+   desce para a linha de baixo e ocupa a largura toda, o outro fica no lugar. */
+.cad-aux { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 14px; row-gap: 6px; margin: 2px 0 10px; }
+.cad-aux:not(:has(> details:not([hidden]))) { display: none; }
+.cad-aux > details { margin: 0; }
+.cad-aux > details[open] { flex-basis: 100%; order: 1; }
+.cad-indice { font-size: var(--fs-xs); color: var(--muted); }
+.cad-indice > summary { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; list-style: none; color: var(--muted); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.cad-indice > summary::-webkit-details-marker { display: none; }
+.cad-indice > summary:hover { color: var(--text-2); background: var(--surface-2); }
+.cad-indice > summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.cad-indice > summary .ico { width: 13px; height: 13px; }
+.cad-indice .ind-qtd { font-variant-numeric: tabular-nums; color: var(--muted); }
+.cad-indice[open] { padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
+.cad-indice[open] > summary { margin-bottom: 4px; }
+.ind-nav { max-height: min(46vh, 360px); overflow-y: auto; overscroll-behavior: contain; padding: 3px 4px; margin: 0 -4px; }
+.ind-titulos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.ind-titulos .ind-n1 { padding-left: 14px; }
+.ind-titulos .ind-n2, .ind-titulos .ind-n3 { padding-left: 28px; }
+.ind-ir { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 3px 6px; border-radius: 6px; cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ind-ir:hover { background: var(--surface); color: var(--text); }
+.ind-ir:focus-visible { box-shadow: var(--ring); }
+.ind-blocos { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ind-titulos:empty + .ind-blocos, .ind-nav > .ind-blocos:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.ind-grupo { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.ind-grupo-rot { margin-right: 3px; color: var(--muted); }
+.ind-num { all: unset; box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; text-align: center; line-height: 22px; cursor: pointer; font-variant-numeric: tabular-nums; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); }
+.ind-num:hover { border-color: var(--border-strong); color: var(--text); }
+.ind-num:focus-visible { box-shadow: var(--ring); }
+@media (max-width: 700px) { .ind-num { min-width: 30px; height: 30px; line-height: 30px; } .ind-ir { padding: 6px; } }
+@media print { .cad-indice, .cad-aux { display: none !important; } }
+
+/* Caixa de destaque: sem o espaço sobrando do parágrafo de dentro (tela e papel). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout > :first-child { margin-top: 0; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout > :last-child { margin-bottom: 0; }
+
+/* Links do texto: abrem no navegador; a setinha discreta diz isso. Só na tela: no papel/PDF,
+   o link é texto sublinhado, sem a seta. */
+:is(.rt-editor, .resumo-corpo, .cad-editor) a[href^="http"] { cursor: pointer; text-underline-offset: 2px; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) a[href^="http"]::after {
+  content: ""; display: inline-block; width: .72em; height: .72em; margin-left: 2px; vertical-align: .05em; background: currentColor; opacity: .7;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+@media print {
+  #print-area a::after, :is(.rt-editor, .resumo-corpo, .cad-editor) a::after { content: none !important; display: none !important; }
+  #print-area a { color: inherit !important; text-decoration: underline; }
+}
+
+/* Fontes vindas de arquivo: o que não foi lido (gráficos, imagens, fórmulas…), dito na própria linha. */
+.vf-avisos { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+.vf-aviso { display: flex; align-items: flex-start; gap: 5px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); line-height: 1.35; }
+.vf-aviso .ico { width: 12px; height: 12px; flex: none; margin-top: 2px; }

@@ -191,9 +191,36 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
   }
   if (tipo === "arq") {
     const a = arquivos[id];
-    return a ? fatiar(a.texto, a.nome) : [];
+    if (!a) return [];
+    return a.secoes ? fatiarSecoes(a.secoes) : fatiar(a.texto, a.nome);
   }
   return [];
+}
+
+// Planilha/CSV/apresentação (office.js): cada seção já sabe de onde veio; os trechos juntam LINHAS
+// inteiras (nunca cortam uma linha da planilha ao meio) e dizem o intervalo: «aba «X» · linhas 2–40».
+// `local: true` = o rótulo já é a localização (organizarSemIA não renumera).
+export function fatiarSecoes(secoes) {
+  const out = [];
+  for (const s of secoes || []) {
+    const grupos = [];
+    let atual = [], tam = 0;
+    for (const it of s.itens || []) {
+      if (atual.length && tam + it.texto.length > TAM_TRECHO) { grupos.push(atual); atual = []; tam = 0; }
+      atual.push(it); tam += it.texto.length + 1;
+    }
+    if (atual.length) grupos.push(atual);
+    grupos.forEach((g, i) => {
+      let rotulo = s.rotulo;
+      if (s.unidade === "linhas") {
+        const refs = g.map((x) => x.ref).filter((x) => x != null);
+        const a = Math.min(...refs), b = Math.max(...refs);
+        rotulo += a === b ? ` · linha ${a}` : ` · linhas ${a}–${b}`;
+      } else if (grupos.length > 1) rotulo += ` (parte ${i + 1} de ${grupos.length})`;
+      out.push({ rotulo, texto: g.map((x) => x.texto).join("\n"), local: true });
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- relevância pelo foco
@@ -299,7 +326,7 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
     blocos.push({ cab: true, html: `<h3>${escH(f.titulo)}</h3>`, tam: 0, fonte: f.titulo });
     const paginado = trechos.some((t) => / p\. \d+$/.test(t.rotulo));
     trechos.forEach((t, i) => {
-      const local = paginado || trechos.length === 1 ? t.rotulo : `${t.rotulo.replace(/ \(parte \d+\)$/, "")} · trecho ${i + 1} de ${trechos.length}`;
+      const local = paginado || t.local || trechos.length === 1 ? t.rotulo : `${t.rotulo.replace(/ \(parte \d+\)$/, "")} · trecho ${i + 1} de ${trechos.length}`;
       const corpo = escH(t.texto).split(/\n{2,}/).map((p) => p.replace(/\n/g, "<br>")).join("</p><p>");
       blocos.push({ html: `<p><i>${escH(local)}</i></p><blockquote><p>${corpo}</p></blockquote>`, tam: t.texto.length, fonte: f.titulo });
       rel.trechos++;
@@ -331,11 +358,23 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
     const itens = [...comuns];
     itens.push(`Cobertura: ${rel.fontesComTexto} de ${rel.fontesMarcadas} fontes marcadas e todos os ${rel.trechos} trechos delas${partes.length > 1 ? `, divididos em ${partes.length} partes (limite de ${maxPagina.toLocaleString("pt-BR")} caracteres por página). Esta é a parte ${k + 1} de ${partes.length}, com ${nT} trechos` : ""}.`);
     if (rel.vazias.length) itens.push(`Sem texto disponível (ficaram de fora): ${rel.vazias.map(escH).join("; ")}. Abra a fonte para conferir; material «no cofre» precisa estar baixado.`);
+    for (const l of avisosDosArquivos(ids, arquivos)) itens.push(escH(l));
     // v0.24j: o relatório é dado da página (expansível discreto no Caderno), não texto dela.
     relatorios.push({ titulo: "Como esta página foi montada", linhas: itens, faltam: [] });
     return blks.map((b) => b.html).join("");
   });
   return { paginas, relatorios, relatorio: rel };
+}
+
+// O que não foi lido nos arquivos marcados (gráficos, imagens, fórmulas…), para o relatório da página.
+export function avisosDosArquivos(ids, arquivos = {}) {
+  const out = [];
+  for (const id of ids || []) {
+    if (!String(id).startsWith("arq:")) continue;
+    const a = arquivos[id.slice(4)];
+    if (a && (a.avisos || []).length) out.push(`${a.nome}: ${a.avisos.join(" ")}`);
+  }
+  return out;
 }
 
 // ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").
@@ -364,5 +403,6 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
     docIds: fontes.filter((f) => f.id.startsWith("doc:")).map((f) => f.id.slice(4)),
     bloco: null,
     avisos: { vazias, semRelevancia, trechos: escolhidos.length, caracteres: texto.length, disponivel },
+    avisosArquivos: avisosDosArquivos(ids, arquivos).map((x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;")),
   };
 }

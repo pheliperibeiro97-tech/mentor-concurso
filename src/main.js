@@ -980,7 +980,9 @@ async function bootstrap() {
     const novo = document.querySelector(`[data-manter-foco="${chave}"]`);
     if (novo) { novo.focus(); if (pos !== null) try { novo.setSelectionRange(pos, pos); } catch (_) { /* tipo sem cursor */ } }
   };
-  const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && ae.closest("[data-sem-rerender]")); };
+  // v0.24l: uma janela aberta SOBRE a página em edição (o link do editor, por exemplo) também conta
+  // como edição: redesenhar ali recriava o editor e a seleção guardada apontava para o antigo.
+  const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && (ae.closest("[data-sem-rerender]") || (ae.closest(".modal-overlay") && document.querySelector("[data-sem-rerender]")))); };
   const descarregar = () => { if (renderPendente && !editando()) { renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
   document.addEventListener("focusout", () => { if (renderPendente) setTimeout(descarregar, 900); });
   document.addEventListener("click", () => { if (renderPendente) setTimeout(descarregar, 0); });

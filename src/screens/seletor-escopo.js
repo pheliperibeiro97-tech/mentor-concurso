@@ -17,6 +17,7 @@ import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-p
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural } from "../ui.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
 import { lerArquivoTexto } from "../pdf.js";
+import { ehFormatoOffice, lerOffice, formatoAntigo } from "../office.js";
 import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
 import { esc, humanizarErroIA } from "../util.js";
@@ -239,6 +240,8 @@ export function abrirSeletorEscopo(app, o = {}) {
     return executar(async () => escopoTrecho(), msgPadrao);
   }
 
+  function novoIdArquivo() { return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
   async function gerarVarias() {
     if (!estado.sel.size) return toast("Marque ao menos uma fonte.", "erro");
     let avisos = null;
@@ -381,21 +384,21 @@ export function abrirSeletorEscopo(app, o = {}) {
   }
 
   function variasHTML() {
-    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador` }))];
+    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.resumo ? a.resumo + " · " : ""}${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador`, avisos: a.avisos }))];
     const f = estado.filtro.trim().toLowerCase();
     const visiveis = f ? todas.filter((x) => (x.titulo + " " + x.sub).toLowerCase().includes(f) || estado.sel.has(x.id)) : todas;
     const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos gerados"], ["pagina", "Páginas do Caderno"], ["aula", "Aulas transcritas"], ["flashcard", "Flashcards"], ["erro", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
     const grupos = GRUPOS.map(([t, nome]) => {
       const itens = visiveis.filter((x) => x.tipo === t);
       if (!itens.length) return "";
-      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span></span></label>`).join("")}</div>`;
+      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span>${(x.avisos || []).length ? `<span class="vf-avisos">${x.avisos.map((a) => `<span class="vf-aviso">${icone("info")}<span>${esc(a)}</span></span>`).join("")}</span>` : ""}</span></label>`).join("")}</div>`;
     }).join("");
     const n = estado.sel.size;
     return `
       <div class="vf-barra">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
-        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.txt,.md,image/*" hidden /></label>
+        <label class="btn btn-ghost btn-sm btn-file" data-tip="PDF, Word, Excel (.xlsx), CSV, PowerPoint (.pptx), texto ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
       </div>
       ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
       ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}
@@ -530,10 +533,20 @@ export function abrirSeletorEscopo(app, o = {}) {
         estado.lendo += files.length; rerender();
         for (const f of files) {
           try {
-            const texto = (await lerArquivoTexto(f, store.get().config, "material de estudo para concurso: transcreva fielmente o texto")) || "";
-            if (texto.trim()) { const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); estado.arquivos[id] = { nome: f.name, texto }; estado.sel.add("arq:" + id); }
-            else toast(`${f.name}: sem texto reconhecido.`, "erro");
-          } catch (_) { toast(`${f.name}: não consegui ler.`, "erro"); }
+            const antigo = formatoAntigo(f);
+            if (antigo) toast(`${f.name}: formato antigo do Office, não lido. Abra e salve como ${antigo}.`, "erro", { duracao: 8000 });
+            else if (ehFormatoOffice(f)) {
+              // Planilha, CSV ou apresentação: lidos no aparelho, com a origem de cada trecho.
+              const { secoes, avisos, resumo } = await lerOffice(f);
+              const texto = secoes.map((x) => `[${x.rotulo}]\n${x.itens.map((i) => i.texto).join("\n")}`).join("\n\n");
+              if (texto.trim()) { const id = novoIdArquivo(); estado.arquivos[id] = { nome: f.name, texto, secoes, avisos, resumo }; estado.sel.add("arq:" + id); }
+              else toast(`${f.name}: nada para ler.${avisos.length ? " " + avisos.join(" ") : ""}`, "erro", { duracao: 9000 });
+            } else {
+              const texto = (await lerArquivoTexto(f, store.get().config, "material de estudo para concurso: transcreva fielmente o texto")) || "";
+              if (texto.trim()) { const id = novoIdArquivo(); estado.arquivos[id] = { nome: f.name, texto }; estado.sel.add("arq:" + id); }
+              else toast(`${f.name}: sem texto reconhecido.`, "erro");
+            }
+          } catch (err) { toast(`${f.name}: não consegui ler. ${err && err.code ? err.message : ""}`.trim(), "erro", { duracao: 8000 }); }
           estado.lendo--; rerender();
         }
       });

@@ -6,6 +6,7 @@
 // Enquanto o cursor está no editor, o app não redesenha a tela a cada gravação (main.js respeita
 // [data-sem-rerender]); o redesenho pendente acontece quando o foco sai da página.
 import { ehDocx, docxParaHTML } from "../docx.js";
+import { indiceHTML, ligarIndice } from "../indice-resumo.js";
 import { lerArquivoTexto } from "../pdf.js";
 import { bindActions, toast, escolher, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
 import { esc } from "../util.js";
@@ -131,7 +132,7 @@ function paginaHTML(st, r) {
       <button type="button" class="cad-chip-vinc" data-action="cad-vincular" ${top ? `data-tip="${esc((disc ? disc.nome + " · " : "") + top.nome)}"` : ""}>${icone("tag")} <span class="cad-chip-txt">${top ? esc((disc ? disc.nome + " · " : "") + nomeTopicoCurto(top.nome)) : disc ? esc(disc.nome) : "Vincular a um tópico"}</span></button>
       ${selo}
     </div>
-    ${comoFoiFeitoHTML(r)}
+    <div class="cad-aux">${indiceHTML()}${comoFoiFeitoHTML(r)}</div>
     ${toolbarHTML({ arquivo: true })}
     <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
 }
@@ -177,15 +178,18 @@ export function renderCaderno(cont, app) {
     const tit = cont.querySelector("[data-cad-titulo]");
     const salvoEl = cont.querySelector("[data-cad-salvo]");
     let tm = null;
+    let indice = { atualizar() {} };
     const salvar = () => {
       clearTimeout(tm);
       tm = setTimeout(() => {
+        indice.atualizar(); // o índice acompanha o texto (títulos e blocos novos ou apagados)
         store.editarResumo(r.id, { titulo: tit.value.trim() || "Sem título", conteudoHTML: sanitize(htmlDoEditor(ed)) });
         if (salvoEl) salvoEl.innerHTML = salvoHTML(new Date().toISOString());
       }, 600);
       if (salvoEl) salvoEl.innerHTML = `<span class="cad-salvando">Salvando…</span>`;
     };
     ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar });
+    indice = ligarIndice(cont.querySelector(".cad-pagina .cad-indice"), ed);
     // v0.24 (G12): importar Word (.docx, com títulos, listas e tabelas), PDF ou .txt para a página.
     cont.querySelector(".cad-pagina [data-rt-arquivo]")?.addEventListener("change", async (e) => {
       const f = e.target.files && e.target.files[0];

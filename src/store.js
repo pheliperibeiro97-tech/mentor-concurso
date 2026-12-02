@@ -8601,7 +8601,7 @@ export const store = {
       : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
     // v0.24d: parte que falhou no meio fica DITA no título e na origem (o selo e o aviso leem daqui).
     const incompleto = r.falha ? { parte: r.falha.parte, de: r.falha.de, motivo: r.falha.motivo } : null;
-    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: r.relatorio } : {}) } });
+    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: (escopo.avisosArquivos || []).length ? { ...r.relatorio, linhas: [...(r.relatorio.linhas || []), ...escopo.avisosArquivos.map((x) => `Leitura dos arquivos: ${x}`)] } : r.relatorio } : {}) } });
   },
 
   // ---------- metas e disponibilidade ----------
