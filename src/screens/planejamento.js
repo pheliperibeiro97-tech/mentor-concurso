@@ -43,7 +43,6 @@ export default function renderPlanejamento(root, app) {
   const pendentes = missoes.filter((m) => !m.concluida);
   const vencidos = store.flashcardsVencidos().length;
   const errosTotal = st.tentativas.filter((t) => !t.acertou).length;
-  const observacoes = store.observacoesRecentes(5);
   const opcoesTopico = st.topicos
     .map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`)
     .join("");
@@ -147,23 +146,7 @@ export default function renderPlanejamento(root, app) {
       }
     </section>
 
-    ${
-      observacoes.length
-        ? `<section class="card obs-card">
-            <div class="plano-h"><h2>Observações recentes</h2>${observacoes.length ? `<span class="cnt">${observacoes.length}</span>` : ""}<span class="sp"></span><span class="muted small" data-tip="O que você anotou ao estudar. Leve em conta ao planejar." data-tip-pos="cima-dir">${icone("info")}</span></div>
-            <ul class="obs-lista">
-              ${observacoes
-                .map(
-                  (o) => `<li class="obs-item">
-                    <span class="obs-meta muted small">${fmtData(o.data)}${o.topicoNome ? " · " + esc(o.topicoNome) : o.disciplinaNome ? " · " + esc(o.disciplinaNome) : ""}</span>
-                    <span class="obs-texto">${esc(o.comentario)}</span>
-                  </li>`
-                )
-                .join("")}
-            </ul>
-          </section>`
-        : ""
-    }
+    
 
     `;
 
@@ -253,6 +236,8 @@ export default function renderPlanejamento(root, app) {
       store.setMissaoTopico(id, top);
       if (cat) store.setMissaoCategoria(id, cat);
       store.setMissaoEstim(id, estim);
+      const obs = root.querySelector(`.miss-obs-input[data-id="${id}"]`);
+      if (obs) store.setMissaoComentario(id, obs.value.trim());
       missEdit.delete(id);
       toast("Tarefa atualizada.");
     },
@@ -679,6 +664,21 @@ export default function renderPlanejamento(root, app) {
       dragMissId = null;
     });
   });
+  // v0.24 (P2): «mais» da observação só aparece se o texto transborda as duas linhas.
+  requestAnimationFrame(() => root.querySelectorAll(".missao-nota:not(.aberta)").forEach((n) => {
+    const t = n.querySelector(".mn-txt"); const b = n.querySelector('[data-action="toggle-nota"]');
+    if (t && b) b.hidden = t.scrollHeight <= t.clientHeight + 2;
+  }));
+  // v0.24 (P4): alternativa ao arrastar pelo teclado: foco na alça e setas ↑/↓.
+  root.querySelectorAll(".miss-grip[data-id]").forEach((g) =>
+    g.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const id = g.getAttribute("data-id");
+      moverAvulsaOrdem(store, id, e.key === "ArrowUp" ? -1 : 1);
+      requestAnimationFrame(() => document.querySelector(`.miss-grip[data-id="${id}"]`)?.focus());
+    })
+  );
   // Mover tarefa datada para outro dia por TOQUE (o arrastar não funciona no celular).
   root.querySelectorAll(".dia-mover-sel").forEach((el) =>
     el.addEventListener("change", () => {
@@ -781,16 +781,13 @@ function notaComLinks(texto) {
 }
 function notaHTML(m, aberta) {
   const bruto = String(m.comentario || "");
-  // "Longa" = mais de uma linha ou texto que não caberia em duas — o botão só aparece se servir.
-  const longa = bruto.includes("\n") || bruto.length > 150;
+  // v0.24 (P2/P3): «mais» só quando o texto DE FATO passa das duas linhas (medido depois de
+  // desenhar); a observação se edita pelo ícone Editar da tarefa, junto com o resto.
   return `<div class="missao-nota ${aberta ? "aberta" : ""}">
     <span class="mn-ico">${icone("message-square")}</span>
     <div class="mn-corpo">
       <div class="mn-txt">${notaComLinks(bruto)}</div>
-      <div class="mn-acoes">
-        ${longa ? `<button class="lnk" data-action="toggle-nota" data-id="${m.id}">${aberta ? "menos" : "mais"}</button>` : ""}
-        <button class="lnk" data-action="edit-coment" data-id="${m.id}" data-tip="Editar a nota">editar</button>
-      </div>
+      <div class="mn-acoes"><button class="lnk" data-action="toggle-nota" data-id="${m.id}" ${aberta ? "" : "hidden"}>${aberta ? "menos" : "mais"}</button></div>
     </div>
   </div>`;
 }
@@ -1534,7 +1531,7 @@ function tarefasDatadasHTML(st, store) {
   const seg = (v, rot) => `<button type="button" class="${tarefasSort === v ? "on" : ""}" aria-pressed="${tarefasSort === v}" data-action="tarefas-ordem" data-ordem="${v}">${rot}</button>`;
   return `<section class="tarefas-datadas">
     <div class="tarefas-barra">
-      <h3>Nesta semana <span class="muted small">${plural(pend.length, "pendente", "pendentes")}</span></h3>
+      <h3>Nesta semana <span class="muted small">${plural(pend.length, "pendente", "pendentes")} · as mesmas do quadro Semana, em lista</span></h3>
       <span class="spacer"></span>
       <div class="seg seg-sm" role="group" aria-label="Ordenar as tarefas da semana">${seg("data", "Data")}${seg("disciplina", "Disciplina")}${seg("categoria", "Categoria")}</div>
     </div>
@@ -1648,6 +1645,7 @@ function diaItemHTML(st, it, diasMover) {
           <select class="miss-cat-input" data-id="${it.id}" data-tip="Categoria">${catOpts}</select>
           <input type="number" min="0" max="1440" class="miss-estim-input" data-id="${it.id}" value="${it.estimMin || ""}" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." style="width:74px" />
         </div>
+        <textarea class="miss-obs-input" data-id="${it.id}" rows="2" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc((st.missoes.find((x) => x.id === it.id) || {}).comentario || "")}</textarea>
         <div class="dia-item-edit-acoes">
           <button class="lnk" data-action="salvar-edit" data-id="${it.id}">salvar</button>
           <button class="lnk" data-action="cancelar-edit" data-id="${it.id}">cancelar</button>
@@ -1679,7 +1677,7 @@ function diaItemHTML(st, it, diasMover) {
   return `<li class="dia-item m-${cls} ${it.concluida ? "feito" : ""} ${arrastavel ? "arrastavel" : ""}" data-id="${it.id}" ${arrastavel ? `draggable="true"` : ""}>
     ${arrastavel ? `<span class="dia-grip" data-tip="Arraste para outro dia" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
     <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
-    <span class="dia-item-corpo"><span class="dia-item-txt">${esc(it.titulo)}</span>${meta ? `<span class="dia-item-meta">${meta}</span>` : ""}</span>
+    <span class="dia-item-corpo"><span class="dia-item-txt">${esc(it.titulo)}</span>${meta ? `<span class="dia-item-meta">${meta}</span>` : ""}${it.comentario ? notaHTML(it, missComentAberto.has(it.id)) : ""}</span>
     ${acoes}
   </li>`;
 }
@@ -1760,7 +1758,7 @@ function missoesHTML(st, missoes, sortMode) {
         st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === m.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
       const arrastavel = podeReordenar && !missEdit.has(m.id);
       return `<li class="missao-item m-${cls} ${arrastavel ? "arrastavel" : ""}" data-id="${m.id}" data-foco-id="${m.id}" ${arrastavel ? `draggable="true"` : ""}>
-        ${arrastavel ? `<span class="dia-grip miss-grip" data-tip="Arraste para reordenar">${icone("grip-vertical")}</span>` : ""}
+        ${arrastavel ? `<span class="dia-grip miss-grip" tabindex="0" role="button" data-id="${m.id}" data-tip="Arraste para reordenar (ou use as setas do teclado)" aria-label="Reordenar ${esc(m.titulo)}: setas para cima e para baixo">${icone("grip-vertical")}</span>` : ""}
         <input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" ${m.concluida ? "checked" : ""} aria-label="${m.concluida ? "Reabrir" : "Concluir"}: ${esc(m.titulo)}" />
         <div class="missao-corpo">
           ${
@@ -1772,6 +1770,7 @@ function missoesHTML(st, missoes, sortMode) {
                     <label class="inline">Categoria <select class="miss-cat-input" data-id="${m.id}">${opts}</select></label>
                     <label class="inline">Tempo (min) <input type="number" min="0" max="1440" class="miss-estim-input" data-id="${m.id}" value="${m.estimMin || ""}" placeholder="opcional" style="width:84px" data-tip="Só sugestão; nunca interrompe nada." /></label>
                   </div>
+                  <textarea class="miss-obs-input" data-id="${m.id}" rows="2" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc(m.comentario || "")}</textarea>
                   <div class="missao-coment-acoes">
                     <button class="lnk" data-action="salvar-edit" data-id="${m.id}">salvar</button>
                     <button class="lnk" data-action="cancelar-edit" data-id="${m.id}">cancelar</button>
@@ -1781,8 +1780,7 @@ function missoesHTML(st, missoes, sortMode) {
                   <span class="missao-titulo ${m.concluida ? "feito" : ""}">${esc(m.titulo)}</span>
                   ${m.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido: nunca interrompe nada.">≈ ${fmtMin(m.estimMin)}</span>` : ""}
                   ${vinc ? `<span class="tag-topico" data-tip="Tópico vinculado">${esc(vinc)}</span>` : ""}
-                  ${missComent.has(m.id) || m.comentario ? "" : `<button class="lnk missao-add-coment" data-action="edit-coment" data-id="${m.id}" data-tip="Anotar um lembrete nesta tarefa.">${icone("message-square")} Adicionar nota</button>`}
-                </div>
+                                  </div>
                 ${missComent.has(m.id) || !m.comentario ? "" : notaHTML(m, missComentAberto.has(m.id))}`
           }
           ${

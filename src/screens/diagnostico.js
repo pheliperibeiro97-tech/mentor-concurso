@@ -449,7 +449,7 @@ export default function renderDiagnostico(root, app) {
     ${
       observacoes.length
         ? `<details class="bloco-recolhe">
-            <summary><span class="sum-tit">${icone("message-square")} Últimas observações</span><span class="sum-dica muted small">o que você anotou nas sessões</span></summary>
+            <summary><span class="sum-tit">${icone("message-square")} Anotações das sessões</span><span class="sum-dica muted small">o que você escreveu no campo Observação ao registrar uma sessão</span></summary>
             <div class="card card-plano">
               <ul class="obs-lista">
                 ${observacoes
@@ -461,7 +461,7 @@ export default function renderDiagnostico(root, app) {
                   )
                   .join("")}
               </ul>
-              <p class="muted small">O assistente inteligente (chat) também usa estas anotações.</p>
+              <p class="muted small">O Mentor também lê estas anotações ao conversar e ao analisar seu progresso. Observações de tarefas ficam na própria tarefa, no Planejamento.</p>
             </div>
           </details>`
         : ""

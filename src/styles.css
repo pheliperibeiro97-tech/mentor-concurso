@@ -7746,7 +7746,9 @@ body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
    links de texto dos dias do Planejamento tinham 15–20 px de altura. */
 /* v0.24 (F2): sem justify-content — `:only-child` ignora nó de texto, então a regra casava também
    «ícone + texto» e centralizava itens de menu. inline-flex já abraça o ícone sozinho. */
-button.lnk:has(> svg:only-child) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; }
+/* :where() = especificidade zero: é um PISO de acessibilidade, não pode vencer regras de
+   componente (ela mostrava as setas «subir/descer», que são só do toque, no computador). */
+:where(button.lnk:has(> svg:only-child)) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; }
 .dia-add, .dia-folga-set, .dia-folga-btn { min-height: 24px; display: inline-flex; align-items: center; }
 
 
@@ -8733,3 +8735,45 @@ body:has(.pv-shell) .toast.show { transform: none; }
 /* H5: valor do aproveitamento com o denominador ao lado. */
 .and-val { display: inline-flex; align-items: baseline; gap: 6px; }
 .and-val .muted { font-size: var(--fs-xs); }
+/* v0.24 (P4): a alça de arrastar das tarefas sem data aparece no passar do mouse, como na semana. */
+.missao-item:hover .dia-grip, .missao-item:focus-within .dia-grip { opacity: 1; }
+.missao-item.arrastavel { cursor: grab; }
+.missao-item.arrastavel:active { cursor: grabbing; }
+/* v0.24 (P3): observação dentro do editar da tarefa (semana e sem data). */
+.miss-obs-input { width: 100%; min-height: 56px; margin-top: 8px; resize: vertical; font-size: var(--fs-sm); line-height: 1.45; }
+.dia-item-corpo .missao-nota { margin-left: 0; }
+
+/* v0.24: caixa de seleção ÚNICA do app (antes: nativas em dois tamanhos + três desenhos próprios).
+   :where() = especificidade zero, então chaves/interruptores com estilo próprio continuam valendo. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; min-height: 0; margin: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 5px; background: var(--surface);
+  cursor: pointer; position: relative; vertical-align: -3px;
+  transition: background var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+input[type="checkbox"]:hover { border-color: var(--primary); }
+input[type="checkbox"]:checked { background: var(--primary); border-color: var(--primary); }
+input[type="checkbox"]:checked::after { content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 8px;
+  border: solid var(--on-primary, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type="checkbox"]:indeterminate { background: var(--primary); border-color: var(--primary); }
+input[type="checkbox"]:indeterminate::after { content: ""; position: absolute; left: 3px; right: 3px; top: 6.5px; height: 2px; background: var(--on-primary, #fff); border-radius: 1px; }
+input[type="checkbox"]:focus-visible { outline: none; box-shadow: var(--ring); }
+input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+
+/* v0.24 (P5): tarefas sem data no MESMO desenho das linhas da semana: sem fundo colorido,
+   barra fina da categoria à esquerda, divisória leve. */
+.missao-item, [data-tema="escuro"] .missao-item { position: relative; background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--border) !important;
+  border-radius: 0; margin-bottom: 0; padding: 12px 8px 12px 18px; box-shadow: none !important; align-items: center; }
+.missao-item:hover { background: var(--surface-2) !important; }
+.missao-item::before { content: ""; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--muted-2); }
+.missao-item.m-material::before { background: var(--primary-l); } .missao-item.m-leiseca::before { background: var(--cat-lei); }
+.missao-item.m-juris::before { background: var(--cat-juris); } .missao-item.m-pratica::before { background: var(--accent-green); }
+.missao-item.m-revisao::before { background: var(--cat-rev, var(--amber)); }
+.missao-item .missao-check { margin: 0; }
+.missao-item.drop-antes { box-shadow: inset 0 2px 0 0 var(--primary) !important; }
+/* «Adicionar tarefa» numa linha só, alinhado à esquerda, na coluna do dia. */
+.dia-rotulo .dia-add { white-space: nowrap; text-align: left; }
+
+/* O tamanho vai com !important de propósito: várias regras antigas dão `width: auto` a checkbox
+   (pensado para a caixa nativa) e, com aparência própria, isso a deixaria com 3 px. */
+input[type="checkbox"] { width: 18px !important; height: 18px !important; min-width: 18px; padding: 0 !important; box-sizing: border-box; border-radius: 5px; }

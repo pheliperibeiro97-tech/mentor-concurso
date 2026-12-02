@@ -415,7 +415,7 @@ function printMentor(snap, pontos, p) {
   h += `<h2>Pontos de atenção</h2>`;
   h += pontos.length ? `<ul>${pontos.map((x) => `<li>${esc(x.txt)}</li>`).join("")}</ul>` : `<p>Nada urgente.</p>`;
   if (snap.observacoes.length)
-    h += `<h2>Observações recentes</h2><ul>${snap.observacoes.map((o) => `<li>${esc(o.nota)}${o.topico ? ` (${esc(o.topico)})` : ""}</li>`).join("")}</ul>`;
+    h += `<h2>Anotações das sessões</h2><ul>${snap.observacoes.map((o) => `<li>${esc(o.nota)}${o.topico ? ` (${esc(o.topico)})` : ""}</li>`).join("")}</ul>`;
   if (p) {
     h += `<h2>Análise do mentor</h2><div>${md(p.analise)}</div>`;
     if (p.atencao.length) h += `<h3>Atenção</h3><ul>${p.atencao.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
