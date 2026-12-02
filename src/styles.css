@@ -8503,6 +8503,44 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-legenda .ico { width: 13px; height: 13px; flex-shrink: 0; }
 .pv-legenda > span { flex: 1 1 auto; min-width: 0; } /* um bloco só: <b> no meio não vira coluna */
 .pv-alerta-linha { align-self: flex-start; }
+/* IMPORTAÇÃO DE MATERIAL EM ETAPAS (v0.23): 1 arquivo ou texto → 2 conferir → 3 organizar.
+   A etapa vem de data-etapa no .form-doc; nada é removido do DOM (os ids são os de sempre). */
+.form-doc .doc-etapa { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border); }
+.form-doc .doc-etapa:first-of-type { border-top: none; padding-top: 0; }
+.doc-etapa-tit { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-base); font-weight: var(--fw-semibold); }
+.doc-etapa-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary-soft); color: var(--primary-d); font-size: var(--fs-xs); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; flex: none; }
+.doc-ou { margin: 0; }
+.doc-campo-rot { display: block; }
+.doc-campo-rot .muted { font-weight: var(--fw-regular, 400); }
+.form-doc[data-etapa="entrada"] .doc-texto-campo,
+.form-doc[data-etapa="entrada"] #doc-estrutura,
+.form-doc:not([data-etapa="entrada"]) .doc-et2-vazio,
+.form-doc[data-etapa="entrada"] [data-action="add-doc"],
+.form-doc[data-etapa="fila"] .doc-etapa-conferir,
+.form-doc[data-etapa="fila"] .doc-org-item,
+.form-doc[data-etapa="fila"] .doc-ou,
+.form-doc[data-etapa="fila"] [data-action="add-doc"] { display: none; }
+.form-doc:not([data-etapa="fila"]) .doc-fila-so { display: none; }
+.form-doc[data-etapa="conferir"] .doc-etapa-entrada .drop-zona { padding-block: 10px; }
+.form-doc[data-etapa="conferir"] .doc-ou { display: none; }
+.form-doc[data-etapa="fila"] .classif,
+.doc-fila[hidden],
+.form-doc[data-etapa="fila"] .import-status,
+.form-doc[data-etapa="fila"] .import-etapas { display: none; }
+.doc-fila { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.doc-fila-item { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.doc-fila-item:first-child { border-top: none; }
+.doc-fila-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-fila-ico .ico { width: 15px; height: 15px; }
+.doc-fila-item.is-espera { color: var(--muted); }
+.doc-fila-item.is-novo .doc-fila-ico, .doc-fila-item.is-atualizado .doc-fila-ico { color: var(--success); }
+.doc-fila-item.is-erro { background: var(--danger-soft, transparent); }
+.doc-fila-item.is-erro .doc-fila-ico, .doc-fila-item.is-erro .doc-fila-est { color: var(--danger); }
+@media (max-width: 560px) { .doc-fila-item { grid-template-columns: 20px minmax(0, 1fr); } .doc-fila-est { grid-column: 2; } }
+.doc-atualiza { padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.doc-atualiza-lista { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); color: var(--text-2); }
+.doc-atualiza-rot { display: inline-block; min-width: 72px; margin-right: 6px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--warn-soft); color: var(--warn-ink); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-align: center; }
+.doc-atualiza-rot.is-fica { background: var(--primary-soft); color: var(--primary-d); }
 /* ESTÚDIO DE GERAÇÃO (screens/seletor-escopo.js) — as classes est-* nasceram na v0.20 sem
    estilo: as saídas eram botões crus. Saídas = blocos com ícone; a escolhida, azul de escolha. */
 .est-saidas { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0 0 14px; }
