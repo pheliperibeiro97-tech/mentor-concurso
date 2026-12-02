@@ -1589,11 +1589,14 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     : `Material: ${fmt(lido)} caracteres${usadas.length > 1 ? `, divididos em ${usadas.length} partes, na ordem` : ", numa parte só"}.`);
   if (usadas.length > 1 || falha) linhas.push(`Sintetizado pela IA: ${html.length} de ${usadas.length} partes (${fmt(sintetizado)} caracteres, ${pct(sintetizado)}% do material).`);
   if (totalRefs) linhas.push(`Leis e julgados identificados no trecho sintetizado e mencionados no resumo: ${totalRefs - faltam.length} de ${totalRefs}${faltam.length ? " (os que faltam estão listados no fim)" : ""}.`);
-  // v0.24j: o relatório NÃO entra no texto (saía na impressão, no PDF e na prévia); é dado da
-  // página, que o Caderno mostra num expansível discreto.
-  const relatorio = { titulo: "Como este resumo foi feito", linhas, faltam };
+  // v0.24j: o «Como foi feito» NÃO entra no texto (saía na impressão, no PDF e na prévia); é dado
+  // da página, que o Caderno mostra num expansível discreto.
+  // A lista dos citados e não mencionados é PARTE do resumo (sai na impressão, por escolha do
+  // usuário); só o «Como foi feito» fica fora do texto.
+  const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
+  const relatorio = { titulo: "Como este resumo foi feito", linhas };
   return {
-    html: html.join(""),
+    html: html.join("") + rodape,
     relatorio,
     partes: { lidas: usadas.length, sintetizadas: html.length, total: partes.length },
     caracteres: { total, lidos: lido, sintetizados: sintetizado },
