@@ -577,7 +577,6 @@ function mentorVozHTML(store, st, topicoSel, insightTxt, sugestao) {
         ${topicoSel ? `<button class="chip hmv-sug" data-action="mentor-questoes" data-top="${esc(nomeTop)}" data-tip="Escolha o formato; o Mentor monta a proposta e você confirma.">${icone("pencil-line")} Gerar questões</button>` : ""}
         ${topicoSel ? `<button class="chip hmv-sug" data-action="mentor-sug" data-q="${esc(`Faça um resumo de ${nomeTop}`)}">${icone("file-text")} Resumir o tópico</button>` : ""}
       </div>
-      ${topicoSel ? `<div class="hmv-nota muted small">Nada é criado sem a sua confirmação.</div>` : ""}
     </section>`;
 }
 

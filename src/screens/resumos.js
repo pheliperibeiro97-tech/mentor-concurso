@@ -105,8 +105,7 @@ export default function renderResumos(root, app) {
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />
       ${filtroTopicosBotaoHTML(st, filtroTop.sel, filtroTop.aberto)}
       <span class="spacer"></span>
-      <button class="btn btn-ia btn-sm" data-action="toggle-gerar" data-tip="Gerar um resumo com a IA: de um material, de várias fontes ou compilando o seu acervo (flashcards, erros, lei, juris).">${icone("sparkles")} Gerar com IA</button>
-      <button class="btn btn-add btn-sm" data-action="novo">Novo resumo</button>
+      <button class="btn btn-ia btn-sm" data-action="toggle-gerar" data-tip="Gerar um resumo de um material ou de várias fontes (com a IA ou organizado sem IA).">${icone("sparkles")} Gerar com IA</button>
     </div>
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
     ${cadernosBarraHTML(st)}
@@ -119,8 +118,8 @@ export default function renderResumos(root, app) {
           : st.resumos.length
             ? vazio("Nenhum resumo com esse filtro\nAjuste a busca ou os tópicos selecionados para ver seus resumos.", "", icone("search"))
             : vazio(
-                "Comece o seu primeiro resumo\nAnote o essencial de cada tópico para revisar e gerar flashcards depois.",
-                `<button class="btn btn-add btn-sm" data-action="novo">Novo resumo</button>`,
+                "Nenhuma página ainda\nGere um resumo com a IA, ou escreva em Cadernos: tudo aparece aqui para revisar e treinar.",
+                `<button class="btn btn-ia btn-sm" data-action="toggle-gerar">${icone("sparkles")} Gerar com IA</button>`,
                 icone("notebook-pen")
               )
       }
@@ -195,6 +194,12 @@ export default function renderResumos(root, app) {
       app.refresh();
     },
     "toggle-gerar": () => abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadernoSel !== "todos" && cadernoSel !== "sem" ? cadernoSel : "" }),
+    "abrir-no-caderno": (el) => {
+      // Um editor só: a página abre no Caderno (aba Cadernos), com a árvore e o editor completo.
+      abrirPaginaNoCaderno(el.getAttribute("data-id"));
+      visao = "caderno"; try { localStorage.setItem(CHAVE_VISAO, visao); } catch { /* privado */ }
+      app.refresh();
+    },
     editar: (el) => {
       const r = store.get().resumos.find((x) => x.id === el.getAttribute("data-id"));
       if (r) abrirEditarResumo(app, { resumo: r });
@@ -426,7 +431,7 @@ function resumoHTML(st, r) {
         ${seloOrigemLista(r)}
         ${vinc}${cadR ? ` <span class="tag-caderno small" data-tip="Caderno">${icone("folder-open")} ${esc(cadR.nome)}</span>` : ""}
         <span class="spacer"></span>
-        <span class="muted small">${fmtData(r.data)}</span>
+        ${r.revisao && r.revisao.proxima && !vencida ? `<span class="muted small" data-tip="Próxima revisão espaçada desta página">${icone("alarm-clock")} Revisar em ${fmtData(r.revisao.proxima)}</span>` : `<span class="muted small" data-tip="Criada em">${fmtData(r.data)}</span>`}
       </div>
       <div class="resumo-acoes">
         <details class="resumo-menu">
@@ -435,20 +440,15 @@ function resumoHTML(st, r) {
             ${
               !r.revisao && temTexto
                 ? `<button class="lnk" data-action="prog-rev-resumo" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Programar revisão espaçada deste resumo (curva do esquecimento: 24h/7d/15d/30d…).">${icone("alarm-clock")} Revisar (espaçada)</button>`
-                : ""
+                : r.revisao && !vencida
+                  ? `<button class="lnk" data-action="cancelar-rev-resumo" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Tirar esta página do ciclo de revisão.">${icone("alarm-clock-off")} Cancelar revisão</button>`
+                  : ""
             }
             <button class="lnk" data-action="ger-flashcards" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera flashcards com IA a partir deste resumo.">${icone("layers")} Flashcards</button>
             <button class="lnk" data-action="ger-questoes" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera questões (IA) a partir deste resumo: múltipla escolha ou Certo/Errado.">${icone("notebook-pen")} Questões</button>
-            ${
-              temTexto
-                ? marcarAberto.has(r.id)
-                  ? `<button class="lnk" data-action="toggle-marcar" data-id="${r.id}">${icone("check")} marcando</button>`
-                  : `<button class="lnk" data-action="toggle-marcar" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Grifar palavras-chave e prazos.">${icone("square-pen")} marcar</button>`
-                : ""
-            }
             <button class="lnk" data-action="mapa-mental" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gerar um mapa mental deste resumo (IA).">${iconMapa} Mapa mental</button>
             <button class="lnk" data-action="imprimir" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Imprimir ou salvar em PDF.">${iconImprimir} Imprimir</button>
-            <button class="lnk" data-action="editar" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Editar este resumo.">${icone("square-pen")} Editar</button>
+            <button class="lnk" data-action="abrir-no-caderno" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Abre a página no Caderno, com o editor.">${icone("square-pen")} Abrir no Caderno</button>
             <button class="lnk" data-action="rel-sugerir" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="A IA aponta outras notas que complementam, aprofundam, exemplificam ou contradizem esta. Nada muda nas notas: você confirma ou recusa cada ligação.">${icone("link")} Sugerir ligações</button>
             <button class="lnk" data-action="mover-caderno" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Guardar este resumo num caderno.">${icone("folder-open")} Mover para caderno</button>
             <button class="lnk lnk-danger" data-action="remover" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Remover este resumo.">${icone("x")} Remover</button>
@@ -479,10 +479,7 @@ function resumoHTML(st, r) {
 // Vencida → caixa âmbar com 2 modos (reler · recordar) + notas; agendada → próxima data.
 function revisaoResumoHTML(r, vencida, modo, revelado) {
   if (!r.revisao) return "";
-  if (!vencida) {
-    return `<div class="ls-rev"><span class="muted small">${icone("bell")} Próxima revisão: <b>${fmtData(r.revisao.proxima)}</b></span>
-      <button class="lnk lnk-danger" data-action="cancelar-rev-resumo" data-id="${r.id}" data-tip="Tirar do ciclo de revisão.">cancelar</button></div>`;
-  }
+  if (!vencida) return ""; // a data fica no topo do cartão («Revisar em dd/mm»); cancelar, no menu
   const trava = modo === "recordar" && !revelado;
   return `<div class="ls-rev ls-rev-due res-rev">
       <div class="res-rev-topo">
@@ -549,8 +546,6 @@ function cadernosBarraHTML(st) {
     ${chip("todos", "Todos", st.resumos.length)}
     ${semN && cads.length ? chip("sem", "Sem caderno", semN) : ""}
     ${arvore.join("")}
-    <button type="button" class="lnk small" data-action="cad-novo">Adicionar caderno</button>
-    ${atual ? `<span class="cad-acoes small">· <button type="button" class="lnk" data-action="cad-novo" data-pai="${esc(atual.id)}">Adicionar subcaderno</button>${atual.entrada ? "" : ` · <button type="button" class="lnk" data-action="cad-renomear" data-cad="${esc(atual.id)}">renomear</button> · <button type="button" class="lnk lnk-danger" data-action="cad-apagar" data-cad="${esc(atual.id)}">apagar</button>`}</span>` : ""}
   </div>`;
 }
 function resumosFiltrados(st) {

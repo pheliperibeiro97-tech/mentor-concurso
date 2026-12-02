@@ -78,6 +78,7 @@ import link from "lucide-static/icons/link.svg?raw";
 import pin from "lucide-static/icons/pin.svg?raw";
 import zap from "lucide-static/icons/zap.svg?raw";
 import alarmClock from "lucide-static/icons/alarm-clock.svg?raw";
+import alarmClockOff from "lucide-static/icons/alarm-clock-off.svg?raw";
 import messageSquare from "lucide-static/icons/message-square.svg?raw";
 import moon from "lucide-static/icons/moon.svg?raw";
 import printer from "lucide-static/icons/printer.svg?raw";
@@ -260,6 +261,7 @@ const MAPA = {
   pin,
   zap,
   "alarm-clock": alarmClock,
+  "alarm-clock-off": alarmClockOff,
   "message-square": messageSquare,
   moon,
   printer,

@@ -85,12 +85,10 @@ export function nomeTopicoCurto(nome) { const n = String(nome || "").split(" · 
 // impressão e do PDF (que usam só o conteúdo da página).
 function comoFoiFeitoHTML(r) {
   const rel = r.origem && r.origem.relatorio;
-  if (!rel || (!(rel.linhas || []).length && !(rel.faltam || []).length)) return "";
-  const falt = rel.faltam || [];
+  if (!rel || !(rel.linhas || []).length) return "";
   return `<details class="cad-como-feito">
-    <summary>${icone("info")} ${esc(rel.titulo || "Como este resumo foi feito")}${falt.length ? ` <span class="muted">· ${falt.length} ${falt.length === 1 ? "lei ou julgado não mencionado" : "leis e julgados não mencionados"}</span>` : ""}</summary>
-    ${(rel.linhas || []).length ? `<ul>${rel.linhas.map((l) => `<li>${sanitize(l)}</li>`).join("")}</ul>` : ""}
-    ${falt.length ? `<p class="cad-cf-falt"><b>Citados no material e não mencionados no resumo:</b> ${falt.map(esc).join("; ")}.</p>` : ""}
+    <summary>${icone("info")} ${esc(rel.titulo || "Como este resumo foi feito")}</summary>
+    <ul>${rel.linhas.map((l) => `<li>${sanitize(l)}</li>`).join("")}</ul>
   </details>`;
 }
 
