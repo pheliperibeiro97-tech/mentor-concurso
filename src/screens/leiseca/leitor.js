@@ -1003,15 +1003,18 @@ export function ultimoInfoBadgeHTML(st) {
   const extras = Object.keys(porTrib).filter((t) => !SITES_INFORMATIVO[t]);
   const todos = [...Object.keys(SITES_INFORMATIVO), ...extras];
   const item = (t) => {
+    // v0.24 (J1/J2): dois números com nome. «você tem» = último importado para o app; «Saiu o nº»
+    // = o mais novo publicado (depois de «Verificar»). Sem edição importada e já com a publicada
+    // conhecida, fica só o «Saiu» (o «nenhum ainda» ao lado confundia). O link diz o que faz.
     const p = porTrib[t];
-    const num = p ? ` nº <b class="tabnums">${p.n}</b>${p.data ? ` <span class="muted">· ${esc(p.data)}</span>` : ""}` : ` <span class="muted small">: nenhum ainda</span>`;
-    const site = SITES_INFORMATIVO[t] ? ` <a class="ui-site" href="${SITES_INFORMATIVO[t]}" target="_blank" rel="noopener" data-tip="Abrir os informativos no site oficial.">site ↗</a>` : "";
-    // Edição oficial mais nova que a importada (consulta automática ao tribunal): importar com um toque.
     const of = oficiais[t];
     const novo = of && of.n > (p ? p.n : 0) ? ` ${chipNovidadeHTML(t, of)}` : "";
-    const ultimaUrl = of && of.url;
-    const verUltimo = ultimaUrl ? ` <a class="ui-site" href="${esc(ultimaUrl)}" target="_blank" rel="noopener" data-tip="Abrir o nº ${esc(of.n)} no site oficial (ler na íntegra ou imprimir).">ler nº ${esc(of.n)} ↗</a>` : "";
-    return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${verUltimo || site}</span>`;
+    const num = p
+      ? ` <span class="ui-tem" data-tip="Último informativo importado para o app.">você tem nº <b class="tabnums">${p.n}</b>${p.data ? ` <span class="muted">· ${esc(p.data)}</span>` : ""}</span>${!novo && of ? ` <span class="muted small">(é o mais recente)</span>` : ""}`
+      : of ? "" : ` <span class="muted small">nenhum importado</span>`;
+    const url = (of && of.url) || SITES_INFORMATIVO[t];
+    const site = url ? ` <a class="ui-site" href="${esc(url)}" target="_blank" rel="noopener" data-tip="${of && of.url ? `Abre o nº ${esc(of.n)} no site oficial, no navegador.` : "Abre a página de informativos do tribunal, no navegador."}">abrir no site ↗</a>` : "";
+    return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${site}</span>`;
   };
   const oficiais = lerInformativosOficiais();
   // Jurisprudência em Teses (STJ): última edição importada × última publicada.
@@ -1019,9 +1022,9 @@ export function ultimoInfoBadgeHTML(st) {
     let nImp = 0;
     for (const i of st.indicacoes || []) if (i.tipo === "juris" && /teses/i.test(i.categoria || "")) { const n = parseInt((String(i.nInformativo || "").match(/\d+/) || ["0"])[0], 10); if (n > nImp) nImp = n; }
     const of = oficiais.JT;
-    const num = nImp ? ` nº <b class="tabnums">${nImp}</b>` : ` <span class="muted small">: nenhuma ainda</span>`;
     const novo = of && of.n > nImp ? ` ${chipNovidadeHTML("JT", of)}` : "";
-    const link = of && of.url ? `<a class="ui-site" href="${esc(of.url)}" target="_blank" rel="noopener" data-tip="Abrir a edição ${esc(of.n)} no site do STJ (ler ou imprimir).">ler nº ${esc(of.n)} ↗</a>` : `<a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abrir a Jurisprudência em Teses no site do STJ.">site ↗</a>`;
+    const num = nImp ? ` <span class="ui-tem">você tem nº <b class="tabnums">${nImp}</b></span>${!novo && of ? ` <span class="muted small">(é a mais recente)</span>` : ""}` : of ? "" : ` <span class="muted small">nenhuma importada</span>`;
+    const link = of && of.url ? `<a class="ui-site" href="${esc(of.url)}" target="_blank" rel="noopener" data-tip="Abre a edição ${esc(of.n)} no site do STJ, no navegador.">abrir no site ↗</a>` : `<a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abre a Jurisprudência em Teses no site do STJ, no navegador.">abrir no site ↗</a>`;
     return `<span class="ui-item"><b>Teses STJ</b>${num}${novo} ${link}</span>`;
   };
   const quando = oficiais.verificadoEm ? new Date(oficiais.verificadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
