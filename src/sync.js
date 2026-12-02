@@ -71,10 +71,24 @@ export async function guardarBackupConflito(snap, info = {}) {
 // v0.24e (correção): cópia OBRIGATÓRIA antes de uma restauração destrutiva. Diferente da de cima
 // (que nunca lança, porque não pode quebrar a sync), esta LANÇA se não conseguir gravar e confere,
 // lendo de volta, que a cópia gravada é a mesma (mesmo peso). Quem chama só prossegue com a chave.
+// v0.24g: a conferência compara o CONTEÚDO (não só a contagem de itens): a cópia lida de volta tem
+// de ser idêntica, por comparação determinística, ao que se pediu para gravar; e cada material
+// protegido (`info.docsComConteudo`: os que a restauração apaga ou reverte) tem de estar com as
+// páginas e figuras completas na cópia.
+function conteudoDoc(snap, id) {
+  for (const o of [snap, ...((snap && snap.perfis) || [])]) for (const d of (o && o.documentos) || []) if (d.id === id) return d;
+  return null;
+}
 export async function guardarCopiaObrigatoria(snap, info = {}) {
+  const { canonico } = await import("./restauracao.js");
+  for (const id of info.docsComConteudo || []) {
+    const d = conteudoDoc(snap, id);
+    if (!d || !Array.isArray(d.paginas)) throw new Error("a cópia ficaria sem o texto de um material que a restauração muda");
+  }
+  const esperado = canonico(snap);
   const db = await idb();
   const key = "bkp-" + Date.now();
-  const resumo = { lado: info.lado || "", conflitos: 0, dispositivo: (snap && snap._sync && snap._sync.dispositivo) || "", itens: peso(snap) };
+  const resumo = { lado: info.lado || "", tipo: info.tipo || "", conflitos: 0, dispositivo: (snap && snap._sync && snap._sync.dispositivo) || "", itens: peso(snap) };
   await new Promise((res, rej) => {
     const tx = db.transaction(IDB_BACKUPS, "readwrite");
     tx.objectStore(IDB_BACKUPS).put({ em: new Date().toISOString(), resumo, snap }, key);
@@ -85,7 +99,13 @@ export async function guardarCopiaObrigatoria(snap, info = {}) {
     const rq = tx.objectStore(IDB_BACKUPS).get(key);
     rq.onsuccess = () => res(rq.result || null); rq.onerror = () => rej(rq.error || new Error("falha ao conferir a cópia"));
   });
-  if (!lida || !lida.snap || peso(lida.snap) !== peso(snap)) throw new Error("a cópia gravada não confere com o estado atual");
+  const conferida = !!(lida && lida.snap) && canonico(lida.snap) === esperado &&
+    (info.docsComConteudo || []).every((id) => { const a = conteudoDoc(snap, id), b = conteudoDoc(lida.snap, id); return a && b && canonico(a.paginas) === canonico(b.paginas) && canonico(a.figuras || []) === canonico(b.figuras || []); });
+  if (!conferida) {
+    // Cópia divergente não fica para trás fingindo ser válida.
+    await new Promise((r) => { const tx = db.transaction(IDB_BACKUPS, "readwrite"); tx.objectStore(IDB_BACKUPS).delete(key); tx.oncomplete = r; tx.onerror = r; });
+    throw new Error("a cópia gravada não confere com o estado atual");
+  }
   return key;
 }
 // Lista os backups de conflito (mais recente primeiro), SEM o snapshot: só o que a tela mostra.

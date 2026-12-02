@@ -961,12 +961,16 @@ export default function renderConfig(root, app) {
       app.refresh();
     },
     "backup-restaurar": async (el) => {
-      const ok = await confirmar("Restaurar esta cópia? Ela será JUNTADA aos dados de hoje: o que só existe na cópia volta, e nada do que existe hoje é apagado. Uma cópia do estado atual é guardada antes.");
+      const item = (backupsSync || []).find((x) => x.chave === el.getAttribute("data-chave"));
+      const desfaz = !!(item && item.resumo && item.resumo.tipo === "pre-restauracao");
+      const ok = await confirmar(desfaz
+        ? "Desfazer a restauração de backup? Os dados voltam a ser EXATAMENTE os desta cópia (tirada antes daquela restauração), inclusive o texto dos materiais; o que foi feito depois dela se perde. Uma cópia do estado atual é guardada antes; se não puder ser guardada, nada muda."
+        : "Restaurar esta cópia? Ela será JUNTADA aos dados de hoje: o que só existe na cópia volta, e nada do que existe hoje é apagado. Uma cópia do estado atual é guardada antes.", desfaz ? { ok: "Desfazer a restauração" } : undefined);
       if (!ok) return;
       try {
         const r = await restaurarBackupConflito(el.getAttribute("data-chave"));
         backupsSync = null; // a restauração guardou uma cópia nova: a lista mudou
-        toast(!r.mudou ? "Nada a restaurar: tudo o que há na cópia já está aqui." : "Cópia restaurada." + (r.conflitos ? ` ${r.conflitos} ponto(s) para você decidir.` : ""), "ok");
+        toast(r.desfez ? "Restauração desfeita: os dados voltaram a ser os da cópia." : !r.mudou ? "Nada a restaurar: tudo o que há na cópia já está aqui." : "Cópia restaurada." + (r.conflitos ? ` ${r.conflitos} ponto(s) para você decidir.` : ""), "ok");
       } catch (e) { toast("Falha ao restaurar: " + e.message, "erro"); }
       app.refresh();
     },
@@ -1394,9 +1398,11 @@ export default function renderConfig(root, app) {
         const msg = total ? `Este backup é mais antigo ou diferente: restaurá-lo APAGA ${total} ${total === 1 ? "item que existe hoje" : "itens que existem hoje"} e não estão nele.` : "Este backup é mais antigo ou diferente: restaurá-lo faz dados atuais voltarem a uma versão anterior.";
         const confirmou = await confirmar(msg, { ok: "Restaurar e substituir", detalheHTML: lista });
         if (!confirmou) { e.target.value = ""; toast("Restauração cancelada: nada foi alterado."); return; }
-        // Cópia obrigatória, com o conteúdo dos materiais que a restauração apagaria (o snapshot
-        // de sincronização leva só a ficha do material, sem o texto).
-        const docsFora = new Set((an.removidos.find((x) => x.colecao === "documentos") || { ids: [] }).ids);
+        // Cópia obrigatória, com o conteúdo (páginas e figuras) de TODO material que a restauração
+        // apaga OU reverte: a importação regrava as páginas com a versão do backup, por cima das
+        // atuais. O snapshot de sincronização leva só a ficha do material, sem o texto.
+        const idsDocs = (l) => (l.find((x) => x.colecao === "documentos") || { ids: [] }).ids || [];
+        const docsFora = new Set([...idsDocs(an.removidos), ...idsDocs(an.revertidos)]);
         const montarCopia = () => {
           const snap = montarSnapshotSync(store.get(), dispositivoId());
           const conteudo = new Map();
@@ -1408,7 +1414,7 @@ export default function renderConfig(root, app) {
         };
         for (;;) {
           try {
-            await guardarCopiaObrigatoria(montarCopia(), { lado: "antes de restaurar um backup" });
+            await guardarCopiaObrigatoria(montarCopia(), { lado: "antes de restaurar um backup", tipo: "pre-restauracao", docsComConteudo: [...docsFora] });
             break;
           } catch (errCopia) {
             const motivo = String((errCopia && (errCopia.name === "QuotaExceededError" ? "sem espaço no aparelho" : errCopia.message)) || errCopia || "erro desconhecido");

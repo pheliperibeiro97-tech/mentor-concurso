@@ -25,6 +25,7 @@ import {
   pesoTexto,
   dispositivoId,
   guardarBackupConflito,
+  guardarCopiaObrigatoria,
   lerBackupConflito,
   cicloSync,
   FORMATO_SYNC,
@@ -818,6 +819,18 @@ export async function restaurarBackupConflito(chave) {
   if (!b || !b.snap) throw new Error("Cópia de segurança não encontrada.");
   const state = store.get();
   const localSnap = montarSnapshotSync(state, dispositivoId());
+  // v0.24g: cópia tirada ANTES de restaurar um backup = DESFAZER aquela restauração. Mesclar não
+  // serve: num material que existe nos dois lados com texto diferente, a mescla fica com o lado
+  // local, que é justamente a versão antiga trazida pelo backup. Aqui o estado volta a ser a cópia
+  // (as páginas dos materiais protegidos vêm dela; as dos demais continuam no aparelho), e antes
+  // disso o estado de agora também ganha a sua cópia obrigatória.
+  if (b.resumo && b.resumo.tipo === "pre-restauracao") {
+    await guardarCopiaObrigatoria(localSnap, { lado: "antes de desfazer uma restauração" });
+    const copia = JSON.parse(JSON.stringify(b.snap));
+    copia._sync = { ...localSnap._sync };
+    await store.importarBackup(aplicarRemoto(state, copia));
+    return { ok: true, mudou: true, conflitos: 0, desfez: true };
+  }
   const antigo = JSON.parse(JSON.stringify(b.snap));
   antigo._sync = { ...(antigo._sync || {}), atualizadoEm: new Date(0).toISOString(), apagados: [] };
   const m = mesclar({ base: null, local: localSnap, remoto: antigo });
