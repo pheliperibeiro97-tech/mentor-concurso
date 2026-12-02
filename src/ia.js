@@ -577,7 +577,7 @@ export function buscarNoConteudo(state, query) {
       // Referência citada: o app NÃO tem o texto dela; o que existe é onde foi citada.
       const o = (i.citada.origens || [])[0] || {};
       const scC = score(i.referencia + " " + (o.trecho || ""));
-      if (scC) out.push({ sc: scC, origem: `Referência citada em «${o.docTitulo || "material"}»${o.local ? `, ${o.local}` : ""} (texto da ${i.tipo === "juris" ? "decisão" : "norma"} não importado): ${i.referencia}`, trecho: o.trecho || i.referencia });
+      if (scC) out.push({ sc: scC, origem: `Referência citada em «${o.docTitulo || "material"}»${o.local ? `, ${o.local}` : ""} (texto da ${(i.citada.tipo || i.tipo) === "juris" ? "decisão" : "norma"} não importado): ${i.referencia}`, trecho: o.trecho || i.referencia });
       continue;
     }
     const sc = score(i.referencia + " " + (i.texto || ""));

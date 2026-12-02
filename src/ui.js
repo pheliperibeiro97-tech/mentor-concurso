@@ -1604,10 +1604,16 @@ export function revelarTexto(el, texto, { cps = 260, aoFim } = {}) {
 
 // v0.24: texto livre do usuário (nota de tarefa, observação) com quebras de linha e endereços
 // clicáveis. O clique em link externo é desviado para o navegador padrão por abrir-link.js.
-const RX_URL_TXT = /(https?:\/\/[^\s<>"')]+)/g;
+// v0.24c (P7): também «www.…» sem o «https://» (endereço colado assim ficava texto puro e o clique
+// não abria nada); a pontuação que fecha a frase não entra no link.
+const RX_URL_LINK = /\b((?:https?:\/\/|www\.)[^\s<>"')]+)/gi;
 export function textoComLinks(texto) {
   return esc(String(texto || ""))
     .split("\n")
-    .map((l) => l.replace(RX_URL_TXT, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`))
+    .map((l) => l.replace(RX_URL_LINK, (bruto) => {
+      const u = bruto.replace(/[.,;:!?]+$/, "");
+      const href = /^www\./i.test(u) ? "https://" + u : u;
+      return `<a href="${href}" target="_blank" rel="noopener">${u}</a>${bruto.slice(u.length)}`;
+    }))
     .join("<br>");
 }

@@ -1,5 +1,5 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
-import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo } from "../ui.js";
+import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks } from "../ui.js";
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
@@ -772,13 +772,8 @@ const CATEGORIAS = ["Materiais", "Lei Seca", "Jurisprudência", "Prática", "Rev
 // trazem a orientação do professor e o link da aula). Agora ocupa a linha de baixo, recolhida em
 // duas linhas, com "mais" quando há mais que isso. O link vira clicável: ele é metade do valor da
 // nota quando ela veio de uma trilha.
-const RX_URL = /(https?:\/\/[^\s<>"')]+)/g;
-function notaComLinks(texto) {
-  return esc(texto)
-    .split("\n")
-    .map((l) => l.replace(RX_URL, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`))
-    .join("<br>");
-}
+// Mesma regra do resto do app (textoComLinks): inclui «www.…» e deixa a pontuação final fora.
+const notaComLinks = (texto) => textoComLinks(texto);
 function notaHTML(m, aberta) {
   const bruto = String(m.comentario || "");
   // v0.24 (P2/P3): «mais» só quando o texto DE FATO passa das duas linhas (medido depois de

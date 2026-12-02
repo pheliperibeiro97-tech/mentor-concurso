@@ -42,6 +42,7 @@ import * as pdf from "./pdf.js";
 import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
 import { detectarEstrutura, montarEstruturaDeTopicos, acharPaginaSumario, paginasDeSumario, acharTopicoDoBloco, disciplinaDoMaterial, disciplinaDoDocumento, rotuloDocumento } from "./estrutura.js";
 import { buscarNoGuia } from "./guia.js";
+import { consolidarCitadasEm } from "./citacoes.js";
 
 function defaultState() {
   return {
@@ -846,8 +847,12 @@ function detectarCanceladaJuris(s) {
 // Prioridade: nº do processo/recurso > nº do Tema > nº da Súmula > referência normalizada.
 // Ex.: STJ·REsp 2.072.985/DF; STJ·TEMA1357; STF·SV49. "" quando não dá para identificar.
 // Origem de uma referência citada (material, localização e trecho), normalizada e com limite.
+// `id` determinístico (material + local): com ele a mesclagem do sync trata `origens` como coleção
+// e UNE item a item; sem ele a lista era um valor só, e dois aparelhos que somassem origens
+// diferentes à mesma citada perdiam uma delas no conflito.
 function origemCitada(o) {
-  return { docId: o.docId || null, docTitulo: String(o.docTitulo || "").slice(0, 200), local: String(o.local || "").slice(0, 40), trecho: String(o.trecho || "").slice(0, 400), vezes: Number(o.vezes) || 1, em: o.em || nowISO() };
+  const local = String(o.local || "").slice(0, 40);
+  return { id: `${o.docId || "-"}|${local}`, docId: o.docId || null, docTitulo: String(o.docTitulo || "").slice(0, 200), local, trecho: String(o.trecho || "").slice(0, 400), vezes: Number(o.vezes) || 1, em: o.em || nowISO() };
 }
 function chaveIndic(it) {
   const trib = String((it && it.tribunal) || "").toUpperCase().replace(/[^A-Z]/g, "");
@@ -5584,7 +5589,7 @@ export const store = {
       // julgado: fica fora das listas de estudo e aparece em «Referências citadas», com a origem.
       // `origens`: cada material onde a referência foi citada (a proveniência nunca é descartada).
       // `ligadaA`: id da indicação com o texto importado (ou da meta), quando ela já existia.
-      citada: citada && typeof citada === "object" ? { estado: citada.estado || "explicita", ligadaA: citada.ligadaA || null, origens: (citada.origens || []).map(origemCitada) } : null,
+      citada: citada && typeof citada === "object" ? { tipo: citada.tipo === "juris" ? "juris" : "lei", estado: citada.estado || "explicita", ligadaA: citada.ligadaA || null, origens: (citada.origens || []).map(origemCitada) } : null,
       lido: false,
       criadoEm: nowISO(),
     };
@@ -5835,7 +5840,9 @@ export const store = {
     };
   },
   // v0.24: grava as referências citadas QUE O USUÁRIO CONFIRMOU na revisão.
-  // Contrato (aditivo, compatível): campo opcional `citada` na indicação; nada existente é editado,
+  // Contrato (aditivo, compatível): indicação com `tipo: "citacao"` e o tipo visível em `citada.tipo`
+  // («lei» | «juris»). Versões até a 0.23 só listam `tipo` «lei»/«juris», então NÃO a mostram nem a
+  // contam (antes, com tipo «lei», a 0.23 a exibia como artigo sem texto). Nada existente é editado,
   // exceto somar uma ORIGEM a uma referência citada igual (fusão sem perder proveniência). Confere de novo a
   // duplicidade na hora (o acervo pode ter mudado desde a revisão) e nunca altera o que já existe.
   salvarReferenciasCitadas(itens, { docId = null, docTitulo = "", topicoId = null } = {}, acharExistente = () => null) {
@@ -5846,18 +5853,31 @@ export const store = {
       const ex = acharExistente(c, state.indicacoes);
       if (ex && ex.como === "citada") {
         const os = (ex.ind.citada.origens = ex.ind.citada.origens || []);
-        if (!os.some((o) => o.docId === docId && o.local === origem.local)) { os.push(origemCitada(origem)); somadas.push(ex.ind); commit(); }
+        if (!os.some((o) => o.docId === docId && o.local === origem.local)) {
+          for (const o of os) if (!o.id) o.id = `${o.docId || "-"}|${o.local || ""}`; // origens de antes do id
+          os.push(origemCitada(origem)); somadas.push(ex.ind); commit();
+        }
         continue;
       }
       const ind = this.addIndicacao({
-        tipo: c.tipo === "juris" ? "juris" : "lei", modo: "meta", referencia: c.referencia, topicoId,
+        tipo: "citacao", modo: "meta", referencia: c.referencia, topicoId,
         tribunal: c.tipo === "juris" ? c.tribunal || null : null, categoria: c.tipo === "juris" ? c.categoria || null : null,
         processo: c.processo || null, semTarefa: true,
-        citada: { estado: c.estado, ligadaA: ex ? ex.ind.id : null, origens: [origem] },
+        citada: { tipo: c.tipo === "juris" ? "juris" : "lei", estado: c.estado, ligadaA: ex ? ex.ind.id : null, origens: [origem] },
       });
       if (ind) (ex ? ligadas : criadas).push(ind);
     }
     return { criadas, somadas, ligadas };
+  },
+  // v0.24c: dois aparelhos que extraem a mesma referência antes de sincronizar criam duas citadas
+  // (ids diferentes). Depois da mesclagem, junta-as numa só, de forma DETERMINÍSTICA (todo aparelho
+  // chega ao mesmo resultado, então a sincronização seguinte converge sem conflito). Só citadas.
+  consolidarCitadas() {
+    const r = consolidarCitadasEm(state.indicacoes);
+    if (!r.removidas.length) return 0;
+    const fora = new Set(r.removidas);
+    state.indicacoes = state.indicacoes.filter((x) => !fora.has(x.id));
+    return r.removidas.length;
   },
   removerIndicacao(id) {
     state.indicacoes = state.indicacoes.filter((x) => x.id !== id);
@@ -10845,6 +10865,7 @@ export const store = {
       await Promise.resolve(gravacaoEmVoo).catch(() => {});
       await saveState(obj);
       await this.init(); // recarrega e normaliza (backfills)
+      this.consolidarCitadas(); // sync/backup podem trazer a mesma citada criada em dois aparelhos
     } finally {
       importando = false;
     }

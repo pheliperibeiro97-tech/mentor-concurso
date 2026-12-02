@@ -1013,7 +1013,7 @@ export function ultimoInfoBadgeHTML(st) {
       ? ` <span class="ui-tem" data-tip="Último informativo importado para o app.">você tem nº <b class="tabnums">${p.n}</b>${p.data ? ` <span class="muted">· ${esc(p.data)}</span>` : ""}</span>${!novo && of ? ` <span class="muted small">(é o mais recente)</span>` : ""}`
       : of ? "" : ` <span class="muted small">nenhum importado</span>`;
     const url = (of && of.url) || SITES_INFORMATIVO[t];
-    const site = url ? ` <a class="ui-site" href="${esc(url)}" target="_blank" rel="noopener" data-tip="${of && of.url ? `Abre o nº ${esc(of.n)} no site oficial, no navegador.` : "Abre a página de informativos do tribunal, no navegador."}">abrir no site ↗</a>` : "";
+    const site = url ? ` <a class="ui-site" href="${esc(url)}" target="_blank" rel="noopener" data-tip="${of && of.url ? `Abre o nº ${esc(of.n)} no site oficial, no navegador.` : "Abre a página de informativos do tribunal, no navegador."}">abrir no site ${icone("external-link")}</a>` : "";
     return `<span class="ui-item"><b>${esc(t)}</b>${num}${novo}${site}</span>`;
   };
   const oficiais = lerInformativosOficiais();
@@ -1024,7 +1024,7 @@ export function ultimoInfoBadgeHTML(st) {
     const of = oficiais.JT;
     const novo = of && of.n > nImp ? ` ${chipNovidadeHTML("JT", of)}` : "";
     const num = nImp ? ` <span class="ui-tem">você tem nº <b class="tabnums">${nImp}</b></span>${!novo && of ? ` <span class="muted small">(é a mais recente)</span>` : ""}` : of ? "" : ` <span class="muted small">nenhuma importada</span>`;
-    const link = of && of.url ? `<a class="ui-site" href="${esc(of.url)}" target="_blank" rel="noopener" data-tip="Abre a edição ${esc(of.n)} no site do STJ, no navegador.">abrir no site ↗</a>` : `<a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abre a Jurisprudência em Teses no site do STJ, no navegador.">abrir no site ↗</a>`;
+    const link = of && of.url ? `<a class="ui-site" href="${esc(of.url)}" target="_blank" rel="noopener" data-tip="Abre a edição ${esc(of.n)} no site do STJ, no navegador.">abrir no site ${icone("external-link")}</a>` : `<a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abre a Jurisprudência em Teses no site do STJ, no navegador.">abrir no site ${icone("external-link")}</a>`;
     return `<span class="ui-item"><b>Teses STJ</b>${num}${novo} ${link}</span>`;
   };
   const quando = oficiais.verificadoEm ? new Date(oficiais.verificadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;

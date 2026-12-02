@@ -33,7 +33,11 @@ function adCitacoes(st, estado) {
     atencao: (c) => (c.estado === "explicita" ? "" : c.falta || ROT[c.estado]),
     alertaNaLinha: true,
     foraInicial: (c) => !incluirPorPadrao(c),
+    // v0.24c: filtros pelos ESTADOS (antes «Atenção», «Fora» e «Incompletas» mostravam os mesmos itens).
+    semFiltroAtencao: true,
+    rotulos: { fora: "Não incluídas", pedemAtencao: (n) => `${n} para conferir` },
     filtrosExtra: [
+      { f: "explicitas", rot: "Explícitas", teste: (c) => c.estado === "explicita" },
       { f: "incompletas", rot: "Incompletas", teste: (c) => c.estado === "incompleta" },
       { f: "ia", rot: "Pela IA", teste: (c) => c.origem === "ia" },
       { f: "existem", rot: "Já no app", teste: (c) => !!c.existe },
@@ -64,7 +68,7 @@ function adCitacoes(st, estado) {
       }
     },
     rotuloPe: (n) => `Adicionar ${n} ${n === 1 ? "referência citada" : "referências citadas"}`,
-    legenda: () => "Cada referência entra em «Referências citadas» (Lei Seca ou Jurisprudência), sem o texto da norma ou do julgado, com o trecho e a localização. Nada é gravado antes de você confirmar.",
+    legenda: () => "Entram em «Referências citadas» da Lei Seca ou da Jurisprudência, sem o texto da norma ou do julgado. Só as explícitas começam marcadas; nada é gravado antes de você confirmar.",
   };
 }
 

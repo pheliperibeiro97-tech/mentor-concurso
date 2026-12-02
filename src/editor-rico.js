@@ -445,6 +445,20 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     const b = blocoAtual(ed);
     const t = b ? b.tagName.toLowerCase() : "p";
     sel.value = t === "blockquote" ? "quote" : t === "pre" ? "code" : t === "summary" ? "toggle" : ["h1", "h2", "h3"].includes(t) ? t : "p";
+    // v0.24c: o seletor de tamanho mostra o tamanho ONDE está o cursor (antes voltava sempre a
+    // «Letra normal», mesmo dentro de um trecho pequeno ou grande).
+    const tamSel = barra && barra.querySelector("[data-rt-tam]");
+    if (tamSel) {
+      const s = getSelection();
+      const rg = s.rangeCount ? s.getRangeAt(0) : null;
+      let n = rg && ed.contains(rg.startContainer) ? rg.startContainer : null;
+      // Seleção que começa num elemento (ex.: logo depois de aplicar o tamanho ela abraça o <span>):
+      // desce ao filho onde ela começa.
+      if (n && n.nodeType === 1 && n.childNodes[rg.startOffset]) n = n.childNodes[rg.startOffset];
+      if (n && n.nodeType === 3) n = n.parentElement;
+      const comTam = n && n.closest && n.closest(".rt-fs-p, .rt-fs-g, .rt-fs-gg");
+      tamSel.value = comTam && ed.contains(comTam) ? (comTam.className.match(/rt-fs-(gg|g|p)/) || ["", ""])[1] : "";
+    }
   }
   if (barra) {
     barra.querySelectorAll("[data-rt]").forEach((b) => b.addEventListener("mousedown", (ev) => {
@@ -476,7 +490,6 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       ed.focus();
       if (guardado) { const s = getSelection(); s.removeAllRanges(); s.addRange(guardado); }
       op(() => aplicarTamanho(ed, tam.value));
-      tam.value = "";
     });
   }
   function pedirLink() {
