@@ -2,8 +2,8 @@
 // aqui em modo conversa), com MEMÓRIA persistente (últimas trocas guardadas no store,
 // multi-turno no prompt) e STREAMING REAL (o texto chega token a token, com markdown
 // formatado desde o primeiro pedaço; botão Parar disponível durante a geração).
-import { iaDisponivel, responderChatStream, interpretarComando } from "./ia-provider.js";
-import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS } from "./chat-acoes.js";
+import { iaDisponivel, responderChatStream, interpretarComando, planoDoResumo } from "./ia-provider.js";
+import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS, focoDoPedido, anexosFalamDe, resumoPropostaAnexos } from "./chat-acoes.js";
 import { lerArquivoFonte } from "./leitura-fontes.js";
 import { trechosDaFonte, selecionarTrechos } from "./fontes-multi.js";
 
@@ -119,6 +119,16 @@ export function montarChat(store, app) {
         const info = `${(a.texto || "").length.toLocaleString("pt-BR")} caracteres${pend ? " · parte não lida" : ""}`;
         return `<span class="chat-anexo${pend ? " parcial" : ""}" title="${esc(a.nome)}: ${esc(info)}${a.avisos && a.avisos.length ? "\n" + esc(a.avisos.join("\n")) : ""}">${icone("file-text")}<span class="chat-anexo-nome">${esc(a.nome)}</span><button class="chat-anexo-x" data-anexo="${esc(id)}" aria-label="Tirar ${esc(a.nome)}" title="Tirar">${icone("x")}</button></span>`;
       }).join("") +
+      // Avisos de leitura (o que não foi lido, codificação, fórmulas…) num item recolhido: abertos,
+      // tomavam o painel inteiro. O que FALTOU ler fica no resumo, à vista.
+      (() => {
+        const avisosDe = (a) => (a.avisos || []).filter((x) => !/^Lidas? tod/i.test(x)); // «Lidas todas as N páginas» é informação, não aviso
+        const comAviso = lista.filter(([, a]) => avisosDe(a).length).map(([id, a]) => [id, { ...a, avisos: avisosDe(a) }]);
+        if (!comAviso.length) return "";
+        const faltou = comAviso.filter(([, a]) => a.avisos.some((x) => /^NÃO lid/i.test(x)) || ((a.pendentes || {}).paginas || []).length || ((a.pendentes || {}).imagens || []).length).length;
+        const rot = faltou ? `${faltou === 1 ? "1 arquivo com parte não lida" : `${faltou} arquivos com partes não lidas`}` : `Avisos de leitura (${comAviso.length === 1 ? "1 arquivo" : `${comAviso.length} arquivos`})`;
+        return `<details class="chat-anexos-aviso${faltou ? " falta" : ""}"><summary>${icone("triangle-alert")}<span>${rot}</span></summary>${comAviso.map(([, a]) => `<p><b>${esc(a.nome)}</b>: ${esc(a.avisos.join(" "))}</p>`).join("")}${faltou ? `<p>Os botões «Ler as que faltaram» e «Ler também as pequenas» ficam no Estúdio de geração (Materiais › Gerar com IA › Arquivos). Aqui, o Mentor usa só o que foi lido.</p>` : ""}</details>`;
+      })() +
       (lendoAnexos ? `<span class="chat-anexo lendo"><span class="orb orb-xs is-thinking" aria-hidden="true"></span><span class="chat-anexo-nome">${esc(lendoTxt || "Lendo o arquivo…")}</span></span>` : "");
   }
   async function anexar(files) {
@@ -135,7 +145,7 @@ export function montarChat(store, app) {
           toast(`${f.name}: parte não foi lida (páginas escaneadas ou imagens sem IA). Para ler tudo, use o Estúdio de geração.`, "erro", { duracao: 9000 });
         }
       } catch (err) {
-        toast(`${f.name}: ${err && err.code && err.message ? err.message : "não consegui ler."}`, "erro", { duracao: 9000 });
+        toast(`${f.name}: ${err && err.code && err.message ? err.message : "não consegui ler. O arquivo pode estar corrompido ou protegido por senha."}`, "erro", { duracao: 9000 });
       }
       lendoAnexos--;
       lendoTxt = "";
@@ -224,6 +234,12 @@ export function montarChat(store, app) {
   // Se não for comando (ou sem IA), cai na resposta normal (RAG).
   async function responder(q) {
     const cfg = store.get().config;
+    // v0.25: sem IA, pedido de GERAR não pode virar uma lista de trechos (parecia resposta ao
+    // pedido). Diz o que falta e o que dá para fazer sem IA.
+    if (!iaDisponivel(cfg) && PEDE_GERAR.test(q)) {
+      add(`<p>Para <b>gerar</b> questões, flashcards, resumo ou mapa eu preciso de uma IA conectada. Conecte em Configurações (o Google Gemini tem chave grátis) e peça de novo.</p><p class="chat-nota">Sem IA, eu mostro trechos do seu material e dos anexos, e o «Resumo › Organizar sem IA» do Estúdio de geração junta fontes sem IA.</p>`, "bot");
+      return;
+    }
     if (iaDisponivel(cfg)) {
       const pensando = addPensando("entendendo o pedido");
       try {
@@ -239,7 +255,7 @@ export function montarChat(store, app) {
         // v0.25: pedido de gerar a partir dos ANEXOS. Não passa pela checagem de material salvo
         // (a fonte está aqui); vai direto à proposta, que diz quais arquivos serão usados.
         if (cmd.acao && temAnexos() && ACOES_COM_ANEXOS.has(cmd.acao) && cmd.params && cmd.params.origem === "anexos") {
-          propor(cmd, { ...anexos });
+          await proporComAnexos(cmd);
           return;
         }
         if (cmd.acao) {
@@ -247,6 +263,12 @@ export function montarChat(store, app) {
           // direito previdenciario", o usuario confirmava e SO ENTAO ouvia que nao ha material
           // do assunto — o motivo certo, na hora errada.
           const impedimento = motivoParaNaoExecutar(store, cmd.acao, cmd.params);
+          // Não achou no material salvo, mas há anexos: a fonte é o anexo (o roteador às vezes
+          // devolve origem 'topico' com o assunto do arquivo).
+          if (impedimento && temAnexos() && ACOES_COM_ANEXOS.has(cmd.acao)) {
+            await proporComAnexos(cmd);
+            return;
+          }
           if (impedimento) {
             // Sem material NÃO é o fim da conversa: existe a saída sem fonte, com as questões
             // marcadas. Ela é OPT-IN, um toque por vez — nunca o caminho automático, porque
@@ -274,6 +296,18 @@ export function montarChat(store, app) {
     await responderPergunta(q);
   }
 
+  // Proposta com os anexos — antes, confere se o assunto pedido aparece neles. O resumo lê o
+  // arquivo inteiro e usa o assunto só como ênfase, então não é barrado.
+  async function proporComAnexos(cmd) {
+    const foto = { ...anexos };
+    const foco = focoDoPedido(cmd.params, foto);
+    if (foco && cmd.acao !== "criar_resumo" && !(await anexosFalamDe(store, foco, foto))) {
+      add(`<p>Nenhum dos arquivos anexados fala de <b>${esc(foco)}</b>, então não vou gerar sobre isso a partir deles.</p><p class="chat-nota">Para usar o conteúdo dos anexos, peça sem o assunto (por exemplo, «crie 5 questões destes arquivos»). Para outro assunto, anexe o material dele ou tire os anexos.</p>`, "bot");
+      return;
+    }
+    propor({ ...cmd, resumo: resumoPropostaAnexos(cmd.acao, cmd.params, foto) }, foto);
+  }
+
   // Diz por que não dá pelo caminho normal e, quando existe, oferece a saída sem fonte.
   function oferecerSemFonte(cmd, motivo) {
     const d = document.createElement("div");
@@ -286,6 +320,7 @@ export function montarChat(store, app) {
     }`;
     msgs.appendChild(d);
     msgs.scrollTop = msgs.scrollHeight;
+    store.chatRegistrar("bot", motivo);
     if (!oferece) return;
     d.querySelector(".chat-semfonte-ok").addEventListener("click", async () => {
       const btns = d.querySelector(".chat-acao-btns");
@@ -297,7 +332,6 @@ export function montarChat(store, app) {
       } catch (e) {
         btns.outerHTML = `<p class="chat-nota">${esc(humanizarErroIA(e))}</p>`;
       }
-      store.chatRegistrar("bot", motivo); // memória do chat (o nome certo é chatRegistrar)
     });
   }
 
@@ -306,10 +340,12 @@ export function montarChat(store, app) {
   function propor(cmd, doAnexo = null) {
     const d = document.createElement("div");
     d.className = "chat-msg bot";
-    const nomesFoto = doAnexo ? Object.values(doAnexo).map((a) => a.nome) : [];
-    const fonteTxt = doAnexo ? `<p class="chat-nota chat-acao-fonte">${icone("paperclip")} Fonte: ${esc(nomesFoto.length === 1 ? nomesFoto[0] : `${nomesFoto.length} arquivos anexados (${nomesFoto.join(", ")})`)}</p>` : "";
+    // Fontes uma por linha, com o que foi lido de cada uma (e o que faltou ler).
+    const fonteTxt = doAnexo
+      ? `${avisoTamanho(cmd.acao, doAnexo)}<div class="chat-acao-fonte"><p class="chat-acao-rot">${Object.keys(doAnexo).length === 1 ? "Fonte" : `Fontes (${Object.keys(doAnexo).length})`}</p>${Object.values(doAnexo).map((a) => `<p class="chat-acao-arq">${icone("paperclip")}<span class="chat-acao-arq-n">${esc(a.nome)}</span><span class="chat-acao-arq-i">${esc(resumoLeitura(a))}</span></p>`).join("")}<p class="chat-acao-rot chat-acao-como">${esc(comoUsaAnexos(cmd.acao, cmd.params, doAnexo))}</p></div>`
+      : "";
     d.innerHTML = `<div class="chat-acao">
-        <p class="chat-acao-txt"><span class="orb orb-xs" aria-hidden="true"></span> <b>${esc(cmd.resumo || "Executar esta ação?")}</b></p>${fonteTxt}
+        <p class="chat-acao-txt">${icone("sparkles")}<span>${esc(cmd.resumo || "Executar esta ação?")}</span></p>${fonteTxt}
         <div class="chat-acao-btns">
           <button class="btn btn-sm btn-primary chat-acao-ok">Confirmar</button>
           <button class="btn btn-sm btn-ghost chat-acao-no">Cancelar</button>
@@ -317,8 +353,12 @@ export function montarChat(store, app) {
       </div>`;
     msgs.appendChild(d);
     msgs.scrollTop = msgs.scrollHeight;
+    // A proposta e o desfecho entram no histórico: sem isso, a IA da conversa via o pedido
+    // «sem resposta» e o atendia em prosa na mensagem seguinte.
+    store.chatRegistrar("bot", `Propus: ${cmd.resumo || cmd.acao}`);
     d.querySelector(".chat-acao-no").addEventListener("click", () => {
       d.querySelector(".chat-acao-btns").innerHTML = `<span class="chat-nota">Cancelado.</span>`;
+      store.chatRegistrar("bot", "Cancelado: não fiz nada.");
     });
     d.querySelector(".chat-acao-ok").addEventListener("click", async () => {
       const btns = d.querySelector(".chat-acao-btns");
@@ -328,8 +368,13 @@ export function montarChat(store, app) {
           ? await executarComAnexos(store, app, cmd.acao, cmd.params, doAnexo)
           : await executarComando(store, app, cmd.acao, cmd.params);
         btns.outerHTML = `<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`;
+        store.chatRegistrar("bot", `✓ ${msg}`); // reabrir o chat mostra o que foi feito
       } catch (e) {
-        btns.innerHTML = `<span class="chat-nota">${icone("triangle-alert")} ${esc(e.message)}</span>`;
+        // Erro de ação (ex.: «Não encontrei o tópico») já vem em linguagem de gente; erro da IA
+        // (HTTP, cota) passa pelo humanizador, como no resto do chat.
+        const txt = e && (e.status || (e.code && e.code !== "TETO_IA")) ? humanizarErroIA(e) : (e && e.message) || humanizarErroIA(e);
+        btns.innerHTML = `<span class="chat-nota">${icone("triangle-alert")} Não fiz nada: ${esc(txt)}</span>`;
+        store.chatRegistrar("bot", `Não consegui executar: ${txt}`);
       }
     });
   }
@@ -505,6 +550,14 @@ export function montarChat(store, app) {
     setTimeout(() => responder(q), 120);
   }
   panel.querySelector("#chat-send").addEventListener("click", () => enviar());
+  // v0.25: Esc fecha o chat solto (com o foco dentro dele e sem janela aberta por cima).
+  panel.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || panel.classList.contains("ancorado")) return;
+    if (document.querySelector(".modal-overlay, .mm-overlay, .paleta-overlay")) return;
+    e.stopPropagation();
+    fechar();
+    document.querySelector("[data-tb-mentor]")?.focus();
+  });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -542,6 +595,7 @@ export function montarChat(store, app) {
 
   // Ponte para a paleta ⌘K: abre o chat e (opcional) já envia uma pergunta/comando,
   // reusando todo o fluxo do chat (interpretar → propor → confirmar → executar).
+  app.fecharChat = () => { if (!panel.classList.contains("ancorado")) fechar(); };
   app.perguntarNoChat = (texto) => {
     abrir();
     if (texto != null && String(texto).trim()) enviar(texto);
@@ -561,6 +615,34 @@ export function montarChat(store, app) {
       fechar();
     }
   };
+}
+
+// O que foi lido de um anexo, em poucas palavras (aparece na proposta).
+function resumoLeitura(a) {
+  const n = (a.texto || "").length;
+  const pend = a.pendentes || {};
+  const falta = (pend.paginas || []).length + (pend.imagens || []).length;
+  return `${n.toLocaleString("pt-BR")} caracteres lidos${falta ? ` · ${falta} ${falta === 1 ? "parte não lida" : "partes não lidas"}` : ""}`;
+}
+// Resumo lê o anexo INTEIRO: arquivo grande vira muitos pedidos à IA. A proposta diz quantos
+// (mesmo cálculo e limiar do Estúdio de geração), antes do «Confirmar».
+function avisoTamanho(acao, arquivos) {
+  if (acao !== "criar_resumo") return "";
+  const texto = Object.values(arquivos).map((a) => a.texto || "").join("\n\n");
+  const pl = planoDoResumo(texto);
+  if (pl.partes <= 8) return "";
+  const min = Math.max(1, Math.round((pl.partes * 30) / 60));
+  return `<p class="chat-acao-alerta">${icone("triangle-alert")}<span>São ${pl.caracteres.toLocaleString("pt-BR")} caracteres: o resumo leva ${pl.partes} pedidos à IA (cerca de ${min} min). Com a chave grátis, tantos pedidos podem esbarrar no limite; se parar no meio, o resumo sai marcado como incompleto.</span></p>`;
+}
+// Quanto do anexo cada geração usa — sem prometer «o arquivo todo» quando há seleção.
+function comoUsaAnexos(acao, params, arquivos) {
+  if (acao === "criar_resumo") return "O resumo lê o texto inteiro dos anexos, em partes se for grande.";
+  const foco = focoDoPedido(params, arquivos);
+  if (foco) return `Uso só os trechos dos anexos que falam de «${foco}».`;
+  const total = Object.values(arquivos).reduce((n, a) => n + (a.texto || "").length, 0);
+  return total <= 48000
+    ? "Os anexos cabem inteiros no pedido à IA."
+    : `Os anexos têm ${total.toLocaleString("pt-BR")} caracteres: uso uma amostra de até 48 mil, espalhada pelos arquivos.`;
 }
 
 // md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
@@ -661,11 +743,12 @@ function msgInicial(store, rota) {
   const t0 = tops[0] ? tops[0].nome : "";
   return `<div class="chat-boas">
       <p class="chat-boas-t">Como posso ajudar?</p>
-      <p class="chat-boas-s">Procuro primeiro no seu material e nos arquivos que você anexar, e mostro de onde veio cada trecho. Se não houver nada sobre o assunto, eu aviso: a resposta vem do conhecimento geral da IA, e questões sem fonte só saem se você pedir. Nada é criado ou alterado sem o seu ok.</p>
+      <p class="chat-boas-s">Procuro primeiro no seu material e nos arquivos que você anexar, e mostro de onde veio cada trecho. Se não houver nada sobre o assunto, eu aviso e respondo pelo conhecimento geral da IA. Nada é criado sem o seu ok.</p>
       <p class="chat-boas-rot">Sugestões</p>
       <div class="chat-sugestoes">${chips}</div>
       <details class="chat-poss">
         <summary>${icone("chevron-right")}<span>Tudo o que o Mentor faz</span></summary>
+        <p class="chat-cap-dica">${icone("pencil-line")}<span>Tocar numa linha <b>escreve o pedido no campo</b>; você completa e envia. Nada é feito sem enviar e confirmar.</span></p>
         ${grupo("message-square", "Tirar dúvidas", [
           cap("Explique ", "Explicar um tema, com a página do seu material"),
           cap("Qual a diferença entre ", "Comparar dois institutos"),
@@ -687,7 +770,7 @@ function msgInicial(store, rota) {
           cap("Me lembre de ", "Lembrete, com ou sem data"),
           cap("Crie a meta de ler os arts. ", "Meta de leitura de lei ou jurisprudência"),
           cap("Defina minha meta diária em ", "Metas de horas e data da prova"),
-          cap(`Marque ${t0} como concluído`, "Marcar um tópico como concluído"),
+          cap(t0 ? `Marque ${t0} como concluído` : "Marque como concluído o tópico ", "Marcar um tópico como concluído"),
         ])}
         ${grupo("clock-3", "Registrar", [
           cap("Registre uma sessão de ", "Sessão de estudo, com questões e páginas"),
@@ -697,6 +780,7 @@ function msgInicial(store, rota) {
         ${grupo("trending-up", "Analisar e navegar", [
           cap("Analise meu progresso", "Analisar seu progresso e propor um plano"),
           cap("Abra ", "Abrir qualquer tela do app"),
+          cap("Quero treinar a letra da lei", "Treinar ou ler a letra da lei e da jurisprudência"),
         ])}
         <p class="chat-cap-rod">Anexos aceitos: PDF, Word, Excel, CSV, PowerPoint, texto e imagem (PDF escaneado e imagem precisam da IA para ler). Valem só nesta conversa e não são salvos no app nem enviados à nuvem; à IA vão só os trechos usados em cada pedido.</p>
       </details>
