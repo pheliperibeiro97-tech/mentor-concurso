@@ -94,6 +94,7 @@ function paginaHTML(st, r) {
       <button type="button" class="cad-voltar lnk" data-action="cad-fechar">${icone("chevron-left")} Cadernos</button>
       <nav class="cad-caminho small muted" aria-label="Caminho">${caminho.length ? caminho.map((c) => esc(c.nome)).join(` <span aria-hidden="true">›</span> `) : "Sem caderno"}</nav>
       <span class="cad-salvo small muted" data-cad-salvo aria-live="polite">${salvoHTML(r.editadoEm || r.data)}</span>
+      <button type="button" class="btn btn-ia btn-sm cad-gerar-topo" data-action="cad-gerar" aria-label="Gerar com IA">${icone("sparkles")} Gerar</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="cad-pdf" data-tip="Salvar em PDF ou imprimir">${icone("file-down")} PDF</button>
       <button type="button" class="btn btn-ghost btn-sm cad-mais" data-action="cad-pag-menu" aria-label="Mais ações da página">${icone("ellipsis")}</button>
     </div>
@@ -123,9 +124,9 @@ export function renderCaderno(cont, app) {
       </div>
       <div class="cad-arvore">${busca.trim() ? resultadosHTML(st) : arvoreHTML(st) || `<p class="cad-vazio muted small">Nenhum caderno ainda.</p>`}</div>
       <div class="cad-lado-acoes">
-        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">${icone("file-plus")} Página</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">${icone("folder-plus")} Caderno</button>
-        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes, de um material) ou compilar do seu conteúdo: ele abre como página aqui.">${icone("sparkles")} Gerar</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">Adicionar página</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">Adicionar caderno</button>
+        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes ou de um material) ou compilar do seu conteúdo: ele abre como página aqui.">${icone("sparkles")} Gerar com IA</button>
       </div>
     </aside>
     <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r)}</section>
@@ -158,7 +159,8 @@ export function renderCaderno(cont, app) {
       cont.querySelectorAll(`[data-tit-pag="${CSS.escape(r.id)}"]`).forEach((x) => { x.textContent = tit.value.trim() || "Sem título"; });
       salvar();
     });
-    tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ed.focus(); } });
+    // Enter ou Tab no título: vai direto para o texto (o título é uma linha só; recuo é no texto).
+    tit.addEventListener("keydown", (e) => { if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); ed.focus(); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); } });
     // Sair da página com gravação pendente: grava já.
     // (Depois que o foco pousar no destino: gravar no meio da troca redesenhava o app com o foco
     // «no ar», e o campo clicado — a busca, por exemplo — deixava de existir.)

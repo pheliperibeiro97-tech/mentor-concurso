@@ -27,8 +27,8 @@ let revRevelado = new Set(); // ids revelados no modo "recordar" (active recall)
 const CHAVE_VISAO = "mentor_resumos_visao";
 let visao = (() => { try { return localStorage.getItem(CHAVE_VISAO) || "caderno"; } catch { return "caderno"; } })();
 const segVisaoHTML = () => `<div class="seg" role="group" aria-label="Visão dos resumos">
-    <button type="button" class="${visao === "caderno" ? "on" : ""}" aria-pressed="${visao === "caderno"}" data-action="res-visao" data-v="caderno">${icone("notebook")} Caderno</button>
-    <button type="button" class="${visao === "lista" ? "on" : ""}" aria-pressed="${visao === "lista"}" data-action="res-visao" data-v="lista">${icone("list")} Lista</button>
+    <button type="button" class="${visao === "caderno" ? "on" : ""}" aria-pressed="${visao === "caderno"}" data-action="res-visao" data-v="caderno" data-tip="Cadernos, seções e páginas, com o editor">${icone("notebook")} Cadernos</button>
+    <button type="button" class="${visao === "lista" ? "on" : ""}" aria-pressed="${visao === "lista"}" data-action="res-visao" data-v="lista" data-tip="Todas as páginas em lista, com a revisão espaçada">${icone("list")} Lista e revisão</button>
   </div>`;
 
 // Cores do marca-texto e do texto: src/editor-rico.js (viram classes mk-*/tx-* ao salvar).
@@ -71,7 +71,7 @@ export default function renderResumos(root, app) {
   if (focoRes || abrirNovoTopico) visao = "lista";
   const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
   if (visao === "caderno") {
-    root.innerHTML = `${header("Caderno", "Seus cadernos, seções e páginas: resumos e anotações", segVisaoHTML())}<div class="cad-host"></div>`;
+    root.innerHTML = `${header("Caderno", "Seus resumos e anotações, organizados em cadernos. Todo resumo gerado pela IA vira uma página aqui.", segVisaoHTML())}<div class="cad-host"></div>`;
     renderCaderno(root.querySelector(".cad-host"), app);
     bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
     return;
@@ -80,7 +80,7 @@ export default function renderResumos(root, app) {
   const lista = resumosFiltrados(st);
 
   root.innerHTML = `
-    ${header("Caderno", "Lista dos resumos e notas, com revisão espaçada", segVisaoHTML() + botaoImprimir())}
+    ${header("Caderno", "As mesmas páginas em lista, com a revisão espaçada de cada uma", segVisaoHTML() + botaoImprimir())}
 
     <div class="barra-acoes">
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />

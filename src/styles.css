@@ -8854,3 +8854,15 @@ input[type="checkbox"] { width: 18px !important; height: 18px !important; min-wi
 .est-resumo-modo .nivel-chips { align-items: center; gap: 6px; }
 .est-resumo-modo .nivel-chips .chip { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; }
 @media (max-width: 560px) { .est-rm-linha { grid-template-columns: 1fr; gap: 6px; } .est-rm-rot { padding-top: 0; } .est-rm-ops { grid-template-columns: 1fr; } }
+/* v0.24 (K6): tamanho de letra do trecho; citação com hierarquia própria (menor, itálica). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-fs-p { font-size: .85em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-fs-g { font-size: 1.25em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-fs-gg { font-size: 1.55em; line-height: 1.35; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote:not(.rt-callout) { font-size: .92em; font-style: italic; line-height: 1.6; }
+.rt-toolbar .rt-tam { width: auto; min-width: 0; }
+/* v0.24 (K8): «Gerar com IA» ocupa a linha de cima da lateral (antes o flex:1 dos botões o
+   espremia ao lado de Página e Caderno e ele aparecia cortado como «Gera»). */
+.cad-lado-acoes .btn.cad-gerar { flex: 1 0 100%; order: -1; justify-content: center; }
+/* v0.24 (K8): em tela estreita a lateral some com a página aberta; o Gerar vem para o topo dela. */
+.cad-gerar-topo { display: none; }
+@media (max-width: 900px) { .cad-gerar-topo { display: inline-flex; } }
