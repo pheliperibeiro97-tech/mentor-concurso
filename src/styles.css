@@ -9012,3 +9012,16 @@ select[aria-expanded="true"] { border-color: var(--primary); box-shadow: var(--r
 }
 /* v0.24c: «abrir no site» com o ícone de link externo (antes, a seta ↗ como caractere). */
 a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-align: -.12em; margin-left: 3px; }
+/* v0.24d: na revisão em lote, filtros e ações de seleção em grupos separados. No celular os
+   filtros quebravam linha e «Marcar todas»/«Nenhuma» ficavam colados ao último filtro. */
+.pv-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.pv-sel-acoes { display: flex; align-items: center; gap: 16px; flex: none; margin-left: auto; padding-left: 12px; }
+@media (max-width: 560px) {
+  .pv-barra { row-gap: 0; }
+  .pv-sel-acoes { flex-basis: 100%; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); justify-content: flex-start; }
+}
+/* v0.24d: resumo com parte que falhou no meio. */
+.selo-vermelho { background: var(--danger-soft, #fde8ec); color: var(--danger, #b4233a); }
+.selo-vermelho .ico { width: 13px; height: 13px; }
+.est-rodape > [data-se="cancelar"] { order: 2; margin-left: auto; }
+.est-rodape > [data-se="cancelar"] + .btn-ia { margin-left: 0; }

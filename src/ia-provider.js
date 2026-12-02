@@ -1504,7 +1504,11 @@ export function referenciasForaDoResumo(texto, html) {
   return [...fonte].filter(([k]) => !saida.has(k)).map(([, r]) => r);
 }
 
-export async function sintetizarResumo(cfg, { texto, contexto, foco = null, varias = false, profundidade = "equilibrado", forma = [], estilo = "topicos", onProgresso = null }) {
+function erroCancelado() { const e = new Error("Resumo cancelado: nada foi salvo."); e.code = "CANCELADO"; return e; }
+
+// Devolve { html, partes, caracteres, referencias, falha } (v0.24d; antes, só o HTML).
+// `cancelar`: objeto { cancelado } que a tela liga; vale ao fim da parte em curso.
+export async function sintetizarResumo(cfg, { texto, contexto, foco = null, varias = false, profundidade = "equilibrado", forma = [], estilo = "topicos", onProgresso = null, cancelar = null }) {
   const prof = PROFUNDIDADES_RESUMO[profundidade] || PROFUNDIDADES_RESUMO.equilibrado;
   const extras = (forma || []).filter((k) => FORMAS_RESUMO[k]);
   const system =
@@ -1533,6 +1537,7 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   const PROPORCAO = { rapida: 0.12, equilibrado: 0.3, explicativo: 0.4, completo: 0.55 };
   const metaPalavras = (trecho) => Math.max(250, Math.min(7000, Math.round((trecho.length / 6.2) * (PROPORCAO[profundidade] || 0.3))));
   const html = [];
+  let falha = null;
   for (let i = 0; i < usadas.length; i++) {
     if (onProgresso) onProgresso(i + 1, usadas.length);
     const multi = usadas.length > 1;
@@ -1548,20 +1553,51 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
       (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3, 14:05)).\n" : "") +
       (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas).${extras.includes("perguntas") && !ultima ? " NÃO inclua perguntas de revisão nesta parte." : ""}\n` : "") +
       `\nCONTEÚDO:\n"""\n${usadas[i]}\n"""`;
-    const t = await chamar(cfg, { system, user, json: false, temperature: 0.3 });
+    // v0.24d: falha, tempo esgotado ou cancelamento NO MEIO. Cancelar descarta tudo (nada é salvo).
+    // Falha depois de ao menos uma parte pronta: devolve o que ficou pronto, marcado como
+    // INCOMPLETO no topo (quem chama põe o aviso também no título e no selo). Falha na 1ª: erro.
+    if (cancelar && cancelar.cancelado) throw erroCancelado();
+    let t;
+    try {
+      t = await chamar(cfg, { system, user, json: false, temperature: 0.3 });
+    } catch (err) {
+      if (cancelar && cancelar.cancelado) throw erroCancelado();
+      if (!html.length) throw err;
+      falha = { parte: i + 1, de: usadas.length, motivo: String((err && err.message) || err || "erro").slice(0, 160) };
+      break;
+    }
+    if (cancelar && cancelar.cancelado) throw erroCancelado();
     html.push(limparHTMLResumo(t));
   }
   const total = String(texto || "").length;
   const lido = usadas.reduce((a, p) => a + p.length, 0);
-  const pct = total ? Math.round((lido / total) * 100) : 100;
-  // Aviso de cobertura no topo só quando conta alguma coisa (partes ou corte).
-  let nota = "";
-  if (usadas.length < partes.length) nota = `<p><i>Cobertura: o conteúdo tinha ${total.toLocaleString("pt-BR")} caracteres; este resumo cobre os primeiros ${pct}% (${usadas.length} partes). Para o resto, gere outro resumo escolhendo as partes seguintes do material.</i></p>`;
-  else if (usadas.length > 1) nota = `<p><i>Cobertura: todo o conteúdo (${total.toLocaleString("pt-BR")} caracteres), resumido em ${usadas.length} partes, na ordem.</i></p>`;
-  const faltam = referenciasForaDoResumo(usadas.join("\n\n"), html.join(""));
+  const sintetizado = usadas.slice(0, html.length).reduce((a, p) => a + p.length, 0);
+  const pct = (x) => (total ? Math.round((x / total) * 100) : 100);
+  const fmt = (n) => n.toLocaleString("pt-BR");
   const e = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  // Referências: as do texto efetivamente SINTETIZADO, para a conta não punir o que nem foi lido.
+  const base = usadas.slice(0, html.length).join("\n\n");
+  const totalRefs = referenciasForaDoResumo(base, "").length;
+  const faltam = referenciasForaDoResumo(base, html.join(""));
+  // Três medidas separadas (v0.24d): material percorrido, conteúdo sintetizado e referências citadas.
+  const linhas = [];
+  if (falha) linhas.push(`<b>INCOMPLETO:</b> a parte ${falha.parte} de ${falha.de} não foi resumida (${e(falha.motivo)}). Abaixo está só o que ficou pronto; o resto do material NÃO foi resumido. Gere de novo para completar.`);
+  linhas.push(usadas.length < partes.length
+    ? `Material: só os primeiros ${fmt(lido)} de ${fmt(total)} caracteres (${pct(lido)}%) entraram, divididos em ${usadas.length} partes; o resto ficou de fora (gere outro resumo escolhendo as partes seguintes).`
+    : `Material: ${fmt(lido)} caracteres${usadas.length > 1 ? `, divididos em ${usadas.length} partes, na ordem` : ", numa parte só"}.`);
+  if (usadas.length > 1 || falha) linhas.push(`Sintetizado pela IA: ${html.length} de ${usadas.length} partes (${fmt(sintetizado)} caracteres, ${pct(sintetizado)}% do material).`);
+  if (totalRefs) linhas.push(`Leis e julgados identificados no trecho sintetizado e mencionados no resumo: ${totalRefs - faltam.length} de ${totalRefs}${faltam.length ? " (os que faltam estão listados no fim)" : ""}.`);
+  const nota = linhas.length > 1 || falha || usadas.length > 1
+    ? `<blockquote class="rt-callout"><p><b>Como este resumo foi feito</b></p><ul>${linhas.map((l) => `<li>${l}</li>`).join("")}</ul></blockquote>`
+    : "";
   const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
-  return nota + html.join("") + rodape;
+  return {
+    html: nota + html.join("") + rodape,
+    partes: { lidas: usadas.length, sintetizadas: html.length, total: partes.length },
+    caracteres: { total, lidos: lido, sintetizados: sintetizado },
+    referencias: { total: totalRefs, mencionadas: totalRefs - faltam.length },
+    falha,
+  };
 }
 
 // Normaliza a saída da IA para o HTML simples esperado pelo editor de resumos: remove

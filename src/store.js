@@ -8582,12 +8582,15 @@ export const store = {
     const multi = escopo.modo === "multi";
     // v0.24 (G10): profundidade/forma escolhidas no estúdio; o texto vai INTEIRO (em partes, se grande).
     const o = escopo.resumoOpts || {};
-    const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, varias: multi, profundidade: o.profundidade, forma: o.forma, estilo: o.estilo, onProgresso: o.onProgresso });
+    const r = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, varias: multi, profundidade: o.profundidade, forma: o.forma, estilo: o.estilo, onProgresso: o.onProgresso, cancelar: o.cancelar || null });
+    const conteudoHTML = r && r.html;
     if (!conteudoHTML || !conteudoHTML.trim()) return null;
     const titulo = multi
       ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)}: resumo de ${(escopo.fonte.fontes || []).length === 1 ? escopo.fonte.fontes[0] : `${(escopo.fonte.fontes || []).length} fontes`}` : `Resumo de ${(escopo.fonte.fontes || []).length === 1 ? escopo.fonte.fontes[0] : `${(escopo.fonte.fontes || []).length} fontes`}`)
       : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
-    return this.addResumo({ titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo" } });
+    // v0.24d: parte que falhou no meio fica DITA no título e na origem (o selo e o aviso leem daqui).
+    const incompleto = r.falha ? { parte: r.falha.parte, de: r.falha.de, motivo: r.falha.motivo } : null;
+    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}) } });
   },
 
   // ---------- metas e disponibilidade ----------

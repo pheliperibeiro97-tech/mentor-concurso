@@ -213,14 +213,17 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         <div class="seg pv-modos" role="group" aria-label="Como ver">${modo("lista", "list", "Lista")}${modo("uma", "layout-panel-top", "Uma a uma")}</div>
       </div>
       <div class="pv-barra">
+        <div class="pv-filtros" role="group" aria-label="Filtrar">
         ${filtro("todos", flex(ad, "Todas", "Todos"), total)}
         ${nAtencao && !ad.semFiltroAtencao ? filtro("atencao", "Atenção", nAtencao, "is-alerta") : ""}
         ${nFora ? filtro("fora", (ad.rotulos && ad.rotulos.fora) || "Fora", nFora) : ""}
         ${(ad.filtrosExtra || []).map((x) => { const q = itens.filter((it, i) => x.teste(it, i)).length; return q ? filtro(x.f, x.rot, q) : ""; }).join("")}
-        <span class="pv-sp"></span>
+        </div>
+        <div class="pv-sel-acoes" role="group" aria-label="Seleção">
         ${ad.ferramentas ? ad.ferramentas(pv) : ""}
         <button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>
         <button type="button" class="lnk pv-lnk" data-action="pv-nenhuma" ${n ? "" : "disabled"}>${flex(ad, "Nenhuma", "Nenhum")}</button>
+        </div>
       </div>
       ${ad.legenda ? `<p class="pv-legenda">${icone("info")}<span>${ad.legenda()}</span></p>` : ""}
     </div>`;
