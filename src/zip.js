@@ -26,20 +26,17 @@ export function abrirZip(buf) {
     if (p + 46 > buf.byteLength || dv.getUint32(p, true) !== 0x02014b50) throw erro("ZIP_INVALIDO", "O arquivo está corrompido (índice interno incompleto).");
     const metodo = dv.getUint16(p + 10, true);
     const tamComp = dv.getUint32(p + 20, true);
+    const tam = dv.getUint32(p + 24, true);
     const nLen = dv.getUint16(p + 28, true), xLen = dv.getUint16(p + 30, true), cLen = dv.getUint16(p + 32, true);
     const local = dv.getUint32(p + 42, true);
     const nome = dec.decode(new Uint8Array(buf, p + 46, nLen));
-    entradas.set(nome, { metodo, tamComp, local });
+    entradas.set(nome, { metodo, tamComp, tam, local });
     p += 46 + nLen + xLen + cLen;
   }
   const cache = new Map();
-  return {
-    nomes: [...entradas.keys()],
-    tem: (nome) => entradas.has(nome),
-    async ler(nome) {
+  async function bytesDe(nome) {
       const e = entradas.get(nome);
       if (!e) return null;
-      if (cache.has(nome)) return cache.get(nome);
       if (e.local + 30 > buf.byteLength || dv.getUint32(e.local, true) !== 0x04034b50) throw erro("ZIP_INVALIDO", "O arquivo está corrompido.");
       const lnLen = dv.getUint16(e.local + 26, true), lxLen = dv.getUint16(e.local + 28, true);
       const ini = e.local + 30 + lnLen + lxLen;
@@ -50,6 +47,17 @@ export function abrirZip(buf) {
       else if (e.metodo === 8) {
         try { bytes = await inflarRaw(dados); } catch (_) { throw erro("ZIP_INVALIDO", "O arquivo está corrompido (dados compactados ilegíveis)."); }
       } else throw erro("ZIP_COMPRESSAO", "Compressão do arquivo não suportada.");
+      return bytes;
+  }
+  return {
+    nomes: [...entradas.keys()],
+    tem: (nome) => entradas.has(nome),
+    tamanho: (nome) => (entradas.get(nome) || {}).tam || 0,
+    lerBytes: bytesDe, // imagens embutidas (v0.24l)
+    async ler(nome) {
+      if (cache.has(nome)) return cache.get(nome);
+      const bytes = await bytesDe(nome);
+      if (!bytes) return null;
       const txt = dec.decode(bytes);
       cache.set(nome, txt);
       return txt;

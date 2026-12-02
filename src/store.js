@@ -1176,6 +1176,19 @@ function recolherOrfas() {
 // Tira o conteúdo protegido de UMA fatia de perfil (usada pelo backup "sem material").
 // Mantém os metadados do material e os derivados de estudo; remove binário, texto,
 // páginas, o índice semântico e o conteúdo dos resumos COMPILADOS (verbatim da apostila).
+// v0.24l: quanto das fontes marcadas entrou no resumo. «100% do material» no relatório da IA se
+// refere ao texto ENVIADO; se a seleção (foco ou limite) deixou parte de fora, isso tem de ser dito.
+function linhasDeCobertura(escopo) {
+  const av = (escopo && escopo.avisos) || {};
+  const disp = av.disponivel || 0, usados = av.caracteres || 0;
+  if (!disp || usados >= disp * 0.995) return [];
+  const pct = Math.max(1, Math.round((usados / disp) * 100));
+  const fmt = (n) => n.toLocaleString("pt-BR");
+  return [escopo.foco
+    ? `Fontes marcadas: ${fmt(disp)} caracteres. Separados para este resumo: ${fmt(usados)} (${pct}%), os trechos que mais falam de «${String(escopo.foco).replace(/</g, "&lt;")}»; o resto não foi enviado à IA. As linhas abaixo contam a partir do que foi separado.`
+    : `Fontes marcadas: ${fmt(disp)} caracteres. Separados para este resumo: ${fmt(usados)} (${pct}%), uma amostra de cada fonte na proporção do tamanho, porque passou do limite de um resumo; o resto não foi enviado à IA. Para cobrir tudo, gere por partes (menos fontes de cada vez) ou use um foco. As linhas abaixo contam a partir do que foi separado.`];
+}
+
 export function limparMaterialDaFatia(fatia) {
   if (!fatia || typeof fatia !== "object") return fatia;
   fatia.documentos = (fatia.documentos || []).map((d) => ({
@@ -8601,7 +8614,7 @@ export const store = {
       : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
     // v0.24d: parte que falhou no meio fica DITA no título e na origem (o selo e o aviso leem daqui).
     const incompleto = r.falha ? { parte: r.falha.parte, de: r.falha.de, motivo: r.falha.motivo } : null;
-    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: (escopo.avisosArquivos || []).length ? { ...r.relatorio, linhas: [...(r.relatorio.linhas || []), ...escopo.avisosArquivos.map((x) => `Leitura dos arquivos: ${x}`)] } : r.relatorio } : {}) } });
+    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: { ...r.relatorio, linhas: [...linhasDeCobertura(escopo), ...(r.relatorio.linhas || []), ...(escopo.avisosArquivos || []).map((x) => `Leitura dos arquivos: ${x}`)] } } : {}) } });
   },
 
   // ---------- metas e disponibilidade ----------

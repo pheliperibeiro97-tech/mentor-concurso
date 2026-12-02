@@ -7,11 +7,14 @@
 // O que NÃO é interpretado, e por isso vira AVISO para o usuário (nada some em silêncio):
 // - fórmulas: usamos o resultado que o próprio Excel salvou no arquivo; o app não recalcula.
 //   Fórmula sem resultado salvo fica em branco e é contada;
-// - gráficos, imagens, SmartArt, objetos incorporados e comentários: não são lidos;
+// - gráficos, SmartArt, objetos incorporados e comentários: não são lidos;
+// - IMAGENS embutidas: listadas em `imagens` ([{ alvo, local }]) com `lerImagem(alvo)`; quem lê o
+//   texto delas é a IA (leitura-fontes.js). Sem IA, o aviso diz que não foram lidas;
 // - células com erro (#DIV/0!, #REF!…): copiadas como estão, e contadas;
 // - limite de tamanho: o que passar do limite fica de fora, e o aviso diz até onde foi lido.
 //
-// Formato de saída: { secoes: [{ rotulo, itens: [{ ref, texto }], unidade }], avisos: [texto], resumo }.
+// Formato de saída: { secoes: [{ rotulo, itens: [{ ref, texto }], unidade }], avisos: [texto], resumo,
+//   imagens, lerImagem, soImagem (slides sem texto mas com imagem) }.
 import { abrirZip, lerRels, xmlDoc } from "./zip.js";
 
 export const MAX_BYTES = 40 * 1024 * 1024; // 40 MB por arquivo
@@ -192,7 +195,7 @@ async function lerXlsx(buf, nomeArq) {
     const cellXfs = st.getElementsByTagNameNS(NS.S, "cellXfs")[0];
     if (cellXfs) for (const xf of filhos(cellXfs, NS.S, "xf")) { const id = +(xf.getAttribute("numFmtId") || 0); formatoPorEstilo.push(tipoFormato(id, codigos.get(id))); }
   }
-  const secoes = [], avisos = [], orc = { usado: 0 };
+  const secoes = [], avisos = [], orc = { usado: 0 }, imagensArq = [];
   const cont = { formulas: 0, semResultado: 0, erros: new Map(), abas: 0, linhas: 0 };
   const abas = [...wb.getElementsByTagNameNS(NS.S, "sheet")];
   for (const aba of abas) {
@@ -235,7 +238,7 @@ async function lerXlsx(buf, nomeArq) {
     }
     // gráficos, imagens e comentários presos à aba
     const relsAba = await lerRels(zip, rel.alvo);
-    let graficos = 0, imagens = 0, comentarios = false;
+    let graficos = 0, comentarios = false;
     for (const r of relsAba) {
       if (r.tipo === "drawing") {
         const dx = await zip.ler(r.alvo);
@@ -243,16 +246,15 @@ async function lerXlsx(buf, nomeArq) {
           // pelo XML (o prefixo «xdr:» é opcional e muda de programa para programa)
           const dd = xmlDoc(dx);
           graficos += [...dd.getElementsByTagNameNS(NS.A, "graphicData")].filter((g) => /\/chart$/.test(g.getAttribute("uri") || "")).length;
-          imagens += dd.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", "pic").length;
         }
+        for (const ri of await lerRels(zip, r.alvo)) if (ri.tipo === "image" && !ri.externo) imagensArq.push({ alvo: ri.alvo, local: `aba «${nome}»` });
       }
       if (r.tipo === "comments" || r.tipo === "threadedComment") comentarios = true;
     }
     const naoLidos = [];
     if (graficos) naoLidos.push(plural(graficos, "gráfico", "gráficos"));
-    if (imagens) naoLidos.push(plural(imagens, "imagem", "imagens"));
     if (comentarios) naoLidos.push("comentários");
-    if (naoLidos.length) avisos.push(`Aba «${nome}»: ${listaPT(naoLidos)} não ${naoLidos.length > 1 || graficos > 1 || imagens > 1 ? "lidos" : imagens === 1 ? "lida" : "lido"}.`);
+    if (naoLidos.length) avisos.push(`Aba «${nome}»: ${listaPT(naoLidos)} não ${naoLidos.length > 1 || graficos > 1 || comentarios ? "lidos" : "lido"}.`);
     const { itens: todos } = itensDaTabela(linhas);
     if (!todos.length) { avisos.push(`Aba «${nome}»: vazia.`); continue; }
     const { itens, corte } = cortar(todos, orc);
@@ -264,7 +266,7 @@ async function lerXlsx(buf, nomeArq) {
   if (cont.formulas) avisos.unshift(`${plural(cont.formulas, "fórmula", "fórmulas")}: usado o resultado salvo no arquivo (o app não recalcula)${cont.semResultado ? `; ${cont.semResultado} sem resultado ${cont.semResultado === 1 ? "ficou" : "ficaram"} em branco` : ""}.`);
   if (cont.erros.size) avisos.push(`Células com erro copiadas como estão: ${[...cont.erros].map(([e, n]) => `${e} ×${n}`).join(", ")}.`);
   if (abas.length && !secoes.length && !avisos.some((a) => /: vazia\.|só um gráfico/.test(a))) avisos.push("Nenhuma aba com dados.");
-  return { secoes, avisos, resumo: `${plural(cont.abas, "aba", "abas")} · ${plural(cont.linhas, "linha", "linhas")}` };
+  return { secoes, avisos, resumo: `${plural(cont.abas, "aba", "abas")} · ${plural(cont.linhas, "linha", "linhas")}`, imagens: imagensArq, lerImagem: (a) => zip.lerBytes(a), soImagem: [] };
 }
 
 // ---------------------------------------------------------------- PPTX
@@ -298,7 +300,8 @@ async function lerPptx(buf, nomeArq) {
   const relPorId = new Map(rels.map((r) => [r.id, r]));
   const ids = [...pres.getElementsByTagNameNS(NS.P, "sldId")];
   const secoes = [], avisos = [], orc = { usado: 0 };
-  const falta = { imagens: [], graficos: [], smartart: [], objetos: [], semTexto: [] };
+  const falta = { graficos: [], smartart: [], objetos: [], semTexto: [], soImagem: [] };
+  const imagensArq = [];
   let comNotas = 0;
   for (let k = 0; k < ids.length; k++) {
     const num = k + 1;
@@ -365,21 +368,29 @@ async function lerPptx(buf, nomeArq) {
         if (notas.length) { comNotas++; itens.push(`Notas do apresentador: ${notas.map((n) => n.trim()).join(" ")}`); }
       }
     }
-    if (nImg) falta.imagens.push(num);
+    const imgsSlide = relsSlide.filter((r) => r.tipo === "image" && !r.externo);
+    imgsSlide.forEach((r) => imagensArq.push({ alvo: r.alvo, local: `slide ${num}` }));
     if (nGraf) falta.graficos.push(num);
     if (nSmart) falta.smartart.push(num);
     if (nObj) falta.objetos.push(num);
-    if (!titulo && !itens.length) { falta.semTexto.push(num); continue; }
+    if (!titulo && !itens.length) { (imgsSlide.length || nImg ? falta.soImagem : falta.semTexto).push(num); continue; }
     const todos = [...(titulo ? [{ ref: num, texto: `Título: ${titulo}` }] : []), ...itens.map((t) => ({ ref: num, texto: t }))];
     const { itens: cabem, corte } = cortar(todos, orc);
     if (corte) { avisos.push(`Arquivo grande: li até o slide ${num}; o restante ficou de fora (limite de ${MAX_CARACTERES.toLocaleString("pt-BR")} caracteres por arquivo).`); if (cabem.length) secoes.push({ rotulo: `${nomeArq} · slide ${num}${oculto ? " (oculto)" : ""}`, itens: cabem, unidade: "slide" }); break; }
     secoes.push({ rotulo: `${nomeArq} · slide ${num}${oculto ? " (oculto)" : ""}`, itens: cabem, unidade: "slide" });
   }
   const sl = (xs) => (xs.length === 1 ? `slide ${xs[0]}` : `slides ${listaPT(xs.map(String))}`);
-  if (falta.imagens.length) avisos.push(`Imagens não lidas (${sl(falta.imagens)}).`);
   if (falta.graficos.length) avisos.push(`Gráficos não lidos (${sl(falta.graficos)}).`);
   if (falta.smartart.length) avisos.push(`SmartArt não lido (${sl(falta.smartart)}).`);
   if (falta.objetos.length) avisos.push(`Objetos incorporados não lidos (${sl(falta.objetos)}).`);
   if (falta.semTexto.length) avisos.push(`Sem texto: ${sl(falta.semTexto)}.`);
-  return { secoes, avisos, resumo: `${plural(ids.length, "slide", "slides")}${comNotas ? ` · notas em ${comNotas}` : ""}` };
+  return { secoes, avisos, resumo: `${plural(ids.length, "slide", "slides")}${comNotas ? ` · notas em ${comNotas}` : ""}`, imagens: imagensArq, lerImagem: (a) => zip.lerBytes(a), soImagem: falta.soImagem };
+}
+
+// ---------------------------------------------------------------- imagens do Word
+// O texto do .docx sai por docx.js; aqui só a lista das imagens (para a IA ler o texto delas).
+export async function imagensDocx(file) {
+  const zip = abrirZip(await file.arrayBuffer());
+  const rels = await lerRels(zip, "word/document.xml");
+  return { imagens: rels.filter((r) => r.tipo === "image" && !r.externo).map((r) => ({ alvo: r.alvo, local: null })), lerImagem: (a) => zip.lerBytes(a) };
 }

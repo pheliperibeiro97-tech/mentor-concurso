@@ -9140,3 +9140,7 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .vf-avisos { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
 .vf-aviso { display: flex; align-items: flex-start; gap: 5px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); line-height: 1.35; }
 .vf-aviso .ico { width: 12px; height: 12px; flex: none; margin-top: 2px; }
+.vf-aviso-falta { color: var(--danger, #b42318); }
+.vf-reler-linha { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.vf-reler { font-weight: var(--fw-medium, 500); }
+.vf-lendo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

@@ -203,6 +203,15 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
 export function fatiarSecoes(secoes) {
   const out = [];
   for (const s of secoes || []) {
+    // PDF: um trecho por PÁGINA (a origem fica exata e diz qual página veio da IA); página longa
+    // vira partes, cada uma ainda com o número da página.
+    if (s.unidade === "paginas") {
+      for (const it of s.itens || []) {
+        const base = `${s.rotulo}, p. ${it.ref}${it.ia ? " (lida pela IA)" : ""}`;
+        fatiar(it.texto, base).forEach((t) => out.push({ ...t, local: true }));
+      }
+      continue;
+    }
     const grupos = [];
     let atual = [], tam = 0;
     for (const it of s.itens || []) {

@@ -16,8 +16,7 @@
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural } from "../ui.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
-import { lerArquivoTexto } from "../pdf.js";
-import { ehFormatoOffice, lerOffice, formatoAntigo } from "../office.js";
+import { lerArquivoFonte } from "../leitura-fontes.js";
 import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
 import { esc, humanizarErroIA } from "../util.js";
@@ -110,7 +109,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
     estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
     forma: new Set((prefs.resumo && prefs.resumo.forma) || ["pegadinhas"]),
-    sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0,
+    sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0, lendoTxt: "", pararLeitura: false,
     cadernoId: cadernoId || "",
     ajustes: false,
     topicosMarcados: topicoId ? [topicoId] : [],
@@ -240,6 +239,17 @@ export function abrirSeletorEscopo(app, o = {}) {
     return executar(async () => escopoTrecho(), msgPadrao);
   }
 
+  // «Ler as que faltaram» / «Ler as figuras» / «Ler as imagens que faltaram» (só com IA e algo pendente).
+  function botoesPendentes(x) {
+    const p = x.pend;
+    if (!p || estado.lendo) return "";
+    const b = (pedido, rot) => `<button type="button" class="lnk small vf-reler" data-se="reler" data-id="${esc(x.arqId)}" data-pedido="${pedido}">${rot}</button>`;
+    const out = [];
+    if (p.paginas && p.paginas.length) out.push(b("paginas", `Ler as ${plural(p.paginas.length, "página que faltou", "páginas que faltaram")}`));
+    if (p.imagens && p.imagens.length) out.push(b("imagens", `Ler as ${plural(p.imagens.length, "imagem que faltou", "imagens que faltaram")}`));
+    if (p.figuras && p.figuras.length) out.push(b("figuras", `Ler as figuras (${plural(p.figuras.length, "página", "páginas")}, pela IA)`));
+    return out.length ? `<span class="vf-reler-linha">${out.join("")}</span>` : "";
+  }
   function novoIdArquivo() { return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   async function gerarVarias() {
@@ -384,14 +394,14 @@ export function abrirSeletorEscopo(app, o = {}) {
   }
 
   function variasHTML() {
-    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.resumo ? a.resumo + " · " : ""}${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador`, avisos: a.avisos }))];
+    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.resumo ? a.resumo + " · " : ""}${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador`, avisos: a.avisos, pend: a.pendentes, arqId: id }))];
     const f = estado.filtro.trim().toLowerCase();
     const visiveis = f ? todas.filter((x) => (x.titulo + " " + x.sub).toLowerCase().includes(f) || estado.sel.has(x.id)) : todas;
     const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos gerados"], ["pagina", "Páginas do Caderno"], ["aula", "Aulas transcritas"], ["flashcard", "Flashcards"], ["erro", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
     const grupos = GRUPOS.map(([t, nome]) => {
       const itens = visiveis.filter((x) => x.tipo === t);
       if (!itens.length) return "";
-      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span>${(x.avisos || []).length ? `<span class="vf-avisos">${x.avisos.map((a) => `<span class="vf-aviso">${icone("info")}<span>${esc(a)}</span></span>`).join("")}</span>` : ""}</span></label>`).join("")}</div>`;
+      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span>${(x.avisos || []).length ? `<span class="vf-avisos">${x.avisos.map((a) => `<span class="vf-aviso${/^NÃO lid/.test(a) ? " vf-aviso-falta" : ""}">${icone(/^NÃO lid/.test(a) ? "triangle-alert" : "info")}<span>${esc(a)}</span></span>`).join("")}</span>` : ""}${botoesPendentes(x)}</span></label>`).join("")}</div>`;
     }).join("");
     const n = estado.sel.size;
     return `
@@ -401,7 +411,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         <label class="btn btn-ghost btn-sm btn-file" data-tip="PDF, Word, Excel (.xlsx), CSV, PowerPoint (.pptx), texto ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
       </div>
       ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
-      ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}
+      ${estado.lendo ? `<p class="muted small u-mt-8 vf-lendo"><span class="mini-spin"></span> <span data-se="lendo-txt">${esc(estado.lendoTxt || `Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…`)}</span> <button type="button" class="lnk" data-se="parar-leitura" ${estado.pararLeitura ? "disabled" : ""}>${estado.pararLeitura ? "parando…" : "parar"}</button></p>` : ""}
       <div class="vf-lista" data-rolagem="vf-lista">${grupos || `<p class="muted small">Nada encontrado.</p>`}</div>
       <p class="muted small u-mt-8">${n ? `${plural(n, "fonte marcada", "fontes marcadas")}.` : "Marque as fontes que entram."}${n ? ` <button type="button" class="lnk" data-se="limpar">limpar</button>` : ""}</p>`;
   }
@@ -527,29 +537,41 @@ export function abrirSeletorEscopo(app, o = {}) {
         toast(`${plural(ids.length, "fonte marcada", "fontes marcadas")}.`);
         rerender();
       });
+      // v0.24l: leitura com cobertura real (leitura-fontes.js). Nada entra como «lido» sem ter sido.
+      const progresso = (t) => { estado.lendoTxt = t; const el = q('[data-se="lendo-txt"]'); if (el) el.textContent = t; };
+      const lerUm = async (f, extra = {}) => lerArquivoFonte(f, store.get().config, { progresso, parar: () => estado.pararLeitura, ...extra });
       q('[data-se="arquivos"]')?.addEventListener("change", async (e) => {
         const files = [...(e.target.files || [])];
         if (!files.length) return;
-        estado.lendo += files.length; rerender();
+        estado.lendo += files.length; estado.pararLeitura = false; rerender();
         for (const f of files) {
+          if (estado.pararLeitura) { estado.lendo--; continue; }
           try {
-            const antigo = formatoAntigo(f);
-            if (antigo) toast(`${f.name}: formato antigo do Office, não lido. Abra e salve como ${antigo}.`, "erro", { duracao: 8000 });
-            else if (ehFormatoOffice(f)) {
-              // Planilha, CSV ou apresentação: lidos no aparelho, com a origem de cada trecho.
-              const { secoes, avisos, resumo } = await lerOffice(f);
-              const texto = secoes.map((x) => `[${x.rotulo}]\n${x.itens.map((i) => i.texto).join("\n")}`).join("\n\n");
-              if (texto.trim()) { const id = novoIdArquivo(); estado.arquivos[id] = { nome: f.name, texto, secoes, avisos, resumo }; estado.sel.add("arq:" + id); }
-              else toast(`${f.name}: nada para ler.${avisos.length ? " " + avisos.join(" ") : ""}`, "erro", { duracao: 9000 });
-            } else {
-              const texto = (await lerArquivoTexto(f, store.get().config, "material de estudo para concurso: transcreva fielmente o texto")) || "";
-              if (texto.trim()) { const id = novoIdArquivo(); estado.arquivos[id] = { nome: f.name, texto }; estado.sel.add("arq:" + id); }
-              else toast(`${f.name}: sem texto reconhecido.`, "erro");
-            }
-          } catch (err) { toast(`${f.name}: não consegui ler. ${err && err.code ? err.message : ""}`.trim(), "erro", { duracao: 8000 }); }
-          estado.lendo--; rerender();
+            const r = await lerUm(f);
+            const id = novoIdArquivo();
+            estado.arquivos[id] = { ...r, nome: f.name, arquivo: f };
+            estado.sel.add("arq:" + id);
+            if (r.pendentes && (r.pendentes.paginas.length || r.pendentes.imagens.length)) toast(`${f.name}: parte não foi lida. Veja o aviso na lista.`, "erro", { duracao: 8000 });
+          } catch (err) {
+            // erro com código já explica o motivo; sem código (inesperado), diz só que não leu
+            toast(`${f.name}: ${err && err.code && err.message ? err.message : "não consegui ler."}`, "erro", { duracao: 9000 });
+          }
+          estado.lendo--; estado.lendoTxt = ""; rerender();
         }
+        estado.pararLeitura = false;
       });
+      q('[data-se="parar-leitura"]')?.addEventListener("click", (e) => { e.preventDefault(); estado.pararLeitura = true; const b = e.currentTarget; b.disabled = true; b.textContent = "parando…"; });
+      qa('[data-se="reler"]').forEach((b) => b.addEventListener("click", async (e) => {
+        e.preventDefault(); e.stopPropagation(); // o botão está dentro da linha (label): não marca/desmarca
+        const id = b.dataset.id, a = estado.arquivos[id];
+        if (!a || !a.arquivo || estado.lendo) return;
+        estado.lendo++; estado.pararLeitura = false; rerender();
+        try {
+          const r = await lerUm(a.arquivo, { anterior: a, pedido: b.dataset.pedido });
+          estado.arquivos[id] = { ...r, nome: a.nome, arquivo: a.arquivo };
+        } catch (err) { toast(`${a.nome}: ${err && err.message ? err.message : "não consegui ler."}`, "erro", { duracao: 9000 }); }
+        estado.lendo--; estado.lendoTxt = ""; estado.pararLeitura = false; rerender();
+      }));
       q('[data-se="ajustar"]')?.addEventListener("click", () => { estado.ajustes = !estado.ajustes; rerender(); });
       q('[data-se="cancelar"]')?.addEventListener("click", () => { if (!cancelamento) return; cancelamento.cancelado = true; toast("Cancelando: paro ao fim da parte em curso e não salvo nada."); rerender(); });
       q('[data-se="ir-como"]')?.addEventListener("click", () => { const s = q(".est-sec-como"); if (s) { s.scrollIntoView({ block: "start", behavior: "smooth" }); s.querySelector("button.on, button")?.focus({ preventScroll: true }); } });

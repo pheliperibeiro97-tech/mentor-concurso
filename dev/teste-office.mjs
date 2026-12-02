@@ -26,6 +26,11 @@ ok(tr.every((t) => t.texto.split("\n").every((l) => /^Linha \d+ · Coluna: x{80}
 const um = fatiarSecoes([{ rotulo: "b.pptx · slide 3", itens: [{ ref: 3, texto: "Título: X" }], unidade: "slide" }]);
 ok(um.length === 1 && um[0].rotulo === "b.pptx · slide 3", "slide pequeno: um trecho, rótulo do slide");
 
+// PDF: um trecho por página, com o número e a marca da IA; página longa vira partes da MESMA página
+const pg = fatiarSecoes([{ rotulo: "x.pdf", unidade: "paginas", itens: [{ ref: 3, texto: "curta" }, { ref: 4, texto: "lida pela ia", ia: true }, { ref: 9, texto: ("Frase longa de teste. ").repeat(300) }] }]);
+ok(pg[0].rotulo === "x.pdf, p. 3" && pg[1].rotulo === "x.pdf, p. 4 (lida pela IA)", `páginas separadas e marcadas (veio ${pg.slice(0, 2).map((t) => t.rotulo).join(" | ")})`);
+ok(pg.length > 3 && pg.slice(2).every((t) => /^x\.pdf, p\. 9 \(parte \d+\)$/.test(t.rotulo)), `página longa em partes da p. 9 (veio ${pg.slice(2).map((t) => t.rotulo).join(" | ")})`);
+
 ok(ehFormatoOffice({ name: "A.XLSX" }) && ehFormatoOffice({ name: "b.csv" }) && ehFormatoOffice({ name: "c.pptx" }) && !ehFormatoOffice({ name: "d.docx" }), "formatos reconhecidos pela extensão");
 ok(formatoAntigo({ name: "x.xls" }) === ".xlsx" && formatoAntigo({ name: "y.ppt" }) === ".pptx" && formatoAntigo({ name: "z.xlsx" }) === null, "formatos antigos pedem a conversão");
 
