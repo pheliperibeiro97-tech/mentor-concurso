@@ -5,6 +5,8 @@
 import * as crono from "./cronometro.js";
 import { abrirMapaCompleto } from "./mapa-mental.js";
 import { rotuloDocumento } from "./estrutura.js";
+import { montarEscopoMulti, ORCAMENTO_RESUMO } from "./fontes-multi.js";
+import { toast } from "./ui.js";
 
 // Telas que o chat sabe abrir. Tem de bater com o `ROTAS` do `main.js`: faltavam cinco telas
 // que existem (Simulados, Mapas mentais, Revisões, o Guia e o "Por onde começar"), então pedir
@@ -28,6 +30,7 @@ function clampInt(v, min, max, pad) {
   if (isNaN(n)) return pad;
   return Math.max(min, Math.min(max, n));
 }
+const NIVEL = { facil: "fácil", medio: "médio", dificil: "difícil" };
 function dif(v) {
   return ["facil", "medio", "dificil"].includes(v) ? v : "medio";
 }
@@ -198,13 +201,13 @@ export async function executarComando(store, app, acao, params = {}) {
     case "criar_flashcards": {
       const { n: q, lote, rot } = await gerarComLote(store, p, "fc");
       if (q) app.navigate("flashcards", { lote, loteRotulo: rot });
-      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} (nível ${dif(p.dificuldade)}).`;
+      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} (nível ${NIVEL[dif(p.dificuldade)]}).`;
     }
     case "criar_questoes": {
       const fmt = p.formato === "ce" ? "ce" : "mc";
       const { n: q, lote, rot } = await gerarComLote(store, p, fmt);
       if (q) app.navigate(fmt === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
-      return `Criei ${q} ${q === 1 ? "questão" : "questões"} ${fmt === "ce" ? "Certo/Errado" : "de múltipla escolha"} (nível ${dif(p.dificuldade)}).`;
+      return `Criei ${q} ${q === 1 ? "questão" : "questões"} ${fmt === "ce" ? "Certo/Errado" : "de múltipla escolha"} (nível ${NIVEL[dif(p.dificuldade)]}).`;
     }
     // Gerar SEM material — só quando o usuário pediu de propósito, ciente de que não há fonte.
     case "criar_questoes_sem_fonte": {
@@ -369,5 +372,66 @@ export async function executarComando(store, app, acao, params = {}) {
     }
     default:
       throw new Error("Não entendi a ação solicitada.");
+  }
+}
+
+// v0.25: GERAR A PARTIR DOS ARQUIVOS ANEXADOS NO CHAT. Reaproveita o caminho do Estúdio de
+// geração («Várias fontes»): os anexos já chegam lidos por leitura-fontes.js (mesmos formatos e
+// avisos de leitura) e viram um escopo de montarEscopoMulti; os geradores são os mesmos do
+// Estúdio. O assunto pedido vira o FOCO: nas questões/flashcards/mapa ele escolhe os trechos;
+// no resumo o arquivo vai inteiro e o foco só orienta. Foco que nenhum anexo menciona não
+// derruba o pedido: gera do arquivo todo e diz isso.
+export const ACOES_COM_ANEXOS = new Set(["criar_flashcards", "criar_questoes", "criar_resumo", "criar_mapa_mental"]);
+const GENERICO = /^(anexos?|arquivos?|o arquivo|os arquivos|este arquivo|esse arquivo|isso|isto|tudo|todos?|documentos?|pdfs?)$/i;
+export async function executarComAnexos(store, app, acao, params, arquivos) {
+  const p = params || {};
+  const ids = Object.keys(arquivos || {}).map((id) => "arq:" + id);
+  if (!ids.length) throw new Error("Não há arquivo anexado nesta conversa.");
+  const nomes = Object.values(arquivos).map((a) => a.nome);
+  let foco = String(p.alvo || p.foco || "").trim();
+  if (GENERICO.test(foco) || nomes.some((n) => foco && n.toLowerCase().includes(foco.toLowerCase()))) foco = "";
+  const resumo = acao === "criar_resumo";
+  let escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo });
+  let semFoco = "";
+  if (!resumo && foco && (!escopo.texto || (escopo.avisos.semRelevancia || []).length === ids.length)) {
+    semFoco = ` Nenhum anexo fala de «${foco}» pelo nome; usei o conteúdo inteiro.`;
+    escopo = await montarEscopoMulti(store, ids, { foco: "", arquivos });
+  }
+  if (!escopo.texto) throw new Error("Os arquivos anexados não têm texto que eu consiga usar.");
+  const deQuem = nomes.length === 1 ? `«${nomes[0]}»` : `${nomes.length} arquivos anexados`;
+  const rot = `dos anexos ${deQuem}`.slice(0, 60);
+  const lote = store.iniciarLoteGeracao(rot);
+  try {
+    if (acao === "criar_resumo") {
+      escopo.resumoOpts = { onProgresso: (i, n) => { if (n > 1) toast(`Resumindo a parte ${i} de ${n}…`); } };
+      const r = await store.gerarResumoDeEscopo(escopo);
+      if (!r) throw new Error("A IA não devolveu o resumo. Tente de novo.");
+      app.navigate("resumos", { abrirPagina: r.id });
+      const inc = r.origem && r.origem.incompleto;
+      return inc
+        ? `Resumo INCOMPLETO de ${deQuem}: a parte ${inc.parte} de ${inc.de} falhou (${inc.motivo}). Salvei o que ficou pronto, marcado como incompleto.`
+        : `Resumo de ${deQuem} pronto: abri como página do Caderno.`;
+    }
+    if (acao === "criar_mapa_mental") {
+      const m = await store.gerarMapaMentalDeEscopo(escopo);
+      if (!m) throw new Error("Não consegui montar o mapa a partir dos anexos.");
+      abrirMapaCompleto(store, app, m);
+      return `Mapa mental de ${deQuem} gerado e aberto.${semFoco}`;
+    }
+    const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
+    const d = dif(p.dificuldade);
+    if (acao === "criar_flashcards") {
+      const itens = await store.gerarFlashcardsDeEscopo(escopo, n, d);
+      const q = Array.isArray(itens) ? itens.length : 0;
+      if (q) app.navigate("flashcards", { lote, loteRotulo: rot });
+      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}`;
+    }
+    const ce = p.formato === "ce";
+    const itens = ce ? await store.gerarQuestoesCEDeEscopo(escopo, n, d) : await store.gerarQuestoesDeEscopo(escopo, n, d);
+    const q = Array.isArray(itens) ? itens.length : 0;
+    if (q) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
+    return `Criei ${q} ${ce ? (q === 1 ? "item Certo/Errado" : "itens Certo/Errado") : q === 1 ? "questão" : "questões"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}`;
+  } finally {
+    store.encerrarLoteGeracao();
   }
 }

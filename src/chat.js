@@ -3,7 +3,13 @@
 // multi-turno no prompt) e STREAMING REAL (o texto chega token a token, com markdown
 // formatado desde o primeiro pedaço; botão Parar disponível durante a geração).
 import { iaDisponivel, responderChatStream, interpretarComando } from "./ia-provider.js";
-import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte } from "./chat-acoes.js";
+import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS } from "./chat-acoes.js";
+import { lerArquivoFonte } from "./leitura-fontes.js";
+import { trechosDaFonte, selecionarTrechos } from "./fontes-multi.js";
+
+// v0.25: os MESMOS formatos do Estúdio de geração (seletor-escopo.js), lidos pelo mesmo leitor.
+const ACEITA_ANEXO = ".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*";
+const ORCAMENTO_ANEXO_PERGUNTA = 12000; // caracteres dos anexos que acompanham uma PERGUNTA
 import { esc, humanizarErroIA, urlSegura } from "./util.js";
 import { icone } from "./icones.js";
 import { skeletonDoc, plural, md, abrirJanela, toast } from "./ui.js";
@@ -37,7 +43,9 @@ export function montarChat(store, app) {
       <button class="chat-limpar" title="Apagar a conversa (inclusive a memória salva)">Limpar conversa</button>
     </div>
     <div class="chat-msgs" id="chat-msgs"></div>
+    <div class="chat-anexos" hidden></div>
     <div class="chat-input">
+      <label class="chat-clip" title="Anexar arquivos: PDF, Word (.docx), Excel (.xlsx, .xlsm), CSV, TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez." aria-label="Anexar arquivos">${icone("paperclip")}<input type="file" multiple accept="${ACEITA_ANEXO}" hidden /></label>
       <textarea id="chat-in" rows="1" aria-label="Mensagem para o Mentor" placeholder="Pergunte ou peça uma ação"></textarea>
       <button id="chat-send" title="Enviar">${icone("send")}</button>
     </div>`;
@@ -88,8 +96,87 @@ export function montarChat(store, app) {
   panel.querySelector(".chat-x").addEventListener("click", fechar);
   panel.querySelector(".chat-limpar").addEventListener("click", () => {
     store.chatLimpar();
+    for (const k of Object.keys(anexos)) delete anexos[k];
+    renderAnexos();
     renderConversa();
   });
+
+  // ---------- ANEXOS (v0.25) ----------
+  // Ficam só NESTA conversa e só na memória (não vão para o histórico salvo nem para a nuvem):
+  // valem para as próximas mensagens até você tirar ou limpar a conversa. A leitura é a do
+  // Estúdio (leitura-fontes.js): PDF escaneado e imagem precisam da IA, e o que não foi lido é dito.
+  const anexos = {}; // id → { nome, secoes, avisos, pendentes, resumo, texto, arquivo }
+  let lendoAnexos = 0;
+  let lendoTxt = "";
+  const barraAnexos = panel.querySelector(".chat-anexos");
+  const inputArq = panel.querySelector(".chat-clip input");
+  function renderAnexos() {
+    const lista = Object.entries(anexos);
+    barraAnexos.hidden = !lista.length && !lendoAnexos;
+    barraAnexos.innerHTML =
+      lista.map(([id, a]) => {
+        const pend = a.pendentes && ((a.pendentes.paginas || []).length || (a.pendentes.imagens || []).length);
+        const info = `${(a.texto || "").length.toLocaleString("pt-BR")} caracteres${pend ? " · parte não lida" : ""}`;
+        return `<span class="chat-anexo${pend ? " parcial" : ""}" title="${esc(a.nome)}: ${esc(info)}${a.avisos && a.avisos.length ? "\n" + esc(a.avisos.join("\n")) : ""}">${icone("file-text")}<span class="chat-anexo-nome">${esc(a.nome)}</span><button class="chat-anexo-x" data-anexo="${esc(id)}" aria-label="Tirar ${esc(a.nome)}" title="Tirar">${icone("x")}</button></span>`;
+      }).join("") +
+      (lendoAnexos ? `<span class="chat-anexo lendo"><span class="orb orb-xs is-thinking" aria-hidden="true"></span><span class="chat-anexo-nome">${esc(lendoTxt || "Lendo o arquivo…")}</span></span>` : "");
+  }
+  async function anexar(files) {
+    files = [...(files || [])];
+    if (!files.length) return;
+    lendoAnexos += files.length;
+    renderAnexos();
+    for (const f of files) {
+      try {
+        const r = await lerArquivoFonte(f, store.get().config, { progresso: (t) => { lendoTxt = t; renderAnexos(); } });
+        const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        anexos[id] = { ...r, nome: f.name, arquivo: f };
+        if (r.pendentes && ((r.pendentes.paginas || []).length || (r.pendentes.imagens || []).length)) {
+          toast(`${f.name}: parte não foi lida (páginas escaneadas ou imagens sem IA). Para ler tudo, use o Estúdio de geração.`, "erro", { duracao: 9000 });
+        }
+      } catch (err) {
+        toast(`${f.name}: ${err && err.code && err.message ? err.message : "não consegui ler."}`, "erro", { duracao: 9000 });
+      }
+      lendoAnexos--;
+      lendoTxt = "";
+      renderAnexos();
+    }
+    input.focus();
+  }
+  inputArq.addEventListener("change", (e) => { anexar(e.target.files); e.target.value = ""; });
+  barraAnexos.addEventListener("click", (e) => {
+    const x = e.target.closest(".chat-anexo-x");
+    if (!x) return;
+    delete anexos[x.getAttribute("data-anexo")];
+    renderAnexos();
+  });
+  // Arrastar e soltar sobre o painel.
+  panel.addEventListener("dragover", (e) => {
+    if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+    e.preventDefault();
+    panel.classList.add("soltando");
+  });
+  panel.addEventListener("dragleave", (e) => { if (!panel.contains(e.relatedTarget)) panel.classList.remove("soltando"); });
+  panel.addEventListener("drop", (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    panel.classList.remove("soltando");
+    anexar(e.dataTransfer.files);
+  });
+  const temAnexos = () => Object.keys(anexos).length > 0;
+  const nomesAnexos = () => Object.values(anexos).map((a) => a.nome);
+  // Trechos dos anexos que acompanham uma PERGUNTA: os que mais falam dela; se nenhum fala
+  // (ex.: «do que trata este arquivo?»), uma amostra do arquivo inteiro.
+  async function trechosDosAnexos(q) {
+    const porFonte = [];
+    for (const [id, a] of Object.entries(anexos)) {
+      const fonte = { id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null };
+      porFonte.push({ fonte, trechos: await trechosDaFonte(store, fonte, anexos) });
+    }
+    let { escolhidos } = selecionarTrechos(porFonte, q, ORCAMENTO_ANEXO_PERGUNTA);
+    if (!escolhidos.length) ({ escolhidos } = selecionarTrechos(porFonte, "", ORCAMENTO_ANEXO_PERGUNTA));
+    return escolhidos.map((t) => ({ tipo: "anexo", trecho: t.texto, origem: t.rotulo || t.fonte.titulo }));
+  }
   // Expandir / recolher o painel (tamanho padrão menor, opção de ampliar).
   panel.querySelector(".chat-exp").addEventListener("click", () => {
     panel.classList.toggle("expandido");
@@ -146,8 +233,15 @@ export function montarChat(store, app) {
           topicos: (st.topicos || []).map((t) => t.nome),
           materiais: (st.documentos || []).map((d) => rotuloDocumento(st, d)),
           resumos: (st.resumos || []).map((r) => r.titulo),
+          anexos: nomesAnexos(),
         });
         pensando.remove();
+        // v0.25: pedido de gerar a partir dos ANEXOS. Não passa pela checagem de material salvo
+        // (a fonte está aqui); vai direto à proposta, que diz quais arquivos serão usados.
+        if (cmd.acao && temAnexos() && ACOES_COM_ANEXOS.has(cmd.acao) && cmd.params && cmd.params.origem === "anexos") {
+          propor(cmd, { ...anexos });
+          return;
+        }
         if (cmd.acao) {
           // Antes de propor, ver se da para fazer. Sem isto o app propunha "criar 5 questoes de
           // direito previdenciario", o usuario confirmava e SO ENTAO ouvia que nao ha material
@@ -208,11 +302,14 @@ export function montarChat(store, app) {
   }
 
   // Propõe uma ação e só executa após CONFIRMAÇÃO (o assistente sugere, não age sozinho).
-  function propor(cmd) {
+  // Com `doAnexo` (fotografia dos anexos no momento da proposta), gera a partir deles.
+  function propor(cmd, doAnexo = null) {
     const d = document.createElement("div");
     d.className = "chat-msg bot";
+    const nomesFoto = doAnexo ? Object.values(doAnexo).map((a) => a.nome) : [];
+    const fonteTxt = doAnexo ? `<p class="chat-nota chat-acao-fonte">${icone("paperclip")} Fonte: ${esc(nomesFoto.length === 1 ? nomesFoto[0] : `${nomesFoto.length} arquivos anexados (${nomesFoto.join(", ")})`)}</p>` : "";
     d.innerHTML = `<div class="chat-acao">
-        <p class="chat-acao-txt"><span class="orb orb-xs" aria-hidden="true"></span> <b>${esc(cmd.resumo || "Executar esta ação?")}</b></p>
+        <p class="chat-acao-txt"><span class="orb orb-xs" aria-hidden="true"></span> <b>${esc(cmd.resumo || "Executar esta ação?")}</b></p>${fonteTxt}
         <div class="chat-acao-btns">
           <button class="btn btn-sm btn-primary chat-acao-ok">Confirmar</button>
           <button class="btn btn-sm btn-ghost chat-acao-no">Cancelar</button>
@@ -227,7 +324,9 @@ export function montarChat(store, app) {
       const btns = d.querySelector(".chat-acao-btns");
       btns.innerHTML = `<span class="chat-nota chat-gerando"><span class="orb orb-xs is-thinking" aria-hidden="true"></span> Gerando com a IA… aguarde</span>`;
       try {
-        const msg = await executarComando(store, app, cmd.acao, cmd.params);
+        const msg = doAnexo
+          ? await executarComAnexos(store, app, cmd.acao, cmd.params, doAnexo)
+          : await executarComando(store, app, cmd.acao, cmd.params);
         btns.outerHTML = `<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`;
       } catch (e) {
         btns.innerHTML = `<span class="chat-nota">${icone("triangle-alert")} ${esc(e.message)}</span>`;
@@ -239,7 +338,8 @@ export function montarChat(store, app) {
   // token a token, já formatado (markdown) desde o primeiro pedaço, com botão Parar.
   async function responderPergunta(q) {
     const cfg = store.get().config;
-    const res = await store.recuperarTrechos(q);
+    // v0.25: com anexos, os trechos DELES vêm primeiro (é o que a pessoa acabou de mostrar).
+    const res = [...(temAnexos() ? await trechosDosAnexos(q) : []), ...(await store.recuperarTrechos(q))];
     // Cada trecho de material/resumo leva um botão que ABRE a página citada (Onda 2): conferir a
     // fonte tem de ser um toque, não uma busca manual pela apostila.
     const fontesHTML = res.length
@@ -258,10 +358,12 @@ export function montarChat(store, app) {
     // O rodapé diz DE ONDE veio o apoio, sem chamar de "seu material" o que não é: o guia do app
     // e os itens curtos (questões, flashcards, lei seca) são fontes diferentes da apostila.
     const nMaterial = res.filter((r) => r.tipo === "material" || r.tipo === "resumo").length;
+    const nAnexo = res.filter((r) => r.tipo === "anexo").length;
     const nAula = res.filter((r) => r.tipo === "aula").length;
     const nItens = res.filter((r) => r.tipo === "item").length;
     const nGuia = res.filter((r) => r.tipo === "guia").length;
     const descApoio = [
+      nAnexo ? `<b>${plural(nAnexo, "trecho", "trechos")} dos arquivos anexados</b>` : "",
       nMaterial ? `<b>${plural(nMaterial, "trecho", "trechos")} do seu material</b>` : "",
       nAula ? `<b>${plural(nAula, "trecho", "trechos")} de aula gravada</b> (fala do professor, transcrita por máquina)` : "",
       nItens ? `<b>${plural(nItens, "item", "itens")} do seu estudo</b> (questões, flashcards, lei seca)` : "",
@@ -430,6 +532,7 @@ export function montarChat(store, app) {
       input.setSelectionRange(input.value.length, input.value.length);
     }
     if (e.target.closest(".chat-cap[data-estudio]")) abrirEstudioVarias(app, fechar);
+    if (e.target.closest(".chat-cap[data-anexar]")) inputArq.click();
     const fonte = e.target.closest(".chat-abrir-fonte");
     if (fonte) abrirFonteCitada(store, fonte.getAttribute("data-fonte"), parseInt(fonte.getAttribute("data-pag"), 10) || null);
     // Trecho de aula gravada: abre "Aulas gravadas" tocando daquele ponto (src/screens/gravacoes.js).
@@ -477,6 +580,7 @@ async function abrirEstudioVarias(app, fecharChat, tipo = "resumo") {
 // disso é dela: o prompt manda avisar quando é conhecimento geral.
 function origemDoTrecho(r) {
   if (r.tipo === "aula") return ["prof", "Professor disse"];
+  if (r.tipo === "anexo") return ["mat", "Arquivo anexado"];
   if (r.tipo === "material" || r.tipo === "leiseca" || r.tipo === "juris") return ["mat", "Material diz"];
   if (r.tipo === "resumo") return ["voce", "Seu resumo"];
   if (r.tipo === "guia") return ["guia", "Guia do app"];
@@ -557,7 +661,7 @@ function msgInicial(store, rota) {
   const t0 = tops[0] ? tops[0].nome : "";
   return `<div class="chat-boas">
       <p class="chat-boas-t">Como posso ajudar?</p>
-      <p class="chat-boas-s">Procuro primeiro no seu material e mostro de onde veio cada trecho. Se não houver nada sobre o assunto, eu aviso: a resposta vem do conhecimento geral da IA, e questões sem fonte só saem se você pedir. Nada é criado ou alterado sem o seu ok.</p>
+      <p class="chat-boas-s">Procuro primeiro no seu material e nos arquivos que você anexar, e mostro de onde veio cada trecho. Se não houver nada sobre o assunto, eu aviso: a resposta vem do conhecimento geral da IA, e questões sem fonte só saem se você pedir. Nada é criado ou alterado sem o seu ok.</p>
       <p class="chat-boas-rot">Sugestões</p>
       <div class="chat-sugestoes">${chips}</div>
       <details class="chat-poss">
@@ -574,7 +678,8 @@ function msgInicial(store, rota) {
           cap("Crie 5 flashcards do art. ", "Flashcards ou questões de um artigo ou súmula"),
           cap(`Resuma ${t0}`, "Resumo de um tópico, dos seus erros ou dos flashcards"),
           cap(`Faça um mapa mental de ${t0}`, "Mapa mental de um tópico"),
-          `<button class="chat-cap" data-estudio title="Abre o Estúdio de geração em «Várias fontes»">De vários materiais ou arquivos de uma vez <span class="chat-cap-nota">abre o Estúdio de geração, onde você anexa arquivos</span></button>`,
+          `<button class="chat-cap" data-anexar title="Escolher arquivos para anexar">De arquivos que você anexar <span class="chat-cap-nota">pelo clipe ao lado do campo, ou arrastando para cá</span></button>`,
+          `<button class="chat-cap" data-estudio title="Abre o Estúdio de geração em «Várias fontes»">De vários materiais já salvos de uma vez <span class="chat-cap-nota">abre o Estúdio de geração, com mais ajustes</span></button>`,
         ])}
         ${grupo("calendar", "Organizar", [
           cap("Adicione a tarefa ", "Tarefa no Planejamento"),
@@ -593,7 +698,7 @@ function msgInicial(store, rota) {
           cap("Analise meu progresso", "Analisar seu progresso e propor um plano"),
           cap("Abra ", "Abrir qualquer tela do app"),
         ])}
-        <p class="chat-cap-rod">Arquivos não entram pelo chat: ele usa o que já está no app (materiais, resumos, Lei Seca, Jurisprudência, aulas transcritas).</p>
+        <p class="chat-cap-rod">Anexos aceitos: PDF, Word, Excel, CSV, PowerPoint, texto e imagem (PDF escaneado e imagem precisam da IA para ler). Valem só nesta conversa e não são salvos no app nem enviados à nuvem; à IA vão só os trechos usados em cada pedido.</p>
       </details>
     </div>`;
 }

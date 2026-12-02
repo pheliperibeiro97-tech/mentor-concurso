@@ -9182,3 +9182,23 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 #chat-panel .chat-acao-txt, #chat-panel .chat-acao-txt b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 #chat-panel .chat-input textarea { font-size: var(--fs-sm); }
 @media (max-width: 900px) { #chat-panel .chat-input textarea { font-size: 16px; } } /* iOS não amplia ao focar */
+/* v0.25: anexos do chat — clipe ao lado do campo e fileira de arquivos acima dele. */
+.chat-clip { flex: none; width: 42px; height: 42px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); cursor: pointer; border: 1px solid var(--border); background: transparent; transition: color var(--dur-1), border-color var(--dur-1); }
+.chat-clip:hover { color: var(--primary); border-color: var(--border-strong); }
+.chat-clip:focus-within { box-shadow: var(--ring); }
+.chat-clip svg { width: 18px; height: 18px; }
+.chat-anexos { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; background: var(--surface); border-top: 1px solid var(--border); }
+.chat-anexos[hidden] { display: none; }
+.chat-anexos + .chat-input { border-top: 0; }
+.chat-anexo { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; font-size: var(--fs-xs); color: var(--text);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 3px 4px 3px 10px; }
+.chat-anexo svg { width: 13px; height: 13px; color: var(--muted); flex: none; }
+.chat-anexo.parcial { border-color: color-mix(in srgb, var(--warning, #b7913f) 55%, transparent); }
+.chat-anexo.lendo { padding-right: 10px; color: var(--muted); }
+.chat-anexo-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.chat-anexo-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+.chat-anexo-x:hover { background: var(--surface); color: var(--danger); }
+#chat-panel .chat-input .chat-anexo-x { width: 20px; height: 20px; }
+.chat-panel.soltando { outline: 2px dashed var(--primary); outline-offset: -6px; }
+#chat-panel .chat-acao-fonte { border-top: 0; padding-top: 0; margin: -2px 0 8px; }

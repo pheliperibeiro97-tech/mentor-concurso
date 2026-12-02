@@ -2750,7 +2750,7 @@ function normalizaNota(n) {
 // (ação a executar no app, após confirmação) ou apenas uma PERGUNTA.
 // Retorna { acao, params, resumo }. acao=null => trate como pergunta (RAG).
 // ---------------------------------------------------------------------------
-export async function interpretarComando(cfg, { pergunta, topicos = [], materiais = [], resumos = [] }) {
+export async function interpretarComando(cfg, { pergunta, topicos = [], materiais = [], resumos = [], anexos = [] }) {
   const lista = (arr) => (arr || []).slice(0, 60).join(" · ") || "(nenhum)";
   const system =
     "Você é o ROTEADOR de comandos de um app de estudos para concursos. Decida se a mensagem é " +
@@ -2762,12 +2762,12 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
     "então É UM COMANDO — escolha a ação correspondente e NUNCA responda como se fosse pergunta. Exemplos: " +
     '"resuma o tópico X" → criar_resumo; "gere 5 questões de Y" → criar_questoes; "faça flashcards de Z" → criar_flashcards.\n' +
     "Se for COMANDO, escolha UMA ação e extraia os parâmetros. AÇÕES:\n" +
-    "- criar_flashcards {origem:'topico'|'material'|'resumo'|'lei'|'juris', alvo:<nome do tópico/material/resumo OU a referência do dispositivo, ex.: 'art. 37 CF' | 'Súmula 473 STF'>, n:<1-20>, dificuldade:'facil'|'medio'|'dificil'}\n" +
-    "- criar_questoes {origem:'topico'|'material'|'resumo'|'lei'|'juris', alvo:<nome ou referência do dispositivo>, n:<1-20>, dificuldade, formato:'mc'|'ce'}\n" +
-    "- criar_resumo {origem:'material'|'flashcards'|'erros'|'lei'|'juris', alvo:<nome do tópico ou 'todos'>}\n" +
+    "- criar_flashcards {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome do tópico/material/resumo OU a referência do dispositivo, ex.: 'art. 37 CF' | 'Súmula 473 STF'>, n:<1-20>, dificuldade:'facil'|'medio'|'dificil'}\n" +
+    "- criar_questoes {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome ou referência do dispositivo>, n:<1-20>, dificuldade, formato:'mc'|'ce'}\n" +
+    "- criar_resumo {origem:'material'|'flashcards'|'erros'|'lei'|'juris'|'anexos', alvo:<nome do tópico ou 'todos'>}\n" +
     "- criar_meta_leitura {tipo:'lei'|'juris', referencia:<texto, ex.: 'ler art. 1º a 20 da CF' | 'ler os informativos 810-815 do STJ'>} (cria uma meta de leitura na aba Metas, que vira tarefa no Planejamento)\n" +
-    "- criar_mapa_mental {alvo:<nome do tópico>}\n" +
-    "- gerar_varias_fontes {tipo:'resumo'|'questoes'|'ce'|'flashcards'|'mapa'} (quando o pedido junta VÁRIOS materiais/resumos de uma vez, ou fala em arquivos/anexos/PDFs que a pessoa vai enviar: abre o Estúdio de geração, onde ela marca as fontes ou anexa arquivos)\n" +
+    "- criar_mapa_mental {alvo:<nome do tópico>, origem:'topico'|'anexos'}\n" +
+    "- gerar_varias_fontes {tipo:'resumo'|'questoes'|'ce'|'flashcards'|'mapa'} (quando o pedido junta VÁRIOS materiais/resumos JÁ SALVOS no app de uma vez: abre o Estúdio de geração, onde a pessoa marca as fontes)\n" +
     "- adicionar_tarefa {titulo:<texto>, dia:<0=Dom..6=Sáb ou null>, categoria:<'Materiais'|'Prática'|'Revisão'|'Lei Seca'|'Jurisprudência' ou null>, topico:<nome ou null>}\n" +
     "- agendar_revisao {topico:<nome>}\n" +
     "- registrar_sessao {fase:'E'|'A'|'R', topico:<nome ou null>, minutos:<int>, paginas:<int ou null>, acertos:<int ou null>, total:<int ou null>}\n" +
@@ -2784,6 +2784,11 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
     `TÓPICOS existentes: ${lista(topicos)}\n` +
     `MATERIAIS existentes: ${lista(materiais)}\n` +
     `RESUMOS existentes: ${lista(resumos)}\n` +
+    (anexos.length
+      ? `ARQUIVOS ANEXADOS nesta conversa: ${lista(anexos)}\n` +
+        "Com arquivos anexados, pedido de gerar (questões, itens C/E, flashcards, resumo, mapa) que não aponte OUTRA fonte já salva " +
+        "usa os anexos: escolha a ação normal com origem:'anexos' e alvo = o assunto pedido (ou '' se for o arquivo inteiro).\n"
+      : "") +
     "Use EXATAMENTE os nomes existentes quando o usuário se referir a um tópico/material/resumo. " +
     "Não invente nomes. Se um dado essencial faltar, deixe null (quem executa pedirá). " +
     'Responda SÓ JSON: {"acao":<string|null>,"params":{...},"resumo":<frase curta, 1ª pessoa, do que será feito p/ o usuário confirmar, ex.: "Criar 5 flashcards (nível médio) de Atos administrativos.">}.';
