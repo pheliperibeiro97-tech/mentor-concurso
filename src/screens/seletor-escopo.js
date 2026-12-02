@@ -11,6 +11,7 @@
 //  - o resto fica RECOLHIDO numa linha («5 questões · Múltipla escolha · Médio · Ajustar») que
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
+import { LIMITE_TEXTO_GERAR } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, escolherTopicos, plural } from "../ui.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico } from "../fontes-multi.js";
 import { lerArquivoTexto } from "../pdf.js";
@@ -185,11 +186,14 @@ export function abrirSeletorEscopo(app, o = {}) {
     const doc = (st.documentos || []).find((d) => d.id === trecho.fonteId);
     const tit = trecho.titulo || (doc && doc.titulo) || "material";
     const pag = trecho.pagina ? `, pág. ${trecho.pagina}` : "";
+    // O texto que a IA LÊ (os geradores cortam no limite): é ele que vai no escopo e é dele que sai
+    // a citação gravada — nada de citar um pedaço que a geração nem viu.
+    const usado = trecho.texto.slice(0, LIMITE_TEXTO_GERAR);
     return {
-      texto: trecho.texto,
+      texto: usado,
       topicoId: trecho.topicoId || null,
       contexto: `trecho de ${tit}${pag}`,
-      fonte: { tipo: trecho.fonteTipo || "documento", id: trecho.fonteId, titulo: `${tit} · trecho${pag}`, ...(trecho.pagina ? { paginas: [trecho.pagina, trecho.pagina] } : {}), trecho: trecho.texto.length > 160 ? trecho.texto.slice(0, 158) + "…" : trecho.texto },
+      fonte: { tipo: trecho.fonteTipo || "documento", id: trecho.fonteId, titulo: `${tit} · trecho${pag}`, ...(trecho.pagina ? { paginas: [trecho.pagina, trecho.pagina] } : {}), trecho: usado.length > 160 ? usado.slice(0, 158) + "…" : usado },
       docIds: [trecho.fonteId], bloco: null, modo: "trecho",
     };
   }
@@ -270,7 +274,9 @@ export function abrirSeletorEscopo(app, o = {}) {
       const t = store.get().topicos.find((x) => x.id === trecho.topicoId);
       return `<div class="est-trecho">
         <div class="est-trecho-cab">${icone("quote")} <b>Trecho de ${esc(trecho.titulo || "material")}${esc(pag)}</b>${t ? ` <span class="muted small">· ${esc(t.nome)}</span>` : ""}</div>
-        <blockquote class="est-trecho-txt">${esc(trecho.texto.length > 600 ? trecho.texto.slice(0, 598) + "…" : trecho.texto)}</blockquote>
+        <blockquote class="est-trecho-txt" tabindex="0" aria-label="Trecho selecionado">${esc(trecho.texto.length > 600 ? trecho.texto.slice(0, 598) + "…" : trecho.texto)}</blockquote>
+        ${trecho.texto.length > LIMITE_TEXTO_GERAR ? `<p class="pv-alerta-tag est-trecho-longo" role="note">${icone("triangle-alert")} Trecho longo (${trecho.texto.length.toLocaleString("pt-BR")} caracteres): a IA lê os primeiros ${LIMITE_TEXTO_GERAR.toLocaleString("pt-BR")}. Para usar outra parte, selecione menos.</p>` : ""}
+        ${!trecho.topicoId ? `<p class="muted small u-m-0">Esta página não está ligada a um tópico: o que for criado fica sem tópico (dá para vincular depois).</p>` : ""}
         <p class="muted small u-m-0">Gera só deste trecho; o que for criado guarda o material e a página. <button type="button" class="lnk" data-se="trecho-material">Usar o material inteiro</button></p>
       </div>`;
     }

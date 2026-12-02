@@ -8568,6 +8568,8 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .leitor-gerar .ico { width: 14px; height: 14px; }
 .leitor-gerar:focus-visible { box-shadow: var(--ring); outline: none; }
 .est-trecho { margin: 0 0 4px; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.est-trecho-txt:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+.est-trecho-longo { margin: 0; align-self: flex-start; }
 .est-trecho-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .est-trecho-cab .ico { width: 16px; height: 16px; color: var(--primary); }
 .est-trecho-txt { margin: 0; padding-left: 12px; border-left: 3px solid var(--primary-soft-border, var(--border)); color: var(--text); font-size: var(--fs-sm); line-height: 1.55; max-height: 9.5em; overflow: auto; white-space: pre-wrap; }
