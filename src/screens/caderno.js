@@ -5,6 +5,8 @@
 //    salvamento automático — sem janela, sem botão «Salvar».
 // Enquanto o cursor está no editor, o app não redesenha a tela a cada gravação (main.js respeita
 // [data-sem-rerender]); o redesenho pendente acontece quando o foco sai da página.
+import { ehDocx, docxParaHTML } from "../docx.js";
+import { lerArquivoTexto } from "../pdf.js";
 import { bindActions, toast, escolher, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
 import { esc } from "../util.js";
 import { icone } from "../icones.js";
@@ -103,7 +105,7 @@ function paginaHTML(st, r) {
       <button type="button" class="cad-chip-vinc" data-action="cad-vincular">${icone("tag")} ${top ? esc((disc ? disc.nome + " · " : "") + top.nome) : disc ? esc(disc.nome) : "Vincular a um tópico"}</button>
       ${origemIA ? `<span class="selo selo-amarelo">${icone("bot")} gerado pela IA · revise e ajuste</span>` : ""}
     </div>
-    ${toolbarHTML({ arquivo: false })}
+    ${toolbarHTML({ arquivo: true })}
     <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
 }
 
@@ -155,6 +157,21 @@ export function renderCaderno(cont, app) {
       if (salvoEl) salvoEl.innerHTML = `<span class="cad-salvando">Salvando…</span>`;
     };
     ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar });
+    // v0.24 (G12): importar Word (.docx, com títulos, listas e tabelas), PDF ou .txt para a página.
+    cont.querySelector(".cad-pagina [data-rt-arquivo]")?.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      try {
+        const html = ehDocx(f)
+          ? await docxParaHTML(f)
+          : (await lerArquivoTexto(f, store.get().config, "um material de estudo: extraia o conteúdo na íntegra, na ordem de leitura")).split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+        if (!html.trim()) return toast("Não achei texto nesse arquivo.", "erro");
+        ed.insertAdjacentHTML("beforeend", sanitize(html));
+        salvar();
+        toast(`Conteúdo de «${f.name}» trazido para a página.`, "ok");
+      } catch (err) { toast(`Não consegui ler «${f.name}»: ${err && err.message ? err.message : err}`, "erro"); }
+    });
     tit.addEventListener("input", () => {
       cont.querySelectorAll(`[data-tit-pag="${CSS.escape(r.id)}"]`).forEach((x) => { x.textContent = tit.value.trim() || "Sem título"; });
       salvar();

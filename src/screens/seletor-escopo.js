@@ -347,7 +347,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       <div class="vf-barra u-mt-12">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
-        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.txt,.md,image/*" hidden /></label>
+        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.txt,.md,image/*" hidden /></label>
       </div>
       ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
       ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}

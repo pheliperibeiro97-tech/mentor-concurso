@@ -8866,3 +8866,9 @@ input[type="checkbox"] { width: 18px !important; height: 18px !important; min-wi
 /* v0.24 (K8): em tela estreita a lateral some com a página aberta; o Gerar vem para o topo dela. */
 .cad-gerar-topo { display: none; }
 @media (max-width: 900px) { .cad-gerar-topo { display: inline-flex; } }
+/* v0.24 (G11): menu suspenso que não cabe abaixo abre para cima (classe posta por main.js). */
+details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4px) !important; }
+/* v0.24 (G8): seta da disciplina em Materiais centrada no próprio quadro (antes era inline: o giro
+   de 90° a alinhava ao nome só quando aberta; recolhida ficava abaixo da linha do texto). */
+.doc-grupo > summary .doc-grupo-seta { display: inline-grid; place-items: center; line-height: 0; }
+.doc-grupo > summary .doc-grupo-seta .ico { width: 16px; height: 16px; display: block; }

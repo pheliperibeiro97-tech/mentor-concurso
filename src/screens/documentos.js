@@ -6,6 +6,7 @@
 // Gemini só entra nas PÁGINAS-LACUNA (sem camada de texto) e SOB CLIQUE — nunca
 // transcreve o PDF inteiro. Offline, as páginas sem texto ficam como pendência
 // registrada até a IA estar conectada.
+import { ehDocx, docxParaTexto } from "../docx.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
 import { esc, fmtData } from "../util.js";
@@ -1557,8 +1558,8 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
       </div>` : ""}
       <section class="doc-etapa doc-etapa-entrada" aria-labelledby="doc-et1">
         <h3 class="doc-etapa-tit" id="doc-et1"><span class="doc-etapa-n">1</span> ${alvo ? "O arquivo novo" : "Arquivo ou texto"}</h3>
-        <label class="drop-zona" data-tip="PDF, imagem ou texto (.txt)${alvo ? "" : ". Vários de uma vez entram em fila, e cada um é salvo por si"}.">${icone("paperclip")}<span><b>${alvo ? "Escolha o arquivo novo" : "PDF, imagem ou .txt"}</b>: clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
-          <input id="doc-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
+        <label class="drop-zona" data-tip="PDF, Word (.docx), imagem ou texto (.txt)${alvo ? "" : ". Vários de uma vez entram em fila, e cada um é salvo por si"}.">${icone("paperclip")}<span><b>${alvo ? "Escolha o arquivo novo" : "PDF, Word, imagem ou .txt"}</b>: clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
+          <input id="doc-file" type="file" accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
         </label>
         <p class="doc-ou muted small">ou <button type="button" class="lnk" data-action="doc-colar">colar o texto</button></p>
         <ol class="doc-fila" hidden></ol>
@@ -1642,7 +1643,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
       // Aviso de direitos: uma vez por aparelho, e ANTES de uma fila começar (não no meio).
       const confirmarAvisoDireitos = async () => {
         if (store.get().config.materialAvisoAceito) return true;
-        const ok = await confirmar("Importe apenas material que você tem direito de usar. Ele fica só neste dispositivo. Continuar?");
+        const ok = await confirmar("Importe apenas material que você tem direito de usar. Ele fica só neste dispositivo.", { perigo: false, ok: "Continuar" });
         if (ok) store.setConfig({ materialAvisoAceito: true });
         return ok;
       };
@@ -1892,7 +1893,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
               corpo.querySelector("#doc-texto").value = "";
               if (!emFila) toast(iaOn ? "Imagem carregada. Salve e toque em “Ler páginas escaneadas” para extrair o texto." : "Imagem carregada. O texto será extraído por Visão quando você conectar a IA (fica pendente).", "ok");
             } else {
-              texto = await f.text();
+              texto = ehDocx(f) ? await docxParaTexto(f) : await f.text();
               corpo.querySelector("#doc-texto").value = texto;
               if (!emFila) toast("Texto carregado. Confira e salve.", "ok"); // na fila não há o que conferir: cada linha diz o resultado
             }

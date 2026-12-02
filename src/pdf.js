@@ -1,5 +1,6 @@
 // Extração de texto de PDF via pdf.js (usado na Base documental e na extração de missões).
 // Importação preferencial pela IA (Gemini lê o PDF/imagem direto, com OCR), com fallback local.
+import { ehDocx, docxParaTexto } from "./docx.js";
 import { extrairTextoArquivo, iaDisponivel } from "./ia-provider.js";
 import { icone } from "./icones.js";
 import { limparRuidoDePaginas, reordenarRotulosDeEdital } from "./estrutura.js";
@@ -430,6 +431,7 @@ export function ligarImportArquivo(input, opts = {}) {
 // IA falhar/retornar vazio — usa o método local (pdf.js para PDF de texto; .txt/.md direto).
 // Passe `cfg` (store.get().config) para habilitar a IA.
 export async function lerArquivoTexto(file, cfg, contexto) {
+  if (ehDocx(file)) return (await docxParaTexto(file)).trim(); // v0.24: Word lido no aparelho
   const ehPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
   const ehImg = (file.type || "").startsWith("image/");
   // PDF COM TEXTO: ler localmente PRIMEIRO. A ordem era a inversa — o arquivo inteiro subia para a

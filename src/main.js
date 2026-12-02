@@ -1260,3 +1260,27 @@ bootstrap();
     })
     .catch(() => {});
 })();
+
+// v0.24 (G11): menus suspensos (<details> com um painel posicionado) que não cabem abaixo do botão
+// abrem PARA CIMA; se não couberem em nenhum lado, ganham rolagem própria. Antes o menu do último
+// item de uma lista (ex.: o «⋯» do segundo material) passava do fim da tela e não dava para ver
+// as últimas opções. Vale para todos os menus do app, sem mexer em cada tela.
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.open) return;
+  d.classList.remove("abre-cima");
+  // O conteúdo de alguns menus só é montado ao abrir (src/adiado.js): mede no quadro seguinte.
+  requestAnimationFrame(() => {
+    const pop = [...d.children].find((c) => c.tagName !== "SUMMARY" && getComputedStyle(c).position === "absolute");
+    if (!pop || !d.open) return;
+    pop.style.maxHeight = "";
+    const r = pop.getBoundingClientRect();
+    const s = d.querySelector(":scope > summary").getBoundingClientRect();
+    const margem = 8;
+    if (r.bottom <= innerHeight - margem) return;
+    const acima = s.top - margem, abaixo = innerHeight - s.bottom - margem;
+    if (acima > abaixo) d.classList.add("abre-cima");
+    const espaco = Math.max(acima, abaixo) - 6;
+    if (r.height > espaco) { pop.style.maxHeight = espaco + "px"; pop.style.overflowY = "auto"; }
+  });
+}, true);

@@ -63,7 +63,7 @@ export function toolbarHTML({ arquivo = false } = {}) {
     ${btn("recuo1", "pilcrow-right", "Recuo da primeira linha (liga/desliga)")}
     ${btn("outdent", "indent-decrease", "Menos recuo do parágrafo (Shift+Tab)")}${btn("indent", "indent-increase", "Mais recuo do parágrafo (Tab)")}
     ${btn("undo", "undo-2", "Desfazer (Ctrl+Z)")}${btn("redo", "redo-2", "Refazer (Ctrl+Y)")}${btn("removeFormat", "eraser", "Limpar formatação do trecho selecionado (ou do parágrafo): negrito, cores, marca-texto, tamanho, alinhamento e recuo")}
-    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" data-tip="Importar texto de um PDF ou arquivo .txt para o editor.">${icone("paperclip")} Importar de arquivo<input data-rt-arquivo type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>` : ""}
+    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" data-tip="Trazer o conteúdo de um Word (.docx, com tabelas), PDF ou .txt para a página.">${icone("paperclip")} Importar arquivo<input data-rt-arquivo type="file" accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" hidden /></label>` : ""}
     <span class="rt-dica muted small">Digite <kbd>/</kbd> para inserir blocos</span>
   </div>`;
 }
