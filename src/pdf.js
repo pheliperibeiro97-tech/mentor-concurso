@@ -62,7 +62,7 @@ async function abrirPdf(source) {
   } catch (e) {
     if (e && (e.name === "PasswordException" || /password|encrypt/i.test(e.message || ""))) {
       const err = new Error(
-        "Este PDF é protegido por senha/DRM. O app não burla proteções — use um arquivo sem proteção ou cole o texto."
+        "Este PDF é protegido por senha/DRM. O app não burla proteções: use um arquivo sem proteção ou cole o texto."
       );
       err.code = "PDF_PROTEGIDO";
       throw err;
@@ -388,23 +388,23 @@ export function ligarImportArquivo(input, opts = {}) {
     const comIA = !!(cfg && iaDisponivel(cfg) && cfg.iaProvider === "gemini" && (ehPdf || ehImg));
     status.className = "import-status lendo";
     status.innerHTML = `<span class="import-spin">${icone("refresh-cw")}</span> <span class="import-nome"></span>`;
-    status.querySelector(".import-nome").textContent = `${f.name} — lendo${comIA ? " com a IA" : ""}…`;
+    status.querySelector(".import-nome").textContent = `${f.name}: lendo${comIA ? " com a IA" : ""}…`;
     try {
       const texto = await lerArquivoTexto(f, cfg, contexto);
       const linhas = (texto || "").split(/\r?\n/).filter((l) => l.trim()).length;
       if (texto && texto.trim()) {
         status.className = "import-status ok";
-        status.textContent = `✓ ${f.name} — carregado (${linhas} linha${linhas === 1 ? "" : "s"})`;
+        status.textContent = `✓ ${f.name}: carregado (${linhas} linha${linhas === 1 ? "" : "s"})`;
       } else {
         status.className = "import-status erro";
         // PDF sem texto extraível = provável escaneado (imagem). Sem a IA, o pdf.js não lê:
         // orienta a conectar o Gemini (OCR). Com a IA tentada mas vazia, é provável
         // instabilidade momentânea (ex.: 503) — sugere repetir em vez de "sem texto".
         status.textContent = comIA
-          ? `${f.name} — a IA não retornou texto agora (pode ser instabilidade momentânea). Tente de novo ou cole o texto.`
+          ? `${f.name}: a IA não retornou texto agora (pode ser instabilidade momentânea). Tente de novo ou cole o texto.`
           : ehPdf
-          ? `${f.name} — PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto.`
-          : `${f.name} — sem texto reconhecido. Cole manualmente.`;
+          ? `${f.name}. PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto.`
+          : `${f.name}: sem texto reconhecido. Cole manualmente.`;
       }
       if (onTexto) onTexto(texto || "", f);
     } catch (err) {
@@ -417,10 +417,10 @@ export function ligarImportArquivo(input, opts = {}) {
       const soNaNuvem = err && (err.name === "NotReadableError" || /NotReadableError/.test(String(err)));
       status.textContent =
         err && err.code === "PDF_PROTEGIDO"
-          ? "PDF protegido por senha — cole o texto manualmente."
+          ? "PDF protegido por senha: cole o texto manualmente."
           : soNaNuvem
-            ? `${f.name} — o arquivo está só na nuvem (OneDrive/Drive). Abra-o uma vez para baixar, ou marque "Manter sempre neste dispositivo", e tente de novo.`
-            : `✗ ${f.name} — não consegui ler. Cole o texto manualmente.`;
+            ? `${f.name}: o arquivo está só na nuvem (OneDrive/Drive). Abra-o uma vez para baixar, ou marque "Manter sempre neste dispositivo", e tente de novo.`
+            : `✗ ${f.name}: não consegui ler. Cole o texto manualmente.`;
     }
   });
 }

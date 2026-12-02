@@ -361,11 +361,11 @@ function perfilSeletorHTML(store, onde = "topo") {
         <div class="menu-rotulo">${perfis.length > 1 ? "Concursos" : "Concurso"}</div>
         ${perfis.map(item).join("")}
         <div class="menu-sep"></div>
-        <button class="menu-item" data-perfil-novo><span class="menu-ico">${icone("plus")}</span> Novo concurso</button>
-        <button class="menu-item" data-perfil-renomear><span class="menu-ico">${icone("pencil-line")}</span> Renomear este</button>
+        <button class="menu-item" data-perfil-novo>Adicionar concurso</button>
+        <button class="menu-item" data-perfil-renomear>Renomear este concurso</button>
         ${
           perfis.length > 1
-            ? `<button class="menu-item menu-item-danger" data-perfil-remover><span class="menu-ico">${icone("trash-2")}</span> Remover este</button>`
+            ? `<button class="menu-item menu-item-danger" data-perfil-remover>Remover este concurso</button>`
             : ""
         }
       </div>
@@ -388,7 +388,7 @@ function topbarHTML(store) {
   try {
     const ofe = store.ofensiva ? store.ofensiva() : null;
     if (ofe && ofe.atual > 0)
-      streakChip = `<button type="button" class="tb-chip tb-streak" data-nav="diagnostico" data-tip="Sequência de dias estudando — ver constância">${icone("flame")}<b>${ofe.atual}</b> ${ofe.atual === 1 ? "dia" : "dias"}</button>`;
+      streakChip = `<button type="button" class="tb-chip tb-streak" data-nav="diagnostico" data-tip="Sequência de dias estudando: ver constância">${icone("flame")}<b>${ofe.atual}</b> ${ofe.atual === 1 ? "dia" : "dias"}</button>`;
   } catch (_) {}
   // Cronômetro e lembretes saíram do topo: agora são botões FLUTUANTES (cronometro.js e
   // lembretes.js), presentes em todas as telas inclusive no foco. Aqui no topo ficam prova
@@ -1162,7 +1162,7 @@ function mostrarTelaRecuperacao(msg) {
     <p>Os seus dados de estudo <b>não foram apagados</b>. Eu é que não consegui lê-los agora.
     Enquanto esta tela estiver aqui, o app <b>não grava nada</b>, para não escrever por cima do que está guardado.</p>
     <p class="muted small">Costuma ser passageiro: feche tudo e abra de novo. Se insistir, o seu cofre da
-    nuvem continua lá — dá para começar do zero e restaurar com a sua senha.${msg ? ` <span class="recuperacao-erro">(${esc(msg)})</span>` : ""}</p>
+    nuvem continua lá: dá para começar do zero e restaurar com a sua senha.${msg ? ` <span class="recuperacao-erro">(${esc(msg)})</span>` : ""}</p>
     <div class="recuperacao-acoes">
       <button class="btn btn-primary" data-recarregar>Tentar abrir de novo</button>
       <button class="btn btn-ghost" data-zerar>Começar do zero mesmo assim</button>

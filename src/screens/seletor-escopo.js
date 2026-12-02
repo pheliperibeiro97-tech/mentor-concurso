@@ -161,7 +161,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     }
   }
 
-  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto — abri no caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
+  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto: abri no caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
 
   async function gerarDeMaterial() {
     const doc = (store.get().documentos || []).find((d) => d.id === estado.docId);
@@ -216,7 +216,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       const fora = avisos && avisos.semRelevancia && avisos.semRelevancia.length ? ` (sem nada sobre o foco: ${avisos.semRelevancia.join(", ").slice(0, 120)})` : "";
       if (tipo === "resumo" && res && res.id) {
         const fontesTxt = (escopo.fonte.fontes || []).join("; ");
-        toast(`Resumo pronto${fora} — abri no caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo — ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
+        toast(`Resumo pronto${fora}: abri no caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo · ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
       } else toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA)${fora}.`);
     });
   }
@@ -233,7 +233,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     } catch (e) { toast(humanizarErroIA(e), "erro"); }
     ocupado = false;
     if (!r) { rerender(); return toast("Sem conteúdo nessas fontes e tópicos.", "erro"); }
-    toast(estado.acervoIA ? "Resumo sintetizado — abri no caderno para você conferir e ajustar." : "Resumo compilado — abri no caderno para você editar.");
+    toast(estado.acervoIA ? "Resumo sintetizado: abri no caderno para você conferir e ajustar." : "Resumo compilado: abri no caderno para você editar.");
     abrirResultado(null, null, r);
   }
 
@@ -287,7 +287,7 @@ export function abrirSeletorEscopo(app, o = {}) {
 
   function materialHTML(st) {
     const docs = st.documentos || [];
-    if (!docs.length) return `<p class="muted small u-mt-8">Você ainda não importou nenhum material. Em <b>Materiais</b>, adicione um para gerar a partir dele — ou use <b>Várias fontes</b>.</p>`;
+    if (!docs.length) return `<p class="muted small u-mt-8">Você ainda não importou nenhum material. Em <b>Materiais</b>, adicione um para gerar a partir dele, ou use <b>Várias fontes</b>.</p>`;
     const doc = estado.docId ? docs.find((d) => d.id === estado.docId) : null;
     if (estado.docId && !doc) estado.docId = "";
     const blocos = (doc && doc.estrutura && doc.estrutura.blocos) || [];
@@ -298,7 +298,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       : "Material inteiro";
     return `
       <label class="est-campo">Material
-        ${campoMaterialHTML(st, { id: "escopo-mat", selecionado: estado.docId, vazio: "— escolha um material —", incluirVazio: false })}
+        ${campoMaterialHTML(st, { id: "escopo-mat", selecionado: estado.docId, vazio: "escolha um material", incluirVazio: false })}
       </label>
       ${ctx ? `<p class="muted small est-ctx">${icone("list-checks")} ${esc(ctx)}</p>` : ""}
       ${blocos.length ? `<div class="cfg-resumo est-partes">${icone("list-tree")} <b>${esc(resumoPartes)}</b> · <button type="button" class="lnk" data-se="partes">${estado.partesAbertas ? "Fechar partes" : `Escolher partes do índice (${blocos.length})`}</button></div>
@@ -320,7 +320,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     }).join("");
     const n = estado.sel.size;
     return `
-      <label class="vf-foco-lbl">Foco <span class="muted small">(opcional — vazio usa o conteúdo todo das fontes marcadas)</span>
+      <label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
         <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="ex.: prescrição e decadência" class="vf-foco" />
       </label>
       <div class="vf-barra u-mt-12">
@@ -336,7 +336,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   function acervoHTML(st) {
     const nT = estado.acervoTopicos === "todos" ? "Todos os tópicos" : plural(estado.acervoTopicos.length, "tópico", "tópicos");
     return `
-      <p class="muted small">Junta o que você já tem — os seus flashcards, o caderno de erros, a lei seca e a jurisprudência marcadas, os materiais — num resumo.</p>
+      <p class="muted small">Junta o que você já tem: os seus flashcards, o caderno de erros, a lei seca e a jurisprudência marcadas, os materiais: num resumo.</p>
       <div class="ger-fontes">${FONTES_ACERVO.map(([v, n]) => `<label class="ger-fonte-chip"><input type="checkbox" data-se="acervo" value="${v}" ${estado.acervo.has(v) ? "checked" : ""} /> ${n}</label>`).join("")}</div>
       <div class="cfg-resumo u-mt-12">${icone("tag")} <b>${esc(nT)}</b> · <button type="button" class="lnk" data-se="acervo-topicos">escolher</button></div>
       <div class="seg u-mt-12" role="group" aria-label="Como montar">
@@ -363,7 +363,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         ${cfg.pedeQuantidade ? `<div class="num-linha">Quantidade <div class="nivel-chips" role="group" aria-label="Quantidade">${[3, 5, 10, 15].map((q) => `<button type="button" class="chip${estado.n === q ? " on" : ""}" data-se="nq" data-v="${q}" aria-pressed="${estado.n === q}">${q}</button>`).join("")}
           <input type="number" data-se="n" min="1" max="30" value="${estado.n}" class="num-input est-n" aria-label="Outra quantidade" /></div></div>` : ""}
         ${!cfg.semNivel ? `<div class="num-linha">Nível <div class="nivel-chips" role="group" aria-label="Nível">${NIVEIS.map(([v, r]) => `<button type="button" class="chip${estado.dificuldade === v ? " on" : ""}" data-se="nivel" data-v="${v}" aria-pressed="${estado.dificuldade === v}">${r}</button>`).join("")}</div></div>` : ""}
-        ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">— sem caderno —</option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
+        ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">: sem caderno : </option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
       </div>`;
   }
 

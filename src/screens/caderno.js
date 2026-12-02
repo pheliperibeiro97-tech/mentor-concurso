@@ -49,7 +49,7 @@ function arvoreHTML(st) {
         <button type="button" class="cad-mini" data-action="cad-nova-pag" data-cad="${esc(c.id)}" data-tip="Nova página neste caderno" aria-label="Nova página em ${esc(c.nome)}">${icone("plus")}</button>
         <button type="button" class="cad-mini" data-action="cad-menu" data-cad="${esc(c.id)}" data-tip="Subcaderno, renomear, apagar" aria-label="Opções de ${esc(c.nome)}">${icone("ellipsis")}</button>
       </div>
-      ${aberto ? `${fs.map((f) => no(f, nivel + 1)).join("")}${ps.map((r) => pag(r, nivel + 1)).join("")}${!fs.length && !ps.length ? `<p class="cad-vazio muted small" style="--nivel:${nivel + 1}">Vazio — toque em + para criar uma página.</p>` : ""}` : ""}
+      ${aberto ? `${fs.map((f) => no(f, nivel + 1)).join("")}${ps.map((r) => pag(r, nivel + 1)).join("")}${!fs.length && !ps.length ? `<p class="cad-vazio muted small" style="--nivel:${nivel + 1}">Vazio. Toque em + para criar uma página.</p>` : ""}` : ""}
     </div>`;
   };
   const soltas = st.resumos.filter((r) => !r.cadernoId || !cads.some((c) => c.id === r.cadernoId)).sort((a, b) => titulo(a).localeCompare(titulo(b), "pt-BR"));
@@ -125,7 +125,7 @@ export function renderCaderno(cont, app) {
       <div class="cad-lado-acoes">
         <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">${icone("file-plus")} Página</button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">${icone("folder-plus")} Caderno</button>
-        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes, de um material) ou compilar do seu conteúdo — ele abre como página aqui.">${icone("sparkles")} Gerar</button>
+        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes, de um material) ou compilar do seu conteúdo: ele abre como página aqui.">${icone("sparkles")} Gerar</button>
       </div>
     </aside>
     <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r)}</section>

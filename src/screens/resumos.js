@@ -71,7 +71,7 @@ export default function renderResumos(root, app) {
   if (focoRes || abrirNovoTopico) visao = "lista";
   const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
   if (visao === "caderno") {
-    root.innerHTML = `${header("Caderno", "Seus cadernos, seções e páginas — resumos e anotações", segVisaoHTML())}<div class="cad-host"></div>`;
+    root.innerHTML = `${header("Caderno", "Seus cadernos, seções e páginas: resumos e anotações", segVisaoHTML())}<div class="cad-host"></div>`;
     renderCaderno(root.querySelector(".cad-host"), app);
     bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
     return;
@@ -86,7 +86,7 @@ export default function renderResumos(root, app) {
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />
       ${filtroTopicosBotaoHTML(st, filtroTop.sel, filtroTop.aberto)}
       <span class="spacer"></span>
-      <button class="btn btn-ia btn-sm" data-action="toggle-gerar" data-tip="Gerar um resumo com a IA — de um material, de várias fontes ou compilando o seu acervo (flashcards, erros, lei, juris).">${icone("sparkles")} Gerar com IA</button>
+      <button class="btn btn-ia btn-sm" data-action="toggle-gerar" data-tip="Gerar um resumo com a IA: de um material, de várias fontes ou compilando o seu acervo (flashcards, erros, lei, juris).">${icone("sparkles")} Gerar com IA</button>
       <button class="btn btn-add btn-sm" data-action="novo">Novo resumo</button>
     </div>
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
@@ -245,13 +245,13 @@ export default function renderResumos(root, app) {
       const id = el.getAttribute("data-id");
       if (id) {
         const r = st.resumos.find((x) => x.id === id);
-        if (r) imprimir(`Resumo — ${r.titulo}`, `<div class="print-meta">${esc(vinculoNome(st, r))}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`);
+        if (r) imprimir(`Resumo · ${r.titulo}`, `<div class="print-meta">${esc(vinculoNome(st, r))}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`);
         return;
       }
       // Botão do topo: imprime os resumos do filtro/busca atuais.
       const l = resumosFiltrados(st);
       if (!l.length) return toast("Nenhum resumo para imprimir com esse filtro.", "erro");
-      imprimir("Resumos — Mentor Concurso", printResumos(st, l));
+      imprimir("Resumos: Mentor Concurso", printResumos(st, l));
     },
     "mapa-mental": (el) => gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeResumo(el.getAttribute("data-id"))),
     // Gerar do resumo segue o padrão do app: comOcupado (spinner no botão + toast de
@@ -272,7 +272,7 @@ export default function renderResumos(root, app) {
       ]);
       if (dias) {
         store.agendarRevisaoResumo(id, parseInt(dias, 10));
-        toast(`Combinado — aviso você em ${plural(dias, "dia", "dias")}.`);
+        toast(`Combinado: aviso você em ${plural(dias, "dia", "dias")}.`);
       }
     },
     "rev-modo-resumo": (el) => {
@@ -368,7 +368,7 @@ function formHTML(st, e) {
     const t = st.topicos.find((x) => x.id === sel.topicoId);
     discId = t ? t.disciplinaId : "";
   }
-  const opcoesDisc = `<option value="">— sem disciplina —</option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">: sem disciplina : </option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
   return `
     <div class="card form-resumo">
       <h3>${e && e.id ? "Editar resumo" : "Novo resumo"}</h3>
@@ -419,7 +419,7 @@ function resumoHTML(st, r) {
                 : ""
             }
             <button class="lnk" data-action="ger-flashcards" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera flashcards com IA a partir deste resumo.">${icone("layers")} Flashcards</button>
-            <button class="lnk" data-action="ger-questoes" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera questões (IA) a partir deste resumo — múltipla escolha ou Certo/Errado.">${icone("notebook-pen")} Questões</button>
+            <button class="lnk" data-action="ger-questoes" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Gera questões (IA) a partir deste resumo: múltipla escolha ou Certo/Errado.">${icone("notebook-pen")} Questões</button>
             ${
               temTexto
                 ? marcarAberto.has(r.id)
@@ -442,7 +442,7 @@ function resumoHTML(st, r) {
         marcarAberto.has(r.id)
           ? `<div class="resumo-marcar"><p class="muted small u-m-0 u-mb-8">Marcação sobre o <b>texto extraído</b> do resumo (a formatação rica fica preservada na edição).</p><div class="mk-host" data-mk-host="${r.id}"></div></div>`
           : ocultar
-            ? `<div class="resumo-conteudo resumo-oculto muted"><i>Conteúdo oculto — tente recordar o que este resumo traz e toque em “Revelar conteúdo”.</i></div>`
+            ? `<div class="resumo-conteudo resumo-oculto muted"><i>Conteúdo oculto: tente recordar o que este resumo traz e toque em “Revelar conteúdo”.</i></div>`
             : temTexto
               ? `<div class="resumo-conteudo">
                   <p class="resumo-previa">${previa}</p>
@@ -467,7 +467,7 @@ function revisaoResumoHTML(r, vencida, modo, revelado) {
   const trava = modo === "recordar" && !revelado;
   return `<div class="ls-rev ls-rev-due res-rev">
       <div class="res-rev-topo">
-        <span class="rev-chamada">${icone("bell")} Hora de revisar — você ainda lembra deste resumo?</span>
+        <span class="rev-chamada">${icone("bell")} Hora de revisar: você ainda lembra deste resumo?</span>
         <span class="res-rev-modos">
           <button class="lnk ${modo === "reler" ? "on" : ""}" data-action="rev-modo-resumo" data-id="${r.id}" data-modo="reler" data-tip="Reler o resumo e se autoavaliar.">${icone("eye")} Reler</button>
           <button class="lnk ${modo === "recordar" ? "on" : ""}" data-action="rev-modo-resumo" data-id="${r.id}" data-modo="recordar" data-tip="Esconde o resumo; tente lembrar antes de revelar (recordação ativa).">${icone("brain")} Recordar</button>
@@ -530,8 +530,8 @@ function cadernosBarraHTML(st) {
     ${chip("todos", "Todos", st.resumos.length)}
     ${semN && cads.length ? chip("sem", "Sem caderno", semN) : ""}
     ${arvore.join("")}
-    <button type="button" class="lnk small" data-action="cad-novo">+ caderno</button>
-    ${atual ? `<span class="cad-acoes small">· <button type="button" class="lnk" data-action="cad-novo" data-pai="${esc(atual.id)}">+ subcaderno</button>${atual.entrada ? "" : ` · <button type="button" class="lnk" data-action="cad-renomear" data-cad="${esc(atual.id)}">renomear</button> · <button type="button" class="lnk lnk-danger" data-action="cad-apagar" data-cad="${esc(atual.id)}">apagar</button>`}</span>` : ""}
+    <button type="button" class="lnk small" data-action="cad-novo">Adicionar caderno</button>
+    ${atual ? `<span class="cad-acoes small">· <button type="button" class="lnk" data-action="cad-novo" data-pai="${esc(atual.id)}">Adicionar subcaderno</button>${atual.entrada ? "" : ` · <button type="button" class="lnk" data-action="cad-renomear" data-cad="${esc(atual.id)}">renomear</button> · <button type="button" class="lnk lnk-danger" data-action="cad-apagar" data-cad="${esc(atual.id)}">apagar</button>`}</span>` : ""}
   </div>`;
 }
 function resumosFiltrados(st) {
@@ -558,7 +558,7 @@ function printResumos(st, lista) {
 }
 function topicoOptions(st, disciplinaId, selecionado) {
   const tops = st.topicos.filter((t) => !disciplinaId || t.disciplinaId === disciplinaId);
-  return `<option value="">— sem tópico específico —</option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
+  return `<option value="">: sem tópico específico : </option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
 }
 function nomeTopico(st, t) {
   const d = st.disciplinas.find((x) => x.id === t.disciplinaId);

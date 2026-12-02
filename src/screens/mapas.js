@@ -141,7 +141,7 @@ export default function renderMapas(root, app) {
 
   root.innerHTML = `
     ${header("Mapas mentais", "Suas ideias em árvore. Crie a partir de tópico, material, resumo, tema, arquivo ou do zero; revise na escada da memória e gere flashcards e questões a partir deles.", imprimirBtn)}
-    ${due.length ? `<div class="card u-flex u-between u-wrap u-mb-16"><span>${icone("calendar-check")} <b>${due.length}</b> ${due.length === 1 ? "mapa vence" : "mapas vencem"} hoje — a fila do dia vive na Central de Revisões.</span><button class="btn btn-primary btn-sm" data-action="ir-central-mapas">Abrir a Central</button></div>` : ""}
+    ${due.length ? `<div class="card u-flex u-between u-wrap u-mb-16"><span>${icone("calendar-check")} <b>${due.length}</b> ${due.length === 1 ? "mapa vence" : "mapas vencem"} hoje. A fila do dia vive na Central de Revisões.</span><button class="btn btn-primary btn-sm" data-action="ir-central-mapas">Abrir a Central</button></div>` : ""}
     <div class="plano-h mapa-listhead" style="align-items:center">
       <h2>Todos os mapas</h2>
       <span class="cnt">${filtrados.length}${filtroTop ? ` de ${maps.length}` : ""}</span>
@@ -158,7 +158,7 @@ export default function renderMapas(root, app) {
         : maps.length
           ? vazio("Nenhum mapa neste filtro\nTroque o filtro ou gere um novo mapa.", gerarBtn, iconMapa)
           : vazio(
-              "Nenhum mapa mental ainda\nGere a partir de um tópico, material, resumo, tema livre ou arquivo — ou peça pelo Dossiê e pelo Mentor.",
+              "Nenhum mapa mental ainda\nGere a partir de um tópico, material, resumo, tema livre ou arquivo, ou peça pelo Dossiê e pelo Mentor.",
               gerarBtn,
               iconMapa
             )
@@ -178,7 +178,7 @@ export default function renderMapas(root, app) {
   bindActions(root, {
     "ir-central-mapas": () => app.navigate("revisoes"),
     abrir: (el) => abrir(el.getAttribute("data-id")),
-    "print-um": (el) => { const m = store.get().mapasMentais.find((x) => x.id === el.getAttribute("data-id")); if (m) imprimir(`Mapa mental — ${m.titulo}`, arvoreParaHTML(m)); },
+    "print-um": (el) => { const m = store.get().mapasMentais.find((x) => x.id === el.getAttribute("data-id")); if (m) imprimir(`Mapa mental: ${m.titulo}`, arvoreParaHTML(m)); },
     // MODO SELEÇÃO: 1º clique revela os checkboxes; depois "Imprimir marcados" (ou Cancelar).
     "imprimir-modo": () => {
       root.classList.add("mapas-sel");

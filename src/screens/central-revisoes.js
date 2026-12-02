@@ -72,9 +72,9 @@ function cardItem(it) {
   const acoes = it.acoes
     ? `<button class="btn btn-ghost btn-sm" data-action="rev-reprogramar" data-id="${it.id}" data-tip="Adiar para outra data">${icone("calendar-days")} Reprogramar</button>
        <span class="rev-grad u-flex-6" role="group" aria-label="Dar baixa: como foi lembrar?">
-         <button class="btn-grad bg-esqueci" data-action="rev-concluir" data-id="${it.id}" data-r="esqueci" data-tip="Esqueci — reinicia a curva (volta em 24h)">Esqueci</button>
-         <button class="btn-grad bg-lembrei" data-action="rev-concluir" data-id="${it.id}" data-r="lembrei" data-tip="Lembrei — sobe um degrau na escada">Lembrei</button>
-         <button class="btn-grad bg-facil" data-action="rev-concluir" data-id="${it.id}" data-r="facil" data-tip="Fácil — sobe dois degraus">Fácil</button>
+         <button class="btn-grad bg-esqueci" data-action="rev-concluir" data-id="${it.id}" data-r="esqueci" data-tip="Esqueci: reinicia a curva (volta em 24h)">Esqueci</button>
+         <button class="btn-grad bg-lembrei" data-action="rev-concluir" data-id="${it.id}" data-r="lembrei" data-tip="Lembrei: sobe um degrau na escada">Lembrei</button>
+         <button class="btn-grad bg-facil" data-action="rev-concluir" data-id="${it.id}" data-r="facil" data-tip="Fácil: sobe dois degraus">Fácil</button>
        </span>
        <button class="rev-remover" data-action="rev-remover" data-id="${it.id}" data-tip="Remover da fila de revisão">${icone("trash-2")}</button>`
     : "";
@@ -150,7 +150,7 @@ export default function renderCentralRevisoes(root, app) {
   const listaVazia = !atrasadas.length && !hoje.length && !proximas.length;
 
   root.innerHTML = `
-    ${header("Central de Revisões", "O que sua memória pede hoje — cada item no ponto ideal da curva do esquecimento.")}
+    ${header("Central de Revisões", "O que sua memória pede hoje: cada item no ponto ideal da curva do esquecimento.")}
 
     <section class="scorecard rev-cards">
       <div class="sc-pilar ${cont.atrasadas ? "rev-alerta" : ""}"><span class="kpi-ico">${icone("triangle-alert")}</span><span class="sc-num">${cont.atrasadas}</span><span class="sc-rot">Atrasadas</span></div>
@@ -250,7 +250,7 @@ export default function renderCentralRevisoes(root, app) {
       const grau = el.getAttribute("data-r") || "lembrei";
       const dias = store.concluirRevisao(id, el.getAttribute("data-titulo") || "", grau);
       focoRev.feitas[id] = true;
-      if (dias != null) toast(grau === "esqueci" ? `Volta ${dias === 1 ? "amanhã" : `em ${dias} dias`} para fixar.` : `Revisada — próxima em ${dias} ${dias === 1 ? "dia" : "dias"}.`, "ok");
+      if (dias != null) toast(grau === "esqueci" ? `Volta ${dias === 1 ? "amanhã" : `em ${dias} dias`} para fixar.` : `Revisada: próxima em ${dias} ${dias === 1 ? "dia" : "dias"}.`, "ok");
       focoRev.idx++;
       focoRev.revelado = false;
       atualizarFocoRev(root, store);
@@ -269,7 +269,7 @@ export default function renderCentralRevisoes(root, app) {
       const grau = ok === total ? "facil" : ok >= Math.ceil(total * 0.6) ? "lembrei" : "esqueci";
       focoRev.clozeGrau = grau;
       const sc = card.querySelector(".cl-score");
-      if (sc) sc.innerHTML = `<b class="${ok === total ? "cl-full" : ""}">${ok}/${total}</b> ${ok === total ? "— completou! " + icone("party-popper") : "corretas"}`;
+      if (sc) sc.innerHTML = `<b class="${ok === total ? "cl-full" : ""}">${ok}/${total}</b> ${ok === total ? ": completou! " + icone("party-popper") : "corretas"}`;
       const acoes = card.querySelector(".fq-rev-acoes");
       if (acoes) acoes.innerHTML = `<span class="rev-cl-grade rev-cl-${grau}">${grau === "esqueci" ? "Esqueci" : grau === "facil" ? "Fácil" : "Lembrei"} · automático</span><button class="btn btn-primary" data-action="rev-cloze-continuar">${icone("arrow-right")} Continuar</button>`;
     },
@@ -278,7 +278,7 @@ export default function renderCentralRevisoes(root, app) {
       const grau = focoRev.clozeGrau || "lembrei";
       const dias = store.concluirRevisao(it.id, it.titulo, grau);
       focoRev.feitas[it.id] = true;
-      if (dias != null) toast(grau === "esqueci" ? `Volta ${dias === 1 ? "amanhã" : `em ${dias} dias`} para fixar.` : `Revisada — próxima em ${dias} ${dias === 1 ? "dia" : "dias"}.`, "ok");
+      if (dias != null) toast(grau === "esqueci" ? `Volta ${dias === 1 ? "amanhã" : `em ${dias} dias`} para fixar.` : `Revisada: próxima em ${dias} ${dias === 1 ? "dia" : "dias"}.`, "ok");
       focoRev.clozeGrau = null;
       focoRev.idx++;
       focoRev.revelado = false;
@@ -324,8 +324,8 @@ export default function renderCentralRevisoes(root, app) {
       if (dias == null) return;
       // Ponte: oferece REGISTRAR O TEMPO da revisão (abre o registro pré-preenchido: tópico + fase R).
       const msg = grau === "esqueci"
-        ? `Sem problema — volta ${dias === 1 ? "amanhã" : `em ${dias} dias`} para fixar.`
-        : `Revisão concluída — próxima em ${dias} ${dias === 1 ? "dia" : "dias"}.`;
+        ? `Sem problema: volta ${dias === 1 ? "amanhã" : `em ${dias} dias`} para fixar.`
+        : `Revisão concluída: próxima em ${dias} ${dias === 1 ? "dia" : "dias"}.`;
       toast(
         msg,
         "ok",
@@ -340,7 +340,7 @@ export default function renderCentralRevisoes(root, app) {
     "rev-remover": async (el) => {
       const it = store.revisoesConsolidadas().find((x) => x.id === el.getAttribute("data-id"));
       if (!it) return;
-      if (!(await confirmar(`Remover a revisão de "${it.titulo}" da fila?\n\nO ${it.tipo === "topico" ? "tópico" : it.tipo} em si NÃO é apagado — só deixa de estar agendado para revisão.`))) return;
+      if (!(await confirmar(`Remover a revisão de "${it.titulo}" da fila?\n\nO ${it.tipo === "topico" ? "tópico" : it.tipo} em si NÃO é apagado. Só deixa de estar agendado para revisão.`))) return;
       store.removerRevisao(it.id);
       toast("Revisão removida da fila.", "ok");
       app.refresh();
@@ -439,7 +439,7 @@ function conteudoRevelado(st, it) {
     if (resumos.length && resumos[0].conteudoHTML) {
       return `<div class="fq-rev-conteudo">${sanitize(resumos[0].conteudoHTML)}</div>`;
     }
-    return `<div class="fq-rev-conteudo"><p>Revise mentalmente o essencial de <b>${esc(it.titulo)}</b> — o que caiu, os pontos-chave e onde você erra.</p><p class="muted small">Dica: marque as palavras-chave (grifo amarelo) ou crie um resumo deste tópico para elas aparecerem aqui.</p></div>`;
+    return `<div class="fq-rev-conteudo"><p>Revise mentalmente o essencial de <b>${esc(it.titulo)}</b>. O que caiu, os pontos-chave e onde você erra.</p><p class="muted small">Dica: marque as palavras-chave (grifo amarelo) ou crie um resumo deste tópico para elas aparecerem aqui.</p></div>`;
   }
   if (it.tipo === "mapa") {
     return `<div class="fq-rev-conteudo"><p>Percorra de cabeça os ramos do mapa <b>${esc(it.titulo)}</b>. Abra a tela de Mapas depois se quiser rever o mapa completo.</p></div>`;
@@ -451,7 +451,7 @@ function conteudoRevelado(st, it) {
 function revCardHTML(st, it, revelado, feita) {
   const ti = TIPO_INFO[it.tipo] || TIPO_INFO.topico;
   const meta = [ti.nome, it.disciplinaNome && it.disciplinaNome !== "—" ? it.disciplinaNome : null].filter(Boolean).join(" · ");
-  const tags = `<div class="fq-tags"><span class="fq-tag" style="color:${ti.cor};background:color-mix(in srgb, ${ti.cor} 16%, transparent)">${icone(ti.ico)} ${esc(ti.nome)}</span>${it.disciplinaNome && it.disciplinaNome !== "—" ? `<span class="fq-tag">${esc(it.disciplinaNome)}</span>` : ""}</div>`;
+  const tags = `<div class="fq-tags"><span class="fq-tag" style="color:${ti.cor};background:color-mix(in srgb, ${ti.cor} 16%, transparent)">${icone(ti.ico)} ${esc(ti.nome)}</span>${it.disciplinaNome && it.disciplinaNome !== ": " ? `<span class="fq-tag">${esc(it.disciplinaNome)}</span>` : ""}</div>`;
   if (feita) {
     return `<div class="fq-revcard is-feita" data-id="${it.id}">
       ${tags}
@@ -492,7 +492,7 @@ function revCardHTML(st, it, revelado, feita) {
     <div class="fq-rev-acoes">
       <button class="btn btn-ghost" data-action="rev-foco-pular" data-tip="Não dar baixa agora (Espaço)">Pular</button>
       <span class="rev-grad u-flex-6" role="group" aria-label="Como foi lembrar?">
-        <button class="btn-grad bg-esqueci" data-action="rev-foco-concluir" data-id="${it.id}" data-titulo="${esc(it.titulo)}" data-r="esqueci" data-tip="Reinicia a curva — volta em 24h (tecla 1)">Esqueci</button>
+        <button class="btn-grad bg-esqueci" data-action="rev-foco-concluir" data-id="${it.id}" data-titulo="${esc(it.titulo)}" data-r="esqueci" data-tip="Reinicia a curva: volta em 24h (tecla 1)">Esqueci</button>
         <button class="btn-grad bg-lembrei" data-action="rev-foco-concluir" data-id="${it.id}" data-titulo="${esc(it.titulo)}" data-r="lembrei" data-tip="Sobe um degrau na escada (tecla 2 ou Enter)">Lembrei</button>
         <button class="btn-grad bg-facil" data-action="rev-foco-concluir" data-id="${it.id}" data-titulo="${esc(it.titulo)}" data-r="facil" data-tip="Sobe dois degraus (tecla 3)">Fácil</button>
       </span>
@@ -508,7 +508,7 @@ function revConclusaoHTML(feitas, total) {
       <h2>Revisões em dia</h2>
       <p class="muted">Você concluiu <b>${feitas}</b> de ${total} ${total === 1 ? "revisão" : "revisões"} nesta sessão.</p>
       <div class="fq-conclusao-acoes">
-        ${fc ? `<button class="btn btn-primary btn-lg" data-action="rev-foco-flashcards" data-tip="Emenda a revisão de flashcards em tela cheia — fecha o dia num funil só.">${icone("layers")} Continuar com ${fc} ${fc === 1 ? "flashcard" : "flashcards"}</button>` : ""}
+        ${fc ? `<button class="btn btn-primary btn-lg" data-action="rev-foco-flashcards" data-tip="Emenda a revisão de flashcards em tela cheia: fecha o dia num funil só.">${icone("layers")} Continuar com ${fc} ${fc === 1 ? "flashcard" : "flashcards"}</button>` : ""}
         ${feitas ? `<button class="btn btn-soft btn-lg" data-action="rev-foco-registrar" data-tip="Lança o tempo desta sessão de revisão (usa o cronômetro do foco).">${icone("clock-3")} Registrar tempo</button>` : ""}
         <button class="btn ${fc ? "btn-ghost" : "btn-primary"} btn-lg" data-action="sair-foco">${icone("check")} Concluir</button>
       </div>

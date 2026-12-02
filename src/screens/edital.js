@@ -121,7 +121,7 @@ function sugIAHTML(store, carregando = "", rel = null) {
   const alvo = conc ? [conc.banca, conc.cargo].filter(Boolean).join(" · ") : "";
   return `<div class="card sug-rel">
     <div class="plano-h"><span class="orb orb-sm" aria-hidden="true"></span><h2>Sugerir relevância</h2><span class="muted small">pesquisa</span></div>
-    <p class="muted small">Aqui a IA <b>sugere</b> quais temas mais caem. São <b>estimativas conforme a pesquisa — confira antes de aplicar</b> (o Mentor sugere, você decide). Para o <b>melhor resultado</b>, importe suas <b>provas anteriores</b> em Questões ▸ "De uma prova anterior".</p>
+    <p class="muted small">Aqui a IA <b>sugere</b> quais temas mais caem. São <b>estimativas conforme a pesquisa: confira antes de aplicar</b> (o Mentor sugere, você decide). Para o <b>melhor resultado</b>, importe suas <b>provas anteriores</b> em Questões ▸ "De uma prova anterior".</p>
     <div class="barra-acoes u-mb-8">
       <button class="btn ${nProvas ? "btn-primary" : "btn-ghost"} btn-sm" data-action="sug-provas" ${carregando || !nProvas ? "disabled" : ""} data-tip="${nProvas ? `Analisa as ${nProvas} questões das suas provas importadas (incidência real).` : "Importe provas anteriores para usar esta opção."}">${carregando === "provas" ? "Analisando…" : `Pelas minhas provas (${nProvas})`}</button>
       <button class="btn btn-ghost btn-sm" data-action="sug-web" ${carregando ? "disabled" : ""} data-tip="Pesquisa na web o 'raio-x' da banca/cargo${alvo ? ` (${esc(alvo)})` : ""} e estima a relevância, com fontes.">${carregando === "web" ? "Pesquisando…" : "Pesquisar na web"}</button>
@@ -133,7 +133,7 @@ function sugIAHTML(store, carregando = "", rel = null) {
         )
         .join("")}
     </div>
-    ${!nProvas ? `<p class="muted small u-m-0 u-mb-4">${icone("bar-chart-3")} Você ainda não importou provas — a opção pelas suas provas (a mais confiável) aparece depois da primeira importação.</p>` : ""}
+    ${!nProvas ? `<p class="muted small u-m-0 u-mb-4">${icone("bar-chart-3")} Você ainda não importou provas: a opção pelas suas provas (a mais confiável) aparece depois da primeira importação.</p>` : ""}
     ${rel && !rel.itens.length ? `<div class="muted small u-mt-12">A pesquisa não retornou sugestões aplicáveis aos seus tópicos.${rel.fonte === "web" ? " Defina a banca e o cargo do concurso para melhorar a busca." : ""}</div>` : ""}
   </div>`;
 }
@@ -156,7 +156,7 @@ function adSugRel(store, r, estado) {
       ? `Pelas suas provas (${plural(r.total || 0, "questão analisada", "questões analisadas")}): a relevância é a participação do tema na prova.`
       : r.fonte === "material"
         ? `De “${esc(r.titulo)}”: o percentual é a fatia do tema dentro da disciplina; o nível vem do acumulado (primeiros 50% = 95, até 75% = 70, até 90% = 40, resto = 15).`
-        : `Pela web: estimativa — confira nas fontes.`;
+        : `Pela web: estimativa. Confira nas fontes.`;
   const fontes = r.fonte === "web" && (r.fontesWeb || []).length
     ? ` Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ↗</a>`).join(" · ")}`
     : "";
@@ -172,7 +172,7 @@ function adSugRel(store, r, estado) {
     legenda: () => `${cabec}${fontes} Vem marcado o que AUMENTA a relevância.`,
     ferramentas: () => [
       temOficial ? `<button type="button" class="btn btn-ghost btn-sm${estado.dividir ? " on" : ""}" data-action="sug-dividir" aria-pressed="${!!estado.dividir}" data-tip="Quando um item do edital oficial virou vários tópicos seus, divide a relevância entre eles (não infla a soma).">${icone("scale")} Dividir no mesmo item do edital</button>` : "",
-      r.fonte === "web" ? `<button type="button" class="btn btn-ghost btn-sm" data-action="sug-imprimir" data-tip="Documento com a tabela, o detalhamento e as fontes — imprima ou salve em PDF.">${icone("printer")} Imprimir</button>` : "",
+      r.fonte === "web" ? `<button type="button" class="btn btn-ghost btn-sm" data-action="sug-imprimir" data-tip="Documento com a tabela, o detalhamento e as fontes: imprima ou salve em PDF.">${icone("printer")} Imprimir</button>` : "",
     ].join(""),
     rotuloPe: (n) => (n ? `Aplicar relevância a ${plural(n, "tópico", "tópicos")}` : "Aplicar"),
     linha: (x, i, { modo, pv }) => {
@@ -193,16 +193,16 @@ function adSugRel(store, r, estado) {
 // Documento imprimível (→ PDF pelo navegador) com o resumo da pesquisa de relevância.
 function printSugRel(r) {
   const linhas = r.itens
-    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : "—"}</td></tr>`)
+    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : ": "}</td></tr>`)
     .join("");
   const tabela = `<table class="tabela"><thead><tr><th>Tópico</th><th style="text-align:right">Relevância estimada</th><th>Confiança</th></tr></thead><tbody>${linhas}</tbody></table>`;
   const fontes = (r.fontesWeb || []).length
     ? `<ul>${r.fontesWeb.map((f) => `<li><a href="${esc(urlSegura(f.uri) || "#")}">${esc(f.titulo)}</a></li>`).join("")}</ul>`
-    : "<p>—</p>";
+    : "<p>: </p>";
   const detalhe = r.resumo ? `<h2>Detalhamento</h2><div class="print-prosa">${esc(r.resumo).replace(/\n+/g, "<br>")}</div>` : "";
   return `
     <p class="print-meta">${r.alvo ? esc(r.alvo) + " · " : ""}Pesquisa de relevância (web)</p>
-    <p><i>Estas são <b>estimativas</b> obtidas por pesquisa na web — confira antes de usar. Para o resultado mais confiável, baseie-se nas suas provas anteriores importadas. As fontes abaixo são <b>referências</b> para conferência; o app não copia o conteúdo delas.</i></p>
+    <p><i>Estas são <b>estimativas</b> obtidas por pesquisa na web: confira antes de usar. Para o resultado mais confiável, baseie-se nas suas provas anteriores importadas. As fontes abaixo são <b>referências</b> para conferência; o app não copia o conteúdo delas.</i></p>
     <h2>Relevância estimada por tópico</h2>
     ${tabela}
     ${detalhe}
@@ -224,7 +224,7 @@ function oficialHTML(store, recolar = false, diff = null) {
   if (r && recolar) {
     return `<div class="card oficial-card">
       <h3>${icone("clipboard-list")} Revalidar o checklist da banca (ver o que mudou)</h3>
-      <p class="muted small">Traga o <b>novo edital</b> (ex.: uma retificação da banca). O app vai te mostrar o <b>que mudou</b> em relação ao atual — <b>itens novos</b>, <b>removidos</b> e possíveis <b>renomeações</b> — e você confirma. As renomeações viram <b>sinônimos</b>, então a cobertura que você já tem é preservada.</p>
+      <p class="muted small">Traga o <b>novo edital</b> (ex.: uma retificação da banca). O app vai te mostrar o <b>que mudou</b> em relação ao atual. <b>itens novos</b>, <b>removidos</b> e possíveis <b>renomeações</b>: e você confirma. As renomeações viram <b>sinônimos</b>, então a cobertura que você já tem é preservada.</p>
       <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="PDF ou .txt.">${icone("paperclip")} Importar de arquivo<input id="oficial-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
       <textarea id="oficial-texto" rows="6" placeholder="novo edital da banca…"></textarea>
       <div class="form-acoes"><button class="btn btn-ghost" data-action="oficial-recolar-cancelar">Cancelar</button><button class="btn btn-primary" data-action="oficial-conferir-mudancas">Conferir o que mudou</button></div>
@@ -244,12 +244,12 @@ function oficialHTML(store, recolar = false, diff = null) {
     .map((l) => `<li class="oficial-lac">
         <span class="oficial-ref">${icone("triangle-alert")} ${esc(l.ref)}${l.disciplina ? ` <span class="muted small">(${esc(l.disciplina)})</span>` : ""}</span>
         <span class="spacer"></span>
-        <select class="oficial-vinc" data-item="${l.id}"><option value="">— vincular a um tópico seu —</option>${opcoesTop}</select>
+        <select class="oficial-vinc" data-item="${l.id}"><option value="">: vincular a um tópico seu : </option>${opcoesTop}</select>
         <button class="lnk" data-action="oficial-dispensar" data-item="${l.id}" data-tip="Marcar como não aplicável (some das lacunas).">dispensar</button>
       </li>`)
     .join("");
   const extras = r.extras.length
-    ? `<div class="muted small u-mt-12">${icone("plus")} <b>Extras</b> — seus tópicos que não casam com nenhum item oficial (aprofundamento, ou nome diferente; se for o caso, adicione um sinônimo): ${r.extras.map((t) => esc(t.nome)).join(" · ")}</div>`
+    ? `<div class="muted small u-mt-12"><b>Extras:</b> seus tópicos que não casam com nenhum item oficial (aprofundamento, ou nome diferente; se for o caso, adicione um sinônimo): ${r.extras.map((t) => esc(t.nome)).join(" · ")}</div>`
     : "";
   return `<div class="card oficial-card">
     <div class="plano-h"><h2>Checklist da banca</h2></div>
@@ -260,12 +260,12 @@ function oficialHTML(store, recolar = false, diff = null) {
       <span class="painel-num"><b class="num">${r.lacunas.length}</b><span>lacunas</span></span>
       <span class="painel-num"><b class="num">${r.extras.length}</b><span>extras</span></span>
     </div>
-    ${r.multi ? `<p class="muted small u-m-0 u-mb-8">${icone("shuffle")} <b>${r.multi} ${r.multi === 1 ? "item" : "itens"}</b> do edital ${r.multi === 1 ? "está dividido" : "estão divididos"} em <b>vários tópicos</b> seus — a relevância/incidência desse item é <b>compartilhada</b> entre eles (não some nem é contada em dobro). Ao aplicar relevância, dá para <b>dividir</b> entre os tópicos do mesmo item.</p>` : ""}
+    ${r.multi ? `<p class="muted small u-m-0 u-mb-8">${icone("shuffle")} <b>${r.multi} ${r.multi === 1 ? "item" : "itens"}</b> do edital ${r.multi === 1 ? "está dividido" : "estão divididos"} em <b>vários tópicos</b> seus. A relevância/incidência desse item é <b>compartilhada</b> entre eles (não some nem é contada em dobro). Ao aplicar relevância, dá para <b>dividir</b> entre os tópicos do mesmo item.</p>` : ""}
     ${
       r.lacunas.length
-        ? `<div class="oficial-acoes"><button class="btn btn-primary btn-sm" data-action="oficial-criar-lacunas">${icone("plus")} Criar tópicos para as ${plural(r.lacunas.length, "lacuna", "lacunas")}</button></div>
+        ? `<div class="oficial-acoes"><button class="btn btn-primary btn-sm" data-action="oficial-criar-lacunas">Criar tópicos para as ${plural(r.lacunas.length, "lacuna", "lacunas")}</button></div>
            <ul class="oficial-lista">${lacunas}</ul>`
-        : `<p class="muted small u-m-0 u-mt-8">${icone("check")} Nenhuma lacuna — todos os itens oficiais têm um tópico seu.</p>`
+        : `<p class="muted small u-m-0 u-mt-8">${icone("check")} Nenhuma lacuna: todos os itens oficiais têm um tópico seu.</p>`
     }
     ${extras}
     ${r.ignorados ? `<p class="muted small u-mt-8">${plural(r.ignorados, "item dispensado", "itens dispensados")}.</p>` : ""}
@@ -441,14 +441,14 @@ const EXEMPLO_AULAS = "Ex.:\nDIREITO CONSTITUCIONAL\nAula 00: Apresentação do 
 function ajudaMapaHTML() {
   return `<details class="ed-ajuda"><summary>Como o app monta o mapa</summary><div class="ed-ajuda-corpo">
       <p class="u-m-0">Cada aula é uma linha. O app aceita as duas formas que as grades usam: <b>Aula 01: assunto; assunto</b> (nome antes do "<b>:</b>") e <b>Aula 01 - assunto. assunto</b> (nome antes do traço). Os assuntos são separados por "<b>;</b>", por ponto final seguido de maiúscula, por bullets ou por numeração; um subtópico com ":" e vírgulas ("Classes de palavras: substantivo, adjetivo") fica inteiro. Linha sem "<b>:</b>" e sem traço é continuação da aula anterior.</p>
-      <p><b>Mais de uma disciplina no mesmo texto</b>: separe em blocos, cada um começando por uma linha com o nome da disciplina — solto (<b>DIREITO PENAL</b>, desde que o nome bata com uma disciplina do seu edital) ou com rótulo (<b>Disciplina: Direito Penal</b>, que sempre funciona). As aulas seguintes pertencem a esse bloco, e cada bloco pode ter a sua "Aula 00" sem conflito. <b>É a disciplina que limita o vínculo</b>: uma aula de Penal só casa com tópicos de Penal. Sem nenhum cabeçalho, o app trata tudo como uma disciplina só — você escolhe qual na revisão.</p>
+      <p><b>Mais de uma disciplina no mesmo texto</b>: separe em blocos, cada um começando por uma linha com o nome da disciplina. Solto (<b>DIREITO PENAL</b>, desde que o nome bata com uma disciplina do seu edital) ou com rótulo (<b>Disciplina: Direito Penal</b>, que sempre funciona). As aulas seguintes pertencem a esse bloco, e cada bloco pode ter a sua "Aula 00" sem conflito. <b>É a disciplina que limita o vínculo</b>: uma aula de Penal só casa com tópicos de Penal. Sem nenhum cabeçalho, o app trata tudo como uma disciplina só: você escolhe qual na revisão.</p>
       <p class="u-m-0">Cada assunto é ligado aos seus tópicos pelo nome (＋ sinônimos), montando o mapa aula ↔ tópico ↔ edital. <b>Nada disso muda a sua estrutura</b>: o que não casar fica listado como pendente na aula.</p>
     </div></details>`;
 }
 function aulasImportHTML(texto = "") {
   return `<div class="card cursinho-card">
     <h3>${icone("library")} Trazer a divisão do cursinho</h3>
-    <p class="muted small">Traga a divisão de aulas do seu cursinho — uma aula por bloco, com os assuntos que ela cobre.</p>
+    <p class="muted small">Traga a divisão de aulas do seu cursinho: uma aula por bloco, com os assuntos que ela cobre.</p>
     <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="PDF ou .txt. Pode arrastar aqui.">${icone("paperclip")} Importar de arquivo<input id="aulas-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
     <textarea id="aulas-texto" rows="7" placeholder="${esc(EXEMPLO_AULAS)}">${esc(texto)}</textarea>
     ${ajudaMapaHTML()}
@@ -463,17 +463,17 @@ function aulasImportHTML(texto = "") {
 function addDiscPanelHTML(texto = "", porItem = false) {
   return `<div class="card">
     <h3>Adicionar ao edital</h3>
-    <p class="muted small u-m-0 u-mb-8">Traga o conteúdo programático — disciplinas e tópicos.</p>
+    <p class="muted small u-m-0 u-mb-8">Traga o conteúdo programático: disciplinas e tópicos.</p>
     <details class="ed-ajuda"><summary>Como o app separa</summary><div class="ed-ajuda-corpo">
       <p>Uma disciplina por linha (em MAIÚSCULAS ou terminada em ":") e os tópicos nas linhas seguintes. Também vale digitar só uma disciplina. O app separa e mostra tudo para você revisar antes de aplicar.</p>
-      <p><b>Por frase</b> (padrão): cada frase do texto vira um tópico — bom para edital escrito em texto corrido. O corte é no ponto final, respeitando abreviações ("arts. 1º a 12") e o que está entre parênteses.</p>
-      <p><b>Por item do edital</b>: cada item <b>numerado</b> vira UM tópico e o número é preservado ("(39) Propriedade · Função social · …"). Use quando o edital for numerado — em concurso de magistratura o item numerado é o <b>ponto</b> sorteado na prova oral.</p>
+      <p><b>Por frase</b> (padrão): cada frase do texto vira um tópico. Bom para edital escrito em texto corrido. O corte é no ponto final, respeitando abreviações ("arts. 1º a 12") e o que está entre parênteses.</p>
+      <p><b>Por item do edital</b>: cada item <b>numerado</b> vira UM tópico e o número é preservado ("(39) Propriedade · Função social · …"). Use quando o edital for numerado: em concurso de magistratura o item numerado é o <b>ponto</b> sorteado na prova oral.</p>
     </div></details>
     <div class="seg u-mb-8 ed-modo-seg" role="group" aria-label="Como quebrar os tópicos"${(texto || "").trim().split("\n").filter((l) => l.trim()).length > 1 ? "" : " hidden"}>
       <button type="button" class="${porItem ? "" : "on"}" data-action="ed-modo" data-modo="frase" data-tip="Cada frase vira um tópico. Bom para edital em texto corrido.">Por frase</button>
       <button type="button" class="${porItem ? "on" : ""}" data-action="ed-modo" data-modo="item" data-tip="Cada item numerado vira um tópico, com o número preservado. Bom para edital numerado.">Por item do edital</button>
     </div>
-    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do edital.")}">${icone("paperclip")}<span><b>PDF ou .txt do edital</b> — clique ou arraste</span>
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do edital.")}">${icone("paperclip")}<span><b>PDF ou .txt do edital</b>: clique ou arraste</span>
       <input id="ed-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
     </label>
     <textarea id="ed-texto" rows="7" placeholder="Ex.: uma disciplina (uma linha):&#10;Direito Previdenciário&#10;&#10;Ou o edital completo:&#10;DIREITO CONSTITUCIONAL&#10;Princípios fundamentais; Direitos e garantias fundamentais&#10;Organização do Estado&#10;&#10;DIREITO ADMINISTRATIVO:&#10;Atos administrativos; Licitações; Servidores públicos">${esc(texto)}</textarea>
@@ -521,7 +521,7 @@ function edInfo(discs, st) {
   const alertaTop = (di, ti) => {
     const t = String(discs[di].topicos[ti] || "").trim();
     if (!t) return "Tópico vazio";
-    if (t.length > ED_LONGO) return "Muito longo — talvez sejam vários tópicos";
+    if (t.length > ED_LONGO) return "Muito longo: talvez sejam vários tópicos";
     return "";
   };
   const alertaDisc = (di) => (!String(discs[di].nome || "").trim() ? "Disciplina sem nome" : "");
@@ -614,7 +614,7 @@ function editalArvoreHTML(estado, st) {
         </div>
         <ul class="pv-arv-tops" id="ed-tops-${di}"${aberto ? "" : " hidden"}>
           ${tops.map(topHTML).join("")}
-          ${filtrando ? "" : `<li class="pv-arv-add"><button type="button" class="lnk pv-lnk" data-action="ed-add-top" data-d="${di}">${icone("plus")} tópico</button></li>`}
+          ${filtrando ? "" : `<li class="pv-arv-add"><button type="button" class="lnk pv-lnk" data-action="ed-add-top" data-d="${di}">Adicionar tópico</button></li>`}
         </ul>
       </section>`;
   };
@@ -625,7 +625,7 @@ function editalArvoreHTML(estado, st) {
         <span class="pv-sep">·</span><span><b class="pv-mono">${nt}</b> ${nt === 1 ? "tópico incluído" : "tópicos incluídos"}</span>
         ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção</span>` : ""}
         <span class="pv-sp"></span>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA — útil quando o texto veio bagunçado (OCR, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA: útil quando o texto veio bagunçado (OCR, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
       </div>
       <div class="pv-barra">
         ${filtro("todos", "Todas", discs.length)}
@@ -636,7 +636,7 @@ function editalArvoreHTML(estado, st) {
         <button type="button" class="lnk pv-lnk" data-action="ed-todas">Marcar todas</button>
         <button type="button" class="lnk pv-lnk" data-action="ed-nenhuma">Nenhuma</button>
       </div>
-      <p class="pv-legenda">${icone("info")}<span>Marcar uma disciplina inclui todos os tópicos dela, menos os que já estão no edital — esses vêm de fora e só entram se você marcar um a um.</span></p>
+      <p class="pv-legenda">${icone("info")}<span>Marcar uma disciplina inclui todos os tópicos dela, menos os que já estão no edital: esses vêm de fora e só entram se você marcar um a um.</span></p>
     </div>`;
 
   // O botão diz o que acontece: tópicos EM disciplinas, e quantas delas são novas (a existente
@@ -646,7 +646,7 @@ function editalArvoreHTML(estado, st) {
   const rotulo = nt ? `Adicionar ${plural(nt, "tópico", "tópicos")} em ${plural(nd, "disciplina", "disciplinas")}${qualDisc}` : nd ? `Adicionar ${plural(novas || nd, "disciplina", "disciplinas")}${novas ? (novas === 1 ? " nova" : " novas") : ""}` : "Adicionar";
   const pe = `<div class="pv-pe">
       <button type="button" class="btn btn-ghost" data-action="voltar-ed" data-tip-pos="cima-esq" data-tip="Volta ao texto colado para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>
-      <button type="button" class="lnk pv-lnk" data-action="ed-add-disc">${icone("plus")} disciplina</button>
+      <button type="button" class="lnk pv-lnk" data-action="ed-add-disc">Adicionar disciplina</button>
       <span class="pv-sp"></span>
       <button type="button" class="btn btn-ghost pv-descartar" data-action="descartar-ed">Descartar</button>
       <button type="button" class="btn btn-primary" data-action="aceitar-ed" ${nd || nt ? "" : "disabled"}>${esc(rotulo)}</button>
@@ -1027,10 +1027,10 @@ function aulasArvoreHTML(est, st, store) {
     if (v.tipo === "fora") return `<span class="pv-chip" data-tip="A disciplina destas aulas está fora do seu edital: nada é vinculado.">fora do edital</span>`;
     const rot = v.topicoId ? `${icone("link")} ${esc(nomeTop(v.topicoId))}` : v.tipo === "nenhum" ? "sem vínculo (escolhido)" : "sem tópico";
     const cls = v.tipo === "exato" || v.tipo === "manual" ? " is-ligado" : v.tipo === "parcial" ? " is-incerto" : v.tipo === "nenhum" ? "" : " is-sem";
-    const dica = v.tipo === "parcial" ? "Casou por parte do nome — confira ou escolha outro tópico." : v.tipo === "sem" ? "Nenhum tópico do edital com esse nome. Escolha um existente, ou deixe sem vínculo." : "Trocar o tópico ligado a este assunto";
+    const dica = v.tipo === "parcial" ? "Casou por parte do nome: confira ou escolha outro tópico." : v.tipo === "sem" ? "Nenhum tópico do edital com esse nome. Escolha um existente, ou deixe sem vínculo." : "Trocar o tópico ligado a este assunto";
     // O nome acessível COMEÇA pelo texto visível (quem usa comando de voz diz o que vê).
     const visivel = v.topicoId ? `${nomeTop(v.topicoId)}${v.tipo === "parcial" ? " · incerto" : ""}` : v.tipo === "nenhum" ? "sem vínculo (escolhido)" : "sem tópico";
-    return `<button type="button" class="pv-chip pv-chip-acao${cls}" data-action="au-vinc" data-a="${ai}" data-t="${ti}" aria-label="${esc(visivel)} — tópico ligado ao assunto ${esc(assunto)}; trocar" data-tip="${esc(dica)}">${rot}${v.tipo === "parcial" ? " · incerto" : ""} ${icone("chevron-down")}</button>`;
+    return `<button type="button" class="pv-chip pv-chip-acao${cls}" data-action="au-vinc" data-a="${ai}" data-t="${ti}" aria-label="${esc(visivel)}: tópico ligado ao assunto ${esc(assunto)}; trocar" data-tip="${esc(dica)}">${rot}${v.tipo === "parcial" ? " · incerto" : ""} ${icone("chevron-down")}</button>`;
   };
 
   const aulaHTML = (a, ai, multiDisc) => {
@@ -1074,12 +1074,12 @@ function aulasArvoreHTML(est, st, store) {
               </button>
               ${dup ? `<span class="pv-chip is-dup">${icone("copy")} ${esc(dup)}</span>` : ""}
               ${alerta ? `<span class="pv-alerta-tag">${icone("triangle-alert")} ${esc(alerta)}</span>` : ""}
-              ${multiDisc ? `<button type="button" class="pv-chip pv-chip-acao" data-action="au-disc-aula" data-a="${ai}" aria-label="${esc(nomeDisc(discAula) || a.disciplina || "Sem disciplina")} — disciplina da aula ${esc(nome)}; trocar">${esc(nomeDisc(discAula) || a.disciplina || "Sem disciplina")} ${icone("chevron-down")}</button>` : ""}
+              ${multiDisc ? `<button type="button" class="pv-chip pv-chip-acao" data-action="au-disc-aula" data-a="${ai}" aria-label="${esc(nomeDisc(discAula) || a.disciplina || "Sem disciplina")}: disciplina da aula ${esc(nome)}; trocar">${esc(nomeDisc(discAula) || a.disciplina || "Sem disciplina")} ${icone("chevron-down")}</button>` : ""}
               <button type="button" class="pv-ico" data-action="au-editar" data-a="${ai}" data-t="-1" aria-label="Renomear aula ${esc(nome || "(sem nome)")}" data-tip="Renomear">${icone("pencil-line")}</button>`}
         </div>
         <ul class="pv-arv-tops" id="au-tops-${ai}"${aberto ? "" : " hidden"}>
           ${tops.map(assuntoHTML).join("")}
-          ${filtrando ? "" : `<li class="pv-arv-add"><button type="button" class="lnk pv-lnk" data-action="au-add-assunto" data-a="${ai}">${icone("plus")} assunto</button></li>`}
+          ${filtrando ? "" : `<li class="pv-arv-add"><button type="button" class="lnk pv-lnk" data-action="au-add-assunto" data-a="${ai}">Adicionar assunto</button></li>`}
         </ul>
       </section>`;
   };
@@ -1120,7 +1120,7 @@ function aulasArvoreHTML(est, st, store) {
         <button type="button" class="lnk pv-lnk" data-action="au-todas">Marcar todas</button>
         <button type="button" class="lnk pv-lnk" data-action="au-nenhuma">Nenhuma</button>
       </div>
-      <p class="pv-legenda">${icone("info")}<span>Marcar a aula inclui os assuntos dela. Ligar um assunto a um tópico é à parte: só liga ao que já existe no edital — nenhum tópico é criado.</span></p>
+      <p class="pv-legenda">${icone("info")}<span>Marcar a aula inclui os assuntos dela. Ligar um assunto a um tópico é à parte: só liga ao que já existe no edital. Nenhum tópico é criado.</span></p>
     </div>`;
   const rotulo = na ? `Adicionar ${plural(na, "aula", "aulas")}${ns ? ` e ${plural(ns, "assunto", "assuntos")} (${nl} ${nl === 1 ? "ligado" : "ligados"})` : ""}` : "Adicionar";
   const pe = `<div class="pv-pe">
@@ -1184,7 +1184,7 @@ function aulasArvoreAcoes({ est, corpo, rerender, store }) {
     const st = store.get();
     const v = await escolher(titulo, [...st.disciplinas.map((d) => ({ label: d.nome, value: d.nome })), { label: "Outra (fora do meu edital)…", value: "__outra" }]);
     if (v === null || v === undefined) return null;
-    if (v === "__outra") { const n = await pedirTexto("Nome da disciplina (fora do edital — as aulas entram sem vínculo)", { valor: atual || "", rotuloOk: "Usar" }); return n && n.trim() ? n.trim() : null; }
+    if (v === "__outra") { const n = await pedirTexto("Nome da disciplina (fora do edital: as aulas entram sem vínculo)", { valor: atual || "", rotuloOk: "Usar" }); return n && n.trim() ? n.trim() : null; }
     return v;
   };
   return {
@@ -1269,7 +1269,7 @@ function aulasAddInputHTML(estado) {
       <button class="${!atualizar ? "on" : ""}" data-action="aulas-modo" data-modo="acrescentar" data-tip="Acrescenta as aulas trazidas às que já existem.">Acrescentar</button>
       <button class="${atualizar ? "on" : ""}" data-action="aulas-modo" data-modo="atualizar" data-tip="Compara a grade nova com a atual (o que entrou, saiu, renomeou) e preserva os seus ajustes.">Atualizar grade</button>
     </div>
-    <p class="muted small u-m-0 u-mb-8">${atualizar ? "Traga a nova grade — o app compara com a atual e mostra o que entrou, saiu e renomeações, preservando seus ajustes." : "Traga a divisão de aulas — uma aula por bloco, com os assuntos que ela cobre."}</p>
+    <p class="muted small u-m-0 u-mb-8">${atualizar ? "Traga a nova grade: o app compara com a atual e mostra o que entrou, saiu e renomeações, preservando seus ajustes." : "Traga a divisão de aulas: uma aula por bloco, com os assuntos que ela cobre."}</p>
     <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="PDF ou .txt. Pode arrastar aqui.">${icone("paperclip")} Importar de arquivo<input id="aulas-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
     <textarea id="aulas-texto" rows="7" placeholder="${esc(atualizar ? "nova grade do cursinho…" : EXEMPLO_AULAS)}">${esc(estado.texto || "")}</textarea>
     ${ajudaMapaHTML()}
@@ -1285,13 +1285,13 @@ function abrirMapearCursos(app) {
     const cursos = store.cursosDoPlanoNaoMapeados();
     const st = store.get();
     if (!cursos.length) return `<p class="muted">Nenhum curso pendente: todos já correspondem a uma disciplina do seu edital ou foram marcados como transversais.</p>`;
-    return `<p class="muted small u-mt-0">Estes cursos do seu cursinho <b>não são disciplinas do seu edital</b>, então o app não tem régua para conferir os vínculos deles — é por aí que sobra vínculo cruzado depois de "Revisar vínculos". Ligue cada um à disciplina correspondente, ou marque como <b>transversal</b> se ele cobre várias de verdade.</p>
+    return `<p class="muted small u-mt-0">Estes cursos do seu cursinho <b>não são disciplinas do seu edital</b>, então o app não tem régua para conferir os vínculos deles: é por aí que sobra vínculo cruzado depois de "Revisar vínculos". Ligue cada um à disciplina correspondente, ou marque como <b>transversal</b> se ele cobre várias de verdade.</p>
       ${cursos.map((c) => `<div class="card cursinho-card mapa-curso">
         <div class="plano-h"><h3 class="u-m-0">${esc(c.curso)}</h3><span class="muted small">${plural(c.aulas, "aula", "aulas")} · ${plural(c.vinculos, "vínculo", "vínculos")}</span></div>
         <p class="muted small u-m-0 u-mb-8">${c.porDisciplina.length ? `Hoje os vínculos apontam para: ${c.porDisciplina.map((d) => `<b>${esc(d.nome)}</b> (${d.n})`).join(" · ")}` : "Ainda sem vínculo nenhum."}</p>
         <label class="inline">Ligar a:
           <select class="mapa-curso-sel" data-curso="${esc(c.curso)}">
-            <option value="">— transversal (não conferir os vínculos) —</option>
+            <option value="">: transversal (não conferir os vínculos) : </option>
             ${st.disciplinas.map((d) => `<option value="${d.id}" ${c.porDisciplina.length && c.porDisciplina[0].id === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}
           </select>
         </label>
@@ -1424,11 +1424,11 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
 function destaquesPanelHTML() {
   return `
     <h3>${icone("star")} Temas que mais caem</h3>
-    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) após "<b>:</b>", "<b>–</b>" ou "<b>-</b>" — ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
+    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) após "<b>:</b>", "<b>–</b>" ou "<b>-</b>". Ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
     <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="${dicaArquivo("Importar de um PDF ou .txt.")}">${icone("paperclip")} Selecionar arquivo
       <input id="dest-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
     </label>
-    <textarea id="dest-texto" rows="6" placeholder="Ex.:&#10;Atos administrativos: 30%&#10;Tutela provisória – 25%&#10;Direitos e garantias fundamentais"></textarea>
+    <textarea id="dest-texto" rows="6" placeholder="Ex.:&#10;Atos administrativos: 30%&#10;Tutela provisória. 25%&#10;Direitos e garantias fundamentais"></textarea>
     <div class="form-acoes">
       <button class="btn btn-ghost" data-action="cancelar-destaques">Cancelar</button>
       <button class="btn btn-primary" data-action="marcar-destaques">Marcar relevância</button>
@@ -1483,7 +1483,7 @@ export function abrirAnexarLink(app, topicoId) {
     titulo: "Anexar link ao tópico",
     tamanho: "sm",
     corpoHTML: `
-      <p class="muted small u-m-0 u-mb-8">Videoaula, PDF, caderno de questões… O link fica guardado no <b>dossiê</b> do tópico. O título é opcional — sem ele, usamos o nome do site.</p>
+      <p class="muted small u-m-0 u-mb-8">Videoaula, PDF, caderno de questões… O link fica guardado no <b>dossiê</b> do tópico. O título é opcional: sem ele, usamos o nome do site.</p>
       <div class="form-inline-mini"><input id="lnk-url" type="url" placeholder="https://… (obrigatório)" /></div>
       <div class="form-inline-mini"><input id="lnk-titulo" type="text" placeholder="Título (opcional)" /></div>
       <div class="form-acoes">
@@ -1555,7 +1555,7 @@ function abrirSugestaoIA(app) {
             if (r.naoEncontrados.length) partes.push(`${plural(r.naoEncontrados.length, "tema ficou", "temas ficaram")} sem correspondência`);
             // Disciplina do material que não existe no edital não é descartada: os temas dela são
             // procurados no edital inteiro (a Legislação Penal Especial mora dentro do Penal).
-            if (r.disciplinasIgnoradas.length) partes.push(`${r.disciplinasIgnoradas.join(", ")} não é disciplina do seu edital — procurei os temas dela no edital inteiro`);
+            if (r.disciplinasIgnoradas.length) partes.push(`${r.disciplinasIgnoradas.join(", ")} não é disciplina do seu edital: procurei os temas dela no edital inteiro`);
             toast(partes.join(" · ") + ".", "ok");
           }
         } catch (e) { console.error(e); toast("Não consegui ler a estatística deste material.", "erro"); }
@@ -1572,7 +1572,7 @@ function abrirSugestaoIA(app) {
       },
       "sug-imprimir": () => {
         if (!estado.rel || !estado.rel.itens.length) return toast("Nada para imprimir.", "erro");
-        imprimir(`Pesquisa de relevância${estado.rel.alvo ? " — " + estado.rel.alvo : ""}`, printSugRel(estado.rel));
+        imprimir(`Pesquisa de relevância${estado.rel.alvo ? ". " + estado.rel.alvo : ""}`, printSugRel(estado.rel));
       },
       "sug-aplicar": () => {
         if (!estado.rel) return;
@@ -1758,7 +1758,7 @@ function aulaTopEditorHTML(st, a, discDaAula) {
       return `<details class="ft-grupo${daAula ? " ft-grupo-daaula" : ""}"${aberta ? " open" : ""}><summary class="ft-disc-h"><b>${esc(disc.nome)}</b>${etiqueta}${marcados ? ` <span class="muted small">(${marcados} marcado${marcados > 1 ? "s" : ""})</span>` : ""}</summary>${tops.map((t) => `<label class="ft-top"><input type="checkbox" class="aula-top-chk" data-aula="${a.id}" value="${t.id}" ${sel.has(t.id) ? "checked" : ""} /> ${esc(t.nome)}</label>`).join("")}</details>`;
     })
     .join("");
-  return `<div class="aula-top-editor"><div class="muted small u-mt-8 u-mb-8">${icone("files")} Tópicos que esta aula cobre — marque todos (uma aula pode cobrir vários). Salva na hora.</div>${grupos || `<p class="muted small">Sem tópicos cadastrados.</p>`}<div class="form-acoes"><button class="btn btn-ghost btn-sm" data-action="aula-topicos" data-id="${a.id}">Fechar</button></div></div>`;
+  return `<div class="aula-top-editor"><div class="muted small u-mt-8 u-mb-8">${icone("files")} Tópicos que esta aula cobre: marque todos (uma aula pode cobrir vários). Salva na hora.</div>${grupos || `<p class="muted small">Sem tópicos cadastrados.</p>`}<div class="form-acoes"><button class="btn btn-ghost btn-sm" data-action="aula-topicos" data-id="${a.id}">Fechar</button></div></div>`;
 }
 function aulasListaHTML(store, st) {
   const aulas = st.aulas;
@@ -1816,7 +1816,7 @@ function aulasListaHTML(store, st) {
                   <summary class="cur-aula-acc-sum">${icone("chevron-down")} <span>${rotuloTops}</span></summary>
                   ${topsAbertos ? topsHTML() : ""}
                 </details>`
-              : `<span class="cur-sem muted small">${icone("link")} sem tópico do edital — <button class="lnk" data-action="aula-topicos" data-id="${a.id}">vincular</button></span>`}
+              : `<span class="cur-sem muted small">${icone("link")} sem tópico do edital: <button class="lnk" data-action="aula-topicos" data-id="${a.id}">vincular</button></span>`}
           </div>
           ${multi ? `<span class="mini-tag" data-tip="Esta aula cobre mais de uma disciplina.">${icone("shuffle")} ${discIds.length} disc.</span>` : ""}
           <span class="spacer"></span>
@@ -1879,7 +1879,7 @@ function aulasListaHTML(store, st) {
       const chips = aulasT.map((a) => {
         const da = discPorAula.get(a.id);
         const outra = da && da.nome && da.nome !== d.nome;
-        return `<span class="cur-top cur-top-estatico${outra ? " cur-top-fora" : ""}"${outra ? ` data-tip="Esta aula é de ${esc(da.nome)} — vínculo fora da disciplina."` : ""}>${outra ? `<span class="cur-top-disc">${esc(da.nome)}</span>` : ""}<span class="cur-top-nome">${esc(nomeCurtoAula(a, da && da.nome))}</span></span>`;
+        return `<span class="cur-top cur-top-estatico${outra ? " cur-top-fora" : ""}"${outra ? ` data-tip="Esta aula é de ${esc(da.nome)}: vínculo fora da disciplina."` : ""}>${outra ? `<span class="cur-top-disc">${esc(da.nome)}</span>` : ""}<span class="cur-top-nome">${esc(nomeCurtoAula(a, da && da.nome))}</span></span>`;
       }).join("");
       return `<div class="cur-aula-row">
         <div class="cur-aula-head">
@@ -1890,7 +1890,7 @@ function aulasListaHTML(store, st) {
                   <summary class="cur-aula-acc-sum">${icone("chevron-down")} <span>${plural(aulasT.length, "aula do cursinho", "aulas do cursinho")}</span></summary>
                   <div class="cur-aula-tops">${chips}</div>
                 </details>`
-              : `<span class="cur-sem muted small">${icone("link")} sem aula do cursinho — nem todo tópico precisa de uma</span>`}
+              : `<span class="cur-sem muted small">${icone("link")} sem aula do cursinho: nem todo tópico precisa de uma</span>`}
           </div>
         </div>
       </div>`;
@@ -1911,9 +1911,9 @@ function aulasListaHTML(store, st) {
   const vinculosFora = store.vinculosForaDaDisciplina();
   const cursosPendentes = store.cursosDoPlanoNaoMapeados();
   return `
-    <p class="muted small cursinho-nota">As aulas <b>agrupam os seus tópicos</b> na ordem do cursinho — <b>não criam estrutura nova</b>. Com a base "Cursinho", o app estuda na <b>ordem das aulas</b> (aqui e no Hoje); o conteúdo, o progresso e a cobertura continuam os mesmos do seu edital.</p>
+    <p class="muted small cursinho-nota">As aulas <b>agrupam os seus tópicos</b> na ordem do cursinho: <b>não criam estrutura nova</b>. Com a base "Cursinho", o app estuda na <b>ordem das aulas</b> (aqui e no Hoje); o conteúdo, o progresso e a cobertura continuam os mesmos do seu edital.</p>
     <div class="barra-acoes cursinho-barra">
-      <span class="muted small" data-tip="A base de estudo é um ajuste do app inteiro (muda a ordem das sugestões do Hoje) — por isso mora em Configurações › Estudo.">Base de estudo: <b>${base === "cursinho" ? "Cursinho (ordem das aulas)" : "Edital (por disciplina)"}</b> <button class="lnk" data-action="ir-config-base">alterar</button></span>
+      <span class="muted small" data-tip="A base de estudo é um ajuste do app inteiro (muda a ordem das sugestões do Hoje): por isso mora em Configurações › Estudo.">Base de estudo: <b>${base === "cursinho" ? "Cursinho (ordem das aulas)" : "Edital (por disciplina)"}</b> <button class="lnk" data-action="ir-config-base">alterar</button></span>
       <span class="filtro-lbl muted small">Ver por:</span>
       <span class="seg seg-sm" role="tablist" data-tip="Só muda a forma de ver nesta tela (não altera nada do estudo).">
         <button class="${cursinhoView === "aula" ? "on" : ""}" data-action="cur-view" data-v="aula">Aula</button>
@@ -1921,12 +1921,12 @@ function aulasListaHTML(store, st) {
       </span>
       <span class="spacer"></span>
       ${nomesGrupos.length ? `<span class="cur-ctrl"><span class="filtro-lbl muted small">Disciplinas:</span><button class="lnk small" data-action="${algumGrupoAberto ? "cur-recolher" : "cur-expandir"}" data-tip-pos="cima-esq" data-tip="${algumGrupoAberto ? "Recolher todas as disciplinas (os blocos coloridos)." : "Abrir todas as disciplinas."}">${algumGrupoAberto ? "recolher" : "expandir"}</button></span>` : ""}
-      ${idsExpansiveis.length ? `<span class="cur-ctrl"><span class="filtro-lbl muted small">${cursinhoView === "aula" ? "Tópicos" : "Aulas"}:</span><button class="lnk small" data-action="${algumTopAberto ? "cur-tops-recolher" : "cur-tops-expandir"}" data-tip-pos="cima-esq" data-tip="${algumTopAberto ? `Recolher os vínculos de todas as ${cursinhoView === "aula" ? "aulas" : "tópicos"} — sem fechar as disciplinas.` : `Abrir de uma vez os vínculos de todas as ${cursinhoView === "aula" ? "aulas" : "tópicos"}.`}">${algumTopAberto ? "recolher" : "expandir"}</button></span>` : ""}
+      ${idsExpansiveis.length ? `<span class="cur-ctrl"><span class="filtro-lbl muted small">${cursinhoView === "aula" ? "Tópicos" : "Aulas"}:</span><button class="lnk small" data-action="${algumTopAberto ? "cur-tops-recolher" : "cur-tops-expandir"}" data-tip-pos="cima-esq" data-tip="${algumTopAberto ? `Recolher os vínculos de todas as ${cursinhoView === "aula" ? "aulas" : "tópicos"}. Sem fechar as disciplinas.` : `Abrir de uma vez os vínculos de todas as ${cursinhoView === "aula" ? "aulas" : "tópicos"}.`}">${algumTopAberto ? "recolher" : "expandir"}</button></span>` : ""}
       <button class="btn btn-soft btn-sm" data-action="aulas-adicionar" data-tip="Trazer aulas: acrescentar à lista, ou atualizar a grade (comparar e preservar seus ajustes).">${icone("download")} Adicionar aulas</button>
       <details class="doc-mais ed-barra-mais">
         <summary class="ed-barra-mais-sum" data-tip-pos="cima-dir" data-tip="Compatibilizar com IA, aula avulsa, revisão de vínculos e limpeza do plano.">${icone("ellipsis")} Mais</summary>
         <div class="doc-mais-pop" role="menu">
-          <button class="menu-item" data-action="compatibilizar-aulas-ia" data-tip="A IA casa os assuntos das aulas com os tópicos do seu edital (vira sinônimo), sem você marcar um por um. Uma chamada por disciplina — não sai dela."><span class="menu-ico">${icone("bot")}</span> Compatibilizar com IA</button>
+          <button class="menu-item" data-action="compatibilizar-aulas-ia" data-tip="A IA casa os assuntos das aulas com os tópicos do seu edital (vira sinônimo), sem você marcar um por um. Uma chamada por disciplina: não sai dela."><span class="menu-ico">${icone("bot")}</span> Compatibilizar com IA</button>
           ${cursosPendentes.length ? `<button class="menu-item" data-action="mapear-cursos" data-tip="Cursos do cursinho que não são disciplina do seu edital: sem ligá-los, os vínculos deles nunca são conferidos."><span class="menu-ico">${icone("shuffle")}</span> Mapear cursos fora do edital (${cursosPendentes.length})</button>` : ""}
           ${vinculosFora.length ? `<button class="menu-item" data-action="corrigir-vinculos" data-tip="Tira os vínculos que apontam para tópicos de outra disciplina e recasa os assuntos dentro da disciplina da aula."><span class="menu-ico">${icone("link")}</span> Revisar vínculos (${vinculosFora.length} fora da disciplina)</button>` : ""}
           ${desfazerVinculos ? `<button class="menu-item" data-action="desfazer-vinculos" data-tip="Volta as aulas ao estado anterior à última revisão de vínculos (vale nesta sessão)."><span class="menu-ico">${icone("repeat-2")}</span> Desfazer revisão de vínculos</button>` : ""}
@@ -1937,7 +1937,7 @@ function aulasListaHTML(store, st) {
     </div>
     ${cursinhoView === "aula" ? cards : bodyTopico}
     ${cursinhoView === "aula" && soltos.length ? `<details class="card cursinho-soltos muted small">
-      <summary class="cursinho-soltos-sum">${icone("pin")} <b>${soltos.length} ${soltos.length === 1 ? "tópico" : "tópicos"} fora de qualquer aula</b> — nem todo tópico do edital precisa de aula do cursinho. ${icone("chevron-down")}</summary>
+      <summary class="cursinho-soltos-sum">${icone("pin")} <b>${soltos.length} ${soltos.length === 1 ? "tópico" : "tópicos"} fora de qualquer aula</b>: nem todo tópico do edital precisa de aula do cursinho. ${icone("chevron-down")}</summary>
       <div class="cursinho-soltos-lista">${soltos.map((t) => `<span class="cur-assunto-chip">${esc(t.nome)}</span>`).join(" ")}</div>
     </details>` : ""}`;
 }
@@ -2001,7 +2001,7 @@ export default function renderEdital(root, app) {
   const algumAberto = st.disciplinas.some((d) => discAcAberta.has(d.id));
   const estruturaBody = `
     <div class="barra-acoes ed-barra">
-      <button class="btn btn-add btn-sm" data-action="toggle-add-disc" data-tip-pos="cima-esq" data-tip="Adicionar disciplinas e tópicos: digite uma disciplina ou traga/importe o edital (separado automaticamente).">${icone("plus")} Adicionar ao edital</button>
+      <button class="btn btn-add btn-sm" data-action="toggle-add-disc" data-tip-pos="cima-esq" data-tip="Adicionar disciplinas e tópicos: digite uma disciplina ou traga/importe o edital (separado automaticamente).">Adicionar ao edital</button>
       <span class="spacer"></span>
       <label class="inline ed-ord"><span class="ed-ord-lbl">Ordenar:</span>
         <select id="ed-top-sort" class="ed-ord-sel" aria-label="Ordenar os tópicos">
@@ -2037,7 +2037,7 @@ export default function renderEdital(root, app) {
           ? (st.disciplinas.map((d) => discHTML(store, st, d)).filter(Boolean).join("") || `<p class="muted" style="padding:10px 0">Nenhum tópico no filtro selecionado.</p>`)
           : vazio(
               "Monte seu edital\nAdicione as disciplinas e tópicos que você vai estudar.",
-              `<button class="btn btn-add" data-action="toggle-add-disc">${icone("plus")} Adicionar ao edital</button>`,
+              `<button class="btn btn-add" data-action="toggle-add-disc">Adicionar ao edital</button>`,
               ""
             )
       }
@@ -2066,7 +2066,7 @@ export default function renderEdital(root, app) {
       <div class="u-flex-12 u-nowrap">
         ${st.disciplinas.length ? `<button class="lnk small" data-action="${algumDossieAberto ? "dossie-recolher" : "dossie-expandir"}" data-tip-pos="cima-dir" data-tip="${algumDossieAberto ? "Recolher todas as disciplinas." : "Abrir todas as disciplinas."}">${algumDossieAberto ? "Recolher tudo" : "Expandir tudo"}</button>` : ""}
         <button class="btn btn-ghost btn-sm u-nowrap" data-action="ed-densidade" data-tip="${
-          compacto ? "Ver os cards com os números de cada tópico." : "Ver uma linha por tópico — melhor para edital grande."
+          compacto ? "Ver os cards com os números de cada tópico." : "Ver uma linha por tópico: melhor para edital grande."
         }">${icone(compacto ? "table" : "list-tree")} ${compacto ? "Ver em cards" : "Ver compacto"}</button>
       </div>
     </div>
@@ -2279,14 +2279,14 @@ export default function renderEdital(root, app) {
       }
     },
     "limpar-edital": async () => {
-      if (await confirmar("Apagar o edital? Seus materiais, questões e flashcards continuam salvos — só ficam sem tópico.")) {
+      if (await confirmar("Apagar o edital? Seus materiais, questões e flashcards continuam salvos: só ficam sem tópico.")) {
         store.limparEdital();
         toast("Estrutura do edital apagada.");
       }
     },
     imprimir: () => edModo === "cursinho"
-      ? imprimir("Plano do cursinho — Mentor Concurso", printCursinho(st, store))
-      : imprimir("Edital — Mentor Concurso", printEdital(st)),
+      ? imprimir("Plano do cursinho: Mentor Concurso", printCursinho(st, store))
+      : imprimir("Edital: Mentor Concurso", printEdital(st)),
     "modo-estrutura": () => {
       edModo = "estrutura";
       app.refresh();
@@ -2336,7 +2336,7 @@ export default function renderEdital(root, app) {
       aulasTextoSalvo = "";
       toast(
         r.criadas
-          ? `${plural(r.criadas, "aula criada", "aulas criadas")}.${r.deduzida ? ` Disciplina assumida: ${r.deduzida} — os assuntos casaram só com tópicos dela.` : ""}${r.naoCasados.length ? ` ${plural(r.naoCasados.length, "assunto não casou", "assuntos não casaram")} com seus tópicos (use sinônimos ou crie os tópicos).` : ""}`
+          ? `${plural(r.criadas, "aula criada", "aulas criadas")}.${r.deduzida ? ` Disciplina assumida: ${r.deduzida}. Os assuntos casaram só com tópicos dela.` : ""}${r.naoCasados.length ? ` ${plural(r.naoCasados.length, "assunto não casou", "assuntos não casaram")} com seus tópicos (use sinônimos ou crie os tópicos).` : ""}`
           : "Não reconheci aulas no texto.",
         r.criadas ? "ok" : "erro"
       );
@@ -2361,12 +2361,12 @@ export default function renderEdital(root, app) {
       const a = st.aulas.find((x) => x.id === id);
       if (!a) return;
       if (!st.disciplinas.length) return toast("Cadastre as disciplinas do edital primeiro.", "erro");
-      const opcoes = [...st.disciplinas.map((d) => ({ label: d.nome, value: d.id })), { label: "— sem disciplina —", value: "" }];
+      const opcoes = [...st.disciplinas.map((d) => ({ label: d.nome, value: d.id })), { label: "sem disciplina", value: "" }];
       const escolhida = await escolher(`Disciplina de "${a.nome}":`, opcoes, { lista: true });
       if (escolhida === null) return;
       store.setAulaDisciplina(id, escolhida || null);
       const fora = store.vinculosForaDaDisciplina().filter((f) => f.aulaId === id).length;
-      toast(fora ? `Disciplina definida. ${plural(fora, "vínculo ficou", "vínculos ficaram")} fora dela — use "Revisar vínculos" em Mais.` : "Disciplina definida.");
+      toast(fora ? `Disciplina definida. ${plural(fora, "vínculo ficou", "vínculos ficaram")} fora dela: use "Revisar vínculos" em Mais.` : "Disciplina definida.");
     },
     "aula-topicos": (el) => {
       const id = el.getAttribute("data-id");
@@ -2512,11 +2512,11 @@ function selBarHTML(store, st) {
   const opcoesDisc = st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const opcoesDest = [...topSel].map((id) => { const t = st.topicos.find((x) => x.id === id); return t ? `<option value="${id}">${esc(t.nome)}</option>` : ""; }).join("");
   return `<div class="card ed-sel-bar">
-    <b>${n ? plural(n, "tópico selecionado", "tópicos selecionados") : "Modo seleção — marque os tópicos"}</b>
-    ${n ? `<label class="inline">Mover para <select id="sel-mover-disc"><option value="">— disciplina —</option>${opcoesDisc}</select></label>
+    <b>${n ? plural(n, "tópico selecionado", "tópicos selecionados") : "Modo seleção: marque os tópicos"}</b>
+    ${n ? `<label class="inline">Mover para <select id="sel-mover-disc"><option value="">: disciplina : </option>${opcoesDisc}</select></label>
     <button class="btn btn-sm btn-soft" data-action="sel-mover">Mover</button>
     <button class="btn btn-sm btn-soft" data-action="sel-nova-disc">Nova disciplina com estes</button>
-    ${n >= 2 ? `<label class="inline">Unificar em <select id="sel-uni-dest"><option value="">— tópico —</option>${opcoesDest}</select></label><button class="btn btn-sm btn-soft" data-action="sel-unificar">Unificar</button>` : ""}` : ""}
+    ${n >= 2 ? `<label class="inline">Unificar em <select id="sel-uni-dest"><option value="">: tópico : </option>${opcoesDest}</select></label><button class="btn btn-sm btn-soft" data-action="sel-unificar">Unificar</button>` : ""}` : ""}
     <span class="spacer"></span>
     ${n ? `<button class="lnk" data-action="sel-limpar">limpar seleção</button>` : ""}
     <button class="btn btn-sm btn-ghost" data-action="toggle-selmode">Concluir</button>
@@ -2551,7 +2551,7 @@ function discHTML(store, st, d) {
         <span class="ed-disc-chev">${icone("chevron-down")}</span>
       </summary>
       ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab">
-        <thead><tr><th class="edc-chk"></th><th data-tip="Abre o dossiê — a pasta viva do assunto.">Tópico</th><th class="edc-rel" data-tip="O quanto o tema cai na sua banca (Não cai a Altíssima) — use a pílula para definir.">Relevância</th><th class="edc-ap" data-tip="Seu percentual de acertos nas questões deste tópico.">Aproveitamento</th><th class="edc-est" data-tip="Quantas vezes e há quanto tempo você estudou o tópico.">Estudo</th><th class="edc-acts"></th></tr></thead>
+        <thead><tr><th class="edc-chk"></th><th data-tip="Abre o dossiê: a pasta viva do assunto.">Tópico</th><th class="edc-rel" data-tip="O quanto o tema cai na sua banca (Não cai a Altíssima): use a pílula para definir.">Relevância</th><th class="edc-ap" data-tip="Seu percentual de acertos nas questões deste tópico.">Aproveitamento</th><th class="edc-est" data-tip="Quantas vezes e há quanto tempo você estudou o tópico.">Estudo</th><th class="edc-acts"></th></tr></thead>
         <tbody>${tops.map((t, i) => topHTML(store, st, t, i + 1)).join("")}</tbody>
       </table></div>` : `<p class="muted small ed-semtop">Sem tópicos ainda. Use o "+" acima para adicionar.</p>`}
     </details>
@@ -2604,7 +2604,7 @@ function topHTML(store, st, t, n) {
   // ver/abrir/remover os links vive no dossiê do tópico.
   const links = Array.isArray(t.links) ? t.links : [];
   const linkInd = links.length
-    ? ` <span class="mini-tag" data-tip="${plural(links.length, "link anexado", "links anexados")} — veja no dossiê">${icone("paperclip")} ${links.length}</span>`
+    ? ` <span class="mini-tag" data-tip="${plural(links.length, "link anexado", "links anexados")}: veja no dossiê">${icone("paperclip")} ${links.length}</span>`
     : "";
   // Aproveitamento: só o badge/pílula colorida com o % (o detalhamento vai no tooltip;
   // barra e contagem de questões ficam no dossiê).
@@ -2612,7 +2612,7 @@ function topHTML(store, st, t, n) {
   const certas = s.pct === null ? 0 : Math.round((s.pct / 100) * s.questoes);
   const erradas = (s.questoes || 0) - certas;
   const apTip = s.pct === null ? "Sem questões respondidas neste tópico." : `${certas} certas · ${erradas} erradas · ${s.questoes} no total`;
-  const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? "—" : s.pct + "%"}</span>`;
+  const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? ": " : s.pct + "%"}</span>`;
   // Estudo: célula única "vezes · há quanto tempo" (funde as antigas "Vezes"/"Última vez").
   const vezes = st.sessoes.filter((x) => x.topicoId === t.id).length;
   const estCell = vezes
@@ -2730,7 +2730,7 @@ function printEdital(st) {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
       const itens = tops.length
         ? `<ul>${tops.map((t) => { const rv = relNamedValor(t); const rel = rv !== "nd" ? ` <span class="print-meta">(${relNamedNome(t)})</span>` : ""; return `<li>${t.concluido ? "✓ " : ""}${t.destaque ? "★ " : ""}${esc(t.nome)}${rel}${t.previsaoAula ? ` <span class="print-meta">(aula prevista)</span>` : ""}</li>`; }).join("")}</ul>`
-        : "<p>—</p>";
+        : "<p>: </p>";
       return `<h2>${esc(d.nome)}</h2>${itens}`;
     })
     .join("");

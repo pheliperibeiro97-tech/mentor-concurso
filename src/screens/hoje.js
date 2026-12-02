@@ -148,7 +148,7 @@ export default function renderHoje(root, app) {
       <ul class="hl-lista">
         ${tarefasDia.map(pbTask).join("")}
       </ul>
-      <button class="lnk hl-add" data-action="hub-ir" data-rota="planejamento">${icone("plus")} Adicionar ao dia</button>
+      <button class="lnk hl-add" data-action="hub-ir" data-rota="planejamento">Adicionar ao dia</button>
       ${tarefasAvulsas.length ? `<div class="plano-avulsas-h muted small">${icone("clipboard-list")} ${plural(avulsasPendentes, "tarefa avulsa pendente", "tarefas avulsas pendentes")}${avulsasFeitasHoje ? ` · ${plural(avulsasFeitasHoje, "concluída hoje", "concluídas hoje")}` : ""} (sem dia marcado)</div>
       <ul class="hl-lista">${tarefasAvulsas.map(pbTask).join("")}</ul>` : ""}
     </section>`;
@@ -215,7 +215,7 @@ export default function renderHoje(root, app) {
     </section>
       <aside class="hoje-side">
         ${andamentoHTML(store)}
-        ${mentorVozHTML(store, st, topicoSel, focoRevVenceHoje ? `A revisão de ${topicoSel.nome} vence hoje — quer resolver agora?` : porqueHoje || (pontoInsight ? pontoInsight.txt : ""), sugestaoMentor)}
+        ${mentorVozHTML(store, st, topicoSel, focoRevVenceHoje ? `A revisão de ${topicoSel.nome} vence hoje: quer resolver agora?` : porqueHoje || (pontoInsight ? pontoInsight.txt : ""), sugestaoMentor)}
       </aside>
     </div>
 
@@ -226,9 +226,9 @@ export default function renderHoje(root, app) {
       </div>
       <section class="plano-sec hoje-lembretes hoje-split-side">
         <div class="plano-h"><h2>Lembretes</h2>${lembPend ? `<span class="cnt">${lembPend}</span>` : ""}<span class="sp"></span>
-          <button class="lnk small" data-lem-novo data-tip="Adicionar um recado">${icone("plus")} Novo</button>
+          <button class="lnk small" data-lem-novo data-tip="Adicionar um recado">Adicionar lembrete</button>
         </div>
-        ${lembPend ? lembretesListaHTML(store, { soPendentes: true }) : `<p class="muted small lem-sec-vazia">Sem lembretes${lembTotal ? " pendentes" : ""}. Anote o que não pode esquecer — prova, inscrição, boleto… <a data-lem-novo>criar o primeiro →</a></p>`}
+        ${lembPend ? lembretesListaHTML(store, { soPendentes: true }) : `<p class="muted small lem-sec-vazia">Sem lembretes${lembTotal ? " pendentes" : ""}. Anote o que não pode esquecer. Prova, inscrição, boleto… <a data-lem-novo>criar o primeiro →</a></p>`}
       </section>
     </div>
 
@@ -393,7 +393,7 @@ export default function renderHoje(root, app) {
       }
       app.refresh();
       requestAnimationFrame(() => root.querySelector(".foco-hero")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-      toast(sel.topicoId ? "Foco atualizado — comece quando quiser." : "Foco atualizado — esta tarefa não tem tópico, e tudo bem.");
+      toast(sel.topicoId ? "Foco atualizado: comece quando quiser." : "Foco atualizado: esta tarefa não tem tópico, e tudo bem.");
     },
     // Sugestão do Mentor (tópico do ciclo ou revisão) → vira o foco, do mesmo jeito que uma
     // tarefa do plano. Antes a sugestão era só texto: não dava para aceitá-la em um clique.
@@ -406,7 +406,7 @@ export default function renderHoje(root, app) {
       if (f && FASES[f]) { sel.fase = f; sel.faseDeTarefa = null; }
       app.refresh();
       requestAnimationFrame(() => root.querySelector(".foco-hero")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-      toast("Foco atualizado — comece quando quiser.");
+      toast("Foco atualizado: comece quando quiser.");
     },
     "ir-pratica": async () => {
       sel.fase = "A";
@@ -421,7 +421,7 @@ export default function renderHoje(root, app) {
       if (!tipos.length) { await navComEscopo("pratica"); return; }
       let rota = tipos[0].value;
       if (tipos.length > 1) {
-        const v = await escolher("Praticar questões — qual tipo?", tipos, { lista: true });
+        const v = await escolher("Praticar questões: qual tipo?", tipos, { lista: true });
         if (!v) return;
         rota = v;
       }
@@ -532,7 +532,7 @@ function mentorVozHTML(store, st, topicoSel, insightTxt, sugestao) {
         ${sugFoco}
         ${topicoSel ? sug(`Gere 10 questões de ${nomeTop}`, "Gerar questões") : ""}
         ${topicoSel ? sug(`Faça um resumo de ${nomeTop}`, "Resumir o tópico") : ""}
-        <button class="chip hmv-sug" data-action="refazer-plano" data-tip="Abre o Mentor IA e reanalisa seu progresso — metas, tarefas e revisões.">${icone("refresh-cw")} Refazer meu plano</button>
+        <button class="chip hmv-sug" data-action="refazer-plano" data-tip="Abre o Mentor IA e reanalisa seu progresso: metas, tarefas e revisões.">${icone("refresh-cw")} Refazer meu plano</button>
       </div>
       <div class="hmv-nota muted small">O Mentor propõe; você aprova antes de qualquer ação.</div>
     </section>`;

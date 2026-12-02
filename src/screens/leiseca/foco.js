@@ -43,8 +43,8 @@ export function abrirLeituraFoco(app, store, ids, startIdx, opts = {}) {
     <div class="lf-acoes">
       <button class="lfoco-btn ${ind.lido ? "on-ok" : ""}" data-action="lf-lido" data-tip-pos="cima" data-tip="Marcar como lido e avançar para o próximo">${icone("check")}</button>
       <span class="lf-sep"></span>
-      <button class="lfoco-btn ${ind.favorito ? "on-fav" : ""}" data-action="lf-fav" data-tip-pos="cima" data-tip="${ind.favorito ? "Favorito — tirar" : "Favoritar"}">${icone("bookmark")}</button>
-      <button class="lfoco-btn ${ind.dificil ? "on-dif" : ""}" data-action="lf-dif" data-tip-pos="cima" data-tip="${ind.dificil ? "Difícil — tirar" : "Marcar difícil"}">${icone("flame")}</button>
+      <button class="lfoco-btn ${ind.favorito ? "on-fav" : ""}" data-action="lf-fav" data-tip-pos="cima" data-tip="${ind.favorito ? "Favorito. Tirar" : "Favoritar"}">${icone("bookmark")}</button>
+      <button class="lfoco-btn ${ind.dificil ? "on-dif" : ""}" data-action="lf-dif" data-tip-pos="cima" data-tip="${ind.dificil ? "Difícil. Tirar" : "Marcar difícil"}">${icone("flame")}</button>
       <button class="lfoco-btn ${ind.pq ? "on-pq" : ""}" data-action="lf-pq" data-tip-pos="cima" data-tip="O que mais cai">${icone("star")}</button>
       <span class="lf-sep"></span>
       ${mostrarModos ? "" : `<button class="lfoco-btn" data-action="lf-anotar" data-tip-pos="cima" data-tip="Anotar o trecho selecionado">${icone("notebook-pen")}</button>`}
@@ -127,7 +127,7 @@ export function abrirLeituraFoco(app, store, ids, startIdx, opts = {}) {
     // sem seleção, ensina o gesto UMA vez (o painel-pincel foi aposentado na Lei Seca).
     "lf-anotar": () => {
       if (S._gfAbrirNota && S._gfAbrirNota()) return;
-      if (!S._dicaAnotarFoco) { S._dicaAnotarFoco = true; toast("Selecione o trecho do artigo — o menu que aparece tem o Comentar."); }
+      if (!S._dicaAnotarFoco) { S._dicaAnotarFoco = true; toast("Selecione o trecho do artigo: o menu que aparece tem o Comentar."); }
     },
     "lf-modo": (el) => { modoLeitura = el.getAttribute("data-modo"); revelados.clear(); atualizar("none"); },
     "lf-copiar": async () => { const i = cur(); if (!i) return; try { await navigator.clipboard.writeText(`${i.referencia}\n${corpoArtigoLimpo(i.texto)}`); toast("Artigo copiado."); } catch { toast("Não consegui copiar.", "erro"); } },
@@ -186,9 +186,9 @@ export function abrirCompletarArtigo(app, store, ids, opts = {}) {
       dica = "Redija o artigo inteiro de memória e toque em Conferir.";
     } else {
       const lac = store.lacunasCloze(clean, nivel);
-      if (!lac.length) { corpo = `<div class="cl-corpo">${esc(clean)}</div>`; dica = "Este texto é curto demais para gerar lacunas — tente outro nível."; }
+      if (!lac.length) { corpo = `<div class="cl-corpo">${esc(clean)}</div>`; dica = "Este texto é curto demais para gerar lacunas: tente outro nível."; }
       else if (nivel === "dificil") { corpo = `<div class="cl-corpo cl-reveal">${renderClozeSpans(clean, lac)}</div>`; dica = "Recorde a cláusula e toque para conferir."; }
-      else { corpo = `<div class="cl-corpo">${renderClozeInputs(clean, lac)}</div>`; dica = "Preencha as lacunas — acento e maiúscula não importam."; }
+      else { corpo = `<div class="cl-corpo">${renderClozeInputs(clean, lac)}</div>`; dica = "Preencha as lacunas: acento e maiúscula não importam."; }
     }
     return `<div class="cl-artigo">
       ${trilha ? `<div class="lf-trilha">${esc(trilha)}</div>` : ""}
@@ -246,7 +246,7 @@ export function abrirCompletarArtigo(app, store, ids, opts = {}) {
     const ok = inputs.filter((i) => i.classList.contains("ok")).length;
     if (!inputs.length) { box.innerHTML = ""; return; }
     const done = ok === inputs.length;
-    box.innerHTML = `<b class="${done ? "cl-full" : ""}">${ok}/${inputs.length}</b> ${done ? "— completou o artigo! " + icone("party-popper") : "corretas"}`;
+    box.innerHTML = `<b class="${done ? "cl-full" : ""}">${ok}/${inputs.length}</b> ${done ? ": completou o artigo! " + icone("party-popper") : "corretas"}`;
     if (done) host.querySelector('[data-action="foco-proximo"]')?.classList.add("pulsa");
   };
 

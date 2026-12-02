@@ -168,7 +168,7 @@ export function motivoParaNaoExecutar(store, acao, params = {}) {
     const lista = nomes.length
       ? ` Se esse assunto estiver dentro de algum destes, é só me dizer qual: ${nomes.map((n) => `«${n}»`).join(", ")}.`
       : "";
-    return `Não achei "${p.alvo || "?"}" pelo nome nos seus materiais, e eu só monto ${oQue} a partir do seu próprio conteúdo — é assim que evito inventar.${lista} Se ainda não tiver esse conteúdo, importe em Materiais e eu faço na hora.`;
+    return `Não achei "${p.alvo || "?"}" pelo nome nos seus materiais, e eu só monto ${oQue} a partir do seu próprio conteúdo: é assim que evito inventar.${lista} Se ainda não tiver esse conteúdo, importe em Materiais e eu faço na hora.`;
   }
   if (acao === "criar_questoes" && p.formato === "ce" && !temDoc) {
     return `Certo/Errado eu só consigo gerar a partir de um material, não de resumo. Importe o material de "${p.alvo || "?"}" ou peça em múltipla escolha.`;
@@ -228,10 +228,10 @@ export async function executarComando(store, app, acao, params = {}) {
         : "";
       if (r.comWeb) {
         const nf = (r.fontesWeb || []).length;
-        return `Criei ${feitas} ${feitas === 1 ? "questão" : "questões"} sobre "${assunto}" com busca na web${nf ? ` (${nf} ${nf === 1 ? "fonte consultada" : "fontes consultadas"})` : ""}.${sobra} Estão marcadas com «Fonte na web · confira» — página de internet não é texto oficial, vale conferir.`;
+        return `Criei ${feitas} ${feitas === 1 ? "questão" : "questões"} sobre "${assunto}" com busca na web${nf ? ` (${nf} ${nf === 1 ? "fonte consultada" : "fontes consultadas"})` : ""}.${sobra} Estão marcadas com «Fonte na web · confira». Página de internet não é texto oficial, vale conferir.`;
       }
       const oQue = ehCE ? (feitas === 1 ? "item Certo/Errado" : "itens Certo/Errado") : (feitas === 1 ? "questão" : "questões");
-      return `Criei ${feitas} ${oQue} sobre "${assunto}" — sem fonte, direto do meu conhecimento.${sobra} Cada ${ehCE ? "item está marcado" : "uma está marcada"} com o selo «Sem fonte · confira»: vale checar antes de virar memória.`;
+      return `Criei ${feitas} ${oQue} sobre "${assunto}": sem fonte, direto do meu conhecimento.${sobra} Cada ${ehCE ? "item está marcado" : "uma está marcada"} com o selo «Sem fonte · confira»: vale checar antes de virar memória.`;
     }
     case "criar_resumo": {
       const fontesOk = ["material", "flashcards", "erros", "lei", "juris"];
@@ -331,7 +331,7 @@ export async function executarComando(store, app, acao, params = {}) {
     case "analisar_progresso": {
       // Fase 2: o usuário JÁ pediu a análise — executa (a tela auto-dispara via autoAnalisar).
       app.navigate("mentor", { autoAnalisar: true });
-      return `Analisando seu progresso agora — o plano aparece na tela do Mentor em instantes.`;
+      return `Analisando seu progresso agora: o plano aparece na tela do Mentor em instantes.`;
     }
     case "criar_lembrete": {
       const texto = (p.texto || "").trim();

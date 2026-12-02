@@ -14,7 +14,7 @@ export function montarOrbs(root = document) {
   // Estado offline: aplica/remove em TODOS os orbs (inclusive os já montados — o chat não re-renderiza).
   alvo.querySelectorAll(".orb").forEach((el) => {
     el.classList.toggle("orb--off", _offline);
-    if (_offline && !el.getAttribute("data-tip")) el.setAttribute("data-tip", "O Mentor está desligado — conecte uma IA em Configurações.");
+    if (_offline && !el.getAttribute("data-tip")) el.setAttribute("data-tip", "O Mentor está desligado: conecte uma IA em Configurações.");
   });
   // Redesign C13: o orb é estático (CSS). Sem canvas nem laço de animação por instância.
 }

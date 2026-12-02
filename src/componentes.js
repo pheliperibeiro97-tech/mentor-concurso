@@ -106,7 +106,7 @@ export function gradeEstados({ itens = [], etapas = [], acao = "", legenda = fal
       const pontos = etapas
         .map((e, i) => {
           const on = Boolean(it.estados && it.estados[i]);
-          return `<i class="ge-p${on ? " is-on" : ""}" data-tip="${esc(e.rotulo)}${on ? "" : " — ainda não"}"></i>`;
+          return `<i class="ge-p${on ? " is-on" : ""}" data-tip="${esc(e.rotulo)}${on ? "" : ". Ainda não"}"></i>`;
         })
         .join("");
       const at = acao ? ` data-action="${esc(acao)}" data-id="${esc(it.id || it.nome)}"` : "";

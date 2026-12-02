@@ -14,7 +14,7 @@ import { CATEGORIAS_JURIS, datalistTribunais, tribunalPickerHTML, categoriaPicke
 
 // Caixa ÚNICA de adição: digitar 1, colar várias (uma por linha) ou importar arquivo.
 function addPanelHTML(st, tipo, modo, r, texto = "", processando = false) {
-  const opcoesDisc = `<option value="">— Geral (sem vínculo) —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">: Geral (sem vínculo) : </option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const exemplo = tipo === "juris"
     ? `Súmula 473, STF | A administração pode anular seus próprios atos... | cai muito em concurso
 Tema 1234, STJ | Tese firmada em recurso repetitivo...`
@@ -36,7 +36,7 @@ art. 312, CP | Apropriar-se o funcionário público de dinheiro...`;
       <h3>${tipo === "juris" ? "Adicionar súmulas / teses" : "Adicionar artigos"}</h3>
       <div class="form-row">
         <label>Disciplina <select id="add-disc">${opcoesDisc}</select></label>
-        <label>Tópico (opcional) <select id="add-top"><option value="">— sem tópico —</option></select></label>
+        <label>Tópico (opcional) <select id="add-top"><option value="">: sem tópico : </option></select></label>
         ${
           tipo === "juris"
             ? `<label>Tribunal ${tribunalPickerHTML("", "add-trib")}</label>`
@@ -57,7 +57,7 @@ art. 312, CP | Apropriar-se o funcionário público de dinheiro...`;
         st.documentos.length
           ? `<div class="add-sep">Ou extrair de um material já cadastrado (IA):</div>
              <div class="form-row" style="align-items:flex-end; gap:10px; flex-wrap:wrap">
-               <div class="inline">Material: ${campoMaterialHTML(st, { id: "add-doc", incluirVazio: false, vazio: "— escolher material —" })}</div>
+               <div class="inline">Material: ${campoMaterialHTML(st, { id: "add-doc", incluirVazio: false, vazio: "escolher material" })}</div>
                <button class="btn btn-ghost btn-sm" data-action="extrair-material" data-tip="A IA lê o material e extrai as ${tipo === "juris" ? "súmulas/temas/precedentes" : "referências de lei"} citadas (não inventa).">Extrair do material</button>
              </div>`
           : ""
@@ -133,8 +133,8 @@ function adJuris({ store, tipo, opts, r, fonte }) {
         const mesmaTese = juNorm(ex.texto) === juNorm(tese);
         const enriq = juEnriquece(ex, it, opts);
         const efeito = dec === "pular" ? "Nada muda: o registro existente fica como está."
-          : dec === "substituir" ? `Apaga o registro existente (com as anotações dele) e grava este${mesmaTese ? "" : " — a tese passa a ser a nova"}.`
-          : enriq.length ? `Acrescenta ao existente: ${enriq.join(", ")}. A tese dele não muda.` : "Nada novo a acrescentar — só fica registrado que veio desta fonte.";
+          : dec === "substituir" ? `Apaga o registro existente (com as anotações dele) e grava este${mesmaTese ? "" : ". A tese passa a ser a nova"}.`
+          : enriq.length ? `Acrescenta ao existente: ${enriq.join(", ")}. A tese dele não muda.` : "Nada novo a acrescentar: só fica registrado que veio desta fonte.";
         const seg = (v, rot) => `<button type="button" class="${dec === v ? "on" : ""}" data-action="ju-acao" data-i="${i}" data-v="${v}" aria-pressed="${dec === v}">${rot}</button>`;
         const registro = (rot, x) => `<div class="pv-ju-reg"><span class="pv-ju-rot">${rot}</span><b>${esc(x.referencia || "")}</b>${x.texto ? `<p>${esc(x.texto)}</p>` : '<p class="pv-muted">(sem tese)</p>'}${(x.fontes || []).length ? `<span class="pv-muted">Fontes: ${esc(x.fontes.join(", "))}</span>` : ""}</div>`;
         const comparar = !mesmaTese || espiado;
@@ -175,17 +175,17 @@ function adJuris({ store, tipo, opts, r, fonte }) {
 // decisão Excluir (padrão = fora) | Manter riscado | Está vigente. Artigo já no acervo fica TRAVADO
 // (não duplica nem sobrescreve anotações) — mudanças nele vêm por «Conferir atualização».
 const leiNorm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
-const rotEstr = (est) => (est || []).slice(-2).map((e) => `${e.rotulo || ""}${e.titulo ? ` — ${e.titulo}` : ""}`.trim()).filter(Boolean).join(" › ");
+const rotEstr = (est) => (est || []).slice(-2).map((e) => `${e.rotulo || ""}${e.titulo ? `: ${e.titulo}` : ""}`.trim()).filter(Boolean).join(" › ");
 
 function adLeiOficial(st, norma, artigos) {
   // Pela referência COMPLETA (já traz a norma: «Art. 5º, CF» ≠ «Art. 5º, ADCT»). Filtrar pela norma
   // principal deixava o ADCT, já guardado, de fora — e reimportar a CF o duplicaria.
   const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura).map((i) => leiNorm(i.referencia)));
-  const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo — fica como está; para trazer mudanças, use «Conferir atualização»" : "");
+  const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo: fica como está; para trazer mudanças, use «Conferir atualização»" : "");
   const temEstrutura = artigos.some((a) => Array.isArray(a.estrutura) && a.estrutura.length);
   // Grupo exibido: a estrutura da lei; os artigos do ADCT (a página da CF traz os dois) formam o
   // grupo «ADCT — Ato das…», em vez de «Sem divisão». Só o RÓTULO: referência e estrutura ficam.
-  const ADCT = "ADCT — Ato das Disposições Constitucionais Transitórias";
+  const ADCT = "ADCT: Ato das Disposições Constitucionais Transitórias";
   const ehAdct = (a) => /,\s*ADCT$/.test(String(a.referencia || ""));
   const chaveGrupo = (a) => { const e = rotEstr(a.estrutura); return ehAdct(a) ? (e ? `${ADCT} › ${e}` : ADCT) : e || "—"; };
   const ordemGrupo = new Map();
@@ -228,7 +228,7 @@ function adLeiOficial(st, norma, artigos) {
     linha: (a, i, { pv, modo, espiado }) => {
       const d = a.revogado ? dec(a, i, pv) : "";
       const riscado = a.revogado && d !== "vigente";
-      const ref = `${riscado ? `<s>${esc(a.referencia)}</s>` : `<b>${esc(a.referencia)}</b>`}${a.nomeJuridico ? ` <span class="pv-muted">— ${esc(a.nomeJuridico)}</span>` : ""}`;
+      const ref = `${riscado ? `<s>${esc(a.referencia)}</s>` : `<b>${esc(a.referencia)}</b>`}${a.nomeJuridico ? ` <span class="pv-muted">: ${esc(a.nomeJuridico)}</span>` : ""}`;
       const txt = String(a.texto || "").trim();
       const longo = txt.length > 260;
       const inteiro = modo === "uma" || espiado || !longo;
@@ -236,7 +236,7 @@ function adLeiOficial(st, norma, artigos) {
       let decisao = "";
       if (a.revogado && !ja(a)) {
         const seg = (v, rot) => `<button type="button" class="${d === v ? "on" : ""}" data-action="lei-dec" data-i="${i}" data-v="${v}" aria-pressed="${d === v}">${rot}</button>`;
-        const efeito = d === "excluir" ? "Não entra no acervo — você não o verá na Lei Seca." : d === "riscar" ? "Entra riscado, como no Planalto: fica no acervo à vista, marcado como revogado e fora do estudo." : "Entra como vigente (o texto oficial marcou por engano).";
+        const efeito = d === "excluir" ? "Não entra no acervo: você não o verá na Lei Seca." : d === "riscar" ? "Entra riscado, como no Planalto: fica no acervo à vista, marcado como revogado e fora do estudo." : "Entra como vigente (o texto oficial marcou por engano).";
         decisao = `<div class="pv-ju-dup pv-lei-rev"><div class="seg pv-seg pv-ju-seg" role="group" aria-label="O que fazer com ${esc(a.referencia)}, revogado">${seg("riscar", "Riscado")}${seg("excluir", "Não importar")}${seg("vigente", "Está vigente")}</div><p class="pv-ju-efeito">${efeito}</p></div>`;
       }
       return `${pvTexto(ref, i, modo)}
@@ -296,7 +296,7 @@ function adNovidades(store) {
         const tr = store.contarTreinoDeIndicacao(x.indId);
         itensTr += tr.itens; respTr += tr.respostas;
       }
-      const apaga = itensTr ? ` — apaga ${plural(itensTr, "item", "itens")} de treino${respTr ? ` e ${plural(respTr, "resposta", "respostas")}` : ""}` : "";
+      const apaga = itensTr ? `: apaga ${plural(itensTr, "item", "itens")} de treino${respTr ? ` e ${plural(respTr, "resposta", "respostas")}` : ""}` : "";
       return p.length ? `Aplicar ${p.join(" · ")}${apaga}` : "Aplicar";
     },
     linha: (x, i, { modo, espiado }) => {
@@ -310,7 +310,7 @@ function adNovidades(store) {
           <p class="pv-ju-efeito">Mantém as suas anotações, marcações e vínculos (é o mesmo artigo); a redação guardada vai para o histórico.${treino}</p>`;
       }
       if (x.grp === "novos") return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}<p class="pv-art-txt" id="pv-tese-${i}">${esc(x.texto || "")}</p><p class="pv-ju-efeito">Entra no acervo com o selo «novidade».</p>`;
-      return `${pvTexto(`<s>${esc(x.referencia)}</s>`, i, modo)}<div class="pv-meta"><span class="pv-chip is-revogado">revogado na fonte</span></div><p class="pv-ju-efeito">Fica riscado no seu acervo, fora do estudo — com as suas anotações.</p>`;
+      return `${pvTexto(`<s>${esc(x.referencia)}</s>`, i, modo)}<div class="pv-meta"><span class="pv-chip is-revogado">revogado na fonte</span></div><p class="pv-ju-efeito">Fica riscado no seu acervo, fora do estudo: com as suas anotações.</p>`;
     },
     editor: null,
   };
@@ -350,9 +350,9 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
   };
 
   const formHTML = (st) => {
-    const opcCat = `<option value="">— escolha uma lei —</option>` +
+    const opcCat = `<option value="">: escolha uma lei : </option>` +
       CATALOGO_LEIS.map((l) => `<option value="${esc(l.url)}" data-nome="${esc(l.nome)}" ${estado.form.url === l.url ? "selected" : ""}>${esc(l.titulo)} (${esc(l.nome)})</option>`).join("");
-    const opcDisc = `<option value="">— Geral (sem vínculo) —</option>` +
+    const opcDisc = `<option value="">: Geral (sem vínculo) : </option>` +
       st.disciplinas.map((d) => `<option value="${d.id}" ${estado.form.disciplinaId === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
     const b = (v, rot) => `<button type="button" data-imp-aba="${v}" class="${estado.aba === v ? "on" : ""}" aria-pressed="${estado.aba === v}">${rot}</button>`;
     const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vem a lei">${b("planalto", "Do Planalto")}${b("colar", "Colar o texto")}</div>`;
@@ -426,9 +426,9 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
         const ad = adLeiDo();
         const n = estado.artigos.filter((a) => a.revogado && !ad.travado(a)).length;
         const v = await escolher(`O que fazer com os ${n} artigos revogados?`, [
-          { label: `Manter os ${n} riscados — como no Planalto: à vista no acervo, fora do estudo`, value: "riscar" },
-          { label: `Não importar os ${n} — não aparecem na Lei Seca`, value: "excluir" },
-          { label: `Marcar os ${n} como VIGENTES — só se o texto oficial marcou por engano`, value: "vigente" },
+          { label: `Manter os ${n} riscados. Como no Planalto: à vista no acervo, fora do estudo`, value: "riscar" },
+          { label: `Não importar os ${n}: não aparecem na Lei Seca`, value: "excluir" },
+          { label: `Marcar os ${n} como VIGENTES: só se o texto oficial marcou por engano`, value: "vigente" },
         ]);
         if (!v) return;
         estado.artigos.forEach((a, i) => { if (!a.revogado || ad.travado(a)) return; if (v === "excluir") estado.pv.fora.add(i); else { estado.pv.fora.delete(i); a._dec = v; } });
@@ -531,7 +531,7 @@ export function abrirConferirAtualizacao(app) {
     const d = estado.diff;
     const nMud = d.alterados.length + d.novos.length + d.revogados.length;
     if (!nMud) return `<div class="card form-leiseca">
-      <h3>${icone("check")} ${esc(d.norma || "Lei")} — sem novidades</h3>
+      <h3>${icone("check")} ${esc(d.norma || "Lei")}: sem novidades</h3>
       <p class="muted small">Nenhuma diferença entre o texto guardado e a fonte. ${d.semMudanca} ${d.semMudanca === 1 ? "artigo conferido" : "artigos conferidos"}.</p>
       <div class="form-acoes"><span class="spacer"></span><button class="btn btn-primary" data-action="ca-cancelar">Fechar</button></div>
     </div>`;
@@ -802,7 +802,7 @@ export function abrirMarcarPQ(app, tipo) {
           // Joga o texto extraído no quadro p/ você conferir/editar antes de "Analisar".
           const ta = corpo.querySelector("#pq-texto");
           if (ta) { ta.value = texto.trim(); ta.focus(); }
-          toast("Texto importado — confira e clique em Analisar.");
+          toast("Texto importado: confira e clique em Analisar.");
         },
       });
     },
@@ -856,7 +856,7 @@ function pqImportHTML(tipo, corte = 30, sugerindo = false, analise = null, aba =
   const corpoAba = aba === "ia"
     ? `<p class="muted small u-m-0 u-mb-12">A IA estima a incidência pelas suas referências de ${ondeBase}. Você confirma antes de marcar.</p>
       <button class="btn btn-ia" data-action="pq-ia-sugere" ${sugerindo ? "disabled" : ""}>${icone("sparkles")} ${sugerindo ? "Analisando…" : "Sugerir com IA"}</button>`
-    : `<label class="drop-zona u-mb-12" data-tip="Arquivo (.txt/.csv/.pdf) com 'referência ; número' por linha.">${icone("paperclip")}<span><b>Arquivo da estatística</b> — clique ou arraste</span><input type="file" id="pq-file" accept=".txt,.csv,.md,.pdf" hidden /></label>
+    : `<label class="drop-zona u-mb-12" data-tip="Arquivo (.txt/.csv/.pdf) com 'referência ; número' por linha.">${icone("paperclip")}<span><b>Arquivo da estatística</b>: clique ou arraste</span><input type="file" id="pq-file" accept=".txt,.csv,.md,.pdf" hidden /></label>
       <label class="mb-campo">Ou cole: uma por linha, <b>referência ; número</b>
         <textarea id="pq-texto" rows="4" placeholder="art. 37, CF ; 45&#10;Súmula 473 STF ; 30"></textarea></label>
       <button class="btn btn-ghost btn-sm" data-action="pq-analisar">Analisar</button>`;

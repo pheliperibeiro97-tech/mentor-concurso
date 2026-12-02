@@ -199,7 +199,7 @@ export default function renderPlanejamento(root, app) {
       t.data = v || null;
       app.refresh();
     },
-    imprimir: () => imprimir("Planejamento — Mentor Concurso", printPlanejamento(st, plano, datasRevisao, porData)),
+    imprimir: () => imprimir("Planejamento: Mentor Concurso", printPlanejamento(st, plano, datasRevisao, porData)),
     // Atrasadas não aparecem aqui (esta seção é "próximas"). Quando existem, o vazio vira um
     // caminho: abre a Central JÁ no filtro de atrasadas, em vez de deixar o usuário procurar.
     "ir-central-atrasadas": () => app.navigate("revisoes", { status: "atrasada" }),
@@ -513,8 +513,8 @@ export default function renderPlanejamento(root, app) {
       const id = el.getAttribute("data-id");
       const hojeISO = todayISO();
       const dias = Array.from({ length: 14 }, (_, i) => addDays(hojeISO, i)).filter((d) => !store.diaEhFolga(weekdayISO(d), d));
-      const opcoes = dias.map((d, i) => ({ value: d, label: `${i === 0 ? "Hoje" : i === 1 ? "Amanhã" : DIAS_SEMANA[weekdayISO(d)]}`, desc: `${d.slice(8, 10)}/${d.slice(5, 7)}`, ico: "calendar-days" }));
-      const escolhido = await escolher("Em que dia?", opcoes, { lista: true });
+      const opcoes = dias.map((d, i) => ({ value: d, label: `${i === 0 ? "Hoje" : i === 1 ? "Amanhã" : DIAS_SEMANA[weekdayISO(d)]}`, desc: `${d.slice(8, 10)}/${d.slice(5, 7)}` }));
+      const escolhido = await escolher("Em que dia?", opcoes, { lista: true, compacto: true, semBusca: true });
       if (!escolhido) return;
       store.setMissaoData(id, escolhido);
       toast(`Tarefa agendada para ${escolhido.slice(8, 10)}/${escolhido.slice(5, 7)}.`);
@@ -849,7 +849,7 @@ function exportarCronograma(st, formato, escopo = "semana") {
     return toast(`${rotulo} exportado (.csv).`);
   }
   if (formato === "ics") {
-    if (avulsas) return toast("Tarefas avulsas não têm data — exporte em .csv, .json ou imprima.", "erro");
+    if (avulsas) return toast("Tarefas avulsas não têm data: exporte em .csv, .json ou imprima.", "erro");
     const dtstamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
     const linhas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mentor Concurso//PT-BR", "CALSCALE:GREGORIAN"];
     fonte.forEach((d, i) => {
@@ -868,12 +868,12 @@ function exportarCronograma(st, formato, escopo = "semana") {
     });
     linhas.push("END:VCALENDAR");
     baixarArquivo("cronograma.ics", linhas.join("\r\n"), "text/calendar;charset=utf-8");
-    return toast("Cronograma exportado (.ics) — importe no seu calendário.");
+    return toast("Cronograma exportado (.ics): importe no seu calendário.");
   }
   if (formato === "print") {
     if (avulsas) {
       const html = `<ul style="margin:0">${fonte.map((d) => `<li>${d.feita ? "[x] " : ""}${esc(d.titulo)}${d.categoria ? ` <i>(${esc(d.categoria)})</i>` : ""}</li>`).join("")}</ul>`;
-      return imprimir("Tarefas avulsas — Mentor Concurso", html);
+      return imprimir("Tarefas avulsas: Mentor Concurso", html);
     }
     const porData = {};
     fonte.forEach((d) => (porData[d.data] = porData[d.data] || []).push(d));
@@ -881,7 +881,7 @@ function exportarCronograma(st, formato, escopo = "semana") {
       .sort()
       .map((dt) => `<h3 style="margin:10px 0 2px">${fmtData(dt)}</h3><ul style="margin:0">${porData[dt].map((d) => `<li>${d.feita ? "[x] " : ""}${esc(d.titulo)}${d.categoria ? ` <i>(${esc(d.categoria)})</i>` : ""}</li>`).join("")}</ul>`)
       .join("");
-    imprimir("Cronograma — Mentor Concurso", html);
+    imprimir("Cronograma: Mentor Concurso", html);
   }
 }
 
@@ -1142,10 +1142,10 @@ export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
 // offline) data as tarefas; a revisão continua na própria aba Semana.
 function semanaModalHTML(texto, iaOn, processando) {
   return `<div class="extrair-box">
-    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do cronograma.")}">${icone("paperclip")}<span><b>PDF ou .txt do cronograma</b> — clique ou arraste</span>
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do cronograma.")}">${icone("paperclip")}<span><b>PDF ou .txt do cronograma</b>: clique ou arraste</span>
       <input id="import-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
     <label class="mb-campo">Ou digite/cole: o dia numa linha, as tarefas abaixo
-      <textarea id="import-texto" rows="7" placeholder="Ex.:&#10;Segunda&#10;Direito Constitucional — princípios (50 min)&#10;20 questões de Administrativo (40 min)&#10;Terça&#10;Ler súmulas do STJ (1h) // focar nas de 2024">${esc(texto)}</textarea></label>
+      <textarea id="import-texto" rows="7" placeholder="Ex.:&#10;Segunda&#10;Direito Constitucional. Princípios (50 min)&#10;20 questões de Administrativo (40 min)&#10;Terça&#10;Ler súmulas do STJ (1h) // focar nas de 2024">${esc(texto)}</textarea></label>
     <details class="ed-ajuda"><summary>Formato e as duas formas de montar</summary><div class="ed-ajuda-corpo">
       <p><b>Dia:</b> uma linha só com o dia («Segunda» ou «Segunda-feira»). <b>Tarefas:</b> uma por linha. <b>Tempo</b> opcional no fim: <code>(50 min)</code>, <code>(1h30)</code>. <b>Observação</b> opcional depois de <code>//</code>.</p>
       <p><b>Fiel:</b> vira tarefas exatamente como está.${iaOn ? "" : " Sem IA, cada linha vira uma tarefa."} <b>Adaptar à minha realidade:</b> a IA redistribui a carga ao seu tempo por dia, folgas, dias até a prova e lacunas.${iaOn ? "" : " <i>(Requer IA.)</i>"}</p>
@@ -1164,7 +1164,7 @@ function semanaModalHTML(texto, iaOn, processando) {
 function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", extraindo = false) {
   const iaOn = store && store.iaDisponivel();
   // Reaplica o tópico escolhido (preserva entre "Voltar para editar").
-  const opTop = `<option value="">— nenhum —</option>${opcoesTopico}`.replace(
+  const opTop = `<option value="">: nenhum : </option>${opcoesTopico}`.replace(
     `value="${esc(top)}"`,
     `value="${esc(top)}" selected`
   );
@@ -1173,7 +1173,7 @@ function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", e
     <label>Tarefas
       <textarea id="extrair-texto" rows="4" placeholder="Ex.: Ler a Lei 8.112 // atenção aos arts. 116 e 117 (45 min)&#10;Resolver 20 questões de licitações // focar na Lei 14.133 (30 min)">${esc(texto)}</textarea>
     </label>
-    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt.")}">${icone("paperclip")}<span><b>PDF ou .txt</b> — clique ou arraste</span>
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt.")}">${icone("paperclip")}<span><b>PDF ou .txt</b>: clique ou arraste</span>
       <input id="extrair-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
     <div class="form-row" style="align-items:flex-end; flex-wrap:wrap; gap:10px">
       <label class="inline u-m-0">Vincular ao tópico: <select id="extrair-top">${opTop}</select></label>
@@ -1204,7 +1204,7 @@ function adAvulsas(st, lista = []) {
     plural: "tarefas",
     verbo: "Adicionar",
     titulo: (t) => t.titulo,
-    legenda: () => "Avulsas entram <b>sem dia</b> — você agenda depois, em Tarefas. Repetidas começam de fora.",
+    legenda: () => "Avulsas entram <b>sem dia</b>: você agenda depois, em Tarefas. Repetidas começam de fora.",
     foraInicial: (t, i, itens) => !!dup(t, i, itens),
     atencao: (t) => {
       if (!norm(t.titulo)) return "Sem título";
@@ -1240,14 +1240,14 @@ function adAvulsas(st, lista = []) {
 function importPanelHTML(st, store) {
   const iaOn = store.iaDisponivel();
   return `<div class="diag-box">
-    <label class="diag-disp-label"><span class="lbl-info-linha">Adicionar à semana <span class="muted small" style="font-weight:400" data-tip="Dia numa linha (Segunda ou Segunda-feira — tanto faz). Abaixo, UMA tarefa por linha (não precisa de “•”). Tempo opcional no fim entre parênteses: (50 min), (1h), (1h30). Observação opcional após “//”.">${icone("info")}</span></span>
+    <label class="diag-disp-label"><span class="lbl-info-linha">Adicionar à semana <span class="muted small" style="font-weight:400" data-tip="Dia numa linha (Segunda ou Segunda-feira. Tanto faz). Abaixo, UMA tarefa por linha (não precisa de “•”). Tempo opcional no fim entre parênteses: (50 min), (1h), (1h30). Observação opcional após “//”.">${icone("info")}</span></span>
       <span class="muted small" style="display:block; font-weight:400; margin:2px 0 6px">
         <b>Dia:</b> uma linha só com o dia (“Segunda” ou “Segunda-feira”, tanto faz).
         <b>Tarefas:</b> uma por linha abaixo do dia (sem precisar de “•”).
         <b>Tempo:</b> opcional no fim entre parênteses, ex.: <code>(50 min)</code>, <code>(1h)</code>, <code>(1h30)</code>.
         <b>Observação:</b> opcional, depois de <code>//</code> (ex.: <code>Ler Lei 8.112 // focar arts. 116 e 117</code>).
       </span>
-      <textarea id="import-texto" rows="7" placeholder="Ex.:&#10;Segunda&#10;Direito Constitucional — princípios (50 min)&#10;20 questões de Administrativo (40 min)&#10;Revisar Lei 8.112 // atenção aos arts. 116/117&#10;Terça&#10;Resolver 15 questões de Português (30 min)&#10;Ler súmulas do STJ (1h)">${esc(importTextoSalvo)}</textarea>
+      <textarea id="import-texto" rows="7" placeholder="Ex.:&#10;Segunda&#10;Direito Constitucional. Princípios (50 min)&#10;20 questões de Administrativo (40 min)&#10;Revisar Lei 8.112 // atenção aos arts. 116/117&#10;Terça&#10;Resolver 15 questões de Português (30 min)&#10;Ler súmulas do STJ (1h)">${esc(importTextoSalvo)}</textarea>
     </label>
     <div class="form-row" style="align-items:flex-end; flex-wrap:wrap; gap:10px; margin-bottom:8px">
       <label class="btn btn-ghost btn-sm btn-file u-m-0" data-tip="${dicaArquivo("Carregar de um PDF ou .txt.")}">${icone("paperclip")} Importar de arquivo
@@ -1297,7 +1297,7 @@ function adCronograma(store, { acaoDia = "imp-dia" } = {}) {
         <div class="pv-meta">
           <span class="pv-chip"><span class="pv-dot m-${cls}" aria-hidden="true"></span>${esc(t.categoria || "Não definida")}</span>
           ${t.estimMin ? `<span class="pv-chip pv-mono">${esc(fmtMin(t.estimMin))}</span>` : ""}
-          <button type="button" class="pv-chip pv-chip-acao" data-action="${acaoDia}" data-i="${i}" data-tip="Mover para outro dia" aria-label="${esc(rotuloDia(t.data))} — mover «${esc(t.titulo || "tarefa")}» para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
+          <button type="button" class="pv-chip pv-chip-acao" data-action="${acaoDia}" data-i="${i}" data-tip="Mover para outro dia" aria-label="${esc(rotuloDia(t.data))}: mover «${esc(t.titulo || "tarefa")}» para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
         </div>`;
     },
     editor: (t) => {
@@ -1383,13 +1383,13 @@ function refinoHTML(refino) {
     ${
       ajustes.length
         ? `<div class="rf-ajustes">
-            <div class="muted small u-mt-8 u-mb-4">Ajustes sugeridos (marque os que quiser aplicar — você pode aceitar só alguns):</div>
+            <div class="muted small u-mt-8 u-mb-4">Ajustes sugeridos (marque os que quiser aplicar. Você pode aceitar só alguns):</div>
             <ul class="rf-lista">
               ${ajustes.map((a, i) => `<li class="rf-item"><input type="checkbox" class="rf-cb" data-i="${i}" /><span class="rf-txt">${descr(a)}</span>${a.motivo ? `<span class="rf-motivo muted small">${esc(a.motivo)}</span>` : ""}</li>`).join("")}
             </ul>
             <button class="btn btn-primary btn-sm" data-action="aplicar-refino" data-tip-pos="cima-esq" data-tip="Aplica só os ajustes marcados ao plano (recusar = não marcar nada).">Aplicar ajustes selecionados</button>
           </div>`
-        : `<p class="muted small u-mt-8">A IA não sugeriu mudanças — o plano já está equilibrado.</p>`
+        : `<p class="muted small u-mt-8">A IA não sugeriu mudanças: o plano já está equilibrado.</p>`
     }
   </div>`;
 }
@@ -1581,7 +1581,7 @@ function semanaViewHTML(st, store) {
           <div class="dia-rot-top"><b>${DIAS_SEMANA_CURTO[wd]}</b> <span class="muted small">${dd}/${mm}</span></div>
           ${ehHoje ? `<span class="dia-tag">hoje</span>` : ""}
           ${totDia > 0 ? `<span class="dia-tempo muted small" data-tip="Tempo sugerido para o dia (estimativa, não é cobrança).">≈ ${fmtMin(totDia)}</span>` : ""}
-          <button class="lnk dia-add" data-action="abrir-add-dia" data-data="${d}">+ tarefa</button>
+          <button class="lnk dia-add" data-action="abrir-add-dia" data-data="${d}">Adicionar tarefa</button>
           <button class="lnk dia-folga-set" data-action="toggle-folga" data-dia="${wd}" data-tip-pos="cima-esq" data-tip="Marcar ${DIAS_SEMANA[wd]} como dia de folga (some da agenda). Para desmarcar depois, use 'estudar neste dia' no próprio dia.">${icone("moon")} folga</button>
         </div>`;
       return `<div class="dia-linha ${ehHoje ? "dia-hoje" : ""}" data-dia-data="${d}">
@@ -1592,7 +1592,7 @@ function semanaViewHTML(st, store) {
               ? `<div class="add-dia-box">
                   <input class="add-dia-input" data-data="${d}" placeholder="Tarefa neste dia" />
                   <input type="number" min="0" max="1440" class="add-dia-estim u-w-64" data-data="${d}" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." />
-                  <select class="add-dia-top" data-data="${d}" data-tip="Vincular a um tópico (opcional)"><option value="">— sem tópico —</option>${st.topicos.map((t) => { const dd = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}">${esc((dd ? dd.nome + " · " : "") + t.nome)}</option>`; }).join("")}</select>
+                  <select class="add-dia-top" data-data="${d}" data-tip="Vincular a um tópico (opcional)"><option value="">: sem tópico : </option>${st.topicos.map((t) => { const dd = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}">${esc((dd ? dd.nome + " · " : "") + t.nome)}</option>`; }).join("")}</select>
                   <button class="lnk" data-action="add-dia" data-data="${d}">adicionar</button>
                   <button class="lnk" data-action="cancelar-add-dia">cancelar</button>
                 </div>`
@@ -1603,7 +1603,7 @@ function semanaViewHTML(st, store) {
               ? `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover)).join("")}</ul>`
               : addDiaForm === d
                 ? ""
-                : `<button class="dia-vazio-add" data-action="abrir-add-dia" data-data="${d}" data-tip="Adicionar uma tarefa neste dia.">${icone("plus")} Nada planejado — adicionar</button>`
+                : `<button class="dia-vazio-add" data-action="abrir-add-dia" data-data="${d}" data-tip="Adicionar uma tarefa neste dia.">Nada planejado. Adicionar tarefa</button>`
           }
         </div>
       </div>`;
@@ -1638,7 +1638,7 @@ function diaItemHTML(st, it, diasMover) {
   if (it.tipo === "missao" && missEdit.has(it.id)) {
     const catOpts = CATEGORIAS.map((c) => `<option value="${c}" ${c === it.categoria ? "selected" : ""}>${c}</option>`).join("");
     const topOpts =
-      `<option value="">— sem tópico —</option>` +
+      `<option value="">: sem tópico : </option>` +
       st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === it.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
     return `<li class="dia-item m-${cls} dia-item-editando" data-id="${it.id}">
       <div class="dia-item-edit">
@@ -1720,7 +1720,7 @@ function rotinaPainelHTML(st) {
             <input id="rot-titulo" placeholder="Ex.: Revisar flashcards do dia" />
             <select id="rot-dia" data-tip="Dia da semana em que se repete">${diaOpts}</select>
             <select id="rot-cat" data-tip="Categoria (cor)">${catOpts}</select>
-            <select id="rot-top" data-tip="Tópico (opcional)"><option value="">— sem tópico —</option>${opcoesTopico}</select>
+            <select id="rot-top" data-tip="Tópico (opcional)"><option value="">: sem tópico : </option>${opcoesTopico}</select>
             <input id="rot-estim" type="number" min="0" max="1440" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." class="u-w-64" />
             <button class="btn btn-add btn-sm" data-action="add-rotina">Adicionar à rotina</button>
           </div>`
@@ -1756,7 +1756,7 @@ function missoesHTML(st, missoes, sortMode) {
       const vinc = t ? `${d ? d.nome + " · " : ""}${t.nome}` : null;
       const opts = CATEGORIAS.map((c) => `<option value="${c}" ${c === m.categoria ? "selected" : ""}>${c}</option>`).join("");
       const topOpts =
-        `<option value="">— sem tópico —</option>` +
+        `<option value="">: sem tópico : </option>` +
         st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === m.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
       const arrastavel = podeReordenar && !missEdit.has(m.id);
       return `<li class="missao-item m-${cls} ${arrastavel ? "arrastavel" : ""}" data-id="${m.id}" data-foco-id="${m.id}" ${arrastavel ? `draggable="true"` : ""}>
@@ -1779,7 +1779,7 @@ function missoesHTML(st, missoes, sortMode) {
                 </div>`
               : `<div class="missao-titulo-linha">
                   <span class="missao-titulo ${m.concluida ? "feito" : ""}">${esc(m.titulo)}</span>
-                  ${m.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido — nunca interrompe nada.">≈ ${fmtMin(m.estimMin)}</span>` : ""}
+                  ${m.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido: nunca interrompe nada.">≈ ${fmtMin(m.estimMin)}</span>` : ""}
                   ${vinc ? `<span class="tag-topico" data-tip="Tópico vinculado">${esc(vinc)}</span>` : ""}
                   ${missComent.has(m.id) || m.comentario ? "" : `<button class="lnk missao-add-coment" data-action="edit-coment" data-id="${m.id}" data-tip="Anotar um lembrete nesta tarefa.">${icone("message-square")} Adicionar nota</button>`}
                 </div>
@@ -1788,7 +1788,7 @@ function missoesHTML(st, missoes, sortMode) {
           ${
             missComent.has(m.id)
               ? `<div class="missao-coment-edit">
-                  <textarea class="miss-coment-input" data-id="${m.id}" rows="2" placeholder="Ex.: ler a Lei X — atenção ao art. tal">${esc(m.comentario || "")}</textarea>
+                  <textarea class="miss-coment-input" data-id="${m.id}" rows="2" placeholder="Ex.: ler a Lei X. Atenção ao art. tal">${esc(m.comentario || "")}</textarea>
                   <div class="missao-coment-acoes">
                     <button class="lnk" data-action="salvar-coment" data-id="${m.id}">salvar</button>
                     <button class="lnk" data-action="cancelar-coment" data-id="${m.id}">cancelar</button>

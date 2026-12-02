@@ -85,7 +85,7 @@ export default function renderSimulados(root, app) {
   const lista = store.simuladosLista();
   const corFaixa = (v) => (v == null ? "" : v >= 70 ? "sim-ok" : v < 50 ? "sim-baixo" : "");
   root.innerHTML = `
-    ${header("Simulados", "Acompanhe a evolução e registre simulados feitos fora do app.", `<button class="btn btn-primary btn-sm" data-action="sim-registrar-externo">${icone("plus")} Registrar externo</button>`)}
+    ${header("Simulados", "Acompanhe a evolução e registre simulados feitos fora do app.", `<button class="btn btn-primary btn-sm" data-action="sim-registrar-externo">Registrar simulado externo</button>`)}
     ${subtabs}
 
     <section class="scorecard sim-cards">

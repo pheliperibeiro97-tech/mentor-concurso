@@ -155,7 +155,7 @@ export function abrirBuscaLei(app, store, norma, artigos) {
       const rodarTextual = () => { const q = inp.value.trim(); if (!q) { res.innerHTML = `<p class="muted small">Digite para buscar nesta lei.</p>`; return; } pintar(textual(q), q); };
       const rodarSemantica = async () => {
         const q = inp.value.trim(); if (!q) return;
-        if (!store.iaDisponivel()) { chk.checked = false; estado.sem = false; res.innerHTML = `<p class="muted small">A busca inteligente precisa da IA conectada — usando busca por palavra.</p>`; return rodarTextual(); }
+        if (!store.iaDisponivel()) { chk.checked = false; estado.sem = false; res.innerHTML = `<p class="muted small">A busca inteligente precisa da IA conectada: usando busca por palavra.</p>`; return rodarTextual(); }
         res.innerHTML = `<p class="muted small">${icone("sparkles")} Buscando por significado…</p>`;
         try {
           if (!(store.get().embeddings && store.get().embeddings.itens.length)) await store.indexarSemantica(null, { ids: artigos.map((a) => a.id) });
@@ -222,7 +222,7 @@ export function abrirBuscaJuris(app, store, juris) {
       const rodarTextual = () => { const q = inp.value.trim(); if (!q) { res.innerHTML = `<p class="muted small">Digite para buscar nas súmulas e teses.</p>`; return; } pintar(textual(q), q); };
       const rodarSemantica = async () => {
         const q = inp.value.trim(); if (!q) return;
-        if (!store.iaDisponivel()) { chk.checked = false; estado.sem = false; res.innerHTML = `<p class="muted small">A busca inteligente precisa da IA conectada — usando busca por palavra.</p>`; return rodarTextual(); }
+        if (!store.iaDisponivel()) { chk.checked = false; estado.sem = false; res.innerHTML = `<p class="muted small">A busca inteligente precisa da IA conectada: usando busca por palavra.</p>`; return rodarTextual(); }
         res.innerHTML = `<p class="muted small">${icone("sparkles")} Buscando por significado…</p>`;
         try {
           if (!(store.get().embeddings && store.get().embeddings.itens.length)) await store.indexarSemantica(null, { ids: juris.map((a) => a.id) });
@@ -311,7 +311,7 @@ export function nomeAmigavelLei(norma) {
   if (!norma) return norma;
   if (S._nomesLeis[norma]) return S._nomesLeis[norma]; // apelido do usuário tem prioridade
   // O ADCT vem junto com a CF (não está no catálogo): nome completo, não a sigla solta.
-  if (norma === "ADCT") return "ADCT — Ato das Disposições Constitucionais Transitórias";
+  if (norma === "ADCT") return "ADCT: Ato das Disposições Constitucionais Transitórias";
   const c = CATALOGO_LEIS.find((l) => l.nome === norma);
   return c ? c.titulo : norma;
 }
@@ -382,7 +382,7 @@ function renderLeitorArvore(itens, renderItem, colapsado, fechados = null) {
       const secArts = coletar(ch);
       const lidos = secArts.filter((a) => a.lido).length;
       const concl = secArts.length > 0 && lidos === secArts.length;
-      const capBtn = `<button class="ls-cap-btn ${concl ? "on" : ""}" data-action="ler-cap-lido" data-ids="${secArts.map((a) => a.id).join(",")}" data-concl="${concl ? 1 : 0}" data-tip="${concl ? "Capítulo concluído — desmarcar todos" : `Marcar os ${secArts.length} artigos deste capítulo como lidos`}">${icone("check-check")}</button>`;
+      const capBtn = `<button class="ls-cap-btn ${concl ? "on" : ""}" data-action="ler-cap-lido" data-ids="${secArts.map((a) => a.id).join(",")}" data-concl="${concl ? 1 : 0}" data-tip="${concl ? "Capítulo concluído. Desmarcar todos" : `Marcar os ${secArts.length} artigos deste capítulo como lidos`}">${icone("check-check")}</button>`;
       html += `<details class="ls-estr" data-niv="${nd.nivel}" data-estr-key="${esc(key)}"${abrir}>` +
         `<summary class="ls-estr-head">${icone("chevron-right")}<span class="ls-estr-rot">${esc(nd.rotulo)}</span>${nd.titulo ? `<span class="ls-estr-tit">${esc(nd.titulo)}</span>` : ""}<span class="ls-estr-num">${lidos}/${secArts.length}</span>${capBtn}</summary>` +
         `<div class="ls-estr-corpo">${rec(ch, key)}</div></details>`;
@@ -434,7 +434,7 @@ export function abrirRenomearLei(app, store, norma) {
       <label class="ia-lbl">Nome desta lei
         <input id="lei-nome" type="text" value="${esc(nomeAmigavelLei(norma))}" placeholder="Ex.: Código de Defesa do Consumidor" autocomplete="off" />
       </label>
-      <p class="muted small">Muda só o nome exibido — as citações (ex.: “Art. 1º, ${esc(norma)}”) continuam iguais.</p>
+      <p class="muted small">Muda só o nome exibido. As citações (ex.: “Art. 1º, ${esc(norma)}”) continuam iguais.</p>
       <div class="form-acoes"><button class="btn btn-ghost" data-action="rn-cancelar">Cancelar</button><span class="spacer"></span><button class="btn btn-primary" data-action="rn-salvar">Salvar</button></div>
     </div>`,
     aoMontar: (jan, fechar) => {
@@ -470,7 +470,7 @@ export function abrirPersonalizarBarra(app, store) {
     corpoHTML: `<div class="card ferr-lei">
       <section class="ferr-sec">
         <h4>${icone("layout-panel-top")} Botões na barra</h4>
-        <p class="muted small u-m-0 u-mb-8">Buscar e o menu ⋯ (Opções) ficam sempre. Fixe aqui os atalhos que quiser ver direto na barra — os demais continuam dentro de Opções.</p>
+        <p class="muted small u-m-0 u-mb-8">Buscar e o menu ⋯ (Opções) ficam sempre. Fixe aqui os atalhos que quiser ver direto na barra: os demais continuam dentro de Opções.</p>
         <div class="ferr-grupo-lbl">Leitura</div>
         <div class="ferr-linha ferr-filtros">${LER_NAV_DEF.map(pill).join("")}</div>
         <div class="ferr-grupo-lbl">Ações da lei</div>
@@ -554,13 +554,13 @@ export function abrirEditarTemas(app, id) {
   abrirJanela({
     titulo: "Temas do artigo",
     corpoHTML: `<div class="card form-leiseca">
-      <div class="muted small u-mb-12">${esc(String(ind.referencia || "").split(",")[0])} — selecione um tema para <b>remover</b>; escolha abaixo para <b>adicionar</b>.</div>
+      <div class="muted small u-mb-12">${esc(String(ind.referencia || "").split(",")[0])}: selecione um tema para <b>remover</b>; escolha abaixo para <b>adicionar</b>.</div>
       <div id="temas-atuais" class="temas-edit-atuais"></div>
       <div class="temas-edit-add-lbl">Adicionar</div>
       <div id="temas-sugestoes" class="temas-edit-sug"></div>
       <div class="temas-edit-novo">
         <input id="tema-novo" placeholder="tema personalizado…" autocomplete="off" />
-        <button class="btn btn-ghost btn-sm" data-action="tema-add-novo">${icone("plus")} Adicionar</button>
+        <button class="btn btn-ghost btn-sm" data-action="tema-add-novo">Adicionar</button>
       </div>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="temas-cancelar">Cancelar</button>
@@ -639,11 +639,11 @@ const LER_NAV_DEF = [
   { k: "aa", ic: "type", lbl: "Aparência (Aa)", def: true, popover: true, tip: "Aparência da leitura (fonte, tamanho, tema)" },
 ];
 const LER_ACOES_DEF = [
-  { k: "incidencia", ic: "star", lbl: "Marcar o que mais cai", act: "toggle-pq-import", grupo: "prep", tip: "Marca os artigos que MAIS CAEM em prova (por incidência): a IA sugere ou você cola a estatística. Diferente de grifar — aqui você ranqueia os artigos de maior peso." },
-  { k: "buscaIA", ic: "sparkles", lbl: "Busca por significado (IA)", act: "abrir-indice", grupo: "prep", ia: true, tip: "Separa os artigos para a Busca por significado (IA) do chat — encontra pelo sentido, não só pela palavra exata. Só deste módulo." },
+  { k: "incidencia", ic: "star", lbl: "Marcar o que mais cai", act: "toggle-pq-import", grupo: "prep", tip: "Marca os artigos que MAIS CAEM em prova (por incidência): a IA sugere ou você cola a estatística. Diferente de grifar. Aqui você ranqueia os artigos de maior peso." },
+  { k: "buscaIA", ic: "sparkles", lbl: "Busca por significado (IA)", act: "abrir-indice", grupo: "prep", ia: true, tip: "Separa os artigos para a Busca por significado (IA) do chat: encontra pelo sentido, não só pela palavra exata. Só deste módulo." },
   { k: "grifar", ic: "highlighter", lbl: "Grifar prazos e restritivas", act: "ler-grifar-auto", grupo: "prep", tip: "Grifa dentro do texto os prazos e valores e os termos restritivos, cada grupo com uma cor própria (offline)." },
   { k: "grifarIA", ic: "sparkles", lbl: "Grifar palavras-chave (IA)", act: "ler-grifar-ia", grupo: "prep", ia: true, tip: "A IA grifa as palavras-chave de cada artigo." },
-  { k: "temas", ic: "tags", lbl: "Classificar por tema", act: "ler-temas", grupo: "prep", tip: "Detecta temas por artigo (prazo, competência, quórum…) — habilita o memorizar por tema." },
+  { k: "temas", ic: "tags", lbl: "Classificar por tema", act: "ler-temas", grupo: "prep", tip: "Detecta temas por artigo (prazo, competência, quórum…): habilita o memorizar por tema." },
   { k: "temasIA", ic: "sparkles", lbl: "Refinar temas (IA)", act: "ler-temas-ia", grupo: "prep", ia: true, tip: "A IA refina e adiciona temas mais finos por artigo (mescla com os detectados offline)." },
   { k: "lidoBloco", ic: "check-check", lbl: "Marcar lido em bloco", act: "ler-lido-bloco", grupo: "bloco", tip: "Marca um intervalo de artigos (de/até) como lidos." },
   { k: "desmarcarLidos", ic: "rotate-ccw", lbl: "Desmarcar todos lidos", act: "ler-desmarcar-lidos", grupo: "bloco", danger: true, tip: "Marca todos os artigos desta lei como NÃO lidos (zera o progresso de leitura). Pede confirmação." },
@@ -718,7 +718,7 @@ export function leitorBarraHTML(st, store, norma, normas, lista, opts = {}) {
   const menuMais = `<details class="ls-mais ler-mais-tool"><summary class="ler-tool" data-tip="Opções da lei">${icone("ellipsis")}</summary><div class="ls-mais-pop ler-mais-menu">
       <button class="ler-menu-it" data-action="ler-renomear" data-tip="Corrigir o nome exibido desta lei.">${icone("square-pen")} Renomear lei</button>
       <button class="ler-menu-it" data-action="conferir-atualizacao" data-tip="Reconsulta a fonte oficial e mostra o que mudou/foi incluído/revogado (e carimba a vigência).">${icone("refresh-cw")} Conferir atualização</button>
-      <button class="ler-menu-it" data-action="ler-aleatorio" data-tip="Abre um artigo desta lei ao acaso — bom para revisar sem viés.">${icone("shuffle")} Artigo aleatório</button>
+      <button class="ler-menu-it" data-action="ler-aleatorio" data-tip="Abre um artigo desta lei ao acaso: bom para revisar sem viés.">${icone("shuffle")} Artigo aleatório</button>
       ${novidadesN ? `<button class="ler-menu-it" data-action="filtro-novidades" data-tip="Mostrar só os artigos com novidade legislativa.">${icone("sparkles")} Ver só novidades (${novidadesN})</button>` : ""}
       <div class="ler-menu-sep"></div>
       <div class="ler-menu-lbl">Preparar automaticamente</div>
@@ -902,7 +902,7 @@ export function renderLeiComMarcas(rawTexto, marcas, opts = {}) {
   // "marcas" (só grifos): esconde o resto, mostra só os trechos grifados na ordem.
   if (opts.modo === "marcas") {
     const gs = (marcas || []).filter((m) => m.cor !== "comentario").sort((a, b) => a.inicio - b.inicio);
-    if (!gs.length) return `<span class="muted">Nada grifado neste artigo — grife trechos para revisar aqui.</span>`;
+    if (!gs.length) return `<span class="muted">Nada grifado neste artigo: grife trechos para revisar aqui.</span>`;
     return gs.map((m) => `<mark class="mk mk-${m.cor}">${esc(m.texto)}</mark>`).join(`<span class="mk-sep"> · </span>`);
   }
   const segs = segmentosLei(rawTexto);
@@ -919,13 +919,13 @@ export function renderLeiComMarcas(rawTexto, marcas, opts = {}) {
 function menuArtigoHTML(i, tipo) {
   return [
     i.texto ? `<button class="lnk" data-action="ler-foco-art" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura em foco (tela cheia) neste artigo.">${icone("book-open")} Ler em foco</button>` : "",
-    i.texto ? `<button class="lnk" data-action="estudar-artigo" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Certo/Errado só deste artigo — testa a letra (certo/errado).">${icone("repeat-2")} Estudar este artigo</button>` : "",
+    i.texto ? `<button class="lnk" data-action="estudar-artigo" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Certo/Errado só deste artigo: testa a letra (certo/errado).">${icone("repeat-2")} Estudar este artigo</button>` : "",
     i.texto ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas nos prazos e nas palavras que decidem a questão, continuação de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
     i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}">${icone("brain")} Marcar para revisar</button>` : "",
     i.promovido ? `<button class="lnk" data-action="despromover-mem" data-id="${i.id}">${icone("brain")} Tirar da revisão</button>` : "",
     i.novidadeEm ? `<button class="lnk" data-action="limpar-novidade" data-id="${i.id}">${icone("check")} Já vi a novidade</button>` : "",
     tipo === "juris" && !(i.status === "superado" || i.revogado) ? `<button class="lnk" data-action="confirmar-vigencia" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Você conferiu na fonte oficial que este entendimento continua valendo: renova a data de verificação (sem ela, depois de 12 meses ele aparece como «não confirmado»).">${icone("check")} Confirmei hoje que vale</button>` : "",
-    `<button class="lnk" data-action="art-nota" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Nota livre deste artigo (lembrete, macete) — sem precisar grifar.">${icone("notebook-pen")} ${i.observacao ? "Editar nota" : "Adicionar nota"}</button>`,
+    `<button class="lnk" data-action="art-nota" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Nota livre deste artigo (lembrete, macete): sem precisar grifar.">${icone("notebook-pen")} ${i.observacao ? "Editar nota" : "Adicionar nota"}</button>`,
     i.texto ? `<button class="lnk" data-action="art-temas" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Ver e corrigir os temas deste artigo (Prazo, Competência…).">${icone("tags")} Temas${(i.temas || []).length ? ` (${i.temas.length})` : ""}</button>` : "",
     `<button class="lnk" data-action="editar" data-id="${i.id}">${icone("square-pen")} Editar</button>`,
     i.revogado
@@ -954,13 +954,13 @@ function itemLeitorHTML(st, tipo, i, store, vincMap) {
     (i.revogado ? `<span class="mini-tag rev-tag">${icone("ban")} ${rotRev.adj}</span>` : "") +
     (i.novidadeEm && !i.revogado ? `<span class="mini-tag nov-tag" data-tip="Novidade legislativa (${fmtData(i.novidadeEm)}).">${icone("sparkles")} novidade</span>` : "") +
     (i.promovido ? `<span class="mini-tag" data-tip="Na sua revisão espaçada.">${icone("brain")} revisando</span>` : "");
-  const incHTML = est ? `<span class="ler-art-inc" data-tip="Incidência ${i.pqIncidencia} — o quanto cai.">${"★".repeat(est)}<span class="ler-inc-off">${"★".repeat(5 - est)}</span></span>` : "";
+  const incHTML = est ? `<span class="ler-art-inc" data-tip="Incidência ${i.pqIncidencia}: o quanto cai.">${"★".repeat(est)}<span class="ler-inc-off">${"★".repeat(5 - est)}</span></span>` : "";
   const ic = (acao, on, iconeNome, tip) => `<button class="ler-ic ${on ? "on-" + on : ""}" data-action="${acao}" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="${tip}">${icone(iconeNome)}</button>`;
   // Marcação rápida SEMPRE visível, à DIREITA (ao lado do menu ⋯, que fica por último): lido
   // (primeiro) + favoritar / difícil / o que mais cai. Um clique no ícone, sem abrir o menu ⋯.
   // Estado ativo pela cor (on-ok/fav/dif/pq).
   const marcasRapidas =
-    ic("ler-lido", i.lido ? "ok" : "", "check", i.lido ? "Lido — toque para desmarcar." : "Marcar como lido.") +
+    ic("ler-lido", i.lido ? "ok" : "", "check", i.lido ? "Lido: toque para desmarcar." : "Marcar como lido.") +
     ic("toggle-favorito", i.favorito ? "fav" : "", "bookmark", i.favorito ? "Favorito (na revisão). Toque para tirar." : "Favoritar (destaca e entra em revisão).") +
     ic("toggle-dificil", i.dificil ? "dif" : "", "flame", i.dificil ? "Difícil (revisão 1/3/7/15/30). Toque para tirar." : "Marcar como difícil (agenda revisão).") +
     ic("toggle-pq", i.pq ? "pq" : "", "star", i.pq ? "'O que mais cai'. Toque para tirar." : "Marcar: o que mais cai.");
@@ -1004,7 +1004,7 @@ export function ultimoInfoBadgeHTML(st) {
   const todos = [...Object.keys(SITES_INFORMATIVO), ...extras];
   const item = (t) => {
     const p = porTrib[t];
-    const num = p ? ` nº <b class="tabnums">${p.n}</b>${p.data ? ` <span class="muted">· ${esc(p.data)}</span>` : ""}` : ` <span class="muted small">— nenhum ainda</span>`;
+    const num = p ? ` nº <b class="tabnums">${p.n}</b>${p.data ? ` <span class="muted">· ${esc(p.data)}</span>` : ""}` : ` <span class="muted small">: nenhum ainda</span>`;
     const site = SITES_INFORMATIVO[t] ? ` <a class="ui-site" href="${SITES_INFORMATIVO[t]}" target="_blank" rel="noopener" data-tip="Abrir os informativos no site oficial.">site ↗</a>` : "";
     // Edição oficial mais nova que a importada (consulta automática ao tribunal): importar com um toque.
     const of = oficiais[t];
@@ -1019,7 +1019,7 @@ export function ultimoInfoBadgeHTML(st) {
     let nImp = 0;
     for (const i of st.indicacoes || []) if (i.tipo === "juris" && /teses/i.test(i.categoria || "")) { const n = parseInt((String(i.nInformativo || "").match(/\d+/) || ["0"])[0], 10); if (n > nImp) nImp = n; }
     const of = oficiais.JT;
-    const num = nImp ? ` nº <b class="tabnums">${nImp}</b>` : ` <span class="muted small">— nenhuma ainda</span>`;
+    const num = nImp ? ` nº <b class="tabnums">${nImp}</b>` : ` <span class="muted small">: nenhuma ainda</span>`;
     const novo = of && of.n > nImp ? ` ${chipNovidadeHTML("JT", of)}` : "";
     const link = of && of.url ? `<a class="ui-site" href="${esc(of.url)}" target="_blank" rel="noopener" data-tip="Abrir a edição ${esc(of.n)} no site do STJ (ler ou imprimir).">ler nº ${esc(of.n)} ↗</a>` : `<a class="ui-site" href="https://processo.stj.jus.br/SCON/jt/jt.jsp" target="_blank" rel="noopener" data-tip="Abrir a Jurisprudência em Teses no site do STJ.">site ↗</a>`;
     return `<span class="ui-item"><b>Teses STJ</b>${num}${novo} ${link}</span>`;
@@ -1111,13 +1111,13 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   const badges =
     (i.revogado ? `<span class="mini-tag rev-tag" data-tip="Fora do estudo${i.revogadoEm ? ` (${fmtData(i.revogadoEm)})` : ""}.">${icone("ban")} ${rotRev.adj}</span>` : "") +
     (i.novidadeEm && !i.revogado ? `<span class="mini-tag nov-tag" data-tip="Novidade legislativa (${fmtData(i.novidadeEm)}): mudou ou entrou na última conferência.">${icone("sparkles")} novidade</span>` : "") +
-    (tipo === "juris" && i.ano ? `<span class="mini-tag ${anoVelho ? "ano-velho" : "ano-tag"}" data-tip="Entendimento de ${i.ano}.${anoVelho ? " Pode ser antigo — confira se ainda está mantido." : ""}">${anoVelho ? icone("alarm-clock") + " " : ""}${i.ano}</span>` : "") +
+    (tipo === "juris" && i.ano ? `<span class="mini-tag ${anoVelho ? "ano-velho" : "ano-tag"}" data-tip="Entendimento de ${i.ano}.${anoVelho ? " Pode ser antigo. Confira se ainda está mantido." : ""}">${anoVelho ? icone("alarm-clock") + " " : ""}${i.ano}</span>` : "") +
     (i.promovido ? `<span class="mini-tag" data-tip="Está na sua revisão espaçada (aba Estudar → Revisar).">${icone("brain")} revisando</span>` : "") +
     (i.tribunal ? `<span class="mini-tag trib-tag">${esc(i.tribunal)}</span>` : "") +
     (tipo === "juris" && i.categoria ? `<span class="mini-tag cat-tag">${esc(i.categoria)}</span>` : "");
   // Incidência inline (a "lente"): mini-barra + número quando marcada.
   const incHTML = i.pqIncidencia != null
-    ? `<span class="ls-inc ${i.pqIncidencia >= 70 ? "alta" : i.pqIncidencia >= 40 ? "media" : "baixa"}" data-tip="Incidência ${i.pqIncidencia} — o quanto cai. Prioriza no Estudar."><span class="ls-inc-bar"><span style="width:${Math.max(8, Math.min(100, i.pqIncidencia))}%"></span></span>${i.pqIncidencia}</span>`
+    ? `<span class="ls-inc ${i.pqIncidencia >= 70 ? "alta" : i.pqIncidencia >= 40 ? "media" : "baixa"}" data-tip="Incidência ${i.pqIncidencia}. O quanto cai. Prioriza no Estudar."><span class="ls-inc-bar"><span style="width:${Math.max(8, Math.min(100, i.pqIncidencia))}%"></span></span>${i.pqIncidencia}</span>`
     : "";
   // Ação principal visível: ★ (marcar como o que mais cai) + revisar marcas (se houver texto).
   // Fase 5 (grifo único): o botão NÃO arma mais pincéis — abre o painel de revisão (modos +
@@ -1131,7 +1131,7 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
     i.texto && tipo !== "juris" ? `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura em foco (tela cheia) neste item.">${icone("book-open")} Ler em foco</button>` : "",
     i.fonteUrl ? `<button class="lnk" data-action="abrir-fonte" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir na fonte oficial (Planalto).">${icone("external-link")} Abrir no site oficial</button>` : "",
     i.texto && !i.revogado ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas, continuar de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
-    i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Entra na revisão espaçada (curva do esquecimento) — aparece na hora certa no Revisar. Não estuda agora; só agenda.">${icone("brain")} Marcar para revisar</button>` : "",
+    i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Entra na revisão espaçada (curva do esquecimento): aparece na hora certa no Revisar. Não estuda agora; só agenda.">${icone("brain")} Marcar para revisar</button>` : "",
     i.promovido ? `<button class="lnk" data-action="despromover-mem" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Tirar da revisão espaçada. Continua no Ler.">${icone("brain")} Tirar da revisão</button>` : "",
     tipo === "juris" && (i.texto || "").length > 300 ? `<button class="lnk" data-action="quebrar-teses" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="A IA separa este informativo em teses individuais.">${icone("list-checks")} Quebrar em teses</button>` : "",
     tipo === "juris" && !(i.status === "superado" || i.revogado) ? `<button class="lnk" data-action="confirmar-vigencia" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Você conferiu na fonte oficial que esta tese continua valendo: renova a data de verificação (sem ela, depois de 12 meses aparece «não confirmado»).">${icone("check")} Confirmei hoje que vale</button>` : "",

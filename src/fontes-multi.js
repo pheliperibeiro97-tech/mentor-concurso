@@ -31,7 +31,7 @@ function grupoJuris(i) {
   if (i.nInformativo && /teses/i.test(i.categoria || "")) return { chave: `jt-${i.nInformativo}`, titulo: `Jurisprudência em Teses ${i.nInformativo} (${trib})` };
   if (i.nInformativo) return { chave: `inf-${trib}-${i.nInformativo}`, titulo: `Informativo ${i.nInformativo} do ${trib}` };
   const cat = i.categoria || "Jurisprudência";
-  return { chave: `cat-${trib}-${cat}`, titulo: `${cat} — ${trib}` };
+  return { chave: `cat-${trib}-${cat}`, titulo: `${cat} · ${trib}` };
 }
 function gruposDeIndicacoes(st) {
   const lei = new Map(), juris = new Map();
@@ -144,14 +144,14 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
     if (!dados) { try { dados = await carregarTranscricao(id, (g.transcricao && g.transcricao.hash) || null); } catch (_) { dados = null; } }
     if (!dados) return [];
     // Trechos de ~3 min com o minuto de início (a fala do professor, não o material).
-    return trechosParaBusca(dados, 180).map((x) => ({ rotulo: `${g.titulo || "Aula"} — ${fmtTempo(x.t)} (fala do professor)`, texto: x.texto }));
+    return trechosParaBusca(dados, 180).map((x) => ({ rotulo: `${g.titulo || "Aula"} · ${fmtTempo(x.t)} (fala do professor)`, texto: x.texto }));
   }
   if (tipo === "lei" || tipo === "jur") {
     const { lei, juris } = gruposDeIndicacoes(st);
     const g = (tipo === "lei" ? lei : juris).get(id);
     if (!g) return [];
     // Um trecho por dispositivo/tese, com a referência (o texto da lei vai literal).
-    return g.itens.map((i) => ({ rotulo: `${i.referencia}${tipo === "jur" && i.tribunal && !String(i.referencia).includes(i.tribunal) ? " — " + i.tribunal : ""}`, texto: String(i.texto || "").trim() }));
+    return g.itens.map((i) => ({ rotulo: `${i.referencia}${tipo === "jur" && i.tribunal && !String(i.referencia).includes(i.tribunal) ? ". " + i.tribunal : ""}`, texto: String(i.texto || "").trim() }));
   }
   if (tipo === "arq") {
     const a = arquivos[id];
@@ -251,7 +251,7 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {} }
     partes: montarPartes(escolhidos),
     foco: focoLimpo || null,
     contexto: focoLimpo ? `${focoLimpo} (a partir de: ${nomes.join("; ").slice(0, 300)})` : `Conteúdo combinado de: ${nomes.join("; ").slice(0, 300)}`,
-    fonte: { tipo: "multi", titulo: focoLimpo ? `${focoLimpo} — ${rotFontes}` : rotFontes, fontes: nomes },
+    fonte: { tipo: "multi", titulo: focoLimpo ? `${focoLimpo} · ${rotFontes}` : rotFontes, fontes: nomes },
     topicoId: tops.length === 1 ? tops[0] : null,
     docIds: fontes.filter((f) => f.id.startsWith("doc:")).map((f) => f.id.slice(4)),
     bloco: null,

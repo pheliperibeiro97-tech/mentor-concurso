@@ -300,6 +300,9 @@ a, .lnk { color: var(--link, var(--primary)); cursor: pointer; transition: color
 /* Botões herdam a cor do texto por padrão (a cor de sistema é escura e quebrava
    no tema escuro). Componentes com cor própria (.btn, chips etc.) continuam mandando. */
 button { color: inherit; }
+/* v0.24 (F1): controles de formulário NÃO herdam a fonte por padrão do navegador — sem isto,
+   todo <button> sem classe própria caía em Arial (menus «…», seletor de concurso, opções). */
+button, input, select, textarea { font-family: inherit; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-xs); }
 .spacer { flex: 1; }
@@ -4676,7 +4679,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
    à direita (não é uma barra de confirmar/cancelar, é o próprio corpo da pergunta). */
 .modal-acoes.u-wrap { justify-content: center; }
 /* Seletor "qual tipo?" (Questões/Revisar): opções iguais, em lista, com ícone — sem destacar só a 1ª. */
-.modal-lista .escolha-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+.modal-lista .escolha-item { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; text-align: left;
   white-space: normal; height: auto; line-height: 1.35; padding: 12px 14px; font-weight: var(--fw-medium); }
 .modal-lista .escolha-item svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: color var(--dur-1); }
 .modal-lista .escolha-item:hover { border-color: var(--primary); }
@@ -7741,7 +7744,9 @@ body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
 
 /* Onda 9 (WCAG 2.5.8): alvo mínimo de 24×24 px. Link-botão só com ícone (editar, remover…) e os
    links de texto dos dias do Planejamento tinham 15–20 px de altura. */
-button.lnk:has(> svg:only-child) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+/* v0.24 (F2): sem justify-content — `:only-child` ignora nó de texto, então a regra casava também
+   «ícone + texto» e centralizava itens de menu. inline-flex já abraça o ícone sozinho. */
+button.lnk:has(> svg:only-child) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; }
 .dia-add, .dia-folga-set, .dia-folga-btn { min-height: 24px; display: inline-flex; align-items: center; }
 
 
@@ -8425,7 +8430,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize: vertical; field-sizing: content; }
 .pv-alts-ed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .pv-alts-ed li { display: flex; align-items: center; gap: 8px; }
-.pv-letra { flex-shrink: 0; width: 30px; height: 30px; padding: 0; font-family: var(--font-mono); font-weight: var(--fw-semibold); color: var(--muted); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 50%; cursor: pointer; }
+.pv-letra { flex-shrink: 0; width: 30px; height: 30px; padding: 0; font-family: var(--font-sans); font-weight: var(--fw-semibold); color: var(--muted); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 50%; cursor: pointer; }
 .pv-letra:hover { border-color: var(--primary); }
 .pv-letra.on { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 .pv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -8670,3 +8675,47 @@ body:has(.pv-shell) .toast.show { transform: none; }
 
   .pv-card-pagina { --pv-pad: 16px; }
 }
+
+/* v0.24 (F4): escolha COMPACTA (Agendar «Em que dia?» e similares): janela estreita, uma linha por
+   opção, rótulo à esquerda e detalhe à direita — a janela de 440 px com itens centralizados
+   parecia uma tabela larga demais para «Hoje 01/12». */
+.modal.modal-compacto { width: min(340px, calc(100vw - 32px)); padding: 18px 16px 14px; }
+.modal-compacto .modal-msg { font-weight: var(--fw-semibold); margin-bottom: 4px; }
+.modal-compacto .modal-lista { gap: 2px !important; }
+.modal-compacto .escolha-item { min-height: 40px; padding: 8px 10px; border-color: transparent; background: transparent; box-shadow: none; font-weight: var(--fw-medium); }
+.modal-compacto .escolha-item:hover, .modal-compacto .escolha-item:focus-visible { background: var(--surface-2); border-color: transparent; transform: none; }
+.modal-compacto .escolha-item-txt { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
+.modal-compacto .escolha-item-desc { font-variant-numeric: tabular-nums; }
+
+/* v0.24 (C1): geometria ÚNICA do chat. Os botões flutuantes saíram para a barra superior; o
+   painel ainda subia 90–160 px do chão (espaço deles) e ficava solto no meio, com um buraco
+   embaixo. Agora o painel nasce do botão do Mentor na barra e desce até a base, como a coluna
+   ancorada da tela Mentor IA. No modo leitura em foco (.fc-foco) os flutuantes voltam, e ele
+   segue a regra antiga. */
+@media (min-width: 901px) {
+  body:not(:has(.fc-foco)) .chat-panel:not(.ancorado) {
+    top: calc(57px + 12px + env(safe-area-inset-top)); bottom: 16px; right: 16px;
+    width: 400px; height: auto; max-height: none;
+  }
+  body:not(:has(.fc-foco)) .chat-panel.expandido:not(.ancorado) { width: min(640px, calc(100vw - 32px)); }
+}
+@media (max-width: 900px) {
+  body:not(:has(.fc-foco)) .chat-panel {
+    left: 8px; right: 8px; width: auto; max-width: none;
+    top: calc(60px + env(safe-area-inset-top)); bottom: calc(68px + env(safe-area-inset-bottom));
+    height: auto; max-height: none;
+  }
+}
+/* v0.24 (C2): rótulo das sugestões, linhas mais compactas e «O que o Mentor pode fazer» expansível. */
+.chat-boas-rot { margin: 0 0 6px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.chat-boas .chat-chip { padding: 9px 6px; border-radius: var(--radius-xs); font-weight: var(--fw-regular); line-height: 1.35; }
+.chat-boas .chat-chip span { min-width: 0; }
+.chat-poss { margin-top: 14px; font-size: var(--fs-xs); color: var(--text-2); }
+.chat-poss summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--muted); font-weight: var(--fw-medium); padding: 6px 2px; border-radius: var(--radius-xs); }
+.chat-poss summary::-webkit-details-marker { display: none; }
+.chat-poss summary:hover { color: var(--text); }
+.chat-poss summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.chat-poss summary svg { width: 14px; height: 14px; transition: transform var(--dur-1); }
+.chat-poss[open] summary svg { transform: rotate(90deg); }
+.chat-poss ul { margin: 4px 0 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.chat-poss b { color: var(--text); font-weight: var(--fw-semibold); }

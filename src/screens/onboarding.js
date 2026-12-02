@@ -137,7 +137,7 @@ export default function renderOnboarding(root, app) {
       <div class="ob-card">
         <div class="ob-logo"><span class="orb" style="width:56px;height:56px" aria-hidden="true"></span></div>
         <h1>Seu plano está pronto!</h1>
-        <p class="ob-lead">Montamos um ponto de partida para <b>${esc(cargo)}</b>. Você já pode começar a estudar hoje — e ajustar tudo quando quiser no Edital.</p>
+        <p class="ob-lead">Montamos um ponto de partida para <b>${esc(cargo)}</b>. Você já pode começar a estudar hoje, e ajustar tudo quando quiser no Edital.</p>
         <div class="ob-plano-kpis">
           <div class="ob-kpi"><b data-count="${r.disciplinas}">${r.disciplinas}</b><span>${r.disciplinas === 1 ? "matéria" : "matérias"}</span></div>
           <div class="ob-kpi"><b data-count="${r.topicos}">${r.topicos}</b><span>${r.topicos === 1 ? "tópico" : "tópicos"}</span></div>
@@ -167,7 +167,7 @@ export default function renderOnboarding(root, app) {
       <div class="ob-card ob-wide">
         ${steps(4, !!outroPerfil)}
         <h1>Montar seu plano</h1>
-        <p class="ob-lead">Escolha sua <b>área</b> e o Mentor já cria as matérias e os tópicos base para você começar hoje. Prefere seu edital exato? Importe o PDF. Sem pressa? Comece do zero — tudo é editável depois.</p>
+        <p class="ob-lead">Escolha sua <b>área</b> e o Mentor já cria as matérias e os tópicos base para você começar hoje. Prefere seu edital exato? Importe o PDF. Sem pressa? Comece do zero: tudo é editável depois.</p>
         <div class="tile-grid ob-areas">
           ${AREAS.map((a) => {
             const rr = resumoArea(a.id);
@@ -294,7 +294,7 @@ export default function renderOnboarding(root, app) {
           toast("Pronto! Os seus dados vieram para este aparelho.", "ok");
           app.refresh();
         } catch (e) {
-          const msg = e.code === "COFRE_VAZIO" ? "Não encontrei dados para essa senha. Confira a senha — ou comece do zero."
+          const msg = e.code === "COFRE_VAZIO" ? "Não encontrei dados para essa senha. Confira a senha, ou comece do zero."
             : e.code === "SENHA_ERRADA" ? "Senha incorreta para este cofre."
             : "Não consegui entrar: " + e.message;
           toast(msg, "erro");
@@ -314,7 +314,7 @@ export default function renderOnboarding(root, app) {
           // sem como voltar ao anterior se criou por engano.
           outroPerfil
             ? `<div class="ob-voltar">
-                <button type="button" class="lnk ob-voltar-alvo" data-action="ob-voltar" data-tip="Sai daqui sem perder nada — este concurso fica vazio, para configurar depois.">${icone("arrow-left")} Voltar para <b>${esc(outroPerfil.nome)}</b></button>
+                <button type="button" class="lnk ob-voltar-alvo" data-action="ob-voltar" data-tip="Sai daqui sem perder nada: este concurso fica vazio, para configurar depois.">${icone("arrow-left")} Voltar para <b>${esc(outroPerfil.nome)}</b></button>
                 <button type="button" class="lnk muted small ob-voltar-descartar" data-action="ob-descartar">Descartar</button>
               </div>`
             : ""
@@ -373,7 +373,7 @@ export default function renderOnboarding(root, app) {
         if (!outroPerfil) return;
         const atual = store.perfis().find((p) => p.ativo);
         if (!atual) return;
-        if (!(await confirmar(`Descartar "${atual.nome}"? Ele está vazio — nada do outro concurso é afetado.`))) return;
+        if (!(await confirmar(`Descartar "${atual.nome}"? Ele está vazio: nada do outro concurso é afetado.`))) return;
         // Não deveria haver geração num concurso recém-criado, mas se houver, o descarte é
         // recusado e o aviso não pode dizer "descartado" sobre algo que ficou.
         if (store.removerPerfil(atual.id) === "gerando") {
@@ -484,7 +484,7 @@ export default function renderOnboarding(root, app) {
       ${steps(3, !!outroPerfil)}
       <h1>Mentor IA <span class="ob-tag-opt">opcional</span></h1>
       <p class="ob-lead">Com a IA (chave grátis do Gemini), o Mentor gera questões, corrige redações e conversa com você. Conecte agora ou depois.</p>
-      <p class="small ob-ia-status">Status: ${iaDisponivel(cfg) ? '<b style="color:var(--success)">IA conectada</b> ' : '<b>Offline</b> — a IA é opcional; conecte agora ou depois em Configurações.'}</p>
+      <p class="small ob-ia-status">Status: ${iaDisponivel(cfg) ? '<b style="color:var(--success)">IA conectada</b> ' : '<b>Offline</b>: a IA é opcional; conecte agora ou depois em Configurações.'}</p>
       <div class="ob-form">
         <div class="form-row">
           <label>Provedor

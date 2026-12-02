@@ -64,7 +64,7 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
   const descr = [...new Set(itens.filter((i) => i.tipo !== "sessao").map((i) => (i.tipo === "questao" ? "questões sem tópico" : "vínculos de apostila")))].join(" e ");
   if (onde === "edital") {
     return `<section class="card fila-confirmar fila-edital" data-fila-sec aria-label="A confirmar">
-      <div class="fila-edital-topo">${icone("check-check")} <b>A confirmar</b> <span class="muted small">· ${esc(descr)} — o app classificou sozinho; um toque confirma ou corrige</span></div>
+      <div class="fila-edital-topo">${icone("check-check")} <b>A confirmar</b> <span class="muted small">· ${esc(descr)}: o app classificou sozinho; um toque confirma ou corrige</span></div>
       ${resto}
     </section>`;
   }

@@ -84,7 +84,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           <label class="small u-mt-8" style="display:block">Nota sobre esta página <span class="muted">(vai para a Caixa de entrada, ligada ao tópico)</span>
             <textarea class="input leitor-nota-pag" rows="3" placeholder="Ex.: o prazo da apelação conta em dias úteis"></textarea></label>
           <button type="button" class="btn btn-soft btn-sm u-mt-4" data-nota-pagina>Guardar nota</button>
-          ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> «${esc(a.citacao.slice(0, 90))}»${a.nota ? ` — ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
+          ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> «${esc(a.citacao.slice(0, 90))}»${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
         </aside>
       </div>`;
   }

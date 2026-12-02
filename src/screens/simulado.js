@@ -396,7 +396,7 @@ function renderSetup(root, app, st, formato) {
       const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const temPeso = comp.some((c) => c.peso > 0);
-      const n = await pedirNumero(temPeso ? "Quantas questões (distribuídas pela relevância do edital)?" : "Sem relevância no edital ainda — vou distribuir pelo disponível. Quantas questões?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });
+      const n = await pedirNumero(temPeso ? "Quantas questões (distribuídas pela relevância do edital)?" : "Sem relevância no edital ainda: vou distribuir pelo disponível. Quantas questões?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });
       if (!n) return;
       const dist = distribuir(n, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
       cfg.cotas = dist;
@@ -659,7 +659,7 @@ function renderPausado(root, app, formato) {
   root.innerHTML = `
     <section class="card foco-hero sim-pausado">
       <div class="foco-eyebrow">Prova pausada</div>
-      <p class="foco-desc">Você respondeu <b>${respondidas}</b> de <b>${total}</b> ${total === 1 ? "questão" : "questões"} · <b>${fmtMMSS(tempoDecorrido(sim))}</b> decorridos${sim.target > 0 ? ` (limite ${fmtMMSS(sim.target)})` : ""}. O relógio está congelado — volta a correr quando você retomar.</p>
+      <p class="foco-desc">Você respondeu <b>${respondidas}</b> de <b>${total}</b> ${total === 1 ? "questão" : "questões"} · <b>${fmtMMSS(tempoDecorrido(sim))}</b> decorridos${sim.target > 0 ? ` (limite ${fmtMMSS(sim.target)})` : ""}. O relógio está congelado. Volta a correr quando você retomar.</p>
       <div class="foco-acoes">
         <button class="btn btn-primary btn-lg" data-action="retomar">${icone("play")} Retomar a prova</button>
         <button class="btn btn-ghost lnk-danger" data-action="descartar-pausado" data-tip="Apaga as respostas desta prova pausada.">${icone("trash-2")} Descartar</button>
@@ -877,7 +877,7 @@ function renderResultado(root, app, st, formato) {
       <div class="muted small sim-resultado-meta"><span class="num">${r.respondidas}</span>/<span class="num">${r.total}</span> respondidas · <span class="num">${fmtTempo(r.tempoSeg)}</span> <span data-tip="Os erros foram salvos no Caderno de Erros e o tempo no Acompanhamento.">${icone("info")}</span></div>
       ${toggleCebraspeHTML}
       <div class="form-acoes u-center u-mt-16">
-        ${erradasIds.length ? `<button class="btn btn-primary btn-lg" data-action="refazer-erradas" data-tip="Refaz só as que você errou, no Modo Foco — o melhor momento é agora.">${icone("repeat-2")} Refazer as ${erradasIds.length} erradas</button>` : ""}
+        ${erradasIds.length ? `<button class="btn btn-primary btn-lg" data-action="refazer-erradas" data-tip="Refaz só as que você errou, no Modo Foco: o melhor momento é agora.">${icone("repeat-2")} Refazer as ${erradasIds.length} erradas</button>` : ""}
         <button class="btn btn-add btn-lg" data-action="novo">Novo simulado</button>
         <button class="btn btn-ghost" data-action="ir-erros">Ver Caderno de Erros</button>
       </div>
@@ -1090,11 +1090,11 @@ export function imprimirSimulado(app) {
   const ss = SS[formato];
   const st = app.store.get();
   if (ss.sim && ss.sim.resultado) {
-    return imprimir("Simulado — correção", printFolha(st, ss.sim.resultado.itens.map((it) => it.q), true, formato));
+    return imprimir("Simulado: correção", printFolha(st, ss.sim.resultado.itens.map((it) => it.q), true, formato));
   }
   const questoes = ss.sim ? ss.sim.questaoIds.map((id) => st.questoes.find((q) => q.id === id)).filter(Boolean) : montarPorCotas(st, formato, ss);
   if (!questoes.length) return toast("Monte o simulado (defina cotas) para imprimir.", "erro");
-  return imprimir(ss.sim ? "Simulado — questões" : "Simulado — folha", printFolha(st, questoes, false, formato));
+  return imprimir(ss.sim ? "Simulado: questões" : "Simulado: folha", printFolha(st, questoes, false, formato));
 }
 
 function printFolha(st, questoes, comGabarito, formato) {

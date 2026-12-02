@@ -2400,7 +2400,7 @@ export const store = {
           porLei !== undefined
             ? porLei
             : acharTopicoDoBloco(t.tema, { topicos: state.topicos, disciplinas: state.disciplinas, disciplinaId, minMesma: pisoDeTema(t.tema) });
-        if (!r) { naoEncontrados.push(`${sec.disciplina}: ${t.tema} — ${String(t.pct).replace(".", ",")}%`); continue; }
+        if (!r) { naoEncontrados.push(`${sec.disciplina}: ${t.tema} · ${String(t.pct).replace(".", ",")}%`); continue; }
         // Vários temas podem cair no mesmo tópico do edital: fica o maior nível.
         const jaTem = itens.find((x) => x.topicoId === r.topicoId);
         if (jaTem) { if (peso > jaTem.pesoSugerido) { jaTem.pesoSugerido = peso; jaTem.pct = t.pct; jaTem.tema = t.tema; } continue; }
@@ -3412,7 +3412,7 @@ export const store = {
     const e = new Error(
       r && r.motivo === "sem-senha"
         ? `O conteúdo de «${nome}» está no seu cofre e este aparelho não está conectado à sincronização. Conecte-a para baixar o material.`
-        : `Não consegui baixar o conteúdo de «${nome}» agora (sem conexão?). Sem o texto do material eu não gero — sairia conteúdo inventado com cara de extraído.`
+        : `Não consegui baixar o conteúdo de «${nome}» agora (sem conexão?). Sem o texto do material eu não gero: sairia conteúdo inventado com cara de extraído.`
     );
     e.code = "CONTEUDO_INDISPONIVEL";
     throw e;
@@ -4892,7 +4892,7 @@ export const store = {
           tipo: "afirmacao",
           gabaritoCerto: true,
           frente: `${q.enunciado}\nAfirmação: ${correta}`,
-          verso: "CERTO — corresponde à resposta correta.",
+          verso: "CERTO: corresponde à resposta correta.",
           topicoId: q.topicoId,
           disciplinaId: q.disciplinaId,
           selo: "amarelo",
@@ -4906,7 +4906,7 @@ export const store = {
             tipo: "afirmacao",
             gabaritoCerto: false,
             frente: `${q.enunciado}\nAfirmação: ${q.alternativas[distIdx]}`,
-            verso: `ERRADO — a correta é: ${correta}.`,
+            verso: `ERRADO. A correta é: ${correta}.`,
             topicoId: q.topicoId,
             disciplinaId: q.disciplinaId,
             selo: "amarelo",
@@ -6960,7 +6960,7 @@ export const store = {
     const fonte = { tipo: i.tipo === "juris" ? "juris" : "lei", titulo: i.referencia };
     return escolhidos.map((a) =>
       this.addFlashcard({
-        frente: `${i.referencia} — complete:\n${texto.slice(0, a.idx)}______${texto.slice(a.idx + a.len)}`,
+        frente: `${i.referencia}. Complete:\n${texto.slice(0, a.idx)}______${texto.slice(a.idx + a.len)}`,
         verso: a.palavra,
         topicoId: i.topicoId,
         disciplinaId: i.disciplinaId,
@@ -7111,7 +7111,7 @@ export const store = {
     const rotulo = ehJuris ? `Jurisprudência${i.tribunal ? " (" + i.tribunal + ")" : ""}` : "Lei seca";
     const texto = `${rotulo}: ${i.referencia}\n\n${i.texto || ""}`.trim();
     // "Provável cobrança": direciona a IA para o que MAIS cai deste dispositivo, no estilo da banca.
-    const contexto = `${rotulo} — ${nomeContexto(state, i.topicoId)} · gere a PROVÁVEL COBRANÇA deste dispositivo (o que mais cai), no estilo da banca`;
+    const contexto = `${rotulo} · ${nomeContexto(state, i.topicoId)} · gere a PROVÁVEL COBRANÇA deste dispositivo (o que mais cai), no estilo da banca`;
     const extras = iaExtras(state, { topicoId: i.topicoId, dificuldade });
     const fonte = { tipo: ehJuris ? "juris" : "lei", titulo: i.referencia };
     if (formato === "ce") {
@@ -7164,7 +7164,7 @@ export const store = {
     const add = (afirmacao, certo, orig, alt) =>
       criadosPush(this.addQuestao({
         enunciado: afirmacao, alternativas: ["Certo", "Errado"], gabarito: certo ? 0 : 1, formato: "ce",
-        justificativa: certo ? `Atribuição correta: ${refBase}${trib ? " do " + trib : ""}.` : `Atribuição incorreta — o correto é ${refBase}${trib ? " do " + trib : ""}.`,
+        justificativa: certo ? `Atribuição correta: ${refBase}${trib ? " do " + trib : ""}.` : `Atribuição incorreta: o correto é ${refBase}${trib ? " do " + trib : ""}.`,
         topicoId: i.topicoId, disciplinaId: i.disciplinaId, referencia: i.referencia, fonte, selo: "verde",
         treino: true, indicacaoId: i.id, duelo: true, diff: certo ? null : { trechoOriginal: orig, trechoAlterado: alt },
       }));
@@ -7911,19 +7911,19 @@ export const store = {
     if (fonte === "material") {
       const d = state.documentos.find((x) => x.id === escopo);
       if (!d) return null;
-      titulo = "Resumo — " + d.titulo;
+      titulo = "Resumo: " + d.titulo;
       html = (d.texto || "").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${escH(p)}</p>`).join("") || "<p>(vazio)</p>";
       topicoId = d.topicoId;
     } else if (fonte === "flashcards") {
       const arr = state.flashcards.filter((c) => noEscopo(c.topicoId));
       if (!arr.length) return null;
-      titulo = "Resumo de flashcards" + (escopo !== "todos" ? ` — ${nomeTop(escopo)}` : "");
-      html = "<ul>" + arr.map((c) => `<li><b>${escH(c.frente)}</b> — ${escH(c.verso)}</li>`).join("") + "</ul>";
+      titulo = "Resumo de flashcards" + (escopo !== "todos" ? ` · ${nomeTop(escopo)}` : "");
+      html = "<ul>" + arr.map((c) => `<li><b>${escH(c.frente)}</b>: ${escH(c.verso)}</li>`).join("") + "</ul>";
       if (escopo !== "todos") topicoId = escopo;
     } else if (fonte === "erros") {
       const errs = this.cadernoErros().filter((e) => noEscopo(e.topicoId));
       if (!errs.length) return null;
-      titulo = "Resumo de erros" + (escopo !== "todos" ? ` — ${nomeTop(escopo)}` : "");
+      titulo = "Resumo de erros" + (escopo !== "todos" ? ` · ${nomeTop(escopo)}` : "");
       html = "<ul>" + errs.map((e) => {
         const enun = e.manual ? e.descricao : e.questao ? e.questao.enunciado : "";
         const cert = e.manual ? e.correto : e.questao ? e.questao.alternativas[e.questao.gabarito] : "";
@@ -7933,8 +7933,8 @@ export const store = {
     } else if (fonte === "lei" || fonte === "juris") {
       const inds = state.indicacoes.filter((i) => i.tipo === fonte && noEscopo(i.topicoId));
       if (!inds.length) return null;
-      titulo = (fonte === "juris" ? "Resumo de jurisprudência" : "Resumo de lei seca") + (escopo !== "todos" ? ` — ${nomeTop(escopo)}` : "");
-      html = "<ul>" + inds.map((i) => `<li><b>${escH(i.referencia)}</b>${i.tribunal ? ` (${escH(i.tribunal)})` : ""}${i.texto ? ` — ${escH(i.texto)}` : ""}</li>`).join("") + "</ul>";
+      titulo = (fonte === "juris" ? "Resumo de jurisprudência" : "Resumo de lei seca") + (escopo !== "todos" ? ` · ${nomeTop(escopo)}` : "");
+      html = "<ul>" + inds.map((i) => `<li><b>${escH(i.referencia)}</b>${i.tribunal ? ` (${escH(i.tribunal)})` : ""}${i.texto ? `. ${escH(i.texto)}` : ""}</li>`).join("") + "</ul>";
       if (escopo !== "todos") topicoId = escopo;
     } else {
       return null;
@@ -7967,8 +7967,8 @@ export const store = {
         if (!arr.length) return null;
         return {
           rotulo: "Flashcards",
-          html: "<ul>" + arr.map((c) => `<li><b>${escH(c.frente)}</b> — ${escH(c.verso)}</li>`).join("") + "</ul>",
-          texto: arr.map((c) => `- ${c.frente} — ${c.verso}`).join("\n"),
+          html: "<ul>" + arr.map((c) => `<li><b>${escH(c.frente)}</b>: ${escH(c.verso)}</li>`).join("") + "</ul>",
+          texto: arr.map((c) => `- ${c.frente} · ${c.verso}`).join("\n"),
         };
       }
       if (fonte === "erros") {
@@ -7990,8 +7990,8 @@ export const store = {
         if (!inds.length) return null;
         return {
           rotulo: fonte === "juris" ? "Jurisprudência" : "Lei seca",
-          html: "<ul>" + inds.map((i) => `<li><b>${escH(i.referencia)}</b>${i.tribunal ? ` (${escH(i.tribunal)})` : ""}${i.texto ? ` — ${escH(i.texto)}` : ""}</li>`).join("") + "</ul>",
-          texto: inds.map((i) => `- ${i.referencia}${i.tribunal ? ` (${i.tribunal})` : ""}${i.texto ? ` — ${i.texto}` : ""}`).join("\n"),
+          html: "<ul>" + inds.map((i) => `<li><b>${escH(i.referencia)}</b>${i.tribunal ? ` (${escH(i.tribunal)})` : ""}${i.texto ? `. ${escH(i.texto)}` : ""}</li>`).join("") + "</ul>",
+          texto: inds.map((i) => `- ${i.referencia}${i.tribunal ? ` (${i.tribunal})` : ""}${i.texto ? `. ${i.texto}` : ""}`).join("\n"),
         };
       }
       return null;
@@ -8013,7 +8013,7 @@ export const store = {
     const partes = this._coletarSecoesResumo(fontes, escopo);
     if (!partes.length) return null;
     const topicoId = escopo === "todos" ? null : Array.isArray(escopo) ? escopo[0] : escopo;
-    const titulo = "Resumo compilado" + (escopo !== "todos" ? ` — ${nomesEscopo()}` : "");
+    const titulo = "Resumo compilado" + (escopo !== "todos" ? ` · ${nomesEscopo()}` : "");
     const html = partes.map((p) => `<h3>${escH(p.rotulo)}</h3>${p.html}`).join("");
     return this.addResumo({ titulo, conteudoHTML: html, topicoId, origem: { tipo: "compilado", fonte: (fontes || []).join("+") } });
   },
@@ -8042,7 +8042,7 @@ export const store = {
     const contexto = topicoId ? nomesEscopo() : (state.concurso ? `${state.concurso.banca || ""} ${state.concurso.cargo || ""}`.trim() || "geral" : "geral");
     const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: textoBruto, contexto });
     if (!conteudoHTML || !conteudoHTML.trim()) return null;
-    const titulo = "Resumo sintetizado (IA)" + (escopo !== "todos" ? ` — ${nomesEscopo()}` : "");
+    const titulo = "Resumo sintetizado (IA)" + (escopo !== "todos" ? ` · ${nomesEscopo()}` : "");
     return this.addResumo({ titulo, conteudoHTML, topicoId, origem: { tipo: "ia-sintese", fonte: (fontes || []).join("+") } });
   },
   editarResumo(id, patch) {
@@ -8616,8 +8616,8 @@ export const store = {
     const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, limite: multi ? 50000 : 12000, varias: multi });
     if (!conteudoHTML || !conteudoHTML.trim()) return null;
     const titulo = multi
-      ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)} — resumo de ${(escopo.fonte.fontes || []).length} fontes` : `Resumo de ${(escopo.fonte.fontes || []).length} fontes`)
-      : "Resumo sintetizado (IA)" + (escopo.contexto ? ` — ${escopo.contexto}` : "");
+      ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)}: resumo de ${(escopo.fonte.fontes || []).length} fontes` : `Resumo de ${(escopo.fonte.fontes || []).length} fontes`)
+      : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
     return this.addResumo({ titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo" } });
   },
 
@@ -9130,23 +9130,23 @@ export const store = {
       lista.push({ key: "revpend", icone: "calendar-days", txt: `Agendar revisão de: ${pend.slice(0, 3).map((t) => t.nome).join(", ")} (estudou e não agendou)`, acao: { rota: "revtopico", label: "Revisão de tópicos" } });
     const fragil = this.topicosRevisaoFragil();
     if (fragil.length)
-      lista.push({ key: "revfragil", icone: "triangle-alert", txt: `Tópico frágil (esqueceu 2x): ${fragil.slice(0, 3).map((t) => t.nome).join(", ")} — considere reestudar`, acao: { rota: "hoje", label: "Estudar" } });
+      lista.push({ key: "revfragil", icone: "triangle-alert", txt: `Tópico frágil (esqueceu 2x): ${fragil.slice(0, 3).map((t) => t.nome).join(", ")}. Considere reestudar`, acao: { rota: "hoje", label: "Estudar" } });
     // Sumiço: faz N dias (≥3) sem nenhuma sessão — puxa de volta com um bloco curto.
     const ultSess = state.sessoes.reduce((mx, s) => ((s.data || "") > mx ? s.data : mx), "");
     if (ultSess) {
       const diasSem = daysBetween(ultSess.slice(0, 10), todayISO());
-      if (diasSem >= 3) lista.push({ key: "sumico", icone: "alarm-clock", txt: `Faz ${diasSem} dias sem estudar — retome hoje com um bloco curto`, acao: { rota: "hoje", label: "Estudar agora" } });
+      if (diasSem >= 3) lista.push({ key: "sumico", icone: "alarm-clock", txt: `Faz ${diasSem} dias sem estudar: retome hoje com um bloco curto`, acao: { rota: "hoje", label: "Estudar agora" } });
     }
     // Cruza QUANDO você rende (melhor faixa do dia) com ONDE está fraco (disciplina) — proativo.
     if (snap.comportamento && snap.comportamento.melhorFaixa) {
       const fraca = snap.disciplinas
         .filter((d) => d.percentAcerto !== null && d.percentAcerto < 60)
         .sort((a, b) => a.percentAcerto - b.percentAcerto)[0];
-      if (fraca) lista.push({ key: "horario-fraco", icone: "clock-3", txt: `Você rende mais de ${snap.comportamento.melhorFaixa} — encaixe ${fraca.nome} (${fraca.percentAcerto}%) nesse horário`, acao: { rota: "planejamento", label: "Planejar" } });
+      if (fraca) lista.push({ key: "horario-fraco", icone: "clock-3", txt: `Você rende mais de ${snap.comportamento.melhorFaixa}: encaixe ${fraca.nome} (${fraca.percentAcerto}%) nesse horário`, acao: { rota: "planejamento", label: "Planejar" } });
     }
     // Atraso no plano: tarefas datadas de dias anteriores que não foram concluídas → adaptar a agenda.
     const nAtraso = (state.missoes || []).filter((m) => m.data && m.data < todayISO() && !m.concluida).length;
-    if (nAtraso > 0) lista.push({ key: "atraso", icone: "calendar-days", txt: `${nAtraso} ${nAtraso === 1 ? "tarefa atrasada" : "tarefas atrasadas"} no plano — adaptar a agenda com o Mentor`, acao: { rota: "planejamento", label: "Adaptar agenda" } });
+    if (nAtraso > 0) lista.push({ key: "atraso", icone: "calendar-days", txt: `${nAtraso} ${nAtraso === 1 ? "tarefa atrasada" : "tarefas atrasadas"} no plano. Adaptar a agenda com o Mentor`, acao: { rota: "planejamento", label: "Adaptar agenda" } });
     // Lei Seca/Jurisprudência — o Mentor PUXA: alta incidência sem treinar + dispositivos fracos.
     const lsp = this._panoramaLeiSeca();
     if (lsp.pq.length) {
@@ -9193,9 +9193,9 @@ export const store = {
     const simList = this.simuladosLista();
     const simRes = this.simuladosResumo();
     if (simList.length >= 2 && simList[0].aproveitamento != null && simRes.media != null && simList[0].aproveitamento < simRes.media - 8) {
-      lista.push({ key: "sim-queda", icone: "trending-down", txt: `Seu último simulado (${simList[0].aproveitamento}%) ficou abaixo da sua média (${simRes.media}%) — revise onde caiu`, acao: { rota: "simulados", label: "Ver simulados" } });
+      lista.push({ key: "sim-queda", icone: "trending-down", txt: `Seu último simulado (${simList[0].aproveitamento}%) ficou abaixo da sua média (${simRes.media}%): revise onde caiu`, acao: { rota: "simulados", label: "Ver simulados" } });
     } else if (simList.length === 0 && snap.prova && snap.prova.diasRestantes >= 0 && snap.prova.diasRestantes <= 60) {
-      lista.push({ key: "sim-fazer", icone: "clipboard-list", txt: `Faltam ${snap.prova.diasRestantes} dias e você ainda não fez um simulado — faça um para medir onde está`, acao: { rota: "simulados", label: "Fazer simulado" } });
+      lista.push({ key: "sim-fazer", icone: "clipboard-list", txt: `Faltam ${snap.prova.diasRestantes} dias e você ainda não fez um simulado: faça um para medir onde está`, acao: { rota: "simulados", label: "Fazer simulado" } });
     }
     // Meta diária: você começou o dia mas ainda não bateu a meta — empurrãozinho para fechar.
     const md = snap.metas.diariaMin || 0, fh = snap.metas.feitoHojeMin || 0;
@@ -9208,8 +9208,8 @@ export const store = {
       const d = this.diasDesdeAnaliseMentor();
       const txt =
         d === null
-          ? "O Mentor ainda não analisou seu progresso — peça a primeira análise"
-          : `Faz ${d} ${d === 1 ? "dia" : "dias"} que o Mentor não revê seu progresso — que tal reanalisar?`;
+          ? "O Mentor ainda não analisou seu progresso: peça a primeira análise"
+          : `Faz ${d} ${d === 1 ? "dia" : "dias"} que o Mentor não revê seu progresso. Que tal reanalisar?`;
       lista.push({ key: "reanalise", icone: "compass", txt, acao: { rota: "mentor", label: "Analisar progresso" } });
     }
     return lista;
@@ -10208,7 +10208,7 @@ export const store = {
       .map((s) => {
         const t = s.topicoId ? state.topicos.find((x) => x.id === s.topicoId) : null;
         const d = t ? state.disciplinas.find((x) => x.id === t.disciplinaId) : null;
-        return { ...s, disciplinaId: d ? d.id : null, disciplinaNome: d ? d.nome : "—", topicoNome: t ? t.nome : "—" };
+        return { ...s, disciplinaId: d ? d.id : null, disciplinaNome: d ? d.nome : ": ", topicoNome: t ? t.nome : ": " };
       });
   },
 
@@ -10238,7 +10238,7 @@ export const store = {
     const m = this.metas();
 
     if (m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30) {
-      sugestoes.push({ titulo: `Reta final: faltam ${m.diasProva} dias — priorizar revisão (flashcards e erros)`, categoria: "Revisão", topicoId: null });
+      sugestoes.push({ titulo: `Reta final: faltam ${m.diasProva} dias. Priorizar revisão (flashcards e erros)`, categoria: "Revisão", topicoId: null });
     }
     const venc = sm2.vencidos(state.flashcards).length;
     if (venc > 0) sugestoes.push({ titulo: `Revisar ${venc} ${venc === 1 ? "flashcard vencido" : "flashcards vencidos"} hoje`, categoria: "Revisão", topicoId: null });
@@ -10700,7 +10700,7 @@ export const store = {
     if (n.mentorPlano && this.iaDisponivel()) {
       const d = this.diasDesdeAnaliseMentor();
       if (d === null || d >= 7) {
-        out.push({ tipo: "mentor", titulo: "Revisar o plano com o Mentor", corpo: d === null ? "Que tal pedir a primeira análise do seu progresso?" : `Faz ${d} dias sem rever seu progresso — uma análise pode ajudar.` });
+        out.push({ tipo: "mentor", titulo: "Revisar o plano com o Mentor", corpo: d === null ? "Que tal pedir a primeira análise do seu progresso?" : `Faz ${d} dias sem rever seu progresso: uma análise pode ajudar.` });
       }
     }
     if (n.inatividade && dias.size) {
@@ -10716,7 +10716,7 @@ export const store = {
         const corpo =
           rf.dias === 0
             ? "É hoje! Boa prova. "
-            : `Faltam ${rf.dias} ${rf.dias === 1 ? "dia" : "dias"} para a prova — foco no que mais cai.`;
+            : `Faltam ${rf.dias} ${rf.dias === 1 ? "dia" : "dias"} para a prova. Foco no que mais cai.`;
         out.push({ tipo: "reta", titulo: "Reta final", corpo });
       }
       this.conquistas().forEach((c) => out.push({ tipo: "marco", titulo: "Marco alcançado", corpo: c.txt }));
@@ -10859,7 +10859,7 @@ export const store = {
     // nuvem) e o multi-perfil (perfis[]). A conversão de um para o outro é do init.
     const pareceBackup =
       obj && typeof obj === "object" && obj.meta && (Array.isArray(obj.topicos) || Array.isArray(obj.perfis));
-    if (!pareceBackup) throw new Error("Arquivo inválido — não parece um backup do Mentor Concurso.");
+    if (!pareceBackup) throw new Error("Arquivo inválido: não parece um backup do Mentor Concurso.");
     // `saveState` (persistence.estadoParaGravar) TIRA `paginas`/`embeddings` do JSON antes de
     // gravar, confiando que o conteúdo já está nas chaves próprias (`pag:<doc>`/`emb:<perfil>`)
     // — é assim que a gravação normal funciona (persist() grava os blobs sujos ANTES do

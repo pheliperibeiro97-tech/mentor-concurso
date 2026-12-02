@@ -95,7 +95,7 @@ export default function renderMentor(root, app) {
   if (plano && store.marcarPlanoVisto) store.marcarPlanoVisto();
 
   bindActions(root, {
-    imprimir: () => imprimir("Mentor IA — Mentor Concurso", printMentor(snap, pontos, plano)),
+    imprimir: () => imprimir("Mentor IA: Mentor Concurso", printMentor(snap, pontos, plano)),
     "adiar-atencao": (el) => {
       store.adiarAtencao(el.getAttribute("data-key"), parseInt(el.getAttribute("data-dias"), 10) || 7);
       toast("Ponto adiado. Volta em 7 dias.");
@@ -365,7 +365,7 @@ function panoramaHTML(snap, pontos, ocultas) {
       ${
         ocultas.length
           ? `<details class="mentor-ocultas">
-              <summary>${plural(ocultas.length, "ponto adiado/dispensado", "pontos adiados/dispensados")} — gerenciar</summary>
+              <summary>${plural(ocultas.length, "ponto adiado/dispensado", "pontos adiados/dispensados")} · gerenciar</summary>
               <ul class="mentor-ocultas-lista">
                 ${ocultas
                   .map(
@@ -384,13 +384,13 @@ function panoramaHTML(snap, pontos, ocultas) {
           : ""
       }
       <div class="mentor-vitals">
-        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Quanto do edital você já cobriu — abre o Acompanhamento.">
+        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Quanto do edital você já cobriu: abre o Acompanhamento.">
           <span class="mv-num">${snap.coberturaEdital.pct}<i>%</i></span><span class="mv-lab">Cobertura do edital</span>
         </button>
-        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Seu % de acerto nas questões — abre o Acompanhamento.">
+        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Seu % de acerto nas questões: abre o Acompanhamento.">
           <span class="mv-num">${snap.aproveitamentoGeral === null ? "—" : `${snap.aproveitamentoGeral}<i>%</i>`}</span><span class="mv-lab">Aproveitamento</span>
         </button>
-        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Tempo estudado nesta semana${metas.semanalMin ? " frente à sua meta" : ""} — abre o Acompanhamento.">
+        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Tempo estudado nesta semana${metas.semanalMin ? " frente à sua meta" : ""}: abre o Acompanhamento.">
           <span class="mv-num">${fmtMin(metas.feitoSemanaMin)}${metas.semanalMin ? `<i> / ${fmtMin(metas.semanalMin)}</i>` : ""}</span><span class="mv-lab">Semana${metas.semanalMin ? " / meta" : ""}</span>
         </button>
       </div>
@@ -410,7 +410,7 @@ function printMentor(snap, pontos, p) {
   let h = `<h2>Panorama</h2><ul>`;
   if (snap.prova) h += `<li>Prova: ${esc(snap.prova.data)} (faltam ${snap.prova.diasRestantes} dias)</li>`;
   h += `<li>Cobertura do edital: ${snap.coberturaEdital.pct}% (${snap.coberturaEdital.cobertos}/${snap.coberturaEdital.total})</li>`;
-  h += `<li>Aproveitamento geral: ${snap.aproveitamentoGeral === null ? "—" : snap.aproveitamentoGeral + "%"}</li>`;
+  h += `<li>Aproveitamento geral: ${snap.aproveitamentoGeral === null ? ": " : snap.aproveitamentoGeral + "%"}</li>`;
   h += `<li>Tempo por fase: ${esc(FASES.E.nome)} ${fmtMin(e.E)} · ${esc(FASES.A.nome)} ${fmtMin(e.A)} · ${esc(FASES.R.nome)} ${fmtMin(e.R)}</li></ul>`;
   h += `<h2>Pontos de atenção</h2>`;
   h += pontos.length ? `<ul>${pontos.map((x) => `<li>${esc(x.txt)}</li>`).join("")}</ul>` : `<p>Nada urgente.</p>`;
@@ -490,7 +490,7 @@ function planoHTML(p, stream = false, store = null) {
     blocos.push(grupo("Flashcards", a.flashcards.map((c, i) => `
       <label class="mentor-item">
         <input type="checkbox" class="ap" data-tipo="flashcard" data-i="${i}" checked />
-        <span><b>${esc(c.frente)}</b> <span class="muted">(resposta oculta — você a verá ao revisar)</span>${c.topico ? ` <i class="muted">(${esc(c.topico)})</i>` : ""}</span>
+        <span><b>${esc(c.frente)}</b> <span class="muted">(resposta oculta: você a verá ao revisar)</span>${c.topico ? ` <i class="muted">(${esc(c.topico)})</i>` : ""}</span>
       </label>`).join(""), "layers", a.flashcards.length));
   }
   // Questões
@@ -498,7 +498,7 @@ function planoHTML(p, stream = false, store = null) {
     blocos.push(grupo("Questões", a.questoes.map((q, i) => `
       <label class="mentor-item">
         <input type="checkbox" class="ap" data-tipo="questao" data-i="${i}" checked />
-        <span>${esc(q.enunciado)} <span class="muted">(gabarito oculto — você responde na prática)</span>${q.topico ? ` <i class="muted">(${esc(q.topico)})</i>` : ""}</span>
+        <span>${esc(q.enunciado)} <span class="muted">(gabarito oculto: você responde na prática)</span>${q.topico ? ` <i class="muted">(${esc(q.topico)})</i>` : ""}</span>
       </label>`).join(""), "clipboard-list", a.questoes.length));
   }
   // Caderno de erros
@@ -537,7 +537,7 @@ function planoHTML(p, stream = false, store = null) {
         ? `<p class="muted small u-mt-12">Marque o que aprovar (tudo já vem marcado). Ao aplicar, os itens são criados nas abas correspondentes, com o selo de origem.</p>
           <div class="form-acoes mentor-acoes">
             <button class="btn btn-primary" data-action="aplicar-plano" data-tip="Cria os itens marcados nas abas (Planejamento, Flashcards, Questões, Caderno de Erros).">${icone("check")} Aplicar selecionados</button>
-            <button class="btn" data-action="perguntar-plano" data-tip="Abre a conversa com o Mentor já com este plano no contexto — pergunte o porquê, peça ajustes.">Perguntar sobre o plano</button>
+            <button class="btn" data-action="perguntar-plano" data-tip="Abre a conversa com o Mentor já com este plano no contexto: pergunte o porquê, peça ajustes.">Perguntar sobre o plano</button>
             <button class="btn mentor-conversar" data-action="conversar">${icone("message-circle")} Conversar</button>
             <button class="btn btn-ghost mentor-descartar" data-action="descartar-plano">Descartar</button>
           </div>`

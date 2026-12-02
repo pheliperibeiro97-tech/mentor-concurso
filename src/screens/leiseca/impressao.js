@@ -10,13 +10,13 @@ import { nomeTopico } from "./pickers.js";
 // Impressão dos grifos da lei (agrupados por artigo, na ordem), reutilizando o helper global.
 function imprimirGrifosLeiHTML(store, arts, norma) {
   const CORNOME = { amarelo: "palavras-chave", azul: "prazos e valores", vermelho: "restritivas", verde: "livre", roxo: "livre", laranja: "livre", comentario: "comentário" };
-  let html = `<h2 style="margin:0 0 8px">${esc(nomeAmigavelLei(norma))} — grifos e comentários</h2>`, algo = false;
+  let html = `<h2 style="margin:0 0 8px">${esc(nomeAmigavelLei(norma))}. Grifos e comentários</h2>`, algo = false;
   for (const i of arts) {
     const ms = store.marcasDe("indicacao", i.id);
     if (!ms.length) continue;
     algo = true;
     html += `<h3 style="margin:12px 0 4px">${esc(String(i.referencia || "").split(",")[0])}</h3><ul style="margin:0">`;
-    for (const m of ms) html += `<li><b style="text-transform:capitalize">${CORNOME[m.cor] || m.cor}:</b> ${esc(m.texto)}${m.nota ? ` — <i>${esc(m.nota)}</i>` : ""}</li>`;
+    for (const m of ms) html += `<li><b style="text-transform:capitalize">${CORNOME[m.cor] || m.cor}:</b> ${esc(m.texto)}${m.nota ? `. <i>${esc(m.nota)}</i>` : ""}</li>`;
     html += `</ul>`;
   }
   return algo ? html : "<p>Nenhum grifo nesta lei ainda.</p>";
@@ -68,11 +68,11 @@ export async function imprimirLeiContexto(store, norma, listaFinal, listaVisivel
   else if (op.escopo === "marcados") sel = arts.filter((i) => store.marcasDe("indicacao", i.id).length);
   if (!sel.length) return toast("Nenhum artigo no escopo escolhido.", "erro");
   const grifos = op.estilo === "grifada"; // ausente quando não há marcas → crua
-  imprimir(nomeAmigavelLei(norma) + (grifos ? " — com meus grifos" : ""), imprimirLeiHTML(store, sel, norma, { grifos }), { cls: "pa-lei" });
+  imprimir(nomeAmigavelLei(norma) + (grifos ? ": com meus grifos" : ""), imprimirLeiHTML(store, sel, norma, { grifos }), { cls: "pa-lei" });
 }
 
 export function acaoImprimirGrifos(store, lista, norma) {
-  imprimir(nomeAmigavelLei(norma) + " — grifos", imprimirGrifosLeiHTML(store, _comTextoLei(lista), norma));
+  imprimir(nomeAmigavelLei(norma) + ": grifos", imprimirGrifosLeiHTML(store, _comTextoLei(lista), norma));
 }
 
 export function printLista(st, lista, r, comTrecho = true) {

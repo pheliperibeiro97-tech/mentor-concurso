@@ -170,7 +170,7 @@ let regraAberta = false;
 // Texto de ajuda por provedor (onde pegar a chave grátis).
 const AJUDA_IA = {
   gemini: 'Chave grátis no Google AI Studio (aistudio.google.com/apikey). Não precisa escolher o modelo: use <b>Testar conexão</b> que ele acha sozinho o melhor modelo grátis que sua chave aceita.',
-  "claude-cli": 'Usa o <b>Claude Code instalado nesta máquina</b> (sua autenticação local) — <b>uso pessoal</b>, só no app <b>desktop</b>. Não precisa de chave. Atenção: consome o <b>limite da sua assinatura Claude</b>. A <b>busca semântica</b> (embeddings) continua exigindo o Gemini — sem ele, ela cai na busca por palavra exata. Modelo: <b>haiku</b> (econômico), <b>sonnet</b> ou <b>opus</b> (mais qualidade, mais custo).',
+  "claude-cli": 'Usa o <b>Claude Code instalado nesta máquina</b> (sua autenticação local). <b>uso pessoal</b>, só no app <b>desktop</b>. Não precisa de chave. Atenção: consome o <b>limite da sua assinatura Claude</b>. A <b>busca semântica</b> (embeddings) continua exigindo o Gemini. Sem ele, ela cai na busca por palavra exata. Modelo: <b>haiku</b> (econômico), <b>sonnet</b> ou <b>opus</b> (mais qualidade, mais custo).',
   offline: "Sem IA: o núcleo do app funciona, mas a geração de questões/flashcards, o comentário de erros, a correção de mérito e o chat elaborado ficam bloqueados.",
 };
 
@@ -250,7 +250,7 @@ export default function renderConfig(root, app) {
       <div class="pal-opcoes" role="group" aria-label="Paleta de cores">
         ${[["floresta", "Floresta"], ["azul", "Azul"], ["neutra", "Neutra"], ["ameixa", "Ameixa"]].map(([v, rot]) => `<button class="pal-opt ${(cfg.paletaCores || "floresta") === v ? "on" : ""}" data-action="set-paleta" data-paleta="${v}" aria-pressed="${(cfg.paletaCores || "floresta") === v}"><span class="pal-amostra pal-amostra-${v}"></span><span>${rot}</span></button>`).join("")}
       </div>
-      <p class="muted small u-m-0 u-mt-8">Cada paleta tem versão clara e escura — vale o tema escolhido acima.</p>
+      <p class="muted small u-m-0 u-mt-8">Cada paleta tem versão clara e escura: vale o tema escolhido acima.</p>
     </section>
 
     <section class="card">
@@ -261,7 +261,7 @@ export default function renderConfig(root, app) {
       <p class="muted small u-m-0 u-mb-12">${
         ehDesktop
           ? "As notificações são <b>facultativas</b> e só disparam no <b>aplicativo desktop</b>. Escolha quais quer receber:"
-          : "Neste aparelho o app não envia notificação do sistema — só o <b>aviso dentro do app</b>, quando ele está aberto. As demais opções aparecem no <b>aplicativo instalado</b> (desktop)."
+          : "Neste aparelho o app não envia notificação do sistema: só o <b>aviso dentro do app</b>, quando ele está aberto. As demais opções aparecem no <b>aplicativo instalado</b> (desktop)."
       }</p>
       <div class="not-opcoes" ${nt.ativar ? "" : "data-desativado"}>
         <label class="inline small not-linha"><input id="cfg-not-diario" type="checkbox" ${nt.diario ? "checked" : ""} /> ${ehDesktop ? "Lembrete diário no horário:" : "Aviso diário dentro do app, no horário:"}
@@ -323,7 +323,7 @@ export default function renderConfig(root, app) {
 
     <section class="card">
       <h3>${icone("list-checks")} Base de estudo</h3>
-      <p class="muted small">Define a <b>ordem</b> em que o Hoje sugere os tópicos: pelo seu edital (disciplina por disciplina) ou pela sequência de aulas do cursinho. O conteúdo, o progresso e a cobertura são os mesmos nas duas — muda só a ordem. A opção só tem efeito se você tiver montado o <b>Plano do cursinho</b>, no Edital.</p>
+      <p class="muted small">Define a <b>ordem</b> em que o Hoje sugere os tópicos: pelo seu edital (disciplina por disciplina) ou pela sequência de aulas do cursinho. O conteúdo, o progresso e a cobertura são os mesmos nas duas: muda só a ordem. A opção só tem efeito se você tiver montado o <b>Plano do cursinho</b>, no Edital.</p>
       <label class="inline">Seguir:
         <select id="cfg-base-estudo" style="width:auto; margin-left:6px">
           <option value="edital" ${(cfg.baseEstudo || "edital") === "edital" ? "selected" : ""}>Edital (por disciplina)</option>
@@ -413,7 +413,7 @@ export default function renderConfig(root, app) {
               const lista = ehGemini && atual && !opts.includes(atual) ? [atual, ...opts] : opts;
               const padrao = MODELO_PADRAO[cfg.iaProvider] || "";
               return (
-                `<option value="" ${!atual ? "selected" : ""}>— automático${padrao ? ` (${esc(padrao)})` : ""} —</option>` +
+                `<option value="" ${!atual ? "selected" : ""}>: automático${padrao ? ` (${esc(padrao)})` : ""} : </option>` +
                 lista.map((m) => `<option value="${esc(m)}" ${atual === m ? "selected" : ""}>${esc(m)}${m === padrao ? " · recomendado" : ""}</option>`).join("")
               );
             })()}
@@ -421,13 +421,13 @@ export default function renderConfig(root, app) {
         </label>
       </div>
       <label>Chave de API
-        <input id="cfg-key" type="password" value="" autocomplete="off" placeholder="${semChave ? "não precisa — usa a autenticação local do Claude Code" : temChaveSalva ? "chave salva · deixe em branco para manter" : "cole a chave aqui"}" ${iaInativa || semChave ? "disabled" : ""} />
+        <input id="cfg-key" type="password" value="" autocomplete="off" placeholder="${semChave ? "não precisa. Usa a autenticação local do Claude Code" : temChaveSalva ? "chave salva · deixe em branco para manter" : "cole a chave aqui"}" ${iaInativa || semChave ? "disabled" : ""} />
         ${temChaveSalva && !semChave ? `<button type="button" class="lnk cfg-key-limpar" data-action="limpar-chave" data-alvo="iaKey">${icone("trash-2")} remover a chave salva</button>` : ""}
       </label>
       ${
         cfg.iaProvider === "gemini"
-          ? `<label>Chave reserva <span class="muted small" data-tip="Opcional. Use uma 2ª chave grátis do Gemini (de outra conta Google). Ela só entra em ação automaticamente quando a chave principal estoura a cota diária (erro 429) — no uso normal, a principal é sempre usada.">${icone("info")}</span>
-        <input id="cfg-key2" type="password" value="" autocomplete="off" placeholder="${temReservaSalva ? "chave salva · deixe em branco para manter" : "opcional — entra só quando a principal esgota a cota"}" ${iaInativa ? "disabled" : ""} />
+          ? `<label>Chave reserva <span class="muted small" data-tip="Opcional. Use uma 2ª chave grátis do Gemini (de outra conta Google). Ela só entra em ação automaticamente quando a chave principal estoura a cota diária (erro 429): no uso normal, a principal é sempre usada.">${icone("info")}</span>
+        <input id="cfg-key2" type="password" value="" autocomplete="off" placeholder="${temReservaSalva ? "chave salva · deixe em branco para manter" : "opcional. Entra só quando a principal esgota a cota"}" ${iaInativa ? "disabled" : ""} />
         ${temReservaSalva ? `<button type="button" class="lnk cfg-key-limpar" data-action="limpar-chave" data-alvo="iaKeyReserva">${icone("trash-2")} remover a chave reserva</button>` : ""}
       </label>`
           : ""
@@ -530,12 +530,12 @@ export default function renderConfig(root, app) {
         <label class="u-grow-2">Cargo <input id="cfg-cargo" type="text" value="${esc(c ? c.cargo : "")}" /></label>
         <label class="u-grow">Banca <input id="cfg-banca" type="text" value="${esc(c ? c.banca : "")}" /></label>
       </div>
-      <p class="muted small">Aqui é o concurso <b>ativo</b>. Para ter mais de um, use o seletor no topo da tela — cada concurso guarda o seu próprio edital, materiais, questões e histórico.</p>
+      <p class="muted small">Aqui é o concurso <b>ativo</b>. Para ter mais de um, use o seletor no topo da tela: cada concurso guarda o seu próprio edital, materiais, questões e histórico.</p>
 
       <details class="ed-ajuda u-mt-12" id="cfg-regra-det" ${regraAberta ? "open" : ""}>
         <summary>Regra de aprovação (grupos de matérias)</summary>
         <div class="ed-ajuda-corpo">
-          <p class="u-mt-0">Muitos concursos reprovam por <b>piso em um grupo</b>, não pela média — dá para ter média boa e ser eliminado por ficar abaixo do mínimo num bloco só. Preencha se o seu edital tiver essa regra; deixe em branco se não tiver.</p>
+          <p class="u-mt-0">Muitos concursos reprovam por <b>piso em um grupo</b>, não pela média: dá para ter média boa e ser eliminado por ficar abaixo do mínimo num bloco só. Preencha se o seu edital tiver essa regra; deixe em branco se não tiver.</p>
           <div class="form-row">
             <label class="u-w-120">Mínimo padrão <input id="cfg-min-grupo" type="number" min="0" max="100" placeholder="%" value="${regra.minGrupo ?? ""}" /></label>
             <label class="u-w-120">Mínimo geral <input id="cfg-min-geral" type="number" min="0" max="100" placeholder="%" value="${regra.minGeral ?? ""}" /></label>
@@ -551,10 +551,10 @@ export default function renderConfig(root, app) {
                        <input type="text" id="cfg-grupo-${d.id}" data-grupo-disc="${d.id}" value="${esc(d.grupo || "")}" placeholder="sem grupo" /></label>`
                    )
                    .join("")}</div>
-                 <p class="muted small u-m-0 u-mt-8 u-mb-12">O nome do grupo é livre — "Bloco I", "Eixo 2", o que o seu edital usar. Disciplinas sem grupo ficam de fora do cálculo.</p>
+                 <p class="muted small u-m-0 u-mt-8 u-mb-12">O nome do grupo é livre: "Bloco I", "Eixo 2", o que o seu edital usar. Disciplinas sem grupo ficam de fora do cálculo.</p>
                  ${
                    store.gruposDisciplinas().length
-                     ? `<p class="u-mb-4"><b>Por grupo</b> <span class="muted small">(opcional — mínimo em branco usa o padrão; peso em branco vale 1)</span></p>
+                     ? `<p class="u-mb-4"><b>Por grupo</b> <span class="muted small">(opcional: mínimo em branco usa o padrão; peso em branco vale 1)</span></p>
                         <div class="cfg-grupos cfg-grupos-num">
                           <div class="cfg-grupo-linha cfg-grupo-cab"><span></span><b>Mínimo</b><b>Peso</b></div>
                           ${store
@@ -610,7 +610,7 @@ export default function renderConfig(root, app) {
               sn.conectado
                 ? `<div class="form-acoes">
                     <button class="btn btn-primary btn-sm" data-action="nuvem-agora" ${sn.sincronizando ? "disabled" : ""} data-tip="Envia ou baixa as alterações agora (o mais recente vence).">${icone("refresh-cw")} Sincronizar agora</button>
-                    ${sn.frase ? `<button class="btn btn-ghost btn-sm" data-action="nuvem-ver-senha" data-tip="Mostra a senha guardada neste aparelho — use-a para conectar os outros.">${icone(senhaVisivel ? "eye-off" : "eye")} ${senhaVisivel ? "Ocultar senha" : "Ver senha"}</button>` : ""}
+                    ${sn.frase ? `<button class="btn btn-ghost btn-sm" data-action="nuvem-ver-senha" data-tip="Mostra a senha guardada neste aparelho: use-a para conectar os outros.">${icone(senhaVisivel ? "eye-off" : "eye")} ${senhaVisivel ? "Ocultar senha" : "Ver senha"}</button>` : ""}
                     <button class="btn btn-ghost btn-sm" data-action="nuvem-desconectar" data-tip="Para de sincronizar neste aparelho e esquece a senha daqui (os dados locais continuam).">Desconectar</button>
                   </div>
                   ${
@@ -624,7 +624,7 @@ export default function renderConfig(root, app) {
                             <code class="senha-revelada">${esc(sn.frase)}</code>
                             <button class="btn btn-soft btn-sm" data-action="nuvem-copiar-senha">${icone("copy")} Copiar</button>
                           </div>
-                          <p class="muted small u-m-0 u-mt-8">Esta é a senha guardada neste aparelho — use-a para conectar os outros.</p>
+                          <p class="muted small u-m-0 u-mt-8">Esta é a senha guardada neste aparelho: use-a para conectar os outros.</p>
                         </div>`
                       : ""
                   }
@@ -665,7 +665,7 @@ export default function renderConfig(root, app) {
                    <p class="muted small u-m-0 u-mt-4">Esta senha é o <b>endereço e a chave</b> dos seus dados na nuvem: não há conta, nem e-mail de recuperação. Quem a adivinhar lê e sobrescreve o seu estudo, então ela precisa ser difícil de adivinhar e você precisa conseguir lembrar. <button type="button" class="lnk" data-action="sugerir-frase">${icone("sparkles")} sugerir uma frase</button></p>
                    <div class="form-linha u-mt-8">
                      <label class="small" for="nuvem-dica">Dica <span class="muted">(opcional)</span></label>
-                     <input id="nuvem-dica" type="text" class="input" autocomplete="off" maxlength="80" value="${esc(sn.dica || "")}" placeholder="algo que lembre a frase — não escreva a senha aqui" />
+                     <input id="nuvem-dica" type="text" class="input" autocomplete="off" maxlength="80" value="${esc(sn.dica || "")}" placeholder="algo que lembre a frase: não escreva a senha aqui" />
                    </div>
                    <p class="muted small u-m-0 u-mt-8">A dica fica <b>neste aparelho</b> e aparece aqui quando você voltar a conectar. Ela não vai para a nuvem nem para os outros aparelhos.</p>
                    <div class="form-linha u-mt-8">
@@ -714,7 +714,7 @@ export default function renderConfig(root, app) {
                 <p>Você escolhe uma <b>senha</b> (a mesma em todo aparelho) e o app guarda seus dados num <b>cofre cifrado</b> na nuvem. Digite a senha <b>uma vez por aparelho</b> e depois ele sincroniza sozinho: ao <b>abrir</b>, poucos segundos <b>depois de cada alteração</b>, quando você <b>sai do app</b> (troca de aba/aplicativo no celular), quando <b>volta</b> a ele e a cada poucos minutos com ele aberto. A senha cifra tudo de ponta a ponta (nem nós nem o serviço de nuvem conseguem ler) e <b>nunca sai do aparelho</b>. Não há recuperação de senha, então escolha uma frase fácil de lembrar. Os <b>PDFs originais</b> não sobem (ficam em cada aparelho); já o <b>texto extraído</b> sincroniza. Pode usar <b>mais de um aparelho</b>: o que cada um faz se <b>junta</b> na sincronização, item por item. Só quando os dois mudam <b>a mesma coisa</b> (o mesmo resumo, o mesmo campo) o app guarda as duas versões e mostra aqui para você escolher.</p>
               </div>
             </details>`
-          : `<p class="muted small">A sincronização segura não está disponível aqui (falta o Web Crypto). Ela exige um navegador atual (Chrome, Edge, Safari, Firefox) <b>e</b> um endereço <b>https://</b> — abrir o app por <code>http://</code> num IP da rede local desliga esse recurso do navegador.</p>`
+          : `<p class="muted small">A sincronização segura não está disponível aqui (falta o Web Crypto). Ela exige um navegador atual (Chrome, Edge, Safari, Firefox) <b>e</b> um endereço <b>https://</b>. Abrir o app por <code>http://</code> num IP da rede local desliga esse recurso do navegador.</p>`
       }
     </section>
 
@@ -726,7 +726,7 @@ export default function renderConfig(root, app) {
         // Multi-concurso: estes números são do concurso ATIVO. Sem dizer isso, a seção
         // "Dados" parece mostrar o total do app e engana quem tem mais de um.
         listaPerfis.length > 1
-          ? `<p class="muted small u-m-0">No concurso <b>${esc((listaPerfis.find((p) => p.ativo) || {}).nome || "")}</b> — os outros ${listaPerfis.length - 1} têm os seus próprios:</p>`
+          ? `<p class="muted small u-m-0">No concurso <b>${esc((listaPerfis.find((p) => p.ativo) || {}).nome || "")}</b>: os outros ${listaPerfis.length - 1} têm os seus próprios:</p>`
           : ""
       }
       <div class="dados-stats">
@@ -753,7 +753,7 @@ export default function renderConfig(root, app) {
         <span class="cfg-zona-risco-tag">${icone("triangle-alert")} Zona de risco</span>
         <p class="muted small u-m-0 u-mt-8 u-mb-12">Esta ação é <b>irreversível</b> e apaga ${
           listaPerfis.length > 1
-            ? `<b>os seus ${listaPerfis.length} concursos</b> — o edital, os tópicos, as questões, os flashcards e os materiais de cada um`
+            ? `<b>os seus ${listaPerfis.length} concursos</b>: o edital, os tópicos, as questões, os flashcards e os materiais de cada um`
             : "concurso, tópicos, questões, flashcards e materiais"
         }. Faça um backup antes. A <b>conexão com a IA</b> e o <b>tema</b> são mantidos; a <b>sincronização é desconectada</b> (os outros aparelhos ficam com os dados de agora).</p>
         <button class="btn btn-danger btn-sm" data-action="reset" data-tip="Apaga TODOS os dados e reinicia o onboarding. Não há como desfazer.">${icone("trash-2")} Apagar tudo e recomeçar</button>
@@ -836,7 +836,7 @@ export default function renderConfig(root, app) {
   espacoDoNavegador().then((e) => {
     const alvo = root.querySelector("#cfg-espaco");
     if (!alvo || !e) return;
-    const alerta = e.pctUsado >= 80 ? ` <b style="color:var(--danger-ink)">— espaço quase no fim</b>` : "";
+    const alerta = e.pctUsado >= 80 ? ` <b style="color:var(--danger-ink)">: espaço quase no fim</b>` : "";
     const risco = e.persistente
       ? ""
       : ` · <span data-tip="O navegador ainda trata estes dados como cache: ele pode apagá-los para liberar disco. Instalar o app na tela de início costuma resolver.">sujeito a limpeza automática ${icone("info")}</span>`;
@@ -859,10 +859,10 @@ export default function renderConfig(root, app) {
     "enviar-sugestao": () => {
       // E-mail do desenvolvedor que recebe as sugestões (exclusivo do Mentor).
       const para = EMAIL_SUPORTE;
-      const assunto = encodeURIComponent("Sugestão / problema — Mentor Concurso");
+      const assunto = encodeURIComponent("Sugestão / problema: Mentor Concurso");
       const corpo = encodeURIComponent(
         "Descreva sua sugestão ou o problema (quanto mais detalhe, melhor):\n\n\n" +
-        "— Em qual tela aconteceu?\n— O que você esperava?\n— O que aconteceu?\n"
+        "Em qual tela aconteceu?\n: O que você esperava?\n: O que aconteceu?\n"
       );
       window.location.href = `mailto:${para}?subject=${assunto}&body=${corpo}`;
     },
@@ -886,7 +886,7 @@ export default function renderConfig(root, app) {
           if (!criar) { app.refresh(); return; }
           r = await conectarNuvem(frase, { endpoint, dica, criar: true });
         }
-        toast(r.acao === "baixou" ? "Conectado — dados baixados da nuvem." : r.acao === "subiu" ? "Conectado — dados enviados para a nuvem." : "Conectado e sincronizado.", "ok");
+        toast(r.acao === "baixou" ? "Conectado: dados baixados da nuvem." : r.acao === "subiu" ? "Conectado: dados enviados para a nuvem." : "Conectado e sincronizado.", "ok");
       } catch (e) { toast("Não foi possível conectar: " + e.message, "erro"); }
       app.refresh();
     },
@@ -911,7 +911,7 @@ export default function renderConfig(root, app) {
       const c = codigoDoCofre();
       if (!c) return;
       try { await navigator.clipboard.writeText(c); toast("Código copiado.", "ok"); }
-      catch (_) { toast("Não consegui copiar — use «Ver código» e copie manualmente.", "erro"); }
+      catch (_) { toast("Não consegui copiar: use «Ver código» e copie manualmente.", "erro"); }
     },
     "nuvem-fechar-antigo": async () => {
       const ok = await confirmar("Fechar o endereço antigo do cofre? Antes, confira que TODOS os seus aparelhos estão na versão 0.9.4 ou mais nova e sincronizaram uma vez. Depois disso, um aparelho novo só entra no cofre com a senha E o código do cofre (copie-o antes). Os aparelhos já conectados continuam funcionando normalmente.");
@@ -924,7 +924,7 @@ export default function renderConfig(root, app) {
       const frase = (store.get().config.syncNuvem || {}).frase || "";
       if (!frase) return;
       try { await navigator.clipboard.writeText(frase); toast("Senha copiada.", "ok"); }
-      catch (_) { toast("Não consegui copiar — selecione e copie manualmente.", "erro"); }
+      catch (_) { toast("Não consegui copiar: selecione e copie manualmente.", "erro"); }
     },
     "nuvem-agora": async () => {
       toast("Sincronizando…");
@@ -995,9 +995,9 @@ export default function renderConfig(root, app) {
         ]
       );
       if (v === "email") {
-        const assunto = encodeURIComponent("Problema — Mentor Concurso (diagnóstico anexo)");
+        const assunto = encodeURIComponent("Problema: Mentor Concurso (diagnóstico anexo)");
         const corpo = encodeURIComponent(
-          "Descreva o que aconteceu e ANEXE o arquivo de diagnóstico que o app acabou de salvar.\n\n— O que você estava fazendo?\n— O que aconteceu?\n"
+          "Descreva o que aconteceu e ANEXE o arquivo de diagnóstico que o app acabou de salvar.\n\n: O que você estava fazendo?\n: O que aconteceu?\n"
         );
         window.location.href = `mailto:${EMAIL_SUPORTE}?subject=${assunto}&body=${corpo}`;
       }
@@ -1126,7 +1126,7 @@ export default function renderConfig(root, app) {
       const semConteudo = store.materiaisSemConteudoLocal();
       if (semConteudo.length) {
         const ok = await confirmar(
-          `${semConteudo.length} ${semConteudo.length === 1 ? "material ainda não foi baixado" : "materiais ainda não foram baixados"} neste aparelho — o texto deles está no seu cofre. ` +
+          `${semConteudo.length} ${semConteudo.length === 1 ? "material ainda não foi baixado" : "materiais ainda não foram baixados"} neste aparelho. O texto deles está no seu cofre. ` +
           `Este backup sairia SEM esse conteúdo, e importá-lo em outro aparelho substituiria a biblioteca de lá pela versão vazia. Gerar assim mesmo?`
         );
         if (!ok) return;
@@ -1142,7 +1142,7 @@ export default function renderConfig(root, app) {
       const partes = ["Isso apaga TODOS os dados de estudo: concurso, edital, tópicos, materiais, questões e flashcards."];
       if (conectado) {
         partes.push(
-          "Este aparelho também SAI da sincronização. O cofre e os outros aparelhos continuam com os dados de agora — para o começo do zero valer neles, reconecte depois com a mesma senha."
+          "Este aparelho também SAI da sincronização. O cofre e os outros aparelhos continuam com os dados de agora: para o começo do zero valer neles, reconecte depois com a mesma senha."
         );
       }
       partes.push("A conexão com a IA e o tema são mantidos.");

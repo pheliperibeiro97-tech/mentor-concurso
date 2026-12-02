@@ -26,7 +26,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
 
   if (!comTexto.length && !dueRev) {
     return vazio(
-      `Nada para estudar ainda\nNa aba Ler, importe ${r.itemVazio} COM o texto — o Estudar transforma a letra em Certo/Errado, lacunas e revisão.`,
+      `Nada para estudar ainda\nNa aba Ler, importe ${r.itemVazio} COM o texto: o Estudar transforma a letra em Certo/Errado, lacunas e revisão.`,
       `<button class="btn btn-add" data-action="modo" data-modo="ler">${icone("book-open")} Ir para Ler</button>`,
       icone("target")
     );
@@ -116,7 +116,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
         ${normas.length > 1
           ? `<select class="escopo-sel ee-lei-sel" data-action="escopo-lei">${normas.map((nr) => `<option value="${esc(nr)}" ${leiSel === nr ? "selected" : ""}>${esc(nomeAmigavelLei(nr))}</option>`).join("")}</select>`
           : `<div class="ee-lei-fixa"><b>${esc(leiNome)}</b><span class="muted small">Importe outra lei na aba Ler para ter mais opções.</span></div>`}
-        <div class="ee-sec-lbl ee-opc">Refinar <span>— opcional</span></div>
+        <div class="ee-sec-lbl ee-opc">Refinar <span>: opcional</span></div>
         ${secoes.length ? `<label class="ee-row"><span>Parte</span><select class="escopo-sel" data-action="escopo-secao">
           <option value="">A lei inteira</option>
           ${secoes.map((s) => `<option value="${esc(s.k)}" ${S.estudarSecaoSel === s.k ? "selected" : ""}>${" ".repeat(Math.max(0, (s.nivel - 1) * 2))}${esc(s.rotulo)}${s.titulo ? " · " + esc(s.titulo) : ""}</option>`).join("")}
@@ -145,7 +145,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
         ${icone("scale")}<span class="ee-resumo"><b class="ee-lei">${esc(jResumo)}</b><span class="ee-refino">${jRefino.length ? " · " + esc(jRefino.join(" · ")) : ""}</span></span><span class="escopo-cont">${plural(nEsc, "julgado", "julgados")}</span><span class="ee-alterar">Alterar</span>${icone("chevron-down")}
       </button>
       ${S._escopoAberto ? `<div class="est-escopo-pop">
-        <div class="ee-sec-lbl">${icone("scale")} Recorte da jurisprudência <span>— tudo opcional</span></div>
+        <div class="ee-sec-lbl">${icone("scale")} Recorte da jurisprudência <span>: tudo opcional</span></div>
         ${jTribs.length ? `<label class="ee-row"><span>Tribunal</span>${jSel("escopo-j-trib", S.estudarJurisTrib, jTribs, "Todos")}</label>` : ""}
         ${jRamos.length ? `<label class="ee-row"><span>Ramo</span>${jSel("escopo-j-ramo", S.estudarJurisRamo, jRamos, "Todos")}</label>` : ""}
         ${jAssuntos.length ? `<label class="ee-row"><span>Assunto</span>${jSel("escopo-j-assunto", S.estudarJurisAssunto, jAssuntos, "Todos")}</label>` : ""}
@@ -162,7 +162,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
   // dispositivo em revisão + "sair". Certo/Errado, Completar e Gerar passam a usar só ele.
   const soItemInd = S.estudarSoItem[tipo] ? st.indicacoes.find((i) => i.id === S.estudarSoItem[tipo]) : null;
   const escopoSel = soItemInd
-    ? `<div class="estudar-escopo est-soitem"><span class="est-escopo-btn on" data-tip="Revisão travada neste dispositivo — Certo/Errado, Completar e Gerar usam só ele.">${icone("target")} <span class="ee-resumo"><b>Revisão: ${esc(String(soItemInd.referencia || "").split(",")[0].trim())}</b>${soItemInd.tribunal ? ` <span class="muted small">(${esc(soItemInd.tribunal)})</span>` : ""}</span></span><button class="lnk small" data-action="estudar-soitem-limpar" data-tip="Sair da revisão e estudar o resto normalmente.">${icone("x")} sair</button></div>`
+    ? `<div class="estudar-escopo est-soitem"><span class="est-escopo-btn on" data-tip="Revisão travada neste dispositivo: Certo/Errado, Completar e Gerar usam só ele.">${icone("target")} <span class="ee-resumo"><b>Revisão: ${esc(String(soItemInd.referencia || "").split(",")[0].trim())}</b>${soItemInd.tribunal ? ` <span class="muted small">(${esc(soItemInd.tribunal)})</span>` : ""}</span></span><button class="lnk small" data-action="estudar-soitem-limpar" data-tip="Sair da revisão e estudar o resto normalmente.">${icone("x")} sair</button></div>`
     : (tipo === "lei" ? escopoLeiHTML : escopoJurisHTML);
 
   // F5 (2ª leva) — ESTATÍSTICAS específicas da lei/escopo: progresso, dominados/a-revisar,
@@ -192,7 +192,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
   const maxDia = Math.max(1, ...lidosPorDia);
   const temStats = statsBase.length && (lidosEsc > 0 || temaPerf.length > 0); // F3: stats p/ juris também
   const statsHTML = temStats ? `<details class="estat-lei">
-      <summary class="plan-sec-head"><span class="eg-ic">${icone("bar-chart-3")}</span><b>Estatísticas ${tipo === "juris" ? "da jurisprudência" : "da lei"}</b><span class="muted small">${tipo === "lei" ? "— no escopo atual" : ""}</span></summary>
+      <summary class="plan-sec-head"><span class="eg-ic">${icone("bar-chart-3")}</span><b>Estatísticas ${tipo === "juris" ? "da jurisprudência" : "da lei"}</b><span class="muted small">${tipo === "lei" ? "no escopo atual" : ""}</span></summary>
       <div class="estat-corpo">
         <div class="estat-topo">
           <div class="estat-ring">${progressRing(pctLido, { size: 88, sub: "lido" })}</div>
@@ -207,7 +207,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
           ${temaPerf.map((t) => `<div class="estat-bar-linha"><span class="ebl-lbl">${esc(t.tema)}</span><span class="ebl-bar ${t.acerto < 60 ? "ruim" : t.acerto < 80 ? "reg" : "bom"}"><span style="width:${t.acerto}%"></span></span><span class="ebl-n">${t.acerto}%</span></div>`).join("")}` : `<p class="muted small">Resolva questões (Certo/Errado) para ver o desempenho por tema.</p>`}
         ${temaProgresso.length ? `<div class="estat-sub">Progresso por tema <span class="muted small">(lido · a revisar)</span></div>
           ${temaProgresso.map((t) => `<div class="estat-bar-linha"><button class="ebl-lbl ebl-lbl-lnk" data-action="estudar-tema-chip" data-tema="${esc(t.tema)}" data-tip="Estudar só este tema.">${esc(t.tema)}</button><span class="ebl-bar bom"><span style="width:${t.pct}%"></span></span><span class="ebl-n">${t.lidos}/${t.total}${t.esquec ? ` <span class="ebl-due" data-tip="Revisões vencidas neste tema.">${icone("brain")}${t.esquec}</span>` : ""}</span></div>`).join("")}` : ""}
-        <div class="estat-sub">Leitura — últimos 14 dias</div>
+        <div class="estat-sub">Leitura: últimos 14 dias</div>
         <div class="estat-evol">${lidosPorDia.map((n, k) => `<span class="ee-col" data-tip="${fmtData(dias14[k])}: ${plural(n, "artigo", "artigos")}"><span style="height:${Math.max(3, Math.round((100 * n) / maxDia))}%"></span></span>`).join("")}</div>
       </div>
     </details>` : "";
@@ -250,9 +250,9 @@ export function estudarCorpoHTML(store, st, tipo, r) {
     errosCard,
   ];
   const cardsTreinar = [
-    card("repeat-2", "Certo / Errado", tipo === "juris" ? "Afirmações sobre a súmula/tese — você julga Certo ou Errado. Você escolhe quantidade e nível." : "Uma palavra é trocada no texto; você caça a pegadinha (diff colorido). Você escolhe quantidade e nível.", "estudar-ce", "", !!nEsc),
-    card("puzzle", "Completar o artigo", tipo === "juris" ? "Recall por lacunas nos pontos-chave da tese." : "Preencha as lacunas em 4 níveis — do fácil ao redigitar de memória.", "estudar-cloze", "", !!nEsc),
-    tipo === "juris" ? card("scale", "Súmula-duelo", "Troca-se o número/tribunal da súmula — você diz se a atribuição está certa (offline).", "estudar-duelo", "", !!base.length) : "",
+    card("repeat-2", "Certo / Errado", tipo === "juris" ? "Afirmações sobre a súmula/tese: você julga Certo ou Errado. Você escolhe quantidade e nível." : "Uma palavra é trocada no texto; você caça a pegadinha (diff colorido). Você escolhe quantidade e nível.", "estudar-ce", "", !!nEsc),
+    card("puzzle", "Completar o artigo", tipo === "juris" ? "Recall por lacunas nos pontos-chave da tese." : "Preencha as lacunas em 4 níveis: do fácil ao redigitar de memória.", "estudar-cloze", "", !!nEsc),
+    tipo === "juris" ? card("scale", "Súmula-duelo", "Troca-se o número/tribunal da súmula: você diz se a atribuição está certa (offline).", "estudar-duelo", "", !!base.length) : "",
   ];
   // GERAR unificado: UM card (mesmo estilo dos demais) com os dois destinos como botões dentro —
   // unificado E consistente. A IA cria a partir do escopo e leva direto para a aba correspondente.
@@ -263,8 +263,8 @@ export function estudarCorpoHTML(store, st, tipo, r) {
           <span class="estudar-card-ic">${icone("sparkles")}</span>
           <span class="estudar-card-txt"><b>Gerar material</b><span class="muted small">A IA cria a partir do escopo e abre a aba correspondente. Você escolhe quantidade e nível.</span></span>
           <span class="estudar-card-acoes">
-            <button class="btn btn-sm btn-soft" data-action="estudar-flashcards" data-tip="Gerar flashcards do escopo — você escolhe quantidade e nível.">${icone("layers")} Flashcards</button>
-            <button class="btn btn-sm btn-soft" data-action="estudar-questoes" data-tip="Gerar questões de múltipla escolha do escopo — você escolhe quantidade e nível.">${icone("notebook-pen")} Questões</button>
+            <button class="btn btn-sm btn-soft" data-action="estudar-flashcards" data-tip="Gerar flashcards do escopo: você escolhe quantidade e nível.">${icone("layers")} Flashcards</button>
+            <button class="btn btn-sm btn-soft" data-action="estudar-questoes" data-tip="Gerar questões de múltipla escolha do escopo: você escolhe quantidade e nível.">${icone("notebook-pen")} Questões</button>
           </span>
         </div>
       </div>
@@ -276,7 +276,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
   if (dueRev) recs.push({ ic: "brain", txt: `${plural(dueRev, "revisão vencendo", "revisões vencendo")}`, acao: "estudar-revisar" });
   if (errosN) recs.push({ ic: "list-checks", txt: `Refazer ${plural(errosN, "erro", "erros")}`, acao: "estudar-erros" });
   if (temaFraco && temaFraco.erros >= 2) recs.push({ ic: "tags", txt: `Reforçar “${temaFraco.tema}”`, acao: "estudar-tema-fraco", tema: temaFraco.tema });
-  if (dificeis >= 3) recs.push({ ic: "flame", txt: `${dificeis} difíceis — treinar Certo/Errado`, acao: "estudar-ce" });
+  if (dificeis >= 3) recs.push({ ic: "flame", txt: `${dificeis} difíceis: treinar Certo/Errado`, acao: "estudar-ce" });
   else if (foco.length >= 3) recs.push({ ic: "star", txt: "Foco no que mais cai", acao: "estudar-foco" });
   const sugereHTML = recs.length ? `<div class="est-sugere"><span class="est-sugere-h">${icone("sparkles")} O Mentor sugere</span><div class="est-sugere-chips">${recs.slice(0, 3).map((r) => `<button class="est-sugere-chip" data-action="${r.acao}"${r.tema ? ` data-tema="${esc(r.tema)}"` : ""} data-tip="Fazer agora.">${icone(r.ic)} ${esc(r.txt)}</button>`).join("")}</div></div>` : "";
 
@@ -288,7 +288,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
   const temaChipsHTML = temTemas ? `<div class="est-temas">
       <span class="est-temas-h">${icone("tags")} Memorizar por tema</span>
       <div class="est-temas-chips">
-        ${temasDisp.slice(0, 12).map((t) => `<button class="est-tema-chip ${S.estudarTemaSel === t.tema ? "on" : ""}" data-action="estudar-tema-chip" data-tema="${esc(t.tema)}" data-tip="Estudar só ${esc(t.tema)}${crossLei ? " (todas as leis)" : ""} — Certo/Errado, Completar e Gerar passam a focar neste tema.">${esc(t.tema)} <span class="etc-n">${t.n}</span></button>`).join("")}
+        ${temasDisp.slice(0, 12).map((t) => `<button class="est-tema-chip ${S.estudarTemaSel === t.tema ? "on" : ""}" data-action="estudar-tema-chip" data-tema="${esc(t.tema)}" data-tip="Estudar só ${esc(t.tema)}${crossLei ? " (todas as leis)" : ""}. Certo/Errado, Completar e Gerar passam a focar neste tema.">${esc(t.tema)} <span class="etc-n">${t.n}</span></button>`).join("")}
         ${S.estudarTemaSel ? `<button class="est-tema-chip clear" data-action="estudar-tema-limpar" data-tip="Voltar a todos os temas.">${icone("x")} limpar</button>` : ""}
       </div>
       ${temMaisDeUmaLei ? `<button class="est-crosslei ${crossLei ? "on" : ""}" data-action="estudar-cross-lei" data-tip="Alternar entre estudar o tema só nesta lei ou em TODAS as leis importadas.">${icone(crossLei ? "check-check" : "layers")} ${crossLei ? "Todas as leis" : "Só esta lei"}</button>` : ""}

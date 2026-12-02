@@ -68,7 +68,7 @@ export default function renderRevTopico(root, app) {
         <p><b>O que é:</b> diferente dos flashcards (que testam fatos pontuais), aqui você revisa o <b>tópico inteiro</b> que estudou, para não esquecer o que já viu (a "curva do esquecimento").</p>
         <p><b>Em que consiste:</b> cada tópico estudado reaparece em intervalos que crescem a cada acerto (24h, 7, 15, 30, 60, 120 dias). É manutenção, não conta como nova cobertura do edital.</p>
         <p><b>O que você faz:</b> escolhe <b>${icone("eye")} só reler</b> as palavras-chave do tópico, ou <b>${icone("square-pen")} escrever de memória</b> o que lembra (recordação ativa) e revelar para conferir.</p>
-        <p style="margin-bottom:0"><b>Ao final:</b> você marca <b>Esqueci / Lembrei / Fácil</b> e o app reagenda sozinho — <i>Esqueci</i> reinicia em 24h, <i>Lembrei</i> sobe um degrau, <i>Fácil</i> sobe dois.</p>
+        <p style="margin-bottom:0"><b>Ao final:</b> você marca <b>Esqueci / Lembrei / Fácil</b> e o app reagenda sozinho. <i>Esqueci</i> reinicia em 24h, <i>Lembrei</i> sobe um degrau, <i>Fácil</i> sobe dois.</p>
       </div>
     </details>
 
@@ -84,7 +84,7 @@ export default function renderRevTopico(root, app) {
 
     <section class="card revtop-hoje">
       <div class="plano-h"><h2>Suas revisões vivem na Central</h2></div>
-      <p class="muted small u-m-0 u-mb-12">A fila do dia (tópicos, resumos, mapas, lei e flashcards) fica num lugar só — a <b>Central de Revisões</b>. Ela traz você para cá quando um tópico precisa ser revisado.</p>
+      <p class="muted small u-m-0 u-mb-12">A fila do dia (tópicos, resumos, mapas, lei e flashcards) fica num lugar só: a <b>Central de Revisões</b>. Ela traz você para cá quando um tópico precisa ser revisado.</p>
       <div class="u-flex u-wrap">
         <button class="btn btn-primary btn-sm" data-action="ir-central">${icone("calendar-check")} Abrir a Central${vencidas.length ? ` (${vencidas.length} ${vencidas.length === 1 ? "tópico vencido" : "tópicos vencidos"})` : ""}</button>
         ${proximas.length ? `<span class="muted small">${proximas.length} ${proximas.length === 1 ? "agendada" : "agendadas"} para os próximos dias</span>` : ""}
@@ -114,7 +114,7 @@ export default function renderRevTopico(root, app) {
       el.textContent = "Baixando…";
       const r = await store.garantirConteudoDocs(ids);
       el.disabled = false;
-      if (r && r.baixados) { toast("Material baixado — o trecho já pode ser relido.", "ok"); app.refresh(); }
+      if (r && r.baixados) { toast("Material baixado: o trecho já pode ser relido.", "ok"); app.refresh(); }
       else toast("Não consegui baixar agora (sem conexão?).", "erro");
     },
     revisar: (el) => {
@@ -142,7 +142,7 @@ function reviewHTML(store, topico) {
     : "";
   const conteudo = material && material.pendente
     ? `<div class="revtop-sem-fonte">
-        <p class="muted u-m-0 u-mb-12">O material deste tópico («${esc(material.titulo || "material")}») está no seu cofre e ainda não foi baixado neste aparelho. Baixe para reler o trecho aqui — ou avalie de memória pelos botões abaixo.</p>
+        <p class="muted u-m-0 u-mb-12">O material deste tópico («${esc(material.titulo || "material")}») está no seu cofre e ainda não foi baixado neste aparelho. Baixe para reler o trecho aqui, ou avalie de memória pelos botões abaixo.</p>
         <button class="btn btn-ghost btn-sm" data-action="baixar-material-topico" data-ids="${esc((material.docIds || []).join(","))}">${icone("cloud")} Baixar o material deste tópico</button>
       </div>`
     : material
@@ -157,7 +157,7 @@ function reviewHTML(store, topico) {
   const escolherModo = `
     <div class="revtop-modos">
       <button class="revtop-modo ${modo === "reler" ? "on" : ""}" data-action="modo-reler" data-tip="Releitura rápida das palavras-chave (bom para dias cansados).">${icone("eye")} Só reler as palavras-chave</button>
-      <button class="revtop-modo ${modo === "escrever" ? "on" : ""}" data-action="modo-escrever" data-tip="Escreva o que lembra ANTES de ver (recordação ativa — mais eficaz).">${icone("square-pen")} Escrever o que lembro</button>
+      <button class="revtop-modo ${modo === "escrever" ? "on" : ""}" data-action="modo-escrever" data-tip="Escreva o que lembra ANTES de ver (recordação ativa: mais eficaz).">${icone("square-pen")} Escrever o que lembro</button>
     </div>`;
 
   let painel = "";
@@ -182,9 +182,9 @@ function reviewHTML(store, topico) {
                 <span class="muted small">Aproveitar esta revisão:</span>
                 <button class="lnk" data-action="exp-resumo" data-tip-pos="cima-esq" data-tip="Salvar um resumo com o que você escreveu + a avaliação.">${icone("file-text")} Resumo</button>
                 <button class="lnk" data-action="exp-erro" data-tip-pos="cima-esq" data-tip="Registrar no Caderno de Erros os pontos que faltaram.">${icone("flag")} Caderno de Erros</button>
-                <button class="lnk" data-action="exp-flashcards" data-tip-pos="cima-esq" data-tip="Gerar flashcards (IA) do conteúdo deste tópico${extraTopicos.length ? " + dos tópicos extras marcados" : ""}.">${icone("layers")} Flashcards</button>
-                <button class="lnk" data-action="exp-questoes" data-tip-pos="cima-esq" data-tip="Gerar questões (IA) do conteúdo deste tópico${extraTopicos.length ? " + dos tópicos extras marcados" : ""}.">${icone("notebook-pen")} Questões</button>
-                <button class="lnk" data-action="exp-outros-topicos" data-tip-pos="cima-esq" data-tip="Considerar também o conteúdo de outros tópicos na geração (um lote só, combinando tudo).">${icone("list-checks")} ${extraTopicos.length ? `+ ${plural(extraTopicos.length, "tópico extra", "tópicos extras")}` : "+ incluir outros tópicos"}</button>
+                <button class="lnk" data-action="exp-flashcards" data-tip-pos="cima-esq" data-tip="Gerar flashcards (IA) do conteúdo deste tópico${extraTopicos.length ? " e dos tópicos extras marcados" : ""}.">${icone("layers")} Flashcards</button>
+                <button class="lnk" data-action="exp-questoes" data-tip-pos="cima-esq" data-tip="Gerar questões (IA) do conteúdo deste tópico${extraTopicos.length ? " e dos tópicos extras marcados" : ""}.">${icone("notebook-pen")} Questões</button>
+                <button class="lnk" data-action="exp-outros-topicos" data-tip-pos="cima-esq" data-tip="Considerar também o conteúdo de outros tópicos na geração (um lote só, combinando tudo).">${icone("list-checks")} ${extraTopicos.length ? `Com ${plural(extraTopicos.length, "tópico extra", "tópicos extras")}` : "Incluir outros tópicos"}</button>
               </div>
             </div>`
           : ""
@@ -275,7 +275,7 @@ function bindReview(root, app, store, topico) {
       const html =
         `<p><b>O que lembrei:</b></p><p>${esc(braindumpTexto) || "<i>(não escrito)</i>"}</p>` +
         `<p><b>Avaliação da IA:</b></p><div>${mdLeve(recallFeedback || "")}</div>`;
-      store.addResumo({ titulo: `Revisão — ${topico.nome}`, conteudoHTML: html, topicoId: topico.id });
+      store.addResumo({ titulo: `Revisão · ${topico.nome}`, conteudoHTML: html, topicoId: topico.id });
       toast("Resumo criado a partir da revisão.");
     },
     "exp-erro": () => {

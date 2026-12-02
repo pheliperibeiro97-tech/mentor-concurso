@@ -167,15 +167,15 @@ function renderIndicacoes(root, app, tipo) {
       <summary>Como funciona ${tipo === "juris" ? "a Jurisprudência" : "a Lei Seca"}?</summary>
       <div class="ed-ajuda-corpo">
         <p>Três abas, cada uma um passo: <b>Ler</b> (a letra), <b>Estudar</b> (praticar) e <b>Metas</b> (planejar).</p>
-        <p>${icone("book-open")} <b>Ler</b> — a lista com o <b>texto</b> ${tipo === "juris" ? "das súmulas/teses" : "dos artigos"}. Aqui você lê, <b>grifa</b>, marca o que mais cai com a <b>★</b> (a <b>incidência</b> aparece numa mini-barra no item) e <b>importa</b>${tipo === "juris" ? " (colar o texto/informativo ou PDF)" : " (a letra oficial do Planalto/colando — detecta o revogado — ou uma lista/PDF)"}.${tipo === "lei" ? " Em <b>Conferir atualização</b>, o app compara com a fonte e mostra o que <b>mudou/entrou/foi revogado</b> (selo de novidade)." : ""}</p>
-        <p>${icone("target")} <b>Estudar</b> — em tela cheia: <b>Certo/Errado</b>, <b>Completar a letra</b>, <b>Revisar o que vence</b> e <b>Refazer erros</b>${tipo === "juris" ? ", além da <b>Súmula-duelo</b> (número/tribunal trocado)" : ""}. Escolha o <b>escopo</b> (tudo ou o que mais cai); começa com um toque no padrão e, em <b>Opções…</b>, você ajusta <b>quantidade e dificuldade</b> — dá ainda para gerar <b>flashcards</b> e <b>questões</b>.</p>
-        <p>${icone("calendar-check")} <b>Metas</b> — planeje a leitura. No topo, uma linha resume seu <b>progresso</b>, <b>ritmo</b> e <b>previsão de conclusão</b> (as metas do dia e as revisões vivem no <b>Planejamento</b>). Crie metas (ex.: "ler ${tipo === "juris" ? "os informativos 810–815" : "art. 1º a 20"}") que viram <b>tarefa no Planejamento</b>, mostram o <b>progresso</b> quando dá para medir, e podem ser <b>divididas em etapas</b> ou <b>importadas de um cronograma</b>.</p>
+        <p>${icone("book-open")} <b>Ler</b>: a lista com o <b>texto</b> ${tipo === "juris" ? "das súmulas/teses" : "dos artigos"}. Aqui você lê, <b>grifa</b>, marca o que mais cai com a <b>★</b> (a <b>incidência</b> aparece numa mini-barra no item) e <b>importa</b>${tipo === "juris" ? " (colar o texto/informativo ou PDF)" : " (a letra oficial do Planalto/colando, detecta o revogado, ou uma lista/PDF)"}.${tipo === "lei" ? " Em <b>Conferir atualização</b>, o app compara com a fonte e mostra o que <b>mudou/entrou/foi revogado</b> (selo de novidade)." : ""}</p>
+        <p>${icone("target")} <b>Estudar</b>: em tela cheia: <b>Certo/Errado</b>, <b>Completar a letra</b>, <b>Revisar o que vence</b> e <b>Refazer erros</b>${tipo === "juris" ? ", além da <b>Súmula-duelo</b> (número/tribunal trocado)" : ""}. Escolha o <b>escopo</b> (tudo ou o que mais cai); começa com um toque no padrão e, em <b>Opções…</b>, você ajusta <b>quantidade e dificuldade</b>: dá ainda para gerar <b>flashcards</b> e <b>questões</b>.</p>
+        <p>${icone("calendar-check")} <b>Metas</b>: planeje a leitura. No topo, uma linha resume seu <b>progresso</b>, <b>ritmo</b> e <b>previsão de conclusão</b> (as metas do dia e as revisões vivem no <b>Planejamento</b>). Crie metas (ex.: "ler ${tipo === "juris" ? "os informativos 810–815" : "art. 1º a 20"}") que viram <b>tarefa no Planejamento</b>, mostram o <b>progresso</b> quando dá para medir, e podem ser <b>divididas em etapas</b> ou <b>importadas de um cronograma</b>.</p>
       </div>
     </details>
 
     <div class="seg u-mb-16" role="tablist">
       <button class="${modo === "ler" ? "on" : ""}" data-action="modo" data-modo="ler" data-tip="A letra: ler, grifar e organizar cada dispositivo. É o seu acervo.">${icone("book-open")}<span class="seg-txt">Ler</span></button>
-      <button class="${modo === "estudar" ? "on" : ""}" data-action="modo" data-modo="estudar" data-tip="Fazer: Certo/Errado, completar a letra, revisar o que vence e refazer erros — em tela cheia.">${icone("target")}<span class="seg-txt">Estudar</span>${revN ? `<span class="seg-badge seg-badge-due">${revN}</span>` : ""}</button>
+      <button class="${modo === "estudar" ? "on" : ""}" data-action="modo" data-modo="estudar" data-tip="Fazer: Certo/Errado, completar a letra, revisar o que vence e refazer erros. Em tela cheia.">${icone("target")}<span class="seg-txt">Estudar</span>${revN ? `<span class="seg-badge seg-badge-due">${revN}</span>` : ""}</button>
       <button class="${modo === "metas" ? "on" : ""}" data-action="modo" data-modo="metas" data-tip="Planejar a leitura: metas por nome (ex.: 'ler art. 1º a 20'), importáveis, que viram tarefa.">${icone("calendar-check")}<span class="seg-txt">Metas</span>${metasPend ? `<span class="seg-badge">${metasPend}</span>` : ""}</button>
     </div>
 
@@ -448,10 +448,10 @@ function renderIndicacoes(root, app, tipo) {
       ]);
       if (!op) return;
       if (op.escopo === "metas")
-        return imprimir(`${r.titulo} — metas de leitura`, `<h2>Metas de leitura</h2>` + printLista(st, metas, r, op.trecho === "com"));
+        return imprimir(`${r.titulo}: metas de leitura`, `<h2>Metas de leitura</h2>` + printLista(st, metas, r, op.trecho === "com"));
       const sel = op.escopo === "pq" ? pqs : op.escopo === "tela" ? jurisTela : letras;
       if (!sel.length) return toast("Nada para imprimir neste escopo.", "erro");
-      const titulo = op.escopo === "pq" ? `${r.titulo} — o que mais cai` : `${r.titulo} — Mentor Concurso`;
+      const titulo = op.escopo === "pq" ? `${r.titulo}: o que mais cai` : `${r.titulo}: Mentor Concurso`;
       // Lei com texto: agrupa por norma e usa o MESMO formato do leitor (artigos em ordem).
       if (tipo === "lei" && op.trecho === "com") {
         const normas = [...new Set(sel.map((i) => normaDeRef(i.referencia) || "Outros"))].sort();
@@ -914,7 +914,7 @@ function formHTML(st, tipo, modo, e) {
     const t = st.topicos.find((x) => x.id === sel.topicoId);
     discId = t ? t.disciplinaId : "";
   }
-  const opcoesDisc = `<option value="">— Geral (sem vínculo) —</option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">: Geral (sem vínculo) : </option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
   const r = rotulos(tipo);
   return `
     <div class="card form-leiseca">
@@ -928,7 +928,7 @@ function formHTML(st, tipo, modo, e) {
         tipo === "juris"
           ? `<div class="form-row">
               <label>Tribunal ${tribunalPickerHTML(sel.tribunal || "", "ind-trib")}</label>
-              <label>Ano <input id="ind-ano" type="number" min="1988" max="2100" placeholder="Ex.: 2018" value="${sel.ano || ""}" class="u-w-90" data-tip="Ano do entendimento — ajuda a ver se é antigo." /></label>
+              <label>Ano <input id="ind-ano" type="number" min="1988" max="2100" placeholder="Ex.: 2018" value="${sel.ano || ""}" class="u-w-90" data-tip="Ano do entendimento: ajuda a ver se é antigo." /></label>
             </div>
             <label class="u-block u-mb-8">Categoria ${categoriaPickerHTML(sel.categoria || "", "ind-cat")}</label>`
           : ""

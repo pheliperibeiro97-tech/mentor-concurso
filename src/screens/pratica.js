@@ -93,7 +93,7 @@ function render(root, app, formato) {
       { key: "gab", label: "Gabarito", opcoes: [{ v: "sem", rot: "Sem gabarito (folha para resolver)" }, { v: "com", rot: "Com gabarito" }], def: "com" },
     ]);
     if (!op) return;
-    imprimir(`${TXT[formato].titulo} — Mentor Concurso`, printQuestoes(st, qs, formato, op.gab === "com"));
+    imprimir(`${TXT[formato].titulo}: Mentor Concurso`, printQuestoes(st, qs, formato, op.gab === "com"));
   });
   const body = root.querySelector("#prat-body");
   return renderTreino(body, app, formato);
@@ -164,7 +164,7 @@ function renderTreino(root, app, formato) {
   // filtro (não "não tem nada"): mostra mensagem orientando a ajustar os filtros.
   const totalFormato = st.questoes.filter((q) => !q.treino && ehDoFormato(q, formato)).length;
 
-  const opcoesVincular = `<option value="">— sem tópico —</option>` + st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
+  const opcoesVincular = `<option value="">: sem tópico : </option>` + st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
   const editObj = s.editandoId ? st.questoes.find((q) => q.id === s.editandoId) : null;
 
   root.innerHTML = `
@@ -201,7 +201,7 @@ function renderTreino(root, app, formato) {
     ${nPraticar ? `
     <section class="card foco-hero pratica-hero">
       <div class="foco-eyebrow">Pronto para treinar</div>
-      <p class="foco-desc">Você tem <b>${nPraticar}</b> ${formato === "ce" ? (nPraticar === 1 ? "item C/E" : "itens C/E") : (nPraticar === 1 ? "questão" : "questões")} para resolver neste filtro${filaErradas.length ? " — o que você errou entra primeiro na fila, depois o restante" : ""}. Entre no Modo Foco e resolva uma a uma, sem distração.</p>
+      <p class="foco-desc">Você tem <b>${nPraticar}</b> ${formato === "ce" ? (nPraticar === 1 ? "item C/E" : "itens C/E") : (nPraticar === 1 ? "questão" : "questões")} para resolver neste filtro${filaErradas.length ? ": o que você errou entra primeiro na fila, depois o restante" : ""}. Entre no Modo Foco e resolva uma a uma, sem distração.</p>
       <div class="foco-acoes">
         <button class="btn btn-primary btn-lg" data-action="praticar-agora" data-tip="Modo Foco com a fila inteligente: erradas e pendentes primeiro.">${icone("play")} Praticar agora (${nPraticar})</button>
       </div>
@@ -320,7 +320,7 @@ function renderTreino(root, app, formato) {
           { placeholder: String(questoes.length), rotuloOk: "Apagar" }
         );
         if (digitado === null) return; // cancelou
-        if (digitado.trim() !== String(questoes.length)) return toast("Número não confere — nada foi apagado.", "erro");
+        if (digitado.trim() !== String(questoes.length)) return toast("Número não confere: nada foi apagado.", "erro");
       } else if (!(await confirmar(`Apagar ${plural(questoes.length, formato === "ce" ? "item C/E" : "questão", formato === "ce" ? "itens C/E" : "questões")}${ctx}? Esta ação não pode ser desfeita.`))) {
         return;
       }
@@ -592,7 +592,7 @@ function editFormHTML(st, q, opcoesVincular, formato) {
       <h3>${icone("square-pen")} Editar questão</h3>
       <div class="form-row">
         <label>Tópico (opcional) <select id="qe-top">${opTop}</select></label>
-        <label>Nível <select id="qe-nivel"><option value="">—</option>${["Fácil", "Média", "Difícil", "Muito difícil", "Avançada"].map((n) => `<option ${q.nivel === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>Nível <select id="qe-nivel"><option value="">: </option>${["Fácil", "Média", "Difícil", "Muito difícil", "Avançada"].map((n) => `<option ${q.nivel === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       </div>
       <label>Enunciado <textarea id="qe-enun" rows="2">${esc(q.enunciado)}</textarea></label>
       <label>Alternativas (uma por linha)
@@ -916,12 +916,12 @@ function focoConclusaoHTML(acertos, erros, s) {
   if (feitos) {
     if (pct >= 80) {
       titulo = `Mandou bem: ${acertos} de ${feitos} (${pct}%)`;
-      msg = erros ? `Só <b>${erros}</b> ${erros === 1 ? "escapou" : "escaparam"} — dá para zerar agora.` : `Aproveitamento cheio — sessão impecável.`;
+      msg = erros ? `Só <b>${erros}</b> ${erros === 1 ? "escapou" : "escaparam"}. Dá para zerar agora.` : `Aproveitamento cheio: sessão impecável.`;
     } else if (pct >= 50) {
       titulo = `Bom treino: ${acertos} de ${feitos}`;
       msg = `As <b>${erros}</b> que escaparam já estão prontas para refazer.`;
     } else {
-      titulo = `Treino difícil — vamos reconstruir a base?`;
+      titulo = `Treino difícil: vamos reconstruir a base?`;
       msg = `Refazer as <b>${erros}</b> erradas agora, com calma, é o caminho mais curto.`;
     }
   }

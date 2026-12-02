@@ -16,7 +16,7 @@ export function montarChat(store, app) {
   const fab = document.createElement("button");
   fab.id = "chat-fab";
   fab.className = "chat-fab";
-  fab.title = "Mentor: pergunte ou peça uma ação — eu proponho, você confirma";
+  fab.title = "Mentor: pergunte ou peça uma ação. Eu proponho, você confirma";
   // Ícone do Mentor = símbolo de IA (estrelinhas) VIVO: brilha/pisca (twinkle) e o
   // círculo tem pulso próprio. Assinatura da inteligência, distinta do orb dos cartões.
   fab.innerHTML = icone("sparkles");
@@ -108,7 +108,7 @@ export function montarChat(store, app) {
     atualizaWeb();
     add(
       webOn
-        ? `<p class="chat-nota">${icone("globe")} Busca na web <b>ligada</b> (requer uma IA conectada com busca web). As respostas virão com fontes da internet — confira sempre, leis e prazos mudam.</p>`
+        ? `<p class="chat-nota">${icone("globe")} Busca na web <b>ligada</b> (requer uma IA conectada com busca web). As respostas virão com fontes da internet: confira sempre, leis e prazos mudam.</p>`
         : `<p class="chat-nota">${icone("globe")} Busca na web desligada. Volto a responder pelo seu material e pelo que eu já sei.</p>`,
       "bot"
     );
@@ -161,13 +161,13 @@ export function montarChat(store, app) {
         }
         // Sem ação, mas a mensagem pede claramente para gerar algo: não caia na prosa.
         if (PEDE_GERAR.test(q)) {
-          add(`<p>Entendi que você quer <b>gerar</b> algo, mas não consegui montar o comando. Tente dizer o alvo por extenso — por exemplo: <i>"gere 5 questões de múltipla escolha sobre Atos administrativos"</i>.</p>`, "bot");
+          add(`<p>Entendi que você quer <b>gerar</b> algo, mas não consegui montar o comando. Tente dizer o alvo por extenso, por exemplo: <i>"gere 5 questões de múltipla escolha sobre Atos administrativos"</i>.</p>`, "bot");
           return;
         }
       } catch (_) {
         pensando.remove(); // falhou o roteador
         if (PEDE_GERAR.test(q)) {
-          add(`<p>Não consegui falar com a IA para interpretar esse pedido — então <b>não gerei nada</b>. Tente de novo em alguns segundos.</p>`, "bot");
+          add(`<p>Não consegui falar com a IA para interpretar esse pedido, então <b>não gerei nada</b>. Tente de novo em alguns segundos.</p>`, "bot");
           return;
         }
         // não era comando: segue como pergunta normal
@@ -314,12 +314,12 @@ export function montarChat(store, app) {
         if (webOn) {
           rodape =
             webHTML +
-            `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web — confira a fonte oficial.</p>` +
+            `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
             (fontesHTML ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>` : "");
         } else if (res.length) {
-          rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descApoio} — toque para conferir</summary>${fontesHTML}</details>`;
+          rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descApoio}: toque para conferir</summary>${fontesHTML}</details>`;
         } else {
-          rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral — esse tema ainda não está no seu material. Confira.</p>`;
+          rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
         }
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
         if (cfg.iaProvider === "gemini") {
@@ -502,28 +502,42 @@ export function atualizarChatVisibilidade(onboarded) {
 function msgInicial(store, rota) {
   const st = store.get();
   const tops = st.topicos.slice(0, 3);
-  const chip = (q, rotulo, ia) => `<button class="chat-chip" data-q="${esc(q)}">${ia ? icone("sparkles") + " " : ""}${esc(rotulo)}</button>`;
+  // v0.24 (C2): toda sugestão com o MESMO desenho (ícone + texto alinhados). Antes só as de IA
+  // tinham ícone, e o texto das outras começava mais à esquerda.
+  const chip = (q, rotulo, ico) => `<button class="chat-chip" data-q="${esc(q)}">${icone(ico)}<span>${esc(rotulo)}</span></button>`;
   const porRota = {
-    pratica: [chip("Comente meus erros mais recentes de questões", "Comentar meus erros recentes", true), tops[0] ? chip(`Crie 5 questões de ${tops[0].nome}`, `Criar questões de ${tops[0].nome}`, true) : ""],
-    "pratica-ce": [chip("Comente meus erros mais recentes de questões", "Comentar meus erros recentes", true)],
-    erros: [chip("Qual padrão você vê nos meus erros?", "Padrão dos meus erros", true)],
-    edital: [chip("Onde estou mais fraco no edital?", "Onde estou mais fraco?", true)],
-    leiseca: [tops[0] ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Flashcards de ${tops[0].nome}`, true) : ""],
-    diagnostico: [chip("Explique minha semana de estudos", "Explicar minha semana", true)],
-    revisoes: [chip("O que devo revisar primeiro hoje?", "O que revisar primeiro?", true)],
-    flashcards: [tops[0] ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Flashcards de ${tops[0].nome}`, true) : ""],
+    pratica: [chip("Comente meus erros mais recentes de questões", "Comentar meus erros recentes", "message-square"), tops[0] ? chip(`Crie 5 questões de ${tops[0].nome}`, `Criar questões de ${tops[0].nome}`, "pencil-line") : ""],
+    "pratica-ce": [chip("Comente meus erros mais recentes de questões", "Comentar meus erros recentes", "message-square")],
+    erros: [chip("Qual padrão você vê nos meus erros?", "Padrão dos meus erros", "flag")],
+    edital: [chip("Onde estou mais fraco no edital?", "Onde estou mais fraco?", "target")],
+    leiseca: [tops[0] ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Flashcards de ${tops[0].nome}`, "layers") : ""],
+    diagnostico: [chip("Explique minha semana de estudos", "Explicar minha semana", "trending-up")],
+    revisoes: [chip("O que devo revisar primeiro hoje?", "O que revisar primeiro?", "repeat-2")],
+    flashcards: [tops[0] ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Flashcards de ${tops[0].nome}`, "layers") : ""],
   };
   const contexto = (porRota[rota] || []).filter(Boolean).join("");
   const chips =
     contexto +
-    (tops[0] && !contexto.includes("flashcards de") ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Criar flashcards de ${tops[0].nome}`, true) : "") +
-    (tops[1] ? chip(`Resuma o que eu tenho sobre ${tops[1].nome}`, `Resumir: ${tops[1].nome}`, false) : "") +
-    chip("Quais são meus erros mais recentes?", "Meus erros recentes", false) +
-    chip("Como funciona o app?", "Como usar o app?", false);
-  // Redesign C14: boas-vindas curta (o que faço + garantia) e sugestões em lista, não em pílulas.
+    (tops[0] && !contexto.includes("flashcards de") ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Criar flashcards de ${tops[0].nome}`, "layers") : "") +
+    (tops[1] ? chip(`Resuma o que eu tenho sobre ${tops[1].nome}`, `Resumir ${tops[1].nome}`, "file-text") : "") +
+    chip("Quais são meus erros mais recentes?", "Ver meus erros recentes", "flag") +
+    chip("Como funciona o app?", "Como usar o app", "circle-help");
+  // Boas-vindas curta; o que o Mentor sabe fazer fica num item EXPANSÍVEL (não ocupa a conversa).
   return `<div class="chat-boas">
       <p class="chat-boas-t">Pergunte sobre o seu material ou peça uma ação.</p>
-      <p class="chat-boas-s">Respondo com a origem de cada trecho. Ações (criar flashcards, agendar revisão, registrar sessão) eu proponho e você confirma.</p>
+      <p class="chat-boas-s">Cada resposta mostra de onde veio o trecho. Ações, eu proponho e você confirma.</p>
+      <p class="chat-boas-rot">Sugestões</p>
       <div class="chat-sugestoes">${chips}</div>
+      <details class="chat-poss">
+        <summary>${icone("chevron-right")}<span>O que o Mentor pode fazer</span></summary>
+        <ul>
+          <li><b>Responder</b> com base nos seus materiais, citando a fonte e a página.</li>
+          <li><b>Criar</b> flashcards, questões e resumos de um tópico.</li>
+          <li><b>Agendar</b> revisões e tarefas no seu planejamento.</li>
+          <li><b>Registrar</b> uma sessão de estudo.</li>
+          <li><b>Analisar</b> seus erros, sua semana e onde você está mais fraco.</li>
+          <li><b>Buscar na web</b>, quando você ligar a opção acima.</li>
+        </ul>
+      </details>
     </div>`;
 }
