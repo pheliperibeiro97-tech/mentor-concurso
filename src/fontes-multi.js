@@ -388,14 +388,22 @@ export function avisosDosArquivos(ids, arquivos = {}) {
 }
 
 // ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").
-export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO } = {}) {
+// `integral: true` (o RESUMO): todos os trechos de todas as fontes marcadas, na ordem; o foco NÃO
+// filtra, só orienta a ênfase da IA (decisão do usuário: o resumo leva o material inteiro).
+// Sem `integral` (questões, flashcards, mapa): o foco seleciona os trechos que falam dele.
+export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO, integral = false } = {}) {
   const catalogo = listarFontes(store);
   const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
   const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
   const porFonte = [];
   for (const f of fontes) porFonte.push({ fonte: f, trechos: await trechosDaFonte(store, f, arquivos) });
   const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
-  const { escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco, orcamento);
+  let escolhidos, semRelevancia;
+  if (integral) {
+    const termos = termosDoFoco(foco);
+    semRelevancia = termos.length ? porFonte.filter((x) => x.trechos.length && !x.trechos.some((t) => pontuar(t.texto, termos) > 0)).map((x) => x.fonte.titulo) : [];
+    escolhidos = porFonte.flatMap((x, fi) => x.trechos.map((t, ordem) => ({ ...t, fonte: x.fonte, ordem, fi })));
+  } else ({ escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco, orcamento));
   const disponivel = porFonte.reduce((a, f) => a + f.trechos.reduce((b, t) => b + t.texto.length, 0), 0);
   const texto = escolhidos.map((t) => `[${t.rotulo}]\n${t.texto}`).join("\n\n");
   const tops = [...new Set(fontes.map((f) => f.topicoId).filter(Boolean))];
@@ -407,6 +415,7 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
     texto,
     partes: montarPartes(escolhidos),
     foco: focoLimpo || null,
+    integral: !!integral,
     contexto: focoLimpo ? `${focoLimpo} (a partir de: ${nomes.join("; ").slice(0, 300)})` : `Conteúdo combinado de: ${nomes.join("; ").slice(0, 300)}`,
     fonte: { tipo: "multi", titulo: focoLimpo ? `${focoLimpo} · ${rotFontes}` : rotFontes, fontes: nomes },
     topicoId: tops.length === 1 ? tops[0] : null,

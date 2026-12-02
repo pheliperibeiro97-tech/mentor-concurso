@@ -1181,6 +1181,13 @@ function recolherOrfas() {
 function linhasDeCobertura(escopo) {
   const av = (escopo && escopo.avisos) || {};
   const disp = av.disponivel || 0, usados = av.caracteres || 0;
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  if (escopo && escopo.integral && escopo.foco) {
+    // foco no resumo: orientou a ênfase; nada foi tirado da entrada
+    const linhas = [`Foco «${esc(escopo.foco)}»: orientou a ênfase do resumo; o material marcado entrou inteiro (${((escopo.fonte && escopo.fonte.fontes) || []).length === 1 ? "a fonte marcada" : `as ${((escopo.fonte && escopo.fonte.fontes) || []).length} fontes marcadas`}, sem cortes).`];
+    if ((av.semRelevancia || []).length) linhas.push(`Sem nada sobre o foco, mas resumidas mesmo assim: ${av.semRelevancia.map(esc).join("; ")}.`);
+    return linhas;
+  }
   if (!disp || usados >= disp * 0.995) return [];
   const pct = Math.max(1, Math.round((usados / disp) * 100));
   const fmt = (n) => n.toLocaleString("pt-BR");

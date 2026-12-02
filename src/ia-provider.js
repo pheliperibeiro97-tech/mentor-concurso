@@ -1481,6 +1481,11 @@ export function planoDoResumo(texto, profundidade = "equilibrado") {
   return { partes: dividirEmPartes(texto, leitura.parte).length, parte: leitura.parte, caracteres: String(texto || "").length };
 }
 
+// v0.24l: no resumo, o foco ORIENTA a ênfase; o material vem inteiro e é resumido inteiro.
+export function instrucaoFocoResumo(foco) {
+  return `FOCO PEDIDO PELO ALUNO: «${foco}». O material vem INTEIRO e deve ser resumido INTEIRO, sem omitir assuntos: dê mais ênfase, detalhe e exemplos ao que trata de «${foco}», e trate o restante de forma mais breve.\n`;
+}
+
 export function dividirEmPartes(texto, tam = PARTE_RESUMO) {
   const t = String(texto || "");
   if (t.length <= tam) return [t];
@@ -1559,7 +1564,7 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
         ? `TAMANHO: NO MÁXIMO ${Math.round(metaPalavras(usadas[i]) * 1.2)} palavras. Só o essencial, em itens curtos; corte explicações. Cite o dispositivo (art., súmula) junto da regra quando o conteúdo o indicar.\n`
         : `TAMANHO: escreva cerca de ${metaPalavras(usadas[i])} palavras para este conteúdo, e não menos de ${Math.round(metaPalavras(usadas[i]) * 0.8)} (é proporcional ao tamanho dele; não resuma em poucas linhas o que tem muitas regras). Cite o dispositivo (art., §, inciso, súmula) de cada regra sempre que o conteúdo o indicar.\n`) +
       formaTxt +
-      (foco ? `FOCO PEDIDO PELO ALUNO: «${foco}». Resuma SÓ o que o conteúdo diz sobre esse foco (e o mínimo de contexto para entendê-lo); deixe de fora o resto.\n` : "") +
+      (foco ? instrucaoFocoResumo(foco) : "") +
       (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3, 14:05)).\n" : "") +
       (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas).${extras.includes("perguntas") && !ultima ? " NÃO inclua perguntas de revisão nesta parte." : ""}\n` : "") +
       `\nCONTEÚDO:\n"""\n${usadas[i]}\n"""`;

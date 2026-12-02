@@ -13,7 +13,7 @@ const APP = process.env.E2E_APP || "http://localhost:1420";
 const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSync(OUT, { recursive: true });
 
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
-let modo = "ok", visoes = 0, okAntesDaCota = 0, atraso = 0, resumos = 0;
+let modo = "ok", visoes = 0, okAntesDaCota = 0, atraso = 0, resumos = 0, corpos = [];
 async function abrir({ comChave, w = 1366, tema = "claro" }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "le-"));
   const movel = w <= 560;
@@ -30,7 +30,7 @@ async function abrir({ comChave, w = 1366, tema = "claro" }) {
         if (cota) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: 429, message: "Resource has been exhausted (e.g. check quota).", status: "RESOURCE_EXHAUSTED" } }) });
         return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: `Texto lido pela IA, pedido ${visoes}: prescrição e decadência.` }] } }] }) });
       }
-      resumos++;
+      resumos++; corpos.push(corpo);
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: "<h3>Resumo</h3><p>Prazo geral de 10 anos.</p>" }] } }] }) });
     }
     return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort();
@@ -164,6 +164,25 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   await p.waitForFunction(() => !document.querySelector(".is-generating"), null, { timeout: 300000 }); await p.waitForTimeout(2000);
   const rel = await p.evaluate(() => { const x = window.app.store.get().resumos.filter((y) => y.origem && y.origem.tipo === "ia-sintese").pop(); return x ? (x.origem.relatorio || {}).linhas || [] : null; });
   ok("o material inteiro foi resumido: todas as partes, sem amostra", rel && resumos === nPedidos && rel.some((l) => new RegExp(`^Material: [\\d.]+ caracteres, divididos em ${nPedidos} partes, na ordem\\.$`).test(l)) && !rel.some((l) => /só os primeiros|Separados para este resumo|amostra/.test(l)), `${resumos} de ${nPedidos} · ${rel && rel.join(" ¶ ").slice(0, 300)}`);
+  await fechar(a);
+}
+// ============ 6) resumo COM FOCO: todas as fontes vão para a IA; o foco só orienta ============
+{
+  modo = "ok"; visoes = 0; resumos = 0; corpos = [];
+  const a = await abrir({ comChave: true }); const p = a.p;
+  await anexar(p, [fx("texto.txt"), fx("aula-prescricao.pptx")]);
+  await p.locator('[data-se="montagem"][data-v="ia"]').click(); await p.waitForTimeout(300);
+  await p.locator('[data-se="foco"]').fill("decadência"); await p.waitForTimeout(200);
+  const desc = await p.locator("#est-foco-d").textContent();
+  await p.locator('[data-se="gerar"]').click();
+  await p.waitForFunction(() => !document.querySelector(".is-generating"), null, { timeout: 120000 }); await p.waitForTimeout(1500);
+  const enviado = corpos.join("\n");
+  ok("com foco: o texto que NÃO fala do foco também vai para a IA", /interrupção da prescrição \(art\. 202, CC\)/.test(enviado) && /Prescrição e decadência/.test(enviado), `${corpos.length} pedido(s)`);
+  ok("com foco: a IA recebe o foco como ênfase, com ordem de resumir tudo", /FOCO PEDIDO PELO ALUNO: «decadência»/.test(enviado) && /sem omitir assuntos/.test(enviado) && !/Resuma SÓ o que o conteúdo diz/.test(enviado));
+  const rel = await p.evaluate(() => { const x = window.app.store.get().resumos.filter((y) => y.origem && y.origem.tipo === "ia-sintese").pop(); return x ? (x.origem.relatorio || {}).linhas || [] : []; });
+  ok("com foco: o relatório diz que o material entrou inteiro e aponta a fonte sem o assunto", rel.some((l) => /^Foco «decadência»: orientou a ênfase do resumo; o material marcado entrou inteiro/.test(l)) && rel.some((l) => /Sem nada sobre o foco, mas resumidas mesmo assim: texto\.txt/.test(l)), rel.slice(0, 3).join(" ¶ "));
+  ok("com foco: a dica do campo diz que o resumo cobre tudo", /cobre sempre tudo o que você marcou/.test(desc || ""), desc);
+  ok("com foco: sem erros de JavaScript", !a.erros.length, a.erros.join(" | "));
   await fechar(a);
 }
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

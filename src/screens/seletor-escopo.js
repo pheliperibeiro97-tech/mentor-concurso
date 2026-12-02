@@ -270,10 +270,11 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!estado.sel.size) return toast("Marque ao menos uma fonte.", "erro");
     let avisos = null;
     return executar(async () => {
-      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined });
+      // Resumo: material inteiro (o foco só orienta a ênfase). Os outros geradores filtram pelo foco.
+      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo" });
       if (!e.texto) throw new Error("As fontes marcadas não têm texto para usar.");
       const av = e.avisos || {};
-      if (estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);
+      if (tipo !== "resumo" && estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);
       avisos = av;
       return e;
     }, (res, qtd, escopo) => {
@@ -358,7 +359,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (estado.modo !== "varias" || semMontagemIA()) return "";
     return `<label class="est-foco">${icone("target")}<span class="est-foco-rot">Foco</span>
       <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="opcional, ex.: prescrição e decadência" aria-describedby="est-foco-d" /></label>
-      <p class="est-desc" id="est-foco-d">Vazio: usa o conteúdo todo das fontes marcadas.</p>`;
+      <p class="est-desc" id="est-foco-d">${tipo === "resumo" ? "O resumo cobre sempre tudo o que você marcou; o foco só diz em que assunto aprofundar." : "Vazio: usa o conteúdo todo das fontes marcadas. Preenchido: só os trechos que falam do assunto."}</p>`;
   }
   function comoSaiHTML() {
     if (tipo !== "resumo") return "";
