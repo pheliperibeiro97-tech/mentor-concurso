@@ -32,24 +32,24 @@ export function addQuestoesPanelHTML(st, estado, formato) {
   if (estado.preview) return qPreviewHTML(estado, ce, st);
   const vinc = estado.vincularTop || "";
   const opcoesVincular =
-    `<option value="">— sem tópico —</option>` +
+    `<option value="">Sem tópico</option>` +
     st.topicos.map((t) => `<option value="${t.id}" ${vinc === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("");
   const vincTopico = vinc && st.topicos.find((t) => t.id === vinc);
-  const opcoesDocs = campoMaterialHTML(st, { id: "q-add-doc", vazio: "— escolher material —", incluirVazio: false });
+  const opcoesDocs = campoMaterialHTML(st, { id: "q-add-doc", vazio: "escolher material", incluirVazio: false });
   const temDocs = !!st.documentos.length;
 
   const ajuda = ce
     ? `<details class="ed-ajuda"><summary>Como o app separa</summary>
         <ul class="u-m-0">
           <li>Importe/traga um PDF ou texto: o app extrai os itens, o gabarito (Certo/Errado) e os dados (referência, assunto, banca, ano, órgão).</li>
-          <li>À mão: <b>um item por linha</b>, campos separados por <b>|</b> — <i>afirmação | C ou E | justificativa</i>.</li>
+          <li>À mão: <b>um item por linha</b>, campos separados por <b>|</b>: <i>afirmação | C ou E | justificativa</i>.</li>
           <li>Você revisa cada item antes de adicionar.</li>
         </ul>
       </details>`
     : `<details class="ed-ajuda"><summary>Como o app separa</summary>
         <ul class="u-m-0">
           <li>Importe/traga um PDF ou texto: o app extrai as questões, o gabarito e os dados (referência, assunto, banca, ano, órgão).</li>
-          <li>À mão: <b>uma questão por linha</b>, campos separados por <b>|</b> — <i>enunciado | alternativas</i>. Marque a correta com <b>*</b>; código opcional com <b>ref:</b>.</li>
+          <li>À mão: <b>uma questão por linha</b>, campos separados por <b>|</b>: <i>enunciado | alternativas</i>. Marque a correta com <b>*</b>; código opcional com <b>ref:</b>.</li>
           <li>Você revisa cada questão antes de adicionar.</li>
         </ul>
       </details>`;
@@ -69,13 +69,13 @@ Prazo da apelação? | *15 dias úteis | 5 dias | 10 dias`;
   const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vêm">${bAba("colar", "Colar ou arquivo")}${temDocs ? bAba("material", "De um material") : ""}${bAba("prova", "Prova oficial")}</div>`;
   const linhaTopico = `<div class="cfg-resumo q-top-linha">${icone("tag")} Vincular ao tópico
       <select id="q-add-top" hidden aria-hidden="true" tabindex="-1">${opcoesVincular}</select>
-      <button type="button" id="q-add-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${vincTopico ? esc(nomeTopico(st, vincTopico)) : "— sem tópico —"}</span>${icone("chevron-down")}</button></div>`;
+      <button type="button" id="q-add-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${vincTopico ? esc(nomeTopico(st, vincTopico)) : "sem tópico"}</span>${icone("chevron-down")}</button></div>`;
   const atalhoIA = `<p class="muted small u-mt-12 u-m-0">Quer ${ce ? "itens novos, criados" : "questões novas, criadas"} pela IA? <button type="button" class="lnk" data-action="gerar-escopo">Gerar com IA</button></p>`;
 
   let corpo;
   if (aba === "prova") corpo = provaImportHTML(st, estado);
   else if (aba === "material" && temDocs) {
-    corpo = `<p class="muted small u-m-0 u-mb-12">Puxa ${ce ? "os itens C/E" : "as questões"} que <b>já existem</b> numa aula ou apostila de Materiais — não inventa.</p>
+    corpo = `<p class="muted small u-m-0 u-mb-12">Puxa ${ce ? "os itens C/E" : "as questões"} que <b>já existem</b> numa aula ou apostila de Materiais. Não inventa.</p>
       <div class="add-via-linha"><div class="inline" style="flex:1; min-width:200px">Material ${opcoesDocs}</div></div>
       ${linhaTopico}
       <div class="form-acoes">
@@ -83,7 +83,7 @@ Prazo da apelação? | *15 dias úteis | 5 dias | 10 dias`;
         <button class="btn btn-primary" data-action="extrair-doc">${icone("clipboard-list")} Extrair e revisar</button>
       </div>${atalhoIA}`;
   } else {
-    corpo = `<label class="drop-zona" data-tip="PDF (inclusive o exportado do Qconcursos), .txt ou foto.">${icone("paperclip")}<span><b>PDF, .txt ou foto</b> — clique ou arraste</span>
+    corpo = `<label class="drop-zona" data-tip="PDF (inclusive o exportado do Qconcursos), .txt ou foto.">${icone("paperclip")}<span><b>PDF, .txt ou foto</b>: clique ou arraste</span>
         <input id="q-add-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" hidden /></label>
       <label class="mb-campo u-mt-12">Ou cole ${ce ? "os itens" : "as questões"}
         <textarea id="q-add-texto" rows="5" placeholder="${esc(placeholder)}">${esc(estado.textoSalvo || "")}</textarea></label>
@@ -120,7 +120,7 @@ function seloTopicoHTML(q) {
   const cur = q.topicoId || "";
   if (!sug || !cur) return "";
   return cur === sug
-    ? `<span class="mini-tag q-top-selo" data-tip="Sugerido pelo assunto — confira.">sugerido</span>`
+    ? `<span class="mini-tag q-top-selo" data-tip="Sugerido pelo assunto: confira.">sugerido</span>`
     : `<span class="mini-tag q-top-selo foco-selo-voce" data-tip="Você escolheu este tópico.">sua escolha</span>`;
 }
 
@@ -164,7 +164,7 @@ function adQuestoes(ce, st) {
     const campo = (k, rot, v, cls = "") => `<label class="pv-campo ${cls}"><span>${rot}</span><input class="pv-inp" data-k="${k}" value="${esc(v || "")}" /></label>`;
     // Origem recolhida: raramente se corrige, e 5 campos vazios abertos voltariam a ser formulário.
     const resumoOrigem = [q.referencia, q.banca, q.ano, q.orgao].filter(Boolean).join(" · ") || "referência, banca, ano, órgão";
-    const origem = `<details class="pv-origem-ed"><summary>${icone("chevron-right")} Origem <span class="pv-muted">— ${esc(resumoOrigem)}</span></summary><div class="pv-grid">
+    const origem = `<details class="pv-origem-ed"><summary>${icone("chevron-right")} Origem <span class="pv-muted">: ${esc(resumoOrigem)}</span></summary><div class="pv-grid">
         ${campo("referencia", "Referência", q.referencia)}${campo("banca", "Banca", q.banca)}${campo("ano", "Ano", q.ano, "is-curto")}
         ${campo("orgao", "Órgão / prova", q.orgao)}${campo("assunto", "Assunto", q.assunto, "is-largo")}
       </div></details>`;
@@ -178,7 +178,7 @@ function adQuestoes(ce, st) {
     }
     const alts = (q.alternativas || []).length ? q.alternativas : ["", ""];
     return `<label class="pv-campo"><span>Enunciado</span><textarea class="pv-inp" data-k="enunciado" rows="4">${esc(q.enunciado || "")}</textarea></label>
-      <div class="pv-campo"><span>Alternativas <em class="pv-muted">— toque na letra da correta</em></span>
+      <div class="pv-campo"><span>Alternativas <em class="pv-muted">: toque na letra da correta</em></span>
         <ul class="pv-alts-ed">${alts.map((a, ai) => `<li><button type="button" class="pv-letra${ai === q.gabarito ? " on" : ""}" data-gab="${ai}" aria-pressed="${ai === q.gabarito}" aria-label="Marcar ${LETRA(ai)} como correta">${LETRA(ai)}</button><input class="pv-inp" data-k="alt" value="${esc(a || "")}" /></li>`).join("")}</ul>
       </div>
       ${origem}`;
@@ -282,7 +282,7 @@ function provaImportHTML(st, estado) {
   const dataOpts = lista.map((b) => `<option value="${esc(b.nome)}"></option>`).join("");
   const sites = lista.filter((b) => b.siteOficial);
   const opcoesVincular =
-    `<option value="">— sem tópico —</option>` +
+    `<option value="">Sem tópico</option>` +
     st.topicos.map((t) => `<option value="${t.id}" ${pf.topicoId === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("");
 
   if (rev) return pvHTML(rev.questoes || [], estado.pvProva || (estado.pvProva = novoPv()), adProva(), { voltar: "prova-voltar", descartar: "descartar-q", aceitar: "prova-confirmar" });
@@ -321,7 +321,7 @@ function provaImportHTML(st, estado) {
           </div>
           <div class="inline">Vincular ao tópico
             <select id="prova-topico" hidden aria-hidden="true" tabindex="-1">${opcoesVincular}</select>
-            <button type="button" id="prova-topico-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${pf.topicoId && st.topicos.find((t) => t.id === pf.topicoId) ? esc(nomeTopico(st, st.topicos.find((t) => t.id === pf.topicoId))) : "— sem tópico —"}</span>${icone("chevron-down")}</button>
+            <button type="button" id="prova-topico-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${pf.topicoId && st.topicos.find((t) => t.id === pf.topicoId) ? esc(nomeTopico(st, st.topicos.find((t) => t.id === pf.topicoId))) : "sem tópico"}</span>${icone("chevron-down")}</button>
           </div>
           ${sites.length ? `<div class="muted small u-mt-8">Baixar no site da banca: ${sites.map((b) => `<a href="${esc(urlSegura(b.siteOficial) || "#")}" target="_blank" rel="noopener">${esc(b.nome)}</a>`).join(" · ")}</div>` : ""}
         </div>
@@ -358,7 +358,7 @@ export function ligarAddQuestoesArquivo(root, app, formato) {
       status.className = "import-status lendo";
       status.innerHTML = `<span class="import-spin">${icone("refresh-cw")}</span> <span class="import-nome"></span>`;
       const setNome = (t) => { const n = status.querySelector(".import-nome"); if (n) n.textContent = t; };
-      setNome(`${f.name} — lendo${comIA ? " com a IA" : ""}…`);
+      setNome(`${f.name}: lendo${comIA ? " com a IA" : ""}…`);
       try {
         const texto = comOcr && app
           ? await app.store.lerArquivoComOcr(f, (msg) => setNome(msg), contexto)
@@ -366,11 +366,11 @@ export function ligarAddQuestoesArquivo(root, app, formato) {
         if (area) area.value = texto;
         const linhas = (texto || "").split(/\r?\n/).filter((l) => l.trim()).length;
         status.className = texto.trim() ? "import-status ok" : "import-status erro";
-        status.innerHTML = texto.trim() ? `${icone("check")} ${esc(f.name)} — carregado (${linhas} linha${linhas === 1 ? "" : "s"})` : `${esc(f.name)} — sem texto reconhecido. Cole manualmente.`;
+        status.innerHTML = texto.trim() ? `${icone("check")} ${esc(f.name)}: carregado (${linhas} linha${linhas === 1 ? "" : "s"})` : `${esc(f.name)}: sem texto reconhecido. Cole manualmente.`;
       } catch (err) {
         console.error(err);
         status.className = "import-status erro";
-        status.innerHTML = err && err.code === "PDF_PROTEGIDO" ? "PDF protegido — cole o texto." : `${icone("x")} ${esc(f.name)} — não consegui ler. Cole manualmente.`;
+        status.innerHTML = err && err.code === "PDF_PROTEGIDO" ? "PDF protegido: cole o texto." : `${icone("x")} ${esc(f.name)}: não consegui ler. Cole manualmente.`;
       }
     });
   };
@@ -464,7 +464,7 @@ export function abrirAddQuestoes(app, estado, formato) {
         if (escolhido === null) return;
         topSel.value = escolhido;
         const t = escolhido && st.topicos.find((x) => x.id === escolhido);
-        corpo.querySelector("#q-add-top-btn .rsx-topsel-txt").textContent = t ? nomeTopico(st, t) : "— sem tópico —";
+        corpo.querySelector("#q-add-top-btn .rsx-topsel-txt").textContent = t ? nomeTopico(st, t) : "sem tópico";
         topSel.dispatchEvent(new Event("change"));
       });
       const provaTopSel = corpo.querySelector("#prova-topico");
@@ -473,7 +473,7 @@ export function abrirAddQuestoes(app, estado, formato) {
         if (escolhido === null) return;
         provaTopSel.value = escolhido;
         const t = escolhido && st.topicos.find((x) => x.id === escolhido);
-        corpo.querySelector("#prova-topico-btn .rsx-topsel-txt").textContent = t ? nomeTopico(st, t) : "— sem tópico —";
+        corpo.querySelector("#prova-topico-btn .rsx-topsel-txt").textContent = t ? nomeTopico(st, t) : "sem tópico";
       });
     },
     handlers: ({ rerender, fechar, corpo }) => {

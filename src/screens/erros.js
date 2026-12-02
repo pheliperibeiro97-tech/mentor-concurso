@@ -105,7 +105,7 @@ export default function renderErros(root, app) {
           : todos.length
             ? vazio("Nenhum erro com esse filtro\nAjuste o motivo, a disciplina ou os tópicos para ver seus erros.", "", icone("search"))
             : vazio(
-                "Sem erros por aqui — bom sinal!\nOs erros aparecem sozinhos quando você erra questões na aba Questões. Você também pode incluir um manualmente.",
+                "Sem erros por aqui: bom sinal!\nOs erros aparecem sozinhos quando você erra questões na aba Questões. Você também pode incluir um manualmente.",
                 `<button class="btn btn-add btn-sm" data-action="toggle-add">Adicionar erro</button>`,
                 icone("party-popper")
               )
@@ -146,7 +146,7 @@ export default function renderErros(root, app) {
         { key: "ia", label: "Comentário da IA", opcoes: [{ v: "com", rot: "Incluir o comentário da IA" }, { v: "sem", rot: "Sem o comentário da IA" }], def: "com" },
       ]);
       if (!op) return;
-      imprimir("Caderno de Erros — Mentor Concurso", printErros(st, erros, op));
+      imprimir("Caderno de Erros: Mentor Concurso", printErros(st, erros, op));
     },
     "toggle-add": () => abrirAdicionarErro(app),
     "refazer-erros-foco": () => {
@@ -246,7 +246,7 @@ function formErroHTML(st, e) {
     const t = st.topicos.find((x) => x.id === sel.topicoId);
     discId = t ? t.disciplinaId : "";
   }
-  const opcoesDisc = `<option value="">— selecione —</option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">Selecione</option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
   const opcoesTop = topicoOptions(st, discId, sel.topicoId);
   return `
     <div class="card form-erro">
@@ -261,7 +261,7 @@ function formErroHTML(st, e) {
         <label>Sua resposta (opcional) <input id="err-sua" type="text" value="${esc(sel.suaResposta || "")}" /></label>
       </div>
       <label class="inline">Motivo:
-        <select id="err-motivo"><option value="">—</option>${MOTIVOS.map((m) => `<option ${sel.motivoErro === m ? "selected" : ""}>${m}</option>`).join("")}</select>
+        <select id="err-motivo"><option value="">Sem motivo</option>${MOTIVOS.map((m) => `<option ${sel.motivoErro === m ? "selected" : ""}>${m}</option>`).join("")}</select>
       </label>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="cancelar-add">Cancelar</button>
@@ -279,13 +279,13 @@ function abasErroHTML(aba) {
   return `<div class="seg mb-abas" role="group" aria-label="Quantos erros">${b("um", "Um erro")}${b("varios", "Vários de uma vez")}</div>`;
 }
 function addErroPanelHTML(st, texto = "") {
-  const opcoesDisc = `<option value="">— selecione —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">Selecione</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   return `
     <div class="card form-erro">
       <h3>Adicionar erro ao caderno</h3>
       <div class="form-row">
         <label>Disciplina <select id="err-disc">${opcoesDisc}</select></label>
-        <label>Tópico (opcional) <select id="err-top"><option value="">— sem tópico específico —</option></select></label>
+        <label>Tópico (opcional) <select id="err-top"><option value="">Sem tópico específico</option></select></label>
       </div>
       <p class="muted small u-m-0 u-mb-8">Digite um erro ou cole vários (um por linha), campos separados por <b>|</b>: a <b>descrição</b>, a <b>resposta correta</b> e, opcional, o <b>motivo</b>. Usa a disciplina/tópico acima. Você revisa e edita cada erro antes de salvar.</p>
       <textarea id="imp-texto" rows="4" placeholder="${esc("Ex.:\nPrazo de apelação | 15 dias úteis | Esqueci\nDiferença entre dolo e culpa | dolo = vontade; culpa = imprudência")}">${esc(texto)}</textarea>
@@ -454,7 +454,7 @@ function padroesHTML(padroes) {
     .map(
       (p) => `<li><b>${esc(p.disc)}</b>: <span class="num">${p.n}</span> dos
         <span class="num">${p.total}</span> erros classificados são de
-        <b>${esc(p.motivo.toLowerCase())}</b> — ${esc(LEITURA_MOTIVO[p.motivo] || "")}.</li>`
+        <b>${esc(p.motivo.toLowerCase())}</b>: ${esc(LEITURA_MOTIVO[p.motivo] || "")}.</li>`
     )
     .join("");
   return `<div class="erros-padroes">
@@ -529,7 +529,7 @@ function erroHTML(st, e) {
         <div class="erro-acoes">
           <label class="inline">Motivo:
             <select data-action="motivo" data-id="${e.id}" data-manual="${e.manual}">
-              <option value="">—</option>
+              <option value="">Sem motivo</option>
               ${MOTIVOS.map((m) => `<option ${e.motivoErro === m ? "selected" : ""}>${m}</option>`).join("")}
             </select>
           </label>
@@ -581,7 +581,7 @@ function ordenarErros(st, lista, modo) {
 }
 function topicoOptions(st, disciplinaId, selecionado) {
   const tops = st.topicos.filter((t) => !disciplinaId || t.disciplinaId === disciplinaId);
-  return `<option value="">— sem tópico específico —</option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
+  return `<option value="">Sem tópico específico</option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
 }
 function bindCascata(root, st, discSel, topSel) {
   const dEl = root.querySelector(discSel);

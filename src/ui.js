@@ -177,7 +177,9 @@ export function fecharAnimado(ov) {
 }
 
 // Confirmação simples (Promise<boolean>).
-export function confirmar(msg) {
+// v0.24: o botão só é vermelho quando a ação é destrutiva (padrão, para não mudar os usos antigos
+// de remover/apagar). Avisos que só pedem ciência passam { perigo: false, ok: "Continuar" }.
+export function confirmar(msg, { perigo = true, ok = "Confirmar" } = {}) {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
@@ -186,7 +188,7 @@ export function confirmar(msg) {
         <p class="modal-msg">${esc(msg)}</p>
         <div class="modal-acoes">
           <button class="btn btn-ghost" data-c="cancel">Cancelar</button>
-          <button class="btn btn-danger" data-c="ok">Confirmar</button>
+          <button class="btn ${perigo ? "btn-danger" : "btn-primary"}" data-c="ok">${esc(ok)}</button>
         </div>
       </div>`;
     document.body.appendChild(ov);
@@ -222,7 +224,7 @@ export function escolher(msg, opcoes, opts = {}) {
     // Lista longa (vincular tópico chega a 300 opções) ganha um campo de BUSCA. Sem ele, o
     // único caminho era rolar um contêiner de ~55vh — inviável no celular.
     const totalItens = grupos ? grupos.reduce((n, g) => n + g.itens.length, 0) : opcoes.length;
-    const comBusca = (grupos || opts.lista) && totalItens > 12;
+    const comBusca = !opts.semBusca && (grupos || opts.lista) && totalItens > 12;
     // `extraNoFim`: itens soltos DEPOIS dos grupos. Usado pelos materiais avulsos, para a
     // ordem do seletor ser a mesma da lista de Materiais (avulsos no fim) — duas ordens para a
     // mesma coisa fazem procurar duas vezes.
@@ -245,7 +247,7 @@ export function escolher(msg, opcoes, opts = {}) {
           ${opcoes.map((o) => `<button class="btn ${o.cls || "btn-ghost"}" data-v="${esc(o.value)}">${esc(o.label)}</button>`).join("")}
         </div>`;
     ov.innerHTML = `
-      <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal${opts.compacto ? " modal-compacto" : ""}" role="dialog" aria-modal="true">
         <p class="modal-msg">${esc(msg)}</p>
         ${corpo}
       </div>`;
@@ -337,7 +339,7 @@ export async function escolherMaterial(st, msg, { atual = "", filtro = null, inc
   const grupos = [...porGrupo.entries()]
     .sort((a, b) => a[0].localeCompare(b[0], "pt"))
     .map(([rotulo, itens]) => ({ rotulo, itens, aberto: itens.some((i) => i.value === atual) }));
-  const extra = [...(incluirVazio ? [{ label: "— nenhum —", value: "" }] : []), ...soltos];
+  const extra = [...(incluirVazio ? [{ label: "nenhum", value: "" }] : []), ...soltos];
   if (!grupos.length) return escolher(msg, extra, { lista: true });
   return escolher(msg, [], { grupos, extra: extra.length ? extra : null, extraNoFim: true });
 }
@@ -346,18 +348,18 @@ export async function escolherMaterial(st, msg, { atual = "", filtro = null, inc
 // lê `.value`) + botão que abre o `escolherMaterial`, com busca. Mesmo par que o "Vincular ao
 // tópico" usa — a diferença é que aqui a lista tem centenas de aulas, então digitar é a única
 // forma decente de achar.
-export function campoMaterialHTML(st, { id, selecionado = "", vazio = "— escolher material —", incluirVazio = true } = {}) {
+export function campoMaterialHTML(st, { id, selecionado = "", vazio = "escolher material", incluirVazio = true } = {}) {
   const doc = (st.documentos || []).find((d) => d.id === selecionado);
   const rot = doc ? rotuloDocumento(st, doc) : vazio;
   return (
     `<select id="${id}" hidden aria-hidden="true" tabindex="-1">${incluirVazio ? `<option value=""></option>` : ""}${opcoesMateriaisHTML(st, selecionado)}</select>` +
-    `<button type="button" id="${id}-btn" class="rsx-topsel-btn" data-tip="Escolha o material — dá para digitar o nome da aula, da disciplina ou do curso." data-tip-pos="cima-esq"><span class="rsx-topsel-txt">${esc(rot)}</span>${icone("chevron-down")}</button>`
+    `<button type="button" id="${id}-btn" class="rsx-topsel-btn" data-tip="Escolha o material: dá para digitar o nome da aula, da disciplina ou do curso." data-tip-pos="cima-esq"><span class="rsx-topsel-txt">${esc(rot)}</span>${icone("chevron-down")}</button>`
   );
 }
 
 // Liga o botão do campo acima. `aoTrocar(docId)` roda depois de o <select> já estar atualizado
 // (e o evento `change` disparado, para quem escuta o select).
-export function ligarCampoMaterial(raiz, st, { id, msg = "Escolha o material", filtro = null, incluirVazio = true, vazio = "— escolher material —", aoTrocar = null } = {}) {
+export function ligarCampoMaterial(raiz, st, { id, msg = "Escolha o material", filtro = null, incluirVazio = true, vazio = "escolher material", aoTrocar = null } = {}) {
   const sel = raiz.querySelector(`#${id}`);
   const btn = raiz.querySelector(`#${id}-btn`);
   if (!sel || !btn) return;
@@ -378,7 +380,7 @@ export function ligarCampoMaterial(raiz, st, { id, msg = "Escolha o material", f
 export async function escolherTopico(st, msg, { atual, semTopico = true } = {}) {
   const grupos = gruposTopicosPara(st, { atual });
   if (!grupos.length) { toast("Você ainda não tem tópicos cadastrados.", "erro"); return null; }
-  const extra = semTopico ? [{ label: "— sem tópico —", value: "" }] : null;
+  const extra = semTopico ? [{ label: "sem tópico", value: "" }] : null;
   return escolher(msg, [], { grupos, extra });
 }
 
@@ -542,12 +544,12 @@ export function abrirAjudaSenha() {
   abrirJanela({
     titulo: "Não sei a minha senha",
     corpoHTML: `
-      <p class="u-mt-0">A senha <b>cifra</b> os seus dados e <b>não é guardada por ninguém</b> — nem por nós, nem pelo serviço de nuvem. Por isso não existe "recuperar senha": sem ela, aquele cofre não abre.</p>
+      <p class="u-mt-0">A senha <b>cifra</b> os seus dados e <b>não é guardada por ninguém</b>: nem por nós, nem pelo serviço de nuvem. Por isso não existe "recuperar senha": sem ela, aquele cofre não abre.</p>
       <p><b>O que dá para fazer:</b></p>
       <ul>
-        <li><b>Num aparelho que ainda está conectado</b> — abra <b>Configurações → Dados</b> e use o botão <b>Ver senha</b>. É o caminho mais direto: leia a senha ali e use no outro aparelho.</li>
-        <li><b>Sem nenhum aparelho conectado</b> — traga os dados sem senha: no aparelho que tem os estudos, use <b>Backup completo</b>; leve o arquivo e use <b>Importar backup</b> no outro. Vem tudo, inclusive todos os seus concursos.</li>
-        <li><b>Só quer voltar a sincronizar</b>, e os dados já estão neste aparelho — escolha uma <b>senha nova</b>. Ela cria um cofre novo com o que está aqui; o antigo fica para trás.</li>
+        <li><b>Num aparelho que ainda está conectado</b>: abra <b>Configurações → Dados</b> e use o botão <b>Ver senha</b>. É o caminho mais direto: leia a senha ali e use no outro aparelho.</li>
+        <li><b>Sem nenhum aparelho conectado</b>: traga os dados sem senha: no aparelho que tem os estudos, use <b>Backup completo</b>; leve o arquivo e use <b>Importar backup</b> no outro. Vem tudo, inclusive todos os seus concursos.</li>
+        <li><b>Só quer voltar a sincronizar</b>, e os dados já estão neste aparelho: escolha uma <b>senha nova</b>. Ela cria um cofre novo com o que está aqui; o antigo fica para trás.</li>
       </ul>
       <p class="muted small">Dica para a próxima: ao conectar, preencha o campo <b>Dica</b>. Ela fica guardada neste aparelho e aparece na hora de reconectar.</p>`,
   });
@@ -850,9 +852,8 @@ export function avisoIA(app, oQue = "Esta função") {
   ov.className = "modal-overlay";
   ov.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true">
-      <p class="modal-msg">${icone("bot")} <b>${esc(oQue)}</b> usa inteligência artificial.<br><br>
-      A geração offline foi desativada por produzir resultados ruins. Conecte uma IA
-      (ex.: <b>Google Gemini</b>, com chave grátis) em Configurações para liberar esta função.</p>
+      <p class="modal-msg">${icone("bot")} <b>${esc(oQue)}</b> usa inteligência artificial.</p>
+      <p class="muted">Conecte uma IA em Configurações (o Google Gemini tem chave grátis) para liberar esta função.</p>
       <div class="modal-acoes">
         <button class="btn btn-ghost" data-c="cancel">Agora não</button>
         <button class="btn btn-primary" data-c="ir">Ir para Configurações</button>
@@ -1038,7 +1039,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
   const secOrig = overlay.querySelector(".mm-original");
   // Exportar/imprimir SEMPRE em tema claro (fundo branco, texto escuro): legível no papel e
   // econômico. O export estático é offscreen (não depende do zoom/pan da tela).
-  const tituloMapa = () => `Mapa mental — ${mapa.titulo || arv.titulo || ""}`;
+  const tituloMapa = () => `Mapa mental: ${mapa.titulo || arv.titulo || ""}`;
   async function svgExportMapa() {
     const { exportStaticSVG } = await import("./mm-tree.js");
     return exportStaticSVG(arv, { tema: "claro", collapsed: mmCollapsed });
@@ -1193,7 +1194,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
         <input class="mm-edit-root" value="${esc(work.titulo || "")}" placeholder="Tema central do mapa" />
         ${treeEditHTML(work.ramos, "")}
         <div class="barra-acoes u-mt-8">
-          <button class="btn btn-soft btn-sm mm-edit-addraiz">${icone("plus")} Ramo principal</button>
+          <button class="btn btn-soft btn-sm mm-edit-addraiz">Adicionar ramo principal</button>
           <span class="spacer"></span>
           <button class="btn btn-sm mm-edit-cancelar">Cancelar</button>
           <button class="btn btn-primary btn-sm mm-edit-salvar">Salvar</button>
@@ -1385,13 +1386,13 @@ export function plural(n, singular, pluralForma) {
 // Glossário de métricas (Etapa F.3): a IA orienta por números, então eles precisam ser claros.
 // Texto canônico dos tooltips [?]. Use defMetrica("chave") ao lado do número/rótulo.
 export const MET = {
-  cobertura: "Cobertura — % dos tópicos do seu edital marcados como concluídos.",
-  desempenho: "Desempenho — % de acertos nas questões que você resolveu nos últimos 30 dias.",
-  aproveitamento: "Aproveitamento — % de acertos na amostra atual (deste tópico, disciplina ou sessão).",
-  constancia: "Constância — a cor de cada dia mostra quanto tempo você estudou (mais escuro = mais). Folga não pune.",
-  relevancia: "Relevância — o quanto o tema costuma cair, em faixa (com % ou 'Mais cai' quando o % é desconhecido).",
-  vencimento: "Vencimento — quando este item volta para revisão pela curva do esquecimento.",
-  streak: "Sequência — dias seguidos estudando (a folga configurada não quebra a sequência).",
+  cobertura: "Cobertura: % dos tópicos do seu edital marcados como concluídos.",
+  desempenho: "Desempenho: % de acertos nas questões que você resolveu nos últimos 30 dias.",
+  aproveitamento: "Aproveitamento: % de acertos na amostra atual (deste tópico, disciplina ou sessão).",
+  constancia: "Constância: a cor de cada dia mostra quanto tempo você estudou (mais escuro = mais). Folga não pune.",
+  relevancia: "Relevância: o quanto o tema costuma cair, em faixa (com % ou 'Mais cai' quando o % é desconhecido).",
+  vencimento: "Vencimento: quando este item volta para revisão pela curva do esquecimento.",
+  streak: "Sequência: dias seguidos estudando (a folga configurada não quebra a sequência).",
 };
 // Marcador [?] discreto com o texto do glossário (tooltip via portal). pos: data-tip-pos opcional.
 export function defMetrica(chave, pos = "cima") {
@@ -1598,4 +1599,15 @@ export function revelarTexto(el, texto, { cps = 260, aoFim } = {}) {
     else terminar();
   };
   tick();
+}
+
+
+// v0.24: texto livre do usuário (nota de tarefa, observação) com quebras de linha e endereços
+// clicáveis. O clique em link externo é desviado para o navegador padrão por abrir-link.js.
+const RX_URL_TXT = /(https?:\/\/[^\s<>"')]+)/g;
+export function textoComLinks(texto) {
+  return esc(String(texto || ""))
+    .split("\n")
+    .map((l) => l.replace(RX_URL_TXT, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`))
+    .join("<br>");
 }

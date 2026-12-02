@@ -730,7 +730,7 @@ function conferirSenha(frase) {
   if (frase.length < MIN_SENHA) {
     const e = new Error(
       `A senha do cofre precisa de pelo menos ${MIN_SENHA} caracteres. Ela é o endereço E a chave dos seus dados: ` +
-      `quem a adivinhar lê e sobrescreve o seu estudo. Uma frase de 3 ou 4 palavras já resolve — use o botão "sugerir uma frase".`
+      `quem a adivinhar lê e sobrescreve o seu estudo. Uma frase de 3 ou 4 palavras já resolve: use o botão "sugerir uma frase".`
     );
     e.code = "SENHA_CURTA";
     throw e;

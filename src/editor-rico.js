@@ -15,6 +15,9 @@ import { esc } from "./util.js";
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
 
+// v0.24 (K6): tamanho da letra do trecho (classes rt-fs-*, que o sanitizador preserva).
+export const TAMANHOS = [["p", "Pequena"], ["", "Normal"], ["g", "Grande"], ["gg", "Muito grande"]];
+
 // Blocos (menu «/» e seletor da barra). `chave` = palavras para o filtro do menu.
 export const BLOCOS = [
   { id: "p", rot: "Texto", ico: "pilcrow", chave: "texto paragrafo normal" },
@@ -37,7 +40,10 @@ const btn = (cmd, ico, dica, extra = "") => `<button type="button" class="rt-btn
 export function toolbarHTML({ arquivo = false } = {}) {
   return `<div class="rt-toolbar" role="toolbar" aria-label="Formatação">
     <select class="rt-bloco" data-rt-bloco aria-label="Tipo do bloco">
-      ${BLOCOS.filter((b) => ["p", "h1", "h2", "h3", "quote", "code"].includes(b.id)).map((b) => `<option value="${b.id}">${b.rot}</option>`).join("")}
+      ${BLOCOS.filter((b) => ["p", "h1", "h2", "h3", "quote", "code", "toggle"].includes(b.id)).map((b) => `<option value="${b.id}">${b.rot}</option>`).join("")}
+    </select>
+    <select class="rt-bloco rt-tam" data-rt-tam aria-label="Tamanho da letra" data-tip="Tamanho da letra do trecho selecionado">
+      ${TAMANHOS.map(([v, r]) => `<option value="${v}">${r}</option>`).join("")}
     </select>
     <span class="rt-sep"></span>
     ${btn("bold", "bold", "Negrito (Ctrl+B)")}${btn("italic", "italic", "Itálico (Ctrl+I)")}${btn("underline", "underline", "Sublinhado (Ctrl+U)")}${btn("strikeThrough", "strikethrough", "Tachado")}
@@ -56,8 +62,8 @@ export function toolbarHTML({ arquivo = false } = {}) {
     ${btn("al-esq", "align-left", "Alinhar à esquerda")}${btn("al-centro", "align-center", "Centralizar")}${btn("al-direita", "align-right", "Alinhar à direita")}${btn("al-just", "align-justify", "Justificar")}
     ${btn("recuo1", "pilcrow-right", "Recuo da primeira linha (liga/desliga)")}
     ${btn("outdent", "indent-decrease", "Menos recuo do parágrafo (Shift+Tab)")}${btn("indent", "indent-increase", "Mais recuo do parágrafo (Tab)")}
-    ${btn("undo", "undo-2", "Desfazer (Ctrl+Z)")}${btn("redo", "redo-2", "Refazer (Ctrl+Y)")}${btn("removeFormat", "eraser", "Limpar formatação")}
-    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" data-tip="Importar texto de um PDF ou arquivo .txt para o editor.">${icone("paperclip")} Importar de arquivo<input data-rt-arquivo type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>` : ""}
+    ${btn("undo", "undo-2", "Desfazer (Ctrl+Z)")}${btn("redo", "redo-2", "Refazer (Ctrl+Y)")}${btn("removeFormat", "eraser", "Limpar formatação do trecho selecionado (ou do parágrafo): negrito, cores, marca-texto, tamanho, alinhamento e recuo")}
+    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" data-tip="Trazer o conteúdo de um Word (.docx, com tabelas), PDF ou .txt para a página.">${icone("paperclip")} Importar arquivo<input data-rt-arquivo type="file" accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" hidden /></label>` : ""}
     <span class="rt-dica muted small">Digite <kbd>/</kbd> para inserir blocos</span>
   </div>`;
 }
@@ -86,6 +92,32 @@ function apagarAntes(n) { for (let i = 0; i < n; i++) document.execCommand("dele
 export function aplicarBloco(ed, id) {
   ed.focus();
   document.execCommand("styleWithCSS", false, false);
+  // v0.24 (K7): cursor no título de um bloco recolhível + outro tipo = desfaz o recolhível,
+  // preservando o título (no tipo escolhido) e o conteúdo (logo abaixo).
+  const atual = blocoAtual(ed);
+  const det = atual && atual.closest && atual.closest("details.rt-toggle");
+  if (det && ed.contains(det) && atual.tagName === "SUMMARY" && id !== "toggle") {
+    const tag = { h1: "h1", h2: "h2", h3: "h3", quote: "blockquote", code: "pre" }[id] || "p";
+    const novo = document.createElement(tag);
+    novo.append(...atual.childNodes);
+    if (!novo.textContent.length) novo.appendChild(document.createElement("br"));
+    const resto = [...det.childNodes].filter((n) => n !== atual);
+    det.replaceWith(novo, ...resto);
+    colocarCursorNoFim(novo);
+    if (["ul", "ol", "check"].includes(id)) criarLista(ed, novo, id);
+    return;
+  }
+  if (id === "toggle" && atual && atual !== ed && /^(P|H1|H2|H3)$/.test(atual.tagName) && atual.textContent.trim()) {
+    const d = document.createElement("details");
+    d.className = "rt-toggle"; d.open = true;
+    const sm = document.createElement("summary");
+    sm.append(...atual.childNodes);
+    const p = document.createElement("p"); p.appendChild(document.createElement("br"));
+    d.append(sm, p);
+    atual.replaceWith(d);
+    colocarCursorNoFim(p);
+    return;
+  }
   switch (id) {
     case "p": case "h1": case "h2": case "h3": document.execCommand("formatBlock", false, id); break;
     case "quote": document.execCommand("formatBlock", false, "blockquote"); limparClasse(ed, "blockquote", "rt-callout", false); break;
@@ -105,6 +137,62 @@ export function aplicarBloco(ed, id) {
     case "table": document.execCommand("insertHTML", false, `<table class="rt-tabela"><tbody><tr><th>Coluna 1</th><th>Coluna 2</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>`); break;
     default: break;
   }
+}
+function colocarCursorNoFim(el) {
+  const r = document.createRange();
+  r.selectNodeContents(el); r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+// v0.24 (K5): LIMPAR FORMATAÇÃO de verdade. O comando do navegador não tira as classes do editor
+// (marca-texto rt-mk-*, cor rt-tx-*, tamanho rt-fs-*), nem alinhamento/recuo, então «não fazia
+// nada». Com seleção: limpa o que está dentro dela. Sem seleção: o parágrafo do cursor inteiro.
+// Títulos, listas e citações continuam o que são (isso se troca no seletor de bloco).
+const TAGS_INLINE = /^(B|STRONG|I|EM|U|S|STRIKE|DEL|MARK|SPAN|FONT|SUB|SUP|CODE|KBD|SMALL)$/;
+function limparFormatacao(ed) {
+  const sel = getSelection();
+  if (!sel.rangeCount) return;
+  let r = sel.getRangeAt(0);
+  const blocos = blocosDaSelecao(ed);
+  if (sel.isCollapsed) { const b = blocos[0]; if (!b) return; r = document.createRange(); r.selectNodeContents(b); }
+  else {
+    // separa o trecho selecionado das pontas, para limpar só ele
+    document.execCommand("removeFormat", false, null);
+    r = sel.getRangeAt(0);
+  }
+  const raiz = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentNode;
+  const alvo = raiz === ed || ed.contains(raiz) ? raiz : ed;
+  const els = [...alvo.querySelectorAll("*")].filter((el) => r.intersectsNode(el) && TAGS_INLINE.test(el.tagName));
+  if (alvo !== ed && TAGS_INLINE.test(alvo.tagName)) els.push(alvo);
+  for (const el of els.reverse()) if (el.isConnected) el.replaceWith(...el.childNodes);
+  for (const b of blocos) {
+    b.classList.remove("rt-al-centro", "rt-al-direita", "rt-al-just", "rt-recuo1", "rt-ind-1", "rt-ind-2", "rt-ind-3", "rt-ind-4");
+    if (!b.className) b.removeAttribute("class");
+    b.normalize();
+  }
+}
+// v0.24 (K6): tamanho da letra no trecho selecionado (ou no parágrafo, sem seleção).
+function aplicarTamanho(ed, v) {
+  const sel = getSelection();
+  if (!sel.rangeCount) return;
+  if (sel.isCollapsed) {
+    for (const b of blocosDaSelecao(ed)) {
+      b.classList.remove("rt-fs-p", "rt-fs-g", "rt-fs-gg");
+      b.querySelectorAll("[class*='rt-fs-']").forEach((x) => { x.classList.remove("rt-fs-p", "rt-fs-g", "rt-fs-gg"); if (!x.className) x.removeAttribute("class"); });
+      if (v) b.classList.add("rt-fs-" + v);
+      if (!b.className) b.removeAttribute("class");
+    }
+    return;
+  }
+  // O navegador embrulha a seleção em <font size>; viramos classe (o sanitizador apaga <font>).
+  document.execCommand("styleWithCSS", false, false);
+  document.execCommand("fontSize", false, "7");
+  ed.querySelectorAll('font[size="7"]').forEach((f) => {
+    f.querySelectorAll("[class*='rt-fs-']").forEach((x) => { x.classList.remove("rt-fs-p", "rt-fs-g", "rt-fs-gg"); if (!x.className) x.replaceWith(...x.childNodes); });
+    const sp = document.createElement("span");
+    if (v) sp.className = "rt-fs-" + v;
+    sp.append(...f.childNodes);
+    if (v) f.replaceWith(sp); else f.replaceWith(...sp.childNodes);
+  });
 }
 function criarLista(ed, bloco, id) {
   const lista = document.createElement(id === "ol" ? "ol" : "ul");
@@ -184,6 +272,7 @@ export function normalizarCores(raiz) {
       if (tx) { const s = document.createElement("span"); s.className = "rt-tx-" + tx; s.append(...alvo.childNodes); alvo.append(s); }
     }
   });
+  raiz.querySelectorAll("font[size]:not([color])").forEach((f) => f.replaceWith(...f.childNodes));
   raiz.querySelectorAll("font[color]").forEach((f) => {
     const tx = corMaisProxima(f.getAttribute("color"), CORES_TEXTO);
     const s = document.createElement("span");
@@ -355,7 +444,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     if (!sel) return;
     const b = blocoAtual(ed);
     const t = b ? b.tagName.toLowerCase() : "p";
-    sel.value = t === "blockquote" ? "quote" : t === "pre" ? "code" : ["h1", "h2", "h3"].includes(t) ? t : "p";
+    sel.value = t === "blockquote" ? "quote" : t === "pre" ? "code" : t === "summary" ? "toggle" : ["h1", "h2", "h3"].includes(t) ? t : "p";
   }
   if (barra) {
     barra.querySelectorAll("[data-rt]").forEach((b) => b.addEventListener("mousedown", (ev) => {
@@ -374,10 +463,21 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
         else if (cmd === "recuo1") recuoPrimeiraLinha(ed);
         else if (cmd === "indent" || cmd === "outdent") recuarParagrafo(ed, cmd === "indent" ? 1 : -1);
         else if (BLOCOS.some((x) => x.id === cmd)) aplicarBloco(ed, cmd);
+        else if (cmd === "removeFormat") limparFormatacao(ed);
         else document.execCommand(cmd, false, null);
       });
     }));
     sel && sel.addEventListener("change", () => op(() => aplicarBloco(ed, sel.value)));
+    // Tamanho: o <select> rouba a seleção do editor; guardamos o intervalo ao abrir e devolvemos.
+    const tam = barra.querySelector("[data-rt-tam]");
+    let guardado = null;
+    tam && tam.addEventListener("mousedown", () => { const s = getSelection(); guardado = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null; });
+    tam && tam.addEventListener("change", () => {
+      ed.focus();
+      if (guardado) { const s = getSelection(); s.removeAllRanges(); s.addRange(guardado); }
+      op(() => aplicarTamanho(ed, tam.value));
+      tam.value = "";
+    });
   }
   function pedirLink() {
     const url = prompt("Endereço do link (https://…):", "https://");
@@ -403,6 +503,27 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
         if (re.test(t) && (b === ed || b.tagName === "P" || b.tagName === "DIV")) { e.preventDefault(); op(() => { apagarAntes(t.length); aplicarBloco(ed, id); }); return; }
       }
     }
+    // v0.24 (K3): no bloco de código, Enter SAI (parágrafo novo abaixo) e Shift+Enter quebra a
+    // linha dentro dele. Antes não havia como sair sem desfazer o bloco.
+    if (e.key === "Enter") {
+      const b0 = blocoAtual(ed);
+      const pre = b0 && b0.closest && b0.closest("pre");
+      if (pre && ed.contains(pre)) {
+        e.preventDefault();
+        if (e.shiftKey) op(() => document.execCommand("insertText", false, "\n"));
+        else op(() => { const p = document.createElement("p"); p.appendChild(document.createElement("br")); pre.after(p); colocarCursorNoFim(p); });
+        return;
+      }
+      // Enter no título de um bloco recolhível vai para o conteúdo dele (não cria outro título).
+      if (b0 && b0.tagName === "SUMMARY" && !e.shiftKey) {
+        e.preventDefault();
+        const det = b0.parentElement; det.open = true;
+        let alvo = b0.nextElementSibling;
+        if (!alvo) { alvo = document.createElement("p"); alvo.appendChild(document.createElement("br")); det.appendChild(alvo); }
+        colocarCursorNoFim(alvo);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       const b = blocoAtual(ed);
       if (b && /^-{3,}$/.test((b.textContent || "").trim()) && b.tagName === "P") { e.preventDefault(); op(() => { b.textContent = ""; aplicarBloco(ed, "hr"); }); }
@@ -422,6 +543,16 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     if (e.inputType === "historyUndo") { e.preventDefault(); hist.desfazer(); }
     else if (e.inputType === "historyRedo") { e.preventDefault(); hist.refazer(); }
   });
+  // v0.24 (G12): COLAR. Do Word/Excel/navegador vem HTML com estilos, classes «mso», comentários
+  // condicionais e <o:p>. Limpamos aqui e inserimos só a estrutura (títulos, listas, negrito,
+  // links e TABELAS, já com o estilo do editor). Texto puro segue o caminho normal.
+  ed.addEventListener("paste", (e) => {
+    const dt = e.clipboardData;
+    const htmlColado = dt && dt.getData("text/html");
+    if (!htmlColado) return;
+    e.preventDefault();
+    op(() => document.execCommand("insertHTML", false, limparColagem(htmlColado)));
+  });
   ed.addEventListener("blur", () => setTimeout(() => { if (!ed.contains(document.activeElement)) fecharMenuSlash(); }, 150));
   // Lista de tarefas: o quadradinho é o ::before do <li> (clique na margem esquerda).
   ed.addEventListener("mousedown", (e) => {
@@ -432,6 +563,32 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   });
   ed.addEventListener("keyup", atualizarSeletorBloco);
   ed.addEventListener("mouseup", atualizarSeletorBloco);
+}
+
+// HTML colado → estrutura limpa. Cores e realces viram as classes do editor quando casam com a
+// paleta (normalizarCores); o resto de estilo cai.
+const COLAR_TAGS = /^(P|BR|H1|H2|H3|H4|H5|H6|UL|OL|LI|B|STRONG|I|EM|U|S|A|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|BLOCKQUOTE|PRE|CODE|HR|SUB|SUP|MARK|SPAN)$/;
+export function limparColagem(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = String(html || "").replace(/<!--[\s\S]*?-->/g, "");
+  tpl.content.querySelectorAll("style, script, meta, link, title, xml, o\\:p").forEach((n) => n.remove());
+  normalizarCores(tpl.content);
+  for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
+    const tag = n.tagName.toUpperCase();
+    if (!COLAR_TAGS.test(tag)) { n.replaceWith(...n.childNodes); continue; }
+    for (const at of [...n.attributes]) {
+      const nome = at.name.toLowerCase();
+      const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value));
+      if (!fica) n.removeAttribute(at.name);
+    }
+    if (tag === "SPAN" && !n.attributes.length) n.replaceWith(...n.childNodes);
+  }
+  tpl.content.querySelectorAll("table").forEach((t) => t.classList.add("rt-tabela"));
+  // Célula vazia do Word vem sem nada: o cursor não entra nela.
+  tpl.content.querySelectorAll("td, th").forEach((c) => { if (!c.textContent.trim() && !c.querySelector("br")) c.appendChild(document.createElement("br")); });
+  const d = document.createElement("div");
+  d.appendChild(tpl.content.cloneNode(true));
+  return d.innerHTML;
 }
 
 // Marcar/desmarcar tarefa fora do editor (leitura): devolve o HTML novo ou null.

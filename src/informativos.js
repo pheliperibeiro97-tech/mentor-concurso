@@ -358,7 +358,7 @@ export async function importarInformativoUI(app, trib, n) {
     abrirAdicionarIndicacao(app, "juris", "meta", { itens: r.itens, tribunal: trib === "JT" ? "STJ" : trib, fonte: { rotulo: trib === "JT" ? `Jurisprudência em Teses ${alvo} (STJ)` : `Informativo ${alvo} do ${trib}`, url: r.url } });
     toast(`${r.itens.length} ${trib === "JT" ? "teses" : "julgados"} d${nomeEdicao(trib, alvo)}. Revise e adicione.`);
   } else {
-    abrirAdicionarIndicacao(app, "juris", "meta", { textoInicial: `${trib === "JT" ? "Jurisprudência em Teses" : "Informativo"} nº ${alvo} — ${trib === "JT" ? "STJ" : trib}\n\n${r.texto}` });
+    abrirAdicionarIndicacao(app, "juris", "meta", { textoInicial: `${trib === "JT" ? "Jurisprudência em Teses" : "Informativo"} nº ${alvo} · ${trib === "JT" ? "STJ" : trib}\n\n${r.texto}` });
     toast("Não reconheci o formato desta edição; o texto veio para você conferir e processar.", "erro");
   }
 }

@@ -5,6 +5,8 @@
 //    salvamento automático — sem janela, sem botão «Salvar».
 // Enquanto o cursor está no editor, o app não redesenha a tela a cada gravação (main.js respeita
 // [data-sem-rerender]); o redesenho pendente acontece quando o foco sai da página.
+import { ehDocx, docxParaHTML } from "../docx.js";
+import { lerArquivoTexto } from "../pdf.js";
 import { bindActions, toast, escolher, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
 import { esc } from "../util.js";
 import { icone } from "../icones.js";
@@ -49,7 +51,7 @@ function arvoreHTML(st) {
         <button type="button" class="cad-mini" data-action="cad-nova-pag" data-cad="${esc(c.id)}" data-tip="Nova página neste caderno" aria-label="Nova página em ${esc(c.nome)}">${icone("plus")}</button>
         <button type="button" class="cad-mini" data-action="cad-menu" data-cad="${esc(c.id)}" data-tip="Subcaderno, renomear, apagar" aria-label="Opções de ${esc(c.nome)}">${icone("ellipsis")}</button>
       </div>
-      ${aberto ? `${fs.map((f) => no(f, nivel + 1)).join("")}${ps.map((r) => pag(r, nivel + 1)).join("")}${!fs.length && !ps.length ? `<p class="cad-vazio muted small" style="--nivel:${nivel + 1}">Vazio — toque em + para criar uma página.</p>` : ""}` : ""}
+      ${aberto ? `${fs.map((f) => no(f, nivel + 1)).join("")}${ps.map((r) => pag(r, nivel + 1)).join("")}${!fs.length && !ps.length ? `<p class="cad-vazio muted small" style="--nivel:${nivel + 1}">Vazio. Toque em + para criar uma página.</p>` : ""}` : ""}
     </div>`;
   };
   const soltas = st.resumos.filter((r) => !r.cadernoId || !cads.some((c) => c.id === r.cadernoId)).sort((a, b) => titulo(a).localeCompare(titulo(b), "pt-BR"));
@@ -94,6 +96,7 @@ function paginaHTML(st, r) {
       <button type="button" class="cad-voltar lnk" data-action="cad-fechar">${icone("chevron-left")} Cadernos</button>
       <nav class="cad-caminho small muted" aria-label="Caminho">${caminho.length ? caminho.map((c) => esc(c.nome)).join(` <span aria-hidden="true">›</span> `) : "Sem caderno"}</nav>
       <span class="cad-salvo small muted" data-cad-salvo aria-live="polite">${salvoHTML(r.editadoEm || r.data)}</span>
+      <button type="button" class="btn btn-ia btn-sm cad-gerar-topo" data-action="cad-gerar" aria-label="Gerar com IA">${icone("sparkles")} Gerar</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="cad-pdf" data-tip="Salvar em PDF ou imprimir">${icone("file-down")} PDF</button>
       <button type="button" class="btn btn-ghost btn-sm cad-mais" data-action="cad-pag-menu" aria-label="Mais ações da página">${icone("ellipsis")}</button>
     </div>
@@ -102,7 +105,7 @@ function paginaHTML(st, r) {
       <button type="button" class="cad-chip-vinc" data-action="cad-vincular">${icone("tag")} ${top ? esc((disc ? disc.nome + " · " : "") + top.nome) : disc ? esc(disc.nome) : "Vincular a um tópico"}</button>
       ${origemIA ? `<span class="selo selo-amarelo">${icone("bot")} gerado pela IA · revise e ajuste</span>` : ""}
     </div>
-    ${toolbarHTML({ arquivo: false })}
+    ${toolbarHTML({ arquivo: true })}
     <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
 }
 
@@ -123,9 +126,9 @@ export function renderCaderno(cont, app) {
       </div>
       <div class="cad-arvore">${busca.trim() ? resultadosHTML(st) : arvoreHTML(st) || `<p class="cad-vazio muted small">Nenhum caderno ainda.</p>`}</div>
       <div class="cad-lado-acoes">
-        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">${icone("file-plus")} Página</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">${icone("folder-plus")} Caderno</button>
-        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes, de um material) ou compilar do seu conteúdo — ele abre como página aqui.">${icone("sparkles")} Gerar</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">Adicionar página</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">Adicionar caderno</button>
+        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes ou de um material) ou compilar do seu conteúdo: ele abre como página aqui.">${icone("sparkles")} Gerar com IA</button>
       </div>
     </aside>
     <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r)}</section>
@@ -154,11 +157,27 @@ export function renderCaderno(cont, app) {
       if (salvoEl) salvoEl.innerHTML = `<span class="cad-salvando">Salvando…</span>`;
     };
     ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar });
+    // v0.24 (G12): importar Word (.docx, com títulos, listas e tabelas), PDF ou .txt para a página.
+    cont.querySelector(".cad-pagina [data-rt-arquivo]")?.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      try {
+        const html = ehDocx(f)
+          ? await docxParaHTML(f)
+          : (await lerArquivoTexto(f, store.get().config, "um material de estudo: extraia o conteúdo na íntegra, na ordem de leitura")).split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+        if (!html.trim()) return toast("Não achei texto nesse arquivo.", "erro");
+        ed.insertAdjacentHTML("beforeend", sanitize(html));
+        salvar();
+        toast(`Conteúdo de «${f.name}» trazido para a página.`, "ok");
+      } catch (err) { toast(`Não consegui ler «${f.name}»: ${err && err.message ? err.message : err}`, "erro"); }
+    });
     tit.addEventListener("input", () => {
       cont.querySelectorAll(`[data-tit-pag="${CSS.escape(r.id)}"]`).forEach((x) => { x.textContent = tit.value.trim() || "Sem título"; });
       salvar();
     });
-    tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ed.focus(); } });
+    // Enter ou Tab no título: vai direto para o texto (o título é uma linha só; recuo é no texto).
+    tit.addEventListener("keydown", (e) => { if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); ed.focus(); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); } });
     // Sair da página com gravação pendente: grava já.
     // (Depois que o foco pousar no destino: gravar no meio da troca redesenhava o app com o foco
     // «no ar», e o campo clicado — a busca, por exemplo — deixava de existir.)

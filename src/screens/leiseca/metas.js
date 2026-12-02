@@ -38,13 +38,13 @@ function secoesDaLei(st, norma) {
 export function abrirNovaMeta(app, tipo) {
   const { store } = app;
   const st = store.get();
-  const opcDisc = `<option value="">— Geral (sem vínculo) —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcDisc = `<option value="">Geral (sem vínculo)</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const normas = tipo === "lei" ? normasComTexto(st) : [];
   const temEstrutura = normas.length > 0;
   // A lei aberta no leitor já vem escolhida (02/12/2026, auditorias).
   const leiAberta = tipo === "lei" && S.leiAtiva && normas.includes(S.leiAtiva.lei) ? S.leiAtiva.lei : normas[0];
   const opcLei = normas.map((n) => `<option value="${esc(n)}" ${n === leiAberta ? "selected" : ""}>${esc(nomeAmigavelLei(n))}</option>`).join("");
-  const secoesHTML = (norma) => { const secs = secoesDaLei(st, norma); return secs.length ? secs.map((s, i) => `<option value="${i}">${esc(s.label)} — ${s.n} art.</option>`).join("") : `<option value="">(sem seções detectadas nesta lei)</option>`; };
+  const secoesHTML = (norma) => { const secs = secoesDaLei(st, norma); return secs.length ? secs.map((s, i) => `<option value="${i}">${esc(s.label)} · ${s.n} art.</option>`).join("") : `<option value="">(sem seções detectadas nesta lei)</option>`; };
   let modo = temEstrutura ? "estrutura" : "livre"; // #22: estruturada por padrão quando a lei tem estrutura
   const { fechar } = abrirJanela({
     titulo: tipo === "juris" ? "Nova meta de leitura (jurisprudência)" : "Nova meta de leitura (lei seca)",
@@ -58,7 +58,7 @@ export function abrirNovaMeta(app, tipo) {
         <button data-meta-modo="cronograma" data-tip="Várias metas de uma vez, a partir de um cronograma de leitura.">Cronograma</button>
       </div>
       ${temEstrutura ? `<div class="meta-sec" data-sec="estrutura">
-        <p class="muted small u-m-0 u-mb-12">Escolha uma <b>Parte / Título / Capítulo</b> — a meta cobre exatamente esses artigos e mostra o progresso.</p>
+        <p class="muted small u-m-0 u-mb-12">Escolha uma <b>Parte / Título / Capítulo</b>: a meta cobre exatamente esses artigos e mostra o progresso.</p>
         <div class="form-row"><label class="u-grow">Lei <select id="meta-lei">${opcLei}</select></label></div>
         <label class="u-block u-mt-8">Seção <select id="meta-secao">${secoesHTML(leiAberta)}</select></label>
         <div class="meta-preview muted small u-mt-8" id="meta-prev"></div>
@@ -81,7 +81,7 @@ export function abrirNovaMeta(app, tipo) {
       <details class="meta-opcionais u-mt-8"><summary>Vincular e observação (opcional)</summary>
       <div class="form-row u-mt-8">
         <label>Disciplina <select id="meta-disc">${opcDisc}</select></label>
-        <label>Tópico (opcional) <select id="meta-top"><option value="">— sem tópico —</option></select></label>
+        <label>Tópico (opcional) <select id="meta-top"><option value="">Sem tópico</option></select></label>
       </div>
       <label class="u-block u-m-0 u-mt-8">Observação (opcional)
         <input id="meta-obs" placeholder="lembrete, prazo, prioridade…" /></label>
@@ -162,7 +162,7 @@ export function abrirQuebrarMeta(app, tipo, id) {
   abrirJanela({
     titulo: "Dividir meta em etapas",
     corpoHTML: `<div class="card form-leiseca">
-      <p class="muted small u-m-0 u-mb-8">Meta: <b>${esc(mae.referencia)}</b>. Escreva <b>uma etapa por linha</b> — cada uma vira uma tarefa. A meta original é substituída pelas etapas.</p>
+      <p class="muted small u-m-0 u-mb-8">Meta: <b>${esc(mae.referencia)}</b>. Escreva <b>uma etapa por linha</b>: cada uma vira uma tarefa. A meta original é substituída pelas etapas.</p>
       <textarea id="qm-partes" rows="6" placeholder="${esc("Ex.:\nLer art. 1º a 5º da CF\nLer art. 6º a 10 da CF\nLer art. 11 a 20 da CF")}"></textarea>
       <div class="form-acoes">
         <button class="btn btn-ghost" data-action="qm-cancelar">Cancelar</button>
@@ -214,7 +214,7 @@ function adMetas(st, disciplinaNome, lista = []) {
     atencao: (m) => {
       const r = String(m.ref || "").trim();
       if (!r) return "Referência vazia";
-      if (!normaDoTextoMeta(r) && !intervalo(r)) return "Referência incompleta — sem norma nem artigos";
+      if (!normaDoTextoMeta(r) && !intervalo(r)) return "Referência incompleta: sem norma nem artigos";
       return "";
     },
     linha: (m, i, { modo }) => {
@@ -239,7 +239,7 @@ function adMetas(st, disciplinaNome, lista = []) {
 export function abrirImportarMetas(app, tipo) {
   const { store } = app;
   const st = store.get();
-  const opcDisc = `<option value="">— Geral (sem vínculo) —</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcDisc = `<option value="">Geral (sem vínculo)</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const estado = { linhas: null, texto: "", disciplinaId: "", pv: null };
   const adMetasDo = (st2, e) => adMetas(st2, (st2.disciplinas.find((d) => d.id === e.disciplinaId) || {}).nome || "", e.linhas || []);
   // Limpa uma linha de tabela/cronograma → instrução de leitura (tira nº de coluna, datas soltas, |, tabs).
@@ -343,7 +343,7 @@ export function metasCorpoHTML(st, tipo, lista, r, store) {
   // Fase 5 — sem dashboard duplicado: UMA linha-resumo (progresso · ritmo · previsão) + link
   // para o Planejamento. Metas diárias, revisões vencendo e calendário da semana vivem no
   // Planejamento, na Central de Revisões e no Hoje — aqui ficam só as METAS de leitura.
-  const linkPlanejar = `<button class="lnk" data-action="ir-planejamento" data-tip="Cronograma da semana, metas do dia e revisões — no Planejamento global.">${icone("calendar-days")} Planejar a semana ${icone("arrow-right")}</button>`;
+  const linkPlanejar = `<button class="lnk" data-action="ir-planejamento" data-tip="Cronograma da semana, metas do dia e revisões: no Planejamento global.">${icone("calendar-days")} Planejar a semana ${icone("arrow-right")}</button>`;
   const resumo = `<div class="estudar-tira metas-resumo">
       ${pano && pano.total ? `<span class="et-item" data-tip="${pano.lidos} de ${pano.total} lidos · ${pano.pctDominado}% dominado · faltam ${pano.faltam}">${icone("book-open")}<b>${pano.pct}%</b> lido (${pano.lidos}/${pano.total})</span>
       <span class="et-item" data-tip="Média de artigos lidos por dia de estudo.">${icone("zap")}<b>${pano.ritmoDia || "—"}</b> artigos/dia</span>
@@ -388,7 +388,7 @@ export function metasCorpoHTML(st, tipo, lista, r, store) {
   }
   return `${resumo}
     <section class="plan-sec">
-      <div class="plan-sec-head">${icone("list-checks")} Metas de leitura ${pend.length ? `<span class="muted small">— ${plural(pend.length, "pendente", "pendentes")}</span>` : ""}</div>
+      <div class="plan-sec-head">${icone("list-checks")} Metas de leitura ${pend.length ? `<span class="muted small">: ${plural(pend.length, "pendente", "pendentes")}</span>` : ""}</div>
       ${listaHTML}
     </section>`;
 }

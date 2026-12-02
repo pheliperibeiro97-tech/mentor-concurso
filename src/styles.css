@@ -300,6 +300,9 @@ a, .lnk { color: var(--link, var(--primary)); cursor: pointer; transition: color
 /* Botões herdam a cor do texto por padrão (a cor de sistema é escura e quebrava
    no tema escuro). Componentes com cor própria (.btn, chips etc.) continuam mandando. */
 button { color: inherit; }
+/* v0.24 (F1): controles de formulário NÃO herdam a fonte por padrão do navegador — sem isto,
+   todo <button> sem classe própria caía em Arial (menus «…», seletor de concurso, opções). */
+button, input, select, textarea { font-family: inherit; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-xs); }
 .spacer { flex: 1; }
@@ -4676,7 +4679,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
    à direita (não é uma barra de confirmar/cancelar, é o próprio corpo da pergunta). */
 .modal-acoes.u-wrap { justify-content: center; }
 /* Seletor "qual tipo?" (Questões/Revisar): opções iguais, em lista, com ícone — sem destacar só a 1ª. */
-.modal-lista .escolha-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+.modal-lista .escolha-item { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; text-align: left;
   white-space: normal; height: auto; line-height: 1.35; padding: 12px 14px; font-weight: var(--fw-medium); }
 .modal-lista .escolha-item svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: color var(--dur-1); }
 .modal-lista .escolha-item:hover { border-color: var(--primary); }
@@ -7741,7 +7744,11 @@ body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
 
 /* Onda 9 (WCAG 2.5.8): alvo mínimo de 24×24 px. Link-botão só com ícone (editar, remover…) e os
    links de texto dos dias do Planejamento tinham 15–20 px de altura. */
-button.lnk:has(> svg:only-child) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+/* v0.24 (F2): sem justify-content — `:only-child` ignora nó de texto, então a regra casava também
+   «ícone + texto» e centralizava itens de menu. inline-flex já abraça o ícone sozinho. */
+/* :where() = especificidade zero: é um PISO de acessibilidade, não pode vencer regras de
+   componente (ela mostrava as setas «subir/descer», que são só do toque, no computador). */
+:where(button.lnk:has(> svg:only-child)) { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; }
 .dia-add, .dia-folga-set, .dia-folga-btn { min-height: 24px; display: inline-flex; align-items: center; }
 
 
@@ -8313,7 +8320,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
    desconta os dois (em rem, acompanha fonte maior). */
 .mm-corpo:has(> .pv-shell) { scroll-padding-top: 7.5rem; scroll-padding-bottom: 5.5rem; }
 /* Na página (#content) a correção é por JS no focusin (revisao-lote.js): o rodapé fixo muda de altura com a largura. */
-.pv-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.pv-mono { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .pv-muted { color: var(--muted); }
 .pv-sp { flex: 1 1 auto; }
 .pv-sep { color: var(--muted-2); }
@@ -8352,7 +8359,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-check.on { background: var(--primary); border-color: var(--primary); }
 .pv-check .ico { width: 14px; height: 14px; stroke-width: 3; }
 .pv-check:focus-visible, .pv-ico:focus-visible, .pv-decisao:focus-visible, .pv-letra:focus-visible, .pv-texto.is-curto:focus-visible { outline: none; box-shadow: var(--ring); }
-.pv-num { padding-top: 3px; text-align: right; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; } /* --muted: AA também sobre o fundo de alerta/fora */
+.pv-num { padding-top: 3px; text-align: right; font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; } /* --muted: AA também sobre o fundo de alerta/fora */
 .pv-conteudo { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .pv-texto { font-size: var(--fs-base); line-height: 1.5; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
 .pv-texto.is-curto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; cursor: pointer; border-radius: 4px; }
@@ -8379,7 +8386,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-espiar .ico { width: 14px; height: 14px; }
 .pv-alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .pv-alts li { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); border-radius: var(--radius-sm); }
-.pv-alts li b { font-family: var(--font-mono); font-weight: var(--fw-semibold); color: var(--muted); }
+.pv-alts li b { font-family: var(--font-sans); font-weight: var(--fw-semibold); color: var(--muted); }
 .pv-alts li.is-certa { color: var(--primary-d); background: var(--primary-soft); }
 .pv-alts li.is-certa b { color: var(--primary-d); }
 .pv-alts li .ico { width: 14px; height: 14px; margin-left: auto; flex-shrink: 0; align-self: center; }
@@ -8397,7 +8404,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-fix-tit .ico { width: 14px; height: 14px; }
 .pv-alts-marcar { display: flex; flex-direction: column; gap: 4px; }
 .pv-alt-btn { display: flex; gap: 10px; padding: 6px 10px; text-align: left; font-size: var(--fs-sm); color: var(--text); background: var(--surface); border: 1px solid var(--warn-line); border-radius: var(--radius-sm); cursor: pointer; }
-.pv-alt-btn b { font-family: var(--font-mono); color: var(--muted); }
+.pv-alt-btn b { font-family: var(--font-sans); color: var(--muted); }
 .pv-alt-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
 .pv-alerta-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; font-size: var(--fs-xs); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-pill); }
 .pv-alerta-tag .ico { width: 13px; height: 13px; }
@@ -8425,7 +8432,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize: vertical; field-sizing: content; }
 .pv-alts-ed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .pv-alts-ed li { display: flex; align-items: center; gap: 8px; }
-.pv-letra { flex-shrink: 0; width: 30px; height: 30px; padding: 0; font-family: var(--font-mono); font-weight: var(--fw-semibold); color: var(--muted); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 50%; cursor: pointer; }
+.pv-letra { flex-shrink: 0; width: 30px; height: 30px; padding: 0; font-family: var(--font-sans); font-weight: var(--fw-semibold); color: var(--muted); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 50%; cursor: pointer; }
 .pv-letra:hover { border-color: var(--primary); }
 .pv-letra.on { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 .pv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -8670,3 +8677,203 @@ body:has(.pv-shell) .toast.show { transform: none; }
 
   .pv-card-pagina { --pv-pad: 16px; }
 }
+
+/* v0.24 (F4): escolha COMPACTA (Agendar «Em que dia?» e similares): janela estreita, uma linha por
+   opção, rótulo à esquerda e detalhe à direita — a janela de 440 px com itens centralizados
+   parecia uma tabela larga demais para «Hoje 01/12». */
+.modal.modal-compacto { width: min(340px, calc(100vw - 32px)); padding: 18px 16px 14px; }
+.modal-compacto .modal-msg { font-weight: var(--fw-semibold); margin-bottom: 4px; }
+.modal-compacto .modal-lista { gap: 2px !important; }
+.modal-compacto .escolha-item { min-height: 40px; padding: 8px 10px; border-color: transparent; background: transparent; box-shadow: none; font-weight: var(--fw-medium); }
+.modal-compacto .escolha-item:hover, .modal-compacto .escolha-item:focus-visible { background: var(--surface-2); border-color: transparent; transform: none; }
+.modal-compacto .escolha-item-txt { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
+.modal-compacto .escolha-item-desc { font-variant-numeric: tabular-nums; }
+
+/* v0.24 (C1): geometria ÚNICA do chat. Os botões flutuantes saíram para a barra superior; o
+   painel ainda subia 90–160 px do chão (espaço deles) e ficava solto no meio, com um buraco
+   embaixo. Agora o painel nasce do botão do Mentor na barra e desce até a base, como a coluna
+   ancorada da tela Mentor IA. No modo leitura em foco (.fc-foco) os flutuantes voltam, e ele
+   segue a regra antiga. */
+@media (min-width: 901px) {
+  body:not(:has(.fc-foco)) .chat-panel:not(.ancorado) {
+    top: calc(57px + 12px + env(safe-area-inset-top)); bottom: 16px; right: 16px;
+    width: 400px; height: auto; max-height: none;
+  }
+  body:not(:has(.fc-foco)) .chat-panel.expandido:not(.ancorado) { width: min(640px, calc(100vw - 32px)); }
+}
+@media (max-width: 900px) {
+  body:not(:has(.fc-foco)) .chat-panel {
+    left: 8px; right: 8px; width: auto; max-width: none;
+    top: calc(60px + env(safe-area-inset-top)); bottom: calc(68px + env(safe-area-inset-bottom));
+    height: auto; max-height: none;
+  }
+}
+/* v0.24 (C2): rótulo das sugestões, linhas mais compactas e «O que o Mentor pode fazer» expansível. */
+.chat-boas-rot { margin: 0 0 6px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.chat-boas .chat-chip { padding: 9px 6px; border-radius: var(--radius-xs); font-weight: var(--fw-regular); line-height: 1.35; }
+.chat-boas .chat-chip span { min-width: 0; }
+.chat-poss { margin-top: 14px; font-size: var(--fs-xs); color: var(--text-2); }
+.chat-poss summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--muted); font-weight: var(--fw-medium); padding: 6px 2px; border-radius: var(--radius-xs); }
+.chat-poss summary::-webkit-details-marker { display: none; }
+.chat-poss summary:hover { color: var(--text); }
+.chat-poss summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.chat-poss summary svg { width: 14px; height: 14px; transition: transform var(--dur-1); }
+.chat-poss[open] summary svg { transform: rotate(90deg); }
+.chat-poss ul { margin: 4px 0 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.chat-poss b { color: var(--text); font-weight: var(--fw-semibold); }
+
+/* v0.24 (H6): detalhes da tarefa em foco, dentro do cartão de foco. */
+.foco-det { margin: 10px 0 2px; display: flex; flex-direction: column; gap: 8px; max-width: 62ch; }
+.foco-det-nota { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.55; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.foco-det-nota.aberta { display: block; -webkit-line-clamp: unset; }
+.foco-det-mais { align-self: flex-start; font-size: var(--fs-xs); margin-top: -4px; }
+.foco-det-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--fs-xs); color: var(--muted); }
+.foco-det-meta > span { display: inline-flex; align-items: center; gap: 5px; }
+.foco-det-meta .ico { width: 13px; height: 13px; }
+.foco-det-edit { font-size: var(--fs-xs); margin-left: auto; }
+/* H5: valor do aproveitamento com o denominador ao lado. */
+.and-val { display: inline-flex; align-items: baseline; gap: 6px; }
+.and-val .muted { font-size: var(--fs-xs); }
+/* v0.24 (P4): a alça de arrastar das tarefas sem data aparece no passar do mouse, como na semana. */
+.missao-item:hover .dia-grip, .missao-item:focus-within .dia-grip { opacity: 1; }
+.missao-item.arrastavel { cursor: grab; }
+.missao-item.arrastavel:active { cursor: grabbing; }
+/* v0.24 (P3): observação dentro do editar da tarefa (semana e sem data). */
+.miss-obs-input { width: 100%; min-height: 56px; margin-top: 8px; resize: vertical; font-size: var(--fs-sm); line-height: 1.45; }
+.dia-item-corpo .missao-nota { margin-left: 0; }
+
+/* v0.24: caixa de seleção ÚNICA do app (antes: nativas em dois tamanhos + três desenhos próprios).
+   :where() = especificidade zero, então chaves/interruptores com estilo próprio continuam valendo. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; min-height: 0; margin: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 5px; background: var(--surface);
+  cursor: pointer; position: relative; vertical-align: -3px;
+  transition: background var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+input[type="checkbox"]:hover { border-color: var(--primary); }
+input[type="checkbox"]:checked { background: var(--primary); border-color: var(--primary); }
+input[type="checkbox"]:checked::after { content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 8px;
+  border: solid var(--on-primary, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type="checkbox"]:indeterminate { background: var(--primary); border-color: var(--primary); }
+input[type="checkbox"]:indeterminate::after { content: ""; position: absolute; left: 3px; right: 3px; top: 6.5px; height: 2px; background: var(--on-primary, #fff); border-radius: 1px; }
+input[type="checkbox"]:focus-visible { outline: none; box-shadow: var(--ring); }
+input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+
+/* v0.24 (P5): tarefas sem data no MESMO desenho das linhas da semana: sem fundo colorido,
+   barra fina da categoria à esquerda, divisória leve. */
+.missao-item, [data-tema="escuro"] .missao-item { position: relative; background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--border) !important;
+  border-radius: 0; margin-bottom: 0; padding: 12px 8px 12px 18px; box-shadow: none !important; align-items: center; }
+.missao-item:hover { background: var(--surface-2) !important; }
+.missao-item::before { content: ""; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--muted-2); }
+.missao-item.m-material::before { background: var(--primary-l); } .missao-item.m-leiseca::before { background: var(--cat-lei); }
+.missao-item.m-juris::before { background: var(--cat-juris); } .missao-item.m-pratica::before { background: var(--accent-green); }
+.missao-item.m-revisao::before { background: var(--cat-rev, var(--amber)); }
+.missao-item .missao-check { margin: 0; }
+.missao-item.drop-antes { box-shadow: inset 0 2px 0 0 var(--primary) !important; }
+/* «Adicionar tarefa» numa linha só, alinhado à esquerda, na coluna do dia. */
+.dia-rotulo .dia-add { white-space: nowrap; text-align: left; }
+
+/* O tamanho vai com !important de propósito: várias regras antigas dão `width: auto` a checkbox
+   (pensado para a caixa nativa) e, com aparência própria, isso a deixaria com 3 px. */
+input[type="checkbox"] { width: 18px !important; height: 18px !important; min-width: 18px; padding: 0 !important; box-sizing: border-box; border-radius: 5px; }
+/* v0.24 (M1/M2): Atenção e Melhorar com o mesmo título de seção do plano; lista alinhada ao ícone. */
+.mentor-listas { gap: 24px; }
+.mentor-listas > .mentor-grupo { margin-top: 0; }
+.mentor-listas ul { padding-left: 23px; }
+.mentor-listas li { text-align: left; }
+.mentor-sel-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.mentor-sel-linha p { margin: 0; flex: 1 1 320px; }
+/* v0.24 (M4): edição na linha do que o Mentor sabe de você. */
+.mem-item.mem-editando { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
+.mem-ed-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mem-ed-linha .sp { flex: 1; }
+.mem-ed-nat { width: auto; min-width: 170px; }
+.mem-ed-ate { display: inline-flex; align-items: center; gap: 6px; }
+.mem-ed-ate[hidden] { display: none; }
+.mem-ed-ate input { width: auto; }
+/* v0.24 (M3): Panorama no desenho de LISTA do app (como Plano de hoje e Tarefas): sem faixa azul,
+   sem cartão por item; ícone do tipo à esquerda, ação principal encostada na borda direita
+   (as secundárias aparecem no passar do mouse, à esquerda dela, em vez de reservar espaço vazio). */
+.mentor-alertas { gap: 0; border-top: 1px solid var(--border); }
+.mentor-alertas li, [data-tema="escuro"] .mentor-alertas li { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 10px 4px; box-shadow: none; }
+.mentor-alertas li:hover { background: var(--surface-2); box-shadow: none; }
+.mentor-alertas .ponto-ico { display: inline-flex; color: var(--muted); flex: none; }
+.mentor-alertas .ponto-ico .ico { width: 16px; height: 16px; }
+.mentor-alertas .ponto-acoes { gap: 14px; }
+.mentor-alertas .ponto-cta, [data-tema="escuro"] .mentor-alertas .ponto-cta { background: transparent; border: 0; padding: 2px 0; border-radius: 0; color: var(--link, var(--primary)); font-size: var(--fs-sm) !important; }
+.mentor-alertas .ponto-cta:hover { background: transparent; color: var(--primary-d); text-decoration: underline; }
+/* v0.24 (E3): Dossiê compacto = tabela da Estrutura com números por coluna. */
+.ddx-tab .ddx-c-nome { width: 100%; }
+.ddx-tab .ddx-c-n { text-align: right; white-space: nowrap; padding-left: 18px; font-variant-numeric: tabular-nums; }
+.ddx-tab .ddx-c-t { min-width: 72px; }
+.ddx-top { all: unset; box-sizing: border-box; display: inline-flex; align-items: flex-start; gap: 6px; cursor: pointer; color: var(--text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.ddx-top:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 3px; }
+.ddx-top:focus-visible { box-shadow: var(--ring); border-radius: 4px; }
+.ddx-ok { display: inline-flex; color: var(--success, var(--primary)); margin-top: 2px; }
+.ddx-ok .ico { width: 14px; height: 14px; }
+.ddx-zero { color: var(--muted-2, var(--muted)); }
+.ddx-linha-ok .ddx-top { color: var(--text-2); }
+.fila-todos { display: flex; justify-content: flex-end; padding-top: 8px; }
+/* v0.24 (G4): tipos do estúdio com identidade: selo do ícone, nome e para que serve. */
+.est-saidas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.est-saida { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 60px; padding: 10px 14px; text-align: left; border-radius: var(--radius); }
+.est-saida-ico { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; flex: none; background: var(--surface-2); color: var(--muted); transition: background var(--dur-1), color var(--dur-1); }
+.est-saida-ico .ico { width: 18px; height: 18px; }
+.est-saida-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.est-saida-txt b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.est-saida-txt span { font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-regular); }
+.est-saida.on .est-saida-ico { background: var(--primary); color: var(--on-primary); }
+.est-saida.on .est-saida-txt b { color: var(--primary-d); }
+[data-tema="escuro"] .est-saida.on .est-saida-txt b { color: var(--primary-l); }
+.est-topicos { margin: 10px 0 0; color: var(--text-2); display: flex; gap: 6px; align-items: baseline; }
+.est-topicos .ico { width: 13px; height: 13px; flex: none; transform: translateY(2px); }
+/* v0.24 (G7): «Ajustar» do estúdio. Ordem lógica (resumo → painel → Gerar), rótulos numa coluna,
+   chips todos na mesma altura (antes a caixa de número esticava os de quantidade em círculos). */
+.est-rodape > .est-ajustes { order: 0; }
+.est-rodape > .cfg-painel { order: 1; margin-top: 0; }
+.est-rodape > .btn-ia { order: 2; }
+.est-rodape > .cfg-painel:not([hidden]) + .btn-ia, .est-rodape > .cfg-painel:not([hidden]) ~ .btn-ia { margin-left: auto; }
+.cfg-painel .num-linha { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.cfg-painel .nivel-chips { align-items: center; gap: 6px; }
+.cfg-painel .nivel-chips .chip { height: 32px; min-width: 40px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); font-size: var(--fs-sm); }
+.cfg-painel .num-input, .cfg-painel .est-n { width: 72px !important; height: 32px; min-height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
+.cfg-painel .est-campo { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; font-size: var(--fs-sm); }
+/* v0.24 (G10): como o resumo deve sair (sempre à vista no resumo). */
+.est-resumo-modo { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.est-rm-linha { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; }
+.est-rm-rot { font-size: var(--fs-sm); color: var(--text-2); font-weight: var(--fw-medium); padding-top: 7px; }
+.est-rm-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.est-rm-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1); }
+.est-rm-op b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.est-rm-op span { font-size: var(--fs-xs); color: var(--muted); }
+.est-rm-op:hover { border-color: var(--primary-soft-border, var(--primary)); }
+.est-rm-op.on { border-color: var(--primary); background: var(--primary-soft); }
+.est-rm-op.on b { color: var(--primary-d); }
+.est-rm-op:focus-visible { outline: none; box-shadow: var(--ring); }
+.est-resumo-modo .nivel-chips { align-items: center; gap: 6px; }
+.est-resumo-modo .nivel-chips .chip { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; }
+@media (max-width: 560px) { .est-rm-linha { grid-template-columns: 1fr; gap: 6px; } .est-rm-rot { padding-top: 0; } .est-rm-ops { grid-template-columns: 1fr; } }
+/* v0.24 (K6): tamanho de letra do trecho; citação com hierarquia própria (menor, itálica). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-fs-p { font-size: .85em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-fs-g { font-size: 1.25em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-fs-gg { font-size: 1.55em; line-height: 1.35; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote:not(.rt-callout) { font-size: .92em; font-style: italic; line-height: 1.6; }
+.rt-toolbar .rt-tam { width: auto; min-width: 0; }
+/* v0.24 (K8): «Gerar com IA» ocupa a linha de cima da lateral (antes o flex:1 dos botões o
+   espremia ao lado de Página e Caderno e ele aparecia cortado como «Gera»). */
+.cad-lado-acoes .btn.cad-gerar { flex: 1 0 100%; order: -1; justify-content: center; }
+/* v0.24 (K8): em tela estreita a lateral some com a página aberta; o Gerar vem para o topo dela. */
+.cad-gerar-topo { display: none; }
+@media (max-width: 900px) { .cad-gerar-topo { display: inline-flex; } }
+/* v0.24 (G11): menu suspenso que não cabe abaixo abre para cima (classe posta por main.js). */
+details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4px) !important; }
+/* v0.24 (G8): seta da disciplina em Materiais centrada no próprio quadro (antes era inline: o giro
+   de 90° a alinhava ao nome só quando aberta; recolhida ficava abaixo da linha do texto). */
+.doc-grupo > summary .doc-grupo-seta { display: inline-grid; place-items: center; line-height: 0; }
+.doc-grupo > summary .doc-grupo-seta .ico { width: 16px; height: 16px; display: block; }
+/* v0.24: itens do plano do Mentor são <label>; a regra global de label os deixava acinzentados,
+   como se estivessem desativados. E Atenção/Melhorar no mesmo nível, sem divisória só de um lado. */
+.mentor-item { color: var(--text); }
+.mentor-listas > .mentor-grupo { border-top: 0; padding-top: 0; }
+.mentor-listas { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }

@@ -11,9 +11,9 @@
 //  - o resto fica RECOLHIDO numa linha («5 questões · Múltipla escolha · Médio · Ajustar») que
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
-import { LIMITE_TEXTO_GERAR } from "../ia-provider.js";
+import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, escolherTopicos, plural } from "../ui.js";
-import { listarFontes, montarEscopoMulti, fontesDoTopico } from "../fontes-multi.js";
+import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO } from "../fontes-multi.js";
 import { lerArquivoTexto } from "../pdf.js";
 import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
@@ -32,7 +32,7 @@ const TIPOS = {
 // Saídas que aceitam um TRECHO (v0.23): as que já guardam origem por item. Resumo e mapa ficam de
 // fora até terem onde guardar a página do trecho — não se anuncia o que não funciona.
 const TRECHO_ACEITA = ["questoes", "ce", "flashcards"];
-const SAIDAS = [["resumo", "Resumo", "file-text"], ["questoes", "Questões", "notebook-pen"], ["flashcards", "Flashcards", "layers"], ["mapa", "Mapa mental", "network"]];
+const SAIDAS = [["resumo", "Resumo", "file-text", "para ler e revisar"], ["questoes", "Questões", "notebook-pen", "para treinar como na prova"], ["flashcards", "Flashcards", "layers", "para memorizar"], ["mapa", "Mapa mental", "network", "para ver o todo"]];
 const NIVEIS = [["facil", "Fácil"], ["medio", "Médio"], ["dificil", "Difícil"], ["muito_dificil", "Muito difícil"], ["avancada", "Avançada"]];
 const FONTES_ACERVO = [["material", "Materiais"], ["flashcards", "Flashcards"], ["erros", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
 
@@ -43,6 +43,18 @@ const DESTINO = { flashcards: "flashcards", questoes: "pratica", ce: "pratica-ce
 const CHAVE_PREFS = "mentor_estudio_prefs_v1";
 const lerPrefs = () => { try { return JSON.parse(localStorage.getItem(CHAVE_PREFS) || "{}") || {}; } catch { return {}; } };
 const gravarPrefs = (p) => { try { localStorage.setItem(CHAVE_PREFS, JSON.stringify(p)); } catch { /* sem espaço */ } };
+
+// Nomes de tópicos para mostrar o escopo escolhido (com a disciplina; até 3 nomes + «e mais N»).
+function nomesTopicos(st, ids) {
+  const nomes = (ids || []).map((id) => {
+    const t = st.topicos.find((x) => x.id === id);
+    if (!t) return "";
+    const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
+    const n = t.nome.length > 60 ? t.nome.slice(0, 58) + "…" : t.nome;
+    return d ? `${d.nome} · ${n}` : n;
+  }).filter(Boolean);
+  return nomes.length <= 3 ? nomes.join("; ") : `${nomes.slice(0, 3).join("; ")} e mais ${nomes.length - 3}`;
+}
 
 // Contexto (disciplina · tópico) do material, para o usuário se situar.
 function contextoDoMaterial(st, doc) {
@@ -88,10 +100,14 @@ export function abrirSeletorEscopo(app, o = {}) {
     modo: modoInicial, // "material" | "varias" | "acervo"
     docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
     n: prefDe(tipo).n || cfg.padrao, dificuldade: prefDe(tipo).dificuldade || "medio",
+    // v0.24 (G10): como o resumo sai. Sempre visível no resumo (nada escondido em «Ajustar»).
+    profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
+    estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
+    forma: new Set((prefs.resumo && prefs.resumo.forma) || ["pegadinhas"]),
     sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0,
     cadernoId: cadernoId || "",
     ajustes: false,
-    acervo: new Set(["material"]), acervoTopicos: topicoId ? [topicoId] : "todos", acervoIA: true,
+    acervo: new Set(["material"]), acervoTopicos: topicoId ? [topicoId] : "todos", acervoIA: true, topicosMarcados: topicoId ? [topicoId] : [],
   };
   let ocupado = false;
   let rerender = () => {};
@@ -109,6 +125,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     p.modo = estado.modo === "acervo" || estado.modo === "trecho" ? p.modo : estado.modo;
     if (cfg.pedeQuantidade) p[tipo] = { n: estado.n, dificuldade: estado.dificuldade };
     if (tipo === "questoes" || tipo === "ce") p.formatoQuestao = tipo === "ce" ? "ce" : "mc";
+    if (tipo === "resumo") p.resumo = { profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma] };
     gravarPrefs(p);
   };
 
@@ -147,6 +164,10 @@ export function abrirSeletorEscopo(app, o = {}) {
     const lote = store.iniciarLoteGeracao(rot);
     let qtd = 0, res = null;
     try {
+      if (tipo === "resumo") escopo.resumoOpts = {
+        profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma],
+        onProgresso: (i, n) => { if (n > 1) toast(`Resumindo a parte ${i} de ${n}…`); },
+      };
       res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
       qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
       if (!qtd) toast("A IA não retornou nada.", "erro");
@@ -161,7 +182,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     }
   }
 
-  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto — abri no caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
+  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto: abri no caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
 
   async function gerarDeMaterial() {
     const doc = (store.get().documentos || []).find((d) => d.id === estado.docId);
@@ -206,7 +227,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!estado.sel.size) return toast("Marque ao menos uma fonte.", "erro");
     let avisos = null;
     return executar(async () => {
-      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos });
+      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined });
       if (!e.texto) throw new Error("As fontes marcadas não têm texto para usar.");
       const av = e.avisos || {};
       if (estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);
@@ -216,7 +237,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       const fora = avisos && avisos.semRelevancia && avisos.semRelevancia.length ? ` (sem nada sobre o foco: ${avisos.semRelevancia.join(", ").slice(0, 120)})` : "";
       if (tipo === "resumo" && res && res.id) {
         const fontesTxt = (escopo.fonte.fontes || []).join("; ");
-        toast(`Resumo pronto${fora} — abri no caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo — ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
+        toast(`Resumo pronto${fora}: abri no caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo · ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
       } else toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA)${fora}.`);
     });
   }
@@ -233,7 +254,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     } catch (e) { toast(humanizarErroIA(e), "erro"); }
     ocupado = false;
     if (!r) { rerender(); return toast("Sem conteúdo nessas fontes e tópicos.", "erro"); }
-    toast(estado.acervoIA ? "Resumo sintetizado — abri no caderno para você conferir e ajustar." : "Resumo compilado — abri no caderno para você editar.");
+    toast(estado.acervoIA ? "Resumo sintetizado: abri no caderno para você conferir e ajustar." : "Resumo compilado: abri no caderno para você editar.");
     abrirResultado(null, null, r);
   }
 
@@ -265,7 +286,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!escolherTipo) return "";
     const atual = tipo === "ce" ? "questoes" : tipo;
     const saidas = estado.modo === "trecho" ? SAIDAS.filter(([v]) => TRECHO_ACEITA.includes(v)) : SAIDAS;
-    return `<div class="est-saidas" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico]) => `<button type="button" class="est-saida${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}">${icone(ico)}<span>${rot}</span></button>`).join("")}</div>`;
+    return `<div class="est-saidas" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico, desc]) => `<button type="button" class="est-saida${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}"><span class="est-saida-ico">${icone(ico)}</span><span class="est-saida-txt"><b>${rot}</b><span>${desc}</span></span></button>`).join("")}</div>`;
   }
 
   function origemHTML() {
@@ -287,7 +308,7 @@ export function abrirSeletorEscopo(app, o = {}) {
 
   function materialHTML(st) {
     const docs = st.documentos || [];
-    if (!docs.length) return `<p class="muted small u-mt-8">Você ainda não importou nenhum material. Em <b>Materiais</b>, adicione um para gerar a partir dele — ou use <b>Várias fontes</b>.</p>`;
+    if (!docs.length) return `<p class="muted small u-mt-8">Você ainda não importou nenhum material. Em <b>Materiais</b>, adicione um para gerar a partir dele, ou use <b>Várias fontes</b>.</p>`;
     const doc = estado.docId ? docs.find((d) => d.id === estado.docId) : null;
     if (estado.docId && !doc) estado.docId = "";
     const blocos = (doc && doc.estrutura && doc.estrutura.blocos) || [];
@@ -298,7 +319,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       : "Material inteiro";
     return `
       <label class="est-campo">Material
-        ${campoMaterialHTML(st, { id: "escopo-mat", selecionado: estado.docId, vazio: "— escolha um material —", incluirVazio: false })}
+        ${campoMaterialHTML(st, { id: "escopo-mat", selecionado: estado.docId, vazio: "escolha um material", incluirVazio: false })}
       </label>
       ${ctx ? `<p class="muted small est-ctx">${icone("list-checks")} ${esc(ctx)}</p>` : ""}
       ${blocos.length ? `<div class="cfg-resumo est-partes">${icone("list-tree")} <b>${esc(resumoPartes)}</b> · <button type="button" class="lnk" data-se="partes">${estado.partesAbertas ? "Fechar partes" : `Escolher partes do índice (${blocos.length})`}</button></div>
@@ -320,29 +341,44 @@ export function abrirSeletorEscopo(app, o = {}) {
     }).join("");
     const n = estado.sel.size;
     return `
-      <label class="vf-foco-lbl">Foco <span class="muted small">(opcional — vazio usa o conteúdo todo das fontes marcadas)</span>
+      <label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
         <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="ex.: prescrição e decadência" class="vf-foco" />
       </label>
       <div class="vf-barra u-mt-12">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
-        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.txt,.md,image/*" hidden /></label>
+        <label class="btn btn-ghost btn-sm btn-file">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.txt,.md,image/*" hidden /></label>
       </div>
+      ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
       ${estado.lendo ? `<p class="muted small u-mt-8"><span class="mini-spin"></span> Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…</p>` : ""}
       <div class="vf-lista" data-rolagem="vf-lista">${grupos || `<p class="muted small">Nada encontrado.</p>`}</div>
       <p class="muted small u-mt-8">${n ? `${plural(n, "fonte marcada", "fontes marcadas")}.` : "Marque as fontes que entram."}${n ? ` <button type="button" class="lnk" data-se="limpar">limpar</button>` : ""}</p>`;
   }
 
   function acervoHTML(st) {
-    const nT = estado.acervoTopicos === "todos" ? "Todos os tópicos" : plural(estado.acervoTopicos.length, "tópico", "tópicos");
+    // v0.24 (G6): os tópicos escolhidos aparecem PELO NOME (antes só «1 tópico»).
+    const nT = estado.acervoTopicos === "todos" ? "Todos os tópicos" : nomesTopicos(st, estado.acervoTopicos);
     return `
-      <p class="muted small">Junta o que você já tem — os seus flashcards, o caderno de erros, a lei seca e a jurisprudência marcadas, os materiais — num resumo.</p>
+      <p class="muted small">Junta o que você já tem: os seus flashcards, o caderno de erros, a lei seca e a jurisprudência marcadas, os materiais: num resumo.</p>
       <div class="ger-fontes">${FONTES_ACERVO.map(([v, n]) => `<label class="ger-fonte-chip"><input type="checkbox" data-se="acervo" value="${v}" ${estado.acervo.has(v) ? "checked" : ""} /> ${n}</label>`).join("")}</div>
       <div class="cfg-resumo u-mt-12">${icone("tag")} <b>${esc(nT)}</b> · <button type="button" class="lnk" data-se="acervo-topicos">escolher</button></div>
       <div class="seg u-mt-12" role="group" aria-label="Como montar">
         <button type="button" data-se="acervo-ia" data-v="0" class="${!estado.acervoIA ? "on" : ""}" aria-pressed="${!estado.acervoIA}">Fiel (sem IA)</button>
         <button type="button" data-se="acervo-ia" data-v="1" class="${estado.acervoIA ? "on" : ""}" aria-pressed="${estado.acervoIA}">${icone("sparkles")} Sintetizar com IA</button>
       </div>`;
+  }
+
+  // v0.24 (G10): como o resumo deve sair. Perguntado sempre, à vista: profundidade, forma e extras.
+  function modoResumoHTML() {
+    if (tipo !== "resumo" || estado.modo === "acervo") return "";
+    return `<div class="est-resumo-modo" role="group" aria-label="Como o resumo deve sair">
+      <div class="est-rm-linha"><span class="est-rm-rot">Profundidade</span>
+        <div class="est-rm-ops">${Object.entries(PROFUNDIDADES_RESUMO).map(([v, x]) => `<button type="button" class="est-rm-op${estado.profundidade === v ? " on" : ""}" data-se="prof" data-v="${v}" aria-pressed="${estado.profundidade === v}"><b>${esc(x.nome)}</b><span>${esc(x.desc)}</span></button>`).join("")}</div></div>
+      <div class="est-rm-linha"><span class="est-rm-rot">Forma</span>
+        <div class="seg seg-sm" role="group" aria-label="Forma"><button type="button" data-se="estilo" data-v="topicos" class="${estado.estilo === "topicos" ? "on" : ""}" aria-pressed="${estado.estilo === "topicos"}">Tópicos</button><button type="button" data-se="estilo" data-v="texto" class="${estado.estilo === "texto" ? "on" : ""}" aria-pressed="${estado.estilo === "texto"}">Texto guiado</button></div></div>
+      <div class="est-rm-linha"><span class="est-rm-rot">Incluir</span>
+        <div class="nivel-chips">${Object.entries(FORMAS_RESUMO).map(([v, x]) => `<button type="button" class="chip${estado.forma.has(v) ? " on" : ""}" data-se="forma" data-v="${v}" aria-pressed="${estado.forma.has(v)}">${esc(x.nome)}</button>`).join("")}</div></div>
+    </div>`;
   }
 
   // Linha recolhida dos ajustes + painel.
@@ -363,7 +399,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         ${cfg.pedeQuantidade ? `<div class="num-linha">Quantidade <div class="nivel-chips" role="group" aria-label="Quantidade">${[3, 5, 10, 15].map((q) => `<button type="button" class="chip${estado.n === q ? " on" : ""}" data-se="nq" data-v="${q}" aria-pressed="${estado.n === q}">${q}</button>`).join("")}
           <input type="number" data-se="n" min="1" max="30" value="${estado.n}" class="num-input est-n" aria-label="Outra quantidade" /></div></div>` : ""}
         ${!cfg.semNivel ? `<div class="num-linha">Nível <div class="nivel-chips" role="group" aria-label="Nível">${NIVEIS.map(([v, r]) => `<button type="button" class="chip${estado.dificuldade === v ? " on" : ""}" data-se="nivel" data-v="${v}" aria-pressed="${estado.dificuldade === v}">${r}</button>`).join("")}</div></div>` : ""}
-        ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">— sem caderno —</option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
+        ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">Sem caderno</option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
       </div>`;
   }
 
@@ -387,6 +423,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         ${origemHTML()}
         ${estado.modo === "trecho" ? "" : `<div class="est-corpo">${estado.modo === "varias" ? variasHTML() : estado.modo === "acervo" ? acervoHTML(st) : materialHTML(st)}</div>`}
         ${outrasFormasMapaHTML()}
+        ${modoResumoHTML()}
         <div class="est-rodape">
           ${estado.modo === "acervo" ? "" : ajustesHTML(st)}
           <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone("sparkles")} ${estado.modo === "acervo" && !estado.acervoIA ? "Compilar" : "Gerar"}`}</button>
@@ -407,7 +444,10 @@ export function abrirSeletorEscopo(app, o = {}) {
       }));
       q('[data-se="extrair"]')?.addEventListener("click", extrair);
       qa('[data-se="fonte"]').forEach((chk) => chk.addEventListener("change", (e) => { if (e.target.checked) estado.sel.add(e.target.value); else estado.sel.delete(e.target.value); rerender(); }));
-      q('[data-se="limpar"]')?.addEventListener("click", () => { estado.sel.clear(); rerender(); });
+      qa('[data-se="prof"]').forEach((b) => b.addEventListener("click", () => { estado.profundidade = b.dataset.v; rerender(); }));
+      qa('[data-se="estilo"]').forEach((b) => b.addEventListener("click", () => { estado.estilo = b.dataset.v; rerender(); }));
+      qa('[data-se="forma"]').forEach((b) => b.addEventListener("click", () => { const v = b.dataset.v; if (estado.forma.has(v)) estado.forma.delete(v); else estado.forma.add(v); rerender(); }));
+      q('[data-se="limpar"]')?.addEventListener("click", () => { estado.sel.clear(); estado.topicosMarcados = []; rerender(); });
       q('[data-se="foco"]')?.addEventListener("input", (e) => { estado.foco = e.target.value; });
       q('[data-se="filtro"]')?.addEventListener("input", (e) => {
         estado.filtro = e.target.value; const pos = e.target.selectionStart; rerender();
@@ -419,6 +459,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         const ids = fontesDoTopico(store, t);
         if (!ids.length) return toast("Nenhuma fonte ligada a esse tópico ainda.", "erro");
         ids.forEach((id) => estado.sel.add(id));
+        if (!estado.topicosMarcados.includes(t)) estado.topicosMarcados.push(t);
         toast(`${plural(ids.length, "fonte marcada", "fontes marcadas")}.`);
         rerender();
       });

@@ -88,7 +88,7 @@ function acoplar(store, cfg, topSel) {
       if (botao) {
         const t = topicoId && topico(topicoId);
         const txt = botao.querySelector(".rsx-topsel-txt");
-        if (txt) txt.textContent = t ? `${nomeDisc(t.disciplinaId)} · ${t.nome}` : "— sem tópico —";
+        if (txt) txt.textContent = t ? `${nomeDisc(t.disciplinaId)} · ${t.nome}` : "sem tópico";
       }
     }
   };

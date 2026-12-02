@@ -168,7 +168,7 @@ export function montarLembretesFab(store) {
       </form>
       <div class="lem-corpo">${lembretesListaHTML(store)}</div>
     </div>
-    <button class="lf-btn" data-lf-abrir type="button" data-tip="Lembretes — recados rápidos (em qualquer tela)" aria-label="Abrir lembretes">${icone("notebook-pen")}</button>`;
+    <button class="lf-btn" data-lf-abrir type="button" data-tip="Lembretes: recados rápidos (em qualquer tela)" aria-label="Abrir lembretes">${icone("notebook-pen")}</button>`;
   document.body.appendChild(lemFab);
 
   const inp = lemFab.querySelector(".lem-inp");

@@ -105,7 +105,7 @@ export async function compartilharRelatorio(store) {
     const nome = `mentor-diagnostico-${new Date().toISOString().slice(0, 10)}.json`;
     const arquivo = new File([montarRelatorio(store)], nome, { type: "application/json" });
     if (!navigator.canShare({ files: [arquivo] })) return false;
-    await navigator.share({ files: [arquivo], title: "Diagnóstico — Mentor Concurso" });
+    await navigator.share({ files: [arquivo], title: "Diagnóstico: Mentor Concurso" });
     return true;
   } catch (_) {
     return false; // usuário cancelou ou o SO recusou: cai no download normal

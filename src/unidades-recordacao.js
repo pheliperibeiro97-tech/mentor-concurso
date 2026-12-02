@@ -56,13 +56,13 @@ export function gerarUnidades(disp, { max = 12 } = {}) {
     const frase = t.slice(janelaIni, janelaFim).trim();
     const lac = frase.replace(a.texto, "[ … ]");
     if (lac === frase) continue;
-    out.push({ tipo: "cloze", frente: `${ref} — complete: «${corta(lac, 400)}»`, verso: `${a.texto}\n\nTexto literal: «${corta(frase, 600)}»`, origem: "literal" });
+    out.push({ tipo: "cloze", frente: `${ref}. Complete: «${corta(lac, 400)}»`, verso: `${a.texto}\n\nTexto literal: «${corta(frase, 600)}»`, origem: "literal" });
   }
   // 2. Ocultação progressiva: o começo à mostra, o resto para lembrar.
   const palavras = t.split(" ");
   if (palavras.length >= 12) {
     const corte = Math.max(4, Math.floor(palavras.length / 3));
-    out.push({ tipo: "ocultacao", frente: `${ref} — continue de memória: «${palavras.slice(0, corte).join(" ")} …»`, verso: `«${corta(t, 900)}»`, origem: "literal" });
+    out.push({ tipo: "ocultacao", frente: `${ref}. Continue de memória: «${palavras.slice(0, corte).join(" ")} …»`, verso: `«${corta(t, 900)}»`, origem: "literal" });
   }
   // 3. Pergunta direta: prazo e exceção, com a resposta tirada do texto.
   const prazo = alvos.find((a) => a.tipo === "prazo");

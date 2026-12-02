@@ -163,8 +163,8 @@ export default function renderFlashcards(root, app) {
 
     <div class="barra-acoes">
       <button class="btn btn-ia btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${icone("sparkles")} Gerar com IA</button>
-      <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">${icone("plus")} Criar flashcards</button>
-      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações — usa o filtro atual. Espaço vira, 1–4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
+      <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">Criar flashcards</button>
+      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações: usa o filtro atual. Espaço vira, 1–4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="toggle-lista" data-tip-pos="cima-dir" data-tip="Lista todos os seus flashcards em tabela.">${mostrarLista ? "Ocultar lista" : "Ver todos"}</button>
       <details class="doc-mais">
@@ -285,7 +285,7 @@ export default function renderFlashcards(root, app) {
         { key: "lados", label: "O que mostrar", opcoes: [{ v: "ambos", rot: "Frente e verso" }, { v: "frente", rot: "Só a frente (para auto-teste)" }], def: "ambos" },
       ]);
       if (!op) return;
-      imprimir("Flashcards — Mentor Concurso", printFlashcards(st, cards, op.lados));
+      imprimir("Flashcards: Mentor Concurso", printFlashcards(st, cards, op.lados));
     },
     "toggle-criar": () => abrirCriarFlashcards(app),
     "lote-ver-todos": () => { filtroLote = null; filtroLoteRotulo = ""; app.refresh(); },
@@ -566,7 +566,7 @@ function criarPanelHTML(st, estado) {
   const topo = `<div class="seg mb-abas" role="group" aria-label="Como criar">${b("um", "Um cartão")}${b("varios", "Vários / Anki")}${st.questoes.length ? b("questoes", "Das minhas questões") : ""}</div>`;
   const nomeT = nomeTopicoSel(st, estado.topico);
   // O <select> escondido é o que o classificador (classificacao-ui.js) preenche pelo texto.
-  const topicoLinha = `<div class="cfg-resumo fc-top-linha"><select id="fc-add-top" hidden aria-hidden="true" tabindex="-1"><option value="">— sem tópico —</option>${nomeT ? `<option value="${esc(estado.topico)}" selected>${esc(nomeT)}</option>` : ""}</select>${icone("tag")} <b>${nomeT ? esc(nomeT) : "Sem tópico"}</b> · <button type="button" class="lnk" data-action="fc-topico">${nomeT ? "trocar" : "vincular a um tópico"}</button></div>`;
+  const topicoLinha = `<div class="cfg-resumo fc-top-linha"><select id="fc-add-top" hidden aria-hidden="true" tabindex="-1"><option value="">Sem tópico</option>${nomeT ? `<option value="${esc(estado.topico)}" selected>${esc(nomeT)}</option>` : ""}</select>${icone("tag")} <b>${nomeT ? esc(nomeT) : "Sem tópico"}</b> · <button type="button" class="lnk" data-action="fc-topico">${nomeT ? "trocar" : "vincular a um tópico"}</button></div>`;
   if (aba === "um") {
     return `${topo}
       <label class="mb-campo">Frente (pergunta)<textarea id="fc-um-frente" rows="2" placeholder="Ex.: Prazo da apelação no CPC?">${esc(estado.umFrente || "")}</textarea></label>
@@ -580,7 +580,7 @@ function criarPanelHTML(st, estado) {
   if (aba === "questoes") {
     const tq = nomeTopicoSel(st, estado.topicoQ);
     return `${topo}
-      <p class="muted small u-m-0 u-mb-8">Transforma questões que você já tem em cartões — sem IA.</p>
+      <p class="muted small u-m-0 u-mb-8">Transforma questões que você já tem em cartões: sem IA.</p>
       <div class="cfg-resumo">${icone("tag")} <b>${tq ? esc(tq) : "Todas as questões"}</b> · <button type="button" class="lnk" data-action="fc-topico-q">${tq ? "trocar" : "só de um tópico"}</button>${tq ? ` · <button type="button" class="lnk" data-action="fc-topico-q-todas">todas</button>` : ""}</div>
       <div class="mb-opcoes modal-lista">
         <button type="button" class="btn btn-ghost escolha-item" data-action="gerar-questoes">${icone("layers")}<span class="escolha-item-txt">Pergunta e resposta<span class="escolha-item-desc">Frente = o enunciado; verso = a alternativa correta.</span></span></button>
@@ -588,7 +588,7 @@ function criarPanelHTML(st, estado) {
       </div>`;
   }
   return `${topo}
-    <label class="drop-zona" data-tip="${dicaArquivo("Arquivo .txt/.csv (formato Anki).")}">${icone("paperclip")}<span><b>Arquivo do Anki ou .txt</b> — clique ou arraste</span>
+    <label class="drop-zona" data-tip="${dicaArquivo("Arquivo .txt/.csv (formato Anki).")}">${icone("paperclip")}<span><b>Arquivo do Anki ou .txt</b>: clique ou arraste</span>
       <input id="fc-add-file" type="file" accept=".txt,.csv,.tsv,text/plain" hidden /></label>
     <label class="mb-campo u-mt-12">Ou cole: um cartão por linha, frente e verso separados por Tab, ; ou |
       <textarea id="fc-add-texto" rows="5" placeholder="${esc("Capital do Brasil ; Brasília\nPrazo da apelação | 15 dias úteis (art. 1.003, CPC)")}">${esc(estado.texto || "")}</textarea></label>
@@ -606,7 +606,7 @@ function editFormHTML(st, c) {
     .join("");
   return `<div class="card form-flashcard">
     <h3>${icone("square-pen")} Editar flashcard ${seloBadge(c.selo, c.fonte)}</h3>
-    <label>Tópico <select id="ed-fc-top"><option value="">— sem tópico —</option>${ops}</select></label>
+    <label>Tópico <select id="ed-fc-top"><option value="">Sem tópico</option>${ops}</select></label>
     <label>Frente (pergunta) <textarea id="ed-fc-frente" rows="2">${esc(c.frente)}</textarea></label>
     <label>Verso (resposta) <textarea id="ed-fc-verso" rows="3">${esc(c.verso)}</textarea></label>
     <div class="form-acoes">
@@ -652,7 +652,7 @@ function adFlashcards(st, estado) {
       const frente = (c.frente || "").trim();
       const verso = (c.verso || "").trim();
       const corpoVerso = !verso
-        ? `<div class="pv-fix"><p class="pv-fix-tit">${icone("triangle-alert")} Verso vazio — sem ele o cartão não entra.</p><button type="button" class="btn btn-soft btn-sm" data-action="pv-editar" data-i="${i}">${icone("pencil-line")} Escrever o verso</button></div>`
+        ? `<div class="pv-fix"><p class="pv-fix-tit">${icone("triangle-alert")} Verso vazio: sem ele o cartão não entra.</p><button type="button" class="btn btn-soft btn-sm" data-action="pv-editar" data-i="${i}">${icone("pencil-line")} Escrever o verso</button></div>`
         : `${espiado ? `<div class="pv-verso">${esc(verso)}</div>` : ""}<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar verso" : "Ver verso"}</button>`;
       return `${pvTexto(frente ? esc(frente) : `<span class="pv-muted">(frente vazia)</span>`, i, modo)}${corpoVerso}`;
     },

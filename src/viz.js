@@ -149,7 +149,7 @@ export function linhaConstanciaMes(sessoes, { folgaDias = [] } = {}) {
     const ehFolga = !seg && folgaDias.includes(wd);
     const dataBr = `${dd}/${mm}`;
     const tip = seg
-      ? `${dataBr} · ${fmtTempoCurto(seg)} de estudo — ver sessões`
+      ? `${dataBr} · ${fmtTempoCurto(seg)} de estudo: ver sessões`
       : ehFolga
       ? `${dataBr} · folga`
       : `${dataBr} · sem registro`;

@@ -206,7 +206,7 @@ export function garantirPopoverMarca() {
   const abrir = (mk, marca, ctx) => {
     const ehCom = marca.cor === "comentario";
     pop.innerHTML =
-      (ehCom ? `<div class="marca-pop-nota">${marca.nota ? esc(marca.nota) : '<span class="muted">(comentário vazio — toque em Editar)</span>'}</div>` : "") +
+      (ehCom ? `<div class="marca-pop-nota">${marca.nota ? esc(marca.nota) : '<span class="muted">(comentário vazio. Toque em Editar)</span>'}</div>` : "") +
       `<div class="marca-pop-acoes">${ehCom ? `<button class="lnk" data-mp="editar">${icone("square-pen")} Editar</button>` : ""}<button class="lnk lnk-danger" data-mp="remover">${icone("x")} Remover</button></div>`;
     posicionar(mk);
     pop.onclick = (ev) => {

@@ -32,11 +32,11 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   ov.className = "modal-overlay";
   ov.innerHTML = `
     <div class="modal nota-rapida" role="dialog" aria-modal="true" aria-labelledby="nota-titulo">
-      <p class="modal-msg" id="nota-titulo">${icone("notebook-pen")} <b>Nota rápida</b> <span class="muted small">— a 1ª linha vira o título</span></p>
+      <p class="modal-msg" id="nota-titulo">${icone("notebook-pen")} <b>Nota rápida</b> <span class="muted small">: a 1ª linha vira o título</span></p>
       <div class="mm-corpo">
       <label class="sr-only" for="nota-texto">Texto da nota</label>
       <textarea id="nota-texto" class="num-input" rows="6" placeholder="Escreva a nota… (Ctrl+Enter guarda)" style="width:100%;box-sizing:border-box;resize:vertical;min-height:130px"></textarea>
-      <label class="small" style="display:block;margin-top:6px">Tópico <select id="nota-top" class="input"><option value="">— sem tópico —</option>${opcTop}</select></label>
+      <label class="small" style="display:block;margin-top:6px">Tópico <select id="nota-top" class="input"><option value="">Sem tópico</option>${opcTop}</select></label>
       <label class="small nota-cad">Caderno <select id="nota-caderno" class="input">${opcoesCadernos(store.cadernos(), ultimo)}</select></label>
       </div>
       <div class="modal-acoes">

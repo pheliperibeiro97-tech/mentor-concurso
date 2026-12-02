@@ -1442,28 +1442,100 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
 // HTML simples (parágrafos curtos, listas, **negrito** em termos-chave). Diferente da
 // compilação offline (que só concatena fielmente), aqui a IA organiza e enxuga — sempre
 // FIEL ao conteúdo dado, sem inventar. Texto corrido em HTML (sem JSON).
-export async function sintetizarResumo(cfg, { texto, contexto, foco = null, limite = 12000, varias = false }) {
+// v0.24 (G10): MODOS do resumo e COBERTURA. Antes o prompt mandava ser «enxuto» e o texto era
+// cortado no início (12 mil caracteres por material, 50 mil em várias fontes), em silêncio: um
+// material de 300 páginas virava o resumo das primeiras 8. Agora a pessoa escolhe a profundidade
+// e a forma, e material grande é resumido em PARTES (todas, em ordem), com o aviso de cobertura.
+export const PROFUNDIDADES_RESUMO = {
+  rapida: { nome: "Revisão rápida", desc: "só o essencial para relembrar", regra: "Produza uma REVISÃO RÁPIDA: só o essencial cobrável (conceitos-chave, requisitos, prazos, exceções mais cobradas), em frases curtas. Corte exemplos e explicações longas, mas não omita nenhum tema do conteúdo." },
+  equilibrado: { nome: "Equilibrado", desc: "conceitos, requisitos e exceções", regra: "Produza um resumo EQUILIBRADO: cubra TODOS os temas do conteúdo com definições, requisitos, classificações, prazos, exceções e pegadinhas, sem repetição nem enrolação." },
+  explicativo: { nome: "Explicativo", desc: "explica o porquê, com exemplos", regra: "Produza um resumo EXPLICATIVO: cubra TODOS os temas e explique o porquê de cada regra em linguagem simples, como um bom professor; inclua um exemplo prático curto quando ajudar a entender." },
+  completo: { nome: "Completo", desc: "não deixa nada de fora", regra: "Produza um resumo COMPLETO e APROFUNDADO: preserve TODA informação examinável do conteúdo (cada definição, requisito, exceção, prazo, número, artigo citado, posição de tribunal, divergência). Reorganize e elimine só repetição; NUNCA corte conteúdo para encurtar." },
+};
+export const FORMAS_RESUMO = {
+  quadros: { nome: "Quadros comparativos", regra: "Quando houver institutos parecidos ou classificações, monte QUADROS COMPARATIVOS em <table> (com <tr>, <th> e <td>)." },
+  exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos concretos) nos pontos mais abstratos." },
+  pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS e o que as bancas costumam trocar (marque com <b>Atenção:</b>)." },
+  perguntas: { nome: "Perguntas de revisão", regra: "Feche com uma seção <h3>Perguntas para se testar</h3> com 5 a 10 perguntas de recuperação ativa, e as respostas curtas logo depois, numa lista própria." },
+  mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto (marque com <b>Para lembrar:</b>)." },
+};
+const PARTE_RESUMO = 60000; // caracteres por chamada (cabe com folga no contexto e na resposta)
+const MAX_PARTES_RESUMO = 8;
+
+export function dividirEmPartes(texto, tam = PARTE_RESUMO) {
+  const t = String(texto || "");
+  if (t.length <= tam) return [t];
+  const partes = [];
+  let ini = 0;
+  while (ini < t.length) {
+    let fim = Math.min(t.length, ini + tam);
+    if (fim < t.length) {
+      // corta num fim de parágrafo (ou de frase) perto do limite, nunca no meio de uma palavra
+      const quebra = Math.max(t.lastIndexOf("\n\n", fim), t.lastIndexOf("\n", fim));
+      if (quebra > ini + tam * 0.6) fim = quebra;
+      else {
+        const ponto = t.lastIndexOf(". ", fim);
+        if (ponto > ini + tam * 0.6) fim = ponto + 1;
+      }
+    }
+    partes.push(t.slice(ini, fim));
+    ini = fim;
+  }
+  return partes;
+}
+
+export async function sintetizarResumo(cfg, { texto, contexto, foco = null, varias = false, profundidade = "equilibrado", forma = [], estilo = "topicos", onProgresso = null }) {
+  const prof = PROFUNDIDADES_RESUMO[profundidade] || PROFUNDIDADES_RESUMO.equilibrado;
+  const extras = (forma || []).filter((k) => FORMAS_RESUMO[k]);
   const system =
     "Você é um mentor de estudos para concursos públicos brasileiros. Recebe o material de " +
     "estudo do aluno (trechos de apostila, flashcards, erros, lei e jurisprudência) e produz " +
-    "um RESUMO CONDENSADO e DIDÁTICO desse conteúdo. Regras rígidas:\n" +
-    "(1) Seja FIEL ao conteúdo fornecido — NÃO invente fatos, leis, números ou jurisprudência " +
+    "um RESUMO DIDÁTICO desse conteúdo, feito para entender e fixar. Regras rígidas:\n" +
+    "(1) Seja FIEL ao conteúdo fornecido: NÃO invente fatos, leis, números ou jurisprudência " +
     "que não estejam no material; se algo estiver incompleto, não preencha lacunas com suposições.\n" +
-    "(2) CONDENSE: elimine repetições e enrolação, mantenha o que é examinável e essencial.\n" +
+    "(2) COBERTURA: todo tema presente no conteúdo aparece no resumo, na proporção pedida.\n" +
     "(3) ORGANIZE de forma didática: agrupe por tema, vá do geral ao específico, destaque " +
     "definições, classificações, requisitos, exceções e pegadinhas.\n" +
-    "(4) Linguagem clara e objetiva para estudo de concurso.\n" +
-    "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <p>, <ul>, <li>, <b>, <h3>. " +
-    "Parágrafos curtos; use <ul>/<li> para enumerações; use <b> em termos-chave; use <h3> para " +
-    "títulos de seção quando ajudar. NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
-  const user =
-    `Disciplina/contexto: ${contexto || "geral"}\n\n` +
-    (foco ? `FOCO PEDIDO PELO ALUNO: «${foco}». Resuma SÓ o que o conteúdo diz sobre esse foco (e o mínimo de contexto para entendê-lo); deixe de fora o resto.\n` : "") +
-    (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3 — 14:05)).\n" : "") +
-    `Sintetize o CONTEÚDO abaixo num resumo enxuto, fiel e bem estruturado.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, limite)}\n"""`;
-  const t = await chamar(cfg, { system, user, json: false, temperature: 0.3 });
-  return limparHTMLResumo(t);
+    "(4) Linguagem clara, frases diretas, sem travessões como pontuação.\n" +
+    "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <h3>, <h4>, <p>, <ul>, <ol>, <li>, <b>, <i>, <table>, <tr>, <th>, <td>. " +
+    "Use <h3> para cada grande tema e <h4> para subtemas; <b> nos termos-chave. " +
+    "NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
+  const formaTxt =
+    (estilo === "texto"
+      ? "FORMA: texto corrido e guiado, em parágrafos curtos que conduzem o raciocínio; listas só para enumerações.\n"
+      : "FORMA: tópicos hierárquicos (títulos e listas), fáceis de bater o olho.\n") +
+    extras.map((k) => "- " + FORMAS_RESUMO[k].regra + "\n").join("");
+  const partes = dividirEmPartes(texto);
+  const usadas = partes.slice(0, MAX_PARTES_RESUMO);
+  // Meta de tamanho proporcional ao conteúdo: sem ela o modelo encurta demais (medido com a IA
+  // real: 40 mil caracteres da CF viravam 4,9 mil, com 2 artigos citados).
+  const PROPORCAO = { rapida: 0.12, equilibrado: 0.3, explicativo: 0.4, completo: 0.55 };
+  const metaPalavras = (trecho) => Math.max(250, Math.min(7000, Math.round((trecho.length / 6.2) * (PROPORCAO[profundidade] || 0.3))));
+  const html = [];
+  for (let i = 0; i < usadas.length; i++) {
+    if (onProgresso) onProgresso(i + 1, usadas.length);
+    const multi = usadas.length > 1;
+    const ultima = i === usadas.length - 1;
+    const user =
+      `Disciplina/contexto: ${contexto || "geral"}\n\n` +
+      `PROFUNDIDADE: ${prof.regra}\n` +
+      `TAMANHO: escreva cerca de ${metaPalavras(usadas[i])} palavras para este conteúdo (é proporcional ao tamanho dele; não resuma em poucas linhas o que tem muitas regras). Cite o dispositivo (art., §, inciso, súmula) de cada regra sempre que o conteúdo o indicar.\n` +
+      formaTxt +
+      (foco ? `FOCO PEDIDO PELO ALUNO: «${foco}». Resuma SÓ o que o conteúdo diz sobre esse foco (e o mínimo de contexto para entendê-lo); deixe de fora o resto.\n` : "") +
+      (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3, 14:05)).\n" : "") +
+      (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas).${extras.includes("perguntas") && !ultima ? " NÃO inclua perguntas de revisão nesta parte." : ""}\n` : "") +
+      `\nCONTEÚDO:\n"""\n${usadas[i]}\n"""`;
+    const t = await chamar(cfg, { system, user, json: false, temperature: 0.3 });
+    html.push(limparHTMLResumo(t));
+  }
+  const total = String(texto || "").length;
+  const lido = usadas.reduce((a, p) => a + p.length, 0);
+  const pct = total ? Math.round((lido / total) * 100) : 100;
+  // Aviso de cobertura no topo só quando conta alguma coisa (partes ou corte).
+  let nota = "";
+  if (usadas.length < partes.length) nota = `<p><i>Cobertura: o conteúdo tinha ${total.toLocaleString("pt-BR")} caracteres; este resumo cobre os primeiros ${pct}% (${usadas.length} partes). Para o resto, gere outro resumo escolhendo as partes seguintes do material.</i></p>`;
+  else if (usadas.length > 1) nota = `<p><i>Cobertura: todo o conteúdo (${total.toLocaleString("pt-BR")} caracteres), resumido em ${usadas.length} partes, na ordem.</i></p>`;
+  return nota + html.join("");
 }
 
 // Normaliza a saída da IA para o HTML simples esperado pelo editor de resumos: remove

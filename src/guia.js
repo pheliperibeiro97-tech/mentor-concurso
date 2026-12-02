@@ -13,50 +13,50 @@ export const GUIA = [
     html: `
       <p>O app organiza o estudo num ciclo, e a barra lateral segue esse ciclo em grupos: <b>Rotina</b>, <b>Estudar</b>, <b>Praticar</b> e <b>Revisar</b>.</p>
       <ul>
-        <li><b>Estudar</b> — Edital, Materiais, Lei Seca, Jurisprudência, Resumos e Mapas mentais.</li>
-        <li><b>Praticar</b> — Questões (múltipla escolha e Certo/Errado na mesma tela), Discursiva e Simulados.</li>
-        <li><b>Revisar</b> — Revisões (a central), Flashcards e Caderno de Erros.</li>
-        <li><b>Rotina</b> — Hoje, Planejamento, Acompanhamento e o <b>Mentor</b>, que analisa seu desempenho e sugere os próximos passos.</li>
+        <li><b>Estudar</b>: Edital, Materiais, Lei Seca, Jurisprudência, Resumos e Mapas mentais.</li>
+        <li><b>Praticar</b>: Questões (múltipla escolha e Certo/Errado na mesma tela), Discursiva e Simulados.</li>
+        <li><b>Revisar</b>: Revisões (a central), Flashcards e Caderno de Erros.</li>
+        <li><b>Rotina</b>: Hoje, Planejamento, Acompanhamento e o <b>Mentor</b>, que analisa seu desempenho e sugere os próximos passos.</li>
       </ul>
       <p>Tudo gira em torno do <b>Edital</b> (disciplinas e tópicos): cada conteúdo pode ser vinculado a um tópico, e o <b>Dossiê</b> reúne tudo de um tópico num lugar só.</p>`,
   },
 
   { id: "hoje", grupo: "Rotina", titulo: "Hoje", html: `
-      <p>Sua tela de partida — reúne o que importa agora.</p>
+      <p>Sua tela de partida: reúne o que importa agora.</p>
       <ul>
-        <li><b>Revisões de hoje</b> — hub com flashcards vencidos, lei/jurisprudência, tópicos, mapas e resumos a revisar; cada item abre a tela certa.</li>
-        <li><b>Registrar sessão</b> — pelo cronômetro ou lançamento manual, num fluxo de <b>4 etapas</b> (Essenciais, Tempo, Materiais, Finalização). A faixa <b>"Detectei hoje no app"</b> preenche com um toque as questões e flashcards que você já fez aqui; na Finalização dá para marcar o tópico como concluído e programar a revisão (escada editável).</li>
-        <li><b>Cronômetro</b> — a pílula no canto superior direito, presente em todas as telas (no Modo Foco ela flutua sobre a leitura); com a sessão rodando, mostra o tempo. Abre com os modos Cronômetro, Timer e Pomodoro (durações configuráveis).</li>
-        <li><b>Lembretes</b> — recados rápidos (texto e, se quiser, uma data), no card do Hoje e no item «Lembretes» do menu lateral (ou em «Mais», no celular); marque como concluído quando resolver.</li>
+        <li><b>Revisões de hoje</b>: hub com flashcards vencidos, lei/jurisprudência, tópicos, mapas e resumos a revisar; cada item abre a tela certa.</li>
+        <li><b>Registrar sessão</b>: pelo cronômetro ou lançamento manual, num fluxo de <b>4 etapas</b> (Essenciais, Tempo, Materiais, Finalização). A faixa <b>"Detectei hoje no app"</b> preenche com um toque as questões e flashcards que você já fez aqui; na Finalização dá para marcar o tópico como concluído e programar a revisão (escada editável).</li>
+        <li><b>Cronômetro</b>: a pílula no canto superior direito, presente em todas as telas (no Modo Foco ela flutua sobre a leitura); com a sessão rodando, mostra o tempo. Abre com os modos Cronômetro, Timer e Pomodoro (durações configuráveis).</li>
+        <li><b>Lembretes</b>: recados rápidos (texto e, se quiser, uma data), no card do Hoje e no item «Lembretes» do menu lateral (ou em «Mais», no celular); marque como concluído quando resolver.</li>
         <li>Aviso da prova (dias restantes) e o resumo do dia.</li>
       </ul>` },
 
   { id: "planejamento", grupo: "Rotina", titulo: "Planejamento (Cronograma da semana)", html: `
       <p>Suas <b>tarefas</b> da semana, em três formas que convivem:</p>
       <ul>
-        <li><b>Soltas</b> — lista livre, sem dia.</li>
-        <li><b>Rotina semanal</b> — modelos recorrentes (ex.: toda segunda: X).</li>
-        <li><b>Datadas</b> — num dia específico (arrastáveis entre os dias); dá para marcar <b>dias de folga</b>.</li>
-        <li><b>Montar a semana</b> — sem IA e individual: cada tópico é pesado pela relevância, pelo que falta estudar, pelo seu <b>aproveitamento</b>, <b>erros pendentes</b>, <b>dias sem contato</b>, <b>flashcards vencidos</b> e pela distância da prova; as durações saem do <b>seu ritmo</b> (páginas por minuto e tempo por questão registrados); tópico que já tem tarefa na semana não se repete; e cada tarefa mostra <b>o porquê</b>. Você confere tudo no <b>preview editável</b> e pode refinar com a IA.</li>
-        <li><b>Adicionar tarefas</b> — uma janela com <b>Na semana</b> (cronograma por dia: fiel ao texto ou adaptado à sua realidade pela IA) e <b>Avulsas</b> (sem dia). Também <b>exportar</b> (.ics, .csv, .json ou imprimir).</li>
+        <li><b>Soltas</b>: lista livre, sem dia.</li>
+        <li><b>Rotina semanal</b>: modelos recorrentes (ex.: toda segunda: X).</li>
+        <li><b>Datadas</b>: num dia específico (arrastáveis entre os dias); dá para marcar <b>dias de folga</b>.</li>
+        <li><b>Montar a semana</b>: sem IA e individual: cada tópico é pesado pela relevância, pelo que falta estudar, pelo seu <b>aproveitamento</b>, <b>erros pendentes</b>, <b>dias sem contato</b>, <b>flashcards vencidos</b> e pela distância da prova; as durações saem do <b>seu ritmo</b> (páginas por minuto e tempo por questão registrados); tópico que já tem tarefa na semana não se repete; e cada tarefa mostra <b>o porquê</b>. Você confere tudo no <b>preview editável</b> e pode refinar com a IA.</li>
+        <li><b>Adicionar tarefas</b>: uma janela com <b>Na semana</b> (cronograma por dia: fiel ao texto ou adaptado à sua realidade pela IA) e <b>Avulsas</b> (sem dia). Também <b>exportar</b> (.ics, .csv, .json ou imprimir).</li>
       </ul>` },
 
   { id: "acompanhamento", grupo: "Rotina", titulo: "Acompanhamento", html: `
       <p>Sua evolução num relance:</p>
       <ul>
-        <li><b>Constância</b> — mapa de calor dos seus dias: mais escuro = mais tempo estudado. Dia sem estudo não pune; dia de folga tem marca própria.</li>
-        <li><b>Comportamental</b> (IA) — o Mentor lê horários e regularidade e aponta quando você rende mais e o que anda esquecido.</li>
-        <li><b>Indicadores</b> — cobertura do edital, aproveitamento, tempo na semana e contagem regressiva da prova.</li>
-        <li><b>Por disciplina</b> — um card por disciplina (anel de aproveitamento, cobertura, tempo); abra o <b>Painel da disciplina</b>.</li>
+        <li><b>Constância</b>: mapa de calor dos seus dias: mais escuro = mais tempo estudado. Dia sem estudo não pune; dia de folga tem marca própria.</li>
+        <li><b>Comportamental</b> (IA): o Mentor lê horários e regularidade e aponta quando você rende mais e o que anda esquecido.</li>
+        <li><b>Indicadores</b>: cobertura do edital, aproveitamento, tempo na semana e contagem regressiva da prova.</li>
+        <li><b>Por disciplina</b>: um card por disciplina (anel de aproveitamento, cobertura, tempo); abra o <b>Painel da disciplina</b>.</li>
         <li><b>Gráficos, metas, calendário</b> e a tabela de <b>sessões</b> (ordenável, com filtros; dá para editar ou apagar).</li>
       </ul>` },
 
   { id: "mentor", grupo: "Rotina", titulo: "Mentor IA (Análise do progresso)", html: `
-      <p>O Mentor lê seu panorama e <b>sugere</b> ações — nunca executa sozinho (você sempre aprova). A conversa (painel ao lado da tela Mentor, ou pela paleta) é o <b>mesmo Mentor</b> (ver "Mentor em conversa").</p>
+      <p>O Mentor lê seu panorama e <b>sugere</b> ações: nunca executa sozinho (você sempre aprova). A conversa (painel ao lado da tela Mentor, ou pela paleta) é o <b>mesmo Mentor</b> (ver "Mentor em conversa").</p>
       <ul>
-        <li><b>Pontos de atenção</b> (offline) — cobertura baixa, aproveitamento abaixo da meta, flashcards/erros acumulados, revisões vencidas; cada ponto tem um botão que leva à tela certa.</li>
-        <li><b>Análise com IA</b> — sugere um <b>mix</b> para aprovar: metas, flashcards, questões, resumos e leituras de lei/jurisprudência.</li>
-        <li><b>Análise automática semanal</b> — com a IA conectada, roda sozinha uma vez por semana; desligue em Configurações → IA.</li>
+        <li><b>Pontos de atenção</b> (offline): cobertura baixa, aproveitamento abaixo da meta, flashcards/erros acumulados, revisões vencidas; cada ponto tem um botão que leva à tela certa.</li>
+        <li><b>Análise com IA</b>: sugere um <b>mix</b> para aprovar: metas, flashcards, questões, resumos e leituras de lei/jurisprudência.</li>
+        <li><b>Análise automática semanal</b>: com a IA conectada, roda sozinha uma vez por semana; desligue em Configurações → IA.</li>
         <li><b>KPIs clicáveis</b> e a indicação de há quanto tempo você não analisa.</li>
       </ul>
       <p>Diferença para o Planejamento: o Cronograma monta tarefas <b>datadas</b>; a Análise lê o progresso e propõe um mix para aprovar.</p>` },
@@ -64,53 +64,53 @@ export const GUIA = [
   { id: "edital", grupo: "Estudar", titulo: "Edital", html: `
       <p>A espinha do app: disciplinas e tópicos. Adicione manualmente, cole o texto ou importe de arquivo (PDF/imagem, inclusive escaneado, também arrastando). Com IA a organização é automática; sem IA, a separação é offline. Nos dois casos há <b>preview editável</b> antes de aplicar. Cada tópico tem:</p>
       <ul>
-        <li><b>Relevância</b> ("o quanto cai") — faixa com % ou "Mais cai (sem %)"; sincronizada com o Dossiê.</li>
-        <li><b>Concluído</b> — o botão de marcar ao lado do tópico indica que você já o estudou (é o que conta para a <b>cobertura</b>).</li>
-        <li><b>Semáforo de aproveitamento</b> — bolinha verde/âmbar/vermelha conforme seu desempenho nas questões do tópico.</li>
-        <li><b>Selecionar tópicos</b> — modo de reorganização em lote (mover, unificar ou virar nova disciplina).</li>
-        <li><b>Checklist da banca</b> (opcional) — confere a sua cobertura contra o edital oficial, sem mudar a sua estrutura.</li>
-        <li><b>Plano do cursinho</b> (opcional) — cole ou importe o PDF das aulas; o app casa cada assunto com os seus tópicos e, com a base de estudo "Cursinho", o Hoje sugere na ordem das aulas.</li>
+        <li><b>Relevância</b> ("o quanto cai"): faixa com % ou "Mais cai (sem %)"; sincronizada com o Dossiê.</li>
+        <li><b>Concluído</b>: o botão de marcar ao lado do tópico indica que você já o estudou (é o que conta para a <b>cobertura</b>).</li>
+        <li><b>Semáforo de aproveitamento</b>: bolinha verde/âmbar/vermelha conforme seu desempenho nas questões do tópico.</li>
+        <li><b>Selecionar tópicos</b>: modo de reorganização em lote (mover, unificar ou virar nova disciplina).</li>
+        <li><b>Checklist da banca</b> (opcional): confere a sua cobertura contra o edital oficial, sem mudar a sua estrutura.</li>
+        <li><b>Plano do cursinho</b> (opcional): cole ou importe o PDF das aulas; o app casa cada assunto com os seus tópicos e, com a base de estudo "Cursinho", o Hoje sugere na ordem das aulas.</li>
       </ul>` },
 
   { id: "materiais", grupo: "Estudar", titulo: "Materiais", html: `
       <p>Sua base de conteúdo: importe <b>PDF, imagem ou texto</b> (também arrastando o arquivo).</p>
       <ul>
         <li>O texto é extraído automaticamente; páginas escaneadas ou com tabela ficam pendentes e podem ser processadas <b>sob demanda</b> pela Visão/OCR (IA), página a página.</li>
-        <li><b>Busca no material</b> — palavra exata, offline, conforme você digita.</li>
-        <li><b>Busca por significado</b> (IA) — acha pelo sentido; é preciso indexar ("separar") os materiais antes.</li>
+        <li><b>Busca no material</b>: palavra exata, offline, conforme você digita.</li>
+        <li><b>Busca por significado</b> (IA): acha pelo sentido; é preciso indexar ("separar") os materiais antes.</li>
         <li>Cada material pode ser <b>grifado</b> (selecione o texto) e ter os <b>tópicos detectados</b> pela IA para agendar revisão.</li>
-        <li><b>Gerar de várias fontes</b> — junte materiais, resumos, notas, aulas transcritas e até arquivos do computador, diga o <b>foco</b> (ex.: «prescrição e decadência») e gere um <b>resumo</b> (com «Salvar em PDF»), questões, itens C/E, flashcards ou um mapa. A IA recebe os trechos que mais falam do foco, de todas as fontes marcadas, e o resumo cita de onde veio cada parte. O mesmo modo aparece em «Gerar com IA» de Resumos, Questões, Flashcards e Mapas.</li>
+        <li><b>Gerar com IA</b> (botão no topo de Materiais), modo <b>Várias fontes</b>: junte materiais, resumos, notas, aulas transcritas e até arquivos do computador, diga o <b>foco</b> (ex.: «prescrição e decadência») e gere um <b>resumo</b> (com «Salvar em PDF»), questões, itens C/E, flashcards ou um mapa. A IA recebe os trechos que mais falam do foco, de todas as fontes marcadas, e o resumo cita de onde veio cada parte. O mesmo modo aparece em «Gerar com IA» de Resumos, Questões, Flashcards e Mapas.</li>
       </ul>` },
 
   { id: "gerar", grupo: "Estudar", titulo: "Gerar com IA e adicionar", html: `
       <p>Duas famílias de botões, com o mesmo jeito em todo o app:</p>
       <ul>
-        <li><b>✦ Gerar com IA</b> abre sempre o <b>Estúdio de geração</b>: escolha <b>o que</b> (resumo, questões, flashcards ou mapa mental), <b>de onde</b> (um material, com as partes do índice se quiser; <b>várias fontes</b> — materiais, resumos, notas, aulas, lei seca, jurisprudência, arquivos do computador ou tudo <b>de um tópico</b>; ou, no resumo, <b>compilar do acervo</b>) e, só se quiser, <b>Ajustar</b> quantidade, formato (Múltipla escolha ou Certo/Errado) e nível. A janela lembra a última escolha.</li>
-        <li><b>Adicionar / Criar / Importar</b> abre uma janela em <b>abas</b>, uma forma de trazer por vez — por exemplo, em Flashcards: <b>Um cartão</b>, <b>Vários / Anki</b> ou <b>Das minhas questões</b>; em Questões: <b>Colar ou arquivo</b> (inclusive o PDF do Qconcursos), <b>De um material</b> ou <b>Prova oficial</b>. Arquivos entram pela área de arrastar.</li>
+        <li><b>Gerar com IA</b> abre sempre o <b>Estúdio de geração</b>: escolha <b>o que</b> (resumo, questões, flashcards ou mapa mental), <b>de onde</b> (um material, com as partes do índice se quiser; <b>várias fontes</b>: materiais, resumos, notas, aulas, lei seca, jurisprudência, arquivos do computador ou tudo <b>de um tópico</b>; ou, no resumo, <b>compilar do acervo</b>) e, só se quiser, <b>Ajustar</b> quantidade, formato (Múltipla escolha ou Certo/Errado) e nível. A janela lembra a última escolha.</li>
+        <li><b>Adicionar / Criar / Importar</b> abre uma janela em <b>abas</b>, uma forma de trazer por vez, por exemplo, em Flashcards: <b>Um cartão</b>, <b>Vários / Anki</b> ou <b>Das minhas questões</b>; em Questões: <b>Colar ou arquivo</b> (inclusive o PDF do Qconcursos), <b>De um material</b> ou <b>Prova oficial</b>. Arquivos entram pela área de arrastar.</li>
         <li>Nos formulários, o Mentor <b>propõe o tópico</b> pelo que você escreve («Classifiquei em …»); você troca com um toque.</li>
         <li>Da paleta <b>Ctrl+K</b> (no celular, a barra «Ir para… ou perguntar»), qualquer tela chega ao «Gerar com IA» e aos atalhos «Adicionar …».</li>
       </ul>` },
 
   { id: "leijuris", grupo: "Estudar", titulo: "Lei Seca · Jurisprudência", html: `
-      <p>Telas gêmeas, cada uma com <b>três abas</b> — pense nelas como verbos: <b>Ler</b> (a letra), <b>Estudar</b> (praticar) e <b>Metas</b> (planejar).</p>
+      <p>Telas gêmeas, cada uma com <b>três abas</b>: pense nelas como verbos: <b>Ler</b> (a letra), <b>Estudar</b> (praticar) e <b>Metas</b> (planejar).</p>
       <ul>
-        <li><b>Ler</b> — a lista com o texto dos dispositivos. Para <b>grifar, selecione o trecho</b>: um menu flutuante aparece com as cores, comentar, copiar e perguntar à IA (não há painel de pincéis). A barra do leitor <b>se oculta ao rolar</b>, sobrando tela para o texto. O botão de estrela marca <b>"O que mais cai"</b> (incidência), que vira mini-barra no próprio artigo. No menu <b>⋯</b> de cada item: ler em foco, abrir na fonte oficial, marcar para revisar, editar, revogar/cancelar e remover.</li>
-        <li><b>Estudar</b> — lançador em tela cheia: <b>Certo/Errado</b> (na lei, com diff colorido), <b>Completar a letra</b> (lacunas), <b>Revisar o que vence</b> e <b>Refazer meus erros</b>; na jurisprudência, também a <b>Súmula-duelo</b> (número ou tribunal trocado). Escolha o escopo (tudo ou o que mais cai); <b>começa com um toque</b> no padrão e em <b>Opções…</b> você ajusta quantidade e dificuldade — dá ainda para gerar flashcards e questões do escopo.</li>
-        <li><b>Metas</b> — metas cruas de leitura (ex.: "ler art. 1º a 20"), sem transcrever a letra; cada meta vira <b>tarefa no Planejamento</b>, e dá para importar um cronograma inteiro e dividir em etapas.</li>
-        <li><b>Importar (aba Ler)</b> — um só botão: na lei, letra oficial (busca automática no Planalto, ou colar — o app detecta o que está revogado) ou lista/PDF; na jurisprudência, o <b>Informativo do STF ou do STJ</b> e a <b>Jurisprudência em Teses do STJ</b> direto do site oficial (pelo número, ou o mais recente), súmulas/teses coladas ou um PDF. No topo da Jurisprudência, a faixa <b>Informativos</b> avisa quando sai número novo («Saiu o nº N · Importar») e tem o botão <b>Verificar</b>. Tudo com preview editável.</li>
-        <li><b>Manter atualizado (só lei)</b> — "Conferir atualização" reconsulta a fonte e mostra por diff o que mudou, entrou ou foi revogado; vira selo de novidade filtrável.</li>
-        <li><b>Jurisprudência</b> — marque cancelada/superada (sai do estudo, fica riscada), classifique como Súmula Vinculante e registre o ano do entendimento (o app avisa quando é antigo); súmula que cita um artigo aparece ligada a ele.</li>
+        <li><b>Ler</b>: a lista com o texto dos dispositivos. Para <b>grifar, selecione o trecho</b>: um menu flutuante aparece com as cores, comentar, copiar e perguntar à IA (não há painel de pincéis). A barra do leitor <b>se oculta ao rolar</b>, sobrando tela para o texto. O botão de estrela marca <b>"O que mais cai"</b> (incidência), que vira mini-barra no próprio artigo. No menu <b>⋯</b> de cada item: ler em foco, abrir na fonte oficial, marcar para revisar, editar, revogar/cancelar e remover.</li>
+        <li><b>Estudar</b>: lançador em tela cheia: <b>Certo/Errado</b> (na lei, com diff colorido), <b>Completar a letra</b> (lacunas), <b>Revisar o que vence</b> e <b>Refazer meus erros</b>; na jurisprudência, também a <b>Súmula-duelo</b> (número ou tribunal trocado). Escolha o escopo (tudo ou o que mais cai); <b>começa com um toque</b> no padrão e em <b>Opções…</b> você ajusta quantidade e dificuldade: dá ainda para gerar flashcards e questões do escopo.</li>
+        <li><b>Metas</b>: metas cruas de leitura (ex.: "ler art. 1º a 20"), sem transcrever a letra; cada meta vira <b>tarefa no Planejamento</b>, e dá para importar um cronograma inteiro e dividir em etapas.</li>
+        <li><b>Importar (aba Ler)</b>: um só botão: na lei, letra oficial (busca automática no Planalto, ou colar. O app detecta o que está revogado) ou lista/PDF; na jurisprudência, o <b>Informativo do STF ou do STJ</b> e a <b>Jurisprudência em Teses do STJ</b> direto do site oficial (pelo número, ou o mais recente), súmulas/teses coladas ou um PDF. No topo da Jurisprudência, a faixa <b>Informativos</b> avisa quando sai número novo («Saiu o nº N · Importar») e tem o botão <b>Verificar</b>. Tudo com preview editável.</li>
+        <li><b>Manter atualizado (só lei)</b>: "Conferir atualização" reconsulta a fonte e mostra por diff o que mudou, entrou ou foi revogado; vira selo de novidade filtrável.</li>
+        <li><b>Jurisprudência</b>: marque cancelada/superada (sai do estudo, fica riscada), classifique como Súmula Vinculante e registre o ano do entendimento (o app avisa quando é antigo); súmula que cita um artigo aparece ligada a ele.</li>
       </ul>` },
 
   { id: "resumos", grupo: "Estudar", titulo: "Caderno (resumos e anotações)", html: `
       <p>Seu caderno digital: item <b>Caderno</b> do menu lateral (no celular, em <b>Mais</b>). No topo, escolha a visão <b>Caderno</b> (páginas) ou <b>Lista</b> (cartões com revisão espaçada).</p>
       <ul>
-        <li><b>Caderno</b> — à esquerda, os cadernos (por disciplina ou material), as seções (subcadernos) e as páginas; à direita, a página aberta para escrever direto, com <b>salvamento automático</b>. O <b>+</b> ao lado de um caderno cria uma página nele; o <b>⋯</b> cria seção, renomeia ou apaga. A busca acha pelo título e pelo conteúdo.</li>
-        <li><b>Editor</b> — títulos, negrito, itálico, sublinhado, tachado, <b>marca-texto</b> e <b>cor do texto</b>, listas, <b>lista de tarefas</b> (clique no quadradinho), citação, <b>destaque</b>, bloco recolhível, divisória, tabela, código e link; no parágrafo, <b>alinhar</b> (inclusive justificar), <b>recuo da primeira linha</b> e recuo do parágrafo (Tab). <b>Desfazer/refazer</b>: Ctrl+Z e Ctrl+Y (ou os botões da barra), valendo para tudo. Digite <b>/</b> para escolher um bloco, ou use os atalhos: <b>#</b> título, <b>-</b> lista, <b>1.</b> numerada, <b>[]</b> tarefa, <b>&gt;</b> citação, <b>!</b> destaque, <b>---</b> divisória.</li>
+        <li><b>Caderno</b>: à esquerda, os cadernos (por disciplina ou material), as seções (subcadernos) e as páginas; à direita, a página aberta para escrever direto, com <b>salvamento automático</b>. O <b>+</b> ao lado de um caderno cria uma página nele; o <b>⋯</b> cria seção, renomeia ou apaga. A busca acha pelo título e pelo conteúdo.</li>
+        <li><b>Editor</b>: títulos, negrito, itálico, sublinhado, tachado, <b>marca-texto</b> e <b>cor do texto</b>, listas, <b>lista de tarefas</b> (clique no quadradinho), citação, <b>destaque</b>, bloco recolhível, divisória, tabela, código e link; no parágrafo, <b>alinhar</b> (inclusive justificar), <b>recuo da primeira linha</b> e recuo do parágrafo (Tab). <b>Desfazer/refazer</b>: Ctrl+Z e Ctrl+Y (ou os botões da barra), valendo para tudo. Digite <b>/</b> para escolher um bloco, ou use os atalhos: <b>#</b> título, <b>-</b> lista, <b>1.</b> numerada, <b>[]</b> tarefa, <b>&gt;</b> citação, <b>!</b> destaque, <b>---</b> divisória.</li>
         <li>Todo resumo gerado (pela IA ou compilado) abre como <b>página editável</b> no Caderno: complete, reescreva e marque; o botão <b>PDF</b> salva ou imprime.</li>
         <li>Importe de PDF/texto ou <b>gere um rascunho</b>: compilando (offline, fiel ao conteúdo) ou pedindo à IA para sintetizar por tópico, aula ou material.</li>
         <li><b>Grife</b> o texto selecionando o trecho (marcação).</li>
-        <li><b>Revisão espaçada</b> — programe a revisão (24h/7/15/30); ao vencer, escolha <b>Reler</b> ou <b>Recordar</b> (esconde o conteúdo até você revelar) e avalie Esqueci/Lembrei/Fácil.</li>
+        <li><b>Revisão espaçada</b>: programe a revisão (24h/7/15/30); ao vencer, escolha <b>Reler</b> ou <b>Recordar</b> (esconde o conteúdo até você revelar) e avalie Esqueci/Lembrei/Fácil.</li>
         <li>Os vencidos aparecem no hub "Revisões de hoje" e na tela <b>Revisões</b>.</li>
       </ul>` },
 
@@ -119,16 +119,16 @@ export const GUIA = [
       <ul>
         <li><b>Gerar</b> com IA a partir dos seus conteúdos, colar um outline (offline) ou importar de arquivo.</li>
         <li>Guardados como <b>árvore</b> (ramos que expandem/recolhem); dá para imprimir e gerar flashcards/questões do mapa.</li>
-        <li><b>Revisão espaçada</b> própria — os vencidos aparecem no Hoje e na tela Revisões.</li>
+        <li><b>Revisão espaçada</b> própria: os vencidos aparecem no Hoje e na tela Revisões.</li>
       </ul>` },
 
   { id: "questoes", grupo: "Praticar", titulo: "Questões (múltipla escolha e Certo/Errado)", html: `
       <p>Banco de questões numa tela só: o <b>seletor</b> no topo alterna entre <b>Múltipla escolha</b> e <b>Certo/Errado</b>.</p>
       <ul>
-        <li><b>Treino</b> — responda, veja o gabarito e o comentário; o erro vai para o <b>Caderno de Erros</b>.</li>
+        <li><b>Treino</b>: responda, veja o gabarito e o comentário; o erro vai para o <b>Caderno de Erros</b>.</li>
         <li><b>Filtros</b> por tópico e situação (pendentes/acertei/errei) e o botão <b>Treinar erros</b> (refaz as erradas em branco).</li>
-        <li><b>Adicionar</b> — digitar/colar, importar de arquivo, ou extrair/gerar com IA a partir de um material.</li>
-        <li><b>Modo foco</b> — uma a uma, em tela cheia, com correção imediata, comentário da IA e placar; no computador, teclas 1–4 (ou C/E) respondem e Espaço avança.</li>
+        <li><b>Adicionar</b>: digitar/colar, importar de arquivo, ou extrair/gerar com IA a partir de um material.</li>
+        <li><b>Modo foco</b>: uma a uma, em tela cheia, com correção imediata, comentário da IA e placar; no computador, teclas 1–4 (ou C/E) respondem e Espaço avança.</li>
         <li>Para prova cronometrada com gabarito só no fim, use <b>Simulados</b>.</li>
       </ul>` },
 
@@ -136,7 +136,7 @@ export const GUIA = [
       <p>Tudo que se escreve à mão numa prova: <b>discursiva</b>, <b>redação</b> e <b>sentença</b> (cível e criminal). Escreva o enunciado e a sua resposta e peça a <b>correção</b> (IA) no nível de um examinador de banca.</p>
       <ul>
         <li>Discursiva e redação: correção em <b>Macroestrutura</b> (conteúdo e base legal), <b>Mesoestrutura</b> (coesão e proporção), <b>Microestrutura</b> (erros gramaticais um a um) e <b>Nota 0–10</b> com memória de cálculo.</li>
-        <li><b>Sentença</b>: o enunciado é um <b>caso</b> com as peças do processo, e a correção vem por <b>itens esperados</b> — como o espelho da banca —, com dosimetria em três fases no criminal. Tem <b>cronômetro de 4 h</b>, o tempo real da prova.</li>
+        <li><b>Sentença</b>: o enunciado é um <b>caso</b> com as peças do processo, e a correção vem por <b>itens esperados</b>: como o espelho da banca : , com dosimetria em três fases no criminal. Tem <b>cronômetro de 4 h</b>, o tempo real da prova.</li>
         <li><b>Foto da resposta manuscrita</b>: escreva à mão, fotografe e a Visão transcreve para o campo.</li>
         <li>Offline, dá métricas estruturais.</li>
         <li>Dá para <b>gerar o tema ou o caso</b> com IA (de um tópico, de um material, de uma matéria que você digita ou aleatório), transformar a correção em flashcard ou enviar ao Caderno de Erros.</li>
@@ -146,28 +146,28 @@ export const GUIA = [
   { id: "simulados", grupo: "Praticar", titulo: "Simulados", html: `
       <p>Tela única para <b>fazer</b> e <b>acompanhar</b> simulados.</p>
       <ul>
-        <li><b>Fazer</b> — monte um simulado (múltipla escolha e/ou Certo/Errado) a partir dos filtros, responda <b>cronometrado</b> e veja gabarito e desempenho (geral e por disciplina) só <b>no fim</b>, como numa prova real.</li>
-        <li><b>Histórico</b> — sua evolução: os simulados feitos aqui entram sozinhos, e dá para <b>registrar um simulado externo</b>.</li>
+        <li><b>Fazer</b>: monte um simulado (múltipla escolha e/ou Certo/Errado) a partir dos filtros, responda <b>cronometrado</b> e veja gabarito e desempenho (geral e por disciplina) só <b>no fim</b>, como numa prova real.</li>
+        <li><b>Histórico</b>: sua evolução: os simulados feitos aqui entram sozinhos, e dá para <b>registrar um simulado externo</b>.</li>
         <li>Mostra total de simulados, questões, média, melhor resultado e a curva ao longo do tempo.</li>
       </ul>` },
 
   { id: "central-revisoes", grupo: "Revisar", titulo: "Revisões (a central)", html: `
-      <p>A tela <b>Revisões</b> reúne <b>tudo o que vence</b> num lugar só — tópicos, resumos, mapas, lei/jurisprudência e flashcards — como uma visão sincronizada: fez a revisão em qualquer tela, some daqui.</p>
+      <p>A tela <b>Revisões</b> reúne <b>tudo o que vence</b> num lugar só (tópicos, resumos, mapas, lei/jurisprudência e flashcards) como uma visão sincronizada: fez a revisão em qualquer tela, some daqui.</p>
       <ul>
         <li><b>Filtros</b> por status (atrasadas/hoje/próximas/concluídas), disciplina e tipo; reprograme, conclua ou traga as atrasadas para hoje.</li>
-        <li><b>Baixa graduada</b> — ao concluir, avalie: <b>Esqueci</b> (reinicia a curva, volta em 24h), <b>Lembrei</b> (sobe um degrau) ou <b>Fácil</b> (sobe dois).</li>
-        <li><b>Revisar tudo em foco</b> — percorre as vencidas uma a uma, em tela cheia: tente recordar, revele o conteúdo e avalie (no computador, teclas 1/2/3 e Espaço pula). Tem cronômetro e placar.</li>
-        <li>Ao <b>final da sessão em foco</b>, dá para <b>emendar os flashcards</b> vencidos — fecha o dia num funil só.</li>
+        <li><b>Baixa graduada</b>: ao concluir, avalie: <b>Esqueci</b> (reinicia a curva, volta em 24h), <b>Lembrei</b> (sobe um degrau) ou <b>Fácil</b> (sobe dois).</li>
+        <li><b>Revisar tudo em foco</b>: percorre as vencidas uma a uma, em tela cheia: tente recordar, revele o conteúdo e avalie (no computador, teclas 1/2/3 e Espaço pula). Tem cronômetro e placar.</li>
+        <li>Ao <b>final da sessão em foco</b>, dá para <b>emendar os flashcards</b> vencidos: fecha o dia num funil só.</li>
         <li>Mostra a <b>taxa de conclusão</b> (30 dias).</li>
       </ul>` },
 
   { id: "flashcards", grupo: "Revisar", titulo: "Flashcards", html: `
       <p>Revisão espaçada no nível do card (SRS).</p>
       <ul>
-        <li>Ao revisar, avalie <b>Errei / Difícil / Bom / Fácil</b> — intervalos fixos por nota (1 / 7 / 15 / 30 dias).</li>
+        <li>Ao revisar, avalie <b>Errei / Difícil / Bom / Fácil</b>: intervalos fixos por nota (1 / 7 / 15 / 30 dias).</li>
         <li>Crie manualmente (frente ; verso), importe de arquivo, ou gere: do material (IA) e das questões (offline).</li>
         <li>Na revisão dá para <b>comentar com IA</b> (explica o porquê) e mandar ao Caderno de Erros.</li>
-        <li><b>Modo foco</b> — revisão imersiva em tela cheia, com virada do card e placar; no computador, teclas 1–4 dão a nota, Espaço vira e as setas navegam.</li>
+        <li><b>Modo foco</b>: revisão imersiva em tela cheia, com virada do card e placar; no computador, teclas 1–4 dão a nota, Espaço vira e as setas navegam.</li>
       </ul>` },
 
   { id: "revtopico", grupo: "Revisar", titulo: "Revisão de Tópicos", html: `
@@ -185,7 +185,7 @@ export const GUIA = [
         <li>Classifique por <b>motivo</b> (Não sabia / Esqueci / Interpretação / Distração-Pegadinha), filtre e ordene.</li>
         <li>Dá para <b>comentar com IA</b> e gerar flashcard do erro.</li>
         <li>Tirar um erro do caderno não apaga a tentativa (o aproveitamento continua valendo).</li>
-        <li><b>Refazer em foco</b> — reabre as questões erradas do filtro atual, uma a uma, em branco; quando você acerta, o erro sai do caderno.</li>
+        <li><b>Refazer em foco</b>: reabre as questões erradas do filtro atual, uma a uma, em branco; quando você acerta, o erro sai do caderno.</li>
       </ul>` },
 
   { id: "dossie", grupo: "Recursos que atravessam as telas", titulo: "Dossiê por tópico (pasta viva)", html: `
@@ -209,42 +209,42 @@ export const GUIA = [
   { id: "impressao", grupo: "Recursos que atravessam as telas", titulo: "Impressão (e o que incluir)", html: `
       <p>O botão <b>Imprimir</b> (canto superior direito de cada tela) abre o diálogo de impressão / salvar em PDF, respeitando os <b>filtros da tela</b>. Antes, você escolhe o que incluir:</p>
       <ul>
-        <li><b>Flashcards</b> — frente e verso, ou só a frente (folha de auto-teste).</li>
-        <li><b>Questões / Certo-Errado</b> — com ou sem o gabarito.</li>
-        <li><b>Caderno de Erros</b> — com/sem a resposta certa e o comentário da IA.</li>
-        <li><b>Lei Seca / Jurisprudência</b> — o modo atual ou metas + memória, com ou sem o trecho.</li>
-        <li><b>Dossiê e Acompanhamento</b> — você escolhe quais seções/quadros entram.</li>
+        <li><b>Flashcards</b>: frente e verso, ou só a frente (folha de auto-teste).</li>
+        <li><b>Questões / Certo-Errado</b>: com ou sem o gabarito.</li>
+        <li><b>Caderno de Erros</b>: com/sem a resposta certa e o comentário da IA.</li>
+        <li><b>Lei Seca / Jurisprudência</b>: o modo atual ou metas + memória, com ou sem o trecho.</li>
+        <li><b>Dossiê e Acompanhamento</b>: você escolhe quais seções/quadros entram.</li>
       </ul>
       <p>Os realces coloridos saem como <b>negrito + sublinhado</b>, para não sumirem em preto e branco.</p>` },
 
   { id: "assistente", grupo: "Recursos que atravessam as telas", titulo: "Mentor em conversa", html: `
-      <p>A <b>conversa com o Mentor</b> fica ao lado do plano na tela Mentor (no computador) ou abre pelo botão «Conversar»; em qualquer tela, a paleta (Ctrl+K, ou a busca no topo do celular) tem «Continuar conversa com o Mentor». É o <b>Mentor em modo conversa</b> — é a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; "Limpar conversa" apaga).</p>
+      <p>A <b>conversa com o Mentor</b> fica ao lado do plano na tela Mentor (no computador) ou abre pelo botão «Conversar»; em qualquer tela, a paleta (Ctrl+K, ou a busca no topo do celular) tem «Continuar conversa com o Mentor». É o <b>Mentor em modo conversa</b>: é a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; "Limpar conversa" apaga).</p>
       <ul>
         <li>Responde com <b>quatro fontes</b>: o seu material (busca por significado), este guia (perguntas de "como usar"), a IA conectada e, opcionalmente, a <b>web</b> (botão "Buscar na web", desligado por padrão; requer IA com suporte a busca).</li>
         <li>As respostas mostram <b>selos de origem</b>: do seu material · gerado por IA (confira) · da web.</li>
-        <li>Também <b>executa ações</b> quando você pede — sempre propõe e espera a sua confirmação.</li>
+        <li>Também <b>executa ações</b> quando você pede: sempre propõe e espera a sua confirmação.</li>
         <li><b>Paleta de comando</b> em qualquer tela (no computador, Ctrl+K ou Cmd+K no Mac a abre; no celular, toque na barra de busca no topo): vá direto a uma tela/atalho (offline) ou digite uma pergunta/ação que ela repassa ao Mentor.</li>
       </ul>` },
 
   { id: "perfis", grupo: "Recursos que atravessam as telas", titulo: "Vários concursos (trocar de concurso)", html: `
-      <p>O app guarda <b>mais de um concurso</b>. Cada um tem o <b>seu próprio</b> edital, materiais, questões, flashcards, resumos, mapas, sessões, histórico, metas e data da prova — nada se mistura entre eles.</p>
+      <p>O app guarda <b>mais de um concurso</b>. Cada um tem o <b>seu próprio</b> edital, materiais, questões, flashcards, resumos, mapas, sessões, histórico, metas e data da prova: nada se mistura entre eles.</p>
       <ul>
-        <li><b>Onde trocar</b> — no <b>nome do concurso</b>, no alto da tela. No celular ele fica no topo do menu lateral (botão "Mais"). O menu lista os concursos, com o atual marcado, e traz <b>Novo concurso</b>, <b>Renomear este</b> e <b>Remover este</b>.</li>
+        <li><b>Onde trocar</b>: no <b>nome do concurso</b>, no alto da tela. No celular ele fica no topo do menu lateral (botão "Mais"). O menu lista os concursos, com o atual marcado, e traz <b>Novo concurso</b>, <b>Renomear este</b> e <b>Remover este</b>.</li>
         <li><b>O que é compartilhado</b> (vale em todos): tema, chave e provedor de IA, notificações, pomodoro e som, cores da marcação, barra lateral, dias de folga e feriado, apelidos de leis, lembretes e as bancas cadastradas.</li>
         <li><b>O que é de cada concurso</b>: tudo o que é estudo, mais metas, data da prova, diagnóstico por disciplina, disciplinas adiadas, bancas preferidas, atalhos e o plano do Mentor.</li>
         <li><b>Criar um novo</b> não mexe no atual: o novo nasce vazio e pede o concurso/banca, como no primeiro uso. Se criou sem querer, a própria tela oferece voltar ao anterior ou descartar.</li>
-        <li><b>Remover</b> apaga o edital, os materiais e todo o histórico <b>daquele</b> concurso — os outros não são afetados. Não dá para desfazer, e o app nunca fica sem nenhum concurso.</li>
+        <li><b>Remover</b> apaga o edital, os materiais e todo o histórico <b>daquele</b> concurso: os outros não são afetados. Não dá para desfazer, e o app nunca fica sem nenhum concurso.</li>
         <li><b>Cronômetro rodando</b> ao trocar? O app avisa antes: o tempo em andamento seria contado para o concurso errado.</li>
       </ul>` },
 
   { id: "sincronizacao", grupo: "Recursos que atravessam as telas", titulo: "Como tudo se sincroniza", html: `
       <p>Os módulos conversam entre si:</p>
       <ul>
-        <li><b>Deep-links do Dossiê</b> — selecionar um item abre a tela dele já apontando para ele.</li>
-        <li><b>Meta de lei/juris e Tarefa</b> — criar a meta gera a tarefa no Planejamento; concluir de um lado conclui do outro; remover apaga o par.</li>
-        <li><b>Sessão e Tarefa</b> — ao registrar/editar uma sessão você pode vinculá-la a uma tarefa (e concluí-la).</li>
-        <li><b>Marcações → Dossiê</b> — os grifos de todas as fontes do tópico aparecem agregados; as palavras-chave (amarelo) viram material da Revisão de Tópicos.</li>
-        <li><b>Relevância e cobertura</b> — a relevância é a mesma no Edital e no Dossiê; cobertura = tópicos concluídos (vale para Edital, Acompanhamento e Mentor).</li>
+        <li><b>Deep-links do Dossiê</b>: selecionar um item abre a tela dele já apontando para ele.</li>
+        <li><b>Meta de lei/juris e Tarefa</b>: criar a meta gera a tarefa no Planejamento; concluir de um lado conclui do outro; remover apaga o par.</li>
+        <li><b>Sessão e Tarefa</b>: ao registrar/editar uma sessão você pode vinculá-la a uma tarefa (e concluí-la).</li>
+        <li><b>Marcações → Dossiê</b>: os grifos de todas as fontes do tópico aparecem agregados; as palavras-chave (amarelo) viram material da Revisão de Tópicos.</li>
+        <li><b>Relevância e cobertura</b>: a relevância é a mesma no Edital e no Dossiê; cobertura = tópicos concluídos (vale para Edital, Acompanhamento e Mentor).</li>
         <li>Ao <b>apagar</b>, os vínculos são limpos: remover tópico/disciplina desvincula (não apaga) o conteúdo; remover material/resumo limpa as marcações e o tira da busca por significado.</li>
       </ul>` },
 
@@ -258,21 +258,21 @@ export const GUIA = [
       </ul>` },
 
   { id: "dados", grupo: "IA, dados e privacidade", titulo: "Dados, backup e privacidade", html: `
-      <p>Seus dados ficam <b>no seu dispositivo</b> (navegador: localStorage; app desktop: SQLite) — nada é enviado a um servidor do app. Quando você usa um recurso de IA, apenas o conteúdo daquela operação vai ao provedor que você conectou.</p>
+      <p>Seus dados ficam <b>no seu dispositivo</b> (navegador: localStorage; app desktop: SQLite). Nada é enviado a um servidor do app. Quando você usa um recurso de IA, apenas o conteúdo daquela operação vai ao provedor que você conectou.</p>
       <ul>
-        <li>Configurações está em <b>abas</b>: <b>Estudo &amp; prova</b> (metas, dias, revisão de tópicos, desempenho), <b>IA</b>, <b>Aparência</b> (tema Claro/Escuro, paleta de cores — Floresta, Azul, Neutra ou Ameixa —, notificações, cores da marcação, barra lateral) e <b>Dados &amp; concurso</b> (concurso, sincronização na nuvem, backup e a zona de risco do "apagar tudo").</li>
+        <li>Configurações está em <b>abas</b>: <b>Estudo &amp; prova</b> (metas, dias, revisão de tópicos, desempenho), <b>IA</b>, <b>Aparência</b> (tema Claro/Escuro, paleta de cores: Floresta, Azul, Neutra ou Ameixa : , notificações, cores da marcação, barra lateral) e <b>Dados &amp; concurso</b> (concurso, sincronização na nuvem, backup e a zona de risco do "apagar tudo").</li>
         <li>As Configurações <b>salvam automaticamente</b> conforme você mexe.</li>
         <li>Em <b>Dados &amp; concurso</b> você pode <b>exportar</b> (backup), <b>importar</b> e <b>apagar</b> tudo.</li>
         <li>As <b>notificações</b> (lembrete diário, revisões, inatividade, marcos) são opcionais e só disparam no app desktop.</li>
       </ul>` },
 
   { id: "sync-nuvem", grupo: "IA, dados e privacidade", titulo: "Sincronização entre celular e computadores", html: `
-      <p>Opcional e <b>gratuita</b>: mantenha os mesmos dados no <b>celular</b> e nos <b>computadores</b>, por uma <b>senha</b>. Fica em <b>Configurações → Dados &amp; concurso → Sincronização — celular e computadores</b>.</p>
+      <p>Opcional e <b>gratuita</b>: mantenha os mesmos dados no <b>celular</b> e nos <b>computadores</b>, por uma <b>senha</b>. Fica em <b>Configurações → Dados &amp; concurso → Sincronização: celular e computadores</b>.</p>
       <ul>
-        <li><b>Como ligar</b>: escolha uma <b>senha</b> (uma frase fácil de lembrar) e digite-a <b>uma vez em cada aparelho</b>. A partir daí sincroniza sozinho — <b>ao abrir</b> e <b>ao fechar</b> — e há o botão <b>Sincronizar agora</b>.</li>
-        <li><b>Uma senha para tudo</b>: o cofre é da sua conta, não de um concurso. O aparelho onde você digitar a senha recebe <b>todos os seus concursos</b> — não precisa repetir a cada um.</li>
-        <li><b>Esqueceu a senha?</b> Não há recuperação — ninguém a guarda. Saídas: (a) num aparelho ainda conectado, <b>Configurações → Dados → Ver senha</b> mostra a que está salva ali; (b) sem nenhum conectado, use <b>Backup completo</b> num aparelho e <b>Importar backup</b> no outro, que não pede senha; (c) se os dados já estão no aparelho, escolha uma <b>senha nova</b> — ela cria um cofre novo. Ao conectar, preencha o campo <b>Dica</b>: ela fica no aparelho e aparece ao reconectar.</li>
-        <li><b>Privacidade</b>: a senha <b>cifra</b> tudo de ponta a ponta; nem nós nem o serviço de nuvem conseguem ler. A senha <b>não sai do aparelho</b> e <b>não tem recuperação</b> — se esquecer, escolha outra (cada aparelho mantém a cópia local).</li>
+        <li><b>Como ligar</b>: escolha uma <b>senha</b> (uma frase fácil de lembrar) e digite-a <b>uma vez em cada aparelho</b>. A partir daí sincroniza sozinho. <b>ao abrir</b> e <b>ao fechar</b>: e há o botão <b>Sincronizar agora</b>.</li>
+        <li><b>Uma senha para tudo</b>: o cofre é da sua conta, não de um concurso. O aparelho onde você digitar a senha recebe <b>todos os seus concursos</b>: não precisa repetir a cada um.</li>
+        <li><b>Esqueceu a senha?</b> Não há recuperação. Ninguém a guarda. Saídas: (a) num aparelho ainda conectado, <b>Configurações → Dados → Ver senha</b> mostra a que está salva ali; (b) sem nenhum conectado, use <b>Backup completo</b> num aparelho e <b>Importar backup</b> no outro, que não pede senha; (c) se os dados já estão no aparelho, escolha uma <b>senha nova</b>: ela cria um cofre novo. Ao conectar, preencha o campo <b>Dica</b>: ela fica no aparelho e aparece ao reconectar.</li>
+        <li><b>Privacidade</b>: a senha <b>cifra</b> tudo de ponta a ponta; nem nós nem o serviço de nuvem conseguem ler. A senha <b>não sai do aparelho</b> e <b>não tem recuperação</b>: se esquecer, escolha outra (cada aparelho mantém a cópia local).</li>
         <li><b>PDFs</b>: os arquivos originais <b>ficam em cada aparelho</b> (não sobem); o <b>texto extraído</b> sincroniza normalmente, então o material segue legível e pesquisável.</li>
         <li><b>Conflito</b>: vence o <b>mais recente</b>. Se um aparelho quase vazio fosse apagar um cheio, o app <b>para e pergunta</b> antes, guardando uma cópia de segurança.</li>
         <li><b>Uma cópia à parte</b>: em <b>Configurações → Dados</b>, o <b>Backup completo</b> baixa um arquivo com tudo, para você guardar onde quiser.</li>

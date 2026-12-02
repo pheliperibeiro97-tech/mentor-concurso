@@ -82,9 +82,9 @@ export function entradaUnicaHTML() {
   const aberta = euAberta || !!rascunho || mostrarAoLigar;
   return `
   <section class="entrada-unica${aberta ? "" : " eu-fechada"}" data-eu>
-    <button type="button" class="eu-abrir" data-eu-abrir aria-expanded="${aberta}" aria-controls="eu-corpo">${icone("plus")}<b>Adicionar conteúdo</b><span class="muted">questão, erro, trecho, tarefa, lei ou PDF</span></button>
+    <button type="button" class="eu-abrir" data-eu-abrir aria-expanded="${aberta}" aria-controls="eu-corpo"><b>Adicionar conteúdo</b><span class="muted">questão, erro, trecho, tarefa, lei ou PDF</span></button>
     <div class="eu-corpo" id="eu-corpo">
-    <div class="eu-cab">${icone("plus")} <b>Adicionar conteúdo</b>
+    <div class="eu-cab"><b>Adicionar conteúdo</b>
       <span class="muted small">Cole uma questão, um erro, um trecho, uma tarefa ou uma lei, ou arraste um PDF. O app reconhece o tipo e abre o lugar certo, já preenchido.</span>
       <button type="button" class="btn-fechar eu-fechar" data-eu-fechar aria-label="Recolher">${icone("chevron-up")}</button></div>
     <label class="sr-only" for="eu-texto">O que você quer guardar</label>

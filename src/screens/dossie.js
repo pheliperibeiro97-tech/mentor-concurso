@@ -11,7 +11,7 @@ import { relBandClass, relLabel, relValor, relPillSelectHTML, aplicarRelNamed, r
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
-import { gradeEstados, legendaEstadosHTML } from "../componentes.js";
+// (v0.24: a grade de estados saiu do Dossiê compacto; virou tabela.)
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
 
 // Tipos da Central de Revisões, em português (Dossiê, Onda 6).
@@ -57,23 +57,23 @@ export function dossieCompactoHTML(store, abertas) {
   const qs = indice(st.questoes, (x) => x.topicoId);
   const fcs = indice(st.flashcards, (x) => x.topicoId);
 
-  const ETAPAS = [
-    { chave: "mat", rotulo: "Tem material" },
-    { chave: "q", rotulo: "Tem questão" },
-    { chave: "fc", rotulo: "Tem cartão" },
-    { chave: "ok", rotulo: "Marcado como concluído" },
-  ];
-
-  // legenda UMA vez, no topo — não uma por disciplina
-  return legendaEstadosHTML(ETAPAS) + st.disciplinas
+  const tempo = new Map();
+  for (const x of st.sessoes) if (x.topicoId) tempo.set(x.topicoId, (tempo.get(x.topicoId) || 0) + (x.tempoSeg || 0));
+  // v0.24 (E3): a visão compacta é a MESMA tabela da Estrutura (cabeçalho, linhas, fonte), com
+  // os números do dossiê por coluna. Antes era uma coluna estreita com o nome cortado e quatro
+  // bolinhas que pediam legenda.
+  const num = (n) => (n ? `<span class="num">${n}</span>` : `<span class="ddx-zero">0</span>`);
+  return st.disciplinas
     .map((d) => {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
       const concl = tops.filter((t) => t.concluido).length;
-      const itens = tops.map((t) => ({
-        id: t.id,
-        nome: t.nome,
-        estados: [Boolean(mat.get(t.id)), Boolean(qs.get(t.id)), Boolean(fcs.get(t.id)), Boolean(t.concluido)],
-      }));
+      const linhas = tops.map((t) => `<tr${t.concluido ? ` class="ddx-linha-ok"` : ""}>
+            <td class="ddx-c-nome"><button type="button" class="ddx-top" data-action="ir-dossie" data-id="${t.id}" data-tip="Abrir o dossiê deste tópico">${t.concluido ? `<span class="ddx-ok" aria-label="Concluído">${icone("check")}</span>` : ""}${esc(t.nome)}</button></td>
+            <td class="ddx-c-n">${num(mat.get(t.id) || 0)}</td>
+            <td class="ddx-c-n">${num(qs.get(t.id) || 0)}</td>
+            <td class="ddx-c-n">${num(fcs.get(t.id) || 0)}</td>
+            <td class="ddx-c-n ddx-c-t">${tempo.get(t.id) ? fmtTempo(tempo.get(t.id)) : `<span class="ddx-zero">0</span>`}</td>
+          </tr>`).join("");
       return `
         <div class="ddx-disc-wrap">
         <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${store.corDisciplina(d.id)}" ${!abertas || abertas.has(d.id) ? "open" : ""}>
@@ -84,7 +84,9 @@ export function dossieCompactoHTML(store, abertas) {
             <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
             <span class="cur-disc-chev">${icone("chevron-down")}</span>
           </summary>
-          <div class="dossie-tops">${itens.length ? gradeEstados({ itens, etapas: ETAPAS, acao: "ir-dossie" }) : `<p class="muted">Sem tópicos.</p>`}</div>
+          ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab ddx-tab">
+            <thead><tr><th>Tópico</th><th class="ddx-c-n">Materiais</th><th class="ddx-c-n">Questões</th><th class="ddx-c-n">Flashcards</th><th class="ddx-c-n ddx-c-t">Tempo</th></tr></thead>
+            <tbody>${linhas}</tbody></table></div>` : `<p class="muted small ed-semtop">Sem tópicos.</p>`}
         </details>
         <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
         </div>`;
@@ -100,7 +102,7 @@ export function dossieResumoHTML(store, abertas) {
   if (!st.disciplinas.length)
     return vazio(
       "Monte seu edital\nAdicione as disciplinas e tópicos para ver o dossiê de cada um.",
-      `<button class="btn btn-add" data-action="toggle-add-disc">${icone("plus")} Adicionar ao edital</button>`,
+      `<button class="btn btn-add" data-action="toggle-add-disc">Adicionar ao edital</button>`,
       icone("library")
     );
   // Disciplina = <details> recolhido (só a 1ª vem aberta) — mostrar os tópicos de TODAS as
@@ -163,12 +165,12 @@ function seloIcone(selo) {
 function seloMini(selo, fonte) {
   const full =
     fonte && fonte.titulo
-      ? `${selo === "verde" ? "Extraído do seu material" : "Gerado pela IA — confira"} · Fonte: ${fonte.titulo}`
+      ? `${selo === "verde" ? "Extraído do seu material" : "Gerado pela IA. Confira"} · Fonte: ${fonte.titulo}`
       : selo === "verde"
       ? "Extraído do seu material"
       : selo === "manual" || selo === "branco"
       ? "Criado por você"
-      : "Gerado pela IA — confira";
+      : "Gerado pela IA: confira";
   return `<span class="selo-mini selo-${selo}" data-tip-pos="cima-dir" data-tip="${esc(full)}">${seloIcone(selo)}</span>`;
 }
 function corta(txt, n) {
@@ -245,7 +247,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     questoes: { titulo: "Questões e desempenho", kpi: { val: dos.questoes.length, label: "questões", tip: "Ver as questões" }, print: "print-questoes",
       corpo: dos.questoes.length
         ? `<div class="mini-resumo">${plural(dos.totalTentativas, "tentativa", "tentativas")} · ${plural(dos.acertos, "acerto", "acertos")}${aprov !== null ? ` · ${aprov}%` : ""}</div>` +
-          dos.questoes.map((q) => `<button class="mini-item mini-link" data-action="abrir-questao" data-id="${q.id}" data-tip-pos="cima-esq" data-tip="${esc(q.enunciado)}"><span class="mini-txt">${esc(corta(q.enunciado, 90))}</span> ${seloMini(q.selo, q.fonte)}${q.anulada ? ` <span class="selo selo-manual" data-tip="Questão anulada — fora da prática e da pontuação.">anulada</span>` : ""}</button>`).join("")
+          dos.questoes.map((q) => `<button class="mini-item mini-link" data-action="abrir-questao" data-id="${q.id}" data-tip-pos="cima-esq" data-tip="${esc(q.enunciado)}"><span class="mini-txt">${esc(corta(q.enunciado, 90))}</span> ${seloMini(q.selo, q.fonte)}${q.anulada ? ` <span class="selo selo-manual" data-tip="Questão anulada: fora da prática e da pontuação.">anulada</span>` : ""}</button>`).join("")
         : vazioMini("Nenhum registro nesta seção. Adicione em Questões.") },
     pq: { titulo: "Pontos prováveis (PQ)", kpi: { val: pqItens.length, label: "pontos PQ", tip: "Ver os pontos prováveis (PQ)" }, print: "",
       corpo: corpoPq },
@@ -262,7 +264,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     // Onda 6: anotações de leitura (grifos e comentários sobre o texto do material).
     anotacoes: { titulo: "Anotações de leitura", kpi: { val: (dos.anotacoes || []).length, label: "anotações", tip: "Ver as anotações de leitura deste tópico" }, print: "",
       corpo: (dos.anotacoes || []).length
-        ? dos.anotacoes.map((a) => { const doc = st.documentos.find((x) => x.id === a.docId); return `<button class="mini-item mini-link" data-action="abrir-anotacao" data-doc="${esc(a.docId)}" data-pag="${a.pagina}" data-tip-pos="cima-esq" data-tip="Abrir no leitor"><span class="mini-txt"><i class="ann-dot cor-${esc(a.cor)}"></i> «${esc(corta(a.citacao, 80))}»${a.nota ? ` — ${esc(corta(a.nota, 60))}` : ""}</span><span class="mini-meta muted">${doc ? esc(corta(doc.titulo, 30)) + " · " : ""}pág. ${a.pagina}${a.estado === "revalidar" ? " · a revalidar" : ""}</span></button>`; }).join("")
+        ? dos.anotacoes.map((a) => { const doc = st.documentos.find((x) => x.id === a.docId); return `<button class="mini-item mini-link" data-action="abrir-anotacao" data-doc="${esc(a.docId)}" data-pag="${a.pagina}" data-tip-pos="cima-esq" data-tip="Abrir no leitor"><span class="mini-txt"><i class="ann-dot cor-${esc(a.cor)}"></i> «${esc(corta(a.citacao, 80))}»${a.nota ? `: ${esc(corta(a.nota, 60))}` : ""}</span><span class="mini-meta muted">${doc ? esc(corta(doc.titulo, 30)) + " · " : ""}pág. ${a.pagina}${a.estado === "revalidar" ? " · a revalidar" : ""}</span></button>`; }).join("")
         : vazioMini("Nenhuma anotação de leitura. Em Materiais, use «Ler e anotar».") },
     // Onda 6: o resto do "conhecimento conectado" do tópico num lugar só.
     aulas: { titulo: "Aulas do cursinho", kpi: { val: (dos.aulas || []).length, label: "aulas", tip: "Ver as aulas que cobrem este tópico" }, print: "",
@@ -319,7 +321,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     )}
 
     <div class="dossie-acoes-topo">
-      <button class="chip ${t.concluido ? "on" : ""}" data-action="concluir" data-tip="${t.concluido ? "Tópico concluído — toque para desmarcar." : "Marcar este tópico como concluído (já estudei)."}">${t.concluido ? `${icone("check")} Concluído` : "Concluir"}</button>
+      <button class="chip ${t.concluido ? "on" : ""}" data-action="concluir" data-tip="${t.concluido ? "Tópico concluído. Toque para desmarcar." : "Marcar este tópico como concluído (já estudei)."}">${t.concluido ? `${icone("check")} Concluído` : "Concluir"}</button>
       <label class="ed-nivel dossie-rel" data-tip="Relevância: o quanto o tema cai na sua banca. Sincronizada com o Edital.">
         <span class="muted">Relevância:</span>
         ${relPillSelectHTML(t)}
@@ -327,13 +329,13 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="praticar" data-tip-pos="bottom" data-tip="Abre a tela de Questões já filtrada por este tópico, para treinar.">Praticar</button>
       <button class="btn btn-ghost btn-sm" data-action="estudar" data-tip-pos="bottom-dir" data-tip="Vai para o Hoje, onde você inicia o cronômetro ou registra uma sessão de estudo.">Estudar agora</button>
-      <button class="btn btn-ia btn-sm" data-action="dossie-gerar" data-tip-pos="bottom-dir" data-tip="Resumo, questões, flashcards ou mapa deste tópico — com os materiais, resumos, aulas, lei e juris dele já marcados.">${icone("sparkles")} Gerar deste tópico</button>
+      <button class="btn btn-ia btn-sm" data-action="dossie-gerar" data-tip-pos="bottom-dir" data-tip="Resumo, questões, flashcards ou mapa deste tópico: com os materiais, resumos, aulas, lei e juris dele já marcados.">${icone("sparkles")} Gerar deste tópico</button>
     </div>
 
     ${
       aliasAberto
         ? `<div class="card alias-editor">
-            <div class="muted small u-mb-8">${icone("tag")} <b>Também conhecido como</b> — nomes alternativos deste tópico (separados por vírgula). Servem para <b>casar</b> com o edital, as provas e a relevância quando o nome usado lá é diferente do seu.</div>
+            <div class="muted small u-mb-8">${icone("tag")} <b>Também conhecido como</b>: nomes alternativos deste tópico (separados por vírgula). Servem para <b>casar</b> com o edital, as provas e a relevância quando o nome usado lá é diferente do seu.</div>
             <div class="form-row" style="gap:8px">
               <input id="alias-input" type="text" value="${esc((t.aliases || []).join(", "))}" placeholder="Ex.: Atos da administração, Ato administrativo" class="u-grow" />
               <button class="btn btn-primary btn-sm" data-action="alias-salvar">Salvar</button>
@@ -358,7 +360,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       if (!links.length) return "";
       return `<div class="card dossie-mapas"><div class="muted small u-mb-8"><b>Links anexados</b></div><div class="aula-tops">${links
         .map((l, i) => `<span class="mini-item ind-item"><a class="lnk mini-link-inline" href="${esc(urlSegura(l.url) || "#")}" target="_blank" rel="noopener" data-tip="${esc(l.url)}">${icone("link")} ${esc(l.titulo || l.url)}</a><button class="lnk lnk-danger" data-action="del-link-top" data-idx="${i}" data-tip-pos="cima-dir" data-tip="Remover link">${icone("x")}</button></span>`)
-        .join("")}<button class="lnk" data-action="add-link-top">${icone("plus")} Anexar link</button></div></div>`;
+        .join("")}<button class="lnk" data-action="add-link-top">Anexar link</button></div></div>`;
     })()}
 
     ${painelHTML}
@@ -387,7 +389,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       const sel = await escolherSecoesImpressao(secoes);
       if (!sel) return;
       if (!sel.length) return toast("Selecione ao menos uma seção.", "erro");
-      imprimir(`Dossiê — ${t.nome}`, printDossieSelecionado(st, dos, secoes, sel));
+      imprimir(`Dossiê · ${t.nome}`, printDossieSelecionado(st, dos, secoes, sel));
     },
     voltar: () => onVoltar && onVoltar(),
     concluir: () => store.toggleTopicoConcluido(topicoId),
@@ -465,30 +467,30 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     "add-ind-juris": () => addIndicacaoDossie(root, store, topicoId, "juris"),
     "del-ind": (el) => store.removerIndicacao(el.getAttribute("data-id")),
     // Impressão POR SEÇÃO (cada uma imprime só o seu conteúdo).
-    "print-material": () => imprimir(`Material — ${t.nome}`, printSecLista(dos.documentos, (d) => esc(d.titulo))),
-    "print-resumos": () => imprimir(`Resumos — ${t.nome}`, dos.resumos.map((r) => `<h2>${esc(r.titulo)}</h2><div>${sanitize(r.conteudoHTML || "")}</div>`).join("")),
-    "print-marcacoes": () => imprimir(`Marcações — ${t.nome}`, marcacoesDossieHTML(marc, true)),
-    "print-erros": () => imprimir(`Caderno de Erros — ${t.nome}`, printSecLista(meusErros, (e) => {
+    "print-material": () => imprimir(`Material · ${t.nome}`, printSecLista(dos.documentos, (d) => esc(d.titulo))),
+    "print-resumos": () => imprimir(`Resumos · ${t.nome}`, dos.resumos.map((r) => `<h2>${esc(r.titulo)}</h2><div>${sanitize(r.conteudoHTML || "")}</div>`).join("")),
+    "print-marcacoes": () => imprimir(`Marcações · ${t.nome}`, marcacoesDossieHTML(marc, true)),
+    "print-erros": () => imprimir(`Caderno de Erros: ${t.nome}`, printSecLista(meusErros, (e) => {
       const txt = e.manual ? e.descricao : e.questao ? e.questao.enunciado : "";
       return `${esc(txt)}${e.motivoErro ? ` <i>(${esc(e.motivoErro)})</i>` : ""}`;
     })),
-    "print-lei": () => imprimir(`Lei Seca (decorar) — ${t.nome}`, printSecLista(memLei, (i) => esc(i.referencia))),
-    "print-juris": () => imprimir(`Jurisprudência (decorar) — ${t.nome}`, printSecLista(memJuris, (i) => esc(i.referencia))),
-    "print-tarefas": () => imprimir(`Tarefas pendentes — ${t.nome}`, printSecLista(dos.missoes.filter((m) => !m.concluida), (m) => esc(m.titulo))),
-    "print-sessoes": () => imprimir(`Sessões — ${t.nome}`, printSecSessoes(st, dos.sessoes)),
+    "print-lei": () => imprimir(`Lei Seca (decorar): ${t.nome}`, printSecLista(memLei, (i) => esc(i.referencia))),
+    "print-juris": () => imprimir(`Jurisprudência (decorar): ${t.nome}`, printSecLista(memJuris, (i) => esc(i.referencia))),
+    "print-tarefas": () => imprimir(`Tarefas pendentes: ${t.nome}`, printSecLista(dos.missoes.filter((m) => !m.concluida), (m) => esc(m.titulo))),
+    "print-sessoes": () => imprimir(`Sessões · ${t.nome}`, printSecSessoes(st, dos.sessoes)),
     "print-questoes": async () => {
       const v = await escolher("Imprimir questões:", [
         { label: "Sem o gabarito", value: "sem", cls: "btn-primary" },
         { label: "Com o gabarito", value: "com" },
       ]);
-      if (v) imprimir(`Questões — ${t.nome}`, printSecQuestoes(dos.questoes, v === "com"));
+      if (v) imprimir(`Questões · ${t.nome}`, printSecQuestoes(dos.questoes, v === "com"));
     },
     "print-flashcards": async () => {
       const v = await escolher("Imprimir flashcards:", [
         { label: "Só a frente", value: "sem", cls: "btn-primary" },
         { label: "Frente e verso", value: "com" },
       ]);
-      if (v) imprimir(`Flashcards — ${t.nome}`, printSecFlashcards(dos.flashcards, v === "com"));
+      if (v) imprimir(`Flashcards · ${t.nome}`, printSecFlashcards(dos.flashcards, v === "com"));
     },
     "sort-sess": (el) => {
       const col = el.getAttribute("data-col");
@@ -641,7 +643,7 @@ function addIndicacaoDossie(root, store, topicoId, tipo) {
 
 // ---- Construtores de impressão POR SEÇÃO ----
 function printSecLista(arr, fn) {
-  return arr.length ? `<ul>${arr.map((x) => `<li>${fn(x)}</li>`).join("")}</ul>` : "<p>—</p>";
+  return arr.length ? `<ul>${arr.map((x) => `<li>${fn(x)}</li>`).join("")}</ul>` : "<p>: </p>";
 }
 function letraAlt(i) {
   return String.fromCharCode(65 + i); // A, B, C...
@@ -684,7 +686,7 @@ function printSecSessoes(st, sessoes) {
 
 // Seções disponíveis para a impressão do dossiê (ordem da tela). Cada uma é INTEGRAL.
 function secoesDossieImprimir(st, dos, meusErros, marc) {
-  const lista = (arr, fn) => (arr.length ? `<ul>${arr.map(fn).join("")}</ul>` : "<p>—</p>");
+  const lista = (arr, fn) => (arr.length ? `<ul>${arr.map(fn).join("")}</ul>` : "<p>: </p>");
   const memLei = dos.indicacoes.filter((i) => i.tipo === "lei" && i.modo === "memoria");
   const memJuris = dos.indicacoes.filter((i) => i.tipo === "juris" && i.modo === "memoria");
   const pq = dos.indicacoes.filter((i) => i.pq).sort((a, b) => (b.pqIncidencia || 0) - (a.pqIncidencia || 0));
@@ -843,7 +845,7 @@ function sessoesSecaoHTML(st, dos, retraida) {
 function opcoesMissaoSessao(st, sel) {
   const lista = st.missoes.filter((m) => !m.concluida || m.id === sel);
   return (
-    `<option value="">— nenhuma —</option>` +
+    `<option value="">Nenhuma</option>` +
     lista
       .map((m) => {
         const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null;
@@ -1005,7 +1007,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     const corAnel = { ruim: "var(--danger)", regular: "var(--warn)", bom: "var(--success)" }[store.corDesempenho(i.aprov)] || "var(--muted)";
     const meio =
       i.aprov === null || i.nTent < 3
-        ? `<span class="muted small">${i.nTent ? `${plural(i.nTent, "questão", "questões")} — resolva ≥3 p/ medir` : i.nQ ? `${plural(i.nQ, "questão à espera", "questões à espera")}` : "não praticado"}</span>`
+        ? `<span class="muted small">${i.nTent ? `${plural(i.nTent, "questão", "questões")}. Resolva ≥3 p/ medir` : i.nQ ? `${plural(i.nQ, "questão à espera", "questões à espera")}` : "não praticado"}</span>`
         : progressRing(i.aprov, { size: 42, stroke: 5, cor: corAnel });
     return `
       <button class="ddx-linha ${p.banda}" data-action="ddx-topico" data-id="${i.t.id}">
@@ -1027,7 +1029,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
   const cacheA = ddxAnaliseCache[discId];
   const analiseHTML =
     cacheA && cacheA.dia === todayISO()
-      ? `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}<p class="ddx-analise-txt">${esc(cacheA.texto)}</p><p class="muted small u-m-0 u-mt-8">Gerada hoje — confira sempre.</p></div>`
+      ? `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}<p class="ddx-analise-txt">${esc(cacheA.texto)}</p><p class="muted small u-m-0 u-mt-8">Gerada hoje: confira sempre.</p></div>`
       : "";
 
   root.innerHTML = `
@@ -1125,7 +1127,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
         const r = await _responderChat(st.config, { pergunta, fontes: [], web: false, perfil: store.contextoAlunoCurto() });
         ddxAnaliseCache[discId] = { dia: todayISO(), texto: (r.texto || "").trim() };
         const slot = root.querySelector("#ddx-analise-slot");
-        slot.innerHTML = `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}<p class="ddx-analise-txt"></p><p class="muted small u-m-0 u-mt-8">Gerada hoje — confira sempre.</p></div>`;
+        slot.innerHTML = `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}<p class="ddx-analise-txt"></p><p class="muted small u-m-0 u-mt-8">Gerada hoje: confira sempre.</p></div>`;
         revelarTexto(slot.querySelector(".ddx-analise-txt"), ddxAnaliseCache[discId].texto);
         el.disabled = false;
         el.classList.remove("is-generating");

@@ -98,7 +98,7 @@ function nomeItem(ad, it, n) {
 
 function checkHTML(i, dentro, rotulo, travado) {
   if (travado) return `<button type="button" class="pv-check is-travado" role="checkbox" aria-checked="false" aria-disabled="true" aria-label="${esc(rotulo)}: ${esc(travado)}" data-tip="${esc(travado)}" disabled></button>`;
-  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" aria-describedby="pv-txt-${i}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído — clique para deixar de fora" : "Fora — clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
+  return `<button type="button" class="pv-check${dentro ? " on" : ""}" role="checkbox" aria-checked="${dentro}" aria-label="Incluir ${esc(rotulo)}" aria-describedby="pv-txt-${i}" data-action="pv-incluir" data-i="${i}" data-tip="${dentro ? "Incluído, clique para deixar de fora" : "Fora, clique para incluir"}">${dentro ? icone("check") : ""}</button>`;
 }
 
 function editorHTML(itens, i, ad) {

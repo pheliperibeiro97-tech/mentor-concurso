@@ -133,7 +133,7 @@ export function montarMarcacao(container, { store, alvoTipo, alvoId, texto, onCh
                      <button class="lnk" data-coment-acao="salvar" data-id="${c.id}">salvar</button>
                      <button class="lnk" data-coment-acao="cancelar" data-id="${c.id}">cancelar</button>
                    </div>`
-                : `<div class="mk-coment-nota">${c.nota ? esc(c.nota) : '<span class="muted">(sem texto — clique em editar)</span>'}</div>
+                : `<div class="mk-coment-nota">${c.nota ? esc(c.nota) : '<span class="muted">(sem texto: clique em editar)</span>'}</div>
                    <div class="mk-coment-acoes">
                      <button class="lnk" data-coment-acao="editar" data-id="${c.id}">editar</button>
                      <button class="lnk" data-coment-acao="resumo" data-id="${c.id}" data-tip-pos="cima-esq" data-tip="Criar um resumo com este trecho + comentário.">→ resumo</button>
@@ -224,7 +224,7 @@ export function montarMarcacao(container, { store, alvoTipo, alvoId, texto, onCh
       pintar();
     });
     container.querySelector('[data-acao="imprimir"]')?.addEventListener("click", () => {
-      imprimir((tituloFonte || "Marcações") + " — marcações", impressaoHTML());
+      imprimir((tituloFonte || "Marcações") + ": marcações", impressaoHTML());
     });
 
     // Pintar: selecionar um trecho com o pincel ativo grava a marca.

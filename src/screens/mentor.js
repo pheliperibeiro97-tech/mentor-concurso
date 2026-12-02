@@ -13,6 +13,7 @@ import { FASES } from "../ciclo.js";
 let plano = null; // resultado da última análise da IA (aguardando aprovação)
 let analiseStreamPlano = null; // objeto-plano cuja análise já foi "digitada" (stream 1x por análise)
 let memoriaAtualizadaEm = "";
+let memEditando = null; // v0.24: item da memória em edição na linha
 // Redesign C13 (PR 7): quais seções recolhidas estão abertas (sobrevive a app.refresh()).
 const secoesAbertas = new Set(); // dia da última atualização da memória nesta sessão (Onda 5)
 
@@ -95,7 +96,7 @@ export default function renderMentor(root, app) {
   if (plano && store.marcarPlanoVisto) store.marcarPlanoVisto();
 
   bindActions(root, {
-    imprimir: () => imprimir("Mentor IA — Mentor Concurso", printMentor(snap, pontos, plano)),
+    imprimir: () => imprimir("Mentor IA: Mentor Concurso", printMentor(snap, pontos, plano)),
     "adiar-atencao": (el) => {
       store.adiarAtencao(el.getAttribute("data-key"), parseInt(el.getAttribute("data-dias"), 10) || 7);
       toast("Ponto adiado. Volta em 7 dias.");
@@ -169,6 +170,13 @@ export default function renderMentor(root, app) {
       app.refresh();
     },
     "aplicar-plano": () => aplicar(root, app),
+    // v0.24 (M2): o plano chega DESMARCADO; um clique marca (ou desmarca) tudo.
+    "sel-todos-plano": (el) => {
+      const cbs = [...root.querySelectorAll(".mentor-item input.ap")];
+      const marcar = cbs.some((c) => !c.checked);
+      cbs.forEach((c) => { c.checked = marcar; });
+      el.textContent = marcar ? "Desmarcar todos" : "Selecionar todos";
+    },
     // ---- Autonomia (Onda 5) ----
     "aut-nivel": (el) => { store.setConfig({ mentorAutonomia: el.dataset.nivel }); toast(`Autonomia: ${NIVEIS[el.dataset.nivel].nome}.`, "ok"); app.refresh(); },
     "aut-tipo": (el) => {
@@ -194,12 +202,17 @@ export default function renderMentor(root, app) {
     },
     "mem-confirmar": (el) => { store.confirmarMemoria(el.dataset.id, true); toast("Confirmado: agora é um fato para o Mentor.", "ok"); app.refresh(); },
     "mem-rejeitar": (el) => { store.confirmarMemoria(el.dataset.id, false); toast("Certo: o Mentor não vai mais supor isso.", "ok"); app.refresh(); },
-    "mem-corrigir": async (el) => {
-      const it = store.memoriaAluno().find((x) => x.id === el.dataset.id);
-      if (!it) return;
-      const novo = await pedirTexto("Corrija o que o Mentor sabe:", { valor: it.texto, multilinha: true });
-      if (novo === null || novo === undefined) return;
-      if (!store.editarMemoria(it.id, { texto: novo })) return toast("Escreva algo para guardar.", "erro");
+    // v0.24 (M4): corrigir abre a edição NA LINHA: texto, «vale sempre / só por um tempo» e data.
+    "mem-corrigir": (el) => { memEditando = el.dataset.id; app.refresh(); },
+    "mem-cancelar": () => { memEditando = null; app.refresh(); },
+    "mem-salvar": (el) => {
+      const li = el.closest(".mem-item");
+      const texto = li.querySelector(".mem-ed-txt").value;
+      const nat = li.querySelector(".mem-ed-nat")?.value;
+      const ate = li.querySelector(".mem-ed-ate input")?.value || null;
+      if (nat === "temporario" && !ate) return toast("Diga até quando isso vale.", "erro");
+      if (!store.editarMemoria(el.dataset.id, { texto, natureza: nat, validoAte: nat === "temporario" ? ate : undefined })) return toast("Escreva algo para guardar.", "erro");
+      memEditando = null;
       toast("Corrigido.", "ok");
       app.refresh();
     },
@@ -210,6 +223,10 @@ export default function renderMentor(root, app) {
     },
   });
 
+  root.querySelectorAll(".mem-ed-nat").forEach((sel) => sel.addEventListener("change", () => {
+    const l = sel.closest(".mem-item").querySelector(".mem-ed-ate");
+    if (l) l.hidden = sel.value !== "temporario";
+  }));
   // Memória: a data só aparece para "Só por um tempo".
   root.querySelector("#mem-natureza")?.addEventListener("change", (e) => {
     const d = root.querySelector("#mem-ate");
@@ -302,7 +319,16 @@ function memoriaHTML(store) {
   const itens = store.memoriaAluno();
   const data = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
   const acoes = (it) => `${it.natureza !== "observado" ? `<button type="button" class="lnk" data-action="mem-corrigir" data-id="${esc(it.id)}">corrigir</button> · ` : ""}<button type="button" class="lnk" data-action="mem-apagar" data-id="${esc(it.id)}">apagar</button>`;
-  const linha = (it) => `<li class="mem-item">
+  const linha = (it) => memEditando === it.id ? `<li class="mem-item mem-editando">
+      <input class="input mem-ed-txt" type="text" maxlength="300" value="${esc(it.texto)}" aria-label="Texto" />
+      ${it.natureza === "declarado" || it.natureza === "temporario" ? `<div class="mem-ed-linha">
+        <select class="input mem-ed-nat" aria-label="Por quanto tempo vale"><option value="declarado"${it.natureza === "declarado" ? " selected" : ""}>Vale sempre</option><option value="temporario"${it.natureza === "temporario" ? " selected" : ""}>Só por um tempo</option></select>
+        <label class="small mem-ed-ate"${it.natureza === "temporario" ? "" : " hidden"}>até <input type="date" class="input" value="${esc(it.validoAte || "")}" /></label>
+        <span class="sp"></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="mem-cancelar">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="mem-salvar" data-id="${esc(it.id)}">Salvar</button>
+      </div>` : `<div class="mem-ed-linha"><span class="sp"></span><button type="button" class="btn btn-ghost btn-sm" data-action="mem-cancelar">Cancelar</button><button type="button" class="btn btn-primary btn-sm" data-action="mem-salvar" data-id="${esc(it.id)}">Salvar</button></div>`}
+    </li>` : `<li class="mem-item">
       <span class="mem-txt">${esc(it.texto)}</span>
       <span class="muted small mem-meta">${it.natureza === "temporario" && it.validoAte ? `até ${data(it.validoAte)} · ` : ""}${it.natureza === "observado" ? `atualizado em ${data(it.atualizadoEm)}` : `desde ${data(it.criadoEm)}`}${it.status === "desatualizado" && it.motivo ? ` · <b>desatualizado:</b> ${esc(it.motivo)}` : ""} · ${acoes(it)}</span>
     </li>`;
@@ -330,7 +356,7 @@ function memoriaHTML(store) {
         <option value="temporario">Só por um tempo</option>
       </select>
       <label id="mem-ate" class="small mem-ate" style="display:none">até <input type="date" class="input" /></label>
-      <button type="button" class="btn btn-primary btn-sm" data-action="mem-add">Guardar</button>
+      <button type="button" class="btn btn-primary" data-action="mem-add">Guardar</button>
     </div>
   </section>`;
 }
@@ -345,13 +371,14 @@ function panoramaHTML(snap, pontos, ocultas) {
     ? pontos
         .map(
           (p) => `<li>
+            <span class="ponto-ico" aria-hidden="true">${icone(p.icone || "triangle-alert")}</span>
             <span class="ponto-txt">${esc(p.txt)}</span>
             <span class="ponto-acoes">
-              ${p.acao ? `<button class="lnk ponto-cta" data-action="ponto-acao" data-rota="${esc(p.acao.rota)}" data-disc="${esc(p.acao.disc || "")}" data-aba="${esc(p.acao.aba || "")}" data-tip="Ir resolver isso agora.">${icone("arrow-right")} ${esc(p.acao.label)}</button>` : ""}
               <span class="ponto-sec">
-                <button class="lnk" data-action="adiar-atencao" data-key="${esc(p.key)}" data-dias="7" data-tip-pos="cima-dir" data-tip="Lembrar de novo daqui a 7 dias.">adiar 7d</button>
+                <button class="lnk" data-action="adiar-atencao" data-key="${esc(p.key)}" data-dias="7" data-tip-pos="cima-dir" data-tip="Lembrar de novo daqui a 7 dias.">adiar 7 dias</button>
                 <button class="lnk lnk-danger" data-action="dispensar-atencao" data-key="${esc(p.key)}" data-tip-pos="cima-dir" data-tip="Não mostrar mais (você pode reexibir depois).">dispensar</button>
               </span>
+              ${p.acao ? `<button class="lnk ponto-cta" data-action="ponto-acao" data-rota="${esc(p.acao.rota)}" data-disc="${esc(p.acao.disc || "")}" data-aba="${esc(p.acao.aba || "")}" data-tip="Ir resolver isso agora.">${esc(p.acao.label)} ${icone("arrow-right")}</button>` : ""}
             </span>
           </li>`
         )
@@ -365,7 +392,7 @@ function panoramaHTML(snap, pontos, ocultas) {
       ${
         ocultas.length
           ? `<details class="mentor-ocultas">
-              <summary>${plural(ocultas.length, "ponto adiado/dispensado", "pontos adiados/dispensados")} — gerenciar</summary>
+              <summary>${plural(ocultas.length, "ponto adiado/dispensado", "pontos adiados/dispensados")} · gerenciar</summary>
               <ul class="mentor-ocultas-lista">
                 ${ocultas
                   .map(
@@ -384,13 +411,13 @@ function panoramaHTML(snap, pontos, ocultas) {
           : ""
       }
       <div class="mentor-vitals">
-        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Quanto do edital você já cobriu — abre o Acompanhamento.">
+        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Quanto do edital você já cobriu: abre o Acompanhamento.">
           <span class="mv-num">${snap.coberturaEdital.pct}<i>%</i></span><span class="mv-lab">Cobertura do edital</span>
         </button>
-        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Seu % de acerto nas questões — abre o Acompanhamento.">
-          <span class="mv-num">${snap.aproveitamentoGeral === null ? "—" : `${snap.aproveitamentoGeral}<i>%</i>`}</span><span class="mv-lab">Aproveitamento</span>
+        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Seu % de acerto nas questões: abre o Acompanhamento.">
+          <span class="mv-num">${snap.aproveitamentoGeral === null ? "—" : `${snap.aproveitamentoGeral}<i>%</i>`}</span><span class="mv-lab" data-tip="Acertos sobre todas as questões que você já resolveu, desde o início.">Aproveitamento${snap.totalTentativas ? ` · ${snap.totalTentativas} questões` : ""}</span>
         </button>
-        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Tempo estudado nesta semana${metas.semanalMin ? " frente à sua meta" : ""} — abre o Acompanhamento.">
+        <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Tempo estudado nesta semana${metas.semanalMin ? " frente à sua meta" : ""}: abre o Acompanhamento.">
           <span class="mv-num">${fmtMin(metas.feitoSemanaMin)}${metas.semanalMin ? `<i> / ${fmtMin(metas.semanalMin)}</i>` : ""}</span><span class="mv-lab">Semana${metas.semanalMin ? " / meta" : ""}</span>
         </button>
       </div>
@@ -415,7 +442,7 @@ function printMentor(snap, pontos, p) {
   h += `<h2>Pontos de atenção</h2>`;
   h += pontos.length ? `<ul>${pontos.map((x) => `<li>${esc(x.txt)}</li>`).join("")}</ul>` : `<p>Nada urgente.</p>`;
   if (snap.observacoes.length)
-    h += `<h2>Observações recentes</h2><ul>${snap.observacoes.map((o) => `<li>${esc(o.nota)}${o.topico ? ` (${esc(o.topico)})` : ""}</li>`).join("")}</ul>`;
+    h += `<h2>Anotações das sessões</h2><ul>${snap.observacoes.map((o) => `<li>${esc(o.nota)}${o.topico ? ` (${esc(o.topico)})` : ""}</li>`).join("")}</ul>`;
   if (p) {
     h += `<h2>Análise do mentor</h2><div>${md(p.analise)}</div>`;
     if (p.atencao.length) h += `<h3>Atenção</h3><ul>${p.atencao.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
@@ -454,8 +481,8 @@ function planoHTML(p, stream = false, store = null) {
   if (p.analise) blocos.push(`<div class="mentor-analise"><div class="mentor-analise-h">${seloBadge("amarelo")}</div><div class="mentor-analise-txt">${stream ? "" : md(p.analise)}</div></div>`);
   if (p.atencao.length || p.melhorar.length) {
     blocos.push(`<div class="mentor-listas">
-      ${p.atencao.length ? `<div><b>${icone("triangle-alert")} Atenção</b><ul>${p.atencao.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-      ${p.melhorar.length ? `<div><b>${icone("trending-up")} Melhorar</b><ul>${p.melhorar.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${p.atencao.length ? `<div class="mentor-grupo"><h4>${icone("triangle-alert")} Atenção</h4><ul>${p.atencao.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${p.melhorar.length ? `<div class="mentor-grupo"><h4>${icone("trending-up")} Melhorar</h4><ul>${p.melhorar.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
     </div>`);
   }
 
@@ -463,7 +490,7 @@ function planoHTML(p, stream = false, store = null) {
   if (a.metas) {
     blocos.push(grupo("Metas sugeridas", `
       <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="metas" checked />
+        <input type="checkbox" class="ap" data-tipo="metas" />
         <span>Meta diária <b>${fmtMin(a.metas.diariaMin)}</b> · semanal <b>${fmtMin(a.metas.semanalMin)}</b>${a.metas.justificativa ? ` · <span class="muted">${esc(a.metas.justificativa)}</span>` : ""}</span>
       </label>`, "target"));
   }
@@ -474,7 +501,7 @@ function planoHTML(p, stream = false, store = null) {
       return `
       <div class="mentor-rec">
         <label class="mentor-item">
-          <input type="checkbox" class="ap" data-tipo="missao" data-i="${i}" checked />
+          <input type="checkbox" class="ap" data-tipo="missao" data-i="${i}" />
           <span class="mentor-rec-tit">${esc(m.titulo)}</span>
         </label>
         <div class="mentor-rec-meta">${[m.categoria, m.topico].filter(Boolean).map(esc).join(" · ")}</div>
@@ -489,23 +516,23 @@ function planoHTML(p, stream = false, store = null) {
   if (a.flashcards.length) {
     blocos.push(grupo("Flashcards", a.flashcards.map((c, i) => `
       <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="flashcard" data-i="${i}" checked />
-        <span><b>${esc(c.frente)}</b> <span class="muted">(resposta oculta — você a verá ao revisar)</span>${c.topico ? ` <i class="muted">(${esc(c.topico)})</i>` : ""}</span>
+        <input type="checkbox" class="ap" data-tipo="flashcard" data-i="${i}" />
+        <span><b>${esc(c.frente)}</b> <span class="muted">(resposta oculta: você a verá ao revisar)</span>${c.topico ? ` <i class="muted">(${esc(c.topico)})</i>` : ""}</span>
       </label>`).join(""), "layers", a.flashcards.length));
   }
   // Questões
   if (a.questoes.length) {
     blocos.push(grupo("Questões", a.questoes.map((q, i) => `
       <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="questao" data-i="${i}" checked />
-        <span>${esc(q.enunciado)} <span class="muted">(gabarito oculto — você responde na prática)</span>${q.topico ? ` <i class="muted">(${esc(q.topico)})</i>` : ""}</span>
+        <input type="checkbox" class="ap" data-tipo="questao" data-i="${i}" />
+        <span>${esc(q.enunciado)} <span class="muted">(gabarito oculto: você responde na prática)</span>${q.topico ? ` <i class="muted">(${esc(q.topico)})</i>` : ""}</span>
       </label>`).join(""), "clipboard-list", a.questoes.length));
   }
   // Caderno de erros
   if (a.erros.length) {
     blocos.push(grupo("Anotações no Caderno de Erros", a.erros.map((e, i) => `
       <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="erro" data-i="${i}" checked />
+        <input type="checkbox" class="ap" data-tipo="erro" data-i="${i}" />
         <span><b>${esc(e.descricao)}</b>${e.correto ? ` → ${esc(e.correto)}` : ""}${e.motivo ? ` <span class="mini-tag">${esc(e.motivo)}</span>` : ""}${e.topico ? ` <i class="muted">(${esc(e.topico)})</i>` : ""}</span>
       </label>`).join(""), "flag", a.erros.length));
   }
@@ -514,7 +541,7 @@ function planoHTML(p, stream = false, store = null) {
   if (resumos.length) {
     blocos.push(grupo("Resumos", resumos.map((r, i) => `
       <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="resumo" data-i="${i}" checked />
+        <input type="checkbox" class="ap" data-tipo="resumo" data-i="${i}" />
         <span><b>${esc(r.titulo)}</b>${r.topico ? ` <i class="muted">(${esc(r.topico)})</i>` : ""}<br><span class="muted small">${esc(r.conteudo.slice(0, 160))}${r.conteudo.length > 160 ? "…" : ""}</span></span>
       </label>`).join(""), "file-text", resumos.length));
   }
@@ -523,7 +550,7 @@ function planoHTML(p, stream = false, store = null) {
   if (indicacoes.length) {
     blocos.push(grupo("Lei Seca e Jurisprudência", indicacoes.map((ind, i) => `
       <label class="mentor-item">
-        <input type="checkbox" class="ap" data-tipo="indicacao" data-i="${i}" checked />
+        <input type="checkbox" class="ap" data-tipo="indicacao" data-i="${i}" />
         <span><span class="mini-tag">${ind.tipo === "juris" ? "Jurisprudência" : "Lei Seca"}</span> ${esc(ind.referencia)}${ind.topico ? ` <i class="muted">(${esc(ind.topico)})</i>` : ""} <span class="tag-nao-conferida">${icone("triangle-alert")} Indicação da IA, não conferida</span></span>
       </label>`).join(""), "scale", indicacoes.length));
   }
@@ -534,10 +561,10 @@ function planoHTML(p, stream = false, store = null) {
     ${blocos.join("")}
     ${
       temAcoes
-        ? `<p class="muted small u-mt-12">Marque o que aprovar (tudo já vem marcado). Ao aplicar, os itens são criados nas abas correspondentes, com o selo de origem.</p>
+        ? `<div class="mentor-sel-linha u-mt-12"><p class="muted small">Marque o que você aprova. Ao aplicar, cada item é criado na tela dele (Planejamento, Flashcards, Questões…), com o selo de origem.</p><button type="button" class="lnk small" data-action="sel-todos-plano">Selecionar todos</button></div>
           <div class="form-acoes mentor-acoes">
             <button class="btn btn-primary" data-action="aplicar-plano" data-tip="Cria os itens marcados nas abas (Planejamento, Flashcards, Questões, Caderno de Erros).">${icone("check")} Aplicar selecionados</button>
-            <button class="btn" data-action="perguntar-plano" data-tip="Abre a conversa com o Mentor já com este plano no contexto — pergunte o porquê, peça ajustes.">Perguntar sobre o plano</button>
+            <button class="btn" data-action="perguntar-plano" data-tip="Abre a conversa com o Mentor já com este plano no contexto: pergunte o porquê, peça ajustes.">Perguntar sobre o plano</button>
             <button class="btn mentor-conversar" data-action="conversar">${icone("message-circle")} Conversar</button>
             <button class="btn btn-ghost mentor-descartar" data-action="descartar-plano">Descartar</button>
           </div>`

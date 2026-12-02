@@ -105,7 +105,7 @@ export function abrirPropostaSessao(store, app) {
         ${campo("Leitura", leituraHTML, p.leituras.length ? "páginas abertas durante a sessão" : "o leitor de PDF do sistema não informa as páginas; ajuste se quiser")}
       </div>
       ${revAuto ? `<p class="prop-depois">${icone("repeat-2")} Depois de registrar, agendo a revisão de <b>${esc(nomeCurto(t.nome))}</b> pela sua escada de revisões.</p>` : ""}
-      <div class="prop-anotar" hidden><label class="rsx-lbl" for="prop-obs">Anotação</label><textarea id="prop-obs" class="rsx-obs" rows="2" placeholder="Opcional — ex.: tive dificuldade com a estabilização"></textarea></div>
+      <div class="prop-anotar" hidden><label class="rsx-lbl" for="prop-obs">Anotação</label><textarea id="prop-obs" class="rsx-obs" rows="2" placeholder="Opcional. Ex.: tive dificuldade com a estabilização"></textarea></div>
       <div class="prop-acoes">
         <button type="button" class="btn btn-primary btn-lg" data-prop-registrar>Registrar</button>
         <button type="button" class="btn btn-ghost" data-prop-ajustar>Ajustar</button>
@@ -239,18 +239,18 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
       <label class="rsx-lbl">Fase <b class="rsx-req">*</b></label>
       <div class="rsx-fases">${faseCards}</div>
       ${baseCursinho ? `<label class="rsx-lbl">${icone("graduation-cap")} Aula do cursinho <span class="muted">(escolha a aula; o tópico segue)</span></label>
-      <select id="rs-aula-sel" class="rsx-topsel"><option value="">— escolha a aula —</option>${(st.aulas || []).map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("")}</select>` : ""}
+      <select id="rs-aula-sel" class="rsx-topsel"><option value="">Escolha a aula</option>${(st.aulas || []).map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("")}</select>` : ""}
       <label class="rsx-lbl">${baseCursinho ? `Tópico do edital <span class="muted">(sincronizado com a aula)</span>` : "Disciplina · tópico"}</label>
-      <select id="rs-top" class="rsx-topsel" hidden aria-hidden="true" tabindex="-1"><option value="">— sem tópico —</option>${opcoesTopicoAgrup()}</select>
-      <button type="button" id="rs-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${(() => { const t = topIni && st.topicos.find((x) => x.id === topIni); return t ? esc(rotuloTopico(st, t)) : "— sem tópico —"; })()}</span>${icone("chevron-down")}</button>
+      <select id="rs-top" class="rsx-topsel" hidden aria-hidden="true" tabindex="-1"><option value="">Sem tópico</option>${opcoesTopicoAgrup()}</select>
+      <button type="button" id="rs-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${(() => { const t = topIni && st.topicos.find((x) => x.id === topIni); return t ? esc(rotuloTopico(st, t)) : "sem tópico"; })()}</span>${icone("chevron-down")}</button>
       ${revHoje.length ? `<div class="rsx-revsug"><span class="muted small">${icone("repeat-2")} Revisou hoje:</span> ${revHoje.map((r) => `<button type="button" class="rsx-chip rsx-revchip" data-rev-top="${r.topicoId}" data-tip="Preenche este tópico como Revisão.">${esc(r.nome)}</button>`).join("")}</div>` : ""}
       <div id="rs-concluir-wrap" class="rsx-topfin" hidden>
         <label class="rsx-check"><input type="checkbox" id="rs-concluir-topico" />
           <span>Marcar tópico como <b>finalizado</b> no edital</span></label>
       </div>
       <div id="rs-aula-wrap" class="rsx-aula" hidden>
-        <label class="rsx-lbl">${icone("graduation-cap")} Aula do cursinho <span class="muted">(opcional — escolha ou digite uma nova)</span></label>
-        <input id="rs-aula" list="rs-aula-list" type="text" maxlength="90" autocomplete="off" placeholder="Ex.: Aula 12 — Controle difuso" />
+        <label class="rsx-lbl">${icone("graduation-cap")} Aula do cursinho <span class="muted">(opcional: escolha ou digite uma nova)</span></label>
+        <input id="rs-aula" list="rs-aula-list" type="text" maxlength="90" autocomplete="off" placeholder="Ex.: Aula 12. Controle difuso" />
         <datalist id="rs-aula-list">${(st.aulas || []).map((a) => `<option value="${esc(a.nome)}"></option>`).join("")}</datalist>
       </div>
     </section>`;
@@ -370,11 +370,11 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         <label class="rsx-check rsx-rev-top"><input type="checkbox" id="rs-rev-on" />
           ${icone("repeat-2")} <span>Programar revisões deste tópico</span></label>
         <div id="rs-rev-body" class="rsx-rev-body" hidden>
-          <div class="rsx-lbl">Escada de revisão <span class="muted">(dias — remova ou adicione)</span></div>
+          <div class="rsx-lbl">Escada de revisão <span class="muted">(dias: remova ou adicione)</span></div>
           <div id="rs-escada" class="rsx-escada"></div>
           <div class="rsx-escada-add">
             <input id="rs-escada-in" type="number" min="1" max="3650" placeholder="dias" />
-            <button type="button" class="btn btn-ghost btn-sm" id="rs-escada-btn">${icone("plus")} Adicionar</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="rs-escada-btn">Adicionar</button>
           </div>
         </div>
       </div>
@@ -382,13 +382,13 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
       ${
         opcoesTarefas
           ? `<div class="rsx-fin-linha"><label class="rsx-lbl">Vincular a uma tarefa</label>
-              <select id="rs-missao"><option value="">— nenhuma —</option>${opcoesTarefas}</select>
+              <select id="rs-missao"><option value="">Nenhuma</option>${opcoesTarefas}</select>
               <label class="rsx-check"><input type="checkbox" id="rs-missao-concluir" /> <span>Concluir a tarefa ao registrar</span></label></div>`
           : ""
       }
 
       <label class="rsx-lbl rsx-obs-lbl">Observações</label>
-      <textarea id="rs-obs" class="rsx-obs" rows="2" placeholder="Opcional — ex.: tive dificuldade com o princípio da insignificância"></textarea>
+      <textarea id="rs-obs" class="rsx-obs" rows="2" placeholder="Opcional. Ex.: tive dificuldade com o princípio da insignificância"></textarea>
     </section>`;
 
   const corpoHTML = `<div class="rsx" data-modo="${modo}">
@@ -454,7 +454,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         // que mude top.value: o próprio seletor, o chip "Revisou hoje" ou a Aula do cursinho).
         const tSel = tid && st.topicos.find((x) => x.id === tid);
         const topBtnTxt = q("#rs-top-btn")?.querySelector(".rsx-topsel-txt");
-        if (topBtnTxt) topBtnTxt.textContent = tSel ? rotuloTopico(st, tSel) : "— sem tópico —";
+        if (topBtnTxt) topBtnTxt.textContent = tSel ? rotuloTopico(st, tSel) : "sem tópico";
         // Aula do cursinho: aparece sempre que há tópico; combobox (escolher OU digitar nova).
         // Prefill com a aula já vinculada ao tópico, se houver.
         const aulaWrap = q("#rs-aula-wrap");
@@ -768,7 +768,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         if (totQ >= 5 && ac / totQ < 0.6 && topicoId && app.perguntarNoChat) {
           const t = store.get().topicos.find((x) => x.id === topicoId);
           const nomeT = t ? t.nome : "este tópico";
-          setTimeout(() => toast(`${Math.round((ac / totQ) * 100)}% em ${nomeT} — vale reforçar a base.`, "ok", {
+          setTimeout(() => toast(`${Math.round((ac / totQ) * 100)}% em ${nomeT}: vale reforçar a base.`, "ok", {
             acaoLabel: "Reforçar agora",
             duracao: 8000,
             onAcao: () => app.perguntarNoChat(`Errei bastante em ${nomeT} hoje (${ac}/${totQ}). Crie 5 questões fáceis de ${nomeT} para eu reconstruir a base.`),

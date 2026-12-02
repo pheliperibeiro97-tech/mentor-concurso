@@ -6,6 +6,7 @@
 // Gemini só entra nas PÁGINAS-LACUNA (sem camada de texto) e SOB CLIQUE — nunca
 // transcreve o PDF inteiro. Offline, as páginas sem texto ficam como pendência
 // registrada até a IA estar conectada.
+import { ehDocx, docxParaTexto } from "../docx.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
 import { esc, fmtData } from "../util.js";
@@ -160,7 +161,7 @@ function estruturaResumoHTML(est, store, docId) {
   if (!est || !Array.isArray(est.blocos) || !est.blocos.length) return "";
   const st = store ? store.get() : null;
   const topOpts = (sel) =>
-    `<option value="">— sem tópico —</option>` +
+    `<option value="">Sem tópico</option>` +
     (st ? st.topicos.map((t) => `<option value="${t.id}" ${sel === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("") : "");
   const comTopico = est.blocos.filter((b) => b.topicoId).length;
   const dAttr = docId ? ` data-doc="${docId}"` : "";
@@ -168,7 +169,7 @@ function estruturaResumoHTML(est, store, docId) {
     .map((b, i) => {
       const ind = "margin-left:" + ((b.nivel || 1) - 1) * 12 + "px";
       const tipoTag = b.tipo !== "teoria" ? `<span class="mini-tag">${esc(b.tipo)}${b.banca ? " " + esc(b.banca) : ""}</span>` : "";
-      const aviso = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança — confira o título e as páginas.">${icone("triangle-alert")}</span>` : "";
+      const aviso = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança: confira o título e as páginas.">${icone("triangle-alert")}</span>` : "";
       return `<li class="estr-edit" style="${ind}" data-i="${i}">
         <div class="estr-edit-l1">
           <span class="estr-num">${esc(b.numero || "")}</span>${aviso}
@@ -211,7 +212,7 @@ function estruturaResumoHTML(est, store, docId) {
         const ind = "margin-left:" + ((b.nivel || 1) - 1) * 14 + "px";
         const tag = b.tipo !== "teoria" ? ` <span class="mini-tag">${esc(b.tipo)}${b.banca ? " " + esc(b.banca) : ""}</span>` : "";
         const pg = b.pIni ? `<span class="estr-prev-pg">${b.pFim && b.pFim > b.pIni ? `págs ${b.pIni}–${b.pFim}` : `pág. ${b.pIni}`}</span>` : "";
-        const dot = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança — confira no avançado.">${icone("triangle-alert")}</span>` : "";
+        const dot = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança: confira no avançado.">${icone("triangle-alert")}</span>` : "";
         return `<li class="estr-prev-item" style="${ind}">
           <span class="estr-num">${esc(b.numero || "")}</span>
           <span class="estr-prev-t">${esc(b.titulo)}</span>${tag}${dot}${pg}
@@ -233,7 +234,7 @@ function estruturaResumoHTML(est, store, docId) {
 
   // MODO COMPLETO (card do material salvo): editor técnico direto, com aplicar/caprichar.
   return `<details class="estr-card" open>
-    <summary>${icone("files")} Sumário — <b>${nB}</b> ${nB === 1 ? "tópico do material" : "tópicos do material"} · ${comTopico}/${nB} vinculado${comTopico === 1 ? "" : "s"} ao edital${aula}${avisoConf} <span class="muted small">(${esc(rotuloOrigem(est.origem))})</span></summary>
+    <summary>${icone("files")} Sumário: <b>${nB}</b> ${nB === 1 ? "tópico do material" : "tópicos do material"} · ${comTopico}/${nB} vinculado${comTopico === 1 ? "" : "s"} ao edital${aula}${avisoConf} <span class="muted small">(${esc(rotuloOrigem(est.origem))})</span></summary>
     <p class="muted small u-mt-8 u-mb-8">Revise: ajuste título, tópico e páginas, remova o que não quiser. Toque ${icone("eye")} para conferir a página.</p>
     <ul class="estr-lista">${linhas}</ul>
     <div class="estr-acoes u-mt-8 u-flex u-wrap">${caprichar}${refino}${aplicar}</div>
@@ -318,7 +319,7 @@ function sumarioNavegavelHTML(d, store) {
     const revBtn = b.topicoId
       ? `<button class="lnk" data-action="sum-revisar-topico" data-top="${b.topicoId}" data-tip="Programa uma revisão espaçada deste tópico (aparece na Central de Revisões).">${icone("repeat")} Revisar este tópico</button>`
       : "";
-    const aviso = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança — confira no Sumário (menu do material).">${icone("triangle-alert")}</span> ` : "";
+    const aviso = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança: confira no Sumário (menu do material).">${icone("triangle-alert")}</span> ` : "";
     const filhosHTML = nd.filhos.length ? `<div class="sum-filhos">${nd.filhos.map(render).join("")}</div>` : "";
     return `<details class="sum-bloco" data-niv="${b.nivel || 1}">
       <summary>${icone("chevron-right")}<span class="estr-num">${esc(b.numero || "")}</span> ${aviso}<span class="sum-titulo">${esc(b.titulo)}</span> <span class="muted small">p.${b.pIni}–${b.pFim}</span> ${tipoTag} ${tn ? `<span class="estr-top"${tnCurto !== tn ? ` data-tip="${esc(tn)}" data-tip-pos="cima-esq"` : ""}>→ ${esc(tnCurto)}</span>` : ""} ${rotuloRevisao(st, b.topicoId)}</summary>
@@ -353,7 +354,7 @@ function sumarioNavegavelHTML(d, store) {
     : "";
   return `<div class="sum-nav">
     <div class="sum-nav-head">
-      <span class="muted small">${icone("list-tree")} Sumário — selecione um tópico para ler o trecho e revisar por partes.</span>
+      <span class="muted small">${icone("list-tree")} Sumário: selecione um tópico para ler o trecho e revisar por partes.</span>
       ${revTodos}
     </div>
     ${estruturaFraca}
@@ -406,13 +407,13 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar de várias fontes</button>`)}
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
 
     ${
       docs.length
         ? faixaIA({
-            texto: "Cada material vira <b>flashcards</b> e <b>questões</b> com a IA, pelo botão <b>Gerar com IA</b> da aula.",
-            key: "materiais-gerar",
+            texto: "Em <b>Gerar com IA</b>, junte um ou vários materiais (e resumos, notas e aulas gravadas) e gere <b>resumo</b>, <b>questões</b>, <b>flashcards</b> ou <b>mapa mental</b> sobre um foco.",
+            key: "materiais-gerar-v024",
           })
         : ""
     }
@@ -427,7 +428,7 @@ export default function renderDocumentos(root, app) {
     </details>
 
     <div class="barra-acoes">
-      <button class="btn btn-add btn-sm" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">${icone("plus")} Adicionar material</button>
+      <button class="btn btn-add btn-sm" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button>
       <span class="spacer"></span>
       ${agrup !== "nenhum" ? `<button class="btn btn-ghost btn-sm" data-action="doc-grupos-toggle" data-tip="${gruposRecolhidos.size ? "Abrir todas as disciplinas." : "Fechar todas as disciplinas e ver só os títulos dos grupos."}" data-tip-pos="cima-dir">${icone(gruposRecolhidos.size ? "chevron-down" : "chevron-up")} ${gruposRecolhidos.size ? "Expandir" : "Recolher"}</button>` : ""}
       <label class="inline small u-nowrap">Agrupar por
@@ -613,7 +614,7 @@ export default function renderDocumentos(root, app) {
   // celular no 4G, "baixar tudo" pode ser 40 MB, e isso tem de ser escolha, não surpresa.
   async function baixarLote(el, alvo, rotulo) {
     if (!alvo.n) return toast("Todo o conteúdo já está neste aparelho.", "ok");
-    if (alvo.mb >= 5 && !(await confirmar(`Baixar o conteúdo de ${alvo.n} ${alvo.n === 1 ? "material" : "materiais"} (${rotulo}) — cerca de ${alvo.mb} MB. Continuar?`))) return;
+    if (alvo.mb >= 5 && !(await confirmar(`Baixar o conteúdo de ${alvo.n} ${alvo.n === 1 ? "material" : "materiais"} (${rotulo}). Cerca de ${alvo.mb} MB. Continuar?`))) return;
     if (el) el.disabled = true;
     const fim = toastCarregando(`Baixando 0 de ${alvo.n}…`);
     let feitos = 0;
@@ -628,7 +629,7 @@ export default function renderDocumentos(root, app) {
     if (el) el.disabled = false;
     toast(
       feitos === alvo.n
-        ? `Pronto: ${feitos} ${feitos === 1 ? "material baixado" : "materiais baixados"} — já entram na busca.`
+        ? `Pronto: ${feitos} ${feitos === 1 ? "material baixado" : "materiais baixados"}. Já entram na busca.`
         : `Baixei ${feitos} de ${alvo.n}. O resto pode ser tentado de novo (sem conexão?).`,
       feitos ? "ok" : "erro"
     );
@@ -675,7 +676,7 @@ export default function renderDocumentos(root, app) {
     },
     // Baixar o conteúdo por vontade própria (ex.: antes de ficar sem rede).
     "baixar-conteudo": exigeConteudo(async () => {
-      toast("Conteúdo baixado — o material já pode ser lido e buscado neste aparelho.", "ok");
+      toast("Conteúdo baixado: o material já pode ser lido e buscado neste aparelho.", "ok");
       app.refresh();
     }),
     abrir: (el) => {
@@ -834,7 +835,7 @@ export default function renderDocumentos(root, app) {
       const grupos = [
         { rotulo: "Disciplinas do edital", aberto: true, itens: st0.disciplinas.map((x) => ({ label: x.nome, value: x.id })) },
         ...(cursos.length ? [{ rotulo: "Cursos fora do edital", itens: cursos.map((c) => ({ label: c, value: `curso:${c}` })) }] : []),
-        { rotulo: "Outros", itens: [{ label: "Outro curso (digitar o nome)…", value: "__outro" }, { label: `— ${GRUPO_AVULSOS} —`, value: "" }] },
+        { rotulo: "Outros", itens: [{ label: "Outro curso (digitar o nome)…", value: "__outro" }, { label: `${GRUPO_AVULSOS}`, value: "" }] },
       ];
       const escolhida = await escolher(`Disciplina de "${d.titulo}":`, [], { grupos });
       if (escolhida === null) return;
@@ -847,7 +848,7 @@ export default function renderDocumentos(root, app) {
       store.setDocumentoDisciplina(id, discId, curso);
       const n = (store.get().documentos.find((x) => x.id === id) || {}).topicoIds || [];
       toast(discId
-        ? `Disciplina definida — ${plural(n.length, "tópico do edital vinculado", "tópicos do edital vinculados")} dentro dela.`
+        ? `Disciplina definida: ${plural(n.length, "tópico do edital vinculado", "tópicos do edital vinculados")} dentro dela.`
         : curso ? `Curso "${curso}" definido (os vínculos seguem livres, como convém a curso fora do edital).` : "Material marcado como avulso.");
       app.refresh();
     },
@@ -891,7 +892,7 @@ export default function renderDocumentos(root, app) {
     "sum-revisar-topico": (el) => {
       const topId = el.getAttribute("data-top");
       const r = store.agendarRevisaoTopico(topId);
-      if (r) { toast("Revisão programada — acompanhe na Central de Revisões.", "ok"); app.refresh(); }
+      if (r) { toast("Revisão programada: acompanhe na Central de Revisões.", "ok"); app.refresh(); }
       else toast("Não consegui programar a revisão deste tópico.", "erro");
     },
     // F4 — programa a revisão de TODOS os tópicos vinculados do material de uma vez.
@@ -922,7 +923,7 @@ export default function renderDocumentos(root, app) {
       // isso é destrutivo por engano: o conteúdo está no disco, só não foi lido agora.
       if (d && d.leituraFalhou) {
         const segue = await confirmar(
-          `Não consegui abrir o conteúdo guardado de «${d.titulo}» nesta sessão — ele está no disco, só não foi lido agora. ` +
+          `Não consegui abrir o conteúdo guardado de «${d.titulo}» nesta sessão: ele está no disco, só não foi lido agora. ` +
           `Atualizar com o arquivo novo SUBSTITUI o texto, e o que a Visão transcreveu das páginas escaneadas se perde. ` +
           `O certo é fechar e abrir o app primeiro. Atualizar assim mesmo?`
         );
@@ -1120,7 +1121,7 @@ export default function renderDocumentos(root, app) {
       );
       store.encerrarLoteGeracao();
       if (cards == null) return; // erro já sinalizado
-      toast(cards.length ? `${plural(cards.length, "flashcard criado", "flashcards criados")}.` : "Nada gerado — confira se este material tem texto.", cards.length ? "ok" : "erro");
+      toast(cards.length ? `${plural(cards.length, "flashcard criado", "flashcards criados")}.` : "Nada gerado: confira se este material tem texto.", cards.length ? "ok" : "erro");
       if (cards.length) app.navigate("flashcards", { lote, loteRotulo: rot }); // abre mostrando SÓ os recém-gerados
     }),
     "doc-questoes": exigeConteudo(async (el) => {
@@ -1380,8 +1381,8 @@ async function processarOcr(app, store, doc, listaN) {
       app.refresh();
       return;
     }
-    if (cancelado) toast(`Leitura interrompida — ${plural(ok, "página transcrita ficou salva", "páginas transcritas ficaram salvas")}.`, "ok");
-    else if (ok) toast(`${plural(ok, "página transcrita", "páginas transcritas")} — confira o texto.`, "ok");
+    if (cancelado) toast(`Leitura interrompida: ${plural(ok, "página transcrita ficou salva", "páginas transcritas ficaram salvas")}.`, "ok");
+    else if (ok) toast(`${plural(ok, "página transcrita", "páginas transcritas")}: confira o texto.`, "ok");
     app.refresh();
   } finally {
     ocrEmCurso = false;
@@ -1415,7 +1416,7 @@ function buscaSemanticaHTML(store) {
     ? "Busca inteligente: sem materiais ainda."
     : s.temIndice
     ? `Busca inteligente: ativa em <b>${s.indexadas}</b> de ${s.fontes} ${s.fontes === 1 ? "material" : "materiais"}.`
-    : `Busca inteligente: ainda não ativada — toque em “Atualizar índice”.`;
+    : `Busca inteligente: ainda não ativada. Toque em “Atualizar índice”.`;
   const btnAtualizar = s.online && s.pendentes
     ? `<button class="btn btn-ghost btn-sm" data-action="atualizar-indice" data-tip="Prepara os materiais novos ou alterados para a busca por significado. Depois, novos materiais entram sozinhos.">${icone("refresh-cw")} Atualizar índice (${s.pendentes})</button>`
     : "";
@@ -1436,8 +1437,8 @@ function listaDocsHTML(store, st, docs, modo, busca) {
       return vazio("Nada encontrado para a busca\nTente outra palavra, ou limpe o campo de busca.", "", icone("search"));
     }
     return vazio(
-      "Importe sua primeira aula\nPDF, foto ou texto — depois você pesquisa por dentro.",
-      `<button class="btn btn-add" data-action="toggle-form">${icone("plus")} Adicionar material</button>`,
+      "Importe sua primeira aula\nPDF, foto ou texto: depois você pesquisa por dentro.",
+      `<button class="btn btn-add" data-action="toggle-form">Adicionar material</button>`,
       icone("library")
     );
   }
@@ -1557,8 +1558,8 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
       </div>` : ""}
       <section class="doc-etapa doc-etapa-entrada" aria-labelledby="doc-et1">
         <h3 class="doc-etapa-tit" id="doc-et1"><span class="doc-etapa-n">1</span> ${alvo ? "O arquivo novo" : "Arquivo ou texto"}</h3>
-        <label class="drop-zona" data-tip="PDF, imagem ou texto (.txt)${alvo ? "" : ". Vários de uma vez entram em fila, e cada um é salvo por si"}.">${icone("paperclip")}<span><b>${alvo ? "Escolha o arquivo novo" : "PDF, imagem ou .txt"}</b> — clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
-          <input id="doc-file" type="file" accept=".pdf,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
+        <label class="drop-zona" data-tip="PDF, Word (.docx), imagem ou texto (.txt)${alvo ? "" : ". Vários de uma vez entram em fila, e cada um é salvo por si"}.">${icone("paperclip")}<span><b>${alvo ? "Escolha o arquivo novo" : "PDF, Word, imagem ou .txt"}</b>: clique ou arraste${alvo ? "" : " (vários de uma vez entram em fila)"}</span>
+          <input id="doc-file" type="file" accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/jpeg,image/png,image/webp" ${alvo ? "" : "multiple"} hidden />
         </label>
         <p class="doc-ou muted small">ou <button type="button" class="lnk" data-action="doc-colar">colar o texto</button></p>
         <ol class="doc-fila" hidden></ol>
@@ -1566,19 +1567,19 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
       <section class="doc-etapa doc-etapa-conferir" aria-labelledby="doc-et2">
         <h3 class="doc-etapa-tit" id="doc-et2"><span class="doc-etapa-n">2</span> Conferir o conteúdo</h3>
         <p class="doc-et2-vazio muted small u-m-0">O texto extraído aparece aqui, para você conferir e corrigir antes de salvar.</p>
-        <label class="mb-campo doc-texto-campo"><span class="doc-campo-rot">Texto extraído <span class="muted small">— corrija ou complete à vontade</span></span>
+        <label class="mb-campo doc-texto-campo"><span class="doc-campo-rot">Texto extraído <span class="muted small">: corrija ou complete à vontade</span></span>
           <textarea id="doc-texto" rows="7" placeholder="Ex.: Atos administrativos são toda manifestação unilateral de vontade da Administração… Atributos: presunção de legitimidade, imperatividade, autoexecutoriedade…"></textarea></label>
         <div id="doc-estrutura"></div>
       </section>
       <section class="doc-etapa doc-etapa-org" aria-labelledby="doc-et3">
-        <h3 class="doc-etapa-tit" id="doc-et3"><span class="doc-etapa-n">3</span> Organizar <span class="muted small doc-fila-so">— vale para todos os arquivos da fila</span></h3>
+        <h3 class="doc-etapa-tit" id="doc-et3"><span class="doc-etapa-n">3</span> Organizar <span class="muted small doc-fila-so">: vale para todos os arquivos da fila</span></h3>
         <div class="form-row doc-org-item">
           <label class="u-grow-2">Título <input id="doc-titulo" type="text" value="${alvo ? esc(alvo.titulo) : ""}" placeholder="Ex.: Aula 3: Atos administrativos" /></label>
-          <label class="u-grow">Tópico <select id="doc-top"><option value="">— sem tópico —</option>${opcoesTopico}</select></label>
+          <label class="u-grow">Tópico <select id="doc-top"><option value="">Sem tópico</option>${opcoesTopico}</select></label>
         </div>
         <div class="form-row">
           <label class="u-grow" data-tip="Vale para TODOS os arquivos desta importação. É o que agrupa a lista, organiza os seletores de «Gerar com IA» e limita a quais tópicos do edital o sumário pode se vincular." data-tip-pos="cima-esq">Disciplina
-            <select id="doc-disc"><option value="">— deduzir pelo nome do arquivo —</option>${opcoesDisciplina}</select>
+            <select id="doc-disc"><option value="">Deduzir pelo nome do arquivo</option>${opcoesDisciplina}</select>
           </label>
           <label class="u-grow" id="doc-curso-wrap" ${discSelecionada === "__outro" ? "" : "hidden"}>Nome do curso
             <input id="doc-curso" type="text" value="${esc(cursoSelecionado)}" placeholder="Ex.: Legislação Penal Especial" />
@@ -1589,7 +1590,7 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
         <ul class="u-m-0">
           <li>De PDFs e imagens, o texto é extraído automaticamente. Páginas escaneadas ou com tabelas e organogramas ficam pendentes e podem ser lidas com a Visão (IA) depois, só nelas.</li>
           <li>Com vários arquivos, cada um é lido e salvo por si; o que falhar não impede os outros, e um material de mesmo título é atualizado (vínculos preservados).</li>
-          <li>Curso que não é disciplina do edital (Legislação Penal Especial, Difusos e Coletivos) entra pelo nome dele e ganha grupo próprio. Material geral pode ficar sem disciplina — vai para «Avulsos».</li>
+          <li>Curso que não é disciplina do edital (Legislação Penal Especial, Difusos e Coletivos) entra pelo nome dele e ganha grupo próprio. Material geral pode ficar sem disciplina: vai para «Avulsos».</li>
           <li>O conteúdo fica só neste dispositivo. PDFs protegidos por senha/DRM não são abertos.</li>
         </ul>
       </details>
@@ -1623,7 +1624,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
       ? `<optgroup label="Cursos fora do edital">${[cursoAtual, ...cursos].filter(Boolean).map((c) => `<option value="curso:${esc(c)}" ${c === cursoAtual ? "selected" : ""}>${esc(c)}</option>`).join("")}</optgroup>`
       : "") +
     `<option value="__outro">Outro curso (digitar o nome)…</option>` +
-    `<option value="__nenhuma">— sem disciplina (material geral) —</option>`;
+    `<option value="__nenhuma">Sem disciplina (material geral)</option>`;
   const pend = { pdf: null, img: null, paginas: null, estrutura: null };
   abrirJanela({
     titulo: alvo ? "Atualizar material" : "Adicionar material",
@@ -1642,7 +1643,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
       // Aviso de direitos: uma vez por aparelho, e ANTES de uma fila começar (não no meio).
       const confirmarAvisoDireitos = async () => {
         if (store.get().config.materialAvisoAceito) return true;
-        const ok = await confirmar("Importe apenas material que você tem direito de usar. Ele fica só neste dispositivo. Continuar?");
+        const ok = await confirmar("Importe apenas material que você tem direito de usar. Ele fica só neste dispositivo.", { perigo: false, ok: "Continuar" });
         if (ok) store.setConfig({ materialAvisoAceito: true });
         return ok;
       };
@@ -1814,7 +1815,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
           docStatus.className = "import-status lendo";
           docStatus.innerHTML = `<span class="import-spin">${icone("refresh-cw")}</span> <span class="import-nome"></span>`;
           const ehImgDoc = (f.type || "").startsWith("image/");
-          docStatus.querySelector(".import-nome").textContent = `${f.name} — lendo${ehImgDoc && iaOn ? " com a IA" : ""}…`;
+          docStatus.querySelector(".import-nome").textContent = `${f.name}: lendo${ehImgDoc && iaOn ? " com a IA" : ""}…`;
           let painel = null;
           try {
             let texto = "";
@@ -1842,7 +1843,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
               );
               const paginas = limparRuidoDePaginas(paginasBrutas);
               texto = paginas.map((p) => p.texto || "").join("\n\n").trim();
-              painel.set("ler", "ok", `${plural(numPaginas || paginas.length, "página", "páginas")}${(numPaginas || 0) > 400 ? " — material grande, gerações podem demorar" : ""}`);
+              painel.set("ler", "ok", `${plural(numPaginas || paginas.length, "página", "páginas")}${(numPaginas || 0) > 400 ? ". Material grande, gerações podem demorar" : ""}`);
               painel.set("sumario", "ativa");
               try {
                 let est = detectarEstrutura({ paginas: paginasBrutas, outline, numPaginas: numPaginas || paginasBrutas.length, linhasPorPagina });
@@ -1870,13 +1871,13 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
                   pend.estrutura ? "ok" : "pulada",
                   pend.estrutura
                     ? `${plural(pend.estrutura.blocos.length, "tópico", "tópicos")}${viaIA ? " pela IA" : ""}${casados ? ` · ${casados} vinculados ao edital` : ""}`
-                    : "sem sumário detectável — o texto corrido segue valendo"
+                    : "sem sumário detectável: o texto corrido segue valendo"
                 );
               } catch (_) { pend.estrutura = null; painel.set("sumario", "pulada", "não deu desta vez"); }
               reEstrutura();
               painel.set("texto", "ativa");
               if ((!texto || texto.length < 40) && iaOn && f.size <= 14 * 1024 * 1024) {
-                painel.set("texto", "ativa", "PDF escaneado — lendo com a IA…");
+                painel.set("texto", "ativa", "PDF escaneado: lendo com a IA…");
                 try {
                   const t = await extrairTextoArquivo(store.get().config, { dataB64: await arquivoParaBase64(f), mimeType: "application/pdf", nomeArquivo: f.name, contexto: "o conteúdo de um material de estudo (apostila, aula, artigo ou anotações): extraia o conteúdo de estudo na íntegra, na ordem de leitura" });
                   if (t && t.trim()) texto = t.trim();
@@ -1892,17 +1893,17 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
               corpo.querySelector("#doc-texto").value = "";
               if (!emFila) toast(iaOn ? "Imagem carregada. Salve e toque em “Ler páginas escaneadas” para extrair o texto." : "Imagem carregada. O texto será extraído por Visão quando você conectar a IA (fica pendente).", "ok");
             } else {
-              texto = await f.text();
+              texto = ehDocx(f) ? await docxParaTexto(f) : await f.text();
               corpo.querySelector("#doc-texto").value = texto;
               if (!emFila) toast("Texto carregado. Confira e salve.", "ok"); // na fila não há o que conferir: cada linha diz o resultado
             }
             docStatus.className = "import-status ok";
-            docStatus.innerHTML = `${icone("check")} ${esc(f.name)} — pronto`;
+            docStatus.innerHTML = `${icone("check")} ${esc(f.name)} · pronto`;
           } catch (err) {
             console.error(err);
             if (painel) painel.erroAtiva(err.code === "PDF_PROTEGIDO" ? "PDF protegido por senha" : "não consegui ler");
             docStatus.className = "import-status erro";
-            docStatus.innerHTML = err.code === "PDF_PROTEGIDO" ? "PDF protegido — cole o texto." : `${icone("x")} ${esc(f.name)} — não consegui ler.`;
+            docStatus.innerHTML = err.code === "PDF_PROTEGIDO" ? "PDF protegido: cole o texto." : `${icone("x")} ${esc(f.name)}: não consegui ler.`;
             if (emFila) throw err; // na fila, quem trata é o laço (segue para o próximo arquivo)
             toast(err.code === "PDF_PROTEGIDO" ? err.message : "Não consegui ler este arquivo. Confira se ele não está protegido por senha e tente de novo, ou cole o texto manualmente.", "erro");
           }
@@ -1966,7 +1967,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
           ]);
           for (let i = 0; i < arquivos.length; i++) {
             const f = arquivos[i];
-            fila.textContent = `Importando ${i + 1} de ${arquivos.length} — ${f.name}`;
+            fila.textContent = `Importando ${i + 1} de ${arquivos.length} · ${f.name}`;
             tituloEl.value = ""; // cada arquivo traz o próprio nome
             marcar(i, "lendo");
             try {
@@ -2065,18 +2066,18 @@ function mensagemFiguras(r, feitas, restam) {
   const via = r && r.reserva ? ` (${r.reserva} pela reserva do Claude Code)` : "";
   const puladas = r && r.puladas ? ` ${r.puladas} ${r.puladas === 1 ? "página o Gemini não conseguiu ler" : "páginas o Gemini não conseguiu ler"} (ficaram pendentes).` : "";
   if (r && r.parou === "usuario") {
-    return `Parado por você em ${plural(restam, "página pendente", "páginas pendentes")}${via}. O que foi lido está salvo — clicar de novo retoma daqui.`;
+    return `Parado por você em ${plural(restam, "página pendente", "páginas pendentes")}${via}. O que foi lido está salvo: clicar de novo retoma daqui.`;
   }
   if (r && r.parou === "reserva") {
-    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: o Gemini está recusando e a reserva do Claude Code chegou ao teto desta rodada${via}. O que foi descrito ficou salvo — tente de novo mais tarde, quando a cota do Gemini voltar.`;
+    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: o Gemini está recusando e a reserva do Claude Code chegou ao teto desta rodada${via}. O que foi descrito ficou salvo: tente de novo mais tarde, quando a cota do Gemini voltar.`;
   }
   if (r && r.parou === "cota") {
-    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: a cota da IA acabou por agora${via}. O que foi lido ficou salvo — é só clicar de novo quando a cota voltar (o app retoma de onde parou).`;
+    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: a cota da IA acabou por agora${via}. O que foi lido ficou salvo. É só clicar de novo quando a cota voltar (o app retoma de onde parou).`;
   }
   if (r && r.parou) {
     return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}${via}. O que foi lido ficou salvo; é só clicar de novo mais tarde.`;
   }
-  return `${plural(feitas, "página lida", "páginas lidas")}${via} — o que havia de figura e tabela entrou na busca e nas gerações.${puladas}`;
+  return `${plural(feitas, "página lida", "páginas lidas")}${via}: o que havia de figura e tabela entrou na busca e nas gerações.${puladas}`;
 }
 
 // Tópicos do edital que o material cobre. Uma apostila cobre a disciplina inteira: o
@@ -2141,14 +2142,14 @@ function buscaParcialHTML(store) {
   const disc = [...porDisc.entries()].sort((a, b) => b[1] - a[1])[0];
   const nomeDisc = disc ? nomeDaDisciplinaOuCurso(store.get(), disc[0]) : "";
   const btnDisc = disc && porDisc.size > 1
-    ? `<button class="btn btn-ghost btn-sm u-nowrap" data-action="baixar-disciplina" data-chave="${esc(disc[0])}" data-tip="Baixa o conteúdo só desta matéria — o suficiente para buscar dentro dela.">${icone("cloud")} Baixar «${esc(nomeDisc)}» (${disc[1]})</button>`
+    ? `<button class="btn btn-ghost btn-sm u-nowrap" data-action="baixar-disciplina" data-chave="${esc(disc[0])}" data-tip="Baixa o conteúdo só desta matéria: o suficiente para buscar dentro dela.">${icone("cloud")} Baixar «${esc(nomeDisc)}» (${disc[1]})</button>`
     : "";
   const mb = tudo.mb.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   return `<div class="sum-nudge">
     ${icone("cloud")}
-    <span>A busca por palavra alcança o título e o sumário de tudo, mas o texto só de quem já foi baixado — faltam <b>${tudo.n}</b> ${tudo.n === 1 ? "material" : "materiais"} aqui.</span>
+    <span>A busca por palavra alcança o título e o sumário de tudo, mas o texto só de quem já foi baixado: faltam <b>${tudo.n}</b> ${tudo.n === 1 ? "material" : "materiais"} aqui.</span>
     ${btnDisc}
-    <button class="btn btn-primary btn-sm" data-action="baixar-todos-conteudos" data-tip="Baixa o texto de todos os materiais que faltam neste aparelho — depois disso eles entram na busca por palavra e funcionam sem internet. Dá para usar o app enquanto baixa.">Baixar tudo (${mb} MB)</button>
+    <button class="btn btn-primary btn-sm" data-action="baixar-todos-conteudos" data-tip="Baixa o texto de todos os materiais que faltam neste aparelho: depois disso eles entram na busca por palavra e funcionam sem internet. Dá para usar o app enquanto baixa.">Baixar tudo (${mb} MB)</button>
   </div>`;
 }
 
@@ -2166,7 +2167,7 @@ function figurasNudgeHTML(store, st) {
   return `<div class="sum-nudge">
     ${icone("image")}
     <span>As figuras e tabelas ${onde} ainda não foram lidas: o que está dentro delas não entra na busca nem nas gerações.</span>
-    <button class="btn btn-primary btn-sm" data-action="figuras-todos" data-tip="A IA lê cada página com figura ou tabela e escreve o que ela mostra. São ${paginas} ${paginas === 1 ? "página" : "páginas"} — dá para parar no meio e retomar depois de onde parou.">${icone("image")} Ler figuras e tabelas</button>
+    <button class="btn btn-primary btn-sm" data-action="figuras-todos" data-tip="A IA lê cada página com figura ou tabela e escreve o que ela mostra. São ${paginas} ${paginas === 1 ? "página" : "páginas"}: dá para parar no meio e retomar depois de onde parou.">${icone("image")} Ler figuras e tabelas</button>
   </div>`;
 }
 
@@ -2185,7 +2186,7 @@ function visaoNudgeHTML(store, st) {
   return `<div class="sum-nudge">
     ${icone("search")}
     <span>${plural(paginas, "página", "páginas")} ${onde} ${paginas === 1 ? "veio escaneada" : "vieram escaneadas"} (sem texto): o que está nelas não entra na busca nem nas gerações.</span>
-    <button class="btn btn-primary btn-sm" data-action="ocr-todos" data-tip="A IA transcreve o texto dessas páginas. Uma requisição por página — dá para parar no meio; o que for transcrito fica salvo.">${icone("search")} Ler páginas escaneadas</button>
+    <button class="btn btn-primary btn-sm" data-action="ocr-todos" data-tip="A IA transcreve o texto dessas páginas. Uma requisição por página: dá para parar no meio; o que for transcrito fica salvo.">${icone("search")} Ler páginas escaneadas</button>
   </div>`;
 }
 
@@ -2219,14 +2220,14 @@ function docHTML(store, st, d, busca, grupoNome = "") {
   const selo = d.leituraFalhou
     ? `<span class="doc-data doc-ilegivel" data-tip="Não consegui abrir o conteúdo guardado deste material nesta sessão. Ele NÃO foi perdido. Feche e abra o app. Não use «Atualizar com arquivo novo» agora: isso apagaria o que a Visão já transcreveu." data-tip-pos="cima-esq">${icone("alert-triangle")} conteúdo não abriu</span>`
     : naNuvem
-    ? `<span class="doc-data" data-tip="O texto deste material está no seu cofre e ainda não foi baixado NESTE aparelho. Ele desce sozinho quando você usar o material — ou clique para baixar agora." data-tip-pos="cima-esq"><a href="#" class="lnk" data-action="baixar-conteudo" data-id="${d.id}">${icone("cloud")} baixar conteúdo</a></span>`
+    ? `<span class="doc-data" data-tip="O texto deste material está no seu cofre e ainda não foi baixado NESTE aparelho. Ele desce sozinho quando você usar o material, ou clique para baixar agora." data-tip-pos="cima-esq"><a href="#" class="lnk" data-action="baixar-conteudo" data-id="${d.id}">${icone("cloud")} baixar conteúdo</a></span>`
     : "";
   // Conteúdo dos dois menus: só vai ao DOM quando o menu é aberto (ver `adiar`).
   // Cada saída abre o Estúdio de geração já com ESTE material (um passo só, com ajustes recolhidos).
   const popGerar = `
                    <div class="doc-mais-pop" role="menu">
                      <button class="menu-item" data-action="doc-estudio" data-tipo="resumo" data-id="${d.id}" data-tip="Um resumo deste material, que abre como página editável no Caderno." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Resumo</button>
-                     <button class="menu-item" data-action="doc-estudio" data-tipo="questoes" data-id="${d.id}" data-tip="Questões novas a partir do conteúdo — múltipla escolha ou Certo/Errado." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões</button>
+                     <button class="menu-item" data-action="doc-estudio" data-tipo="questoes" data-id="${d.id}" data-tip="Questões novas a partir do conteúdo: múltipla escolha ou Certo/Errado." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões</button>
                      <button class="menu-item" data-action="doc-estudio" data-tipo="flashcards" data-id="${d.id}" data-tip="Flashcards (frente/verso) a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("layers")}</span> Flashcards</button>
                      <button class="menu-item" data-action="doc-estudio" data-tipo="mapa" data-id="${d.id}" data-tip="Um mapa mental do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${iconMapa}</span> Mapa mental</button>
                      <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Extrair questões prontas</button>
@@ -2237,7 +2238,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="ler-anotar" data-id="${d.id}" data-tip="Lê o texto página a página, com as suas anotações ao lado: grife em 3 cores e comente trechos (Onda 6)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("book-open")}</span> Ler e anotar${(st.anotacoes || []).some((a) => a.docId === d.id) ? ` <span class="muted small">(${(st.anotacoes || []).filter((a) => a.docId === d.id).length})</span>` : ""}</button>` : ""}
               <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Ver sumário" : "Ver texto extraído"}</button>
               ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="Abre o PDF original no leitor interno (zoom e navegação por página)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir PDF</button>` : ""}
-              ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo — é ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Ver sumário" : "Ver texto extraído"}</button>` : ""}
+              ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo. É ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Ver sumário" : "Ver texto extraído"}</button>` : ""}
               ${(d.paginas || []).length && !d.binarioDescartado ? `<button class="menu-item" data-action="menu-reprocessar-pagina" data-id="${d.id}" data-tip="Passa a Visão numa página específica: serve tanto para a que veio escaneada (sem texto) quanto para a que saiu fora de ordem (tabela/organograma)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("search")}</span> Ler página com a Visão</button>` : ""}
               ${
                 // Figuras: caminho MANUAL (na importação em fila isso não roda mais — 17
@@ -2251,7 +2252,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               ${
                 d.estrutura && d.estrutura.blocos && d.estrutura.blocos.length
                   ? `<button class="menu-item" data-action="menu-revisar-estrutura" data-id="${d.id}" data-tip="Corrigir o sumário: títulos, tópicos do edital e faixas de páginas. Lá dentro dá para refazer com IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("list-tree")}</span> Editar sumário</button>
-                     <button class="menu-item" data-action="redetectar-estrutura" data-id="${d.id}" data-tip="Monta o sumário de novo a partir do texto que já está aqui. Use depois de ler páginas com a Visão, ou quando uma versão do app melhorar a detecção — ao contrário de «Atualizar material», não relê o arquivo e não perde o que a Visão transcreveu." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Refazer sumário</button>`
+                     <button class="menu-item" data-action="redetectar-estrutura" data-id="${d.id}" data-tip="Monta o sumário de novo a partir do texto que já está aqui. Use depois de ler páginas com a Visão, ou quando uma versão do app melhorar a detecção: ao contrário de «Atualizar material», não relê o arquivo e não perde o que a Visão transcreveu." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Refazer sumário</button>`
                   : store.temPdfDoc(d) && store.iaDisponivel()
                     ? `<button class="menu-item" data-action="caprichar-estrutura" data-doc="${d.id}" data-tip="A IA lê a página de sumário do próprio PDF e monta os tópicos do material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("wand-sparkles")}</span> Montar sumário (IA)</button>`
                     : ""
@@ -2263,7 +2264,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               <div class="menu-rotulo">Arquivo</div>
               <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar material</button>
               ${store.podeVincularArquivo() && d.caminhoOriginal ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo original na pasta onde ele está, no programa padrão do sistema." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir original</button>` : ""}
-              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia — dá para descartar o PDF interno sem perder o acesso." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
+              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia: dá para descartar o PDF interno sem perder o acesso." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
               ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído e o sumário permanecem." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
               <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover material</button>
             </div>`;
@@ -2310,10 +2311,10 @@ function docHTML(store, st, d, busca, grupoNome = "") {
                      ? `${estruturaResumoHTML(d.estrutura, store, d.id)}
                         <button class="btn btn-ghost btn-sm u-mt-8" data-action="estr-edit-toggle" data-id="${d.id}">${icone("check")} concluir revisão do sumário</button>`
                      : textoBrutoAberto.has(d.id)
-                       ? `<div class="doc-corpo"><div class="muted small u-mb-8">${icone("file-text")} Texto extraído do arquivo, completo — é o que alimenta a <b>busca</b> e a <b>IA</b> (não precisa estar bonito). <button class="lnk" data-action="menu-texto-corrido" data-id="${d.id}">voltar ao sumário</button></div>${esc(d.texto) || "<i>vazio</i>"}</div>`
+                       ? `<div class="doc-corpo"><div class="muted small u-mb-8">${icone("file-text")} Texto extraído do arquivo, completo: é o que alimenta a <b>busca</b> e a <b>IA</b> (não precisa estar bonito). <button class="lnk" data-action="menu-texto-corrido" data-id="${d.id}">voltar ao sumário</button></div>${esc(d.texto) || "<i>vazio</i>"}</div>`
                        : sumarioNavegavelHTML(d, store)
                    : `<div class="doc-corpo">
-                        <div class="muted small u-mb-8">${icone("file-text")} Texto extraído do material — é o que alimenta a <b>busca</b> e a <b>IA</b> (não precisa estar bonito).</div>
+                        <div class="muted small u-mb-8">${icone("file-text")} Texto extraído do material: é o que alimenta a <b>busca</b> e a <b>IA</b> (não precisa estar bonito).</div>
                         ${esc(d.texto) || "<i>vazio</i>"}
                       </div>`
                }
@@ -2356,7 +2357,7 @@ function topicosEditorHTML(store, st, d) {
     ? `<button class="btn btn-ia btn-sm" data-action="detectar-topicos" data-id="${d.id}" data-tip="A IA lê o material e sugere quais tópicos do edital ele aborda (você confere e confirma).">${icone("sparkles")} Sugerir com IA</button>`
     : "";
   return `<div class="card doc-top-editor">
-    <div class="muted small u-mb-8">${icone("files")} <b>Tópicos que este material cobre</b> — marque todos (uma aula pode cobrir vários). Em cada um, opcionalmente diga <b>quais páginas</b> o cobrem (deixe vazio = a aula inteira). Salva automaticamente.</div>
+    <div class="muted small u-mb-8">${icone("files")} <b>Tópicos que este material cobre</b>: marque todos (uma aula pode cobrir vários). Em cada um, opcionalmente diga <b>quais páginas</b> o cobrem (deixe vazio = a aula inteira). Salva automaticamente.</div>
     ${grupos || `<p class="muted small u-m-0">Nenhum tópico cadastrado. Adicione no Edital.</p>`}
     <div class="form-acoes">${sugerirIA}<button class="btn btn-ghost btn-sm" data-action="editar-topicos" data-id="${d.id}">Fechar</button></div>
   </div>`;

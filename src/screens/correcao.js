@@ -37,7 +37,7 @@ export default function renderCorrecao(root, app) {
   const fonteEfetiva = genFonte || (temBrief ? "escrito" : "topico");
 
   root.innerHTML = `
-    ${header("Escrita", "Discursiva, redação e sentença — com correção no nível de um examinador de banca.", botaoImprimir())}
+    ${header("Escrita", "Discursiva, redação e sentença: com correção no nível de um examinador de banca.", botaoImprimir())}
 
     <div class="card correcao-form is-protagonista">
       <div class="form-row u-flex-12 u-wrap u-mb-8">
@@ -102,7 +102,7 @@ export default function renderCorrecao(root, app) {
       </label>
       ${
         iaOn
-          ? `<label class="btn btn-ghost btn-sm btn-file" data-tip-pos="cima-esq" data-tip="Fotografe a resposta escrita à mão — várias folhas de uma vez, ou o PDF exportado do tablet. A Visão transcreve tudo, na ordem, para o campo acima.">${icone("camera")} Foto da resposta (manuscrita)
+          ? `<label class="btn btn-ghost btn-sm btn-file" data-tip-pos="cima-esq" data-tip="Fotografe a resposta escrita à mão: várias folhas de uma vez, ou o PDF exportado do tablet. A Visão transcreve tudo, na ordem, para o campo acima.">${icone("camera")} Foto da resposta (manuscrita)
         <input id="cor-foto" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*,application/pdf" multiple hidden />
       </label>`
           : ""
@@ -115,7 +115,7 @@ export default function renderCorrecao(root, app) {
       </div>
       <p class="muted small">${
         iaOn
-          ? `IA conectada: <span data-tip="Avalia atendimento ao comando, conteúdo e base legal, estrutura, linguagem e nota — com o que faltou e como melhorar.">correção de <b>mérito</b>, no nível de um examinador.</span>`
+          ? `IA conectada: <span data-tip="Avalia atendimento ao comando, conteúdo e base legal, estrutura, linguagem e nota: com o que faltou e como melhorar.">correção de <b>mérito</b>, no nível de um examinador.</span>`
           : `${seloBadge("amarelo")} Sem IA: só métricas estruturais offline. Conecte uma IA em Configurações para gerar temas e ter a correção de mérito.`
       }</p>
     </div>
@@ -237,7 +237,7 @@ export default function renderCorrecao(root, app) {
         { key: "texto", label: "Texto da resposta", opcoes: [{ v: "com", rot: "Com o texto da resposta" }, { v: "sem", rot: "Sem o texto (só tema, nota e correção)" }], def: "com" },
       ]);
       if (!op) return;
-      imprimir("Escrita — Mentor Concurso", printRedacoes(st, op.texto === "com"));
+      imprimir("Escrita: Mentor Concurso", printRedacoes(st, op.texto === "com"));
     },
     "toggle-gen": (el) => {
       const box = root.querySelector("#ia-gen-box");
@@ -260,7 +260,7 @@ export default function renderCorrecao(root, app) {
       setModoCrono("regressivo");
       setTargetCrono(4 * 60 * 60);
       iniciarCrono();
-      toast("Cronômetro em 4 h — o tempo real de uma sentença no TJSP.");
+      toast("Cronômetro em 4 h: o tempo real de uma sentença no TJSP.");
     },
     "gerar-pergunta": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, ehSentenca ? "Gerar caso de sentença" : "Gerar pergunta discursiva");
@@ -349,7 +349,7 @@ function alvoControl(fonte, st, ehSentenca = false) {
   if (fonte === "aleatorio") {
     const nT = st.topicos.length;
     const nD = st.documentos.length;
-    const onde = nT || nD ? `entre ${plural(nT, "tópico", "tópicos")} e ${plural(nD, "material", "materiais")}` : "sem edital nem material — a IA escolhe livremente";
+    const onde = nT || nD ? `entre ${plural(nT, "tópico", "tópicos")} e ${plural(nD, "material", "materiais")}` : "sem edital nem material: a IA escolhe livremente";
     return `<span class="muted small" id="gen-alvo-vazio" data-tip="Sorteio uniforme: todo tópico e todo material têm a mesma chance. Sem peso por relevância ou por lacuna.">Sorteia ${onde}.</span>`;
   }
   // "O que eu escrevi acima": o campo do enunciado vira o BRIEFING. Antes, escrever ali
@@ -359,7 +359,7 @@ function alvoControl(fonte, st, ehSentenca = false) {
   }
   if (fonte === "material") {
     if (!(st.documentos || []).length) return `<select id="gen-alvo"><option value="">(importe um material primeiro)</option></select>`;
-    return campoMaterialHTML(st, { id: "gen-alvo", vazio: "— escolher material —", incluirVazio: false });
+    return campoMaterialHTML(st, { id: "gen-alvo", vazio: "escolher material", incluirVazio: false });
   }
   if (fonte === "topico") {
     const ops = st.topicos
@@ -420,7 +420,7 @@ function correcaoHTML(r) {
           // Único número comparável entre provas de sentença: a fração dos itens
           // esperados que você enfrentou. A nota 0–10 depende do caso; esta não.
           c.itensPct != null
-            ? `<span class="cor-itens-tag" data-tip="Dos itens que o espelho cobraria neste caso, você enfrentou ${c.itensPct}% (PARCIAL conta meio). É o número que dá para comparar entre provas — a nota depende de cada caso.">${icone("list-checks")} ${c.itensPct}% dos itens</span>`
+            ? `<span class="cor-itens-tag" data-tip="Dos itens que o espelho cobraria neste caso, você enfrentou ${c.itensPct}% (PARCIAL conta meio). É o número que dá para comparar entre provas: a nota depende de cada caso.">${icone("list-checks")} ${c.itensPct}% dos itens</span>`
             : ""
         }
         ${c.nota ? `<span class="cor-nota-tag" data-tip="Nota geral atribuída à resposta.">${seloBadge(c.selo)} ${esc(c.nota)}</span>` : ""}

@@ -342,7 +342,7 @@ function montarWidget() {
         <!-- UM botão para os dois caminhos, decidido no clique: janelinha flutuante onde o
              aparelho abre de verdade, e "só o cronômetro" (janela separada, para pôr na Tela de
              Início do iPad) onde não abre. Um botão só porque a decisão pode MUDAR depois da
-             primeira tentativa — o iPad aceita o pedido e não abre nada, e isso só se descobre
+             primeira tentativa: o iPad aceita o pedido e não abre nada, e isso só se descobre
              tentando; com dois botões, o widget precisaria ser remontado no meio. -->
         <button class="cf-x" data-cf-tela-cheia aria-label="Tela cheia" title="Tela cheia, com o relógio centralizado.">${icone("maximize-2")}</button>
         <button class="cf-x cf-pip" data-cf-flutuar aria-label="Flutuar por cima" data-tip="No aplicativo de computador, abre uma janelinha que fica acima de qualquer programa. No navegador, a janelinha só fica acima da própria aba.">${icone("picture-in-picture-2")}</button>
@@ -565,7 +565,7 @@ function atualizarTelaCheia() {
   if (cap) {
     if (pausadoSeg > 0) cap.textContent = `Em pausa ${fmtMMSS(pausadoSeg)}`;
     else if (s.modo === "pomodoro") cap.textContent = `${POMO_ROTULO[s.pomoFase]} · sessão ${s.pomoSessao} de ${pomoSessoesTotal()}`;
-    else if (over) cap.textContent = "Tempo extra — pause quando terminar";
+    else if (over) cap.textContent = "Tempo extra: pause quando terminar";
     else if (s.modo === "progressivo") cap.textContent = "Contando o tempo de estudo";
     else cap.textContent = "Conta regressiva do bloco";
   }
@@ -626,7 +626,7 @@ function atualizarWidget() {
   if (cap) {
     if (pausadoSeg > 0) cap.textContent = `Em pausa ${fmtMMSS(pausadoSeg)}`;
     else if (showPomo) cap.textContent = `${POMO_ROTULO[s.pomoFase]} · sessão ${s.pomoSessao} de ${pomoSessoesTotal()}`;
-    else if (over) cap.textContent = "Tempo extra — pause quando terminar";
+    else if (over) cap.textContent = "Tempo extra: pause quando terminar";
     else if (s.modo === "progressivo") cap.textContent = "Contando o tempo de estudo";
     else cap.textContent = "Conta regressiva do bloco";
   }
@@ -695,7 +695,7 @@ function tick() {
       avancarPomo(true);
       toast(`${antes} concluído. Agora: ${POMO_ROTULO[s.pomoFase]}${s.pomoFase === "estudo" ? ` · sessão ${s.pomoSessao}` : ""}.`);
     } else {
-      toast(`${POMO_ROTULO[s.pomoFase]} (${Math.round(s.target / 60)} min) concluído — seguindo no tempo extra. Toque em ⏭ para a próxima fase.`);
+      toast(`${POMO_ROTULO[s.pomoFase]} (${Math.round(s.target / 60)} min) concluído: seguindo no tempo extra. Toque em ⏭ para a próxima fase.`);
     }
     emitir();
   }

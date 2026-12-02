@@ -361,11 +361,11 @@ function perfilSeletorHTML(store, onde = "topo") {
         <div class="menu-rotulo">${perfis.length > 1 ? "Concursos" : "Concurso"}</div>
         ${perfis.map(item).join("")}
         <div class="menu-sep"></div>
-        <button class="menu-item" data-perfil-novo><span class="menu-ico">${icone("plus")}</span> Novo concurso</button>
-        <button class="menu-item" data-perfil-renomear><span class="menu-ico">${icone("pencil-line")}</span> Renomear este</button>
+        <button class="menu-item" data-perfil-novo>Adicionar concurso</button>
+        <button class="menu-item" data-perfil-renomear>Renomear este concurso</button>
         ${
           perfis.length > 1
-            ? `<button class="menu-item menu-item-danger" data-perfil-remover><span class="menu-ico">${icone("trash-2")}</span> Remover este</button>`
+            ? `<button class="menu-item menu-item-danger" data-perfil-remover>Remover este concurso</button>`
             : ""
         }
       </div>
@@ -388,7 +388,7 @@ function topbarHTML(store) {
   try {
     const ofe = store.ofensiva ? store.ofensiva() : null;
     if (ofe && ofe.atual > 0)
-      streakChip = `<button type="button" class="tb-chip tb-streak" data-nav="diagnostico" data-tip="Sequência de dias estudando — ver constância">${icone("flame")}<b>${ofe.atual}</b> ${ofe.atual === 1 ? "dia" : "dias"}</button>`;
+      streakChip = `<button type="button" class="tb-chip tb-streak" data-nav="diagnostico" data-tip="Sequência de dias estudando: ver constância">${icone("flame")}<b>${ofe.atual}</b> ${ofe.atual === 1 ? "dia" : "dias"}</button>`;
   } catch (_) {}
   // Cronômetro e lembretes saíram do topo: agora são botões FLUTUANTES (cronometro.js e
   // lembretes.js), presentes em todas as telas inclusive no foco. Aqui no topo ficam prova
@@ -1162,7 +1162,7 @@ function mostrarTelaRecuperacao(msg) {
     <p>Os seus dados de estudo <b>não foram apagados</b>. Eu é que não consegui lê-los agora.
     Enquanto esta tela estiver aqui, o app <b>não grava nada</b>, para não escrever por cima do que está guardado.</p>
     <p class="muted small">Costuma ser passageiro: feche tudo e abra de novo. Se insistir, o seu cofre da
-    nuvem continua lá — dá para começar do zero e restaurar com a sua senha.${msg ? ` <span class="recuperacao-erro">(${esc(msg)})</span>` : ""}</p>
+    nuvem continua lá: dá para começar do zero e restaurar com a sua senha.${msg ? ` <span class="recuperacao-erro">(${esc(msg)})</span>` : ""}</p>
     <div class="recuperacao-acoes">
       <button class="btn btn-primary" data-recarregar>Tentar abrir de novo</button>
       <button class="btn btn-ghost" data-zerar>Começar do zero mesmo assim</button>
@@ -1260,3 +1260,27 @@ bootstrap();
     })
     .catch(() => {});
 })();
+
+// v0.24 (G11): menus suspensos (<details> com um painel posicionado) que não cabem abaixo do botão
+// abrem PARA CIMA; se não couberem em nenhum lado, ganham rolagem própria. Antes o menu do último
+// item de uma lista (ex.: o «⋯» do segundo material) passava do fim da tela e não dava para ver
+// as últimas opções. Vale para todos os menus do app, sem mexer em cada tela.
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.open) return;
+  d.classList.remove("abre-cima");
+  // O conteúdo de alguns menus só é montado ao abrir (src/adiado.js): mede no quadro seguinte.
+  requestAnimationFrame(() => {
+    const pop = [...d.children].find((c) => c.tagName !== "SUMMARY" && getComputedStyle(c).position === "absolute");
+    if (!pop || !d.open) return;
+    pop.style.maxHeight = "";
+    const r = pop.getBoundingClientRect();
+    const s = d.querySelector(":scope > summary").getBoundingClientRect();
+    const margem = 8;
+    if (r.bottom <= innerHeight - margem) return;
+    const acima = s.top - margem, abaixo = innerHeight - s.bottom - margem;
+    if (acima > abaixo) d.classList.add("abre-cima");
+    const espaco = Math.max(acima, abaixo) - 6;
+    if (r.height > espaco) { pop.style.maxHeight = espaco + "px"; pop.style.overflowY = "auto"; }
+  });
+}, true);
