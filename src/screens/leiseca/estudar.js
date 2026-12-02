@@ -12,7 +12,7 @@ import { normaDeRef, numArtigo, nomeAmigavelLei } from "./leitor.js";
 // (Certo/Errado · Completar a letra · Revisar o que vence · Refazer erros) e o escopo (tudo /
 // o que mais cai), e cai em tela cheia. Absorve Treinar + Memorizar + cloze + Raio-X (como faixa).
 export function estudarCorpoHTML(store, st, tipo, r) {
-  const base = st.indicacoes.filter((i) => i.tipo === tipo && !i.metaLeitura && !i.revogado);
+  const base = st.indicacoes.filter((i) => i.tipo === tipo && !i.metaLeitura && !i.revogado && !i.citada);
   const comTexto = base.filter((i) => (i.texto || "").trim());
   const comGrifo = comTexto.filter((i) => store.marcasDe("indicacao", i.id).some((m) => m.cor !== "comentario"));
   const dueRev = store.memoriasParaRevisar(tipo);

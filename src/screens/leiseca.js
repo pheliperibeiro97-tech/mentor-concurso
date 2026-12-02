@@ -15,6 +15,7 @@ import { garantirGrifoFlutuante, garantirPopoverMarca } from "./leiseca/grifo.js
 import { abrirLeituraFoco, abrirCompletarArtigo } from "./leiseca/foco.js";
 import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
 import { estudarCorpoHTML } from "./leiseca/estudar.js";
+import { referenciasCitadasHTML } from "./leiseca/citadas.js";
 import { metasCorpoHTML, abrirNovaMeta, abrirQuebrarMeta, abrirImportarMetas } from "./leiseca/metas.js";
 import { abrirImportarLei, abrirConferirAtualizacao, abrirAdicionarIndicacao, abrirMarcarPQ } from "./leiseca/importar.js";
 import { verificarNovidades, importarInformativoUI } from "../informativos.js";
@@ -31,6 +32,7 @@ if (typeof document !== "undefined" && !window.__lsMaisFechar) {
   });
 }
 
+let citAberta = false; // v0.24: seção «Referências citadas» aberta (sobrevive ao redesenho)
 export function renderLeiSeca(root, app) {
   return renderIndicacoes(root, app, "lei");
 }
@@ -106,7 +108,7 @@ function renderIndicacoes(root, app, tipo) {
   if (!["ler", "estudar", "metas"].includes(S.modoAtivo[tipo])) S.modoAtivo[tipo] = "ler";
   const modo = S.modoAtivo[tipo];
 
-  const todasDoTipo = st.indicacoes.filter((i) => i.tipo === tipo);
+  const todasDoTipo = st.indicacoes.filter((i) => i.tipo === tipo && !i.citada); // citadas: seção própria
   const statusDe = (i) => (i.revogado || i.status === "superado") ? "superado" : (i.status || "vigente");
   const passaFiltro = (i) =>
     itemNoFiltro(st, i, S.filtroTop[tipo].sel) &&
@@ -231,6 +233,7 @@ function renderIndicacoes(root, app, tipo) {
     </div>
     ${modo !== "estudar" && tipo !== "juris" ? filtroTopicosPainelHTML(st, S.filtroTop[tipo].sel, S.filtroTop[tipo].aberto) : ""}
     ${tipo === "juris" && modo === "ler" && !modoLeitor ? ultimoInfoBadgeHTML(st) : ""}
+    ${modo === "ler" && !modoLeitor ? referenciasCitadasHTML(st, tipo, citAberta) : ""}
 
     ${mostrarBiblioteca ? bibliotecaLeisHTML(st, store, normasLei) : ""}
 
@@ -277,7 +280,7 @@ function renderIndicacoes(root, app, tipo) {
     if (e.key !== "Enter") return;
     const n = parseInt(e.target.value, 10);
     if (!n) return;
-    const alvo = st.indicacoes.find((i) => i.tipo === tipo && (normaDeRef(i.referencia) || "") === S.leiAtiva.lei && numArtigo(i.referencia) === n);
+    const alvo = st.indicacoes.find((i) => i.tipo === tipo && !i.citada && (normaDeRef(i.referencia) || "") === S.leiAtiva.lei && numArtigo(i.referencia) === n);
     if (alvo) app.navigate("leiseca", { focoIndicacaoId: alvo.id });
     else toast(`Art. ${n} não encontrado em ${S.leiAtiva.lei}.`, "erro");
   });
@@ -422,6 +425,7 @@ function renderIndicacoes(root, app, tipo) {
     el.addEventListener("change", () => store.toggleIndicacaoLida(el.getAttribute("data-id")))
   );
 
+  root.querySelector("[data-cit-sec]")?.addEventListener("toggle", (e) => { citAberta = e.target.open; });
   bindActions(root, {
     imprimir: async () => {
       // Com uma lei aberta no leitor, o Imprimir é CONTEXTUAL (lei inteira / filtro / grifados;
@@ -483,6 +487,22 @@ function renderIndicacoes(root, app, tipo) {
     "importar-metas": () => abrirImportarMetas(app, tipo),
     // Fase 6 — índice de busca semântica DENTRO do módulo (Lei Seca/Jurisprudência), não mais em Materiais.
     "abrir-indice": () => { if (!store.iaDisponivel()) return avisoIA(app, "Busca por significado"); abrirIndiceModulo(app, tipo); },
+    // v0.24: referências citadas (seção própria). Importar usa os fluxos de sempre, com revisão.
+    "cit-material": (el) => { if (el.dataset.doc) app.navigate("documentos", { focoDocId: el.dataset.doc }); else toast("O material de origem não está mais no app.", "erro"); },
+    "cit-abrir-importado": (el) => app.navigate(tipo === "lei" ? "leiseca" : "jurisprudencia", { focoIndicacaoId: el.dataset.id }),
+    "cit-importar": (el) => {
+      const i = st.indicacoes.find((x) => x.id === el.dataset.id);
+      if (!i) return;
+      if (tipo === "lei") abrirImportarLei(app, { buscaInicial: nomeAmigavelLei(normaDeRef(i.referencia)) || "" });
+      else abrirAdicionarIndicacao(app, "juris", "meta", { textoInicial: i.referencia });
+    },
+    "cit-remover": async (el) => {
+      const i = st.indicacoes.find((x) => x.id === el.dataset.id);
+      if (!i || !(await confirmar(`Remover a referência citada «${i.referencia}»? O material e o que já foi importado não mudam.`))) return;
+      store.removerIndicacao(i.id);
+      citAberta = true;
+      app.refresh();
+    },
     "buscar-juris": () => { const juris = st.indicacoes.filter((i) => i.tipo === "juris" && (i.texto || "").trim()); if (!juris.length) return toast("Importe súmulas/teses antes de buscar.", "erro"); abrirBuscaJuris(app, store, juris); },
     // Minhas Leis — abrir uma lei do card, voltar à biblioteca, ou continuar de onde parou.
     "abrir-lei": (el) => { S.leiAtiva.lei = el.getAttribute("data-norma"); S.leiFiltro.lei = null; app.refresh(); },

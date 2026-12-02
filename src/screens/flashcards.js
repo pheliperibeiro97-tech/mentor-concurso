@@ -291,7 +291,7 @@ export default function renderFlashcards(root, app) {
     "lote-ver-todos": () => { filtroLote = null; filtroLoteRotulo = ""; app.refresh(); },
     "fc-abrir-artigo": (el) => { // #13: abre o artigo de origem do flashcard (lei/juris)
       const ref = el.getAttribute("data-ref"), t = el.getAttribute("data-tipo");
-      const ind = store.get().indicacoes.find((i) => i.tipo === t && (i.referencia || "") === ref);
+      const ind = store.get().indicacoes.find((i) => i.tipo === t && !i.citada && (i.referencia || "") === ref);
       if (!ind) return toast("Artigo de origem não encontrado (pode ter sido editado ou removido).", "erro");
       app.navigate(t === "juris" ? "jurisprudencia" : "leiseca", { focoIndicacaoId: ind.id });
     },

@@ -59,7 +59,19 @@ export const TAM_PARTE = 6000; // um pedido de questões/flashcards
 const stripHTML = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
 
 // ---------------------------------------------------------------- catálogo de fontes
-// [{ id, tipo: "material"|"resumo"|"nota"|"aula", titulo, sub, tamanho, topicoId }]
+// [{ id, tipo: "material"|"resumo"|"pagina"|"aula"|"lei"|"juris"|"flashcard"|"erro", titulo, sub, tamanho, topicoId }]
+// v0.24: «resumo» = página do Caderno GERADA (IA ou organizada sem IA); «pagina» = página escrita
+// por você (nota rápida, anotação). Os dois moram em st.resumos (nome antigo, ver ORIGENS_RESUMO).
+export const ORIGENS_RESUMO = new Set(["ia", "ia-sintese", "compilado", "organizado"]);
+export const ehResumoGerado = (r) => !!(r && r.origem && ORIGENS_RESUMO.has(r.origem.tipo));
+const nomeTopicoDe = (st, id) => {
+  const t = id ? (st.topicos || []).find((x) => x.id === id) : null;
+  if (!t) return "Sem tópico";
+  const d = (st.disciplinas || []).find((x) => x.id === t.disciplinaId);
+  return d ? `${d.nome} · ${t.nome}` : t.nome;
+};
+// Erro do caderno: o tópico vem do erro manual ou da questão errada.
+const topicoDoErro = (e) => e.topicoId || (e.questao && e.questao.topicoId) || null;
 export function listarFontes(store) {
   const st = store.get();
   const out = [];
@@ -72,13 +84,19 @@ export function listarFontes(store) {
   for (const r of st.resumos || []) {
     const t = stripHTML(r.conteudoHTML);
     if (t.length < 40) continue;
-    const nota = !!(r.cadernoId || (r.origem && r.origem.tipo === "nota-rapida"));
-    out.push({ id: "res:" + r.id, tipo: nota ? "nota" : "resumo", titulo: r.titulo || (nota ? "Nota" : "Resumo"), sub: `${t.length.toLocaleString("pt-BR")} caracteres`, tamanho: t.length, topicoId: r.topicoId || null });
+    const gerado = ehResumoGerado(r);
+    out.push({ id: "res:" + r.id, tipo: gerado ? "resumo" : "pagina", titulo: r.titulo || (gerado ? "Resumo" : "Página"), sub: `${t.length.toLocaleString("pt-BR")} caracteres`, tamanho: t.length, topicoId: r.topicoId || null });
   }
   for (const g of st.gravacoes || []) {
     if (!g.transcricao || !g.transcricao.feitos) continue;
     out.push({ id: "aula:" + g.id, tipo: "aula", titulo: g.titulo || "Aula gravada", sub: "aula transcrita", tamanho: 0, topicoId: g.topicoId || null });
   }
+  // v0.24: o que era «Compilar do acervo» agora é fonte como as outras: flashcards e caderno de
+  // erros, um grupo por tópico (o id leva o tópico; «_» = sem tópico).
+  const porTopico = (lista, top) => { const m = new Map(); for (const x of lista) { const k = top(x) || "_"; if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
+  for (const [k, arr] of porTopico(st.flashcards || [], (c) => c.topicoId)) out.push({ id: "fc:" + k, tipo: "flashcard", titulo: `Flashcards · ${nomeTopicoDe(st, k === "_" ? null : k)}`, sub: `${arr.length} ${arr.length === 1 ? "cartão" : "cartões"}`, tamanho: 0, topicoId: k === "_" ? null : k });
+  const erros = store.cadernoErros ? store.cadernoErros() : [];
+  for (const [k, arr] of porTopico(erros, topicoDoErro)) out.push({ id: "err:" + k, tipo: "erro", titulo: `Caderno de erros · ${nomeTopicoDe(st, k === "_" ? null : k)}`, sub: `${arr.length} ${arr.length === 1 ? "erro" : "erros"}`, tamanho: 0, topicoId: k === "_" ? null : k });
   const { lei, juris } = gruposDeIndicacoes(st);
   for (const [chave, g] of lei) out.push({ id: "lei:" + chave, tipo: "lei", titulo: g.titulo, sub: `${g.itens.length} dispositivo${g.itens.length > 1 ? "s" : ""}`, tamanho: 0, topicoIds: [...new Set(g.itens.map((i) => i.topicoId).filter(Boolean))] });
   for (const [chave, g] of juris) out.push({ id: "jur:" + chave, tipo: "juris", titulo: g.titulo, sub: `${g.itens.length} ${g.itens.length > 1 ? "teses/julgados" : "tese/julgado"}`, tamanho: 0, topicoIds: [...new Set(g.itens.map((i) => i.topicoId).filter(Boolean))] });
@@ -154,6 +172,22 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
     if (!g) return [];
     // Um trecho por dispositivo/tese, com a referência (o texto da lei vai literal).
     return g.itens.map((i) => ({ rotulo: `${i.referencia}${tipo === "jur" && i.tribunal && !String(i.referencia).includes(i.tribunal) ? ". " + i.tribunal : ""}`, texto: String(i.texto || "").trim() }));
+  }
+  if (tipo === "fc") {
+    const top = id === "_" ? null : id;
+    const nome = nomeTopicoDe(st, top);
+    // Um trecho por cartão: frente e verso inteiros, como estão.
+    return (st.flashcards || []).filter((c) => (c.topicoId || null) === top).map((c, i) => ({ rotulo: `Flashcard ${i + 1} · ${nome}`, texto: `${String(c.frente || "").trim()}\n→ ${String(c.verso || "").trim()}` }));
+  }
+  if (tipo === "err") {
+    const top = id === "_" ? null : id;
+    const nome = nomeTopicoDe(st, top);
+    const erros = (store.cadernoErros ? store.cadernoErros() : []).filter((e) => (topicoDoErro(e) || null) === top);
+    return erros.map((e, i) => {
+      const enun = e.manual ? e.descricao : e.questao ? e.questao.enunciado : "";
+      const cert = e.manual ? e.correto : e.questao && Array.isArray(e.questao.alternativas) ? e.questao.alternativas[e.questao.gabarito] : "";
+      return { rotulo: `Erro ${i + 1} · ${nome}`, texto: `${String(enun || "").trim()}${cert ? `\nResposta certa: ${String(cert).trim()}` : ""}` };
+    }).filter((x) => x.texto.trim());
   }
   if (tipo === "arq") {
     const a = arquivos[id];
@@ -231,6 +265,74 @@ export function montarPartes(escolhidos, tam = TAM_PARTE) {
   }
   if (atual) partes.push(atual);
   return partes;
+}
+
+// ORGANIZAR SEM IA (v0.24). Junta TODOS os trechos de TODAS as fontes marcadas, na ordem das
+// fontes e, dentro de cada uma, na ordem original, cada trecho com a sua localização. Não há
+// amostragem nem seleção por relevância (o foco só vale para a síntese com IA). Não reescreve: o
+// texto é copiado como está. O que muda, e vai escrito no topo de cada página gerada:
+//  - espaços e quebras de linha são normalizados; a formatação de páginas do Caderno (negrito,
+//    tabelas) não é mantida, porque elas entram como texto;
+//  - localização: «p. N» SÓ quando o material guarda a paginação do PDF; nos demais casos,
+//    «trecho N de M» da fonte (nunca um número de página inventado);
+//  - limite técnico: uma página do Caderno leva até MAX_CARACTERES_PAGINA de texto. Passando
+//    disso, o conteúdo segue em «Parte 2 de N», «Parte 3 de N»…, sem cortar trecho no meio.
+// Devolve { paginas: [html], relatorio } ou lança erro legível.
+export const MAX_CARACTERES_PAGINA = 200000;
+const escH = (x) => String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MAX_CARACTERES_PAGINA } = {}) {
+  const catalogo = listarFontes(store);
+  const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
+  if (!(ids || []).length) throw new Error("Marque ao menos uma fonte.");
+  const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
+  // Marcada mas fora do catálogo (material sem texto, item apagado): NÃO some em silêncio.
+  const st0 = store.get();
+  const nomeDe = (id) => { const [t, x] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)]; const d = t === "doc" && (st0.documentos || []).find((y) => y.id === x); const r = t === "res" && (st0.resumos || []).find((y) => y.id === x); return (d && d.titulo) || (r && r.titulo) || id; };
+  const faltantes = ids.filter((id) => !fontes.some((f) => f.id === id)).map(nomeDe);
+  const rel = { fontesMarcadas: ids.length, fontesComTexto: 0, vazias: [...faltantes], trechos: 0, caracteres: 0, partes: 1 };
+  // Blocos na ordem: cabeçalho de fonte e trechos. Cada bloco sabe seu tamanho (para dividir).
+  const blocos = [];
+  for (const f of fontes) {
+    const trechos = await trechosDaFonte(store, f, arquivos);
+    if (!trechos.length) { rel.vazias.push(f.titulo); continue; }
+    rel.fontesComTexto++;
+    blocos.push({ cab: true, html: `<h3>${escH(f.titulo)}</h3>`, tam: 0, fonte: f.titulo });
+    const paginado = trechos.some((t) => / p\. \d+$/.test(t.rotulo));
+    trechos.forEach((t, i) => {
+      const local = paginado || trechos.length === 1 ? t.rotulo : `${t.rotulo.replace(/ \(parte \d+\)$/, "")} · trecho ${i + 1} de ${trechos.length}`;
+      const corpo = escH(t.texto).split(/\n{2,}/).map((p) => p.replace(/\n/g, "<br>")).join("</p><p>");
+      blocos.push({ html: `<p><i>${escH(local)}</i></p><blockquote><p>${corpo}</p></blockquote>`, tam: t.texto.length, fonte: f.titulo });
+      rel.trechos++;
+      rel.caracteres += t.texto.length;
+    });
+  }
+  if (!rel.trechos) throw new Error("As fontes marcadas não têm texto para organizar.");
+  // Divide em partes sem quebrar trecho; o cabeçalho da fonte se repete na parte seguinte.
+  const partes = [[]];
+  let usado = 0, fonteAtual = "";
+  for (const b of blocos) {
+    if (b.cab) { fonteAtual = b.fonte; partes[partes.length - 1].push(b); continue; }
+    if (usado && usado + b.tam > maxPagina) {
+      partes.push([{ cab: true, html: `<h3>${escH(fonteAtual)} (continuação)</h3>`, tam: 0 }]);
+      usado = 0;
+    }
+    partes[partes.length - 1].push(b);
+    usado += b.tam;
+  }
+  rel.partes = partes.length;
+  const comuns = [
+    "Montado sem IA: os trechos foram copiados como estão nas fontes, na ordem, cada um com a sua localização. Nada foi resumido ou reescrito.",
+    "Espaços e quebras de linha foram normalizados; a formatação de páginas do Caderno (negrito, tabelas) não foi mantida.",
+    "«p. N» aparece só quando o material guarda a paginação do PDF; nos outros casos a localização é o trecho dentro da fonte.",
+  ];
+  const paginas = partes.map((blks, k) => {
+    const nT = blks.filter((b) => !b.cab).length;
+    const itens = [...comuns];
+    itens.push(`Cobertura: ${rel.fontesComTexto} de ${rel.fontesMarcadas} fontes marcadas e todos os ${rel.trechos} trechos delas${partes.length > 1 ? `, divididos em ${partes.length} partes (limite de ${maxPagina.toLocaleString("pt-BR")} caracteres por página). Esta é a parte ${k + 1} de ${partes.length}, com ${nT} trechos` : ""}.`);
+    if (rel.vazias.length) itens.push(`Sem texto disponível (ficaram de fora): ${rel.vazias.map(escH).join("; ")}. Abra a fonte para conferir; material «no cofre» precisa estar baixado.`);
+    return `<blockquote class="rt-callout"><p><b>Como esta página foi montada</b></p><ul>${itens.map((l) => `<li>${l}</li>`).join("")}</ul></blockquote>` + blks.map((b) => b.html).join("");
+  });
+  return { paginas, relatorio: rel };
 }
 
 // ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").

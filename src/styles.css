@@ -8877,3 +8877,45 @@ details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4p
 .mentor-item { color: var(--text); }
 .mentor-listas > .mentor-grupo { border-top: 0; padding-top: 0; }
 .mentor-listas { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+/* v0.24b: modo de montagem do resumo (Sintetizar com IA × Organizar sem IA). */
+.est-montagem { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.est-montagem .est-rm-op b { display: inline-flex; align-items: center; gap: 6px; }
+.est-montagem .est-rm-op b .ico { width: 15px; height: 15px; }
+.est-sem-ia, .vf-sem-foco { display: flex; gap: 6px; align-items: baseline; margin: 0 0 10px; color: var(--text-2); }
+.est-sem-ia .ico, .vf-sem-foco .ico { width: 14px; height: 14px; flex: none; transform: translateY(2px); }
+@media (max-width: 560px) { .est-montagem { grid-template-columns: 1fr; } }
+/* v0.24: «Referências citadas» (Lei Seca / Jurisprudência), separada dos textos importados. */
+.cit-sec { margin: 0 0 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.cit-sec > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; cursor: pointer; list-style: none; }
+.cit-sec > summary::-webkit-details-marker { display: none; }
+.cit-sec > summary .ico { width: 15px; height: 15px; color: var(--muted); }
+.cit-sec > summary .cit-chev { margin-left: auto; display: inline-flex; transition: transform var(--dur-1); }
+.cit-sec[open] > summary .cit-chev { transform: rotate(180deg); }
+.cit-lista { list-style: none; margin: 0; padding: 0 14px 6px; }
+.cit-item { padding: 12px 0; border-top: 1px solid var(--border); }
+.cit-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cit-ref { font-size: var(--fs-sm); }
+.cit-tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--radius-pill); font-size: var(--fs-2xs); font-weight: var(--fw-medium); background: var(--surface-2); color: var(--text-2); }
+.cit-tag .ico { width: 12px; height: 12px; }
+.cit-pend { background: var(--warn-soft, var(--surface-2)); color: var(--warn-ink, var(--text-2)); }
+.cit-ok { background: var(--success-soft); color: var(--ink-esmeralda); }
+.cit-incompleta, .cit-inferida, .cit-nao-localizada { background: transparent; border: 1px dashed var(--border-strong); }
+.cit-origens { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cit-abrir { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); }
+.cit-abrir .ico { width: 13px; height: 13px; }
+.cit-trecho { margin: 4px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--border-strong); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.5; }
+.cit-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.cit-outras { padding: 0 14px 10px; margin: 0; }
+/* v0.24: janela «Extrair leis e julgados citados». */
+.ext-inicio p { margin: 0 0 10px; }
+.ext-ia { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-sm); margin: 6px 0 12px; cursor: pointer; }
+.ext-ia.is-off { color: var(--muted); cursor: default; }
+.ext-ia input { margin-top: 2px; }
+.ext-vazio { display: flex; gap: 8px; align-items: center; color: var(--text-2); }
+.ext-trecho { margin: 6px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--border-strong); font-size: var(--fs-xs); line-height: 1.5; color: var(--text-2); }
+.ext-local { display: block; font-weight: var(--fw-semibold); color: var(--muted); font-size: var(--fs-2xs); margin-bottom: 2px; }
+.pv-chip.ext-explicita { background: var(--success-soft); color: var(--ink-esmeralda); }
+.pv-chip.ext-incompleta, .pv-chip.ext-inferida { background: var(--warn-soft); color: var(--warn-ink); }
+.pv-chip.ext-nao-localizada { background: var(--danger-soft); color: var(--danger-ink, var(--danger)); }
+/* v0.24b: no celular, o filtro de fontes ocupa a linha toda e os botões vão para baixo. */
+@media (max-width: 560px) { .vf-barra { flex-wrap: wrap; } .vf-barra input[type="search"] { flex: 1 1 100%; } }

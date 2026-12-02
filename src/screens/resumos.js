@@ -71,7 +71,7 @@ export default function renderResumos(root, app) {
   if (focoRes || abrirNovoTopico) visao = "lista";
   const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
   if (visao === "caderno") {
-    root.innerHTML = `${header("Caderno", "Seus resumos e anotações, organizados em cadernos. Todo resumo gerado pela IA vira uma página aqui.", segVisaoHTML())}<div class="cad-host"></div>`;
+    root.innerHTML = `${header("Caderno", "Seus resumos e anotações, organizados em cadernos. Todo resumo que você gera (pela IA ou organizado sem IA) vira uma página aqui.", segVisaoHTML())}<div class="cad-host"></div>`;
     renderCaderno(root.querySelector(".cad-host"), app);
     bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
     return;
@@ -92,7 +92,7 @@ export default function renderResumos(root, app) {
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
     ${cadernosBarraHTML(st)}
 
-    <div class="plano-h"><h2>Resumos</h2>${st.resumos.length ? `<span class="cnt">${st.resumos.length}</span>` : ""}</div>
+    <div class="plano-h"><h2>Páginas</h2>${st.resumos.length ? `<span class="cnt">${st.resumos.length}</span>` : ""}</div>
     <div class="lista-resumos">
       ${
         lista.length
@@ -251,7 +251,7 @@ export default function renderResumos(root, app) {
       // Botão do topo: imprime os resumos do filtro/busca atuais.
       const l = resumosFiltrados(st);
       if (!l.length) return toast("Nenhum resumo para imprimir com esse filtro.", "erro");
-      imprimir("Resumos: Mentor Concurso", printResumos(st, l));
+      imprimir("Páginas do Caderno: Mentor Concurso", printResumos(st, l));
     },
     "mapa-mental": (el) => gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeResumo(el.getAttribute("data-id"))),
     // Gerar do resumo segue o padrão do app: comOcupado (spinner no botão + toast de

@@ -610,7 +610,7 @@ function hubRevisoesHTML(store) {
       ${item(fc, icone("layers"), "flashcard", "flashcards", "flashcards")}
       ${item(mem, icone("brain"), "item de lei seca", "itens de lei seca", "leiseca")}
       ${item(top, icone("repeat-2"), "revisão de tópico", "revisões de tópico", "revisoes")}
-      ${item(res, icone("file-text"), "resumo", "resumos", "revisoes")}
+      ${item(res, icone("file-text"), "página do Caderno", "páginas do Caderno", "revisoes")}
       ${item(mapasRev, icone("network"), "mapa mental", "mapas mentais", "revisoes")}
     </div>
   </section>`;

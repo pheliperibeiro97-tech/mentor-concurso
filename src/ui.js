@@ -104,7 +104,7 @@ export async function comOcupado(fn, { botao = null, msg = "Processando…", err
   } catch (e) {
     console.error(e);
     // Fase 2: erro de IA vira frase humana com a acao que resolve; o texto custom de
-    // rro (quando o chamador passou um) continua tendo prioridade.
+    // o erro (quando o chamador passou um) continua tendo prioridade.
     const padrao = "Não deu certo agora. Tente de novo em instantes.";
     toast(erro !== padrao ? erro : humanizarErroIA(e), "erro");
     return null;

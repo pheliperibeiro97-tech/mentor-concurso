@@ -49,7 +49,7 @@ function celebrarConclusaoRev() {
 const TIPO_INFO = {
   topico: { ico: "repeat-2", nome: "Tópico", cor: "#f59e0b" },
   flashcards: { ico: "layers", nome: "Flashcards", cor: "#fbbf24" },
-  resumo: { ico: "file-text", nome: "Resumo", cor: "#d97706" },
+  resumo: { ico: "file-text", nome: "Página do Caderno", cor: "#d97706" },
   mapa: { ico: "network", nome: "Mapa mental", cor: "#d97706" },
   lei: { ico: "scroll-text", nome: "Lei seca", cor: "#8b5cf6" },
   juris: { ico: "scale", nome: "Jurisprudência", cor: "#a855f7" },
@@ -423,7 +423,7 @@ function atualizarFocoRev(root, store) {
 function conteudoRevelado(st, it) {
   if (it.tipo === "resumo") {
     const r = st.resumos.find((x) => x.id === it.refId);
-    return r && r.conteudoHTML ? `<div class="fq-rev-conteudo">${sanitize(r.conteudoHTML)}</div>` : `<p class="muted">Resumo sem conteúdo.</p>`;
+    return r && r.conteudoHTML ? `<div class="fq-rev-conteudo">${sanitize(r.conteudoHTML)}</div>` : `<p class="muted">Página sem conteúdo.</p>`;
   }
   if (it.tipo === "lei" || it.tipo === "juris") {
     const ind = st.indicacoes.find((x) => x.id === it.refId);

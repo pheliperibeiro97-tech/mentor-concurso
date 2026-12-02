@@ -845,6 +845,10 @@ function detectarCanceladaJuris(s) {
 // F1 — CHAVE DE IDENTIDADE de um julgado (dedup entre fontes: STJ, STF, DOD do MESMO caso).
 // Prioridade: nº do processo/recurso > nº do Tema > nº da Súmula > referência normalizada.
 // Ex.: STJ·REsp 2.072.985/DF; STJ·TEMA1357; STF·SV49. "" quando não dá para identificar.
+// Origem de uma referência citada (material, localização e trecho), normalizada e com limite.
+function origemCitada(o) {
+  return { docId: o.docId || null, docTitulo: String(o.docTitulo || "").slice(0, 200), local: String(o.local || "").slice(0, 40), trecho: String(o.trecho || "").slice(0, 400), vezes: Number(o.vezes) || 1, em: o.em || nowISO() };
+}
 function chaveIndic(it) {
   const trib = String((it && it.tribunal) || "").toUpperCase().replace(/[^A-Z]/g, "");
   const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -5530,7 +5534,7 @@ export const store = {
   },
 
   // ---------- lei seca / jurisprudência (META a cumprir × MEMÓRIA gravada) ----------
-  addIndicacao({ tipo, modo, disciplinaId, topicoId, referencia, texto, observacao, tribunal, categoria, revogado, semTarefa, metaLeitura, fonteUrl, leiHash, novidadeEm, revogadoEm, ano, estrutura, nomeJuridico, temas, favorito, dificil, lidoEm, ramo, assunto, orgao, processo, tema, dataJulgamento, dataDivulgacao, nInformativo, grupoId, status }) {
+  addIndicacao({ tipo, modo, disciplinaId, topicoId, referencia, texto, observacao, tribunal, categoria, revogado, semTarefa, metaLeitura, fonteUrl, leiHash, novidadeEm, revogadoEm, ano, estrutura, nomeJuridico, temas, favorito, dificil, lidoEm, ramo, assunto, orgao, processo, tema, dataJulgamento, dataDivulgacao, nInformativo, grupoId, status, citada }) {
     let discId = disciplinaId || null;
     if (topicoId) {
       const t = state.topicos.find((x) => x.id === topicoId);
@@ -5576,6 +5580,11 @@ export const store = {
       dificil: !!dificil, // leitor: marcador "Difícil"; ao ligar, agenda revisão espaçada
       lidoEm: lidoEm || null, // datetime ISO da última marcação como lido (histórico "hoje 14:32")
       novidadeEm: novidadeEm || null, // marcada como novidade legislativa nesta data
+      // v0.24: REFERÊNCIA CITADA num material (extração revisada pelo usuário). Sem o texto da norma/
+      // julgado: fica fora das listas de estudo e aparece em «Referências citadas», com a origem.
+      // `origens`: cada material onde a referência foi citada (a proveniência nunca é descartada).
+      // `ligadaA`: id da indicação com o texto importado (ou da meta), quando ela já existia.
+      citada: citada && typeof citada === "object" ? { estado: citada.estado || "explicita", ligadaA: citada.ligadaA || null, origens: (citada.origens || []).map(origemCitada) } : null,
       lido: false,
       criadoEm: nowISO(),
     };
@@ -5770,7 +5779,7 @@ export const store = {
   // Dashboard do Estudar/leitor: resumo de HOJE (opcionalmente de uma norma).
   resumoLeituraHoje(norma = null) {
     const hoje = todayISO();
-    const lei = state.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && (!norma || normaDaReferencia(i.referencia) === norma));
+    const lei = state.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada && (!norma || normaDaReferencia(i.referencia) === norma));
     const lidosHoje = lei.filter((i) => diaLocal(i.lidoEm) === hoje).length;
     const qDe = new Map(state.questoes.filter((q) => q.treino && q.treino.indicacaoId).map((q) => [q.id, q.treino.indicacaoId]));
     const tLei = state.tentativas.filter((t) => diaLocal(t.data) === hoje && qDe.has(t.questaoId));
@@ -5824,6 +5833,31 @@ export const store = {
       ritmoDia: Math.round(ritmoDia * 10) / 10, previsaoDias, previsaoData: previsaoDias != null ? addDays(hoje, previsaoDias) : null,
       metaArtigosDia: metas.artigosDia || 0, metaQuestoesDia: metas.questoesDia || 0,
     };
+  },
+  // v0.24: grava as referências citadas QUE O USUÁRIO CONFIRMOU na revisão.
+  // Contrato (aditivo, compatível): campo opcional `citada` na indicação; nada existente é editado,
+  // exceto somar uma ORIGEM a uma referência citada igual (fusão sem perder proveniência). Confere de novo a
+  // duplicidade na hora (o acervo pode ter mudado desde a revisão) e nunca altera o que já existe.
+  salvarReferenciasCitadas(itens, { docId = null, docTitulo = "", topicoId = null } = {}, acharExistente = () => null) {
+    const criadas = [], somadas = [], ligadas = [];
+    for (const c of itens || []) {
+      const oc = (c.ocorrencias || [])[0] || {};
+      const origem = { docId, docTitulo, local: oc.local || "", trecho: oc.trecho || "", vezes: c.vezes || 1 };
+      const ex = acharExistente(c, state.indicacoes);
+      if (ex && ex.como === "citada") {
+        const os = (ex.ind.citada.origens = ex.ind.citada.origens || []);
+        if (!os.some((o) => o.docId === docId && o.local === origem.local)) { os.push(origemCitada(origem)); somadas.push(ex.ind); commit(); }
+        continue;
+      }
+      const ind = this.addIndicacao({
+        tipo: c.tipo === "juris" ? "juris" : "lei", modo: "meta", referencia: c.referencia, topicoId,
+        tribunal: c.tipo === "juris" ? c.tribunal || null : null, categoria: c.tipo === "juris" ? c.categoria || null : null,
+        processo: c.processo || null, semTarefa: true,
+        citada: { estado: c.estado, ligadaA: ex ? ex.ind.id : null, origens: [origem] },
+      });
+      if (ind) (ex ? ligadas : criadas).push(ind);
+    }
+    return { criadas, somadas, ligadas };
   },
   removerIndicacao(id) {
     state.indicacoes = state.indicacoes.filter((x) => x.id !== id);
@@ -6011,7 +6045,7 @@ export const store = {
       if (!m) continue;
       const ref = m[1].trim();
       const inc = parseInt(m[2], 10);
-      const r = casarRefPQ(ref, state.indicacoes);
+      const r = casarRefPQ(ref, state.indicacoes.filter((x) => !x.citada));
       if (!r) continue;
       out.push({ ref, incidencia: inc, ...r });
     }
@@ -6021,7 +6055,7 @@ export const store = {
   // Devolve no MESMO formato de analisarEstatisticaPQ ({ref,incidencia,ids,nomes}) para o
   // usuário revisar e aplicar (o Mentor sugere, não aplica sozinho). Online.
   async sugerirPQIA(tipo) {
-    const itensTipo = state.indicacoes.filter((i) => i.tipo === tipo && i.referencia);
+    const itensTipo = state.indicacoes.filter((i) => i.tipo === tipo && i.referencia && !i.citada);
     if (!itensTipo.length) return [];
     const referencias = [...new Set(itensTipo.map((i) => i.referencia))];
     const sugestoes = await iaProv.sugerirPQ(state.config, { referencias, contexto: tipo === "juris" ? "jurisprudência" : "lei seca" });
@@ -6734,7 +6768,7 @@ export const store = {
       if (!(it.referencia || "").trim()) continue;
       if (it._acao === "pular") continue; // usuário marcou "já tenho" no preview
       const chave = (opts.tipo === "juris") ? chaveIndic({ tribunal: it.tribunal || opts.tribunal, processo: it.processo, tema: it.tema, referencia: it.referencia }) : "";
-      const existente = chave ? state.indicacoes.find((x) => (x.tipo || "lei") === "juris" && x.chave === chave) : null;
+      const existente = chave ? state.indicacoes.find((x) => (x.tipo || "lei") === "juris" && !x.citada && x.chave === chave) : null;
       if (existente && it._acao !== "substituir") {
         // RECONCILIAÇÃO (padrão = enriquecer): não duplica; soma fonte, preenche campos vazios,
         // atualiza status (ex.: veio como "superado" numa mudança de entendimento).
@@ -6792,7 +6826,7 @@ export const store = {
     if (!it) return null;
     const chave = chaveIndic({ tribunal: it.tribunal, processo: it.processo, tema: it.tema, referencia: it.referencia });
     if (!chave) return null;
-    return state.indicacoes.find((x) => (x.tipo || "lei") === "juris" && x.chave === chave) || null;
+    return state.indicacoes.find((x) => (x.tipo || "lei") === "juris" && !x.citada && x.chave === chave) || null;
   },
   // Importar LEI do texto/HTML oficial (Planalto) — letra EXATA, sem OCR. Só prepara o preview.
   // {html} (colado, com formatação p/ pegar revogado) OU {url} (busca no desktop/Tauri).
@@ -6843,7 +6877,7 @@ export const store = {
     // guardados, como «novos» — e aplicar duplicava todos.
     const normasDoTexto = new Set([normaAlvo, ...prep.artigos.map((a) => normaDaReferencia(a.referencia)).filter(Boolean)]);
     const guardados = state.indicacoes.filter(
-      (i) => i.tipo === "lei" && !i.metaLeitura && normasDoTexto.has(normaDaReferencia(i.referencia))
+      (i) => i.tipo === "lei" && !i.metaLeitura && !i.citada && normasDoTexto.has(normaDaReferencia(i.referencia))
     );
     const porRef = new Map(guardados.map((i) => [i.referencia, i]));
     const alterados = [], novos = [], revogados = [];
@@ -6995,7 +7029,7 @@ export const store = {
     const limite = addDays(todayISO(), -Math.round(meses * 30.4));
     const porNorma = new Map();
     for (const i of state.indicacoes) {
-      if (i.tipo !== "lei") continue;
+      if (i.tipo !== "lei" || i.citada) continue;
       const norma = normaDaReferencia(i.referencia);
       if (!norma) continue;
       const d = String(i.vigenciaEm || i.criadoEm || "").slice(0, 10);
@@ -7017,7 +7051,7 @@ export const store = {
     const hoje = todayISO();
     let n = 0;
     for (const x of state.indicacoes) {
-      if (x.tipo === "lei" && (norma ? normaDaReferencia(x.referencia) === norma : x.id === id)) { x.vigenciaEm = hoje; n++; }
+      if (x.tipo === "lei" && !x.citada && (norma ? normaDaReferencia(x.referencia) === norma : x.id === id)) { x.vigenciaEm = hoje; n++; }
     }
     commit();
     return { norma: norma || i.referencia, n };
@@ -7059,7 +7093,7 @@ export const store = {
       const nums = new Set(artsDe(i.texto));
       if (!nums.size) return [];
       const normaTexto = normaDe(i.texto);
-      return state.indicacoes.filter((x) => x.tipo === "lei" && x.id !== i.id && nums.has(numDe(x.referencia)) && (() => {
+      return state.indicacoes.filter((x) => x.tipo === "lei" && !x.citada && x.id !== i.id && nums.has(numDe(x.referencia)) && (() => {
         const n = normaDe(x.referencia); return !n || !normaTexto || normaTexto.includes(n) || n.includes(normaTexto);
       })());
     }
@@ -7079,7 +7113,7 @@ export const store = {
     const normaDe = (s) => { const m = String(s || "").match(/\b(CF|CPC|CPP|CTN|CLT|CDC|CP|CC)\b|lei\s*(?:complementar\s*)?n?[ºo°.]*\s*[\d.]+/i); return m ? m[0].toUpperCase().replace(/\s+/g, " ") : null; };
     const leiPorNum = new Map();
     for (const l of state.indicacoes) {
-      if (l.tipo !== "lei") continue;
+      if (l.tipo !== "lei" || l.citada) continue;
       const n = numDe(l.referencia); if (!n) continue;
       if (!leiPorNum.has(n)) leiPorNum.set(n, []);
       leiPorNum.get(n).push(l);
@@ -7931,7 +7965,7 @@ export const store = {
       }).join("") + "</ul>";
       if (escopo !== "todos") topicoId = escopo;
     } else if (fonte === "lei" || fonte === "juris") {
-      const inds = state.indicacoes.filter((i) => i.tipo === fonte && noEscopo(i.topicoId));
+      const inds = state.indicacoes.filter((i) => i.tipo === fonte && !i.citada && noEscopo(i.topicoId));
       if (!inds.length) return null;
       titulo = (fonte === "juris" ? "Resumo de jurisprudência" : "Resumo de lei seca") + (escopo !== "todos" ? ` · ${nomeTop(escopo)}` : "");
       html = "<ul>" + inds.map((i) => `<li><b>${escH(i.referencia)}</b>${i.tribunal ? ` (${escH(i.tribunal)})` : ""}${i.texto ? `. ${escH(i.texto)}` : ""}</li>`).join("") + "</ul>";
@@ -7939,111 +7973,24 @@ export const store = {
     } else {
       return null;
     }
-    return this.addResumo({ titulo, conteudoHTML: html, topicoId, origem: { tipo: "ia", fonte } });
+    // Compilado do que você já tem, SEM IA (antes ficava com origem «ia», o que era falso).
+    return this.addResumo({ titulo, conteudoHTML: html, topicoId, origem: { tipo: "compilado", fonte } });
   },
-  // Reúne as fontes do usuário (material, flashcards, erros, lei/juris) num escopo por
-  // tópico ("todos" ou um topicoId). Devolve as seções {rotulo, html, texto} encontradas.
-  // Fonte ÚNICA de coleta — usada tanto pela compilação offline (HTML) quanto pela síntese
-  // por IA (texto puro). NÃO inventa: só reúne o que já é do usuário.
-  // `escopo` aceita "todos", UM topicoId, ou um ARRAY de topicoIds (gera considerando vários
-  // tópicos de uma vez — sem cap de tamanho: cada seção reúne o texto INTEIRO das fontes que
-  // cobrem qualquer um dos tópicos do escopo, não só o primeiro).
-  _coletarSecoesResumo(fontes, escopo) {
-    const escH = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const escopoArr = Array.isArray(escopo) ? escopo : null;
-    const noEscopo = (topId) => escopo === "todos" || (escopoArr ? escopoArr.includes(topId) : topId === escopo);
-    const secao = (fonte) => {
-      if (fonte === "material") {
-        const docs = state.documentos.filter((d) => docTops(d).some(noEscopo) && (d.texto || "").trim());
-        if (!docs.length) return null;
-        const html = docs
-          .map((d) => `<p><b>${escH(d.titulo)}</b></p>` + (d.texto || "").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${escH(p)}</p>`).join(""))
-          .join("");
-        const texto = docs.map((d) => `${d.titulo}\n${(d.texto || "").trim()}`).join("\n\n");
-        return { rotulo: "Materiais", html, texto };
-      }
-      if (fonte === "flashcards") {
-        const arr = state.flashcards.filter((c) => noEscopo(c.topicoId));
-        if (!arr.length) return null;
-        return {
-          rotulo: "Flashcards",
-          html: "<ul>" + arr.map((c) => `<li><b>${escH(c.frente)}</b>: ${escH(c.verso)}</li>`).join("") + "</ul>",
-          texto: arr.map((c) => `- ${c.frente} · ${c.verso}`).join("\n"),
-        };
-      }
-      if (fonte === "erros") {
-        const errs = this.cadernoErros().filter((e) => noEscopo(e.topicoId));
-        if (!errs.length) return null;
-        const linha = (e) => {
-          const enun = e.manual ? e.descricao : e.questao ? e.questao.enunciado : "";
-          const cert = e.manual ? e.correto : e.questao ? e.questao.alternativas[e.questao.gabarito] : "";
-          return { enun, cert };
-        };
-        return {
-          rotulo: "Caderno de erros",
-          html: "<ul>" + errs.map((e) => { const { enun, cert } = linha(e); return `<li><b>${escH(enun)}</b>${cert ? ` → ${escH(cert)}` : ""}</li>`; }).join("") + "</ul>",
-          texto: errs.map((e) => { const { enun, cert } = linha(e); return `- ${enun}${cert ? ` → ${cert}` : ""}`; }).join("\n"),
-        };
-      }
-      if (fonte === "lei" || fonte === "juris") {
-        const inds = state.indicacoes.filter((i) => i.tipo === fonte && noEscopo(i.topicoId));
-        if (!inds.length) return null;
-        return {
-          rotulo: fonte === "juris" ? "Jurisprudência" : "Lei seca",
-          html: "<ul>" + inds.map((i) => `<li><b>${escH(i.referencia)}</b>${i.tribunal ? ` (${escH(i.tribunal)})` : ""}${i.texto ? `. ${escH(i.texto)}` : ""}</li>`).join("") + "</ul>",
-          texto: inds.map((i) => `- ${i.referencia}${i.tribunal ? ` (${i.tribunal})` : ""}${i.texto ? `. ${i.texto}` : ""}`).join("\n"),
-        };
-      }
-      return null;
-    };
-    return (fontes || []).map(secao).filter(Boolean);
-  },
-  // Gera UM resumo combinando VÁRIAS fontes do usuário, num escopo por tópico
-  // ("todos" ou um topicoId). Offline (compila, não inventa).
-  gerarResumoMulti(fontes, escopo) {
-    const escH = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const nomeTop = (id) => {
-      const t = state.topicos.find((x) => x.id === id);
-      if (!t) return "";
-      const d = state.disciplinas.find((x) => x.id === t.disciplinaId);
-      return `${d ? d.nome + " · " : ""}${t.nome}`;
-    };
-    // escopo: "todos" | 1 topicoId | array de topicoIds (gera considerando vários de uma vez).
-    const nomesEscopo = () => (Array.isArray(escopo) ? escopo : [escopo]).map(nomeTop).filter(Boolean).join(" + ");
-    const partes = this._coletarSecoesResumo(fontes, escopo);
-    if (!partes.length) return null;
-    const topicoId = escopo === "todos" ? null : Array.isArray(escopo) ? escopo[0] : escopo;
-    const titulo = "Resumo compilado" + (escopo !== "todos" ? ` · ${nomesEscopo()}` : "");
-    const html = partes.map((p) => `<h3>${escH(p.rotulo)}</h3>${p.html}`).join("");
-    return this.addResumo({ titulo, conteudoHTML: html, topicoId, origem: { tipo: "compilado", fonte: (fontes || []).join("+") } });
-  },
-  // Sintetiza com IA (): reúne o MESMO conteúdo da compilação (offline) e pede à IA um
-  // resumo CONDENSADO e DIDÁTICO (não apenas concatenado), fiel ao material. Requer IA
-  // conectada. Cria o resumo com selo de IA (origem.tipo === "ia-sintese" → "confira").
-  async gerarResumoSinteseIA(fontes, escopo) {
-    if (!this.iaDisponivel()) {
-      const e = new Error("Conecte a IA (Gemini) para sintetizar o resumo.");
-      e.code = "IA_OFFLINE";
-      throw e;
-    }
-    const nomeTop = (id) => {
-      const t = state.topicos.find((x) => x.id === id);
-      if (!t) return "";
-      const d = state.disciplinas.find((x) => x.id === t.disciplinaId);
-      return `${d ? d.nome + " · " : ""}${t.nome}`;
-    };
-    const nomesEscopo = () => (Array.isArray(escopo) ? escopo : [escopo]).map(nomeTop).filter(Boolean).join(" + ");
-    const partes = this._coletarSecoesResumo(fontes, escopo);
-    if (!partes.length) return null;
-    // Texto bruto SEM cortar: cada seção já reuniu o conteúdo INTEIRO de cada tópico do
-    // escopo (ver _coletarSecoesResumo) — com 2+ tópicos, todos entram, não só o primeiro.
-    const textoBruto = partes.map((p) => `## ${p.rotulo}\n${p.texto}`).join("\n\n");
-    const topicoId = escopo === "todos" ? null : Array.isArray(escopo) ? escopo[0] : escopo;
-    const contexto = topicoId ? nomesEscopo() : (state.concurso ? `${state.concurso.banca || ""} ${state.concurso.cargo || ""}`.trim() || "geral" : "geral");
-    const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: textoBruto, contexto });
-    if (!conteudoHTML || !conteudoHTML.trim()) return null;
-    const titulo = "Resumo sintetizado (IA)" + (escopo !== "todos" ? ` · ${nomesEscopo()}` : "");
-    return this.addResumo({ titulo, conteudoHTML, topicoId, origem: { tipo: "ia-sintese", fonte: (fontes || []).join("+") } });
+  // v0.24: «Compilar do acervo» (coleta por tópico de material/flashcards/erros/lei/juris, com e
+  // sem IA) foi FUNDIDO em «Várias fontes» (src/fontes-multi.js): flashcards e caderno de erros
+  // viraram fontes selecionáveis e o «sem IA» é organizarSemIA. Páginas antigas com origem
+  // «compilado»/«ia-sintese» continuam válidas (só não são mais criadas por aqui).
+  // Grava as páginas de «Organizar sem IA» (uma ou mais partes), com a origem rastreável.
+  salvarPaginasOrganizadas(paginas, { titulo, fontes = [], topicoId = null, cadernoId = null, relatorio = null } = {}) {
+    const n = paginas.length;
+    const criadas = paginas.map((html, k) => this.addResumo({
+      titulo: n > 1 ? `${titulo} (parte ${k + 1} de ${n})` : titulo,
+      conteudoHTML: html,
+      topicoId,
+      cadernoId,
+      origem: { tipo: "organizado", fontes: fontes.map((f) => ({ id: f.id, titulo: f.titulo })), parte: n > 1 ? k + 1 : null, partes: n > 1 ? n : null, trechos: relatorio ? relatorio.trechos : null },
+    }));
+    return criadas.filter(Boolean);
   },
   editarResumo(id, patch) {
     const r = state.resumos.find((x) => x.id === id);
@@ -8608,7 +8555,7 @@ export const store = {
     }
     return [];
   },
-  // Sintetiza UM resumo a partir do escopo (mesma IA do gerarResumoSinteseIA, sobre o
+  // Sintetiza UM resumo a partir do escopo (sobre o
   // texto somado do escopo). Vincula topicoId/origem.
   async gerarResumoDeEscopo(escopo) {
     if (!escopo || !escopo.texto) return null;
@@ -8778,7 +8725,7 @@ export const store = {
     const pq = [], fracos = [], semRevisao = [], antigas = [];
     const anoAtual = +todayISO().slice(0, 4);
     for (const i of state.indicacoes) {
-      if (i.metaLeitura || i.revogado) continue;
+      if (i.metaLeitura || i.revogado || i.citada) continue;
       const treino = state.questoes.filter((q) => q.treino && q.treino.indicacaoId === i.id);
       const ids = new Set(treino.map((q) => q.id));
       const tents = state.tentativas.filter((t) => ids.has(t.questaoId));

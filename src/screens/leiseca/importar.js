@@ -180,7 +180,7 @@ const rotEstr = (est) => (est || []).slice(-2).map((e) => `${e.rotulo || ""}${e.
 function adLeiOficial(st, norma, artigos) {
   // Pela referência COMPLETA (já traz a norma: «Art. 5º, CF» ≠ «Art. 5º, ADCT»). Filtrar pela norma
   // principal deixava o ADCT, já guardado, de fora — e reimportar a CF o duplicaria.
-  const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura).map((i) => leiNorm(i.referencia)));
+  const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura && !i.citada).map((i) => leiNorm(i.referencia)));
   const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo: fica como está; para trazer mudanças, use «Conferir atualização»" : "");
   const temEstrutura = artigos.some((a) => Array.isArray(a.estrutura) && a.estrutura.length);
   // Grupo exibido: a estrutura da lei; os artigos do ADCT (a página da CF traz os dois) formam o
@@ -576,7 +576,7 @@ export function abrirConferirAtualizacao(app) {
           estado.processando = false; estado.diff = d; estado.itens = null; estado.pv = null; estado.etapa = "preview"; rerender();
           // Conferir atualização já é, na prática, conferir vigência: carimba a data de hoje
           // em todos os artigos da norma (o usuário reconsultou a fonte oficial agora).
-          try { const any = store.get().indicacoes.find((x) => x.tipo === "lei" && normaDeRef(x.referencia) === estado.form.norma); if (any) store.marcarVigenciaConferida(any.id); } catch {}
+          try { const any = store.get().indicacoes.find((x) => x.tipo === "lei" && !x.citada && normaDeRef(x.referencia) === estado.form.norma); if (any) store.marcarVigenciaConferida(any.id); } catch {}
         } catch (e) {
           console.error("[conferir-atualizacao]", e);
           estado.processando = false;
