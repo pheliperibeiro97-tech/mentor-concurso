@@ -14,7 +14,7 @@ import { CATEGORIAS_JURIS, datalistTribunais, tribunalPickerHTML, categoriaPicke
 
 // Caixa ÚNICA de adição: digitar 1, colar várias (uma por linha) ou importar arquivo.
 function addPanelHTML(st, tipo, modo, r, texto = "", processando = false) {
-  const opcoesDisc = `<option value="">: Geral (sem vínculo) : </option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">Geral (sem vínculo)</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const exemplo = tipo === "juris"
     ? `Súmula 473, STF | A administração pode anular seus próprios atos... | cai muito em concurso
 Tema 1234, STJ | Tese firmada em recurso repetitivo...`
@@ -36,7 +36,7 @@ art. 312, CP | Apropriar-se o funcionário público de dinheiro...`;
       <h3>${tipo === "juris" ? "Adicionar súmulas / teses" : "Adicionar artigos"}</h3>
       <div class="form-row">
         <label>Disciplina <select id="add-disc">${opcoesDisc}</select></label>
-        <label>Tópico (opcional) <select id="add-top"><option value="">: sem tópico : </option></select></label>
+        <label>Tópico (opcional) <select id="add-top"><option value="">Sem tópico</option></select></label>
         ${
           tipo === "juris"
             ? `<label>Tribunal ${tribunalPickerHTML("", "add-trib")}</label>`
@@ -350,9 +350,9 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
   };
 
   const formHTML = (st) => {
-    const opcCat = `<option value="">: escolha uma lei : </option>` +
+    const opcCat = `<option value="">Escolha uma lei</option>` +
       CATALOGO_LEIS.map((l) => `<option value="${esc(l.url)}" data-nome="${esc(l.nome)}" ${estado.form.url === l.url ? "selected" : ""}>${esc(l.titulo)} (${esc(l.nome)})</option>`).join("");
-    const opcDisc = `<option value="">: Geral (sem vínculo) : </option>` +
+    const opcDisc = `<option value="">Geral (sem vínculo)</option>` +
       st.disciplinas.map((d) => `<option value="${d.id}" ${estado.form.disciplinaId === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
     const b = (v, rot) => `<button type="button" data-imp-aba="${v}" class="${estado.aba === v ? "on" : ""}" aria-pressed="${estado.aba === v}">${rot}</button>`;
     const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vem a lei">${b("planalto", "Do Planalto")}${b("colar", "Colar o texto")}</div>`;

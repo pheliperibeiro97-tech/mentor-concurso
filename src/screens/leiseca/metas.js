@@ -38,7 +38,7 @@ function secoesDaLei(st, norma) {
 export function abrirNovaMeta(app, tipo) {
   const { store } = app;
   const st = store.get();
-  const opcDisc = `<option value="">: Geral (sem vínculo) : </option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcDisc = `<option value="">Geral (sem vínculo)</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const normas = tipo === "lei" ? normasComTexto(st) : [];
   const temEstrutura = normas.length > 0;
   // A lei aberta no leitor já vem escolhida (02/12/2026, auditorias).
@@ -81,7 +81,7 @@ export function abrirNovaMeta(app, tipo) {
       <details class="meta-opcionais u-mt-8"><summary>Vincular e observação (opcional)</summary>
       <div class="form-row u-mt-8">
         <label>Disciplina <select id="meta-disc">${opcDisc}</select></label>
-        <label>Tópico (opcional) <select id="meta-top"><option value="">: sem tópico : </option></select></label>
+        <label>Tópico (opcional) <select id="meta-top"><option value="">Sem tópico</option></select></label>
       </div>
       <label class="u-block u-m-0 u-mt-8">Observação (opcional)
         <input id="meta-obs" placeholder="lembrete, prazo, prioridade…" /></label>
@@ -239,7 +239,7 @@ function adMetas(st, disciplinaNome, lista = []) {
 export function abrirImportarMetas(app, tipo) {
   const { store } = app;
   const st = store.get();
-  const opcDisc = `<option value="">: Geral (sem vínculo) : </option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
+  const opcDisc = `<option value="">Geral (sem vínculo)</option>` + st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("");
   const estado = { linhas: null, texto: "", disciplinaId: "", pv: null };
   const adMetasDo = (st2, e) => adMetas(st2, (st2.disciplinas.find((d) => d.id === e.disciplinaId) || {}).nome || "", e.linhas || []);
   // Limpa uma linha de tabela/cronograma → instrução de leitura (tira nº de coluna, datas soltas, |, tabs).

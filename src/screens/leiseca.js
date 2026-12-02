@@ -914,7 +914,7 @@ function formHTML(st, tipo, modo, e) {
     const t = st.topicos.find((x) => x.id === sel.topicoId);
     discId = t ? t.disciplinaId : "";
   }
-  const opcoesDisc = `<option value="">: Geral (sem vínculo) : </option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">Geral (sem vínculo)</option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
   const r = rotulos(tipo);
   return `
     <div class="card form-leiseca">

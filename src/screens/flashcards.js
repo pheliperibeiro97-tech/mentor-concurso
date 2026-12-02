@@ -566,7 +566,7 @@ function criarPanelHTML(st, estado) {
   const topo = `<div class="seg mb-abas" role="group" aria-label="Como criar">${b("um", "Um cartão")}${b("varios", "Vários / Anki")}${st.questoes.length ? b("questoes", "Das minhas questões") : ""}</div>`;
   const nomeT = nomeTopicoSel(st, estado.topico);
   // O <select> escondido é o que o classificador (classificacao-ui.js) preenche pelo texto.
-  const topicoLinha = `<div class="cfg-resumo fc-top-linha"><select id="fc-add-top" hidden aria-hidden="true" tabindex="-1"><option value="">: sem tópico : </option>${nomeT ? `<option value="${esc(estado.topico)}" selected>${esc(nomeT)}</option>` : ""}</select>${icone("tag")} <b>${nomeT ? esc(nomeT) : "Sem tópico"}</b> · <button type="button" class="lnk" data-action="fc-topico">${nomeT ? "trocar" : "vincular a um tópico"}</button></div>`;
+  const topicoLinha = `<div class="cfg-resumo fc-top-linha"><select id="fc-add-top" hidden aria-hidden="true" tabindex="-1"><option value="">Sem tópico</option>${nomeT ? `<option value="${esc(estado.topico)}" selected>${esc(nomeT)}</option>` : ""}</select>${icone("tag")} <b>${nomeT ? esc(nomeT) : "Sem tópico"}</b> · <button type="button" class="lnk" data-action="fc-topico">${nomeT ? "trocar" : "vincular a um tópico"}</button></div>`;
   if (aba === "um") {
     return `${topo}
       <label class="mb-campo">Frente (pergunta)<textarea id="fc-um-frente" rows="2" placeholder="Ex.: Prazo da apelação no CPC?">${esc(estado.umFrente || "")}</textarea></label>
@@ -606,7 +606,7 @@ function editFormHTML(st, c) {
     .join("");
   return `<div class="card form-flashcard">
     <h3>${icone("square-pen")} Editar flashcard ${seloBadge(c.selo, c.fonte)}</h3>
-    <label>Tópico <select id="ed-fc-top"><option value="">: sem tópico : </option>${ops}</select></label>
+    <label>Tópico <select id="ed-fc-top"><option value="">Sem tópico</option>${ops}</select></label>
     <label>Frente (pergunta) <textarea id="ed-fc-frente" rows="2">${esc(c.frente)}</textarea></label>
     <label>Verso (resposta) <textarea id="ed-fc-verso" rows="3">${esc(c.verso)}</textarea></label>
     <div class="form-acoes">

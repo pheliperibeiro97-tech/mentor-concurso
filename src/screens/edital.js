@@ -193,7 +193,7 @@ function adSugRel(store, r, estado) {
 // Documento imprimível (→ PDF pelo navegador) com o resumo da pesquisa de relevância.
 function printSugRel(r) {
   const linhas = r.itens
-    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : ": "}</td></tr>`)
+    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : "—"}</td></tr>`)
     .join("");
   const tabela = `<table class="tabela"><thead><tr><th>Tópico</th><th style="text-align:right">Relevância estimada</th><th>Confiança</th></tr></thead><tbody>${linhas}</tbody></table>`;
   const fontes = (r.fontesWeb || []).length
@@ -244,7 +244,7 @@ function oficialHTML(store, recolar = false, diff = null) {
     .map((l) => `<li class="oficial-lac">
         <span class="oficial-ref">${icone("triangle-alert")} ${esc(l.ref)}${l.disciplina ? ` <span class="muted small">(${esc(l.disciplina)})</span>` : ""}</span>
         <span class="spacer"></span>
-        <select class="oficial-vinc" data-item="${l.id}"><option value="">: vincular a um tópico seu : </option>${opcoesTop}</select>
+        <select class="oficial-vinc" data-item="${l.id}"><option value="">Vincular a um tópico seu</option>${opcoesTop}</select>
         <button class="lnk" data-action="oficial-dispensar" data-item="${l.id}" data-tip="Marcar como não aplicável (some das lacunas).">dispensar</button>
       </li>`)
     .join("");
@@ -1291,7 +1291,7 @@ function abrirMapearCursos(app) {
         <p class="muted small u-m-0 u-mb-8">${c.porDisciplina.length ? `Hoje os vínculos apontam para: ${c.porDisciplina.map((d) => `<b>${esc(d.nome)}</b> (${d.n})`).join(" · ")}` : "Ainda sem vínculo nenhum."}</p>
         <label class="inline">Ligar a:
           <select class="mapa-curso-sel" data-curso="${esc(c.curso)}">
-            <option value="">: transversal (não conferir os vínculos) : </option>
+            <option value="">Transversal (não conferir os vínculos)</option>
             ${st.disciplinas.map((d) => `<option value="${d.id}" ${c.porDisciplina.length && c.porDisciplina[0].id === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}
           </select>
         </label>
@@ -2513,10 +2513,10 @@ function selBarHTML(store, st) {
   const opcoesDest = [...topSel].map((id) => { const t = st.topicos.find((x) => x.id === id); return t ? `<option value="${id}">${esc(t.nome)}</option>` : ""; }).join("");
   return `<div class="card ed-sel-bar">
     <b>${n ? plural(n, "tópico selecionado", "tópicos selecionados") : "Modo seleção: marque os tópicos"}</b>
-    ${n ? `<label class="inline">Mover para <select id="sel-mover-disc"><option value="">: disciplina : </option>${opcoesDisc}</select></label>
+    ${n ? `<label class="inline">Mover para <select id="sel-mover-disc"><option value="">Disciplina</option>${opcoesDisc}</select></label>
     <button class="btn btn-sm btn-soft" data-action="sel-mover">Mover</button>
     <button class="btn btn-sm btn-soft" data-action="sel-nova-disc">Nova disciplina com estes</button>
-    ${n >= 2 ? `<label class="inline">Unificar em <select id="sel-uni-dest"><option value="">: tópico : </option>${opcoesDest}</select></label><button class="btn btn-sm btn-soft" data-action="sel-unificar">Unificar</button>` : ""}` : ""}
+    ${n >= 2 ? `<label class="inline">Unificar em <select id="sel-uni-dest"><option value="">Tópico</option>${opcoesDest}</select></label><button class="btn btn-sm btn-soft" data-action="sel-unificar">Unificar</button>` : ""}` : ""}
     <span class="spacer"></span>
     ${n ? `<button class="lnk" data-action="sel-limpar">limpar seleção</button>` : ""}
     <button class="btn btn-sm btn-ghost" data-action="toggle-selmode">Concluir</button>
@@ -2612,7 +2612,7 @@ function topHTML(store, st, t, n) {
   const certas = s.pct === null ? 0 : Math.round((s.pct / 100) * s.questoes);
   const erradas = (s.questoes || 0) - certas;
   const apTip = s.pct === null ? "Sem questões respondidas neste tópico." : `${certas} certas · ${erradas} erradas · ${s.questoes} no total`;
-  const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? ": " : s.pct + "%"}</span>`;
+  const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? "—" : s.pct + "%"}</span>`;
   // Estudo: célula única "vezes · há quanto tempo" (funde as antigas "Vezes"/"Última vez").
   const vezes = st.sessoes.filter((x) => x.topicoId === t.id).length;
   const estCell = vezes

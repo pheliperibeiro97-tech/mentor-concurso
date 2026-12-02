@@ -212,7 +212,7 @@ function riscoGrupoHTML(d) {
   const pond =
     d.ponderada != null
       ? `<p class="rg-pond">Nota ponderada pelos pesos: <b>${d.ponderada}%</b>${
-          d.ponderadaParcial ? ` <span class="muted">: parcial, só com os grupos já medidos</span>` : ""
+          d.ponderadaParcial ? ` <span class="muted">(parcial, só com os grupos já medidos)</span>` : ""
         }</p>`
       : "";
   // Pré-edital a regra é referência de um certame passado — informa, não sentencia.
@@ -1009,13 +1009,13 @@ function linhaSessao(s, st, editando) {
   if (!editando) return linha + detRow;
 
   const topOpts =
-    `<option value="">: sem tópico : </option>` +
+    `<option value="">Sem tópico</option>` +
     st.topicos.map((t) => `<option value="${t.id}" ${t.id === s.topicoId ? "selected" : ""}>${esc(rotuloTopico(st, t))}</option>`).join("");
   const faseOpts = ORDEM_FASES.map((f) => `<option value="${f}" ${f === s.fase ? "selected" : ""}>${FASES[f].nome}</option>`).join("");
   // Aula: só oferece se o tópico atual pertence a alguma aula do cursinho.
   const aulasT = (st.aulas || []).filter((a) => Array.isArray(a.topicoIds) && a.topicoIds.includes(s.topicoId));
   const aulaField = aulasT.length
-    ? `<label class="inline">Aula <select class="se-aula" data-id="${s.id}"><option value="">: nenhuma : </option>${aulasT
+    ? `<label class="inline">Aula <select class="se-aula" data-id="${s.id}"><option value="">Nenhuma</option>${aulasT
         .map((a) => `<option value="${a.id}" ${a.id === s.aulaId ? "selected" : ""}>${esc(a.nome)}</option>`)
         .join("")}</select></label>`
     : "";
@@ -1047,7 +1047,7 @@ function rotuloTopico(st, t) {
 function opcoesMissaoSessao(st, sel) {
   const lista = st.missoes.filter((m) => !m.concluida || m.id === sel);
   return (
-    `<option value="">: nenhuma : </option>` +
+    `<option value="">Nenhuma</option>` +
     lista
       .map((m) => {
         const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null;

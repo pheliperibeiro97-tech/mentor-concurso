@@ -368,7 +368,7 @@ function formHTML(st, e) {
     const t = st.topicos.find((x) => x.id === sel.topicoId);
     discId = t ? t.disciplinaId : "";
   }
-  const opcoesDisc = `<option value="">: sem disciplina : </option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
+  const opcoesDisc = `<option value="">Sem disciplina</option>` + st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === discId ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
   return `
     <div class="card form-resumo">
       <h3>${e && e.id ? "Editar resumo" : "Novo resumo"}</h3>
@@ -558,7 +558,7 @@ function printResumos(st, lista) {
 }
 function topicoOptions(st, disciplinaId, selecionado) {
   const tops = st.topicos.filter((t) => !disciplinaId || t.disciplinaId === disciplinaId);
-  return `<option value="">: sem tópico específico : </option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
+  return `<option value="">Sem tópico específico</option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
 }
 function nomeTopico(st, t) {
   const d = st.disciplinas.find((x) => x.id === t.disciplinaId);

@@ -239,9 +239,9 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
       <label class="rsx-lbl">Fase <b class="rsx-req">*</b></label>
       <div class="rsx-fases">${faseCards}</div>
       ${baseCursinho ? `<label class="rsx-lbl">${icone("graduation-cap")} Aula do cursinho <span class="muted">(escolha a aula; o tópico segue)</span></label>
-      <select id="rs-aula-sel" class="rsx-topsel"><option value="">: escolha a aula : </option>${(st.aulas || []).map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("")}</select>` : ""}
+      <select id="rs-aula-sel" class="rsx-topsel"><option value="">Escolha a aula</option>${(st.aulas || []).map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("")}</select>` : ""}
       <label class="rsx-lbl">${baseCursinho ? `Tópico do edital <span class="muted">(sincronizado com a aula)</span>` : "Disciplina · tópico"}</label>
-      <select id="rs-top" class="rsx-topsel" hidden aria-hidden="true" tabindex="-1"><option value="">: sem tópico : </option>${opcoesTopicoAgrup()}</select>
+      <select id="rs-top" class="rsx-topsel" hidden aria-hidden="true" tabindex="-1"><option value="">Sem tópico</option>${opcoesTopicoAgrup()}</select>
       <button type="button" id="rs-top-btn" class="rsx-topsel-btn"><span class="rsx-topsel-txt">${(() => { const t = topIni && st.topicos.find((x) => x.id === topIni); return t ? esc(rotuloTopico(st, t)) : "sem tópico"; })()}</span>${icone("chevron-down")}</button>
       ${revHoje.length ? `<div class="rsx-revsug"><span class="muted small">${icone("repeat-2")} Revisou hoje:</span> ${revHoje.map((r) => `<button type="button" class="rsx-chip rsx-revchip" data-rev-top="${r.topicoId}" data-tip="Preenche este tópico como Revisão.">${esc(r.nome)}</button>`).join("")}</div>` : ""}
       <div id="rs-concluir-wrap" class="rsx-topfin" hidden>
@@ -323,7 +323,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
           <div class="rsx-q">
             <label class="rsx-q-ac">Acertos<input id="rs-ac" type="number" min="0" max="9999" value="0" /></label>
             <label class="rsx-q-er">Erros<input id="rs-er" type="number" min="0" max="9999" value="0" /></label>
-            <div class="rsx-ring" id="rs-ring"><span id="rs-ring-pct">: </span></div>
+            <div class="rsx-ring" id="rs-ring"><span id="rs-ring-pct">—</span></div>
           </div>
           <input id="rs-qlink" class="rsx-qlink" type="text" maxlength="300" placeholder="Link (opcional)" />
         </div>
@@ -382,7 +382,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
       ${
         opcoesTarefas
           ? `<div class="rsx-fin-linha"><label class="rsx-lbl">Vincular a uma tarefa</label>
-              <select id="rs-missao"><option value="">: nenhuma : </option>${opcoesTarefas}</select>
+              <select id="rs-missao"><option value="">Nenhuma</option>${opcoesTarefas}</select>
               <label class="rsx-check"><input type="checkbox" id="rs-missao-concluir" /> <span>Concluir a tarefa ao registrar</span></label></div>`
           : ""
       }

@@ -12,7 +12,7 @@ export const CATEGORIAS_JURIS = ["Súmula Vinculante", "Repercussão Geral", "Te
 // ---------- helpers ----------
 export function topicoOptions(st, disciplinaId, selecionado) {
   const tops = st.topicos.filter((t) => !disciplinaId || t.disciplinaId === disciplinaId);
-  return `<option value="">: sem tópico : </option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
+  return `<option value="">Sem tópico</option>` + tops.map((t) => `<option value="${t.id}" ${t.id === selecionado ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
 }
 export function bindCascata(root, st, discSel, topSel) {
   const dEl = root.querySelector(discSel);

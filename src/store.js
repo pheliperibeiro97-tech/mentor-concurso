@@ -10208,7 +10208,7 @@ export const store = {
       .map((s) => {
         const t = s.topicoId ? state.topicos.find((x) => x.id === s.topicoId) : null;
         const d = t ? state.disciplinas.find((x) => x.id === t.disciplinaId) : null;
-        return { ...s, disciplinaId: d ? d.id : null, disciplinaNome: d ? d.nome : ": ", topicoNome: t ? t.nome : ": " };
+        return { ...s, disciplinaId: d ? d.id : null, disciplinaNome: d ? d.nome : "—", topicoNome: t ? t.nome : "—" };
       });
   },
 

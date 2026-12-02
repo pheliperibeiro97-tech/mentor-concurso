@@ -410,7 +410,7 @@ function printMentor(snap, pontos, p) {
   let h = `<h2>Panorama</h2><ul>`;
   if (snap.prova) h += `<li>Prova: ${esc(snap.prova.data)} (faltam ${snap.prova.diasRestantes} dias)</li>`;
   h += `<li>Cobertura do edital: ${snap.coberturaEdital.pct}% (${snap.coberturaEdital.cobertos}/${snap.coberturaEdital.total})</li>`;
-  h += `<li>Aproveitamento geral: ${snap.aproveitamentoGeral === null ? ": " : snap.aproveitamentoGeral + "%"}</li>`;
+  h += `<li>Aproveitamento geral: ${snap.aproveitamentoGeral === null ? "—" : snap.aproveitamentoGeral + "%"}</li>`;
   h += `<li>Tempo por fase: ${esc(FASES.E.nome)} ${fmtMin(e.E)} · ${esc(FASES.A.nome)} ${fmtMin(e.A)} · ${esc(FASES.R.nome)} ${fmtMin(e.R)}</li></ul>`;
   h += `<h2>Pontos de atenção</h2>`;
   h += pontos.length ? `<ul>${pontos.map((x) => `<li>${esc(x.txt)}</li>`).join("")}</ul>` : `<p>Nada urgente.</p>`;

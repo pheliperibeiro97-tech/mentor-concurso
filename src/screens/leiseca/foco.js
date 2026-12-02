@@ -246,7 +246,7 @@ export function abrirCompletarArtigo(app, store, ids, opts = {}) {
     const ok = inputs.filter((i) => i.classList.contains("ok")).length;
     if (!inputs.length) { box.innerHTML = ""; return; }
     const done = ok === inputs.length;
-    box.innerHTML = `<b class="${done ? "cl-full" : ""}">${ok}/${inputs.length}</b> ${done ? ": completou o artigo! " + icone("party-popper") : "corretas"}`;
+    box.innerHTML = `<b class="${done ? "cl-full" : ""}">${ok}/${inputs.length}</b> ${done ? "corretas. Completou o artigo! " + icone("party-popper") : "corretas"}`;
     if (done) host.querySelector('[data-action="foco-proximo"]')?.classList.add("pulsa");
   };
 

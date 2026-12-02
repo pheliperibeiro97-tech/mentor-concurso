@@ -413,7 +413,7 @@ export default function renderConfig(root, app) {
               const lista = ehGemini && atual && !opts.includes(atual) ? [atual, ...opts] : opts;
               const padrao = MODELO_PADRAO[cfg.iaProvider] || "";
               return (
-                `<option value="" ${!atual ? "selected" : ""}>: automático${padrao ? ` (${esc(padrao)})` : ""} : </option>` +
+                `<option value="" ${!atual ? "selected" : ""}>Automático${padrao ? ` (${esc(padrao)})` : ""}</option>` +
                 lista.map((m) => `<option value="${esc(m)}" ${atual === m ? "selected" : ""}>${esc(m)}${m === padrao ? " · recomendado" : ""}</option>`).join("")
               );
             })()}
@@ -836,7 +836,7 @@ export default function renderConfig(root, app) {
   espacoDoNavegador().then((e) => {
     const alvo = root.querySelector("#cfg-espaco");
     if (!alvo || !e) return;
-    const alerta = e.pctUsado >= 80 ? ` <b style="color:var(--danger-ink)">: espaço quase no fim</b>` : "";
+    const alerta = e.pctUsado >= 80 ? ` <b style="color:var(--danger-ink)">. Espaço quase no fim</b>` : "";
     const risco = e.persistente
       ? ""
       : ` · <span data-tip="O navegador ainda trata estes dados como cache: ele pode apagá-los para liberar disco. Instalar o app na tela de início costuma resolver.">sujeito a limpeza automática ${icone("info")}</span>`;
@@ -862,7 +862,7 @@ export default function renderConfig(root, app) {
       const assunto = encodeURIComponent("Sugestão / problema: Mentor Concurso");
       const corpo = encodeURIComponent(
         "Descreva sua sugestão ou o problema (quanto mais detalhe, melhor):\n\n\n" +
-        "Em qual tela aconteceu?\n: O que você esperava?\n: O que aconteceu?\n"
+        "1. Em qual tela aconteceu?\n2. O que você esperava?\n3. O que aconteceu?\n"
       );
       window.location.href = `mailto:${para}?subject=${assunto}&body=${corpo}`;
     },

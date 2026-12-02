@@ -160,7 +160,7 @@ function estruturaResumoHTML(est, store, docId) {
   if (!est || !Array.isArray(est.blocos) || !est.blocos.length) return "";
   const st = store ? store.get() : null;
   const topOpts = (sel) =>
-    `<option value="">: sem tópico : </option>` +
+    `<option value="">Sem tópico</option>` +
     (st ? st.topicos.map((t) => `<option value="${t.id}" ${sel === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("") : "");
   const comTopico = est.blocos.filter((b) => b.topicoId).length;
   const dAttr = docId ? ` data-doc="${docId}"` : "";
@@ -1574,11 +1574,11 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
         <h3 class="doc-etapa-tit" id="doc-et3"><span class="doc-etapa-n">3</span> Organizar <span class="muted small doc-fila-so">: vale para todos os arquivos da fila</span></h3>
         <div class="form-row doc-org-item">
           <label class="u-grow-2">Título <input id="doc-titulo" type="text" value="${alvo ? esc(alvo.titulo) : ""}" placeholder="Ex.: Aula 3: Atos administrativos" /></label>
-          <label class="u-grow">Tópico <select id="doc-top"><option value="">: sem tópico : </option>${opcoesTopico}</select></label>
+          <label class="u-grow">Tópico <select id="doc-top"><option value="">Sem tópico</option>${opcoesTopico}</select></label>
         </div>
         <div class="form-row">
           <label class="u-grow" data-tip="Vale para TODOS os arquivos desta importação. É o que agrupa a lista, organiza os seletores de «Gerar com IA» e limita a quais tópicos do edital o sumário pode se vincular." data-tip-pos="cima-esq">Disciplina
-            <select id="doc-disc"><option value="">: deduzir pelo nome do arquivo : </option>${opcoesDisciplina}</select>
+            <select id="doc-disc"><option value="">Deduzir pelo nome do arquivo</option>${opcoesDisciplina}</select>
           </label>
           <label class="u-grow" id="doc-curso-wrap" ${discSelecionada === "__outro" ? "" : "hidden"}>Nome do curso
             <input id="doc-curso" type="text" value="${esc(cursoSelecionado)}" placeholder="Ex.: Legislação Penal Especial" />
@@ -1623,7 +1623,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
       ? `<optgroup label="Cursos fora do edital">${[cursoAtual, ...cursos].filter(Boolean).map((c) => `<option value="curso:${esc(c)}" ${c === cursoAtual ? "selected" : ""}>${esc(c)}</option>`).join("")}</optgroup>`
       : "") +
     `<option value="__outro">Outro curso (digitar o nome)…</option>` +
-    `<option value="__nenhuma">: sem disciplina (material geral) : </option>`;
+    `<option value="__nenhuma">Sem disciplina (material geral)</option>`;
   const pend = { pdf: null, img: null, paginas: null, estrutura: null };
   abrirJanela({
     titulo: alvo ? "Atualizar material" : "Adicionar material",

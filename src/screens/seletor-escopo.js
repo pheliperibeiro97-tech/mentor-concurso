@@ -363,7 +363,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         ${cfg.pedeQuantidade ? `<div class="num-linha">Quantidade <div class="nivel-chips" role="group" aria-label="Quantidade">${[3, 5, 10, 15].map((q) => `<button type="button" class="chip${estado.n === q ? " on" : ""}" data-se="nq" data-v="${q}" aria-pressed="${estado.n === q}">${q}</button>`).join("")}
           <input type="number" data-se="n" min="1" max="30" value="${estado.n}" class="num-input est-n" aria-label="Outra quantidade" /></div></div>` : ""}
         ${!cfg.semNivel ? `<div class="num-linha">Nível <div class="nivel-chips" role="group" aria-label="Nível">${NIVEIS.map(([v, r]) => `<button type="button" class="chip${estado.dificuldade === v ? " on" : ""}" data-se="nivel" data-v="${v}" aria-pressed="${estado.dificuldade === v}">${r}</button>`).join("")}</div></div>` : ""}
-        ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">: sem caderno : </option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
+        ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">Sem caderno</option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
       </div>`;
   }
 

@@ -677,7 +677,7 @@ function printSecSessoes(st, sessoes) {
       const tq = (s.qAcertos || 0) + (s.qErros || 0);
       const q = tq ? `${s.qAcertos}/${tq}` : "—";
       const pag = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial}–${s.paginaFinal}` : s.paginas || "—";
-      return `<tr><td>${fmtData(s.data)}</td><td>${fi ? esc(fi.nome) : esc(s.fase)}</td><td>${fmtTempo(s.tempoSeg)}</td><td>${pag}</td><td>${q}</td><td>${esc(s.comentario || ": ")}</td></tr>`;
+      return `<tr><td>${fmtData(s.data)}</td><td>${fi ? esc(fi.nome) : esc(s.fase)}</td><td>${fmtTempo(s.tempoSeg)}</td><td>${pag}</td><td>${q}</td><td>${esc(s.comentario || "—")}</td></tr>`;
     })
     .join("")}</tbody></table>`;
 }
@@ -718,7 +718,7 @@ function printDossieSelecionado(st, dos, secoes, sel) {
   const t = dos.topico;
   const disc = st.disciplinas.find((d) => d.id === t.disciplinaId);
   const aproveitamento = dos.totalTentativas ? pct(dos.acertos, dos.totalTentativas) : null;
-  const meta = `<p class="print-meta">${disc ? esc(disc.nome) : ""} · ${dos.documentos.length} materiais · ${dos.questoes.length} questões · ${aproveitamento === null ? ": " : aproveitamento + "%"} aproveitamento · ${dos.flashcards.length} flashcards · ${fmtTempo(dos.tempoSeg)}</p>`;
+  const meta = `<p class="print-meta">${disc ? esc(disc.nome) : ""} · ${dos.documentos.length} materiais · ${dos.questoes.length} questões · ${aproveitamento === null ? "—" : aproveitamento + "%"} aproveitamento · ${dos.flashcards.length} flashcards · ${fmtTempo(dos.tempoSeg)}</p>`;
   const corpo = secoes
     .filter((s) => sel.includes(s.key))
     .map((s) => `<h2>${esc(s.titulo)}</h2>${s.html}`)
@@ -843,7 +843,7 @@ function sessoesSecaoHTML(st, dos, retraida) {
 function opcoesMissaoSessao(st, sel) {
   const lista = st.missoes.filter((m) => !m.concluida || m.id === sel);
   return (
-    `<option value="">: nenhuma : </option>` +
+    `<option value="">Nenhuma</option>` +
     lista
       .map((m) => {
         const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null;
@@ -1094,7 +1094,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
               .map((s) => {
                 const t = st.topicos.find((x) => x.id === s.topicoId);
                 const f = FASES[s.fase];
-                return `<div class="ddx-hist-linha"><span class="ddx-hist-data muted small">${fmtData(s.data)}</span><span class="ddx-hist-fase" style="--cor:${f ? f.cor : "var(--muted)"}">${f ? f.nome : ": "}</span><span class="ddx-hist-top">${esc(t ? t.nome : s.material || ": ")}</span><span class="muted small">${fmtTempo(s.tempoSeg || 0)}</span></div>`;
+                return `<div class="ddx-hist-linha"><span class="ddx-hist-data muted small">${fmtData(s.data)}</span><span class="ddx-hist-fase" style="--cor:${f ? f.cor : "var(--muted)"}">${f ? f.nome : "—"}</span><span class="ddx-hist-top">${esc(t ? t.nome : s.material || "—")}</span><span class="muted small">${fmtTempo(s.tempoSeg || 0)}</span></div>`;
               })
               .join("")}</div>`
           : `<p class="muted small u-m-0">Nenhuma sessão registrada nesta disciplina ainda.</p>`

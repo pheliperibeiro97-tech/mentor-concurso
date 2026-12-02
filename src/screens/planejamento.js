@@ -1164,7 +1164,7 @@ function semanaModalHTML(texto, iaOn, processando) {
 function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", extraindo = false) {
   const iaOn = store && store.iaDisponivel();
   // Reaplica o tópico escolhido (preserva entre "Voltar para editar").
-  const opTop = `<option value="">: nenhum : </option>${opcoesTopico}`.replace(
+  const opTop = `<option value="">Nenhum</option>${opcoesTopico}`.replace(
     `value="${esc(top)}"`,
     `value="${esc(top)}" selected`
   );
@@ -1592,7 +1592,7 @@ function semanaViewHTML(st, store) {
               ? `<div class="add-dia-box">
                   <input class="add-dia-input" data-data="${d}" placeholder="Tarefa neste dia" />
                   <input type="number" min="0" max="1440" class="add-dia-estim u-w-64" data-data="${d}" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." />
-                  <select class="add-dia-top" data-data="${d}" data-tip="Vincular a um tópico (opcional)"><option value="">: sem tópico : </option>${st.topicos.map((t) => { const dd = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}">${esc((dd ? dd.nome + " · " : "") + t.nome)}</option>`; }).join("")}</select>
+                  <select class="add-dia-top" data-data="${d}" data-tip="Vincular a um tópico (opcional)"><option value="">Sem tópico</option>${st.topicos.map((t) => { const dd = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}">${esc((dd ? dd.nome + " · " : "") + t.nome)}</option>`; }).join("")}</select>
                   <button class="lnk" data-action="add-dia" data-data="${d}">adicionar</button>
                   <button class="lnk" data-action="cancelar-add-dia">cancelar</button>
                 </div>`
@@ -1638,7 +1638,7 @@ function diaItemHTML(st, it, diasMover) {
   if (it.tipo === "missao" && missEdit.has(it.id)) {
     const catOpts = CATEGORIAS.map((c) => `<option value="${c}" ${c === it.categoria ? "selected" : ""}>${c}</option>`).join("");
     const topOpts =
-      `<option value="">: sem tópico : </option>` +
+      `<option value="">Sem tópico</option>` +
       st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === it.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
     return `<li class="dia-item m-${cls} dia-item-editando" data-id="${it.id}">
       <div class="dia-item-edit">
@@ -1720,7 +1720,7 @@ function rotinaPainelHTML(st) {
             <input id="rot-titulo" placeholder="Ex.: Revisar flashcards do dia" />
             <select id="rot-dia" data-tip="Dia da semana em que se repete">${diaOpts}</select>
             <select id="rot-cat" data-tip="Categoria (cor)">${catOpts}</select>
-            <select id="rot-top" data-tip="Tópico (opcional)"><option value="">: sem tópico : </option>${opcoesTopico}</select>
+            <select id="rot-top" data-tip="Tópico (opcional)"><option value="">Sem tópico</option>${opcoesTopico}</select>
             <input id="rot-estim" type="number" min="0" max="1440" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." class="u-w-64" />
             <button class="btn btn-add btn-sm" data-action="add-rotina">Adicionar à rotina</button>
           </div>`
@@ -1756,7 +1756,7 @@ function missoesHTML(st, missoes, sortMode) {
       const vinc = t ? `${d ? d.nome + " · " : ""}${t.nome}` : null;
       const opts = CATEGORIAS.map((c) => `<option value="${c}" ${c === m.categoria ? "selected" : ""}>${c}</option>`).join("");
       const topOpts =
-        `<option value="">: sem tópico : </option>` +
+        `<option value="">Sem tópico</option>` +
         st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === m.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
       const arrastavel = podeReordenar && !missEdit.has(m.id);
       return `<li class="missao-item m-${cls} ${arrastavel ? "arrastavel" : ""}" data-id="${m.id}" data-foco-id="${m.id}" ${arrastavel ? `draggable="true"` : ""}>

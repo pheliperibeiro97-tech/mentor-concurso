@@ -269,7 +269,7 @@ export default function renderCentralRevisoes(root, app) {
       const grau = ok === total ? "facil" : ok >= Math.ceil(total * 0.6) ? "lembrei" : "esqueci";
       focoRev.clozeGrau = grau;
       const sc = card.querySelector(".cl-score");
-      if (sc) sc.innerHTML = `<b class="${ok === total ? "cl-full" : ""}">${ok}/${total}</b> ${ok === total ? ": completou! " + icone("party-popper") : "corretas"}`;
+      if (sc) sc.innerHTML = `<b class="${ok === total ? "cl-full" : ""}">${ok}/${total}</b> ${ok === total ? "corretas. Completou! " + icone("party-popper") : "corretas"}`;
       const acoes = card.querySelector(".fq-rev-acoes");
       if (acoes) acoes.innerHTML = `<span class="rev-cl-grade rev-cl-${grau}">${grau === "esqueci" ? "Esqueci" : grau === "facil" ? "Fácil" : "Lembrei"} · automático</span><button class="btn btn-primary" data-action="rev-cloze-continuar">${icone("arrow-right")} Continuar</button>`;
     },
@@ -451,7 +451,7 @@ function conteudoRevelado(st, it) {
 function revCardHTML(st, it, revelado, feita) {
   const ti = TIPO_INFO[it.tipo] || TIPO_INFO.topico;
   const meta = [ti.nome, it.disciplinaNome && it.disciplinaNome !== "—" ? it.disciplinaNome : null].filter(Boolean).join(" · ");
-  const tags = `<div class="fq-tags"><span class="fq-tag" style="color:${ti.cor};background:color-mix(in srgb, ${ti.cor} 16%, transparent)">${icone(ti.ico)} ${esc(ti.nome)}</span>${it.disciplinaNome && it.disciplinaNome !== ": " ? `<span class="fq-tag">${esc(it.disciplinaNome)}</span>` : ""}</div>`;
+  const tags = `<div class="fq-tags"><span class="fq-tag" style="color:${ti.cor};background:color-mix(in srgb, ${ti.cor} 16%, transparent)">${icone(ti.ico)} ${esc(ti.nome)}</span>${it.disciplinaNome && it.disciplinaNome !== "—" ? `<span class="fq-tag">${esc(it.disciplinaNome)}</span>` : ""}</div>`;
   if (feita) {
     return `<div class="fq-revcard is-feita" data-id="${it.id}">
       ${tags}

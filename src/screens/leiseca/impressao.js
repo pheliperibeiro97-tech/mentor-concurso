@@ -68,7 +68,7 @@ export async function imprimirLeiContexto(store, norma, listaFinal, listaVisivel
   else if (op.escopo === "marcados") sel = arts.filter((i) => store.marcasDe("indicacao", i.id).length);
   if (!sel.length) return toast("Nenhum artigo no escopo escolhido.", "erro");
   const grifos = op.estilo === "grifada"; // ausente quando não há marcas → crua
-  imprimir(nomeAmigavelLei(norma) + (grifos ? ": com meus grifos" : ""), imprimirLeiHTML(store, sel, norma, { grifos }), { cls: "pa-lei" });
+  imprimir(nomeAmigavelLei(norma) + (grifos ? " (com meus grifos)" : ""), imprimirLeiHTML(store, sel, norma, { grifos }), { cls: "pa-lei" });
 }
 
 export function acaoImprimirGrifos(store, lista, norma) {

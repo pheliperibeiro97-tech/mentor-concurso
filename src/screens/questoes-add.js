@@ -32,7 +32,7 @@ export function addQuestoesPanelHTML(st, estado, formato) {
   if (estado.preview) return qPreviewHTML(estado, ce, st);
   const vinc = estado.vincularTop || "";
   const opcoesVincular =
-    `<option value="">: sem tópico : </option>` +
+    `<option value="">Sem tópico</option>` +
     st.topicos.map((t) => `<option value="${t.id}" ${vinc === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("");
   const vincTopico = vinc && st.topicos.find((t) => t.id === vinc);
   const opcoesDocs = campoMaterialHTML(st, { id: "q-add-doc", vazio: "escolher material", incluirVazio: false });
@@ -282,7 +282,7 @@ function provaImportHTML(st, estado) {
   const dataOpts = lista.map((b) => `<option value="${esc(b.nome)}"></option>`).join("");
   const sites = lista.filter((b) => b.siteOficial);
   const opcoesVincular =
-    `<option value="">: sem tópico : </option>` +
+    `<option value="">Sem tópico</option>` +
     st.topicos.map((t) => `<option value="${t.id}" ${pf.topicoId === t.id ? "selected" : ""}>${esc(nomeTopico(st, t))}</option>`).join("");
 
   if (rev) return pvHTML(rev.questoes || [], estado.pvProva || (estado.pvProva = novoPv()), adProva(), { voltar: "prova-voltar", descartar: "descartar-q", aceitar: "prova-confirmar" });

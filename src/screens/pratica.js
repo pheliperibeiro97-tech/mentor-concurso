@@ -164,7 +164,7 @@ function renderTreino(root, app, formato) {
   // filtro (não "não tem nada"): mostra mensagem orientando a ajustar os filtros.
   const totalFormato = st.questoes.filter((q) => !q.treino && ehDoFormato(q, formato)).length;
 
-  const opcoesVincular = `<option value="">: sem tópico : </option>` + st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
+  const opcoesVincular = `<option value="">Sem tópico</option>` + st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
   const editObj = s.editandoId ? st.questoes.find((q) => q.id === s.editandoId) : null;
 
   root.innerHTML = `
@@ -592,7 +592,7 @@ function editFormHTML(st, q, opcoesVincular, formato) {
       <h3>${icone("square-pen")} Editar questão</h3>
       <div class="form-row">
         <label>Tópico (opcional) <select id="qe-top">${opTop}</select></label>
-        <label>Nível <select id="qe-nivel"><option value="">: </option>${["Fácil", "Média", "Difícil", "Muito difícil", "Avançada"].map((n) => `<option ${q.nivel === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>Nível <select id="qe-nivel"><option value="">Sem nível</option>${["Fácil", "Média", "Difícil", "Muito difícil", "Avançada"].map((n) => `<option ${q.nivel === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       </div>
       <label>Enunciado <textarea id="qe-enun" rows="2">${esc(q.enunciado)}</textarea></label>
       <label>Alternativas (uma por linha)
