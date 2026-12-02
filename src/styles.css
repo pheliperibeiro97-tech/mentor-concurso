@@ -9202,3 +9202,45 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 #chat-panel .chat-input .chat-anexo-x { width: 20px; height: 20px; }
 .chat-panel.soltando { outline: 2px dashed var(--primary); outline-offset: -6px; }
 #chat-panel .chat-acao-fonte { border-top: 0; padding-top: 0; margin: -2px 0 8px; }
+/* v0.25 (auditoria): ------------------------------------------------------------------------
+   1) Celular/janela estreita (≤900 px): o painel vira FOLHA encostada no topo e na barra
+      inferior, sem margens. Antes sobravam 6–8 px em volta, por onde o conteúdo de trás
+      aparecia cortado («14 erros no caderno…» entre o chat e a barra). Expandir não tem
+      sentido aqui (já ocupa a tela): o botão some. */
+@media (max-width: 900px) {
+  body:not(:has(.fc-foco)) .chat-panel {
+    left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); bottom: calc(var(--altura-barra-inf, 62px) - 1px); /* -1 px: a altura medida é arredondada para cima */
+    border-radius: 0; border-width: 0; box-shadow: none;
+  }
+  body:not(:has(.fc-foco)) .chat-panel .chat-exp { display: none; }
+}
+/* 2) O painel do cronômetro abria ATRÁS do chat (z 112 × 500): com o chat aberto, tocar na
+      pílula parecia não fazer nada. Com o painel do cronômetro aberto, ele sobe. */
+body:not(:has(.fc-foco)) .cf:has(.cf-pop:not([hidden])) { z-index: calc(var(--z-overlay) + 20); }
+/* 3) Proposta: ícone em vez da «bolinha» (parecia botão de rádio); fontes uma por linha. */
+#chat-panel .chat-acao-txt { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; }
+#chat-panel .chat-acao-txt svg { width: 16px; height: 16px; color: var(--primary); flex: none; margin-top: 2px; }
+.chat-acao-fonte { margin: -2px 0 12px; padding: 8px 10px; border-radius: var(--radius-xs, 6px); background: var(--surface-2); }
+.chat-acao-rot { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
+.chat-acao-como { margin: 6px 0 0; font-weight: var(--fw-regular); line-height: 1.45; }
+.chat-acao-arq { display: flex; align-items: baseline; gap: 6px; margin: 2px 0; font-size: var(--fs-xs); min-width: 0; }
+.chat-acao-arq svg { width: 12px; height: 12px; color: var(--muted); flex: none; align-self: center; }
+.chat-acao-arq-n { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-acao-arq-i { color: var(--muted); white-space: nowrap; flex: none; }
+/* 4) Dica do expansível: tocar numa linha só escreve o pedido. */
+.chat-cap-dica { display: flex; gap: 6px; align-items: flex-start; margin: 2px 6px 8px; font-size: var(--fs-xs); color: var(--muted); line-height: 1.45; }
+.chat-cap-dica svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.chat-cap-dica b { color: var(--text); font-weight: var(--fw-semibold); }
+/* 5) Aviso de leitura parcial dos anexos, visível (não só no título ao passar o mouse). */
+.chat-anexos-aviso { flex-basis: 100%; display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--fs-xs); color: var(--text-2, var(--muted)); line-height: 1.45; }
+.chat-anexos-aviso svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--warning, #b7913f); }
+.chat-anexos-aviso b { font-weight: var(--fw-semibold); }
+details.chat-anexos-aviso { display: block; flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); }
+details.chat-anexos-aviso summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; padding: 2px 0; }
+details.chat-anexos-aviso summary::-webkit-details-marker { display: none; }
+details.chat-anexos-aviso summary:hover { color: var(--text); }
+details.chat-anexos-aviso.falta summary { color: var(--text); font-weight: var(--fw-semibold); }
+details.chat-anexos-aviso[open] { max-height: 30vh; overflow-y: auto; }
+details.chat-anexos-aviso p { margin: 4px 0 0 19px; line-height: 1.45; color: var(--text-2, var(--muted)); }
+.chat-acao-alerta { display: flex; gap: 6px; align-items: flex-start; margin: -2px 0 10px; font-size: var(--fs-xs); line-height: 1.45; color: var(--text); }
+.chat-acao-alerta svg { width: 13px; height: 13px; flex: none; margin-top: 2px; color: var(--warning, #b7913f); }

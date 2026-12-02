@@ -1165,9 +1165,17 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
   const panorama = perfil && String(perfil).trim().startsWith("{");
   const perfilLinha = !perfil ? ""
     : panorama
-      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar e para responder sobre o progresso dele; não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar e para responder sobre o progresso dele quando ele perguntar; numa pergunta de conteúdo, responda só a ela, sem acrescentar análise de progresso, metas, tempo de estudo ou orientação que não foi pedida. Não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
       : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
-  const system = web && cfg.iaProvider === "gemini"
+  // v0.25: nesta conversa a IA NÃO cria nada no app — quem cria é o fluxo de ações, com
+  // confirmação. Sem esta regra, um pedido de gerar que caiu aqui (ou um pedido anterior que
+  // ficou no histórico) virava flashcards ESCRITOS no texto, como se tivessem sido criados.
+  const naoCria =
+    " Você NÃO cria, salva nem agenda nada nesta resposta: não escreva questões, flashcards, itens Certo/Errado, " +
+    "resumos ou mapas prontos no texto como se tivessem sido criados no app. Se a mensagem pedir para gerar algo, " +
+    "responda em uma frase que o aluno deve pedir de forma direta (ex.: «crie 5 flashcards de Prescrição») para " +
+    "o app propor e ele confirmar. Pedido vago (ex.: «faz aquilo de ontem») pede esclarecimento, não adivinhação.";
+  const system = (web && cfg.iaProvider === "gemini"
     ? PERSONA_MENTOR +
       " Responda à pergunta usando BUSCA NA WEB quando ajudar, e também os trechos do material do aluno. " +
       "Cite as fontes. IMPORTANTE: para concursos, leis e prazos mudam — avise que a resposta pode estar " +
@@ -1179,7 +1187,7 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
       "estudar. Considere a CONVERSA anterior ao interpretar a pergunta. Seja direto e didático. Texto corrido." +
       " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
       "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
-      "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.";
+      "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.") + naoCria;
   // Conversa anterior (últimos turnos) + pergunta atual com o contexto RAG.
   const turnos = (historico || [])
     .slice(-6)

@@ -145,7 +145,11 @@ const app = {
     // fechar da janela, para soltar o focus-trap e os listeners junto.
     document.querySelectorAll(".mm-overlay").forEach((ov) => ov.querySelector(".mm-close")?.click());
     document.body.classList.remove("nav-aberta"); // gaveta do celular
-    document.getElementById("chat-panel")?.classList.add("oculto");
+    // v0.25: só no celular/foco, onde o chat cobre a tela nova. No computador a conversa fica
+    // aberta ao lado (o resultado de «Criei 3 questões» continua visível na tela de Questões).
+    // E fecha pelo chat (inert + foco), não só escondendo: escondido sem inert, o campo
+    // continuava recebendo Tab «no escuro».
+    if (window.matchMedia("(max-width: 900px)").matches || document.querySelector(".fc-foco")) app.fecharChat?.();
     render(false); // navegar volta ao topo
     // A rolagem do DOCUMENTO (que aparece no celular quando a barra de endereço some/volta)
     // não é reiniciada pelo innerHTML — sem isto a tela nova abre "no meio".

@@ -5,7 +5,7 @@
 import * as crono from "./cronometro.js";
 import { abrirMapaCompleto } from "./mapa-mental.js";
 import { rotuloDocumento } from "./estrutura.js";
-import { montarEscopoMulti, ORCAMENTO_RESUMO } from "./fontes-multi.js";
+import { montarEscopoMulti, ORCAMENTO_RESUMO, trechosDaFonte, termosDoFoco, pontuar } from "./fontes-multi.js";
 import { toast } from "./ui.js";
 
 // Telas que o chat sabe abrir. Tem de bater com o `ROTAS` do `main.js`: faltavam cinco telas
@@ -156,6 +156,11 @@ export function motivoParaNaoExecutar(store, acao, params = {}) {
     return indicacaoDe(store, p.alvo, ehJuris ? "juris" : "lei")
       ? null
       : `Não encontrei "${p.alvo || "?"}" na ${ehJuris ? "Jurisprudência" : "Lei Seca"}. Importe o dispositivo com o texto e eu gero na hora.`;
+  }
+  // v0.25: pedido sem assunto («crie questões») pede o assunto, em vez de «Não achei "?"».
+  if (!String(p.alvo || "").trim()) {
+    const ex = acao === "criar_questoes" ? "crie 5 questões de Prescrição" : "crie 5 flashcards de Prescrição";
+    return `De qual assunto? Diga o tópico, o material ou o artigo, por exemplo «${ex}». Ou anexe um arquivo pelo clipe e peça a partir dele.`;
   }
   const temDoc = !!docDe(store, p.alvo, p.origem);
   const temResumo = !!resumoDe(store, p.alvo);
@@ -383,21 +388,67 @@ export async function executarComando(store, app, acao, params = {}) {
 // derruba o pedido: gera do arquivo todo e diz isso.
 export const ACOES_COM_ANEXOS = new Set(["criar_flashcards", "criar_questoes", "criar_resumo", "criar_mapa_mental"]);
 const GENERICO = /^(anexos?|arquivos?|o arquivo|os arquivos|este arquivo|esse arquivo|isso|isto|tudo|todos?|documentos?|pdfs?)$/i;
+// O assunto pedido aparece em algum anexo? Consultado ANTES de propor: pedir «questões sobre
+// licitações» com uma apostila de prescrição anexada não pode virar questões de prescrição.
+export function focoDoPedido(params, arquivos) {
+  const nomes = Object.values(arquivos || {}).map((a) => String(a.nome || "").toLowerCase());
+  const foco = String((params || {}).alvo || (params || {}).foco || "").trim();
+  if (!foco || GENERICO.test(foco) || nomes.some((n) => n.includes(foco.toLowerCase()))) return "";
+  return foco;
+}
+// Um anexo «fala do assunto» quando contém a MAIORIA dos termos dele (todos, se forem até dois),
+// pela mesma raiz que a seleção de trechos usa. Uma palavra só não basta: «Direito Agrário» não
+// pode casar com uma apostila de prescrição só porque ela diz «direito».
+export async function anexosFalamDe(store, foco, arquivos) {
+  const termos = termosDoFoco(foco);
+  if (!termos.length) return true;
+  const minimo = termos.length <= 2 ? termos.length : Math.ceil(termos.length * 0.6);
+  for (const [id, a] of Object.entries(arquivos || {})) {
+    const trechos = await trechosDaFonte(store, { id: "arq:" + id, tipo: "arquivo", titulo: a.nome }, arquivos);
+    const texto = trechos.map((t) => t.texto).join(" ");
+    const achados = termos.filter((w) => pontuar(texto, [w]) > 0).length;
+    if (achados >= minimo) return true;
+  }
+  return false;
+}
+// Texto da proposta montado pelo app (não pela IA) quando a fonte são os anexos: a IA às vezes
+// escrevia «Vou criar 5 questões. Por favor, informe o tópico» ao lado do botão Confirmar.
+export function resumoPropostaAnexos(acao, params, arquivos) {
+  const p = params || {};
+  const foco = focoDoPedido(p, arquivos);
+  const sobre = foco ? ` sobre «${foco}»` : "";
+  const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
+  const nivel = NIVEL[dif(p.dificuldade)];
+  if (acao === "criar_resumo") return `Criar um resumo dos anexos${foco ? `, com ênfase em «${foco}»` : ""}, salvo como página do Caderno.`;
+  if (acao === "criar_mapa_mental") return `Criar um mapa mental dos anexos${sobre}.`;
+  if (acao === "criar_flashcards") return `Criar ${n} ${n === 1 ? "flashcard" : "flashcards"} (nível ${nivel})${sobre} a partir dos anexos.`;
+  const ce = p.formato === "ce";
+  return `Criar ${n} ${ce ? (n === 1 ? "item Certo/Errado" : "itens Certo/Errado") : n === 1 ? "questão de múltipla escolha" : "questões de múltipla escolha"} (nível ${nivel})${sobre} a partir dos anexos.`;
+}
 export async function executarComAnexos(store, app, acao, params, arquivos) {
   const p = params || {};
   const ids = Object.keys(arquivos || {}).map((id) => "arq:" + id);
   if (!ids.length) throw new Error("Não há arquivo anexado nesta conversa.");
   const nomes = Object.values(arquivos).map((a) => a.nome);
-  let foco = String(p.alvo || p.foco || "").trim();
-  if (GENERICO.test(foco) || nomes.some((n) => foco && n.toLowerCase().includes(foco.toLowerCase()))) foco = "";
+  const foco = focoDoPedido(p, arquivos);
   const resumo = acao === "criar_resumo";
-  let escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo });
-  let semFoco = "";
+  const escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo });
+  const semFoco = "";
+  // Rede de segurança (a checagem principal é antes da proposta): assunto que nenhum anexo
+  // menciona não vira itens de outro assunto.
   if (!resumo && foco && (!escopo.texto || (escopo.avisos.semRelevancia || []).length === ids.length)) {
-    semFoco = ` Nenhum anexo fala de «${foco}» pelo nome; usei o conteúdo inteiro.`;
-    escopo = await montarEscopoMulti(store, ids, { foco: "", arquivos });
+    throw new Error(`Nenhum anexo fala de «${foco}». Não gerei nada: peça sem o assunto para usar o conteúdo dos anexos, ou anexe material desse assunto.`);
   }
   if (!escopo.texto) throw new Error("Os arquivos anexados não têm texto que eu consiga usar.");
+  // O que realmente seguiu para a IA — o resultado não pode dar a entender «o arquivo todo»
+  // quando houve seleção de trechos.
+  const av = escopo.avisos || {};
+  const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
+  const usado = !resumo && av.disponivel && av.caracteres < av.disponivel
+    ? ` Usei ${fmt(av.caracteres)} de ${fmt(av.disponivel)} caracteres dos anexos (${foco && !semFoco ? `os trechos mais ligados a «${foco}»` : "uma amostra espalhada pelo conteúdo"}).`
+    : "";
+  // Só o que de fato FALTOU ler (os avisos também trazem informação, como «Lidas todas as 2 páginas»).
+  const naoLido = (escopo.avisosArquivos || []).some((x) => /NÃO lid/i.test(x)) ? " Parte dos arquivos não foi lida (veja o aviso nos anexos)." : "";
   const deQuem = nomes.length === 1 ? `«${nomes[0]}»` : `${nomes.length} arquivos anexados`;
   const rot = `dos anexos ${deQuem}`.slice(0, 60);
   const lote = store.iniciarLoteGeracao(rot);
@@ -410,27 +461,29 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
       const inc = r.origem && r.origem.incompleto;
       return inc
         ? `Resumo INCOMPLETO de ${deQuem}: a parte ${inc.parte} de ${inc.de} falhou (${inc.motivo}). Salvei o que ficou pronto, marcado como incompleto.`
-        : `Resumo de ${deQuem} pronto: abri como página do Caderno.`;
+        : `Resumo de ${deQuem} pronto, com o texto inteiro dos anexos: abri como página do Caderno.${naoLido}`;
     }
     if (acao === "criar_mapa_mental") {
       const m = await store.gerarMapaMentalDeEscopo(escopo);
       if (!m) throw new Error("Não consegui montar o mapa a partir dos anexos.");
       abrirMapaCompleto(store, app, m);
-      return `Mapa mental de ${deQuem} gerado e aberto.${semFoco}`;
+      return `Mapa mental de ${deQuem} gerado e aberto.${semFoco}${usado}${naoLido}`;
     }
     const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
     const d = dif(p.dificuldade);
     if (acao === "criar_flashcards") {
       const itens = await store.gerarFlashcardsDeEscopo(escopo, n, d);
       const q = Array.isArray(itens) ? itens.length : 0;
-      if (q) app.navigate("flashcards", { lote, loteRotulo: rot });
-      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}`;
+      if (!q) throw new Error("A IA não devolveu nenhum flashcard válido a partir dos anexos. Tente de novo.");
+      app.navigate("flashcards", { lote, loteRotulo: rot });
+      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}${usado}${naoLido}`;
     }
     const ce = p.formato === "ce";
     const itens = ce ? await store.gerarQuestoesCEDeEscopo(escopo, n, d) : await store.gerarQuestoesDeEscopo(escopo, n, d);
     const q = Array.isArray(itens) ? itens.length : 0;
-    if (q) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
-    return `Criei ${q} ${ce ? (q === 1 ? "item Certo/Errado" : "itens Certo/Errado") : q === 1 ? "questão" : "questões"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}`;
+    if (!q) throw new Error("A IA não devolveu nenhuma questão válida a partir dos anexos. Tente de novo.");
+    app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
+    return `Criei ${q} ${ce ? (q === 1 ? "item Certo/Errado" : "itens Certo/Errado") : q === 1 ? "questão" : "questões"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}${usado}${naoLido}`;
   } finally {
     store.encerrarLoteGeracao();
   }
