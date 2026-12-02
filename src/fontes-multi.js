@@ -325,14 +325,17 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
     "Espaços e quebras de linha foram normalizados; a formatação de páginas do Caderno (negrito, tabelas) não foi mantida.",
     "«p. N» aparece só quando o material guarda a paginação do PDF; nos outros casos a localização é o trecho dentro da fonte.",
   ];
+  const relatorios = [];
   const paginas = partes.map((blks, k) => {
     const nT = blks.filter((b) => !b.cab).length;
     const itens = [...comuns];
     itens.push(`Cobertura: ${rel.fontesComTexto} de ${rel.fontesMarcadas} fontes marcadas e todos os ${rel.trechos} trechos delas${partes.length > 1 ? `, divididos em ${partes.length} partes (limite de ${maxPagina.toLocaleString("pt-BR")} caracteres por página). Esta é a parte ${k + 1} de ${partes.length}, com ${nT} trechos` : ""}.`);
     if (rel.vazias.length) itens.push(`Sem texto disponível (ficaram de fora): ${rel.vazias.map(escH).join("; ")}. Abra a fonte para conferir; material «no cofre» precisa estar baixado.`);
-    return `<blockquote class="rt-callout"><p><b>Como esta página foi montada</b></p><ul>${itens.map((l) => `<li>${l}</li>`).join("")}</ul></blockquote>` + blks.map((b) => b.html).join("");
+    // v0.24j: o relatório é dado da página (expansível discreto no Caderno), não texto dela.
+    relatorios.push({ titulo: "Como esta página foi montada", linhas: itens, faltam: [] });
+    return blks.map((b) => b.html).join("");
   });
-  return { paginas, relatorio: rel };
+  return { paginas, relatorios, relatorio: rel };
 }
 
 // ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").

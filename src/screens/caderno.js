@@ -78,6 +78,22 @@ function resultadosHTML(st) {
   return achados.map(({ r, trecho }) => `<button type="button" class="cad-res${r.id === paginaSel ? " on" : ""}" data-action="cad-abrir" data-id="${esc(r.id)}"><b>${marca(titulo(r))}</b><span class="muted small">${marca(trecho)}</span></button>`).join("");
 }
 
+// v0.24j: etiqueta do tópico curta (o nome do edital pode ter centenas de caracteres e
+// atravessava o cartão); o nome inteiro fica na dica.
+export function nomeTopicoCurto(nome) { const n = String(nome || "").split(" · ")[0]; return n.length > 60 ? n.slice(0, 58).replace(/[\s,;:]+\S*$/, "") + "…" : n; }
+// v0.24j: «Como este resumo foi feito» fora do texto: expansível discreto, fechado, fora da
+// impressão e do PDF (que usam só o conteúdo da página).
+function comoFoiFeitoHTML(r) {
+  const rel = r.origem && r.origem.relatorio;
+  if (!rel || (!(rel.linhas || []).length && !(rel.faltam || []).length)) return "";
+  const falt = rel.faltam || [];
+  return `<details class="cad-como-feito">
+    <summary>${icone("info")} ${esc(rel.titulo || "Como este resumo foi feito")}${falt.length ? ` <span class="muted">· ${falt.length} ${falt.length === 1 ? "lei ou julgado não mencionado" : "leis e julgados não mencionados"}</span>` : ""}</summary>
+    ${(rel.linhas || []).length ? `<ul>${rel.linhas.map((l) => `<li>${sanitize(l)}</li>`).join("")}</ul>` : ""}
+    ${falt.length ? `<p class="cad-cf-falt"><b>Citados no material e não mencionados no resumo:</b> ${falt.map(esc).join("; ")}.</p>` : ""}
+  </details>`;
+}
+
 function paginaHTML(st, r) {
   if (!r) {
     return `<div class="cad-pag-vazia">
@@ -114,9 +130,10 @@ function paginaHTML(st, r) {
     </div>
     <input class="cad-titulo" data-cad-titulo value="${esc(/^(Resumo sem título|Sem título)$/.test(r.titulo || "") ? "" : r.titulo || "")}" placeholder="Sem título" aria-label="Título da página" />
     <div class="cad-meta small">
-      <button type="button" class="cad-chip-vinc" data-action="cad-vincular">${icone("tag")} ${top ? esc((disc ? disc.nome + " · " : "") + top.nome) : disc ? esc(disc.nome) : "Vincular a um tópico"}</button>
+      <button type="button" class="cad-chip-vinc" data-action="cad-vincular" ${top ? `data-tip="${esc((disc ? disc.nome + " · " : "") + top.nome)}"` : ""}>${icone("tag")} <span class="cad-chip-txt">${top ? esc((disc ? disc.nome + " · " : "") + nomeTopicoCurto(top.nome)) : disc ? esc(disc.nome) : "Vincular a um tópico"}</span></button>
       ${selo}
     </div>
+    ${comoFoiFeitoHTML(r)}
     ${toolbarHTML({ arquivo: true })}
     <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
 }
