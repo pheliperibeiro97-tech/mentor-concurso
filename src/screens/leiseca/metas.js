@@ -346,8 +346,8 @@ export function metasCorpoHTML(st, tipo, lista, r, store) {
   const linkPlanejar = `<button class="lnk" data-action="ir-planejamento" data-tip="Cronograma da semana, metas do dia e revisões: no Planejamento global.">${icone("calendar-days")} Planejar a semana ${icone("arrow-right")}</button>`;
   const resumo = `<div class="estudar-tira metas-resumo">
       ${pano && pano.total ? `<span class="et-item" data-tip="${pano.lidos} de ${pano.total} lidos · ${pano.pctDominado}% dominado · faltam ${pano.faltam}">${icone("book-open")}<b>${pano.pct}%</b> lido (${pano.lidos}/${pano.total})</span>
-      <span class="et-item" data-tip="Média de artigos lidos por dia de estudo.">${icone("zap")}<b>${pano.ritmoDia || "—"}</b> artigos/dia</span>
-      <span class="et-item" data-tip="${pano.previsaoDias != null ? `Conclusão em ~${plural(pano.previsaoDias, "dia", "dias")} no ritmo atual.` : "Leia alguns dias para o app prever a conclusão."}">${icone("flag")}<span>termina ~<b>${pano.previsaoData ? fmtData(pano.previsaoData) : "—"}</b></span></span>` : ""}
+      <span class="et-item" data-tip="Média de artigos lidos por dia de estudo.">${icone("zap")}<b>${pano.ritmoDia || "0"}</b> artigos/dia</span>
+      <span class="et-item" data-tip="${pano.previsaoDias != null ? `Conclusão em ~${plural(pano.previsaoDias, "dia", "dias")} no ritmo atual.` : "Leia alguns dias para o app prever a conclusão."}">${icone("flag")}<span>termina ~<b>${pano.previsaoData ? fmtData(pano.previsaoData) : "Sem previsão"}</b></span></span>` : ""}
       <span class="spacer"></span>${linkPlanejar}
     </div>`;
 

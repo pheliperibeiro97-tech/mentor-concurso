@@ -157,7 +157,7 @@ export default function renderCentralRevisoes(root, app) {
       <div class="sc-pilar"><span class="kpi-ico">${icone("calendar-check")}</span><span class="sc-num">${cont.hoje}</span><span class="sc-rot">Para hoje</span></div>
       <div class="sc-pilar"><span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num">${cont.proximas7}</span><span class="sc-rot">Próximos 7 dias</span></div>
       <div class="sc-pilar" data-tip="Das revisões que exigiram atenção nos últimos 30 dias (concluídas + ainda atrasadas), quantas você fez. Alto = em dia.">
-        <span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${cont.taxaConclusao == null ? "" : cont.taxaConclusao >= 70 ? "rev-taxa-ok" : cont.taxaConclusao < 50 ? "rev-taxa-baixo" : ""}">${cont.taxaConclusao == null ? "—" : cont.taxaConclusao + "%"}</span><span class="sc-rot">Em dia (últimos 30 dias)</span></div>
+        <span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${cont.taxaConclusao == null ? "" : cont.taxaConclusao >= 70 ? "rev-taxa-ok" : cont.taxaConclusao < 50 ? "rev-taxa-baixo" : ""}">${cont.taxaConclusao == null ? '<span class="sem-dado">Sem dado</span>' : cont.taxaConclusao + "%"}</span><span class="sc-rot">Em dia (últimos 30 dias)</span></div>
     </section>
 
     ${pendentesFoco.length ? `<div class="rev-foco-cta">

@@ -415,7 +415,7 @@ function panoramaHTML(snap, pontos, ocultas) {
           <span class="mv-num">${snap.coberturaEdital.pct}<i>%</i></span><span class="mv-lab">Cobertura do edital</span>
         </button>
         <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Seu % de acerto nas questões: abre o Acompanhamento.">
-          <span class="mv-num">${snap.aproveitamentoGeral === null ? "—" : `${snap.aproveitamentoGeral}<i>%</i>`}</span><span class="mv-lab" data-tip="Acertos sobre todas as questões que você já resolveu, desde o início.">Aproveitamento${snap.totalTentativas ? ` · ${snap.totalTentativas} questões` : ""}</span>
+          <span class="mv-num">${snap.aproveitamentoGeral === null ? '<span class="sem-dado">Sem dado</span>' : `${snap.aproveitamentoGeral}<i>%</i>`}</span><span class="mv-lab" data-tip="Acertos sobre todas as questões que você já resolveu, desde o início.">Aproveitamento${snap.totalTentativas ? ` · ${snap.totalTentativas} questões` : ""}</span>
         </button>
         <button class="mv-tile" data-action="ir-kpi" data-rota="diagnostico" data-tip="Tempo estudado nesta semana${metas.semanalMin ? " frente à sua meta" : ""}: abre o Acompanhamento.">
           <span class="mv-num">${fmtMin(metas.feitoSemanaMin)}${metas.semanalMin ? `<i> / ${fmtMin(metas.semanalMin)}</i>` : ""}</span><span class="mv-lab">Semana${metas.semanalMin ? " / meta" : ""}</span>
@@ -437,7 +437,7 @@ function printMentor(snap, pontos, p) {
   let h = `<h2>Panorama</h2><ul>`;
   if (snap.prova) h += `<li>Prova: ${esc(snap.prova.data)} (faltam ${snap.prova.diasRestantes} dias)</li>`;
   h += `<li>Cobertura do edital: ${snap.coberturaEdital.pct}% (${snap.coberturaEdital.cobertos}/${snap.coberturaEdital.total})</li>`;
-  h += `<li>Aproveitamento geral: ${snap.aproveitamentoGeral === null ? "—" : snap.aproveitamentoGeral + "%"}</li>`;
+  h += `<li>Aproveitamento geral: ${snap.aproveitamentoGeral === null ? "sem dado" : snap.aproveitamentoGeral + "%"}</li>`;
   h += `<li>Tempo por fase: ${esc(FASES.E.nome)} ${fmtMin(e.E)} · ${esc(FASES.A.nome)} ${fmtMin(e.A)} · ${esc(FASES.R.nome)} ${fmtMin(e.R)}</li></ul>`;
   h += `<h2>Pontos de atenção</h2>`;
   h += pontos.length ? `<ul>${pontos.map((x) => `<li>${esc(x.txt)}</li>`).join("")}</ul>` : `<p>Nada urgente.</p>`;

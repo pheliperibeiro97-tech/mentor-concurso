@@ -201,7 +201,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   // Revisão de tópico (curva do esquecimento) deste tópico, se agendada.
   const revTop = store.revisaoTopicoDe(topicoId);
   const revLabel = (() => {
-    if (!revTop) return "—";
+    if (!revTop) return "Não agendada";
     const m = { 1: "24h", 7: "7d", 15: "15d", 30: "30d", 60: "60d", 120: "120d" };
     const venc = revTop.proxima <= todayISO();
     return `${venc ? `${icone("bell")} ` : ""}${m[revTop.intervalo] || revTop.intervalo + "d"}`;
@@ -291,7 +291,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     `<button class="dstat" data-action="ir-secao" data-sec="${sec}"><b class="${cls}">${val}</b><span>${label}</span></button>`;
   const painelHTML = `<div class="dossie-stats">
     ${dstat(dos.totalTentativas || 0, "Questões feitas", "questoes")}
-    ${dstat(aprov === null ? "—" : aprov + "%", "Aproveitamento", "questoes", "ds-" + apClass)}
+    ${dstat(aprov === null ? '<span class="sem-dado">Sem dado</span>' : aprov + "%", "Aproveitamento", "questoes", "ds-" + apClass)}
     ${dstat(fmtTempo(dos.tempoSeg), "Tempo estudado", "sessoes")}
     ${dstat(nVezes ? nVezes + "×" : "0", nVezes ? "Estudado · últ. " + fmtData(ultimaData) : "Nunca estudado", "sessoes")}
   </div>`;
@@ -677,9 +677,9 @@ function printSecSessoes(st, sessoes) {
     .map((s) => {
       const fi = FASES[s.fase];
       const tq = (s.qAcertos || 0) + (s.qErros || 0);
-      const q = tq ? `${s.qAcertos}/${tq}` : "—";
-      const pag = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial}–${s.paginaFinal}` : s.paginas || "—";
-      return `<tr><td>${fmtData(s.data)}</td><td>${fi ? esc(fi.nome) : esc(s.fase)}</td><td>${fmtTempo(s.tempoSeg)}</td><td>${pag}</td><td>${q}</td><td>${esc(s.comentario || "—")}</td></tr>`;
+      const q = tq ? `${s.qAcertos}/${tq}` : "Sem dado";
+      const pag = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial}–${s.paginaFinal}` : s.paginas || "Sem dado";
+      return `<tr><td>${fmtData(s.data)}</td><td>${fi ? esc(fi.nome) : esc(s.fase)}</td><td>${fmtTempo(s.tempoSeg)}</td><td>${pag}</td><td>${q}</td><td>${esc(s.comentario || "")}</td></tr>`;
     })
     .join("")}</tbody></table>`;
 }
@@ -720,7 +720,7 @@ function printDossieSelecionado(st, dos, secoes, sel) {
   const t = dos.topico;
   const disc = st.disciplinas.find((d) => d.id === t.disciplinaId);
   const aproveitamento = dos.totalTentativas ? pct(dos.acertos, dos.totalTentativas) : null;
-  const meta = `<p class="print-meta">${disc ? esc(disc.nome) : ""} · ${dos.documentos.length} materiais · ${dos.questoes.length} questões · ${aproveitamento === null ? "—" : aproveitamento + "%"} aproveitamento · ${dos.flashcards.length} flashcards · ${fmtTempo(dos.tempoSeg)}</p>`;
+  const meta = `<p class="print-meta">${disc ? esc(disc.nome) : ""} · ${dos.documentos.length} materiais · ${dos.questoes.length} questões · ${aproveitamento === null ? "sem dado de" : aproveitamento + "%"} aproveitamento · ${dos.flashcards.length} flashcards · ${fmtTempo(dos.tempoSeg)}</p>`;
   const corpo = secoes
     .filter((s) => sel.includes(s.key))
     .map((s) => `<h2>${esc(s.titulo)}</h2>${s.html}`)
@@ -1015,7 +1015,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
         <div class="ddx-linha-meio">${meio}</div>
         <div class="ddx-linha-stats muted small">
           <span data-tip="tempo estudado">${icone("clock-3")} ${fmtTempo(i.tempoSeg)}</span>
-          <span data-tip="último estudo">${i.ultimo ? fmtData(i.ultimo) : "—"}</span>
+          <span data-tip="último estudo">${i.ultimo ? fmtData(i.ultimo) : "Ainda não"}</span>
           <span class="ddx-chev">${icone("chevron-right")}</span>
         </div>
       </button>`;
@@ -1050,7 +1050,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     <section class="scorecard stagger">
       <div class="sc-pilar">
         <span class="kpi-ico">${icone("target")}</span>
-        <span class="sc-num ${kpiPerf.cls}" ${linha.percentAcerto === null || !ddxAnima ? "" : `data-count="${linha.percentAcerto}" data-suf="%"`}>${linha.percentAcerto === null ? "—" : linha.percentAcerto + "%"}</span>
+        <span class="sc-num ${kpiPerf.cls}" ${linha.percentAcerto === null || !ddxAnima ? "" : `data-count="${linha.percentAcerto}" data-suf="%"`}>${linha.percentAcerto === null ? '<span class="sem-dado">Sem dado</span>' : linha.percentAcerto + "%"}</span>
         <span class="sc-rot">Aproveitamento ${defMetrica("aproveitamento")}</span>
       </div>
       <div class="sc-pilar">
@@ -1096,7 +1096,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
               .map((s) => {
                 const t = st.topicos.find((x) => x.id === s.topicoId);
                 const f = FASES[s.fase];
-                return `<div class="ddx-hist-linha"><span class="ddx-hist-data muted small">${fmtData(s.data)}</span><span class="ddx-hist-fase" style="--cor:${f ? f.cor : "var(--muted)"}">${f ? f.nome : "—"}</span><span class="ddx-hist-top">${esc(t ? t.nome : s.material || "—")}</span><span class="muted small">${fmtTempo(s.tempoSeg || 0)}</span></div>`;
+                return `<div class="ddx-hist-linha"><span class="ddx-hist-data muted small">${fmtData(s.data)}</span><span class="ddx-hist-fase" style="--cor:${f ? f.cor : "var(--muted)"}">${f ? f.nome : "Sem fase"}</span><span class="ddx-hist-top">${esc(t ? t.nome : s.material || "Sem tópico")}</span><span class="muted small">${fmtTempo(s.tempoSeg || 0)}</span></div>`;
               })
               .join("")}</div>`
           : `<p class="muted small u-m-0">Nenhuma sessão registrada nesta disciplina ainda.</p>`

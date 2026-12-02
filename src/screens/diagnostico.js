@@ -170,7 +170,7 @@ function riscoGrupoHTML(d) {
       if (!g.suficiente) {
         return `<li class="rg-linha rg-medindo">
           <span class="rg-nome">${esc(g.grupo)}</span>
-          <span class="rg-num rg-num-fraco">${g.pct === null ? "—" : g.pct + "%"}</span>
+          <span class="rg-num rg-num-fraco">${g.pct === null ? '<span class="sem-dado">Sem dado</span>' : g.pct + "%"}</span>
           <span class="rg-det">${g.total} de ${d.minAmostra} questões · faltam ${g.faltam} para medir</span>
         </li>`;
       }
@@ -307,12 +307,12 @@ export default function renderDiagnostico(root, app) {
     <section class="scorecard stagger" data-print="kpis" data-print-label="Indicadores (cobertura, aproveitamento, prova)">
       <div class="sc-pilar">
         <span class="kpi-ico">${icone("list-checks")}</span>
-        <span class="sc-num" ${coberturaGeral === null || !kpiAnima ? "" : `data-count="${coberturaGeral}" data-suf="%"`}>${coberturaGeral === null ? "—" : coberturaGeral + "%"}</span>
+        <span class="sc-num" ${coberturaGeral === null || !kpiAnima ? "" : `data-count="${coberturaGeral}" data-suf="%"`}>${coberturaGeral === null ? '<span class="sem-dado">Sem dado</span>' : coberturaGeral + "%"}</span>
         <span class="sc-rot">Cobertura do edital ${defMetrica("cobertura")}</span>
       </div>
       <div class="sc-pilar">
         <span class="kpi-ico">${icone("target")}</span>
-        <span class="sc-num ${perfClasse(store, diag.percentGeral)}" ${diag.percentGeral === null || !kpiAnima ? "" : `data-count="${diag.percentGeral}" data-suf="%"`}>${diag.percentGeral === null ? "—" : diag.percentGeral + "%"}</span>
+        <span class="sc-num ${perfClasse(store, diag.percentGeral)}" ${diag.percentGeral === null || !kpiAnima ? "" : `data-count="${diag.percentGeral}" data-suf="%"`}>${diag.percentGeral === null ? '<span class="sem-dado">Sem dado</span>' : diag.percentGeral + "%"}</span>
         <span class="sc-rot">Aproveitamento ${defMetrica("aproveitamento")}</span>
         ${deltaHTML(cmp.atual.pct, cmp.anterior.pct, (v) => v, "pp")}
       </div>
@@ -343,7 +343,7 @@ export default function renderDiagnostico(root, app) {
               <div class="rev-resumo-tit">Revisões <span class="muted small">taxa de conclusão (30 dias)</span></div>
               <div class="rev-resumo-sub">${revCont.atrasadas ? `<b class="rev-resumo-atraso">${revCont.atrasadas} atrasada${revCont.atrasadas > 1 ? "s" : ""}</b> · ` : ""}${revCont.hoje} para hoje · ${revCont.total} em circulação</div>
             </div>
-            <span class="rev-resumo-num ${revCont.taxaConclusao != null && revCont.taxaConclusao >= 70 ? "ok" : revCont.taxaConclusao != null && revCont.taxaConclusao < 50 ? "baixo" : ""}">${revCont.taxaConclusao == null ? "—" : revCont.taxaConclusao + "%"}</span>
+            <span class="rev-resumo-num ${revCont.taxaConclusao != null && revCont.taxaConclusao >= 70 ? "ok" : revCont.taxaConclusao != null && revCont.taxaConclusao < 50 ? "baixo" : ""}">${revCont.taxaConclusao == null ? '<span class="sem-dado">Sem dado</span>' : revCont.taxaConclusao + "%"}</span>
             <span class="rev-resumo-ir">Ver central ${icone("arrow-right")}</span>
           </button>`
         : ""
@@ -1083,7 +1083,7 @@ function cardDisciplina(l, store) {
     <div class="disc-card-mid">
       ${anel}
       <div class="disc-card-metas">
-        <div class="disc-meta"><span class="disc-meta-lbl">Aproveitamento</span><span class="disc-meta-val">${aprov === null ? "—" : aprov + "%"}</span></div>
+        <div class="disc-meta"><span class="disc-meta-lbl">Aproveitamento</span><span class="disc-meta-val">${aprov === null ? '<span class="sem-dado">Sem dado</span>' : aprov + "%"}</span></div>
         <div class="disc-meta"><span class="disc-meta-lbl">Cobertura</span><span class="disc-meta-val">${l.cobertura}%</span></div>
         <div class="disc-meta"><span class="disc-meta-lbl">Tempo</span><span class="disc-meta-val">${fmtTempoCurto(l.tempoSeg)}</span></div>
       </div>
@@ -1177,7 +1177,7 @@ function blocoFlashcards(store) {
     <div class="esf-tipos">
       ${tile("layers", rel.total, `cartões${rel.suspensos ? ` · ${rel.suspensos} dispensado${rel.suspensos > 1 ? "s" : ""}` : ""}`)}
       ${tile("alarm-clock", rel.vencidos, `vencidos hoje${rel.atrasados ? ` · ${rel.atrasados} atrasado${rel.atrasados > 1 ? "s" : ""}` : ""}`, rel.vencidos ? "ir-flashcards-venc" : "")}
-      ${tile("target", rel.precisao != null ? rel.precisao + "%" : "—", `precisão (${rel.dias}d) · ${rel.revisados} ${rel.revisados === 1 ? "revisão" : "revisões"}`)}
+      ${tile("target", rel.precisao != null ? rel.precisao + "%" : '<span class="sem-dado">Sem dado</span>', `precisão (${rel.dias}d) · ${rel.revisados} ${rel.revisados === 1 ? "revisão" : "revisões"}`)}
     </div>
     <div class="fc-comp u-mt-16">
       <div class="fc-comp-barra" role="img" aria-label="Composição: ${rel.novos} novos, ${rel.aprendizado} em aprendizado, ${rel.maduros} maduros">
@@ -1242,7 +1242,7 @@ function blocoEsforcoTipo(e) {
   if (!e || (!e.paginas && !e.videoMin && !e.questoes && !e.flashcardsRev && !e.leiSecaN && !e.jurisN && !e.resumoN && !e.mapaN))
     return vazio("Sem materiais registrados ainda\nRegistre leituras, vídeos ou questões ao registrar uma sessão.", "", icone("layers"));
   const hV = Math.floor(e.videoMin / 60), mV = e.videoMin % 60;
-  const tempoVideo = e.videoMin ? (hV ? `${hV}h${mV ? String(mV).padStart(2, "0") : ""}` : `${mV}min`) : "—";
+  const tempoVideo = e.videoMin ? (hV ? `${hV}h${mV ? String(mV).padStart(2, "0") : ""}` : `${mV}min`) : '<span class="sem-dado">Sem dado</span>';
   const tile = (ico, num, rot) => `<div class="esf-tile"><span class="esf-ico">${icone(ico)}</span><b class="esf-num">${num}</b><span class="esf-rot">${rot}</span></div>`;
   const tileSe = (cond, ico, num, rot) => (cond ? tile(ico, num, rot) : "");
   const sess = (n) => `${plural(n, "sessão", "sessões")}`;

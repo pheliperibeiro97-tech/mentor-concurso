@@ -2872,7 +2872,7 @@ export const store = {
         const t = state.topicos.find((x) => x.id === tid);
         if (!t || t.disciplinaId === d.id) continue;
         const dt = state.disciplinas.find((x) => x.id === t.disciplinaId);
-        fora.push({ aulaId: a.id, aulaNome: a.nome, disciplina: d.nome, topicoId: tid, topicoNome: t.nome, topicoDisciplina: dt ? dt.nome : "—" });
+        fora.push({ aulaId: a.id, aulaNome: a.nome, disciplina: d.nome, topicoId: tid, topicoNome: t.nome, topicoDisciplina: dt ? dt.nome : "sem disciplina" });
       }
     }
     return fora;

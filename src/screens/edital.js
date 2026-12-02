@@ -193,7 +193,7 @@ function adSugRel(store, r, estado) {
 // Documento imprimível (→ PDF pelo navegador) com o resumo da pesquisa de relevância.
 function printSugRel(r) {
   const linhas = r.itens
-    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : "—"}</td></tr>`)
+    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : '<span class="sem-dado">Sem dado</span>'}</td></tr>`)
     .join("");
   const tabela = `<table class="tabela"><thead><tr><th>Tópico</th><th style="text-align:right">Relevância estimada</th><th>Confiança</th></tr></thead><tbody>${linhas}</tbody></table>`;
   const fontes = (r.fontesWeb || []).length
@@ -2612,7 +2612,7 @@ function topHTML(store, st, t, n) {
   const certas = s.pct === null ? 0 : Math.round((s.pct / 100) * s.questoes);
   const erradas = (s.questoes || 0) - certas;
   const apTip = s.pct === null ? "Sem questões respondidas neste tópico." : `${certas} certas · ${erradas} erradas · ${s.questoes} no total`;
-  const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? "—" : s.pct + "%"}</span>`;
+  const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? '<span class="sem-dado">Sem dado</span>' : s.pct + "%"}</span>`;
   // Estudo: célula única "vezes · há quanto tempo" (funde as antigas "Vezes"/"Última vez").
   const vezes = st.sessoes.filter((x) => x.topicoId === t.id).length;
   const estCell = vezes
@@ -2685,7 +2685,7 @@ function mostrarHoverTopico(el, store) {
   const nQ = (st.questoes || []).filter((q) => q.topicoId === id).length;
   if (!hoverCardEl) { hoverCardEl = document.createElement("div"); hoverCardEl.className = "ed-hovercard"; document.body.appendChild(hoverCardEl); }
   hoverCardEl.innerHTML = `
-    <div class="ed-hc-nome">${esc(t.nome)}${t.concluido ? ` ${icone("check")}` : ""}</div>
+    <div class="ed-hc-nome">${esc(nomeCurtoHc(t.nome))}${t.concluido ? ` ${icone("check")}` : ""}</div>
     <div class="ed-hc-row"><span class="ed-sem ed-sem-${nivel}"><i class="ed-sem-dot"></i>${s.pct === null ? "sem questões" : s.pct + "%"}</span>${rel ? `<span class="ed-hc-rel">${esc(rel)}</span>` : ""}</div>
     <div class="ed-hc-stats">${plural(nMat, "material", "materiais")} · ${plural(nQ, "questão", "questões")} · ${plural(nFc, "flashcard", "flashcards")}</div>
     <div class="ed-hc-stats">${s.ultima ? `Última vez: ${fmtData(s.ultima)}` : "Ainda não estudado"}</div>`;
@@ -2698,6 +2698,10 @@ function mostrarHoverTopico(el, store) {
   hoverCardEl.classList.add("on");
 }
 
+// v0.24i: a prévia mostra só o começo do nome (o trecho antes do primeiro «·», até 90 caracteres).
+// Com os nomes reais do edital (centenas de caracteres), o nome inteiro em negrito virava um bloco
+// que cobria a própria tabela, que já mostra o nome por extenso.
+function nomeCurtoHc(nome) { const n = String(nome || "").split(" · ")[0]; return n.length > 90 ? n.slice(0, 88).replace(/[\s,;:]+\S*$/, "") + "…" : n; }
 function statsTopico(st, topicoId) {
   let questoes = 0;
   let acertos = 0;

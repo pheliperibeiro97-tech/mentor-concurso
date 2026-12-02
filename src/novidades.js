@@ -33,6 +33,8 @@ export const NOVIDADES = [
       "Links nas observações das tarefas também quando colados como «www.…», sem o «https://».",
       "Resumo em partes: dá para cancelar no meio (nada é salvo); se uma parte falhar ou demorar demais depois de outras prontas, o que ficou pronto é salvo marcado como INCOMPLETO no título, no selo e no topo; o topo separa o material, o que a IA sintetizou e as leis e julgados mencionados.",
       "Revisão em lote no celular: «Marcar todas» e «Nenhuma» numa linha própria, separados dos filtros.",
+      "Edital: Estrutura e Plano do cursinho com a mesma linguagem visual (cabeçalho da disciplina, linhas, barra e «Mais»); a prévia do tópico mostra só o começo do nome, sem cobrir a tabela.",
+      "Onde não há dado, a tela diz «Sem dado» (sem travessão).",
       "Referências citadas sincronizam sem duplicar nem perder origem quando dois aparelhos extraem ao mesmo tempo, e não aparecem em aparelhos ainda na versão anterior.",
     ],
   },
