@@ -245,6 +245,14 @@ export async function executarComando(store, app, acao, params = {}) {
       app.navigate("resumos");
       return `Resumo criado a partir de ${fonte}${tid ? ` do tópico "${p.alvo}"` : ""}.`;
     }
+    // v0.25: pedido que cruza VÁRIOS materiais ou arquivos do computador. O chat não recebe anexos
+    // nem junta fontes; quem faz isso é o Estúdio de geração («Várias fontes»), que abre aqui.
+    case "gerar_varias_fontes": {
+      const tipo = ["resumo", "questoes", "ce", "flashcards", "mapa"].includes(p.tipo) ? p.tipo : "resumo";
+      const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
+      abrirSeletorEscopo(app, { tipo, titulo: "Gerar com IA", varias: true, escolherTipo: true });
+      return "Abri o Estúdio de geração em «Várias fontes»: marque os materiais ou anexe arquivos do computador, diga o foco e gere.";
+    }
     case "criar_mapa_mental": {
       const tid = p.alvo ? topicoId(store, p.alvo) : null;
       if (!tid) throw new Error(`Diga de qual TÓPICO fazer o mapa (não encontrei "${p.alvo || "?"}").`);

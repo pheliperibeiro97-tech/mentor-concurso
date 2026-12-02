@@ -26,7 +26,7 @@ export function montarChat(store, app) {
   panel.className = "chat-panel oculto";
   panel.innerHTML = `
     <div class="chat-head">
-      <div class="chat-head-id"><b>Mentor</b><div class="chat-sub">responde com seu material e <b>executa ações</b></div></div>
+      <div class="chat-head-id"><span class="chat-titulo">Conversa com o Mentor</span><div class="chat-sub">Tira dúvidas e faz tarefas com o seu ok</div></div>
       <span class="spacer"></span>
       <button class="chat-exp" title="Expandir / recolher o chat">${icone("maximize-2")}</button>
       <button class="chat-x" title="Fechar">${icone("x")}</button>
@@ -66,7 +66,11 @@ export function montarChat(store, app) {
   // continuava focável por Tab e recebendo texto "no escuro". `inert` desativa foco e
   // interação de TODOS os filhos (suportado no Chromium/WebView2); o tabIndex=-1 no
   // textarea é cinto de segurança extra.
+  // v0.25: a saudação era montada UMA vez, na abertura do app — os tópicos dos exemplos e as
+  // sugestões da tela atual (app.rotaAtual) ficavam congelados. Conversa vazia: remonta ao abrir.
+  const atualizarSaudacao = () => { if (!store.chatHistorico().length) renderConversa(); };
   const abrir = () => {
+    atualizarSaudacao();
     panel.classList.remove("oculto");
     panel.removeAttribute("inert");
     input.removeAttribute("tabindex");
@@ -417,6 +421,15 @@ export function montarChat(store, app) {
   msgs.addEventListener("click", (e) => {
     const chip = e.target.closest(".chat-chip");
     if (chip) enviar(chip.getAttribute("data-q"));
+    // «Tudo o que o Mentor faz»: a linha PREENCHE a mensagem (o aluno completa e envia).
+    const cap = e.target.closest(".chat-cap[data-modelo]");
+    if (cap) {
+      input.value = cap.getAttribute("data-modelo");
+      ajustarAltura();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+    if (e.target.closest(".chat-cap[data-estudio]")) abrirEstudioVarias(app, fechar);
     const fonte = e.target.closest(".chat-abrir-fonte");
     if (fonte) abrirFonteCitada(store, fonte.getAttribute("data-fonte"), parseInt(fonte.getAttribute("data-pag"), 10) || null);
     // Trecho de aula gravada: abre "Aulas gravadas" tocando daquele ponto (src/screens/gravacoes.js).
@@ -435,6 +448,7 @@ export function montarChat(store, app) {
   // direita (só CSS: .chat-panel.ancorado). Mostra sem roubar o foco; ao sair, volta a fechado.
   app.ancorarChat = (on) => {
     if (on) {
+      atualizarSaudacao();
       panel.classList.add("ancorado");
       panel.classList.remove("oculto");
       panel.removeAttribute("inert");
@@ -447,6 +461,15 @@ export function montarChat(store, app) {
 }
 
 // md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
+
+// Gerar de VÁRIAS fontes (inclusive arquivos do computador) não cabe no chat, que não recebe
+// anexos: abre o Estúdio de geração em «Várias fontes». O chat solto fecha para não ficar por
+// cima da janela; ancorado na tela Mentor, fica.
+async function abrirEstudioVarias(app, fecharChat, tipo = "resumo") {
+  const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
+  if (!document.querySelector("#chat-panel.ancorado")) fecharChat();
+  abrirSeletorEscopo(app, { tipo, titulo: "Gerar com IA", varias: true, escolherTipo: true });
+}
 
 // SEPARAÇÃO DE ORIGEM (plano, Onda 8): cada trecho que apoia a resposta diz de onde veio —
 // "professor disse" (aula gravada), "material diz" (apostila, lei, jurisprudência), "você
@@ -516,28 +539,61 @@ function msgInicial(store, rota) {
     flashcards: [tops[0] ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Flashcards de ${tops[0].nome}`, "layers") : ""],
   };
   const contexto = (porRota[rota] || []).filter(Boolean).join("");
-  const chips =
-    contexto +
-    (tops[0] && !contexto.includes("flashcards de") ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Criar flashcards de ${tops[0].nome}`, "layers") : "") +
-    (tops[1] ? chip(`Resuma o que eu tenho sobre ${tops[1].nome}`, `Resumir ${tops[1].nome}`, "file-text") : "") +
-    chip("Quais são meus erros mais recentes?", "Ver meus erros recentes", "flag") +
+  // v0.25: no máximo 4 sugestões, sem repetir assunto (na tela Questões saíam 6, duas sobre erros).
+  const chips = [
+    contexto,
+    tops[0] && !contexto.includes("flashcards de") ? chip(`Crie 5 flashcards de ${tops[0].nome}`, `Criar flashcards de ${tops[0].nome}`, "layers") : "",
+    tops[1] ? chip(`Resuma o que eu tenho sobre ${tops[1].nome}`, `Resumir ${tops[1].nome}`, "file-text") : "",
+    /erros/i.test(contexto) ? "" : chip("Quais são meus erros mais recentes?", "Ver meus erros recentes", "flag"),
+  ].join("").split("</button>").filter((s) => s.trim()).slice(0, 3).map((s) => s + "</button>").join("") +
     chip("Como funciona o app?", "Como usar o app", "circle-help");
-  // Boas-vindas curta; o que o Mentor sabe fazer fica num item EXPANSÍVEL (não ocupa a conversa).
+  // v0.25: a saudação diz como o Mentor trabalha DE VERDADE (chat-acoes.js): procura primeiro no
+  // conteúdo do aluno; sem nada sobre o assunto, a resposta vem do conhecimento geral (com aviso)
+  // e questões sem fonte só com o pedido expresso. O que ele faz fica num item EXPANSÍVEL com o
+  // repertório inteiro (antes listava 6 das ~20 ações); cada linha preenche a mensagem com um
+  // exemplo editável, em vez de ser só leitura.
+  const cap = (modelo, rotulo) => `<button class="chat-cap" data-modelo="${esc(modelo)}" title="Escrever este pedido para eu completar">${esc(rotulo)}</button>`;
+  const grupo = (ico, nome, itens) => `<div class="chat-cap-g"><p class="chat-cap-t">${icone(ico)}<span>${nome}</span></p>${itens.join("")}</div>`;
+  const t0 = tops[0] ? tops[0].nome : "";
   return `<div class="chat-boas">
-      <p class="chat-boas-t">Pergunte sobre o seu material ou peça uma ação.</p>
-      <p class="chat-boas-s">Cada resposta mostra de onde veio o trecho. Ações, eu proponho e você confirma.</p>
+      <p class="chat-boas-t">Como posso ajudar?</p>
+      <p class="chat-boas-s">Procuro primeiro no seu material e mostro de onde veio cada trecho. Se não houver nada sobre o assunto, eu aviso: a resposta vem do conhecimento geral da IA, e questões sem fonte só saem se você pedir. Nada é criado ou alterado sem o seu ok.</p>
       <p class="chat-boas-rot">Sugestões</p>
       <div class="chat-sugestoes">${chips}</div>
       <details class="chat-poss">
-        <summary>${icone("chevron-right")}<span>O que o Mentor pode fazer</span></summary>
-        <ul>
-          <li><b>Responder</b> com base nos seus materiais, citando a fonte e a página.</li>
-          <li><b>Criar</b> flashcards, questões e resumos de um tópico.</li>
-          <li><b>Agendar</b> revisões e tarefas no seu planejamento.</li>
-          <li><b>Registrar</b> uma sessão de estudo.</li>
-          <li><b>Analisar</b> seus erros, sua semana e onde você está mais fraco.</li>
-          <li><b>Buscar na web</b>, quando você ligar a opção acima.</li>
-        </ul>
+        <summary>${icone("chevron-right")}<span>Tudo o que o Mentor faz</span></summary>
+        ${grupo("message-square", "Tirar dúvidas", [
+          cap("Explique ", "Explicar um tema, com a página do seu material"),
+          cap("Qual a diferença entre ", "Comparar dois institutos"),
+          cap("O que mudou recentemente sobre ", "Buscar na web (ligue a opção acima)"),
+        ])}
+        ${grupo("sparkles", "Gerar com IA", [
+          cap(`Crie 5 questões de múltipla escolha de ${t0}`, "Questões de múltipla escolha"),
+          cap(`Crie 10 itens Certo/Errado de ${t0}`, "Itens Certo/Errado"),
+          cap(`Crie 5 flashcards de ${t0}`, "Flashcards de um tópico, material ou resumo"),
+          cap("Crie 5 flashcards do art. ", "Flashcards ou questões de um artigo ou súmula"),
+          cap(`Resuma ${t0}`, "Resumo de um tópico, dos seus erros ou dos flashcards"),
+          cap(`Faça um mapa mental de ${t0}`, "Mapa mental de um tópico"),
+          `<button class="chat-cap" data-estudio title="Abre o Estúdio de geração em «Várias fontes»">De vários materiais ou arquivos de uma vez <span class="chat-cap-nota">abre o Estúdio de geração, onde você anexa arquivos</span></button>`,
+        ])}
+        ${grupo("calendar", "Organizar", [
+          cap("Adicione a tarefa ", "Tarefa no Planejamento"),
+          cap(`Agende a revisão de ${t0}`, "Revisão de um tópico"),
+          cap("Me lembre de ", "Lembrete, com ou sem data"),
+          cap("Crie a meta de ler os arts. ", "Meta de leitura de lei ou jurisprudência"),
+          cap("Defina minha meta diária em ", "Metas de horas e data da prova"),
+          cap(`Marque ${t0} como concluído`, "Marcar um tópico como concluído"),
+        ])}
+        ${grupo("clock-3", "Registrar", [
+          cap("Registre uma sessão de ", "Sessão de estudo, com questões e páginas"),
+          cap(`Inicie o cronômetro em ${t0}`, "Iniciar o cronômetro"),
+          cap("Anote um erro: ", "Erro no Caderno de Erros"),
+        ])}
+        ${grupo("trending-up", "Analisar e navegar", [
+          cap("Analise meu progresso", "Analisar seu progresso e propor um plano"),
+          cap("Abra ", "Abrir qualquer tela do app"),
+        ])}
+        <p class="chat-cap-rod">Arquivos não entram pelo chat: ele usa o que já está no app (materiais, resumos, Lei Seca, Jurisprudência, aulas transcritas).</p>
       </details>
     </div>`;
 }

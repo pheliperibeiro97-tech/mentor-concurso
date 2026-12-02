@@ -219,12 +219,14 @@ export const GUIA = [
       <p>Os realces coloridos saem como <b>negrito + sublinhado</b>, para não sumirem em preto e branco.</p>` },
 
   { id: "assistente", grupo: "Recursos que atravessam as telas", titulo: "Mentor em conversa", html: `
-      <p>A <b>conversa com o Mentor</b> fica ao lado do plano na tela Mentor (no computador) ou abre pelo botão «Conversar»; em qualquer tela, a paleta (Ctrl+K, ou a busca no topo do celular) tem «Continuar conversa com o Mentor». É o <b>Mentor em modo conversa</b>: é a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; "Limpar conversa" apaga).</p>
+      <p>A <b>conversa com o Mentor</b> abre pelo botão do robô na barra do topo (ao lado do cronômetro), em qualquer tela; na tela Mentor IA, no computador, ela fica fixa ao lado do plano. A paleta (Ctrl+K, ou a busca no topo do celular) também tem «Continuar conversa com o Mentor». É a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; «Limpar conversa» apaga).</p>
       <ul>
-        <li>Responde com <b>quatro fontes</b>: o seu material (busca por significado), este guia (perguntas de "como usar"), a IA conectada e, opcionalmente, a <b>web</b> (botão "Buscar na web", desligado por padrão; requer IA com suporte a busca).</li>
-        <li>As respostas mostram <b>selos de origem</b>: do seu material · gerado por IA (confira) · da web.</li>
-        <li>Também <b>executa ações</b> quando você pede: sempre propõe e espera a sua confirmação.</li>
-        <li><b>Paleta de comando</b> em qualquer tela (no computador, Ctrl+K ou Cmd+K no Mac a abre; no celular, toque na barra de busca no topo): vá direto a uma tela/atalho (offline) ou digite uma pergunta/ação que ela repassa ao Mentor.</li>
+        <li><b>De onde vem a resposta</b>: primeiro do <b>seu conteúdo</b> (materiais, resumos, Lei Seca, Jurisprudência, aulas transcritas, questões e flashcards) e deste guia; cada trecho usado aparece com a origem e um botão para abrir a página. Se não houver nada sobre o assunto, a resposta vem do <b>conhecimento geral da IA</b>, e o Mentor avisa. A <b>web</b> só entra com o botão «Buscar na web» ligado (desligado por padrão).</li>
+        <li><b>Gerar</b>: questões de múltipla escolha, itens Certo/Errado, flashcards (inclusive de um artigo ou súmula), resumo e mapa mental. O Mentor procura a fonte no seu conteúdo (pelo nome do material, pelo tópico vinculado ou por palavras dentro do texto). Sem fonte, ele diz o que existe para você apontar; questões sem fonte só saem se você pedir, marcadas «Sem fonte · confira».</li>
+        <li><b>Vários materiais ou arquivos de uma vez</b>: o chat não recebe anexos. Pedido assim abre o <b>Estúdio de geração</b> em «Várias fontes», onde você marca os materiais ou anexa arquivos do computador e diz o foco.</li>
+        <li><b>Organizar e registrar</b>: tarefa no Planejamento, revisão de tópico, lembrete, meta de leitura de lei ou jurisprudência, metas de horas, data da prova, tópico concluído, sessão de estudo, cronômetro, erro no Caderno de Erros, análise do progresso e abrir qualquer tela.</li>
+        <li><b>Nada acontece sozinho</b>: toda ação é proposta e só roda depois do seu «Confirmar».</li>
+        <li>A lista completa, com exemplos prontos para completar, está em «Tudo o que o Mentor faz», no começo da conversa.</li>
       </ul>` },
 
   { id: "perfis", grupo: "Recursos que atravessam as telas", titulo: "Vários concursos (trocar de concurso)", html: `
