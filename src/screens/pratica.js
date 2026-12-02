@@ -960,7 +960,7 @@ function atualizarPlacarFoco(root, s) {
   const er = box.querySelector(".fq-plc-err");
   if (er) er.innerHTML = `${icone("x")} ${erros}`;
   const pc = box.querySelector(".fq-plc-pct");
-  if (pc) pc.textContent = feitos ? Math.round((acertos / feitos) * 100) + "%" : "—";
+  if (pc) pc.textContent = feitos ? Math.round((acertos / feitos) * 100) + "%" : "Sem dado";
   // Chip de streak, no lugar: atualiza o número, insere ao chegar em 3 ou remove ao zerar.
   const seq = s.focoStreak || 0;
   const chip = root.querySelector(".fq-seq");

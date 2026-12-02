@@ -9030,3 +9030,30 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .rest-aviso { margin: 10px 0 0; color: var(--text-2); text-align: left; }
 .rest-sub { margin: 10px 0 0; font-weight: var(--fw-semibold); color: var(--text); text-align: left; }
 .rest-sub + .rest-perda { margin-top: 4px; }
+/* v0.24i: valor ausente diz «Sem dado» (sem travessão), discreto ao lado dos números grandes. */
+.sem-dado { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); letter-spacing: 0; white-space: nowrap; }
+
+/* v0.24i — Edital × Plano do cursinho: a MESMA linguagem visual, sem mudar a estrutura de cada um.
+   Cabeçalho da disciplina, linhas, barra e «Mais» passam a ter as mesmas medidas nas duas vistas. */
+/* cabeçalho da disciplina: mesmo respiro, mesmo nome, contagem discreta, filete quando aberto */
+.ed-disc-acc > summary.ed-disc-sum, .cur-disc > summary.cur-disc-h { padding: 13px 18px 13px 19px; gap: 10px; min-height: 52px; }
+.ed-disc-nome, .cur-disc-nome { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: -.01em; }
+.ed-disc-prog b, .cur-grupo-n { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
+.cur-disc[open] > summary.cur-disc-h { border-bottom: 1px solid var(--border); }
+/* linhas: mesmo corpo de texto, mesma altura, mesmo recuo à esquerda */
+.ed-tab { font-size: .9rem; }
+.ed-tab tbody td { padding-top: 12px; padding-bottom: 12px; }
+.edc-nome .ed-top-link, .cur-aula-nome { font-size: .9rem; line-height: 1.4; }
+.cur-aula-nome { font-weight: var(--fw-medium); }
+.edc-nome .ed-top-link { font-weight: var(--fw-regular); }
+.ed-disc-acc > .ed-tabwrap { padding: 0 16px 8px 7px; }
+.cur-aula-list { padding: 2px 16px 8px 19px; }
+/* barra: textos e links no mesmo tamanho; «Mais» com a aparência dos botões discretos */
+.ed-barra .lnk, .cursinho-barra .lnk, .cur-ctrl .lnk, .ed-ord-lbl, .cur-ctrl .filtro-lbl { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.ed-barra-mais-sum { height: 32px; padding: 0 12px; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2);
+  border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); }
+.ed-barra-mais-sum .ico { width: 16px; height: 16px; }
+.ed-barra-mais[open] > .ed-barra-mais-sum, .ed-barra-mais-sum:hover { background: var(--surface-2); color: var(--text); border-color: transparent; }
+.ed-barra-mais-sum:focus-visible { outline: none; box-shadow: var(--ring); }
+/* prévia do tópico: começo do nome, no máximo duas linhas */
+.ed-hc-nome { font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

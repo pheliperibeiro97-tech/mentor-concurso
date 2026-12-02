@@ -486,8 +486,8 @@ function erroHTML(st, e) {
     const q = e.questao;
     enun = q.enunciado;
     respostas = `
-      <div class="erro-sua">Você marcou: <b>${esc(q.alternativas[e.escolha] ?? "—")}</b></div>
-      <div class="erro-cert">Gabarito: <b>${esc(q.alternativas[q.gabarito] ?? "—")}</b></div>`;
+      <div class="erro-sua">Você marcou: <b>${esc(q.alternativas[e.escolha] ?? "não registrada")}</b></div>
+      <div class="erro-cert">Gabarito: <b>${esc(q.alternativas[q.gabarito] ?? "não registrada")}</b></div>`;
   }
 
   const emEdicaoComent = comentando && comentando.id === e.id;
@@ -553,7 +553,7 @@ function printErros(st, erros, { resp = "com", ia = "com" } = {}) {
         corpo = `<div><b>${esc(e.descricao)}</b></div>${e.suaResposta ? `<div>Sua resposta: ${esc(e.suaResposta)}</div>` : ""}${resp === "com" && e.correto ? `<div>Correto: <span class="gab">${esc(e.correto)}</span></div>` : ""}`;
       } else {
         const q = e.questao;
-        corpo = `<div><b>${esc(q.enunciado)}</b></div><div>Sua resposta: ${esc(q.alternativas[e.escolha] ?? "—")}</div>${resp === "com" ? `<div>Gabarito: <span class="gab">${esc(q.alternativas[q.gabarito] ?? "—")}</span></div>` : ""}`;
+        corpo = `<div><b>${esc(q.enunciado)}</b></div><div>Sua resposta: ${esc(q.alternativas[e.escolha] ?? "não registrada")}</div>${resp === "com" ? `<div>Gabarito: <span class="gab">${esc(q.alternativas[q.gabarito] ?? "não registrada")}</span></div>` : ""}`;
       }
       return `<div class="print-item">${corpo}
         <div class="print-meta">${esc(vinc)}${e.motivoErro ? " · motivo: " + esc(e.motivoErro) : ""} · ${fmtData(e.data)}</div>

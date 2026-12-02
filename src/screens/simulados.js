@@ -90,8 +90,8 @@ export default function renderSimulados(root, app) {
 
     <section class="scorecard sim-cards">
       <div class="sc-pilar"><span class="kpi-ico">${icone("clipboard-list")}</span><span class="sc-num">${resumo.total}</span><span class="sc-rot">Simulados</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("target")}</span><span class="sc-num ${corFaixa(resumo.media)}">${resumo.media == null ? "—" : resumo.media + "%"}</span><span class="sc-rot">Aproveitamento médio</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${corFaixa(resumo.melhor)}">${resumo.melhor == null ? "—" : resumo.melhor + "%"}</span><span class="sc-rot">Melhor nota</span></div>
+      <div class="sc-pilar"><span class="kpi-ico">${icone("target")}</span><span class="sc-num ${corFaixa(resumo.media)}">${resumo.media == null ? '<span class="sem-dado">Sem dado</span>' : resumo.media + "%"}</span><span class="sc-rot">Aproveitamento médio</span></div>
+      <div class="sc-pilar"><span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${corFaixa(resumo.melhor)}">${resumo.melhor == null ? '<span class="sem-dado">Sem dado</span>' : resumo.melhor + "%"}</span><span class="sc-rot">Melhor nota</span></div>
       <div class="sc-pilar"><span class="kpi-ico">${icone("list-checks")}</span><span class="sc-num">${resumo.questoes}</span><span class="sc-rot">Questões no total</span></div>
     </section>
 

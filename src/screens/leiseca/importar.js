@@ -157,7 +157,7 @@ function adJuris({ store, tipo, opts, r, fonte }) {
       <label class="pv-campo"><span>${ehJuris ? "Tese / trecho" : "Trecho / conteúdo"} (opcional)</span><textarea class="pv-inp" data-k="texto" rows="5">${esc(it.texto || "")}</textarea></label>
       <label class="pv-campo"><span>Observação (opcional)</span><textarea class="pv-inp" data-k="observacao" rows="2">${esc(it.observacao || "")}</textarea></label>
       ${ehJuris ? `<label class="pv-campo pv-campo-curto"><span>Tribunal</span><input class="pv-inp" data-k="tribunal" value="${esc(it.tribunal || "")}" /></label>
-      <div class="pv-campo"><span>Categoria</span>${pvOpcoesHTML("cat", [{ v: "", rot: "—" }, ...CATEGORIAS_JURIS.map((c) => ({ v: c, rot: c }))], it.categoria || "").replace('class="seg pv-seg"', 'class="seg pv-seg is-quebra"')}</div>` : ""}`,
+      <div class="pv-campo"><span>Categoria</span>${pvOpcoesHTML("cat", [{ v: "", rot: "Sem categoria" }, ...CATEGORIAS_JURIS.map((c) => ({ v: c, rot: c }))], it.categoria || "").replace('class="seg pv-seg"', 'class="seg pv-seg is-quebra"')}</div>` : ""}`,
     lerEditor: (el, it) => {
       const v = (k) => el.querySelector(`[data-k="${k}"]`)?.value;
       for (const k of ["referencia", "texto", "observacao"]) if (v(k) !== undefined) it[k] = v(k);
@@ -187,7 +187,7 @@ function adLeiOficial(st, norma, artigos) {
   // grupo «ADCT — Ato das…», em vez de «Sem divisão». Só o RÓTULO: referência e estrutura ficam.
   const ADCT = "ADCT: Ato das Disposições Constitucionais Transitórias";
   const ehAdct = (a) => /,\s*ADCT$/.test(String(a.referencia || ""));
-  const chaveGrupo = (a) => { const e = rotEstr(a.estrutura); return ehAdct(a) ? (e ? `${ADCT} › ${e}` : ADCT) : e || "—"; };
+  const chaveGrupo = (a) => { const e = rotEstr(a.estrutura); return ehAdct(a) ? (e ? `${ADCT} › ${e}` : ADCT) : e || "Sem divisão"; };
   const ordemGrupo = new Map();
   artigos.forEach((a, i) => { const k = chaveGrupo(a); if (!ordemGrupo.has(k)) ordemGrupo.set(k, String(i).padStart(6, "0")); });
   const dec = (a, i, pv) => (pv.fora.has(i) ? "excluir" : a._dec === "vigente" ? "vigente" : "riscar");

@@ -563,8 +563,8 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
           </div>
           <input class="r-link" type="text" maxlength="300" placeholder="Link (opcional)" />
           <div class="rsx-subrow">
-            <label class="r-mini">Ini (min)<input class="r-ini" type="number" min="0" max="999" placeholder="—" /></label>
-            <label class="r-mini">Fim (min)<input class="r-fim" type="number" min="0" max="999" placeholder="—" /></label>
+            <label class="r-mini">Ini (min)<input class="r-ini" type="number" min="0" max="999" placeholder="0" /></label>
+            <label class="r-mini">Fim (min)<input class="r-fim" type="number" min="0" max="999" placeholder="0" /></label>
           </div>`;
         row.querySelector(".rsx-del").addEventListener("click", () => { row.remove(); sync(); });
         q("#rs-videos").appendChild(row);
@@ -583,7 +583,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         ring.style.background = tot
           ? `conic-gradient(var(--success) ${pct * 3.6}deg, var(--surface-3) 0)`
           : "var(--surface-3)";
-        q("#rs-ring-pct").textContent = tot ? pct + "%" : "—";
+        q("#rs-ring-pct").textContent = tot ? pct + "%" : "Sem dado";
         sync();
       };
       q("#rs-ac")?.addEventListener("input", atualizarRing);

@@ -218,7 +218,7 @@ function placarHTML(placar) {
     <div class="fq-placar" data-tip="Placar da sessão (acertos / erros / precisão)" aria-live="polite" aria-atomic="true" aria-label="Placar: ${acertos} acertos, ${erros} erros">
       <span class="fq-plc-ok">${icone("check")} ${acertos}</span>
       <span class="fq-plc-err">${icone("x")} ${erros}</span>
-      <span class="fq-plc-pct">${feitos ? pct + "%" : "—"}</span>
+      <span class="fq-plc-pct">${feitos ? pct + "%" : '<span class="sem-dado">Sem dado</span>'}</span>
     </div>`;
 }
 

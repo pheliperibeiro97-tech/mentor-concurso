@@ -1336,7 +1336,7 @@ function diagHTML(st) {
                 return `<div class="diag-disc-linha ${adiada ? "diag-adiada" : ""}">
                   <span class="diag-disc-nome">${esc(d.nome)}</span>
                   <select class="diag-nivel" data-disc="${d.id}" ${adiada ? "disabled" : ""}>
-                    ${opt("", niveis[d.id] || "", "—")}
+                    ${opt("", niveis[d.id] || "", "Sem nível")}
                     ${opt("nunca", niveis[d.id], "Nunca vi")}
                     ${opt("pouco", niveis[d.id], "Vi pouco")}
                     ${opt("domino", niveis[d.id], "Domino")}
