@@ -1552,6 +1552,7 @@ function formHTML(opcoesTopico, alvo, opcoesDisciplina = "", discSelecionada = "
         <ul class="doc-atualiza-lista">
           <li><span class="doc-atualiza-rot">Substitui</span> o texto e o sumário.</li>
           <li><span class="doc-atualiza-rot is-fica">Preserva</span> questões, flashcards e mapas gerados daqui, os tópicos do edital já vinculados e o histórico de estudo.</li>
+          ${alvo.temPdf || alvo.temImg ? `<li class="doc-atualiza-pdf"><span class="doc-atualiza-rot is-fica">Arquivo</span> o ${alvo.temPdf ? "PDF" : "arquivo de imagem"} anterior só é trocado se a versão nova vier como ${alvo.temPdf ? "PDF" : "imagem ou PDF"}. Atualizando só com texto (colado ou .txt), ele <b>continua anexado</b>.</li>` : ""}
         </ul>
       </div>` : ""}
       <section class="doc-etapa doc-etapa-entrada" aria-labelledby="doc-et1">

@@ -8564,6 +8564,9 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 }
 /* v0.23 — «Gerar» na barra de seleção do leitor e a origem «Trecho de…» no Estúdio. */
 .leitor-barra-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+.leitor-dica-teclado { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px !important; }
+.leitor-dica-teclado .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.leitor-dica-teclado kbd { font-family: var(--font-mono, monospace); font-size: 0.85em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); }
 .leitor-gerar { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: none; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary-d); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
 .leitor-gerar .ico { width: 14px; height: 14px; }
 .leitor-gerar:focus-visible { box-shadow: var(--ring); outline: none; }
