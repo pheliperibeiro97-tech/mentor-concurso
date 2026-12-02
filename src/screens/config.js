@@ -4,7 +4,8 @@
 let senhaVisivel = false;
 let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
 import { bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
-import { pesoTexto, encolheriaTexto } from "../sync.js";
+import { pesoTexto, encolheriaTexto, guardarBackupConflito, montarSnapshotSync, dispositivoId } from "../sync.js";
+import { itensQueARestauracaoApaga } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
 import { verificarAtualizacao } from "../updater.js";
 import { setEstiloAlarme, tocarAlarmeTeste } from "../cronometro.js";
@@ -14,7 +15,7 @@ import { backendName, espacoDoNavegador } from "../persistence.js";
 import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS, CLAUDE_MODELOS } from "../ia-provider.js";
 import { NAV_ITENS, NAV_FIXOS, ordemNavEfetiva, gruposNav } from "../main.js";
 import { abrirGuia } from "./ajuda.js";
-import { suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito, codigoDoCofre, fecharEnderecoAntigo } from "../sync-nuvem.js";
+import { estadoSyncNuvem, suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito, codigoDoCofre, fecharEnderecoAntigo } from "../sync-nuvem.js";
 import { listarBackupsConflito } from "../sync.js";
 import { versoesDoConflito } from "../mesclagem.js";
 import { medidor, tetoDaConfig, TETO_MES_PADRAO_USD } from "../ia-uso.js";
@@ -1375,7 +1376,19 @@ export default function renderConfig(root, app) {
     try {
       const texto = await f.text();
       const obj = JSON.parse(texto);
-      if (!(await confirmar("Importar este backup SUBSTITUI todos os dados atuais. Continuar?"))) {
+      // v0.24e: restauração que APAGARIA dados atuais diz o quê, quantos e que a remoção se
+      // propaga aos aparelhos sincronizados; Cancelar (o foco começa nele) não altera nada.
+      // Sem perda, a pergunta de sempre.
+      const apagaria = itensQueARestauracaoApaga(JSON.parse(JSON.stringify(store.get())), obj);
+      if (apagaria.length) {
+        const total = apagaria.reduce((a, x) => a + x.quantidade, 0);
+        const sinc = !!(estadoSyncNuvem() || {}).conectado;
+        const lista = `<ul class="rest-perda">${apagaria.map((x) => `<li><b>${x.quantidade} ${esc(x.nome)}</b>${x.exemplos.length ? `<span class="muted small">: ${x.exemplos.map(esc).join("; ")}${x.quantidade > x.exemplos.length ? "…" : ""}</span>` : ""}</li>`).join("")}</ul>
+          <p class="small rest-aviso">${sinc ? "Este aparelho sincroniza: quando ele sincronizar de novo, esses itens serão apagados <b>também nos outros aparelhos</b>. Se o backup for de antes de ligar a sincronização, ela fica desligada depois de restaurar, e a remoção vai para os outros aparelhos quando você reconectar." : "A sincronização está desligada neste aparelho: a remoção fica só aqui (se você ligar a sincronização depois, ela vai para os outros aparelhos)."} Antes de restaurar, o app guarda uma cópia do estado atual nas cópias de segurança.</p>`;
+        const confirmou = await confirmar(`Este backup é mais antigo ou diferente: restaurá-lo APAGA ${total} ${total === 1 ? "item que existe hoje e não está nele" : "itens que existem hoje e não estão nele"}.`, { ok: "Restaurar e apagar", detalheHTML: lista });
+        if (!confirmou) { e.target.value = ""; toast("Restauração cancelada: nada foi alterado."); return; }
+        await guardarBackupConflito(montarSnapshotSync(store.get(), dispositivoId()), { lado: "antes de restaurar um backup" }).catch(() => {});
+      } else if (!(await confirmar("Importar este backup SUBSTITUI todos os dados atuais. Continuar?"))) {
         e.target.value = "";
         return;
       }

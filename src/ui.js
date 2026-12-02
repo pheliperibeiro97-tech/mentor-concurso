@@ -179,13 +179,14 @@ export function fecharAnimado(ov) {
 // Confirmação simples (Promise<boolean>).
 // v0.24: o botão só é vermelho quando a ação é destrutiva (padrão, para não mudar os usos antigos
 // de remover/apagar). Avisos que só pedem ciência passam { perigo: false, ok: "Continuar" }.
-export function confirmar(msg, { perigo = true, ok = "Confirmar" } = {}) {
+// `detalheHTML` (opcional): bloco extra abaixo da pergunta, já montado e escapado por quem chama.
+export function confirmar(msg, { perigo = true, ok = "Confirmar", detalheHTML = "" } = {}) {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
     ov.innerHTML = `
       <div class="modal" role="dialog" aria-modal="true">
-        <p class="modal-msg">${esc(msg)}</p>
+        <p class="modal-msg">${esc(msg)}</p>${detalheHTML}
         <div class="modal-acoes">
           <button class="btn btn-ghost" data-c="cancel">Cancelar</button>
           <button class="btn ${perigo ? "btn-danger" : "btn-primary"}" data-c="ok">${esc(ok)}</button>
