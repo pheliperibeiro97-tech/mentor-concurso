@@ -7,7 +7,9 @@
 // - PDF: página a página. Página com texto: o texto do próprio PDF. Página escaneada (sem texto):
 //   a IA lê a imagem da página, UMA por pedido (o PDF inteiro num pedido só estourava o tamanho
 //   da resposta e parava no meio sem avisar). Página com texto E figura: o texto do PDF entra;
-//   as figuras ficam listadas e podem ser lidas pela IA quando a pessoa pedir.
+//   as figuras ficam listadas e podem ser lidas pela IA quando a pessoa pedir. A leitura da figura
+//   é GUARDADA À PARTE: o texto do PDF nunca é trocado pelo da IA. A IA recebe a página inteira
+//   (o app não recorta a figura) com a ordem de transcrever SÓ o que está dentro das figuras.
 // - Imagem: só com IA. Sem IA, recusa com o motivo (antes, a imagem era lida como texto e virava
 //   lixo binário marcado como fonte).
 // - Word, Excel, PowerPoint: o texto no aparelho; as imagens embutidas, pela IA (sem IA: aviso).
@@ -16,8 +18,11 @@
 //   a leitura, e o que faltou fica pendente, dito por número de página/imagem.
 //
 // Saída (o «registro» do arquivo, guardado no estado da janela):
-// { nome, secoes, avisos, resumo, pendentes: { paginas:[n], figuras:[n], imagens:[i] }, interno }
-import { extrairPdfPaginas, rasterizarPaginasStream } from "./pdf.js";
+// { nome, secoes, avisos, resumo, pendentes: { paginas:[n], figuras:[n], imagens:[i], pequenas:[i] }, interno }
+// Dependências do navegador (PDF, imagem) podem ser trocadas em `opts.dep` (testes em node).
+// pdf.js carregado só quando um PDF é lido (ele puxa a interface; assim a lógica roda em testes).
+const extrairPdfPaginas = async (...a) => (await import("./pdf.js")).extrairPdfPaginas(...a);
+const rasterizarPaginasStream = async (...a) => (await import("./pdf.js")).rasterizarPaginasStream(...a);
 import { ehDocx, docxParaTexto } from "./docx.js";
 import { ehFormatoOffice, lerOffice, formatoAntigo, imagensDocx } from "./office.js";
 import * as iaProv from "./ia-provider.js";
@@ -51,9 +56,9 @@ export function faixas(ns) {
 const plural = (n, s, p) => `${n.toLocaleString("pt-BR")} ${n === 1 ? s : p}`;
 
 // Uma leitura pela IA, com tentativas. `parar()` interrompe entre tentativas.
-async function lerComIA(fn, parar) {
+async function lerComIA(fn, parar, esperas = TENTATIVAS) {
   let ultimo;
-  for (const espera of TENTATIVAS) {
+  for (const espera of esperas) {
     if (parar && parar()) throw erro("CANCELADO", "Interrompido.");
     if (espera) await esperar(espera);
     try {
@@ -89,12 +94,14 @@ async function paraDataUrl(bytes, nome) {
 const lerDataUrlArquivo = (f) => new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = falha; r.readAsDataURL(f); });
 
 // ---------------------------------------------------------------- leitura de um arquivo
-// opts: { progresso(txt), parar(): bool, transcrever(cfg, {dataUrl, contexto}) (testes), anterior, pedido }
-//   anterior + pedido («paginas» | «figuras» | «imagens»): relê SÓ o que estava pendente.
+// opts: { progresso(txt), parar(): bool, transcrever(cfg, {dataUrl, contexto, tipo}), anterior, pedido, dep }
+//   anterior + pedido («paginas» | «figuras» | «imagens» | «pequenas»): relê SÓ o que estava pendente.
+//   dep: { extrairPdfPaginas, rasterizarPaginasStream, paraDataUrl, lerDataUrlArquivo, esperas } (testes).
 export async function lerArquivoFonte(file, cfg, opts = {}) {
   const progresso = opts.progresso || (() => {});
   const parar = opts.parar || (() => false);
   const transcrever = opts.transcrever || ((c, x) => iaProv.transcreverImagem(c, x));
+  const dep = { extrairPdfPaginas, rasterizarPaginasStream, paraDataUrl, lerDataUrlArquivo, esperas: TENTATIVAS, ...(opts.dep || {}) };
   const nome = file.name || "arquivo";
   const antigo = formatoAntigo(file);
   if (antigo) throw erro("FORMATO_ANTIGO", `Formato antigo do Office: não lido. Abra e salve como ${antigo}.`);
@@ -103,15 +110,15 @@ export async function lerArquivoFonte(file, cfg, opts = {}) {
   if (ehImagem(file)) {
     if (!iaLeImagens(cfg)) throw erro("IMG_SEM_IA", "Imagens precisam de IA para ler o texto. Conecte o Google Gemini em Configurações (a chave é grátis).");
     progresso(`Lendo ${nome} com a IA…`);
-    let url = await lerDataUrlArquivo(file);
-    try { const bytes = new Uint8Array(await file.arrayBuffer()); url = await paraDataUrl(bytes, nome); } catch (_) { /* usa o original */ }
+    let url = await dep.lerDataUrlArquivo(file);
+    try { const bytes = new Uint8Array(await file.arrayBuffer()); url = await dep.paraDataUrl(bytes, nome); } catch (_) { /* usa o original */ }
     let texto;
-    try { texto = await lerComIA(() => transcrever(cfg, { dataUrl: url, contexto: "material de estudo para concurso" }), parar); }
+    try { texto = await lerComIA(() => transcrever(cfg, { dataUrl: url, contexto: "material de estudo para concurso" }), parar, dep.esperas); }
     catch (e) { throw erro(ehCota(e) ? "COTA" : "IMG_FALHOU", ehCota(e) ? "A cota da IA acabou por agora. Tente de novo em instantes." : e.code === "VAZIO" ? "A IA não achou texto nesta imagem." : "A IA não conseguiu ler esta imagem."); }
     return montar({ nome, secoes: [{ rotulo: `${nome} (texto lido pela IA)`, itens: [{ ref: 1, texto }], unidade: "imagem" }], avisos: [], resumo: "imagem · texto lido pela IA" });
   }
 
-  if (ehPdf(file)) return lerPdf(file, cfg, { progresso, parar, transcrever, anterior: opts.anterior, pedido: opts.pedido });
+  if (ehPdf(file)) return lerPdf(file, cfg, { progresso, parar, transcrever, anterior: opts.anterior, pedido: opts.pedido, dep });
 
   if (ehTexto(file)) {
     const texto = (await file.text()).replace(/^﻿/, "");
@@ -126,7 +133,7 @@ export async function lerArquivoFonte(file, cfg, opts = {}) {
       const im = await imagensDocx(file);
       base = { secoes: texto ? [{ rotulo: nome, itens: [{ ref: 1, texto }], unidade: "texto" }] : [], avisos: [], resumo: "documento do Word", imagens: im.imagens, lerImagem: im.lerImagem, soImagem: [] };
     } else base = await lerOffice(file);
-    return lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcrever, anterior: opts.anterior });
+    return lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcrever, anterior: opts.anterior, pedido: opts.pedido, dep });
   }
   throw erro("FORMATO", "Formato não suportado. Use PDF, Word, Excel, CSV, PowerPoint, texto ou imagem.");
 }
@@ -134,24 +141,25 @@ export async function lerArquivoFonte(file, cfg, opts = {}) {
 // Reúne as seções e o texto (o «texto» alimenta contagens e compatibilidade).
 function montar(r) {
   const texto = r.secoes.map((x) => `[${x.rotulo}]\n${x.itens.map((i) => i.texto).join("\n")}`).join("\n\n");
-  return { pendentes: { paginas: [], figuras: [], imagens: [] }, ...r, texto };
+  return { pendentes: { paginas: [], figuras: [], imagens: [], pequenas: [] }, ...r, texto };
 }
 
 // ---------------------------------------------------------------- PDF
-async function lerPdf(file, cfg, { progresso, parar, transcrever, anterior, pedido }) {
+async function lerPdf(file, cfg, { progresso, parar, transcrever, anterior, pedido, dep }) {
   const nome = file.name || "arquivo.pdf";
   const ia = iaLeImagens(cfg);
   let est = anterior && anterior.interno && anterior.interno.pdf;
   if (!est) {
     progresso(`Abrindo ${nome}…`);
-    const { paginas, numPaginas } = await extrairPdfPaginas(file, { onProgresso: (i, n) => progresso(`Lendo o texto de ${nome}: página ${i} de ${n}…`) });
-    est = { total: numPaginas, porPagina: {}, escaneadas: [], figuras: [], falhas: {}, lidasIA: [], figurasLidas: [] };
+    const { paginas, numPaginas } = await dep.extrairPdfPaginas(file, { onProgresso: (i, n) => progresso(`Lendo o texto de ${nome}: página ${i} de ${n}…`) });
+    est = { total: numPaginas, porPagina: {}, escaneadas: [], figuras: [], falhas: {}, lidasIA: [], figurasLidas: [], figurasTexto: {} };
     for (const p of paginas) {
       if (!p.vazia) est.porPagina[p.n] = { texto: p.texto, ia: false };
       else est.escaneadas.push(p.n);
       if (!p.vazia && p.temImagem) est.figuras.push(p.n);
     }
   } else est = JSON.parse(JSON.stringify(est));
+  est.figurasTexto = est.figurasTexto || {};
   // o que ler pela IA agora
   let alvo = [];
   if (!pedido || pedido === "paginas") alvo = est.escaneadas.filter((n) => !est.porPagina[n]);
@@ -160,13 +168,19 @@ async function lerPdf(file, cfg, { progresso, parar, transcrever, anterior, pedi
   if (ia && alvo.length) {
     let seguidasCota = 0;
     est.falhas = Object.fromEntries(Object.entries(est.falhas).filter(([n]) => !alvo.includes(+n)));
-    await rasterizarPaginasStream(file, alvo, async (img, i, total) => {
+    await dep.rasterizarPaginasStream(file, alvo, async (img, i, total) => {
       if (parar()) { interrompido = true; return false; }
-      progresso(`${nome}: a IA está lendo a página ${img.n} (${i + 1} de ${total})…`);
+      progresso(`${nome}: a IA está lendo ${pedido === "figuras" ? "as figuras da" : "a"} página ${img.n} (${i + 1} de ${total})…`);
       try {
-        const t = await lerComIA(() => transcrever(cfg, { dataUrl: img.dataUrl, contexto: "página de material de estudo para concurso" }), parar);
-        if (pedido === "figuras") { est.porPagina[img.n] = { texto: t, ia: true }; est.figurasLidas.push(img.n); }
-        else { est.porPagina[img.n] = { texto: t, ia: true }; est.lidasIA.push(img.n); }
+        if (pedido === "figuras") {
+          // Só o que está DENTRO das figuras; o texto do PDF desta página fica como está.
+          const t = await lerComIA(() => transcrever(cfg, { dataUrl: img.dataUrl, tipo: "figuras", contexto: "página de material de estudo para concurso" }), parar, dep.esperas);
+          est.figurasLidas.push(img.n);
+          if (!/^SEM TEXTO EM FIGURAS\.?$/i.test(t.trim())) est.figurasTexto[img.n] = t;
+        } else {
+          const t = await lerComIA(() => transcrever(cfg, { dataUrl: img.dataUrl, contexto: "página de material de estudo para concurso" }), parar, dep.esperas);
+          est.porPagina[img.n] = { texto: t, ia: true }; est.lidasIA.push(img.n);
+        }
         seguidasCota = 0;
       } catch (e) {
         if (e && e.code === "CANCELADO") { interrompido = true; return false; }
@@ -181,7 +195,12 @@ async function lerPdf(file, cfg, { progresso, parar, transcrever, anterior, pedi
 
 function comporPdf(nome, est, { ia, paradaPorCota, interrompido }) {
   const ns = Object.keys(est.porPagina).map(Number).sort((a, b) => a - b);
-  const itens = ns.map((n) => ({ ref: n, texto: est.porPagina[n].texto, ia: est.porPagina[n].ia }));
+  const itens = [];
+  for (const n of ns) {
+    itens.push({ ref: n, texto: est.porPagina[n].texto, ia: est.porPagina[n].ia });
+    const ft = (est.figurasTexto || {})[n];
+    if (ft) itens.push({ ref: n, texto: ft, ia: true, figura: true }); // à parte, nunca no lugar
+  }
   const naoLidas = est.escaneadas.filter((n) => !est.porPagina[n]);
   const vaziasIA = naoLidas.filter((n) => est.falhas[n] === "vazia");
   const pendentes = naoLidas.filter((n) => est.falhas[n] !== "vazia");
@@ -201,7 +220,11 @@ function comporPdf(nome, est, { ia, paradaPorCota, interrompido }) {
       : "a IA não conseguiu ler; tente «Ler as que faltaram»";
     avisos.push(`NÃO lidas: p. ${faixas(pendentes)} (${motivo}).`);
   }
-  if (figurasPend.length) avisos.push(`Páginas com figura: p. ${faixas(figurasPend)}. O texto delas entrou; o que estiver escrito DENTRO das figuras não foi lido${ia ? " (use «Ler as figuras»)" : ""}.`);
+  if (figurasPend.length) avisos.push(`Páginas com figura: p. ${faixas(figurasPend)}. O texto delas entrou; o que estiver escrito DENTRO das figuras não foi lido${ia ? " (use «Ler as figuras»: a IA recebe a página inteira e transcreve só o que está nas figuras)" : ""}.`);
+  const figLidas = est.figurasLidas.filter((n) => est.figurasTexto[n]);
+  if (figLidas.length) avisos.push(`Texto dentro das figuras lido pela IA: p. ${faixas(figLidas)} (guardado à parte; o texto do PDF ficou como estava).`);
+  const figSem = est.figurasLidas.filter((n) => !est.figurasTexto[n]);
+  if (figSem.length) avisos.push(`Figuras sem texto (a IA olhou e não achou): p. ${faixas(figSem)}.`);
   if (!ns.length && !vaziasIA.length) {
     if (!ia) throw erro("PDF_SEM_IA", "PDF escaneado (só imagem): sem IA não há como ler o texto. Conecte o Google Gemini em Configurações (a chave é grátis).");
     if (paradaPorCota) throw erro("COTA", "A cota da IA acabou antes de ler a primeira página. Tente de novo em instantes.");
@@ -213,13 +236,13 @@ function comporPdf(nome, est, { ia, paradaPorCota, interrompido }) {
     secoes: itens.length ? [{ rotulo: nome, itens, unidade: "paginas" }] : [],
     avisos,
     resumo: `${lidas === total ? total : `${lidas} de ${total}`} ${total === 1 ? "página" : "páginas"}${nIA ? ` · ${nIA} pela IA` : ""}`,
-    pendentes: { paginas: ia ? pendentes : [], figuras: ia ? figurasPend : [], imagens: [] },
+    pendentes: { paginas: ia ? pendentes : [], figuras: ia ? figurasPend : [], imagens: [], pequenas: [] },
     interno: { pdf: est },
   });
 }
 
 // ---------------------------------------------------------------- imagens dentro de Word/Excel/PowerPoint
-async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcrever, anterior }) {
+async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcrever, anterior, pedido, dep }) {
   const ia = iaLeImagens(cfg);
   // agrupa a mesma imagem usada em vários lugares
   const porAlvo = new Map();
@@ -229,7 +252,10 @@ async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcre
   }
   const todas = [...porAlvo.values()].map((x, i) => ({ ...x, i: i + 1 }));
   const decorativas = todas.filter((x) => x.locais.length >= REPETICAO_DECORATIVA);
-  const est = anterior && anterior.interno && anterior.interno.imagens ? JSON.parse(JSON.stringify(anterior.interno.imagens)) : { lidas: {}, falhas: {}, pequenas: [], formato: [] };
+  const est = anterior && anterior.interno && anterior.interno.imagens ? JSON.parse(JSON.stringify(anterior.interno.imagens)) : { lidas: {}, falhas: {}, pequenas: [], formato: [], expansao: null };
+  // «pequenas»: a pessoa pediu para incluir as que a regra dos 5 KB tinha pulado.
+  const incluirPequenas = pedido === "pequenas";
+  if (incluirPequenas) est.pequenas = [];
   const candidatas = todas.filter((x) => x.locais.length < REPETICAO_DECORATIVA && !est.lidas[x.alvo] && !est.pequenas.includes(x.alvo) && !est.formato.includes(x.alvo));
   let paradaPorCota = false, interrompido = false, seguidasCota = 0;
   if (ia && candidatas.length) {
@@ -240,11 +266,14 @@ async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcre
       let url;
       try {
         const bytes = await base.lerImagem(x.alvo);
-        if (!bytes || bytes.length < MIN_BYTES_IMAGEM) { est.pequenas.push(x.alvo); continue; }
-        url = await paraDataUrl(bytes, x.alvo);
-      } catch (_) { est.formato.push(x.alvo); continue; }
+        if (!bytes || (!incluirPequenas && bytes.length < MIN_BYTES_IMAGEM)) { est.pequenas.push(x.alvo); continue; }
+        url = await dep.paraDataUrl(bytes, x.alvo);
+      } catch (e) {
+        if (e && e.code === "ZIP_EXPANSAO") { est.expansao = e.message; break; } // limite do arquivo: para aqui
+        est.formato.push(x.alvo); continue;
+      }
       try {
-        est.lidas[x.alvo] = await lerComIA(() => transcrever(cfg, { dataUrl: url, contexto: "imagem de material de estudo (slide, planilha ou documento)" }), parar);
+        est.lidas[x.alvo] = await lerComIA(() => transcrever(cfg, { dataUrl: url, contexto: "imagem de material de estudo (slide, planilha ou documento)" }), parar, dep.esperas);
         delete est.falhas[x.alvo]; seguidasCota = 0;
       } catch (e) {
         if (e && e.code === "CANCELADO") { interrompido = true; break; }
@@ -279,7 +308,9 @@ async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcre
       if (vazias.length) avisos.push(`Sem texto (a IA olhou e não achou): ${lista(vazias)}.`);
     }
   }
-  if (est.pequenas.length) avisos.push(`${plural(est.pequenas.length, "imagem muito pequena ignorada", "imagens muito pequenas ignoradas")} (ícones e enfeites).`);
+  const pequenasRel = todas.filter((x) => est.pequenas.includes(x.alvo));
+  if (pequenasRel.length) avisos.push(`${plural(pequenasRel.length, "imagem pequena pulada", "imagens pequenas puladas")} (${lista(pequenasRel)}): menos de 5 KB, em geral ícones. É uma estimativa pelo tamanho do arquivo${ia ? "; use «Ler também as pequenas» se alguma tiver texto" : ""}.`);
+  if (est.expansao) avisos.push(`Imagens não lidas: ${est.expansao}`);
   if (est.formato.length) avisos.push(`${plural(est.formato.length, "imagem em formato que o app não abre", "imagens em formato que o app não abre")} (EMF/WMF, por exemplo): não lida${est.formato.length > 1 ? "s" : ""}.`);
   if (decorativas.length) avisos.push(`${plural(decorativas.length, "imagem repetida", "imagens repetidas")} em ${REPETICAO_DECORATIVA} lugares ou mais (logotipo, fundo): não lida${decorativas.length > 1 ? "s" : ""}, para não gastar cota.`);
   const soImg = (base.soImagem || []).filter((n) => !todas.some((x) => est.lidas[x.alvo] && x.locais.includes(`slide ${n}`)));
@@ -291,7 +322,7 @@ async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcre
   return montar({
     nome, secoes, avisos,
     resumo: `${base.resumo}${relevantes.length ? ` · ${nLidas} de ${plural(relevantes.length, "imagem", "imagens")} pela IA` : ""}`,
-    pendentes: { paginas: [], figuras: [], imagens: ia ? pend.map((x) => x.i) : [] },
+    pendentes: { paginas: [], figuras: [], imagens: ia ? pend.map((x) => x.i) : [], pequenas: ia ? pequenasRel.map((x) => x.i) : [] },
     interno: { imagens: est },
   });
 }

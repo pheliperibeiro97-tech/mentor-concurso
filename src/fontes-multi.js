@@ -52,8 +52,9 @@ function gruposDeIndicacoes(st) {
 
 const TAM_TRECHO = 1600; // caracteres por trecho
 export const ORCAMENTO = 48000; // total que segue para a IA (questões, flashcards, mapa)
-// v0.24 (G10): o RESUMO lê muito mais (é resumido em partes de 60 mil caracteres no provedor).
-export const ORCAMENTO_RESUMO = 480000;
+// v0.24l: o RESUMO leva TUDO o que foi marcado (sem amostra automática); o provedor resume em
+// partes. Com foco, entram todos os trechos que falam dele.
+export const ORCAMENTO_RESUMO = Infinity;
 export const TAM_PARTE = 6000; // um pedido de questões/flashcards
 
 const stripHTML = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
@@ -207,7 +208,7 @@ export function fatiarSecoes(secoes) {
     // vira partes, cada uma ainda com o número da página.
     if (s.unidade === "paginas") {
       for (const it of s.itens || []) {
-        const base = `${s.rotulo}, p. ${it.ref}${it.ia ? " (lida pela IA)" : ""}`;
+        const base = it.figura ? `${s.rotulo}, p. ${it.ref} · figuras (texto lido pela IA)` : `${s.rotulo}, p. ${it.ref}${it.ia ? " (lida pela IA)" : ""}`;
         fatiar(it.texto, base).forEach((t) => out.push({ ...t, local: true }));
       }
       continue;

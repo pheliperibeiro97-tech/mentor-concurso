@@ -179,6 +179,9 @@ async function lerXlsx(buf, nomeArq) {
   const wbXml = await zip.ler("xl/workbook.xml");
   if (!wbXml) throw erro("ARQ_INVALIDO", "Não é uma planilha do Excel válida (falta xl/workbook.xml).");
   const wb = xmlDoc(wbXml);
+  // .xlsm: as macros ficam num binário à parte (vbaProject.bin). Nunca é aberto nem executado;
+  // só os dados XML das células são lidos. Dizer isso evita a dúvida «rodou alguma coisa?».
+  const temMacros = zip.nomes.some((n) => /vbaProject\.bin$/i.test(n));
   const base1904 = [...wb.getElementsByTagNameNS(NS.S, "workbookPr")].some((w) => /^(1|true)$/.test(w.getAttribute("date1904") || ""));
   const rels = await lerRels(zip, "xl/workbook.xml");
   const relPorId = new Map(rels.map((r) => [r.id, r]));
@@ -264,6 +267,7 @@ async function lerXlsx(buf, nomeArq) {
     secoes.push({ rotulo: `${nomeArq} · aba «${nome}»${oculta ? " (oculta)" : ""}`, itens, unidade: "linhas" });
   }
   if (cont.formulas) avisos.unshift(`${plural(cont.formulas, "fórmula", "fórmulas")}: usado o resultado salvo no arquivo (o app não recalcula)${cont.semResultado ? `; ${cont.semResultado} sem resultado ${cont.semResultado === 1 ? "ficou" : "ficaram"} em branco` : ""}.`);
+  if (temMacros) avisos.unshift("Este arquivo tem macros: foram ignoradas. O app só lê os dados das células e nunca executa macros.");
   if (cont.erros.size) avisos.push(`Células com erro copiadas como estão: ${[...cont.erros].map(([e, n]) => `${e} ×${n}`).join(", ")}.`);
   if (abas.length && !secoes.length && !avisos.some((a) => /: vazia\.|só um gráfico/.test(a))) avisos.push("Nenhuma aba com dados.");
   return { secoes, avisos, resumo: `${plural(cont.abas, "aba", "abas")} · ${plural(cont.linhas, "linha", "linhas")}`, imagens: imagensArq, lerImagem: (a) => zip.lerBytes(a), soImagem: [] };

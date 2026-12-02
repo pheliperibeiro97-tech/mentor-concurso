@@ -14,7 +14,8 @@
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
-import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural } from "../ui.js";
+import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar } from "../ui.js";
+import { planoDoResumo } from "../ia-provider.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
 import { lerArquivoFonte } from "../leitura-fontes.js";
 import { sanitize } from "./resumos.js";
@@ -83,6 +84,9 @@ function contextoDoMaterial(st, doc) {
  *               item gerado guarda material, página e citação. Texto solto sem origem não entra.
  *  aoAbrirResultado  chamado antes de ir para o resultado (o leitor fecha para não cobrir a tela)
  */
+// Acima disto, o resumo pede confirmação antes (tempo e cota da IA).
+const LIMIAR_AVISO_PEDIDOS = 8;
+
 export function abrirSeletorEscopo(app, o = {}) {
   let { tipo = "flashcards" } = o;
   const { titulo = "Gerar com IA", permiteExtrair = true, escolherTipo = false, docId = "", bis = null, topicoId = null, preSel = null, cadernoId = "", aoAbrirResultado = null } = o;
@@ -166,6 +170,15 @@ export function abrirSeletorEscopo(app, o = {}) {
     let escopo;
     try { escopo = await fnEscopo(); } catch (e) { ocupado = false; rerender(); return toast(e && e.message ? e.message : "Não consegui ler o conteúdo agora.", "erro"); }
     if (!escopo) { ocupado = false; return rerender(); }
+    // v0.24l: o material vai inteiro. Muitos pedidos? Avisa ANTES (tempo e cota) e deixa decidir.
+    if (tipo === "resumo") {
+      const pl = planoDoResumo(escopo.texto, estado.profundidade);
+      if (pl.partes > LIMIAR_AVISO_PEDIDOS) {
+        const min = Math.max(1, Math.round((pl.partes * 30) / 60));
+        const okGerar = await confirmar(`Resumo do material inteiro: ${pl.caracteres.toLocaleString("pt-BR")} caracteres, em ${pl.partes} pedidos à IA (cerca de ${min} min). Com a chave grátis, tantos pedidos podem esbarrar no limite por minuto ou do dia; se parar no meio, o resumo sai marcado como incompleto, dizendo até onde foi. Gerar agora?`, { ok: "Gerar o resumo completo", perigo: false });
+        if (!okGerar) { ocupado = false; return rerender(); }
+      }
+    }
     toast(`Gerando ${cfg.rotulo} com IA…`);
     const rot = rotuloLote(escopo);
     const lote = store.iniciarLoteGeracao(rot);
@@ -247,7 +260,8 @@ export function abrirSeletorEscopo(app, o = {}) {
     const out = [];
     if (p.paginas && p.paginas.length) out.push(b("paginas", `Ler as ${plural(p.paginas.length, "página que faltou", "páginas que faltaram")}`));
     if (p.imagens && p.imagens.length) out.push(b("imagens", `Ler as ${plural(p.imagens.length, "imagem que faltou", "imagens que faltaram")}`));
-    if (p.figuras && p.figuras.length) out.push(b("figuras", `Ler as figuras (${plural(p.figuras.length, "página", "páginas")}, pela IA)`));
+    if (p.figuras && p.figuras.length) out.push(b("figuras", `Ler as figuras pela IA (${plural(p.figuras.length, "página", "páginas")}; envia a página inteira)`));
+    if (p.pequenas && p.pequenas.length) out.push(b("pequenas", `Ler também as pequenas (${plural(p.pequenas.length, "imagem", "imagens")})`));
     return out.length ? `<span class="vf-reler-linha">${out.join("")}</span>` : "";
   }
   function novoIdArquivo() { return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -408,7 +422,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       <div class="vf-barra">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
-        <label class="btn btn-ghost btn-sm btn-file" data-tip="PDF, Word, Excel (.xlsx), CSV, PowerPoint (.pptx), texto ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
+        <label class="btn btn-ghost btn-sm btn-file" data-tip="PDF, Word (.docx), Excel (.xlsx; .xlsm só os dados, macros nunca rodam), CSV ou TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
       </div>
       ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
       ${estado.lendo ? `<p class="muted small u-mt-8 vf-lendo"><span class="mini-spin"></span> <span data-se="lendo-txt">${esc(estado.lendoTxt || `Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…`)}</span> <button type="button" class="lnk" data-se="parar-leitura" ${estado.pararLeitura ? "disabled" : ""}>${estado.pararLeitura ? "parando…" : "parar"}</button></p>` : ""}

@@ -1466,12 +1466,20 @@ const PARTE_RESUMO = 60000; // caracteres por chamada (cabe com folga no context
 // que seja a meta pedida, então com o mesmo pedaço os níveis saíam com tamanhos trocados (a
 // «Revisão rápida» da CF maior que o «Completo»). Com pedaços menores nos níveis mais fundos, a
 // extensão cresce com o nível por construção; a meta de palavras continua indo em cada chamada.
+// v0.24l: o material vai SEMPRE inteiro (decisão do usuário: «mandar tudo; o nível é o que a IA
+// faz»). O nível define só o tamanho de cada PEDIDO (limite técnico por pedido) e a profundidade;
+// não há mais teto de partes que cortava o fim do material.
 export const LEITURA_POR_NIVEL = {
-  rapida: { parte: 60000, maxPartes: 8 },
-  equilibrado: { parte: 24000, maxPartes: 16 },
-  explicativo: { parte: 16000, maxPartes: 20 },
-  completo: { parte: 10000, maxPartes: 30 },
+  rapida: { parte: 60000 },
+  equilibrado: { parte: 24000 },
+  explicativo: { parte: 16000 },
+  completo: { parte: 10000 },
 };
+// Quantos pedidos um resumo vai fazer (para avisar antes de começar).
+export function planoDoResumo(texto, profundidade = "equilibrado") {
+  const leitura = LEITURA_POR_NIVEL[profundidade] || LEITURA_POR_NIVEL.equilibrado;
+  return { partes: dividirEmPartes(texto, leitura.parte).length, parte: leitura.parte, caracteres: String(texto || "").length };
+}
 
 export function dividirEmPartes(texto, tam = PARTE_RESUMO) {
   const t = String(texto || "");
@@ -1533,7 +1541,7 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     extras.map((k) => "- " + FORMAS_RESUMO[k].regra + "\n").join("");
   const leitura = LEITURA_POR_NIVEL[profundidade] || LEITURA_POR_NIVEL.equilibrado;
   const partes = dividirEmPartes(texto, leitura.parte);
-  const usadas = partes.slice(0, leitura.maxPartes);
+  const usadas = partes; // tudo, sempre
   // Meta de tamanho proporcional ao conteúdo: sem ela o modelo encurta demais (medido com a IA
   // real: 40 mil caracteres da CF viravam 4,9 mil, com 2 artigos citados).
   const PROPORCAO = { rapida: 0.12, equilibrado: 0.3, explicativo: 0.4, completo: 0.55 };
@@ -2510,6 +2518,17 @@ export async function transcreverImagem(cfg, { dataUrl, contexto, tipo }) {
   const mimeType = m[1];
   const dataB64 = m[2];
 
+  // v0.24l: «Ler as figuras» de um PDF que JÁ tem texto: só o que está dentro das figuras.
+  if (tipo === "figuras") {
+    const system =
+      "Você transcreve texto de FIGURAS. A imagem é uma página de material de estudo cujo texto corrido " +
+      "já foi extraído. Transcreva FIELMENTE, em português, SOMENTE o texto que aparece DENTRO de figuras, " +
+      "imagens, quadros-imagem, gráficos, diagramas ou fotos da página. IGNORE o texto corrido digitado " +
+      "fora delas. Tabelas dentro de figuras: em Markdown. Diagramas: lista aninhada. Não invente; marque " +
+      "trechos ilegíveis como [ilegível]. Se não houver texto dentro de figuras, responda exatamente: " +
+      "SEM TEXTO EM FIGURAS";
+    return chamarVisao(cfg, { system, user: "Transcreva só o texto de dentro das figuras desta página.", mimeType, dataB64 });
+  }
   if (tipo === "manuscrito") {
     const system =
       "Você é um transcritor de manuscritos. Transcreva FIELMENTE, em português, o texto manuscrito da " +
