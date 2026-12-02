@@ -4,7 +4,7 @@
 let senhaVisivel = false;
 let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
 import { bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
-import { pesoTexto, encolheriaTexto, guardarCopiaObrigatoria, montarSnapshotSync, dispositivoId } from "../sync.js";
+import { pesoTexto, encolheriaTexto, guardarCopiaObrigatoria, montarCopiaProtegida, dispositivoId } from "../sync.js";
 import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
 import { verificarAtualizacao } from "../updater.js";
@@ -1398,23 +1398,12 @@ export default function renderConfig(root, app) {
         const msg = total ? `Este backup é mais antigo ou diferente: restaurá-lo APAGA ${total} ${total === 1 ? "item que existe hoje" : "itens que existem hoje"} e não estão nele.` : "Este backup é mais antigo ou diferente: restaurá-lo faz dados atuais voltarem a uma versão anterior.";
         const confirmou = await confirmar(msg, { ok: "Restaurar e substituir", detalheHTML: lista });
         if (!confirmou) { e.target.value = ""; toast("Restauração cancelada: nada foi alterado."); return; }
-        // Cópia obrigatória, com o conteúdo (páginas e figuras) de TODO material que a restauração
-        // apaga OU reverte: a importação regrava as páginas com a versão do backup, por cima das
-        // atuais. O snapshot de sincronização leva só a ficha do material, sem o texto.
-        const idsDocs = (l) => (l.find((x) => x.colecao === "documentos") || { ids: [] }).ids || [];
-        const docsFora = new Set([...idsDocs(an.removidos), ...idsDocs(an.revertidos)]);
-        const montarCopia = () => {
-          const snap = montarSnapshotSync(store.get(), dispositivoId());
-          const conteudo = new Map();
-          const juntar = (o) => { for (const d of (o && o.documentos) || []) if (docsFora.has(d.id) && Array.isArray(d.paginas) && d.paginas.length) conteudo.set(d.id, { paginas: d.paginas, figuras: d.figuras || [] }); };
-          juntar(atualJSON); for (const pf of atualJSON.perfis || []) juntar(pf);
-          const por = (o) => { for (const d of (o && o.documentos) || []) { const c = conteudo.get(d.id); if (c) { d.paginas = c.paginas; d.figuras = c.figuras; } } };
-          por(snap); for (const pf of snap.perfis || []) por(pf);
-          return snap;
-        };
+        // Cópia obrigatória e conferida do estado de agora, com o texto dos materiais que a
+        // restauração apagaria ou reverteria (ver montarCopiaProtegida em sync.js).
         for (;;) {
           try {
-            await guardarCopiaObrigatoria(montarCopia(), { lado: "antes de restaurar um backup", tipo: "pre-restauracao", docsComConteudo: [...docsFora] });
+            const cp = montarCopiaProtegida(store.get(), obj, dispositivoId());
+            await guardarCopiaObrigatoria(cp.snap, { lado: "antes de restaurar um backup", tipo: "pre-restauracao", docsComConteudo: cp.docsComConteudo });
             break;
           } catch (errCopia) {
             const motivo = String((errCopia && (errCopia.name === "QuotaExceededError" ? "sem espaço no aparelho" : errCopia.message)) || errCopia || "erro desconhecido");

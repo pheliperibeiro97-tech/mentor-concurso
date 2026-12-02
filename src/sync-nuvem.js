@@ -26,6 +26,7 @@ import {
   dispositivoId,
   guardarBackupConflito,
   guardarCopiaObrigatoria,
+  montarCopiaProtegida,
   lerBackupConflito,
   cicloSync,
   FORMATO_SYNC,
@@ -825,7 +826,10 @@ export async function restaurarBackupConflito(chave) {
   // (as páginas dos materiais protegidos vêm dela; as dos demais continuam no aparelho), e antes
   // disso o estado de agora também ganha a sua cópia obrigatória.
   if (b.resumo && b.resumo.tipo === "pre-restauracao") {
-    await guardarCopiaObrigatoria(localSnap, { lado: "antes de desfazer uma restauração" });
+    // A cópia de AGORA leva o texto de tudo o que o desfazer apagaria ou reverteria (inclusive o
+    // que foi editado depois da restauração), conferido; e é ela mesma desfazível (pre-restauracao).
+    const cp = montarCopiaProtegida(state, b.snap, dispositivoId());
+    await guardarCopiaObrigatoria(cp.snap, { lado: "antes de desfazer uma restauração", tipo: "pre-restauracao", docsComConteudo: cp.docsComConteudo });
     const copia = JSON.parse(JSON.stringify(b.snap));
     copia._sync = { ...localSnap._sync };
     await store.importarBackup(aplicarRemoto(state, copia));

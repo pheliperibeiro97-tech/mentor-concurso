@@ -112,6 +112,24 @@ export function analisarRestauracao(atual, backup) {
 // para gravar, não só ter o mesmo número de itens.
 export function canonico(v) { return canon(v); }
 
+// v0.24h: materiais cujo TEXTO uma substituição pelo estado `alvo` destruiria. O texto de um
+// material só é regravado quando o alvo traz páginas para ele (importarBackup grava as páginas do
+// alvo por cima); sem páginas no alvo, o texto atual continua no aparelho. Em risco, então: o que o
+// alvo não tem (removido) e o que o alvo traz com páginas/figuras diferentes (revertido).
+// Só conta material com texto neste aparelho (sem texto, não há o que perder).
+export const docsDe = (o) => [o, ...((o && Array.isArray(o.perfis)) ? o.perfis : [])].flatMap((x) => (x && Array.isArray(x.documentos) ? x.documentos : []));
+export function docsEmRisco(atual, alvo) {
+  const noAlvo = new Map(docsDe(alvo).map((d) => [d.id, d]));
+  const vistos = new Set(), ids = [];
+  for (const d of docsDe(atual)) {
+    if (!d || vistos.has(d.id) || !Array.isArray(d.paginas) || !d.paginas.length) continue;
+    vistos.add(d.id);
+    const a = noAlvo.get(d.id);
+    if (!a) { ids.push(d.id); continue; }
+    if (Array.isArray(a.paginas) && (canon(a.paginas) !== canon(d.paginas) || canon(a.figuras || []) !== canon(d.figuras || []))) ids.push(d.id);
+  }
+  return ids;
+}
 // Compatível com a v0.24e: só os removidos.
 export function itensQueARestauracaoApaga(atual, backup) {
   return analisarRestauracao(atual, backup).removidos;

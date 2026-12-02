@@ -15,6 +15,7 @@ const src = readFileSync("src/sync.js", "utf8").replace('import { store } from "
 const dir = mkdtempSync(join(tmpdir(), "sync-div-"));
 writeFileSync(join(dir, "config-local.js"), readFileSync("src/config-local.js", "utf8"));
 writeFileSync(join(dir, "mesclagem.js"), readFileSync("src/mesclagem.js", "utf8")); // importado por sync.js
+writeFileSync(join(dir, "restauracao.js"), readFileSync("src/restauracao.js", "utf8")); // importado por sync.js (v0.24h)
 writeFileSync(join(dir, "sync.mjs"), src);
 const S = await import(pathToFileURL(join(dir, "sync.mjs")).href);
 
