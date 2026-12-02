@@ -16,7 +16,7 @@ export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
 
 // v0.24 (K6): tamanho da letra do trecho (classes rt-fs-*, que o sanitizador preserva).
-export const TAMANHOS = [["p", "Pequena"], ["", "Normal"], ["g", "Grande"], ["gg", "Muito grande"]];
+export const TAMANHOS = [["", "Letra normal"], ["p", "Pequena"], ["g", "Grande"], ["gg", "Muito grande"]];
 
 // Blocos (menu «/» e seletor da barra). `chave` = palavras para o filtro do menu.
 export const BLOCOS = [

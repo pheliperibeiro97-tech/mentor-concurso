@@ -71,7 +71,7 @@ export default function renderResumos(root, app) {
   if (focoRes || abrirNovoTopico) visao = "lista";
   const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
   if (visao === "caderno") {
-    root.innerHTML = `${header("Caderno", "Seus resumos e anotações, organizados em cadernos. Todo resumo gerado pela IA vira uma página aqui.", segVisaoHTML())}<div class="cad-host"></div>`;
+    root.innerHTML = `${header("Caderno", "Seus resumos e anotações, organizados em cadernos. Todo resumo que você gera (pela IA ou organizado sem IA) vira uma página aqui.", segVisaoHTML())}<div class="cad-host"></div>`;
     renderCaderno(root.querySelector(".cad-host"), app);
     bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
     return;

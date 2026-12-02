@@ -97,7 +97,7 @@ function paginaHTML(st, r) {
   const selo = /^ia/.test(ot)
     ? `<span class="selo selo-amarelo">${icone("bot")} Resumo gerado pela IA · revise e ajuste</span>`
     : ot === "organizado"
-    ? `<span class="selo selo-verde">${icone("list-tree")} Resumo organizado sem IA${r.origem.partes ? ` · parte ${r.origem.parte} de ${r.origem.partes}` : ""}</span>${nFontes ? ` <button type="button" class="lnk small" data-action="cad-fontes">Ver as ${nFontes === 1 ? "fonte" : `${nFontes} fontes`}</button>` : ""}`
+    ? `<span class="selo selo-verde">${icone("list-tree")} Resumo organizado sem IA${r.origem.partes ? ` · parte ${r.origem.parte} de ${r.origem.partes}` : ""}</span>${nFontes ? ` <button type="button" class="lnk small" data-action="cad-fontes">${nFontes === 1 ? "Ver a fonte" : `Ver as ${nFontes} fontes`}</button>` : ""}`
     : ot === "compilado"
     ? `<span class="selo selo-verde">${icone("list-tree")} Resumo compilado sem IA</span>`
     : "";

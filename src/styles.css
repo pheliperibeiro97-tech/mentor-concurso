@@ -8917,3 +8917,5 @@ details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4p
 .pv-chip.ext-explicita { background: var(--success-soft); color: var(--ink-esmeralda); }
 .pv-chip.ext-incompleta, .pv-chip.ext-inferida { background: var(--warn-soft); color: var(--warn-ink); }
 .pv-chip.ext-nao-localizada { background: var(--danger-soft); color: var(--danger-ink, var(--danger)); }
+/* v0.24b: no celular, o filtro de fontes ocupa a linha toda e os botões vão para baixo. */
+@media (max-width: 560px) { .vf-barra { flex-wrap: wrap; } .vf-barra input[type="search"] { flex: 1 1 100%; } }

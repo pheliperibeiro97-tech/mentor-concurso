@@ -152,7 +152,8 @@ export function abrirExtrairCitacoes(app, docId) {
         if (r.ligadas.length) partes.push(`${plural(r.ligadas.length, "ligada", "ligadas")} a texto que já estava no app`);
         if (r.somadas.length) partes.push(`${plural(r.somadas.length, "origem somada", "origens somadas")} a referência já citada`);
         fechar();
-        toast(`${partes.join("; ") || "Nada novo"}. Veja em Lei Seca › Ler › Referências citadas.`, "ok", { duracao: 9000 });
+        const onde = [...new Set(escolhidos.map((c) => (c.tipo === "juris" ? "Jurisprudência" : "Lei Seca")))].join(" e ");
+        toast(`${partes.join("; ") || "Nada novo"}. Veja em ${onde} › Ler › Referências citadas.`, "ok", { duracao: 9000 });
         app.refresh();
       },
     }),

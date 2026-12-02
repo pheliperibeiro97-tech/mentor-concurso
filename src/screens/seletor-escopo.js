@@ -359,7 +359,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     }).join("");
     const n = estado.sel.size;
     return `
-      ${semMontagemIA() ? `<p class="muted small vf-sem-foco">${icone("list-tree")} <b>Organizar sem IA</b> inclui <b>tudo</b> o que você marcar, na ordem, com a localização de cada trecho. Para recortar por um foco, use «Sintetizar com IA».</p>` : `<label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
+      ${semMontagemIA() ? `<p class="muted small vf-sem-foco">${icone("list-tree")}<span><b>Organizar sem IA</b> inclui <b>tudo</b> o que você marcar, na ordem, com a localização de cada trecho. Para recortar por um foco, use «Sintetizar com IA».</span></p>` : `<label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
         <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="ex.: prescrição e decadência" class="vf-foco" />
       </label>`}
       <div class="vf-barra u-mt-12">
@@ -382,7 +382,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     return `<div class="est-montagem" role="group" aria-label="Como montar o resumo">
       ${op("ia", `${icone("sparkles")} Sintetizar com IA`, "reescreve num texto didático, com a profundidade escolhida")}
       ${op("sem-ia", `${icone("list-tree")} Organizar sem IA`, "copia todos os trechos marcados, na ordem, com a localização")}
-    </div>${semIA ? `<p class="muted small est-sem-ia">${icone("plug")} Sem IA conectada: organizar sem IA funciona normalmente. Sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</p>` : ""}`;
+    </div>${semIA ? `<p class="muted small est-sem-ia">${icone("plug")}<span>Sem IA conectada: organizar sem IA funciona normalmente. Sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</span></p>` : ""}`;
   }
   function modoResumoHTML() {
     if (tipo !== "resumo" || semMontagemIA()) return "";
