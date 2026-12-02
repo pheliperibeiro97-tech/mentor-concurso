@@ -35,7 +35,9 @@
 //     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
 //     resumoGrupo?(incluidos, todos) → texto ao lado do rótulo do grupo (ex.: «2h10»)
-//     rotuloPe?(n, total) → texto do botão principal }
+//     rotuloPe?(n, total) → texto do botão principal
+//     podeAceitar?(incluidos, itens, pv) → false desliga o botão principal (padrão: ao menos 1
+//       incluído). Comparações usam: desmarcar uma renomeação também tem efeito }
 //
 // Ações (data-action) tratadas aqui: pv-incluir, pv-todas, pv-nenhuma, pv-filtro, pv-modo,
 // pv-ant, pv-prox, pv-ir, pv-editar, pv-concluir, pv-cancelar, pv-espiar. As do rodapé
@@ -232,14 +234,15 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
       ? listaHTML(itens, visLista, pv, ad) + (mais > 0 ? `<button type="button" class="btn btn-ghost pv-mais" data-action="pv-mais">Mostrar mais ${Math.min(mais, ad.limite)} <span class="pv-muted">(faltam ${mais})</span></button>` : "")
       : `<p class="pv-vazio">Nenhum item neste filtro.</p>`;
 
+  const pode = ad.podeAceitar ? !!ad.podeAceitar(pvIncluidos(itens, pv), itens, pv) : n > 0;
   const rotulo = ad.rotuloPe ? ad.rotuloPe(n, total, pvIncluidos(itens, pv)) : `${ad.verbo} ${n === total ? contar(n, ad) : `${n} de ${contar(total, ad)}`}`;
   const pe = `<div class="pv-pe">
       ${acoesPe.voltar ? `<button type="button" class="btn btn-ghost" data-action="${acoesPe.voltar}" data-tip-pos="cima-esq" data-tip="Volta à entrada para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>` : ""}
       <span class="pv-sp"></span>
       <button type="button" class="btn btn-ghost pv-descartar" data-action="${acoesPe.descartar}">Descartar</button>
-      <button type="button" class="btn btn-primary" data-action="${acoesPe.aceitar}" ${n ? "" : "disabled"}>${esc(rotulo)}</button>
+      <button type="button" class="btn btn-primary" data-action="${acoesPe.aceitar}" ${pode ? "" : "disabled"}>${esc(rotulo)}</button>
     </div>`;
-  const vazio = !n ? `<p class="pv-aviso-vazio">Nenhum item incluído. Marque ao menos um, ou volte para corrigir a entrada.</p>` : "";
+  const vazio = !pode ? `<p class="pv-aviso-vazio">Nenhum item incluído. Marque ao menos um, ou volte para corrigir a entrada.</p>` : "";
 
   return `<div class="pv-shell${opts.inline ? " pv-shell--inline" : ""}" data-pv-modo="${pv.modo}">${cab}${vazio}${corpo}${pe}</div>`;
 }

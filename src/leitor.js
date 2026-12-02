@@ -2,7 +2,8 @@
 //
 // Abre um material na página escolhida: o TEXTO da página à esquerda e, à direita, as anotações
 // e notas daquela página. No celular, as duas metades viram abas ("Texto" e "Notas").
-// Selecionar um trecho mostra uma barrinha: grifar em 3 cores ou comentar. A anotação fica
+// Selecionar um trecho mostra uma barrinha: grifar em 3 cores, comentar ou GERAR (v0.23: abre o
+// Estúdio só com aquele trecho, e o que nascer dele guarda material e página). A anotação fica
 // ancorada por página + citação + contexto (src/ancoras.js): se a página mudar, ela é
 // reencontrada; se não for achada com segurança, aparece como "a revalidar", com o trecho
 // citado, para o aluno escolher de novo — nunca pintada em outro lugar.
@@ -36,7 +37,8 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   const barra = document.createElement("div");
   barra.className = "leitor-barra";
   barra.hidden = true;
-  barra.innerHTML = Object.entries(CORES).map(([c, rot]) => `<button type="button" class="leitor-cor cor-${c}" data-cor="${c}" title="Grifar: ${esc(rot)}" aria-label="Grifar: ${esc(rot)}"></button>`).join("") + `<button type="button" class="leitor-comentar" data-comentar title="Grifar e comentar">${icone("message-square")}</button>`;
+  barra.innerHTML = Object.entries(CORES).map(([c, rot]) => `<button type="button" class="leitor-cor cor-${c}" data-cor="${c}" title="Grifar: ${esc(rot)}" aria-label="Grifar: ${esc(rot)}"></button>`).join("") + `<button type="button" class="leitor-comentar" data-comentar title="Grifar e comentar" aria-label="Grifar e comentar">${icone("message-square")}</button>`
+    + `<span class="leitor-barra-sep" aria-hidden="true"></span><button type="button" class="leitor-gerar" data-gerar title="Gerar questões ou flashcards deste trecho" aria-label="Gerar questões ou flashcards deste trecho">${icone("sparkles")} Gerar</button>`;
   ov.appendChild(barra);
 
   const pg = () => paginas[idx];
@@ -122,6 +124,18 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (!s) return;
     const b = e.target.closest("button");
     if (!b) return;
+    // GERAR: captura o texto e a origem ANTES de soltar a seleção; não grifa nada.
+    if (b.hasAttribute("data-gerar")) {
+      const texto = (pg().texto || "").slice(s.inicio, s.fim);
+      barra.hidden = true;
+      window.getSelection().removeAllRanges();
+      import("./screens/seletor-escopo.js").then(({ abrirSeletorEscopo }) => abrirSeletorEscopo(app, {
+        titulo: "Gerar do trecho", tipo: "questoes", escolherTipo: true,
+        trecho: { texto, fonteId: docId, fonteTipo: "documento", titulo: d.titulo, pagina: pg().n, topicoId: store.topicoDaPagina(d, pg().n) || null },
+        aoAbrirResultado: () => fechar(),
+      }));
+      return;
+    }
     const a = store.addAnotacao({ docId, pagina: pg().n, inicio: s.inicio, fim: s.fim, cor: b.dataset.cor || "amarelo" });
     barra.hidden = true;
     window.getSelection().removeAllRanges();
@@ -154,6 +168,8 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   // Comentário: grava ao sair do campo.
   caixa.addEventListener("change", (e) => { const id = e.target.dataset && e.target.dataset.nota; if (id) store.editarAnotacao(id, { nota: e.target.value }); });
   const teclas = (e) => {
+    // Outra janela por cima (ex.: o Estúdio aberto pelo «Gerar»): as teclas são dela.
+    if (e.target && e.target !== document.body && !ov.contains(e.target)) return;
     if (e.key === "Escape") { e.preventDefault(); fechar(); }
     if (e.target && /TEXTAREA|INPUT/.test(e.target.tagName)) return;
     if (e.key === "ArrowRight" && idx < paginas.length - 1) { idx++; desenhar(); }

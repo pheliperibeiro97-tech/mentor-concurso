@@ -28,6 +28,9 @@ const TIPOS = {
   mapa: { rotulo: "mapa mental", unidade: ["mapa", "mapas"], padrao: 1, pedeQuantidade: false, semNivel: true, gerar: async (s, e) => [await s.gerarMapaMentalDeEscopo(e)].filter(Boolean), extrair: null },
   resumo: { rotulo: "resumo", unidade: ["resumo", "resumos"], padrao: 1, pedeQuantidade: false, semNivel: true, gerar: (s, e) => s.gerarResumoDeEscopo(e), extrair: null },
 };
+// Saídas que aceitam um TRECHO (v0.23): as que já guardam origem por item. Resumo e mapa ficam de
+// fora até terem onde guardar a página do trecho — não se anuncia o que não funciona.
+const TRECHO_ACEITA = ["questoes", "ce", "flashcards"];
 const SAIDAS = [["resumo", "Resumo", "file-text"], ["questoes", "Questões", "notebook-pen"], ["flashcards", "Flashcards", "layers"], ["mapa", "Mapa mental", "network"]];
 const NIVEIS = [["facil", "Fácil"], ["medio", "Médio"], ["dificil", "Difícil"], ["muito_dificil", "Muito difícil"], ["avancada", "Avançada"]];
 const FONTES_ACERVO = [["material", "Materiais"], ["flashcards", "Flashcards"], ["erros", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
@@ -60,10 +63,18 @@ function contextoDoMaterial(st, doc) {
  *  preSel       ids de fontes já marcadas ("aula:…", "res:…", "doc:…")
  *  cadernoId    caderno onde o resumo nasce
  *  permiteExtrair  questões: oferecer «extrair as que já estão no material»
+ *  trecho       (v0.23) TRECHO SELECIONADO com a origem — { texto, fonteId, fonteTipo: "documento",
+ *               titulo, pagina, topicoId }. Abre direto com a origem resumida («Trecho de X,
+ *               pág. N»), só com as saídas que aceitam trecho (questões MC/C-E e flashcards), e o
+ *               item gerado guarda material, página e citação. Texto solto sem origem não entra.
+ *  aoAbrirResultado  chamado antes de ir para o resultado (o leitor fecha para não cobrir a tela)
  */
 export function abrirSeletorEscopo(app, o = {}) {
   let { tipo = "flashcards" } = o;
-  const { titulo = "Gerar com IA", permiteExtrair = true, escolherTipo = false, docId = "", bis = null, topicoId = null, preSel = null, cadernoId = "" } = o;
+  const { titulo = "Gerar com IA", permiteExtrair = true, escolherTipo = false, docId = "", bis = null, topicoId = null, preSel = null, cadernoId = "", aoAbrirResultado = null } = o;
+  // Contrato do trecho: texto E origem. Sem os dois, ignora (não gera de texto solto).
+  const trecho = o.trecho && String(o.trecho.texto || "").trim() && o.trecho.fonteId ? { ...o.trecho, texto: String(o.trecho.texto).trim() } : null;
+  if (trecho && !TRECHO_ACEITA.includes(tipo)) tipo = "questoes";
   const store = app.store;
   if (!store.iaDisponivel()) return avisoIA(app, titulo);
   const prefs = lerPrefs();
@@ -71,10 +82,10 @@ export function abrirSeletorEscopo(app, o = {}) {
   let cfg = TIPOS[tipo] || TIPOS.flashcards;
   const prefDe = (t) => (prefs[t] || {});
   const pre = new Set([...(preSel || []), ...(topicoId ? fontesDoTopico(store, topicoId) : [])]);
-  const modoInicial = o.varias || pre.size ? "varias" : docId ? "material" : prefs.modo === "varias" ? "varias" : "material";
+  const modoInicial = trecho ? "trecho" : o.varias || pre.size ? "varias" : docId ? "material" : prefs.modo === "varias" ? "varias" : "material";
   const estado = {
     modo: modoInicial, // "material" | "varias" | "acervo"
-    docId: docId || "", matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
+    docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
     n: prefDe(tipo).n || cfg.padrao, dificuldade: prefDe(tipo).dificuldade || "medio",
     sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0,
     cadernoId: cadernoId || "",
@@ -86,6 +97,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   let fecharJanela = () => {};
 
   const trocarTipo = (t) => {
+    if (estado.modo === "trecho" && !TRECHO_ACEITA.includes(t)) return;
     tipo = t; cfg = TIPOS[t];
     estado.n = prefDe(t).n || cfg.padrao;
     estado.dificuldade = prefDe(t).dificuldade || "medio";
@@ -93,7 +105,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   };
   const lembrar = () => {
     const p = lerPrefs();
-    p.modo = estado.modo === "acervo" ? p.modo : estado.modo;
+    p.modo = estado.modo === "acervo" || estado.modo === "trecho" ? p.modo : estado.modo;
     if (cfg.pedeQuantidade) p[tipo] = { n: estado.n, dificuldade: estado.dificuldade };
     if (tipo === "questoes" || tipo === "ce") p.formatoQuestao = tipo === "ce" ? "ce" : "mc";
     gravarPrefs(p);
@@ -105,6 +117,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   // Terminou: fecha a janela e ABRE o resultado (lote filtrado; resumo como página do Caderno).
   function abrirResultado(lote, rot, res) {
     fecharJanela();
+    if (aoAbrirResultado) { try { aoAbrirResultado(); } catch (_) { /* quem abriu já fechou */ } }
     if (tipo === "resumo" && res && res.id) {
       if (estado.cadernoId) store.moverResumoParaCaderno(res.id, estado.cadernoId);
       app.navigate("resumos", { abrirPagina: res.id });
@@ -163,6 +176,26 @@ export function abrirSeletorEscopo(app, o = {}) {
       if (!e.texto) throw new Error("Este material não tem texto para usar.");
       return e;
     }, msgPadrao);
+  }
+
+  // Escopo do TRECHO: o texto selecionado, com material, página e citação na origem (fonte
+  // tipo "documento", como a do material — o selo mostra a página e o filtro por material vale).
+  function escopoTrecho() {
+    const st = store.get();
+    const doc = (st.documentos || []).find((d) => d.id === trecho.fonteId);
+    const tit = trecho.titulo || (doc && doc.titulo) || "material";
+    const pag = trecho.pagina ? `, pág. ${trecho.pagina}` : "";
+    return {
+      texto: trecho.texto,
+      topicoId: trecho.topicoId || null,
+      contexto: `trecho de ${tit}${pag}`,
+      fonte: { tipo: trecho.fonteTipo || "documento", id: trecho.fonteId, titulo: `${tit} · trecho${pag}`, ...(trecho.pagina ? { paginas: [trecho.pagina, trecho.pagina] } : {}), trecho: trecho.texto.length > 160 ? trecho.texto.slice(0, 158) + "…" : trecho.texto },
+      docIds: [trecho.fonteId], bloco: null, modo: "trecho",
+    };
+  }
+  async function gerarDoTrecho() {
+    if (trecho.texto.length < 40) return toast("Trecho curto demais: selecione ao menos uma frase inteira.", "erro");
+    return executar(async () => escopoTrecho(), msgPadrao);
   }
 
   async function gerarVarias() {
@@ -227,10 +260,20 @@ export function abrirSeletorEscopo(app, o = {}) {
   function saidaHTML() {
     if (!escolherTipo) return "";
     const atual = tipo === "ce" ? "questoes" : tipo;
-    return `<div class="est-saidas" role="group" aria-label="O que gerar">${SAIDAS.map(([v, rot, ico]) => `<button type="button" class="est-saida${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}">${icone(ico)}<span>${rot}</span></button>`).join("")}</div>`;
+    const saidas = estado.modo === "trecho" ? SAIDAS.filter(([v]) => TRECHO_ACEITA.includes(v)) : SAIDAS;
+    return `<div class="est-saidas" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico]) => `<button type="button" class="est-saida${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}">${icone(ico)}<span>${rot}</span></button>`).join("")}</div>`;
   }
 
   function origemHTML() {
+    if (estado.modo === "trecho") {
+      const pag = trecho.pagina ? `, pág. ${trecho.pagina}` : "";
+      const t = store.get().topicos.find((x) => x.id === trecho.topicoId);
+      return `<div class="est-trecho">
+        <div class="est-trecho-cab">${icone("quote")} <b>Trecho de ${esc(trecho.titulo || "material")}${esc(pag)}</b>${t ? ` <span class="muted small">· ${esc(t.nome)}</span>` : ""}</div>
+        <blockquote class="est-trecho-txt">${esc(trecho.texto.length > 600 ? trecho.texto.slice(0, 598) + "…" : trecho.texto)}</blockquote>
+        <p class="muted small u-m-0">Gera só deste trecho; o que for criado guarda o material e a página. <button type="button" class="lnk" data-se="trecho-material">Usar o material inteiro</button></p>
+      </div>`;
+    }
     const ops = [["material", "Um material"], ["varias", "Várias fontes"]];
     if (tipo === "resumo") ops.push(["acervo", "Compilar do acervo"]);
     return `<div class="seg est-origem" role="group" aria-label="De onde gerar">${ops.map(([v, rot]) => `<button type="button" data-se="modo" data-v="${v}" class="${estado.modo === v ? "on" : ""}" aria-pressed="${estado.modo === v}">${rot}</button>`).join("")}</div>`;
@@ -332,11 +375,11 @@ export function abrirSeletorEscopo(app, o = {}) {
       rerender = ctx.rerender;
       fecharJanela = ctx.fechar;
       const st = store.get();
-      const podeGerar = estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : estado.modo === "acervo" ? estado.acervo.size > 0 : !!estado.docId;
+      const podeGerar = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : estado.modo === "acervo" ? estado.acervo.size > 0 : !!estado.docId;
       corpo.innerHTML = `
         ${saidaHTML()}
         ${origemHTML()}
-        <div class="est-corpo">${estado.modo === "varias" ? variasHTML() : estado.modo === "acervo" ? acervoHTML(st) : materialHTML(st)}</div>
+        ${estado.modo === "trecho" ? "" : `<div class="est-corpo">${estado.modo === "varias" ? variasHTML() : estado.modo === "acervo" ? acervoHTML(st) : materialHTML(st)}</div>`}
         ${outrasFormasMapaHTML()}
         <div class="est-rodape">
           ${estado.modo === "acervo" ? "" : ajustesHTML(st)}
@@ -348,6 +391,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       const qa = (s) => corpo.querySelectorAll(s);
       ligarCampoMaterial(corpo, st, { id: "escopo-mat", msg: "Escolha o material", incluirVazio: false, aoTrocar: (id) => { estado.docId = id; estado.matBlocos = []; estado.partesAbertas = false; rerender(); } });
       qa('[data-se="saida"]').forEach((b) => b.addEventListener("click", () => { const v = b.dataset.v; trocarTipo(v === "questoes" && lerPrefs().formatoQuestao === "ce" ? "ce" : v); rerender(); }));
+      q('[data-se="trecho-material"]')?.addEventListener("click", () => { estado.modo = "material"; estado.docId = trecho.fonteId; estado.matBlocos = []; rerender(); });
       qa('[data-se="modo"]').forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.v; rerender(); }));
       q('[data-se="partes"]')?.addEventListener("click", () => { estado.partesAbertas = !estado.partesAbertas; rerender(); });
       qa('[data-se="matbloco"]').forEach((chk) => chk.addEventListener("change", (e) => {
@@ -405,6 +449,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       }));
       q('[data-se="gerar"]')?.addEventListener("click", () => {
         if (ocupado) return;
+        if (estado.modo === "trecho") return gerarDoTrecho();
         if (estado.modo === "varias") return gerarVarias();
         if (estado.modo === "acervo") return compilarAcervo();
         return gerarDeMaterial();

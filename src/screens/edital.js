@@ -2,7 +2,7 @@
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
 import { filaHTML, ligarFila } from "../fila-confirmar.js";
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
-import { pvFocoVisivel } from "../revisao-lote.js";
+import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
 import { esc, fmtData, urlSegura } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
@@ -134,60 +134,61 @@ function sugIAHTML(store, carregando = "", rel = null) {
         .join("")}
     </div>
     ${!nProvas ? `<p class="muted small u-m-0 u-mb-4">${icone("bar-chart-3")} Você ainda não importou provas — a opção pelas suas provas (a mais confiável) aparece depois da primeira importação.</p>` : ""}
-    ${rel ? sugResultadoHTML(!!store.coberturaOficial(), rel) : ""}
+    ${rel && !rel.itens.length ? `<div class="muted small u-mt-12">A pesquisa não retornou sugestões aplicáveis aos seus tópicos.${rel.fonte === "web" ? " Defina a banca e o cargo do concurso para melhorar a busca." : ""}</div>` : ""}
   </div>`;
 }
-function sugResultadoHTML(temOficial, r) {
-  if (!r.itens.length) {
-    return `<div class="muted small u-mt-12">A pesquisa não retornou sugestões aplicáveis aos seus tópicos.${r.fonte === "web" ? " Defina a banca e o cargo do concurso para melhorar a busca." : ""}</div>`;
-  }
+// SUGESTÃO DE RELEVÂNCIA na revisão em lote (v0.23): tópico, a mudança por NÍVEL («Média 40% →
+// Alta 70%»), a origem (tema/prova/web) e a confiança. Baixar a relevância começa de fora e,
+// se marcado, a linha diz que baixa. Temas do material sem tópico no edital = grupo travado.
+const relNivelTxt = (peso) => (peso > 0 ? `${relNamedNome({ peso })} ${peso}%` : "sem relevância");
+function itensSugRel(store, r) {
+  const st = store.get();
+  const discDe = (id) => { const t = st.topicos.find((x) => x.id === id); const d = t && st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : "Sem disciplina"; };
+  return [
+    ...r.itens.map((it) => ({ ...it, _disc: discDe(it.topicoId) })),
+    ...(r.naoEncontrados || []).map((n) => ({ _sem: true, nome: n })),
+  ];
+}
+function adSugRel(store, r, estado) {
+  const temOficial = !!store.coberturaOficial();
   const cabec =
     r.fonte === "provas"
-      ? `Pelas suas provas: ${plural(r.itens.length, "tópico", "tópicos")} com questões (de ${r.total} analisadas). A relevância é a participação na prova.`
+      ? `Pelas suas provas (${plural(r.total || 0, "questão analisada", "questões analisadas")}): a relevância é a participação do tema na prova.`
       : r.fonte === "material"
-        ? `De “${esc(r.titulo)}”: ${plural(r.itens.length, "tópico", "tópicos")} em ${plural(r.disciplinas, "disciplina", "disciplinas")}. O percentual é a fatia do tema DENTRO da disciplina; o nível vem do acumulado (primeiros 50% = 95, até 75% = 70, até 90% = 40, resto = 15).`
-        : `Pela web: estimativa de relevância por tópico — confira nas fontes abaixo.`;
-  const linhas = r.itens
-    .map((it, i) => {
-      const sobe = it.pesoSugerido > (it.atual || 0);
-      return `<li class="sug-item">
-        <input type="checkbox" class="sug-cb" data-i="${i}" ${sobe ? "checked" : ""} />
-        <span class="sug-nome">${esc(it.nome)}
-          ${it.tema ? `<span class="sug-origem muted small">${icone("corner-down-right")} de “${esc(it.tema)}”${it.pct != null ? ` — ${String(it.pct).replace(".", ",")}% de ${esc(it.disciplina || "")}` : ""}</span>` : ""}
-        </span>
-        <span class="sug-mud"><span class="muted small">${it.atual ? it.atual + "%" : "—"}</span> → <b>${it.pesoSugerido}%</b></span>
-        ${it.n != null ? `<span class="muted small">${it.n} ${it.n === 1 ? "questão" : "questões"}</span>` : ""}
-        ${it.confianca ? `<span class="mini-tag">confiança ${esc(it.confianca)}</span>` : ""}
-      </li>`;
-    })
-    .join("");
-  const fontes =
-    r.fonte === "web" && r.fontesWeb && r.fontesWeb.length
-      ? `<div class="sug-fontes muted small">${icone("globe")} Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ↗</a>`).join(" · ")}</div>`
-      : "";
-  // O que NÃO casou importa tanto quanto o que casou: "Organização dos Poderes" é o maior tema de
-  // Constitucional (21%) e não tem tópico equivalente no edital do TJSP — está repartido em Poder
-  // Legislativo, Executivo, Judiciário e Funções Essenciais. Escondido num contador, isso vira
-  // um buraco silencioso no seu plano; listado, você marca esses à mão.
-  const forasteiros =
-    r.naoEncontrados && r.naoEncontrados.length
-      ? `<details class="sug-fora u-mt-8">
-           <summary class="lnk">${icone("triangle-alert")} ${plural(r.naoEncontrados.length, "tema do material ficou", "temas do material ficaram")} sem tópico correspondente no seu edital</summary>
-           <p class="muted small u-mt-4 u-mb-4">Ou o edital não tem esse tema, ou ele está repartido em vários itens (o caso de “Organização dos Poderes”). Defina a relevância desses à mão, no tópico certo.</p>
-           <ul class="sug-fora-lista muted small">${r.naoEncontrados.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
-         </details>`
-      : "";
-  return `<div class="sug-resultado">
-    <div class="muted small u-mt-12 u-mb-8">${cabec} Marcadas as que aumentam a relevância:</div>
-    <ul class="sug-lista">${linhas}</ul>
-    ${forasteiros}
-    ${fontes}
-    ${temOficial ? `<label class="inline small u-mt-8 u-mb-8"><input type="checkbox" id="sug-dividir" /> ${icone("scale")} Dividir a relevância entre tópicos do <b>mesmo item do edital</b> (quando um item virou vários tópicos — evita inflar a soma)</label>` : ""}
-    <div class="form-acoes" style="justify-content:flex-start">
-      <button class="btn btn-primary btn-sm" data-action="sug-aplicar">Aplicar relevância aos selecionados</button>
-      ${r.fonte === "web" ? `<button class="btn btn-ghost btn-sm" data-action="sug-imprimir" data-tip="Gera um documento com a tabela, o detalhamento e as fontes — imprima ou salve em PDF.">${icone("printer")} Imprimir / salvar PDF da pesquisa</button>` : ""}
-    </div>
-  </div>`;
+        ? `De “${esc(r.titulo)}”: o percentual é a fatia do tema dentro da disciplina; o nível vem do acumulado (primeiros 50% = 95, até 75% = 70, até 90% = 40, resto = 15).`
+        : `Pela web: estimativa — confira nas fontes.`;
+  const fontes = r.fonte === "web" && (r.fontesWeb || []).length
+    ? ` Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ↗</a>`).join(" · ")}`
+    : "";
+  return {
+    singular: "tópico", plural: "tópicos", verbo: "Aplicar", masc: true,
+    titulo: (x) => x.nome,
+    travado: (x) => (x._sem ? "sem tópico correspondente no seu edital" : ""),
+    alertaNaLinha: false,
+    atencao: (x) => (!x._sem && /baixa/i.test(x.confianca || "") ? "confiança baixa" : ""),
+    foraInicial: (x) => x._sem || !(x.pesoSugerido > (x.atual || 0)),
+    grupo: (x) => (x._sem ? { chave: "~sem", rotulo: "Temas sem tópico no seu edital", ordem: 99 } : { chave: x._disc, rotulo: x._disc, ordem: 0 }),
+    resumoGrupo: (incl, todos) => (todos[0] && todos[0]._sem ? `${todos.length} · defina à mão, no tópico certo` : `${todos.length}`),
+    legenda: () => `${cabec}${fontes} Vem marcado o que AUMENTA a relevância.`,
+    ferramentas: () => [
+      temOficial ? `<button type="button" class="btn btn-ghost btn-sm${estado.dividir ? " on" : ""}" data-action="sug-dividir" aria-pressed="${!!estado.dividir}" data-tip="Quando um item do edital oficial virou vários tópicos seus, divide a relevância entre eles (não infla a soma).">${icone("scale")} Dividir no mesmo item do edital</button>` : "",
+      r.fonte === "web" ? `<button type="button" class="btn btn-ghost btn-sm" data-action="sug-imprimir" data-tip="Documento com a tabela, o detalhamento e as fontes — imprima ou salve em PDF.">${icone("printer")} Imprimir</button>` : "",
+    ].join(""),
+    rotuloPe: (n) => (n ? `Aplicar relevância a ${plural(n, "tópico", "tópicos")}` : "Aplicar"),
+    linha: (x, i, { modo, pv }) => {
+      if (x._sem) return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}<p class="pv-ju-efeito">Ou o edital não tem esse tema, ou ele está repartido em vários itens. Defina a relevância à mão, no tópico certo.</p>`;
+      const dentro = !pv.fora.has(i);
+      const atual = x.atual || 0, novo = x.pesoSugerido;
+      const origem = x.tema ? `<span class="pv-chip">de “${esc(x.tema)}”${x.pct != null ? ` · ${String(x.pct).replace(".", ",")}%` : ""}</span>` : "";
+      const nq = x.n != null ? `<span class="pv-chip">${plural(x.n, "questão", "questões")}</span>` : "";
+      const conf = x.confianca && !/baixa/i.test(x.confianca) ? `<span class="pv-chip">confiança ${esc(x.confianca)}</span>` : ""; // baixa já vem no alerta
+      const efeito = !dentro ? `Desmarcado: fica em ${relNivelTxt(atual)}.` : novo > atual ? `Sobe de ${relNivelTxt(atual)} para <b>${relNivelTxt(novo)}</b>.` : novo < atual ? `<b>Baixa</b> de ${relNivelTxt(atual)} para ${relNivelTxt(novo)}.` : `Fica igual (${relNivelTxt(novo)}).`;
+      return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}
+        ${origem || nq || conf ? `<div class="pv-meta">${origem}${nq}${conf}</div>` : ""}
+        <p class="pv-ju-efeito">${efeito}</p>`;
+    },
+    editor: null,
+  };
 }
 // Documento imprimível (→ PDF pelo navegador) com o resumo da pesquisa de relevância.
 function printSugRel(r) {
@@ -220,7 +221,6 @@ function oficialHTML(store, recolar = false, diff = null) {
   };
   const opcoesTop = st.topicos.map((t) => `<option value="${t.id}">${esc(nomeDe(t))}</option>`).join("");
   // Fase 5: re-reconciliação (diff) — quando há checklist e o usuário re-colou um novo edital.
-  if (r && diff) return oficialDiffHTML(diff);
   if (r && recolar) {
     return `<div class="card oficial-card">
       <h3>${icone("clipboard-list")} Revalidar o checklist da banca (ver o que mudou)</h3>
@@ -272,23 +272,79 @@ function oficialHTML(store, recolar = false, diff = null) {
     <div class="form-acoes"><button class="btn btn-ghost btn-sm" data-action="oficial-recolar" data-tip="Colar um edital novo/retificado e ver o que mudou (preserva o que você já mapeou).">${icone("repeat-2")} Revalidar (edital novo)</button><button class="btn btn-ghost btn-sm lnk-danger" data-action="limpar-oficial">Limpar checklist</button></div>
   </div>`;
 }
-// Relatório do DIFF (Fase 5): o que mudou entre o checklist atual e o novo edital colado.
-function oficialDiffHTML(d) {
-  const lista = (arr, ico) => arr.length ? `<ul class="oficial-lista">${arr.map((i) => `<li class="oficial-lac"><span class="oficial-ref">${ico} ${esc(i.ref)}${i.disciplina ? ` <span class="muted small">(${esc(i.disciplina)})</span>` : ""}</span></li>`).join("")}</ul>` : `<p class="muted small u-mt-4 u-mb-8">— nenhum —</p>`;
-  const renoms = d.renomeacoes.length
-    ? `<div class="muted small u-mt-12 u-mb-4">${icone("repeat-2")} <b>Possíveis renomeações</b> (o nome antigo vira sinônimo do tópico, preservando a cobertura):</div>
-       <ul class="oficial-lista">${d.renomeacoes.map((rn, i) => `<li class="oficial-lac"><input type="checkbox" class="renom-cb" data-i="${i}" ${rn.topicoId ? "checked" : ""} /> <span class="oficial-ref"><b>${esc(rn.de)}</b> → <b>${esc(rn.para)}</b>${rn.topicoId ? "" : ` <span class="muted small">(sem tópico vinculado — não cria sinônimo)</span>`}</span></li>`).join("")}</ul>`
-    : "";
-  return `<div class="card oficial-card">
-    <h3>${icone("repeat-2")} O que mudou no edital</h3>
-    <p class="muted small">Compare com o checklist atual e confirme. <b>${d.mantidos}</b> ${d.mantidos === 1 ? "item segue igual" : "itens seguem iguais"}.</p>
-    <div class="muted small u-mt-8 u-mb-4">${icone("plus")} <b>Novos</b> (${d.novos.length}) — passam a ser conferidos (viram lacuna se não tiver tópico):</div>
-    ${lista(d.novos, icone("plus"))}
-    <div class="muted small u-mt-8 u-mb-4">${icone("minus")} <b>Removidos</b> (${d.removidos.length}) — saem do checklist (seu tópico vira "extra"):</div>
-    ${lista(d.removidos, icone("minus"))}
-    ${renoms}
-    <div class="form-acoes"><button class="btn btn-ghost" data-action="oficial-cancelar-diff">Cancelar</button><button class="btn btn-primary" data-action="oficial-aplicar-diff">Aplicar mudanças</button></div>
-  </div>`;
+// COMPARAÇÃO DO EDITAL (v0.23): o que mudou entre o checklist atual e o edital novo, na revisão
+// em lote — cada mudança decidida por si, com o efeito escrito na linha. Grupos: Renomeados
+// (o mesmo item com nome novo), Novos e Saíram. Renomeado recusado = o novo entra e o antigo sai.
+function itensDiffOficial(d) {
+  const ren = d.renomeacoes || [];
+  const deRen = new Set(ren.map((r) => r.de)), paraRen = new Set(ren.map((r) => r.para));
+  return [
+    ...ren.map((r) => ({ grp: "ren", ...r })),
+    ...d.novos.filter((x) => !paraRen.has(x.ref)).map((x) => ({ grp: "novo", ref: x.ref, disciplina: x.disciplina || "" })),
+    ...d.removidos.filter((x) => !deRen.has(x.ref)).map((x) => ({ grp: "rem", ref: x.ref, disciplina: x.disciplina || "" })),
+  ];
+}
+// Efeito real das escolhas, para o rodapé: renomeação recusada conta como 1 novo + 1 saída.
+function efeitoDiffOficial(itens, pv) {
+  const c = { ren: 0, novo: 0, rem: 0 };
+  itens.forEach((x, i) => {
+    const dentro = !pv.fora.has(i);
+    if (x.grp === "ren") { if (dentro) c.ren++; else { c.novo++; c.rem++; } }
+    else if (dentro) c[x.grp]++;
+  });
+  return c;
+}
+function adDiffOficial(store, d, itens) {
+  const ROT = { ren: "Renomeados", novo: "Novos no edital", rem: "Saíram do edital" };
+  const ORD = { ren: 0, novo: 1, rem: 2 };
+  const topicoDe = (ref) => { const t = store.acharTopicoPorNome(ref); return t ? t.nome : ""; };
+  let pvAtual = null;
+  return {
+    singular: "mudança", plural: "mudanças", verbo: "Aplicar",
+    titulo: (x) => (x.grp === "ren" ? `${x.de} → ${x.para}` : x.ref),
+    alertaNaLinha: false,
+    atencao: () => "",
+    grupo: (x) => ({ chave: x.grp, rotulo: ROT[x.grp], ordem: ORD[x.grp] }),
+    resumoGrupo: (incl, todos) => `${todos.length}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "marcado" : "marcados"}` : ""}`,
+    legenda: () => `${plural(d.mantidos, "item segue igual", "itens seguem iguais")} (com o que você dispensou). Tudo vem marcado como no edital novo: desmarque o que não quiser aplicar.`,
+    podeAceitar: (incl, its, pv) => { pvAtual = pv; const c = efeitoDiffOficial(its, pv); return c.ren + c.novo + c.rem > 0; },
+    rotuloPe: () => {
+      const c = pvAtual ? efeitoDiffOficial(itens, pvAtual) : { ren: 0, novo: 0, rem: 0 };
+      const p = [c.ren ? plural(c.ren, "renomeação", "renomeações") : "", c.novo ? plural(c.novo, "novo", "novos") : "", c.rem ? plural(c.rem, "saída", "saídas") : ""].filter(Boolean);
+      return p.length ? `Aplicar ${p.join(" · ")}` : "Aplicar";
+    },
+    linha: (x, i, { modo, pv }) => {
+      const dentro = !pv.fora.has(i);
+      const disc = x.disciplina ? `<div class="pv-meta"><span class="pv-chip">${esc(x.disciplina)}</span></div>` : "";
+      if (x.grp === "ren") {
+        const t = x.topicoId ? (store.get().topicos.find((y) => y.id === x.topicoId) || {}).nome : "";
+        return `${pvTexto(`<s>${esc(x.de)}</s> → <b>${esc(x.para)}</b>`, i, modo)}
+          <p class="pv-ju-efeito">${dentro
+            ? `É o mesmo item com nome novo: continua como estava no checklist${t ? `, e o seu tópico «${esc(t)}» ganha o nome novo como sinônimo (a cobertura continua)` : ""}.`
+            : `Desmarcado: o nome novo entra como item novo e o antigo sai do checklist${t ? ` (o tópico «${esc(t)}» passa a «extra»)` : ""}.`}</p>`;
+      }
+      if (x.grp === "novo") {
+        const t = topicoDe(x.ref);
+        return `${pvTexto(`<b>${esc(x.ref)}</b>`, i, modo)}${disc}
+          <p class="pv-ju-efeito">${dentro ? (t ? `Entra no checklist, já coberto pelo seu tópico «${esc(t)}».` : "Entra no checklist como lacuna (ainda sem tópico seu).") : "Desmarcado: não entra no checklist."}</p>`;
+      }
+      const t = topicoDe(x.ref);
+      return `${pvTexto(`<s>${esc(x.ref)}</s>`, i, modo)}${disc}
+        <p class="pv-ju-efeito">${dentro ? `Sai do checklist${t ? `; o seu tópico «${esc(t)}» continua, como «extra»` : ""}.` : "Desmarcado: fica no checklist, mesmo fora do edital novo."}</p>`;
+    },
+    editor: null,
+  };
+}
+// Decisões da revisão → o que o store aplica.
+function decisaoDiffOficial(d, itens, pv) {
+  const novosIncluidos = [], removerRefs = [], renomeacoes = [];
+  itens.forEach((x, i) => {
+    const dentro = !pv.fora.has(i);
+    if (x.grp === "ren") { if (dentro) renomeacoes.push({ de: x.de, para: x.para, topicoId: x.topicoId || null }); else { novosIncluidos.push(x.para); removerRefs.push(x.de); } }
+    else if (x.grp === "novo") { if (dentro) novosIncluidos.push(x.ref); }
+    else if (dentro) removerRefs.push(x.ref);
+  });
+  return { novosItens: d.novosItens, novosIncluidos, removerRefs, renomeacoes };
 }
 
 // ---- Fase 4: Plano do cursinho (aulas) ----
@@ -1275,7 +1331,12 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
         ligarAulasArvore(corpo, estado);
         return;
       }
-      if (estado.diff) { corpo.innerHTML = aulasDiffHTML(estado.diff, store.get()); return; }
+      if (estado.diff) {
+        corpo.closest(".mm-modal")?.classList.add("mm-modal--pv");
+        if (!estado.dItens) { estado.dItens = itensDiffAulas(estado.diff, store.get()); estado.dPv = novoPv(); }
+        corpo.innerHTML = pvHTML(estado.dItens, estado.dPv, adDiffAulas(estado.dItens), { voltar: "aulas-cancelar-diff", descartar: "descartar-aulas", aceitar: "aulas-aplicar-diff" });
+        return;
+      }
       corpo.innerHTML = aulasAddInputHTML(estado);
       const aulasFile = corpo.querySelector("#aulas-file");
       if (!aulasFile) return;
@@ -1316,6 +1377,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
     },
     handlers: ({ rerender, fechar, corpo }) => ({
       ...aulasArvoreAcoes({ est: estado, corpo, rerender, store }),
+      ...pvAcoes({ get: () => (estado.diff && estado.dItens ? { itens: estado.dItens, pv: estado.dPv, ad: adDiffAulas(estado.dItens) } : null), rerender, corpo }),
       "aulas-modo": (el) => { const ta = corpo.querySelector("#aulas-texto"); if (ta) estado.texto = ta.value; estado.modo = el.getAttribute("data-modo"); rerender(); },
       "aulas-add-cancelar": () => fechar(),
       "aulas-add-continuar": () => {
@@ -1325,7 +1387,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
         if (estado.modo === "atualizar") {
           const diff = store.diffAulasCursinho(parseAulas(texto, store.get().disciplinas));
           if (!diff.novas.length && !diff.removidas.length) { fechar(); return toast("Nenhuma diferença em relação à grade atual.", "ok"); }
-          estado.diff = diff; rerender();
+          estado.diff = diff; estado.dItens = null; rerender();
         } else {
           const estrutura = parseAulas(texto, store.get().disciplinas).map((a) => ({ nome: a.nome || "", topicos: [...(a.topicos || [])], disciplina: a.disciplina || null }));
           if (!estrutura.length) return toast("Não reconheci aulas no texto.", "erro");
@@ -1344,12 +1406,11 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
         fechar(); app.refresh();
       },
       // Diff (atualizar)
-      "aulas-cancelar-diff": () => { estado.diff = null; rerender(); },
+      "aulas-cancelar-diff": () => { estado.diff = null; estado.dItens = null; estado.dPv = null; corpo.closest(".mm-modal")?.classList.remove("mm-modal--pv"); rerender(); },
       "aulas-aplicar-diff": () => {
-        if (!estado.diff) return;
-        const renomearIds = [...corpo.querySelectorAll(".aula-ren-cb:checked")].map((cb) => cb.getAttribute("data-id"));
-        const removerIds = [...corpo.querySelectorAll(".aula-rem-cb:checked")].map((cb) => cb.getAttribute("data-id"));
-        const r = store.aplicarAulasDiff(estado.diff, renomearIds, removerIds);
+        if (!estado.diff || !estado.dItens) return;
+        const dec = decisaoDiffAulas(estado.dItens, estado.dPv);
+        const r = store.aplicarAulasDiff(estado.diff, dec.renomearIds, dec.removerIds, dec.novasIncluidas);
         toast(`Grade atualizada: ${plural(r.add, "nova", "novas")}, ${plural(r.rem, "removida", "removidas")}${r.ren ? `, ${plural(r.ren, "renomeação", "renomeações")}` : ""}.`);
         fechar(); app.refresh();
       },
@@ -1459,9 +1520,20 @@ function abrirSugestaoIA(app) {
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo) => {
+      const revisando = !!(estado.rel && estado.rel.itens && estado.rel.itens.length);
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", revisando);
+      if (revisando) {
+        if (!estado.pv || estado.pv.ref !== estado.rel) { estado.itens = itensSugRel(store, estado.rel); estado.pv = novoPv(); estado.pv.ref = estado.rel; }
+        corpo.innerHTML = pvHTML(estado.itens, estado.pv, adSugRel(store, estado.rel, estado), { voltar: "sug-voltar", descartar: "sug-descartar", aceitar: "sug-aplicar" });
+        return;
+      }
       corpo.innerHTML = sugIAHTML(store, estado.carregando, estado.rel);
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.pv && estado.itens && estado.rel && estado.rel.itens.length ? { itens: estado.itens, pv: estado.pv, ad: adSugRel(store, estado.rel, estado) } : null), rerender, corpo }),
+      "sug-voltar": () => { estado.rel = null; estado.pv = null; estado.itens = null; rerender(); },
+      "sug-descartar": () => fechar(),
+      "sug-dividir": () => { estado.dividir = !estado.dividir; rerender(); corpo.querySelector('[data-action="sug-dividir"]')?.focus({ preventScroll: true }); },
       "sug-provas": async () => {
         if (!store.iaDisponivel()) return avisoIA(app, "Sugerir relevância pelas provas");
         estado.carregando = "provas"; estado.rel = null; rerender();
@@ -1504,13 +1576,12 @@ function abrirSugestaoIA(app) {
       },
       "sug-aplicar": () => {
         if (!estado.rel) return;
-        let sel = [...corpo.querySelectorAll(".sug-cb:checked")]
-          .map((cb) => estado.rel.itens[parseInt(cb.getAttribute("data-i"), 10)])
-          .filter(Boolean)
+        let sel = (estado.itens || [])
+          .filter((it, i) => !it._sem && !estado.pv.fora.has(i))
           .map((it) => ({ topicoId: it.topicoId, peso: it.pesoSugerido }));
         if (!sel.length) return toast("Selecione ao menos um tópico.", "erro");
         let dividiu = 0;
-        if (corpo.querySelector("#sug-dividir")?.checked) {
+        if (estado.dividir) {
           const grupos = {};
           sel.forEach((s) => { const ref = store.itemOficialDoTopico(s.topicoId) || "__" + s.topicoId; (grupos[ref] = grupos[ref] || []).push(s); });
           sel = Object.values(grupos).flatMap((g) => { if (g.length > 1) dividiu += g.length; return g.map((s) => ({ ...s, peso: Math.max(1, Math.round(s.peso / g.length)) })); });
@@ -1533,7 +1604,13 @@ function abrirOficial(app) {
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
-      corpo.innerHTML = oficialHTML(store, estado.recolar, estado.diff);
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", !!estado.diff);
+      if (estado.diff) {
+        if (!estado.dItens) { estado.dItens = itensDiffOficial(estado.diff); estado.dPv = novoPv(); }
+        corpo.innerHTML = pvHTML(estado.dItens, estado.dPv, adDiffOficial(store, estado.diff, estado.dItens), { voltar: "oficial-cancelar-diff", descartar: "oficial-descartar-diff", aceitar: "oficial-aplicar-diff" });
+        return;
+      }
+      corpo.innerHTML = oficialHTML(store, estado.recolar, null);
       // arquivo (cola na textarea) + vínculo de lacuna a tópico (select change).
       const oficialFile = corpo.querySelector("#oficial-file");
       if (oficialFile) {
@@ -1551,6 +1628,7 @@ function abrirOficial(app) {
       );
     },
     handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => (estado.diff && estado.dItens ? { itens: estado.dItens, pv: estado.dPv, ad: adDiffOficial(store, estado.diff, estado.dItens) } : null), rerender, corpo }),
       "toggle-oficial": () => fechar(), // botão "Cancelar" no estado inicial (sem checklist)
       "conferir-oficial": () => {
         const texto = corpo.querySelector("#oficial-texto").value;
@@ -1574,15 +1652,17 @@ function abrirOficial(app) {
         if (!texto.trim()) return toast("Cole o novo edital.", "erro");
         const diff = store.diffEditalOficial(separarEdital(texto));
         if (!diff.novos.length && !diff.removidos.length) { estado.diff = null; estado.recolar = false; rerender(); return toast("Nenhuma diferença em relação ao edital atual.", "ok"); }
-        estado.diff = diff; rerender();
+        estado.diff = diff; estado.dItens = null; rerender();
       },
-      "oficial-cancelar-diff": () => { estado.diff = null; estado.recolar = false; rerender(); },
+      // Voltar: ao edital colado, para corrigir. Descartar: fica tudo como estava.
+      "oficial-cancelar-diff": () => { estado.diff = null; estado.dItens = null; estado.dPv = null; rerender(); },
+      "oficial-descartar-diff": () => { estado.diff = null; estado.dItens = null; estado.dPv = null; estado.recolar = false; rerender(); },
       "oficial-aplicar-diff": () => {
-        if (!estado.diff) return;
-        const renoms = estado.diff.renomeacoes.filter((_, i) => corpo.querySelector(`.renom-cb[data-i="${i}"]`)?.checked);
-        const n = store.aplicarEditalOficialDiff(estado.diff.novosItens, renoms);
-        toast(`Edital atualizado: ${plural(n, "item", "itens")}${renoms.length ? `, ${plural(renoms.length, "renomeação aplicada", "renomeações aplicadas")}` : ""}.`);
-        estado.diff = null; estado.recolar = false; rerender();
+        if (!estado.diff || !estado.dItens) return;
+        const r = store.aplicarEditalOficialDiff(decisaoDiffOficial(estado.diff, estado.dItens, estado.dPv));
+        const p = [r.renomeados ? plural(r.renomeados, "renomeação", "renomeações") : "", r.novos ? plural(r.novos, "novo", "novos") : "", r.removidos ? plural(r.removidos, "saída", "saídas") : ""].filter(Boolean);
+        toast(`Checklist atualizado (${plural(r.itens, "item", "itens")})${p.length ? `: ${p.join(", ")}` : ""}.`);
+        estado.diff = null; estado.dItens = null; estado.dPv = null; estado.recolar = false; rerender();
       },
       "limpar-oficial": async () => {
         if (await confirmar("Limpar o checklist da banca? (não apaga seus tópicos)")) { store.limparEditalOficial(); rerender(); }
@@ -1591,25 +1671,70 @@ function abrirOficial(app) {
   });
 }
 
-function aulasDiffHTML(d, st) {
+// COMPARAÇÃO DA GRADE (v0.23), no mesmo molde da do edital: Renomeadas, Novas e Removidas.
+// Renomeação recusada = a aula nova entra separada e a antiga FICA (aula guarda vínculos).
+function itensDiffAulas(d, st) {
+  const ren = d.renomeacoes || [];
+  const deRen = new Set(ren.map((r) => r.aulaId)), paraRen = new Set(ren.map((r) => r.paraChave));
   const discDe = (a) => { const x = (st.disciplinas || []).find((y) => y.id === a.disciplinaId); return x ? x.nome : (a.disciplinaNome || ""); };
-  const novas = d.novas.length
-    ? `<ul class="oficial-lista">${d.novas.map((e) => `<li class="oficial-lac"><span class="oficial-ref">${icone("plus")} ${e.disciplina ? `<span class="muted small">${esc(e.disciplina)} · </span>` : ""}${esc(e.nome)} <span class="muted small">(${plural((e.topicos || []).length, "assunto", "assuntos")})</span></span></li>`).join("")}</ul>`
-    : `<p class="muted small u-mt-4 u-mb-8">— nenhuma —</p>`;
-  const removidas = d.removidas.length
-    ? `<ul class="oficial-lista">${d.removidas.map((a) => `<li class="oficial-lac"><input type="checkbox" class="aula-rem-cb" data-id="${a.id}" checked /> <span class="oficial-ref">${icone("minus")} ${discDe(a) ? `<span class="muted small">${esc(discDe(a))} · </span>` : ""}${esc(a.nome)}</span></li>`).join("")}</ul>`
-    : `<p class="muted small u-mt-4 u-mb-8">— nenhuma —</p>`;
-  const renoms = d.renomeacoes.length
-    ? `<div class="muted small u-mt-12 u-mb-4">${icone("repeat-2")} <b>Possíveis renomeações</b> (mantém os tópicos da aula):</div>
-       <ul class="oficial-lista">${d.renomeacoes.map((rn) => `<li class="oficial-lac"><input type="checkbox" class="aula-ren-cb" data-id="${rn.aulaId}" checked /> <span class="oficial-ref"><b>${esc(rn.de)}</b> → <b>${esc(rn.para)}</b></span></li>`).join("")}</ul>`
-    : "";
-  return `<div class="card cursinho-card">
-    <h3>${icone("repeat-2")} O que mudou na grade</h3>
-    <div class="muted small u-mt-8 u-mb-4">${icone("plus")} <b>Novas aulas</b> (${d.novas.length}):</div>${novas}
-    <div class="muted small u-mt-8 u-mb-4">${icone("minus")} <b>Removidas</b> (${d.removidas.length}) — marque as que quer remover:</div>${removidas}
-    ${renoms}
-    <div class="form-acoes"><button class="btn btn-ghost" data-action="aulas-cancelar-diff">Cancelar</button><button class="btn btn-primary" data-action="aulas-aplicar-diff">Aplicar mudanças</button></div>
-  </div>`;
+  return [
+    ...ren.map((r) => ({ grp: "ren", ...r })),
+    ...d.novas.filter((e) => !paraRen.has(e._n)).map((e) => ({ grp: "nova", nome: e.nome, disciplina: e.disciplina || "", assuntos: e.topicos || [], _n: e._n })),
+    ...d.removidas.filter((a) => !deRen.has(a.id)).map((a) => ({ grp: "rem", id: a.id, nome: a.nome, disciplina: discDe(a), nTopicos: (a.topicoIds || []).length })),
+  ];
+}
+function efeitoDiffAulas(itens, pv) {
+  const c = { ren: 0, nova: 0, rem: 0 };
+  itens.forEach((x, i) => {
+    const dentro = !pv.fora.has(i);
+    if (x.grp === "ren") { if (dentro) c.ren++; else c.nova++; }
+    else if (dentro) c[x.grp]++;
+  });
+  return c;
+}
+function adDiffAulas(itens) {
+  const ROT = { ren: "Renomeadas", nova: "Novas na grade", rem: "Saíram da grade" };
+  const ORD = { ren: 0, nova: 1, rem: 2 };
+  let pvAtual = null;
+  return {
+    singular: "mudança", plural: "mudanças", verbo: "Aplicar",
+    titulo: (x) => (x.grp === "ren" ? `${x.de} → ${x.para}` : x.nome),
+    alertaNaLinha: false,
+    atencao: () => "",
+    grupo: (x) => ({ chave: x.grp, rotulo: ROT[x.grp], ordem: ORD[x.grp] }),
+    resumoGrupo: (incl, todos) => `${todos.length}${incl.length !== todos.length ? ` · ${incl.length} ${incl.length === 1 ? "marcada" : "marcadas"}` : ""}`,
+    legenda: () => "Tudo vem marcado como na grade nova: desmarque o que não quiser aplicar. Tópicos do edital e o seu progresso nunca são apagados.",
+    podeAceitar: (incl, its, pv) => { pvAtual = pv; const c = efeitoDiffAulas(its, pv); return c.ren + c.nova + c.rem > 0; },
+    rotuloPe: () => {
+      const c = pvAtual ? efeitoDiffAulas(itens, pvAtual) : { ren: 0, nova: 0, rem: 0 };
+      const p = [c.ren ? plural(c.ren, "renomeação", "renomeações") : "", c.nova ? plural(c.nova, "nova", "novas") : "", c.rem ? plural(c.rem, "remoção", "remoções") : ""].filter(Boolean);
+      return p.length ? `Aplicar ${p.join(" · ")}` : "Aplicar";
+    },
+    linha: (x, i, { modo, pv }) => {
+      const dentro = !pv.fora.has(i);
+      const disc = x.disciplina ? `<span class="pv-chip">${esc(x.disciplina)}</span>` : "";
+      if (x.grp === "ren") return `${pvTexto(`<s>${esc(x.de)}</s> → <b>${esc(x.para)}</b>`, i, modo)}
+        <p class="pv-ju-efeito">${dentro ? "A aula troca só de nome e mantém os tópicos vinculados." : "Desmarcado: a aula nova entra separada e a antiga fica na grade."}</p>`;
+      if (x.grp === "nova") {
+        const mostra = x.assuntos.slice(0, 4).map((a) => `<span class="pv-chip">${esc(a)}</span>`).join("");
+        return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}<div class="pv-meta">${disc}${mostra}${x.assuntos.length > 4 ? `<span class="pv-muted">+${x.assuntos.length - 4}</span>` : ""}</div>
+          <p class="pv-ju-efeito">${dentro ? `Entra na grade com ${plural(x.assuntos.length, "assunto", "assuntos")}, casados com os seus tópicos ao aplicar.` : "Desmarcada: não entra na grade."}</p>`;
+      }
+      return `${pvTexto(`<s>${esc(x.nome)}</s>`, i, modo)}${disc ? `<div class="pv-meta">${disc}</div>` : ""}
+        <p class="pv-ju-efeito">${dentro ? `Sai da grade${x.nTopicos ? `, com o vínculo a ${plural(x.nTopicos, "tópico", "tópicos")}` : ""}. Os tópicos do edital e o seu progresso ficam.` : "Desmarcada: fica na grade."}</p>`;
+    },
+    editor: null,
+  };
+}
+function decisaoDiffAulas(itens, pv) {
+  const renomearIds = [], removerIds = [], novasIncluidas = [];
+  itens.forEach((x, i) => {
+    const dentro = !pv.fora.has(i);
+    if (x.grp === "ren") { if (dentro) renomearIds.push(x.aulaId); else novasIncluidas.push(x.paraChave); }
+    else if (x.grp === "nova") { if (dentro) novasIncluidas.push(x._n); }
+    else if (dentro) removerIds.push(x.id);
+  });
+  return { renomearIds, removerIds, novasIncluidas };
 }
 function aulaTopEditorHTML(st, a, discDaAula) {
   const sel = new Set(a.topicoIds || []);

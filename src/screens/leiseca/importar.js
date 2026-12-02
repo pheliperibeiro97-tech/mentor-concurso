@@ -732,6 +732,43 @@ export function abrirAdicionarIndicacao(app, tipo, modo, entrada = {}) {
   });
 }
 
+// PQ na revisão em lote (v0.23): referência em destaque, incidência, o item do seu acervo com
+// que casou. Sem correspondência = travado (com o motivo), nunca marcado; correspondência por
+// parte da referência ou com vários itens pede atenção; abaixo do corte começa de fora.
+const CORTES_PQ = [0, 10, 30, 50];
+function foraPQ(x, corte) {
+  return !x.ids.length || x.incidencia < corte || (x.jaMarcados === x.ids.length && x.ids.length > 0);
+}
+function adPQ(estado) {
+  return {
+    singular: "referência", plural: "referências", verbo: "Marcar",
+    titulo: (x) => x.ref,
+    travado: (x) => (x.ids.length ? "" : "sem correspondência no seu acervo"),
+    alertaNaLinha: true,
+    atencao: (x) => (!x.ids.length ? "" : x.ids.length > 1 ? `casa com ${x.ids.length} itens` : !x.exato ? "casou por parte da referência" : ""),
+    foraInicial: (x) => foraPQ(x, estado.corte),
+    grupo: (x) => (x.ids.length ? { chave: "c", rotulo: "Com correspondência no seu acervo", ordem: 0 } : { chave: "s", rotulo: "Sem correspondência (não dá para marcar)", ordem: 1 }),
+    resumoGrupo: (incl, todos) => `${todos.length}`,
+    legenda: () => `Vem marcado o que tem incidência ≥ ${estado.corte} e ainda não está como «mais cai». Confira a correspondência antes de marcar.`,
+    ferramentas: () => `<span class="pv-corte"><span class="pv-ferr-rot" id="pq-corte-rot">Marcar a partir de</span><span class="seg pv-seg" role="group" aria-labelledby="pq-corte-rot">${CORTES_PQ.map((c) => `<button type="button" class="${estado.corte === c ? "on" : ""}" data-action="pq-corte" data-v="${c}" aria-pressed="${estado.corte === c}">${c ? `≥ ${c}` : "todas"}</button>`).join("")}</span></span>`,
+    rotuloPe: (n, total, incl) => {
+      const itens = new Set(incl.flatMap((x) => x.ids)).size;
+      return n ? `Marcar ${plural(n, "referência", "referências")} (${plural(itens, "item", "itens")} do acervo)` : "Marcar";
+    },
+    linha: (x, i, { modo, pv }) => {
+      const dentro = !pv.fora.has(i);
+      const casou = x.ids.length > 0;
+      const motivo = !casou ? "" : x.ids.length > 1 ? `<span class="pv-alerta-tag pv-alerta-linha">${icone("triangle-alert")} Casa com ${x.ids.length} itens: todos serão marcados. Desmarque se não for o caso.</span>` : !x.exato ? `<span class="pv-alerta-tag pv-alerta-linha">${icone("triangle-alert")} Casou por parte da referência: confira se é o mesmo dispositivo.</span>` : "";
+      const ja = x.jaMarcados ? `<span class="pv-chip">${x.jaMarcados === x.ids.length ? "já marcado" : `${x.jaMarcados} já marcado${x.jaMarcados > 1 ? "s" : ""}`}</span>` : "";
+      return `${pvTexto(`<b>${esc(x.ref)}</b>`, i, modo)}
+        <div class="pv-meta"><span class="pv-chip pv-mono">incidência ${x.incidencia}</span>${ja}</div>
+        ${casou ? `<p class="pv-ju-efeito">${dentro ? "Marca como «mais cai»:" : "Não marca:"} ${x.nomes.map((nm) => `<b>${esc(nm)}</b>`).join(", ")}</p>` : `<p class="pv-ju-efeito">Nenhum item seu com essa referência. Cadastre o artigo/tese para poder marcar.</p>`}
+        ${motivo}`;
+    },
+    editor: null,
+  };
+}
+
 // Janela modal "Marcar Prováveis Questões (PQ)" — IA sugere OU importa estatística →
 // lista com checkboxes → aplicar. Render-loop próprio (abrirJanelaFluxo).
 export function abrirMarcarPQ(app, tipo) {
@@ -743,12 +780,18 @@ export function abrirMarcarPQ(app, tipo) {
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, { rerender }) => {
+      const revisando = !!(estado.analise && estado.analise.length);
+      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", revisando);
+      if (revisando) {
+        if (!estado.pv || estado.pv.ref !== estado.analise) {
+          estado.analise.sort((a, b) => (b.ids.length > 0) - (a.ids.length > 0) || b.incidencia - a.incidencia);
+          estado.pv = novoPv(); estado.pv.ref = estado.analise;
+        }
+        corpo.innerHTML = pvHTML(estado.analise, estado.pv, adPQ(estado), { voltar: "pq-voltar", descartar: "pq-descartar", aceitar: "pq-aplicar" });
+        return;
+      }
       corpo.innerHTML = pqImportHTML(tipo, estado.corte, estado.sugerindo, estado.analise, estado.aba);
       corpo.querySelectorAll("[data-pq-aba]").forEach((b) => b.addEventListener("click", () => { estado.aba = b.dataset.pqAba; estado.analise = null; rerender(); }));
-      corpo.querySelector("#pq-corte")?.addEventListener("change", (e) => {
-        estado.corte = parseInt(e.target.value, 10) || 0;
-        if (estado.analise) rerender();
-      });
       // Importar estatística de ARQUIVO (.txt/.csv/.pdf) — antes só dava p/ colar.
       const pqFile = corpo.querySelector("#pq-file");
       if (pqFile) ligarImportArquivo(pqFile, {
@@ -775,17 +818,28 @@ export function abrirMarcarPQ(app, tipo) {
       },
       "pq-analisar": () => {
         const texto = corpo.querySelector("#pq-texto")?.value || "";
-        estado.corte = parseInt(corpo.querySelector("#pq-corte")?.value, 10) || 0;
         if (!texto.trim()) return toast("Cole a estatística de incidência.", "erro");
         estado.analise = store.analisarEstatisticaPQ(texto);
         rerender();
       },
+      ...pvAcoes({ get: () => (estado.analise && estado.analise.length && estado.pv ? { itens: estado.analise, pv: estado.pv, ad: adPQ(estado) } : null), rerender, corpo }),
+      // O corte refaz a seleção inicial: abaixo dele (ou já marcado, ou sem correspondência) fica de fora.
+      "pq-corte": (el) => {
+        estado.corte = parseInt(el.getAttribute("data-v"), 10) || 0;
+        if (estado.pv) estado.pv.fora = new Set(estado.analise.map((x, i) => (foraPQ(x, estado.corte) ? i : -1)).filter((i) => i >= 0));
+        rerender();
+        corpo.querySelector(`[data-action="pq-corte"][data-v="${estado.corte}"]`)?.focus({ preventScroll: true });
+      },
+      "pq-voltar": () => { estado.analise = null; estado.pv = null; rerender(); },
+      "pq-descartar": () => fechar(),
       "pq-aplicar": () => {
-        const itens = [];
-        corpo.querySelectorAll(".pq-cb:checked").forEach((cb) => {
-          const r = estado.analise[parseInt(cb.getAttribute("data-i"), 10)];
-          if (r) r.ids.forEach((id) => itens.push({ id, incidencia: r.incidencia }));
+        // Duas linhas podem apontar o MESMO item («Art. 5º, CF» e «art. 5»): vale a maior incidência.
+        const porId = new Map();
+        estado.analise.forEach((r, i) => {
+          if (estado.pv.fora.has(i) || !r.ids.length) return;
+          r.ids.forEach((id) => porId.set(id, Math.max(porId.get(id) ?? -1, r.incidencia)));
         });
+        const itens = [...porId].map(([id, incidencia]) => ({ id, incidencia }));
         const n = store.aplicarPQ(itens);
         toast(n ? `${plural(n, "item marcado", "itens marcados")} como 'o que mais cai'.` : "Nenhum item selecionado.", n ? "ok" : "erro");
         if (n) { fechar(); app.refresh(); }
@@ -810,32 +864,7 @@ function pqImportHTML(tipo, corte = 30, sugerindo = false, analise = null, aba =
     <div class="seg mb-abas" role="group" aria-label="Como descobrir">${b("ia", "Sugerir com IA")}${b("est", "Estatística (arquivo ou colar)")}</div>
     ${corpoAba}
 
-    ${analise ? `<div class="pq-corte-linha"><label class="inline small">Já marcar quando a incidência ≥ <input id="pq-corte" type="number" min="0" max="100" value="${corte}" style="width:64px; margin:0 6px" /></label> <span class="muted small">(opcional · abaixo vêm desmarcadas)</span></div>` : ""}
-    ${analise ? pqResultadoHTML(corte, analise) : ""}
+    ${analise && !analise.length ? `<p class="muted small u-mt-12">Nenhuma referência foi reconhecida. Na importação, use o formato "referência ; número"; na IA, cadastre algumas referências antes.</p>` : ""}
   </div>`;
 }
 
-// Lista de sugestões de PQ (vinda da IA ou da estatística), para o usuário confirmar.
-function pqResultadoHTML(corte, analise) {
-  if (!analise.length) {
-    return `<p class="muted small u-mt-12">Nenhuma referência foi reconhecida ou casada com seus itens. Na importação, use o formato "referência ; número"; na IA, cadastre algumas referências antes.</p>`;
-  }
-  const casadas = analise.filter((r) => r.ids.length).length;
-  return `<div class="pq-resultado">
-      <div class="muted small u-mt-12 u-mb-8">${plural(casadas, "referência casada", "referências casadas")} com seus itens. Confira e ajuste o que será marcado como 'o que mais cai':</div>
-      <ul class="pq-lista">
-        ${analise
-          .map((r, i) => {
-            const casou = r.ids.length > 0;
-            const acima = r.incidencia >= corte;
-            return `<li class="pq-res-item ${casou ? "" : "pq-nao-casou"}">
-              <input type="checkbox" class="pq-cb" data-i="${i}" ${casou && acima ? "checked" : ""} ${casou ? "" : "disabled"} />
-              <span class="pq-res-ref"><b>${esc(r.ref)}</b> · incidência ${r.incidencia}</span>
-              <span class="pq-res-match muted small">${casou ? "→ " + esc(r.nomes.join(", ")) : "(nenhum item correspondente)"}</span>
-            </li>`;
-          })
-          .join("")}
-      </ul>
-      <button class="btn btn-primary btn-sm" data-action="pq-aplicar">Marcar os selecionados</button>
-    </div>`;
-}

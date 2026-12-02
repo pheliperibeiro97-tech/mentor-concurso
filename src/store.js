@@ -756,6 +756,38 @@ function hashLei(s) {
   for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
+// PQ — casa uma referência da estatística/IA com os itens do acervo. Igual (normalizado) =
+// exato; contido = PARCIAL, mas só com fronteira de número: «art. 5» não casa com «art. 50»
+// (antes casava, por substring). Devolve { ids, nomes, exato, jaMarcados } ou null (ref vazia).
+function casarRefPQ(ref, itens) {
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^\wçãõáéíóúâêô]/gi, "");
+  const nref = norm(ref);
+  if (!nref) return null;
+  const contem = (maior, menor) => {
+    let k = maior.indexOf(menor);
+    while (k >= 0) {
+      const antes = maior[k - 1], depois = maior[k + menor.length];
+      const digito = (c) => c != null && /\d/.test(c);
+      if (!(digito(antes) && /^\d/.test(menor)) && !(digito(depois) && /\d$/.test(menor))) return true;
+      k = maior.indexOf(menor, k + 1);
+    }
+    return false;
+  };
+  const exatos = [], parciais = [];
+  for (const i of itens || []) {
+    const ni = norm(i.referencia);
+    if (!ni) continue;
+    if (ni === nref) exatos.push(i);
+    else if (contem(ni, nref) || contem(nref, ni)) parciais.push(i);
+  }
+  const matches = [...exatos, ...parciais];
+  return {
+    ids: matches.map((i) => i.id),
+    nomes: matches.map((i) => `${i.referencia} (${i.tipo === "juris" ? "juris" : "lei"})`),
+    exato: matches.length > 0 && !parciais.length,
+    jaMarcados: matches.filter((i) => i.pq).length,
+  };
+}
 // Reparo direcionado (ver o uso em load): devolve { artigos, porNorma:{norma:n} }.
 let ultimoReparoScriptLei = { artigos: 0, porNorma: {} };
 function repararScriptColadoEmLeis(st) {
@@ -2512,10 +2544,17 @@ export const store = {
     }
     return { novos, removidos, mantidos, renomeacoes, novosItens: flat };
   },
-  // Aplica o diff: confirma renomeações (novo nome vira ALIAS do tópico que tinha o antigo,
-  // preservando a cobertura) e substitui o checklist pela nova lista.
-  aplicarEditalOficialDiff(novosItens, renomeacoes) {
-    for (const rn of renomeacoes || []) {
+  // Aplica o diff ITEM A ITEM (v0.23): decisao = { novosItens (a lista inteira do edital novo),
+  // novosIncluidos: [ref] (novos que entram), removerRefs: [ref] (os que saem; os demais
+  // removidos FICAM no checklist), renomeacoes: [{de, para, topicoId}] (as ACEITAS: é o mesmo
+  // item com nome novo — mantém id e dispensa, e o nome novo vira sinônimo do tópico) }.
+  // Itens que seguem iguais mantêm id e «dispensado» (antes o checklist era refeito do zero e
+  // toda dispensa se perdia). Forma antiga (novosItens, renomeacoes) = aplicar tudo.
+  aplicarEditalOficialDiff(arg, renomeacoesAntigas) {
+    const dec = Array.isArray(arg) ? { novosItens: arg, renomeacoes: renomeacoesAntigas, tudo: true } : arg || {};
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^\wçãõáéíóúâêôà]/gi, "");
+    const renomeacoes = dec.renomeacoes || [];
+    for (const rn of renomeacoes) {
       if (!rn.topicoId) continue;
       const t = state.topicos.find((x) => x.id === rn.topicoId);
       if (t) {
@@ -2525,12 +2564,37 @@ export const store = {
         }
       }
     }
-    state.editalOficial = {
-      conferidoEm: nowISO(),
-      itens: (novosItens || []).map((i) => ({ id: uid("eo"), ref: i.ref, disciplina: i.disciplina, ignorado: false })),
-    };
+    const atuais = (state.editalOficial && state.editalOficial.itens) || [];
+    const porNorm = new Map(atuais.map((i) => [norm(i.ref), i]));
+    const deDoNovo = new Map(renomeacoes.map((rn) => [norm(rn.para), norm(rn.de)]));
+    const incluir = dec.tudo ? null : new Set((dec.novosIncluidos || []).map(norm));
+    const remover = dec.tudo ? null : new Set((dec.removerRefs || []).map(norm));
+    const itens = [], usados = new Set();
+    let novos = 0, renomeados = 0;
+    for (const i of dec.novosItens || []) {
+      const k = norm(i.ref);
+      if (usados.has(k)) continue;
+      const igual = porNorm.get(k);
+      if (igual) { itens.push({ ...igual, ref: i.ref, disciplina: i.disciplina || igual.disciplina }); usados.add(k); continue; }
+      const de = deDoNovo.get(k);
+      const antigo = de ? porNorm.get(de) : null;
+      if (antigo && !usados.has(de)) { itens.push({ ...antigo, ref: i.ref, disciplina: i.disciplina || antigo.disciplina }); usados.add(de); usados.add(k); renomeados++; continue; }
+      if (incluir && !incluir.has(k)) continue;
+      itens.push({ id: uid("eo"), ref: i.ref, disciplina: i.disciplina, ignorado: false });
+      usados.add(k);
+      novos++;
+    }
+    // Removidos que o usuário quis MANTER (desmarcou a remoção) continuam no checklist.
+    let removidos = 0;
+    for (const a of atuais) {
+      const k = norm(a.ref);
+      if (usados.has(k)) continue;
+      if (remover && !remover.has(k)) { itens.push(a); usados.add(k); continue; }
+      removidos++;
+    }
+    state.editalOficial = { ...(state.editalOficial || {}), conferidoEm: nowISO(), itens };
     commit();
-    return state.editalOficial.itens.length;
+    return { itens: itens.length, novos, removidos, renomeados };
   },
   // ---- Fase 4: divisão didática do cursinho (aulas) ----
   // Estrutura o EDITAL por IA (formatos bagunçados: OCR, 2 colunas, numerado). Devolve
@@ -2928,9 +2992,12 @@ export const store = {
     }
     return { novas, removidas, renomeacoes };
   },
-  aplicarAulasDiff(diff, renomearIds, removerIds) {
+  // `novasIncluidas` (v0.23, opcional): chaves `_n` das aulas novas que entram — a revisão
+  // decide uma a uma. Sem o parâmetro, entram todas (forma antiga).
+  aplicarAulasDiff(diff, renomearIds, removerIds, novasIncluidas) {
     const renIds = new Set(renomearIds || []);
     const remIds = new Set(removerIds || []);
+    const incluiNova = Array.isArray(novasIncluidas) ? new Set(novasIncluidas) : null;
     // Chave disciplina+nome, não só o nome: renomear uma "Aula 00" não pode cancelar a criação
     // da "Aula 00" de outra disciplina.
     const renAlvos = new Set();
@@ -2945,6 +3012,7 @@ export const store = {
     const declarouAlgum = novas.some((e) => String(e.disciplina || "").trim());
     novas.forEach((e, k) => {
       if (renAlvos.has(e._n)) return; // já virou rename de uma existente
+      if (incluiNova && !incluiNova.has(e._n)) return; // ficou de fora na revisão
       const disciplinaId = discIds[k];
       const d = disciplinaId ? state.disciplinas.find((x) => x.id === disciplinaId) : null;
       const foraDoEdital = declarouAlgum && !disciplinaId;
@@ -5921,7 +5989,6 @@ export const store = {
   // Casa por referência (normalizada) com os itens e devolve as correspondências para
   // o usuário REVISAR e aplicar PQ acima de um corte (o Mentor sugere, não aplica sozinho).
   analisarEstatisticaPQ(texto) {
-    const norm = (s) => String(s || "").toLowerCase().replace(/[^\wçãõáéíóúâêô]/gi, "");
     const linhas = String(texto || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const out = [];
     for (const l of linhas) {
@@ -5930,13 +5997,9 @@ export const store = {
       if (!m) continue;
       const ref = m[1].trim();
       const inc = parseInt(m[2], 10);
-      const nref = norm(ref);
-      if (!nref) continue;
-      const matches = state.indicacoes.filter((i) => {
-        const ni = norm(i.referencia);
-        return ni && (ni === nref || ni.includes(nref) || nref.includes(ni));
-      });
-      out.push({ ref, incidencia: inc, ids: matches.map((i) => i.id), nomes: matches.map((i) => `${i.referencia} (${i.tipo === "juris" ? "juris" : "lei"})`) });
+      const r = casarRefPQ(ref, state.indicacoes);
+      if (!r) continue;
+      out.push({ ref, incidencia: inc, ...r });
     }
     return out;
   },
@@ -5944,21 +6007,13 @@ export const store = {
   // Devolve no MESMO formato de analisarEstatisticaPQ ({ref,incidencia,ids,nomes}) para o
   // usuário revisar e aplicar (o Mentor sugere, não aplica sozinho). Online.
   async sugerirPQIA(tipo) {
-    const norm = (s) => String(s || "").toLowerCase().replace(/[^\wçãõáéíóúâêô]/gi, "");
     const itensTipo = state.indicacoes.filter((i) => i.tipo === tipo && i.referencia);
     if (!itensTipo.length) return [];
     const referencias = [...new Set(itensTipo.map((i) => i.referencia))];
     const sugestoes = await iaProv.sugerirPQ(state.config, { referencias, contexto: tipo === "juris" ? "jurisprudência" : "lei seca" });
     return sugestoes
-      .map((s) => {
-        const nref = norm(s.referencia);
-        const matches = itensTipo.filter((i) => {
-          const ni = norm(i.referencia);
-          return ni && (ni === nref || ni.includes(nref) || nref.includes(ni));
-        });
-        return { ref: s.referencia, incidencia: Number(s.incidencia) || 0, ids: matches.map((i) => i.id), nomes: matches.map((i) => `${i.referencia} (${tipo === "juris" ? "juris" : "lei"})`) };
-      })
-      .filter((x) => x.ids.length);
+      .map((s) => { const r = casarRefPQ(s.referencia, itensTipo); return r ? { ref: s.referencia, incidencia: Number(s.incidencia) || 0, ...r } : null; })
+      .filter((x) => x && x.ids.length);
   },
   // Aplica PQ aos itens escolhidos (com a incidência casada). Devolve quantos.
   aplicarPQ(itens) {
