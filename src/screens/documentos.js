@@ -406,13 +406,13 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar de várias fontes</button>`)}
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
 
     ${
       docs.length
         ? faixaIA({
-            texto: "Cada material vira <b>flashcards</b> e <b>questões</b> com a IA, pelo botão <b>Gerar com IA</b> da aula.",
-            key: "materiais-gerar",
+            texto: "Em <b>Gerar com IA</b>, junte um ou vários materiais (e resumos, notas e aulas gravadas) e gere <b>resumo</b>, <b>questões</b>, <b>flashcards</b> ou <b>mapa mental</b> sobre um foco.",
+            key: "materiais-gerar-v024",
           })
         : ""
     }

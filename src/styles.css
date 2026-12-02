@@ -8815,3 +8815,42 @@ input[type="checkbox"] { width: 18px !important; height: 18px !important; min-wi
 .ddx-zero { color: var(--muted-2, var(--muted)); }
 .ddx-linha-ok .ddx-top { color: var(--text-2); }
 .fila-todos { display: flex; justify-content: flex-end; padding-top: 8px; }
+/* v0.24 (G4): tipos do estúdio com identidade: selo do ícone, nome e para que serve. */
+.est-saidas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.est-saida { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 60px; padding: 10px 14px; text-align: left; border-radius: var(--radius); }
+.est-saida-ico { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; flex: none; background: var(--surface-2); color: var(--muted); transition: background var(--dur-1), color var(--dur-1); }
+.est-saida-ico .ico { width: 18px; height: 18px; }
+.est-saida-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.est-saida-txt b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.est-saida-txt span { font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-regular); }
+.est-saida.on .est-saida-ico { background: var(--primary); color: var(--on-primary); }
+.est-saida.on .est-saida-txt b { color: var(--primary-d); }
+[data-tema="escuro"] .est-saida.on .est-saida-txt b { color: var(--primary-l); }
+.est-topicos { margin: 10px 0 0; color: var(--text-2); display: flex; gap: 6px; align-items: baseline; }
+.est-topicos .ico { width: 13px; height: 13px; flex: none; transform: translateY(2px); }
+/* v0.24 (G7): «Ajustar» do estúdio. Ordem lógica (resumo → painel → Gerar), rótulos numa coluna,
+   chips todos na mesma altura (antes a caixa de número esticava os de quantidade em círculos). */
+.est-rodape > .est-ajustes { order: 0; }
+.est-rodape > .cfg-painel { order: 1; margin-top: 0; }
+.est-rodape > .btn-ia { order: 2; }
+.est-rodape > .cfg-painel:not([hidden]) + .btn-ia, .est-rodape > .cfg-painel:not([hidden]) ~ .btn-ia { margin-left: auto; }
+.cfg-painel .num-linha { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.cfg-painel .nivel-chips { align-items: center; gap: 6px; }
+.cfg-painel .nivel-chips .chip { height: 32px; min-width: 40px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill); font-size: var(--fs-sm); }
+.cfg-painel .num-input, .cfg-painel .est-n { width: 72px !important; height: 32px; min-height: 32px; padding: 0 10px; font-size: var(--fs-sm); }
+.cfg-painel .est-campo { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; font-size: var(--fs-sm); }
+/* v0.24 (G10): como o resumo deve sair (sempre à vista no resumo). */
+.est-resumo-modo { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.est-rm-linha { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; }
+.est-rm-rot { font-size: var(--fs-sm); color: var(--text-2); font-weight: var(--fw-medium); padding-top: 7px; }
+.est-rm-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.est-rm-op { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1); }
+.est-rm-op b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); }
+.est-rm-op span { font-size: var(--fs-xs); color: var(--muted); }
+.est-rm-op:hover { border-color: var(--primary-soft-border, var(--primary)); }
+.est-rm-op.on { border-color: var(--primary); background: var(--primary-soft); }
+.est-rm-op.on b { color: var(--primary-d); }
+.est-rm-op:focus-visible { outline: none; box-shadow: var(--ring); }
+.est-resumo-modo .nivel-chips { align-items: center; gap: 6px; }
+.est-resumo-modo .nivel-chips .chip { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; }
+@media (max-width: 560px) { .est-rm-linha { grid-template-columns: 1fr; gap: 6px; } .est-rm-rot { padding-top: 0; } .est-rm-ops { grid-template-columns: 1fr; } }

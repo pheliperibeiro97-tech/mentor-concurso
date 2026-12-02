@@ -850,9 +850,8 @@ export function avisoIA(app, oQue = "Esta função") {
   ov.className = "modal-overlay";
   ov.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true">
-      <p class="modal-msg">${icone("bot")} <b>${esc(oQue)}</b> usa inteligência artificial.<br><br>
-      A geração offline foi desativada por produzir resultados ruins. Conecte uma IA
-      (ex.: <b>Google Gemini</b>, com chave grátis) em Configurações para liberar esta função.</p>
+      <p class="modal-msg">${icone("bot")} <b>${esc(oQue)}</b> usa inteligência artificial.</p>
+      <p class="muted">Conecte uma IA em Configurações (o Google Gemini tem chave grátis) para liberar esta função.</p>
       <div class="modal-acoes">
         <button class="btn btn-ghost" data-c="cancel">Agora não</button>
         <button class="btn btn-primary" data-c="ir">Ir para Configurações</button>

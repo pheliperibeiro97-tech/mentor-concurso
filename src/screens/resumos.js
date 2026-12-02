@@ -644,6 +644,9 @@ export function sanitize(html) {
       }
     }
   }
+  // v0.24 (G12): toda tabela vira tabela do editor (borda, cabeçalho, rolagem), venha ela da IA,
+  // de uma colagem do Word/Excel ou de uma nota antiga.
+  tpl.content.querySelectorAll("table").forEach((t) => t.classList.add("rt-tabela"));
   const div = document.createElement("div");
   div.appendChild(tpl.content.cloneNode(true));
   return div.innerHTML;

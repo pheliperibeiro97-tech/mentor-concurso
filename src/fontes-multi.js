@@ -51,7 +51,9 @@ function gruposDeIndicacoes(st) {
 }
 
 const TAM_TRECHO = 1600; // caracteres por trecho
-export const ORCAMENTO = 48000; // total que segue para a IA (resumo/mapa usam o todo)
+export const ORCAMENTO = 48000; // total que segue para a IA (questões, flashcards, mapa)
+// v0.24 (G10): o RESUMO lê muito mais (é resumido em partes de 60 mil caracteres no provedor).
+export const ORCAMENTO_RESUMO = 480000;
 export const TAM_PARTE = 6000; // um pedido de questões/flashcards
 
 const stripHTML = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
@@ -232,14 +234,15 @@ export function montarPartes(escolhidos, tam = TAM_PARTE) {
 }
 
 // ESCOPO para os geradores (mesmo formato de store.resolverEscopo, modo "multi").
-export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {} } = {}) {
+export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO } = {}) {
   const catalogo = listarFontes(store);
   const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
   const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
   const porFonte = [];
   for (const f of fontes) porFonte.push({ fonte: f, trechos: await trechosDaFonte(store, f, arquivos) });
   const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
-  const { escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco);
+  const { escolhidos, semRelevancia } = selecionarTrechos(porFonte, foco, orcamento);
+  const disponivel = porFonte.reduce((a, f) => a + f.trechos.reduce((b, t) => b + t.texto.length, 0), 0);
   const texto = escolhidos.map((t) => `[${t.rotulo}]\n${t.texto}`).join("\n\n");
   const tops = [...new Set(fontes.map((f) => f.topicoId).filter(Boolean))];
   const nomes = fontes.map((f) => f.titulo);
@@ -255,6 +258,6 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {} }
     topicoId: tops.length === 1 ? tops[0] : null,
     docIds: fontes.filter((f) => f.id.startsWith("doc:")).map((f) => f.id.slice(4)),
     bloco: null,
-    avisos: { vazias, semRelevancia, trechos: escolhidos.length, caracteres: texto.length },
+    avisos: { vazias, semRelevancia, trechos: escolhidos.length, caracteres: texto.length, disponivel },
   };
 }

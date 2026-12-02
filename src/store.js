@@ -8613,10 +8613,12 @@ export const store = {
   async gerarResumoDeEscopo(escopo) {
     if (!escopo || !escopo.texto) return null;
     const multi = escopo.modo === "multi";
-    const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, limite: multi ? 50000 : 12000, varias: multi });
+    // v0.24 (G10): profundidade/forma escolhidas no estúdio; o texto vai INTEIRO (em partes, se grande).
+    const o = escopo.resumoOpts || {};
+    const conteudoHTML = await iaProv.sintetizarResumo(state.config, { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, varias: multi, profundidade: o.profundidade, forma: o.forma, estilo: o.estilo, onProgresso: o.onProgresso });
     if (!conteudoHTML || !conteudoHTML.trim()) return null;
     const titulo = multi
-      ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)}: resumo de ${(escopo.fonte.fontes || []).length} fontes` : `Resumo de ${(escopo.fonte.fontes || []).length} fontes`)
+      ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)}: resumo de ${(escopo.fonte.fontes || []).length === 1 ? escopo.fonte.fontes[0] : `${(escopo.fonte.fontes || []).length} fontes`}` : `Resumo de ${(escopo.fonte.fontes || []).length === 1 ? escopo.fonte.fontes[0] : `${(escopo.fonte.fontes || []).length} fontes`}`)
       : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
     return this.addResumo({ titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo" } });
   },
