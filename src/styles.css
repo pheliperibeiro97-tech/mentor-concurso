@@ -7597,6 +7597,9 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 
 /* Leitor com anotações — painel duplo (Onda 6) */
 .leitor-ov { align-items: stretch; justify-content: stretch; padding: 2vh 2vw; }
+/* Uma janela aberta A PARTIR do leitor (o Estúdio do «Gerar») vem depois dele no <body>: o leitor
+   desce abaixo dela (as janelas de fluxo moram em z-modal − 10) e volta quando ela fecha. */
+.leitor-ov:has(~ .mm-overlay) { z-index: calc(var(--z-modal) - 20); }
 .leitor { width: 100%; max-width: 1400px; margin: 0 auto; height: 96vh; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 .leitor-topo { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border, rgba(0,0,0,.1)); }
 .leitor-titulo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -8500,6 +8503,46 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .pv-legenda .ico { width: 13px; height: 13px; flex-shrink: 0; }
 .pv-legenda > span { flex: 1 1 auto; min-width: 0; } /* um bloco só: <b> no meio não vira coluna */
 .pv-alerta-linha { align-self: flex-start; }
+/* ESTÚDIO DE GERAÇÃO (screens/seletor-escopo.js) — as classes est-* nasceram na v0.20 sem
+   estilo: as saídas eram botões crus. Saídas = blocos com ícone; a escolhida, azul de escolha. */
+.est-saidas { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0 0 14px; }
+.est-saida { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 64px; padding: 10px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+.est-saida .ico { width: 20px; height: 20px; }
+.est-saida:hover { border-color: var(--primary-soft-border, var(--primary)); color: var(--text); }
+.est-saida.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-d); font-weight: var(--fw-semibold); }
+.est-saida:focus-visible { outline: none; box-shadow: var(--ring); }
+.est-origem { margin: 0 0 12px; }
+.est-corpo { display: flex; flex-direction: column; gap: 8px; }
+.est-campo { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-2); }
+.est-ctx, .est-extrair, .est-outras { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.est-ctx .ico, .est-extrair .ico, .est-outras .ico { width: 15px; height: 15px; flex: none; }
+.est-rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.est-rodape > .btn-ia { margin-left: auto; }
+.est-ajustes { flex: 1 1 260px; margin: 0; }
+.est-rodape > .cfg-painel { flex-basis: 100%; order: 2; }
+@media (max-width: 560px) {
+  .est-saidas { grid-template-columns: repeat(2, 1fr); }
+  .est-rodape > .btn-ia { flex: 1 1 100%; justify-content: center; }
+}
+/* v0.23 — «Gerar» na barra de seleção do leitor e a origem «Trecho de…» no Estúdio. */
+.leitor-barra-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+.leitor-gerar { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: none; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary-d); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
+.leitor-gerar .ico { width: 14px; height: 14px; }
+.leitor-gerar:focus-visible { box-shadow: var(--ring); outline: none; }
+.est-trecho { margin: 0 0 4px; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.est-trecho-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.est-trecho-cab .ico { width: 16px; height: 16px; color: var(--primary); }
+.est-trecho-txt { margin: 0; padding-left: 12px; border-left: 3px solid var(--primary-soft-border, var(--border)); color: var(--text); font-size: var(--fs-sm); line-height: 1.55; max-height: 9.5em; overflow: auto; white-space: pre-wrap; }
+.pv-ferr-rot { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+/* Corte do PQ («Marcar a partir de»): rótulo + botões numa linha só; no celular, a linha inteira. */
+.pv-corte { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.pv-corte .seg { flex-wrap: nowrap; }
+.pv-corte .seg > button { flex: 0 0 auto; padding: 4px 10px; }
+@media (max-width: 560px) {
+  .pv-corte { flex-basis: 100%; order: 10; }
+  .pv-corte .seg { flex: 1 1 auto; overflow: visible; }
+  .pv-corte .seg > button { flex: 1 1 0; padding: 4px 6px; }
+}
 
 /* Jurisprudência: tese inteira em leitura; julgado já no sistema com decisão e efeito */
 .pv-tese { margin: 0; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); white-space: pre-line; overflow-wrap: break-word; background: var(--surface-2); border-radius: var(--radius-sm); }
