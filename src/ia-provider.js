@@ -2767,6 +2767,7 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
     "- criar_resumo {origem:'material'|'flashcards'|'erros'|'lei'|'juris', alvo:<nome do tópico ou 'todos'>}\n" +
     "- criar_meta_leitura {tipo:'lei'|'juris', referencia:<texto, ex.: 'ler art. 1º a 20 da CF' | 'ler os informativos 810-815 do STJ'>} (cria uma meta de leitura na aba Metas, que vira tarefa no Planejamento)\n" +
     "- criar_mapa_mental {alvo:<nome do tópico>}\n" +
+    "- gerar_varias_fontes {tipo:'resumo'|'questoes'|'ce'|'flashcards'|'mapa'} (quando o pedido junta VÁRIOS materiais/resumos de uma vez, ou fala em arquivos/anexos/PDFs que a pessoa vai enviar: abre o Estúdio de geração, onde ela marca as fontes ou anexa arquivos)\n" +
     "- adicionar_tarefa {titulo:<texto>, dia:<0=Dom..6=Sáb ou null>, categoria:<'Materiais'|'Prática'|'Revisão'|'Lei Seca'|'Jurisprudência' ou null>, topico:<nome ou null>}\n" +
     "- agendar_revisao {topico:<nome>}\n" +
     "- registrar_sessao {fase:'E'|'A'|'R', topico:<nome ou null>, minutos:<int>, paginas:<int ou null>, acertos:<int ou null>, total:<int ou null>}\n" +
@@ -2776,7 +2777,7 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
     "- definir_data_prova {data:'yyyy-mm-dd'}\n" +
     "- adicionar_erro {descricao:<texto>, correto:<texto ou null>, topico:<nome ou null>}\n" +
     "- criar_lembrete {texto:<texto do recado>, data:'yyyy-mm-dd' ou null} (recado livre — o app lembra; use data quando o usuário citar um prazo/dia)\n" +
-    "- abrir {tela:'hoje'|'planejamento'|'diagnostico'|'mentor'|'edital'|'documentos'|'leiseca'|'jurisprudencia'|'pratica'|'pratica-ce'|'correcao'|'flashcards'|'revtopico'|'erros'|'resumos'|'config'}\n" +
+    "- abrir {tela:'hoje'|'planejamento'|'diagnostico'|'mentor'|'edital'|'documentos'|'leiseca'|'jurisprudencia'|'pratica'|'pratica-ce'|'correcao'|'simulados'|'flashcards'|'revisoes'|'revtopico'|'erros'|'resumos'|'mapas'|'gravacoes'|'config'|'ajuda'|'comecar'} (resumos = Caderno; gravacoes = Aulas gravadas; diagnostico = Acompanhamento; ajuda = Guia do sistema)\n" +
     "- estudar_letra {dominio:'lei'|'juris'} (abre a aba Estudar: praticar a letra — Certo/Errado, completar a letra (cloze), revisar o que vence, refazer erros; na jurisprudência também a súmula-duelo)\n" +
     "- ler_letra {dominio:'lei'|'juris'} (abre a aba Ler: a letra dos artigos/súmulas, com a incidência do que mais cai inline)\n" +
     "- analisar_progresso {}\n" +
