@@ -2060,7 +2060,7 @@ export default function renderEdital(root, app) {
     <div class="u-flex-12 u-between u-items-end u-wrap u-mb-12">
       <p class="muted small u-m-0">${
         compacto
-          ? "Uma linha por tópico: material, questão, cartão e concluído. <b>Abra um tópico</b> para ver o <b>dossiê</b> dele."
+          ? "Uma linha por tópico com os números dele. <b>Abra um tópico</b> para ver o <b>dossiê</b> dele."
           : "Cada tópico com seus números (materiais, questões, erros, flashcards, tempo) e a relevância. <b>Abra um tópico</b> para ver o <b>dossiê</b> dele."
       }</p>
       <div class="u-flex-12 u-nowrap">
@@ -2553,7 +2553,7 @@ function discHTML(store, st, d) {
       ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab">
         <thead><tr><th class="edc-chk"></th><th data-tip="Abre o dossiê: a pasta viva do assunto.">Tópico</th><th class="edc-rel" data-tip="O quanto o tema cai na sua banca (Não cai a Altíssima): use a pílula para definir.">Relevância</th><th class="edc-ap" data-tip="Seu percentual de acertos nas questões deste tópico.">Aproveitamento</th><th class="edc-est" data-tip="Quantas vezes e há quanto tempo você estudou o tópico.">Estudo</th><th class="edc-acts"></th></tr></thead>
         <tbody>${tops.map((t, i) => topHTML(store, st, t, i + 1)).join("")}</tbody>
-      </table></div>` : `<p class="muted small ed-semtop">Sem tópicos ainda. Use o "+" acima para adicionar.</p>`}
+      </table></div>` : `<p class="muted small ed-semtop">Sem tópicos ainda. Use «Adicionar ao edital» acima.</p>`}
     </details>
     <details class="doc-mais ed-top-mais ed-disc-mais">
       <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Ações da disciplina." aria-label="Ações da disciplina ${esc(d.nome)}">${icone("ellipsis")}</summary>

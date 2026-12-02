@@ -11,7 +11,7 @@ import { relBandClass, relLabel, relValor, relPillSelectHTML, aplicarRelNamed, r
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
-import { gradeEstados, legendaEstadosHTML } from "../componentes.js";
+// (v0.24: a grade de estados saiu do Dossiê compacto; virou tabela.)
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
 
 // Tipos da Central de Revisões, em português (Dossiê, Onda 6).
@@ -57,23 +57,23 @@ export function dossieCompactoHTML(store, abertas) {
   const qs = indice(st.questoes, (x) => x.topicoId);
   const fcs = indice(st.flashcards, (x) => x.topicoId);
 
-  const ETAPAS = [
-    { chave: "mat", rotulo: "Tem material" },
-    { chave: "q", rotulo: "Tem questão" },
-    { chave: "fc", rotulo: "Tem cartão" },
-    { chave: "ok", rotulo: "Marcado como concluído" },
-  ];
-
-  // legenda UMA vez, no topo — não uma por disciplina
-  return legendaEstadosHTML(ETAPAS) + st.disciplinas
+  const tempo = new Map();
+  for (const x of st.sessoes) if (x.topicoId) tempo.set(x.topicoId, (tempo.get(x.topicoId) || 0) + (x.tempoSeg || 0));
+  // v0.24 (E3): a visão compacta é a MESMA tabela da Estrutura (cabeçalho, linhas, fonte), com
+  // os números do dossiê por coluna. Antes era uma coluna estreita com o nome cortado e quatro
+  // bolinhas que pediam legenda.
+  const num = (n) => (n ? `<span class="num">${n}</span>` : `<span class="ddx-zero">0</span>`);
+  return st.disciplinas
     .map((d) => {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
       const concl = tops.filter((t) => t.concluido).length;
-      const itens = tops.map((t) => ({
-        id: t.id,
-        nome: t.nome,
-        estados: [Boolean(mat.get(t.id)), Boolean(qs.get(t.id)), Boolean(fcs.get(t.id)), Boolean(t.concluido)],
-      }));
+      const linhas = tops.map((t) => `<tr${t.concluido ? ` class="ddx-linha-ok"` : ""}>
+            <td class="ddx-c-nome"><button type="button" class="ddx-top" data-action="ir-dossie" data-id="${t.id}" data-tip="Abrir o dossiê deste tópico">${t.concluido ? `<span class="ddx-ok" aria-label="Concluído">${icone("check")}</span>` : ""}${esc(t.nome)}</button></td>
+            <td class="ddx-c-n">${num(mat.get(t.id) || 0)}</td>
+            <td class="ddx-c-n">${num(qs.get(t.id) || 0)}</td>
+            <td class="ddx-c-n">${num(fcs.get(t.id) || 0)}</td>
+            <td class="ddx-c-n ddx-c-t">${tempo.get(t.id) ? fmtTempo(tempo.get(t.id)) : `<span class="ddx-zero">0</span>`}</td>
+          </tr>`).join("");
       return `
         <div class="ddx-disc-wrap">
         <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${store.corDisciplina(d.id)}" ${!abertas || abertas.has(d.id) ? "open" : ""}>
@@ -84,7 +84,9 @@ export function dossieCompactoHTML(store, abertas) {
             <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
             <span class="cur-disc-chev">${icone("chevron-down")}</span>
           </summary>
-          <div class="dossie-tops">${itens.length ? gradeEstados({ itens, etapas: ETAPAS, acao: "ir-dossie" }) : `<p class="muted">Sem tópicos.</p>`}</div>
+          ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab ddx-tab">
+            <thead><tr><th>Tópico</th><th class="ddx-c-n">Materiais</th><th class="ddx-c-n">Questões</th><th class="ddx-c-n">Flashcards</th><th class="ddx-c-n ddx-c-t">Tempo</th></tr></thead>
+            <tbody>${linhas}</tbody></table></div>` : `<p class="muted small ed-semtop">Sem tópicos.</p>`}
         </details>
         <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
         </div>`;

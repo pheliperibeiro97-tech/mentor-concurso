@@ -8320,7 +8320,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
    desconta os dois (em rem, acompanha fonte maior). */
 .mm-corpo:has(> .pv-shell) { scroll-padding-top: 7.5rem; scroll-padding-bottom: 5.5rem; }
 /* Na página (#content) a correção é por JS no focusin (revisao-lote.js): o rodapé fixo muda de altura com a largura. */
-.pv-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.pv-mono { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .pv-muted { color: var(--muted); }
 .pv-sp { flex: 1 1 auto; }
 .pv-sep { color: var(--muted-2); }
@@ -8359,7 +8359,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-check.on { background: var(--primary); border-color: var(--primary); }
 .pv-check .ico { width: 14px; height: 14px; stroke-width: 3; }
 .pv-check:focus-visible, .pv-ico:focus-visible, .pv-decisao:focus-visible, .pv-letra:focus-visible, .pv-texto.is-curto:focus-visible { outline: none; box-shadow: var(--ring); }
-.pv-num { padding-top: 3px; text-align: right; font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; } /* --muted: AA também sobre o fundo de alerta/fora */
+.pv-num { padding-top: 3px; text-align: right; font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); font-variant-numeric: tabular-nums; } /* --muted: AA também sobre o fundo de alerta/fora */
 .pv-conteudo { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .pv-texto { font-size: var(--fs-base); line-height: 1.5; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
 .pv-texto.is-curto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; cursor: pointer; border-radius: 4px; }
@@ -8386,7 +8386,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-espiar .ico { width: 14px; height: 14px; }
 .pv-alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .pv-alts li { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); border-radius: var(--radius-sm); }
-.pv-alts li b { font-family: var(--font-mono); font-weight: var(--fw-semibold); color: var(--muted); }
+.pv-alts li b { font-family: var(--font-sans); font-weight: var(--fw-semibold); color: var(--muted); }
 .pv-alts li.is-certa { color: var(--primary-d); background: var(--primary-soft); }
 .pv-alts li.is-certa b { color: var(--primary-d); }
 .pv-alts li .ico { width: 14px; height: 14px; margin-left: auto; flex-shrink: 0; align-self: center; }
@@ -8404,7 +8404,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pv-fix-tit .ico { width: 14px; height: 14px; }
 .pv-alts-marcar { display: flex; flex-direction: column; gap: 4px; }
 .pv-alt-btn { display: flex; gap: 10px; padding: 6px 10px; text-align: left; font-size: var(--fs-sm); color: var(--text); background: var(--surface); border: 1px solid var(--warn-line); border-radius: var(--radius-sm); cursor: pointer; }
-.pv-alt-btn b { font-family: var(--font-mono); color: var(--muted); }
+.pv-alt-btn b { font-family: var(--font-sans); color: var(--muted); }
 .pv-alt-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
 .pv-alerta-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; font-size: var(--fs-xs); color: var(--warn-ink); background: var(--warn-soft); border-radius: var(--radius-pill); }
 .pv-alerta-tag .ico { width: 13px; height: 13px; }
@@ -8803,3 +8803,15 @@ input[type="checkbox"] { width: 18px !important; height: 18px !important; min-wi
 .mentor-alertas .ponto-acoes { gap: 14px; }
 .mentor-alertas .ponto-cta, [data-tema="escuro"] .mentor-alertas .ponto-cta { background: transparent; border: 0; padding: 2px 0; border-radius: 0; color: var(--link, var(--primary)); font-size: var(--fs-sm) !important; }
 .mentor-alertas .ponto-cta:hover { background: transparent; color: var(--primary-d); text-decoration: underline; }
+/* v0.24 (E3): Dossiê compacto = tabela da Estrutura com números por coluna. */
+.ddx-tab .ddx-c-nome { width: 100%; }
+.ddx-tab .ddx-c-n { text-align: right; white-space: nowrap; padding-left: 18px; font-variant-numeric: tabular-nums; }
+.ddx-tab .ddx-c-t { min-width: 72px; }
+.ddx-top { all: unset; box-sizing: border-box; display: inline-flex; align-items: flex-start; gap: 6px; cursor: pointer; color: var(--text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.ddx-top:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 3px; }
+.ddx-top:focus-visible { box-shadow: var(--ring); border-radius: 4px; }
+.ddx-ok { display: inline-flex; color: var(--success, var(--primary)); margin-top: 2px; }
+.ddx-ok .ico { width: 14px; height: 14px; }
+.ddx-zero { color: var(--muted-2, var(--muted)); }
+.ddx-linha-ok .ddx-top { color: var(--text-2); }
+.fila-todos { display: flex; justify-content: flex-end; padding-top: 8px; }

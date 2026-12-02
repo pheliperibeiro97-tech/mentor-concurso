@@ -62,10 +62,17 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
   const resto = (sessao ? partes.slice(1) : partes).join("");
   const nResto = itens.length - (sessao ? 1 : 0);
   const descr = [...new Set(itens.filter((i) => i.tipo !== "sessao").map((i) => (i.tipo === "questao" ? "questões sem tópico" : "vínculos de apostila")))].join(" e ");
+  // v0.24 (E4): no Edital também é RECOLHÍVEL e diz «revise» (a verificação automática pode ter
+  // errado). Para os vínculos há «Manter todos como estão»: dispensa a revisão de uma vez.
   if (onde === "edital") {
-    return `<section class="card fila-confirmar fila-edital" data-fila-sec aria-label="A confirmar">
-      <div class="fila-edital-topo">${icone("check-check")} <b>A confirmar</b> <span class="muted small">· ${esc(descr)}: o app classificou sozinho; um toque confirma ou corrige</span></div>
-      ${resto}
+    const nVinc = itens.filter((i) => i.tipo === "vinculo").length;
+    return `<section class="fila-confirmar fila-edital" data-fila-sec aria-label="Revisar classificações">
+      <details class="fila-resto"${filaAberta ? " open" : ""}>
+        <summary>${icone("check-check")} <b>Revise ${nResto === 1 ? "1 classificação" : `${nResto} classificações`}</b> <span class="muted">· ${esc(descr)}. O app classificou sozinho e pode ter se enganado.</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
+        <div class="fila-resto-corpo">${resto}
+          ${nVinc > 1 ? `<div class="fila-todos"><button type="button" class="btn btn-ghost btn-sm" data-fila="manter-todos">Manter todos os vínculos como estão</button></div>` : ""}
+        </div>
+      </details>
     </section>`;
   }
   return `<section class="fila-confirmar" data-fila-sec aria-label="A confirmar">
@@ -97,6 +104,10 @@ export function ligarFila(raiz, app, { abrirProposta }) {
       const escolhido = await escolherTopico(store.get(), "Vincular esta seção a qual tópico?", { semTopico: false });
       if (!escolhido) return;
       store.resolverVinculoSuspeito(b.dataset.doc, Number(b.dataset.idx), "trocar", escolhido);
+      return app.refresh();
+    }
+    if (acao === "manter-todos") {
+      for (const el of sec.querySelectorAll('[data-fila="manter"]')) store.resolverVinculoSuspeito(el.dataset.doc, Number(el.dataset.idx), "manter");
       return app.refresh();
     }
     if (acao === "trocar" || acao === "manter") {
