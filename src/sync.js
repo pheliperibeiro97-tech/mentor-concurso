@@ -68,6 +68,26 @@ export async function guardarBackupConflito(snap, info = {}) {
     }
   } catch (_) {}
 }
+// v0.24e (correção): cópia OBRIGATÓRIA antes de uma restauração destrutiva. Diferente da de cima
+// (que nunca lança, porque não pode quebrar a sync), esta LANÇA se não conseguir gravar e confere,
+// lendo de volta, que a cópia gravada é a mesma (mesmo peso). Quem chama só prossegue com a chave.
+export async function guardarCopiaObrigatoria(snap, info = {}) {
+  const db = await idb();
+  const key = "bkp-" + Date.now();
+  const resumo = { lado: info.lado || "", conflitos: 0, dispositivo: (snap && snap._sync && snap._sync.dispositivo) || "", itens: peso(snap) };
+  await new Promise((res, rej) => {
+    const tx = db.transaction(IDB_BACKUPS, "readwrite");
+    tx.objectStore(IDB_BACKUPS).put({ em: new Date().toISOString(), resumo, snap }, key);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error || new Error("falha ao gravar a cópia")); tx.onabort = () => rej(tx.error || new Error("gravação da cópia abortada"));
+  });
+  const lida = await new Promise((res, rej) => {
+    const tx = db.transaction(IDB_BACKUPS, "readonly");
+    const rq = tx.objectStore(IDB_BACKUPS).get(key);
+    rq.onsuccess = () => res(rq.result || null); rq.onerror = () => rej(rq.error || new Error("falha ao conferir a cópia"));
+  });
+  if (!lida || !lida.snap || peso(lida.snap) !== peso(snap)) throw new Error("a cópia gravada não confere com o estado atual");
+  return key;
+}
 // Lista os backups de conflito (mais recente primeiro), SEM o snapshot: só o que a tela mostra.
 export async function listarBackupsConflito() {
   try {

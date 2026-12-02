@@ -4,8 +4,8 @@
 let senhaVisivel = false;
 let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
 import { bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
-import { pesoTexto, encolheriaTexto, guardarBackupConflito, montarSnapshotSync, dispositivoId } from "../sync.js";
-import { itensQueARestauracaoApaga } from "../restauracao.js";
+import { pesoTexto, encolheriaTexto, guardarCopiaObrigatoria, montarSnapshotSync, dispositivoId } from "../sync.js";
+import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
 import { verificarAtualizacao } from "../updater.js";
 import { setEstiloAlarme, tocarAlarmeTeste } from "../cronometro.js";
@@ -1376,18 +1376,46 @@ export default function renderConfig(root, app) {
     try {
       const texto = await f.text();
       const obj = JSON.parse(texto);
-      // v0.24e: restauração que APAGARIA dados atuais diz o quê, quantos e que a remoção se
-      // propaga aos aparelhos sincronizados; Cancelar (o foco começa nele) não altera nada.
-      // Sem perda, a pergunta de sempre.
-      const apagaria = itensQueARestauracaoApaga(JSON.parse(JSON.stringify(store.get())), obj);
-      if (apagaria.length) {
-        const total = apagaria.reduce((a, x) => a + x.quantidade, 0);
+      // v0.24e/f: restauração que APAGA ou REVERTE dados atuais diz o quê e quantos (inclusive o
+      // que volta a uma versão anterior e listas sem id), que a remoção vai aos aparelhos
+      // sincronizados, e deixa cancelar (o foco começa em Cancelar). Ao confirmar, a cópia de
+      // segurança é OBRIGATÓRIA: se não for gravada e conferida, nada é substituído.
+      const atualJSON = JSON.parse(JSON.stringify(store.get()));
+      const an = analisarRestauracao(atualJSON, obj);
+      if (an.perda) {
+        const total = an.removidos.reduce((a, x) => a + x.quantidade, 0);
+        const li = (x, verbo) => `<li><b>${x.quantidade} ${esc(x.nome || x.caminho)}</b>${verbo ? ` ${verbo}` : ""}${x.exemplos && x.exemplos.length ? `<span class="muted small">: ${x.exemplos.map(esc).join("; ")}${x.quantidade > x.exemplos.length ? "…" : ""}</span>` : ""}</li>`;
         const sinc = !!(estadoSyncNuvem() || {}).conectado;
-        const lista = `<ul class="rest-perda">${apagaria.map((x) => `<li><b>${x.quantidade} ${esc(x.nome)}</b>${x.exemplos.length ? `<span class="muted small">: ${x.exemplos.map(esc).join("; ")}${x.quantidade > x.exemplos.length ? "…" : ""}</span>` : ""}</li>`).join("")}</ul>
-          <p class="small rest-aviso">${sinc ? "Este aparelho sincroniza: quando ele sincronizar de novo, esses itens serão apagados <b>também nos outros aparelhos</b>. Se o backup for de antes de ligar a sincronização, ela fica desligada depois de restaurar, e a remoção vai para os outros aparelhos quando você reconectar." : "A sincronização está desligada neste aparelho: a remoção fica só aqui (se você ligar a sincronização depois, ela vai para os outros aparelhos)."} Antes de restaurar, o app guarda uma cópia do estado atual nas cópias de segurança.</p>`;
-        const confirmou = await confirmar(`Este backup é mais antigo ou diferente: restaurá-lo APAGA ${total} ${total === 1 ? "item que existe hoje e não está nele" : "itens que existem hoje e não estão nele"}.`, { ok: "Restaurar e apagar", detalheHTML: lista });
+        const lista = `${an.removidos.length ? `<p class="small rest-sub">Some:</p><ul class="rest-perda">${an.removidos.map((x) => li(x)).join("")}</ul>` : ""}
+          ${an.revertidos.length ? `<p class="small rest-sub">Volta a uma versão anterior (o que foi editado depois se perde):</p><ul class="rest-perda">${an.revertidos.map((x) => li(x)).join("")}</ul>` : ""}
+          ${an.semId.length ? `<p class="small rest-sub">Listas que perdem entradas:</p><ul class="rest-perda">${an.semId.map((x) => `<li><b>${x.quantidade}</b> em ${esc(x.caminho)}</li>`).join("")}</ul>` : ""}
+          ${an.campos.length ? `<p class="small rest-sub">Também são substituídos: ${an.campos.slice(0, 8).map(esc).join("; ")}${an.campos.length > 8 ? "…" : ""}.</p>` : ""}
+          <p class="small rest-aviso">${sinc ? "Este aparelho sincroniza: quando ele sincronizar de novo, essas remoções e versões antigas vão <b>também para os outros aparelhos</b>. Se o backup for de antes de ligar a sincronização, ela fica desligada depois de restaurar, e a remoção vai para os outros aparelhos quando você reconectar." : "A sincronização está desligada neste aparelho: a mudança fica só aqui (se você ligar a sincronização depois, ela vai para os outros aparelhos)."} Antes de restaurar, o app grava e confere uma cópia do estado atual (com o texto dos materiais que sumiriam); se não conseguir, não restaura.</p>`;
+        const msg = total ? `Este backup é mais antigo ou diferente: restaurá-lo APAGA ${total} ${total === 1 ? "item que existe hoje" : "itens que existem hoje"} e não estão nele.` : "Este backup é mais antigo ou diferente: restaurá-lo faz dados atuais voltarem a uma versão anterior.";
+        const confirmou = await confirmar(msg, { ok: "Restaurar e substituir", detalheHTML: lista });
         if (!confirmou) { e.target.value = ""; toast("Restauração cancelada: nada foi alterado."); return; }
-        await guardarBackupConflito(montarSnapshotSync(store.get(), dispositivoId()), { lado: "antes de restaurar um backup" }).catch(() => {});
+        // Cópia obrigatória, com o conteúdo dos materiais que a restauração apagaria (o snapshot
+        // de sincronização leva só a ficha do material, sem o texto).
+        const docsFora = new Set((an.removidos.find((x) => x.colecao === "documentos") || { ids: [] }).ids);
+        const montarCopia = () => {
+          const snap = montarSnapshotSync(store.get(), dispositivoId());
+          const conteudo = new Map();
+          const juntar = (o) => { for (const d of (o && o.documentos) || []) if (docsFora.has(d.id) && Array.isArray(d.paginas) && d.paginas.length) conteudo.set(d.id, { paginas: d.paginas, figuras: d.figuras || [] }); };
+          juntar(atualJSON); for (const pf of atualJSON.perfis || []) juntar(pf);
+          const por = (o) => { for (const d of (o && o.documentos) || []) { const c = conteudo.get(d.id); if (c) { d.paginas = c.paginas; d.figuras = c.figuras; } } };
+          por(snap); for (const pf of snap.perfis || []) por(pf);
+          return snap;
+        };
+        for (;;) {
+          try {
+            await guardarCopiaObrigatoria(montarCopia(), { lado: "antes de restaurar um backup" });
+            break;
+          } catch (errCopia) {
+            const motivo = String((errCopia && (errCopia.name === "QuotaExceededError" ? "sem espaço no aparelho" : errCopia.message)) || errCopia || "erro desconhecido");
+            const tentar = await confirmar(`Não consegui gravar a cópia de segurança do estado atual (${motivo}). A restauração foi interrompida: NADA foi substituído, aqui nem na nuvem. Libere espaço ou confira as permissões do navegador e tente de novo.`, { ok: "Tentar de novo", perigo: false });
+            if (!tentar) { e.target.value = ""; toast("Restauração cancelada: nada foi alterado.", "erro"); return; }
+          }
+        }
       } else if (!(await confirmar("Importar este backup SUBSTITUI todos os dados atuais. Continuar?"))) {
         e.target.value = "";
         return;
