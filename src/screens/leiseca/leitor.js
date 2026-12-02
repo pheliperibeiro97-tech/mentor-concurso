@@ -1062,7 +1062,7 @@ function jurisMetaHTML(i) {
   // Onda 7: "vigente" só com verificação recente; acima de 12 meses, "não confirmado" (src/atualidade.js).
   const sit = situacaoEntendimento(i);
   const sttAtual = sit.estado === "nao-confirmado"
-    ? `<span class="jm-chip st-naoconf" data-tip="${esc(sit.texto)}. Confira na fonte oficial e use «Confirmei hoje que vale».">⚠ não confirmado</span>`
+    ? `<span class="jm-chip st-naoconf" data-tip="${esc(sit.texto)}. Confira na fonte oficial e use «Confirmei hoje que vale».">${icone("triangle-alert")} não confirmado</span>`
     : sit.estado === "vigente" ? `<span class="jm-chip st-vig" data-tip="${esc(sit.texto)}">● vigente</span>` : "";
   const stt = (i.status === "importante" ? `<span class="jm-chip st-import">★ importante</span>` : "") + sttAtual;
   const meta = [
@@ -1088,7 +1088,7 @@ export function indiceJurisHTML(st) {
     tree[rm].assuntos[as] = (tree[rm].assuntos[as] || 0) + 1;
   }
   const ramos = Object.keys(tree).sort((a, b) => tree[b].total - tree[a].total || a.localeCompare(b, "pt-BR"));
-  const head = `<div class="ji-head">${icone("list-tree")} Índice <span class="ji-ia">✦ assunto pela IA</span></div>`;
+  const head = `<div class="ji-head">${icone("list-tree")} Índice <span class="ji-ia">${icone("sparkles")} assunto pela IA</span></div>`;
   if (!ramos.length) return `<aside class="juris-idx">${head}<p class="ji-vazio muted small">Importe informativos para o índice se montar por ramo → assunto.</p></aside>`;
   const body = ramos.map((rm) => {
     const g = tree[rm];

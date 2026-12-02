@@ -8872,3 +8872,8 @@ details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4p
    de 90° a alinhava ao nome só quando aberta; recolhida ficava abaixo da linha do texto). */
 .doc-grupo > summary .doc-grupo-seta { display: inline-grid; place-items: center; line-height: 0; }
 .doc-grupo > summary .doc-grupo-seta .ico { width: 16px; height: 16px; display: block; }
+/* v0.24: itens do plano do Mentor são <label>; a regra global de label os deixava acinzentados,
+   como se estivessem desativados. E Atenção/Melhorar no mesmo nível, sem divisória só de um lado. */
+.mentor-item { color: var(--text); }
+.mentor-listas > .mentor-grupo { border-top: 0; padding-top: 0; }
+.mentor-listas { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }

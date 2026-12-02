@@ -1415,7 +1415,7 @@ function adPlano(store) {
   return {
     ...base,
     verbo: "Aceitar",
-    legenda: () => "Proposta do Mentor: desmarque o que não quiser, mova de dia pela etiqueta ou ajuste com ✎. Nada entra na semana antes de «Aceitar».",
+    legenda: () => "Proposta do Mentor: desmarque o que não quiser, mova de dia pela etiqueta ou ajuste pelo ícone de editar. Nada entra na semana antes de «Aceitar».",
     rotuloPe: (n, total, incl) => {
       const min = incl.reduce((s, t) => s + (Number(t.estimMin) || 0), 0);
       return n ? `Aceitar ${plural(n, "tarefa", "tarefas")}${min ? ` · ${fmtMin(min)}` : ""}` : "Aceitar";

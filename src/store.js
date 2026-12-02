@@ -6304,7 +6304,7 @@ export const store = {
   palavrasParaReler(topicoId) {
     // 1ª escolha: palavras-chave 🟡 marcadas (tricromático, dir.4) nos itens do tópico.
     const chaves = this.palavrasChaveDoTopico(topicoId);
-    if (chaves.length) return { fonte: "Palavras-chave marcadas (🟡)", texto: chaves.map((t) => "• " + t).join("\n") };
+    if (chaves.length) return { fonte: "Palavras-chave marcadas (em amarelo)", texto: chaves.map((t) => "• " + t).join("\n") };
     const resumo = state.resumos.find((r) => r.topicoId === topicoId && stripHTML(r.conteudoHTML).trim());
     if (resumo) return { fonte: "Resumo: " + (resumo.titulo || "sem título"), texto: stripHTML(resumo.conteudoHTML).trim() };
     const docs = state.documentos.filter((d) => docCobre(d, topicoId) && (d.texto || "").trim());
