@@ -15,6 +15,7 @@
 import { store } from "./store.js";
 import { CONFIG_LOCAL, limparConfigLocal } from "./config-local.js";
 import { mesclar, mesmoConteudo, marcasNovas } from "./mesclagem.js";
+import { canonico, docsEmRisco, docsDe } from "./restauracao.js";
 
 
 const IDB_DB = "mentor-sync";
@@ -79,8 +80,18 @@ function conteudoDoc(snap, id) {
   for (const o of [snap, ...((snap && snap.perfis) || [])]) for (const d of (o && o.documentos) || []) if (d.id === id) return d;
   return null;
 }
+// Cópia do estado de AGORA, protegida contra a substituição por `alvo`: o snapshot de
+// sincronização (que leva só a ficha do material) mais páginas e figuras dos materiais em risco.
+// Usada antes de restaurar um backup e antes de desfazer uma restauração.
+export function montarCopiaProtegida(state, alvo, dispositivo) {
+  const atual = JSON.parse(JSON.stringify(state));
+  const ids = docsEmRisco(atual, alvo);
+  const conteudo = new Map(docsDe(atual).filter((d) => ids.includes(d.id)).map((d) => [d.id, { paginas: d.paginas, figuras: d.figuras || [] }]));
+  const snap = montarSnapshotSync(state, dispositivo);
+  for (const d of docsDe(snap)) { const c = conteudo.get(d.id); if (c) { d.paginas = c.paginas; d.figuras = c.figuras; } }
+  return { snap, docsComConteudo: ids };
+}
 export async function guardarCopiaObrigatoria(snap, info = {}) {
-  const { canonico } = await import("./restauracao.js");
   for (const id of info.docsComConteudo || []) {
     const d = conteudoDoc(snap, id);
     if (!d || !Array.isArray(d.paginas)) throw new Error("a cópia ficaria sem o texto de um material que a restauração muda");

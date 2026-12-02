@@ -18,6 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), "sync-v3-"));
 // senao o import falha e o teste morre por motivo que nao e o que ele afere.
 writeFileSync(join(dir, "config-local.js"), readFileSync("src/config-local.js", "utf8"));
 writeFileSync(join(dir, "mesclagem.js"), readFileSync("src/mesclagem.js", "utf8")); // importado por sync.js
+writeFileSync(join(dir, "restauracao.js"), readFileSync("src/restauracao.js", "utf8")); // importado por sync.js (v0.24h)
 const arq = join(dir, "sync.mjs");
 writeFileSync(arq, src);
 const S = await import(pathToFileURL(arq).href);

@@ -45,5 +45,13 @@ const maior = clone(atual); maior.indicacoes.push({ id: "i9", referencia: "art. 
 ok(!analisarRestauracao(atual, maior).perda, "backup com MAIS itens: sem perda");
 ok(itensQueARestauracaoApaga(atual, antigo).length === an.removidos.length, "função antiga continua dando os removidos");
 
+{ // materiais cujo TEXTO a substituição destruiria (v0.24h)
+  const { docsEmRisco } = await import(pathToFileURL(resolve(aqui, "..", "src/restauracao.js")).href);
+  const pg = (t) => [{ n: 1, texto: t }];
+  const atual = { documentos: [{ id: "x", paginas: pg("editado depois"), figuras: [{ d: 1 }] }, { id: "y", paginas: pg("igual") }, { id: "z", paginas: pg("sem páginas no alvo") }, { id: "w", paginas: pg("some") }, { id: "v" }], perfis: [{ id: "p", documentos: [{ id: "q", paginas: pg("no concurso") }] }] };
+  const alvo = { documentos: [{ id: "x", paginas: pg("versão da cópia"), figuras: [] }, { id: "y", paginas: pg("igual") }, { id: "z", paginas: null }, { id: "v", paginas: pg("x") }], perfis: [{ id: "p", documentos: [] }] };
+  const r = docsEmRisco(atual, alvo).sort();
+  ok(JSON.stringify(r) === JSON.stringify(["q", "w", "x"]), `em risco: revertido com texto diferente (x), removido (w) e removido dentro de um concurso (q); não: igual (y), alvo sem páginas (z), sem texto aqui (v) — veio ${r}`);
+}
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("restauração: todos os casos ok.");
