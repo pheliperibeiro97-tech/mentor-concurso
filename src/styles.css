@@ -8719,3 +8719,17 @@ body:has(.pv-shell) .toast.show { transform: none; }
 .chat-poss[open] summary svg { transform: rotate(90deg); }
 .chat-poss ul { margin: 4px 0 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
 .chat-poss b { color: var(--text); font-weight: var(--fw-semibold); }
+
+/* v0.24 (H6): detalhes da tarefa em foco, dentro do cartão de foco. */
+.foco-det { margin: 10px 0 2px; display: flex; flex-direction: column; gap: 8px; max-width: 62ch; }
+.foco-det-nota { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.55; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.foco-det-nota.aberta { display: block; -webkit-line-clamp: unset; }
+.foco-det-mais { align-self: flex-start; font-size: var(--fs-xs); margin-top: -4px; }
+.foco-det-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--fs-xs); color: var(--muted); }
+.foco-det-meta > span { display: inline-flex; align-items: center; gap: 5px; }
+.foco-det-meta .ico { width: 13px; height: 13px; }
+.foco-det-edit { font-size: var(--fs-xs); margin-left: auto; }
+/* H5: valor do aproveitamento com o denominador ao lado. */
+.and-val { display: inline-flex; align-items: baseline; gap: 6px; }
+.and-val .muted { font-size: var(--fs-xs); }

@@ -1599,3 +1599,14 @@ export function revelarTexto(el, texto, { cps = 260, aoFim } = {}) {
   };
   tick();
 }
+
+
+// v0.24: texto livre do usuário (nota de tarefa, observação) com quebras de linha e endereços
+// clicáveis. O clique em link externo é desviado para o navegador padrão por abrir-link.js.
+const RX_URL_TXT = /(https?:\/\/[^\s<>"')]+)/g;
+export function textoComLinks(texto) {
+  return esc(String(texto || ""))
+    .split("\n")
+    .map((l) => l.replace(RX_URL_TXT, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`))
+    .join("<br>");
+}
