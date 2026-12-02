@@ -78,7 +78,8 @@ export async function abrirLeitor(app, docId, pagina = 1) {
       <div class="leitor-corpo aba-${aba}">
         <article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>
         <aside class="leitor-notas">
-          <p class="small muted u-m-0">Selecione um trecho do texto para grifar ou comentar.</p>
+          <p class="small muted u-m-0">Selecione um trecho do texto para grifar, comentar ou gerar questões e flashcards dele.</p>
+          <p class="small muted u-m-0 leitor-dica-teclado">${icone("keyboard")} Pelo teclado: ligue a navegação por cursor com <kbd>F7</kbd>, selecione com <kbd>Shift</kbd> + setas e use <kbd>Tab</kbd> para chegar às ações; <kbd>Esc</kbd> fecha a barra.</p>
           <ul class="ann-lista">${daPagina.map(item).join("") || ""}</ul>
           <label class="small u-mt-8" style="display:block">Nota sobre esta página <span class="muted">(vai para a Caixa de entrada, ligada ao tópico)</span>
             <textarea class="input leitor-nota-pag" rows="3" placeholder="Ex.: o prazo da apelação conta em dias úteis"></textarea></label>
