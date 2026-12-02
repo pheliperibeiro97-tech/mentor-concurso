@@ -91,7 +91,7 @@ export function analisarRestauracao(atual, backup) {
     }
     const [sing, plur] = NOMES[nome] || [nome, nome];
     if (fora.length) removidos.push({ colecao: nome, nome: fora.length === 1 ? sing : plur, quantidade: fora.length, ids: fora.map((x) => x.id), exemplos: fora.slice(0, 4).map(tituloDe) });
-    if (mudam.length) revertidos.push({ colecao: nome, nome: mudam.length === 1 ? sing : plur, quantidade: mudam.length, exemplos: mudam.slice(0, 4).map(tituloDe) });
+    if (mudam.length) revertidos.push({ colecao: nome, nome: mudam.length === 1 ? sing : plur, quantidade: mudam.length, ids: mudam.map((x) => x.id), exemplos: mudam.slice(0, 4).map(tituloDe) });
   }
   for (const [caminho, entradas] of a.semId) {
     const resto = [...(b.semId.get(caminho) || [])];
@@ -107,6 +107,10 @@ export function analisarRestauracao(atual, backup) {
     perda: removidos.length + revertidos.length + semId.length > 0,
   };
 }
+
+// Comparação determinística (chaves ordenadas): a cópia gravada tem de ser IGUAL ao que se pediu
+// para gravar, não só ter o mesmo número de itens.
+export function canonico(v) { return canon(v); }
 
 // Compatível com a v0.24e: só os removidos.
 export function itensQueARestauracaoApaga(atual, backup) {
