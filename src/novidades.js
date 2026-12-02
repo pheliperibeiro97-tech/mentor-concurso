@@ -31,6 +31,8 @@ export const NOVIDADES = [
       "Estúdio de geração mais limpo: o tipo numa faixa, as fontes como parte principal, «Como o resumo sai» em linhas simples e, no rodapé, como o resumo vai sair.",
       "Caderno: a barra de formatação fica presa no topo em páginas longas; o seletor de tamanho mostra o tamanho do trecho onde está o cursor; no celular, o topo da página não corta mais o «Gerar».",
       "Links nas observações das tarefas também quando colados como «www.…», sem o «https://».",
+      "Resumo em partes: dá para cancelar no meio (nada é salvo); se uma parte falhar ou demorar demais depois de outras prontas, o que ficou pronto é salvo marcado como INCOMPLETO no título, no selo e no topo; o topo separa o material, o que a IA sintetizou e as leis e julgados mencionados.",
+      "Revisão em lote no celular: «Marcar todas» e «Nenhuma» numa linha própria, separados dos filtros.",
       "Referências citadas sincronizam sem duplicar nem perder origem quando dois aparelhos extraem ao mesmo tempo, e não aparecem em aparelhos ainda na versão anterior.",
     ],
   },

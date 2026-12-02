@@ -94,7 +94,10 @@ function paginaHTML(st, r) {
   // v0.24: selo pela ORIGEM real (antes «compilado», feito sem IA, aparecia como «gerado pela IA»).
   const ot = (r.origem && r.origem.tipo) || "";
   const nFontes = r.origem && Array.isArray(r.origem.fontes) ? r.origem.fontes.length : 0;
-  const selo = /^ia/.test(ot)
+  const inc = r.origem && r.origem.incompleto;
+  const selo = /^ia/.test(ot) && inc
+    ? `<span class="selo selo-vermelho">${icone("triangle-alert")} Resumo INCOMPLETO gerado pela IA · a parte ${inc.parte} de ${inc.de} não foi resumida</span>`
+    : /^ia/.test(ot)
     ? `<span class="selo selo-amarelo">${icone("bot")} Resumo gerado pela IA · revise e ajuste</span>`
     : ot === "organizado"
     ? `<span class="selo selo-verde">${icone("list-tree")} Resumo organizado sem IA${r.origem.partes ? ` · parte ${r.origem.parte} de ${r.origem.partes}` : ""}</span>${nFontes ? ` <button type="button" class="lnk small" data-action="cad-fontes">${nFontes === 1 ? "Ver a fonte" : `Ver as ${nFontes} fontes`}</button>` : ""}`

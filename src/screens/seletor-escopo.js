@@ -117,6 +117,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     montagem: semIA ? "sem-ia" : (prefs.resumo && prefs.resumo.montagem) || "ia",
   };
   let ocupado = false;
+  let cancelamento = null; // v0.24d: { cancelado } do resumo em curso (vale ao fim da parte atual)
   let rerender = () => {};
   let fecharJanela = () => {};
 
@@ -170,19 +171,28 @@ export function abrirSeletorEscopo(app, o = {}) {
     const lote = store.iniciarLoteGeracao(rot);
     let qtd = 0, res = null;
     try {
-      if (tipo === "resumo") escopo.resumoOpts = {
-        profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma],
-        onProgresso: (i, n) => { if (n > 1) toast(`Resumindo a parte ${i} de ${n}…`); },
-      };
+      if (tipo === "resumo") {
+        cancelamento = { cancelado: false };
+        escopo.resumoOpts = {
+          profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma], cancelar: cancelamento,
+          onProgresso: (i, n) => { if (n > 1 && !cancelamento.cancelado) toast(`Resumindo a parte ${i} de ${n}…`); },
+        };
+        rerender();
+      }
       res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
       qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
+      const inc = tipo === "resumo" && res && res.origem && res.origem.incompleto;
       if (!qtd) toast("A IA não retornou nada.", "erro");
+      // v0.24d: resumo com parte que falhou NUNCA sai como «pronto», venha de onde vier.
+      else if (inc) toast(`Resumo INCOMPLETO: a parte ${inc.parte} de ${inc.de} falhou (${inc.motivo}). Salvei só o que ficou pronto, marcado como incompleto; gere de novo para completar.`, "erro", { duracao: 12000 });
       else msgFeita(res, qtd, escopo);
     } catch (e) {
-      toast(humanizarErroIA(e), "erro");
+      if (e && e.code === "CANCELADO") toast("Resumo cancelado: nada foi salvo.");
+      else toast(humanizarErroIA(e), "erro");
     } finally {
       store.encerrarLoteGeracao();
       ocupado = false;
+      cancelamento = null;
       if (qtd) abrirResultado(lote, rot, res);
       else rerender();
     }
@@ -467,6 +477,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         ${comoSaiHTML()}
         <div class="est-rodape">
           ${ajustesHTML(st)}
+          ${ocupado && cancelamento ? `<button type="button" class="btn btn-ghost" data-se="cancelar" ${cancelamento.cancelado ? "disabled" : ""}>${cancelamento.cancelado ? "Cancelando…" : "Cancelar"}</button>` : ""}
           <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone(semMontagemIA() ? "list-tree" : "sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
         </div>`;
 
@@ -527,6 +538,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         }
       });
       q('[data-se="ajustar"]')?.addEventListener("click", () => { estado.ajustes = !estado.ajustes; rerender(); });
+      q('[data-se="cancelar"]')?.addEventListener("click", () => { if (!cancelamento) return; cancelamento.cancelado = true; toast("Cancelando: paro ao fim da parte em curso e não salvo nada."); rerender(); });
       q('[data-se="ir-como"]')?.addEventListener("click", () => { const s = q(".est-sec-como"); if (s) { s.scrollIntoView({ block: "start", behavior: "smooth" }); s.querySelector("button.on, button")?.focus({ preventScroll: true }); } });
       qa('[data-se="tipoq"]').forEach((b) => b.addEventListener("click", () => { trocarTipo(b.dataset.v); rerender(); }));
       qa('[data-se="nq"]').forEach((b) => b.addEventListener("click", () => { estado.n = parseInt(b.dataset.v, 10); rerender(); }));
