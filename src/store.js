@@ -8887,9 +8887,15 @@ export const store = {
     this.atualizarMemoriaAluno(); // um declarado pode já nascer contradito pelos dados
     return it;
   },
-  editarMemoria(id, { texto, validoAte }) {
+  editarMemoria(id, { texto, validoAte, natureza }) {
     const it = (state.memoriaAluno || []).find((x) => x.id === id);
     if (!it || it.natureza === "observado") return null; // observado vem dos dados: não se edita
+    // v0.24 (M4): o que você disse pode passar de «vale sempre» para «só por um tempo» e vice-versa.
+    if ((natureza === "declarado" || natureza === "temporario") && natureza !== it.natureza && it.natureza !== "inferencia") {
+      if (natureza === "temporario" && !validoAte) return null;
+      it.natureza = natureza;
+      if (natureza === "declarado") it.validoAte = null;
+    }
     if (texto !== undefined) {
       const t = String(texto).trim().slice(0, 300);
       if (!t) return null;
@@ -9001,6 +9007,7 @@ export const store = {
       },
       cicloTempoMin: cicloTempo, // equilíbrio Estudo/Prática/Revisão
       aproveitamentoGeral: diag.percentGeral,
+      totalTentativas: diag.totalTentativas || 0,
       // Simulados: média, melhor nota e o último (para detectar queda/tendência).
       simulados: (() => {
         const rs = this.simuladosResumo();

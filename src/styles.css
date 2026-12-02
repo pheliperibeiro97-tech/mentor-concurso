@@ -8777,3 +8777,29 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* O tamanho vai com !important de propósito: várias regras antigas dão `width: auto` a checkbox
    (pensado para a caixa nativa) e, com aparência própria, isso a deixaria com 3 px. */
 input[type="checkbox"] { width: 18px !important; height: 18px !important; min-width: 18px; padding: 0 !important; box-sizing: border-box; border-radius: 5px; }
+/* v0.24 (M1/M2): Atenção e Melhorar com o mesmo título de seção do plano; lista alinhada ao ícone. */
+.mentor-listas { gap: 24px; }
+.mentor-listas > .mentor-grupo { margin-top: 0; }
+.mentor-listas ul { padding-left: 23px; }
+.mentor-listas li { text-align: left; }
+.mentor-sel-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.mentor-sel-linha p { margin: 0; flex: 1 1 320px; }
+/* v0.24 (M4): edição na linha do que o Mentor sabe de você. */
+.mem-item.mem-editando { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
+.mem-ed-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mem-ed-linha .sp { flex: 1; }
+.mem-ed-nat { width: auto; min-width: 170px; }
+.mem-ed-ate { display: inline-flex; align-items: center; gap: 6px; }
+.mem-ed-ate[hidden] { display: none; }
+.mem-ed-ate input { width: auto; }
+/* v0.24 (M3): Panorama no desenho de LISTA do app (como Plano de hoje e Tarefas): sem faixa azul,
+   sem cartão por item; ícone do tipo à esquerda, ação principal encostada na borda direita
+   (as secundárias aparecem no passar do mouse, à esquerda dela, em vez de reservar espaço vazio). */
+.mentor-alertas { gap: 0; border-top: 1px solid var(--border); }
+.mentor-alertas li, [data-tema="escuro"] .mentor-alertas li { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 10px 4px; box-shadow: none; }
+.mentor-alertas li:hover { background: var(--surface-2); box-shadow: none; }
+.mentor-alertas .ponto-ico { display: inline-flex; color: var(--muted); flex: none; }
+.mentor-alertas .ponto-ico .ico { width: 16px; height: 16px; }
+.mentor-alertas .ponto-acoes { gap: 14px; }
+.mentor-alertas .ponto-cta, [data-tema="escuro"] .mentor-alertas .ponto-cta { background: transparent; border: 0; padding: 2px 0; border-radius: 0; color: var(--link, var(--primary)); font-size: var(--fs-sm) !important; }
+.mentor-alertas .ponto-cta:hover { background: transparent; color: var(--primary-d); text-decoration: underline; }

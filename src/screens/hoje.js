@@ -513,7 +513,7 @@ function andamentoHTML(store) {
       ${m.metaSemanalMin > 0
         ? linha("Semana", `<b class="num">${fmtMin(m.feitoSemanaMin)} de ${fmtMin(m.metaSemanalMin)}</b>`, barra(m.feitoSemanaMin, m.metaSemanalMin, "Meta da semana"))
         : linha("Semana", convite("sem meta semanal", "config", "definir"))}
-      ${linha(`<span data-tip="Acertos sobre todas as questões que você já resolveu (na Prática e nas sessões registradas), desde o início.">Acertos em questões</span>`, aprov == null ? `<span class="and-sem">sem questões ainda</span>` : `<span class="and-val"><b class="num">${aprov}%</b> <span class="muted">de ${plural(diag.totalTentativas || 0, "questão", "questões")}</span></span>`)}
+      ${linha(`<span data-tip="Acertos sobre todas as questões que você já resolveu (na Prática e nas sessões registradas), desde o início.">Aproveitamento</span>`, aprov == null ? `<span class="and-sem">sem questões ainda</span>` : `<span class="and-val"><b class="num">${aprov}%</b> <span class="muted">de ${plural(diag.totalTentativas || 0, "questão", "questões")}</span></span>`)}
       ${linha("Edital coberto", !temTopicos ? convite("sem edital", "edital", "montar") : cob.pct ? `<b class="num">${cob.pct}%</b>` : convite("nenhum tópico marcado", "edital", "marcar"))}
     </section>`;
 }
