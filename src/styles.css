@@ -9057,3 +9057,31 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .ed-barra-mais-sum:focus-visible { outline: none; box-shadow: var(--ring); }
 /* prévia do tópico: começo do nome, no máximo duas linhas */
 .ed-hc-nome { font-weight: var(--fw-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* v0.24j — «Como este resumo foi feito»: expansível discreto, fora do texto e da impressão. */
+.cad-como-feito { margin: 2px 0 10px; font-size: var(--fs-xs); color: var(--muted); }
+.cad-como-feito > summary { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; list-style: none; color: var(--muted); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.cad-como-feito > summary::-webkit-details-marker { display: none; }
+.cad-como-feito > summary:hover { color: var(--text-2); background: var(--surface-2); }
+.cad-como-feito > summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.cad-como-feito > summary .ico { width: 13px; height: 13px; }
+.cad-como-feito[open] { padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
+.cad-como-feito[open] > summary { margin-bottom: 4px; }
+.cad-como-feito ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.cad-cf-falt { margin: 8px 0 0; line-height: 1.5; }
+@media print { .cad-como-feito { display: none !important; } }
+/* v0.24j — etiqueta do tópico: nunca sai do contorno (nome longo vira reticências; inteiro na dica). */
+.cad-chip-vinc { max-width: 100%; min-width: 0; }
+.cad-chip-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cad-meta { min-width: 0; flex-wrap: wrap; }
+/* v0.24j: o botão de IA mantém o fundo próprio sob o mouse, inclusive desativado e «Processando…»
+   (a regra genérica .btn:hover, que vem depois, pintava o fundo de claro com a letra branca). */
+.btn.btn-ia:hover, .btn.btn-ia:disabled, .btn.btn-ia:disabled:hover, .btn.btn-ia.is-generating:hover { background: var(--primary); color: var(--on-primary); }
+.btn.btn-ia:disabled:not(.is-generating) { opacity: .55; }
+/* v0.24j: etiqueta do tópico na lista nunca sai do cartão. */
+.resumo-head { min-width: 0; flex-wrap: wrap; }
+.resumo-head .tag-topico { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v0.24j: «Ler resumo» com o triângulo de abrir bem formado (antes, só a borda esquerda: uma barra). */
+.resumo-leia > summary { display: inline-flex; align-items: center; gap: 6px; }
+.resumo-leia > summary::before { content: ""; width: 0; height: 0; flex: none; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid currentColor; background: none; transition: transform var(--dur-2) var(--ease-std); }
+.resumo-leia[open] > summary::before { transform: rotate(90deg); }

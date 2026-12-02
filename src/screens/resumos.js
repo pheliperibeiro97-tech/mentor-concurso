@@ -28,10 +28,29 @@ const CHAVE_VISAO = "mentor_resumos_visao";
 let visao = (() => { try { return localStorage.getItem(CHAVE_VISAO) || "caderno"; } catch { return "caderno"; } })();
 const segVisaoHTML = () => `<div class="seg" role="group" aria-label="Visão dos resumos">
     <button type="button" class="${visao === "caderno" ? "on" : ""}" aria-pressed="${visao === "caderno"}" data-action="res-visao" data-v="caderno" data-tip="Cadernos, seções e páginas, com o editor">${icone("notebook")} Cadernos</button>
-    <button type="button" class="${visao === "lista" ? "on" : ""}" aria-pressed="${visao === "lista"}" data-action="res-visao" data-v="lista" data-tip="Todas as páginas em lista, com a revisão espaçada">${icone("list")} Lista e revisão</button>
+    <button type="button" class="${visao === "lista" ? "on" : ""}" aria-pressed="${visao === "lista"}" data-action="res-visao" data-v="lista" data-tip="Para estudar o que você já tem: revisão espaçada, gerar flashcards e questões">${icone("list")} Resumos</button>
   </div>`;
 
 // Cores do marca-texto e do texto: src/editor-rico.js (viram classes mk-*/tx-* ao salvar).
+
+// v0.24j: o mesmo selo de origem do Caderno (antes a lista tinha textos próprios e marcava como
+// IA a página compilada sem IA).
+function seloOrigemLista(r) {
+  const o = r.origem || {}; const t = o.tipo || "";
+  if (/^ia/.test(t) && o.incompleto) return `<span class="selo selo-vermelho">${icone("triangle-alert")} Resumo INCOMPLETO (IA)</span>`;
+  if (/^ia/.test(t)) return `<span class="selo selo-amarelo">${icone("bot")} Resumo gerado pela IA</span>`;
+  if (t === "organizado") return `<span class="selo selo-verde">${icone("list-tree")} Organizado sem IA</span>`;
+  if (t === "compilado") return `<span class="selo selo-verde">${icone("list-tree")} Compilado sem IA</span>`;
+  return "";
+}
+// Etiqueta do tópico curta: disciplina + começo do nome; o nome inteiro fica na dica.
+function nomeTopicoCurtoLista(nome) {
+  const partes = String(nome || "").split(" · ");
+  const disc = partes.length > 1 ? partes[0] : "";
+  const top = (partes.length > 1 ? partes[1] : partes[0]) || "";
+  const curto = top.length > 50 ? top.slice(0, 48).replace(/[\s,;:]+\S*$/, "") + "…" : top;
+  return disc ? `${disc} · ${curto}` : curto;
+}
 
 export default function renderResumos(root, app) {
   const { store } = app;
@@ -80,7 +99,7 @@ export default function renderResumos(root, app) {
   const lista = resumosFiltrados(st);
 
   root.innerHTML = `
-    ${header("Caderno", "As mesmas páginas em lista, com a revisão espaçada de cada uma", segVisaoHTML() + botaoImprimir())}
+    ${header("Caderno", "As suas páginas em lista, para revisar e treinar a partir delas", segVisaoHTML() + botaoImprimir())}
 
     <div class="barra-acoes">
       <input id="res-busca" type="search" class="busca-input" placeholder="Buscar nos resumos..." value="${esc(busca)}" data-tip="Busca por texto no título e no conteúdo dos seus resumos (correspondência literal, não semântica)." />
@@ -389,7 +408,7 @@ function formHTML(st, e) {
 function resumoHTML(st, r) {
   const topico = r.topicoId ? st.topicos.find((t) => t.id === r.topicoId) : null;
   const vinc = topico
-    ? `<button class="tag-topico lnk" data-action="ir-dossie" data-top="${topico.id}">${esc(nomeTopico(st, topico))}</button>`
+    ? `<button class="tag-topico lnk" data-action="ir-dossie" data-top="${topico.id}" data-tip="${esc(nomeTopico(st, topico))}">${esc(nomeTopicoCurtoLista(nomeTopico(st, topico)))}</button>`
     : `<span class="tag-topico">${esc(vinculoNome(st, r))}</span>`;
   // (Onda 6) o caderno aparece junto, quando o resumo está num.
   const cadR = r.cadernoId ? (st.cadernos || []).find((c) => c.id === r.cadernoId) : null;
@@ -404,7 +423,7 @@ function resumoHTML(st, r) {
     <div class="card resumo-item ${vencida ? "resumo-revisar" : ""}" data-foco-id="${r.id}">
       <div class="resumo-head">
         <b class="resumo-titulo" data-action="ler-resumo" data-id="${r.id}" role="button" tabindex="0" data-tip="Abrir/fechar a leitura do resumo">${esc(r.titulo)}</b>
-        ${r.origem && r.origem.tipo === "ia-sintese" ? `<span class="selo selo-amarelo">${icone("bot")} síntese IA · confira</span>` : r.origem && (r.origem.tipo === "ia" || r.origem.tipo === "compilado") ? `<span class="selo selo-amarelo">${icone("bot")} rascunho · confira</span>` : ""}
+        ${seloOrigemLista(r)}
         ${vinc}${cadR ? ` <span class="tag-caderno small" data-tip="Caderno">${icone("folder-open")} ${esc(cadR.nome)}</span>` : ""}
         <span class="spacer"></span>
         <span class="muted small">${fmtData(r.data)}</span>

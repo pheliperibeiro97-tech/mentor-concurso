@@ -269,12 +269,12 @@ export function abrirSeletorEscopo(app, o = {}) {
     lembrar();
     ocupado = true; rerender();
     try {
-      const { paginas, relatorio } = await organizarSemIA(store, ids, { arquivos: estado.arquivos });
+      const { paginas, relatorio, relatorios } = await organizarSemIA(store, ids, { arquivos: estado.arquivos });
       const catalogo = listarFontes(store);
       const fontes = ids.map((id) => catalogo.find((x) => x.id === id) || (id.startsWith("arq:") && estado.arquivos[id.slice(4)] ? { id, titulo: estado.arquivos[id.slice(4)].nome } : null)).filter(Boolean);
       const tops = [...new Set(fontes.map((x) => x.topicoId).filter(Boolean))];
       const titulo = fontes.length === 1 ? `Organizado: ${fontes[0].titulo}` : `Organizado de ${fontes.length} fontes`;
-      const criadas = store.salvarPaginasOrganizadas(paginas, { titulo, fontes, topicoId: tops.length === 1 ? tops[0] : null, cadernoId: estado.cadernoId || null, relatorio });
+      const criadas = store.salvarPaginasOrganizadas(paginas, { titulo, fontes, topicoId: tops.length === 1 ? tops[0] : null, cadernoId: estado.cadernoId || null, relatorio, relatorios });
       ocupado = false;
       if (!criadas.length) { rerender(); return toast("Não consegui criar a página.", "erro"); }
       const vazias = relatorio.vazias.length ? ` ${plural(relatorio.vazias.length, "fonte ficou", "fontes ficaram")} de fora por não ter texto (veja no topo da página).` : "";

@@ -37,17 +37,19 @@ ok(html.indexOf("Primeira página") < html.indexOf("Segunda página") && html.in
 for (let i = 1; i <= 6; i++) ok(html.includes(`Parágrafo ${i}.`), `parágrafo ${i} do material sem paginação incluído (nada amostrado)`);
 ok(html.includes("Prazo geral?") && html.includes("10 anos") && html.includes("Uma vez só"), "flashcards inteiros (frente e verso)");
 ok(html.includes("Confundi prescrição") && html.includes("Resposta certa: Prescrição atinge"), "erro com a resposta certa");
-ok(/todos os \d+ trechos/.test(html) && /Nada foi resumido ou reescrito/.test(html), "topo diz a cobertura e que não reescreveu");
+const relTxt = (r) => r.relatorios.map((x) => x.linhas.join(" ")).join(" ");
+ok(/todos os \d+ trechos/.test(relTxt(r)) && /Nada foi resumido ou reescrito/.test(relTxt(r)), "o relatório (fora do texto) diz a cobertura e que não reescreveu");
+ok(!/Como esta página foi montada|Cobertura:/.test(html), "v0.24j: o relatório NÃO está no texto da página (não sai na impressão)");
 ok(!/fiel|completo/i.test(html), "não se diz «fiel» nem «completo»");
 
 // fonte sem texto: entra no relatório como «ficou de fora», com o motivo
 const r2 = await M.organizarSemIA(store, ["doc:pdf", "doc:vazio"]);
-ok(r2.relatorio.vazias.includes("Escaneado") && /Sem texto disponível \(ficaram de fora\): Escaneado/.test(r2.paginas[0]), "fonte vazia é declarada");
+ok(r2.relatorio.vazias.includes("Escaneado") && /Sem texto disponível \(ficaram de fora\): Escaneado/.test(r2.relatorios[0].linhas.join(" ")), "fonte vazia é declarada");
 
 // limite técnico: divide em partes sem cortar trecho, e cada parte diz o que é
 const r3 = await M.organizarSemIA(store, ids, { maxPagina: 2500 });
 ok(r3.paginas.length > 1, `divide em partes (${r3.paginas.length})`);
-ok(r3.paginas.every((p, k) => p.includes(`Esta é a parte ${k + 1} de ${r3.paginas.length}`)), "cada parte se identifica");
+ok(r3.relatorios.every((x, k) => x.linhas.join(" ").includes(`Esta é a parte ${k + 1} de ${r3.paginas.length}`)), "cada parte se identifica (no relatório)");
 const juntas = r3.paginas.join("");
 for (let i = 1; i <= 6; i++) ok(juntas.includes(`Parágrafo ${i}.`), `parte ${i}: nada se perde ao dividir`);
 ok(/\(continuação\)/.test(juntas), "fonte que atravessa partes tem cabeçalho de continuação");

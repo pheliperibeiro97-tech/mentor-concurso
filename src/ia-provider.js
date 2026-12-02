@@ -1455,7 +1455,7 @@ export const PROFUNDIDADES_RESUMO = {
 };
 export const FORMAS_RESUMO = {
   quadros: { nome: "Quadros comparativos", regra: "Quando houver institutos parecidos ou classificações, monte QUADROS COMPARATIVOS em <table> (com <tr>, <th> e <td>)." },
-  exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos concretos) nos pontos mais abstratos." },
+  exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos concretos): em CADA seção principal, ao menos um, numa linha que comece com <b>Exemplo:</b>." },
   pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS e o que as bancas costumam trocar (marque com <b>Atenção:</b>)." },
   perguntas: { nome: "Perguntas de revisão", regra: "Feche com uma seção <h3>Perguntas para se testar</h3> com 5 a 10 perguntas de recuperação ativa, e as respostas curtas logo depois, numa lista própria." },
   mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto (marque com <b>Para lembrar:</b>)." },
@@ -1521,8 +1521,10 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     "(3) ORGANIZE de forma didática: agrupe por tema, vá do geral ao específico, destaque " +
     "definições, classificações, requisitos, exceções e pegadinhas.\n" +
     "(4) Linguagem clara, frases diretas, sem travessões como pontuação.\n" +
-    "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <h3>, <h4>, <p>, <ul>, <ol>, <li>, <b>, <i>, <table>, <tr>, <th>, <td>. " +
+    "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <h3>, <h4>, <p>, <ul>, <ol>, <li>, <b>, <i>, <mark>, <blockquote>, <table>, <tr>, <th>, <td>. " +
     "Use <h3> para cada grande tema e <h4> para subtemas; <b> nos termos-chave. " +
+    "DESTAQUE VISUAL, com parcimônia: <mark> só no que é essencial para a prova (a regra central, o prazo, a exceção que mais cai), no máximo um ou dois por seção; " +
+    "<blockquote> para caixas de ATENÇÃO (pegadinha, divergência, erro comum), começando com <b>Atenção:</b> ou <b>Importante:</b>. " +
     "NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
   const formaTxt =
     (estilo === "texto"
@@ -1587,12 +1589,12 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     : `Material: ${fmt(lido)} caracteres${usadas.length > 1 ? `, divididos em ${usadas.length} partes, na ordem` : ", numa parte só"}.`);
   if (usadas.length > 1 || falha) linhas.push(`Sintetizado pela IA: ${html.length} de ${usadas.length} partes (${fmt(sintetizado)} caracteres, ${pct(sintetizado)}% do material).`);
   if (totalRefs) linhas.push(`Leis e julgados identificados no trecho sintetizado e mencionados no resumo: ${totalRefs - faltam.length} de ${totalRefs}${faltam.length ? " (os que faltam estão listados no fim)" : ""}.`);
-  const nota = linhas.length > 1 || falha || usadas.length > 1
-    ? `<blockquote class="rt-callout"><p><b>Como este resumo foi feito</b></p><ul>${linhas.map((l) => `<li>${l}</li>`).join("")}</ul></blockquote>`
-    : "";
-  const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
+  // v0.24j: o relatório NÃO entra no texto (saía na impressão, no PDF e na prévia); é dado da
+  // página, que o Caderno mostra num expansível discreto.
+  const relatorio = { titulo: "Como este resumo foi feito", linhas, faltam };
   return {
-    html: nota + html.join("") + rodape,
+    html: html.join(""),
+    relatorio,
     partes: { lidas: usadas.length, sintetizadas: html.length, total: partes.length },
     caracteres: { total, lidos: lido, sintetizados: sintetizado },
     referencias: { total: totalRefs, mencionadas: totalRefs - faltam.length },
@@ -1606,6 +1608,9 @@ function limparHTMLResumo(texto) {
   let s = String(texto || "").trim();
   s = s.replace(/^```(?:html)?\s*/i, "").replace(/\s*```$/i, "").trim();
   s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); // markdown residual → <b>
+  // v0.24j: destaques da IA viram os do editor (marca-texto amarelo e bloco «Destaque»).
+  s = s.replace(/<mark\b[^>]*>/gi, '<span class="rt-mk-amarelo">').replace(/<\/mark>/gi, "</span>");
+  s = s.replace(/<blockquote\b[^>]*>/gi, '<blockquote class="rt-callout">');
   if (!/<(p|ul|ol|h\d|li)\b/i.test(s)) {
     s = s.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${p}</p>`).join("") || `<p>${s}</p>`;
   }

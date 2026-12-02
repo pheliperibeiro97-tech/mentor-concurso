@@ -43,6 +43,7 @@ import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
 import { detectarEstrutura, montarEstruturaDeTopicos, acharPaginaSumario, paginasDeSumario, acharTopicoDoBloco, disciplinaDoMaterial, disciplinaDoDocumento, rotuloDocumento } from "./estrutura.js";
 import { buscarNoGuia } from "./guia.js";
 import { consolidarCitadasEm } from "./citacoes.js";
+import { separarRelatorioLegado } from "./relatorio-resumo.js";
 
 function defaultState() {
   return {
@@ -1458,6 +1459,16 @@ export const store = {
       // páginas = 17,4 MB e índice = 6,5 MB (989 trechos) na base com as 17 apostilas.
       await restaurarPaginas();
       await restaurarEmbeddings();
+      // v0.24j: o «Como este resumo foi feito» saiu do texto da página (é dado em origem.relatorio).
+      // Páginas geradas antes trazem o quadro e a lista final dentro do texto: separa uma vez.
+      for (const p of state.perfis || []) {
+        for (const r of p.resumos || []) {
+          const tipo = r && r.origem && r.origem.tipo;
+          if (!tipo || r.origem.relatorio || !/^(ia|ia-sintese|organizado|compilado)$/.test(tipo)) continue;
+          const sep = separarRelatorioLegado(r.conteudoHTML || "");
+          if (sep.relatorio) { r.conteudoHTML = sep.html; r.origem.relatorio = sep.relatorio; }
+        }
+      }
       for (const p of state.perfis || []) {
         if (p.nome === "Meu concurso" && p.concurso && p.concurso.cargo) p.nome = "";
         // O snapshot de sincronização sobe as PÁGINAS e omite o `texto` do material (é o
@@ -8001,14 +8012,14 @@ export const store = {
   // viraram fontes selecionáveis e o «sem IA» é organizarSemIA. Páginas antigas com origem
   // «compilado»/«ia-sintese» continuam válidas (só não são mais criadas por aqui).
   // Grava as páginas de «Organizar sem IA» (uma ou mais partes), com a origem rastreável.
-  salvarPaginasOrganizadas(paginas, { titulo, fontes = [], topicoId = null, cadernoId = null, relatorio = null } = {}) {
+  salvarPaginasOrganizadas(paginas, { titulo, fontes = [], topicoId = null, cadernoId = null, relatorio = null, relatorios = [] } = {}) {
     const n = paginas.length;
     const criadas = paginas.map((html, k) => this.addResumo({
       titulo: n > 1 ? `${titulo} (parte ${k + 1} de ${n})` : titulo,
       conteudoHTML: html,
       topicoId,
       cadernoId,
-      origem: { tipo: "organizado", fontes: fontes.map((f) => ({ id: f.id, titulo: f.titulo })), parte: n > 1 ? k + 1 : null, partes: n > 1 ? n : null, trechos: relatorio ? relatorio.trechos : null },
+      origem: { tipo: "organizado", fontes: fontes.map((f) => ({ id: f.id, titulo: f.titulo })), parte: n > 1 ? k + 1 : null, partes: n > 1 ? n : null, trechos: relatorio ? relatorio.trechos : null, ...(relatorios[k] ? { relatorio: relatorios[k] } : {}) },
     }));
     return criadas.filter(Boolean);
   },
@@ -8590,7 +8601,7 @@ export const store = {
       : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
     // v0.24d: parte que falhou no meio fica DITA no título e na origem (o selo e o aviso leem daqui).
     const incompleto = r.falha ? { parte: r.falha.parte, de: r.falha.de, motivo: r.falha.motivo } : null;
-    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}) } });
+    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: r.relatorio } : {}) } });
   },
 
   // ---------- metas e disponibilidade ----------
