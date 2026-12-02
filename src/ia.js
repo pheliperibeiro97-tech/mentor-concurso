@@ -573,6 +573,13 @@ export function buscarNoConteudo(state, query) {
     if (sc) out.push({ sc, origem: `Resumo: ${r.titulo}`, trecho: trechoRelevante(r.conteudoHTML) });
   }
   for (const i of state.indicacoes || []) {
+    if (i.citada) {
+      // Referência citada: o app NÃO tem o texto dela; o que existe é onde foi citada.
+      const o = (i.citada.origens || [])[0] || {};
+      const scC = score(i.referencia + " " + (o.trecho || ""));
+      if (scC) out.push({ sc: scC, origem: `Referência citada em «${o.docTitulo || "material"}»${o.local ? `, ${o.local}` : ""} (texto da ${i.tipo === "juris" ? "decisão" : "norma"} não importado): ${i.referencia}`, trecho: o.trecho || i.referencia });
+      continue;
+    }
     const sc = score(i.referencia + " " + (i.texto || ""));
     if (sc) out.push({ sc, origem: `${i.tipo === "juris" ? "Jurisprudência" : "Lei seca"}: ${i.referencia}`, trecho: i.texto || i.referencia });
   }

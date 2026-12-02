@@ -272,7 +272,7 @@ function corLei(norma) {
 // Página inicial "Minhas Leis" (capa da Lei Seca): cards por lei (nome + progresso), "continuar de
 // onde parou" e "importar outra lei". Clicar num card (ou continuar) abre o leitor normal.
 export function bibliotecaLeisHTML(st, store, normas) {
-  const arts = st.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura);
+  const arts = st.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada);
   const ul = st.config.ultimaLeitura || {};
   const info = normas.map((n) => {
     const da = arts.filter((i) => (normaDeRef(i.referencia) || "Outros") === n);
@@ -1079,7 +1079,7 @@ function jurisMetaHTML(i) {
 // F2 — ÍNDICE navegável (Ramo → Assunto) da jurisprudência, classificado pela IA na extração.
 // Clicar num ramo/assunto filtra a lista (e serve de escopo p/ estudar-por-tópico). Estilo Lei Seca.
 export function indiceJurisHTML(st) {
-  const itens = (st.indicacoes || []).filter((i) => i.tipo === "juris" && !i.metaLeitura);
+  const itens = (st.indicacoes || []).filter((i) => i.tipo === "juris" && !i.metaLeitura && !i.citada);
   const tree = {};
   for (const i of itens) {
     const rm = i.ramo || "Sem ramo";

@@ -29,7 +29,7 @@ export function nomeTopico(st, t) {
 // Tribunais: os padrão + os que o usuário já digitou (campo livre). Alimentam o
 // datalist de sugestões e as opções do filtro (o filtro "nasce" do que foi cadastrado).
 export function tribunaisDe(st) {
-  return [...new Set([...TRIBUNAIS, ...st.indicacoes.filter((i) => i.tipo === "juris" && i.tribunal).map((i) => i.tribunal)])];
+  return [...new Set([...TRIBUNAIS, ...st.indicacoes.filter((i) => i.tipo === "juris" && i.tribunal && !i.citada).map((i) => i.tribunal)])];
 }
 export function datalistTribunais(st) {
   return `<datalist id="trib-list">${tribunaisDe(st).map((t) => `<option value="${esc(t)}"></option>`).join("")}</datalist>`;

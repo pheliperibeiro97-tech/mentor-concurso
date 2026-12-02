@@ -2695,3 +2695,19 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
   const obj = (await chamar(cfg, { system, user: pergunta, json: true, temperature: 0.1 })) || {};
   return { acao: obj.acao || null, params: obj.params || {}, resumo: obj.resumo || "" };
 }
+
+// v0.24: CITAÇÕES JURÍDICAS que a regra não reconhece (por extenso, indiretas). A IA só APONTA:
+// cada item volta com o trecho LITERAL do texto, que o app confere (src/citacoes.js); o que não
+// for localizado é marcado e nunca entra sozinho. Não pede confiança: o que vale é o trecho.
+export async function sugerirCitacoesIA(cfg, { texto }) {
+  const system =
+    "Você lê um material de estudo jurídico e lista as referências a NORMAS (artigos de lei, leis) e a DECISÕES " +
+    "(súmulas, temas, precedentes, informativos) que o texto CITA. Regras: (1) só o que está no texto; não complete " +
+    "nem adivinhe números, leis ou tribunais que o texto não diga; (2) para cada item copie o TRECHO LITERAL do texto " +
+    "onde a citação aparece (até 200 caracteres, sem alterar uma letra); (3) não resuma nem explique. " +
+    'Responda SÓ JSON: {"itens":[{"tipo":"lei|juris","referencia":"art. 186 do Código Civil","trecho":"..."}]}.';
+  const user = `TEXTO:\n"""\n${String(texto || "").slice(0, 60000)}\n"""`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0.1 });
+  const itens = r && Array.isArray(r.itens) ? r.itens : Array.isArray(r) ? r : [];
+  return itens.filter((x) => x && typeof x === "object").slice(0, 200);
+}

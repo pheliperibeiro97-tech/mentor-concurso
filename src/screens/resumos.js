@@ -92,7 +92,7 @@ export default function renderResumos(root, app) {
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
     ${cadernosBarraHTML(st)}
 
-    <div class="plano-h"><h2>Resumos</h2>${st.resumos.length ? `<span class="cnt">${st.resumos.length}</span>` : ""}</div>
+    <div class="plano-h"><h2>Páginas</h2>${st.resumos.length ? `<span class="cnt">${st.resumos.length}</span>` : ""}</div>
     <div class="lista-resumos">
       ${
         lista.length
@@ -251,7 +251,7 @@ export default function renderResumos(root, app) {
       // Botão do topo: imprime os resumos do filtro/busca atuais.
       const l = resumosFiltrados(st);
       if (!l.length) return toast("Nenhum resumo para imprimir com esse filtro.", "erro");
-      imprimir("Resumos: Mentor Concurso", printResumos(st, l));
+      imprimir("Páginas do Caderno: Mentor Concurso", printResumos(st, l));
     },
     "mapa-mental": (el) => gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeResumo(el.getAttribute("data-id"))),
     // Gerar do resumo segue o padrão do app: comOcupado (spinner no botão + toast de

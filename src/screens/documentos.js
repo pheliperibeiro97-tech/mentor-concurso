@@ -852,6 +852,10 @@ export default function renderDocumentos(root, app) {
         : curso ? `Curso "${curso}" definido (os vínculos seguem livres, como convém a curso fora do edital).` : "Material marcado como avulso.");
       app.refresh();
     },
+    "extrair-citacoes": async (el) => {
+      const { abrirExtrairCitacoes } = await import("./extrair-citacoes.js");
+      abrirExtrairCitacoes(app, el.getAttribute("data-id"));
+    },
     "doc-renomear": async (el) => {
       const id = el.getAttribute("data-id");
       const d = store.get().documentos.find((x) => x.id === id);
@@ -2247,6 +2251,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
                   ? `<button class="menu-item" data-action="descrever-figuras" data-id="${d.id}" data-tip="A IA lê as páginas com figura/tabela deste material e escreve o que elas mostram; as descrições entram na busca e nas gerações. Um clique faz todas as que faltam." data-tip-pos="cima-esq"><span class="menu-ico">${icone("image")}</span> Descrever ${plural(store.figurasPendentes(d).length, "figura", "figuras")}</button>`
                   : ""
               }
+              ${(d.texto || "").trim() || (d.paginas || []).length || (store.conteudoPendente && store.conteudoPendente(d)) ? `<button class="menu-item" data-action="extrair-citacoes" data-id="${d.id}" data-tip="Procura artigos de lei, súmulas, temas e processos citados no texto. Você revisa cada um antes de entrar em Lei Seca/Jurisprudência." data-tip-pos="cima-esq"><span class="menu-ico">${icone("scale")}</span> Extrair leis e julgados citados</button>` : ""}
               <div class="menu-sep"></div>
               <div class="menu-rotulo">Sumário e edital</div>
               ${

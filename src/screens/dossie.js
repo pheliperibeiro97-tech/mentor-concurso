@@ -15,7 +15,7 @@ import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
 
 // Tipos da Central de Revisões, em português (Dossiê, Onda 6).
-const ROTULO_REV = { topico: "Tópico", resumo: "Resumo", mapa: "Mapa mental", lei: "Lei seca", juris: "Jurisprudência", flashcards: "Flashcards" };
+const ROTULO_REV = { topico: "Tópico", resumo: "Página do Caderno", mapa: "Mapa mental", lei: "Lei seca", juris: "Jurisprudência", flashcards: "Flashcards" };
 
 // Ordenação/edição das SESSÕES do tópico (mesma lógica do Acompanhamento, sem as
 // colunas de disciplina/tópico — aqui já está tudo vinculado a um tópico).
@@ -234,7 +234,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       corpo: dos.documentos.length
         ? dos.documentos.map((d) => { const pg = d.topicoPaginas && d.topicoPaginas[topicoId]; const dd = disciplinaDoDocumento(st, d); return `<button class="mini-item mini-link" data-action="abrir-doc" data-id="${d.id}" data-tip-pos="cima-esq" data-tip="Abrir em Materiais: ${esc(d.titulo)}"><span class="mini-txt">${esc(tituloCurtoDoc(d.titulo, dd && dd.nome))}${pg ? ` <span class="mini-tag">págs. ${pg[0]}–${pg[1]}</span>` : ""}</span> ${seloMini(d.selo, d.origem)}</button>`; }).join("")
         : vazioMini("Nenhum registro nesta seção. Importe em Materiais.") },
-    resumos: { titulo: "Resumos", kpi: { val: dos.resumos.length, label: "resumos", tip: "Ver os resumos" }, print: "print-resumos",
+    resumos: { titulo: "Páginas do Caderno", kpi: { val: dos.resumos.length, label: dos.resumos.length === 1 ? "página" : "páginas", tip: "Páginas do Caderno deste tópico (resumos gerados e as que você escreveu)" }, print: "print-resumos",
       corpo: dos.resumos.length
         ? dos.resumos.map((r) => `<button class="mini-item mini-link" data-action="abrir-resumo" data-id="${r.id}" data-tip-pos="cima-esq" data-tip="Abrir em Resumos: ${esc(r.titulo)}"><span class="mini-txt">${esc(r.titulo)}</span> ${r.origem && r.origem.tipo === "ia" ? seloMini("amarelo", r.origem) : ""}</button>`).join("")
         : vazioMini("Nenhum registro nesta seção. Crie no Caderno.") },
@@ -695,7 +695,7 @@ function secoesDossieImprimir(st, dos, meusErros, marc) {
   // (antes oferecia todas marcadas, imprimindo cabeçalhos com "—").
   return [
     { key: "material", titulo: "Material", vazia: !dos.documentos.length, html: lista(dos.documentos, (d) => `<li>${esc(d.titulo)}</li>`) },
-    { key: "resumos", titulo: "Resumos", vazia: !dos.resumos.length, html: lista(dos.resumos, (r) => `<li>${esc(r.titulo)}</li>`) },
+    { key: "resumos", titulo: "Páginas do Caderno", vazia: !dos.resumos.length, html: lista(dos.resumos, (r) => `<li>${esc(r.titulo)}</li>`) },
     { key: "marcacoes", titulo: "Marcações", vazia: !marc.total, html: marcacoesDossieHTML(marc, true) },
     { key: "pq", titulo: "Pontos prováveis (PQ)", vazia: !pq.length, html: lista(pq, (i) => `<li>${esc(i.referencia)}${i.pqIncidencia ? ` (${i.pqIncidencia})` : ""}</li>`) },
     { key: "lei", titulo: "Lei Seca (decorar)", vazia: !memLei.length, html: lista(memLei, (i) => `<li>${esc(i.referencia)}</li>`) },

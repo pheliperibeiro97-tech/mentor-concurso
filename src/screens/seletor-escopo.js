@@ -5,15 +5,17 @@
 //  - herda o CONTEXTO de quem abriu: material (docId, partes do índice), tópico (fontes dele já
 //    marcadas), fontes pré-marcadas (aula gravada, página do caderno…), caderno de destino. Nada
 //    óbvio é perguntado de novo;
-//  - origem em linguagem do aluno: «Um material», «Várias fontes» (materiais, resumos, notas,
-//    aulas, lei seca, jurisprudência, arquivos do computador) e, só no resumo, «Compilar do
-//    acervo» (flashcards, erros, lei, juris — fiel sem IA ou sintetizado);
+//  - origem em linguagem do aluno: «Um material» ou «Várias fontes» (materiais, resumos gerados,
+//    páginas do Caderno, aulas, flashcards, caderno de erros, lei seca, jurisprudência, arquivos
+//    do computador). No resumo, dois modos: «Sintetizar com IA» e «Organizar sem IA» (copia
+//    todos os trechos, na ordem, com a localização; funciona sem IA conectada). v0.24: o antigo
+//    «Compilar do acervo» foi fundido aqui (não há mais caminho paralelo no store);
 //  - o resto fica RECOLHIDO numa linha («5 questões · Múltipla escolha · Médio · Ajustar») que
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
-import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, escolherTopicos, plural } from "../ui.js";
-import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO } from "../fontes-multi.js";
+import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural } from "../ui.js";
+import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
 import { lerArquivoTexto } from "../pdf.js";
 import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
@@ -34,7 +36,6 @@ const TIPOS = {
 const TRECHO_ACEITA = ["questoes", "ce", "flashcards"];
 const SAIDAS = [["resumo", "Resumo", "file-text", "para ler e revisar"], ["questoes", "Questões", "notebook-pen", "para treinar como na prova"], ["flashcards", "Flashcards", "layers", "para memorizar"], ["mapa", "Mapa mental", "network", "para ver o todo"]];
 const NIVEIS = [["facil", "Fácil"], ["medio", "Médio"], ["dificil", "Difícil"], ["muito_dificil", "Muito difícil"], ["avancada", "Avançada"]];
-const FONTES_ACERVO = [["material", "Materiais"], ["flashcards", "Flashcards"], ["erros", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
 
 // Tela que mostra o resultado de cada tipo (para onde navegar depois de gerar).
 const DESTINO = { flashcards: "flashcards", questoes: "pratica", ce: "pratica-ce", mapa: "mapas", resumo: "resumos" };
@@ -89,7 +90,11 @@ export function abrirSeletorEscopo(app, o = {}) {
   const trecho = o.trecho && String(o.trecho.texto || "").trim() && o.trecho.fonteId ? { ...o.trecho, texto: String(o.trecho.texto).trim() } : null;
   if (trecho && !TRECHO_ACEITA.includes(tipo)) tipo = "questoes";
   const store = app.store;
-  if (!store.iaDisponivel()) return avisoIA(app, titulo);
+  // v0.24: sem IA conectada, só «Organizar sem IA» funciona (é o único que não chama a IA). Quem
+  // abre pedindo outra coisa fixa (questões, flashcards…) recebe o aviso de conectar a IA.
+  const semIA = !store.iaDisponivel();
+  if (semIA && !(escolherTipo || tipo === "resumo") || semIA && trecho) return avisoIA(app, titulo);
+  if (semIA) tipo = "resumo";
   const prefs = lerPrefs();
   if (tipo === "questoes" && prefs.formatoQuestao === "ce" && escolherTipo) tipo = "ce";
   let cfg = TIPOS[tipo] || TIPOS.flashcards;
@@ -97,7 +102,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   const pre = new Set([...(preSel || []), ...(topicoId ? fontesDoTopico(store, topicoId) : [])]);
   const modoInicial = trecho ? "trecho" : o.varias || pre.size ? "varias" : docId ? "material" : prefs.modo === "varias" ? "varias" : "material";
   const estado = {
-    modo: modoInicial, // "material" | "varias" | "acervo"
+    modo: modoInicial, // "material" | "varias" | "trecho"
     docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
     n: prefDe(tipo).n || cfg.padrao, dificuldade: prefDe(tipo).dificuldade || "medio",
     // v0.24 (G10): como o resumo sai. Sempre visível no resumo (nada escondido em «Ajustar»).
@@ -107,7 +112,9 @@ export function abrirSeletorEscopo(app, o = {}) {
     sel: pre, foco: "", filtro: "", arquivos: {}, lendo: 0,
     cadernoId: cadernoId || "",
     ajustes: false,
-    acervo: new Set(["material"]), acervoTopicos: topicoId ? [topicoId] : "todos", acervoIA: true, topicosMarcados: topicoId ? [topicoId] : [],
+    topicosMarcados: topicoId ? [topicoId] : [],
+    // v0.24: como montar o resumo de várias fontes: «ia» (sintetizar) ou «sem-ia» (organizar).
+    montagem: semIA ? "sem-ia" : (prefs.resumo && prefs.resumo.montagem) || "ia",
   };
   let ocupado = false;
   let rerender = () => {};
@@ -118,14 +125,13 @@ export function abrirSeletorEscopo(app, o = {}) {
     tipo = t; cfg = TIPOS[t];
     estado.n = prefDe(t).n || cfg.padrao;
     estado.dificuldade = prefDe(t).dificuldade || "medio";
-    if (t !== "resumo" && estado.modo === "acervo") estado.modo = "material";
   };
   const lembrar = () => {
     const p = lerPrefs();
-    p.modo = estado.modo === "acervo" || estado.modo === "trecho" ? p.modo : estado.modo;
+    p.modo = estado.modo === "trecho" ? p.modo : estado.modo;
     if (cfg.pedeQuantidade) p[tipo] = { n: estado.n, dificuldade: estado.dificuldade };
     if (tipo === "questoes" || tipo === "ce") p.formatoQuestao = tipo === "ce" ? "ce" : "mc";
-    if (tipo === "resumo") p.resumo = { profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma] };
+    if (tipo === "resumo") p.resumo = { profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma], montagem: semIA ? (p.resumo && p.resumo.montagem) || "ia" : estado.montagem };
     gravarPrefs(p);
   };
 
@@ -182,7 +188,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     }
   }
 
-  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto: abri no caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
+  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto: abri como página do Caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
 
   async function gerarDeMaterial() {
     const doc = (store.get().documentos || []).find((d) => d.id === estado.docId);
@@ -237,25 +243,37 @@ export function abrirSeletorEscopo(app, o = {}) {
       const fora = avisos && avisos.semRelevancia && avisos.semRelevancia.length ? ` (sem nada sobre o foco: ${avisos.semRelevancia.join(", ").slice(0, 120)})` : "";
       if (tipo === "resumo" && res && res.id) {
         const fontesTxt = (escopo.fonte.fontes || []).join("; ");
-        toast(`Resumo pronto${fora}: abri no caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo · ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
+        toast(`Resumo pronto${fora}: abri como página do Caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo · ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
       } else toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA)${fora}.`);
     });
   }
 
-  // Resumo compilado do acervo (flashcards, erros, lei, juris, materiais): fiel (sem IA) ou sintetizado.
-  async function compilarAcervo() {
-    const fontes = [...estado.acervo];
-    if (!fontes.length) return toast("Marque pelo menos uma fonte do acervo.", "erro");
+  // Sem IA conectada, a opção que precisa dela não é aplicada: diz o porquê e onde conectar.
+  const precisaIA = (oQue) => toast(`${oQue} usa inteligência artificial. Conecte uma IA em Configurações (o Google Gemini tem chave grátis). Sem IA, use «Resumo» › «Organizar sem IA».`, "erro", { duracao: 9000 });
+
+  // v0.24: ORGANIZAR SEM IA. Tudo o que foi marcado entra, na ordem, com a localização de cada
+  // trecho; volume grande vira várias páginas («parte N de M»). Ver fontes-multi.organizarSemIA.
+  async function organizar() {
+    const ids = estado.modo === "material" ? (estado.docId ? ["doc:" + estado.docId] : []) : [...estado.sel];
+    if (!ids.length) return toast(estado.modo === "material" ? "Escolha um material." : "Marque ao menos uma fonte.", "erro");
     lembrar();
     ocupado = true; rerender();
-    let r = null;
     try {
-      r = estado.acervoIA ? await store.gerarResumoSinteseIA(fontes, estado.acervoTopicos) : store.gerarResumoMulti(fontes, estado.acervoTopicos);
-    } catch (e) { toast(humanizarErroIA(e), "erro"); }
-    ocupado = false;
-    if (!r) { rerender(); return toast("Sem conteúdo nessas fontes e tópicos.", "erro"); }
-    toast(estado.acervoIA ? "Resumo sintetizado: abri no caderno para você conferir e ajustar." : "Resumo compilado: abri no caderno para você editar.");
-    abrirResultado(null, null, r);
+      const { paginas, relatorio } = await organizarSemIA(store, ids, { arquivos: estado.arquivos });
+      const catalogo = listarFontes(store);
+      const fontes = ids.map((id) => catalogo.find((x) => x.id === id) || (id.startsWith("arq:") && estado.arquivos[id.slice(4)] ? { id, titulo: estado.arquivos[id.slice(4)].nome } : null)).filter(Boolean);
+      const tops = [...new Set(fontes.map((x) => x.topicoId).filter(Boolean))];
+      const titulo = fontes.length === 1 ? `Organizado: ${fontes[0].titulo}` : `Organizado de ${fontes.length} fontes`;
+      const criadas = store.salvarPaginasOrganizadas(paginas, { titulo, fontes, topicoId: tops.length === 1 ? tops[0] : null, cadernoId: estado.cadernoId || null, relatorio });
+      ocupado = false;
+      if (!criadas.length) { rerender(); return toast("Não consegui criar a página.", "erro"); }
+      const vazias = relatorio.vazias.length ? ` ${plural(relatorio.vazias.length, "fonte ficou", "fontes ficaram")} de fora por não ter texto (veja no topo da página).` : "";
+      toast(`${relatorio.partes > 1 ? `${relatorio.partes} páginas criadas` : "Página criada"} com ${plural(relatorio.trechos, "trecho", "trechos")} de ${plural(relatorio.fontesComTexto, "fonte", "fontes")}, sem IA.${vazias}`, vazias ? "erro" : "ok", { duracao: 9000 });
+      abrirResultado(null, null, criadas[0]);
+    } catch (e) {
+      ocupado = false; rerender();
+      toast(e && e.message ? e.message : "Não consegui organizar as fontes.", "erro");
+    }
   }
 
   async function extrair() {
@@ -302,7 +320,6 @@ export function abrirSeletorEscopo(app, o = {}) {
       </div>`;
     }
     const ops = [["material", "Um material"], ["varias", "Várias fontes"]];
-    if (tipo === "resumo") ops.push(["acervo", "Compilar do acervo"]);
     return `<div class="seg est-origem" role="group" aria-label="De onde gerar">${ops.map(([v, rot]) => `<button type="button" data-se="modo" data-v="${v}" class="${estado.modo === v ? "on" : ""}" aria-pressed="${estado.modo === v}">${rot}</button>`).join("")}</div>`;
   }
 
@@ -322,7 +339,8 @@ export function abrirSeletorEscopo(app, o = {}) {
         ${campoMaterialHTML(st, { id: "escopo-mat", selecionado: estado.docId, vazio: "escolha um material", incluirVazio: false })}
       </label>
       ${ctx ? `<p class="muted small est-ctx">${icone("list-checks")} ${esc(ctx)}</p>` : ""}
-      ${blocos.length ? `<div class="cfg-resumo est-partes">${icone("list-tree")} <b>${esc(resumoPartes)}</b> · <button type="button" class="lnk" data-se="partes">${estado.partesAbertas ? "Fechar partes" : `Escolher partes do índice (${blocos.length})`}</button></div>
+      ${semMontagemIA() && blocos.length ? `<p class="muted small">${icone("list-tree")} Organizar sem IA usa o material <b>inteiro</b>, página a página; a escolha de partes do índice vale só para a IA.</p>` : ""}
+      ${blocos.length && !semMontagemIA() ? `<div class="cfg-resumo est-partes">${icone("list-tree")} <b>${esc(resumoPartes)}</b> · <button type="button" class="lnk" data-se="partes">${estado.partesAbertas ? "Fechar partes" : `Escolher partes do índice (${blocos.length})`}</button></div>
         ${estado.partesAbertas ? `<div class="escopo-blocos" data-rolagem="escopo-blocos">
           ${blocos.map((b, bi) => `<label class="escolha-item escolha-check escopo-bloco-item"><input type="checkbox" data-se="matbloco" value="${bi}" ${estado.matBlocos.includes(bi) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(`${b.numero || ""} ${b.titulo}`.trim())}</span></label>`).join("")}
         </div><p class="muted small">Nenhuma marcada = o material inteiro.</p>` : ""}` : ""}
@@ -333,7 +351,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador` }))];
     const f = estado.filtro.trim().toLowerCase();
     const visiveis = f ? todas.filter((x) => (x.titulo + " " + x.sub).toLowerCase().includes(f) || estado.sel.has(x.id)) : todas;
-    const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos"], ["nota", "Notas"], ["aula", "Aulas transcritas"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
+    const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos gerados"], ["pagina", "Páginas do Caderno"], ["aula", "Aulas transcritas"], ["flashcard", "Flashcards"], ["erro", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
     const grupos = GRUPOS.map(([t, nome]) => {
       const itens = visiveis.filter((x) => x.tipo === t);
       if (!itens.length) return "";
@@ -341,9 +359,9 @@ export function abrirSeletorEscopo(app, o = {}) {
     }).join("");
     const n = estado.sel.size;
     return `
-      <label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
+      ${semMontagemIA() ? `<p class="muted small vf-sem-foco">${icone("list-tree")} <b>Organizar sem IA</b> inclui <b>tudo</b> o que você marcar, na ordem, com a localização de cada trecho. Para recortar por um foco, use «Sintetizar com IA».</p>` : `<label class="vf-foco-lbl">Foco <span class="muted small">(opcional: vazio usa o conteúdo todo das fontes marcadas)</span>
         <input type="text" data-se="foco" value="${esc(estado.foco)}" placeholder="ex.: prescrição e decadência" class="vf-foco" />
-      </label>
+      </label>`}
       <div class="vf-barra u-mt-12">
         <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
         <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
@@ -355,22 +373,19 @@ export function abrirSeletorEscopo(app, o = {}) {
       <p class="muted small u-mt-8">${n ? `${plural(n, "fonte marcada", "fontes marcadas")}.` : "Marque as fontes que entram."}${n ? ` <button type="button" class="lnk" data-se="limpar">limpar</button>` : ""}</p>`;
   }
 
-  function acervoHTML(st) {
-    // v0.24 (G6): os tópicos escolhidos aparecem PELO NOME (antes só «1 tópico»).
-    const nT = estado.acervoTopicos === "todos" ? "Todos os tópicos" : nomesTopicos(st, estado.acervoTopicos);
-    return `
-      <p class="muted small">Junta o que você já tem: os seus flashcards, o caderno de erros, a lei seca e a jurisprudência marcadas, os materiais: num resumo.</p>
-      <div class="ger-fontes">${FONTES_ACERVO.map(([v, n]) => `<label class="ger-fonte-chip"><input type="checkbox" data-se="acervo" value="${v}" ${estado.acervo.has(v) ? "checked" : ""} /> ${n}</label>`).join("")}</div>
-      <div class="cfg-resumo u-mt-12">${icone("tag")} <b>${esc(nT)}</b> · <button type="button" class="lnk" data-se="acervo-topicos">escolher</button></div>
-      <div class="seg u-mt-12" role="group" aria-label="Como montar">
-        <button type="button" data-se="acervo-ia" data-v="0" class="${!estado.acervoIA ? "on" : ""}" aria-pressed="${!estado.acervoIA}">Fiel (sem IA)</button>
-        <button type="button" data-se="acervo-ia" data-v="1" class="${estado.acervoIA ? "on" : ""}" aria-pressed="${estado.acervoIA}">${icone("sparkles")} Sintetizar com IA</button>
-      </div>`;
-  }
-
   // v0.24 (G10): como o resumo deve sair. Perguntado sempre, à vista: profundidade, forma e extras.
+  // «Sem IA» só existe no resumo de várias fontes.
+  function semMontagemIA() { return tipo === "resumo" && estado.modo !== "trecho" && estado.montagem === "sem-ia"; }
+  function montagemHTML() {
+    if (tipo !== "resumo" || estado.modo === "trecho") return "";
+    const op = (v, rot, desc) => `<button type="button" class="est-rm-op${estado.montagem === v ? " on" : ""}" data-se="montagem" data-v="${v}" aria-pressed="${estado.montagem === v}" ${semIA && v === "ia" ? `data-precisa-ia="1"` : ""}><b>${rot}</b><span>${desc}</span></button>`;
+    return `<div class="est-montagem" role="group" aria-label="Como montar o resumo">
+      ${op("ia", `${icone("sparkles")} Sintetizar com IA`, "reescreve num texto didático, com a profundidade escolhida")}
+      ${op("sem-ia", `${icone("list-tree")} Organizar sem IA`, "copia todos os trechos marcados, na ordem, com a localização")}
+    </div>${semIA ? `<p class="muted small est-sem-ia">${icone("plug")} Sem IA conectada: organizar sem IA funciona normalmente. Sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</p>` : ""}`;
+  }
   function modoResumoHTML() {
-    if (tipo !== "resumo" || estado.modo === "acervo") return "";
+    if (tipo !== "resumo" || semMontagemIA()) return "";
     return `<div class="est-resumo-modo" role="group" aria-label="Como o resumo deve sair">
       <div class="est-rm-linha"><span class="est-rm-rot">Profundidade</span>
         <div class="est-rm-ops">${Object.entries(PROFUNDIDADES_RESUMO).map(([v, x]) => `<button type="button" class="est-rm-op${estado.profundidade === v ? " on" : ""}" data-se="prof" data-v="${v}" aria-pressed="${estado.profundidade === v}"><b>${esc(x.nome)}</b><span>${esc(x.desc)}</span></button>`).join("")}</div></div>
@@ -410,30 +425,35 @@ export function abrirSeletorEscopo(app, o = {}) {
   }
 
   abrirJanelaFluxo({
-    titulo,
+    titulo: semIA ? "Organizar fontes sem IA" : titulo,
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, ctx) => {
       rerender = ctx.rerender;
       fecharJanela = ctx.fechar;
       const st = store.get();
-      const podeGerar = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : estado.modo === "acervo" ? estado.acervo.size > 0 : !!estado.docId;
+      const podeGerar = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : !!estado.docId;
       corpo.innerHTML = `
         ${saidaHTML()}
         ${origemHTML()}
-        ${estado.modo === "trecho" ? "" : `<div class="est-corpo">${estado.modo === "varias" ? variasHTML() : estado.modo === "acervo" ? acervoHTML(st) : materialHTML(st)}</div>`}
+        ${montagemHTML()}
+        ${estado.modo === "trecho" ? "" : `<div class="est-corpo">${estado.modo === "varias" ? variasHTML() : materialHTML(st)}</div>`}
         ${outrasFormasMapaHTML()}
         ${modoResumoHTML()}
         <div class="est-rodape">
-          ${estado.modo === "acervo" ? "" : ajustesHTML(st)}
-          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone("sparkles")} ${estado.modo === "acervo" && !estado.acervoIA ? "Compilar" : "Gerar"}`}</button>
+          ${ajustesHTML(st)}
+          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone("sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
         </div>`;
 
       // ---- listeners (reatados a cada rerender) ----
       const q = (s) => corpo.querySelector(s);
       const qa = (s) => corpo.querySelectorAll(s);
       ligarCampoMaterial(corpo, st, { id: "escopo-mat", msg: "Escolha o material", incluirVazio: false, aoTrocar: (id) => { estado.docId = id; estado.matBlocos = []; estado.partesAbertas = false; rerender(); } });
-      qa('[data-se="saida"]').forEach((b) => b.addEventListener("click", () => { const v = b.dataset.v; trocarTipo(v === "questoes" && lerPrefs().formatoQuestao === "ce" ? "ce" : v); rerender(); }));
+      qa('[data-se="saida"]').forEach((b) => b.addEventListener("click", () => {
+        const v = b.dataset.v;
+        if (semIA && v !== "resumo") return precisaIA(SAIDAS.find((x) => x[0] === v)[1]);
+        trocarTipo(v === "questoes" && lerPrefs().formatoQuestao === "ce" ? "ce" : v); rerender();
+      }));
       q('[data-se="trecho-material"]')?.addEventListener("click", () => { estado.modo = "material"; estado.docId = trecho.fonteId; estado.matBlocos = []; rerender(); });
       qa('[data-se="modo"]').forEach((b) => b.addEventListener("click", () => { estado.modo = b.dataset.v; rerender(); }));
       q('[data-se="partes"]')?.addEventListener("click", () => { estado.partesAbertas = !estado.partesAbertas; rerender(); });
@@ -444,6 +464,11 @@ export function abrirSeletorEscopo(app, o = {}) {
       }));
       q('[data-se="extrair"]')?.addEventListener("click", extrair);
       qa('[data-se="fonte"]').forEach((chk) => chk.addEventListener("change", (e) => { if (e.target.checked) estado.sel.add(e.target.value); else estado.sel.delete(e.target.value); rerender(); }));
+      qa('[data-se="montagem"]').forEach((b) => b.addEventListener("click", () => {
+        if (b.dataset.precisaIa) return precisaIA("Sintetizar com IA");
+        estado.montagem = b.dataset.v;
+        rerender();
+      }));
       qa('[data-se="prof"]').forEach((b) => b.addEventListener("click", () => { estado.profundidade = b.dataset.v; rerender(); }));
       qa('[data-se="estilo"]').forEach((b) => b.addEventListener("click", () => { estado.estilo = b.dataset.v; rerender(); }));
       qa('[data-se="forma"]').forEach((b) => b.addEventListener("click", () => { const v = b.dataset.v; if (estado.forma.has(v)) estado.forma.delete(v); else estado.forma.add(v); rerender(); }));
@@ -476,13 +501,6 @@ export function abrirSeletorEscopo(app, o = {}) {
           estado.lendo--; rerender();
         }
       });
-      qa('[data-se="acervo"]').forEach((chk) => chk.addEventListener("change", (e) => { if (e.target.checked) estado.acervo.add(e.target.value); else estado.acervo.delete(e.target.value); rerender(); }));
-      q('[data-se="acervo-topicos"]')?.addEventListener("click", async () => {
-        const ids = await escolherTopicos(store.get(), "Compilar de quais tópicos? (nenhum marcado = todos)", { pre: Array.isArray(estado.acervoTopicos) ? estado.acervoTopicos : [] });
-        if (ids === null) return;
-        estado.acervoTopicos = ids.length ? ids : "todos"; rerender();
-      });
-      qa('[data-se="acervo-ia"]').forEach((b) => b.addEventListener("click", () => { estado.acervoIA = b.dataset.v === "1"; rerender(); }));
       q('[data-se="ajustar"]')?.addEventListener("click", () => { estado.ajustes = !estado.ajustes; rerender(); });
       qa('[data-se="tipoq"]').forEach((b) => b.addEventListener("click", () => { trocarTipo(b.dataset.v); rerender(); }));
       qa('[data-se="nq"]').forEach((b) => b.addEventListener("click", () => { estado.n = parseInt(b.dataset.v, 10); rerender(); }));
@@ -496,9 +514,12 @@ export function abrirSeletorEscopo(app, o = {}) {
       }));
       q('[data-se="gerar"]')?.addEventListener("click", () => {
         if (ocupado) return;
-        if (estado.modo === "trecho") return gerarDoTrecho();
+        // Ordem importa: «Organizar sem IA» vale em «Um material» e em «Várias fontes», e nunca
+        // passa por um caminho de IA (antes caía em gerarVarias e pedia a chave).
+        if (estado.modo === "trecho") return semIA ? precisaIA("Gerar com IA") : gerarDoTrecho();
+        if (semMontagemIA()) return organizar();
+        if (semIA) return precisaIA(tipo === "resumo" ? "Sintetizar com IA" : "Gerar com IA");
         if (estado.modo === "varias") return gerarVarias();
-        if (estado.modo === "acervo") return compilarAcervo();
         return gerarDeMaterial();
       });
     },

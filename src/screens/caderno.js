@@ -83,15 +83,24 @@ function paginaHTML(st, r) {
     return `<div class="cad-pag-vazia">
       <div class="cad-pag-vazia-ico">${icone("notebook-pen")}</div>
       <h2>Seu caderno</h2>
-      <p class="muted">Crie cadernos por disciplina ou material, separe em subcadernos e escreva páginas. Digite <kbd>/</kbd> numa página para inserir títulos, listas de tarefas, destaques, tabelas e mais.</p>
-      <div class="cad-pag-vazia-acoes"><button class="btn btn-primary" data-action="cad-nova-pag">${icone("file-plus")} Nova página</button><button class="btn btn-ghost" data-action="cad-novo">${icone("folder-plus")} Novo caderno</button></div>
+      <p class="muted">O caderno reúne páginas: as que você escreve e os resumos que você gera. Crie cadernos por disciplina ou material e separe em subcadernos. Digite <kbd>/</kbd> numa página para inserir títulos, listas de tarefas, destaques, tabelas e mais.</p>
+      <div class="cad-pag-vazia-acoes"><button class="btn btn-primary" data-action="cad-nova-pag">Adicionar página</button><button class="btn btn-ghost" data-action="cad-novo">Adicionar caderno</button></div>
     </div>`;
   }
   const cads = st.cadernos || [];
   const caminho = caminhoCaderno(cads, r.cadernoId);
   const top = r.topicoId ? st.topicos.find((t) => t.id === r.topicoId) : null;
   const disc = top ? st.disciplinas.find((d) => d.id === top.disciplinaId) : r.disciplinaId ? st.disciplinas.find((d) => d.id === r.disciplinaId) : null;
-  const origemIA = r.origem && /^ia|compilado/.test(r.origem.tipo || "");
+  // v0.24: selo pela ORIGEM real (antes «compilado», feito sem IA, aparecia como «gerado pela IA»).
+  const ot = (r.origem && r.origem.tipo) || "";
+  const nFontes = r.origem && Array.isArray(r.origem.fontes) ? r.origem.fontes.length : 0;
+  const selo = /^ia/.test(ot)
+    ? `<span class="selo selo-amarelo">${icone("bot")} Resumo gerado pela IA · revise e ajuste</span>`
+    : ot === "organizado"
+    ? `<span class="selo selo-verde">${icone("list-tree")} Resumo organizado sem IA${r.origem.partes ? ` · parte ${r.origem.parte} de ${r.origem.partes}` : ""}</span>${nFontes ? ` <button type="button" class="lnk small" data-action="cad-fontes">Ver as ${nFontes === 1 ? "fonte" : `${nFontes} fontes`}</button>` : ""}`
+    : ot === "compilado"
+    ? `<span class="selo selo-verde">${icone("list-tree")} Resumo compilado sem IA</span>`
+    : "";
   return `<div class="cad-pag-topo">
       <button type="button" class="cad-voltar lnk" data-action="cad-fechar">${icone("chevron-left")} Cadernos</button>
       <nav class="cad-caminho small muted" aria-label="Caminho">${caminho.length ? caminho.map((c) => esc(c.nome)).join(` <span aria-hidden="true">›</span> `) : "Sem caderno"}</nav>
@@ -103,11 +112,13 @@ function paginaHTML(st, r) {
     <input class="cad-titulo" data-cad-titulo value="${esc(/^(Resumo sem título|Sem título)$/.test(r.titulo || "") ? "" : r.titulo || "")}" placeholder="Sem título" aria-label="Título da página" />
     <div class="cad-meta small">
       <button type="button" class="cad-chip-vinc" data-action="cad-vincular">${icone("tag")} ${top ? esc((disc ? disc.nome + " · " : "") + top.nome) : disc ? esc(disc.nome) : "Vincular a um tópico"}</button>
-      ${origemIA ? `<span class="selo selo-amarelo">${icone("bot")} gerado pela IA · revise e ajuste</span>` : ""}
+      ${selo}
     </div>
     ${toolbarHTML({ arquivo: true })}
     <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
 }
+
+const ROT_FONTE = { doc: "Material", res: "Página do Caderno", aula: "Aula gravada", fc: "Flashcards", err: "Caderno de erros", lei: "Lei seca", jur: "Jurisprudência", arq: "Arquivo do computador (não guardado)" };
 
 export function renderCaderno(cont, app) {
   const { store } = app;
@@ -128,7 +139,7 @@ export function renderCaderno(cont, app) {
       <div class="cad-lado-acoes">
         <button type="button" class="btn btn-ghost btn-sm" data-action="cad-nova-pag">Adicionar página</button>
         <button type="button" class="btn btn-ghost btn-sm" data-action="cad-novo">Adicionar caderno</button>
-        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Gerar um resumo com a IA (de várias fontes ou de um material) ou compilar do seu conteúdo: ele abre como página aqui.">${icone("sparkles")} Gerar com IA</button>
+        <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Criar um resumo: sintetizado pela IA ou organizado sem IA (trechos das fontes, com a localização). Ele vira uma página deste caderno.">${icone("sparkles")} Gerar com IA</button>
       </div>
     </aside>
     <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r)}</section>
@@ -207,6 +218,23 @@ export function renderCaderno(cont, app) {
       abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadAtual() || "" });
     },
     "cad-fechar": () => { paginaSel = null; app.refresh(); },
+    // Conferir a origem de um resumo organizado: cada fonte abre na tela dela.
+    "cad-fontes": async () => {
+      const pg = store.get().resumos.find((x) => x.id === paginaSel);
+      const fs = (pg && pg.origem && pg.origem.fontes) || [];
+      if (!fs.length) return;
+      const v = await escolher("Fontes deste resumo", fs.map((f) => ({ value: f.id, label: f.titulo, desc: ROT_FONTE[f.id.split(":")[0]] || "" })), { lista: true, semBusca: true });
+      if (!v) return;
+      const [tp, id] = [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1)];
+      if (tp === "doc") app.navigate("documentos", { focoDocId: id });
+      else if (tp === "res") { paginaSel = id; app.refresh(); }
+      else if (tp === "aula") app.navigate("gravacoes");
+      else if (tp === "fc") app.navigate("flashcards");
+      else if (tp === "err") app.navigate("erros");
+      else if (tp === "lei") app.navigate("leiseca");
+      else if (tp === "jur") app.navigate("jurisprudencia");
+      else toast("Esta fonte era um arquivo do computador: ela não fica guardada no app.");
+    },
     "cad-alternar": (el) => { const id = el.dataset.cad; if (abertos.has(id)) abertos.delete(id); else abertos.add(id); salvarAbertos(); cont.querySelector(".cad-arvore").innerHTML = arvoreHTML(store.get()); },
     "cad-nova-pag": (el) => novaPagina(el.dataset.cad || cadAtual()),
     "cad-novo": async () => {

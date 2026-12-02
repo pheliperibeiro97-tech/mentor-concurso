@@ -79,7 +79,7 @@ function cartaoClassificacao(store) {
 
 // ---- Conflitos da mesclagem (Onda 1) -------------------------------------------------------
 // Nome legível de um caminho de conflito ("perfis/p1.resumos/r1.html" → "Resumos › Contratos").
-const NOMES_COLECAO = { questoes: "Questões", resumos: "Resumos", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
+const NOMES_COLECAO = { questoes: "Questões", resumos: "Páginas do Caderno", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
 function descreverCaminho(st, caminho) {
   const partes = [];
   let alvo = st;

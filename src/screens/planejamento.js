@@ -114,7 +114,7 @@ export default function renderPlanejamento(root, app) {
                 if (info.topicos.length)
                   partes.push(`${icone("repeat-2")} ${plural(info.topicos.length, "tópico", "tópicos")}${info.topicos.length <= 3 ? ` (${esc(info.topicos.join(", "))})` : ""}`);
                 if (info.resumos.length)
-                  partes.push(`${icone("file-text")} ${plural(info.resumos.length, "resumo", "resumos")}${info.resumos.length <= 3 ? ` (${esc(info.resumos.join(", "))})` : ""}`);
+                  partes.push(`${icone("file-text")} ${plural(info.resumos.length, "página do Caderno", "páginas do Caderno")}${info.resumos.length <= 3 ? ` (${esc(info.resumos.join(", "))})` : ""}`);
                 return `<li class="revprox">
                   <span class="revprox-dia"><b>${quando.charAt(0).toUpperCase() + quando.slice(1)}</b><span class="muted small">${fmtData(d)}</span></span>
                   <span class="revprox-itens">${partes.map((x) => `<span class="chip-sm">${x}</span>`).join("")}</span>
@@ -721,7 +721,7 @@ function printPlanejamento(st, plano, datasRevisao, porData) {
           const partes = [];
           if (info.flashcards) partes.push(plural(info.flashcards, "flashcard", "flashcards"));
           if (info.topicos.length) partes.push(plural(info.topicos.length, "tópico", "tópicos"));
-          if (info.resumos.length) partes.push(plural(info.resumos.length, "resumo", "resumos"));
+          if (info.resumos.length) partes.push(plural(info.resumos.length, "página do Caderno", "páginas do Caderno"));
           return `<li>${fmtData(d)} · ${partes.join(" · ")}</li>`;
         })
         .join("")}</ul>`
