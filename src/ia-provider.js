@@ -385,6 +385,9 @@ function parseJSON(texto) {
   }
 }
 
+// Quanto de texto os geradores de questões, C/E e flashcards leem (o resto é cortado). Exportado:
+// o «Gerar do trecho» avisa quando a seleção passa disso e grava só o que foi usado.
+export const LIMITE_TEXTO_GERAR = 6000;
 function corta(texto, max) {
   const t = String(texto || "");
   return t.length > max ? t.slice(0, max) + "\n[...]" : t;
@@ -479,7 +482,7 @@ export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade =
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
     `Gere ${n} questão(ões) de múltipla escolha (4 alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, 6000)}\n"""\n\n` +
+    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
     `Formato EXATO: {"questoes":[{"enunciado":"...","alternativas":["...","...","...","..."],"correta":0}]}\n` +
     `("correta" = índice 0..3 da alternativa certa).`;
   const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
@@ -648,7 +651,7 @@ export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
     `Crie ${n} itens Certo/Errado a partir do CONTEÚDO abaixo.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, 6000)}\n"""\n\n` +
+    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
     `Formato EXATO: {"itens":[{"afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`;
   const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
   return normalizaCE(Array.isArray(out) ? out : out.itens, () => "amarelo");
@@ -814,7 +817,7 @@ export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
     `Crie ${n} flashcards a partir do CONTEÚDO abaixo.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, 6000)}\n"""\n\n` +
+    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
     `Formato EXATO: {"cards":[{"frente":"...","verso":"..."}]}`;
   const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
   const arr = Array.isArray(out) ? out : out.cards || [];

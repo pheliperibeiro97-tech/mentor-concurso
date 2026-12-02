@@ -4276,6 +4276,10 @@ export const store = {
     if (paginas || pdfData || imgData || texto != null) d.atualizadoEm = nowISO();
     if (estrutura) this._herdarTopicos(estrutura, d.estrutura);
     if (paginas) d.paginas = paginas;
+    // Atualizado SÓ com texto (.txt ou colado) um material que tinha páginas: as páginas antigas
+    // viram UMA página com o texto novo. Antes, recomputarTextoDoc remontava o texto a partir
+    // das páginas velhas e o texto novo se perdia em silêncio (achado na conferência da v0.23).
+    else if (texto != null && Array.isArray(d.paginas) && d.paginas.length) d.paginas = [{ n: 1, texto, vazia: !String(texto).trim() }];
     if (texto != null) d.texto = texto;
     if (pdfData || imgData) {
       if (pdfData) { d.temPdf = true; d.binarioDescartado = false; }
@@ -4283,9 +4287,19 @@ export const store = {
       guardarBinarioDoc(d, pdfData || null, imgData || null);
     }
     recomputarTextoDoc(d);
+    // Os tópicos já vinculados CONTINUAM (é o que a tela de atualizar promete). Re-derivar só pelo
+    // sumário novo perdia o vínculo de bloco que mudou de título e o vínculo feito à mão (achado
+    // na conferência da v0.23). O que o sumário novo não cobre fica, sem faixa de páginas — as
+    // páginas antigas não valem para o arquivo novo.
+    const topicosAntes = Array.isArray(d.topicoIds) ? [...d.topicoIds] : d.topicoId ? [d.topicoId] : [];
     d.estrutura = estrutura || d.estrutura;
     if (d.estrutura) this.aplicarEstruturaAoMaterial(d.id, d.estrutura); // re-deriva topicoIds + topicoPaginas + commit
-    else commit();
+    const faltam = topicosAntes.filter((t) => !(d.topicoIds || []).includes(t) && state.topicos.some((x) => x.id === t));
+    if (faltam.length) {
+      d.topicoIds = [...(d.topicoIds || []), ...faltam];
+      d.topicoId = d.topicoId || d.topicoIds[0] || null;
+    }
+    commit();
     return d;
   },
   // Copia o topicoId de blocos antigos para os novos de MESMO título (preserva o trabalho do usuário).

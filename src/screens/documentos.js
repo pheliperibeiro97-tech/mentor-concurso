@@ -1660,6 +1660,20 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
         return { deduzir: false, disciplinaId: v, cursoNome: null };
       };
 
+      // A disciplina só é REGRAVADA quando muda de fato: regravar re-casa o sumário e tira os
+      // vínculos fora da matéria (é o objetivo quando o usuário troca). Reaplicar a mesma, ou uma
+      // deduzida do nome do arquivo novo, apagava tópicos confirmados em silêncio (conferência da
+      // v0.23, verificado no banco).
+      const mudaDisciplina = (doc, e) => {
+        if (!doc || e.deduzir) return false;
+        if (e.semDisciplina) return !!(doc.disciplinaId || doc.cursoNome) || !doc.semDisciplina;
+        if (e.disciplinaId) return e.disciplinaId !== (doc.disciplinaId || null);
+        return (e.cursoNome || null) !== (doc.disciplinaId ? null : doc.cursoNome || null);
+      };
+      // Valor com que o campo ABRIU: no «Atualizar» ele vem deduzido dos vínculos do material, e
+      // gravar essa dedução como escolha re-casava o sumário e apagava tópicos. Só a troca feita
+      // pelo usuário conta.
+      const discInicial = corpo.querySelector("#doc-disc")?.value || "";
       const salvarPendente = async ({ silencioso, perguntarExistente } = {}) => {
         const titulo = corpo.querySelector("#doc-titulo").value.trim();
         const texto = corpo.querySelector("#doc-texto").value.trim();
@@ -1670,7 +1684,8 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
         // nem se procura por título — é justamente o caso em que o cursinho renomeia o
         // arquivo e o casamento por nome falharia, criando uma cópia solta em silêncio.
         if (alvo) {
-          if (!esc0.deduzir) store.setDocumentoDisciplina(alvo.id, esc0.disciplinaId, esc0.cursoNome);
+          const trocouCampo = (corpo.querySelector("#doc-disc")?.value || "") !== discInicial;
+          if (trocouCampo && mudaDisciplina(store.get().documentos.find((x) => x.id === alvo.id), esc0)) store.setDocumentoDisciplina(alvo.id, esc0.disciplinaId, esc0.cursoNome);
           store.atualizarMaterialDeImport(alvo.id, { titulo, texto, paginas: pend.paginas, pdfData: pend.pdf, imgData: pend.img, estrutura: pend.estrutura });
           if (!silencioso) store.indexarFonteAuto(alvo.id);
           if (!silencioso) toast("Material atualizado. Questões, flashcards e vínculos preservados.", "ok");
@@ -1685,7 +1700,7 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
             ? await confirmar(`Já existe um material chamado "${titulo}". Atualizar ele com esta importação (mantém as questões/flashcards/marcações e os tópicos já confirmados)? Escolha Cancelar para criar um novo.`)
             : true;
           if (atualizar) {
-            if (!esc0.deduzir) store.setDocumentoDisciplina(existente.id, esc0.disciplinaId, esc0.cursoNome);
+            if (mudaDisciplina(existente, esc0)) store.setDocumentoDisciplina(existente.id, esc0.disciplinaId, esc0.cursoNome);
             store.atualizarMaterialDeImport(existente.id, { texto, paginas: pend.paginas, pdfData: pend.pdf, imgData: pend.img, estrutura: pend.estrutura });
             if (!silencioso) store.indexarFonteAuto(existente.id); // na fila não: estoura a cota (ver acima)
             if (!silencioso) toast("Material atualizado (mesmo id; vínculos preservados).", "ok");
@@ -1777,7 +1792,8 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
           // Pré-seleciona a disciplina pelo nome do arquivo, sem passar por cima da escolha
           // feita à mão (o campo em branco é "deduzir", então preencher aqui é ganho puro).
           const discEl = corpo.querySelector("#doc-disc");
-          if (discEl && !discEl.value) {
+          // Atualizando um material: a disciplina é a DELE — nada de deduzir pelo arquivo novo.
+          if (discEl && !discEl.value && !alvo) {
             const sug = disciplinaDoDocumento(store.get(), { titulo: f.name.replace(/\.[^.]+$/, "") }, { herdarDeVinculos: false });
             if (sug && sug.tipo === "edital") discEl.value = sug.id;
             else if (sug && sug.tipo === "curso") {

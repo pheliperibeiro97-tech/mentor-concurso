@@ -45,6 +45,9 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   const anots = () => store.anotacoesDoDoc(docId);
 
   function desenhar() {
+    // Página nova (ou redesenho): a barra da seleção anterior some — nunca se gera/grifa de uma
+    // seleção que já não está na tela.
+    barra.hidden = true; barra._sel = null;
     const p = pg();
     const loc = store.conferirAnotacoesDaPagina(docId, p.n);
     const daPagina = anots().filter((a) => a.pagina === p.n);
@@ -113,15 +116,39 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     barra.style.left = Math.max(8, Math.min(window.innerWidth - 200, s.rect.left)) + "px";
     barra._sel = s;
   }
-  caixa.addEventListener("mouseup", () => setTimeout(mostrarBarra, 0));
+  let mouseApertado = false;
+  caixa.addEventListener("mousedown", () => { mouseApertado = true; });
+  caixa.addEventListener("mouseup", () => { mouseApertado = false; setTimeout(mostrarBarra, 0); });
   caixa.addEventListener("keyup", (e) => { if (e.shiftKey) setTimeout(mostrarBarra, 0); });
   document.addEventListener("selectionchange", aoMudarSelecao);
-  function aoMudarSelecao() { if (!selecaoNoTexto() && !barra.matches(":hover")) barra.hidden = true; }
+  // TOQUE (celular): a seleção por toque longo não dá mouseup — a barra aparece quando a seleção
+  // assenta. Com o mouse apertado (arrastando) espera o mouseup; reposicionar anotação só por gesto.
+  let assentar = null;
+  function aoMudarSelecao() {
+    const s = selecaoNoTexto();
+    if (!s) {
+      if (!barra.matches(":hover") && !barra.contains(document.activeElement)) barra.hidden = true;
+      return;
+    }
+    clearTimeout(assentar);
+    if (mouseApertado || reancorandoId) return;
+    assentar = setTimeout(() => { if (selecaoNoTexto()) mostrarBarra(); }, 350);
+  }
+  // TECLADO: com a barra aberta, Tab no texto leva às ações dela; Escape na barra volta ao texto
+  // (a seleção fica guardada na barra — focar um botão não a perde).
+  caixa.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.shiftKey || barra.hidden || !e.target.closest(".leitor-texto")) return;
+    const b = barra.querySelector("button");
+    if (b) { e.preventDefault(); b.focus(); }
+  });
+  barra.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); barra.hidden = true; caixa.querySelector(".leitor-texto")?.focus(); }
+  });
 
   barra.addEventListener("mousedown", (e) => e.preventDefault()); // não perde a seleção
   barra.addEventListener("click", (e) => {
     const s = barra._sel;
-    if (!s) return;
+    if (!s) { barra.hidden = true; return; }
     const b = e.target.closest("button");
     if (!b) return;
     // GERAR: captura o texto e a origem ANTES de soltar a seleção; não grifa nada.
@@ -170,6 +197,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   const teclas = (e) => {
     // Outra janela por cima (ex.: o Estúdio aberto pelo «Gerar»): as teclas são dela.
     if (e.target && e.target !== document.body && !ov.contains(e.target)) return;
+    if (e.target && barra.contains(e.target)) return; // a barra trata as próprias teclas (Escape fecha só ela)
     if (e.key === "Escape") { e.preventDefault(); fechar(); }
     if (e.target && /TEXTAREA|INPUT/.test(e.target.tagName)) return;
     if (e.key === "ArrowRight" && idx < paginas.length - 1) { idx++; desenhar(); }

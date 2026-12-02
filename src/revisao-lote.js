@@ -293,7 +293,18 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
   reg.get = get0;
   reg.rerender = rerender0;
   const get = () => reg.get();
-  const rerender = () => reg.rerender();
+  // Leitor de tela: marcar/desmarcar anuncia o novo efeito do lote (o rótulo do botão principal,
+  // ex.: «Aplicar 1 renomeação · 2 novos»). A região mora FORA da revisão, porque a revisão é
+  // redesenhada a cada clique e uma região recriada não é anunciada.
+  const anunciar = () => {
+    const rot = (corpo.querySelector(".pv-pe .btn-primary")?.textContent || "").trim();
+    if (!rot || rot === reg.ultimoAnuncio) return;
+    reg.ultimoAnuncio = rot;
+    let viva = document.getElementById("pv-anuncio");
+    if (!viva) { viva = document.createElement("div"); viva.id = "pv-anuncio"; viva.className = "sr-only"; viva.setAttribute("aria-live", "polite"); viva.setAttribute("role", "status"); document.body.appendChild(viva); }
+    viva.textContent = rot;
+  };
+  const rerender = () => { reg.rerender(); anunciar(); };
   const com = (fn) => (el, ev) => {
     const ctx = get();
     if (!ctx || !ctx.itens) return;
