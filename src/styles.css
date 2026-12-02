@@ -9025,3 +9025,6 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .selo-vermelho .ico { width: 13px; height: 13px; }
 .est-rodape > [data-se="cancelar"] { order: 2; margin-left: auto; }
 .est-rodape > [data-se="cancelar"] + .btn-ia { margin-left: 0; }
+/* v0.24e: restauração de backup que apagaria dados atuais. */
+.rest-perda { margin: 10px 0 0; padding-left: 20px; max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.rest-aviso { margin: 10px 0 0; color: var(--text-2); text-align: left; }
