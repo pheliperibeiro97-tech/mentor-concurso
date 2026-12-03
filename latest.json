@@ -1,11 +1,11 @@
 {
-  "version": "0.24.0",
-  "notes": "Revisão de coerência do app inteiro e Caderno mais completo. Resumo pela IA sempre com o material INTEIRO (o nível muda só a profundidade; o foco, só a ênfase), com aviso antes quando forem muitos pedidos e «Como foi feito» discreto, fora da impressão. Índice «Neste resumo» clicável e links que abrem no navegador. Várias fontes aceita Excel, CSV e PowerPoint; PDF escaneado é lido página por página e cada arquivo diz o que foi lido e o que faltou, com «Ler as que faltaram». Imagens lidas pela IA; sem IA, recusadas com o motivo. Proteções: restauração de backup só com cópia conferida; arquivos que se expandem demais são recusados.",
-  "pub_date": "2026-12-02T22:32:09Z",
+  "version": "0.25.0",
+  "notes": "Conversa com o Mentor renovada: letras uniformes, textos que dizem o que ele realmente faz e «O que o Mentor faz» em grupos com exemplos que você completa. Anexe arquivos no chat (PDF, Word, Excel, CSV, PowerPoint, texto ou imagem) e pergunte ou gere questões, Certo/Errado, flashcards, resumo e mapa a partir deles, sempre com confirmação e dizendo quanto do arquivo foi usado. O Mentor recusa assunto que os anexos não tratam, pede esclarecimento em pedido vago e não escreve itens na conversa como se os tivesse criado. No app instalado: arrastar arquivos agora funciona (chat, captura, Planejamento) e as barras de rolagem voltaram a ser finas.",
+  "pub_date": "2026-12-03T01:38:32Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnNJMEhIMW5GVTJPT0Q0VlRuV2R4SXRrMFVBelcvcEE1ZHY0L1ZsdFcrZkNyN1l3dWdOTExDVzhMcFFUKzFDMXFWTUVuVVFLc2NUa08yRHBqb2pBNVFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjUwNzE3CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjQuMF94NjQtc2V0dXAuZXhlCmxpek5paFV5UCtXSnN4N3VGMWhYWE5oaHdsWElrTlFFQ2Q1UXRpNDdrRStLZTZzM200S2xncUo3OFRHaHA1WDRVWWh1SzF5NEZ5UzB5bFJGOFdjcURRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.24.0/Mentor.Concurso_0.24.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnFHNFVTTDNxeUE4V24rQVVhT1daUkhOWlBwWUU3c3UwNjRCdjJDMjlUV0laSnR0SExTdTB1cXIxcmlMQkVJRW9tMmxkZ2JFSXdlbG1FRnBGZFR0ZncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjYxODk0CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjUuMF94NjQtc2V0dXAuZXhlCnpPMlpJMTVJWHRTaXNoZVpEUDB2WVZFYTZGT1hRRk9VTmtqR3c2aURaTi95T0FwdWVGdFh0TEFqOTlRM0NNS3BoQUpUMUs2OVRXQ1BicXBnQmYwL0R3PT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.25.0/Mentor.Concurso_0.25.0_x64-setup.exe"
     }
   }
 }
