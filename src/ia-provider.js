@@ -1174,7 +1174,9 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
     " Você NÃO cria, salva nem agenda nada nesta resposta: não escreva questões, flashcards, itens Certo/Errado, " +
     "resumos ou mapas prontos no texto como se tivessem sido criados no app. Se a mensagem pedir para gerar algo, " +
     "responda em uma frase que o aluno deve pedir de forma direta (ex.: «crie 5 flashcards de Prescrição») para " +
-    "o app propor e ele confirmar. Pedido vago (ex.: «faz aquilo de ontem») pede esclarecimento, não adivinhação.";
+    "o app propor e ele confirmar. Pedido vago (ex.: «faz aquilo de ontem») pede esclarecimento, não adivinhação." +
+    " Quando a sua resposta for SÓ um pedido de esclarecimento (você ainda não respondeu ao conteúdo), comece " +
+    "exatamente com o marcador [esclarecimento] e depois a pergunta; o app esconde o marcador.";
   const system = (web && cfg.iaProvider === "gemini"
     ? PERSONA_MENTOR +
       " Responda à pergunta usando BUSCA NA WEB quando ajudar, e também os trechos do material do aluno. " +

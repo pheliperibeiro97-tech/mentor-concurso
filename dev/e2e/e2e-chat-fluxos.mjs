@@ -24,6 +24,9 @@ async function abrirSessao(w, h) {
       if (u.includes("streamGenerateContent")) {
         if (modoStream === "erro") return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: 500, message: "falha simulada", status: "INTERNAL" } }) });
         if (modoStream === "lento") await new Promise((ok2) => setTimeout(ok2, 4000));
+        if (/PERGUNTA: faz aquilo de ontem/.test(corpo)) return r.fulfill({ status: 200, contentType: "text/event-stream", body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "[esclarecimento] De qual assunto você quer as questões?" }] } }] })}
+
+` });
         return r.fulfill({ status: 200, contentType: "text/event-stream", body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "Resposta simulada." }] } }] })}\n\n` }).catch(() => {});
       }
       if (modoGerar === "erro") return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: 500, message: "falha simulada", status: "INTERNAL" } }) });
@@ -49,8 +52,31 @@ async function enviar(p, msg) {
   const { ctx, p, erros } = await abrirSessao(1366, 768);
   await p.evaluate(() => window.app.navigate("planejamento")); await p.waitForTimeout(800);
   await p.click("[data-tb-mentor]"); await p.waitForTimeout(400);
+  // sanfonas: 5 grupos à vista e fechados; abrir um mostra os exemplos; o exemplo escreve no campo
+  const g0 = await p.evaluate(() => [...document.querySelectorAll(".chat-grupo")].map((d) => ({ n: d.querySelector(".chat-grupo-n").textContent, c: d.querySelector(".chat-grupo-c").textContent, aberto: d.open })));
+  ok("5 grupos de capacidades, todos fechados e com o que contêm", g0.length === 5 && g0.every((x) => !x.aberto && x.c.length > 10), g0.map((x) => x.n).join(" | "));
+  await p.click('.chat-grupo summary:has-text("Gerar com IA")'); await p.waitForTimeout(200);
+  const nItens = await p.locator(".chat-grupo[open] .chat-cap").count();
+  ok("abrir «Gerar com IA» mostra os 8 exemplos", nItens === 8, String(nItens));
+  await p.click('.chat-grupo[open] .chat-cap:has-text("Itens Certo/Errado")');
+  ok("tocar no exemplo escreve o pedido no campo (não envia)", /^Crie 10 itens Certo\/Errado de /.test(await p.inputValue("#chat-in")) && (await p.locator("#chat-msgs .chat-msg.user").count()) === 0);
+  await p.fill("#chat-in", "");
   ok("abre pela barra do topo em outra tela, com foco no campo", (await aberto(p)) && (await p.evaluate(() => document.activeElement.id)) === "chat-in");
   await enviar(p, "Olá, Mentor"); await p.waitForSelector(".chat-msg.bot:not(.chat-pensando) >> text=Resposta simulada", { timeout: 15000 });
+  await enviar(p, "faz aquilo de ontem"); await p.waitForSelector(".chat-msg.bot >> text=De qual assunto", { timeout: 15000 }); await p.waitForTimeout(300);
+  const esc = await p.evaluate(() => [...document.querySelectorAll("#chat-msgs .chat-msg.bot")].pop().innerText);
+  ok("esclarecimento: sem marcador e sem rodapé de origem", !/esclarecimento\]/.test(esc) && !/Respondi com|Baseei-me/.test(esc), esc.replace(/\n/g, " ").slice(0, 120));
+  // avisos de leitura: só codificação × conteúdo não lido
+  const FX = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1")), "..", "fixtures-office");
+  await p.setInputFiles(".chat-clip input", [path.join(FX, "sumulas.csv")]);
+  await p.waitForFunction(() => document.querySelector(".chat-anexo") && !document.querySelector(".chat-anexo.lendo"), null, { timeout: 20000 });
+  const r1 = await p.evaluate(() => { const d = document.querySelector(".chat-anexos-aviso"); return d ? d.className + "|" + d.querySelector("summary").innerText : ""; });
+  ok("CSV fora de UTF-8: nota leve sobre acentos, não «aviso»", /leve/.test(r1) && /Acentos podem ter saído trocados em sumulas\.csv/.test(r1), r1);
+  await p.setInputFiles(".chat-clip input", [path.join(FX, "aula-prescricao.pptx")]);
+  await p.waitForFunction(() => document.querySelectorAll(".chat-anexo").length === 2 && !document.querySelector(".chat-anexo.lendo"), null, { timeout: 20000 });
+  const r2 = await p.evaluate(() => { const d = document.querySelector(".chat-anexos-aviso"); return d ? d.className + "|" + d.querySelector("summary").innerText : ""; });
+  ok("PPTX com gráfico/slide sem texto: «Parte não lida», em destaque", /falta/.test(r2) && /Parte não lida em 1 arquivo/.test(r2), r2);
+  await p.evaluate(() => { let b; while ((b = document.querySelector(".chat-anexo-x"))) b.click(); });
   await p.click(".chat-x"); ok("fechar: painel oculto e inerte", !(await aberto(p)) && (await inerte(p)));
   await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab");
   ok("com o chat fechado, Tab não chega ao campo", (await p.evaluate(() => document.activeElement.id)) !== "chat-in");
