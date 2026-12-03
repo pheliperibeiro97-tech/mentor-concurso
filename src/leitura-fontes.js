@@ -105,7 +105,7 @@ export async function lerArquivoFonte(file, cfg, opts = {}) {
   const nome = file.name || "arquivo";
   const antigo = formatoAntigo(file);
   if (antigo) throw erro("FORMATO_ANTIGO", `Formato antigo do Office: não lido. Abra e salve como ${antigo}.`);
-  if (!file.size) throw erro("ARQ_VAZIO", "O arquivo está vazio (0 bytes).");
+  if (!file.size) throw erro("ARQ_VAZIO", "O arquivo chegou vazio (0 bytes). Se ele está no OneDrive ou em outra nuvem só on-line, baixe-o antes (botão direito › «Sempre manter neste dispositivo») ou espere o download e tente de novo.");
 
   if (ehImagem(file)) {
     if (!iaLeImagens(cfg)) throw erro("IMG_SEM_IA", "Imagens precisam de IA para ler o texto. Conecte o Google Gemini em Configurações (a chave é grátis).");
