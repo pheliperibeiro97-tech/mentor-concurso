@@ -450,7 +450,8 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
   // Só o que de fato FALTOU ler (os avisos também trazem informação, como «Lidas todas as 2 páginas»).
   const naoLido = (escopo.avisosArquivos || []).some((x) => /NÃO lid/i.test(x)) ? " Parte dos arquivos não foi lida (veja o aviso nos anexos)." : "";
   const deQuem = nomes.length === 1 ? `«${nomes[0]}»` : `${nomes.length} arquivos anexados`;
-  const rot = `dos anexos ${deQuem}`.slice(0, 60);
+  // Rótulo do lote («Praticando só as N questões recém-geradas <rot>»).
+  const rot = (nomes.length === 1 ? `do anexo «${nomes[0]}»` : `de ${nomes.length} arquivos anexados`).slice(0, 60);
   const lote = store.iniciarLoteGeracao(rot);
   try {
     if (acao === "criar_resumo") {
