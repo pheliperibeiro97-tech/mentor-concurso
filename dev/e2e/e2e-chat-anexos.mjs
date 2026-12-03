@@ -52,6 +52,10 @@ const nomes = await p.$$eval(".chat-anexo-nome", (e) => e.map((x) => x.textConte
 ok("dois anexos lidos e listados acima do campo", nomes.join("|") === "sumulas.csv|prazos.xlsx", nomes.join("|"));
 await p.screenshot({ path: `${OUT}/chat-anexos-lista.png` });
 
+// 1b) o mesmo arquivo de novo não duplica
+await p.setInputFiles(".chat-clip input", [path.join(FX, "sumulas.csv")]);
+const dup = await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some((t) => /sumulas\.csv já está anexado/.test(t.innerText)), null, { timeout: 8000 }).then(() => true).catch(() => false);
+ok("mesmo arquivo de novo: avisa e não duplica", dup && (await p.locator(".chat-anexo").count()) === 2);
 // 2) tirar um
 await p.click('.chat-anexo:has-text("prazos.xlsx") .chat-anexo-x');
 ok("tirar um anexo", (await p.$$eval(".chat-anexo-nome", (e) => e.map((x) => x.textContent))).join("|") === "sumulas.csv");

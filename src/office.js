@@ -39,7 +39,7 @@ export function formatoAntigo(f) { return { xls: ".xlsx", ppt: ".pptx", doc: ".d
 
 export async function lerOffice(file) {
   if (!file) throw erro("ARQ_INVALIDO", "Arquivo não informado.");
-  if (file.size === 0) throw erro("ARQ_VAZIO", "O arquivo está vazio (0 bytes).");
+  if (file.size === 0) throw erro("ARQ_VAZIO", "O arquivo chegou vazio (0 bytes). Se ele está no OneDrive ou em outra nuvem só on-line, baixe-o antes (botão direito › «Sempre manter neste dispositivo») ou espere o download e tente de novo.");
   if (file.size > MAX_BYTES) throw erro("ARQ_GRANDE", `O arquivo tem ${(file.size / 1048576).toFixed(1).replace(".", ",")} MB; o limite é ${MAX_BYTES / 1048576} MB. Divida-o ou salve só as abas/slides de que precisa.`);
   if (ehCSV(file)) return lerCSV(file);
   const buf = await file.arrayBuffer();

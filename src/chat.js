@@ -155,6 +155,12 @@ export function montarChat(store, app) {
     renderAnexos();
     for (const f of files) {
       try {
+        // O mesmo arquivo (nome e tamanho) não entra duas vezes — arrastar de novo duplicava.
+        if (Object.values(anexos).some((x) => x.nome === f.name && x.arquivo && x.arquivo.size === f.size)) {
+          toast(`${f.name} já está anexado.`);
+          lendoAnexos--; renderAnexos();
+          continue;
+        }
         const r = await lerArquivoFonte(f, store.get().config, { progresso: (t) => { lendoTxt = t; renderAnexos(); } });
         const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         anexos[id] = { ...r, nome: f.name, arquivo: f };
