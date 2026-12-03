@@ -315,7 +315,17 @@ button, input, select, textarea { font-family: inherit; }
 .sidebar :focus-visible { outline-color: var(--side-active); }
 
 /* Scrollbars ultrafinas e arredondadas (estilo macOS). */
-* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+* { box-sizing: border-box; }
+/* v0.25: desde o Chromium 121, `scrollbar-width`/`scrollbar-color` têm PRIORIDADE sobre
+   ::-webkit-scrollbar — no app instalado (WebView2) isso trocava esta barra fina pela do Windows,
+   com setas ▲▼, em todas as telas. As propriedades padrão ficam só para quem não tem o estilo
+   -webkit (Firefox); no Chromium/WebView2/Safari vale o desenho abaixo, em toda área rolável. */
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; } }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 38%, transparent); border-radius: var(--radius-pill); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .content::-webkit-scrollbar, .nav::-webkit-scrollbar, .chat-msgs::-webkit-scrollbar, .doc-corpo::-webkit-scrollbar { width: 8px; height: 8px; }
 .content::-webkit-scrollbar-thumb, .chat-msgs::-webkit-scrollbar-thumb, .doc-corpo::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--muted) 38%, transparent); border-radius: var(--radius-pill); }
@@ -6282,7 +6292,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   [class*="acoes"] { flex-wrap: wrap; }
   /* Abas (segmented) que transbordam ROLAM na horizontal, sem cortar o rótulo (ex.: a aba
      "Dados & concurso" em Configurações). */
-  .seg { overflow-x: auto; scrollbar-width: thin; }
+  .seg { overflow-x: auto; }
   .seg > button { flex: 0 0 auto; white-space: nowrap; }
   /* Tabelas densas com wrapper próprio rolam em vez de serem cortadas (Histórico de sessões). */
   .tab-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }

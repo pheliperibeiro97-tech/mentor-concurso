@@ -450,6 +450,13 @@ async fn save_bytes(app: tauri::AppHandle, name: String, data: String) -> Result
 // moram no cofre do sistema, protegido pela conta do usuário. O frontend (src/segredos.js) só
 // tira o segredo do estado depois de `segredo_gravar` confirmar.
 const SERVICO_SEGREDOS: &str = "com.felipe.mentorconcurso";
+// v0.25: o serviço segue o IDENTIFICADOR do app (definido no setup). No app publicado é o mesmo
+// nome de sempre; num candidato de teste (com.felipe.mentorconcurso.teste) os segredos ficam
+// SEPARADOS — antes, configurar a IA no candidato gravava por cima da chave do app real.
+static SERVICO_ATUAL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+fn servico_segredos() -> &'static str {
+    SERVICO_ATUAL.get().map(String::as_str).unwrap_or(SERVICO_SEGREDOS)
+}
 
 fn entrada_segredo(nome: &str) -> Result<keyring::Entry, String> {
     // Só os nomes que o app usa: nada de ler credencial alheia por este comando.
@@ -457,7 +464,7 @@ fn entrada_segredo(nome: &str) -> Result<keyring::Entry, String> {
     if !PERMITIDOS.contains(&nome) {
         return Err(format!("segredo desconhecido: {}", nome));
     }
-    keyring::Entry::new(SERVICO_SEGREDOS, nome).map_err(|e| e.to_string())
+    keyring::Entry::new(servico_segredos(), nome).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -497,6 +504,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let _ = SERVICO_ATUAL.set(app.config().identifier.clone());
             let dir = app
                 .path()
                 .app_data_dir()
