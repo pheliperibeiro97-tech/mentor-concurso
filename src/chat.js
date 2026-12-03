@@ -778,12 +778,12 @@ function msgInicial(store, rota) {
   const t0 = tops[0] ? tops[0].nome : "";
   return `<div class="chat-boas">
       <p class="chat-boas-t">Como posso ajudar?</p>
-      <p class="chat-boas-s">Procuro primeiro no seu material e nos arquivos que você anexar, e mostro de onde veio cada trecho. Se não houver nada sobre o assunto, eu aviso e respondo pelo conhecimento geral da IA. Nada é criado sem o seu ok.</p>
+      <p class="chat-boas-s">Uso primeiro o seu material e os anexos, com a fonte de cada trecho. Sem nada sobre o assunto, aviso e respondo pelo conhecimento geral. Nada é criado sem o seu ok.</p>
       <p class="chat-boas-rot">Sugestões</p>
       <div class="chat-sugestoes">${chips}</div>
       <div class="chat-poss">
         <p class="chat-boas-rot">O que o Mentor faz</p>
-        <p class="chat-cap-dica">Abra um grupo e toque num exemplo: eu escrevo o pedido no campo, você completa e envia.</p>
+        <p class="chat-cap-dica">Tocar num exemplo só escreve o pedido no campo.</p>
         ${grupo("message-square", "Tirar dúvidas", "Explicar, comparar, buscar na web", [
           cap("Explique ", "Explicar um tema, com a página do seu material"),
           cap("Qual a diferença entre ", "Comparar dois institutos"),
