@@ -65,7 +65,7 @@ const pag = (x) => +/P(\d+)$/.exec(x.dataUrl)[1];
 // 2) sem IA: cobertura real, escaneadas ditas como não lidas
 {
   const r = await lerArquivoFonte(pdf, SEM_IA, { dep: depPdf() });
-  ok(r.avisos[0] === "Lidas 2 de 6 páginas (2 pelo texto do PDF)." && r.avisos.some((a) => /^NÃO lidas: p\. 3–6 \(são escaneadas/.test(a)), `sem IA (${r.avisos.join(" ¶ ")})`);
+  ok(r.avisos[0] === "Lidas 2 de 6 páginas (2 pelo texto do PDF)." && r.avisos.some((a) => /^NÃO lidas: p. 3 a 6 \(são escaneadas/.test(a)), `sem IA (${r.avisos.join(" ¶ ")})`);
   const so = await falha(() => lerArquivoFonte(pdf, SEM_IA, { dep: depPdf(PAGINAS.slice(2)) }));
   ok(so && so.code === "PDF_SEM_IA", "PDF só escaneado sem IA: recusado com o motivo");
 }
@@ -112,7 +112,7 @@ const pag = (x) => +/P(\d+)$/.exec(x.dataUrl)[1];
   const rg = await lerArquivoFonte(g, IA, { transcrever: tg.fn, dep: depPdf() });
   ok(tg.pedidos.length === 1 && rg.avisos.some((a) => /repetida em 3 lugares/.test(a)), "logotipo repetido: não lido, dito");
 }
-ok(faixas([3, 4]) === "3 e 4" && faixas([3, 4, 5, 9]) === "3–5 e 9" && faixas([1, 3, 5]) === "1, 3 e 5", "faixas de páginas");
+ok(faixas([3, 4]) === "3 e 4" && faixas([3, 4, 5, 9]) === "3 a 5 e 9" && faixas([1, 3, 5]) === "1, 3 e 5", "faixas de páginas");
 
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("teste-leitura-fontes: ok");

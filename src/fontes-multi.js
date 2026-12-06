@@ -225,7 +225,7 @@ export function fatiarSecoes(secoes) {
       if (s.unidade === "linhas") {
         const refs = g.map((x) => x.ref).filter((x) => x != null);
         const a = Math.min(...refs), b = Math.max(...refs);
-        rotulo += a === b ? ` · linha ${a}` : ` · linhas ${a}–${b}`;
+        rotulo += a === b ? ` · linha ${a}` : ` · linhas ${a} a ${b}`;
       } else if (grupos.length > 1) rotulo += ` (parte ${i + 1} de ${grupos.length})`;
       out.push({ rotulo, texto: g.map((x) => x.texto).join("\n"), local: true });
     });

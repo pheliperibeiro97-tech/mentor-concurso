@@ -9,7 +9,7 @@ import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
 import { verificarAtualizacao } from "../updater.js";
 import { setEstiloAlarme, tocarAlarmeTeste } from "../cronometro.js";
-import { esc } from "../util.js";
+import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
 import { backendName, espacoDoNavegador } from "../persistence.js";
 import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS, CLAUDE_MODELOS } from "../ia-provider.js";
@@ -641,7 +641,7 @@ export default function renderConfig(root, app) {
                           </div>
                           ${
                             sn.enderecoAntigoFechadoEm
-                              ? `<p class="muted small u-m-0 u-mt-8">${icone("lock")} Endereço antigo fechado em ${esc(String(sn.enderecoAntigoFechadoEm).slice(0, 10).split("-").reverse().join("/"))}: o cofre só é encontrado com o código.</p>`
+                              ? `<p class="muted small u-m-0 u-mt-8">${icone("lock")} Endereço antigo fechado em ${esc(fmtData(String(sn.enderecoAntigoFechadoEm)))}: o cofre só é encontrado com o código.</p>`
                               : `<p class="muted small u-m-0 u-mt-8">O cofre mudou para um endereço aleatório; no antigo, derivado da senha, ficou só um ponteiro, e quem adivinhar a senha ainda o encontra por ele. Quando <b>todos</b> os seus aparelhos estiverem na versão 0.9.4 ou mais nova, feche-o: daí em diante um aparelho novo precisa da senha <b>e</b> do código. <button type="button" class="lnk" data-action="nuvem-fechar-antigo">Fechar o endereço antigo</button></p>`
                           }
                         </div>`

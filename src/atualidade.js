@@ -18,7 +18,7 @@ export function lerData(txt) {
   if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], 12));
   return null;
 }
-const fmt = (d) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
+const fmt = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; // dia local, não UTC
 
 // Situação de um entendimento (item de jurisprudência). Devolve:
 // { estado: "superado" | "nao-confirmado" | "vigente", base: Date|null, verificado: boolean, texto }

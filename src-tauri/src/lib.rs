@@ -237,6 +237,27 @@ fn abrir_link(url: String) -> Result<(), String> {
     Ok(())
 }
 
+// Lê o PDF ORIGINAL vinculado a um material (o app guarda só o caminho), para o «Ler e anotar»
+// mostrar a página como PDF. Só .pdf, só arquivo comum e com teto de tamanho: o webview já pode
+// abrir esse caminho no programa do sistema (abrir_no_sistema); aqui só os bytes voltam.
+#[tauri::command]
+fn ler_pdf_original(caminho: String) -> Result<tauri::ipc::Response, String> {
+    let p = std::path::Path::new(&caminho);
+    let ext_ok = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
+    if !ext_ok {
+        return Err("Só arquivos PDF.".into());
+    }
+    let meta = std::fs::metadata(p).map_err(|_| "Arquivo não encontrado neste caminho.".to_string())?;
+    if !meta.is_file() {
+        return Err("Arquivo não encontrado neste caminho.".into());
+    }
+    if meta.len() > 400 * 1024 * 1024 {
+        return Err("PDF grande demais para abrir aqui.".into());
+    }
+    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 // Abre o arquivo no aplicativo padrão do sistema. No Windows, `start` precisa de um título
 // vazio antes do caminho, senão trata o primeiro argumento entre aspas como título da janela.
 // No macOS é `open`; no Linux, `xdg-open` (Onda 9: o `cmd` só existe no Windows).
@@ -526,6 +547,7 @@ pub fn run() {
             get_blob_bin,
             escolher_arquivo,
             abrir_no_sistema,
+            ler_pdf_original,
             abrir_link,
             buscar_fonte,
             get_machine_id,

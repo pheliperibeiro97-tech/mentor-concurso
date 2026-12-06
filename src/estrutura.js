@@ -861,7 +861,16 @@ export function disciplinaDoDocumento(st, doc, { herdarDeVinculos = true } = {})
 // repetição do cabeçalho logo acima: some da linha (o dado continua inteiro no título). Mesma
 // regra do `nomeCurtoAula` do plano do cursinho — inclusive para poder voltar atrás sem migrar
 // dado nenhum.
+// v0.26: só na EXIBIÇÃO, o hífen/travessão que separa partes do título («Aula 07 - Atos») vira
+// «·», o separador do app. O título gravado não muda (busca, casamento e sincronização seguem
+// com o original).
+export function semHifenSeparador(t) {
+  return String(t || "").replace(/\s+[-–—]\s+/g, " · ");
+}
 export function tituloCurtoDoc(titulo, disciplinaNome) {
+  return semHifenSeparador(tituloCurtoDocBruto(titulo, disciplinaNome));
+}
+function tituloCurtoDocBruto(titulo, disciplinaNome) {
   const nome = String(titulo || "");
   if (!disciplinaNome) return nome;
   const m = nome.match(/^(.+?)\s[-–—]\s*(.+)$/);
@@ -908,7 +917,7 @@ export function rotuloDocumento(st, doc) {
   if (!doc) return "";
   const d = disciplinaDoDocumento(st, doc);
   const curto = tituloCurtoDoc(doc.titulo, d && d.nome);
-  return d ? `${d.nome} · ${curto}` : doc.titulo || "";
+  return d ? `${d.nome} · ${curto}` : semHifenSeparador(doc.titulo);
 }
 
 // Ordem natural do material dentro da disciplina: "Aula 2" antes de "Aula 10" (localeCompare

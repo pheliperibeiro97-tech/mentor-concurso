@@ -74,7 +74,7 @@ export function abrirNovaMeta(app, tipo) {
       <div class="meta-sec" data-sec="livre" ${modo === "livre" ? "" : "hidden"}>
         <p class="muted small u-m-0 u-mb-12">Meta <b>crua</b>, do seu jeito (ex.: <i>${tipo === "juris" ? "Ler os informativos 810 a 815 do STJ" : "Ler art. 1º a 20 da CF"}</i>). Vira <b>tarefa no Planejamento</b>.</p>
         <label class="u-block u-mb-8">O que ler
-          <input id="meta-ref" placeholder="${tipo === "juris" ? "Ex.: Ler informativos 810–815 do STJ" : "Ex.: Ler art. 1º a 20 da CF"}" /></label>
+          <input id="meta-ref" placeholder="${tipo === "juris" ? "Ex.: Ler informativos 810 a 815 do STJ" : "Ex.: Ler art. 1º a 20 da CF"}" /></label>
         <label class="inline u-mb-8" data-tip="Uma etapa por linha vira uma tarefa separada."><input type="checkbox" id="meta-dividir" /> Dividir em etapas (uma tarefa por linha)</label>
         <textarea id="meta-etapas" rows="4" placeholder="${esc("Ex.:\nLer art. 1º a 5º\nLer art. 6º a 11\nLer art. 12 a 20")}" style="display:none; margin-bottom:8px"></textarea>
       </div>
@@ -195,7 +195,7 @@ function adMetas(st, disciplinaNome, lista = []) {
   const jaMetas = new Set(st.indicacoes.filter((i) => i.metaLeitura).map((i) => norm(i.referencia)));
   const intervalo = (s) => {
     const m = String(s || "").match(/art(?:igos?|s)?\.?\s*(\d+)\s*[ºo°]?\s*(?:a|at[ée]|[-–—])\s*(\d+)/i);
-    return m ? `arts. ${Math.min(+m[1], +m[2])}–${Math.max(+m[1], +m[2])}` : (String(s || "").match(/art(?:igo)?\.?\s*(\d+)\s*[ºo°]?/i) ? `art. ${String(s).match(/art(?:igo)?\.?\s*(\d+)/i)[1]}` : "");
+    return m ? `arts. ${Math.min(+m[1], +m[2])} a ${Math.max(+m[1], +m[2])}` : (String(s || "").match(/art(?:igo)?\.?\s*(\d+)\s*[ºo°]?/i) ? `art. ${String(s).match(/art(?:igo)?\.?\s*(\d+)/i)[1]}` : "");
   };
   const dup = (ref, i, itens) => {
     const n = norm(ref);
@@ -335,7 +335,7 @@ export function metasCorpoHTML(st, tipo, lista, r, store) {
 
   if (!lista.length && (!pano || !pano.total))
     return vazio(
-      `Sem metas de leitura\nCrie metas cruas (ex.: "${tipo === "juris" ? "ler os Informativos 810–815 do STJ" : "ler art. 1º a 20 da CF"}"). Cada uma vira tarefa no Planejamento e pode ser quebrada em partes.`,
+      `Sem metas de leitura\nCrie metas cruas (ex.: "${tipo === "juris" ? "ler os Informativos 810 a 815 do STJ" : "ler art. 1º a 20 da CF"}"). Cada uma vira tarefa no Planejamento e pode ser quebrada em partes.`,
       cta,
       icone("calendar-check")
     );

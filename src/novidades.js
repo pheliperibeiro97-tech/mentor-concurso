@@ -8,6 +8,23 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.26.0",
+    data: "dezembro/2026",
+    titulo: "Materiais: ler no PDF com grifos, Gerar com IA redesenhado e PDF que abre no computador",
+    itens: [
+      "CORREÇÃO: «Abrir PDF» no aplicativo de computador mostrava «Este conteúdo está bloqueado». Era a regra de segurança do app, que não deixava o leitor de PDF abrir dentro da janela; o arquivo nunca teve problema.",
+      "«Ler» agora fica à vista em cada material. Lá dentro, escolha entre Texto (a transcrição) e PDF (a página como ela é). Selecione um trecho sobre o PDF para grifar em 3 cores, anotar ou gerar questões dele; os grifos aparecem nas duas vistas.",
+      "A nota da página não se perde mais: ao trocar de página ou fechar com uma nota escrita e não guardada, o app pergunta se você quer guardar, descartar ou continuar escrevendo.",
+      "Gerar com IA: cada tipo (Resumo, Questões, Flashcards, Mapa mental) tem cor e finalidade próprias; o que está marcado aparece numa faixa no topo, inclusive o tópico escolhido em «Por tópico», e sai com um toque; os grupos de fontes recolhem e mostram «2 de 7»; caderno de erros e flashcards dizem para que servem.",
+      "Ajustes de quantidade e nível em controles do mesmo tamanho, alinhados, com «menos» e «mais» para outra quantidade.",
+      "Menu ⋯ do material reorganizado em Ler, Conteúdo, Organizar e Arquivo; «Abrir no programa do computador» diz o que faz.",
+      "Hífens e travessões saíram do texto: intervalos dizem «págs. 3 a 7», e títulos como «Aula 07 - Atos» aparecem como «Aula 07 · Atos» (o nome gravado não muda).",
+      "A dica de um botão não fica mais pendurada por cima de uma janela aberta; a seta das disciplinas recolhidas ficou alinhada ao nome.",
+      "CORREÇÃO: depois das 21h, datas como «importado em» mostravam o dia seguinte (o relógio guardado é o universal). Agora valem o seu dia, em Materiais, no Mentor, no Edital e nas Configurações.",
+      "«Agrupar por» virou dois botões, «Por disciplina» e «Lista única», trocados com um toque.",
+    ],
+  },
+  {
     v: "0.24.0",
     data: "dezembro/2026",
     titulo: "Revisão de coerência: letras, menus, chat, resumo completo e Caderno",
@@ -293,7 +310,7 @@ export const NOVIDADES = [
       "Importante: O Mentor podia dizer que respondeu \"com base no seu material\" sem ter olhado para ele: quando existia um índice de busca por significado, a busca nas apostilas era descartada, e esse índice cobria só 2 dos seus materiais. Agora as duas buscas se somam, e nenhuma é jogada fora.",
       "A busca nas apostilas passou a ser por PÁGINA: a resposta cita o material e a página, e o botão «abrir pág.» mostra exatamente o trecho de onde veio.",
       "Súmula, artigo, tema, informativo e lei citados na pergunta são procurados ao pé da letra: «Súmula 385» traz as páginas que citam a súmula, não as que só têm o número 385 solto. Expressão entre aspas também é procurada exatamente.",
-      "A busca ficou muito mais certeira e rápida: nos testes com as suas apostilas, achar o material certo entre os 5 primeiros subiu de 10–35% para 90–100%, e cada busca leva milésimos de segundo.",
+      "A busca ficou muito mais certeira e rápida: nos testes com as suas apostilas, achar o material certo entre os 5 primeiros subiu de 10 a 35% para 90 a 100%, e cada busca leva milésimos de segundo.",
       "O rodapé da resposta diz de onde veio o apoio (seu material, suas questões e flashcards, ou o guia do app) e, com o Gemini, o que foi enviado ao Google.",
       "Gasto com IA: Configurações › IA mostra quantas chamadas, tokens e quanto (estimado) você gastou hoje e no mês, e deixa definir um teto. Atingido o teto, nada mais é enviado até o dia virar.",
       "Flashcards e questões gerados de um trecho guardam o material e a página de onde vieram.",
@@ -512,7 +529,7 @@ export const NOVIDADES = [
     itens: [
       "Todo lugar em que se escolhe um tópico (Registrar Sessão, vincular questões, filtro, Hoje, Dossiê, Mapas Mentais) trocou a lista corrida de centenas de opções por uma lista agrupada por disciplina, com busca.",
       "Gerar com IA passou a aceitar VÁRIOS tópicos de uma vez (materiais, flashcards, questões, mapa mental, resumo, revisão): a quantidade pedida é dividida entre os selecionados, garantindo que todos entrem na geração: antes só o primeiro entrava.",
-      "Modo Foco: dá para riscar alternativa (tesoura, reversível), a resposta agora é selecionar + confirmar em vez de valer no primeiro clique, e a tela não recarrega mais a cada ação. Atalhos por letra (A–F).",
+      "Modo Foco: dá para riscar alternativa (tesoura, reversível), a resposta agora é selecionar + confirmar em vez de valer no primeiro clique, e a tela não recarrega mais a cada ação. Atalhos por letra (A a F).",
       "Cronômetro: tela cheia voltou como opção própria; a janelinha flutuante foi desabilitada no celular, onde não funciona.",
       "Plano do cursinho: o app passou a reconhecer o nome da disciplina como cabeçalho de bloco mesmo sem escrever \"Disciplina:\".",
       "Plano de hoje mostra as tarefas avulsas pendentes e as concluídas no dia; mais níveis de dificuldade na geração de questões.",

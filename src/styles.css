@@ -8583,7 +8583,7 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 .leitor-barra-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
 .leitor-dica-teclado { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px !important; }
 .leitor-dica-teclado .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; }
-.leitor-dica-teclado kbd { font-family: var(--font-mono, monospace); font-size: 0.85em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); }
+.leitor-dica-teclado kbd { font-family: var(--font-mono, monospace); font-size: 0.85em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); white-space: nowrap; }
 .leitor-gerar { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: none; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary-d); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
 .leitor-gerar .ico { width: 14px; height: 14px; }
 .leitor-gerar:focus-visible { box-shadow: var(--ring); outline: none; }
@@ -9282,3 +9282,160 @@ details.chat-anexos-aviso p { margin: 4px 0 0 19px; line-height: 1.45; color: va
 details.chat-anexos-aviso.leve summary svg { color: var(--muted); }
 details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 #chat-panel .chat-aviso-falta { color: var(--text); font-weight: var(--fw-semibold); }
+
+/* ===================================================================================
+   v0.26 — Estúdio «Gerar com IA»: identidade por tipo, bandeja do que está marcado,
+   grupos recolhíveis e ajustes em controles segmentados da mesma altura.
+   =================================================================================== */
+.est-tipo.t-resumo { --tc: #0f766e; }
+.est-tipo.t-questoes { --tc: #4338ca; }
+.est-tipo.t-flashcards { --tc: #b45309; }
+.est-tipo.t-mapa { --tc: #7c3aed; }
+[data-tema="escuro"] .est-tipo.t-resumo { --tc: #2dd4bf; }
+[data-tema="escuro"] .est-tipo.t-questoes { --tc: #a5b4fc; }
+[data-tema="escuro"] .est-tipo.t-flashcards { --tc: #fbbf24; }
+[data-tema="escuro"] .est-tipo.t-mapa { --tc: #c4b5fd; }
+.est-tipos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0 0 20px; background: none; border: 0; border-radius: 0; }
+.est-tipo { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 58px; padding: 10px 12px; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-2); font-weight: var(--fw-regular); cursor: pointer; box-shadow: none; transition: border-color var(--dur-1), background var(--dur-1), box-shadow var(--dur-1), transform var(--dur-1); }
+.est-tipo:hover { border-color: color-mix(in srgb, var(--tc) 45%, var(--border)); background: color-mix(in srgb, var(--tc) 4%, var(--surface)); transform: translateY(-1px); }
+.est-tipo-ico { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--tc) 12%, transparent); color: var(--tc); transition: background var(--dur-1), color var(--dur-1); }
+.est-tipo-ico .ico, .est-tipo .est-tipo-ico .ico { width: 18px; height: 18px; color: inherit; }
+.est-tipo-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.est-tipo-txt b { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); line-height: 1.2; }
+.est-tipo-txt span { font-size: var(--fs-2xs); color: var(--muted); line-height: 1.3; }
+.est-tipo.on { border-color: var(--tc); background: color-mix(in srgb, var(--tc) 7%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 14%, transparent); color: var(--text); }
+.est-tipo.on .est-tipo-ico { background: var(--tc); color: #fff; }
+[data-tema="escuro"] .est-tipo.on .est-tipo-ico { color: #0b1220; }
+.est-tipo.on .est-tipo-txt b { color: var(--text); }
+.est-tipo:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (prefers-reduced-motion: reduce) { .est-tipo, .est-tipo:hover { transition: none; transform: none; } }
+@media (max-width: 760px) { .est-tipos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .est-tipo-txt span { display: none; } .est-tipo { min-height: 48px; } }
+
+/* Fontes: busca com ícone, ações em pílula baixa, bandeja do que está marcado. */
+.vf-barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.vf-busca { flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--border-strong, var(--border)); border-radius: 10px; background: var(--surface); color: var(--muted); transition: border-color var(--dur-1), box-shadow var(--dur-1); }
+.vf-busca:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.vf-busca .ico { width: 16px; height: 16px; flex: none; }
+.vf-busca input[type="search"] { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none; font-size: var(--fs-sm); color: var(--text); }
+.vf-acao { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); cursor: pointer; transition: border-color var(--dur-1), color var(--dur-1), background var(--dur-1); }
+.vf-acao .ico { width: 15px; height: 15px; color: var(--muted); }
+.vf-acao:hover { border-color: var(--primary-l); color: var(--primary-d); background: var(--primary-soft); }
+.vf-acao:hover .ico { color: var(--primary); }
+.vf-acao:focus-visible, .vf-acao:focus-within { outline: none; box-shadow: var(--ring); }
+[data-tema="escuro"] .vf-acao:hover { color: var(--primary-l); }
+.vf-sel { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--primary-soft-border, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
+.vf-sel-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--text-2); }
+.vf-sel-cab b { font-weight: var(--fw-semibold); color: var(--text); }
+.vf-sel-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.vf-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 4px 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: var(--fs-xs); color: var(--text); }
+.vf-chip > .ico { width: 13px; height: 13px; flex: none; color: var(--muted); }
+.vf-chip-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.vf-chip-x { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.vf-chip-x .ico { width: 12px; height: 12px; }
+.vf-chip-x:hover { background: var(--surface-2); color: var(--danger, #b42318); }
+.vf-chip-x:focus-visible { outline: none; box-shadow: var(--ring); }
+.vf-chip-top { border-color: var(--primary-soft-border, var(--primary)); background: var(--primary-soft); color: var(--primary-d); font-weight: var(--fw-semibold); }
+.vf-chip-top > .ico { color: var(--primary); }
+[data-tema="escuro"] .vf-chip-top { color: var(--primary-l); }
+.vf-chip-mais { padding: 0 9px; color: var(--muted); background: transparent; border-style: dashed; }
+.vf-dica { margin: 8px 0 0; }
+
+/* Lista de fontes: grupos recolhíveis com ícone e contagem «2 de 7». */
+.est-sec-fontes .vf-lista { gap: 4px; margin-top: 10px; padding-right: 4px; }
+.vf-grupo { display: block; }
+.vf-grupo > summary { list-style: none; }
+.vf-grupo > summary::-webkit-details-marker { display: none; }
+.est-sec-fontes .vf-grupo-tit { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 0; border-radius: 8px; background: var(--surface); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: 0; text-transform: none; color: var(--text-2); cursor: pointer; }
+.vf-grupo-tit:hover { background: var(--surface-2); }
+.vf-grupo-tit > .ico { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.vf-grupo-seta { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; color: var(--muted); transition: transform var(--dur-1); }
+.vf-grupo-seta .ico { width: 14px; height: 14px; }
+.vf-grupo[open] .vf-grupo-seta { transform: rotate(90deg); }
+.vf-grupo-nome { flex: 1; min-width: 0; }
+.vf-grupo-n { font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); font-weight: var(--fw-medium); color: var(--muted); padding: 1px 7px; border-radius: 999px; background: var(--surface-2); }
+.vf-grupo-desc { margin: 0 0 4px 32px; font-size: var(--fs-2xs); color: var(--muted); }
+.est-sec-fontes .vf-item { margin-left: 8px; padding: 7px 10px; gap: 10px; border-radius: 8px; }
+.vf-item-tit { overflow: hidden; text-overflow: ellipsis; }
+.vf-grupo-tit:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* Ajustes: resumo em pílulas baixas + painel em linhas alinhadas. */
+.est-ajustes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.est-aj-resumo { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.est-aj-pill { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text); }
+.est-aj-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--primary-d); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
+.est-aj-btn .ico { width: 14px; height: 14px; }
+.est-aj-btn:hover { background: var(--primary-soft); border-color: var(--primary-soft-border, transparent); }
+.est-aj-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+[data-tema="escuro"] .est-aj-btn { color: var(--primary-l); }
+.est-aj-painel { gap: 10px; padding: 12px 14px; border-radius: 12px; }
+.est-aj-linha { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px; }
+.est-aj-rot { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-2); }
+.est-aj-ops { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.est-segm { display: inline-flex; height: 32px; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); max-width: 100%; overflow-x: auto; }
+.est-segm > button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-medium); white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums; }
+.est-segm > button:hover { background: var(--surface-2); color: var(--text); }
+.est-segm > button.on { background: var(--primary); color: var(--on-primary, #fff); font-weight: var(--fw-semibold); }
+.est-segm > button:focus-visible { outline: none; box-shadow: var(--ring); }
+.est-qtd { display: inline-flex; align-items: center; height: 32px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); overflow: hidden; }
+.est-qtd > button { display: inline-grid; place-items: center; width: 28px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text-2); cursor: pointer; }
+.est-qtd > button .ico { width: 13px; height: 13px; }
+.est-qtd > button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.est-qtd > button:disabled { opacity: .4; cursor: default; }
+.est-qtd > input[type="number"] { width: 38px; height: 100%; min-height: 0; padding: 0; border: 0; border-inline: 1px solid var(--border); border-radius: 0; background: transparent; text-align: center; font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--text); box-shadow: none; -moz-appearance: textfield; appearance: textfield; }
+.est-qtd > input::-webkit-outer-spin-button, .est-qtd > input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.est-qtd > input:focus { outline: none; background: var(--primary-soft); }
+/* Resumo: as opções «Incluir» seguem o mesmo raio dos segmentados (nada de pílula gigante). */
+.est-chips .chip { height: 30px; border-radius: 8px; }
+@media (max-width: 560px) {
+  .est-aj-linha { grid-template-columns: 1fr; gap: 6px; }
+  .est-segm { width: 100%; }
+  .est-segm > button { flex: 1 1 auto; }
+}
+.est-tipo { min-width: 0; }
+.est-tipo-txt b, .est-tipo-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.est-sec-fontes .vf-item { min-height: 0; padding-block: 6px; }
+.est-sec-fontes .vf-item .escolha-item-txt { gap: 0; }
+@media (max-width: 560px) {
+  .vf-busca { flex: 1 1 100%; }
+  .vf-acao { flex: 1 1 0; justify-content: center; }
+  .vf-chip-txt { max-width: 200px; }
+}
+
+/* ===== v0.26 — «Ler e anotar»: vistas Texto | PDF, grifos sobre o PDF ===== */
+.leitor-topo { gap: 12px; }
+.leitor-modo { flex: none; }
+.leitor-modo > button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: var(--fs-sm); }
+.leitor-modo > button .ico { width: 14px; height: 14px; }
+.leitor-modo > button:disabled { opacity: .45; cursor: not-allowed; }
+.leitor-pdf { overflow: auto; padding: 16px; background: var(--surface-3, var(--surface-2)); outline: none; display: flex; justify-content: center; align-items: flex-start; }
+.leitor-pdf-pag { flex: none; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.10); border-radius: 2px; }
+.leitor-pdf-pag canvas { display: block; }
+.leitor-pdf-grifos { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+.leitor-pdf-grifo { position: absolute; background: var(--ann); border-radius: 2px; }
+.leitor-pdf-pag .textLayer ::selection { background: rgba(59, 130, 246, .32); }
+.leitor-pdf-msg { align-self: center; margin: auto; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); }
+.leitor-pdf-msg p { margin: 0; }
+.leitor-pdf-msg > .ico { width: 28px; height: 28px; color: var(--muted); }
+.leitor-dica-teclado > span { flex: 1; min-width: 0; }
+.leitor-nota-rot { display: block; }
+@media (max-width: 760px) {
+  .leitor-topo { flex-wrap: wrap; row-gap: 8px; }
+  .leitor-modo { order: 5; }
+  .leitor-pdf { padding: 8px; }
+}
+
+/* v0.26: seta da disciplina (Materiais) alinhada ao centro ÓPTICO do nome. A caixa do texto
+   inclui o espaço das descendentes; a «›» recolhida, centrada na caixa, ficava ~1,5 px abaixo
+   das maiúsculas. Aberta, a «⌄» girada já assenta na linha. */
+.doc-grupo:not([open]) > summary .doc-grupo-seta { transform: translateY(-1.5px); }
+
+/* v0.26: «Ler» à vista no cartão do material, com a mesma forma do «Gerar com IA». */
+.doc-ler { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; line-height: 1; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: pointer; text-decoration: none; }
+.doc-ler .ico { width: 15px; height: 15px; }
+.doc-ler:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+.doc-ler:focus-visible { outline: none; box-shadow: var(--ring); }
+/* Cartões de tipo cabem em 4 colunas no modal de 660 px sem cortar «Mapa mental». */
+.est-tipo { gap: 8px; padding: 9px 10px; }
+.est-tipo-ico { width: 30px; height: 30px; border-radius: 9px; }
+.est-tipo-ico .ico, .est-tipo .est-tipo-ico .ico { width: 16px; height: 16px; }

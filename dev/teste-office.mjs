@@ -21,7 +21,7 @@ ok(parseCSV('a,"aberta\n', ",").aspasAbertas, "aspas sem fechamento são detecta
 const itens = Array.from({ length: 60 }, (_, i) => ({ ref: i + 2, texto: `Linha ${i + 2} · Coluna: ${"x".repeat(80)}` }));
 const tr = fatiarSecoes([{ rotulo: "a.xlsx · aba «P»", itens, unidade: "linhas" }]);
 ok(tr.length > 1 && tr.every((t) => t.local), "vários trechos, marcados como localização pronta");
-ok(/^a\.xlsx · aba «P» · linhas 2–\d+$/.test(tr[0].rotulo) && /linhas \d+–61$/.test(tr[tr.length - 1].rotulo), `intervalos de linhas (${tr[0].rotulo} … ${tr[tr.length - 1].rotulo})`);
+ok(/^a\.xlsx · aba «P» · linhas 2 a \d+$/.test(tr[0].rotulo) && /linhas \d+ a 61$/.test(tr[tr.length - 1].rotulo), `intervalos de linhas (${tr[0].rotulo} … ${tr[tr.length - 1].rotulo})`);
 ok(tr.every((t) => t.texto.split("\n").every((l) => /^Linha \d+ · Coluna: x{80}$/.test(l))), "nenhuma linha cortada ao meio");
 const um = fatiarSecoes([{ rotulo: "b.pptx · slide 3", itens: [{ ref: 3, texto: "Título: X" }], unidade: "slide" }]);
 ok(um.length === 1 && um[0].rotulo === "b.pptx · slide 3", "slide pequeno: um trecho, rótulo do slide");

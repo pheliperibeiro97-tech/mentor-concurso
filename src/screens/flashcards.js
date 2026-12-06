@@ -164,7 +164,7 @@ export default function renderFlashcards(root, app) {
     <div class="barra-acoes">
       <button class="btn btn-ia btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${icone("sparkles")} Gerar com IA</button>
       <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">Criar flashcards</button>
-      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações: usa o filtro atual. Espaço vira, 1–4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
+      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações: usa o filtro atual. Espaço vira, 1 a 4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="toggle-lista" data-tip-pos="cima-dir" data-tip="Lista todos os seus flashcards em tabela.">${mostrarLista ? "Ocultar lista" : "Ver todos"}</button>
       <details class="doc-mais">
@@ -972,7 +972,7 @@ function cardRevisaoHTML(st, c) {
                  return `<button class="btn btn-nota ${n.cls}" data-action="nota" data-q="${n.q}" data-id="${c.id}" data-tip="Atalho ${i + 1} · ${esc(n.label)}: ${quando}."><span class="nota-lbl">${n.label}</span><span class="nota-int">${intCurto}</span></button>`;
                }).join("")}
              </div>
-             <div class="fc-atalhos muted small">${icone("keyboard")} <b>1–4</b> nota · <b>Espaço</b> vira · <b>Z</b> desfaz</div>
+             <div class="fc-atalhos muted small">${icone("keyboard")} <b>1 a 4</b> nota · <b>Espaço</b> vira · <b>Z</b> desfaz</div>
              <div class="fc-extra">
                <button class="btn btn-ia btn-sm" data-action="comentar-fc" data-id="${c.id}" data-tip="A IA explica este cartão para tirar a sua dúvida.">${icone("sparkles")} Comentar com IA</button>
                ${c.fonte && (c.fonte.tipo === "lei" || c.fonte.tipo === "juris") ? `<button class="btn btn-ghost btn-sm" data-action="fc-abrir-artigo" data-ref="${esc(c.fonte.titulo || "")}" data-tipo="${c.fonte.tipo}" data-tip="Abrir o artigo de origem na ${c.fonte.tipo === "juris" ? "Jurisprudência" : "Lei Seca"}.">${icone("book-open")} Abrir artigo</button>` : ""}

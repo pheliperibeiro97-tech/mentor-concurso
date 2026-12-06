@@ -1272,7 +1272,7 @@ export function seloBadge(tipo, fonte, { compacto = false } = {}) {
   } else {
     texto = s.rotulo;
   }
-  const pag = fonte && Array.isArray(fonte.paginas) ? ` (p.${fonte.paginas[0]}–${fonte.paginas[1]})` : "";
+  const pag = fonte && Array.isArray(fonte.paginas) ? ` (p.${fonte.paginas[0]} a ${fonte.paginas[1]})` : "";
   const tipFull = fonte && fonte.titulo ? `${s.rotulo} · ${fonte.titulo}${pag}` : s.rotulo;
   // O selo de IA (amarelo) recebe a borda-gradiente da marca (chip-ia): assinatura visual
   // coerente com o orb e o botão de IA.

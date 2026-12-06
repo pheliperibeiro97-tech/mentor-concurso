@@ -90,7 +90,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   const pg = await p.evaluate(() => { const r = window.app.store.get().resumos.filter((x) => x.origem && x.origem.tipo === "organizado").pop(); return r ? { h: r.conteudoHTML, rel: (r.origem.relatorio || {}).linhas || [] } : null; });
   if (w === 1366 && tema === "claro") {
     ok("sem chave: «Organizar sem IA» cria a página", !!pg);
-    ok("proveniência: aba com intervalo de linhas, slide e arquivo", pg && /prazos\.xlsx · aba «Prazos» · linhas 1–6/.test(pg.h) && /aula-prescricao\.pptx · slide 2/.test(pg.h) && /sumulas\.csv · linhas 1–\d/.test(pg.h) && /texto\.txt/.test(pg.h), pg && (pg.h.match(/<i>[^<]+<\/i>/g) || []).slice(0, 12).join(" | "));
+    ok("proveniência: aba com intervalo de linhas, slide e arquivo", pg && /prazos\.xlsx · aba «Prazos» · linhas 1 a 6/.test(pg.h) && /aula-prescricao\.pptx · slide 2/.test(pg.h) && /sumulas\.csv · linhas 1 a \d/.test(pg.h) && /texto\.txt/.test(pg.h), pg && (pg.h.match(/<i>[^<]+<\/i>/g) || []).slice(0, 12).join(" | "));
     ok("relatório da página diz o que não foi lido nos arquivos", pg && pg.rel.some((l) => /prazos\.xlsx:.*gráfico/.test(l)) && pg.rel.some((l) => /aula-prescricao\.pptx:.*1 imagem não lida \(slides 3 e 4\)/.test(l)), pg && pg.rel.slice(-3).join(" ¶ ").slice(0, 400));
   }
   await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((x) => x.remove()));
@@ -112,7 +112,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   await p.locator('[data-se="gerar"]').click();
   await p.waitForFunction(() => !document.querySelector(".is-generating"), null, { timeout: 60000 }); await p.waitForTimeout(2000);
   const enviado = corpoIA.join("\n");
-  ok("IA: o texto enviado leva a origem de cada trecho", /prazos\.xlsx · aba «Prazos» · linhas 1–6/.test(enviado) && /aula-prescricao\.pptx · slide 1/.test(enviado) && /sumulas\.csv · linhas/.test(enviado), `${corpoIA.length} pedidos`);
+  ok("IA: o texto enviado leva a origem de cada trecho", /prazos\.xlsx · aba «Prazos» · linhas 1 a 6/.test(enviado) && /aula-prescricao\.pptx · slide 1/.test(enviado) && /sumulas\.csv · linhas/.test(enviado), `${corpoIA.length} pedidos`);
   ok("IA: planilha chega como linhas com nome de coluna", /Linha 2 · Instituto: Prescrição geral/.test(enviado));
   const r = await p.evaluate(() => { const x = window.app.store.get().resumos.filter((y) => y.origem && y.origem.tipo === "ia-sintese").pop(); return x ? (x.origem.relatorio || {}).linhas || [] : null; });
   ok("IA: «Como foi feito» lista o que não foi lido nos arquivos", r && r.some((l) => /Leitura dos arquivos: prazos\.xlsx/.test(l)) && r.some((l) => /aula-prescricao\.pptx/.test(l)), r && r.slice(-2).join(" ¶ ").slice(0, 300));

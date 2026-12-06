@@ -265,7 +265,7 @@ export function flashcardDeQuestao(questao) {
   const corretaTxt = questao.alternativas[questao.gabarito];
   const linhas = questao.alternativas.map((a, i) => {
     const marca = i === questao.gabarito ? "✓ correta" : "✗ incorreta";
-    return `${letra(i)}) ${a} — ${marca}`;
+    return `${letra(i)}) ${a}: ${marca}`;
   });
   const verso =
     `Resposta correta: ${letra(questao.gabarito)}) ${corretaTxt}.\n\n` +
@@ -313,7 +313,7 @@ export function corrigirTexto(texto, tipo = "discursiva") {
     criterios.push({
       criterio: "Estrutura",
       nota: "boa",
-      obs: `${paragrafos.length} parágrafos — estrutura adequada de intro/desenvolvimento/conclusão.`,
+      obs: `${paragrafos.length} parágrafos: estrutura adequada de intro/desenvolvimento/conclusão.`,
     });
   }
   // Coesão
@@ -322,7 +322,7 @@ export function corrigirTexto(texto, tipo = "discursiva") {
     nota: usados.length >= 3 ? "boa" : usados.length >= 1 ? "média" : "baixa",
     obs: usados.length
       ? `Conectivos usados: ${usados.slice(0, 6).join(", ")}.`
-      : "Poucos conectivos identificados — encadeie melhor as ideias (portanto, contudo, ademais...).",
+      : "Poucos conectivos identificados: encadeie melhor as ideias (portanto, contudo, ademais...).",
   });
   // Coerência (frases longas demais prejudicam)
   criterios.push({
@@ -481,7 +481,7 @@ export function interpretarTrilha(texto) {
       numero: Number(atual.n),
       materia: atual.materia,
       assunto,
-      titulo: `${cabecalho}${instrucao ? " — " + instrucao : ""}`.replace(/\s+/g, " ").replace(/[.\s]+$/, ""),
+      titulo: `${cabecalho}${instrucao ? ": " + instrucao : ""}`.replace(/\s+/g, " ").replace(/[.\s]+$/, ""),
       observacao: [obs, link].filter(Boolean).join("\n"),
     });
     atual = null;
@@ -585,7 +585,7 @@ export function buscarNoConteudo(state, query) {
   }
   for (const f of state.flashcards || []) {
     const sc = score(f.frente + " " + f.verso);
-    if (sc) out.push({ sc, origem: "Flashcard", trecho: `${limpa(f.frente)} — ${limpa(f.verso)}` });
+    if (sc) out.push({ sc, origem: "Flashcard", trecho: `${limpa(f.frente)} · ${limpa(f.verso)}` });
   }
   for (const q of state.questoes || []) {
     const sc = score(q.enunciado);

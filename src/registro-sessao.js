@@ -323,7 +323,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
           <div class="rsx-q">
             <label class="rsx-q-ac">Acertos<input id="rs-ac" type="number" min="0" max="9999" value="0" /></label>
             <label class="rsx-q-er">Erros<input id="rs-er" type="number" min="0" max="9999" value="0" /></label>
-            <div class="rsx-ring" id="rs-ring"><span id="rs-ring-pct">—</span></div>
+            <div class="rsx-ring" id="rs-ring"><span id="rs-ring-pct"></span></div>
           </div>
           <input id="rs-qlink" class="rsx-qlink" type="text" maxlength="300" placeholder="Link (opcional)" />
         </div>

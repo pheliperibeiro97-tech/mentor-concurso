@@ -6,7 +6,7 @@
 import { bindActions, toast, header, avisoIA, seloBadge, imprimir, botaoImprimir, vazio, skeletonDoc, plural, revelarTexto, md, pedirTexto, confirmar } from "../ui.js";
 import { NATUREZAS, USOS } from "../memoria-aluno.js";
 import { aplicarItensDoPlano, NIVEIS, TIPOS_PLANO } from "../autonomia.js";
-import { esc, fmtMin, humanizarErroIA } from "../util.js";
+import { esc, fmtMin, fmtData, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES } from "../ciclo.js";
 
@@ -259,7 +259,7 @@ function autonomiaHTML(store) {
   const nivel = cfg.mentorAutonomia || "assistido";
   const tipos = new Set(cfg.mentorAutoTipos || ["missoes"]);
   const hist = store.acoesAutomaticas().slice(0, 8);
-  const data = (iso) => String(iso).slice(0, 16).replace("T", " ").split(" ")[0].split("-").reverse().join("/");
+  const data = (iso) => fmtData(String(iso || ""));
   return `<section class="card mentor-autonomia">
     <div class="plano-h"><h2 class="mentor-sec-t">${icone("sliders-horizontal")} Quanto o Mentor faz sozinho</h2></div>
     <div class="aut-niveis" role="radiogroup" aria-label="Nível de autonomia">
@@ -295,7 +295,7 @@ const ROTULO_EFICACIA = {
 function recomendacoesHTML(store) {
   const recs = store.recomendacoesComEficacia ? store.recomendacoesComEficacia() : [];
   if (!recs.length) return "";
-  const data = (iso) => String(iso).slice(0, 10).split("-").reverse().join("/");
+  const data = (iso) => fmtData(String(iso || ""));
   const seguidas = recs.filter((r) => r.decisao === "seguida").length;
   void seguidas;
   return `<div class="mentor-recs">
@@ -317,7 +317,7 @@ function recomendacoesHTML(store) {
 // e dá para corrigir e apagar. Hipótese só vira fato com «Confirmar».
 function memoriaHTML(store) {
   const itens = store.memoriaAluno();
-  const data = (iso) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
+  const data = (iso) => fmtData(String(iso || ""));
   const acoes = (it) => `${it.natureza !== "observado" ? `<button type="button" class="lnk" data-action="mem-corrigir" data-id="${esc(it.id)}">corrigir</button> · ` : ""}<button type="button" class="lnk" data-action="mem-apagar" data-id="${esc(it.id)}">apagar</button>`;
   const linha = (it) => memEditando === it.id ? `<li class="mem-item mem-editando">
       <input class="input mem-ed-txt" type="text" maxlength="300" value="${esc(it.texto)}" aria-label="Texto" />

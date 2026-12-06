@@ -73,3 +73,56 @@ export function segmentos(textoPagina, localizadas) {
   if (pos < t.length) out.push({ texto: t.slice(pos) });
   return out;
 }
+
+// ---- PDF ↔ texto da página (v0.26, «Ler e anotar» › PDF) ----------------------------------
+// A camada de texto do pdf.js e o texto extraído da página têm as MESMAS letras, mas não os
+// mesmos espaços, quebras e hifenização de fim de linha. A correspondência compara só o
+// «esqueleto»: sem espaço, sem hífen e sem hífen invisível, com ligaduras desfeitas (NFKC).
+const IGNORA = /[\s\u00ad\-‐‑]/;
+
+// Esqueleto de um texto + mapa esqueleto→posição no original.
+export function compactar(texto) {
+  const t = String(texto || "");
+  let s = "";
+  const idx = [];
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (IGNORA.test(c)) continue;
+    const n = c.normalize("NFKC");
+    for (const x of n) { s += x; idx.push(i); }
+  }
+  return { s, idx };
+}
+
+// Todas as ocorrências de `agulha` em `palheiro`, escolhendo a mais próxima de `perto`.
+function ocorrenciaMaisProxima(palheiro, agulha, perto) {
+  let melhor = -1;
+  for (let i = palheiro.indexOf(agulha); i !== -1; i = palheiro.indexOf(agulha, i + 1)) {
+    if (melhor === -1 || Math.abs(i - perto) < Math.abs(melhor - perto)) melhor = i;
+  }
+  return melhor;
+}
+
+// Trecho selecionado no PDF → { inicio, fim } no texto da página, ou null se não estiver lá.
+// `posAprox` é a posição (no esqueleto da camada) onde a seleção começa: com o mesmo trecho
+// repetido na página, desempata pela ocorrência no mesmo lugar.
+export function selecaoPdfNaPagina(textoPagina, selecionado, posAprox = 0) {
+  const pag = compactar(textoPagina);
+  const sel = compactar(selecionado).s;
+  if (!sel) return null;
+  const i = ocorrenciaMaisProxima(pag.s, sel, posAprox);
+  if (i < 0) return null;
+  return { inicio: pag.idx[i], fim: pag.idx[i + sel.length - 1] + 1 };
+}
+
+// Anotação localizada no texto da página → [inicio, fim) no esqueleto da camada do PDF, ou
+// null. `camada` é o esqueleto da camada de texto (compactar(textoDaCamada).s).
+export function trechoNaCamada(textoPagina, inicio, fim, camada) {
+  const pag = compactar(textoPagina);
+  const alvo = compactar(String(textoPagina || "").slice(inicio, fim)).s;
+  if (!alvo) return null;
+  let perto = pag.idx.findIndex((x) => x >= inicio);
+  if (perto < 0) perto = 0;
+  const i = ocorrenciaMaisProxima(camada, alvo, perto);
+  return i < 0 ? null : [i, i + alvo.length];
+}

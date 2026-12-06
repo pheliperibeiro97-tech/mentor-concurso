@@ -35,7 +35,7 @@ const TIPOS = {
 // Saídas que aceitam um TRECHO (v0.23): as que já guardam origem por item. Resumo e mapa ficam de
 // fora até terem onde guardar a página do trecho — não se anuncia o que não funciona.
 const TRECHO_ACEITA = ["questoes", "ce", "flashcards"];
-const SAIDAS = [["resumo", "Resumo", "file-text", "para ler e revisar"], ["questoes", "Questões", "notebook-pen", "para treinar como na prova"], ["flashcards", "Flashcards", "layers", "para memorizar"], ["mapa", "Mapa mental", "network", "para ver o todo"]];
+const SAIDAS = [["resumo", "Resumo", "file-text", "para revisar"], ["questoes", "Questões", "notebook-pen", "para treinar"], ["flashcards", "Flashcards", "layers", "para memorizar"], ["mapa", "Mapa mental", "network", "visão do todo"]];
 const NIVEIS = [["facil", "Fácil"], ["medio", "Médio"], ["dificil", "Difícil"], ["muito_dificil", "Muito difícil"], ["avancada", "Avançada"]];
 
 // Tela que mostra o resultado de cada tipo (para onde navegar depois de gerar).
@@ -117,6 +117,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     cadernoId: cadernoId || "",
     ajustes: false,
     topicosMarcados: topicoId ? [topicoId] : [],
+    gruposFechados: new Set(),
     // v0.24: como montar o resumo de várias fontes: «ia» (sintetizar) ou «sem-ia» (organizar).
     montagem: semIA ? "sem-ia" : (prefs.resumo && prefs.resumo.montagem) || "ia",
   };
@@ -343,7 +344,9 @@ export function abrirSeletorEscopo(app, o = {}) {
     const atual = tipo === "ce" ? "questoes" : tipo;
     const saidas = estado.modo === "trecho" ? SAIDAS.filter(([v]) => TRECHO_ACEITA.includes(v)) : SAIDAS;
     // v0.24c: faixa compacta (antes, quatro cartões grandes competiam com a escolha das fontes).
-    return `<div class="est-tipos" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico, desc]) => `<button type="button" class="est-tipo${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}" data-tip="${esc(rot)}: ${esc(desc)}">${icone(ico)}<span>${rot}</span></button>`).join("")}</div>`;
+    // v0.26: cada saída tem cor e finalidade próprias (identidade), num cartão baixo: dá para
+    // reconhecer de relance sem competir com a escolha das fontes.
+    return `<div class="est-tipos" role="group" aria-label="O que gerar">${saidas.map(([v, rot, ico, desc]) => `<button type="button" class="est-tipo t-${v}${atual === v ? " on" : ""}" data-se="saida" data-v="${v}" aria-pressed="${atual === v}"><span class="est-tipo-ico" aria-hidden="true">${icone(ico)}</span><span class="est-tipo-txt"><b>${rot}</b><span>${esc(desc)}</span></span></button>`).join("")}</div>`;
   }
 
   // v0.24c: a escolha das fontes é a área principal da janela; o resto é secundário.
@@ -408,27 +411,61 @@ export function abrirSeletorEscopo(app, o = {}) {
       ${(tipo === "questoes" || tipo === "ce") && permiteExtrair && doc ? `<p class="small est-extrair">${icone("clipboard-list")} O material já tem questões? <button type="button" class="lnk" data-se="extrair" ${ocupado ? "disabled" : ""}>Extrair as que já estão nele</button> <span class="muted">(não inventa nada)</span></p>` : ""}`;
   }
 
+  // Ícone de cada tipo de fonte (grupos, bandeja de marcadas).
+  const ICO_FONTE = { arquivo: "paperclip", material: "file-text", resumo: "sparkles", pagina: "notebook-pen", aula: "mic", flashcard: "layers", erro: "circle-x", lei: "scale", juris: "landmark" };
+  // v0.26: grupos em ordem de uso; «Seu desempenho» (erros e flashcards, o antigo «Compilar do
+  // acervo») fica junto, com a finalidade dita em uma linha, em vez de solto no fim da lista.
+  const GRUPOS_FONTE = [
+    ["arquivo", "Arquivos do computador", ""], ["material", "Materiais", ""], ["resumo", "Resumos gerados", ""], ["pagina", "Páginas do Caderno", ""], ["aula", "Aulas transcritas", ""],
+    ["erro", "Caderno de erros", "O que você errou: bom para revisar exatamente os pontos fracos."], ["flashcard", "Flashcards", "O que você já memoriza: bom para um resumo de revisão."],
+    ["lei", "Lei seca", ""], ["juris", "Jurisprudência", ""],
+  ];
+  function catalogoFontes() {
+    return [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.resumo ? a.resumo + " · " : ""}${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador`, avisos: a.avisos, pend: a.pendentes, arqId: id }))];
+  }
+  // Bandeja «Na geração»: tudo o que está marcado, à vista e removível (antes, o tópico escolhido
+  // aparecia numa linha pequena e as fontes marcadas podiam estar fora da área visível da lista).
+  function bandejaHTML(todas) {
+    const st = store.get();
+    const marcadas = todas.filter((x) => estado.sel.has(x.id));
+    if (!marcadas.length && !estado.topicosMarcados.length) return "";
+    const MAX = 6;
+    const chipsTop = estado.topicosMarcados.map((tid) => {
+      const nome = nomesTopicos(st, [tid]);
+      return `<span class="vf-chip vf-chip-top" title="${esc(nome)}">${icone("tag")}<span class="vf-chip-txt">Tópico: ${esc(nome)}</span><button type="button" class="vf-chip-x" data-se="tirar-top" data-v="${esc(tid)}" aria-label="Tirar o tópico ${esc(nome)} e as fontes dele">${icone("x")}</button></span>`;
+    }).join("");
+    const chipsFonte = marcadas.slice(0, MAX).map((x) => `<span class="vf-chip" title="${esc(x.titulo)}">${icone(ICO_FONTE[x.tipo] || "file-text")}<span class="vf-chip-txt">${esc(x.titulo)}</span><button type="button" class="vf-chip-x" data-se="tirar" data-v="${esc(x.id)}" aria-label="Tirar ${esc(x.titulo)}">${icone("x")}</button></span>`).join("");
+    const mais = marcadas.length > MAX ? `<span class="vf-chip vf-chip-mais">e mais ${marcadas.length - MAX}</span>` : "";
+    return `<div class="vf-sel" aria-live="polite">
+      <div class="vf-sel-cab"><b>${marcadas.length ? plural(marcadas.length, "fonte marcada", "fontes marcadas") : "Nenhuma fonte marcada"}</b><button type="button" class="lnk" data-se="limpar">Limpar tudo</button></div>
+      <div class="vf-sel-chips">${chipsTop}${chipsFonte}${mais}</div>
+    </div>`;
+  }
   function variasHTML() {
-    const todas = [...listarFontes(store), ...Object.entries(estado.arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, sub: `${a.resumo ? a.resumo + " · " : ""}${a.texto.length.toLocaleString("pt-BR")} caracteres · do computador`, avisos: a.avisos, pend: a.pendentes, arqId: id }))];
+    const todas = catalogoFontes();
     const f = estado.filtro.trim().toLowerCase();
     const visiveis = f ? todas.filter((x) => (x.titulo + " " + x.sub).toLowerCase().includes(f) || estado.sel.has(x.id)) : todas;
-    const GRUPOS = [["arquivo", "Arquivos do computador"], ["material", "Materiais"], ["resumo", "Resumos gerados"], ["pagina", "Páginas do Caderno"], ["aula", "Aulas transcritas"], ["flashcard", "Flashcards"], ["erro", "Caderno de erros"], ["lei", "Lei seca"], ["juris", "Jurisprudência"]];
-    const grupos = GRUPOS.map(([t, nome]) => {
+    const grupos = GRUPOS_FONTE.map(([t, nome, desc]) => {
       const itens = visiveis.filter((x) => x.tipo === t);
       if (!itens.length) return "";
-      return `<div class="vf-grupo"><div class="vf-grupo-tit">${esc(nome)} <span class="muted">${itens.length}</span></div>${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(x.titulo)}<span class="escolha-item-desc">${esc(x.sub || "")}</span>${(x.avisos || []).length ? `<span class="vf-avisos">${x.avisos.map((a) => `<span class="vf-aviso${/^NÃO lid/.test(a) ? " vf-aviso-falta" : ""}">${icone(/^NÃO lid/.test(a) ? "triangle-alert" : "info")}<span>${esc(a)}</span></span>`).join("")}</span>` : ""}${botoesPendentes(x)}</span></label>`).join("")}</div>`;
+      const nSel = itens.filter((x) => estado.sel.has(x.id)).length;
+      const aberto = f || !estado.gruposFechados.has(t);
+      return `<details class="vf-grupo" data-grupo-fonte="${t}"${aberto ? " open" : ""}>
+        <summary class="vf-grupo-tit"><span class="vf-grupo-seta" aria-hidden="true">${icone("chevron-right")}</span>${icone(ICO_FONTE[t] || "file-text")}<span class="vf-grupo-nome">${esc(nome)}</span><span class="vf-grupo-n">${nSel ? `${nSel} de ${itens.length}` : itens.length}</span></summary>
+        ${desc ? `<p class="vf-grupo-desc">${esc(desc)}</p>` : ""}
+        ${itens.map((x) => `<label class="escolha-item escolha-check vf-item"><input type="checkbox" data-se="fonte" value="${esc(x.id)}" ${estado.sel.has(x.id) ? "checked" : ""} /> <span class="escolha-item-txt"><span class="vf-item-tit">${esc(x.titulo)}</span><span class="escolha-item-desc">${esc(x.sub || "")}</span>${(x.avisos || []).length ? `<span class="vf-avisos">${x.avisos.map((a) => `<span class="vf-aviso${/^NÃO lid/.test(a) ? " vf-aviso-falta" : ""}">${icone(/^NÃO lid/.test(a) ? "triangle-alert" : "info")}<span>${esc(a)}</span></span>`).join("")}</span>` : ""}${botoesPendentes(x)}</span></label>`).join("")}
+      </details>`;
     }).join("");
-    const n = estado.sel.size;
     return `
       <div class="vf-barra">
-        <input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes…" aria-label="Filtrar fontes" />
-        <button type="button" class="btn btn-ghost btn-sm" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris).">${icone("tag")} De um tópico</button>
-        <label class="btn btn-ghost btn-sm btn-file" data-tip="PDF, Word (.docx), Excel (.xlsx; .xlsm só os dados, macros nunca rodam), CSV ou TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
+        <label class="vf-busca">${icone("search")}<input type="search" data-se="filtro" value="${esc(estado.filtro)}" placeholder="Filtrar fontes" aria-label="Filtrar fontes" /></label>
+        <button type="button" class="vf-acao" data-se="do-topico" data-tip="Marca de uma vez as fontes ligadas a um tópico do edital (materiais, resumos, aulas, lei e juris). Dá para escolher mais de um.">${icone("tag")} Por tópico</button>
+        <label class="vf-acao btn-file" data-tip="PDF, Word (.docx), Excel (.xlsx; .xlsm só os dados, macros nunca rodam), CSV ou TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez.">${icone("paperclip")} Arquivos<input type="file" data-se="arquivos" multiple accept=".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*" hidden /></label>
       </div>
-      ${estado.topicosMarcados.length ? `<p class="small est-topicos">${icone("tag")} Fontes de: <b>${esc(nomesTopicos(store.get(), estado.topicosMarcados))}</b></p>` : ""}
+      ${bandejaHTML(todas)}
       ${estado.lendo ? `<p class="muted small u-mt-8 vf-lendo"><span class="mini-spin"></span> <span data-se="lendo-txt">${esc(estado.lendoTxt || `Lendo ${estado.lendo} arquivo${estado.lendo > 1 ? "s" : ""}…`)}</span> <button type="button" class="lnk" data-se="parar-leitura" ${estado.pararLeitura ? "disabled" : ""}>${estado.pararLeitura ? "parando…" : "parar"}</button></p>` : ""}
       <div class="vf-lista" data-rolagem="vf-lista">${grupos || `<p class="muted small">Nada encontrado.</p>`}</div>
-      <p class="muted small u-mt-8">${n ? `${plural(n, "fonte marcada", "fontes marcadas")}.` : "Marque as fontes que entram."}${n ? ` <button type="button" class="lnk" data-se="limpar">limpar</button>` : ""}</p>`;
+      ${estado.sel.size ? "" : `<p class="muted small vf-dica">Marque as fontes que entram, ou use <b>Por tópico</b>.</p>`}`;
   }
 
   // v0.24 (G10): como o resumo deve sair. Perguntado sempre, à vista: profundidade, forma e extras.
@@ -458,7 +495,8 @@ export function abrirSeletorEscopo(app, o = {}) {
         <div class="nivel-chips est-chips" role="group" aria-labelledby="est-r-inc">${Object.entries(FORMAS_RESUMO).map(([v, x]) => `<button type="button" class="chip${estado.forma.has(v) ? " on" : ""}" data-se="forma" data-v="${v}" aria-pressed="${estado.forma.has(v)}">${esc(x.nome)}</button>`).join("")}</div></div></div>`;
   }
 
-  // Linha recolhida dos ajustes + painel.
+  // Linha recolhida dos ajustes + painel. v0.26: controles segmentados de mesma altura (antes,
+  // pílulas largas e um campo de número de outra altura, desalinhado ao lado delas).
   function ajustesHTML(st) {
     const partes = [];
     if (tipo === "questoes" || tipo === "ce") partes.push(tipo === "ce" ? "Certo/Errado" : "Múltipla escolha");
@@ -466,19 +504,19 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!cfg.semNivel) partes.push((NIVEIS.find((x) => x[0] === estado.dificuldade) || NIVEIS[1])[1]);
     const cads = st.cadernos || [];
     if (tipo === "resumo" && cads.length) { const c = cads.find((x) => x.id === estado.cadernoId); partes.push(c ? `no caderno «${c.nome}»` : "sem caderno"); }
-    // v0.24c: o resumo mostra no rodapé como vai sair (a seção fica abaixo da dobra) e leva até ela.
     if (tipo === "resumo") partes.unshift(...(semMontagemIA() ? ["Organizar sem IA"] : [(PROFUNDIDADES_RESUMO[estado.profundidade] || PROFUNDIDADES_RESUMO.equilibrado).nome, estado.estilo === "texto" ? "Texto guiado" : "Tópicos"]));
     if (!partes.length) return "";
-    const irComo = tipo === "resumo" ? ` · <button type="button" class="lnk" data-se="ir-como">Mudar</button>` : "";
+    const irComo = tipo === "resumo" ? `<button type="button" class="est-aj-btn" data-se="ir-como">${icone("pencil-line")} Mudar</button>` : "";
     const caminho = (c) => { const p = []; let x = c; while (x) { p.unshift(x.nome); x = cads.find((y) => y.id === x.paiId); } return p.join(" › "); };
-    return `<div class="cfg-resumo est-ajustes">${partes.map((p) => `<b>${esc(p)}</b>`).join(" · ")}${irComo}${tipo === "resumo" && !cads.length ? "" : ` · <button type="button" class="lnk" data-se="ajustar" aria-expanded="${estado.ajustes}">${estado.ajustes ? "Fechar ajustes" : "Ajustar"}</button>`}</div>
-      <div class="cfg-painel" ${estado.ajustes ? "" : "hidden"}>
-        ${tipo === "questoes" || tipo === "ce" ? `<div class="num-linha">Tipo <div class="nivel-chips" role="group" aria-label="Tipo de questão">
-          <button type="button" class="chip${tipo === "questoes" ? " on" : ""}" data-se="tipoq" data-v="questoes" aria-pressed="${tipo === "questoes"}">Múltipla escolha</button>
-          <button type="button" class="chip${tipo === "ce" ? " on" : ""}" data-se="tipoq" data-v="ce" aria-pressed="${tipo === "ce"}">Certo/Errado</button></div></div>` : ""}
-        ${cfg.pedeQuantidade ? `<div class="num-linha">Quantidade <div class="nivel-chips" role="group" aria-label="Quantidade">${[3, 5, 10, 15].map((q) => `<button type="button" class="chip${estado.n === q ? " on" : ""}" data-se="nq" data-v="${q}" aria-pressed="${estado.n === q}">${q}</button>`).join("")}
-          <input type="number" data-se="n" min="1" max="30" value="${estado.n}" class="num-input est-n" aria-label="Outra quantidade" /></div></div>` : ""}
-        ${!cfg.semNivel ? `<div class="num-linha">Nível <div class="nivel-chips" role="group" aria-label="Nível">${NIVEIS.map(([v, r]) => `<button type="button" class="chip${estado.dificuldade === v ? " on" : ""}" data-se="nivel" data-v="${v}" aria-pressed="${estado.dificuldade === v}">${r}</button>`).join("")}</div></div>` : ""}
+    const seg = (rotulo, se, ops, atual) => `<div class="est-segm" role="group" aria-label="${esc(rotulo)}">${ops.map(([v, r]) => `<button type="button" class="${String(atual) === String(v) ? "on" : ""}" data-se="${se}" data-v="${v}" aria-pressed="${String(atual) === String(v)}">${r}</button>`).join("")}</div>`;
+    const linha = (rot, html) => `<div class="est-aj-linha"><span class="est-aj-rot">${rot}</span><div class="est-aj-ops">${html}</div></div>`;
+    const ajustar = tipo === "resumo" && !cads.length ? "" : `<button type="button" class="est-aj-btn" data-se="ajustar" aria-expanded="${estado.ajustes}">${icone(estado.ajustes ? "chevron-up" : "sliders-horizontal")} ${estado.ajustes ? "Fechar" : "Ajustar"}</button>`;
+    return `<div class="cfg-resumo est-ajustes"><span class="est-aj-resumo">${partes.map((p) => `<span class="est-aj-pill">${esc(p)}</span>`).join("")}</span>${irComo}${ajustar}</div>
+      <div class="cfg-painel est-aj-painel" ${estado.ajustes ? "" : "hidden"}>
+        ${tipo === "questoes" || tipo === "ce" ? linha("Tipo", seg("Tipo de questão", "tipoq", [["questoes", "Múltipla escolha"], ["ce", "Certo/Errado"]], tipo)) : ""}
+        ${cfg.pedeQuantidade ? linha("Quantidade", `${seg("Quantidade", "nq", [3, 5, 10, 15].map((q) => [q, q]), [3, 5, 10, 15].includes(estado.n) ? estado.n : "")}
+          <div class="est-qtd" role="group" aria-label="Outra quantidade"><button type="button" data-se="n-passo" data-v="-1" aria-label="Uma a menos" ${estado.n <= 1 ? "disabled" : ""}>${icone("minus")}</button><input type="number" data-se="n" min="1" max="30" value="${estado.n}" aria-label="Quantidade" /><button type="button" data-se="n-passo" data-v="1" aria-label="Uma a mais" ${estado.n >= 30 ? "disabled" : ""}>${icone("plus")}</button></div>`) : ""}
+        ${!cfg.semNivel ? linha("Nível", seg("Nível", "nivel", NIVEIS, estado.dificuldade)) : ""}
         ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">Sem caderno</option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
       </div>`;
   }
@@ -537,6 +575,17 @@ export function abrirSeletorEscopo(app, o = {}) {
       qa('[data-se="estilo"]').forEach((b) => b.addEventListener("click", () => { estado.estilo = b.dataset.v; rerender(); }));
       qa('[data-se="forma"]').forEach((b) => b.addEventListener("click", () => { const v = b.dataset.v; if (estado.forma.has(v)) estado.forma.delete(v); else estado.forma.add(v); rerender(); }));
       q('[data-se="limpar"]')?.addEventListener("click", () => { estado.sel.clear(); estado.topicosMarcados = []; rerender(); });
+      qa('[data-se="tirar"]').forEach((b) => b.addEventListener("click", () => { estado.sel.delete(b.dataset.v); rerender(); }));
+      // Tirar um tópico desmarca as fontes DELE, menos as que outro tópico marcado também trouxe.
+      qa('[data-se="tirar-top"]').forEach((b) => b.addEventListener("click", () => {
+        const tid = b.dataset.v;
+        estado.topicosMarcados = estado.topicosMarcados.filter((x) => x !== tid);
+        const ficam = new Set(estado.topicosMarcados.flatMap((t) => fontesDoTopico(store, t)));
+        for (const id of fontesDoTopico(store, tid)) if (!ficam.has(id)) estado.sel.delete(id);
+        rerender();
+      }));
+      qa("details[data-grupo-fonte]").forEach((d) => d.addEventListener("toggle", () => { if (estado.filtro.trim()) return; if (d.open) estado.gruposFechados.delete(d.dataset.grupoFonte); else estado.gruposFechados.add(d.dataset.grupoFonte); }));
+      q('[data-se="n-passo"]') && qa('[data-se="n-passo"]').forEach((b) => b.addEventListener("click", () => { estado.n = Math.max(1, Math.min(30, estado.n + Number(b.dataset.v))); rerender(); }));
       q('[data-se="foco"]')?.addEventListener("input", (e) => { estado.foco = e.target.value; });
       q('[data-se="filtro"]')?.addEventListener("input", (e) => {
         estado.filtro = e.target.value; const pos = e.target.selectionStart; rerender();
@@ -546,10 +595,13 @@ export function abrirSeletorEscopo(app, o = {}) {
         const t = await escolherTopico(store.get(), "Marcar as fontes de qual tópico?", { semTopico: false });
         if (!t) return;
         const ids = fontesDoTopico(store, t);
-        if (!ids.length) return toast("Nenhuma fonte ligada a esse tópico ainda.", "erro");
+        const nome = nomesTopicos(store.get(), [t]);
+        if (!ids.length) return toast(`Nenhuma fonte ligada a «${nome}» ainda.`, "erro");
+        const novas = ids.filter((id) => !estado.sel.has(id)).length;
         ids.forEach((id) => estado.sel.add(id));
         if (!estado.topicosMarcados.includes(t)) estado.topicosMarcados.push(t);
-        toast(`${plural(ids.length, "fonte marcada", "fontes marcadas")}.`);
+        // O que entrou fica à vista: a bandeja mostra o tópico e as fontes, e o aviso diz o nome.
+        toast(novas ? `${nome}: ${plural(novas, "fonte marcada", "fontes marcadas")}.` : `${nome}: as fontes dele já estavam marcadas.`);
         rerender();
       });
       // v0.24l: leitura com cobertura real (leitura-fontes.js). Nada entra como «lido» sem ter sido.

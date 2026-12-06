@@ -76,6 +76,10 @@ function posicionar(alvo) {
   // getBoundingClientRect() dá tudo zero e o balão gruda num canto (mesmo problema que o
   // hover-preview do Edital tinha).
   if (!alvo.isConnected) return esconder();
+  // Botão ATRÁS de uma janela aberta (o foco volta a ele quando outra janela fecha): a dica
+  // ficaria por cima do leitor de PDF, do Estúdio etc. explicando algo que nem está à vista.
+  const camadas = [...document.querySelectorAll(".pdf-overlay, .modal-overlay, .leitor-ov, .mm-overlay, .paleta-overlay")];
+  if (camadas.length && !camadas[camadas.length - 1].contains(alvo)) return esconder();
   // Itens da navegação: a dica só existe no trilho de ícones (barra aberta já mostra o nome).
   if (alvo.hasAttribute("data-tip-trilho") && !document.body.classList.contains("nav-rail")) return esconder();
   const bruto = alvo.getAttribute("data-tip");

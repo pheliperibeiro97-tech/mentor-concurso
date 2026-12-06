@@ -49,19 +49,19 @@ ok(nomeDe({ titulo: "Direito Administrativo - Aula 07 - Atos", semDisciplina: tr
 // 6b) Prefixo CONTIDO no nome da disciplina também encurta ("15. Formação Humanística" dentro
 //     de "Noções Gerais de Direito e Formação Humanística").
 ok(tituloCurtoDoc("15. Formação Humanística - Direto ao ponto", "Noções Gerais de Direito e Formação Humanística") === "Direto ao ponto", "deveria encurtar por conter");
-ok(tituloCurtoDoc("Direito Penal - Aula 01 - Teoria", "Direito Processual Penal") === "Direito Penal - Aula 01 - Teoria", "não pode encurtar disciplina diferente");
+ok(tituloCurtoDoc("Direito Penal - Aula 01 - Teoria", "Direito Processual Penal") === "Direito Penal · Aula 01 · Teoria", "não pode encurtar disciplina diferente");
 
 // 5) Sem campo e sem prefixo, herda do vínculo dominante — só para agrupar material antigo.
 ok(nomeDe({ titulo: "Apostila velha", topicoIds: ["t_ato", "t_ato", "t_crimes"] }) === "Direito Administrativo/edital", "dominante entre vínculos deveria agrupar");
 ok(disciplinaDoDocumento(st, { titulo: "Apostila velha", topicoIds: ["t_ato"] }, { herdarDeVinculos: false }) === null, "herdarDeVinculos:false não pode olhar vínculo");
 
 // 6) Título curto some com o prefixo repetido dentro do grupo — com e sem numeração do cursinho.
-ok(tituloCurtoDoc("Direito Administrativo - Aula 07 - Atos", "Direito Administrativo") === "Aula 07 - Atos", "deveria encurtar o título");
+ok(tituloCurtoDoc("Direito Administrativo - Aula 07 - Atos", "Direito Administrativo") === "Aula 07 · Atos", "deveria encurtar o título");
 ok(tituloCurtoDoc("3. Direito Administrativo - Direto ao ponto", "Direito Administrativo") === "Direto ao ponto", "deveria encurtar com numeração");
 ok(tituloCurtoDoc("Estudo Estratégico", "") === "Estudo Estratégico", "sem disciplina, título inteiro");
 
 // 7) Fora da lista agrupada, o rótulo leva a disciplina junto (fonte de questão, dossiê, busca).
-ok(rotuloDocumento(st, { titulo: "Aula 01 - Apresentação", disciplinaId: "d_adm" }) === "Direito Administrativo · Aula 01 - Apresentação", "rótulo deveria trazer a disciplina");
+ok(rotuloDocumento(st, { titulo: "Aula 01 - Apresentação", disciplinaId: "d_adm" }) === "Direito Administrativo · Aula 01 · Apresentação", "rótulo deveria trazer a disciplina");
 ok(rotuloDocumento(st, { titulo: "Estudo Estratégico" }) === "Estudo Estratégico", "avulso: só o título");
 
 // 8) Ordem natural: Aula 2 antes de Aula 10 (e não a ordem de importação).

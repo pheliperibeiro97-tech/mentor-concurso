@@ -278,7 +278,7 @@ export function montarMarcacao(container, { store, alvoTipo, alvoId, texto, onCh
         } else if (acao === "resumo") {
           const c = store.marcasDe(alvoTipo, alvoId).find((m) => m.id === id);
           if (!c) return;
-          const titulo = (tituloFonte ? tituloFonte + " — " : "") + c.texto.slice(0, 50);
+          const titulo = (tituloFonte ? tituloFonte + " · " : "") + c.texto.slice(0, 50);
           const html = `<p>“${esc(c.texto)}”</p>${c.nota ? `<p><b>Comentário:</b> ${esc(c.nota)}</p>` : ""}`;
           store.addResumo({ titulo, conteudoHTML: html, topicoId: topicoId || null });
           toast("Resumo criado a partir do comentário.");
