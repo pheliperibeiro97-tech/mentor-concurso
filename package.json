@@ -1,7 +1,7 @@
 {
   "name": "mentor-concurso",
   "private": true,
-  "version": "0.25.0",
+  "version": "0.26.0",
   "type": "module",
   "description": "Mentor Concurso — app de estudo e organização para concursos",
   "scripts": {
