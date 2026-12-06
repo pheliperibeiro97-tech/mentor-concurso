@@ -9439,3 +9439,20 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .est-tipo { gap: 8px; padding: 9px 10px; }
 .est-tipo-ico { width: 30px; height: 30px; border-radius: 9px; }
 .est-tipo-ico .ico, .est-tipo .est-tipo-ico .ico { width: 16px; height: 16px; }
+
+/* ===== v0.26b · nomes inteiros nos cartões de saída e nos chips do que está marcado ===== */
+/* Quatro colunas (janela larga): ícone em cima, nome e finalidade embaixo, com a largura toda
+   do cartão. Ao lado do ícone sobravam ~87 px e «Mapa mental»/«para memorizar» saíam cortados. */
+.est-tipo-txt b, .est-tipo-txt span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+@media (min-width: 761px) {
+  .est-tipo { flex-direction: column; align-items: flex-start; gap: 8px; padding: 11px 12px 12px; min-height: 0; }
+}
+/* Chips: o texto quebra a linha em vez de virar reticências; o × fica no alto à direita. */
+.vf-chip { height: auto; min-height: 28px; padding-top: 4px; padding-bottom: 4px; }
+.vf-chip-txt { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; line-height: 1.35; overflow-wrap: anywhere; }
+.vf-chip > .ico, .vf-chip-x { align-self: flex-start; margin-top: 1px; }
+.vf-chip > .ico { margin-top: 3px; }
+@media (max-width: 760px) { .vf-chip-txt { max-width: none; } }
+/* Só dois tipos (Gerar do trecho: Questões e Flashcards): duas colunas, ícone ao lado. */
+.est-tipos:has(> .est-tipo:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 761px) { .est-tipos:has(> .est-tipo:nth-child(2):last-child) > .est-tipo { flex-direction: row; align-items: center; min-height: 58px; } }

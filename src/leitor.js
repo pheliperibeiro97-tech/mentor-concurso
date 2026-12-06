@@ -23,7 +23,9 @@ let aberto = null;
 
 export async function abrirLeitor(app, docId, pagina = 1) {
   const { store } = app;
-  if (aberto) aberto.fechar(true);
+  // Outro material por cima do atual (Dossiê, gravação, Materiais): a nota não guardada do
+  // leitor aberto passa pela mesma pergunta; «Continuar escrevendo» mantém o atual e não abre o novo.
+  if (aberto && !(await aberto.fechar())) return null;
   try { await store.garantirConteudoDoc(docId); } catch (_) {}
   const d = store.get().documentos.find((x) => x.id === docId);
   const paginas = d && Array.isArray(d.paginas) ? d.paginas.filter((p) => p && p.n) : [];
@@ -96,7 +98,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
       </header>
       <div class="leitor-corpo aba-${aba}">
         ${vistaPdf
-          ? `<div class="leitor-pdf" tabindex="0" aria-label="Página ${p.n} em PDF"><div class="leitor-pdf-msg"><span class="mini-spin"></span> Abrindo o PDF…</div></div>`
+          ? `<div class="leitor-pdf" tabindex="0" aria-label="Página ${p.n} em PDF"><div class="leitor-pdf-msg"><span class="mini-spin"></span> <span class="leitor-pdf-prog">Abrindo o PDF…</span></div></div>`
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
           <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar ou gerar questões e flashcards dele. Os grifos aparecem nas duas vistas.</p>
@@ -116,13 +118,18 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (pdfDoc || pdfErro) return;
     if (!pdfCarregando) {
       pdfCarregando = (async () => {
-        const r = await store.pdfParaLer(docId);
+        // Original grande (lido em pedaços): o aviso mostra quanto já veio.
+        const r = await store.pdfParaLer(docId, { aoProgresso: (f) => { const el = caixa.querySelector(".leitor-pdf-prog"); if (el && f < 1) el.textContent = `Abrindo o PDF… ${Math.round(f * 100)}%`; } });
         if (!r) { pdfErro = "O PDF deste material não está neste aparelho (só o texto). Vincule o arquivo original no menu do material, ou leia pela vista Texto."; return; }
         pdfjs = await import("pdfjs-dist");
         const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
         pdfDoc = await pdfjs.getDocument({ data: r.bytes }).promise;
-      })().catch((e) => { pdfErro = `Não consegui abrir o PDF: ${e && e.message ? e.message : e}`; });
+      })().catch((e) => {
+        const m = String(e && e.message ? e.message : e).replace(/\.\s*$/, "");
+        // Recusa explicada pelo app («Este PDF tem 120 MB…») vai como está; o resto é falha.
+        pdfErro = `${/^Este PDF /.test(m) ? m : `Não consegui abrir o PDF: ${m}`}. Leia pela vista Texto, ou use «Abrir no programa do computador» no menu do material.`;
+      });
     }
     await pdfCarregando;
   }
@@ -326,7 +333,8 @@ export async function abrirLeitor(app, docId, pagina = 1) {
       import("./screens/seletor-escopo.js").then(({ abrirSeletorEscopo }) => abrirSeletorEscopo(app, {
         titulo: "Gerar do trecho", tipo: "questoes", escolherTipo: true,
         trecho: { texto, fonteId: docId, fonteTipo: "documento", titulo: d.titulo, pagina: pg().n, topicoId: store.topicoDaPagina(d, pg().n) || null },
-        aoAbrirResultado: () => fechar(true),
+        // O resultado já está gravado; sair do leitor para vê-lo também passa pela pergunta da nota.
+        aoAbrirResultado: () => fechar(),
       }));
       return;
     }
@@ -424,9 +432,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   };
   document.addEventListener("keydown", teclas, true);
   let fechando = false;
+  // Devolve true se fechou (ou já estava fechando) e false se o aluno escolheu continuar escrevendo.
   async function fechar(forcar = false) {
-    if (fechando) return;
-    if (!forcar && !(await podeSairDaPagina())) return;
+    if (fechando) return true;
+    if (!forcar && !(await podeSairDaPagina())) return false;
     fechando = true;
     salvarComentarios();
     document.removeEventListener("keydown", teclas, true);
@@ -438,8 +447,13 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     barra.remove();
     soltarFoco();
     fecharAnimado(ov);
-    aberto = null;
+    window.removeEventListener("beforeunload", aoSairDaJanela);
+    if (aberto && aberto.fechar === fechar) aberto = null;
+    return true;
   }
+  // Fechar a janela ou recarregar a página com nota escrita: o navegador pede confirmação.
+  function aoSairDaJanela(e) { if (rascunho.trim()) { e.preventDefault(); e.returnValue = ""; } }
+  window.addEventListener("beforeunload", aoSairDaJanela);
   aberto = { fechar };
   desenhar();
   return aberto;

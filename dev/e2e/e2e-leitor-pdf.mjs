@@ -15,7 +15,7 @@ async function sessao({ w = 1366, h = 768, tema = "claro", csp = null } = {}) {
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cap-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: 1 });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
-    if (u.startsWith("https://generativelanguage.googleapis.com/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }) });
+    if (u.startsWith("https://generativelanguage.googleapis.com/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [{ frente: "A decadência se suspende?", verso: "Não, salvo disposição legal (art. 207)." }, { frente: "O que a prescrição extingue?", verso: "A pretensão (art. 189)." }] }) }] } }] }) });
     if (!(u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:"))) return r.abort();
     if (csp && r.request().resourceType() === "document") { const resp = await r.fetch(); return r.fulfill({ response: resp, headers: { ...resp.headers(), "content-security-policy": csp } }); }
     return r.continue();
@@ -94,6 +94,44 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("Esc com nota escrita pergunta (o mesmo Esc não fecha a pergunta)", (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1);
   await p.click('.modal-overlay:last-of-type button:has-text("Descartar")'); await p.waitForTimeout(500);
   ok("«Descartar» fecha o leitor", (await p.locator(".leitor-ov").count()) === 0);
+  // 3b. Outro material por cima do leitor com nota não guardada: pergunta, e «Continuar» mantém o atual.
+  // A Aula 05 (texto longo, com PDF) fica aberta; o «outro» é qualquer material visível na lista.
+  const atual = id;
+  if (await p.locator('[data-action="doc-grupos-toggle"]', { hasText: "Expandir" }).count()) { await p.click('[data-action="doc-grupos-toggle"]'); await p.waitForTimeout(500); }
+  await p.locator(".doc-item", { hasText: "Prescrição e decadência" }).first().locator(".doc-ler").click(); await p.waitForSelector(".leitor"); await p.waitForTimeout(300);
+  const tit1 = await p.textContent(".leitor-titulo").catch(() => "");
+  await p.fill(".leitor-nota-pag", "nota que não pode sumir");
+  const outro = await p.evaluate((atual) => [...document.querySelectorAll(".doc-ler")].map((b) => b.dataset.id).find((id) => id !== atual), atual);
+  // O botão «Ler» de outro cartão, acionado por baixo do leitor (como fazem o Dossiê e as gravações).
+  await p.evaluate((id) => document.querySelector(`.doc-ler[data-id="${id}"]`).click(), outro);
+  await p.waitForTimeout(500);
+  ok("abrir outro material com nota não guardada pergunta antes", (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1);
+  await p.click('.modal-overlay:last-of-type button:has-text("Continuar escrevendo")');
+  ok("«Continuar escrevendo» mantém o leitor atual com a nota", (await p.locator(".leitor-ov").count()) === 1 && (await p.inputValue(".leitor-nota-pag")) === "nota que não pode sumir" && (await p.textContent(".leitor-titulo").catch(() => "")) === tit1);
+  // 3c. «Gerar do trecho» com nota não guardada: o resultado é gravado, mas sair do leitor pergunta.
+  const nCards0 = await p.evaluate(() => window.app.store.get().flashcards.length);
+  if (await p.locator('.leitor-modo [data-modo="texto"]:not(.on)').count()) { await p.click('.leitor-modo [data-modo="texto"]'); await p.waitForTimeout(300); }
+  const caixaTxt = await p.evaluate(() => { const r = document.querySelector(".leitor-texto").getBoundingClientRect(); return { x: r.left + 24, y: r.top + 30 }; });
+  void caixaTxt;
+  await p.evaluate(() => { const art = document.querySelector(".leitor-texto"); const w = document.createTreeWalker(art, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && n.textContent.trim().length < 60); const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, n.textContent.length); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); });
+  await p.waitForTimeout(700);
+  const sel = await p.evaluate(() => window.getSelection().toString());
+  await p.waitForTimeout(400);
+  await p.click(".leitor-barra [data-gerar]"); await p.waitForTimeout(700);
+  await p.click('[data-se="saida"][data-v="flashcards"]');
+  await p.waitForTimeout(200);
+  await p.click('[data-se="gerar"]'); await p.waitForTimeout(2500);
+  const perguntou = (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1;
+  ok("«Gerar do trecho» com nota não guardada pergunta antes de sair do leitor", perguntou, sel);
+  if (perguntou) await p.click('.modal-overlay:last-of-type button:has-text("Continuar escrevendo")');
+  await p.waitForTimeout(500);
+  const nCards1 = await p.evaluate(() => window.app.store.get().flashcards.length);
+  ok("…e «Continuar» fica no leitor com a nota, e os flashcards ficam gravados", (await p.locator(".leitor-ov").count()) === 1 && (await p.inputValue(".leitor-nota-pag")) === "nota que não pode sumir" && nCards1 > nCards0, `${nCards0} → ${nCards1}`);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  await p.click('.modal-overlay:last-of-type button:has-text("Descartar")'); await p.waitForTimeout(500);
+  ok("depois de descartar, o leitor fecha", (await p.locator(".leitor-ov").count()) === 0);
+  await p.evaluate(() => window.app.navigate("documentos")); await p.waitForTimeout(600);
+
   // 4. Estúdio: Por tópico visível e removível; ajustes
   await p.click('[data-action="gerar-varias"]'); await p.waitForTimeout(600);
   await p.click('[data-se="do-topico"]'); await p.waitForTimeout(500);
