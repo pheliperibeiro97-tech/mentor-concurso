@@ -360,9 +360,9 @@ async function mensagemErro(resp, nome) {
   // Loga o corpo bruto no console para diagnóstico fino.
   try { console.error(`[IA ${nome}] HTTP ${resp.status}:`, raw); } catch (_) {}
   let dica = "";
-  if (resp.status === 401 || resp.status === 403) dica = " — chave inválida ou API não habilitada para esta chave.";
-  else if (resp.status === 404) dica = " — modelo inexistente para esta chave; troque o modelo (campo Modelo).";
-  else if (resp.status === 429) dica = " — cota/limite grátis deste MODELO (não é a sua chave). Troque o modelo (ex.: gemini-3.1-flash-lite, gemini-2.5-flash) ou aguarde ~1 min.";
+  if (resp.status === 401 || resp.status === 403) dica = ": chave inválida ou API não habilitada para esta chave.";
+  else if (resp.status === 404) dica = ": modelo inexistente para esta chave; troque o modelo (campo Modelo).";
+  else if (resp.status === 429) dica = ": cota ou limite grátis deste MODELO (não é a sua chave). Troque o modelo (ex.: gemini-3.1-flash-lite, gemini-2.5-flash) ou aguarde ~1 min.";
   const e = new Error(`${nome} ${resp.status}: ${String(detalhe).slice(0, 400)}${dica}`);
   e.status = resp.status;
   return e;
@@ -1241,7 +1241,7 @@ async function responderChatWebGeminiRaw(cfg, { system, user }) {
   if (!texto) {
     const err = new Error(
       "A busca na web não retornou nada. Isso costuma ser a busca do Google (grounding) não " +
-      "liberada para a sua chave ou modelo — a cota dela é separada. Desligue «Buscar na web» " +
+      "liberada para a sua chave ou modelo; a cota dela é separada. Desligue «Buscar na web» " +
       "para seguir com o conhecimento do modelo, ou use uma chave com a busca habilitada."
     );
     err.code = "WEB_INDISPONIVEL";
@@ -1271,18 +1271,18 @@ export function itensEnfrentadosPct(espelho) {
 function espelhoParaTexto(e) {
   const lin = [];
   const pct = itensEnfrentadosPct(e);
-  lin.push(`**Itens esperados** — você enfrentou **${pct}%** deles.\n`);
+  lin.push(`**Itens esperados**: você enfrentou **${pct}%** deles.\n`);
   lin.push("| Item | Situação | Observação |", "| --- | --- | --- |");
   for (const i of e.itens) lin.push(`| ${i.titulo || ""} | ${i.situacao || ""} | ${i.observacao || ""} |`);
   if (Array.isArray(e.eixos) && e.eixos.length) {
     lin.push("\n**Estrutura da sentença**");
-    for (const x of e.eixos) lin.push(`- **${x.nome}**: ${x.situacao}${x.observacao ? " — " + x.observacao : ""}`);
+    for (const x of e.eixos) lin.push(`- **${x.nome}**: ${x.situacao}${x.observacao ? ". " + x.observacao : ""}`);
   }
   if (Array.isArray(e.baseLegal) && e.baseLegal.length) {
     lin.push("\n**Base legal**");
-    for (const b of e.baseLegal) lin.push(`- ${b.dispositivo}: **${b.veredito}**${b.observacao ? " — " + b.observacao : ""}`);
+    for (const b of e.baseLegal) lin.push(`- ${b.dispositivo}: **${b.veredito}**${b.observacao ? ". " + b.observacao : ""}`);
   }
-  if (e.nota != null) lin.push(`\n**Nota** — ${e.nota}${e.veredito ? ` · ${e.veredito}` : ""}${e.memoriaCalculo ? `\n${e.memoriaCalculo}` : ""}`);
+  if (e.nota != null) lin.push(`\n**Nota**: ${e.nota}${e.veredito ? ` · ${e.veredito}` : ""}${e.memoriaCalculo ? `\n${e.memoriaCalculo}` : ""}`);
   if (Array.isArray(e.comoMelhorar) && e.comoMelhorar.length) {
     lin.push("\n**O que faria diferença na próxima**");
     for (const c of e.comoMelhorar) lin.push(`- ${c}`);
@@ -1407,7 +1407,7 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
     "margem, justificação, translineação, recuo de parágrafo nem caligrafia, e cite os erros pelo TRECHO " +
     "(entre aspas), NUNCA por número de linha. Baseie-se SOMENTE no que o candidato escreveu; não presuma o " +
     "que ele não disse. Organize a correção EXATAMENTE nestas seções, com **negrito** nos títulos:\n\n" +
-    "**1. Macroestrutura (conteúdo técnico)** — avalie e dê nota 0–10 a cada item, justificando:\n" +
+    "**1. Macroestrutura (conteúdo técnico)** — avalie e dê nota 0 a 10 a cada item, justificando:\n" +
     "• Aderência ao comando: respondeu exatamente ao que foi pedido, ou tangenciou/fugiu?\n" +
     "• Subunidades do comando: decomponha o enunciado em suas frações lógicas (ex.: identificar, conceituar, " +
     "exemplificar, fundamentar) e marque cada uma como CUMPRIDA, PARCIAL ou AUSENTE.\n" +
@@ -1761,7 +1761,7 @@ export async function extrairTesesInformativo(cfg, { texto, n = 20 }) {
   const system =
     "Você extrai e CLASSIFICA os itens de um documento de jurisprudência do STF/STJ — pode ser um INFORMATIVO (vários julgados) OU uma edição de 'JURISPRUDÊNCIA EM TESES' do STJ (várias teses numeradas sobre um mesmo tema, cada uma com precedentes). Para CADA julgado/tese devolva: " +
     "referencia (curta e identificável: tribunal + nº do tema/súmula/recurso, ex.: 'Tema 1234 STJ', 'ADPF 1.292 STF', 'Súmula 646 STF'); " +
-    "texto (a TESE/entendimento em 1–3 frases, FIEL, sem inventar); " +
+    "texto (a TESE/entendimento em 1 a 3 frases, FIEL, sem inventar); " +
     "tribunal (sigla STF/STJ/TST/...; \"\" se não houver); " +
     "orgao (órgão julgador: 'Plenário','Corte Especial','Primeira Turma','Terceira Seção'... ou \"\"); " +
     "ramo (ramo do direito NORMALIZADO: 'Direito Penal','Direito Constitucional','Direito Administrativo','Direito Processual Civil',...); " +

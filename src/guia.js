@@ -129,14 +129,14 @@ export const GUIA = [
         <li><b>Treino</b>: responda, veja o gabarito e o comentário; o erro vai para o <b>Caderno de Erros</b>.</li>
         <li><b>Filtros</b> por tópico e situação (pendentes/acertei/errei) e o botão <b>Treinar erros</b> (refaz as erradas em branco).</li>
         <li><b>Adicionar</b>: digitar/colar, importar de arquivo, ou extrair/gerar com IA a partir de um material.</li>
-        <li><b>Modo foco</b>: uma a uma, em tela cheia, com correção imediata, comentário da IA e placar; no computador, teclas 1–4 (ou C/E) respondem e Espaço avança.</li>
+        <li><b>Modo foco</b>: uma a uma, em tela cheia, com correção imediata, comentário da IA e placar; no computador, teclas 1 a 4 (ou C/E) respondem e Espaço avança.</li>
         <li>Para prova cronometrada com gabarito só no fim, use <b>Simulados</b>.</li>
       </ul>` },
 
   { id: "discursiva", grupo: "Praticar", titulo: "Escrita", html: `
       <p>Tudo que se escreve à mão numa prova: <b>discursiva</b>, <b>redação</b> e <b>sentença</b> (cível e criminal). Escreva o enunciado e a sua resposta e peça a <b>correção</b> (IA) no nível de um examinador de banca.</p>
       <ul>
-        <li>Discursiva e redação: correção em <b>Macroestrutura</b> (conteúdo e base legal), <b>Mesoestrutura</b> (coesão e proporção), <b>Microestrutura</b> (erros gramaticais um a um) e <b>Nota 0–10</b> com memória de cálculo.</li>
+        <li>Discursiva e redação: correção em <b>Macroestrutura</b> (conteúdo e base legal), <b>Mesoestrutura</b> (coesão e proporção), <b>Microestrutura</b> (erros gramaticais um a um) e <b>Nota 0 a 10</b> com memória de cálculo.</li>
         <li><b>Sentença</b>: o enunciado é um <b>caso</b> com as peças do processo, e a correção vem por <b>itens esperados</b>: como o espelho da banca : , com dosimetria em três fases no criminal. Tem <b>cronômetro de 4 h</b>, o tempo real da prova.</li>
         <li><b>Foto da resposta manuscrita</b>: escreva à mão, fotografe e a Visão transcreve para o campo.</li>
         <li>Offline, dá métricas estruturais.</li>
@@ -168,7 +168,7 @@ export const GUIA = [
         <li>Ao revisar, avalie <b>Errei / Difícil / Bom / Fácil</b>: intervalos fixos por nota (1 / 7 / 15 / 30 dias).</li>
         <li>Crie manualmente (frente ; verso), importe de arquivo, ou gere: do material (IA) e das questões (offline).</li>
         <li>Na revisão dá para <b>comentar com IA</b> (explica o porquê) e mandar ao Caderno de Erros.</li>
-        <li><b>Modo foco</b>: revisão imersiva em tela cheia, com virada do card e placar; no computador, teclas 1–4 dão a nota, Espaço vira e as setas navegam.</li>
+        <li><b>Modo foco</b>: revisão imersiva em tela cheia, com virada do card e placar; no computador, teclas 1 a 4 dão a nota, Espaço vira e as setas navegam.</li>
       </ul>` },
 
   { id: "revtopico", grupo: "Revisar", titulo: "Revisão de Tópicos", html: `

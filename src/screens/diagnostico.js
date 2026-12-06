@@ -937,7 +937,7 @@ function detalhesSessao(s, st) {
   if (fi) blocos.push(`<span class="sd-chip">${icone("layers")} ${esc(fi.nome)}</span>`);
   const nLeit = (m.leituras && m.leituras.length) || 0;
   if (s.paginaInicial && s.paginaFinal)
-    blocos.push(`<span class="sd-chip">${icone("book-open")} págs. ${s.paginaInicial}–${s.paginaFinal} (${s.paginas})${nLeit > 1 ? ` <span class="muted">+${nLeit - 1} leituras</span>` : ""}</span>`);
+    blocos.push(`<span class="sd-chip">${icone("book-open")} págs. ${s.paginaInicial} a ${s.paginaFinal} (${s.paginas})${nLeit > 1 ? ` <span class="muted">+${nLeit - 1} leituras</span>` : ""}</span>`);
   else if (s.paginas) blocos.push(`<span class="sd-chip">${icone("book-open")} ${plural(s.paginas, "página lida", "páginas lidas")}</span>`);
   if (s.aulaId) {
     const a = st.aulas.find((x) => x.id === s.aulaId);
@@ -948,7 +948,7 @@ function detalhesSessao(s, st) {
   const leituras = (m.leituras || []).filter((l) => l.titulo || l.paginas);
   const listaLeituras = leituras.length
     ? `<div class="sd-grupo"><b>${icone("library")} Leituras</b><ul>${leituras
-        .map((l) => `<li>${esc(l.titulo || "Leitura")}${l.de && l.ate ? ` <span class="muted">· págs. ${l.de}–${l.ate} (${l.paginas})</span>` : l.paginas ? ` <span class="muted">· ${l.paginas} págs.</span>` : ""}</li>`)
+        .map((l) => `<li>${esc(l.titulo || "Leitura")}${l.de && l.ate ? ` <span class="muted">· págs. ${l.de} a ${l.ate} (${l.paginas})</span>` : l.paginas ? ` <span class="muted">· ${l.paginas} págs.</span>` : ""}</li>`)
         .join("")}</ul></div>`
     : "";
 
@@ -956,7 +956,7 @@ function detalhesSessao(s, st) {
   const listaVideos = videos.length
     ? `<div class="sd-grupo"><b>${icone("play")} Vídeos / aulas</b><ul>${videos
         .map((v) => {
-          const tempo = v.ini != null && v.fim != null ? ` <span class="muted">· ${v.ini}–${v.fim} min</span>` : "";
+          const tempo = v.ini != null && v.fim != null ? ` <span class="muted">· ${v.ini} a ${v.fim} min</span>` : "";
           const link = v.link ? ` <a href="${esc(urlSegura(v.link) || "#")}" target="_blank" rel="noopener" class="sd-link">${icone("external-link")} abrir</a>` : "";
           return `<li>${esc(v.titulo || "Vídeo")}${tempo}${link}</li>`;
         })
@@ -984,7 +984,7 @@ function detalhesSessao(s, st) {
 // Dieta de colunas (Fase 5): a linha mostra só Data · Disciplina/Tópico · Tempo · Questões.
 // Fase, páginas e observação moram no detalhamento expansível (toda linha tem o botão).
 function linhaSessao(s, st, editando) {
-  const traco = `<span class="cel-vazia">–</span>`;
+  const traco = `<span class="cel-vazia"> a </span>`;
   const tq = s.qAcertos + s.qErros;
   const q = tq ? `${s.qAcertos}/${tq} (${Math.round((s.qAcertos / tq) * 100)}%)` : traco;
   const fi = FASES[s.fase];

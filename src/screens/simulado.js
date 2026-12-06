@@ -711,7 +711,7 @@ function simOverlayHTML(sim, questoes, formato, temLimite, anim = "in") {
       </div>
       <div class="fq-qenun">${esc(q.enunciado)}</div>
       <div class="fq-qalts ${ce ? "ce" : ""}">${altsSimHTML(q, formato, sim.respostas[q.id], sim.ordens && sim.ordens[q.id])}</div>
-      <div class="fc-atalhos muted small">${icone("keyboard")} ${ce ? `<b>C</b> certo · <b>E</b> errado` : `teclas <b>1</b>–<b>${Math.min(q.alternativas.length, 6)}</b> para responder`} · <b>Espaço</b> próxima</div>
+      <div class="fc-atalhos muted small">${icone("keyboard")} ${ce ? `<b>C</b> certo · <b>E</b> errado` : `teclas <b>1</b> a <b>${Math.min(q.alternativas.length, 6)}</b> para responder`} · <b>Espaço</b> próxima</div>
     </div>
     <nav class="fq-simmapa" aria-label="Mapa de questões">
       ${questoes.map((qq, i) => {
@@ -721,7 +721,7 @@ function simOverlayHTML(sim, questoes, formato, temLimite, anim = "in") {
     </nav>`;
   const rodape = ce
     ? `<kbd>Esc</kbd> sair · <kbd>←</kbd><kbd>→</kbd> navegar · <kbd>C</kbd> certo · <kbd>E</kbd> errado · <kbd>Espaço</kbd> próxima`
-    : `<kbd>Esc</kbd> sair · <kbd>←</kbd><kbd>→</kbd> navegar · <kbd>1</kbd>–<kbd>6</kbd> responder · <kbd>Espaço</kbd> próxima`;
+    : `<kbd>Esc</kbd> sair · <kbd>←</kbd><kbd>→</kbd> navegar · <kbd>1</kbd> a <kbd>6</kbd> responder · <kbd>Espaço</kbd> próxima`;
   return focoShellHTML({
     idx, total, anim, crono: false, placar: null, placarExtra, acoesExtra, centro, rodape,
     aria: "Simulado em andamento",

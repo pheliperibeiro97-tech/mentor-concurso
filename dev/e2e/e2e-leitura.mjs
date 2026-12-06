@@ -60,7 +60,7 @@ const fonte = (p, nome) => p.evaluate((nome) => { const st = window.app.store.ge
   ok("sem chave: imagem RECUSADA com o motivo (não vira lixo)", t.some((x) => /anotacao\.jpg: Imagens precisam de IA/.test(x)) && !(await linha(p, "anotacao.jpg")), t.join(" ¶ ").slice(0, 300));
   ok("sem chave: PDF só escaneado recusado com o motivo", t.some((x) => /escaneado\.pdf: .*PDF escaneado.*sem IA/.test(x)) && !(await linha(p, "escaneado.pdf")));
   const m = await linha(p, "misto.pdf");
-  ok("sem chave: PDF misto entra com a cobertura REAL (2 de 5) e diz o que não leu", m && /2 de 5 páginas/.test(m.sub) && m.av.some((x) => /^Lidas 2 de 5 páginas \(2 pelo texto do PDF\)\.$/.test(x)) && m.av.some((x) => /^NÃO lidas: p\. 3–5 \(são escaneadas/.test(x)) && !m.reler.length, JSON.stringify(m));
+  ok("sem chave: PDF misto entra com a cobertura REAL (2 de 5) e diz o que não leu", m && /2 de 5 páginas/.test(m.sub) && m.av.some((x) => /^Lidas 2 de 5 páginas \(2 pelo texto do PDF\)\.$/.test(x)) && m.av.some((x) => /^NÃO lidas: p\. 3 a 5 \(são escaneadas/.test(x)) && !m.reler.length, JSON.stringify(m));
   const pp = await linha(p, "aula-imagens.pptx");
   ok("sem chave: imagens do pptx ditas como não lidas (pede IA)", pp && pp.av.some((x) => /image[mn]s? não lidas? \(slide 2\).*conecte/.test(x)) && pp.av.some((x) => /repetida em 3 lugares/.test(x)), JSON.stringify(pp && pp.av));
   await limpaToasts(p);
@@ -114,7 +114,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   const a = await abrir({ comChave: true }); const p = a.p;
   await anexar(p, [fx("escaneado-grande.pdf")]);
   const g = await linha(p, "escaneado-grande.pdf");
-  ok("cota: NÃO diz que leu tudo; lista as páginas que faltaram e o motivo", g && g.av.some((x) => /^Lidas 5 de 16 páginas \(5 pela IA\)\.$/.test(x)) && g.av.some((x) => /^NÃO lidas: p\. 6–16 \(a cota da IA acabou no meio/.test(x)) && g.reler.some((x) => /Ler as 11 páginas que faltaram/.test(x)) && /5 de 16 páginas/.test(g.sub), JSON.stringify(g));
+  ok("cota: NÃO diz que leu tudo; lista as páginas que faltaram e o motivo", g && g.av.some((x) => /^Lidas 5 de 16 páginas \(5 pela IA\)\.$/.test(x)) && g.av.some((x) => /^NÃO lidas: p\. 6 a 16 \(a cota da IA acabou no meio/.test(x)) && g.reler.some((x) => /Ler as 11 páginas que faltaram/.test(x)) && /5 de 16 páginas/.test(g.sub), JSON.stringify(g));
   await limpaToasts(p);
   await p.evaluate(() => { const g = [...document.querySelectorAll(".vf-grupo")].find((x) => /Arquivos do computador/.test(x.textContent)); g && g.scrollIntoView({ block: "start" }); }); await p.waitForTimeout(200);
   await p.screenshot({ path: `${OUT}/leitura-cota-1366-claro.png` });
@@ -138,7 +138,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   await p.locator('[data-se="parar-leitura"]').click();
   await p.waitForFunction(() => !document.querySelector(".vf-lendo"), null, { timeout: 60000 }); await p.waitForTimeout(300);
   const g = await linha(p, "escaneado-grande.pdf");
-  ok("progresso diz a página; «parar» interrompe e mostra o que faltou", /a IA está lendo a página 3 \(3 de 16\)/.test(prog) && g && g.av.some((x) => /^Lidas \d+ de 16 páginas/.test(x)) && g.av.some((x) => /NÃO lidas: p\. \d+–16 \(a leitura foi interrompida\)/.test(x)) && g.reler.length === 1, `${prog} · ${JSON.stringify(g && g.av)}`);
+  ok("progresso diz a página; «parar» interrompe e mostra o que faltou", /a IA está lendo a página 3 \(3 de 16\)/.test(prog) && g && g.av.some((x) => /^Lidas \d+ de 16 páginas/.test(x)) && g.av.some((x) => /NÃO lidas: p\. \d+ a 16 \(a leitura foi interrompida\)/.test(x)) && g.reler.length === 1, `${prog} · ${JSON.stringify(g && g.av)}`);
   atraso = 0;
   await fechar(a);
 }

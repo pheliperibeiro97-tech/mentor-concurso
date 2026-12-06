@@ -744,7 +744,7 @@ function focoOverlayHTML(st, s, formato, anim = "in") {
     ? `<kbd>Esc</kbd> sair`
     : q.formato === "ce" // legenda por questão (sessão pode ser mista, ex.: refazer erros)
       ? `<kbd>Esc</kbd> sair · <kbd>←</kbd><kbd>→</kbd> navegar · <kbd>C</kbd> certo · <kbd>E</kbd> errado · <kbd>Enter</kbd> confirma · <kbd>Espaço</kbd> próxima`
-      : `<kbd>Esc</kbd> sair · <kbd>←</kbd><kbd>→</kbd> navegar · <kbd>A</kbd>–<kbd>${String.fromCharCode(65 + Math.min(q.alternativas.length, 6) - 1)}</kbd> selecionam · <kbd>Enter</kbd> confirma · <kbd>Espaço</kbd> próxima · <kbd>C</kbd> comentar`;
+      : `<kbd>Esc</kbd> sair · <kbd>←</kbd><kbd>→</kbd> navegar · <kbd>A</kbd> a <kbd>${String.fromCharCode(65 + Math.min(q.alternativas.length, 6) - 1)}</kbd> selecionam · <kbd>Enter</kbd> confirma · <kbd>Espaço</kbd> próxima · <kbd>C</kbd> comentar`;
   return focoShellHTML({
     idx, total, fim: !q, anim,
     placar: { acertos, erros, seq: s.focoStreak || 0 },
@@ -897,7 +897,7 @@ function focoQuestaoHTML(st, q, formato, s) {
           : `<div class="fc-atalhos muted small">${icone("keyboard")} ${
               ce
                 ? `<b>C</b> certo · <b>E</b> errado · <b>Enter</b> confirma`
-                : `teclas <b>A</b>–<b>${String.fromCharCode(65 + Math.min(q.alternativas.length, 6) - 1)}</b> selecionam · <b>Enter</b> confirma`
+                : `teclas <b>A</b> a <b>${String.fromCharCode(65 + Math.min(q.alternativas.length, 6) - 1)}</b> selecionam · <b>Enter</b> confirma`
             }</div>`
       }
       ${feedback}

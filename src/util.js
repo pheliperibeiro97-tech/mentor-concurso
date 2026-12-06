@@ -127,9 +127,11 @@ export function fmtMMSS(seg) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+// Carimbo com hora (nowISO, UTC) vira o dia LOCAL: «importado em» de um material trazido às
+// 22h não pode dizer o dia seguinte. `yyyy-mm-dd` puro e data escolhida à mão passam iguais.
 export function fmtData(iso) {
   if (!iso) return "";
-  const [y, m, d] = iso.slice(0, 10).split("-");
+  const [y, m, d] = diaLocal(iso).split("-");
   return `${d}/${m}/${y}`;
 }
 

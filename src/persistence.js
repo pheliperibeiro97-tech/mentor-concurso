@@ -411,3 +411,17 @@ export async function abrirArquivoNoSistema(caminho) {
     return { ok: false, erro: String(err && err.message ? err.message : err) };
   }
 }
+
+// Bytes do PDF ORIGINAL vinculado (só no aplicativo de computador). Devolve Uint8Array ou null.
+export async function lerPdfOriginal(caminho) {
+  if (!isTauri() || !caminho || !/\.pdf$/i.test(caminho)) return null;
+  try {
+    const r = await tauriInvoke("ler_pdf_original", { caminho });
+    if (r instanceof ArrayBuffer) return new Uint8Array(r);
+    if (r instanceof Uint8Array) return r;
+    if (Array.isArray(r)) return new Uint8Array(r);
+    return null;
+  } catch (_) {
+    return null;
+  }
+}

@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { diaLocal, todayISO } from "../src/util.js";
+import { diaLocal, todayISO, fmtData } from "../src/util.js";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const erros = [];
@@ -65,6 +65,12 @@ for (const arq of ["src/store.js", "src/ciclo.js", "src/viz.js", "src/screens/ho
   if (/\.data \|\| ""\)\.slice\(0, 10\)|\.data\.slice\(0, 10\)/.test(txt)) suspeitos.push(arq);
 }
 ok(suspeitos.length === 0, `ainda há data.slice(0,10) decidindo o dia em: ${suspeitos.join(", ")}`);
+
+// ---- exibição: «importado em» às 22h de Brasília não é o dia seguinte ------------------------
+if (new Date("2026-12-06T01:30:00.000Z").getDate() === 5) { // só faz sentido em fuso negativo
+  ok(fmtData("2026-12-06T01:30:00.000Z") === "05/12/2026", `fmtData de carimbo noturno: ${fmtData("2026-12-06T01:30:00.000Z")}`);
+}
+ok(fmtData("2026-12-05") === "05/12/2026" && fmtData("2026-12-05T12:00:00.000Z") === "05/12/2026" && fmtData("") === "", "fmtData: dia puro e data escolhida à mão passam iguais");
 
 // ---- resultado ------------------------------------------------------------------------------
 if (erros.length) {

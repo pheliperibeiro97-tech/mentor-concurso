@@ -21,7 +21,7 @@ const nomeTopicoCurto = (nome) => { const n = String(nome || "").split(" · ")[0
 // Vínculos seção → tópico que o classificador contesta (fila "a confirmar" do Hoje). Calculados
 // uma vez por sessão, em segundo plano (~3 mil seções, alguns segundos em fatias).
 let suspeitos = { lista: null, calculando: false };
-import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, ultimoErroDeGravacao, ehErroDeEspaco, figurasNoBlob } from "./persistence.js";
+import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, lerPdfOriginal, ultimoErroDeGravacao, ehErroDeEspaco, figurasNoBlob } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
@@ -3499,6 +3499,32 @@ export const store = {
     const d = state.documentos.find((x) => x.id === docId);
     return abrirArquivoNoSistema(d && d.caminhoOriginal);
   },
+  // PDF do material para LER (v0.26, «Ler e anotar» › PDF): o guardado no app ou, no computador,
+  // o arquivo original vinculado. Devolve { bytes: Uint8Array, origem: "interno" | "original" }
+  // ou null (sem PDF neste aparelho).
+  async pdfParaLer(docId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return null;
+    if (this.temPdfDoc(d)) {
+      const { pdfData } = await this.binarioDoc(docId);
+      if (pdfData) {
+        const b64 = String(pdfData).split(",")[1] || "";
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return { bytes: arr, origem: "interno" };
+      }
+    }
+    if (d.caminhoOriginal) {
+      const bytes = await lerPdfOriginal(d.caminhoOriginal);
+      if (bytes && bytes.length) return { bytes, origem: "original" };
+    }
+    return null;
+  },
+  // Sem ler o arquivo: este material PODE ter PDF neste aparelho? (para mostrar o botão «PDF»).
+  podeTerPdf(doc) {
+    return !!(doc && (this.temPdfDoc(doc) || (doc.caminhoOriginal && /\.pdf$/i.test(doc.caminhoOriginal) && podeVincularArquivo())));
+  },
   // Páginas que ainda dependem de OCR/Visão (sem texto e ainda não transcritas).
   paginasPendentes(doc) {
     if (!doc || !Array.isArray(doc.paginas)) return [];
@@ -6406,7 +6432,7 @@ export const store = {
       for (const d of docs) {
         if (!Array.isArray(d.paginas) || !d.paginas.length) continue;
         const t = d.paginas.filter((p) => p.n >= reg.ini && p.n <= reg.fim).map((p) => p.texto || "").join("\n\n").trim();
-        if (t) return { fonte: `Trecho registrado: ${rotuloDocumento(state, d)} (p.${reg.ini}–${reg.fim})`, texto: t.slice(0, 4000), docId: d.id, pagina: reg.ini };
+        if (t) return { fonte: `Trecho registrado: ${rotuloDocumento(state, d)} (p.${reg.ini} a ${reg.fim})`, texto: t.slice(0, 4000), docId: d.id, pagina: reg.ini };
       }
     }
     if (docs.length) {
@@ -6417,7 +6443,7 @@ export const store = {
         const blocos = ((d.estrutura && d.estrutura.blocos) || []).filter((b) => b.topicoId === topicoId);
         for (const b of blocos) {
           const t = ctxDeDoc(d, b).texto;
-          if (t) trechos.push({ rotulo: `${rotuloDocumento(state, d)} · ${b.numero || ""} ${b.titulo} (p.${b.pIni}–${b.pFim})`.trim(), texto: t });
+          if (t) trechos.push({ rotulo: `${rotuloDocumento(state, d)} · ${b.numero || ""} ${b.titulo} (p.${b.pIni} a ${b.pFim})`.trim(), texto: t });
         }
       }
       if (trechos.length) {
@@ -6764,7 +6790,7 @@ export const store = {
       // (b) uma linha com separador explícito ( | ou ; ).
       if (l.includes("|") || l.includes(";")) {
         const partes = (l.includes("|") ? l.split("|") : l.split(";")).map((p) => p.trim());
-        if (partes[0]) { novo(partes[0]); atual.texto = partes[1] || ""; atual.observacao = partes.slice(2).filter(Boolean).join(" — "); }
+        if (partes[0]) { novo(partes[0]); atual.texto = partes[1] || ""; atual.observacao = partes.slice(2).filter(Boolean).join("; "); }
         continue;
       }
       // (c) referência solta por padrão.

@@ -232,7 +232,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   const CARDS = {
     material: { titulo: "Material", kpi: { val: dos.documentos.length, label: "materiais", tip: "Ver os materiais" }, print: "print-material",
       corpo: dos.documentos.length
-        ? dos.documentos.map((d) => { const pg = d.topicoPaginas && d.topicoPaginas[topicoId]; const dd = disciplinaDoDocumento(st, d); return `<button class="mini-item mini-link" data-action="abrir-doc" data-id="${d.id}" data-tip-pos="cima-esq" data-tip="Abrir em Materiais: ${esc(d.titulo)}"><span class="mini-txt">${esc(tituloCurtoDoc(d.titulo, dd && dd.nome))}${pg ? ` <span class="mini-tag">págs. ${pg[0]}–${pg[1]}</span>` : ""}</span> ${seloMini(d.selo, d.origem)}</button>`; }).join("")
+        ? dos.documentos.map((d) => { const pg = d.topicoPaginas && d.topicoPaginas[topicoId]; const dd = disciplinaDoDocumento(st, d); return `<button class="mini-item mini-link" data-action="abrir-doc" data-id="${d.id}" data-tip-pos="cima-esq" data-tip="Abrir em Materiais: ${esc(d.titulo)}"><span class="mini-txt">${esc(tituloCurtoDoc(d.titulo, dd && dd.nome))}${pg ? ` <span class="mini-tag">págs. ${pg[0]} a ${pg[1]}</span>` : ""}</span> ${seloMini(d.selo, d.origem)}</button>`; }).join("")
         : vazioMini("Nenhum registro nesta seção. Importe em Materiais.") },
     resumos: { titulo: "Páginas do Caderno", kpi: { val: dos.resumos.length, label: dos.resumos.length === 1 ? "página" : "páginas", tip: "Páginas do Caderno deste tópico (resumos gerados e as que você escreveu)" }, print: "print-resumos",
       corpo: dos.resumos.length
@@ -678,7 +678,7 @@ function printSecSessoes(st, sessoes) {
       const fi = FASES[s.fase];
       const tq = (s.qAcertos || 0) + (s.qErros || 0);
       const q = tq ? `${s.qAcertos}/${tq}` : "Sem dado";
-      const pag = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial}–${s.paginaFinal}` : s.paginas || "Sem dado";
+      const pag = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial} a ${s.paginaFinal}` : s.paginas || "Sem dado";
       return `<tr><td>${fmtData(s.data)}</td><td>${fi ? esc(fi.nome) : esc(s.fase)}</td><td>${fmtTempo(s.tempoSeg)}</td><td>${pag}</td><td>${q}</td><td>${esc(s.comentario || "")}</td></tr>`;
     })
     .join("")}</tbody></table>`;
@@ -857,7 +857,7 @@ function opcoesMissaoSessao(st, sel) {
   );
 }
 function linhaSessaoDossie(st, s) {
-  const traco = `<span class="cel-vazia">–</span>`;
+  const traco = `<span class="cel-vazia"> a </span>`;
   const tq = (s.qAcertos || 0) + (s.qErros || 0);
   const q = tq ? `${s.qAcertos}/${tq} (${Math.round((s.qAcertos / tq) * 100)}%)` : traco;
   const fi = FASES[s.fase];
@@ -876,7 +876,7 @@ function linhaSessaoDossie(st, s) {
   </tr>`;
   if (sessEditId !== s.id) return linha;
   const faseOpts = ORDEM_FASES.map((f) => `<option value="${f}" ${f === s.fase ? "selected" : ""}>${FASES[f].nome}</option>`).join("");
-  const paginas = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial}–${s.paginaFinal}${s.paginas ? ` (${s.paginas})` : ""}` : s.paginas ? `${s.paginas}` : "";
+  const paginas = s.paginaInicial && s.paginaFinal ? `${s.paginaInicial} a ${s.paginaFinal}${s.paginas ? ` (${s.paginas})` : ""}` : s.paginas ? `${s.paginas}` : "";
   const form = `<tr class="sess-edit-row"><td colspan="5">
     <div class="sess-edit">
       <label class="inline">Data <input type="date" class="se-data" data-id="${s.id}" value="${diaLocal(s.data)}" /></label>

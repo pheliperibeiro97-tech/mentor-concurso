@@ -48,7 +48,7 @@ export function faixas(ns) {
     let j = i;
     while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
     if (j === i + 1) out.push(String(xs[i]), String(xs[j])); // dois seguidos: «3 e 4», não «3–4»
-    else out.push(j > i ? `${xs[i]}–${xs[j]}` : String(xs[i]));
+    else out.push(j > i ? `${xs[i]} a ${xs[j]}` : String(xs[i]));
     i = j;
   }
   return out.length <= 1 ? out.join("") : `${out.slice(0, -1).join(", ")} e ${out[out.length - 1]}`;

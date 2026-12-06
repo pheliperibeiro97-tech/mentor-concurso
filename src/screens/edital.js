@@ -4,7 +4,7 @@ import { filaHTML, ligarFila } from "../fila-confirmar.js";
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
 import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
-import { esc, fmtData, urlSegura } from "../util.js";
+import { esc, fmtData, diaLocal, urlSegura } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
 import { separarEdital } from "../ia.js";
@@ -46,12 +46,12 @@ let edCountAnimou = false; // count-up do anel de cobertura só na 1ª renderiza
 // são separadas de propósito para destacar o que mais cai.
 const BANDAS = [
   { rotulo: "Não definido", min: 0, max: 0, rep: 0 },
-  { rotulo: "0–20%", min: 1, max: 20, rep: 20 },
-  { rotulo: "21–40%", min: 21, max: 40, rep: 40 },
-  { rotulo: "41–60%", min: 41, max: 60, rep: 60 },
-  { rotulo: "61–80%", min: 61, max: 80, rep: 80 },
-  { rotulo: "81–90% (alta)", min: 81, max: 90, rep: 90 },
-  { rotulo: "91–100% (altíssima)", min: 91, max: 100, rep: 100 },
+  { rotulo: "0 a 20%", min: 1, max: 20, rep: 20 },
+  { rotulo: "21 a 40%", min: 21, max: 40, rep: 40 },
+  { rotulo: "41 a 60%", min: 41, max: 60, rep: 60 },
+  { rotulo: "61 a 80%", min: 61, max: 80, rep: 80 },
+  { rotulo: "81 a 90% (alta)", min: 81, max: 90, rep: 90 },
+  { rotulo: "91 a 100% (altíssima)", min: 91, max: 100, rep: 100 },
 ];
 // Índice da faixa em que um peso cai (0 = sem relevância).
 function bandaIndex(peso) {
@@ -735,7 +735,7 @@ function abrirAddEdital(app) {
         const ehPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
         const comIA = store.iaDisponivel() && cfg.iaProvider === "gemini" && ehPdf && f.size <= 14 * 1024 * 1024;
         if (comIA) {
-          const fim = toastCarregando("Lendo e organizando o edital com a IA… (PDF grande pode levar 1–2 min)");
+          const fim = toastCarregando("Lendo e organizando o edital com a IA… (PDF grande pode levar 1 a 2 min)");
           try {
             const dataB64 = await arquivoParaBase64(f);
             const ds = await store.estruturarEditalDePDF(dataB64, f.type || "application/pdf");
@@ -1361,7 +1361,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
         }
         // Acrescentar aceita a leitura rica por IA do PDF (aulas + assuntos direto); atualizar só texto.
         if (estado.modo === "acrescentar" && store.iaDisponivel() && cfg.iaProvider === "gemini" && ehPdf && f.size <= 14 * 1024 * 1024) {
-          const fim = toastCarregando("Lendo o plano do cursinho com a IA… (pode levar 1–2 min)");
+          const fim = toastCarregando("Lendo o plano do cursinho com a IA… (pode levar 1 a 2 min)");
           try {
             const aulas = await store.estruturarAulasDePDF(await arquivoParaBase64(f), f.type || "application/pdf");
             if (aulas && aulas.length) { estado.preview = aulas; toast(`${plural(aulas.length, "aula lida", "aulas lidas")} pela IA. Revise e monte o plano.`, "ok"); rerender(); return; }
@@ -1424,7 +1424,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
 function destaquesPanelHTML() {
   return `
     <h3>${icone("star")} Temas que mais caem</h3>
-    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) após "<b>:</b>", "<b>–</b>" ou "<b>-</b>". Ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
+    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) após "<b>:</b>", "<b> a </b>" ou "<b>-</b>". Ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
     <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="${dicaArquivo("Importar de um PDF ou .txt.")}">${icone("paperclip")} Selecionar arquivo
       <input id="dest-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
     </label>
@@ -2164,7 +2164,7 @@ export default function renderEdital(root, app) {
       }
 
       if (comIA) {
-        const fim = toastCarregando("Lendo o plano do cursinho com a IA… (pode levar 1–2 min)");
+        const fim = toastCarregando("Lendo o plano do cursinho com a IA… (pode levar 1 a 2 min)");
         try {
           const dataB64 = await arquivoParaBase64(f);
           const aulas = await store.estruturarAulasDePDF(dataB64, f.type || "application/pdf");
@@ -2719,7 +2719,7 @@ function haQuantoTempo(iso) {
   if (!iso) return "nunca";
   const hoje = new Date();
   const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
-  const [ay, am, ad] = iso.slice(0, 10).split("-").map(Number);
+  const [ay, am, ad] = diaLocal(iso).split("-").map(Number);
   const [by, bm, bd] = hojeISO.split("-").map(Number);
   const n = Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
   if (n <= 0) return "hoje";

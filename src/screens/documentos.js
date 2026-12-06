@@ -40,7 +40,7 @@ function pedirFaixaPaginas(maxPag) {
     ov.className = "modal-overlay";
     ov.innerHTML = `
       <div class="modal" role="dialog" aria-modal="true">
-        <p class="modal-msg">Gerar de quais páginas? (1–${maxPag})</p>
+        <p class="modal-msg">Gerar de quais páginas? (1 a ${maxPag})</p>
         <div class="num-linha" style="gap:8px">
           Da página <input class="fp-de num-input" type="number" min="1" max="${maxPag}" value="1" style="width:80px" />
           até <input class="fp-ate num-input" type="number" min="1" max="${maxPag}" value="${maxPag}" style="width:80px" />
@@ -178,7 +178,7 @@ function estruturaResumoHTML(est, store, docId) {
         </div>
         <div class="estr-edit-l2">
           <label class="inline small">Tópico <select class="estr-topico" data-i="${i}"${dAttr}>${topOpts(b.topicoId)}</select></label>
-          <label class="inline small">págs <input type="number" min="1" class="estr-pini" data-i="${i}"${dAttr} value="${b.pIni || ""}" />–<input type="number" min="1" class="estr-pfim" data-i="${i}"${dAttr} value="${b.pFim || ""}" /></label>
+          <label class="inline small">págs <input type="number" min="1" class="estr-pini" data-i="${i}"${dAttr} value="${b.pIni || ""}" /> a <input type="number" min="1" class="estr-pfim" data-i="${i}"${dAttr} value="${b.pFim || ""}" /></label>
           ${tipoTag}
           <button class="lnk" data-action="estr-thumb" data-i="${i}" data-pag="${b.pIni}"${dAttr} data-tip="Ver a página inicial deste tópico">${icone("eye")} pág. ${b.pIni}</button>
         </div>
@@ -211,7 +211,7 @@ function estruturaResumoHTML(est, store, docId) {
       .map((b) => {
         const ind = "margin-left:" + ((b.nivel || 1) - 1) * 14 + "px";
         const tag = b.tipo !== "teoria" ? ` <span class="mini-tag">${esc(b.tipo)}${b.banca ? " " + esc(b.banca) : ""}</span>` : "";
-        const pg = b.pIni ? `<span class="estr-prev-pg">${b.pFim && b.pFim > b.pIni ? `págs ${b.pIni}–${b.pFim}` : `pág. ${b.pIni}`}</span>` : "";
+        const pg = b.pIni ? `<span class="estr-prev-pg">${b.pFim && b.pFim > b.pIni ? `págs ${b.pIni} a ${b.pFim}` : `pág. ${b.pIni}`}</span>` : "";
         const dot = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança: confira no avançado.">${icone("triangle-alert")}</span>` : "";
         return `<li class="estr-prev-item" style="${ind}">
           <span class="estr-num">${esc(b.numero || "")}</span>
@@ -305,7 +305,7 @@ function sumarioNavegavelHTML(d, store) {
     const ehQuestoes = b.tipo === "questoes" || b.tipo === "lista";
     const gerar = temIA
       ? `<details class="doc-mais sum-gerar-menu">
-           <summary class="lnk" data-tip="Gera a partir DESTE conteúdo (págs. ${b.pIni}–${b.pFim}).">${icone("sparkles")} Gerar deste tópico ${icone("chevron-down")}</summary>
+           <summary class="lnk" data-tip="Gera a partir DESTE conteúdo (págs. ${b.pIni} a ${b.pFim}).">${icone("sparkles")} Gerar deste tópico ${icone("chevron-down")}</summary>
            <div class="doc-mais-pop" role="menu">
              <button class="menu-item" data-action="bloco-flashcards" data-id="${d.id}" data-bi="${i}">${icone("layers")} Flashcards</button>
              <button class="menu-item" data-action="bloco-questoes" data-id="${d.id}" data-bi="${i}">${icone("notebook-pen")} Questões</button>
@@ -322,7 +322,7 @@ function sumarioNavegavelHTML(d, store) {
     const aviso = (b.confianca || 1) < 0.6 ? `<span class="estr-aviso" data-tip="Baixa confiança: confira no Sumário (menu do material).">${icone("triangle-alert")}</span> ` : "";
     const filhosHTML = nd.filhos.length ? `<div class="sum-filhos">${nd.filhos.map(render).join("")}</div>` : "";
     return `<details class="sum-bloco" data-niv="${b.nivel || 1}">
-      <summary>${icone("chevron-right")}<span class="estr-num">${esc(b.numero || "")}</span> ${aviso}<span class="sum-titulo">${esc(b.titulo)}</span> <span class="muted small">p.${b.pIni}–${b.pFim}</span> ${tipoTag} ${tn ? `<span class="estr-top"${tnCurto !== tn ? ` data-tip="${esc(tn)}" data-tip-pos="cima-esq"` : ""}>→ ${esc(tnCurto)}</span>` : ""} ${rotuloRevisao(st, b.topicoId)}</summary>
+      <summary>${icone("chevron-right")}<span class="estr-num">${esc(b.numero || "")}</span> ${aviso}<span class="sum-titulo">${esc(b.titulo)}</span> <span class="muted small">p.${b.pIni} a ${b.pFim}</span> ${tipoTag} ${tn ? `<span class="estr-top"${tnCurto !== tn ? ` data-tip="${esc(tn)}" data-tip-pos="cima-esq"` : ""}>→ ${esc(tnCurto)}</span>` : ""} ${rotuloRevisao(st, b.topicoId)}</summary>
       <div class="sum-corpo">
         <div class="sum-corpo-acoes">${verPdf}${revBtn}${gerar}</div>
         <div class="doc-corpo">${esc(textoDoBloco(d, b)) || "<i>vazio</i>"}</div>
@@ -407,7 +407,7 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, imagem ou texto) e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
 
     ${
       docs.length
@@ -431,12 +431,10 @@ export default function renderDocumentos(root, app) {
       <button class="btn btn-add btn-sm" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button>
       <span class="spacer"></span>
       ${agrup !== "nenhum" ? `<button class="btn btn-ghost btn-sm" data-action="doc-grupos-toggle" data-tip="${gruposRecolhidos.size ? "Abrir todas as disciplinas." : "Fechar todas as disciplinas e ver só os títulos dos grupos."}" data-tip-pos="cima-dir">${icone(gruposRecolhidos.size ? "chevron-down" : "chevron-up")} ${gruposRecolhidos.size ? "Expandir" : "Recolher"}</button>` : ""}
-      <label class="inline small u-nowrap">Agrupar por
-        <select id="doc-group">
-          <option value="disciplina" ${agrup === "disciplina" ? "selected" : ""}>Disciplina</option>
-          <option value="nenhum" ${agrup === "nenhum" ? "selected" : ""}>Sem agrupar</option>
-        </select>
-      </label>
+      <span class="seg seg-sm" role="group" aria-label="Agrupar os materiais">
+        <button type="button" data-action="doc-agrupar" data-v="disciplina" class="${agrup === "disciplina" ? "on" : ""}" aria-pressed="${agrup === "disciplina"}" data-tip="Materiais separados por disciplina." data-tip-pos="cima-dir">Por disciplina</button>
+        <button type="button" data-action="doc-agrupar" data-v="nenhum" class="${agrup === "nenhum" ? "on" : ""}" aria-pressed="${agrup === "nenhum"}" data-tip="Todos os materiais numa lista só, sem separar por disciplina." data-tip-pos="cima-dir">Lista única</button>
+      </span>
     </div>
     ${figurasNudgeHTML(store, st)}
     ${buscaParcialHTML(store)}
@@ -466,10 +464,11 @@ export default function renderDocumentos(root, app) {
   });
 
 
-  root.querySelector("#doc-group")?.addEventListener("change", (e) => {
-    store.setConfig({ materialAgrupamento: e.target.value });
+  root.querySelectorAll('[data-action="doc-agrupar"]').forEach((b) => b.addEventListener("click", () => {
+    if (b.classList.contains("on")) return;
+    store.setConfig({ materialAgrupamento: b.dataset.v });
     app.refresh();
-  });
+  }));
 
   // Editor de tópicos do material (muitos‑para‑muitos): aplica na hora ao marcar/desmarcar.
   root.querySelectorAll(".doc-top-chk").forEach((chk) => {
@@ -552,14 +551,14 @@ export default function renderDocumentos(root, app) {
       const opcoes = [
         { label: "Todo o material", value: "-1", cls: "btn-soft" },
         ...blocos.map((b, i) => ({ label: `${b.numero || ""} ${b.titulo}`.trim() || `Tópico ${i + 1}`, value: String(i) })),
-        { label: `Escolher páginas… (1–${nPag})`, value: "pag" },
+        { label: `Escolher páginas… (1 a ${nPag})`, value: "pag" },
       ];
       const v = await escolher("Gerar a partir de qual parte do material?", opcoes, { lista: true });
       if (v === null || v === undefined) return null;
       if (v === "pag") {
         const faixa = await pedirFaixaPaginas(nPag);
         if (!faixa) return null;
-        return { bloco: { numero: "", titulo: `págs ${faixa.de}–${faixa.ate}`, pIni: faixa.de, pFim: faixa.ate, nivel: 1, topicoId: null, banca: null, tipo: "teoria" } };
+        return { bloco: { numero: "", titulo: `págs ${faixa.de} a ${faixa.ate}`, pIni: faixa.de, pFim: faixa.ate, nivel: 1, topicoId: null, banca: null, tipo: "teoria" } };
       }
       const idx = parseInt(v, 10);
       return { bloco: idx >= 0 ? blocos[idx] : null };
@@ -569,14 +568,14 @@ export default function renderDocumentos(root, app) {
       { label: "Todo o material", value: "inteiro" },
       { label: "Um ou mais subtópicos do índice", value: "sub" },
     ];
-    if (nPag >= 2) modoOpcoes.push({ label: `Escolher páginas… (1–${nPag})`, value: "pag" });
+    if (nPag >= 2) modoOpcoes.push({ label: `Escolher páginas… (1 a ${nPag})`, value: "pag" });
     const modoV = await escolher("Gerar a partir de quê?", modoOpcoes);
     if (!modoV) return null;
     if (modoV === "inteiro") return { bloco: null };
     if (modoV === "pag") {
       const faixa = await pedirFaixaPaginas(nPag);
       if (!faixa) return null;
-      return { bloco: { numero: "", titulo: `págs ${faixa.de}–${faixa.ate}`, pIni: faixa.de, pFim: faixa.ate, nivel: 1, topicoId: null, banca: null, tipo: "teoria" } };
+      return { bloco: { numero: "", titulo: `págs ${faixa.de} a ${faixa.ate}`, pIni: faixa.de, pFim: faixa.ate, nivel: 1, topicoId: null, banca: null, tipo: "teoria" } };
     }
     const opcoes = blocos.map((b, i) => ({ label: `${b.numero || ""} ${b.titulo}`.trim() || `Tópico ${i + 1}`, value: String(i) }));
     const vals = await escolherVarios("De quais subtópicos? (marque um ou mais)", opcoes);
@@ -812,6 +811,7 @@ export default function renderDocumentos(root, app) {
     // Recolher/expandir TODOS os grupos de uma vez. O estado de cada um também é lembrado
     // quando o usuário abre ou fecha à mão (listener logo abaixo do render).
     "ler-anotar": async (el) => {
+      el.closest("details")?.removeAttribute("open");
       const { abrirLeitor } = await import("../leitor.js");
       abrirLeitor(app, el.getAttribute("data-id"), 1);
     },
@@ -2098,7 +2098,7 @@ function topicosVinculadosHTML(st, d) {
     const pg = d.topicoPaginas && d.topicoPaginas[t.id];
     const nome = nomeTopico(st, t);
     const curto = rotuloCurtoTopico(nome);
-    return `<span class="tag-topico"${curto !== nome ? ` data-tip="${esc(nome)}" data-tip-pos="cima-esq"` : ""}>${esc(curto)}${pg ? ` <span class="tag-pag">págs. ${pg[0]}–${pg[1]}</span>` : ""}</span>`;
+    return `<span class="tag-topico"${curto !== nome ? ` data-tip="${esc(nome)}" data-tip-pos="cima-esq"` : ""}>${esc(curto)}${pg ? ` <span class="tag-pag">págs. ${pg[0]} a ${pg[1]}</span>` : ""}</span>`;
   };
   // Um tópico só não justifica o clique a mais.
   if (tops.length === 1) return chip(tops[0]);
@@ -2238,11 +2238,14 @@ function docHTML(store, st, d, busca, grupoNome = "") {
                    </div>`;
   const popMais = `
             <div class="doc-mais-pop" role="menu">
-              <div class="menu-rotulo">Ler e ver</div>
-              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="ler-anotar" data-id="${d.id}" data-tip="Lê o texto página a página, com as suas anotações ao lado: grife em 3 cores e comente trechos (Onda 6)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("book-open")}</span> Ler e anotar${(st.anotacoes || []).some((a) => a.docId === d.id) ? ` <span class="muted small">(${(st.anotacoes || []).filter((a) => a.docId === d.id).length})</span>` : ""}</button>` : ""}
+              <div class="menu-rotulo">Ler</div>
+              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="ler-anotar" data-id="${d.id}" data-tip="Página a página, em texto ou no PDF, com as suas anotações ao lado: grife em 3 cores, anote e gere questões de um trecho." data-tip-pos="cima-esq"><span class="menu-ico">${icone("book-open")}</span> Ler e anotar${(st.anotacoes || []).some((a) => a.docId === d.id) ? ` <span class="muted small">(${(st.anotacoes || []).filter((a) => a.docId === d.id).length})</span>` : ""}</button>` : ""}
               <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Ver sumário" : "Ver texto extraído"}</button>
-              ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="Abre o PDF original no leitor interno (zoom e navegação por página)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir PDF</button>` : ""}
+              ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="O PDF inteiro no leitor completo: busca, zoom, miniaturas, imprimir e baixar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir PDF</button>` : ""}
+              ${store.podeVincularArquivo() && d.caminhoOriginal ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir no programa do computador</button>` : ""}
               ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo. É ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Ver sumário" : "Ver texto extraído"}</button>` : ""}
+              <div class="menu-sep"></div>
+              <div class="menu-rotulo">Conteúdo</div>
               ${(d.paginas || []).length && !d.binarioDescartado ? `<button class="menu-item" data-action="menu-reprocessar-pagina" data-id="${d.id}" data-tip="Passa a Visão numa página específica: serve tanto para a que veio escaneada (sem texto) quanto para a que saiu fora de ordem (tabela/organograma)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("search")}</span> Ler página com a Visão</button>` : ""}
               ${
                 // Figuras: caminho MANUAL (na importação em fila isso não roda mais — 17
@@ -2253,7 +2256,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               }
               ${(d.texto || "").trim() || (d.paginas || []).length || (store.conteudoPendente && store.conteudoPendente(d)) ? `<button class="menu-item" data-action="extrair-citacoes" data-id="${d.id}" data-tip="Procura artigos de lei, súmulas, temas e processos citados no texto. Você revisa cada um antes de entrar em Lei Seca/Jurisprudência." data-tip-pos="cima-esq"><span class="menu-ico">${icone("scale")}</span> Extrair leis e julgados citados</button>` : ""}
               <div class="menu-sep"></div>
-              <div class="menu-rotulo">Sumário e edital</div>
+              <div class="menu-rotulo">Organizar</div>
               ${
                 d.estrutura && d.estrutura.blocos && d.estrutura.blocos.length
                   ? `<button class="menu-item" data-action="menu-revisar-estrutura" data-id="${d.id}" data-tip="Corrigir o sumário: títulos, tópicos do edital e faixas de páginas. Lá dentro dá para refazer com IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("list-tree")}</span> Editar sumário</button>
@@ -2268,9 +2271,8 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               <div class="menu-sep"></div>
               <div class="menu-rotulo">Arquivo</div>
               <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar material</button>
-              ${store.podeVincularArquivo() && d.caminhoOriginal ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo original na pasta onde ele está, no programa padrão do sistema." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir original</button>` : ""}
               ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia: dá para descartar o PDF interno sem perder o acesso." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
-              ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído e o sumário permanecem." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
+              ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído, o sumário e as anotações permanecem. A vista PDF do «Ler» some, a menos que você vincule o arquivo original." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
               <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover material</button>
             </div>`;
   const sub = [tipo.lb, nPag ? `${nPag} ${nPag === 1 ? "página" : "páginas"}` : "", nTop ? `${nTop} ${nTop === 1 ? "tópico" : "tópicos"}` : "", nFig ? `${nFig} ${nFig === 1 ? "figura" : "figuras"}` : "", selo, dataTxt].filter(Boolean).join(" · ");
@@ -2288,13 +2290,14 @@ function docHTML(store, st, d, busca, grupoNome = "") {
           ${topicosVinculadosHTML(st, d)}
           ${pend ? `<button class="tag-ocr" data-action="ir-ocr" data-id="${d.id}" data-tip="Abrir o material e ler estas páginas com a Visão (elas vieram escaneadas, sem texto)." data-tip-pos="cima-dir">${icone("hourglass")} ${plural(pend, "página escaneada", "páginas escaneadas")}</button>` : ""}
           ${d.binarioDescartado ? `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>` : ""}
+          ${(d.paginas || []).length || naNuvem ? `<button type="button" class="lnk doc-ler" data-action="ler-anotar" data-id="${d.id}" data-tip="Ler página a página, em texto ou no PDF, grifando e anotando." data-tip-pos="cima-dir">${icone("book-open")} Ler</button>` : ""}
           ${
             // No aparelho leve o material chega SEM texto — e a condição por texto escondia o
             // menu inteiro, deixando o usuário sem caminho para gerar a partir de um material
             // que ele tem. O conteúdo desce sozinho quando ele escolhe uma das opções.
             (d.texto || "").trim() || naNuvem
               ? `<details class="doc-mais doc-gerar-menu" data-adiado="${adiar(popGerar)}">
-                   <summary class="lnk" data-tip-pos="cima-dir" data-tip="Criar flashcards, questões e mapa mental a partir deste material.">${icone("sparkles")} Gerar com IA ${icone("chevron-down")}</summary>
+                   <summary class="lnk" data-tip-pos="cima-dir" data-tip="Criar resumo, questões, flashcards ou mapa mental a partir deste material.">${icone("sparkles")} Gerar com IA ${icone("chevron-down")}</summary>
                  </details>`
               : ""
           }
@@ -2350,7 +2353,7 @@ function topicosEditorHTML(store, st, d) {
             const pg = d.topicoPaginas && d.topicoPaginas[t.id];
             // Fase 6: quando o tópico está marcado, dá para dizer QUAIS páginas o cobrem.
             const pagInputs = checked
-              ? ` <span class="doc-pag-wrap muted small">págs <input type="number" class="doc-pag" data-doc="${d.id}" data-topico="${t.id}" data-end="ini" min="1" max="${maxPag}" value="${pg ? pg[0] : ""}" />–<input type="number" class="doc-pag" data-doc="${d.id}" data-topico="${t.id}" data-end="fim" min="1" max="${maxPag}" value="${pg ? pg[1] : ""}" /> <span class="muted">(vazio = tudo)</span></span>`
+              ? ` <span class="doc-pag-wrap muted small">págs <input type="number" class="doc-pag" data-doc="${d.id}" data-topico="${t.id}" data-end="ini" min="1" max="${maxPag}" value="${pg ? pg[0] : ""}" /> a <input type="number" class="doc-pag" data-doc="${d.id}" data-topico="${t.id}" data-end="fim" min="1" max="${maxPag}" value="${pg ? pg[1] : ""}" /> <span class="muted">(vazio = tudo)</span></span>`
               : "";
             return `<label class="ft-top"><input type="checkbox" class="doc-top-chk" data-doc="${d.id}" value="${t.id}" ${checked ? "checked" : ""} /> ${esc(t.nome)}${pagInputs}</label>`;
           })
