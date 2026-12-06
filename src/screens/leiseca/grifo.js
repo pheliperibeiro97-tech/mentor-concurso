@@ -247,19 +247,22 @@ export function garantirPopoverMarca() {
 
 // F2: "Perguntar à IA" sobre o trecho — INTERATIVO. O usuário escreve a dúvida (o trecho vira
 // contexto) OU pede "Explicar em outras palavras". Pode ativar consulta à web. Nada automático.
-export function perguntarIASobreTrecho(ctx, id, trecho) {
+// opts (leitor de materiais): { referencia, oQue } — «oQue» descreve a origem no pedido à IA
+// (padrão: «trecho da lei»).
+export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
   const { store, app } = ctx;
   const st = store.get();
   if (!store.iaDisponivel()) return avisoIA(app, "Perguntar à IA");
   const ind = id ? st.indicacoes.find((i) => i.id === id) : null;
-  const ref = ind ? ind.referencia || "" : "";
+  const ref = opts.referencia || (ind ? ind.referencia || "" : "");
+  const oQue = opts.oQue || "trecho da lei";
   abrirJanela({
     titulo: "Perguntar à IA",
     corpoHTML: `<div class="card ia-trecho-box">
-      <div class="muted small">${icone("scroll-text")} ${esc(ref)}</div>
+      ${ref ? `<div class="muted small">${icone(opts.oQue ? "book-open" : "scroll-text")} ${esc(ref)}</div>` : ""}
       <blockquote class="ia-trecho">${esc(trecho)}</blockquote>
       <label class="ia-lbl">Sua dúvida sobre este trecho
-        <textarea id="ia-pergunta" rows="2" placeholder="Ex.: qual a diferença para o art. seguinte? (ou toque em Explicar)"></textarea>
+        <textarea id="ia-pergunta" rows="2" placeholder="${opts.oQue ? "Ex.: o que significa este trecho? (ou toque em Explicar)" : "Ex.: qual a diferença para o art. seguinte? (ou toque em Explicar)"}"></textarea>
       </label>
       <div class="ia-acoes-row">
         <label class="inline ia-web" data-tip="A IA também pesquisa na web para responder."><input type="checkbox" id="ia-web" /> Consultar a web</label>
@@ -276,8 +279,8 @@ export function perguntarIASobreTrecho(ctx, id, trecho) {
         const q = (corpo.querySelector("#ia-pergunta")?.value || "").trim();
         const web = !!corpo.querySelector("#ia-web")?.checked;
         const pergunta = modo === "explicar" || !q
-          ? `Explique em outras palavras, de forma didática para quem estuda para concurso, este trecho da lei${ref ? ` (${ref})` : ""}: "${trecho}". Aponte pegadinhas de prova e palavras-chave. Seja objetivo.`
-          : `Considere este trecho da lei${ref ? ` (${ref})` : ""}: "${trecho}". Responda à dúvida: "${q}". Seja didático e objetivo.`;
+          ? `Explique em outras palavras, de forma didática para quem estuda para concurso, este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}". Diga o que significa, aponte pegadinhas de prova e palavras-chave. Seja objetivo.`
+          : `Considere este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}". Responda à dúvida: "${q}". Seja didático e objetivo.`;
         respEl.hidden = false;
         respEl.innerHTML = `<span class="muted small">${icone("sparkles")} Consultando a IA${web ? " (com web)" : ""}…</span>`;
         try {

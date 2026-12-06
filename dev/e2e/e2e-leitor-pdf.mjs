@@ -168,7 +168,7 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("controles do PDF no topo: diminuir, %, aumentar, largura, página inteira, imprimir", (await p.locator(".leitor-zoom button").count()) === 6 && /%$/.test(p0) && (await p.locator('.leitor-zoom-aj.on[data-zoom="largura"]').count()) === 1, p0);
   await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(l0);
   const l1 = await larg(), p1 = await pct();
-  ok("«+» aumenta a página e o %", l1 > l0 && parseInt(p1) > parseInt(p0) && (await p.locator(".leitor-zoom-aj.on").count()) === 0, `${l0}px ${p0} → ${l1}px ${p1}`);
+  ok("«+» aumenta a página e o % (saindo do ajuste: ao menos 8% a mais)", l1 > l0 && parseInt(p1) >= parseInt(p0) * 1.08 && (await p.locator(".leitor-zoom-aj.on").count()) === 0, `${l0}px ${p0} → ${l1}px ${p1}`);
   await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(l1); const l2 = await larg(); await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(l2);
   const rol = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); c.scrollLeft = 0; return { sw: c.scrollWidth, cw: c.clientWidth, left: Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().left - c.getBoundingClientRect().left) }; });
   ok("página maior que a janela: rola na horizontal sem cortar a borda esquerda", rol.sw > rol.cw && rol.left >= 0, JSON.stringify(rol));
@@ -186,6 +186,21 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("Ctrl + roda do mouse aumenta o PDF (e não a janela inteira)", (await larg()) > l0 && (await p.evaluate(() => window.visualViewport.scale)) === 1, `${await larg()}px`);
   { const a = await larg(); await p.keyboard.press("Control+0"); await mudou(a); }
   ok("Ctrl+0 volta à largura", (await larg()) === l0);
+  // v0.26e: largura que dá ~73% — o 1º «+» ia a 75% (quase imperceptível); agora vai a 80%.
+  {
+    let achou = null;
+    for (let w = 1000; w <= 1366 && !achou; w += 6) {
+      await p.setViewportSize({ width: w, height: 768 }); await p.waitForTimeout(260);
+      const v = parseInt(await pct());
+      if (v >= 72 && v <= 74) achou = { w, v };
+    }
+    let depois = null;
+    if (achou) { const a = await larg(); await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(a); depois = parseInt(await pct()); }
+    ok("ajustado em ~73%: o 1º «+» vai a 80% (não a 75%)", achou && depois === 80, JSON.stringify({ achou, depois }));
+    await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(300);
+    { const a = await larg(); await p.keyboard.press("Control+0"); await mudou(a); }
+    ok("de volta à janela larga: ajusta à largura de novo", (await larg()) === l0);
+  }
   // o zoom é lembrado ao reabrir
   await p.click('.leitor-zoom [data-zoom="+"]'); await p.waitForTimeout(600); const pLembrar = await pct();
   await p.click("[data-fechar]"); await p.waitForTimeout(400);
@@ -208,8 +223,42 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("passar o mouse sobre o grifo mostra que ele é clicável", await p.evaluate(() => document.querySelector(".leitor-pdf-pag").classList.contains("sobre-grifo")));
   await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(400);
   const menu = await p.evaluate(() => { const m = document.querySelector(".leitor-grifo-menu"); return { vis: !m.hidden, txt: m.innerText.replace(/\s+/g, " ").trim(), cores: m.querySelectorAll(".leitor-cor").length, on: (m.querySelector(".leitor-cor.on") || {}).dataset?.cor }; });
-  ok("clicar no grifo do PDF abre o menu dele: cores, Comentar, Ajustar, Gerar, Apagar", menu.vis && menu.cores === 3 && menu.on === "amarelo" && /Comentar/.test(menu.txt) && /Ajustar/.test(menu.txt) && /Gerar/.test(menu.txt) && /Apagar/.test(menu.txt), JSON.stringify(menu));
+  ok("clicar no grifo do PDF abre o menu dele: cores, Comentar, Ajustar, Gerar, Perguntar à IA, Apagar", menu.vis && menu.cores === 3 && menu.on === "amarelo" && /Comentar/.test(menu.txt) && /Ajustar/.test(menu.txt) && /Gerar/.test(menu.txt) && /Perguntar à IA/.test(menu.txt) && /Apagar/.test(menu.txt), JSON.stringify(menu));
   await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-menu-grifo.png") });
+  // TECLADO no menu (padrão WAI-ARIA de menu): foco no item marcado, setas, Home/End, Esc
+  const foco = () => p.evaluate(() => { const a = document.activeElement; return a ? (a.dataset.cor || a.dataset.g || a.className) : ""; });
+  const roles = await p.evaluate(() => { const m = document.querySelector(".leitor-grifo-menu"); const it = [...m.querySelectorAll("button")]; return { menu: m.getAttribute("role"), todos: it.every((b) => /^menuitem/.test(b.getAttribute("role"))), tab0: it.filter((b) => b.tabIndex === 0).length, rot: m.getAttribute("aria-label") }; });
+  ok("menu: role=menu com itens menuitem/menuitemradio, um só na ordem do Tab, e rótulo com o trecho", roles.menu === "menu" && roles.todos && roles.tab0 === 1 && /^Grifo «/.test(roles.rot), JSON.stringify(roles));
+  const f0 = await foco();
+  await p.keyboard.press("ArrowRight"); const f1 = await foco();
+  await p.keyboard.press("End"); const f2 = await foco();
+  await p.keyboard.press("ArrowRight"); const f3 = await foco();
+  await p.keyboard.press("ArrowLeft"); const f4 = await foco();
+  await p.keyboard.press("Home"); const f5 = await foco();
+  ok("menu: abre no item marcado; → avança; End vai ao último; → dá a volta; ← volta; Home vai ao primeiro", f0 === "amarelo" && f1 === "verde" && f2 === "apagar" && f3 === "amarelo" && f4 === "apagar" && f5 === "amarelo", [f0, f1, f2, f3, f4, f5].join(" › "));
+  await p.keyboard.press("ArrowRight"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+  ok("menu: Enter num item aplica (cor verde pelo teclado)", (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0].cor, id)) === "verde");
+  await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
+  await p.keyboard.press("ArrowRight"); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  ok("menu: Esc fecha só o menu e devolve o foco à página", (await p.locator(".leitor-ov").count()) === 1 && await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden && document.activeElement.classList.contains("leitor-pdf")));
+  await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
+  await p.keyboard.press("Tab"); await p.waitForTimeout(200);
+  ok("menu: Tab fecha o menu", await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden));
+  // a lista: citação + «⋯» + comentário discreto; o «⋯» abre o mesmo menu
+  const lista = await p.evaluate(() => { const li = document.querySelector(".ann-item"); return { botoes: [...li.querySelectorAll("button")].map((b) => b.className), ta: li.querySelector("textarea.ann-nota")?.rows, cores: li.querySelectorAll(".leitor-cor").length }; });
+  ok("lista enxuta: por grifo só o «⋯» e o comentário de uma linha (sem cores e links soltos)", lista.botoes.length === 1 && /ann-mais/.test(lista.botoes[0]) && lista.ta === 1 && lista.cores === 0, JSON.stringify(lista));
+  await p.focus(".ann-mais"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+  const mL = await p.evaluate(() => ({ vis: !document.querySelector(".leitor-grifo-menu").hidden, exp: document.querySelector(".ann-mais").getAttribute("aria-expanded"), foco: document.activeElement.closest(".leitor-grifo-menu") !== null }));
+  ok("«⋯» da lista abre o menu do grifo pelo teclado (aria-expanded e foco no menu)", mL.vis && mL.exp === "true" && mL.foco, JSON.stringify(mL));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  ok("Esc no menu aberto pelo «⋯» devolve o foco ao «⋯»", await p.evaluate(() => document.activeElement.classList.contains("ann-mais") && document.activeElement.getAttribute("aria-expanded") === "false"));
+  // comentário: cresce conforme se escreve
+  const h1 = await p.evaluate(() => document.querySelector(".ann-nota").offsetHeight);
+  await p.fill(".ann-nota", "uma linha\nduas\ntrês\nquatro"); await p.waitForTimeout(100);
+  const h2 = await p.evaluate(() => document.querySelector(".ann-nota").offsetHeight);
+  ok("o comentário começa com uma linha e cresce ao escrever", h2 > h1 * 2, `${h1}px → ${h2}px`);
+  await p.fill(".ann-nota", ""); await p.locator(".ann-nota").blur();
+  await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
   await p.click('.leitor-grifo-menu [data-cor="vermelho"]'); await p.waitForTimeout(500);
   ok("menu › cor: troca a cor do grifo", (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0].cor, id)) === "vermelho" && (await p.locator(".leitor-pdf-grifo.cor-vermelho").count()) >= 1);
   // ajustar: aumentar o trecho
@@ -241,6 +290,28 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("menu › Gerar: um grifo já feito também gera questões ou flashcards", /Gerar do trecho/.test(ger), ger.slice(0, 80));
   await p.keyboard.press("Escape"); await p.waitForTimeout(500);
   if (await p.locator(".mm-overlay").count()) { await p.keyboard.press("Escape"); await p.waitForTimeout(400); }
+  // perguntar à IA sobre um grifo já feito: a janela da Lei seca, com o trecho e a página
+  await p.mouse.click(ptG2.x, ptG2.y); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-g="perguntar"]'); await p.waitForTimeout(1200);
+  const pq = await p.evaluate(() => { const m = [...document.querySelectorAll(".mm-overlay")].find((o) => /Perguntar à IA/.test(o.querySelector(".mm-titulo")?.textContent || "")); return m ? { trecho: m.querySelector(".ia-trecho")?.textContent || "", ref: m.innerText } : null; });
+  ok("menu › Perguntar à IA: abre a pergunta com o trecho e a página do material", pq && /A prescrição/.test(pq.trecho) && /Aula 05.*pág\. 1/.test(pq.ref) && /Explicar/.test(pq.ref), pq ? pq.ref.replace(/\s+/g, " ").slice(0, 120) : "não abriu");
+  await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-perguntar.png") });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+  if (await p.locator(".mm-overlay").count()) { await p.locator(".mm-overlay .mm-close").first().click(); await p.waitForTimeout(400); }
+  ok("fechar a pergunta mantém o leitor aberto", (await p.locator(".leitor-ov").count()) === 1);
+  // selecionar e perguntar direto da barra
+  await sel("A decadência atinge", 0.5);
+  ok("barra da seleção: Perguntar à IA ao lado do Gerar", await p.evaluate(() => { const b = document.querySelector(".leitor-barra:not(.leitor-grifo-menu)"); return !b.hidden && !!b.querySelector("[data-perguntar]"); }));
+  await p.click(".leitor-barra [data-perguntar]"); await p.waitForTimeout(1200);
+  ok("…e abre a pergunta com o trecho selecionado, sem grifar", (await p.evaluate(() => [...document.querySelectorAll(".mm-overlay .ia-trecho")].map((x) => x.textContent).join(""))).startsWith("A decad") && (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id).length, id)) === 1);
+  await p.locator(".mm-overlay .mm-close").first().click(); await p.waitForTimeout(400);
+  // atalhos do teclado: recolhidos
+  const at = await p.evaluate(() => { const d = document.querySelector(".leitor-atalhos"); return { existe: !!d, aberto: d && d.open, txt: d && d.querySelector("summary").textContent.trim() }; });
+  ok("atalhos do teclado recolhidos num expansível", at.existe && !at.aberto && /Atalhos do teclado/.test(at.txt), JSON.stringify(at));
+  await p.click(".leitor-atalhos > summary"); await p.waitForTimeout(200);
+  ok("abrir o expansível mostra os atalhos (inclusive Ctrl 0 e Ctrl P na vista PDF)", await p.evaluate(() => { const t = document.querySelector(".leitor-atalhos").innerText; return /F7/.test(t) && /Ctrl\s*0/.test(t) && /Ctrl\s*P/.test(t); }));
+  // nota da página: «Nota» em negrito e o destino explicado
+  ok("nota da página: «Nota» em negrito e diz que fica no Caderno, em «Caixa de entrada»", await p.evaluate(() => { const l = document.querySelector(".leitor-nota-rot"); return l.querySelector("b")?.textContent === "Nota" && /Caderno, em «Caixa de entrada»/.test(l.textContent); }));
   // vista Texto: clicar no grifo abre o mesmo menu; apagar por ele
   await p.click('.leitor-modo [data-modo="texto"]'); await p.waitForTimeout(400);
   await p.click(".leitor-texto mark.ann"); await p.waitForTimeout(300);
@@ -248,8 +319,7 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.click('.leitor-grifo-menu [data-g="apagar"]'); await p.waitForTimeout(300);
   await p.locator(".modal-overlay", { hasText: "Apagar esta anotação?" }).locator("button", { hasText: "Confirmar" }).click(); await p.waitForTimeout(500);
   ok("menu › Apagar: pede confirmação e apaga o grifo", (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id).length, id)) === 0 && (await p.locator(".leitor-texto mark.ann").count()) === 0);
-  // a lista também oferece ajustar e gerar
-  ok("lista de anotações sem grifos não mostra ações órfãs", (await p.locator("[data-ajustar-ann]").count()) === 0);
+  ok("lista de anotações sem grifos não mostra ações órfãs", (await p.locator(".ann-mais").count()) === 0);
   ok("sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
@@ -295,7 +365,8 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("ir à página 2 e voltar: o grifo «só no PDF» segue pintado", (await p.locator(".leitor-pdf-grifo.cor-verde").count()) >= 1);
   // comentar e mudar a cor pela lista
   await p.fill(".ann-item .ann-nota", "tabela do PDF"); await p.locator(".ann-item .ann-nota").blur();
-  await p.click('.ann-item [data-mudar-cor="vermelho"]'); await p.waitForTimeout(500);
+  await p.click(".ann-item .ann-mais"); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-cor="vermelho"]'); await p.waitForTimeout(500);
   const an2 = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0], id);
   ok("comentário e troca de cor valem para o grifo «só no PDF»", an2.nota === "tabela do PDF" && an2.cor === "vermelho" && (await p.locator(".leitor-pdf-grifo.cor-vermelho").count()) >= 1);
   // vista Texto: não pinta nada em outro lugar, mas a anotação está na lista
@@ -355,6 +426,12 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
     notas: !!document.querySelector(".leitor-notas")?.offsetParent,
     abas: [...document.querySelectorAll(".leitor-abas [data-aba]")].map((b) => `${b.dataset.aba}:${b.classList.contains("on") ? "on" : "off"}:${b.getAttribute("aria-selected")}`).join(" "),
   }));
+  // v0.26e: os ajustes (largura, página inteira) ficam à vista no celular, com área de toque
+  const aj = await p.evaluate(() => [...document.querySelectorAll(".leitor-zoom button")].map((b) => { const r = b.getBoundingClientRect(); return { z: b.dataset.zoom || "imprimir", vis: r.width > 0 && r.right <= innerWidth, w: Math.round(r.width), h: Math.round(r.height), rot: b.getAttribute("aria-label") }; }));
+  ok("celular: «Ajustar à largura» e «Página inteira» visíveis, todos os controles dentro da tela", aj.length === 6 && aj.every((b) => b.vis && b.h >= 30) && aj.some((b) => b.rot === "Ajustar à largura") && aj.some((b) => b.rot === "Página inteira"), JSON.stringify(aj));
+  { const w0 = await p.evaluate(() => Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().width)); await p.tap('.leitor-zoom [data-zoom="+"]'); await p.waitForTimeout(900); await p.tap('.leitor-zoom-aj[data-zoom="largura"]'); await p.waitForTimeout(900);
+    ok("celular: tocar em «Ajustar à largura» volta a página à largura da tela", await p.evaluate((w0) => Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().width) === w0 && document.querySelector('.leitor-zoom-aj[data-zoom="largura"]').classList.contains("on"), w0)); }
+  ok("celular: o expansível de atalhos do teclado não aparece no toque", await p.evaluate(() => !document.querySelector(".leitor-atalhos")?.offsetParent));
   const e0 = await estado();
   ok("celular, vista PDF, aba Página: a página aparece e as notas não", e0.pdf && !e0.notas && e0.abas === "texto:on:true notas:off:false", JSON.stringify(e0));
   await p.click('.leitor-abas [data-aba="notas"]'); await p.waitForTimeout(300);

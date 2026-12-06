@@ -61,15 +61,19 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   barra.className = "leitor-barra";
   barra.hidden = true;
   barra.innerHTML = Object.entries(CORES).map(([c, rot]) => `<button type="button" class="leitor-cor cor-${c}" data-cor="${c}" title="Grifar: ${esc(rot)}" aria-label="Grifar: ${esc(rot)}"></button>`).join("") + `<button type="button" class="leitor-comentar" data-comentar title="Grifar e anotar" aria-label="Grifar e anotar">${icone("message-square")}</button>`
-    + `<span class="leitor-barra-sep" aria-hidden="true"></span><button type="button" class="leitor-gerar" data-gerar title="Gerar questões ou flashcards deste trecho" aria-label="Gerar questões ou flashcards deste trecho">${icone("sparkles")} Gerar</button>`;
+    + `<span class="leitor-barra-sep" aria-hidden="true"></span><button type="button" class="leitor-gerar" data-gerar title="Gerar questões ou flashcards deste trecho" aria-label="Gerar questões ou flashcards deste trecho">${icone("sparkles")} Gerar</button>`
+    + `<button type="button" class="leitor-gerar leitor-ia" data-perguntar title="Perguntar à IA o que significa este trecho" aria-label="Perguntar à IA sobre este trecho">${icone("message-circle-question")} Perguntar à IA</button>`;
   ov.appendChild(barra);
-  // Menu de um grifo JÁ FEITO (clique sobre ele, no PDF ou no texto): cor, comentar, ajustar o
-  // trecho, gerar e apagar.
+  // Menu de um grifo JÁ FEITO (clique sobre ele, no PDF ou no texto, ou «⋯» na lista): cor,
+  // comentar, ajustar o trecho, gerar, perguntar à IA e apagar. Padrão de menu (WAI-ARIA):
+  // setas, Home/End, Esc e Tab fecham e devolvem o foco a quem abriu.
   const menuG = document.createElement("div");
   menuG.className = "leitor-barra leitor-grifo-menu";
   menuG.hidden = true;
   menuG.setAttribute("role", "menu");
+  menuG.setAttribute("aria-orientation", "horizontal");
   ov.appendChild(menuG);
+  let atalhosAbertos = false;
 
   const pg = () => paginas[idx];
   const anots = () => store.anotacoesDoDoc(docId);
@@ -78,7 +82,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     // Página nova (ou redesenho): a barra da seleção anterior some — nunca se gera/grifa de uma
     // seleção que já não está na tela.
     barra.hidden = true; barra._sel = null;
-    menuG.hidden = true;
+    fecharMenuGrifo(false);
     const p = pg();
     const loc = store.conferirAnotacoesDaPagina(docId, p.n);
     const daPagina = anots().filter((a) => a.pagina === p.n);
@@ -86,11 +90,12 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const seg = segmentos(p.texto || "", loc);
     const textoHTML = seg.map((s) => (s.id ? `<mark class="ann cor-${esc(porId.get(s.id)?.cor || "amarelo")}" data-ann="${esc(s.id)}">${esc(s.texto)}</mark>` : esc(s.texto))).join("");
     const outras = anots().filter((a) => a.pagina !== p.n).sort((a, b) => a.pagina - b.pagina);
+    // Lista enxuta: a citação (com a cor), o comentário discreto (cresce conforme se escreve) e
+    // o «⋯», que abre o mesmo menu do clique no grifo.
     const item = (a) => `<li class="ann-item${a.estado === "revalidar" ? " ann-revalidar" : ""}" data-ann-item="${esc(a.id)}">
-        <span class="ann-cit cor-${esc(a.cor)}">«${esc(a.citacao.length > 160 ? a.citacao.slice(0, 158) + "…" : a.citacao)}»</span>${a.soPdf ? ` <span class="small muted ann-so-pdf" data-tip="Grifado sobre o PDF: o texto extraído desta página não tem esse trecho (figura, tabela ou ordem diferente). Aparece pintado na vista PDF.">só no PDF</span>` : ""}
+        <div class="ann-cab"><span class="ann-cit cor-${esc(a.cor)}">«${esc(a.citacao.length > 160 ? a.citacao.slice(0, 158) + "…" : a.citacao)}»${a.soPdf ? ` <span class="small muted ann-so-pdf" data-tip="Grifado sobre o PDF: o texto extraído desta página não tem esse trecho (figura, tabela ou ordem diferente). Aparece pintado na vista PDF.">só no PDF</span>` : ""}</span><button type="button" class="ann-mais" data-menu-ann="${esc(a.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Ações deste grifo" title="Cor, comentar, ajustar, gerar, perguntar à IA ou apagar">${icone("ellipsis")}</button></div>
         ${a.estado === "revalidar" ? `<span class="small ann-aviso">${icone("triangle-alert")} O texto desta página mudou e o trecho não foi reencontrado com segurança. ${reancorandoId === a.id ? "<b>Selecione o trecho certo no texto.</b>" : `<button type="button" class="lnk" data-reancorar="${esc(a.id)}">escolher de novo</button>`}</span>` : ""}
-        <textarea class="ann-nota input" rows="2" data-nota="${esc(a.id)}" placeholder="Comentário (opcional)">${esc(a.nota || "")}</textarea>
-        <span class="small ann-acoes">${Object.keys(CORES).map((c) => `<button type="button" class="leitor-cor mini cor-${c}${a.cor === c ? " on" : ""}" data-mudar-cor="${c}" data-id="${esc(a.id)}" title="${esc(CORES[c])}"></button>`).join("")} <button type="button" class="lnk" data-ajustar-ann="${esc(a.id)}" title="Selecionar de novo o trecho, maior ou menor">ajustar</button> <button type="button" class="lnk" data-gerar-ann="${esc(a.id)}" title="Gerar questões ou flashcards deste trecho">gerar</button> <button type="button" class="lnk lnk-danger" data-apagar="${esc(a.id)}">apagar</button></span>
+        <textarea class="ann-nota" rows="1" data-nota="${esc(a.id)}" placeholder="Comentar…" aria-label="Comentário deste grifo">${esc(a.nota || "")}</textarea>
       </li>`;
     const ultima = paginas[paginas.length - 1].n;
     const vistaPdf = modo === "pdf";
@@ -125,10 +130,23 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           ? `<div class="leitor-pdf" tabindex="0" aria-label="Página ${p.n} em PDF"><div class="leitor-pdf-msg"><span class="mini-spin"></span> <span class="leitor-pdf-prog">Abrindo o PDF…</span></div></div>`
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
-          <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar ou gerar questões e flashcards dele. Clique num grifo para mudar a cor, ajustar o trecho, gerar ou apagar.</p>
-          <p class="small muted u-m-0 leitor-dica-teclado">${icone("keyboard")}<span>Pelo teclado: ligue a navegação por cursor com <kbd>F7</kbd>, selecione com <kbd>Shift</kbd> e as setas e use <kbd>Tab</kbd> para chegar às ações; <kbd>Esc</kbd> fecha a barra.</span></p>
+          <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar, gerar ou perguntar à IA. Clique num grifo para mudar ou apagar.</p>
+          <details class="leitor-atalhos"${atalhosAbertos ? " open" : ""}><summary class="small muted">${icone("keyboard")} Atalhos do teclado</summary>
+            <dl class="small">
+              <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / próxima</dd>
+              <dt><kbd>F7</kbd></dt><dd>Liga o cursor no texto, para selecionar pelo teclado</dd>
+              <dt><kbd>Shift</kbd> + setas</dt><dd>Seleciona o trecho</dd>
+              <dt><kbd>Tab</kbd></dt><dd>Da seleção para as ações (grifar, gerar, perguntar)</dd>
+              <dt>setas</dt><dd>Andam entre as opções do menu de um grifo</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Fecha a barra ou o menu; sem eles, fecha o leitor</dd>
+              ${vistaPdf ? `<dt><kbd>Ctrl</kbd> + roda</dt><dd>Zoom do PDF</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd></dt><dd>Aumenta / diminui o PDF</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>0</kbd></dt><dd>Ajusta à largura</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Imprime o PDF</dd>` : ""}
+            </dl>
+          </details>
           <ul class="ann-lista">${daPagina.map(item).join("") || ""}</ul>
-          <label class="small u-mt-8 leitor-nota-rot">Nota sobre esta página <span class="muted">(vai para a Caixa de entrada, ligada ao tópico)</span>
+          <label class="small u-mt-8 leitor-nota-rot"><b>Nota</b> sobre esta página <span class="muted">(fica no Caderno, em «Caixa de entrada», ligada ao tópico da página)</span>
             <textarea class="input leitor-nota-pag" rows="3" placeholder="Ex.: o prazo da apelação conta em dias úteis">${esc(rascunho)}</textarea></label>
           <button type="button" class="btn btn-soft btn-sm u-mt-4" data-nota-pagina>Guardar nota</button>
           ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> «${esc(a.citacao.slice(0, 90))}»${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
@@ -138,8 +156,12 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     // o próximo arraste sobre o PDF trocava o foco no próprio mousedown, e no WebView2 a seleção
     // às vezes não se estendia (ficava vazia).
     if (!document.activeElement || document.activeElement === document.body) caixa.querySelector(vistaPdf ? ".leitor-pdf" : ".leitor-texto")?.focus({ preventScroll: true });
+    caixa.querySelectorAll("textarea.ann-nota").forEach(crescer);
+    caixa.querySelector(".leitor-atalhos")?.addEventListener("toggle", (e) => { atalhosAbertos = e.target.open; });
     if (vistaPdf) montarPdf();
   }
+  // Comentário do grifo: uma linha discreta que cresce conforme o texto.
+  function crescer(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
 
   // ---------------------------------------------------------------- vista PDF
   async function carregarPdf() {
@@ -169,6 +191,9 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const n = pg().n;
     await carregarPdf();
     if (token !== renderToken || !cont.isConnected) return;
+    // Celular na aba Notas: a página está escondida (largura 0) — medir agora daria um zoom
+    // falso (35%). Desenha quando a aba Página voltar.
+    if (!cont.clientWidth) return;
     const msg = (t) => { cont.innerHTML = `<div class="leitor-pdf-msg">${icone("file-text")}<p>${esc(t)}</p><button type="button" class="btn btn-soft btn-sm" data-modo="texto">Ver o texto da página</button></div>`; };
     if (!pdfDoc) return msg(pdfErro || "Não consegui abrir o PDF.");
     if (n > pdfDoc.numPages) return msg(`O PDF tem ${pdfDoc.numPages} páginas; esta é a página ${n} do texto.`);
@@ -264,7 +289,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (modo !== "pdf") return;
     if (acao === "largura" || acao === "pagina") zoomModo = acao;
     else {
-      const f = acao === "+" ? PASSOS_ZOOM.find((x) => x > zoomAtual + 0.005) || 4 : [...PASSOS_ZOOM].reverse().find((x) => x < zoomAtual - 0.005) || 0.5;
+      // Saindo de um AJUSTE (largura/página), o zoom é um valor solto (73%): o passo vizinho
+      // (75%) quase não muda a página. Exige-se ao menos 8% de diferença; já num passo, o vizinho.
+      const k = zoomModo === "livre" ? 1.005 : 1.08;
+      const f = acao === "+" ? PASSOS_ZOOM.find((x) => x >= zoomAtual * k) || 4 : [...PASSOS_ZOOM].reverse().find((x) => x <= zoomAtual / k) || 0.5;
       zoomModo = "livre"; zoomFator = f;
     }
     try { localStorage.setItem(CHAVE_ZOOM, JSON.stringify({ modo: zoomModo, fator: zoomFator })); } catch (_) { /* sem armazenamento */ }
@@ -272,7 +300,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     // mantém no centro da tela o mesmo ponto da página
     const cont = caixa.querySelector(".leitor-pdf");
     if (cont && cont.scrollHeight) rolagemRel = { y: (cont.scrollTop + cont.clientHeight / 2) / cont.scrollHeight, x: (cont.scrollLeft + cont.clientWidth / 2) / cont.scrollWidth };
-    menuG.hidden = true; barra.hidden = true;
+    fecharMenuGrifo(false); barra.hidden = true;
     montarPdf();
   }
   // Imprimir: o PDF inteiro, pelo diálogo de impressão do sistema (o leitor de PDF embutido).
@@ -306,22 +334,52 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     for (const g of caixa.querySelectorAll(".leitor-pdf-grifo")) { const r = g.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) id = g.dataset.ann; }
     return id;
   }
-  function abrirMenuGrifo(id, x, y) {
+  // Abre o menu do grifo junto do ponto (x, y) ou, vindo do «⋯» da lista, logo abaixo dele.
+  function abrirMenuGrifo(id, x, y, opener = null) {
     const a = anots().find((z) => z.id === id);
     if (!a) return;
     barra.hidden = true;
-    menuG.innerHTML = Object.entries(CORES).map(([c, rot]) => `<button type="button" role="menuitemradio" aria-checked="${a.cor === c}" class="leitor-cor cor-${c}${a.cor === c ? " on" : ""}" data-cor="${c}" title="Cor: ${esc(rot)}" aria-label="Cor: ${esc(rot)}"></button>`).join("")
-      + `<span class="leitor-barra-sep" aria-hidden="true"></span>`
-      + `<button type="button" role="menuitem" class="leitor-menu-acao" data-g="comentar" title="Escrever um comentário neste grifo">${icone("message-square")} Comentar</button>`
-      + `<button type="button" role="menuitem" class="leitor-menu-acao" data-g="ajustar" title="Selecionar de novo o trecho, maior ou menor">${icone("pencil-line")} Ajustar</button>`
-      + `<button type="button" role="menuitem" class="leitor-gerar" data-g="gerar" title="Gerar questões ou flashcards deste trecho">${icone("sparkles")} Gerar</button>`
-      + `<button type="button" role="menuitem" class="leitor-menu-acao leitor-menu-apagar" data-g="apagar" title="Apagar este grifo">${icone("trash-2")} Apagar</button>`;
+    fecharMenuGrifo(false);
+    const it = (role, extra, conteudo) => `<button type="button" role="${role}" tabindex="-1" ${extra}>${conteudo}</button>`;
+    menuG.innerHTML = Object.entries(CORES).map(([c, rot]) => it("menuitemradio", `aria-checked="${a.cor === c}" class="leitor-cor cor-${c}${a.cor === c ? " on" : ""}" data-cor="${c}" title="Cor: ${esc(rot)}" aria-label="Cor: ${esc(rot)}"`, "")).join("")
+      + `<span class="leitor-barra-sep" role="separator" aria-hidden="true"></span>`
+      + it("menuitem", `class="leitor-menu-acao" data-g="comentar" title="Escrever um comentário neste grifo"`, `${icone("message-square")} Comentar`)
+      + it("menuitem", `class="leitor-menu-acao" data-g="ajustar" title="Selecionar de novo o trecho, maior ou menor"`, `${icone("pencil-line")} Ajustar`)
+      + it("menuitem", `class="leitor-gerar" data-g="gerar" title="Gerar questões ou flashcards deste trecho"`, `${icone("sparkles")} Gerar`)
+      + it("menuitem", `class="leitor-gerar leitor-ia" data-g="perguntar" title="Perguntar à IA o que significa este trecho"`, `${icone("message-circle-question")} Perguntar à IA`)
+      + it("menuitem", `class="leitor-menu-acao leitor-menu-apagar" data-g="apagar" title="Apagar este grifo"`, `${icone("trash-2")} Apagar`);
+    menuG.setAttribute("aria-label", `Grifo «${a.citacao.length > 60 ? a.citacao.slice(0, 58) + "…" : a.citacao}»`);
     menuG._id = id;
+    menuG._opener = opener;
+    if (opener) opener.setAttribute("aria-expanded", "true");
     menuG.hidden = false;
-    const w = menuG.offsetWidth || 360;
-    menuG.style.top = Math.max(8, y - 54) + "px";
-    menuG.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - 20)) + "px";
-    menuG.querySelector(".leitor-cor.on")?.focus({ preventScroll: true });
+    const w = menuG.offsetWidth || 360, h = menuG.offsetHeight || 44;
+    if (opener) {
+      const r = opener.getBoundingClientRect();
+      const abaixo = r.bottom + 6 + h <= window.innerHeight - 8;
+      menuG.style.top = (abaixo ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + "px";
+      menuG.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
+    } else {
+      menuG.style.top = Math.max(8, y - 54) + "px";
+      menuG.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - 20)) + "px";
+    }
+    focarItemMenu(menuG.querySelector(".leitor-cor.on") || menuG.querySelector("[role^=menuitem]"));
+  }
+  function focarItemMenu(b) {
+    if (!b) return;
+    menuG.querySelectorAll("[role^=menuitem]").forEach((x) => { x.tabIndex = x === b ? 0 : -1; });
+    b.focus({ preventScroll: true });
+  }
+  // Fecha o menu; com «devolver», o foco volta a quem abriu (o «⋯») ou à página.
+  function fecharMenuGrifo(devolver) {
+    if (menuG.hidden) return;
+    menuG.hidden = true;
+    const op = menuG._opener;
+    menuG._opener = null;
+    if (op) op.setAttribute("aria-expanded", "false");
+    if (!devolver) return;
+    if (op && op.isConnected) op.focus({ preventScroll: true });
+    else caixa.querySelector(".leitor-texto, .leitor-pdf")?.focus({ preventScroll: true });
   }
   function gerarDoTrecho(texto) {
     window.getSelection().removeAllRanges();
@@ -331,6 +389,12 @@ export async function abrirLeitor(app, docId, pagina = 1) {
       // O resultado já está gravado; sair do leitor para vê-lo também passa pela pergunta da nota.
       aoAbrirResultado: () => fechar(),
     }));
+  }
+  // Perguntar à IA sobre o trecho (o que significa, ou uma dúvida): a mesma janela da Lei seca.
+  function perguntarDoTrecho(texto) {
+    const t = String(texto || "").replace(/\s+/g, " ").trim();
+    if (!t) return;
+    import("./screens/leiseca/grifo.js").then(({ perguntarIASobreTrecho }) => perguntarIASobreTrecho({ store, app }, null, t, { oQue: "trecho do material de estudo", referencia: `${d.titulo}, pág. ${pg().n}` }));
   }
   function ajustarGrifo(id) {
     salvarComentarios();
@@ -348,20 +412,33 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const b = e.target.closest("button");
     if (!b) return;
     const id = menuG._id;
-    menuG.hidden = true;
+    fecharMenuGrifo(false);
     if (!anots().some((z) => z.id === id)) return;
     if (b.dataset.cor) { salvarComentarios(); store.editarAnotacao(id, { cor: b.dataset.cor }); return desenhar(); }
     const g = b.dataset.g;
     if (g === "comentar") { salvarComentarios(); aba = "notas"; desenhar(); caixa.querySelector(`[data-nota="${id}"]`)?.focus(); return; }
     if (g === "ajustar") return ajustarGrifo(id);
     if (g === "gerar") return gerarDoTrecho(anots().find((z) => z.id === id).citacao);
+    if (g === "perguntar") return perguntarDoTrecho(anots().find((z) => z.id === id).citacao);
     if (g === "apagar") return apagarGrifo(id);
   });
   menuG.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); menuG.hidden = true; caixa.querySelector(".leitor-texto, .leitor-pdf")?.focus(); }
+    const itens = [...menuG.querySelectorAll("[role^=menuitem]")];
+    const i = itens.indexOf(document.activeElement);
+    const k = e.key;
+    if (k === "Escape") { e.preventDefault(); e.stopPropagation(); return fecharMenuGrifo(true); }
+    if (k === "Tab") { e.preventDefault(); return fecharMenuGrifo(true); }
+    let n = null;
+    if (k === "ArrowRight" || k === "ArrowDown") n = (i + 1) % itens.length;
+    else if (k === "ArrowLeft" || k === "ArrowUp") n = (i - 1 + itens.length) % itens.length;
+    else if (k === "Home") n = 0;
+    else if (k === "End") n = itens.length - 1;
+    if (n === null) return;
+    e.preventDefault();
+    focarItemMenu(itens[n]);
   });
-  // Clique fora do menu fecha o menu.
-  ov.addEventListener("mousedown", (e) => { if (!menuG.hidden && !menuG.contains(e.target)) menuG.hidden = true; }, true);
+  // Clique fora do menu fecha o menu (o «⋯» que o abriu trata o próprio clique).
+  ov.addEventListener("mousedown", (e) => { if (!menuG.hidden && !menuG.contains(e.target) && !(menuG._opener && menuG._opener.contains(e.target))) fecharMenuGrifo(false); }, true);
   // Sobre um grifo do PDF o cursor vira «mão» (o grifo é clicável).
   let quadroCursor = 0;
   caixa.addEventListener("mousemove", (e) => {
@@ -541,7 +618,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     }
     barra.hidden = false;
     barra.style.top = Math.max(8, s.rect.top - 44) + "px";
-    barra.style.left = Math.max(8, Math.min(window.innerWidth - 200, s.rect.left)) + "px";
+    barra.style.left = Math.max(8, Math.min(window.innerWidth - (barra.offsetWidth || 200) - 8, s.rect.left)) + "px";
     barra._sel = s;
   }
   let mouseApertado = false;
@@ -580,10 +657,11 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const b = e.target.closest("button");
     if (!b) return;
     // GERAR: captura o texto e a origem ANTES de soltar a seleção; não grifa nada.
-    if (b.hasAttribute("data-gerar")) {
+    if (b.hasAttribute("data-gerar") || b.hasAttribute("data-perguntar")) {
       const texto = s.soPdf ? String(s.selecionado || "").replace(/\s+/g, " ").trim() : (pg().texto || "").slice(s.inicio, s.fim);
       barra.hidden = true;
-      gerarDoTrecho(texto);
+      if (b.hasAttribute("data-gerar")) gerarDoTrecho(texto);
+      else { window.getSelection().removeAllRanges(); perguntarDoTrecho(texto); }
       return;
     }
     salvarComentarios();
@@ -616,7 +694,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     rascunho = "";
     const ta = caixa.querySelector(".leitor-nota-pag");
     if (ta) ta.value = "";
-    toast("Nota guardada na Caixa de entrada.", "ok");
+    toast("Nota guardada no Caderno, em «Caixa de entrada».", "ok");
     return true;
   }
   // Antes de sair da página (ou fechar): nota escrita e não guardada → pergunta.
@@ -652,6 +730,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", String(on));
     });
+    if (nova === "texto" && modo === "pdf") montarPdf();
   }
   async function irParaIndice(novo, abaDepois) {
     if (novo === idx || novo < 0 || novo > paginas.length - 1) return;
@@ -661,7 +740,11 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     desenhar();
   }
 
-  caixa.addEventListener("input", (e) => { if (e.target.classList && e.target.classList.contains("leitor-nota-pag")) rascunho = e.target.value; });
+  caixa.addEventListener("input", (e) => {
+    if (!e.target.classList) return;
+    if (e.target.classList.contains("leitor-nota-pag")) rascunho = e.target.value;
+    if (e.target.classList.contains("ann-nota")) crescer(e.target);
+  });
   caixa.addEventListener("click", async (e) => {
     // Clique (sem arrastar) sobre um grifo do PDF: abre o menu do grifo.
     if (modo === "pdf" && !reancorandoId && e.target.closest(".leitor-pdf-pag") && window.getSelection().isCollapsed) {
@@ -672,8 +755,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (!t || t.disabled) return;
     if (t.dataset.zoom) return mudarZoom(t.dataset.zoom);
     if (t.hasAttribute("data-imprimir")) return imprimirPdf();
-    if (t.dataset.ajustarAnn) return ajustarGrifo(t.dataset.ajustarAnn);
-    if (t.dataset.gerarAnn) { const a = anots().find((z) => z.id === t.dataset.gerarAnn); if (a) gerarDoTrecho(a.citacao); return; }
+    if (t.dataset.menuAnn) {
+      if (!menuG.hidden && menuG._opener === t) return fecharMenuGrifo(true);
+      return abrirMenuGrifo(t.dataset.menuAnn, 0, 0, t);
+    }
     if (t.matches("[data-fechar]")) return fechar();
     if (t.dataset.modo) {
       if (t.dataset.modo === modo) return;
@@ -687,8 +772,6 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (t.dataset.aba) { salvarComentarios(); aba = t.dataset.aba; return desenhar(); }
     if (t.dataset.irPag) { const i = paginas.findIndex((p) => p.n === Number(t.dataset.irPag)); if (i >= 0) irParaIndice(i, "notas"); return; }
     if (t.dataset.reancorar) { reancorandoId = t.dataset.reancorar; aba = "texto"; if (modo !== "texto") modo = "texto"; desenhar(); return toast("Selecione no texto o trecho certo desta anotação."); }
-    if (t.dataset.mudarCor) { salvarComentarios(); store.editarAnotacao(t.dataset.id, { cor: t.dataset.mudarCor }); return desenhar(); }
-    if (t.dataset.apagar) return apagarGrifo(t.dataset.apagar);
     // Clique num grifo do texto: o mesmo menu do grifo (sem atrapalhar quem está selecionando).
     if (t.matches("mark[data-ann]")) { if (window.getSelection().isCollapsed && !reancorandoId) abrirMenuGrifo(t.dataset.ann, e.clientX, e.clientY); return; }
     if (t.matches("[data-nota-pagina]")) guardarNota();
@@ -702,10 +785,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   const teclas = (e) => {
     // Outra janela por cima (ex.: o Estúdio aberto pelo «Gerar», a pergunta da nota): as teclas são dela.
     if (e.target && e.target !== document.body && !ov.contains(e.target)) return;
-    if (e.target && barra.contains(e.target)) return; // a barra trata as próprias teclas (Escape fecha só ela)
+    if (e.target && (barra.contains(e.target) || menuG.contains(e.target))) return; // barra e menu tratam as próprias teclas (Escape fecha só eles)
     // Esc: a pergunta da nota (se houver) abre DEPOIS deste evento; aberta durante ele, o mesmo
     // Esc chegava a ela e a fechava na hora.
-    if (e.key === "Escape" && !menuG.hidden) { e.preventDefault(); e.stopPropagation(); menuG.hidden = true; return; }
+    if (e.key === "Escape" && !menuG.hidden) { e.preventDefault(); e.stopPropagation(); fecharMenuGrifo(true); return; }
     if (e.key === "Escape" && reancorandoId) { e.preventDefault(); e.stopPropagation(); reancorandoId = null; desenhar(); toast("Ajuste do trecho cancelado."); return; }
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTimeout(() => fechar(), 0); return; }
     if (modo === "pdf" && (e.ctrlKey || e.metaKey) && !e.altKey) {
