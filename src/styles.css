@@ -9511,3 +9511,13 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .leitor-ia { background: var(--surface-2); color: var(--text); }
 .leitor-ia:hover { background: var(--surface); }
 .leitor-gerar { white-space: nowrap; }
+
+/* v0.26g · Perguntar à IA: o contexto que vai junto, recolhido e discreto. */
+.ia-ctx { margin: 6px 0 2px; }
+.ia-ctx > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.ia-ctx > summary::-webkit-details-marker { display: none; }
+.ia-ctx > summary .ico { width: 14px; height: 14px; flex: none; }
+.ia-ctx > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+.ia-ctx-fonte { margin-top: 8px; }
+.ia-ctx-txt { margin: 2px 0 0; max-height: 220px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ia-ctx-txt mark { background: var(--primary-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
