@@ -12,6 +12,7 @@
 // A nota da página não se perde: o rascunho sobrevive a redesenhos e, ao trocar de página ou
 // fechar com uma nota escrita e não guardada, o leitor pergunta se quer guardar.
 
+import { registrarGuardaDeSaida } from "./saida.js";
 import { esc } from "./util.js";
 import { icone } from "./icones.js";
 import { toast, confirmar, escolher, prenderFoco, fecharAnimado } from "./ui.js";
@@ -369,7 +370,14 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     return true;
   }
   // Antes de sair da página (ou fechar): nota escrita e não guardada → pergunta.
-  async function podeSairDaPagina() {
+  // Pergunta já aberta (Esc e, em seguida, o X da janela): a segunda chamada espera a mesma
+  // resposta em vez de empilhar outro aviso.
+  let perguntaAberta = null;
+  function podeSairDaPagina() {
+    if (!perguntaAberta) perguntaAberta = perguntarSobreNota().finally(() => { perguntaAberta = null; });
+    return perguntaAberta;
+  }
+  async function perguntarSobreNota() {
     salvarComentarios();
     if (!rascunho.trim()) return true;
     const v = await escolher(`Você escreveu uma nota na pág. ${pg().n} e ainda não guardou. Quer guardar a nota?`, [
@@ -380,8 +388,20 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (v === "guardar") return guardarNota();
     if (v === "descartar") { rascunho = ""; return true; }
     const ta = caixa.querySelector(".leitor-nota-pag");
-    if (ta) { aba = "notas"; caixa.querySelector(".leitor-corpo")?.classList.replace("aba-texto", "aba-notas"); ta.focus(); }
+    if (ta) { mostrarAba("notas"); ta.focus(); }
     return false;
+  }
+  // Celular: troca a aba sem redesenhar (preserva o foco e o texto do campo). Corpo, botões e
+  // aria-selected mudam juntos.
+  function mostrarAba(nova) {
+    aba = nova;
+    const corpo = caixa.querySelector(".leitor-corpo");
+    if (corpo) { corpo.classList.remove("aba-texto", "aba-notas"); corpo.classList.add(`aba-${nova}`); }
+    caixa.querySelectorAll(".leitor-abas [data-aba]").forEach((b) => {
+      const on = b.dataset.aba === nova;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", String(on));
+    });
   }
   async function irParaIndice(novo, abaDepois) {
     if (novo === idx || novo < 0 || novo > paginas.length - 1) return;
@@ -448,12 +468,15 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     soltarFoco();
     fecharAnimado(ov);
     window.removeEventListener("beforeunload", aoSairDaJanela);
+    tirarGuardaDeSaida();
     if (aberto && aberto.fechar === fechar) aberto = null;
     return true;
   }
   // Fechar a janela ou recarregar a página com nota escrita: o navegador pede confirmação.
   function aoSairDaJanela(e) { if (rascunho.trim()) { e.preventDefault(); e.returnValue = ""; } }
   window.addEventListener("beforeunload", aoSairDaJanela);
+  // App de computador: o X da janela passa por aqui antes de gravar e encerrar (ver saida.js).
+  const tirarGuardaDeSaida = registrarGuardaDeSaida(() => podeSairDaPagina());
   aberto = { fechar };
   desenhar();
   return aberto;
