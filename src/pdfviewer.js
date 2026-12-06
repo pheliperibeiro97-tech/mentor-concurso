@@ -223,12 +223,14 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
   }
 
   // Ajusta a "moldura" de cada página ao zoom atual (antes mesmo de renderizar).
+  // Largura em CSS que dá um número INTEIRO de pixels físicos (nitidez em 125%/150%).
+  function largCss() { const d = window.devicePixelRatio || 1; return Math.round(baseW * escala * d) / d; }
   function dimensionar() {
-    const w = Math.round(baseW * escala);
+    const w = largCss();
     for (const wrap of wrappers) {
       wrap.style.width = w + "px";
       // A camada de texto do pdf.js v4 posiciona os spans a partir desta variável.
-      wrap.style.setProperty("--scale-factor", String(escala));
+      wrap.style.setProperty("--scale-factor", String(w / baseW));
       if (!renderizada.has(parseInt(wrap.dataset.pagina, 10))) wrap.style.minHeight = Math.round(w * 1.3) + "px";
     }
   }
@@ -240,11 +242,17 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
     const canvas = wrap.querySelector("canvas");
     const camada = wrap.querySelector(".textLayer");
     const page = await pdf.getPage(n);
-    const viewport = page.getViewport({ scale: escala });
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
+    // NITIDEZ: o buffer do canvas acompanha os pixels FÍSICOS da tela (Windows em 125%/150%).
+    // Sem isso a página era desenhada em pixels CSS e o navegador a ampliava: texto borrado.
+    const cssW = largCss();
+    const viewport = page.getViewport({ scale: cssW / baseW });
+    const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(24e6 / Math.max(1, viewport.width * viewport.height)));
+    const bufW = Math.round(cssW * dpr), bufH = Math.round(viewport.height * dpr);
+    canvas.width = bufW;
+    canvas.height = bufH;
     wrap.style.minHeight = "";
-    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    const sx = bufW / viewport.width, sy = bufH / viewport.height;
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport, transform: sx !== 1 || sy !== 1 ? [sx, 0, 0, sy, 0, 0] : null }).promise;
     // Camada de TEXTO por cima: é o que permite selecionar e copiar (o canvas é só pixels).
     try {
       camada.innerHTML = "";

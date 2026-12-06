@@ -5,7 +5,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
-import { criarAncora, localizar as localizarAncora } from "./ancoras.js";
+import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
 import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
@@ -7887,6 +7887,17 @@ export const store = {
     commit();
     return a;
   },
+  // Grifo feito no PDF cujo trecho não está no texto extraído da página: ancora na camada do PDF.
+  addAnotacaoPdf({ docId, pagina, selecionado, posCamada = 0, contexto = {}, cor = "amarelo", nota = "" }) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d || !Array.isArray(d.paginas) || !d.paginas.some((p) => p.n === pagina)) return null;
+    const anc = criarAncoraPdf(selecionado, posCamada, contexto);
+    if (!anc) return null;
+    const a = { id: uid("anot"), docId, pagina, ...anc, cor: ["amarelo", "verde", "vermelho"].includes(cor) ? cor : "amarelo", nota: String(nota || "").trim().slice(0, 2000), topicoId: this.topicoDaPagina(d, pagina), estado: "ok", criadoEm: nowISO() };
+    state.anotacoes = [...(state.anotacoes || []), a];
+    commit();
+    return a;
+  },
   editarAnotacao(id, { nota, cor }) {
     const a = (state.anotacoes || []).find((x) => x.id === id);
     if (!a) return null;
@@ -7911,7 +7922,7 @@ export const store = {
     let mudou = false;
     const out = [];
     for (const a of state.anotacoes || []) {
-      if (a.docId !== docId || a.pagina !== pagina) continue;
+      if (a.docId !== docId || a.pagina !== pagina || a.soPdf) continue; // «só no PDF»: o texto não a tem
       const l = localizarAncora(pg.texto || "", a);
       const estado = l.estado === "revalidar" ? "revalidar" : "ok";
       if (l.estado === "movida") { a.inicio = l.inicio; mudou = true; }
@@ -7928,6 +7939,17 @@ export const store = {
     const pg = d && Array.isArray(d.paginas) ? d.paginas.find((p) => p.n === a.pagina) : null;
     const anc = pg && criarAncora(pg.texto || "", inicio, fim);
     if (!anc) return null;
+    for (const k of ["soPdf", "esqueleto", "posCamada"]) delete a[k];
+    Object.assign(a, anc, { estado: "ok" });
+    commit();
+    return a;
+  },
+  // Ajustar (aumentar/diminuir) um grifo selecionando no PDF um trecho que o texto não tem.
+  reancorarAnotacaoPdf(id, { selecionado, posCamada = 0, contexto = {} } = {}) {
+    const a = (state.anotacoes || []).find((x) => x.id === id);
+    const anc = a && criarAncoraPdf(selecionado, posCamada, contexto);
+    if (!anc) return null;
+    for (const k of ["inicio", "fim"]) delete a[k];
     Object.assign(a, anc, { estado: "ok" });
     commit();
     return a;

@@ -17,9 +17,19 @@ export function limparRuidoDePaginas(paginas) {
   const arr = paginas || [];
   if (arr.length < 2) return arr;
   const norm = (l) => l.trim().toLowerCase().replace(/\s+/g, " ").replace(/\d+/g, "#"); // ignora números (variam por página)
+  // Cabeçalho/rodapé mora nas PONTAS da página: só as 3 primeiras e as 3 últimas linhas com
+  // texto contam e podem sair. Repetição no meio é conteúdo (as alternativas de uma lista de
+  // questões, «Leia as afirmativas a seguir:», «Marque a alternativa CORRETA:» se repetem em toda
+  // página e eram apagadas do material).
+  const FAIXA = 3;
+  const faixaDe = (linhas) => {
+    const cheias = linhas.map((l, i) => (l.trim().length >= 3 ? i : -1)).filter((i) => i >= 0);
+    return new Set([...cheias.slice(0, FAIXA), ...cheias.slice(-FAIXA)]);
+  };
   const freq = {};
   for (const p of arr) {
-    const unicas = new Set((p.texto || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 3).map(norm));
+    const linhas = (p.texto || "").split(/\r?\n/);
+    const unicas = new Set([...faixaDe(linhas)].map((i) => norm(linhas[i])));
     for (const k of unicas) freq[k] = (freq[k] || 0) + 1;
   }
   const corte = Math.max(2, Math.ceil(arr.length * 0.6)); // repete em ≥60% das páginas = cabeçalho/rodapé
@@ -34,12 +44,16 @@ export function limparRuidoDePaginas(paginas) {
     if (t.length <= 90 && /^(cpf|cnpj|telefone|tel|e-?mail|e_?mail|nome|matr[íi]cula|aluno|assinante|login|usu[áa]rio)\s*[:\-]/i.test(t)) return true;
     if (/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/.test(t)) return true; // CPF solto na linha
     if (/^[\w.+-]+@[\w-]+\.[\w.-]{2,}$/.test(t)) return true; // e-mail solto na linha
-    return arr.length >= 3 && t.length <= 80 && (freq[norm(t)] || 0) >= corte;
+    return false;
   };
-  return arr.map((p) => ({
-    ...p,
-    texto: (p.texto || "").split(/\r?\n/).filter((l) => !ehRuido(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim(),
-  }));
+  // Repetida NA FAIXA das pontas em ≥60% das páginas = cabeçalho/rodapé.
+  const repetida = (t) => arr.length >= 3 && t.length <= 80 && (freq[norm(t)] || 0) >= corte;
+  return arr.map((p) => {
+    const linhas = (p.texto || "").split(/\r?\n/);
+    const naFaixa = faixaDe(linhas);
+    const fica = (l, i) => !ehRuido(l) && !(naFaixa.has(i) && repetida(l.trim()));
+    return { ...p, texto: linhas.filter(fica).join("\n").replace(/\n{3,}/g, "\n\n").trim() };
+  });
 }
 
 // Edital de concurso é um documento inteiro: vagas, inscrição, recursos, cronograma, modelos

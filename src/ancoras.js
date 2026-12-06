@@ -103,14 +103,36 @@ function ocorrenciaMaisProxima(palheiro, agulha, perto) {
   return melhor;
 }
 
+// Com o trecho REPETIDO na página («Prefeitura de Altinho - PE» em todas as questões), a
+// distância não basta: o texto extraído e a camada do PDF nem sempre têm a mesma ordem (cabeçalho,
+// colunas, metadados que o extrator põe no fim), e a ocorrência «mais perto» era outra. Desempata
+// pelo CONTEXTO: quantas letras antes e depois coincidem com o que cerca a seleção na origem.
+// Empate de contexto: a mais perto. Tudo em esqueleto (compactar).
+const CTX = 40;
+function ocorrenciaPorContexto(palheiro, agulha, perto, antes = "", depois = "") {
+  let melhor = -1, melhorNota = -1;
+  for (let i = palheiro.indexOf(agulha); i !== -1; i = palheiro.indexOf(agulha, i + 1)) {
+    let a = 0;
+    while (a < antes.length && i - 1 - a >= 0 && palheiro[i - 1 - a] === antes[antes.length - 1 - a]) a++;
+    let d = 0;
+    const f = i + agulha.length;
+    while (d < depois.length && f + d < palheiro.length && palheiro[f + d] === depois[d]) d++;
+    const nota = a + d;
+    if (nota > melhorNota || (nota === melhorNota && Math.abs(i - perto) < Math.abs(melhor - perto))) { melhor = i; melhorNota = nota; }
+  }
+  return melhor;
+}
+
 // Trecho selecionado no PDF → { inicio, fim } no texto da página, ou null se não estiver lá.
 // `posAprox` é a posição (no esqueleto da camada) onde a seleção começa: com o mesmo trecho
 // repetido na página, desempata pela ocorrência no mesmo lugar.
-export function selecaoPdfNaPagina(textoPagina, selecionado, posAprox = 0) {
+// `contexto` = { antes, depois }: texto em volta da seleção na camada (desempata repetições).
+export function selecaoPdfNaPagina(textoPagina, selecionado, posAprox = 0, contexto = {}) {
   const pag = compactar(textoPagina);
   const sel = compactar(selecionado).s;
   if (!sel) return null;
-  const i = ocorrenciaMaisProxima(pag.s, sel, posAprox);
+  const antes = compactar(contexto.antes || "").s.slice(-CTX), depois = compactar(contexto.depois || "").s.slice(0, CTX);
+  const i = ocorrenciaPorContexto(pag.s, sel, posAprox, antes, depois);
   if (i < 0) return null;
   return { inicio: pag.idx[i], fim: pag.idx[i + sel.length - 1] + 1 };
 }
@@ -123,6 +145,32 @@ export function trechoNaCamada(textoPagina, inicio, fim, camada) {
   if (!alvo) return null;
   let perto = pag.idx.findIndex((x) => x >= inicio);
   if (perto < 0) perto = 0;
-  const i = ocorrenciaMaisProxima(camada, alvo, perto);
+  // Contexto da anotação no texto da página → a mesma ocorrência na camada do PDF.
+  const antes = compactar(String(textoPagina || "").slice(Math.max(0, inicio - 200), inicio)).s.slice(-CTX);
+  const depois = compactar(String(textoPagina || "").slice(fim, fim + 200)).s.slice(0, CTX);
+  const i = ocorrenciaPorContexto(camada, alvo, perto, antes, depois);
   return i < 0 ? null : [i, i + alvo.length];
+}
+
+// ---- v0.26d: grifo feito no PDF que não existe no texto extraído da página ----
+// (figura com texto, tabela, página escaneada, ordem de leitura diferente). Fica ancorado na
+// própria camada de texto do PDF: citação + contexto em esqueleto + posição aproximada.
+export function criarAncoraPdf(selecionado, posCamada = 0, contexto = {}) {
+  const citacao = String(selecionado || "").replace(/\s+/g, " ").trim();
+  const esq = compactar(citacao).s;
+  if (esq.length < 2) return null;
+  return {
+    soPdf: true,
+    citacao: citacao.slice(0, 2000),
+    esqueleto: esq,
+    prefixo: compactar(contexto.antes || "").s.slice(-CTX),
+    sufixo: compactar(contexto.depois || "").s.slice(0, CTX),
+    posCamada: Math.max(0, Number(posCamada) || 0),
+  };
+}
+// Âncora «só no PDF» → [início, fim) no esqueleto da camada, ou null se o trecho não está lá.
+export function ancoraPdfNaCamada(anc, camada) {
+  if (!anc || !anc.esqueleto || !camada) return null;
+  const i = ocorrenciaPorContexto(camada, anc.esqueleto, anc.posCamada || 0, anc.prefixo || "", anc.sufixo || "");
+  return i < 0 ? null : [i, i + anc.esqueleto.length];
 }

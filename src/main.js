@@ -6,7 +6,7 @@ import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import { store } from "./store.js";
 import { tentarSerAbaDona, pedirArmazenamentoPersistente } from "./persistence.js";
-import { toast, toastCarregando, plural, confirmar, pedirTexto } from "./ui.js";
+import { toast, toastCarregando, plural, confirmar, pedirTexto, escolher } from "./ui.js";
 import { preencherEntradaUnica } from "./entrada-unica.js";
 import { esc, fmtMMSS } from "./util.js";
 import { montarChat, atualizarChatVisibilidade } from "./chat.js";
@@ -1195,6 +1195,29 @@ function mostrarTelaRecuperacao(msg) {
   document.body.appendChild(tela);
 }
 
+// Antes de fechar a janela: as guardas de saída (saida.js). Devolve true para sair.
+async function conferirAntesDeSair() {
+  const perguntarFalha = async (e) => {
+    const motivo = String((e && e.message) || e || "erro desconhecido").slice(0, 160);
+    const v = await escolher(
+      `Não consegui conferir se há uma nota sem guardar no leitor (${motivo}). Se sair agora, ela pode se perder. A falha ficou registrada no diagnóstico (Configurações › Relatar um problema).`,
+      [
+        { label: "Continuar no app", value: "ficar", cls: "btn-primary" },
+        { label: "Sair mesmo assim", value: "sair" },
+      ]
+    );
+    return v === "sair";
+  };
+  try {
+    const { podeSairDoApp } = await import("./saida.js");
+    return await podeSairDoApp({ aoFalhar: perguntarFalha });
+  } catch (e) {
+    // Nem o registro de guardas carregou: o mesmo aviso, com o registro feito aqui.
+    try { registrarErro("saida", "Não consegui carregar a verificação antes de fechar: " + String((e && e.message) || e), e && e.stack); } catch (_) {}
+    try { return await perguntarFalha(e); } catch (_) { return false; }
+  }
+}
+
 // Ao fechar: no desktop intercepta o fechamento e só fecha depois de tentar sincronizar
 // (com teto de tempo para nunca travar o fechamento); na web é best-effort ao sair.
 async function ligarSyncAoFechar() {
@@ -1211,10 +1234,9 @@ async function ligarSyncAoFechar() {
         if (fechando) return; // já estamos saindo
         fechando = true;
         // Algo por guardar (nota escrita no leitor): pergunta antes; «Continuar» cancela o fechamento.
-        try {
-          const { podeSairDoApp } = await import("./saida.js");
-          if (!(await podeSairDoApp())) { fechando = false; return; }
-        } catch (_) { /* sem guardas: segue fechando */ }
+        // Se a verificação FALHAR, o app não sai calado: mostra o motivo, registra no diagnóstico
+        // e o aluno escolhe ficar ou sair mesmo assim (fechar a pergunta = ficar).
+        if (!(await conferirAntesDeSair())) { fechando = false; return; }
         // GRAVAR ANTES DE SINCRONIZAR. O fechamento esperava só pela nuvem e ia embora sem
         // esperar a escrita local: uma sessão registrada nos últimos 250 ms (o debounce do
         // `persist`) morria com a janela. E subir para o cofre um estado que não foi gravado

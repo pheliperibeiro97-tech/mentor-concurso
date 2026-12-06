@@ -11,7 +11,7 @@ import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
 import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
-import { extrairPdfPaginas, rasterizarPaginas, rasterizarPaginasStream, arquivoParaBase64 } from "../pdf.js";
+import { extrairPdfPaginas, rasterizarPaginas, rasterizarPaginasStream, arquivoParaBase64, ehExportQuestoes } from "../pdf.js";
 import { extrairTextoArquivo } from "../ia-provider.js";
 import { abrirVisualizadorPdf } from "../pdfviewer.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
@@ -1076,7 +1076,12 @@ export default function renderDocumentos(root, app) {
       }
     },
     "descartar-pdf": async (el) => {
-      if (await confirmar("Descartar o PDF original deste material? O texto extraído é mantido, mas você perde o visualizador de PDF e o OCR por página.")) {
+      const dd = store.get().documentos.find((x) => x.id === el.getAttribute("data-id"));
+      const vinculado = !!(dd && dd.caminhoOriginal && /\.pdf$/i.test(dd.caminhoOriginal) && store.podeVincularArquivo());
+      const aviso = vinculado
+        ? "Descartar a cópia do PDF guardada no app? O texto, o sumário e as anotações ficam. O «Ler» continua mostrando o PDF pelo arquivo original vinculado no computador; «Abrir PDF» e a leitura de página pela Visão deixam de funcionar."
+        : "Descartar o PDF original deste material? O texto extraído e as anotações ficam, mas você perde a vista PDF do «Ler», o «Abrir PDF» e a leitura de página pela Visão.";
+      if (await confirmar(aviso)) {
         store.descartarBinarioDoc(el.getAttribute("data-id"));
         toast("PDF original descartado (texto mantido).");
       }
@@ -1845,7 +1850,8 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
                 // Progresso real: 1.289 páginas levam minutos, e a etapa ficava só "Lendo o PDF".
                 { onProgresso: (feita, total) => painel.set("ler", "ativa", `página ${feita} de ${total}`) }
               );
-              const paginas = limparRuidoDePaginas(paginasBrutas);
+              // Exportação de caderno de questões (Qconcursos, TEC): texto BRUTO, como em extrairPdf.
+              const paginas = ehExportQuestoes(paginasBrutas.map((p) => p.texto || "").join(" ")) ? paginasBrutas : limparRuidoDePaginas(paginasBrutas);
               texto = paginas.map((p) => p.texto || "").join("\n\n").trim();
               painel.set("ler", "ok", `${plural(numPaginas || paginas.length, "página", "páginas")}${(numPaginas || 0) > 400 ? ". Material grande, gerações podem demorar" : ""}`);
               painel.set("sumario", "ativa");
