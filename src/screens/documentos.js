@@ -813,7 +813,7 @@ export default function renderDocumentos(root, app) {
     "ler-anotar": async (el) => {
       el.closest("details")?.removeAttribute("open");
       const { abrirLeitor } = await import("../leitor.js");
-      abrirLeitor(app, el.getAttribute("data-id"), 1);
+      abrirLeitor(app, el.getAttribute("data-id")); // v0.27: na última página lida neste aparelho
     },
     "doc-mostrar-mais": () => {
       limiteLista += 100;

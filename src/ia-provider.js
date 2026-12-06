@@ -2485,6 +2485,48 @@ async function transcreverPartesRaw(cfg, { conteudo }) {
   return parseJSON(texto);
 }
 
+// DITADO NO CHAT (v0.27): o aluno fala a mensagem em vez de digitar. Volta SÓ o texto, que vai
+// para o campo do chat para ele revisar e enviar: não é pergunta à IA, é transcrição. Gemini com a
+// chave do aluno (a gratuita serve), com a mesma troca de modelo e de chave das outras chamadas.
+export const SYS_DITADO =
+  "Você transcreve um DITADO curto em português do Brasil: é a mensagem que um estudante de concurso público vai mandar ao " +
+  "tutor dele. Devolva SÓ o texto falado, com pontuação, acentos e maiúsculas corretos, como a pessoa escreveria. " +
+  "Grafe termos jurídicos e siglas na forma usual (art. 5º, § 2º, inciso III, CF/88, CPC, STF, STJ, Súmula 7). " +
+  "Não responda à mensagem, não resuma, não comente, não traduza e não acrescente nada; tire só hesitações (ãh, é…) e " +
+  "repetições acidentais. Se não houver fala compreensível, devolva o texto vazio.";
+export async function transcreverDitado(cfg, { dataB64, mimeType }) {
+  if (!iaDisponivel(cfg) || cfg.iaProvider !== "gemini") {
+    const e = new Error("O ditado usa o Gemini. Conecte o Gemini em Configurações (a chave gratuita serve).");
+    e.code = "IA_OFFLINE";
+    throw e;
+  }
+  const conteudo = [{ inlineData: { mimeType: mimeAudioGemini(mimeType), data: dataB64 } }, { text: "Transcreva o ditado." }];
+  return geminiResiliente(cfg, (c) => transcreverDitadoRaw(c, { conteudo }));
+}
+async function transcreverDitadoRaw(cfg, { conteudo }) {
+  conferirTeto(cfg);
+  const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
+  const body = {
+    contents: [{ role: "user", parts: conteudo }],
+    systemInstruction: { parts: [{ text: comRegraDeSeguranca(SYS_DITADO) }] },
+    generationConfig: { temperature: 0, ...(/^gemini-2\.5/.test(modelo) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+  };
+  const resp = await fetchIA(url, { method: "POST", headers: cabecalhosGemini(cfg), body: JSON.stringify(body) }, "Gemini (ditado)", 60000);
+  const data = await resp.json();
+  registrarUso(modelo, data && data.usageMetadata, "ditado", SYS_DITADO);
+  const cand = data && data.candidates && data.candidates[0];
+  const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
+  // Vazio com término normal = não havia fala; vazio por bloqueio ou corte = erro de verdade.
+  const fr = cand && cand.finishReason;
+  if (!texto.trim() && fr && fr !== "STOP") {
+    const e = new Error(`A transcrição não retornou conteúdo (${fr}).`);
+    e.code = fr;
+    throw e;
+  }
+  return texto.replace(/[ \t]+\n/g, "\n").trim();
+}
+
 // COMPARAÇÃO AULA × MATERIAL (Onda 8; regras e conferência em src/comparacao.js). A transcrição
 // vem com [m:ss] por trecho; o material, com rótulos M1, M2… A IA não decide quem está certo:
 // descreve as duas versões, e a explicação provável vai em `observacao` (o app mostra como

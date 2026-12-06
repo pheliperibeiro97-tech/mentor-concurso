@@ -6,7 +6,11 @@
 //  - menu «/» no começo de um bloco (filtra enquanto digita; Enter aplica);
 //  - atalhos de digitação: «# », «## », «### », «- », «* », «1. », «[] », «> », «! », «---»;
 //  - Ctrl+B/I/U (nativos), Ctrl+K (link), Tab/Shift+Tab (recuo);
-//  - lista de tarefas: clicar no quadradinho marca/desmarca.
+//  - lista de tarefas: clicar no quadradinho marca/desmarca;
+//  - EXPRESSÃO MATEMÁTICA (v0.27): expoente (x²), índice (x₂) e símbolos (− × ÷ √ π ≤ ≥…), pela
+//    barra, pelo menu «/» ou por Ctrl + . e Ctrl + , ;
+//  - Backspace logo depois de um atalho de digitação desfaz o atalho: «- 3 + 5» virava lista com
+//    tópicos e o sinal de menos sumia, sem caminho óbvio de volta (relato do usuário, 06/12/2026).
 // As CORES viram CLASSES (rt-mk-*/rt-tx-*): o sanitizador apaga `style` e `<font>` — por isso o
 // marca-texto e a cor do texto sumiam ao salvar (defeito antigo, achado em 01/12/2026).
 import { icone } from "./icones.js";
@@ -33,6 +37,18 @@ export const BLOCOS = [
   { id: "hr", rot: "Divisória", ico: "separator-horizontal", chave: "divisoria linha separador" },
   { id: "table", rot: "Tabela", ico: "table", chave: "tabela quadro comparativo" },
   { id: "code", rot: "Bloco de código", ico: "code", chave: "codigo code monoespacado" },
+  { id: "math", rot: "Expressão matemática", ico: "sigma", chave: "matematica conta formula expressao equacao simbolo expoente potencia indice raiz fracao menos sinal" },
+];
+
+// Símbolos do painel de expressão matemática (v0.27): contas, comparação, conjuntos e lógica
+// (Raciocínio Lógico e Matemática de concurso). O «−» é o sinal de menos de verdade (U+2212).
+export const SIMBOLOS_MAT = [
+  ["−", "Menos"], ["+", "Mais"], ["×", "Vezes"], ["÷", "Dividido por"], ["±", "Mais ou menos"], ["·", "Ponto (multiplicação)"], ["=", "Igual"], ["≠", "Diferente"],
+  ["≈", "Aproximadamente"], ["<", "Menor que"], [">", "Maior que"], ["≤", "Menor ou igual"], ["≥", "Maior ou igual"], ["√", "Raiz quadrada"], ["∛", "Raiz cúbica"], ["π", "Pi"],
+  ["∞", "Infinito"], ["°", "Grau"], ["½", "Um meio"], ["⅓", "Um terço"], ["¼", "Um quarto"], ["¾", "Três quartos"], ["∑", "Somatório"], ["Δ", "Delta"],
+  ["α", "Alfa"], ["β", "Beta"], ["θ", "Teta"], ["λ", "Lambda"], ["μ", "Mi"], ["σ", "Sigma"], ["→", "Se… então (condicional)"], ["↔", "Se e somente se"],
+  ["¬", "Negação (não)"], ["∧", "E (conjunção)"], ["∨", "Ou (disjunção)"], ["⊻", "Ou exclusivo"], ["∈", "Pertence"], ["∉", "Não pertence"], ["⊂", "Está contido"], ["∪", "União"],
+  ["∩", "Interseção"], ["∅", "Conjunto vazio"], ["∀", "Para todo"], ["∃", "Existe"], ["∴", "Portanto"], ["‰", "Por mil"],
 ];
 
 const btn = (cmd, ico, dica, extra = "") => `<button type="button" class="rt-btn" data-rt="${cmd}" ${extra} data-tip="${esc(dica)}" aria-label="${esc(dica)}">${icone(ico)}</button>`;
@@ -57,7 +73,7 @@ export function toolbarHTML({ arquivo = false } = {}) {
     <span class="rt-sep"></span>
     ${btn("ul", "list", "Lista com tópicos  ( - )")}${btn("ol", "list-ordered", "Lista numerada  ( 1. )")}${btn("check", "list-todo", "Lista de tarefas  ( [] )")}
     ${btn("callout", "message-square-quote", "Destaque  ( ! )")}${btn("toggle", "list-collapse", "Bloco recolhível")}${btn("hr", "separator-horizontal", "Divisória  ( --- )")}${btn("table", "table", "Tabela")}
-    ${btn("link", "link", "Link (Ctrl+K). Clique num link do texto para abrir no navegador; com o cursor nele, Ctrl+K edita.")}
+    ${btn("link", "link", "Link (Ctrl+K). Clique num link do texto para abrir no navegador; com o cursor nele, Ctrl+K edita.")}${btn("math", "sigma", "Expressão matemática: expoente (x²), índice (x₂) e símbolos como − × ÷ √ π ≤ ≥. Atalhos: Ctrl + . (expoente) e Ctrl + , (índice).", 'aria-haspopup="dialog"')}
     <span class="rt-sep"></span>
     ${btn("al-esq", "align-left", "Alinhar à esquerda")}${btn("al-centro", "align-center", "Centralizar")}${btn("al-direita", "align-right", "Alinhar à direita")}${btn("al-just", "align-justify", "Justificar")}
     ${btn("recuo1", "pilcrow-right", "Recuo da primeira linha (liga/desliga)")}
@@ -135,6 +151,7 @@ export function aplicarBloco(ed, id) {
     case "hr": document.execCommand("insertHTML", false, "<hr><p><br></p>"); break;
     case "toggle": document.execCommand("insertHTML", false, `<details class="rt-toggle" open><summary>Título do bloco</summary><p>Conteúdo (fica escondido ao recolher)</p></details><p><br></p>`); break;
     case "table": document.execCommand("insertHTML", false, `<table class="rt-tabela"><tbody><tr><th>Coluna 1</th><th>Coluna 2</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>`); break;
+    case "math": if (ed._rtAbrirMat) ed._rtAbrirMat(null); break; // painel, não bloco (ligarEditor)
     default: break;
   }
 }
@@ -330,7 +347,8 @@ function abrirMenuSlash(ed, aoMudar, antes) {
       const i = t.lastIndexOf("/");
       if (i < 0) return fecharMenuSlash();
       filtro = t.slice(i + 1).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-      if (filtro.length > 20 || /\s{2}/.test(filtro)) return fecharMenuSlash();
+      // «/» seguido de espaço é divisão («x / 2»), não comando: antes o Enter aplicava «Título 2».
+      if (/^\s/.test(filtro) || filtro.length > 20 || /\s{2}/.test(filtro)) return fecharMenuSlash();
       idx = 0; desenhar();
     },
   };
@@ -466,6 +484,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       ed.focus();
       const cmd = b.dataset.rt;
       const val = b.dataset.val;
+      if (cmd === "math") return abrirMat(b);
       if (cmd === "undo") return hist.desfazer();
       if (cmd === "redo") return hist.refazer();
       if (cmd === "link") return pedirLink();
@@ -536,9 +555,124 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     e.preventDefault();
     import("./abrir-link.js").then(({ abrirLinkExterno }) => abrirLinkExterno(href));
   });
+  // ---------------------------------------------------------- expressão matemática (v0.27)
+  // Painel junto do botão (ou do cursor, vindo do «/»): expoente e índice ligam/desligam como o
+  // negrito (digita-se a base, liga x², digita o expoente, desliga), e os símbolos entram no
+  // cursor. O painel fica aberto enquanto se digita a conta; Esc ou clique fora fecha.
+  let painelMat = null;
+  let selMat = null; // onde o cursor estava no editor (o painel pode ter o foco, no teclado)
+  function guardarSelMat() { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) selMat = s.getRangeAt(0).cloneRange(); }
+  function voltarAoEditor() {
+    ed.focus();
+    const s = getSelection();
+    if (selMat && !(s.rangeCount && ed.contains(s.anchorNode))) { s.removeAllRanges(); s.addRange(selMat); }
+  }
+  function atualizarEstadoMat() {
+    if (!painelMat) return;
+    for (const b of painelMat.querySelectorAll("[data-mat]")) {
+      let on = false;
+      try { on = document.queryCommandState(b.dataset.mat === "sup" ? "superscript" : "subscript"); } catch (_) { /* navegador antigo */ }
+      b.setAttribute("aria-pressed", String(!!on));
+      b.classList.toggle("on", !!on);
+    }
+  }
+  function foraDoMat(e) {
+    if (!painelMat || painelMat.contains(e.target) || (e.target.closest && e.target.closest('[data-rt="math"]'))) return;
+    fecharMat(false);
+  }
+  function fecharMat(devolver) {
+    if (!painelMat) return;
+    painelMat.remove();
+    painelMat = null;
+    document.removeEventListener("pointerdown", foraDoMat, true);
+    barra && barra.querySelector('[data-rt="math"]')?.setAttribute("aria-expanded", "false");
+    if (devolver) voltarAoEditor();
+  }
+  function abrirMat(ancora, { focarPainel = false } = {}) {
+    if (painelMat) return fecharMat(true);
+    guardarSelMat();
+    const p = document.createElement("div");
+    p.className = "rt-mat";
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", "Expressão matemática");
+    p.innerHTML = `<div class="rt-mat-cab"><b>Expressão matemática</b><button type="button" class="rt-mat-x" data-mat-fechar aria-label="Fechar" title="Fechar (Esc)">${icone("x")}</button></div>
+      <div class="rt-mat-modos" role="group" aria-label="Posição do número">
+        <button type="button" class="rt-mat-modo" data-mat="sup" aria-pressed="false" title="Expoente: liga e desliga (Ctrl + .)"><span class="rt-mat-ex" aria-hidden="true">x<sup>2</sup></span>Expoente</button>
+        <button type="button" class="rt-mat-modo" data-mat="sub" aria-pressed="false" title="Índice: liga e desliga (Ctrl + ,)"><span class="rt-mat-ex" aria-hidden="true">x<sub>2</sub></span>Índice</button>
+      </div>
+      <div class="rt-mat-grade" role="group" aria-label="Símbolos">${SIMBOLOS_MAT.map(([c, nome]) => `<button type="button" class="rt-mat-sim" data-sim="${esc(c)}" title="${esc(nome)}" aria-label="${esc(nome)}">${esc(c)}</button>`).join("")}</div>
+      <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>`;
+    document.body.appendChild(p);
+    painelMat = p;
+    ancora && ancora.setAttribute && ancora.setAttribute("aria-expanded", "true");
+    // Junto do botão ou do cursor; nunca fora da janela.
+    const r = (ancora && ancora.getBoundingClientRect()) || (selMat && selMat.getBoundingClientRect()) || ed.getBoundingClientRect();
+    const w = p.offsetWidth || 320, h = p.offsetHeight || 300;
+    const abaixo = r.bottom + 6 + h <= innerHeight - 8;
+    p.style.top = Math.max(8, abaixo ? r.bottom + 6 : r.top - h - 6) + "px";
+    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+    atualizarEstadoMat();
+    // Clique no painel não tira o cursor do editor (mouse); no teclado o foco anda no painel.
+    p.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+    p.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-mat-fechar")) return fecharMat(true);
+      const doTeclado = p.contains(document.activeElement);
+      voltarAoEditor();
+      if (b.dataset.mat) op(() => document.execCommand(b.dataset.mat === "sup" ? "superscript" : "subscript", false, null));
+      else if (b.dataset.sim) op(() => document.execCommand("insertText", false, b.dataset.sim));
+      guardarSelMat();
+      atualizarEstadoMat();
+      if (doTeclado) b.focus();
+    });
+    p.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return fecharMat(true); }
+      const bs = [...p.querySelectorAll("button:not([data-mat-fechar])")];
+      const i = bs.indexOf(document.activeElement);
+      if (i < 0) return;
+      const passo = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 8, ArrowUp: -8 }[e.key];
+      if (!passo) return;
+      e.preventDefault();
+      bs[Math.max(0, Math.min(bs.length - 1, i + passo))].focus();
+    });
+    document.addEventListener("pointerdown", foraDoMat, true);
+    if (focarPainel) p.querySelector("[data-mat]")?.focus();
+  }
+  // Pelo menu «/» (teclado): o painel abre junto do cursor, já com o foco nele.
+  ed._rtAbrirMat = () => setTimeout(() => abrirMat(null, { focarPainel: true }), 0);
+
+  // Atalho de digitação recém-aplicado («- » virou lista): Backspace logo em seguida volta ao texto.
+  let atalhoRecente = false;
+  const NOME_ATALHO = { ul: "lista com tópicos", ol: "lista numerada", check: "lista de tarefas", quote: "citação", callout: "destaque", h1: "título", h2: "título", h3: "título" };
+  function avisarAtalho(id) {
+    let n = 0;
+    try { n = Number(localStorage.getItem("mentor_rt_dica_atalho_v1")) || 0; } catch (_) { /* sem armazenamento */ }
+    if (n >= 3) return;
+    try { localStorage.setItem("mentor_rt_dica_atalho_v1", String(n + 1)); } catch (_) { /* sem armazenamento */ }
+    const conta = id === "ul" ? " Era um sinal de menos?" : "";
+    import("./ui.js").then(({ toast }) => toast(`Virou ${NOME_ATALHO[id] || "outro bloco"}.${conta} Aperte Backspace para voltar ao que você digitou.`, "ok", { duracao: 6000 }));
+  }
+
   ed.addEventListener("keydown", (e) => {
     if (estadoSlash && estadoSlash.tecla(e)) return;
     const mod = e.ctrlKey || e.metaKey;
+    if (atalhoRecente && e.key === "Backspace" && !mod && !e.shiftKey && !e.altKey && getSelection().isCollapsed) {
+      atalhoRecente = false;
+      e.preventDefault();
+      hist.desfazer(); // volta ao texto de antes do atalho («-»)…
+      document.execCommand("insertText", false, " "); // …com o espaço que disparou o atalho
+      return;
+    }
+    if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) atalhoRecente = false;
+    if (e.key === "Escape" && painelMat) { e.preventDefault(); fecharMat(true); return; }
+    // Expoente e índice (os atalhos do Google Docs): ligam/desligam como o negrito.
+    if (mod && !e.shiftKey && !e.altKey && (e.key === "." || e.key === ",")) {
+      e.preventDefault();
+      op(() => document.execCommand(e.key === "." ? "superscript" : "subscript", false, null));
+      atualizarEstadoMat();
+      return;
+    }
     // Desfazer/refazer pelo histórico do editor (Ctrl+Z; Ctrl+Y ou Ctrl+Shift+Z).
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) hist.refazer(); else hist.desfazer(); return; }
     if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); hist.refazer(); return; }
@@ -550,7 +684,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       const b = blocoAtual(ed) || ed;
       const t = textoAteCursor(b);
       for (const [re, id] of ATALHOS) {
-        if (re.test(t) && (b === ed || b.tagName === "P" || b.tagName === "DIV")) { e.preventDefault(); op(() => { apagarAntes(t.length); aplicarBloco(ed, id); }); return; }
+        if (re.test(t) && (b === ed || b.tagName === "P" || b.tagName === "DIV")) { e.preventDefault(); op(() => { apagarAntes(t.length); aplicarBloco(ed, id); }); atalhoRecente = true; avisarAtalho(id); return; }
       }
     }
     // v0.24 (K3): no bloco de código, Enter SAI (parágrafo novo abaixo) e Shift+Enter quebra a
@@ -613,6 +747,11 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   });
   ed.addEventListener("keyup", atualizarSeletorBloco);
   ed.addEventListener("mouseup", atualizarSeletorBloco);
+  // Painel de expressão aberto: acompanha o cursor (onde os símbolos entram e o estado do x²).
+  const seguirMat = () => { if (painelMat) { guardarSelMat(); atualizarEstadoMat(); } };
+  ed.addEventListener("keyup", seguirMat);
+  ed.addEventListener("mouseup", seguirMat);
+  ed.addEventListener("mousedown", () => { atalhoRecente = false; });
 }
 
 // HTML colado → estrutura limpa. Cores e realces viram as classes do editor quando casam com a

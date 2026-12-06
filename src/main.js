@@ -126,6 +126,48 @@ let rotaAtual = "hoje";
 let rotaRenderizada = null; // última rota efetivamente montada (p/ animar só na TROCA de tela)
 let params = {};
 let cleanupAtual = null;
+
+// ROLAGEM DO USUÁRIO MANDA (v0.27). Todo redesenho troca o #content por um elemento novo: o
+// gesto de rolagem em andamento (roda com inércia, touchpad, dedo) fica preso ao elemento velho
+// e morre ali, e a posição era devolvida quatro vezes seguidas, por cima do que o usuário
+// acabara de rolar. Com gravações em segundo plano (a sincronização ao abrir o app grava o
+// progresso a cada segundo), a tela «fingia que descia» e voltava. Agora o redesenho que não
+// veio de um gesto do usuário espera a rolagem parar, e a posição só é devolvida se ninguém
+// rolou depois do redesenho começar. Medido em dev/e2e/e2e-v027.mjs.
+const ROLAGEM_ATIVA_MS = 450;
+let rolagemDoUsuarioEm = -Infinity; // último sinal de rolagem do usuário (performance.now)
+let inerciaAte = -Infinity; // dedo solto: a página ainda desliza por inércia até este instante
+let arrastandoBarra = false; // arrastando a barra de rolagem com o mouse
+const usuarioRolando = () => { const t = performance.now(); return arrastandoBarra || t < inerciaAte || t - rolagemDoUsuarioEm < ROLAGEM_ATIVA_MS; };
+let deteccaoRolagemLigada = false;
+function ligarDeteccaoDeRolagem() {
+  if (deteccaoRolagemLigada) return;
+  deteccaoRolagemLigada = true;
+  const op = { capture: true, passive: true };
+  const marca = () => { rolagemDoUsuarioEm = performance.now(); };
+  document.addEventListener("wheel", marca, op);
+  document.addEventListener("touchmove", marca, op);
+  document.addEventListener("touchend", () => { inerciaAte = performance.now() + 900; }, op);
+  const TECLAS_ROLAGEM = new Set(["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End", " "]);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (!TECLAS_ROLAGEM.has(e.key) || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    // Espaço num botão, link ou controle aciona o controle (não rola): sem isto, o redesenho do
+    // clique pelo teclado esperaria meio segundo.
+    if (e.key === " " && t && t.closest && t.closest("button, a[href], summary, label, [role], [tabindex]:not(#content)")) return;
+    marca();
+  }, op);
+  // Clique comum (não na barra de rolagem) encerra a inércia: o redesenho do clique é imediato.
+  document.addEventListener("pointerdown", (e) => {
+    const el = e.target;
+    const naBarra = el && el.nodeType === 1 && el.scrollHeight > el.clientHeight && e.clientX >= el.getBoundingClientRect().left + el.clientLeft + el.clientWidth;
+    if (naBarra) { arrastandoBarra = true; marca(); return; }
+    inerciaAte = -Infinity; rolagemDoUsuarioEm = -Infinity;
+  }, op);
+  const soltar = () => { if (arrastandoBarra) { arrastandoBarra = false; marca(); } };
+  document.addEventListener("pointerup", soltar, op);
+  document.addEventListener("pointercancel", soltar, op);
+}
 // Sidebar de 2 níveis: quais grupos colapsáveis (Estudar/Praticar/Revisar) estão abertos.
 // O grupo que contém a rota ativa é sempre mantido aberto.
 let gruposNavAbertos = null;
@@ -804,12 +846,16 @@ function render(preservarScroll = true) {
   montarOrbs(document); // orb "vivo" (plasma canvas) em todo .orb novo; ignora os já montados
   ligarAutoOcultarFabs(content); // celular: os 3 flutuantes saem da frente ao rolar
   if (scrollAnterior) {
-    // Reforça a restauração em vários momentos: imediato, próximos frames e um tick.
-    // Evita o "pulo para o topo" quando o conteúdo recém-renderizado ainda não foi
-    // medido (o navegador faz clamp para 0 antes de o layout estabilizar) — caso típico
-    // ao responder uma questão, que re-renderiza a tela inteira.
-    const restaurar = () => { content.scrollTop = scrollAnterior; };
-    restaurar();
+    // O #content é novo e nasce no topo: a posição volta já. Depois, reforça nos próximos
+    // frames só se o navegador a cortou (conteúdo ainda sem medida; caso típico ao responder uma
+    // questão, que redesenha a tela inteira) e só se o usuário não rolou desde o redesenho: antes
+    // o reforço puxava de volta a rolagem que ele tinha acabado de fazer.
+    const inicio = performance.now();
+    content.scrollTop = scrollAnterior;
+    const restaurar = () => {
+      if (rolagemDoUsuarioEm > inicio || inerciaAte > inicio + 900 || arrastandoBarra) return;
+      if (Math.abs(content.scrollTop - scrollAnterior) > 1) content.scrollTop = scrollAnterior;
+    };
     requestAnimationFrame(() => { restaurar(); requestAnimationFrame(restaurar); });
     setTimeout(restaurar, 0);
   }
@@ -986,13 +1032,30 @@ async function bootstrap() {
   };
   // v0.24l: uma janela aberta SOBRE a página em edição (o link do editor, por exemplo) também conta
   // como edição: redesenhar ali recriava o editor e a seleção guardada apontava para o antigo.
-  const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && (ae.closest("[data-sem-rerender]") || (ae.closest(".modal-overlay") && document.querySelector("[data-sem-rerender]")))); };
+  // v0.27: o painel de expressão matemática do editor (.rt-mat) também (no teclado o foco anda nele).
+  const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && (ae.closest("[data-sem-rerender]") || (ae.closest(".modal-overlay, .rt-mat") && document.querySelector("[data-sem-rerender]")))); };
   const descarregar = () => { if (renderPendente && !editando()) { renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
   document.addEventListener("focusout", () => { if (renderPendente) setTimeout(descarregar, 900); });
   document.addEventListener("click", () => { if (renderPendente) setTimeout(descarregar, 0); });
+  // v0.27: gravação durante uma rolagem (sincronização, fila de conteúdo, autoanálise) espera a
+  // rolagem parar; várias gravações nesse meio viram um redesenho só.
+  ligarDeteccaoDeRolagem();
+  let esperaRolagem = null;
+  const redesenharQuandoParar = () => {
+    if (esperaRolagem) return;
+    const tentar = () => {
+      if (usuarioRolando()) { esperaRolagem = setTimeout(tentar, 150); return; }
+      esperaRolagem = null;
+      if (document.querySelector(".fc-foco")) return;
+      if (editando()) { renderPendente = true; return; }
+      renderMantendoFoco();
+    };
+    esperaRolagem = setTimeout(tentar, 150);
+  };
   store.subscribe(() => {
     if (document.querySelector(".fc-foco")) return;
     if (editando()) { renderPendente = true; return; }
+    if (usuarioRolando()) return redesenharQuandoParar();
     renderMantendoFoco();
   });
   render();

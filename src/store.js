@@ -8009,7 +8009,8 @@ export const store = {
   },
   // Nota rápida: a 1ª linha vira o título; o resto, parágrafos. Vai para o caderno escolhido
   // (padrão: Caixa de entrada) e guarda de que tela veio.
-  addNotaRapida({ texto, topicoId = null, cadernoId = null, tela = null }) {
+  // v0.27: a nota da página do leitor leva o material e a página (para imprimir junto dos grifos).
+  addNotaRapida({ texto, topicoId = null, cadernoId = null, tela = null, docId = null, pagina = null }) {
     const t = String(texto || "").replace(/\r/g, "").trim();
     if (!t) return null;
     const linhas = t.split("\n");
@@ -8019,7 +8020,7 @@ export const store = {
     const escH = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const conteudoHTML = (corpo || primeira).split(/\n{2,}/).map((p) => `<p>${escH(p).replace(/\n/g, "<br>")}</p>`).join("");
     const cad = cadernoId && (state.cadernos || []).some((x) => x.id === cadernoId) ? cadernoId : this.garantirCaixaEntrada().id;
-    return this.addResumo({ topicoId, titulo, conteudoHTML, cadernoId: cad, origem: { tipo: "nota-rapida", tela: tela || null } });
+    return this.addResumo({ topicoId, titulo, conteudoHTML, cadernoId: cad, origem: { tipo: "nota-rapida", tela: tela || null, ...(docId ? { docId, pagina: Number(pagina) || null } : {}) } });
   },
   // Gera um resumo (rascunho editável) a partir de uma fonte do próprio usuário.
   // Síncrona por desenho (monta HTML na hora). No aparelho leve, um material ainda não baixado

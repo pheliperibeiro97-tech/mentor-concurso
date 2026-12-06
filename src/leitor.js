@@ -9,6 +9,9 @@
 // «esqueleto» das letras (sem espaços e hifenização de linha). O que não for reencontrado com
 // segurança não é pintado em outro lugar.
 // No celular, página e notas viram abas («Página» e «Notas»).
+// v0.27: o número da página no topo é um campo (digita-se a página e Enter); «Ler» nos Materiais
+// abre onde o aluno parou neste aparelho; «Imprimir grifos e notas» imprime só o que foi grifado,
+// com os comentários e as notas de cada página, agrupado por página.
 // A nota da página não se perde: o rascunho sobrevive a redesenhos e, ao trocar de página ou
 // fechar com uma nota escrita e não guardada, o leitor pergunta se quer guardar.
 
@@ -24,9 +27,21 @@ const CHAVE_MODO = "mentor_leitor_modo_v1";
 const CHAVE_ZOOM = "mentor_leitor_zoom_v1";
 // Passos de zoom (100% = tamanho real do PDF na tela), como nos leitores de PDF dos navegadores.
 const PASSOS_ZOOM = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+// Última página lida de cada material, NESTE aparelho (não sincroniza: é posição de leitura).
+const CHAVE_ULTIMA = "mentor_leitor_ultima_v1";
+function lerUltimas() { try { return JSON.parse(localStorage.getItem(CHAVE_ULTIMA) || "{}") || {}; } catch (_) { return {}; } }
+export function ultimaPaginaLida(docId) { const u = lerUltimas()[docId]; return u && Number(u.n) > 0 ? Number(u.n) : null; }
+function guardarUltimaPagina(docId, n) {
+  const u = lerUltimas();
+  u[docId] = { n, em: Date.now() };
+  const ids = Object.keys(u);
+  if (ids.length > 400) ids.sort((a, b) => (u[a].em || 0) - (u[b].em || 0)).slice(0, ids.length - 400).forEach((k) => delete u[k]);
+  try { localStorage.setItem(CHAVE_ULTIMA, JSON.stringify(u)); } catch (_) { /* sem armazenamento */ }
+}
 let aberto = null;
 
-export async function abrirLeitor(app, docId, pagina = 1) {
+// `pagina` omitida (botão «Ler» dos Materiais): abre na última página lida neste aparelho.
+export async function abrirLeitor(app, docId, pagina = null) {
   const { store } = app;
   // Outro material por cima do atual (Dossiê, gravação, Materiais): a nota não guardada do
   // leitor aberto passa pela mesma pergunta; «Continuar escrevendo» mantém o atual e não abre o novo.
@@ -35,7 +50,9 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   const d = store.get().documentos.find((x) => x.id === docId);
   const paginas = d && Array.isArray(d.paginas) ? d.paginas.filter((p) => p && p.n) : [];
   if (!paginas.length) return toast("Este material ainda não tem texto por página para ler aqui.", "erro");
-  let idx = Math.max(0, paginas.findIndex((p) => p.n === pagina));
+  const retomada = pagina == null ? ultimaPaginaLida(docId) : null;
+  let idx = Math.max(0, paginas.findIndex((p) => p.n === (pagina == null ? retomada || paginas[0].n : pagina)));
+  if (retomada && idx > 0) setTimeout(() => toast(`Abri na pág. ${paginas[idx].n}, onde você parou.`, "ok"), 300);
   let aba = "texto"; // celular: "texto" (a página, em qualquer vista) | "notas"
   let reancorandoId = null;
   const temPdf = store.podeTerPdf(d);
@@ -85,6 +102,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     barra.hidden = true; barra._sel = null;
     fecharMenuGrifo(false);
     const p = pg();
+    guardarUltimaPagina(docId, p.n);
     const loc = store.conferirAnotacoesDaPagina(docId, p.n);
     const daPagina = anots().filter((a) => a.pagina === p.n);
     const porId = new Map(daPagina.map((a) => [a.id, a]));
@@ -113,11 +131,11 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           <button type="button" data-zoom="+" title="Aumentar (Ctrl +)" aria-label="Aumentar">${icone("zoom-in")}</button>
           <button type="button" data-zoom="largura" class="leitor-zoom-aj${zoomModo === "largura" ? " on" : ""}" title="Ajustar à largura da janela" aria-label="Ajustar à largura" aria-pressed="${zoomModo === "largura"}">${icone("move-horizontal")}</button>
           <button type="button" data-zoom="pagina" class="leitor-zoom-aj${zoomModo === "pagina" ? " on" : ""}" title="Página inteira na janela" aria-label="Página inteira" aria-pressed="${zoomModo === "pagina"}">${icone("maximize-2")}</button>
-          <button type="button" data-imprimir title="Imprimir o PDF" aria-label="Imprimir o PDF">${icone("printer")}</button>
+          <button type="button" data-imprimir title="Imprimir o PDF inteiro (os grifos e notas se imprimem no painel ao lado)" aria-label="Imprimir o PDF inteiro">${icone("printer")}</button>
         </span>` : ""}
         <span class="leitor-pag">
           <button type="button" class="btn btn-ghost btn-sm" data-pag="-1" ${idx === 0 ? "disabled" : ""} aria-label="Página anterior">${icone("chevron-left")}</button>
-          <span>pág. ${p.n} <span class="muted">de ${ultima}</span></span>
+          <label class="leitor-pag-ir" title="Digite o número da página e aperte Enter">pág. <input class="leitor-pag-num" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="go" value="${p.n}" style="--digitos:${String(ultima).length}" aria-label="Página atual (${p.n} de ${ultima}). Digite outra e aperte Enter para ir até ela"> <span class="muted">de ${ultima}</span></label>
           <button type="button" class="btn btn-ghost btn-sm" data-pag="1" ${idx === paginas.length - 1 ? "disabled" : ""} aria-label="Próxima página">${icone("chevron-right")}</button>
         </span>
         <span class="leitor-abas" role="tablist">
@@ -132,6 +150,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
           <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar, gerar ou perguntar à IA. Clique num grifo para mudar ou apagar.</p>
+          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-imprimir-grifos data-tip="Só os trechos grifados, com os seus comentários e as notas de página, em ordem de página." data-tip-pos="bottom">${icone("printer")} Imprimir grifos e notas</button>
           <details class="leitor-atalhos"${atalhosAbertos ? " open" : ""}><summary class="small muted">${icone("keyboard")} Atalhos do teclado</summary>
             <dl class="small">
               <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / próxima</dd>
@@ -328,6 +347,90 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     });
     f.src = url;
     document.body.appendChild(f);
+  }
+  // Notas de página escritas neste leitor (ficam no Caderno). As novas levam o material e a página;
+  // as antigas são reconhecidas pelo título «<material> (pág. N)», que é como sempre foram gravadas.
+  function notasDoMaterial() {
+    const prefixo = `${d.titulo} (pág. `;
+    return (store.get().resumos || []).map((r) => {
+      const o = r.origem || {};
+      if (o.tipo !== "nota-rapida") return null;
+      if (o.docId) return o.docId === docId ? { r, pagina: Number(o.pagina) || null } : null;
+      if (o.tela !== "leitor" || !String(r.titulo || "").startsWith(prefixo)) return null;
+      const m = String(r.titulo).slice(prefixo.length).match(/^(\d+)\)$/);
+      return m ? { r, pagina: Number(m[1]) } : null;
+    }).filter(Boolean);
+  }
+  // IMPRIMIR GRIFOS E NOTAS: só o que o aluno marcou, página a página: o trecho grifado (na cor),
+  // o comentário dele e a nota da página. Quadro isolado (o window.print da tela saía com modal e
+  // botões, ver MENTOR_REGRAS C15); escolhe-se antes quais cores e se as notas vão junto.
+  async function imprimirGrifos() {
+    const todas = anots();
+    const notas = notasDoMaterial();
+    if (!todas.length && !notas.length) return toast("Ainda não há grifo nem nota neste material.", "erro");
+    const conta = (c) => todas.filter((a) => a.cor === c).length;
+    const { opcoesImpressao } = await import("./ui.js");
+    const op = await opcoesImpressao(`Imprimir os grifos de «${d.titulo}»`, [
+      { key: "cores", label: "Grifos", def: "todas", opcoes: [
+        { v: "todas", rot: `Todos (${todas.length})` },
+        ...Object.entries(CORES).filter(([c]) => conta(c)).map(([c, rot]) => ({ v: c, rot: `Só «${rot}» (${conta(c)})` })),
+      ] },
+      { key: "notas", label: "Comentários e notas da página", def: "sim", opcoes: [{ v: "sim", rot: "Incluir" }, { v: "nao", rot: "Só os grifos" }] },
+    ]);
+    if (!op) return;
+    const grifos = todas.filter((a) => op.cores === "todas" || a.cor === op.cores);
+    const comNotas = op.notas !== "nao";
+    const porPagina = new Map();
+    const da = (n) => { if (!porPagina.has(n)) porPagina.set(n, { grifos: [], notas: [] }); return porPagina.get(n); };
+    for (const a of grifos) da(a.pagina).grifos.push(a);
+    if (comNotas) for (const x of notas) da(x.pagina || 0).notas.push(x.r);
+    if (!porPagina.size) return toast("Nada para imprimir com essa escolha.", "erro");
+    const { sanitize } = await import("./screens/resumos.js");
+    // Ordem de leitura: página, e dentro dela a posição do trecho (os «só no PDF» por último).
+    const ordem = (a, b) => (a.soPdf ? 1e9 : a.inicio || 0) - (b.soPdf ? 1e9 : b.inicio || 0);
+    const paginasHTML = [...porPagina.entries()].sort((a, b) => (a[0] || 1e9) - (b[0] || 1e9)).map(([n, g]) => `
+      <section class="pag"><h2>${n ? `Página ${n}` : "Notas sem página"}</h2>
+        ${g.grifos.sort(ordem).map((a) => `<div class="grifo ${esc(a.cor)}"><span class="rot">${esc(CORES[a.cor] || a.cor)}</span><p class="cit">«${esc(a.citacao)}»</p>${comNotas && (a.nota || "").trim() ? `<p class="com"><b>Comentário:</b> ${esc(a.nota.trim())}</p>` : ""}</div>`).join("")}
+        ${g.notas.map((r) => `<div class="nota"><span class="rot">Nota da página</span>${sanitize(r.conteudoHTML || "")}</div>`).join("")}
+      </section>`).join("");
+    const quando = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    const t = esc(d.titulo);
+    const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${t}: grifos e notas</title><style>
+      @page { margin: 16mm 15mm; }
+      html, body { margin: 0; background: #fff; color: #1b1f1d; }
+      body { font: 11pt/1.5 "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif; }
+      h1 { font-size: 16pt; margin: 0 0 2px; letter-spacing: -.01em; }
+      .sub { font-size: 9pt; color: #5b625e; margin: 0 0 6px; }
+      .leg { display: flex; gap: 14px; font-size: 8.5pt; color: #5b625e; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid #d9ddd9; }
+      .leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+      .pag { break-inside: auto; margin: 0 0 14px; }
+      h2 { font-size: 11.5pt; margin: 0 0 6px; color: #2f3632; break-after: avoid; }
+      .grifo, .nota { break-inside: avoid; margin: 0 0 8px; padding: 6px 10px 6px 12px; border-left: 4px solid; border-radius: 3px; }
+      .grifo.amarelo { border-color: #d4a514; background: #fff7d6; } .grifo.verde { border-color: #2f9e57; background: #e6f6ea; } .grifo.vermelho { border-color: #cf3b3b; background: #fde8e8; }
+      .nota { border-color: #8a948e; background: #f3f5f3; }
+      .rot { display: block; font-size: 7.5pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5b625e; margin-bottom: 2px; }
+      .cit { margin: 0; } .com { margin: 4px 0 0; font-size: 10pt; color: #2f3632; }
+      .nota p { margin: 0 0 4px; } .nota :last-child { margin-bottom: 0; }
+      .leg .amarelo { background: #f5d75e; } .leg .verde { background: #7fcf96; } .leg .vermelho { background: #ec8b8b; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    </style></head><body>
+      <h1>${t}</h1>
+      <p class="sub">Grifos${comNotas ? ", comentários e notas" : ""} · Mentor Concurso · impresso em ${esc(quando)}</p>
+      <div class="leg">${Object.entries(CORES).map(([c, rot]) => `<span><i class="${c}"></i>${esc(rot)}</span>`).join("")}</div>
+      ${paginasHTML}
+    </body></html>`;
+    const f = document.createElement("iframe");
+    f.className = "leitor-impressao";
+    f.setAttribute("aria-hidden", "true");
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;";
+    document.body.appendChild(f);
+    const idoc = f.contentDocument || f.contentWindow.document;
+    idoc.open(); idoc.write(doc); idoc.close();
+    setTimeout(() => {
+      try { f.contentWindow.focus(); f.contentWindow.print(); }
+      catch (_) { toast("Não consegui abrir a impressão aqui.", "erro"); }
+      setTimeout(() => f.remove(), 120000);
+    }, 300);
   }
   // Grifo sob o ponto (vista PDF): os retângulos pintados ficam sob a camada de texto.
   function grifoNoPonto(x, y) {
@@ -712,7 +815,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   function guardarNota() {
     const texto = rascunho.trim();
     if (!texto) { toast("Escreva a nota.", "erro"); return false; }
-    store.addNotaRapida({ texto: `${d.titulo} (pág. ${pg().n})\n${texto}`, topicoId: store.topicoDaPagina(d, pg().n), tela: "leitor" });
+    store.addNotaRapida({ texto: `${d.titulo} (pág. ${pg().n})\n${texto}`, topicoId: store.topicoDaPagina(d, pg().n), tela: "leitor", docId, pagina: pg().n });
     rascunho = "";
     const ta = caixa.querySelector(".leitor-nota-pag");
     if (ta) ta.value = "";
@@ -777,6 +880,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (!t || t.disabled) return;
     if (t.dataset.zoom) return mudarZoom(t.dataset.zoom);
     if (t.hasAttribute("data-imprimir")) return imprimirPdf();
+    if (t.hasAttribute("data-imprimir-grifos")) { salvarComentarios(); return imprimirGrifos(); }
     if (t.dataset.menuAnn) {
       if (!menuG.hidden && menuG._opener === t) return fecharMenuGrifo(true);
       return abrirMenuGrifo(t.dataset.menuAnn, 0, 0, t);
@@ -800,6 +904,39 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   });
   // Comentário: grava ao sair do campo.
   caixa.addEventListener("change", (e) => { const id = e.target.dataset && e.target.dataset.nota; if (id) store.editarAnotacao(id, { nota: e.target.value }); });
+  // Campo da página: Enter (ou sair do campo depois de mudar) vai até a página digitada.
+  // Ao entrar no campo, o número fica selecionado: digitar já troca. Seleciona NA HORA (com atraso,
+  // quem digita rápido escrevia «17» em vez de «7») e segura o mouseup do mesmo clique, que
+  // desfaria a seleção pondo o cursor no ponto clicado.
+  let segurarMouseup = false;
+  caixa.addEventListener("mousedown", (e) => { const c = e.target.classList && e.target.classList.contains("leitor-pag-num") ? e.target : null; segurarMouseup = !!c && document.activeElement !== c; });
+  caixa.addEventListener("mouseup", (e) => { if (segurarMouseup && e.target.classList && e.target.classList.contains("leitor-pag-num")) e.preventDefault(); segurarMouseup = false; });
+  caixa.addEventListener("focusin", (e) => { if (e.target.classList && e.target.classList.contains("leitor-pag-num")) e.target.select(); });
+  caixa.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.classList || !e.target.classList.contains("leitor-pag-num")) return;
+    e.preventDefault();
+    irParaPaginaDigitada(e.target);
+  });
+  caixa.addEventListener("change", (e) => { if (e.target.classList && e.target.classList.contains("leitor-pag-num")) irParaPaginaDigitada(e.target); });
+  let indoPara = false;
+  async function irParaPaginaDigitada(campo) {
+    if (indoPara) return;
+    const atual = pg().n;
+    const v = parseInt(String(campo.value).replace(/\D+/g, ""), 10);
+    if (!v || v === atual) { campo.value = atual; return; }
+    const primeira = paginas[0].n, ultima = paginas[paginas.length - 1].n;
+    let i = paginas.findIndex((x) => x.n === v);
+    if (i < 0) {
+      if (v < primeira || v > ultima) { campo.value = atual; campo.select(); return toast(`Este material vai da pág. ${primeira} à ${ultima}.`, "erro"); }
+      // Página sem texto (pulada na extração): vai para a mais próxima que existe.
+      i = paginas.reduce((m, x, k) => (Math.abs(x.n - v) < Math.abs(paginas[m].n - v) ? k : m), 0);
+      toast(`A pág. ${v} não tem texto; abri a ${paginas[i].n}.`);
+    }
+    indoPara = true;
+    try { await irParaIndice(i); } finally { indoPara = false; }
+    const novo = caixa.querySelector(".leitor-pag-num");
+    if (novo && pg().n === atual) novo.value = atual; // ficou (nota não guardada → «Continuar escrevendo»)
+  }
   // Redimensionar a janela: a página do PDF é redesenhada na largura nova.
   let redim = null;
   const aoRedimensionar = () => { clearTimeout(redim); redim = setTimeout(() => { if (modo === "pdf") montarPdf(); }, 200); };
@@ -808,6 +945,11 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     // Outra janela por cima (ex.: o Estúdio aberto pelo «Gerar», a pergunta da nota): as teclas são dela.
     if (e.target && e.target !== document.body && !ov.contains(e.target)) return;
     if (e.target && (barra.contains(e.target) || menuG.contains(e.target))) return; // barra e menu tratam as próprias teclas (Escape fecha só eles)
+    // Campo da página: Esc desiste do número digitado (não fecha o leitor); o resto é do campo.
+    if (e.target && e.target.classList && e.target.classList.contains("leitor-pag-num")) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.target.value = pg().n; caixa.querySelector(".leitor-texto, .leitor-pdf")?.focus({ preventScroll: true }); }
+      return;
+    }
     // Esc: a pergunta da nota (se houver) abre DEPOIS deste evento; aberta durante ele, o mesmo
     // Esc chegava a ela e a fechava na hora.
     if (e.key === "Escape" && !menuG.hidden) { e.preventDefault(); e.stopPropagation(); fecharMenuGrifo(true); return; }
