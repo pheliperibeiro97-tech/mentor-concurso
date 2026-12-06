@@ -7952,6 +7952,27 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rt-slash-item.on, .rt-slash-item:hover { background: var(--surface-2); }
 .rt-slash-vazio { padding: 8px 10px; }
 @media (max-width: 700px) { .rt-dica { display: none; } .rt-toolbar { flex-wrap: nowrap; overflow-x: auto; } }
+/* Expressão matemática (v0.27): painel com expoente, índice e símbolos. Os símbolos em fonte de
+   texto (Inter tem − × ÷ ≤ ≥ √ π); a grade é de 8 colunas, que é também o passo das setas ↑ ↓. */
+.rt-mat { position: fixed; z-index: var(--z-tooltip); width: min(344px, calc(100vw - 16px)); padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); display: grid; gap: 10px; }
+.rt-mat-cab { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); color: var(--text); padding: 0 2px; }
+.rt-mat-x { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
+.rt-mat-x:hover { background: var(--surface-2); color: var(--text); }
+.rt-mat-x .ico { width: 15px; height: 15px; }
+.rt-mat-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rt-mat-modo { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1); }
+.rt-mat-modo:hover { border-color: var(--border-strong); }
+.rt-mat-modo.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-d); box-shadow: 0 0 0 1px var(--primary) inset; }
+.rt-mat-ex { font-size: 1.02rem; font-weight: var(--fw-semibold); line-height: 1; }
+.rt-mat-ex sup, .rt-mat-ex sub { font-size: .66em; }
+.rt-mat-grade { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.rt-mat-sim { height: 34px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 1.08rem; line-height: 1; cursor: pointer; font-variant-numeric: tabular-nums; }
+.rt-mat-sim:hover { background: var(--surface-2); border-color: var(--border); }
+.rt-mat :is(.rt-mat-sim, .rt-mat-modo, .rt-mat-x):focus-visible { outline: none; box-shadow: var(--ring); }
+.rt-mat-dica { margin: 0; padding: 8px 4px 0; border-top: 1px solid var(--border); font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
+.rt-mat-dica kbd { font-size: .92em; }
+/* Expoente e índice no texto do caderno: sem empurrar a altura da linha. */
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(sup, sub) { font-size: .72em; line-height: 0; }
 
 /* ===== Caderno digital (01/12/2026; src/screens/caderno.js) ===== */
 .cad-app { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 0; min-height: calc(100dvh - 210px); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
@@ -9525,3 +9546,81 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .ia-ctx-fonte + .ia-ctx-fonte { padding-top: 8px; border-top: 1px dashed var(--border); }
 .ia-ctx-txt { margin: 2px 0 0; padding: 0; color: var(--text-2); font: inherit; font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ia-ctx-txt mark { background: var(--primary-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
+
+/* ===== v0.27 — Modo foco mais largo e letra ajustável (A− / A+) =====
+   Relato do usuário (06/12/2026): o cartão pegava pouco da tela (560 px fixos, em 1366 e em 1920)
+   e o enunciado saía 48% maior que as alternativas (22,7 px contra 15,4 px). Agora o cartão de
+   questão vai a 880 px, o enunciado fica só um degrau acima das alternativas, e tudo se
+   multiplica por --fq-escala (botões A− / A+ da barra; teclas − e +). O cartão alarga junto com a
+   letra, para a linha continuar com o tamanho de leitura. */
+:root { --fq-escala: 1; }
+.fq-palco > .fq-stage:has(> .fq-qcard) { width: min(calc(880px * var(--fq-escala)), 100%); }
+.fq-palco > .fq-stage:has(> .fq-revcard) { width: min(calc(760px * var(--fq-escala)), 100%); }
+.fq-palco > .fq-stage:has(> .fq-card) { width: min(calc(680px * var(--fq-escala)), 100%); }
+.fq-qenun { font-size: calc(1.12rem * var(--fq-escala)); line-height: 1.55; }
+.fq-qcard .alt { font-size: calc(1rem * var(--fq-escala)); line-height: 1.5; }
+.fq-qcard .alt-letra { font-size: .82em; min-width: 1.75em; height: 1.75em; }
+.fq-qcard :is(.feedback, .ce-justif, .ls-diff, .ce-artigo-txt, .ia-comentario p, .ia-coment-resumo, .ia-coment-det summary, .ia-coment-det-corpo, .duvida-row input) { font-size: calc(var(--fs-sm) * var(--fq-escala)); }
+.fq-front .fq-q { font-size: calc(clamp(1.1rem, 2vw, 1.55rem) * var(--fq-escala)); }
+.fq-revcard .fq-q { font-size: calc(clamp(1.3rem, 2.6vw, 1.8rem) * var(--fq-escala)); }
+.fq-a { font-size: calc(clamp(1.05rem, 2vw, 1.28rem) * var(--fq-escala)); }
+.fq-back-pergunta, .fq-rev-conteudo, .fq-back .ia-comentario p, .fq-back .ia-coment-resumo, .fq-back .ia-coment-det-corpo { font-size: calc(var(--fs-sm) * var(--fq-escala)); }
+/* Controle na barra: um grupo só (A− 100% A+), no mesmo vidro dos outros chips. */
+.fq-fonte { display: inline-flex; align-items: center; height: 38px; padding: 0 4px; border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); background: color-mix(in srgb, var(--surface) 60%, transparent); backdrop-filter: blur(12px); }
+.fq-fonte-btn { width: 32px; height: 30px; display: grid; place-items: center; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-2); cursor: pointer; transition: background var(--dur-1), color var(--dur-1); }
+.fq-fonte-btn .ico { width: 17px; height: 17px; }
+.fq-fonte-btn:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary-d); }
+.fq-fonte-btn:disabled { opacity: .35; cursor: default; }
+.fq-fonte-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.fq-fonte-pct { min-width: 4.2ch; text-align: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-2); }
+@media (max-width: 560px) { .fq-fonte-pct { display: none; } .fq-fonte { height: 36px; } }
+
+/* ===== v0.27 — Leitor: ir direto a uma página e imprimir só os grifos =====
+   O número de «pág. N de M» é um campo: clicou, digitou, Enter (Esc desfaz). Parece texto até
+   receber o foco; a largura acompanha o número de dígitos da última página. */
+.leitor-pag-ir { display: inline-flex; align-items: baseline; gap: 4px; cursor: text; font-variant-numeric: tabular-nums; }
+.leitor-pag-num { width: calc(var(--digitos, 2) * 1ch + 14px); min-width: 3ch; padding: 1px 5px; text-align: center; font: inherit; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; color: var(--text);
+  background: transparent; border: 0; border-bottom: 1.5px dashed color-mix(in srgb, var(--text) 30%, transparent); border-radius: 5px 5px 0 0; transition: background var(--dur-1), border-color var(--dur-1), box-shadow var(--dur-1); }
+.leitor-pag-ir:hover .leitor-pag-num { background: var(--primary-soft); border-bottom-color: var(--primary); }
+.leitor-pag-num:focus { outline: none; background: var(--surface-2); border-bottom-color: transparent; border-radius: 6px; box-shadow: var(--ring); }
+.leitor-imp-grifos { width: 100%; justify-content: center; margin: 10px 0 2px; border: 1px dashed color-mix(in srgb, var(--text) 18%, transparent); }
+.leitor-imp-grifos:disabled { opacity: .5; }
+
+/* ===== v0.27 — Ditado no chat do Mentor =====
+   Microfone ao lado do Enviar, no desenho do clipe (contorno, sem preenchimento). Gravando, vira
+   «parar» em vermelho e aparece a faixa acima do campo: ponto pulsando, tempo, nível da voz e
+   Cancelar / Pronto. O texto transcrito entra no campo (com um brilho curto) e não é enviado. */
+#chat-panel .chat-input .chat-mic { background: transparent; color: var(--muted); border: 1px solid var(--border); transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1), box-shadow var(--dur-1); }
+#chat-panel .chat-input .chat-mic svg { width: 18px; height: 18px; }
+#chat-panel .chat-input .chat-mic:hover:not([aria-disabled="true"]) { color: var(--primary); border-color: var(--border-strong); background: transparent; }
+#chat-panel .chat-input .chat-mic:focus-visible { outline: none; box-shadow: var(--ring); }
+#chat-panel .chat-input .chat-mic.indisponivel { opacity: .55; }
+#chat-panel .chat-input .chat-mic.gravando { color: var(--surface); background: var(--danger); border-color: var(--danger); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 22%, transparent); }
+#chat-panel .chat-input .chat-mic.gravando:hover { background: var(--danger); filter: brightness(.93); }
+#chat-panel .chat-input .chat-mic.gravando svg { width: 14px; height: 14px; fill: currentColor; }
+.chat-ditado.erro { flex-wrap: wrap; row-gap: 6px; }
+.chat-ditado.erro .chat-ditado-txt { flex: 1 1 100%; color: var(--text-2); }
+#chat-panel .chat-input .chat-mic.ocupado { cursor: progress; color: var(--primary); }
+#chat-panel .chat-input .chat-mic.ocupado svg { animation: btnspin .8s linear infinite; }
+.chat-ditado { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2); }
+.chat-ditado[hidden] { display: none; }
+.chat-anexos:not([hidden]) + .chat-ditado, .chat-ditado:not([hidden]) + .chat-input, .chat-anexos:not([hidden]) + .chat-ditado[hidden] + .chat-input { border-top: 0; }
+.chat-ditado .spacer { flex: 1 1 auto; }
+.chat-ditado-txt { min-width: 0; }
+.chat-ditado-txt b { color: var(--text); font-weight: var(--fw-semibold); }
+.chat-ditado.gravando .chat-ditado-txt { color: var(--text); font-weight: var(--fw-semibold); }
+.chat-ditado-ponto { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent); animation: ditadoPulso 1.4s ease-out infinite; }
+@keyframes ditadoPulso { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+.chat-ditado-tempo { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.chat-ditado-onda { display: inline-flex; align-items: center; gap: 2px; height: 22px; }
+.chat-ditado-onda i { --n: 0; width: 3px; height: calc(3px + 19px * var(--n)); border-radius: 2px; background: color-mix(in srgb, var(--danger) calc(35% + 65% * var(--n)), var(--border-strong)); transition: height 70ms linear; }
+.chat-ditado-x { font-size: var(--fs-xs); white-space: nowrap; }
+.chat-ditado-ok { white-space: nowrap; }
+.chat-ditado-ok svg { width: 15px; height: 15px; }
+.chat-ditado.feito { color: var(--success, var(--primary)); }
+.chat-ditado.feito svg { width: 16px; height: 16px; flex: none; }
+#chat-panel .chat-input textarea.ditado-novo { animation: ditadoNovo 1.4s ease-out; }
+@keyframes ditadoNovo { 0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 45%, transparent); background: var(--primary-soft); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (max-width: 420px) { .chat-ditado-onda { display: none; } .chat-ditado { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .chat-ditado-ponto, #chat-panel .chat-input textarea.ditado-novo { animation: none; } .chat-ditado-onda i { transition: none; } }

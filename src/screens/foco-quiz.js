@@ -175,6 +175,69 @@ function ligarDeslizarFoco() {
   }, { passive: true });
 }
 
+// ---- Tamanho da letra (v0.27) ----
+// «A−» e «A+» na barra do foco (e as teclas − e +): o enunciado, as alternativas, a frente e o
+// verso dos cartões crescem juntos, e o cartão alarga junto (a linha mantém o tamanho de
+// leitura). Vale para Questões, Certo/Errado, Simulado, Flashcards e Revisões; a leitura em foco
+// da Lei Seca tem o próprio «Aa». Fica lembrado neste aparelho. A escala é uma variável no
+// <html> (--fq-escala): o overlay é recriado à vontade pelas telas e continua do mesmo tamanho.
+const CHAVE_ESCALA = "mentor_foco_escala_v1";
+export const ESCALAS_FOCO = [0.85, 0.92, 1, 1.1, 1.2, 1.32, 1.45, 1.6];
+let escalaFoco = 1;
+let fonteLigada = false;
+function pintarEscala() {
+  document.documentElement.style.setProperty("--fq-escala", String(escalaFoco));
+  const i = ESCALAS_FOCO.indexOf(escalaFoco);
+  document.querySelectorAll(".fq-fonte").forEach((g) => {
+    const pct = g.querySelector(".fq-fonte-pct");
+    if (pct) pct.textContent = Math.round(escalaFoco * 100) + "%";
+    const menos = g.querySelector('[data-foco-fonte="-1"]'), mais = g.querySelector('[data-foco-fonte="1"]');
+    if (menos) menos.disabled = i <= 0;
+    if (mais) mais.disabled = i >= ESCALAS_FOCO.length - 1;
+  });
+}
+export function mudarEscalaFoco(delta) {
+  const i = ESCALAS_FOCO.indexOf(escalaFoco);
+  const novo = ESCALAS_FOCO[Math.max(0, Math.min(ESCALAS_FOCO.length - 1, (i < 0 ? 2 : i) + delta))];
+  if (novo === escalaFoco) return;
+  escalaFoco = novo;
+  try { localStorage.setItem(CHAVE_ESCALA, String(novo)); } catch (_) { /* sem armazenamento */ }
+  pintarEscala();
+}
+function ligarFonteFoco() {
+  if (fonteLigada || typeof document === "undefined") return;
+  fonteLigada = true;
+  try { const v = Number(localStorage.getItem(CHAVE_ESCALA)); if (ESCALAS_FOCO.includes(v)) escalaFoco = v; } catch (_) { /* sem armazenamento */ }
+  pintarEscala();
+  // Botões sem data-action: não passam pelo mapa de ações da tela (que redesenharia o cartão).
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-foco-fonte]");
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    mudarEscalaFoco(Number(b.dataset.focoFonte));
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (!document.querySelector(".fc-foco .fq-fonte") || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (document.querySelector(".mm-overlay, .modal-overlay")) return;
+    const d = e.key === "+" || e.key === "=" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    mudarEscalaFoco(d);
+  }, true);
+}
+function fonteHTML() {
+  const i = ESCALAS_FOCO.indexOf(escalaFoco);
+  return `<div class="fq-fonte" role="group" aria-label="Tamanho da letra">
+      <button type="button" class="fq-fonte-btn" data-foco-fonte="-1" data-tip="Letra menor (tecla −)" aria-label="Diminuir a letra" ${i <= 0 ? "disabled" : ""}>${icone("a-arrow-down")}</button>
+      <span class="fq-fonte-pct" aria-live="polite">${Math.round(escalaFoco * 100)}%</span>
+      <button type="button" class="fq-fonte-btn" data-foco-fonte="1" data-tip="Letra maior (tecla +)" aria-label="Aumentar a letra" ${i >= ESCALAS_FOCO.length - 1 ? "disabled" : ""}>${icone("a-arrow-up")}</button>
+    </div>`;
+}
+
 // ---- Markup do shell ----
 
 // Chip do cronômetro + menu de modo (Progressivo × Regressivo com presets 10/25 + livre).
@@ -239,9 +302,12 @@ function placarHTML(placar) {
  * @param {boolean} [o.crono=true] mostra o chip do cronômetro de estudo (o Simulado usa
  *                            o seu próprio timer de prova, então passa false)
  * @param {string} [o.acoesExtra] HTML extra na barra de ações, antes do botão Sair
+ * @param {boolean} [o.fonte=true] mostra «A− 100% A+» (tamanho da letra); a leitura em foco da
+ *                            Lei Seca passa false (tem o próprio «Aa»)
  */
-export function focoShellHTML({ idx, total, fim = false, mostrarNav = true, placar = null, placarExtra = "", centro, rodape, aria = "Modo foco", anim = "in", crono = true, acoesExtra = "" }) {
+export function focoShellHTML({ idx, total, fim = false, mostrarNav = true, placar = null, placarExtra = "", centro, rodape, aria = "Modo foco", anim = "in", crono = true, acoesExtra = "", fonte = true }) {
   ligarTrapModoFoco(); // Fase 8: garante o focus-trap do overlay (idempotente)
+  ligarFonteFoco(); // v0.27: tamanho da letra (idempotente; aplica a escala guardada)
   ligarDeslizarFoco(); // celular: deslizar ← → navega (idempotente)
   const pctProg = total ? Math.round((Math.min(idx, total) / total) * 100) : 100;
   const posicao = Math.min(idx + (fim ? 0 : 1), total);
@@ -260,7 +326,7 @@ export function focoShellHTML({ idx, total, fim = false, mostrarNav = true, plac
           ${nav ? `<button class="fq-nav" data-action="foco-proximo" data-tip="Próximo (→)">${icone("arrow-right")}</button>` : ""}
         </div>
         <div class="fq-top-acoes">
-          ${placarExtra}${placarHTML(placar)}${acoesExtra}
+          ${placarExtra}${placarHTML(placar)}${acoesExtra}${fonte ? fonteHTML() : ""}
           <button class="fq-chip fq-sair" data-action="sair-foco" data-tip="Sair (Esc)">${icone("x")}</button>
         </div>
       </header>

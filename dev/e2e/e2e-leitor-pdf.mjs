@@ -84,11 +84,11 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.click('[data-pag="1"]'); await p.waitForTimeout(400);
   ok("trocar de página com nota não guardada pergunta", (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1);
   await p.click('.modal-overlay:last-of-type button:has-text("Continuar escrevendo")'); await p.waitForTimeout(300);
-  ok("«Continuar escrevendo» fica na página com o texto", (await p.inputValue(".leitor-nota-pag")) === "Decadência não se suspende." && /pág\. 1/.test(await p.textContent(".leitor-pag")));
+  ok("«Continuar escrevendo» fica na página com o texto", (await p.inputValue(".leitor-nota-pag")) === "Decadência não se suspende." && (await p.inputValue(".leitor-pag-num")) === "1");
   await p.click('[data-pag="1"]'); await p.waitForTimeout(400);
   await p.click('.modal-overlay:last-of-type button:has-text("Guardar nota")'); await p.waitForTimeout(400);
   const nNotas = await p.evaluate(() => (window.app.store.get().resumos || []).filter((r) => /Decadência não se suspende/.test(r.conteudoHTML || "")).length);
-  ok("«Guardar nota» guarda e avança", nNotas === 1 && /pág\. 2/.test(await p.textContent(".leitor-pag")), String(nNotas));
+  ok("«Guardar nota» guarda e avança", nNotas === 1 && (await p.inputValue(".leitor-pag-num")) === "2", String(nNotas));
   await p.fill(".leitor-nota-pag", "rascunho");
   await p.keyboard.press("Escape"); await p.waitForTimeout(400);
   ok("Esc com nota escrita pergunta (o mesmo Esc não fecha a pergunta)", (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1);
@@ -507,7 +507,7 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   const e3 = await estado();
   const foco = await p.evaluate(() => document.activeElement && document.activeElement.classList.contains("leitor-nota-pag"));
   ok("«Continuar escrevendo» no celular: corpo, botões e aria-selected vão juntos para Notas", !e3.pdf && e3.notas && e3.abas === "texto:off:false notas:on:true" && foco, JSON.stringify({ ...e3, foco }));
-  ok("…com a nota intacta e na mesma página", (await p.inputValue(".leitor-nota-pag")) === "nota no celular" && /pág\. 1/.test(await p.textContent(".leitor-pag")));
+  ok("…com a nota intacta e na mesma página", (await p.inputValue(".leitor-nota-pag")) === "nota no celular" && (await p.inputValue(".leitor-pag-num")) === "1");
   ok("celular: sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }

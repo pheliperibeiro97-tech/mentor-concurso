@@ -15,6 +15,7 @@ import { icone } from "./icones.js";
 import { skeletonDoc, plural, md, abrirJanela, toast } from "./ui.js";
 import { registrarAtividade } from "./atividade.js";
 import { rotuloDocumento } from "./estrutura.js";
+import { botaoDitadoHTML, faixaDitadoHTML, ligarDitado } from "./chat-ditado.js";
 
 export function montarChat(store, app) {
   if (document.getElementById("chat-fab")) return;
@@ -44,9 +45,11 @@ export function montarChat(store, app) {
     </div>
     <div class="chat-msgs" id="chat-msgs"></div>
     <div class="chat-anexos" hidden></div>
+    ${faixaDitadoHTML()}
     <div class="chat-input">
       <label class="chat-clip" title="Anexar arquivos: PDF, Word (.docx), Excel (.xlsx, .xlsm), CSV, TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez." aria-label="Anexar arquivos">${icone("paperclip")}<input type="file" multiple accept="${ACEITA_ANEXO}" hidden /></label>
       <textarea id="chat-in" rows="1" aria-label="Mensagem para o Mentor" placeholder="Pergunte ou peça uma ação"></textarea>
+      ${botaoDitadoHTML()}
       <button id="chat-send" title="Enviar">${icone("send")}</button>
     </div>`;
 
@@ -55,6 +58,7 @@ export function montarChat(store, app) {
 
   const msgs = panel.querySelector("#chat-msgs");
   const input = panel.querySelector("#chat-in");
+  let ditado = null; // v0.27: microfone do compositor (chat-ditado.js), ligado mais abaixo
   // v0.25: em telas de até 380 px (ex.: 360×740) «Pergunte ou peça uma ação» quebrava em duas
   // linhas e a segunda ficava cortada pela altura do campo. Ali o texto encurta; no resto, igual.
   const mqEstreito = window.matchMedia("(max-width: 380px)");
@@ -89,9 +93,11 @@ export function montarChat(store, app) {
     panel.removeAttribute("inert");
     input.removeAttribute("tabindex");
     fab.classList.add("ativo");
+    if (ditado) ditado.atualizar();
     input.focus();
   };
   const fechar = () => {
+    if (ditado) ditado.cancelar(); // nada de microfone aberto com o painel escondido
     panel.classList.add("oculto");
     panel.setAttribute("inert", "");
     input.tabIndex = -1;
@@ -606,6 +612,7 @@ export function montarChat(store, app) {
     input.style.height = Math.min(input.scrollHeight, 96) + "px";
   }
   input.addEventListener("input", ajustarAltura);
+  ditado = ligarDitado({ store, panel, input, ajustarAltura });
 
   // Chips de sugestão (no estado inicial): clicar envia a pergunta pronta.
   msgs.addEventListener("click", (e) => {

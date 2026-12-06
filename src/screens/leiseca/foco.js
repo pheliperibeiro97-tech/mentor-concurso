@@ -100,7 +100,7 @@ export function abrirLeituraFoco(app, store, ids, startIdx, opts = {}) {
 
   // Monta o shell UMA vez; navegar só atualiza o miolo (sem recriar o .fc-foco).
   const ind0 = cur();
-  host.innerHTML = focoShellHTML({ idx, total: ids.length, centro: artHTML(ind0), rodape: rodapeHTML(ind0), aria: "Leitura em foco", anim: "in" });
+  host.innerHTML = focoShellHTML({ idx, total: ids.length, centro: artHTML(ind0), rodape: rodapeHTML(ind0), aria: "Leitura em foco", anim: "in", fonte: false });
   aplicarLeituraFoco();
   // Aa dentro do Foco = MESMO controle do leitor (padronizado). Atualiza ao vivo, sem sair.
   host.addEventListener("click", (e) => {
@@ -274,7 +274,7 @@ export function abrirCompletarArtigo(app, store, ids, opts = {}) {
   };
 
   const ind0 = cur();
-  host.innerHTML = focoShellHTML({ idx, total: ids.length, centro: stageHTML(ind0), rodape: rodapeHTML(), aria: "Completar o artigo", anim: "in" });
+  host.innerHTML = focoShellHTML({ idx, total: ids.length, centro: stageHTML(ind0), rodape: rodapeHTML(), aria: "Completar o artigo", anim: "in", fonte: false });
   // Checagem ao vivo das lacunas digitadas.
   host.addEventListener("input", (e) => {
     const inp = e.target.closest(".cl-blank"); if (!inp) return;

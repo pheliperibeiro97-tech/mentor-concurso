@@ -188,6 +188,14 @@ import ic_squareCheck from "lucide-static/icons/square-check.svg?raw";
 import heading from "lucide-static/icons/heading.svg?raw";
 import pictureInPicture2 from "lucide-static/icons/picture-in-picture-2.svg?raw";
 import scissors from "lucide-static/icons/scissors.svg?raw";
+// v0.27: expressão matemática no Caderno, tamanho da letra no modo foco, áudio no chat
+import ic_sigma from "lucide-static/icons/sigma.svg?raw";
+import ic_superscript from "lucide-static/icons/superscript.svg?raw";
+import ic_subscript from "lucide-static/icons/subscript.svg?raw";
+import ic_aArrowUp from "lucide-static/icons/a-arrow-up.svg?raw";
+import ic_aArrowDown from "lucide-static/icons/a-arrow-down.svg?raw";
+import ic_loaderCircle from "lucide-static/icons/loader-circle.svg?raw";
+import ic_square from "lucide-static/icons/square.svg?raw";
 
 const MAPA = {
   "picture-in-picture-2": pictureInPicture2,
@@ -366,6 +374,13 @@ const MAPA = {
   "square-check": ic_squareCheck,
   heading,
   scissors,
+  sigma: ic_sigma,
+  superscript: ic_superscript,
+  subscript: ic_subscript,
+  "a-arrow-up": ic_aArrowUp,
+  "a-arrow-down": ic_aArrowDown,
+  "loader-circle": ic_loaderCircle,
+  square: ic_square,
 };
 
 // Retorna o SVG do ícone como string, pronto p/ injetar em innerHTML/template.
