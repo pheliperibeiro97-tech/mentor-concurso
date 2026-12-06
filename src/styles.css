@@ -9518,6 +9518,10 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .ia-ctx > summary::-webkit-details-marker { display: none; }
 .ia-ctx > summary .ico { width: 14px; height: 14px; flex: none; }
 .ia-ctx > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+/* v0.26h: UMA área rolável para o conjunto (antes cada fonte rolava dentro da janela, que
+   também rola: rolagem dentro de rolagem no celular). Cada fonte mantém o rótulo. */
+.ia-ctx-corpo { margin-top: 6px; max-height: 260px; overflow: auto; overscroll-behavior: contain; padding: 2px 10px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .ia-ctx-fonte { margin-top: 8px; }
-.ia-ctx-txt { margin: 2px 0 0; max-height: 220px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ia-ctx-fonte + .ia-ctx-fonte { padding-top: 8px; border-top: 1px dashed var(--border); }
+.ia-ctx-txt { margin: 2px 0 0; padding: 0; color: var(--text-2); font: inherit; font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ia-ctx-txt mark { background: var(--primary-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }

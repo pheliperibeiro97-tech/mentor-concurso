@@ -267,8 +267,8 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
   // O que vai junto, recolhido e discreto, com a opção de conferir o texto exato.
   const marcar = (t) => esc(t).replace(/⟦([\s\S]*?)⟧/g, "<mark>$1</mark>");
   const ctxHTML = fontes.length
-    ? `<details class="ia-ctx"><summary class="small muted">${icone("info")} Também vai para a IA: ${esc(fontes.map((f) => f.rotulo || f.origem).join(" · "))}${opts.achado === false ? " (o trecho não foi localizado no texto da página)" : ""}. Conferir</summary>
-        ${fontes.map((f) => `<div class="ia-ctx-fonte"><div class="small muted">${esc(f.origem)}</div><pre class="ia-ctx-txt">${marcar(f.trecho)}</pre></div>`).join("")}
+    ? `<details class="ia-ctx"><summary class="small muted">${icone("info")} Também vai para a IA: ${esc(fontes.map((f) => f.rotulo || f.origem).join(" · "))}${opts.achado === false ? " (o trecho não foi localizado no texto extraído; as páginas vizinhas não vão)" : ""}. Conferir</summary>
+        <div class="ia-ctx-corpo">${fontes.map((f) => `<div class="ia-ctx-fonte"><div class="small muted">${esc(f.origem)}</div><pre class="ia-ctx-txt">${marcar(f.trecho)}</pre></div>`).join("")}</div>
       </details>`
     : "";
   abrirJanela({

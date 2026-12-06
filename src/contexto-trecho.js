@@ -77,14 +77,16 @@ export function contextoDoTrecho({ paginas, idx, trecho, inicio, fim, titulo = "
     corpo = texto.length > max ? texto.slice(0, max) + "…" : texto;
   }
   // Vizinhas: com a questão delimitada, só quando ela continua da página anterior (bloco no
-  // começo) ou na seguinte (bloco no fim); sem delimitar, sempre.
-  const comAnt = !bloco || bloco.primeiro, comSeg = !bloco || bloco.ultimo;
+  // começo) ou na seguinte (bloco no fim); achado sem delimitar, as duas. Trecho NÃO localizado:
+  // nenhuma — sem saber onde ele está, nada indica que as vizinhas sejam da mesma questão, e a
+  // IA as usava como se fossem (v0.26h).
+  const comAnt = !!pos && (!bloco || bloco.primeiro), comSeg = !!pos && (!bloco || bloco.ultimo);
   const fontes = [];
   const ant = paginas[idx - 1], seg = paginas[idx + 1];
   if (comAnt && ant && ant.texto && vizinha > 0) fontes.push({ origem: `${titulo}, fim da pág. ${ant.n}`, rotulo: `fim da pág. ${ant.n}`, trecho: "…" + String(ant.texto).slice(-vizinha) });
   fontes.push({
     origem: `${titulo}, pág. ${p.n}${bloco ? ", só a questão do trecho" : ""}${pos ? " (o trecho perguntado está entre ⟦ ⟧)" : " (o trecho não foi localizado neste texto)"}`,
-    rotulo: bloco ? `a questão do trecho (pág. ${p.n})` : `a pág. ${p.n}`,
+    rotulo: bloco ? `a questão do trecho (pág. ${p.n})` : pos ? `a pág. ${p.n}` : `a pág. ${p.n}, como contexto geral`,
     trecho: corpo,
   });
   if (comSeg && seg && seg.texto && vizinha > 0) fontes.push({ origem: `${titulo}, começo da pág. ${seg.n}`, rotulo: `começo da pág. ${seg.n}`, trecho: String(seg.texto).slice(0, vizinha) + "…" });
