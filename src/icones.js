@@ -134,6 +134,7 @@ import menu from "lucide-static/icons/menu.svg?raw";
 import inbox from "lucide-static/icons/inbox.svg?raw";
 import zoomIn from "lucide-static/icons/zoom-in.svg?raw";
 import zoomOut from "lucide-static/icons/zoom-out.svg?raw";
+import messageCircleQuestion from "lucide-static/icons/message-circle-question.svg?raw";
 import moveHorizontal from "lucide-static/icons/move-horizontal.svg?raw";
 import circleStop from "lucide-static/icons/circle-stop.svg?raw";
 import mic from "lucide-static/icons/mic.svg?raw"; // Onda 8: gravação de aulas
@@ -313,6 +314,7 @@ const MAPA = {
   inbox,
   "zoom-in": zoomIn,
   "zoom-out": zoomOut,
+  "message-circle-question": messageCircleQuestion,
   "move-horizontal": moveHorizontal,
   "circle-stop": circleStop,
   mic,

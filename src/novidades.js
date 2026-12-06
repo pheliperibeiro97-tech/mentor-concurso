@@ -36,6 +36,10 @@ export const NOVIDADES = [
       "CORREÇÃO: ao importar cadernos de questões, as alternativas (A a E), «Leia as afirmativas» e «Ano/Banca/Órgão» eram apagadas por serem repetidas; agora só se limpa cabeçalho e rodapé de verdade, no alto e no pé da página.",
       "CORREÇÃO: um trecho repetido na página (o mesmo órgão em duas questões) podia ficar grifado na ocorrência errada; agora vale o lugar onde você selecionou.",
       "Se a conferência da nota pendente falhar ao fechar o app, ele não fecha às cegas: avisa, deixa escolher «Continuar no app» ou «Sair mesmo assim», e registra a falha no diagnóstico.",
+      "Perguntar à IA no leitor: selecione um trecho (ou clique num grifo) e pergunte o que significa, ou peça para explicar em outras palavras, sem sair da página.",
+      "Lista de anotações mais limpa: cada grifo mostra a citação e um comentário discreto que cresce conforme você escreve; cor, ajustar, gerar, perguntar e apagar ficam no «⋯».",
+      "O primeiro «+» depois de ajustar à largura agora aumenta de verdade (de 73% para 80%, não 75%). No celular, «Ajustar à largura» e «Página inteira» ficam à vista.",
+      "Os atalhos de teclado do leitor ficam num expansível, «Atalhos do teclado»; o menu de um grifo funciona com as setas, Home, End, Esc e Tab.",
     ],
   },
   {

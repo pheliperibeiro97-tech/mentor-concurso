@@ -8581,9 +8581,6 @@ textarea.pv-inp { min-height: 3.5em; max-height: 18em; line-height: 1.5; resize:
 }
 /* v0.23 — «Gerar» na barra de seleção do leitor e a origem «Trecho de…» no Estúdio. */
 .leitor-barra-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
-.leitor-dica-teclado { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px !important; }
-.leitor-dica-teclado .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; }
-.leitor-dica-teclado kbd { font-family: var(--font-mono, monospace); font-size: 0.85em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); white-space: nowrap; }
 .leitor-gerar { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: none; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary-d); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
 .leitor-gerar .ico { width: 14px; height: 14px; }
 .leitor-gerar:focus-visible { box-shadow: var(--ring); outline: none; }
@@ -9440,15 +9437,13 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .leitor-pdf-msg { align-self: center; margin: auto; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); }
 .leitor-pdf-msg p { margin: 0; }
 .leitor-pdf-msg > .ico { width: 28px; height: 28px; color: var(--muted); }
-.leitor-dica-teclado > span { flex: 1; min-width: 0; }
 .leitor-nota-rot { display: block; }
 @media (max-width: 760px) {
   .leitor-topo { flex-wrap: wrap; row-gap: 8px; }
   .leitor-modo { order: 5; }
   .leitor-pdf { padding: 8px; }
   .leitor-zoom { order: 6; }
-  .leitor-zoom .leitor-zoom-aj { display: none; }
-  .leitor-grifo-menu { flex-wrap: wrap; max-width: calc(100vw - 16px); }
+  .leitor-grifo-menu, .leitor-barra { flex-wrap: wrap; max-width: calc(100vw - 16px); }
 }
 
 /* v0.26: seta da disciplina (Materiais) alinhada ao centro ÓPTICO do nome. A caixa do texto
@@ -9483,4 +9478,36 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .est-tipos:has(> .est-tipo:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 761px) { .est-tipos:has(> .est-tipo:nth-child(2):last-child) > .est-tipo { flex-direction: row; align-items: center; min-height: 58px; } }
 /* Celular/tablet de toque: a dica de teclado do leitor (F7, Shift, Tab) não se aplica. */
-@media (hover: none) and (pointer: coarse) { .leitor-dica-teclado { display: none; } }
+@media (hover: none) and (pointer: coarse) { .leitor-atalhos { display: none; } }
+
+/* ===== v0.26e · lista de anotações enxuta, atalhos recolhidos, Perguntar à IA ===== */
+/* Por grifo: a citação (com a cor) e o «⋯» numa linha; embaixo, o comentário discreto, de uma
+   linha, que cresce conforme se escreve. Cor, ajustar, gerar, perguntar e apagar ficam no «⋯». */
+.ann-lista { gap: 8px; }
+.ann-item { gap: 2px; }
+.ann-cab { display: flex; align-items: flex-start; gap: 4px; }
+.ann-cab .ann-cit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ann-so-pdf { white-space: nowrap; }
+.ann-mais { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; }
+.ann-mais .ico { width: 16px; height: 16px; }
+.ann-mais:hover, .ann-mais[aria-expanded="true"] { background: var(--surface); color: var(--text); }
+.ann-mais:focus-visible { outline: none; box-shadow: var(--ring); }
+.ann-nota { display: block; width: 100%; box-sizing: border-box; min-height: 0; margin: 0; padding: 3px 6px; resize: none; overflow: hidden; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.45; }
+.ann-nota::placeholder { color: var(--muted); }
+.ann-nota:hover { border-color: var(--border); }
+.ann-nota:focus { outline: none; border-color: var(--primary, #1d4ed8); background: var(--surface); box-shadow: var(--ring); }
+@media (hover: none) { .ann-nota { border-color: var(--border); } }
+/* Atalhos do teclado: recolhidos num «details». */
+.leitor-atalhos { margin-top: 4px; }
+.leitor-atalhos > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; padding: 2px 0; }
+.leitor-atalhos > summary::-webkit-details-marker { display: none; }
+.leitor-atalhos > summary .ico { width: 14px; height: 14px; }
+.leitor-atalhos > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 4px; }
+.leitor-atalhos dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 6px 0 2px; color: var(--text-2); }
+.leitor-atalhos dt { white-space: nowrap; }
+.leitor-atalhos dd { margin: 0; }
+.leitor-atalhos kbd { font-family: var(--font-mono, monospace); font-size: 0.85em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--surface); white-space: nowrap; }
+/* «Perguntar à IA»: mesma forma do «Gerar», tom neutro (não compete com ele). */
+.leitor-ia { background: var(--surface-2); color: var(--text); }
+.leitor-ia:hover { background: var(--surface); }
+.leitor-gerar { white-space: nowrap; }
