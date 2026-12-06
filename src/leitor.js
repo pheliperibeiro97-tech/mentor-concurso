@@ -12,6 +12,7 @@
 // A nota da página não se perde: o rascunho sobrevive a redesenhos e, ao trocar de página ou
 // fechar com uma nota escrita e não guardada, o leitor pergunta se quer guardar.
 
+import { contextoDoTrecho } from "./contexto-trecho.js";
 import { registrarGuardaDeSaida } from "./saida.js";
 import { esc } from "./util.js";
 import { icone } from "./icones.js";
@@ -352,6 +353,9 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     menuG._id = id;
     menuG._opener = opener;
     if (opener) opener.setAttribute("aria-expanded", "true");
+    // Mede na largura natural: medido onde ficou da última vez (encostado na borda), o menu se
+    // espremia numa coluna estreita no celular.
+    menuG.style.left = "0px"; menuG.style.top = "0px";
     menuG.hidden = false;
     const w = menuG.offsetWidth || 360, h = menuG.offsetHeight || 44;
     if (opener) {
@@ -369,6 +373,17 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (!b) return;
     menuG.querySelectorAll("[role^=menuitem]").forEach((x) => { x.tabIndex = x === b ? 0 : -1; });
     b.focus({ preventScroll: true });
+  }
+  // Tab / Shift+Tab no menu: fecha e o foco SEGUE a ordem normal a partir de quem abriu (o «⋯»
+  // ou a página), como se o menu não estivesse lá. Esc é que devolve o foco a quem abriu.
+  function sairDoMenuPorTab(voltar) {
+    const origem = menuG._opener && menuG._opener.isConnected ? menuG._opener : caixa.querySelector(".leitor-texto, .leitor-pdf");
+    fecharMenuGrifo(false);
+    const focaveis = [...caixa.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null || el === origem);
+    const i = focaveis.indexOf(origem);
+    const alvo = i < 0 ? focaveis[0] : focaveis[(i + (voltar ? -1 : 1) + focaveis.length) % focaveis.length];
+    alvo?.focus();
   }
   // Fecha o menu; com «devolver», o foco volta a quem abriu (o «⋯») ou à página.
   function fecharMenuGrifo(devolver) {
@@ -391,10 +406,17 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     }));
   }
   // Perguntar à IA sobre o trecho (o que significa, ou uma dúvida): a mesma janela da Lei seca.
-  function perguntarDoTrecho(texto) {
+  // Vai junto o CONTEXTO: a página com o trecho marcado, as bordas das vizinhas, tópico e
+  // disciplina (antes só o trecho, que sozinho pode ser meia frase ou uma alternativa sem enunciado).
+  function perguntarDoTrecho(texto, pos = {}) {
     const t = String(texto || "").replace(/\s+/g, " ").trim();
     if (!t) return;
-    import("./screens/leiseca/grifo.js").then(({ perguntarIASobreTrecho }) => perguntarIASobreTrecho({ store, app }, null, t, { oQue: "trecho do material de estudo", referencia: `${d.titulo}, pág. ${pg().n}` }));
+    const st = store.get();
+    const top = st.topicos.find((x) => x.id === store.topicoDaPagina(d, pg().n));
+    const disc = top && st.disciplinas.find((x) => x.id === top.disciplinaId);
+    const tema = top ? `${top.nome}${disc ? ` (${disc.nome})` : ""}` : "";
+    const { fontes } = contextoDoTrecho({ paginas, idx, trecho: t, inicio: pos.inicio, fim: pos.fim, titulo: d.titulo });
+    import("./screens/leiseca/grifo.js").then(({ perguntarIASobreTrecho }) => perguntarIASobreTrecho({ store, app }, null, t, { oQue: "trecho do material de estudo", referencia: `${d.titulo}, pág. ${pg().n}`, fontes, tema }));
   }
   function ajustarGrifo(id) {
     salvarComentarios();
@@ -419,7 +441,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (g === "comentar") { salvarComentarios(); aba = "notas"; desenhar(); caixa.querySelector(`[data-nota="${id}"]`)?.focus(); return; }
     if (g === "ajustar") return ajustarGrifo(id);
     if (g === "gerar") return gerarDoTrecho(anots().find((z) => z.id === id).citacao);
-    if (g === "perguntar") return perguntarDoTrecho(anots().find((z) => z.id === id).citacao);
+    if (g === "perguntar") { const a = anots().find((z) => z.id === id); return perguntarDoTrecho(a.citacao, a.soPdf ? {} : { inicio: a.inicio, fim: a.fim }); }
     if (g === "apagar") return apagarGrifo(id);
   });
   menuG.addEventListener("keydown", (e) => {
@@ -427,7 +449,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const i = itens.indexOf(document.activeElement);
     const k = e.key;
     if (k === "Escape") { e.preventDefault(); e.stopPropagation(); return fecharMenuGrifo(true); }
-    if (k === "Tab") { e.preventDefault(); return fecharMenuGrifo(true); }
+    if (k === "Tab") { e.preventDefault(); return sairDoMenuPorTab(e.shiftKey); }
     let n = null;
     if (k === "ArrowRight" || k === "ArrowDown") n = (i + 1) % itens.length;
     else if (k === "ArrowLeft" || k === "ArrowUp") n = (i - 1 + itens.length) % itens.length;
@@ -661,7 +683,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
       const texto = s.soPdf ? String(s.selecionado || "").replace(/\s+/g, " ").trim() : (pg().texto || "").slice(s.inicio, s.fim);
       barra.hidden = true;
       if (b.hasAttribute("data-gerar")) gerarDoTrecho(texto);
-      else { window.getSelection().removeAllRanges(); perguntarDoTrecho(texto); }
+      else { window.getSelection().removeAllRanges(); perguntarDoTrecho(texto, s.soPdf ? {} : { inicio: s.inicio, fim: s.fim }); }
       return;
     }
     salvarComentarios();
