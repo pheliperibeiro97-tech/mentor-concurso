@@ -41,7 +41,7 @@ export const NOVIDADES = [
       "O primeiro «+» depois de ajustar à largura agora aumenta de verdade (de 73% para 80%, não 75%). No celular, «Ajustar à largura» e «Página inteira» ficam à vista.",
       "Os atalhos de teclado do leitor ficam num expansível, «Atalhos do teclado»; o menu de um grifo funciona com as setas, Home, End, Esc e Tab.",
       "Perguntar à IA entende o contexto: junto com o trecho vão a página onde ele está (com o trecho marcado), o fim da página anterior, o começo da seguinte, o tópico e a disciplina. Uma alternativa selecionada é julgada pela questão inteira, e não mais como frase solta.",
-      "Num caderno de questões, a IA recebe só a questão do trecho (e não as outras da página), e a janela «Perguntar à IA» mostra, recolhido, o que vai junto, com o texto exato para conferir. Num grifo «só no PDF», a IA é avisada de que o trecho não está no texto da página.",
+      "Num caderno de questões, a IA recebe só a questão do trecho (e não as outras da página), e a janela «Perguntar à IA» mostra, recolhido, o que vai junto, com o texto exato para conferir. Num grifo «só no PDF», a IA é avisada de que o trecho não está no texto da página e recebe só essa página, sem as vizinhas.",
     ],
   },
   {

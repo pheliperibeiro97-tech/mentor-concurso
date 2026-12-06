@@ -27,7 +27,9 @@ const pags = [
 // 3. não achado: vai a página sem marca, e a origem não promete marca
 {
   const r = contextoDoTrecho({ paginas: pags, idx: 1, trecho: "texto de uma tabela que o extrator não leu", titulo: "Q" });
-  ok(!r.achado && !r.fontes[1].trecho.includes("⟦") && !/⟦/.test(r.fontes[1].origem), "não achado: página inteira, sem marca");
+  ok(!r.achado && r.fontes.length === 1 && !r.fontes[0].trecho.includes("⟦") && !/⟦/.test(r.fontes[0].origem), "não achado: só a página atual, sem marca");
+  ok(!r.fontes.some((f) => /fim da pág|começo da pág/.test(f.origem)), "não achado: sem as páginas vizinhas");
+  ok(/como contexto geral/.test(r.fontes[0].rotulo), "não achado: o rótulo diz que é contexto geral");
 }
 // 4. primeira e última página: sem vizinha inexistente
 {
@@ -80,7 +82,7 @@ ok(localizarTrecho("art. 5º (caput) [x]", "(caput) [x]") !== null, "trecho com 
   const nao = instrucaoDeContexto({ achado: false });
   ok(!/⟦/.test(nao) && /NÃO foi localizado/.test(nao) && /sem marcação/.test(nao), "não achado: não promete marca e avisa que o trecho não foi localizado");
   const rn = contextoDoTrecho({ paginas: pags, idx: 1, trecho: "célula da tabela que o extrator não leu", titulo: "Q" });
-  ok(!rn.achado && !rn.fontes.some((f) => /⟦/.test(f.trecho) || /⟦/.test(f.origem)) && /não foi localizado/.test(rn.fontes[1].origem), "não achado: nenhuma fonte tem marca, e a origem diz que não foi localizado");
+  ok(!rn.achado && rn.fontes.length === 1 && !rn.fontes.some((f) => /⟦/.test(f.trecho) || /⟦/.test(f.origem)) && /não foi localizado/.test(rn.fontes[0].origem), "não achado: uma fonte só, sem marca, e a origem diz que não foi localizado");
 }
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("contexto-trecho: ok");

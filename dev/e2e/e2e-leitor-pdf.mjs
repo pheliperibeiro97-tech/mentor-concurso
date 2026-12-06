@@ -316,6 +316,8 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
     await p.click(".mm-overlay .ia-ctx > summary"); await p.waitForTimeout(200);
     const ct = await p.evaluate(() => ({ fontes: document.querySelectorAll(".mm-overlay .ia-ctx-fonte").length, marca: document.querySelector(".mm-overlay .ia-ctx-txt mark")?.textContent || "", txt: document.querySelector(".mm-overlay .ia-ctx").innerText }));
     ok("…e aberto mostra o texto exato, com o trecho destacado", ct.fontes === 2 && /^A prescrição ex/.test(ct.marca) && /art\. 189/.test(ct.txt), JSON.stringify({ fontes: ct.fontes, marca: ct.marca }));
+    const rol = await p.evaluate(() => [...document.querySelectorAll(".mm-overlay .ia-ctx *")].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY)).map((el) => el.className));
+    ok("…numa área rolável única para o conjunto (cada fonte com o rótulo, sem rolagem própria)", rol.length === 1 && rol[0] === "ia-ctx-corpo" && await p.evaluate(() => document.querySelectorAll(".mm-overlay .ia-ctx-corpo .ia-ctx-fonte > .small").length === 2), JSON.stringify(rol));
   }
   ok("menu › Perguntar à IA: abre a pergunta com o trecho e a página do material", pq && /A prescrição/.test(pq.trecho) && /Aula 05.*pág\. 1/.test(pq.ref) && /Explicar/.test(pq.ref), pq ? pq.ref.replace(/\s+/g, " ").slice(0, 120) : "não abriu");
   await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-perguntar.png") });
@@ -408,13 +410,14 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
     await p.mouse.click(gp.x, gp.y); await p.waitForTimeout(300);
     await p.click('.leitor-grifo-menu [data-g="perguntar"]'); await p.waitForTimeout(1000);
     const resumo = await p.evaluate(() => document.querySelector(".mm-overlay .ia-ctx > summary")?.textContent || "");
-    ok("só no PDF: a janela avisa, no detalhe recolhido, que o trecho não foi localizado no texto da página", /não foi localizado/.test(resumo) && await p.evaluate(() => !document.querySelector(".mm-overlay .ia-ctx").open), resumo.trim());
+    ok("só no PDF: o detalhe recolhido avisa que o trecho não foi localizado e que as vizinhas não vão", /não foi localizado/.test(resumo) && /as páginas vizinhas não vão/.test(resumo) && /a pág\. 1, como contexto geral/.test(resumo) && !/começo da pág/.test(resumo) && await p.evaluate(() => !document.querySelector(".mm-overlay .ia-ctx").open), resumo.trim());
     globalThis.__pedidosIA = [];
     await p.click('.mm-overlay [data-ia="explicar"]'); await p.waitForTimeout(1500);
     const corpo = (globalThis.__pedidosIA || []).join(" ");
     let txt = ""; try { txt = JSON.parse(corpo).contents[0].parts[0].text; } catch (_) { txt = corpo; }
     (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia-so-pdf.txt"), txt);
     ok("só no PDF: o pedido final à IA não fala de ⟦ ⟧, diz que o trecho NÃO foi localizado e leva a página como contexto geral", txt.length > 0 && !/⟦|⟧/.test(txt) && /NÃO foi localizado no texto extraído/.test(txt) && /O extrator leu esta página de outro jeito/.test(txt) && /A decadência atinge/.test(txt), txt.slice(0, 200));
+    ok("só no PDF: o pedido final não inclui páginas vizinhas (uma fonte só, a página atual)", (txt.match(/^\[\d+\] \(/gm) || []).length === 1 && !/fim da pág\.|começo da pág\.|Página dois\./.test(txt), (txt.match(/^\[\d+\] \([^\n]*/gm) || []).join(" | "));
     await p.locator(".mm-overlay .mm-close").first().click(); await p.waitForTimeout(400);
   }
   // Gerar a partir de um trecho só do PDF: leva o texto selecionado
