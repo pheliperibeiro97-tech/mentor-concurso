@@ -7,6 +7,7 @@ import { icone } from "../../icones.js";
 import { CORES_FIXAS, CORES_LIVRES } from "../../marcacao.js";
 import { responderChat as _responderChat } from "../../ia-provider.js";
 import { S } from "./estado.js";
+import { instrucaoDeContexto } from "../../contexto-trecho.js";
 
 // GRIFAR INDIVIDUAL (tipo Kindle): ao selecionar um trecho no leitor, um menu FLUTUANTE aparece.
 // "Grifar" abre as CORES ali mesmo e pinta o trecho DIRETO sobre o texto (sem painel); "Comentar"
@@ -260,14 +261,22 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
   const fontes = Array.isArray(opts.fontes) ? opts.fontes : [];
   // Com contexto: a IA lê o trecho DENTRO da página (a questão inteira, o caput do inciso) e
   // não um pedaço de frase solto.
-  const comCtx = fontes.length
-    ? ` O trecho foi selecionado na página do material reproduzida nos trechos abaixo, onde aparece entre ⟦ ⟧. Use a página (e as bordas das vizinhas) para entender a que ele se refere: a questão, o enunciado, o artigo ou a frase de que faz parte. Responda sobre o trecho; o resto é contexto.${opts.tema ? ` Tema: ${opts.tema}.` : ""}`
+  // A instrução depende de o trecho ter sido achado no texto (marcas ⟦ ⟧) e de o contexto
+  // ter sido delimitado à questão: contexto-trecho.js.
+  const comCtx = fontes.length ? instrucaoDeContexto({ achado: opts.achado !== false, delimitado: !!opts.delimitado, tema: opts.tema }) : "";
+  // O que vai junto, recolhido e discreto, com a opção de conferir o texto exato.
+  const marcar = (t) => esc(t).replace(/⟦([\s\S]*?)⟧/g, "<mark>$1</mark>");
+  const ctxHTML = fontes.length
+    ? `<details class="ia-ctx"><summary class="small muted">${icone("info")} Também vai para a IA: ${esc(fontes.map((f) => f.rotulo || f.origem).join(" · "))}${opts.achado === false ? " (o trecho não foi localizado no texto da página)" : ""}. Conferir</summary>
+        ${fontes.map((f) => `<div class="ia-ctx-fonte"><div class="small muted">${esc(f.origem)}</div><pre class="ia-ctx-txt">${marcar(f.trecho)}</pre></div>`).join("")}
+      </details>`
     : "";
   abrirJanela({
     titulo: "Perguntar à IA",
     corpoHTML: `<div class="card ia-trecho-box">
       ${ref ? `<div class="muted small">${icone(opts.oQue ? "book-open" : "scroll-text")} ${esc(ref)}</div>` : ""}
       <blockquote class="ia-trecho">${esc(trecho)}</blockquote>
+      ${ctxHTML}
       <label class="ia-lbl">Sua dúvida sobre este trecho
         <textarea id="ia-pergunta" rows="2" placeholder="${opts.oQue ? "Ex.: o que significa este trecho? (ou toque em Explicar)" : "Ex.: qual a diferença para o art. seguinte? (ou toque em Explicar)"}"></textarea>
       </label>

@@ -26,6 +26,25 @@ export function localizarTrecho(texto, trecho, inicio, fim) {
   return null;
 }
 
+// QUESTÃO DO TRECHO (v0.26g). Num caderno de questões, a página tem várias questões; mandar a
+// página inteira fazia a IA citar a questão vizinha ao explicar o trecho. Quando a página tem
+// marcas de início de questão («Ano: 2018 Banca: …» do Qconcursos, «Questão 12»), o contexto
+// fica só no bloco da questão onde o trecho está. Sem marcas (apostila, lei), vale a página.
+const INICIO_QUESTAO = /^[ \t]*(?:Ano:\s*\d{4}\b[^\n]*\bBanca:|Quest[ãa]o\s+\d+\b|QUEST[ÃA]O\s+\d+\b)/gm;
+export function blocoDaQuestao(texto, a, b) {
+  const t = String(texto || "");
+  const marcas = [];
+  for (const m of t.matchAll(INICIO_QUESTAO)) marcas.push(m.index + (m[0].length - m[0].trimStart().length));
+  if (!marcas.length) return null;
+  if (marcas.some((x) => x > a && x < b)) return null; // seleção atravessa duas questões
+  const antes = marcas.filter((x) => x <= a);
+  const depois = marcas.filter((x) => x >= b);
+  const ini = antes.length ? antes[antes.length - 1] : 0;
+  const fim = depois.length ? depois[0] : t.length;
+  if (ini === 0 && fim === t.length) return null; // o bloco é a página inteira: nada a delimitar
+  return { ini, fim, primeiro: !antes.length, ultimo: !depois.length };
+}
+
 // Recorta a página em volta do trecho (até `max` caracteres), cortando em fim de palavra.
 function janela(texto, a, b, max) {
   if (texto.length <= max) return { ini: 0, fim: texto.length };
@@ -39,24 +58,49 @@ function janela(texto, a, b, max) {
 }
 
 // paginas: [{ n, texto }]; idx: a página atual. Devolve as «fontes» no formato do responderChat
-// ({ origem, trecho }) e se o trecho foi achado na página.
+// ({ origem, trecho, rotulo }), se o trecho foi achado na página («achado»: sem ele, a página vai
+// sem marcas e o pedido não pode falar delas) e se o contexto foi delimitado à questão.
 export function contextoDoTrecho({ paginas, idx, trecho, inicio, fim, titulo = "", max = 3500, vizinha = 600 }) {
   const p = paginas[idx];
   if (!p) return { fontes: [], achado: false };
   const texto = String(p.texto || "");
   const pos = localizarTrecho(texto, trecho, inicio, fim);
-  let corpo;
+  let corpo, bloco = null;
   if (pos) {
     const [a, b] = pos;
-    const w = janela(texto, a, b, max);
-    corpo = (w.ini > 0 ? "…" : "") + texto.slice(w.ini, a) + MARCA_INI + texto.slice(a, b) + MARCA_FIM + texto.slice(b, w.fim) + (w.fim < texto.length ? "…" : "");
+    bloco = blocoDaQuestao(texto, a, b);
+    const base = bloco ? texto.slice(bloco.ini, bloco.fim).replace(/\s+$/, "") : texto;
+    const a2 = a - (bloco ? bloco.ini : 0), b2 = b - (bloco ? bloco.ini : 0);
+    const w = janela(base, a2, b2, max);
+    corpo = (w.ini > 0 ? "…" : "") + base.slice(w.ini, a2) + MARCA_INI + base.slice(a2, b2) + MARCA_FIM + base.slice(b2, w.fim) + (w.fim < base.length ? "…" : "");
   } else {
     corpo = texto.length > max ? texto.slice(0, max) + "…" : texto;
   }
+  // Vizinhas: com a questão delimitada, só quando ela continua da página anterior (bloco no
+  // começo) ou na seguinte (bloco no fim); sem delimitar, sempre.
+  const comAnt = !bloco || bloco.primeiro, comSeg = !bloco || bloco.ultimo;
   const fontes = [];
   const ant = paginas[idx - 1], seg = paginas[idx + 1];
-  if (ant && ant.texto && vizinha > 0) fontes.push({ origem: `${titulo}, fim da pág. ${ant.n}`, trecho: "…" + String(ant.texto).slice(-vizinha) });
-  fontes.push({ origem: `${titulo}, pág. ${p.n}${pos ? " (o trecho perguntado está entre ⟦ ⟧)" : ""}`, trecho: corpo });
-  if (seg && seg.texto && vizinha > 0) fontes.push({ origem: `${titulo}, começo da pág. ${seg.n}`, trecho: String(seg.texto).slice(0, vizinha) + "…" });
-  return { fontes, achado: !!pos };
+  if (comAnt && ant && ant.texto && vizinha > 0) fontes.push({ origem: `${titulo}, fim da pág. ${ant.n}`, rotulo: `fim da pág. ${ant.n}`, trecho: "…" + String(ant.texto).slice(-vizinha) });
+  fontes.push({
+    origem: `${titulo}, pág. ${p.n}${bloco ? ", só a questão do trecho" : ""}${pos ? " (o trecho perguntado está entre ⟦ ⟧)" : " (o trecho não foi localizado neste texto)"}`,
+    rotulo: bloco ? `a questão do trecho (pág. ${p.n})` : `a pág. ${p.n}`,
+    trecho: corpo,
+  });
+  if (comSeg && seg && seg.texto && vizinha > 0) fontes.push({ origem: `${titulo}, começo da pág. ${seg.n}`, rotulo: `começo da pág. ${seg.n}`, trecho: String(seg.texto).slice(0, vizinha) + "…" });
+  return { fontes, achado: !!pos, delimitado: !!bloco };
+}
+
+// A instrução que acompanha o contexto no pedido à IA. Só fala das marcas ⟦ ⟧ quando elas
+// existem: um grifo «só no PDF» (tabela, figura) não é achado no texto extraído, e a página vai
+// sem marca — dizer à IA que o trecho está «entre ⟦ ⟧» a faria procurar o que não está lá.
+export function instrucaoDeContexto({ achado, delimitado, tema = "" } = {}) {
+  const onde = delimitado ? "na questão do material reproduzida abaixo" : "na página do material reproduzida nos trechos abaixo";
+  const usar = delimitado
+    ? "Use a questão para entender a que o trecho se refere (o enunciado, as afirmativas, as alternativas)."
+    : "Use a página (e as bordas das vizinhas) para entender a que ele se refere: a questão, o enunciado, o artigo ou a frase de que faz parte.";
+  const base = achado
+    ? ` O trecho foi selecionado ${onde}, onde aparece entre ${MARCA_INI} ${MARCA_FIM}. ${usar}`
+    : " O trecho foi selecionado sobre o PDF e NÃO foi localizado no texto extraído da página (pode estar numa tabela, figura ou parte que a extração leu diferente). A página vai abaixo apenas como contexto geral, sem marcação do trecho; não suponha onde ele está nela.";
+  return `${base} Responda sobre o trecho; o resto é contexto.${tema ? ` Tema: ${tema}.` : ""}`;
 }

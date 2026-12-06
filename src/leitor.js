@@ -415,8 +415,8 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const top = st.topicos.find((x) => x.id === store.topicoDaPagina(d, pg().n));
     const disc = top && st.disciplinas.find((x) => x.id === top.disciplinaId);
     const tema = top ? `${top.nome}${disc ? ` (${disc.nome})` : ""}` : "";
-    const { fontes } = contextoDoTrecho({ paginas, idx, trecho: t, inicio: pos.inicio, fim: pos.fim, titulo: d.titulo });
-    import("./screens/leiseca/grifo.js").then(({ perguntarIASobreTrecho }) => perguntarIASobreTrecho({ store, app }, null, t, { oQue: "trecho do material de estudo", referencia: `${d.titulo}, pág. ${pg().n}`, fontes, tema }));
+    const { fontes, achado, delimitado } = contextoDoTrecho({ paginas, idx, trecho: t, inicio: pos.inicio, fim: pos.fim, titulo: d.titulo });
+    import("./screens/leiseca/grifo.js").then(({ perguntarIASobreTrecho }) => perguntarIASobreTrecho({ store, app }, null, t, { oQue: "trecho do material de estudo", referencia: `${d.titulo}, pág. ${pg().n}`, fontes, achado, delimitado, tema }));
   }
   function ajustarGrifo(id) {
     salvarComentarios();

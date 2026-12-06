@@ -309,6 +309,14 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.click('.mm-overlay [data-ia="explicar"]'); await p.waitForTimeout(1500);
   const pedido = (globalThis.__pedidosIA || []).join(" "); (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia.json"), pedido);
   ok("Explicar: a IA recebe o trecho marcado DENTRO da página, o tópico e a disciplina (não só o trecho)", /⟦A prescrição ex/.test(pedido) && /art\. 189 do Código Civil/.test(pedido) && /Prescrição e decadência \(Direito Civil\)/.test(pedido) && /começo da pág\. 2/.test(pedido), pedido.slice(0, 160));
+  // o contexto enviado: recolhido, discreto, com a opção de conferir o texto exato
+  {
+    const dt = await p.evaluate(() => { const d = document.querySelector(".mm-overlay .ia-ctx"); return d ? { aberto: d.open, resumo: d.querySelector("summary").textContent.trim() } : null; });
+    ok("a janela diz, recolhido, que a página e excertos das vizinhas vão para a IA", dt && !dt.aberto && /Também vai para a IA: a pág\. 1 · começo da pág\. 2/.test(dt.resumo), JSON.stringify(dt));
+    await p.click(".mm-overlay .ia-ctx > summary"); await p.waitForTimeout(200);
+    const ct = await p.evaluate(() => ({ fontes: document.querySelectorAll(".mm-overlay .ia-ctx-fonte").length, marca: document.querySelector(".mm-overlay .ia-ctx-txt mark")?.textContent || "", txt: document.querySelector(".mm-overlay .ia-ctx").innerText }));
+    ok("…e aberto mostra o texto exato, com o trecho destacado", ct.fontes === 2 && /^A prescrição ex/.test(ct.marca) && /art\. 189/.test(ct.txt), JSON.stringify({ fontes: ct.fontes, marca: ct.marca }));
+  }
   ok("menu › Perguntar à IA: abre a pergunta com o trecho e a página do material", pq && /A prescrição/.test(pq.trecho) && /Aula 05.*pág\. 1/.test(pq.ref) && /Explicar/.test(pq.ref), pq ? pq.ref.replace(/\s+/g, " ").slice(0, 120) : "não abriu");
   await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-perguntar.png") });
   await p.keyboard.press("Escape"); await p.waitForTimeout(500);
@@ -393,6 +401,22 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   if (await p.locator('.leitor-modo [data-modo="pdf"]:not(.on)').count()) await p.click('.leitor-modo [data-modo="pdf"]');
   await p.waitForSelector(".leitor-pdf-grifo", { timeout: 15000 }).catch(() => {});
   ok("fechar e reabrir: o grifo «só no PDF» volta pintado", (await p.locator(".leitor-pdf-grifo.cor-vermelho").count()) >= 1);
+  // v0.26g: Perguntar à IA num grifo «só no PDF» — o trecho não está no texto extraído; o pedido
+  // não pode dizer à IA que ele está entre ⟦ ⟧
+  {
+    const gp = await p.evaluate(() => { const r = document.querySelector(".leitor-pdf-grifo").getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height / 2 }; });
+    await p.mouse.click(gp.x, gp.y); await p.waitForTimeout(300);
+    await p.click('.leitor-grifo-menu [data-g="perguntar"]'); await p.waitForTimeout(1000);
+    const resumo = await p.evaluate(() => document.querySelector(".mm-overlay .ia-ctx > summary")?.textContent || "");
+    ok("só no PDF: a janela avisa, no detalhe recolhido, que o trecho não foi localizado no texto da página", /não foi localizado/.test(resumo) && await p.evaluate(() => !document.querySelector(".mm-overlay .ia-ctx").open), resumo.trim());
+    globalThis.__pedidosIA = [];
+    await p.click('.mm-overlay [data-ia="explicar"]'); await p.waitForTimeout(1500);
+    const corpo = (globalThis.__pedidosIA || []).join(" ");
+    let txt = ""; try { txt = JSON.parse(corpo).contents[0].parts[0].text; } catch (_) { txt = corpo; }
+    (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia-so-pdf.txt"), txt);
+    ok("só no PDF: o pedido final à IA não fala de ⟦ ⟧, diz que o trecho NÃO foi localizado e leva a página como contexto geral", txt.length > 0 && !/⟦|⟧/.test(txt) && /NÃO foi localizado no texto extraído/.test(txt) && /O extrator leu esta página de outro jeito/.test(txt) && /A decadência atinge/.test(txt), txt.slice(0, 200));
+    await p.locator(".mm-overlay .mm-close").first().click(); await p.waitForTimeout(400);
+  }
   // Gerar a partir de um trecho só do PDF: leva o texto selecionado
   const alvo2 = await p.evaluate(() => { const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes("A prescrição extingue")); const r = s.getBoundingClientRect(); return { x: r.left + 2, y: r.top + r.height / 2, x2: r.left + r.width * 0.7 }; });
   await p.mouse.move(alvo2.x, alvo2.y); await p.mouse.down(); await p.mouse.move(alvo2.x2, alvo2.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
