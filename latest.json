@@ -1,11 +1,11 @@
 {
-  "version": "0.25.0",
-  "notes": "Conversa com o Mentor renovada: letras uniformes, textos que dizem o que ele realmente faz e «O que o Mentor faz» em grupos com exemplos que você completa. Anexe arquivos no chat (PDF, Word, Excel, CSV, PowerPoint, texto ou imagem) e pergunte ou gere questões, Certo/Errado, flashcards, resumo e mapa a partir deles, sempre com confirmação e dizendo quanto do arquivo foi usado. O Mentor recusa assunto que os anexos não tratam, pede esclarecimento em pedido vago e não escreve itens na conversa como se os tivesse criado. No app instalado: arrastar arquivos agora funciona (chat, captura, Planejamento) e as barras de rolagem voltaram a ser finas.",
-  "pub_date": "2026-12-03T01:38:32Z",
+  "version": "0.26.0",
+  "notes": "Materiais: leia no PDF e grife onde estiver lendo, inclusive tabelas e figuras com texto («só no PDF»). PDF mais nítido, com zoom (botões, Ctrl + roda, Ctrl + / −), ajustar à largura, página inteira e imprimir. Clique num grifo para mudar a cor, comentar, ajustar o trecho, gerar questões e flashcards ou apagar; a lista de anotações ficou mais limpa, com o «⋯». Novo «Perguntar à IA» sobre um trecho: a IA recebe a página (ou só a questão, em cadernos de questões) e você pode conferir o que vai junto. Gerar com IA redesenhado; nota da página protegida ao trocar de página, abrir outro material ou fechar o app. Correções: «Abrir PDF» bloqueado no computador, alternativas apagadas ao importar cadernos de questões, datas do dia seguinte depois das 21h.",
+  "pub_date": "2026-12-06T14:35:23Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnFHNFVTTDNxeUE4V24rQVVhT1daUkhOWlBwWUU3c3UwNjRCdjJDMjlUV0laSnR0SExTdTB1cXIxcmlMQkVJRW9tMmxkZ2JFSXdlbG1FRnBGZFR0ZncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjYxODk0CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjUuMF94NjQtc2V0dXAuZXhlCnpPMlpJMTVJWHRTaXNoZVpEUDB2WVZFYTZGT1hRRk9VTmtqR3c2aURaTi95T0FwdWVGdFh0TEFqOTlRM0NNS3BoQUpUMUs2OVRXQ1BicXBnQmYwL0R3PT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.25.0/Mentor.Concurso_0.25.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmp2T1ZzNEhqeGd3VG5yb2txbURGMUkveURJcWFUbGVPOGhpRFB3ZlR0Y0RYdVBRT2t4bm82RzhlQmxBU1Jxa2FacHJRbGV1TWNHWHNIWENscVBCYWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTY3Njk0CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjYuMF94NjQtc2V0dXAuZXhlClgrK0dqRFI0NW01OG1wS2p1bG03Wm9wWCtwM0RYWFFQODM0Sm1rQ0Fyamg2UEVSVkNtSDVMbkJZZmt3SHNXRFFicTVnaEEyOWYrMGxzU2RLalhqZkRRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.26.0/Mentor.Concurso_0.26.0_x64-setup.exe"
     }
   }
 }
