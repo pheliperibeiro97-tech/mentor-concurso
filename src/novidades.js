@@ -40,6 +40,7 @@ export const NOVIDADES = [
       "Lista de anotações mais limpa: cada grifo mostra a citação e um comentário discreto que cresce conforme você escreve; cor, ajustar, gerar, perguntar e apagar ficam no «⋯».",
       "O primeiro «+» depois de ajustar à largura agora aumenta de verdade (de 73% para 80%, não 75%). No celular, «Ajustar à largura» e «Página inteira» ficam à vista.",
       "Os atalhos de teclado do leitor ficam num expansível, «Atalhos do teclado»; o menu de um grifo funciona com as setas, Home, End, Esc e Tab.",
+      "Perguntar à IA entende o contexto: junto com o trecho vão a página onde ele está (com o trecho marcado), o fim da página anterior, o começo da seguinte, o tópico e a disciplina. Uma alternativa selecionada é julgada pela questão inteira, e não mais como frase solta.",
     ],
   },
   {

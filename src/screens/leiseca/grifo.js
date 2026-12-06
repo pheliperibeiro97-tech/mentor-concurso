@@ -247,8 +247,9 @@ export function garantirPopoverMarca() {
 
 // F2: "Perguntar à IA" sobre o trecho — INTERATIVO. O usuário escreve a dúvida (o trecho vira
 // contexto) OU pede "Explicar em outras palavras". Pode ativar consulta à web. Nada automático.
-// opts (leitor de materiais): { referencia, oQue } — «oQue» descreve a origem no pedido à IA
-// (padrão: «trecho da lei»).
+// opts (leitor de materiais): { referencia, oQue, fontes, tema } — «oQue» descreve a origem no
+// pedido à IA (padrão: «trecho da lei»); «fontes» é o contexto (a página com o trecho marcado
+// entre ⟦ ⟧ e as bordas das vizinhas, ver contexto-trecho.js); «tema», tópico e disciplina.
 export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
   const { store, app } = ctx;
   const st = store.get();
@@ -256,6 +257,12 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
   const ind = id ? st.indicacoes.find((i) => i.id === id) : null;
   const ref = opts.referencia || (ind ? ind.referencia || "" : "");
   const oQue = opts.oQue || "trecho da lei";
+  const fontes = Array.isArray(opts.fontes) ? opts.fontes : [];
+  // Com contexto: a IA lê o trecho DENTRO da página (a questão inteira, o caput do inciso) e
+  // não um pedaço de frase solto.
+  const comCtx = fontes.length
+    ? ` O trecho foi selecionado na página do material reproduzida nos trechos abaixo, onde aparece entre ⟦ ⟧. Use a página (e as bordas das vizinhas) para entender a que ele se refere: a questão, o enunciado, o artigo ou a frase de que faz parte. Responda sobre o trecho; o resto é contexto.${opts.tema ? ` Tema: ${opts.tema}.` : ""}`
+    : "";
   abrirJanela({
     titulo: "Perguntar à IA",
     corpoHTML: `<div class="card ia-trecho-box">
@@ -279,12 +286,12 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
         const q = (corpo.querySelector("#ia-pergunta")?.value || "").trim();
         const web = !!corpo.querySelector("#ia-web")?.checked;
         const pergunta = modo === "explicar" || !q
-          ? `Explique em outras palavras, de forma didática para quem estuda para concurso, este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}". Diga o que significa, aponte pegadinhas de prova e palavras-chave. Seja objetivo.`
-          : `Considere este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}". Responda à dúvida: "${q}". Seja didático e objetivo.`;
+          ? `Explique em outras palavras, de forma didática para quem estuda para concurso, este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}".${comCtx} Diga o que significa, aponte pegadinhas de prova e palavras-chave. Seja objetivo.`
+          : `Considere este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}".${comCtx} Responda à dúvida: "${q}". Seja didático e objetivo.`;
         respEl.hidden = false;
         respEl.innerHTML = `<span class="muted small">${icone("sparkles")} Consultando a IA${web ? " (com web)" : ""}…</span>`;
         try {
-          const r = await _responderChat(st.config, { pergunta, fontes: [], web, perfil: store.contextoAlunoCurto ? store.contextoAlunoCurto() : "" });
+          const r = await _responderChat(st.config, { pergunta, fontes, web, perfil: store.contextoAlunoCurto ? store.contextoAlunoCurto() : "" });
           const txt = r && typeof r === "object" ? r.texto || "" : r || ""; // responderChat devolve {texto, selo, fontesWeb}
           respEl.innerHTML = txt.trim() ? _md(txt) : "Sem resposta."; // renderiza markdown leve (negrito/listas), não texto cru
         } catch (err) { console.error(err); respEl.innerHTML = `<span class="erro-msg small">A IA não respondeu agora. Tente de novo em instantes.</span>`; }

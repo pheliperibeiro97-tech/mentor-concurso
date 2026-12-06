@@ -15,7 +15,7 @@ async function sessao({ w = 1366, h = 768, tema = "claro", csp = null, dsf = 1 }
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cap-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: dsf });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
-    if (u.startsWith("https://generativelanguage.googleapis.com/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [{ frente: "A decadência se suspende?", verso: "Não, salvo disposição legal (art. 207)." }, { frente: "O que a prescrição extingue?", verso: "A pretensão (art. 189)." }] }) }] } }] }) });
+    if (u.startsWith("https://generativelanguage.googleapis.com/")) { try { (globalThis.__pedidosIA ||= []).push(r.request().postData() || ""); } catch (_) {} return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [{ frente: "A decadência se suspende?", verso: "Não, salvo disposição legal (art. 207)." }, { frente: "O que a prescrição extingue?", verso: "A pretensão (art. 189)." }] }) }] } }] }) }); }
     if (!(u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:"))) return r.abort();
     if (csp && r.request().resourceType() === "document") { const resp = await r.fetch(); return r.fulfill({ response: resp, headers: { ...resp.headers(), "content-security-policy": csp } }); }
     return r.continue();
@@ -241,9 +241,14 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
   await p.keyboard.press("ArrowRight"); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
   ok("menu: Esc fecha só o menu e devolve o foco à página", (await p.locator(".leitor-ov").count()) === 1 && await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden && document.activeElement.classList.contains("leitor-pdf")));
+  // Tab / Shift+Tab: fecham o menu e o foco SEGUE a ordem normal a partir de quem abriu
   await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
   await p.keyboard.press("Tab"); await p.waitForTimeout(200);
-  ok("menu: Tab fecha o menu", await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden));
+  const tabPdf = await p.evaluate(() => ({ fechado: document.querySelector(".leitor-grifo-menu").hidden, foco: document.activeElement.className || document.activeElement.tagName }));
+  ok("menu aberto no grifo do PDF: Tab fecha e o foco vai ao próximo depois da página (o painel de notas)", tabPdf.fechado && !/leitor-pdf/.test(tabPdf.foco) && await p.evaluate(() => document.querySelector(".leitor-notas").contains(document.activeElement)), JSON.stringify(tabPdf));
+  await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
+  await p.keyboard.press("Shift+Tab"); await p.waitForTimeout(200);
+  ok("…e Shift+Tab fecha e o foco volta ao anterior à página (o fechar do topo)", await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden && document.activeElement.matches("[data-fechar]")));
   // a lista: citação + «⋯» + comentário discreto; o «⋯» abre o mesmo menu
   const lista = await p.evaluate(() => { const li = document.querySelector(".ann-item"); return { botoes: [...li.querySelectorAll("button")].map((b) => b.className), ta: li.querySelector("textarea.ann-nota")?.rows, cores: li.querySelectorAll(".leitor-cor").length }; });
   ok("lista enxuta: por grifo só o «⋯» e o comentário de uma linha (sem cores e links soltos)", lista.botoes.length === 1 && /ann-mais/.test(lista.botoes[0]) && lista.ta === 1 && lista.cores === 0, JSON.stringify(lista));
@@ -252,6 +257,12 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("«⋯» da lista abre o menu do grifo pelo teclado (aria-expanded e foco no menu)", mL.vis && mL.exp === "true" && mL.foco, JSON.stringify(mL));
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   ok("Esc no menu aberto pelo «⋯» devolve o foco ao «⋯»", await p.evaluate(() => document.activeElement.classList.contains("ann-mais") && document.activeElement.getAttribute("aria-expanded") === "false"));
+  await p.keyboard.press("Enter"); await p.waitForTimeout(300); await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("Tab"); await p.waitForTimeout(200);
+  ok("menu aberto pelo «⋯»: Tab fecha e o foco segue para o comentário do grifo (o próximo depois do «⋯»)", await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden && document.activeElement.matches("textarea.ann-nota")));
+  await p.focus(".ann-mais"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+  await p.keyboard.press("Shift+Tab"); await p.waitForTimeout(200);
+  ok("…e Shift+Tab fecha e o foco volta ao anterior ao «⋯» (Atalhos do teclado)", await p.evaluate(() => document.querySelector(".leitor-grifo-menu").hidden && document.activeElement.matches(".leitor-atalhos > summary")));
   // comentário: cresce conforme se escreve
   const h1 = await p.evaluate(() => document.querySelector(".ann-nota").offsetHeight);
   await p.fill(".ann-nota", "uma linha\nduas\ntrês\nquatro"); await p.waitForTimeout(100);
@@ -294,6 +305,10 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.mouse.click(ptG2.x, ptG2.y); await p.waitForTimeout(300);
   await p.click('.leitor-grifo-menu [data-g="perguntar"]'); await p.waitForTimeout(1200);
   const pq = await p.evaluate(() => { const m = [...document.querySelectorAll(".mm-overlay")].find((o) => /Perguntar à IA/.test(o.querySelector(".mm-titulo")?.textContent || "")); return m ? { trecho: m.querySelector(".ia-trecho")?.textContent || "", ref: m.innerText } : null; });
+  await p.evaluate(() => {}); globalThis.__pedidosIA = [];
+  await p.click('.mm-overlay [data-ia="explicar"]'); await p.waitForTimeout(1500);
+  const pedido = (globalThis.__pedidosIA || []).join(" "); (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia.json"), pedido);
+  ok("Explicar: a IA recebe o trecho marcado DENTRO da página, o tópico e a disciplina (não só o trecho)", /⟦A prescrição ex/.test(pedido) && /art\. 189 do Código Civil/.test(pedido) && /Prescrição e decadência \(Direito Civil\)/.test(pedido) && /começo da pág\. 2/.test(pedido), pedido.slice(0, 160));
   ok("menu › Perguntar à IA: abre a pergunta com o trecho e a página do material", pq && /A prescrição/.test(pq.trecho) && /Aula 05.*pág\. 1/.test(pq.ref) && /Explicar/.test(pq.ref), pq ? pq.ref.replace(/\s+/g, " ").slice(0, 120) : "não abriu");
   await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-perguntar.png") });
   await p.keyboard.press("Escape"); await p.waitForTimeout(500);
@@ -431,6 +446,22 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("celular: «Ajustar à largura» e «Página inteira» visíveis, todos os controles dentro da tela", aj.length === 6 && aj.every((b) => b.vis && b.h >= 30) && aj.some((b) => b.rot === "Ajustar à largura") && aj.some((b) => b.rot === "Página inteira"), JSON.stringify(aj));
   { const w0 = await p.evaluate(() => Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().width)); await p.tap('.leitor-zoom [data-zoom="+"]'); await p.waitForTimeout(900); await p.tap('.leitor-zoom-aj[data-zoom="largura"]'); await p.waitForTimeout(900);
     ok("celular: tocar em «Ajustar à largura» volta a página à largura da tela", await p.evaluate((w0) => Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().width) === w0 && document.querySelector('.leitor-zoom-aj[data-zoom="largura"]').classList.contains("on"), w0)); }
+  // o menu do «⋯» (encostado na borda direita) não se espreme numa coluna: mesma largura do menu do grifo
+  {
+    await p.evaluate(() => { const st = window.app.store; const d = st.get().documentos.find((x) => x.titulo.startsWith("Aula 05")); st.addAnotacao({ docId: d.id, pagina: 1, inicio: 25, fim: 60, cor: "amarelo" }); });
+    await p.click('.leitor-abas [data-aba="notas"]'); await p.waitForTimeout(400);
+    await p.tap(".ann-mais"); await p.waitForTimeout(300);
+    const wl = await p.evaluate(() => { const r = document.querySelector(".leitor-grifo-menu").getBoundingClientRect(); return { w: Math.round(r.width), l: Math.round(r.left), r: Math.round(r.right) }; });
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+    await p.click('.leitor-abas [data-aba="texto"]'); await p.waitForTimeout(900);
+    const pt = await p.evaluate(() => { const r = document.querySelector(".leitor-pdf-grifo").getBoundingClientRect(); return { x: r.left + 4, y: r.top + r.height / 2 }; });
+    await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(300);
+    const wg = await p.evaluate(() => Math.round(document.querySelector(".leitor-grifo-menu").getBoundingClientRect().width));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+    ok("celular: o menu do «⋯» abre na largura natural (igual ao do grifo) e dentro da tela", Math.abs(wl.w - wg) <= 2 && wl.w > 300 && wl.l >= 0 && wl.r <= 390, JSON.stringify({ lista: wl, grifo: wg }));
+    await p.evaluate(() => { const st = window.app.store; for (const a of st.get().anotacoes || []) st.removerAnotacao(a.id); });
+    await p.waitForTimeout(300);
+  }
   ok("celular: o expansível de atalhos do teclado não aparece no toque", await p.evaluate(() => !document.querySelector(".leitor-atalhos")?.offsetParent));
   const e0 = await estado();
   ok("celular, vista PDF, aba Página: a página aparece e as notas não", e0.pdf && !e0.notas && e0.abas === "texto:on:true notas:off:false", JSON.stringify(e0));
