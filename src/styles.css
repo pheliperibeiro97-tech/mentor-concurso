@@ -7646,7 +7646,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   .leitor-abas button.on { background: var(--soft, rgba(29,78,216,.1)); font-weight: 600; }
   .leitor-titulo { display: none; }
   .leitor-corpo { grid-template-columns: 1fr; }
-  .leitor-corpo.aba-texto .leitor-notas, .leitor-corpo.aba-notas .leitor-texto { display: none; }
+  .leitor-corpo.aba-texto .leitor-notas, .leitor-corpo.aba-notas .leitor-texto, .leitor-corpo.aba-notas .leitor-pdf { display: none; }
   .leitor-notas { border-left: 0; }
 }
 .leitor-barra[hidden] { display: none; }
@@ -9456,3 +9456,5 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 /* Só dois tipos (Gerar do trecho: Questões e Flashcards): duas colunas, ícone ao lado. */
 .est-tipos:has(> .est-tipo:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 761px) { .est-tipos:has(> .est-tipo:nth-child(2):last-child) > .est-tipo { flex-direction: row; align-items: center; min-height: 58px; } }
+/* Celular/tablet de toque: a dica de teclado do leitor (F7, Shift, Tab) não se aplica. */
+@media (hover: none) and (pointer: coarse) { .leitor-dica-teclado { display: none; } }

@@ -15,7 +15,7 @@ import { ligarFaixasIA, ativarReveal, ativarCountUp } from "./ui.js";
 import { montarCronometro, setEstiloAlarme, montarCronoMini, setAoPedirRegistro, snapshot as cronoSnapshot, setModoTela as cronoFoco, onTick as cronoOnTick } from "./cronometro.js";
 import { abrirRegistroSessao, abrirPropostaSessao } from "./registro-sessao.js";
 import { observarClassificacao } from "./classificacao-ui.js";
-import { iniciarCapturaErros } from "./erro-log.js";
+import { iniciarCapturaErros, registrarErro } from "./erro-log.js";
 import { dispararNotificacoesDevidas, iniciarAgendadorDiario } from "./notificacoes.js";
 import { checarLicenca } from "./licenca.js";
 import { verificarAtualizacao } from "./updater.js";
@@ -1198,16 +1198,23 @@ function mostrarTelaRecuperacao(msg) {
 // Ao fechar: no desktop intercepta o fechamento e só fecha depois de tentar sincronizar
 // (com teto de tempo para nunca travar o fechamento); na web é best-effort ao sair.
 async function ligarSyncAoFechar() {
+  if (typeof window !== "undefined") window.__mentorFechamento = "chamado";
   const ehDesktop = typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
   if (ehDesktop) {
     try {
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const w = getCurrentWindow();
       let fechando = false;
+      window.__mentorFechamento = "registrando";
       await w.onCloseRequested(async (event) => {
         event.preventDefault(); // evita o fechamento parcial padrão (que deixaria o cronômetro segurando o app)
         if (fechando) return; // já estamos saindo
         fechando = true;
+        // Algo por guardar (nota escrita no leitor): pergunta antes; «Continuar» cancela o fechamento.
+        try {
+          const { podeSairDoApp } = await import("./saida.js");
+          if (!(await podeSairDoApp())) { fechando = false; return; }
+        } catch (_) { /* sem guardas: segue fechando */ }
         // GRAVAR ANTES DE SINCRONIZAR. O fechamento esperava só pela nuvem e ia embora sem
         // esperar a escrita local: uma sessão registrada nos últimos 250 ms (o debounce do
         // `persist`) morria com a janela. E subir para o cofre um estado que não foi gravado
@@ -1222,7 +1229,12 @@ async function ligarSyncAoFechar() {
           try { await w.destroy(); } catch (_) { try { await w.close(); } catch (_) {} }
         }
       });
-    } catch (_) {}
+      window.__mentorFechamento = "ligado";
+    } catch (e) {
+      // Sem este ouvinte o X encerra o app sem gravar nem perguntar: o erro vai para o diagnóstico.
+      window.__mentorFechamento = "erro: " + String((e && e.message) || e);
+      try { registrarErro("fechamento", "Não consegui ligar o fechamento seguro da janela: " + String((e && e.message) || e), e && e.stack); } catch (_) {}
+    }
   } else {
     // Na web não dá para esperar nada ao sair: o que vale é ter COMEÇADO a escrita antes de a
     // aba morrer. `visibilitychange → hidden` é o último momento confiável no celular (trocar

@@ -151,6 +151,43 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
+// 5. Celular (390 × 844): abas Página | Notas também na vista PDF, e «Continuar escrevendo»
+//    leva às Notas com os botões e o aria-selected em dia.
+{
+  const { ctx, p, erros } = await sessao({ w: 390, h: 844 });
+  await p.evaluate(() => window.app.navigate("documentos")); await p.waitForTimeout(800);
+  if (await p.locator('[data-action="doc-grupos-toggle"]', { hasText: "Expandir" }).count()) { await p.click('[data-action="doc-grupos-toggle"]'); await p.waitForTimeout(500); }
+  await p.locator(".doc-item", { hasText: "Prescrição e decadência" }).first().locator(".doc-ler").click();
+  await p.waitForSelector(".leitor"); await p.waitForTimeout(400);
+  if (await p.locator('.leitor-modo [data-modo="pdf"]:not(.on)').count()) await p.click('.leitor-modo [data-modo="pdf"]');
+  await p.waitForSelector(".leitor-pdf-pag canvas", { timeout: 15000 }); await p.waitForTimeout(300);
+  const estado = () => p.evaluate(() => ({
+    pdf: !!document.querySelector(".leitor-pdf")?.offsetParent,
+    notas: !!document.querySelector(".leitor-notas")?.offsetParent,
+    abas: [...document.querySelectorAll(".leitor-abas [data-aba]")].map((b) => `${b.dataset.aba}:${b.classList.contains("on") ? "on" : "off"}:${b.getAttribute("aria-selected")}`).join(" "),
+  }));
+  const e0 = await estado();
+  ok("celular, vista PDF, aba Página: a página aparece e as notas não", e0.pdf && !e0.notas && e0.abas === "texto:on:true notas:off:false", JSON.stringify(e0));
+  await p.click('.leitor-abas [data-aba="notas"]'); await p.waitForTimeout(300);
+  const e1 = await estado();
+  ok("celular, vista PDF, aba Notas: a página do PDF some e as notas aparecem", !e1.pdf && e1.notas && e1.abas === "texto:off:false notas:on:true", JSON.stringify(e1));
+  await p.fill(".leitor-nota-pag", "nota no celular");
+  await p.click('.leitor-abas [data-aba="texto"]'); await p.waitForTimeout(400);
+  await p.waitForSelector(".leitor-pdf-pag canvas", { timeout: 15000 });
+  const e2 = await estado();
+  ok("voltar para Página redesenha o PDF e mantém a nota em rascunho", e2.pdf && !e2.notas && e2.abas === "texto:on:true notas:off:false", JSON.stringify(e2));
+  await p.click('[data-pag="1"]'); await p.waitForTimeout(400);
+  ok("celular: trocar de página com a nota pendente pergunta", (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1);
+  await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-celular-pergunta.png") });
+  await p.click('.modal-overlay button:has-text("Continuar escrevendo")'); await p.waitForTimeout(400);
+  const e3 = await estado();
+  const foco = await p.evaluate(() => document.activeElement && document.activeElement.classList.contains("leitor-nota-pag"));
+  ok("«Continuar escrevendo» no celular: corpo, botões e aria-selected vão juntos para Notas", !e3.pdf && e3.notas && e3.abas === "texto:off:false notas:on:true" && foco, JSON.stringify({ ...e3, foco }));
+  ok("…com a nota intacta e na mesma página", (await p.inputValue(".leitor-nota-pag")) === "nota no celular" && /pág\. 1/.test(await p.textContent(".leitor-pag")));
+  ok("celular: sem erros de página", !erros.length, erros.join(" | "));
+  await ctx.close();
+}
+
 const f = res.filter((x) => x.startsWith("FALHA")).length;
 console.log(`${res.length - f} OK, ${f} FALHA`);
 process.exit(f ? 1 : 0);

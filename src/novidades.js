@@ -24,6 +24,8 @@ export const NOVIDADES = [
       "«Agrupar por» virou dois botões, «Por disciplina» e «Lista única», trocados com um toque.",
       "A nota não guardada também é protegida ao abrir outro material e ao usar «Gerar» num trecho: o app pergunta antes de sair do leitor (o que foi gerado fica guardado mesmo se você continuar escrevendo).",
       "Nomes inteiros no Gerar com IA: «Mapa mental», «para memorizar» e o tópico escolhido não saem mais cortados.",
+      "Fechar a janela do app com uma nota escrita e não guardada no leitor agora pergunta antes (guardar, descartar ou continuar escrevendo).",
+      "Celular: na vista PDF, a aba Notas esconde a página, as abas mostram certo qual está aberta, e a dica de teclado não aparece mais na tela de toque.",
       "PDF original vinculado no computador: abre na vista PDF lido em partes, com a porcentagem, sem travar a janela; acima de 100 MB o app explica e oferece a vista Texto.",
     ],
   },
