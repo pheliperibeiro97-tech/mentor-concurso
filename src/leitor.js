@@ -16,10 +16,13 @@ import { registrarGuardaDeSaida } from "./saida.js";
 import { esc } from "./util.js";
 import { icone } from "./icones.js";
 import { toast, confirmar, escolher, prenderFoco, fecharAnimado } from "./ui.js";
-import { segmentos, compactar, selecaoPdfNaPagina, trechoNaCamada } from "./ancoras.js";
+import { segmentos, compactar, selecaoPdfNaPagina, trechoNaCamada, ancoraPdfNaCamada } from "./ancoras.js";
 
 const CORES = { amarelo: "Importante", verde: "Entendi / revisar", vermelho: "Cai em prova" };
 const CHAVE_MODO = "mentor_leitor_modo_v1";
+const CHAVE_ZOOM = "mentor_leitor_zoom_v1";
+// Passos de zoom (100% = tamanho real do PDF na tela), como nos leitores de PDF dos navegadores.
+const PASSOS_ZOOM = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 let aberto = null;
 
 export async function abrirLeitor(app, docId, pagina = 1) {
@@ -38,6 +41,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   let modo = "texto";
   try { if (temPdf && localStorage.getItem(CHAVE_MODO) === "pdf") modo = "pdf"; } catch (_) { /* sem armazenamento */ }
   let rascunho = ""; // nota da página em edição (sobrevive aos redesenhos)
+  // Zoom da vista PDF: «largura» (ajusta à janela), «pagina» (página inteira) ou «livre» (fator
+  // sobre o tamanho real). Lembrado entre aberturas.
+  let zoomModo = "largura", zoomFator = 1, zoomAtual = 1, rolagemRel = null;
+  try { const z = JSON.parse(localStorage.getItem(CHAVE_ZOOM) || "null"); if (z && ["largura", "pagina", "livre"].includes(z.modo)) { zoomModo = z.modo; zoomFator = Math.min(4, Math.max(0.5, Number(z.fator) || 1)); } } catch (_) { /* sem armazenamento */ }
 
   // PDF: carregado uma vez, só quando a vista PDF é aberta.
   let pdfjs = null, pdfDoc = null, pdfErro = "", pdfCarregando = null;
@@ -56,6 +63,13 @@ export async function abrirLeitor(app, docId, pagina = 1) {
   barra.innerHTML = Object.entries(CORES).map(([c, rot]) => `<button type="button" class="leitor-cor cor-${c}" data-cor="${c}" title="Grifar: ${esc(rot)}" aria-label="Grifar: ${esc(rot)}"></button>`).join("") + `<button type="button" class="leitor-comentar" data-comentar title="Grifar e anotar" aria-label="Grifar e anotar">${icone("message-square")}</button>`
     + `<span class="leitor-barra-sep" aria-hidden="true"></span><button type="button" class="leitor-gerar" data-gerar title="Gerar questões ou flashcards deste trecho" aria-label="Gerar questões ou flashcards deste trecho">${icone("sparkles")} Gerar</button>`;
   ov.appendChild(barra);
+  // Menu de um grifo JÁ FEITO (clique sobre ele, no PDF ou no texto): cor, comentar, ajustar o
+  // trecho, gerar e apagar.
+  const menuG = document.createElement("div");
+  menuG.className = "leitor-barra leitor-grifo-menu";
+  menuG.hidden = true;
+  menuG.setAttribute("role", "menu");
+  ov.appendChild(menuG);
 
   const pg = () => paginas[idx];
   const anots = () => store.anotacoesDoDoc(docId);
@@ -64,6 +78,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     // Página nova (ou redesenho): a barra da seleção anterior some — nunca se gera/grifa de uma
     // seleção que já não está na tela.
     barra.hidden = true; barra._sel = null;
+    menuG.hidden = true;
     const p = pg();
     const loc = store.conferirAnotacoesDaPagina(docId, p.n);
     const daPagina = anots().filter((a) => a.pagina === p.n);
@@ -72,10 +87,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const textoHTML = seg.map((s) => (s.id ? `<mark class="ann cor-${esc(porId.get(s.id)?.cor || "amarelo")}" data-ann="${esc(s.id)}">${esc(s.texto)}</mark>` : esc(s.texto))).join("");
     const outras = anots().filter((a) => a.pagina !== p.n).sort((a, b) => a.pagina - b.pagina);
     const item = (a) => `<li class="ann-item${a.estado === "revalidar" ? " ann-revalidar" : ""}" data-ann-item="${esc(a.id)}">
-        <span class="ann-cit cor-${esc(a.cor)}">«${esc(a.citacao.length > 160 ? a.citacao.slice(0, 158) + "…" : a.citacao)}»</span>
+        <span class="ann-cit cor-${esc(a.cor)}">«${esc(a.citacao.length > 160 ? a.citacao.slice(0, 158) + "…" : a.citacao)}»</span>${a.soPdf ? ` <span class="small muted ann-so-pdf" data-tip="Grifado sobre o PDF: o texto extraído desta página não tem esse trecho (figura, tabela ou ordem diferente). Aparece pintado na vista PDF.">só no PDF</span>` : ""}
         ${a.estado === "revalidar" ? `<span class="small ann-aviso">${icone("triangle-alert")} O texto desta página mudou e o trecho não foi reencontrado com segurança. ${reancorandoId === a.id ? "<b>Selecione o trecho certo no texto.</b>" : `<button type="button" class="lnk" data-reancorar="${esc(a.id)}">escolher de novo</button>`}</span>` : ""}
         <textarea class="ann-nota input" rows="2" data-nota="${esc(a.id)}" placeholder="Comentário (opcional)">${esc(a.nota || "")}</textarea>
-        <span class="small ann-acoes">${Object.keys(CORES).map((c) => `<button type="button" class="leitor-cor mini cor-${c}${a.cor === c ? " on" : ""}" data-mudar-cor="${c}" data-id="${esc(a.id)}" title="${esc(CORES[c])}"></button>`).join("")} <button type="button" class="lnk lnk-danger" data-apagar="${esc(a.id)}">apagar</button></span>
+        <span class="small ann-acoes">${Object.keys(CORES).map((c) => `<button type="button" class="leitor-cor mini cor-${c}${a.cor === c ? " on" : ""}" data-mudar-cor="${c}" data-id="${esc(a.id)}" title="${esc(CORES[c])}"></button>`).join("")} <button type="button" class="lnk" data-ajustar-ann="${esc(a.id)}" title="Selecionar de novo o trecho, maior ou menor">ajustar</button> <button type="button" class="lnk" data-gerar-ann="${esc(a.id)}" title="Gerar questões ou flashcards deste trecho">gerar</button> <button type="button" class="lnk lnk-danger" data-apagar="${esc(a.id)}">apagar</button></span>
       </li>`;
     const ultima = paginas[paginas.length - 1].n;
     const vistaPdf = modo === "pdf";
@@ -86,6 +101,14 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           <button type="button" data-modo="texto" class="${!vistaPdf ? "on" : ""}" aria-pressed="${!vistaPdf}">${icone("file-text")} Texto</button>
           <button type="button" data-modo="pdf" class="${vistaPdf ? "on" : ""}" aria-pressed="${vistaPdf}" ${temPdf ? "" : `disabled data-tip="Este material não tem o PDF neste aparelho (só o texto). Vincule o arquivo original no menu do material." data-tip-pos="bottom"`}>${icone("book-open")} PDF</button>
         </span>
+        ${vistaPdf ? `<span class="leitor-zoom" role="group" aria-label="Zoom e impressão do PDF">
+          <button type="button" data-zoom="-" title="Diminuir (Ctrl −)" aria-label="Diminuir">${icone("zoom-out")}</button>
+          <button type="button" data-zoom="largura" class="leitor-zoom-pct" title="Tamanho do zoom. Clique para ajustar à largura (Ctrl 0)" aria-label="Zoom atual; ajustar à largura">${Math.round(zoomAtual * 100)}%</button>
+          <button type="button" data-zoom="+" title="Aumentar (Ctrl +)" aria-label="Aumentar">${icone("zoom-in")}</button>
+          <button type="button" data-zoom="largura" class="leitor-zoom-aj${zoomModo === "largura" ? " on" : ""}" title="Ajustar à largura da janela" aria-label="Ajustar à largura" aria-pressed="${zoomModo === "largura"}">${icone("move-horizontal")}</button>
+          <button type="button" data-zoom="pagina" class="leitor-zoom-aj${zoomModo === "pagina" ? " on" : ""}" title="Página inteira na janela" aria-label="Página inteira" aria-pressed="${zoomModo === "pagina"}">${icone("maximize-2")}</button>
+          <button type="button" data-imprimir title="Imprimir o PDF" aria-label="Imprimir o PDF">${icone("printer")}</button>
+        </span>` : ""}
         <span class="leitor-pag">
           <button type="button" class="btn btn-ghost btn-sm" data-pag="-1" ${idx === 0 ? "disabled" : ""} aria-label="Página anterior">${icone("chevron-left")}</button>
           <span>pág. ${p.n} <span class="muted">de ${ultima}</span></span>
@@ -102,7 +125,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           ? `<div class="leitor-pdf" tabindex="0" aria-label="Página ${p.n} em PDF"><div class="leitor-pdf-msg"><span class="mini-spin"></span> <span class="leitor-pdf-prog">Abrindo o PDF…</span></div></div>`
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
-          <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar ou gerar questões e flashcards dele. Os grifos aparecem nas duas vistas.</p>
+          <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar ou gerar questões e flashcards dele. Clique num grifo para mudar a cor, ajustar o trecho, gerar ou apagar.</p>
           <p class="small muted u-m-0 leitor-dica-teclado">${icone("keyboard")}<span>Pelo teclado: ligue a navegação por cursor com <kbd>F7</kbd>, selecione com <kbd>Shift</kbd> e as setas e use <kbd>Tab</kbd> para chegar às ações; <kbd>Esc</kbd> fecha a barra.</span></p>
           <ul class="ann-lista">${daPagina.map(item).join("") || ""}</ul>
           <label class="small u-mt-8 leitor-nota-rot">Nota sobre esta página <span class="muted">(vai para a Caixa de entrada, ligada ao tópico)</span>
@@ -111,6 +134,10 @@ export async function abrirLeitor(app, docId, pagina = 1) {
           ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> «${esc(a.citacao.slice(0, 90))}»${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
         </aside>
       </div>`;
+    // O redesenho tira do DOM o que tinha o foco (o foco cai no <body>): devolve à página. Sem isso
+    // o próximo arraste sobre o PDF trocava o foco no próprio mousedown, e no WebView2 a seleção
+    // às vezes não se estendia (ficava vazia).
+    if (!document.activeElement || document.activeElement === document.body) caixa.querySelector(vistaPdf ? ".leitor-pdf" : ".leitor-texto")?.focus({ preventScroll: true });
     if (vistaPdf) montarPdf();
   }
 
@@ -145,45 +172,268 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const msg = (t) => { cont.innerHTML = `<div class="leitor-pdf-msg">${icone("file-text")}<p>${esc(t)}</p><button type="button" class="btn btn-soft btn-sm" data-modo="texto">Ver o texto da página</button></div>`; };
     if (!pdfDoc) return msg(pdfErro || "Não consegui abrir o PDF.");
     if (n > pdfDoc.numPages) return msg(`O PDF tem ${pdfDoc.numPages} páginas; esta é a página ${n} do texto.`);
-    const larg = Math.max(280, Math.min(1100, cont.clientWidth - 32));
+    let page;
+    try { page = await pdfDoc.getPage(n); } catch (e) { return msg(`Não consegui desenhar esta página do PDF: ${e && e.message ? e.message : e}`); }
+    if (token !== renderToken || !cont.isConnected) return;
+    const base1 = page.getViewport({ scale: 1 });
+    const larg = larguraDaPagina(cont, base1);
+    zoomAtual = larg / (base1.width * 96 / 72);
+    const pct = caixa.querySelector(".leitor-zoom-pct");
+    if (pct) pct.textContent = Math.round(zoomAtual * 100) + "%";
     if (cachePag && cachePag.n === n && cachePag.larg === larg) {
+      // Reaproveita o canvas já desenhado, mas a camada de texto é NOVA: reanexar a camada antiga
+      // deixava a seleção vazia no WebView2 depois do primeiro grifo (arrastar não selecionava).
+      const wrap = cachePag.el;
+      const velha = wrap.querySelector(".textLayer");
+      const camada = document.createElement("div");
+      camada.className = "textLayer";
+      try {
+        await new pdfjs.TextLayer({ textContentSource: cachePag.tc, container: camada, viewport: cachePag.vp }).render();
+      } catch (_) { /* sem camada nova, fica a antiga */ }
+      if (token !== renderToken || !cont.isConnected) return;
+      if (camada.childNodes.length && velha) { velha.replaceWith(camada); ligarSelecaoDaCamada(camada); }
       cont.innerHTML = "";
-      cont.appendChild(cachePag.el);
+      cont.appendChild(wrap);
+      avisarSemTexto(cont, wrap);
+      restaurarRolagem(cont);
       return pintarGrifosPdf();
     }
     try {
-      const page = await pdfDoc.getPage(n);
-      const escala = larg / page.getViewport({ scale: 1 }).width;
+      // NITIDEZ: o canvas tem de ocupar um número INTEIRO de pixels da tela, 1:1 com o buffer.
+      // Com o Windows em 125%/150%, largura «larg» em CSS vira fração de pixel físico e o
+      // navegador reamostra a página inteira (texto borrado). Parte-se dos pixels físicos.
+      const dprReal = window.devicePixelRatio || 1;
+      // Teto de memória (~24 Mpx por página); acima dele aceita-se resolução menor.
+      const dpr = Math.min(dprReal, Math.sqrt(24e6 / ((larg * larg * base1.height) / base1.width)));
+      const bufW = Math.round(larg * dpr);
+      const cssW = bufW / dpr;
+      const escala = cssW / base1.width;
       const vp = page.getViewport({ scale: escala });
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const bufH = Math.round(vp.height * dpr);
+      const cssH = bufH / dpr;
       const wrap = document.createElement("div");
       wrap.className = "pdf-page leitor-pdf-pag";
-      wrap.style.width = vp.width + "px";
-      wrap.style.height = vp.height + "px";
+      wrap.style.width = cssW + "px";
+      wrap.style.height = cssH + "px";
       wrap.style.setProperty("--scale-factor", String(escala));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.floor(vp.width * dpr);
-      canvas.height = Math.floor(vp.height * dpr);
-      canvas.style.width = vp.width + "px";
-      canvas.style.height = vp.height + "px";
+      canvas.width = bufW;
+      canvas.height = bufH;
+      canvas.style.width = cssW + "px";
+      canvas.style.height = cssH + "px";
       const grifos = document.createElement("div");
       grifos.className = "leitor-pdf-grifos";
       const camada = document.createElement("div");
       camada.className = "textLayer";
       wrap.append(canvas, grifos, camada);
-      await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+      const sx = bufW / vp.width, sy = bufH / vp.height;
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp, transform: sx !== 1 || sy !== 1 ? [sx, 0, 0, sy, 0, 0] : null }).promise;
       if (token !== renderToken) return;
-      const tl = new pdfjs.TextLayer({ textContentSource: await page.getTextContent(), container: camada, viewport: vp });
+      const tc = await page.getTextContent();
+      const tl = new pdfjs.TextLayer({ textContentSource: tc, container: camada, viewport: vp });
       await tl.render();
+      ligarSelecaoDaCamada(camada);
       if (token !== renderToken || !cont.isConnected) return;
       if (cachePag && cachePag.el !== wrap) { const c = cachePag.el.querySelector("canvas"); if (c) { c.width = 0; c.height = 0; } }
-      cachePag = { n, larg, el: wrap };
+      cachePag = { n, larg, el: wrap, tc, vp };
       cont.innerHTML = "";
       cont.appendChild(wrap);
+      avisarSemTexto(cont, wrap);
+      restaurarRolagem(cont);
       pintarGrifosPdf();
     } catch (e) {
       if (token === renderToken) msg(`Não consegui desenhar esta página do PDF: ${e && e.message ? e.message : e}`);
     }
+  }
+
+  // Largura da página (px CSS) conforme o zoom escolhido.
+  function larguraDaPagina(cont, base1) {
+    const disp = Math.max(200, cont.clientWidth - 32);
+    const real = base1.width * 96 / 72;
+    if (zoomModo === "largura") return Math.max(280, Math.min(1100, disp));
+    if (zoomModo === "pagina") return Math.max(160, Math.min(disp, (Math.max(200, cont.clientHeight - 32) * base1.width) / base1.height));
+    return Math.max(160, Math.min(real * 4, real * zoomFator));
+  }
+  function restaurarRolagem(cont) {
+    if (!rolagemRel) return;
+    const r = rolagemRel; rolagemRel = null;
+    cont.scrollTop = r.y * cont.scrollHeight - cont.clientHeight / 2;
+    cont.scrollLeft = r.x * cont.scrollWidth - cont.clientWidth / 2;
+  }
+  function mudarZoom(acao) {
+    if (modo !== "pdf") return;
+    if (acao === "largura" || acao === "pagina") zoomModo = acao;
+    else {
+      const f = acao === "+" ? PASSOS_ZOOM.find((x) => x > zoomAtual + 0.005) || 4 : [...PASSOS_ZOOM].reverse().find((x) => x < zoomAtual - 0.005) || 0.5;
+      zoomModo = "livre"; zoomFator = f;
+    }
+    try { localStorage.setItem(CHAVE_ZOOM, JSON.stringify({ modo: zoomModo, fator: zoomFator })); } catch (_) { /* sem armazenamento */ }
+    for (const b of caixa.querySelectorAll(".leitor-zoom-aj")) { const on = b.dataset.zoom === zoomModo; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    // mantém no centro da tela o mesmo ponto da página
+    const cont = caixa.querySelector(".leitor-pdf");
+    if (cont && cont.scrollHeight) rolagemRel = { y: (cont.scrollTop + cont.clientHeight / 2) / cont.scrollHeight, x: (cont.scrollLeft + cont.clientWidth / 2) / cont.scrollWidth };
+    menuG.hidden = true; barra.hidden = true;
+    montarPdf();
+  }
+  // Imprimir: o PDF inteiro, pelo diálogo de impressão do sistema (o leitor de PDF embutido).
+  async function imprimirPdf() {
+    let r;
+    try { r = await store.pdfParaLer(docId); } catch (e) { return toast(String((e && e.message) || e), "erro"); }
+    if (!r || !r.bytes) return toast("O PDF deste material não está neste aparelho para imprimir.", "erro");
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
+    const f = document.createElement("iframe");
+    f.className = "leitor-impressao";
+    f.setAttribute("aria-hidden", "true");
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;";
+    const limpar = () => setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 120000);
+    let feito = false;
+    // O «load» só vale o do PDF (o src vai antes de anexar: sem passar pelo about:blank).
+    f.addEventListener("load", () => {
+      if (feito) return;
+      feito = true;
+      setTimeout(() => {
+        try { f.contentWindow.focus(); f.contentWindow.print(); }
+        catch (_) { toast("Não consegui abrir a impressão aqui. Use «Abrir PDF» no menu do material e imprima por lá.", "erro", { duracao: 7000 }); }
+        limpar();
+      }, 400);
+    });
+    f.src = url;
+    document.body.appendChild(f);
+  }
+  // Grifo sob o ponto (vista PDF): os retângulos pintados ficam sob a camada de texto.
+  function grifoNoPonto(x, y) {
+    let id = null;
+    for (const g of caixa.querySelectorAll(".leitor-pdf-grifo")) { const r = g.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) id = g.dataset.ann; }
+    return id;
+  }
+  function abrirMenuGrifo(id, x, y) {
+    const a = anots().find((z) => z.id === id);
+    if (!a) return;
+    barra.hidden = true;
+    menuG.innerHTML = Object.entries(CORES).map(([c, rot]) => `<button type="button" role="menuitemradio" aria-checked="${a.cor === c}" class="leitor-cor cor-${c}${a.cor === c ? " on" : ""}" data-cor="${c}" title="Cor: ${esc(rot)}" aria-label="Cor: ${esc(rot)}"></button>`).join("")
+      + `<span class="leitor-barra-sep" aria-hidden="true"></span>`
+      + `<button type="button" role="menuitem" class="leitor-menu-acao" data-g="comentar" title="Escrever um comentário neste grifo">${icone("message-square")} Comentar</button>`
+      + `<button type="button" role="menuitem" class="leitor-menu-acao" data-g="ajustar" title="Selecionar de novo o trecho, maior ou menor">${icone("pencil-line")} Ajustar</button>`
+      + `<button type="button" role="menuitem" class="leitor-gerar" data-g="gerar" title="Gerar questões ou flashcards deste trecho">${icone("sparkles")} Gerar</button>`
+      + `<button type="button" role="menuitem" class="leitor-menu-acao leitor-menu-apagar" data-g="apagar" title="Apagar este grifo">${icone("trash-2")} Apagar</button>`;
+    menuG._id = id;
+    menuG.hidden = false;
+    const w = menuG.offsetWidth || 360;
+    menuG.style.top = Math.max(8, y - 54) + "px";
+    menuG.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - 20)) + "px";
+    menuG.querySelector(".leitor-cor.on")?.focus({ preventScroll: true });
+  }
+  function gerarDoTrecho(texto) {
+    window.getSelection().removeAllRanges();
+    import("./screens/seletor-escopo.js").then(({ abrirSeletorEscopo }) => abrirSeletorEscopo(app, {
+      titulo: "Gerar do trecho", tipo: "questoes", escolherTipo: true,
+      trecho: { texto, fonteId: docId, fonteTipo: "documento", titulo: d.titulo, pagina: pg().n, topicoId: store.topicoDaPagina(d, pg().n) || null },
+      // O resultado já está gravado; sair do leitor para vê-lo também passa pela pergunta da nota.
+      aoAbrirResultado: () => fechar(),
+    }));
+  }
+  function ajustarGrifo(id) {
+    salvarComentarios();
+    reancorandoId = id;
+    aba = "texto";
+    desenhar();
+    toast(`Selecione o trecho novo desta anotação (maior ou menor) ${modo === "pdf" ? "no PDF" : "no texto"}. Esc cancela.`, "ok", { duracao: 6000 });
+  }
+  async function apagarGrifo(id) {
+    if (!(await confirmar("Apagar esta anotação?"))) return;
+    salvarComentarios(); store.removerAnotacao(id); desenhar();
+  }
+  menuG.addEventListener("mousedown", (e) => e.preventDefault()); // não perde o foco/seleção
+  menuG.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const id = menuG._id;
+    menuG.hidden = true;
+    if (!anots().some((z) => z.id === id)) return;
+    if (b.dataset.cor) { salvarComentarios(); store.editarAnotacao(id, { cor: b.dataset.cor }); return desenhar(); }
+    const g = b.dataset.g;
+    if (g === "comentar") { salvarComentarios(); aba = "notas"; desenhar(); caixa.querySelector(`[data-nota="${id}"]`)?.focus(); return; }
+    if (g === "ajustar") return ajustarGrifo(id);
+    if (g === "gerar") return gerarDoTrecho(anots().find((z) => z.id === id).citacao);
+    if (g === "apagar") return apagarGrifo(id);
+  });
+  menuG.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); menuG.hidden = true; caixa.querySelector(".leitor-texto, .leitor-pdf")?.focus(); }
+  });
+  // Clique fora do menu fecha o menu.
+  ov.addEventListener("mousedown", (e) => { if (!menuG.hidden && !menuG.contains(e.target)) menuG.hidden = true; }, true);
+  // Sobre um grifo do PDF o cursor vira «mão» (o grifo é clicável).
+  let quadroCursor = 0;
+  caixa.addEventListener("mousemove", (e) => {
+    if (modo !== "pdf" || mouseApertado) return;
+    cancelAnimationFrame(quadroCursor);
+    const { clientX: x, clientY: y } = e;
+    quadroCursor = requestAnimationFrame(() => { const w = caixa.querySelector(".leitor-pdf-pag"); if (w) w.classList.toggle("sobre-grifo", !!grifoNoPonto(x, y)); });
+  });
+  // Ctrl + roda do mouse: zoom do PDF (e não da janela inteira).
+  let rodaEm = 0;
+  caixa.addEventListener("wheel", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || modo !== "pdf" || !e.target.closest(".leitor-pdf")) return;
+    e.preventDefault();
+    const agora = Date.now();
+    if (agora - rodaEm < 120) return;
+    rodaEm = agora;
+    mudarZoom(e.deltaY < 0 ? "+" : "-");
+  }, { passive: false });
+
+  // SELEÇÃO ESTÁVEL sobre a camada de texto (o mesmo mecanismo do visualizador do pdf.js,
+  // TextLayerBuilder): no Chromium/WebView2, arrastar sobre spans posicionados fazia a seleção
+  // «pular» ou ficar vazia ao passar pelos vãos entre eles. Um bloco «endOfContent» cobre a
+  // camada durante a seleção (classe «selecting») e é levado para junto da ponta da seleção.
+  let camadaSel = null; // { div, end }
+  let rangeAnterior = null;
+  function ligarSelecaoDaCamada(div) {
+    const end = document.createElement("div");
+    end.className = "endOfContent";
+    div.append(end);
+    div.addEventListener("mousedown", () => div.classList.add("selecting"));
+    camadaSel = { div, end };
+  }
+  function soltarCamada() {
+    if (!camadaSel) return;
+    const { div, end } = camadaSel;
+    div.append(end);
+    end.style.width = ""; end.style.height = "";
+    div.classList.remove("selecting");
+  }
+  const ctlSelecao = new AbortController();
+  let ponteiroApertado = false;
+  document.addEventListener("pointerdown", () => { ponteiroApertado = true; }, { signal: ctlSelecao.signal });
+  document.addEventListener("pointerup", () => { ponteiroApertado = false; soltarCamada(); }, { signal: ctlSelecao.signal });
+  window.addEventListener("blur", () => { ponteiroApertado = false; soltarCamada(); }, { signal: ctlSelecao.signal });
+  document.addEventListener("keyup", () => { if (!ponteiroApertado) soltarCamada(); }, { signal: ctlSelecao.signal });
+  document.addEventListener("selectionchange", () => {
+    if (!camadaSel || !camadaSel.div.isConnected) return;
+    const sel = document.getSelection();
+    if (!sel.rangeCount) { soltarCamada(); return; }
+    const range = sel.getRangeAt(0);
+    const { div, end } = camadaSel;
+    if (!range.intersectsNode(div)) { soltarCamada(); return; }
+    div.classList.add("selecting");
+    const mudaInicio = rangeAnterior && (range.compareBoundaryPoints(Range.END_TO_END, rangeAnterior) === 0 || range.compareBoundaryPoints(Range.START_TO_END, rangeAnterior) === 0);
+    let ancora = mudaInicio ? range.startContainer : range.endContainer;
+    if (ancora.nodeType === Node.TEXT_NODE) ancora = ancora.parentNode;
+    if (ancora && ancora.parentElement && ancora.parentElement.closest(".textLayer") === div) {
+      end.style.width = div.style.width; end.style.height = div.style.height;
+      ancora.parentElement.insertBefore(end, mudaInicio ? ancora : ancora.nextSibling);
+    }
+    rangeAnterior = range.cloneRange();
+  }, { signal: ctlSelecao.signal });
+
+  // Página só de imagem (escaneada, foto): o PDF não tem texto para selecionar. Sem aviso, o
+  // aluno arrastaria o mouse e nada aconteceria.
+  function avisarSemTexto(cont, wrap) {
+    const camada = wrap.querySelector(".textLayer");
+    if (camada && camada.textContent.trim()) return;
+    const av = document.createElement("p");
+    av.className = "leitor-pdf-aviso small";
+    av.innerHTML = `${icone("info")} Esta página do PDF é imagem (escaneada): dá para ler, mas não há texto para selecionar e grifar.`;
+    cont.insertBefore(av, wrap);
   }
 
   // Esqueleto da camada de texto do PDF com o mapa de volta para (nó, posição).
@@ -216,9 +466,11 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const esq = esqueletoCamada(camada);
     const base = wrap.getBoundingClientRect();
     let naoAchadas = 0;
-    for (const l of loc) {
-      if (l.estado === "revalidar" || !(l.fim > l.inicio)) continue;
-      const tr = trechoNaCamada(p.texto || "", l.inicio, l.fim, esq.s);
+    // Grifos «só no PDF» (o trecho não existe no texto da página): ancorados na própria camada.
+    const soPdf = anots().filter((a) => a.pagina === p.n && a.soPdf).map((a) => ({ id: a.id, pdf: a }));
+    for (const l of [...loc, ...soPdf]) {
+      if (!l.pdf && (l.estado === "revalidar" || !(l.fim > l.inicio))) continue;
+      const tr = l.pdf ? ancoraPdfNaCamada(l.pdf, esq.s) : trechoNaCamada(p.texto || "", l.inicio, l.fim, esq.s);
       if (!tr) { naoAchadas++; continue; }
       const [a, b] = [esq.pos[tr[0]], esq.pos[tr[1] - 1]];
       const rg = document.createRange();
@@ -263,27 +515,28 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     const pre = document.createRange();
     pre.selectNodeContents(camada);
     pre.setEnd(r.startContainer, r.startOffset);
-    const pos = compactar(pre.toString()).s.length;
-    const achado = selecaoPdfNaPagina(pg().texto || "", r.toString(), pos);
-    if (!achado) return { naoAchado: true, rect: r.getBoundingClientRect() };
+    const antesTxt = pre.toString();
+    const pos = compactar(antesTxt).s.length;
+    const pos2 = document.createRange();
+    pos2.selectNodeContents(camada);
+    pos2.setStart(r.endContainer, r.endOffset);
+    const achado = selecaoPdfNaPagina(pg().texto || "", r.toString(), pos, { antes: antesTxt.slice(-300), depois: pos2.toString().slice(0, 300) });
+    // Trecho que o texto extraído não tem (figura, tabela, escaneado, ordem diferente): grifa no PDF.
+    if (!achado) return { soPdf: true, selecionado: r.toString(), posCamada: pos, contexto: { antes: antesTxt.slice(-300), depois: pos2.toString().slice(0, 300) }, rect: r.getBoundingClientRect() };
     return { ...achado, rect: r.getBoundingClientRect() };
   }
   const selecaoAtual = () => (modo === "pdf" ? selecaoNoPdf() : selecaoNoTexto());
 
-  let avisouNaoAchado = false;
   function mostrarBarra() {
     const s = selecaoAtual();
     if (!s) { barra.hidden = true; return; }
-    if (s.naoAchado) {
-      barra.hidden = true;
-      if (!avisouNaoAchado) { avisouNaoAchado = true; toast("Esse trecho do PDF não está igual no texto desta página (figura, tabela ou texto escaneado). Grife pela vista Texto.", "erro", { duracao: 7000 }); }
-      return;
-    }
     if (reancorandoId) {
-      store.reancorarAnotacao(reancorandoId, s.inicio, s.fim);
+      const okA = s.soPdf
+        ? store.reancorarAnotacaoPdf(reancorandoId, { selecionado: s.selecionado, posCamada: s.posCamada, contexto: s.contexto })
+        : store.reancorarAnotacao(reancorandoId, s.inicio, s.fim);
       reancorandoId = null;
       window.getSelection().removeAllRanges();
-      toast("Anotação reposicionada.", "ok");
+      toast(okA ? "Trecho da anotação ajustado." : "Não consegui ajustar o trecho.", okA ? "ok" : "erro");
       return desenhar();
     }
     barra.hidden = false;
@@ -292,7 +545,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     barra._sel = s;
   }
   let mouseApertado = false;
-  caixa.addEventListener("mousedown", () => { mouseApertado = true; avisouNaoAchado = false; });
+  caixa.addEventListener("mousedown", () => { mouseApertado = true; });
   caixa.addEventListener("mouseup", () => { mouseApertado = false; setTimeout(mostrarBarra, 0); });
   caixa.addEventListener("keyup", (e) => { if (e.shiftKey) setTimeout(mostrarBarra, 0); });
   document.addEventListener("selectionchange", aoMudarSelecao);
@@ -328,19 +581,16 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (!b) return;
     // GERAR: captura o texto e a origem ANTES de soltar a seleção; não grifa nada.
     if (b.hasAttribute("data-gerar")) {
-      const texto = (pg().texto || "").slice(s.inicio, s.fim);
+      const texto = s.soPdf ? String(s.selecionado || "").replace(/\s+/g, " ").trim() : (pg().texto || "").slice(s.inicio, s.fim);
       barra.hidden = true;
-      window.getSelection().removeAllRanges();
-      import("./screens/seletor-escopo.js").then(({ abrirSeletorEscopo }) => abrirSeletorEscopo(app, {
-        titulo: "Gerar do trecho", tipo: "questoes", escolherTipo: true,
-        trecho: { texto, fonteId: docId, fonteTipo: "documento", titulo: d.titulo, pagina: pg().n, topicoId: store.topicoDaPagina(d, pg().n) || null },
-        // O resultado já está gravado; sair do leitor para vê-lo também passa pela pergunta da nota.
-        aoAbrirResultado: () => fechar(),
-      }));
+      gerarDoTrecho(texto);
       return;
     }
     salvarComentarios();
-    const a = store.addAnotacao({ docId, pagina: pg().n, inicio: s.inicio, fim: s.fim, cor: b.dataset.cor || "amarelo" });
+    const cor = b.dataset.cor || "amarelo";
+    const a = s.soPdf
+      ? store.addAnotacaoPdf({ docId, pagina: pg().n, selecionado: s.selecionado, posCamada: s.posCamada, contexto: s.contexto, cor })
+      : store.addAnotacao({ docId, pagina: pg().n, inicio: s.inicio, fim: s.fim, cor });
     barra.hidden = true;
     window.getSelection().removeAllRanges();
     if (!a) return toast("Não consegui guardar a anotação.", "erro");
@@ -413,8 +663,17 @@ export async function abrirLeitor(app, docId, pagina = 1) {
 
   caixa.addEventListener("input", (e) => { if (e.target.classList && e.target.classList.contains("leitor-nota-pag")) rascunho = e.target.value; });
   caixa.addEventListener("click", async (e) => {
+    // Clique (sem arrastar) sobre um grifo do PDF: abre o menu do grifo.
+    if (modo === "pdf" && !reancorandoId && e.target.closest(".leitor-pdf-pag") && window.getSelection().isCollapsed) {
+      const idG = grifoNoPonto(e.clientX, e.clientY);
+      if (idG) { abrirMenuGrifo(idG, e.clientX, e.clientY); return; }
+    }
     const t = e.target.closest("button, mark");
     if (!t || t.disabled) return;
+    if (t.dataset.zoom) return mudarZoom(t.dataset.zoom);
+    if (t.hasAttribute("data-imprimir")) return imprimirPdf();
+    if (t.dataset.ajustarAnn) return ajustarGrifo(t.dataset.ajustarAnn);
+    if (t.dataset.gerarAnn) { const a = anots().find((z) => z.id === t.dataset.gerarAnn); if (a) gerarDoTrecho(a.citacao); return; }
     if (t.matches("[data-fechar]")) return fechar();
     if (t.dataset.modo) {
       if (t.dataset.modo === modo) return;
@@ -429,8 +688,9 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (t.dataset.irPag) { const i = paginas.findIndex((p) => p.n === Number(t.dataset.irPag)); if (i >= 0) irParaIndice(i, "notas"); return; }
     if (t.dataset.reancorar) { reancorandoId = t.dataset.reancorar; aba = "texto"; if (modo !== "texto") modo = "texto"; desenhar(); return toast("Selecione no texto o trecho certo desta anotação."); }
     if (t.dataset.mudarCor) { salvarComentarios(); store.editarAnotacao(t.dataset.id, { cor: t.dataset.mudarCor }); return desenhar(); }
-    if (t.dataset.apagar) { if (await confirmar("Apagar esta anotação?")) { salvarComentarios(); store.removerAnotacao(t.dataset.apagar); desenhar(); } return; }
-    if (t.matches("mark[data-ann]")) { aba = "notas"; desenhar(); caixa.querySelector(`[data-nota="${t.dataset.ann}"]`)?.focus(); return; }
+    if (t.dataset.apagar) return apagarGrifo(t.dataset.apagar);
+    // Clique num grifo do texto: o mesmo menu do grifo (sem atrapalhar quem está selecionando).
+    if (t.matches("mark[data-ann]")) { if (window.getSelection().isCollapsed && !reancorandoId) abrirMenuGrifo(t.dataset.ann, e.clientX, e.clientY); return; }
     if (t.matches("[data-nota-pagina]")) guardarNota();
   });
   // Comentário: grava ao sair do campo.
@@ -445,7 +705,16 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     if (e.target && barra.contains(e.target)) return; // a barra trata as próprias teclas (Escape fecha só ela)
     // Esc: a pergunta da nota (se houver) abre DEPOIS deste evento; aberta durante ele, o mesmo
     // Esc chegava a ela e a fechava na hora.
+    if (e.key === "Escape" && !menuG.hidden) { e.preventDefault(); e.stopPropagation(); menuG.hidden = true; return; }
+    if (e.key === "Escape" && reancorandoId) { e.preventDefault(); e.stopPropagation(); reancorandoId = null; desenhar(); toast("Ajuste do trecho cancelado."); return; }
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTimeout(() => fechar(), 0); return; }
+    if (modo === "pdf" && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key;
+      if (k === "+" || k === "=" || k === "Add") { e.preventDefault(); return mudarZoom("+"); }
+      if (k === "-" || k === "_" || k === "Subtract") { e.preventDefault(); return mudarZoom("-"); }
+      if (k === "0") { e.preventDefault(); return mudarZoom("largura"); }
+      if (k === "p" || k === "P") { e.preventDefault(); return imprimirPdf(); }
+    }
     if (e.target && /TEXTAREA|INPUT/.test(e.target.tagName)) return;
     if (e.key === "ArrowRight" && idx < paginas.length - 1) { e.preventDefault(); irParaIndice(idx + 1); }
     if (e.key === "ArrowLeft" && idx > 0) { e.preventDefault(); irParaIndice(idx - 1); }
@@ -460,6 +729,7 @@ export async function abrirLeitor(app, docId, pagina = 1) {
     salvarComentarios();
     document.removeEventListener("keydown", teclas, true);
     document.removeEventListener("selectionchange", aoMudarSelecao);
+    ctlSelecao.abort();
     window.removeEventListener("resize", aoRedimensionar);
     renderToken++;
     if (cachePag) { const c = cachePag.el.querySelector("canvas"); if (c) { c.width = 0; c.height = 0; } cachePag = null; }

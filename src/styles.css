@@ -9409,11 +9409,34 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .leitor-modo > button .ico { width: 14px; height: 14px; }
 .leitor-modo > button:disabled { opacity: .45; cursor: not-allowed; }
 .leitor-pdf { overflow: auto; padding: 16px; background: var(--surface-3, var(--surface-2)); outline: none; display: flex; justify-content: center; align-items: flex-start; }
-.leitor-pdf-pag { flex: none; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.10); border-radius: 2px; }
+.leitor-pdf-pag { flex: none; max-width: none; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.10); border-radius: 2px; }
 .leitor-pdf-pag canvas { display: block; }
 .leitor-pdf-grifos { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
 .leitor-pdf-grifo { position: absolute; background: var(--ann); border-radius: 2px; }
 .leitor-pdf-pag .textLayer ::selection { background: rgba(59, 130, 246, .32); }
+/* seleção estável (como no visualizador do pdf.js): spans acima do bloco de fim */
+.leitor-pdf-pag .textLayer > :not(.endOfContent) { z-index: 1; }
+.leitor-pdf-pag .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.leitor-pdf-pag .textLayer.selecting .endOfContent { top: 0; }
+.leitor-pdf { flex-wrap: wrap; align-content: flex-start; justify-content: safe center; scrollbar-gutter: stable; }
+/* v0.26d: zoom, ajuste e impressão do PDF; menu de um grifo já feito */
+.leitor-zoom { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 2px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.leitor-zoom > button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.leitor-zoom > button .ico { width: 16px; height: 16px; }
+.leitor-zoom > button:hover { background: var(--surface); color: var(--text); }
+.leitor-zoom > button.on { background: var(--surface); color: var(--primary-d, var(--text)); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.leitor-zoom > button:focus-visible { outline: none; box-shadow: var(--ring); }
+.leitor-zoom-pct { min-width: 52px !important; font-weight: var(--fw-semibold); }
+.leitor-pdf-pag.sobre-grifo .textLayer, .leitor-pdf-pag.sobre-grifo .textLayer span { cursor: pointer; }
+.leitor-grifo-menu { align-items: center; }
+.leitor-menu-acao { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text); font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; white-space: nowrap; }
+.leitor-menu-acao .ico { width: 14px; height: 14px; }
+.leitor-menu-acao:hover { background: var(--surface-2); }
+.leitor-menu-acao:focus-visible { outline: none; box-shadow: var(--ring); }
+.leitor-menu-apagar { color: var(--danger, #dc2626); }
+.leitor-grifo-menu[hidden] { display: none; }
+.leitor-pdf-aviso { flex: 0 0 100%; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 10px; color: var(--text-2); text-align: center; }
+.leitor-pdf-aviso .ico { width: 14px; height: 14px; flex: none; }
 .leitor-pdf-msg { align-self: center; margin: auto; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); }
 .leitor-pdf-msg p { margin: 0; }
 .leitor-pdf-msg > .ico { width: 28px; height: 28px; color: var(--muted); }
@@ -9423,6 +9446,9 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .leitor-topo { flex-wrap: wrap; row-gap: 8px; }
   .leitor-modo { order: 5; }
   .leitor-pdf { padding: 8px; }
+  .leitor-zoom { order: 6; }
+  .leitor-zoom .leitor-zoom-aj { display: none; }
+  .leitor-grifo-menu { flex-wrap: wrap; max-width: calc(100vw - 16px); }
 }
 
 /* v0.26: seta da disciplina (Materiais) alinhada ao centro ÓPTICO do nome. A caixa do texto

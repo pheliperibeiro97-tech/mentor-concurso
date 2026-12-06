@@ -10,9 +10,9 @@ const PDF = fs.readFileSync(path.join(aqui, "..", "fixtures-office", "prescricao
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 // O app de computador tem esta política (tauri.conf.json); o PDF tem de abrir debaixo dela.
 const CSP_DESKTOP = JSON.parse(fs.readFileSync(path.join(aqui, "..", "..", "src-tauri", "tauri.conf.json"), "utf8")).app.security.csp;
-async function sessao({ w = 1366, h = 768, tema = "claro", csp = null } = {}) {
+async function sessao({ w = 1366, h = 768, tema = "claro", csp = null, dsf = 1 } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cap-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: 1 });
+  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cap-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: dsf });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [{ frente: "A decadência se suspende?", verso: "Não, salvo disposição legal (art. 207)." }, { frente: "O que a prescrição extingue?", verso: "A pretensão (art. 189)." }] }) }] } }] }) });
@@ -148,6 +148,195 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   ok("ajustes: segmentado e quantidade com a mesma altura", alt[0] === alt[1], alt.join(" × "));
   await p.click('[data-se="n-passo"][data-v="1"]');
   ok("«mais» soma 1 à quantidade", (await p.inputValue('[data-se="n"]')) === "6");
+  ok("sem erros de página", !erros.length, erros.join(" | "));
+  await ctx.close();
+}
+// 4a. v0.26d: zoom/ajuste/impressão do PDF e o menu de um grifo já feito (cor, comentar,
+//     ajustar o trecho, gerar, apagar), no PDF e no texto.
+{
+  const { ctx, p, erros } = await sessao();
+  const id = await p.evaluate(() => window.app.store.get().documentos.find((d) => d.titulo.startsWith("Aula 05")).id);
+  await p.evaluate(() => { window.app.store.setConfig({ materialAgrupamento: "nenhum" }); window.app.navigate("documentos"); }); await p.waitForTimeout(700);
+  await p.evaluate((id) => document.querySelector(`.doc-ler[data-id="${id}"]`).click(), id); await p.waitForSelector(".leitor");
+  if (await p.locator('.leitor-modo [data-modo="pdf"]:not(.on)').count()) await p.click('.leitor-modo [data-modo="pdf"]');
+  await p.waitForSelector(".leitor-pdf-pag .textLayer span", { timeout: 15000 }); await p.waitForTimeout(400);
+  const larg = () => p.evaluate(() => Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().width));
+  const pct = () => p.textContent(".leitor-zoom-pct");
+  // espera a página redesenhar com outra largura
+  const mudou = async (antes) => { await p.waitForFunction((a) => { const w = document.querySelector(".leitor-pdf-pag"); return w && Math.round(w.getBoundingClientRect().width) !== a; }, antes, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(150); };
+  const l0 = await larg(), p0 = await pct();
+  ok("controles do PDF no topo: diminuir, %, aumentar, largura, página inteira, imprimir", (await p.locator(".leitor-zoom button").count()) === 6 && /%$/.test(p0) && (await p.locator('.leitor-zoom-aj.on[data-zoom="largura"]').count()) === 1, p0);
+  await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(l0);
+  const l1 = await larg(), p1 = await pct();
+  ok("«+» aumenta a página e o %", l1 > l0 && parseInt(p1) > parseInt(p0) && (await p.locator(".leitor-zoom-aj.on").count()) === 0, `${l0}px ${p0} → ${l1}px ${p1}`);
+  await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(l1); const l2 = await larg(); await p.click('.leitor-zoom [data-zoom="+"]'); await mudou(l2);
+  const rol = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); c.scrollLeft = 0; return { sw: c.scrollWidth, cw: c.clientWidth, left: Math.round(document.querySelector(".leitor-pdf-pag").getBoundingClientRect().left - c.getBoundingClientRect().left) }; });
+  ok("página maior que a janela: rola na horizontal sem cortar a borda esquerda", rol.sw > rol.cw && rol.left >= 0, JSON.stringify(rol));
+  const l3 = await larg(), p3 = await pct();
+  await p.click('.leitor-zoom [data-zoom="-"]'); await mudou(l3);
+  ok("«−» diminui", (await larg()) < l3 && parseInt(await pct()) < parseInt(p3), `${p3} → ${await pct()}`);
+  { const a = await larg(); await p.click('.leitor-zoom [data-zoom="pagina"]'); await mudou(a); }
+  const pg = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"), w = document.querySelector(".leitor-pdf-pag"); return { h: w.getBoundingClientRect().height, ch: c.clientHeight }; });
+  ok("«Página inteira» cabe a página na altura da janela", pg.h <= pg.ch && (await p.locator('.leitor-zoom-aj.on[data-zoom="pagina"]').count()) === 1, JSON.stringify(pg));
+  { const a = await larg(); await p.click(".leitor-zoom-pct"); await mudou(a); }
+  ok("clicar no % volta a ajustar à largura", (await larg()) === l0);
+  // Ctrl + roda: zoom do PDF
+  const box = await p.evaluate(() => { const r = document.querySelector(".leitor-pdf").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 200 }; });
+  await p.mouse.move(box.x, box.y); await p.keyboard.down("Control"); await p.mouse.wheel(0, -120); await p.keyboard.up("Control"); await mudou(l0);
+  ok("Ctrl + roda do mouse aumenta o PDF (e não a janela inteira)", (await larg()) > l0 && (await p.evaluate(() => window.visualViewport.scale)) === 1, `${await larg()}px`);
+  { const a = await larg(); await p.keyboard.press("Control+0"); await mudou(a); }
+  ok("Ctrl+0 volta à largura", (await larg()) === l0);
+  // o zoom é lembrado ao reabrir
+  await p.click('.leitor-zoom [data-zoom="+"]'); await p.waitForTimeout(600); const pLembrar = await pct();
+  await p.click("[data-fechar]"); await p.waitForTimeout(400);
+  await p.evaluate((id) => document.querySelector(`.doc-ler[data-id="${id}"]`).click(), id); await p.waitForSelector(".leitor-pdf-pag canvas", { timeout: 15000 }); await p.waitForTimeout(600);
+  ok("reabrir lembra o zoom", (await pct()) === pLembrar, `${pLembrar} / ${await pct()}`);
+  await p.click(".leitor-zoom-pct"); await p.waitForTimeout(600);
+  // imprimir: o PDF vai para um quadro e o diálogo de impressão é chamado
+  await p.evaluate(() => { window.__imprimiu = 0; const o = HTMLIFrameElement.prototype; const d = Object.getOwnPropertyDescriptor(o, "contentWindow"); Object.defineProperty(o, "contentWindow", { configurable: true, get() { const w = d.get.call(this); if (this.classList.contains("leitor-impressao") && w) { try { w.print = () => { window.__imprimiu++; }; } catch (_) {} } return w; } }); });
+  await p.click(".leitor-zoom [data-imprimir]"); await p.waitForTimeout(2500);
+  ok("«Imprimir» manda o PDF para a impressão", (await p.evaluate(() => window.__imprimiu)) === 1 && (await p.locator("iframe.leitor-impressao").count()) === 1);
+  await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-zoom.png") });
+
+  // grifar e clicar no grifo: menu
+  const sel = async (txt, fr = 0.5) => { const a = await p.evaluate(({ txt, fr }) => { const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes(txt)); const r = s.getBoundingClientRect(); return { x: r.left + 2, y: r.top + r.height / 2, x2: r.left + r.width * fr }; }, { txt, fr }); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x2, a.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500); return a; };
+  await sel("A prescrição extingue", 0.35);
+  await p.click('.leitor-barra [data-cor="amarelo"]'); await p.waitForTimeout(600);
+  const g0 = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0], id);
+  const ptG = await p.evaluate(() => { const r = document.querySelector(".leitor-pdf-grifo").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await p.mouse.move(ptG.x, ptG.y); await p.waitForTimeout(200);
+  ok("passar o mouse sobre o grifo mostra que ele é clicável", await p.evaluate(() => document.querySelector(".leitor-pdf-pag").classList.contains("sobre-grifo")));
+  await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(400);
+  const menu = await p.evaluate(() => { const m = document.querySelector(".leitor-grifo-menu"); return { vis: !m.hidden, txt: m.innerText.replace(/\s+/g, " ").trim(), cores: m.querySelectorAll(".leitor-cor").length, on: (m.querySelector(".leitor-cor.on") || {}).dataset?.cor }; });
+  ok("clicar no grifo do PDF abre o menu dele: cores, Comentar, Ajustar, Gerar, Apagar", menu.vis && menu.cores === 3 && menu.on === "amarelo" && /Comentar/.test(menu.txt) && /Ajustar/.test(menu.txt) && /Gerar/.test(menu.txt) && /Apagar/.test(menu.txt), JSON.stringify(menu));
+  await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-menu-grifo.png") });
+  await p.click('.leitor-grifo-menu [data-cor="vermelho"]'); await p.waitForTimeout(500);
+  ok("menu › cor: troca a cor do grifo", (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0].cor, id)) === "vermelho" && (await p.locator(".leitor-pdf-grifo.cor-vermelho").count()) >= 1);
+  // ajustar: aumentar o trecho
+  await p.mouse.click(ptG.x, ptG.y); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-g="ajustar"]'); await p.waitForTimeout(500);
+  await sel("A prescrição extingue", 0.9);
+  const g1 = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id), id);
+  ok("menu › Ajustar: selecionar de novo aumenta o trecho do mesmo grifo", g1.length === 1 && g1[0].id === g0.id && g1[0].citacao.length > g0.citacao.length && g1[0].cor === "vermelho", `«${g0.citacao}» → «${g1[0].citacao}»`);
+  // ajustar: diminuir
+  const ptG2 = await p.evaluate(() => { const r = document.querySelector(".leitor-pdf-grifo").getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; });
+  await p.mouse.click(ptG2.x, ptG2.y); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-g="ajustar"]'); await p.waitForTimeout(400);
+  await sel("A prescrição extingue", 0.2);
+  const g2 = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id), id);
+  ok("…e diminui também", g2.length === 1 && g2[0].citacao.length < g1[0].citacao.length, `«${g2[0].citacao}»`);
+  // Esc cancela o ajuste
+  await p.mouse.click(ptG2.x, ptG2.y); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-g="ajustar"]'); await p.waitForTimeout(300);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  ok("Esc cancela o ajuste sem fechar o leitor", (await p.locator(".leitor-ov").count()) === 1 && (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0].citacao, id)) === g2[0].citacao);
+  // comentar
+  await p.mouse.click(ptG2.x, ptG2.y); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-g="comentar"]'); await p.waitForTimeout(400);
+  ok("menu › Comentar: põe o cursor no comentário do grifo", await p.evaluate((aid) => document.activeElement && document.activeElement.dataset.nota === aid, g0.id));
+  // gerar a partir de um grifo antigo
+  await p.mouse.click(ptG2.x, ptG2.y); await p.waitForTimeout(300);
+  await p.click('.leitor-grifo-menu [data-g="gerar"]'); await p.waitForTimeout(2500);
+  const ger = await p.evaluate(() => [...document.querySelectorAll(".mm-overlay")].map((m) => m.innerText).join(" "));
+  ok("menu › Gerar: um grifo já feito também gera questões ou flashcards", /Gerar do trecho/.test(ger), ger.slice(0, 80));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+  if (await p.locator(".mm-overlay").count()) { await p.keyboard.press("Escape"); await p.waitForTimeout(400); }
+  // vista Texto: clicar no grifo abre o mesmo menu; apagar por ele
+  await p.click('.leitor-modo [data-modo="texto"]'); await p.waitForTimeout(400);
+  await p.click(".leitor-texto mark.ann"); await p.waitForTimeout(300);
+  ok("vista Texto: clicar no grifo abre o mesmo menu", await p.evaluate(() => !document.querySelector(".leitor-grifo-menu").hidden));
+  await p.click('.leitor-grifo-menu [data-g="apagar"]'); await p.waitForTimeout(300);
+  await p.locator(".modal-overlay", { hasText: "Apagar esta anotação?" }).locator("button", { hasText: "Confirmar" }).click(); await p.waitForTimeout(500);
+  ok("menu › Apagar: pede confirmação e apaga o grifo", (await p.evaluate((id) => window.app.store.anotacoesDoDoc(id).length, id)) === 0 && (await p.locator(".leitor-texto mark.ann").count()) === 0);
+  // a lista também oferece ajustar e gerar
+  ok("lista de anotações sem grifos não mostra ações órfãs", (await p.locator("[data-ajustar-ann]").count()) === 0);
+  ok("sem erros de página", !erros.length, erros.join(" | "));
+  await ctx.close();
+}
+// 4b. v0.26d: grifar no PDF um trecho que o texto extraído não tem (tabela, figura, ordem
+//     diferente) — antes o app mandava «grifar pela vista Texto»; agora grifa no próprio PDF.
+//     E a nitidez: com o Windows em 125%, o canvas tem de ser 1:1 com os pixels da tela.
+{
+  const { ctx, p, erros } = await sessao({ dsf: 1.25 });
+  // o mesmo PDF da Aula 05, com páginas de texto que não o acompanham
+  const id = await p.evaluate(async () => {
+    const st = window.app.store; const d0 = st.get().documentos.find((d) => d.titulo.startsWith("Aula 05"));
+    const { pdfData } = await st.binarioDoc(d0.id);
+    return st.addDocumento({ titulo: "Aula 06 · Texto extraído diferente", texto: "x", origem: "importado", pdfData, paginas: [{ n: 1, texto: "O extrator leu esta página de outro jeito: só um resumo, sem o parágrafo da decadência." }, { n: 2, texto: "Página dois." }], semDisciplina: true }).id;
+  });
+  await p.waitForTimeout(500);
+  const temPdf = await p.evaluate((id) => window.app.store.temPdfDoc(window.app.store.get().documentos.find((d) => d.id === id)), id);
+  await p.evaluate(() => { window.app.store.setConfig({ materialAgrupamento: "nenhum" }); window.app.navigate("documentos"); }); await p.waitForTimeout(800);
+  await p.evaluate((id) => document.querySelector(`.doc-ler[data-id="${id}"]`).click(), id);
+  await p.waitForSelector(".leitor"); await p.waitForTimeout(300);
+  if (await p.locator('.leitor-modo [data-modo="pdf"]:not(.on)').count()) await p.click('.leitor-modo [data-modo="pdf"]');
+  await p.waitForSelector(".leitor-pdf-pag .textLayer span", { timeout: 15000 }); await p.waitForTimeout(400);
+  const nit = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf-pag canvas"); const r = c.getBoundingClientRect(); const d = devicePixelRatio; return { d, buf: c.width, tela: r.width * d, x: r.left * d, y: r.top * d }; });
+  ok("nitidez em 125%: o canvas tem 1 pixel de buffer por pixel da tela (antes: 943 px esticados em 943,75)", temPdf && Math.abs(nit.tela - nit.buf) < 0.05, JSON.stringify(nit));
+  ok("página com texto no PDF: sem o aviso de página escaneada", (await p.locator(".leitor-pdf-aviso").count()) === 0);
+  const alvo = await p.evaluate(() => { const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes("A decadência atinge")); const r = s.getBoundingClientRect(); return { x: r.left + 2, y: r.top + r.height / 2, x2: r.left + r.width * 0.6 }; });
+  await p.mouse.move(alvo.x, alvo.y); await p.mouse.down(); await p.mouse.move(alvo.x2, alvo.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
+  const toasts = await p.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" / "));
+  ok("selecionar no PDF um trecho que o texto não tem: a barra de grifo aparece (sem «grife pela vista Texto»)", await p.evaluate(() => !document.querySelector(".leitor-barra").hidden) && !/vista Texto/.test(toasts), toasts);
+  await p.click('.leitor-barra [data-cor="verde"]'); await p.waitForTimeout(600);
+  const an = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id).map((a) => ({ c: a.citacao, so: !!a.soPdf, cor: a.cor })), id);
+  ok("o grifo é guardado «só no PDF» com o trecho selecionado", an.length === 1 && an[0].so && /^A decad/.test(an[0].c) && an[0].cor === "verde", JSON.stringify(an));
+  ok("o grifo é pintado sobre o PDF", (await p.locator(".leitor-pdf-grifo.cor-verde").count()) >= 1);
+  ok("a lista de anotações mostra o grifo com a marca «só no PDF»", (await p.locator(".ann-item .ann-so-pdf").count()) === 1);
+  // depois de um grifo, arrastar sobre o PDF seleciona de novo (antes: seleção vazia no WebView2)
+  const alvo3 = await p.evaluate(() => { const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes("A prescrição extingue")); const r = s.getBoundingClientRect(); return { x: r.left + 2, y: r.top + r.height / 2, x2: r.left + r.width * 0.5 }; });
+  await p.mouse.move(alvo3.x, alvo3.y); await p.mouse.down(); await p.mouse.move(alvo3.x2, alvo3.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
+  const sel2 = await p.evaluate(() => window.getSelection().toString());
+  ok("depois de grifar, arrastar sobre o PDF seleciona outro trecho e a barra volta", /A prescrição/.test(sel2) && await p.evaluate(() => !document.querySelector(".leitor-barra").hidden), sel2.slice(0, 40));
+  await p.evaluate(() => window.getSelection().removeAllRanges()); await p.waitForTimeout(300);
+  await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-so-pdf.png") });
+  // trocar de página e voltar: o grifo continua pintado
+  await p.click('[data-pag="1"]'); await p.waitForTimeout(800); await p.click('[data-pag="-1"]'); await p.waitForTimeout(1000);
+  ok("ir à página 2 e voltar: o grifo «só no PDF» segue pintado", (await p.locator(".leitor-pdf-grifo.cor-verde").count()) >= 1);
+  // comentar e mudar a cor pela lista
+  await p.fill(".ann-item .ann-nota", "tabela do PDF"); await p.locator(".ann-item .ann-nota").blur();
+  await p.click('.ann-item [data-mudar-cor="vermelho"]'); await p.waitForTimeout(500);
+  const an2 = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id)[0], id);
+  ok("comentário e troca de cor valem para o grifo «só no PDF»", an2.nota === "tabela do PDF" && an2.cor === "vermelho" && (await p.locator(".leitor-pdf-grifo.cor-vermelho").count()) >= 1);
+  // vista Texto: não pinta nada em outro lugar, mas a anotação está na lista
+  await p.click('.leitor-modo [data-modo="texto"]'); await p.waitForTimeout(400);
+  ok("na vista Texto ele não é pintado em outro trecho, e continua na lista", (await p.locator(".leitor-texto mark.ann").count()) === 0 && (await p.locator(".ann-item .ann-so-pdf").count()) === 1);
+  // fechar e reabrir: persiste
+  await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+  await p.evaluate((id) => document.querySelector(`.doc-ler[data-id="${id}"]`).click(), id); await p.waitForSelector(".leitor"); await p.waitForTimeout(300);
+  if (await p.locator('.leitor-modo [data-modo="pdf"]:not(.on)').count()) await p.click('.leitor-modo [data-modo="pdf"]');
+  await p.waitForSelector(".leitor-pdf-grifo", { timeout: 15000 }).catch(() => {});
+  ok("fechar e reabrir: o grifo «só no PDF» volta pintado", (await p.locator(".leitor-pdf-grifo.cor-vermelho").count()) >= 1);
+  // Gerar a partir de um trecho só do PDF: leva o texto selecionado
+  const alvo2 = await p.evaluate(() => { const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes("A prescrição extingue")); const r = s.getBoundingClientRect(); return { x: r.left + 2, y: r.top + r.height / 2, x2: r.left + r.width * 0.7 }; });
+  await p.mouse.move(alvo2.x, alvo2.y); await p.mouse.down(); await p.mouse.move(alvo2.x2, alvo2.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
+  const barraG = await p.evaluate(() => ({ vis: !document.querySelector(".leitor-barra").hidden, sel: window.getSelection().toString().slice(0, 40) }));
+  if (barraG.vis) await p.click(".leitor-barra [data-gerar]"); await p.waitForTimeout(2500);
+  const trecho = await p.evaluate(() => [...document.querySelectorAll(".mm-overlay, .modal-overlay:not(.leitor-ov)")].map((m) => m.innerText).join(" | "));
+  ok("«Gerar» de um trecho só do PDF abre com o texto selecionado", /A prescrição extingue/.test(trecho), JSON.stringify(barraG) + " " + trecho.slice(0, 120));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  // PDF só de imagem (escaneado): sem texto para selecionar — o leitor avisa em vez de nada acontecer
+  const semTexto = (() => { // PDF mínimo com um retângulo desenhado e nenhum texto
+    const NL = String.fromCharCode(10);
+    const cs = "0.6 0.6 0.6 rg 60 500 470 260 re f";
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>", ["<< /Length " + cs.length + " >>", "stream", cs, "endstream"].join(NL)];
+    let pdf = "%PDF-1.4" + NL; const offs = [];
+    objs.forEach((o, i) => { offs.push(pdf.length); pdf += [(i + 1) + " 0 obj", o, "endobj", ""].join(NL); });
+    const x = pdf.length;
+    pdf += ["xref", "0 " + (objs.length + 1), "0000000000 65535 f "].join(NL) + NL + offs.map((o) => String(o).padStart(10, "0") + " 00000 n " + NL).join("") + ["trailer", "<< /Size " + (objs.length + 1) + " /Root 1 0 R >>", "startxref", String(x), "%%EOF"].join(NL);
+    return "data:application/pdf;base64," + Buffer.from(pdf, "latin1").toString("base64");
+  })();
+  if (await p.locator(".leitor-ov").count()) { await p.click("[data-fechar]"); await p.waitForTimeout(500); }
+  const idImg = await p.evaluate((pdfData) => window.app.store.addDocumento({ titulo: "Aula 07 · Escaneada", texto: "x", origem: "importado", pdfData, semDisciplina: true, paginas: [{ n: 1, texto: "Texto lido pela Visão." }] }).id, semTexto);
+  await p.waitForTimeout(500);
+  await p.evaluate(() => window.app.navigate("documentos")); await p.waitForTimeout(700);
+  await p.evaluate((id) => document.querySelector(`.doc-ler[data-id="${id}"]`).click(), idImg); await p.waitForSelector(".leitor"); await p.waitForTimeout(300);
+  if (await p.locator('.leitor-modo [data-modo="pdf"]:not(.on)').count()) await p.click('.leitor-modo [data-modo="pdf"]');
+  await p.waitForSelector(".leitor-pdf-pag canvas", { timeout: 15000 }); await p.waitForTimeout(500);
+  const aviso = await p.locator(".leitor-pdf-aviso").innerText().catch(() => "");
+  ok("página escaneada (sem texto no PDF): o leitor avisa que dá para ler, mas não grifar", /imagem/.test(aviso) && /grifar/.test(aviso), aviso);
+  await p.screenshot({ path: path.join(os.tmpdir(), "e2e-leitor-escaneada.png") });
+  await p.click("[data-fechar]"); await p.waitForTimeout(400);
   ok("sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
