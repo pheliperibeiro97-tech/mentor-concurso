@@ -40,6 +40,8 @@ const NIVEIS = [["facil", "Fácil"], ["medio", "Médio"], ["dificil", "Difícil"
 
 // Tela que mostra o resultado de cada tipo (para onde navegar depois de gerar).
 const DESTINO = { flashcards: "flashcards", questoes: "pratica", ce: "pratica-ce", mapa: "mapas", resumo: "resumos" };
+// Onde o resultado fica quando o aluno escolhe não sair da tela em que está (o leitor).
+const ONDE_FICA = { flashcards: "os flashcards estão em Flashcards", questoes: "as questões estão em Questões", ce: "os itens estão em Questões C/E", mapa: "o mapa está em Mapas mentais", resumo: "o resumo está no Caderno" };
 
 // Preferências da pessoa (no aparelho): quantidade/nível por tipo, formato da questão e a origem.
 const CHAVE_PREFS = "mentor_estudio_prefs_v1";
@@ -145,11 +147,17 @@ export function abrirSeletorEscopo(app, o = {}) {
   const rotuloLote = (escopo) => `de «${String((escopo && escopo.contexto) || "material").slice(0, 40)}»`;
 
   // Terminou: fecha a janela e ABRE o resultado (lote filtrado; resumo como página do Caderno).
-  function abrirResultado(lote, rot, res) {
+  async function abrirResultado(lote, rot, res) {
     fecharJanela();
-    if (aoAbrirResultado) { try { aoAbrirResultado(); } catch (_) { /* quem abriu já fechou */ } }
+    if (tipo === "resumo" && res && res.id && estado.cadernoId) store.moverResumoParaCaderno(res.id, estado.cadernoId);
+    // Quem abriu (o leitor) pode pedir para ficar: nota não guardada e «Continuar escrevendo».
+    // O que foi gerado já está gravado; só não sai da tela.
+    if (aoAbrirResultado) {
+      let saiu = true;
+      try { saiu = (await aoAbrirResultado()) !== false; } catch (_) { /* quem abriu já fechou */ }
+      if (!saiu) { toast(`Pronto: ${ONDE_FICA[tipo] || "o resultado foi guardado"}.`, "ok"); return; }
+    }
     if (tipo === "resumo" && res && res.id) {
-      if (estado.cadernoId) store.moverResumoParaCaderno(res.id, estado.cadernoId);
       app.navigate("resumos", { abrirPagina: res.id });
       return;
     }

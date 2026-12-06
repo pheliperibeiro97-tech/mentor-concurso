@@ -22,6 +22,9 @@ export const NOVIDADES = [
       "A dica de um botão não fica mais pendurada por cima de uma janela aberta; a seta das disciplinas recolhidas ficou alinhada ao nome.",
       "CORREÇÃO: depois das 21h, datas como «importado em» mostravam o dia seguinte (o relógio guardado é o universal). Agora valem o seu dia, em Materiais, no Mentor, no Edital e nas Configurações.",
       "«Agrupar por» virou dois botões, «Por disciplina» e «Lista única», trocados com um toque.",
+      "A nota não guardada também é protegida ao abrir outro material e ao usar «Gerar» num trecho: o app pergunta antes de sair do leitor (o que foi gerado fica guardado mesmo se você continuar escrevendo).",
+      "Nomes inteiros no Gerar com IA: «Mapa mental», «para memorizar» e o tópico escolhido não saem mais cortados.",
+      "PDF original vinculado no computador: abre na vista PDF lido em partes, com a porcentagem, sem travar a janela; acima de 100 MB o app explica e oferece a vista Texto.",
     ],
   },
   {

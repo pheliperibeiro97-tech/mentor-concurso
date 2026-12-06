@@ -240,22 +240,60 @@ fn abrir_link(url: String) -> Result<(), String> {
 // Lê o PDF ORIGINAL vinculado a um material (o app guarda só o caminho), para o «Ler e anotar»
 // mostrar a página como PDF. Só .pdf, só arquivo comum e com teto de tamanho: o webview já pode
 // abrir esse caminho no programa do sistema (abrir_no_sistema); aqui só os bytes voltam.
-#[tauri::command]
-fn ler_pdf_original(caminho: String) -> Result<tauri::ipc::Response, String> {
-    let p = std::path::Path::new(&caminho);
+/// Teto do PDF original lido para o leitor. O PDF.js recebe o arquivo INTEIRO na memória e, no
+/// pico, há 2 a 3 cópias (o array montado no JS, a cópia do worker e as estruturas do documento):
+/// 100 MB mantém o pico perto de 300 MB.
+const LIMITE_PDF_LEITOR: u64 = 100 * 1024 * 1024;
+/// Maior pedaço entregue por chamada. A resposta atravessa o canal do WebView2 pela thread
+/// principal: uma resposta única de 90 MB prendia a janela ~0,5 s; pedaços de 4 MB, poucos ms.
+const PEDACO_PDF_MAX: u64 = 4 * 1024 * 1024;
+
+fn validar_pdf_original(caminho: &str) -> Result<u64, String> {
+    let p = std::path::Path::new(caminho);
     let ext_ok = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
     if !ext_ok {
-        return Err("Só arquivos PDF.".into());
+        return Err("Só arquivos PDF.".to_string());
     }
     let meta = std::fs::metadata(p).map_err(|_| "Arquivo não encontrado neste caminho.".to_string())?;
     if !meta.is_file() {
-        return Err("Arquivo não encontrado neste caminho.".into());
+        return Err("Arquivo não encontrado neste caminho.".to_string());
     }
-    if meta.len() > 400 * 1024 * 1024 {
-        return Err("PDF grande demais para abrir aqui.".into());
+    if meta.len() > LIMITE_PDF_LEITOR {
+        return Err(format!(
+            "Este PDF tem {} MB, acima do limite de {} MB para abrir dentro do app.",
+            meta.len() / 1_048_576,
+            LIMITE_PDF_LEITOR / 1_048_576
+        ));
     }
-    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
-    Ok(tauri::ipc::Response::new(bytes))
+    Ok(meta.len())
+}
+
+// Tamanho do PDF original vinculado (valida extensão, arquivo e limite). Comandos ASSÍNCRONOS com
+// o disco numa thread de bloqueio: comando síncrono no Tauri 2 roda na thread principal.
+#[tauri::command]
+async fn tamanho_pdf_original(caminho: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || validar_pdf_original(&caminho))
+        .await
+        .map_err(|e| format!("Falha na leitura: {e}"))?
+}
+
+// Um PEDAÇO do PDF original (o leitor pede em sequência e monta o arquivo).
+#[tauri::command]
+async fn ler_pdf_original(caminho: String, inicio: u64, tamanho: u64) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Read, Seek, SeekFrom};
+        let total = validar_pdf_original(&caminho)?;
+        if tamanho == 0 || tamanho > PEDACO_PDF_MAX || inicio >= total {
+            return Err("Pedido de leitura inválido.".to_string());
+        }
+        let mut f = std::fs::File::open(&caminho).map_err(|e| format!("Não consegui ler o arquivo: {e}"))?;
+        f.seek(SeekFrom::Start(inicio)).map_err(|e| format!("Não consegui ler o arquivo: {e}"))?;
+        let mut buf = Vec::with_capacity(tamanho.min(total - inicio) as usize);
+        f.take(tamanho).read_to_end(&mut buf).map_err(|e| format!("Não consegui ler o arquivo: {e}"))?;
+        Ok(tauri::ipc::Response::new(buf))
+    })
+    .await
+    .map_err(|e| format!("Falha na leitura: {e}"))?
 }
 
 // Abre o arquivo no aplicativo padrão do sistema. No Windows, `start` precisa de um título
@@ -548,6 +586,7 @@ pub fn run() {
             escolher_arquivo,
             abrir_no_sistema,
             ler_pdf_original,
+            tamanho_pdf_original,
             abrir_link,
             buscar_fonte,
             get_machine_id,

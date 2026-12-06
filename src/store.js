@@ -3502,7 +3502,7 @@ export const store = {
   // PDF do material para LER (v0.26, «Ler e anotar» › PDF): o guardado no app ou, no computador,
   // o arquivo original vinculado. Devolve { bytes: Uint8Array, origem: "interno" | "original" }
   // ou null (sem PDF neste aparelho).
-  async pdfParaLer(docId) {
+  async pdfParaLer(docId, { aoProgresso } = {}) {
     const d = state.documentos.find((x) => x.id === docId);
     if (!d) return null;
     if (this.temPdfDoc(d)) {
@@ -3516,7 +3516,7 @@ export const store = {
       }
     }
     if (d.caminhoOriginal) {
-      const bytes = await lerPdfOriginal(d.caminhoOriginal);
+      const bytes = await lerPdfOriginal(d.caminhoOriginal, { aoProgresso }); // lança o motivo se o app recusar
       if (bytes && bytes.length) return { bytes, origem: "original" };
     }
     return null;

@@ -412,16 +412,27 @@ export async function abrirArquivoNoSistema(caminho) {
   }
 }
 
-// Bytes do PDF ORIGINAL vinculado (só no aplicativo de computador). Devolve Uint8Array ou null.
-export async function lerPdfOriginal(caminho) {
+// Bytes do PDF ORIGINAL vinculado (só no aplicativo de computador). Devolve Uint8Array ou null;
+// se o app recusar (arquivo sumiu, acima do limite), lança o motivo para o leitor mostrar.
+// Lê em pedaços de 4 MB com uma pausa entre eles: a resposta do comando passa pela thread
+// principal do app, e um arquivo grande de uma vez só prendia a janela.
+const PEDACO_PDF = 4 * 1024 * 1024;
+export async function lerPdfOriginal(caminho, { aoProgresso } = {}) {
   if (!isTauri() || !caminho || !/\.pdf$/i.test(caminho)) return null;
-  try {
-    const r = await tauriInvoke("ler_pdf_original", { caminho });
-    if (r instanceof ArrayBuffer) return new Uint8Array(r);
-    if (r instanceof Uint8Array) return r;
-    if (Array.isArray(r)) return new Uint8Array(r);
-    return null;
-  } catch (_) {
-    return null;
+  const motivo = (e) => new Error(typeof e === "string" ? e : (e && e.message) || "Não consegui ler o PDF original.");
+  let total;
+  try { total = Number(await tauriInvoke("tamanho_pdf_original", { caminho })); } catch (e) { throw motivo(e); }
+  if (!total) return null;
+  const arr = new Uint8Array(total);
+  for (let ini = 0; ini < total; ) {
+    let r;
+    try { r = await tauriInvoke("ler_pdf_original", { caminho, inicio: ini, tamanho: Math.min(PEDACO_PDF, total - ini) }); } catch (e) { throw motivo(e); }
+    const pedaco = r instanceof ArrayBuffer ? new Uint8Array(r) : r instanceof Uint8Array ? r : Array.isArray(r) ? new Uint8Array(r) : null;
+    if (!pedaco || !pedaco.length) throw new Error("O arquivo mudou durante a leitura. Tente de novo.");
+    arr.set(pedaco.subarray(0, total - ini), ini);
+    ini += pedaco.length;
+    if (aoProgresso) aoProgresso(Math.min(ini, total) / total);
+    if (ini < total) await new Promise((res) => setTimeout(res, 0));
   }
+  return arr;
 }
