@@ -13,6 +13,7 @@ let replanItens = null; // sugestões de avulsas em revisão (cópias: editar n�
 let replanPv = null;
 let replanRefino = null; // resposta conferida do «Refinar com IA» das avulsas (uma vez por proposta)
 let refinandoAvulsas = false;
+let replanIaInfoAberta = false; // «O que a IA recebe?» aberto (sobrevive ao redesenho)
 let missSort = "custom";
 let tarefasSort = "data"; // redesign C13 (PR 8): ordenação das tarefas DATADAS na visão Tarefas
 let missComent = new Set(); // ids de tarefas com o editor de nota aberto
@@ -765,6 +766,7 @@ export default function renderPlanejamento(root, app) {
       }
     })
   );
+  root.querySelector(".replan-ia-recebe")?.addEventListener("toggle", (e) => { replanIaInfoAberta = e.currentTarget.open; });
   root.querySelector("#miss-sort")?.addEventListener("change", (e) => {
     missSort = e.target.value;
     app.refresh();
@@ -829,11 +831,27 @@ function replanHTML(store) {
       <h3 class="replan-h">Sugestões de avulsas <span class="muted small">você aprova e ajusta; nada é aplicado sozinho</span></h3>
       ${replanRefino ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="refinar-avulsas" ${refinandoAvulsas ? "disabled" : ""} data-tip-pos="cima-dir" data-tip="A IA comenta a lista e pode sugerir tirar ou acrescentar tarefas. Você decide cada uma.">${icone("sparkles")} ${refinandoAvulsas ? "Analisando…" : "Refinar com IA"}</button>`}
     </div>
+    ${iaRecebeHTML()}
     ${reta}
     ${replanRefino ? refinoAvulsasHTML(replanRefino) : ""}
     ${pvHTML(replanItens, replanPv, adReplan(store), { voltar: null, descartar: "cancelar-replan", aceitar: "aplicar-replan" }, { inline: true })}
   </section>`;
 }
+// Transparência do refino (v0.30a): o que sai do aparelho quando se pede «Refinar com IA».
+// Recolhido por padrão; a lista é exatamente o que store.refinarAvulsasIA monta.
+function iaRecebeHTML() {
+  return `<details class="cad-como-feito replan-ia-recebe" ${replanIaInfoAberta ? "open" : ""}>
+    <summary>${icone("info")} O que a IA recebe?</summary>
+    <p>Só quando você clica em «Refinar com IA», o app envia ao provedor de IA configurado:</p>
+    <ul>
+      <li><b>A lista desta proposta</b>, numerada: o texto e a categoria de cada sugestão.</li>
+      <li><b>Até 25 tópicos candidatos</b> do seu edital: nome, relevância, aproveitamento nas questões, erros pendentes e se já foi estudado.</li>
+      <li><b>Um resumo do progresso</b>: dias até a prova (e se é reta final), cobertura do edital, revisões atrasadas e total de erros no caderno.</li>
+    </ul>
+    <p>Não envia materiais, anotações, enunciados de questões nem dados pessoais. A resposta volta como proposta; nada é gravado sem você.</p>
+  </details>`;
+}
+
 // O que a IA disse, acima da lista. As sugestões dela ficam nas próprias linhas.
 function refinoAvulsasHTML(r) {
   const n = r.tirar.length + r.acrescentar.length;

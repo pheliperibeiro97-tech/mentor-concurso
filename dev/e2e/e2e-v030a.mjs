@@ -58,6 +58,18 @@ const rotuloPe = (p) => p.locator(".replan-panel .pv-pe .btn-primary").innerText
   const btn = pan.locator('.replan-topo [data-action="refinar-avulsas"]');
   ok("Botão «Refinar com IA» no topo do painel de avulsas", (await btn.count()) === 1 && /Refinar com IA/.test(await btn.innerText()));
 
+  // Transparência: «O que a IA recebe?» recolhido, abre pelo teclado e sobrevive ao redesenho.
+  const info = pan.locator(".replan-ia-recebe");
+  ok("«O que a IA recebe?» existe e começa recolhido", (await info.count()) === 1 && !(await info.evaluate((e) => e.open)) && /O que a IA recebe\?/.test(await info.locator("summary").innerText()));
+  await info.locator("summary").focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+  const infoTxt = (await info.innerText()).replace(/\s+/g, " ");
+  ok("Abre pelo teclado e lista lista, candidatos e resumo do progresso", (await info.evaluate((e) => e.open)) && /A lista desta proposta/.test(infoTxt) && /Até 25 tópicos candidatos/.test(infoTxt) && /relevância, aproveitamento nas questões, erros pendentes/.test(infoTxt) && /dias até a prova/.test(infoTxt) && /cobertura do edital/.test(infoTxt), infoTxt.slice(0, 160));
+  await pan.locator('.pv-item [data-action="pv-incluir"]').first().click(); await p.waitForTimeout(300);
+  ok("Continua aberto depois de um redesenho (marcar/desmarcar)", await pan.locator(".replan-ia-recebe").evaluate((e) => e.open));
+  await pan.locator('.pv-item [data-action="pv-incluir"]').first().click(); await p.waitForTimeout(300);
+  await pan.screenshot({ path: path.join(OUT, "v030a-ia-recebe-1366.png") });
+  await pan.locator(".replan-ia-recebe summary").click(); await p.waitForTimeout(200);
+
   // 1. Sem IA conectada: aviso, nada muda.
   const n0 = await pan.locator(".pv-item").count();
   await btn.click(); await p.waitForTimeout(500);
@@ -88,6 +100,7 @@ const rotuloPe = (p) => p.locator(".replan-panel .pv-pe .btn-primary").innerText
   const missoes0 = await st(p, () => window.app.store.get().missoes.length);
   await pan.locator('[data-action="refinar-avulsas"]').click(); await p.waitForTimeout(1200);
   const pedido = pedidos.at(-1) || "";
+  ok("O pedido traz o que o painel descreve (cobertura, erros no caderno, candidatos com relevância e aproveitamento)", /Cobertura do edital/.test(pedido) && /Erros no caderno/.test(pedido) && /relevância .* \| aproveitamento .* \| erros pendentes/.test(pedido));
   ok("O pedido leva a reta final, a lista numerada e a tarefa fixa («SÓ PODE»)", /reta final/i.test(pedido) && /1\. /.test(pedido) && /SÓ PODE/.test(pedido) && !pedido.includes("Baixa sem sinal"));
   const box = (await pan.locator(".replan-ia").innerText()).replace(/\s+/g, " ");
   ok("Refino aparece acima da lista, com comentário, resumo e descartes", /Comece pelos erros/.test(box) && /sugere tirar 1 item \(continua marcado\)/.test(box) && /acrescentou 2 tarefas/.test(box) && /2 sugestões fora da regra foram descartadas/.test(box), box);
