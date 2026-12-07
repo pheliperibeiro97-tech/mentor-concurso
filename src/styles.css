@@ -5620,7 +5620,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 .hl-add { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; }
 .plano-h { display: flex; align-items: baseline; gap: 12px; margin: 0 0 3px; }
 .plano-h h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01em; margin: 0; }
-.plano-h .cnt { font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 8px; }
+.plano-h .cnt, .plan-rev-h .cnt { font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 8px; }
 .plano-h .sp { flex: 1; }
 .plano-h a { font-size: var(--fs-xs); color: var(--primary); text-decoration: none; font-weight: var(--fw-medium); cursor: pointer; }
 .plano-h a:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 2px; }
@@ -9911,3 +9911,17 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .replan-reta .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--warn)); }
 .replan-reta b { color: var(--text); }
 .replan-txt-ler { white-space: normal; overflow-wrap: anywhere; }
+
+/* v0.30c · Ícone de informação padrão («i» acessível, docs/design/PADROES_VISUAIS.md). */
+.info-dica { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; margin: 0 0 0 2px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: help; vertical-align: middle; flex: none; }
+.info-dica .ico { width: 15px; height: 15px; }
+.info-dica:hover { color: var(--text); background: var(--surface-2); }
+.info-dica:focus-visible { outline: none; box-shadow: var(--ring); color: var(--text); }
+@media (pointer: coarse) { .info-dica { width: 32px; height: 32px; } }
+@media print { .info-dica { display: none !important; } }
+
+/* v0.30c · «Próximas revisões» plano, no estilo da semana (sem cartão branco). */
+.plan-revisoes { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.plan-rev-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.plan-rev-h h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01em; margin: 0; }
+.plan-revisoes .lista-simples { margin-top: 4px; }

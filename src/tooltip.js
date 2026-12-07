@@ -143,6 +143,8 @@ export function initTooltips() {
     if (alvo && alvo.getAttribute("data-tip")) posicionar(alvo);
   });
   document.addEventListener("focusout", () => esconder());
+  // Esc fecha o balão aberto (forma previsível de fechar a dica do «i», v0.30c).
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && alvoAtual) esconder(); });
   // some ao rolar/redimensionar (a posição fixa ficaria defasada)
   window.addEventListener("scroll", esconder, true);
   window.addEventListener("resize", esconder);
@@ -169,6 +171,9 @@ export function initTooltips() {
       esconder(); // tap fora de qualquer [data-tip]
       return;
     }
+    // O «i» (.info-dica) existe para mostrar a dica: no clique ele abre, em vez de fechar.
+    const info = e.target.closest?.(".info-dica[data-tip]");
+    if (info) { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; } posicionar(info); return; }
     esconder();
   }, true);
 }

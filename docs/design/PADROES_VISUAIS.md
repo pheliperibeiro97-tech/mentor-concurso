@@ -1,0 +1,29 @@
+# Padrões visuais decididos (ler antes de revisar qualquer tela)
+
+Decisões do usuário que valem para o app inteiro. Ao revisar ou criar uma tela, siga-as; para mudar uma, peça ao usuário.
+
+## Cor dos botões (07/12/2026)
+
+| Estilo | Classe | Quando usar | Exemplos |
+|---|---|---|---|
+| Verde forte | `btn btn-ia` (ou `btn-primary` para ação do app que fecha um fluxo) | A **principal ação de IA** da tela (uma por tela) | «Explicar minha semana» (Acompanhamento), «Gerar com IA» |
+| Verde claro | `btn btn-soft` | **Ações do app** (cálculos determinísticos, sem IA), mesmo que tenham o nome «Mentor» | «Mentor ▾» do Planejamento (Montar a semana, Sugerir avulsas), «Adicionar tarefas» |
+| Discreto com ✦ | `btn btn-ghost btn-sm` + ícone `sparkles` | **IA secundária** dentro de um painel, que só comenta ou refina uma proposta | «Refinar com IA» (proposta da semana, sugestões de avulsas) |
+
+O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é a principal da tela.
+
+## Ícone de informação (07/12/2026)
+
+- Padrão único: o **«i»** (ícone `info`). O «?» antigo (`defMetrica`) foi substituído.
+- O «i» é um controle: recebe foco pelo teclado, tem foco visível e rótulo para leitor de tela, abre a dica no foco e no toque, e fecha com Esc ou ao sair.
+- Fica **colado ao título** que explica, não empurrado para a direita.
+
+## Ordenar tarefas (07/12/2026)
+
+- **Avulsas** («Minha ordem»): no computador, só arrastar; as setas ↑ ↓ aparecem só no toque. Não pôr setas no computador.
+- **Tarefas com dia**: a ordem dentro do dia é manual (arrastar dentro do dia; setas no toque; Alt+↑/↓ no teclado). Mover para outro dia é outra ação (arrastar para outro dia, «Agendar»), separada da ordenação.
+
+## Blocos de página
+
+- Planejamento é **plano** (seções sobre o fundo, com título e divisória), sem cartões brancos soltos.
+- Acompanhamento é painel: cartões só onde há indicador; detalhes em expansíveis com resumo de uma linha visível, sem cartão dentro de cartão.
