@@ -70,6 +70,17 @@ const semTags = (h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(
 // Parênteses só quando o pedaço não é «atômico» (um número, uma letra, x², ou já entre parênteses).
 // v0.27e (auditoria do #140): chave horizontal com rótulo (\underbrace{a+b}_{n}) → «(a + b) [n]».
 // Antes o rótulo virava índice do último símbolo («a + bₙ»), o que muda a matemática.
+// Chaves horizontais (sobre e sob o termo), nas formas do OMML.
+const CHAVE_H = /^[\u23DE\u23DF\uFE37\uFE38\u23DC\u23DD\u23B4\u23B5]$/;
+function soChave(lim) { return !!lim && CHAVE_H.test((lim.textContent || "").trim()); }
+// Se o nó é uma chave sobre ou sob um termo, devolve o m:e do termo; senão, null.
+function termoDaChave(no) {
+  const nome = no.localName.toLowerCase();
+  if (nome === "m:groupchr") return filhoOm(no, "m:e");
+  if (nome === "m:acc") { const pr = filhoOm(no, "m:accpr"); const ch = pr && filhoOm(pr, "m:chr"); const v = ch && (ch.getAttribute("m:val") || ch.getAttribute("val")); return v && CHAVE_H.test(v) ? filhoOm(no, "m:e") : null; }
+  if ((nome === "m:limlow" || nome === "m:limupp") && soChave(filhoOm(no, "m:lim"))) return filhoOm(no, "m:e");
+  return null;
+}
 function comRotulo(corpo, rotulo) {
   const r = String(rotulo || "").trim();
   return r ? `${par(corpo)} [${r}]` : corpo;
@@ -161,8 +172,11 @@ function mm(el) {
       }
       if (n === "munder" && p1 && /^[_‾¯̲]$/.test(semTags(sob).trim())) return [x(acentuar(juntar(base), "\u0332"))];
       // v0.27e: base = chave com o termo, e p1 = rótulo dela → «(termo) [rótulo]».
-      if (b && /^(munder|mover)$/.test(nomeDe(b))) {
-        const [tb, ch] = filhosEl(b);
+      // v0.27f: o MathJax costuma pôr a chave dentro de um <mrow> de um filho só (classe OP do TeX).
+      let bc = b;
+      while (bc && nomeDe(bc) === "mrow" && filhosEl(bc).length === 1) bc = filhosEl(bc)[0];
+      if (bc && /^(munder|mover)$/.test(nomeDe(bc))) {
+        const [tb, ch] = filhosEl(bc);
         if (ch && /^[⏞⏟︷︸]$/.test(ch.textContent.trim())) {
           const rot = n === "munderover" ? [sob, sobre].filter((z) => semTags(z).trim()).join(" ") : (sob || sobre);
           return [x(comRotulo(tb ? juntar(mm(tb)) : "", rot))];
@@ -254,13 +268,22 @@ const om = (el) => {
       const abreLogo = corpo[0] && corpo[0].tipo === "abre";
       return [x(h(f("m:fname"))), ...(abreLogo ? [] : [{ tipo: "esp" }]), ...corpo];
     }
-    case "m:acc": return [x(acentuar(h(f("m:e")), val(f("m:accpr"), "m:chr") || "\u0302"))];
+    case "m:acc": {
+      // Chave como acento (o conversor do Office faz assim com \overbrace): fica o termo.
+      const c = val(f("m:accpr"), "m:chr") || "\u0302";
+      if (CHAVE_H.test(c)) return linha(f("m:e"));
+      return [x(acentuar(h(f("m:e")), c))];
+    }
     case "m:bar": return [x(acentuar(h(f("m:e")), (val(f("m:barpr"), "m:pos") || "bot") === "top" ? "\u0305" : "\u0332"))];
     case "m:limlow": case "m:limupp": {
-      // v0.27e: base que é só uma chave (m:groupChr) → «(termo) [rótulo]», não índice do último símbolo.
+      // v0.27e/f: a chave horizontal tem rótulo do termo INTEIRO → «(termo) [rótulo]», nunca índice
+      // do último símbolo. O Word escreve a chave como m:groupChr; o conversor de MathML do Office
+      // (MML2OMML.XSL) como m:acc com ⏞ ou como outro limLow/limUpp cujo limite é só a chave.
       const e = f("m:e");
+      if (soChave(f("m:lim"))) return linha(e); // a própria chave, sem rótulo: fica o termo
       const filhosE = e ? [...e.children].filter((c) => !/^m:(ctrlpr|argpr)$/i.test(c.localName)) : [];
-      if (filhosE.length === 1 && filhosE[0].localName.toLowerCase() === "m:groupchr") return [x(comRotulo(h(filhoOm(filhosE[0], "m:e")), hc(f("m:lim"))))];
+      const termo = filhosE.length === 1 ? termoDaChave(filhosE[0]) : null;
+      if (termo) return [x(comRotulo(h(termo), hc(f("m:lim"))))];
       return anexar(linha(e), n === "m:limlow" ? "sub" : "sup", hc(f("m:lim")));
     }
     case "m:eqarr": return [x(filhosOm(el, "m:e").map((e) => h(e)).join("; "))];
