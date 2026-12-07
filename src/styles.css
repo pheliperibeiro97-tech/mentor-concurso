@@ -9771,6 +9771,11 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .ted-prop .ted-estim { field-sizing: content; min-width: 5ch; max-width: 12ch; height: 28px; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: var(--fs-xs); color: inherit; }
 .ted-prop .ted-estim:focus { box-shadow: none; }
+.ted-ajuda { display: none; margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+/* Aparece ao focar o tempo e FICA até o editor fechar: se sumisse no blur, a linha encolheria
+   no meio do clique em Salvar e o botão sairia de baixo do ponteiro. */
+.ted-ajuda.ted-ajuda-on, .ted-ajuda.ted-ajuda-erro { display: block; }
+.ted-ajuda.ted-ajuda-erro { color: var(--danger-ink, var(--danger)); font-weight: var(--fw-medium); }
 .ted-prop.ted-prop-erro { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
 /* Celular: campo de digitação com menos de 16 px faz o iPhone ampliar a tela ao tocar; as outras
    pílulas acompanham para a linha não ficar com duas medidas. */
@@ -9838,15 +9843,15 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .mentor-menu-nota { margin: 4px 10px 2px; padding-top: 8px; border-top: 1px solid var(--border); }
 
 /* ===== v0.28b — atrasadas, aviso de reta final, «folga» discreta ===== */
-.atr-card { margin: 0 0 16px; padding: 14px 16px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: var(--radius);
-  background: color-mix(in srgb, var(--warn-soft) 55%, var(--surface)); }
+/* Neutro (revisão da v0.28b): o destaque dourado fica com a reta final; aqui só o ícone sinaliza. */
+.atr-card { margin: 0 0 16px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .atr-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .atr-head .sp { flex: 1; }
 .atr-ico { display: inline-flex; color: var(--warn-ink, var(--warn)); }
 .atr-ico .ico { width: 18px; height: 18px; }
 .atr-h { margin: 0; font-size: var(--fs-base); font-weight: var(--fw-semibold); }
 .atr-lista { list-style: none; margin: 10px 0 0; padding: 0; }
-.atr-item { --atr-cor: var(--muted-2); display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 12px; border-top: 1px solid color-mix(in srgb, var(--warn) 22%, var(--border)); position: relative; }
+.atr-item { --atr-cor: var(--muted-2); display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 12px; border-top: 1px solid var(--border); position: relative; }
 .atr-item::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--atr-cor); }
 .atr-item.m-material { --atr-cor: var(--primary-l); } .atr-item.m-leiseca { --atr-cor: var(--cat-lei); } .atr-item.m-juris { --atr-cor: var(--cat-juris); }
 .atr-item.m-pratica { --atr-cor: var(--accent-green); } .atr-item.m-revisao { --atr-cor: var(--amber); }

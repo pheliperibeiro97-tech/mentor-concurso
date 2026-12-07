@@ -10460,8 +10460,12 @@ export const store = {
         const desde = diasDesde(s.ultimo);
         const venc = fcVenc.get(t.id) || 0;
         const motivos = [];
-        let score = t.peso || 0;
-        if (t.peso) motivos.push(`relevância ${t.peso}`);
+        // Relevância efetiva (v0.28b): «mais cai» sem percentual vale como Alta (70), como o
+        // Edital já mostra. Antes contava 0: o tópico perdia prioridade e, na reta final, saía
+        // do estudo novo embora a tela o chamasse de «Alta».
+        const rel = pesoEfetivo(t);
+        let score = rel;
+        if (rel) motivos.push(t.peso ? `relevância ${t.peso}` : "relevância alta (mais cai)");
         if (!coberto) { score += 30; motivos.push("ainda não estudado"); }
         if (nivel === "nunca") score += 15;
         if (nivel === "domino") score -= 20;
@@ -10484,7 +10488,7 @@ export const store = {
       const docs = state.documentos.filter((d) => docCobre(d, t.id));
       const qs = state.questoes.filter((q) => q.topicoId === t.id);
       // Estudo: só se não está coberto e não domina — e, na reta final, só se é relevante.
-      if (!x.coberto && x.nivel !== "domino" && !(reta && !(t.peso >= 50))) {
+      if (!x.coberto && x.nivel !== "domino" && !(reta && !(pesoEfetivo(t) >= 50))) {
         const pgs = docs.reduce((a, d) => a + ((d.paginas && d.paginas.length) || 0), 0);
         // Bloco de no máx. ~2/3 do dia; o resto do material fica para os próximos dias.
         const tetoMin = Math.max(30, Math.round(capDia * 0.66));
@@ -10999,3 +11003,11 @@ export const store = {
   _sm2: sm2,
   _ciclo: ciclo,
 };
+
+// Relevância efetiva de um tópico (0–100): o percentual, quando há; «mais cai» sem percentual
+// conta como Alta (70), o mesmo peso que o Edital grava ao escolher «Alta»; sem nada, 0.
+export function pesoEfetivo(t) {
+  if (!t) return 0;
+  if ((t.peso || 0) > 0) return t.peso;
+  return t.maisCai ? 70 : 0;
+}

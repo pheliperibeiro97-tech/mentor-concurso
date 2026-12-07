@@ -690,11 +690,12 @@ export default function renderPlanejamento(root, app) {
       if (dot) dot.className = `cat-dot cd-${CAT_CLASSE[e.target.value] || "geral"}`;
     });
     const tempo = ed.querySelector(".ted-estim");
-    tempo?.addEventListener("input", () => tempo.closest(".ted-prop")?.classList.remove("ted-prop-erro"));
+    tempo?.addEventListener("focus", () => ed.querySelector(".ted-ajuda")?.classList.add("ted-ajuda-on"));
+    tempo?.addEventListener("input", () => mostrarErroTempo(ed, ""));
     tempo?.addEventListener("blur", () => {
-      const m = lerTempo(tempo.value);
-      if (Number.isNaN(m)) tempo.closest(".ted-prop")?.classList.add("ted-prop-erro");
-      else tempo.value = m ? fmtMin(m) : "";
+      const r = analisarTempo(tempo.value);
+      if (r.erro) mostrarErroTempo(ed, r.erro);
+      else tempo.value = r.min ? fmtMin(r.min) : "";
     });
     ed.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ed.querySelector(".ted-rodape .btn-ghost")?.click(); }
@@ -951,12 +952,13 @@ function retaFinalAvisoHTML(store) {
   const m = store.metas();
   const quando = r.dias === 0 ? "A prova é <b>hoje</b>" : `Faltam <b>${r.dias}</b> ${r.dias === 1 ? "dia" : "dias"} para a prova${m.dataProva ? ` (${fmtData(m.dataProva)})` : ""}`;
   const regra = r.dias === 0
-    ? "Boa prova. Nada novo hoje: confie no que você treinou."
+    ? "Boa prova."
     : "Na reta final, «Montar a semana» dá preferência ao que você já estudou e não propõe estudo novo dos tópicos de menor relevância; as sugestões de avulsas começam pela revisão.";
-  return `<div class="reta-aviso" role="status">
+  // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
+  return `<div class="reta-aviso">
     <span class="reta-aviso-ico">${icone("flame")}</span>
     <div class="reta-aviso-corpo">
-      <div class="reta-aviso-txt"><b class="reta-aviso-tit">Reta final.</b> ${quando}. <span class="muted">${regra}</span></div>
+      <div class="reta-aviso-txt" role="status"><b class="reta-aviso-tit">Reta final.</b> ${quando}. <span class="muted">${regra}</span></div>
       ${r.dias === 0 ? "" : `<div class="reta-aviso-acoes">
         <button class="lnk lnk-acao" data-action="pedir-plano">Montar a semana</button>
         <button class="lnk lnk-acao" data-action="reta-ir">Revisar no Hoje →</button>
@@ -1690,6 +1692,7 @@ function diasMoverSelectHTML(it, diasMover) {
 // chave: "edit:<id>" | "dia:<data ISO>" | "rotina:nova" | "rotina:<id>"
 function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria = "Não definida", topicoId = "", estimMin = "", dia = null, salvar, cancelar, rotuloSalvar = "Salvar", remover = null, dados = "", placeholder = "O que fazer" }) {
   const cls = CAT_CLASSE[categoria] || "geral";
+  const ajudaId = "ted-aj-" + String(chave).replace(/[^a-z0-9]/gi, "-");
   const catOpts = CATEGORIAS.map((c) => `<option value="${c}" ${c === categoria ? "selected" : ""}>${c === "Não definida" ? "Sem categoria" : c}</option>`).join("");
   const topOpts = `<option value="">Sem tópico</option>` + st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
   let diasHTML = "";
@@ -1706,10 +1709,11 @@ function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria =
     <textarea class="ted-obs" rows="1" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc(comentario || "")}</textarea>
     ${diasHTML}
     <div class="ted-props">
-      <label class="ted-prop" data-tip="Categoria (cor da tarefa)"><i class="cat-dot cd-${cls}" aria-hidden="true"></i><select class="ted-cat" aria-label="Categoria">${catOpts}</select></label>
-      <label class="ted-prop ted-prop-top" data-tip="Tópico do edital (opcional)">${icone("book-open")}<select class="ted-top" aria-label="Tópico">${topOpts}</select></label>
-      <label class="ted-prop ted-prop-tempo" data-tip="Tempo sugerido (opcional): digite 45, 90 min, 1h ou 1h30. Nunca interrompe nada.">${icone("clock-3")}<input type="text" class="ted-estim" value="${estimMin ? fmtMin(estimMin) : ""}" placeholder="tempo" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Tempo sugerido (ex.: 45, 1h30)" /></label>
+      <label class="ted-prop"><i class="cat-dot cd-${cls}" aria-hidden="true"></i><select class="ted-cat" aria-label="Categoria">${catOpts}</select></label>
+      <label class="ted-prop ted-prop-top">${icone("book-open")}<select class="ted-top" aria-label="Tópico">${topOpts}</select></label>
+      <label class="ted-prop ted-prop-tempo">${icone("clock-3")}<input type="text" class="ted-estim" value="${estimMin ? fmtMin(estimMin) : ""}" placeholder="tempo" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Tempo sugerido (opcional)" aria-describedby="${ajudaId}" /></label>
     </div>
+    <p class="ted-ajuda" id="${ajudaId}" aria-live="polite">${TEMPO_AJUDA}</p>
     <div class="ted-rodape">
       ${remover ? `<button type="button" class="lnk lnk-danger ted-remover" data-action="${remover.acao}" ${remover.dados || ""}>${icone("trash-2")} Remover</button>` : ""}
       <span class="sp"></span>
@@ -1720,15 +1724,28 @@ function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria =
 }
 // Tempo sugerido DIGITADO (v0.28b; na v0.28 era uma lista fechada e o usuário não conseguia pôr
 // o tempo que queria). Aceita «45», «45 min», «1h», «1h30», «1h 30min», «1:30», «1,5h».
-// Devolve minutos, null (vazio = sem tempo) ou NaN (não entendeu).
-export function lerTempo(txt) {
+// Nada é ajustado em silêncio (revisão da v0.28b): «1h90» não vira 2h30, mais de 24h não é
+// cortado para 24h e zero não passa por tempo. Esses casos são recusados com o motivo.
+// analisarTempo devolve { min } (min null = vazio, sem tempo) ou { erro } com a explicação.
+export const TEMPO_MAX = 1440;
+export function analisarTempo(txt) {
   const t = String(txt || "").trim().toLowerCase().replace(/\s+/g, "");
-  if (!t) return null;
-  let m;
-  if ((m = /^(\d{1,4})(m|min|mins|minutos?)?$/.exec(t))) return Math.min(1440, +m[1]);
-  if ((m = /^(\d{1,2})(?:h|:)(\d{1,2})?(?:m|min)?$/.exec(t))) return Math.min(1440, +m[1] * 60 + (+m[2] || 0));
-  if ((m = /^(\d{1,2})[,.](\d{1,2})h$/.exec(t))) return Math.min(1440, Math.round(parseFloat(m[1] + "." + m[2]) * 60));
-  return NaN;
+  if (!t) return { min: null };
+  let m, min = null;
+  if ((m = /^(\d{1,5})(m|min|mins|minutos?)?$/.exec(t))) min = +m[1];
+  else if ((m = /^(\d{1,3})(?:h|:)(\d{1,2})?(?:m|min)?$/.exec(t))) {
+    if (m[2] !== undefined && +m[2] > 59) return { erro: "Depois da hora, os minutos vão até 59. Para 2h30, escreva 2h30 ou 150." };
+    min = +m[1] * 60 + (+m[2] || 0);
+  } else if ((m = /^(\d{1,3})[,.](\d{1,2})h$/.exec(t))) min = Math.round(parseFloat(m[1] + "." + m[2]) * 60);
+  else return { erro: "Não entendi o tempo. Use, por exemplo, 45, 90 min, 1h ou 1h30." };
+  if (min === 0) return { erro: "Zero não é um tempo. Deixe em branco para a tarefa ficar sem tempo." };
+  if (min > TEMPO_MAX) return { erro: "O tempo de uma tarefa vai até 24h." };
+  return { min };
+}
+// Minutos, null (vazio = sem tempo) ou NaN (recusado: o motivo vem de analisarTempo).
+export function lerTempo(txt) {
+  const r = analisarTempo(txt);
+  return r.erro ? NaN : r.min;
 }
 // O editor tem `data-sem-rerender` (a gravação em segundo plano não apaga o que se digita). Ao
 // salvar, adicionar ou remover, o foco ainda está nele (Enter, clique em Salvar): sem soltá-lo
@@ -1738,10 +1755,23 @@ function soltarFoco() {
   if (ae && ae.closest && ae.closest(".ted") && typeof ae.blur === "function") ae.blur();
 }
 // Tempo que não deu para entender: avisa com exemplos e volta o foco ao campo, sem gravar nada.
+// O motivo aparece ESCRITO dentro do editor, logo abaixo das pílulas (antes era um aviso
+// flutuante, e a dica longa do campo cobria o editor no celular).
+const TEMPO_AJUDA = "Tempo: 45, 90 min, 1h ou 1h30. Em branco, sem tempo.";
+function mostrarErroTempo(ed, msg) {
+  const aj = ed && ed.querySelector(".ted-ajuda");
+  if (!aj) return;
+  ed.querySelector(".ted-prop-tempo")?.classList.toggle("ted-prop-erro", !!msg);
+  ed.querySelector(".ted-estim")?.setAttribute("aria-invalid", msg ? "true" : "false");
+  aj.classList.toggle("ted-ajuda-erro", !!msg);
+  aj.textContent = msg || TEMPO_AJUDA;
+}
 function tempoInvalido(root, chave) {
-  const c = root.querySelector(`.ted[data-ted="${CSS.escape(chave)}"] .ted-estim`);
-  if (c) { c.closest(".ted-prop")?.classList.add("ted-prop-erro"); c.focus(); c.select(); }
-  toast("Não entendi o tempo. Use, por exemplo, 45, 90 min, 1h ou 1h30.", "erro");
+  const ed = root.querySelector(`.ted[data-ted="${CSS.escape(chave)}"]`);
+  const c = ed && ed.querySelector(".ted-estim");
+  if (!c) return;
+  mostrarErroTempo(ed, analisarTempo(c.value).erro || "Não entendi o tempo.");
+  c.focus(); c.select();
 }
 // Lê o editor pela chave. Devolve null se não estiver na tela.
 function lerEditor(root, chave) {
