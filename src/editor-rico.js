@@ -452,6 +452,17 @@ function criarHistorico(ed, aoRestaurar) {
 }
 
 // ---------------------------------------------------------------- ligar
+// v0.27e: o aviso inicial da fórmula colada cabe numa linha ao lado de «Detalhes» até em 360 px
+// (o e2e mede cada um); o texto completo fica no aviso que «Detalhes» abre.
+export const AVISO_CURTO = {
+  "fração": "Fração colada em linha.",
+  matriz: "Matriz colada numa linha.",
+  "sistema ou equações alinhadas": "Equações coladas em linha.",
+  empilhado: "Índices da fórmula movidos.",
+  chave: "Chave da fórmula retirada.",
+  varios: "Fórmula colada com ajustes.",
+};
+
 export function ligarEditor(ed, barra, { aoMudar } = {}) {
   // Enter cria <p> (o padrão do navegador é <div>, que embrulhava listas e quebrava os atalhos).
   ed.addEventListener("focus", () => { try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (_) { /* navegador antigo */ } });
@@ -758,8 +769,54 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     const blocos = em.filter((x) => x === "matriz" || x === "sistema ou equações alinhadas");
     if (blocos.length) partes.push(`${blocos.map((x) => (x === "matriz" ? "a matriz" : "o sistema (ou as equações alinhadas)")).join(" e ")} ${blocos.length > 1 ? "ficaram" : "ficou"} numa linha só, com ponto e vírgula entre as linhas (o caderno ainda não desenha essas estruturas)`);
     if (em.includes("empilhado")) partes.push("o que estava escrito acima ou abaixo de um símbolo virou expoente, índice ou ficou lado a lado");
-    if (em.includes("chave")) partes.push("a chave horizontal sobre ou sob o termo saiu");
-    import("./ui.js").then(({ toast }) => toast(`Fórmula colada: ${partes.join("; ")}. Confira se ficou legível.`, "ok", { duracao: 6000, grupo: "editor", acaoLabel: "Entendi", onAcao: () => {} }));
+    if (em.includes("chave")) partes.push("a chave horizontal sobre ou sob o termo saiu, e o rótulo dela ficou entre colchetes depois do termo, como (a + b) [n]");
+    // v0.27e (auditoria do #140): no celular o aviso completo ocupava ~200 px por 6 s sobre o caderno.
+    // Agora o aviso é de uma linha, com «Detalhes» para quem quiser o texto completo; e a fórmula
+    // recém-colada é trazida para cima do aviso, para não ficar escondida.
+    const curto = em.length === 1 ? AVISO_CURTO[em[0]] : AVISO_CURTO.varios;
+    const completo = `Fórmula colada: ${partes.join("; ")}. Confira se ficou legível.`;
+    import("./ui.js").then(({ toast }) => {
+      const t = toast(curto, "ok", { duracao: 5000, grupo: "editor", acaoLabel: "Detalhes", onAcao: () => mostrarAcimaDoAviso(toast(completo, "ok", { duracao: 15000, grupo: "editor", acaoLabel: "Entendi", onAcao: () => {} })) });
+      mostrarAcimaDoAviso(t);
+    });
+  }
+  // A fórmula recém-colada fica no ponto do cursor: se o aviso a cobre, rola até ela ficar acima dele.
+  // Onde terminou a colagem, medido a partir do topo do editor: ao clicar «Detalhes» o cursor sai
+  // do editor, e o bloco colado pode ser redesenhado; a distância ao topo continua valendo.
+  let fimColagem = null;
+  function mostrarAcimaDoAviso(aviso) {
+    // Mede depois da entrada do aviso (ele sobe ao aparecer), com ele já no lugar final.
+    setTimeout(() => {
+      if (!aviso || !aviso.isConnected) return;
+      // O caderno redesenha a página ao gravar com o foco fora do editor (o clique em «Detalhes»):
+      // vale então o editor novo, do mesmo tipo, no lugar do antigo.
+      const vivo = ed.isConnected ? ed : [...document.querySelectorAll(".rt-editor[contenteditable]")].find((e) => e.className === ed.className && e.getAttribute("aria-label") === ed.getAttribute("aria-label"));
+      if (!vivo) return;
+      const sel = getSelection();
+      const topoEd = vivo.getBoundingClientRect().top;
+      if (sel.rangeCount && vivo.contains(sel.anchorNode)) {
+        let r = sel.getRangeAt(0).getBoundingClientRect();
+        if (!r.height) { const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement; r = el.getBoundingClientRect(); }
+        if (r.height) fimColagem = r.bottom - topoEd;
+      }
+      if (fimColagem == null) return;
+      const r = { bottom: topoEd + fimColagem };
+      const topoAviso = aviso.getBoundingClientRect().top;
+      const sobra = r.bottom + 16 - topoAviso;
+      if (sobra <= 0) return;
+      let rolavel = vivo.parentElement;
+      while (rolavel && rolavel !== document.body && !(rolavel.scrollHeight > rolavel.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(rolavel).overflowY))) rolavel = rolavel.parentElement;
+      const alvo = rolavel && rolavel !== document.body ? rolavel : document.scrollingElement;
+      // No fim do caderno não há o que rolar: uma folga no pé do editor, só enquanto houver aviso.
+      const falta = sobra - (alvo.scrollHeight - alvo.clientHeight - alvo.scrollTop);
+      if (falta > 0) {
+        vivo.style.marginBottom = `${(parseFloat(vivo.style.marginBottom) || 0) + Math.ceil(falta) + 8}px`;
+        const cont = aviso.parentElement;
+        const obs = new MutationObserver(() => { if (!cont || !cont.querySelector('.toast[data-grupo="editor"]')) { vivo.style.marginBottom = ""; obs.disconnect(); } });
+        if (cont) obs.observe(cont, { childList: true }); else setTimeout(() => { vivo.style.marginBottom = ""; }, 6000);
+      }
+      alvo.scrollBy({ top: sobra });
+    }, 360);
   }
   ed.addEventListener("blur", () => setTimeout(() => { if (!ed.contains(document.activeElement)) fecharMenuSlash(); }, 150));
   // Lista de tarefas: o quadradinho é o ::before do <li> (clique na margem esquerda).

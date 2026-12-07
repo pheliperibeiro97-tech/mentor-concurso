@@ -421,7 +421,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const lista = vazio
       ? `<p class="lr-vazio">${todas.length || nNotas ? "Nada com este filtro. Escolha outra cor ou mostre os comentários e as notas." : "Você ainda não grifou nem anotou este material. Selecione um trecho do texto para grifar."}</p>`
       : paginasG.map(([n, g]) => `<section class="lr-pag">
-          <h3 class="lr-pag-tit">${n ? `Página ${n}` : "Notas sem página"}${n ? (n === pg().n ? `<button type="button" class="lnk lr-ir" data-lr-ir="${n}" aria-label="Você está na página ${n}: voltar ao texto">${icone("corner-down-right")} Voltar ao texto</button>` : `<button type="button" class="lnk lr-ir" data-lr-ir="${n}">${icone("corner-down-right")} Ir para a página</button>`) : ""}</h3>
+          <h3 class="lr-pag-tit">${n ? `Página ${n}` : "Notas sem página"}${n ? (n === pg().n ? `<button type="button" class="lnk lr-ir" data-lr-ir="${n}" aria-label="Você está na página ${n}: voltar à leitura dela, na mesma vista (Texto ou PDF)">${icone("corner-down-right")} Voltar à página</button>` : `<button type="button" class="lnk lr-ir" data-lr-ir="${n}">${icone("corner-down-right")} Ir para a página</button>`) : ""}</h3>
           ${g.grifos.map((a) => `<article class="lr-grifo cor-${esc(a.cor)}">
               <span class="lr-rot">${esc(CORES[a.cor] || a.cor)}${a.soPdf ? " · só no PDF" : ""}</span>
               <p class="lr-cit">${esc(a.citacao)}</p>
@@ -453,8 +453,10 @@ export async function abrirLeitor(app, docId, pagina = null) {
     if (t.hasAttribute("data-lr-notas")) { vistaGrifos.notas = !vistaGrifos.notas; pintarGrifos(); camadaG.querySelector("[data-lr-notas]")?.focus({ preventScroll: true }); return; }
     if (t.dataset.lrIr) {
       // v0.27d (auditoria do #139): na página ATUAL, irParaIndice não faz nada (já está nela) e o
-      // foco ficava perdido (no celular, na aba «Notas»). Agora: mostra o texto e põe o foco nele,
-      // na página atual ou em outra.
+      // foco ficava perdido (no celular, na aba «Notas»). Agora volta à aba da página (no celular)
+      // e põe o foco na leitura, na página atual ou em outra.
+      // v0.27e (auditoria do #140): a VISTA (Texto ou PDF) é preservada — por isso o rótulo da
+      // página atual é «Voltar à página», não «Voltar ao texto».
       const i = paginas.findIndex((p) => p.n === Number(t.dataset.lrIr));
       fecharGrifos(false);
       (async () => {
