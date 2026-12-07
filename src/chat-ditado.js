@@ -9,7 +9,7 @@ import { iaDisponivel, transcreverDitado } from "./ia-provider.js";
 import { mimePreferido, blobParaBase64 } from "./gravacao.js";
 import { icone } from "./icones.js";
 import { toast, escolher, confirmar } from "./ui.js";
-import { humanizarErroIA } from "./util.js";
+import { humanizarErroIA, chaveRecusada } from "./util.js";
 
 const MAX_SEG = 180; // 3 minutos: mensagem de chat, não aula (aula vai em Gravações)
 const MIN_SEG = 0.7;
@@ -37,7 +37,7 @@ async function garantirAceite(store) {
       "O ditado manda a gravação da sua voz ao Google (Gemini), com a SUA chave, só para virar texto. A gravação não fica guardada no app.\n\nQual é a sua chave do Gemini?",
       [
         { value: "gratuito", label: "Gratuita (Google AI Studio)", desc: "Sem cobrança. O Google pode usar o que recebe para melhorar os produtos dele, inclusive treinar modelos. Não dite dado pessoal sensível." },
-        { value: "pago", label: "Paga (faturamento ativo)", desc: "O Google não usa o envio para treino. Um ditado de um minuto custa uma fração de centavo, dentro do seu teto de gasto." },
+        { value: "pago", label: "Paga (faturamento ativo)", desc: "O Google não usa o envio para treino. O custo depende do modelo escolhido e da tabela de preços do Google no momento, e entra no seu teto de gasto." },
       ],
       { lista: true }
     );
@@ -66,7 +66,7 @@ function mensagemDoMicrofone(e) {
 
 // Liga o ditado ao compositor do chat. Devolve { cancelar, atualizar } para o chat chamar ao fechar
 // o painel (nada de gravar com o painel escondido) e ao abrir (a IA pode ter mudado).
-export function ligarDitado({ store, panel, input, ajustarAltura }) {
+export function ligarDitado({ store, app, panel, input, ajustarAltura }) {
   const btn = panel.querySelector("[data-ditado]");
   const faixa = panel.querySelector(".chat-ditado");
   if (!btn || !faixa) return { cancelar() {}, atualizar() {} };
@@ -78,7 +78,12 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
   let sel = null; // { ini, fim, valor }: onde o texto entra
   let pedido = 0; // a resposta de um pedido cancelado é ignorada
   let falhado = null; // { b64, mime } para «Tentar de novo»
+  let abortar = null; // AbortController do pedido em andamento (Cancelar e fechar o chat o usam)
   let someFaixa = null;
+  // O que o medidor ouviu nesta gravação (achado no app instalado, v0.27b: com o microfone mudo, o
+  // áudio ia só de zeros ao Google e o modelo INVENTAVA uma frase plausível para o campo).
+  let som = { quadros: 0, picoRms: 0, soZeros: true, rotulo: "" };
+  let mudoNaFaixa = false;
 
   function pintarBotao() {
     const ico = estado === "gravando" ? "square" : estado === "transcrevendo" || estado === "abrindo" ? "loader-circle" : "mic";
@@ -127,6 +132,8 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
       analisador = audioCtx.createAnalyser();
       analisador.fftSize = 512;
       fonte.connect(analisador);
+      // Amostras em ponto flutuante: distinguem o zero digital (microfone mudo) de um silêncio de sala.
+      const fbuf = typeof analisador.getFloatTimeDomainData === "function" ? new Float32Array(analisador.fftSize) : null;
       const buf = new Uint8Array(analisador.fftSize);
       niveis = Array(BARRAS).fill(0);
       let ultimo = 0;
@@ -135,10 +142,19 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
         quadro = requestAnimationFrame(passo);
         if (agora - ultimo < 70) return;
         ultimo = agora;
-        analisador.getByteTimeDomainData(buf);
-        let soma = 0;
-        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; soma += v * v; }
-        const rms = Math.sqrt(soma / buf.length);
+        let soma = 0, zeros = true;
+        if (fbuf) {
+          analisador.getFloatTimeDomainData(fbuf);
+          for (let i = 0; i < fbuf.length; i++) { const v = fbuf[i]; soma += v * v; if (v !== 0) zeros = false; }
+        } else {
+          analisador.getByteTimeDomainData(buf);
+          for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; soma += v * v; if (buf[i] !== 128) zeros = false; }
+        }
+        const rms = Math.sqrt(soma / (fbuf ? fbuf.length : buf.length));
+        som.quadros++;
+        if (rms > som.picoRms) som.picoRms = rms;
+        if (!zeros) som.soZeros = false;
+        avisarMudo(agora);
         niveis.push(Math.min(1, rms * 5.5));
         niveis.shift();
         const barras = faixa.querySelectorAll(".chat-ditado-onda i");
@@ -146,6 +162,30 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
       };
       quadro = requestAnimationFrame(passo);
     } catch (_) { /* sem o medidor, o ditado funciona igual */ }
+  }
+
+  // Microfone mudo: depois de 2,5 s só de zeros, a própria faixa avisa (a gravação continua: o
+  // aluno pode tirar o mudo e falar). Voltou som, volta o «Ouvindo».
+  function avisarMudo(agora) {
+    const t = faixa.querySelector(".chat-ditado-txt");
+    if (!t) return;
+    const mudo = som.soZeros && agora - inicio > 2500;
+    if (mudo === mudoNaFaixa) return;
+    mudoNaFaixa = mudo;
+    faixa.classList.toggle("mudo", mudo);
+    t.textContent = mudo ? "Microfone sem som" : "Ouvindo";
+    t.title = mudo ? "Não está chegando som nenhum: o microfone parece mudo ou desligado. Tire o mudo e fale." : "";
+  }
+  // Nome do microfone sem os prefixos do Windows («Padrão - », «Comunicações - ») e o código USB.
+  const nomeDoMicrofone = (r) => String(r || "").replace(/^(Padrão|Default|Comunicações|Communications)\s*-\s*/i, "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "").trim();
+  // Só vai ao Google o que tem som: com o medidor funcionando (≥ ~1 s medido), gravação só de zeros
+  // é microfone mudo e gravação sem pico de voz é silêncio. Sem medidor, a IA decide ([SEM FALA]).
+  const LIMIAR_FALA = 0.004; // RMS de um quadro de ~12 ms; fala, mesmo baixa, passa de 0,01
+  function semSom() {
+    if (som.quadros < 12) return null;
+    if (som.soZeros) return "mudo";
+    if (som.picoRms < LIMIAR_FALA) return "silencio";
+    return null;
   }
 
   function soltarMicrofone() {
@@ -173,6 +213,8 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
       return;
     }
     if (estado !== "abrindo") { soltarMicrofone(); return; } // cancelado enquanto pedia o microfone
+    som = { quadros: 0, picoRms: 0, soZeros: true, rotulo: nomeDoMicrofone((stream.getAudioTracks()[0] || {}).label) };
+    mudoNaFaixa = false;
     const mime = mimePreferido();
     try { rec = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream); }
     catch (_) { rec = new MediaRecorder(stream); }
@@ -197,12 +239,25 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
       const blob = new Blob(pedacos, { type: tipo });
       pedacos = [];
       if (!transcrever) { estado = "parado"; pintarBotao(); esconder(); input.focus(); return; }
+      // Mudo ou silêncio vêm antes do «curta demais»: o microfone mudo pode nem gerar áudio.
+      const vazio = seg >= MIN_SEG ? semSom() : null;
+      if (vazio) {
+        estado = "parado"; pintarBotao();
+        const motivo = vazio === "mudo"
+          ? `Não chegou som nenhum do microfone em uso${som.rotulo ? `, ${som.rotulo.replace(/[<>&]/g, "")}` : ""}. Ele parece mudo ou desligado: confira o botão de mudo do fone e o microfone escolhido no Windows. Nada foi enviado ao Google.`
+          : "A gravação ficou em silêncio, sem voz. Nada foi enviado ao Google. Tente de novo, mais perto do microfone.";
+        mostrar(`<span class="chat-ditado-txt"><b>${vazio === "mudo" ? "Microfone sem som." : "Não ouvi nenhuma fala."}</b> ${motivo}</span><span class="spacer"></span><button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Fechar</button>`, "erro");
+        return;
+      }
       if (seg < MIN_SEG || !blob.size) {
         estado = "parado"; pintarBotao(); esconder();
         toast("A gravação ficou curta demais. Toque no microfone, fale e depois toque em «Pronto».", "erro");
         return;
       }
-      blobParaBase64(blob).then((b64) => transcrever_({ b64, mime: tipo })).catch((e) => falhou({ b64: null, mime: tipo }, e));
+      const meuPedido = pedido;
+      blobParaBase64(blob)
+        .then((b64) => { if (pedido === meuPedido && estado === "transcrevendo") transcrever_({ b64, mime: tipo }); })
+        .catch((e) => { if (pedido === meuPedido) falhou({ b64: null, mime: tipo }, e); });
     };
     try { r.stop(); } catch (_) { r.onstop(); }
     estado = "transcrevendo"; pintarBotao();
@@ -213,8 +268,10 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
     const meu = ++pedido;
     estado = "transcrevendo"; pintarBotao();
     mostrar(`<span class="mini-spin" aria-hidden="true"></span><span class="chat-ditado-txt">Transcrevendo o que você falou…</span><span class="spacer"></span><button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Cancelar</button>`, "transcrevendo");
+    abortar = typeof AbortController !== "undefined" ? new AbortController() : null;
     try {
-      const texto = await transcreverDitado(store.get().config, { dataB64: audio.b64, mimeType: audio.mime });
+      const texto = await transcreverDitado(store.get().config, { dataB64: audio.b64, mimeType: audio.mime, signal: abortar && abortar.signal });
+      abortar = null;
       if (meu !== pedido) return;
       falhado = null;
       estado = "parado"; pintarBotao();
@@ -225,7 +282,8 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
       }
       inserir(texto);
     } catch (e) {
-      if (meu !== pedido) return;
+      abortar = null;
+      if (meu !== pedido || (e && e.cancelado)) return;
       falhou(audio, e);
     }
   }
@@ -234,9 +292,17 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
     estado = audio && audio.b64 ? "falhou" : "parado";
     falhado = audio && audio.b64 ? audio : null;
     pintarBotao();
-    const motivo = e && (e.code === "TETO_IA" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
-    mostrar(`<span class="chat-ditado-txt"><b>Não consegui transcrever.</b> ${motivo ? String(motivo).replace(/[<>&]/g, "") : ""}</span><span class="spacer"></span>
-      ${falhado ? `<button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Descartar</button><button type="button" class="btn btn-ghost btn-sm" data-ditado-repetir>${icone("rotate-ccw")} Tentar de novo</button>` : `<button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Fechar</button>`}`, "erro");
+    // Chave recusada: tentar de novo não adianta (auditoria do PR #137). O botão leva às
+    // Configurações; a gravação é descartada.
+    const chave = chaveRecusada(e);
+    if (chave) { falhado = null; estado = "parado"; pintarBotao(); }
+    const motivo = chave ? "A chave do Gemini não foi aceita (inválida ou expirada). Confira a chave em Configurações › IA." : e && (e.code === "TETO_IA" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
+    const botoes = chave
+      ? `<button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Fechar</button><button type="button" class="btn btn-ghost btn-sm" data-ditado-config>${icone("settings")} Abrir Configurações</button>`
+      : falhado
+        ? `<button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Descartar</button><button type="button" class="btn btn-ghost btn-sm" data-ditado-repetir>${icone("rotate-ccw")} Tentar de novo</button>`
+        : `<button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Fechar</button>`;
+    mostrar(`<span class="chat-ditado-txt"><b>Não consegui transcrever.</b> ${motivo ? String(motivo).replace(/[<>&]/g, "") : ""}</span><span class="spacer"></span>${botoes}`, "erro");
   }
 
   // O texto entra onde estava o cursor ao começar (ou no fim, se o campo mudou desde então), com
@@ -261,12 +327,17 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
     someFaixa = setTimeout(esconder, 4000);
   }
 
-  function cancelar() {
+  // Cancelar durante a transcrição interrompe o pedido de verdade (AbortSignal até o fetch). O
+  // áudio, porém, já foi enviado com o pedido: o aviso diz isso, sem fingir que ele «voltou».
+  function cancelar({ silencioso = false } = {}) {
     pedido++;
     falhado = null;
     if (estado === "gravando") return parar(false);
     if (estado === "abrindo") { estado = "parado"; pintarBotao(); return; }
+    const estavaTranscrevendo = estado === "transcrevendo";
+    if (abortar) { try { abortar.abort(); } catch (_) {} abortar = null; }
     estado = "parado"; pintarBotao(); esconder();
+    if (estavaTranscrevendo && !silencioso) toast("Ditado cancelado. O áudio já tinha sido enviado ao Google, mas o texto não vai para o campo.", "ok");
   }
 
   btn.addEventListener("click", () => {
@@ -277,6 +348,7 @@ export function ligarDitado({ store, panel, input, ajustarAltura }) {
     if (e.target.closest("[data-ditado-pronto]")) return parar(true);
     if (e.target.closest("[data-ditado-cancelar]")) return cancelar();
     if (e.target.closest("[data-ditado-repetir]") && falhado) return transcrever_(falhado);
+    if (e.target.closest("[data-ditado-config]")) { esconder(); if (app && app.navigate) app.navigate("config"); }
   });
   // Esc durante o ditado cancela o ditado (e não fecha o chat).
   panel.addEventListener("keydown", (e) => {

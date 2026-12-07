@@ -15,6 +15,7 @@
 // marca-texto e a cor do texto sumiam ao salvar (defeito antigo, achado em 01/12/2026).
 import { icone } from "./icones.js";
 import { esc } from "./util.js";
+import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML } from "./colar-matematica.js";
 
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
@@ -730,10 +731,18 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   // v0.24 (G12): COLAR. Do Word/Excel/navegador vem HTML com estilos, classes «mso», comentários
   // condicionais e <o:p>. Limpamos aqui e inserimos só a estrutura (títulos, listas, negrito,
   // links e TABELAS, já com o estilo do editor). Texto puro segue o caminho normal.
+  // v0.27b: texto puro com fórmula em LaTeX ($…$, \[…\]; é o que o «Copiar» do ChatGPT e do Gemini
+  // dá) também é convertido; sem fórmula, o navegador cola sozinho.
   ed.addEventListener("paste", (e) => {
     const dt = e.clipboardData;
     const htmlColado = dt && dt.getData("text/html");
-    if (!htmlColado) return;
+    if (!htmlColado) {
+      const comFormula = textoComFormulasParaHTML(dt && dt.getData("text/plain"));
+      if (comFormula == null) return;
+      e.preventDefault();
+      op(() => document.execCommand("insertHTML", false, comFormula));
+      return;
+    }
     e.preventDefault();
     op(() => document.execCommand("insertHTML", false, limparColagem(htmlColado)));
   });
@@ -759,7 +768,31 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
 const COLAR_TAGS = /^(P|BR|H1|H2|H3|H4|H5|H6|UL|OL|LI|B|STRONG|I|EM|U|S|A|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|BLOCKQUOTE|PRE|CODE|HR|SUB|SUP|MARK|SPAN)$/;
 export function limparColagem(html) {
   const tpl = document.createElement("template");
-  tpl.innerHTML = String(html || "").replace(/<!--[\s\S]*?-->/g, "");
+  const novoTpl = () => document.createElement("template");
+  // v0.27b: equação do Word = OMML dentro de <!--[if gte msEquation 12]>, mais uma imagem de reserva
+  // em <![if !msEquation]>. Antes os dois eram apagados e a equação sumia: agora o OMML vira texto
+  // (colar-matematica.js) e só a reserva sai.
+  let fonte = String(html || "").replace(/<!--\[if gte msEquation \d+\]>([\s\S]*?)<!\[endif\]-->/gi, (_, omml) => `<span data-formula>${ommlParaHTML(omml, novoTpl)}</span>`);
+  fonte = removerBlocoCondicional(fonte, "!msEquation");
+  tpl.innerHTML = fonte.replace(/<!--[\s\S]*?-->/g, "");
+  // Restos de comentário condicional (<![if !vml]>) viram nós de comentário: saem também.
+  const comentarios = document.createTreeWalker(tpl.content, NodeFilter.SHOW_COMMENT);
+  const lixo = [];
+  while (comentarios.nextNode()) lixo.push(comentarios.currentNode);
+  lixo.forEach((n) => n.remove());
+  // KaTeX e MathJax trazem a fórmula duas vezes (MathML escondido + camada visual): fica a MathML,
+  // convertida. Sem MathML (raro), a camada visual fica como está.
+  tpl.content.querySelectorAll(".katex").forEach((k) => { if (k.querySelector("math")) k.querySelectorAll(".katex-html").forEach((n) => n.remove()); });
+  tpl.content.querySelectorAll("mjx-container").forEach((c) => { if (c.querySelector("math")) c.querySelectorAll("mjx-math").forEach((n) => n.remove()); });
+  tpl.content.querySelectorAll(".MathJax_Preview, .mwe-math-fallback-image-inline, .mwe-math-fallback-image-display").forEach((n) => n.remove());
+  tpl.content.querySelectorAll("math").forEach((m) => {
+    const s = document.createElement("span");
+    s.innerHTML = mathmlParaHTML(m);
+    m.replaceWith(s);
+  });
+  // Letras matemáticas (𝑥) viram letras comuns; parágrafo só de quebras de linha do código sai.
+  const textos = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+  while (textos.nextNode()) { const t = textos.currentNode; if (/[\u{1D400}-\u{1D7FF}]/u.test(t.nodeValue)) t.nodeValue = normalizarLetrasMat(t.nodeValue); }
   tpl.content.querySelectorAll("style, script, meta, link, title, xml, o\\:p").forEach((n) => n.remove());
   normalizarCores(tpl.content);
   for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
@@ -775,9 +808,32 @@ export function limparColagem(html) {
   tpl.content.querySelectorAll("table").forEach((t) => t.classList.add("rt-tabela"));
   // Célula vazia do Word vem sem nada: o cursor não entra nela.
   tpl.content.querySelectorAll("td, th").forEach((c) => { if (!c.textContent.trim() && !c.querySelector("br")) c.appendChild(document.createElement("br")); });
+  // Quebras de linha do código-fonte ENTRE os parágrafos (o Word separa cada <p> com «\n\n»): o
+  // navegador as juntava num parágrafo novo, cheio de linhas em branco. O parágrafo vazio de verdade
+  // do Word vem com &nbsp; e fica.
+  for (const n of [...tpl.content.childNodes]) if (n.nodeType === 3 && /^[\r\n\t ]*$/.test(n.nodeValue) && n.nodeValue.includes("\n")) n.remove();
   const d = document.createElement("div");
   d.appendChild(tpl.content.cloneNode(true));
   return d.innerHTML;
+}
+
+// Tira um bloco <![if cond]> … <![endif]> do HTML do Word, contando os blocos aninhados
+// (<![if !vml]> dentro de <![if !msEquation]>). O <![endif]--> de comentário não conta.
+function removerBlocoCondicional(html, cond) {
+  const abre = `<![if ${cond}]>`;
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const a = html.indexOf(abre, i);
+    if (a < 0) { out += html.slice(i); break; }
+    out += html.slice(i, a);
+    const re = /<!\[if [^\]]*\]>|<!\[endif\]>/g;
+    re.lastIndex = a + abre.length;
+    let prof = 1, m, j = html.length;
+    while (prof && (m = re.exec(html))) { prof += m[0].startsWith("<![if") ? 1 : -1; if (!prof) j = re.lastIndex; }
+    i = j;
+  }
+  return out;
 }
 
 // Marcar/desmarcar tarefa fora do editor (leitura): devolve o HTML novo ou null.

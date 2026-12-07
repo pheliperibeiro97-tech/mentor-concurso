@@ -150,7 +150,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
           <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar, gerar ou perguntar à IA. Clique num grifo para mudar ou apagar.</p>
-          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-imprimir-grifos data-tip="Só os trechos grifados, com os seus comentários e as notas de página, em ordem de página." data-tip-pos="bottom">${icone("printer")} Imprimir grifos e notas</button>
+          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-ver-grifos data-tip="Só o que você grifou, página a página, com os comentários e as notas. Dá para filtrar por cor e imprimir." data-tip-pos="bottom">${icone("highlighter")} Grifos e notas${anots().length ? ` <span class="leitor-imp-n">${anots().length}</span>` : ""}</button>
           <details class="leitor-atalhos"${atalhosAbertos ? " open" : ""}><summary class="small muted">${icone("keyboard")} Atalhos do teclado</summary>
             <dl class="small">
               <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / próxima</dd>
@@ -361,38 +361,120 @@ export async function abrirLeitor(app, docId, pagina = null) {
       return m ? { r, pagina: Number(m[1]) } : null;
     }).filter(Boolean);
   }
-  // IMPRIMIR GRIFOS E NOTAS: só o que o aluno marcou, página a página: o trecho grifado (na cor),
-  // o comentário dele e a nota da página. Quadro isolado (o window.print da tela saía com modal e
-  // botões, ver MENTOR_REGRAS C15); escolhe-se antes quais cores e se as notas vão junto.
-  async function imprimirGrifos() {
-    const todas = anots();
-    const notas = notasDoMaterial();
-    if (!todas.length && !notas.length) return toast("Ainda não há grifo nem nota neste material.", "erro");
-    const conta = (c) => todas.filter((a) => a.cor === c).length;
-    const { opcoesImpressao } = await import("./ui.js");
-    const op = await opcoesImpressao(`Imprimir os grifos de «${d.titulo}»`, [
-      { key: "cores", label: "Grifos", def: "todas", opcoes: [
-        { v: "todas", rot: `Todos (${todas.length})` },
-        ...Object.entries(CORES).filter(([c]) => conta(c)).map(([c, rot]) => ({ v: c, rot: `Só «${rot}» (${conta(c)})` })),
-      ] },
-      { key: "notas", label: "Comentários e notas da página", def: "sim", opcoes: [{ v: "sim", rot: "Incluir" }, { v: "nao", rot: "Só os grifos" }] },
-    ]);
-    if (!op) return;
-    const grifos = todas.filter((a) => op.cores === "todas" || a.cor === op.cores);
-    const comNotas = op.notas !== "nao";
+  // GRIFOS E NOTAS (v0.27b; pedido do usuário: «há como visualizar apenas grifos e comentários e
+  // notas?»). Uma camada sobre o leitor com só o que o aluno marcou, página a página: o trecho na cor
+  // do grifo, o comentário e a nota da página. Filtra por cor, mostra ou esconde comentários e notas,
+  // leva à página de um grifo e imprime EXATAMENTE o que está à vista (quadro isolado, regra C15).
+  // Substitui o diálogo de impressão da v0.27, que tinha rótulos entre aspas.
+  const FILTRO_COR = { amarelo: "Importantes", verde: "Entendi / revisar", vermelho: "Cai em prova" };
+  // Complemento de «Imprimir» com o filtro escolhido; no celular só «Imprimir» cabe ao lado do título.
+  const IMPRIMIR_SO = { amarelo: "só os importantes", verde: "só entendi / revisar", vermelho: "só os que caem em prova" };
+  let vistaGrifos = null; // { cor: "todas" | cor, notas: boolean, opener }
+  let sanitizar = null;
+  const camadaG = document.createElement("div");
+  camadaG.className = "leitor-resumo";
+  camadaG.setAttribute("role", "dialog");
+  camadaG.setAttribute("aria-modal", "true");
+  camadaG.setAttribute("aria-label", "Grifos e notas");
+  const ordemNaPagina = (a, b) => (a.soPdf ? 1e9 : a.inicio || 0) - (b.soPdf ? 1e9 : b.inicio || 0);
+  function dadosGrifos(cor, comNotas) {
+    const grifos = anots().filter((a) => cor === "todas" || a.cor === cor);
     const porPagina = new Map();
     const da = (n) => { if (!porPagina.has(n)) porPagina.set(n, { grifos: [], notas: [] }); return porPagina.get(n); };
     for (const a of grifos) da(a.pagina).grifos.push(a);
-    if (comNotas) for (const x of notas) da(x.pagina || 0).notas.push(x.r);
-    if (!porPagina.size) return toast("Nada para imprimir com essa escolha.", "erro");
-    const { sanitize } = await import("./screens/resumos.js");
-    // Ordem de leitura: página, e dentro dela a posição do trecho (os «só no PDF» por último).
-    const ordem = (a, b) => (a.soPdf ? 1e9 : a.inicio || 0) - (b.soPdf ? 1e9 : b.inicio || 0);
-    const paginasHTML = [...porPagina.entries()].sort((a, b) => (a[0] || 1e9) - (b[0] || 1e9)).map(([n, g]) => `
+    // Com uma cor escolhida, a nota de página só vem junto dos grifos daquela cor: uma página sem
+    // grifo «cai em prova» não entra num filtro «só os que caem em prova».
+    if (comNotas) for (const x of notasDoMaterial()) if (cor === "todas" || porPagina.has(x.pagina || 0)) da(x.pagina || 0).notas.push(x.r);
+    const paginasG = [...porPagina.entries()].sort((a, b) => (a[0] || 1e9) - (b[0] || 1e9));
+    paginasG.forEach(([, g]) => g.grifos.sort(ordemNaPagina));
+    return paginasG;
+  }
+  async function abrirGrifos(opener) {
+    if (!sanitizar) { try { sanitizar = (await import("./screens/resumos.js")).sanitize; } catch (_) { sanitizar = (h) => esc(String(h || "").replace(/<[^>]+>/g, " ")); } }
+    salvarComentarios();
+    // Um aviso na base da tela («Abri na pág. 8…») não pode cobrir os controles daqui.
+    document.querySelectorAll(".toast").forEach((t) => { t.classList.remove("show"); setTimeout(() => t.remove(), 250); });
+    vistaGrifos = { cor: vistaGrifos ? vistaGrifos.cor : "todas", notas: vistaGrifos ? vistaGrifos.notas : true, opener: opener || null };
+    pintarGrifos();
+    ov.appendChild(camadaG);
+    camadaG.querySelector("[data-lr-fechar]")?.focus({ preventScroll: true });
+  }
+  function fecharGrifos(devolver = true) {
+    if (!vistaGrifos) return;
+    const opener = vistaGrifos.opener;
+    vistaGrifos = { cor: vistaGrifos.cor, notas: vistaGrifos.notas, fechada: true };
+    camadaG.remove();
+    if (devolver) (opener && opener.isConnected ? opener : caixa.querySelector("[data-ver-grifos]"))?.focus({ preventScroll: true });
+  }
+  const grifosAbertos = () => !!(vistaGrifos && !vistaGrifos.fechada && camadaG.isConnected);
+  function pintarGrifos() {
+    const { cor, notas: comNotas } = vistaGrifos;
+    const todas = anots();
+    const nNotas = notasDoMaterial().length;
+    const conta = (c) => todas.filter((a) => a.cor === c).length;
+    const paginasG = dadosGrifos(cor, comNotas);
+    const vazio = !paginasG.length;
+    const chip = (v, rot, n, ponto) => `<button type="button" class="lr-chip${cor === v ? " on" : ""}" role="radio" aria-checked="${cor === v}" data-lr-cor="${v}"${!n && v !== "todas" ? " disabled" : ""}>${ponto ? `<i class="lr-ponto cor-${v}" aria-hidden="true"></i>` : ""}${esc(rot)}<span class="lr-n">${n}</span></button>`;
+    const lista = vazio
+      ? `<p class="lr-vazio">${todas.length || nNotas ? "Nada com este filtro. Escolha outra cor ou mostre os comentários e as notas." : "Você ainda não grifou nem anotou este material. Selecione um trecho do texto para grifar."}</p>`
+      : paginasG.map(([n, g]) => `<section class="lr-pag">
+          <h3 class="lr-pag-tit">${n ? `Página ${n}` : "Notas sem página"}${n ? `<button type="button" class="lnk lr-ir" data-lr-ir="${n}">${icone("corner-down-right")} Ir para a página</button>` : ""}</h3>
+          ${g.grifos.map((a) => `<article class="lr-grifo cor-${esc(a.cor)}">
+              <span class="lr-rot">${esc(CORES[a.cor] || a.cor)}${a.soPdf ? " · só no PDF" : ""}</span>
+              <p class="lr-cit">${esc(a.citacao)}</p>
+              ${comNotas && (a.nota || "").trim() ? `<p class="lr-com"><b>Comentário:</b> ${esc(a.nota.trim())}</p>` : ""}
+            </article>`).join("")}
+          ${g.notas.map((r) => `<article class="lr-nota"><span class="lr-rot">Nota da página</span><div class="lr-nota-corpo">${sanitizar(r.conteudoHTML || "")}</div></article>`).join("")}
+        </section>`).join("");
+    camadaG.innerHTML = `
+      <header class="lr-topo">
+        <div class="lr-tit"><h2>Grifos e notas</h2><span class="small muted">${todas.length} ${todas.length === 1 ? "grifo" : "grifos"} · ${nNotas} ${nNotas === 1 ? "nota" : "notas"} de página</span></div>
+        <button type="button" class="btn btn-primary btn-sm lr-imprimir" data-lr-imprimir ${vazio ? "disabled" : ""}${cor === "todas" ? "" : ` aria-label="Imprimir ${IMPRIMIR_SO[cor]}" title="Imprimir ${IMPRIMIR_SO[cor]}"`}>${icone("printer")} <span>Imprimir${cor === "todas" ? "" : `<span class="lr-imprimir-so"> ${IMPRIMIR_SO[cor]}</span>`}</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-lr-fechar aria-label="Voltar à leitura" title="Voltar à leitura (Esc)">${icone("x")}</button>
+      </header>
+      <div class="lr-filtros">
+        <div class="lr-chips" role="radiogroup" aria-label="Cor do grifo">
+          ${chip("todas", "Todos", todas.length, false)}
+          ${Object.keys(CORES).map((c) => chip(c, FILTRO_COR[c], conta(c), true)).join("")}
+        </div>
+        <button type="button" class="lr-chave" role="switch" aria-checked="${comNotas}" data-lr-notas><span class="lr-trilho" aria-hidden="true"><i></i></span>Comentários e notas</button>
+      </div>
+      <div class="lr-lista" tabindex="0" aria-label="Grifos por página">${lista}</div>`;
+  }
+  camadaG.addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (!t || t.disabled) return;
+    if (t.hasAttribute("data-lr-fechar")) return fecharGrifos(true);
+    if (t.hasAttribute("data-lr-imprimir")) return imprimirGrifos();
+    if (t.dataset.lrCor) { vistaGrifos.cor = t.dataset.lrCor; pintarGrifos(); camadaG.querySelector(`[data-lr-cor="${t.dataset.lrCor}"]`)?.focus({ preventScroll: true }); return; }
+    if (t.hasAttribute("data-lr-notas")) { vistaGrifos.notas = !vistaGrifos.notas; pintarGrifos(); camadaG.querySelector("[data-lr-notas]")?.focus({ preventScroll: true }); return; }
+    if (t.dataset.lrIr) {
+      const i = paginas.findIndex((p) => p.n === Number(t.dataset.lrIr));
+      fecharGrifos(false);
+      if (i >= 0) irParaIndice(i, "texto");
+    }
+  });
+  // Setas dentro do grupo de cores (padrão de botões de opção).
+  camadaG.addEventListener("keydown", (e) => {
+    const b = e.target.closest && e.target.closest(".lr-chip");
+    if (!b || !/^Arrow(Left|Right)$/.test(e.key)) return;
+    const chips = [...camadaG.querySelectorAll(".lr-chip:not(:disabled)")];
+    const i = chips.indexOf(b);
+    const prox = chips[(i + (e.key === "ArrowRight" ? 1 : -1) + chips.length) % chips.length];
+    if (prox) { e.preventDefault(); prox.click(); }
+  });
+  async function imprimirGrifos() {
+    if (!vistaGrifos) return;
+    const comNotas = vistaGrifos.notas;
+    const paginasG = dadosGrifos(vistaGrifos.cor, comNotas);
+    if (!paginasG.length) return toast("Nada para imprimir com este filtro.", "erro");
+    const sanitize = sanitizar || ((h) => h);
+    const paginasHTML = paginasG.map(([n, g]) => `
       <section class="pag"><h2>${n ? `Página ${n}` : "Notas sem página"}</h2>
-        ${g.grifos.sort(ordem).map((a) => `<div class="grifo ${esc(a.cor)}"><span class="rot">${esc(CORES[a.cor] || a.cor)}</span><p class="cit">«${esc(a.citacao)}»</p>${comNotas && (a.nota || "").trim() ? `<p class="com"><b>Comentário:</b> ${esc(a.nota.trim())}</p>` : ""}</div>`).join("")}
+        ${g.grifos.map((a) => `<div class="grifo ${esc(a.cor)}"><span class="rot">${esc(CORES[a.cor] || a.cor)}</span><p class="cit">${esc(a.citacao)}</p>${comNotas && (a.nota || "").trim() ? `<p class="com"><b>Comentário:</b> ${esc(a.nota.trim())}</p>` : ""}</div>`).join("")}
         ${g.notas.map((r) => `<div class="nota"><span class="rot">Nota da página</span>${sanitize(r.conteudoHTML || "")}</div>`).join("")}
       </section>`).join("");
+    const filtroTxt = vistaGrifos.cor === "todas" ? "" : ` · só ${FILTRO_COR[vistaGrifos.cor].toLowerCase()}`;
     const quando = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
     const t = esc(d.titulo);
     const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${t}: grifos e notas</title><style>
@@ -415,7 +497,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
       * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     </style></head><body>
       <h1>${t}</h1>
-      <p class="sub">Grifos${comNotas ? ", comentários e notas" : ""} · Mentor Concurso · impresso em ${esc(quando)}</p>
+      <p class="sub">Grifos${comNotas ? ", comentários e notas" : ""}${filtroTxt} · Mentor Concurso · impresso em ${esc(quando)}</p>
       <div class="leg">${Object.entries(CORES).map(([c, rot]) => `<span><i class="${c}"></i>${esc(rot)}</span>`).join("")}</div>
       ${paginasHTML}
     </body></html>`;
@@ -880,7 +962,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     if (!t || t.disabled) return;
     if (t.dataset.zoom) return mudarZoom(t.dataset.zoom);
     if (t.hasAttribute("data-imprimir")) return imprimirPdf();
-    if (t.hasAttribute("data-imprimir-grifos")) { salvarComentarios(); return imprimirGrifos(); }
+    if (t.hasAttribute("data-ver-grifos")) return abrirGrifos(t);
     if (t.dataset.menuAnn) {
       if (!menuG.hidden && menuG._opener === t) return fecharMenuGrifo(true);
       return abrirMenuGrifo(t.dataset.menuAnn, 0, 0, t);
@@ -945,6 +1027,11 @@ export async function abrirLeitor(app, docId, pagina = null) {
     // Outra janela por cima (ex.: o Estúdio aberto pelo «Gerar», a pergunta da nota): as teclas são dela.
     if (e.target && e.target !== document.body && !ov.contains(e.target)) return;
     if (e.target && (barra.contains(e.target) || menuG.contains(e.target))) return; // barra e menu tratam as próprias teclas (Escape fecha só eles)
+    // Camada «Grifos e notas» aberta: Esc volta à leitura; setas e atalhos do leitor não valem.
+    if (grifosAbertos()) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fecharGrifos(true); }
+      return;
+    }
     // Campo da página: Esc desiste do número digitado (não fecha o leitor); o resto é do campo.
     if (e.target && e.target.classList && e.target.classList.contains("leitor-pag-num")) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.target.value = pg().n; caixa.querySelector(".leitor-texto, .leitor-pdf")?.focus({ preventScroll: true }); }

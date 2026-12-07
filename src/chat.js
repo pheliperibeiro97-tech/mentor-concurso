@@ -47,8 +47,8 @@ export function montarChat(store, app) {
     <div class="chat-anexos" hidden></div>
     ${faixaDitadoHTML()}
     <div class="chat-input">
-      <label class="chat-clip" title="Anexar arquivos: PDF, Word (.docx), Excel (.xlsx, .xlsm), CSV, TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez." aria-label="Anexar arquivos">${icone("paperclip")}<input type="file" multiple accept="${ACEITA_ANEXO}" hidden /></label>
       <textarea id="chat-in" rows="1" aria-label="Mensagem para o Mentor" placeholder="Pergunte ou peça uma ação"></textarea>
+      <label class="chat-clip" tabindex="0" role="button" title="Anexar arquivos: PDF, Word (.docx), Excel (.xlsx, .xlsm), CSV, TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez." aria-label="Anexar arquivos">${icone("paperclip")}<input type="file" multiple accept="${ACEITA_ANEXO}" hidden /></label>
       ${botaoDitadoHTML()}
       <button id="chat-send" title="Enviar">${icone("send")}</button>
     </div>`;
@@ -189,6 +189,8 @@ export function montarChat(store, app) {
     input.focus();
   }
   inputArq.addEventListener("change", (e) => { anexar(e.target.files); e.target.value = ""; });
+  // v0.27b: o clipe também abre pelo teclado (Tab até ele, Enter ou Espaço).
+  panel.querySelector(".chat-clip").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputArq.click(); } });
   barraAnexos.addEventListener("click", (e) => {
     const x = e.target.closest(".chat-anexo-x");
     if (!x) return;
@@ -612,7 +614,7 @@ export function montarChat(store, app) {
     input.style.height = Math.min(input.scrollHeight, 96) + "px";
   }
   input.addEventListener("input", ajustarAltura);
-  ditado = ligarDitado({ store, panel, input, ajustarAltura });
+  ditado = ligarDitado({ store, app, panel, input, ajustarAltura });
 
   // Chips de sugestão (no estado inicial): clicar envia a pergunta pronta.
   msgs.addEventListener("click", (e) => {
