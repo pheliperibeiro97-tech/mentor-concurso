@@ -18,7 +18,8 @@ let tarefasView = "semana"; // "semana" (grade Seg→Dom) | "soltas" (lista livr
 let addDiaForm = null; // data ISO do dia com o formulário "+ tarefa" aberto
 let mostrarRotina = false; // painel de gerenciar a rotina semanal aberto
 let tedFocar = null; // chave do editor de tarefa recém-aberto (recebe o foco no próximo desenho)
-let rotinaEdit = null; // null | "nova" (editor de adicionar aberto) | id do item em edição
+let rotinaEdit = null;
+let mostrarAtrasadasTodas = false; // cartão das atrasadas: só 3 à vista ou todas // null | "nova" (editor de adicionar aberto) | id do item em edição
 let planoPreview = null; // proposta de plano gerada (aguardando aprovação)
 let planoDescartados = new Set(); // índices de itens do preview que o usuário desmarcou
 let mostrarDiag = false; // formulário de diagnóstico do plano aberto
@@ -43,8 +44,6 @@ export default function renderPlanejamento(root, app) {
 
   const missoes = st.missoes;
   const pendentes = missoes.filter((m) => !m.concluida);
-  const vencidos = store.flashcardsVencidos().length;
-  const errosTotal = st.tentativas.filter((t) => !t.acertou).length;
   const opcoesTopico = st.topicos
     .map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`)
     .join("");
@@ -98,9 +97,9 @@ export default function renderPlanejamento(root, app) {
       </details>
     </div>
 
-    ${cronogramaCardHTML(st, store, opcoesTopico)}
-
+    ${retaFinalAvisoHTML(store)}
     ${atrasadasHTML(st, store)}
+    ${cronogramaCardHTML(st, store, opcoesTopico)}
 
     <section class="card">
       <div class="plano-h"><h2>Próximas revisões</h2>${datasRevisao.length ? `<span class="cnt">${datasRevisao.length}</span>` : ""}<span class="sp"></span><span class="muted small" data-tip="Flashcards, tópicos e resumos com revisão agendada." data-tip-pos="cima-dir">${icone("info")}</span></div>
@@ -129,24 +128,7 @@ export default function renderPlanejamento(root, app) {
       }
     </section>
 
-    <section class="card reta-final-card">
-      <div class="plano-h">
-        <h2>Modo Reta Final</h2>
-        <span class="muted small" data-tip="Faltando pouco para a prova? Prioriza revisão (flashcards vencidos e caderno de erros) em vez de conteúdo novo." data-tip-pos="bottom">${icone("info")}</span>
-        <span class="sp"></span>
-        ${
-          st.config.retaFinal
-            ? `<button class="btn btn-primary" data-action="reta-ir" data-tip="Abrir o Hoje já com a fase de Revisão selecionada.">Ir para o foco em revisão →</button>`
-            : `<button class="btn btn-primary" data-action="reta-ativar" data-tip="Prioriza a revisão (flashcards vencidos e caderno de erros) em vez de conteúdo novo.">Ativar Reta Final</button>`
-        }
-      </div>
-      ${
-        st.config.retaFinal
-          ? `<div class="reta-final-stats muted small">${plural(vencidos, "flashcard vencido", "flashcards vencidos")} · ${plural(errosTotal, "erro", "erros")} para revisar
-              <button class="lnk" data-action="reta-desativar" style="margin-left:10px" data-tip="Sair do modo Reta Final.">desativar</button></div>`
-          : ""
-      }
-    </section>
+
 
     
 
@@ -188,14 +170,6 @@ export default function renderPlanejamento(root, app) {
     // Atrasadas não aparecem aqui (esta seção é "próximas"). Quando existem, o vazio vira um
     // caminho: abre a Central JÁ no filtro de atrasadas, em vez de deixar o usuário procurar.
     "ir-central-atrasadas": () => app.navigate("revisoes", { status: "atrasada" }),
-    "reta-ativar": () => {
-      store.setConfig({ retaFinal: true });
-      toast("Reta Final ativada: foco em revisão.");
-    },
-    "reta-desativar": () => {
-      store.setConfig({ retaFinal: false });
-      toast("Reta Final desativada.");
-    },
     "reta-ir": () => app.navigate("hoje", { reta: true }),
     "ir-hoje": () => app.navigate("hoje"),
     "edit-coment": (el) => {
@@ -235,6 +209,7 @@ export default function renderPlanejamento(root, app) {
       const id = el.getAttribute("data-id");
       const v = lerEditor(root, `edit:${id}`);
       if (!v) return;
+      if (v.titulo && Number.isNaN(v.estimMin)) return tempoInvalido(root, `edit:${id}`);
       if (v.titulo) soltarFoco();
       if (!v.titulo) { root.querySelector(`.ted[data-ted="edit:${id}"] .ted-titulo`)?.focus(); return toast("O título não pode ficar vazio.", "erro"); }
       store.setMissaoTitulo(id, v.titulo);
@@ -312,7 +287,7 @@ export default function renderPlanejamento(root, app) {
     "adaptar-atrasadas": async () => {
       const n = store.tarefasAtrasadas().length;
       if (!n) return;
-      const ok = await confirmar(`Adaptar a agenda: mover ${n} ${n === 1 ? "tarefa atrasada" : "tarefas atrasadas"} para os próximos dias disponíveis (pulando folgas)?`, { okLabel: "Adaptar", titulo: "Adaptar com o Mentor" });
+      const ok = await confirmar(`Redistribuir ${n === 1 ? "a tarefa atrasada" : `as ${n} tarefas atrasadas`} pelos próximos dias de estudo desta semana, pulando as folgas?`, { perigo: false, ok: "Redistribuir" });
       if (!ok) return;
       const movidas = store.redistribuirAtrasadas();
       toast(`${movidas} ${movidas === 1 ? "tarefa remanejada" : "tarefas remanejadas"} para esta semana.`, "ok");
@@ -490,6 +465,7 @@ export default function renderPlanejamento(root, app) {
       store.setMissaoData(el.getAttribute("data-id"), todayISO());
       toast("Tarefa trazida para hoje.");
     },
+    "atrasadas-todas": () => { mostrarAtrasadasTodas = !mostrarAtrasadasTodas; app.refresh(); },
     "atrasada-remover": async (el) => {
       if (await confirmar("Remover esta tarefa atrasada?")) store.removerMissao(el.getAttribute("data-id"));
     },
@@ -535,6 +511,7 @@ export default function renderPlanejamento(root, app) {
       const data = el.getAttribute("data-data");
       const v = lerEditor(root, `dia:${data}`);
       if (!v || !v.titulo) { root.querySelector(`.ted[data-ted="dia:${data}"] .ted-titulo`)?.focus(); return toast("Escreva a tarefa.", "erro"); }
+      if (Number.isNaN(v.estimMin)) return tempoInvalido(root, `dia:${data}`);
       soltarFoco();
       const m = store.addMissao({ titulo: v.titulo, data, origem: "manual", estimMin: v.estimMin, topicoId: v.topicoId, categoria: v.categoria });
       if (m && v.comentario) store.setMissaoComentario(m.id, v.comentario);
@@ -565,6 +542,7 @@ export default function renderPlanejamento(root, app) {
     "add-rotina": () => {
       const v = lerEditor(root, "rotina:nova");
       if (!v || !v.titulo) { root.querySelector('.ted[data-ted="rotina:nova"] .ted-titulo')?.focus(); return toast("Escreva a tarefa da rotina.", "erro"); }
+      if (Number.isNaN(v.estimMin)) return tempoInvalido(root, "rotina:nova");
       soltarFoco();
       rotinaEdit = null;
       store.addRotina({ titulo: v.titulo, dia: v.dia ?? 1, categoria: v.categoria, topicoId: v.topicoId, estimMin: v.estimMin || null, comentario: v.comentario });
@@ -575,6 +553,7 @@ export default function renderPlanejamento(root, app) {
       const v = lerEditor(root, `rotina:${id}`);
       if (!v) return;
       if (!v.titulo) { root.querySelector(`.ted[data-ted="rotina:${id}"] .ted-titulo`)?.focus(); return toast("Escreva a tarefa da rotina.", "erro"); }
+      if (Number.isNaN(v.estimMin)) return tempoInvalido(root, `rotina:${id}`);
       soltarFoco();
       rotinaEdit = null;
       store.setRotina(id, { titulo: v.titulo, dia: v.dia, categoria: v.categoria, topicoId: v.topicoId, estimMin: v.estimMin, comentario: v.comentario });
@@ -710,9 +689,17 @@ export default function renderPlanejamento(root, app) {
       const dot = ed.querySelector(".cat-dot");
       if (dot) dot.className = `cat-dot cd-${CAT_CLASSE[e.target.value] || "geral"}`;
     });
+    const tempo = ed.querySelector(".ted-estim");
+    tempo?.addEventListener("focus", () => ed.querySelector(".ted-ajuda")?.classList.add("ted-ajuda-on"));
+    tempo?.addEventListener("input", () => mostrarErroTempo(ed, ""));
+    tempo?.addEventListener("blur", () => {
+      const r = analisarTempo(tempo.value);
+      if (r.erro) mostrarErroTempo(ed, r.erro);
+      else tempo.value = r.min ? fmtMin(r.min) : "";
+    });
     ed.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ed.querySelector(".ted-rodape .btn-ghost")?.click(); }
-      else if (e.key === "Enter" && e.target.classList.contains("ted-titulo")) { e.preventDefault(); ed.querySelector(".ted-ok")?.click(); }
+      else if (e.key === "Enter" && (e.target.classList.contains("ted-titulo") || e.target.classList.contains("ted-estim"))) { e.preventDefault(); ed.querySelector(".ted-ok")?.click(); }
     });
   });
   if (tedFocar) {
@@ -750,15 +737,6 @@ export default function renderPlanejamento(root, app) {
       const sel = root.querySelector(`.diag-nivel[data-disc="${cb.getAttribute("data-disc")}"]`);
       if (sel) sel.disabled = cb.checked;
       cb.closest(".diag-disc-linha")?.classList.toggle("diag-adiada", cb.checked);
-    })
-  );
-  // Mover tarefa atrasada para a data escolhida.
-  root.querySelectorAll(".atrasada-data").forEach((el) =>
-    el.addEventListener("change", () => {
-      if (el.value) {
-        store.setMissaoData(el.getAttribute("data-id"), el.value);
-        toast("Tarefa movida.");
-      }
     })
   );
 }
@@ -964,40 +942,67 @@ function cabecalhoAcoesHTML(st, store) {
   </div>`;
 }
 
+// RETA FINAL (v0.28b). Saiu o «Modo Reta Final» manual: o interruptor gravava config.retaFinal,
+// que nenhuma regra lia (só mudava o próprio cartão). A reta que vale é a automática de
+// store.retaFinal() (até 30 dias da prova). Aqui só um aviso compacto, dizendo com precisão o
+// que muda (o mesmo que gerarPlanoSemana e sugerirPlano fazem) e para onde ir.
+function retaFinalAvisoHTML(store) {
+  const r = store.retaFinal();
+  if (!r.ativo) return "";
+  const m = store.metas();
+  const quando = r.dias === 0 ? "A prova é <b>hoje</b>" : `Faltam <b>${r.dias}</b> ${r.dias === 1 ? "dia" : "dias"} para a prova${m.dataProva ? ` (${fmtData(m.dataProva)})` : ""}`;
+  const regra = r.dias === 0
+    ? "Boa prova."
+    : "Na reta final, «Montar a semana» dá preferência ao que você já estudou e não propõe estudo novo dos tópicos de menor relevância; as sugestões de avulsas começam pela revisão.";
+  // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
+  return `<div class="reta-aviso">
+    <span class="reta-aviso-ico">${icone("flame")}</span>
+    <div class="reta-aviso-corpo">
+      <div class="reta-aviso-txt" role="status"><b class="reta-aviso-tit">Reta final.</b> ${quando}. <span class="muted">${regra}</span></div>
+      ${r.dias === 0 ? "" : `<div class="reta-aviso-acoes">
+        <button class="lnk lnk-acao" data-action="pedir-plano">Montar a semana</button>
+        <button class="lnk lnk-acao" data-action="reta-ir">Revisar no Hoje →</button>
+      </div>`}
+    </div>
+  </div>`;
+}
+
 function icsEsc(s) {
   return String(s).replace(/[\\;,]/g, (m) => "\\" + m).replace(/\n/g, "\\n");
 }
 
 // ---- CORREÇÃO DE ROTA (dir.1): tarefas DATADAS no passado e não concluídas ----
-// Decisão do usuário: PERGUNTA POR TAREFA (manter hoje / mover / remover); nada em bloco.
+// Decisão do usuário: PERGUNTA POR TAREFA (hoje / outro dia / remover). v0.28b: o cartão sobe
+// para antes da agenda, diz quantas são, e a ação de redistribuir (que vivia solta na barra da
+// Semana como «Adaptar atrasadas») fica aqui, com confirmação. Até 3 tarefas à vista; as demais
+// em «Ver todas». «Outro dia» usa a mesma escolha do Agendar (sem o calendário nativo).
 function atrasadasHTML(st, store) {
-  const hoje = todayISO();
-  const atrasadas = st.missoes
-    .filter((m) => m.data && m.data < hoje && !m.concluida)
-    .sort((a, b) => a.data.localeCompare(b.data));
+  const atrasadas = store.tarefasAtrasadas().slice().sort((a, b) => a.data.localeCompare(b.data));
   if (!atrasadas.length) return "";
-  return `<section class="card atrasadas-card">
-    <div class="plano-h"><h2>Tarefas atrasadas</h2><span class="cnt">${atrasadas.length}</span></div>
-    <p class="muted small u-m-0 u-mb-12">O Mentor não remarca sozinho. Decida tarefa por tarefa:</p>
-    <ul class="atrasadas-lista">
-      ${atrasadas
-        .map((m) => {
-          const cls = CAT_CLASSE[m.categoria] || "geral";
-          const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null;
-          return `<li class="atrasada-item m-${cls}">
-            <div class="atrasada-corpo">
-              <span class="atrasada-titulo">${esc(m.titulo)}</span>
-              <span class="muted small">era ${fmtData(m.data)}${t ? " · " + esc(t.nome) : ""}</span>
-            </div>
-            <div class="atrasada-acoes">
-              <button class="lnk" data-action="atrasada-hoje" data-id="${m.id}" data-tip-pos="cima-dir" data-tip="Trazer para hoje.">→ hoje</button>
-              <input type="date" class="atrasada-data" data-id="${m.id}" value="${hoje}" data-tip-pos="cima-dir" data-tip="Mover para outra data." />
-              <button class="lnk lnk-danger" data-action="atrasada-remover" data-id="${m.id}" data-tip-pos="cima-dir" data-tip="Remover a tarefa.">remover</button>
-            </div>
-          </li>`;
-        })
-        .join("")}
-    </ul>
+  const n = atrasadas.length;
+  const vis = mostrarAtrasadasTodas ? atrasadas : atrasadas.slice(0, 3);
+  const linha = (m) => {
+    const cls = CAT_CLASSE[m.categoria] || "geral";
+    const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null;
+    return `<li class="atr-item m-${cls}">
+      <span class="atr-corpo"><span class="atr-tit">${esc(m.titulo)}</span><span class="atr-meta">era ${DIAS_SEMANA_CURTO[weekdayISO(m.data)].toLowerCase()} ${m.data.slice(8, 10)}/${m.data.slice(5, 7)}${t ? " · " + esc(t.nome) : ""}</span></span>
+      <span class="atr-acoes">
+        <button class="btn btn-ghost btn-sm" data-action="atrasada-hoje" data-id="${m.id}" aria-label="Fazer hoje: ${esc(m.titulo)}">Hoje</button>
+        <button class="btn btn-ghost btn-sm" data-action="agendar-miss" data-id="${m.id}" aria-label="Escolher outro dia: ${esc(m.titulo)}">Outro dia</button>
+        <button class="mover-btn mover-del" data-action="atrasada-remover" data-id="${m.id}" data-tip="Remover a tarefa" aria-label="Remover: ${esc(m.titulo)}">${icone("x")}</button>
+      </span>
+    </li>`;
+  };
+  return `<section class="atr-card" aria-labelledby="atr-tit">
+    <div class="atr-head">
+      <span class="atr-ico">${icone("alarm-clock")}</span>
+      <h2 id="atr-tit" class="atr-h">${plural(n, "tarefa atrasada", "tarefas atrasadas")}</h2>
+      <span class="muted small atr-sub">de dias que já passaram. O Mentor não remarca sozinho.</span>
+      <span class="sp"></span>
+      <button class="btn btn-soft btn-sm" data-action="adaptar-atrasadas" data-tip="Distribui as atrasadas pelos próximos dias de estudo (pulando folgas). Você confirma antes.">${icone("calendar-days")} Redistribuir ${n === 1 ? "" : "todas"}</button>
+    </div>
+    <ul class="atr-lista">${vis.map(linha).join("")}</ul>
+    ${n > 3 ? `<button class="lnk lnk-acao atr-mais" data-action="atrasadas-todas" aria-expanded="${mostrarAtrasadasTodas}">${mostrarAtrasadasTodas ? "Mostrar só 3" : `Ver todas (${n})`}</button>` : ""}
   </section>`;
 }
 
@@ -1048,7 +1053,6 @@ function blocoSemanaHTML(st, store) {
         : `<div class="add-toolbar">
             <button class="btn btn-add btn-sm" data-action="abrir-import" data-tip="Digite, cole (uma por linha) ou importe um arquivo. Com dia ou avulsas.">${icone("square-pen")} Adicionar tarefas</button>
             ${mentorMenuHTML()}
-            ${store.tarefasAtrasadas().length ? `<button class="btn btn-soft btn-sm" data-action="adaptar-atrasadas" data-tip="Redistribui as tarefas atrasadas pelos próximos dias disponíveis (pulando folgas). Você confirma antes.">${icone("calendar-days")} Adaptar atrasadas (${store.tarefasAtrasadas().length})</button>` : ""}
           </div>`
     }
     ${importando ? `<section class="card"><div class="ai-frame">${skeletonDoc(5)}</div></section>` : mostrarDiag ? diagHTML(st) : planoPreview ? previewHTML(st, store) : mostrarImport ? importPanelHTML(st, store) : importPreview ? importPreviewHTML(st, store) : ""}
@@ -1688,6 +1692,7 @@ function diasMoverSelectHTML(it, diasMover) {
 // chave: "edit:<id>" | "dia:<data ISO>" | "rotina:nova" | "rotina:<id>"
 function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria = "Não definida", topicoId = "", estimMin = "", dia = null, salvar, cancelar, rotuloSalvar = "Salvar", remover = null, dados = "", placeholder = "O que fazer" }) {
   const cls = CAT_CLASSE[categoria] || "geral";
+  const ajudaId = "ted-aj-" + String(chave).replace(/[^a-z0-9]/gi, "-");
   const catOpts = CATEGORIAS.map((c) => `<option value="${c}" ${c === categoria ? "selected" : ""}>${c === "Não definida" ? "Sem categoria" : c}</option>`).join("");
   const topOpts = `<option value="">Sem tópico</option>` + st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
   let diasHTML = "";
@@ -1704,10 +1709,11 @@ function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria =
     <textarea class="ted-obs" rows="1" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc(comentario || "")}</textarea>
     ${diasHTML}
     <div class="ted-props">
-      <label class="ted-prop" data-tip="Categoria (cor da tarefa)"><i class="cat-dot cd-${cls}" aria-hidden="true"></i><select class="ted-cat" aria-label="Categoria">${catOpts}</select></label>
-      <label class="ted-prop ted-prop-top" data-tip="Tópico do edital (opcional)">${icone("book-open")}<select class="ted-top" aria-label="Tópico">${topOpts}</select></label>
-      <label class="ted-prop ted-prop-tempo" data-tip="Tempo sugerido (opcional); nunca interrompe nada.">${icone("clock-3")}<select class="ted-estim" aria-label="Tempo sugerido">${tempoOpcoesHTML(estimMin)}</select></label>
+      <label class="ted-prop"><i class="cat-dot cd-${cls}" aria-hidden="true"></i><select class="ted-cat" aria-label="Categoria">${catOpts}</select></label>
+      <label class="ted-prop ted-prop-top">${icone("book-open")}<select class="ted-top" aria-label="Tópico">${topOpts}</select></label>
+      <label class="ted-prop ted-prop-tempo">${icone("clock-3")}<input type="text" class="ted-estim" value="${estimMin ? fmtMin(estimMin) : ""}" placeholder="tempo" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Tempo sugerido (opcional)" aria-describedby="${ajudaId}" /></label>
     </div>
+    <p class="ted-ajuda" id="${ajudaId}" aria-live="polite">${TEMPO_AJUDA}</p>
     <div class="ted-rodape">
       ${remover ? `<button type="button" class="lnk lnk-danger ted-remover" data-action="${remover.acao}" ${remover.dados || ""}>${icone("trash-2")} Remover</button>` : ""}
       <span class="sp"></span>
@@ -1716,13 +1722,30 @@ function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria =
     </div>
   </div>`;
 }
-// Tempo sugerido em pílula de escolha (sem teclado: no celular, campo de digitação abaixo de 16 px
-// faz o iPhone ampliar a tela). Um valor fora da lista (ex.: 50, vindo de um plano) entra nela.
-const TEMPOS = [15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 150, 180, 240];
-function tempoOpcoesHTML(atual) {
-  const v = Number(atual) || 0;
-  const lista = v && !TEMPOS.includes(v) ? [...TEMPOS, v].sort((a, b) => a - b) : TEMPOS;
-  return `<option value="" ${v ? "" : "selected"}>Sem tempo</option>` + lista.map((m) => `<option value="${m}" ${m === v ? "selected" : ""}>${fmtMin(m)}</option>`).join("");
+// Tempo sugerido DIGITADO (v0.28b; na v0.28 era uma lista fechada e o usuário não conseguia pôr
+// o tempo que queria). Aceita «45», «45 min», «1h», «1h30», «1h 30min», «1:30», «1,5h».
+// Nada é ajustado em silêncio (revisão da v0.28b): «1h90» não vira 2h30, mais de 24h não é
+// cortado para 24h e zero não passa por tempo. Esses casos são recusados com o motivo.
+// analisarTempo devolve { min } (min null = vazio, sem tempo) ou { erro } com a explicação.
+export const TEMPO_MAX = 1440;
+export function analisarTempo(txt) {
+  const t = String(txt || "").trim().toLowerCase().replace(/\s+/g, "");
+  if (!t) return { min: null };
+  let m, min = null;
+  if ((m = /^(\d{1,5})(m|min|mins|minutos?)?$/.exec(t))) min = +m[1];
+  else if ((m = /^(\d{1,3})(?:h|:)(\d{1,2})?(?:m|min)?$/.exec(t))) {
+    if (m[2] !== undefined && +m[2] > 59) return { erro: "Depois da hora, os minutos vão até 59. Para 2h30, escreva 2h30 ou 150." };
+    min = +m[1] * 60 + (+m[2] || 0);
+  } else if ((m = /^(\d{1,3})[,.](\d{1,2})h$/.exec(t))) min = Math.round(parseFloat(m[1] + "." + m[2]) * 60);
+  else return { erro: "Não entendi o tempo. Use, por exemplo, 45, 90 min, 1h ou 1h30." };
+  if (min === 0) return { erro: "Zero não é um tempo. Deixe em branco para a tarefa ficar sem tempo." };
+  if (min > TEMPO_MAX) return { erro: "O tempo de uma tarefa vai até 24h." };
+  return { min };
+}
+// Minutos, null (vazio = sem tempo) ou NaN (recusado: o motivo vem de analisarTempo).
+export function lerTempo(txt) {
+  const r = analisarTempo(txt);
+  return r.erro ? NaN : r.min;
 }
 // O editor tem `data-sem-rerender` (a gravação em segundo plano não apaga o que se digita). Ao
 // salvar, adicionar ou remover, o foco ainda está nele (Enter, clique em Salvar): sem soltá-lo
@@ -1731,12 +1754,31 @@ function soltarFoco() {
   const ae = document.activeElement;
   if (ae && ae.closest && ae.closest(".ted") && typeof ae.blur === "function") ae.blur();
 }
+// Tempo que não deu para entender: avisa com exemplos e volta o foco ao campo, sem gravar nada.
+// O motivo aparece ESCRITO dentro do editor, logo abaixo das pílulas (antes era um aviso
+// flutuante, e a dica longa do campo cobria o editor no celular).
+const TEMPO_AJUDA = "Tempo: 45, 90 min, 1h ou 1h30. Em branco, sem tempo.";
+function mostrarErroTempo(ed, msg) {
+  const aj = ed && ed.querySelector(".ted-ajuda");
+  if (!aj) return;
+  ed.querySelector(".ted-prop-tempo")?.classList.toggle("ted-prop-erro", !!msg);
+  ed.querySelector(".ted-estim")?.setAttribute("aria-invalid", msg ? "true" : "false");
+  aj.classList.toggle("ted-ajuda-erro", !!msg);
+  aj.textContent = msg || TEMPO_AJUDA;
+}
+function tempoInvalido(root, chave) {
+  const ed = root.querySelector(`.ted[data-ted="${CSS.escape(chave)}"]`);
+  const c = ed && ed.querySelector(".ted-estim");
+  if (!c) return;
+  mostrarErroTempo(ed, analisarTempo(c.value).erro || "Não entendi o tempo.");
+  c.focus(); c.select();
+}
 // Lê o editor pela chave. Devolve null se não estiver na tela.
 function lerEditor(root, chave) {
   const ed = root.querySelector(`.ted[data-ted="${CSS.escape(chave)}"]`);
   if (!ed) return null;
   const v = (s) => ed.querySelector(s)?.value ?? "";
-  return { titulo: v(".ted-titulo").trim(), comentario: v(".ted-obs").trim(), categoria: v(".ted-cat") || "Não definida", topicoId: v(".ted-top") || null, estimMin: v(".ted-estim"), dia: ed.querySelector(".ted-dia") ? v(".ted-dia") : null };
+  return { titulo: v(".ted-titulo").trim(), comentario: v(".ted-obs").trim(), categoria: v(".ted-cat") || "Não definida", topicoId: v(".ted-top") || null, estimMin: lerTempo(v(".ted-estim")), dia: ed.querySelector(".ted-dia") ? v(".ted-dia") : null };
 }
 
 function diaItemHTML(st, it, diasMover) {

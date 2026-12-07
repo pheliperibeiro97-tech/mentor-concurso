@@ -3688,17 +3688,6 @@ tr.item-foco > td { animation: focoPulse 2.2s ease-out; }
 
 .exportar-crono { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
 
-/* ===== Correção de rota: tarefas atrasadas (dir.1) ===== */
-.atrasadas-card { border-left: 4px solid var(--warn); background: linear-gradient(100deg, var(--warn-soft), var(--surface) 60%); }
-.atrasadas-lista { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.atrasada-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--muted-2); border-radius: 8px; padding: 8px 12px; }
-.atrasada-item.m-material { border-left-color: var(--primary-l); } .atrasada-item.m-leiseca { border-left-color: var(--cat-lei); }
-.atrasada-item.m-juris { border-left-color: var(--cat-juris); } .atrasada-item.m-pratica { border-left-color: var(--accent-green); }
-.atrasada-item.m-revisao { border-left-color: var(--amber); } .atrasada-item.m-geral { border-left-color: var(--muted-2); }
-.atrasada-corpo { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.atrasada-titulo { font-weight: var(--fw-medium); }
-.atrasada-acoes { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.atrasada-data { margin: 0; width: auto; font-size: var(--fs-xs); padding: 4px 8px; }
 
 /* ===== Plano de estudos do Mentor (dir. 1) ===== */
 .diag-box { margin-top: 14px; display: flex; flex-direction: column; gap: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
@@ -4397,9 +4386,6 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .concluidas-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head .lnk { font-weight: var(--fw-medium); color: var(--muted); }
 .extrair-box { background: var(--surface-2); padding: 12px; border-radius: 8px; margin-bottom: 12px; }
-.reta-final-card { border-left: 4px solid var(--warn); background: linear-gradient(100deg, var(--warn-soft), var(--surface) 60%); }
-.reta-final-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-.reta-final-stats { margin-top: 10px; }
 .replan-panel { border-left: 4px solid var(--primary); background: linear-gradient(100deg, var(--primary-soft), var(--surface) 60%); }
 .replan-lista { list-style: none; padding: 0; margin: 8px 0; }
 .replan-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
@@ -9781,6 +9767,19 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   background-color: transparent; background-position: right 2px center; background-size: 14px;
   font-size: var(--fs-xs); color: inherit; text-overflow: ellipsis; field-sizing: content; }
 .ted-prop select:focus { box-shadow: none; }
+.ted-prop-tempo { padding-right: 12px; }
+.ted-prop .ted-estim { field-sizing: content; min-width: 5ch; max-width: 12ch; height: 28px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: var(--fs-xs); color: inherit; }
+.ted-prop .ted-estim:focus { box-shadow: none; }
+.ted-ajuda { display: none; margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+/* Aparece ao focar o tempo e FICA até o editor fechar: se sumisse no blur, a linha encolheria
+   no meio do clique em Salvar e o botão sairia de baixo do ponteiro. */
+.ted-ajuda.ted-ajuda-on, .ted-ajuda.ted-ajuda-erro { display: block; }
+.ted-ajuda.ted-ajuda-erro { color: var(--danger-ink, var(--danger)); font-weight: var(--fw-medium); }
+.ted-prop.ted-prop-erro { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
+/* Celular: campo de digitação com menos de 16 px faz o iPhone ampliar a tela ao tocar; as outras
+   pílulas acompanham para a linha não ficar com duas medidas. */
+@media (max-width: 900px) { .ted-prop, .ted-prop select, .ted-prop .ted-estim { font-size: 16px; } }
 .ted-dia-btn { min-width: 42px; height: 30px; padding: 0 10px; margin: 0; border: 1px solid var(--border); border-radius: var(--radius-pill);
   background: var(--surface-2); color: var(--text-2); box-shadow: none; cursor: pointer;
   font-size: var(--fs-xs); font-weight: var(--fw-medium); transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1); }
@@ -9842,3 +9841,46 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .menu-item-2l > span { display: flex; flex-direction: column; gap: 2px; }
 .menu-item-2l b { font-weight: var(--fw-semibold); }
 .mentor-menu-nota { margin: 4px 10px 2px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* ===== v0.28b — atrasadas, aviso de reta final, «folga» discreta ===== */
+/* Neutro (revisão da v0.28b): o destaque dourado fica com a reta final; aqui só o ícone sinaliza. */
+.atr-card { margin: 0 0 16px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.atr-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.atr-head .sp { flex: 1; }
+.atr-ico { display: inline-flex; color: var(--warn-ink, var(--warn)); }
+.atr-ico .ico { width: 18px; height: 18px; }
+.atr-h { margin: 0; font-size: var(--fs-base); font-weight: var(--fw-semibold); }
+.atr-lista { list-style: none; margin: 10px 0 0; padding: 0; }
+.atr-item { --atr-cor: var(--muted-2); display: flex; align-items: center; gap: 10px; padding: 8px 0 8px 12px; border-top: 1px solid var(--border); position: relative; }
+.atr-item::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--atr-cor); }
+.atr-item.m-material { --atr-cor: var(--primary-l); } .atr-item.m-leiseca { --atr-cor: var(--cat-lei); } .atr-item.m-juris { --atr-cor: var(--cat-juris); }
+.atr-item.m-pratica { --atr-cor: var(--accent-green); } .atr-item.m-revisao { --atr-cor: var(--amber); }
+.atr-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.atr-tit { font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.atr-meta { font-size: var(--fs-xs); color: var(--muted); }
+.atr-acoes { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.atr-mais { margin-top: 6px; }
+@media (max-width: 560px) {
+  .atr-item { flex-wrap: wrap; }
+  .atr-acoes { width: 100%; justify-content: flex-end; }
+  .atr-head .sp { display: none; }
+  .atr-sub { flex: 1 1 100%; }
+}
+@media (pointer: coarse) { .atr-acoes .btn-sm { min-height: 44px; } .atr-acoes .mover-btn { width: 44px; height: 44px; } }
+
+.reta-aviso { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border)); border-left: 3px solid var(--warn); border-radius: var(--radius-sm);
+  background: var(--surface); font-size: var(--fs-sm); }
+.reta-aviso-ico { display: inline-flex; color: var(--warn-ink, var(--warn)); padding-top: 2px; }
+.reta-aviso-ico .ico { width: 16px; height: 16px; }
+.reta-aviso-corpo { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 16px; }
+.reta-aviso-txt { flex: 1 1 320px; min-width: 0; line-height: 1.5; }
+.reta-aviso-tit { font-weight: var(--fw-semibold); }
+.reta-aviso-acoes { display: inline-flex; gap: 14px; align-items: center; padding-top: 2px; }
+
+/* «folga» (marcar o dia como folga): só ao passar o mouse ou com foco, no computador. O dia de
+   folga em si continua à vista, com a faixa listrada; no toque, o link fica sempre visível. */
+@media (hover: hover) and (pointer: fine) {
+  .dia-linha .dia-folga-set { opacity: 0; transition: opacity var(--dur-1); }
+  .dia-linha:hover .dia-folga-set, .dia-folga-set:focus-visible { opacity: 1; }
+}
