@@ -113,6 +113,9 @@ export function mesclar({ base = null, local, remoto, agora = new Date().toISOSt
     if (v !== undefined) estado[k] = v;
   }
 
+  // Antes de montar o histórico: o caso «Não cai preservado» tem de entrar em `conflitosSync`.
+  protegerNaoCai(estado, local, remoto, ctx);
+
   // Conflitos: os já registrados (coleção que sincroniza) + os desta mesclagem.
   const ant = colecao(b ? b.conflitosSync : undefined, local.conflitosSync, remoto.conflitosSync, "conflitosSync", ctx) || [];
   const novos = rel.conflitos.map((c) => ({ id: "cf-" + hash([c.caminho, c.tipo, c.local, c.remoto]), em: agora, resolvido: !!c.automatico, ...c }));
@@ -138,6 +141,34 @@ export function mesclar({ base = null, local, remoto, agora = new Date().toISOSt
 
   rel.orfaos = acharOrfaos(estado, [b, local, remoto]);
   return { estado, ...rel };
+}
+
+// «NÃO CAI» EXPLÍCITO (v0.29). A marca `naoCai: true` num tópico é uma decisão do usuário que um
+// app anterior à v0.29 não conhece. Esse app não a apaga ao editar (só mexe em peso/maisCai), mas
+// pode subir um tópico montado antes de a marca existir. Do lado de cá, o tópico local não mudou
+// desde a base, então a mesclagem adotaria o remoto inteiro e a marca sumiria sem aviso.
+// Regra: se o snapshot remoto é de app antigo (`_sync.versao` < VERSAO_NAO_CAI: o código antigo
+// sempre grava 1 e não repassa a versão do outro lado), o local tem a marca e o resultado não
+// tem nível nem «mais cai», a marca é mantida e o caso é registrado. Se o aparelho antigo deu um
+// NÍVEL ao tópico, vale o nível (decisão posterior) e a marca não é reposta.
+export const VERSAO_NAO_CAI = 2;
+function protegerNaoCai(estado, local, remoto, ctx) {
+  const versaoRemota = Number(remoto && remoto._sync && remoto._sync.versao) || 1;
+  if (versaoRemota >= VERSAO_NAO_CAI) return;
+  const listas = (o) => [o && o.topicos, ...((o && Array.isArray(o.perfis) ? o.perfis : []).map((p) => p && p.topicos))].filter(Array.isArray);
+  const marcados = new Map();
+  for (const lista of listas(local)) for (const t of lista) if (t && t.naoCai === true) marcados.set(t.id, t);
+  if (!marcados.size) return;
+  const caminhos = [["topicos", estado.topicos], ...((Array.isArray(estado.perfis) ? estado.perfis : []).map((p, i) => ["perfis/" + (p && p.id ? p.id : i) + ".topicos", p && p.topicos]))];
+  for (const [cam, lista] of caminhos) {
+    if (!Array.isArray(lista)) continue;
+    for (const t of lista) {
+      if (!t || t.naoCai === true || !marcados.has(t.id)) continue;
+      if ((t.peso || 0) > 0 || t.maisCai) continue; // o outro aparelho deu um nível: vale o nível
+      t.naoCai = true;
+      ctx.rel.conflitos.push({ caminho: cam + "/" + t.id + ".naoCai", tipo: "nao-cai-preservado", local: true, remoto: null, automatico: true, venceu: "local" });
+    }
+  }
 }
 
 // Mescla um valor qualquer. `caminho` identifica o lugar (para marcas e relatório) e `chave`

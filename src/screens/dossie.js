@@ -138,7 +138,7 @@ export function dossieResumoHTML(store, abertas) {
                       <span class="mapa-abrir-ico">${icone("external-link")}</span>
                     </div>
                     <div class="dossie-card-stats">
-                      ${relV !== "nd" ? `<span class="rel-pill relp-${relV} ddx-relpill">${relNamedNome(t)}</span>` : ""}
+                      ${relV !== "nd" && relV !== "sem" ? `<span class="rel-pill relp-${relV} ddx-relpill">${relNamedNome(t)}</span>` : ""}
                       ${aprov !== null ? `<span class="ddx-ap ds-${apCls}" data-tip="Aproveitamento nas questões">${aprov}%</span>` : ""}
                       <span data-tip="Materiais">${icone("file-text")} ${dos.documentos.length}</span>
                       <span data-tip="Questões">${icone("pencil-line")} ${dos.questoes.length}</span>

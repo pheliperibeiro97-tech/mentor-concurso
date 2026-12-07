@@ -9,6 +9,8 @@ import { lerArquivoTexto, ligarImportArquivo } from "../pdf.js";
 
 let mostrarConcluidas = false;
 let mostrarReplan = false;
+let replanItens = null; // sugestões de avulsas em revisão (cópias: editar não mexe no store)
+let replanPv = null;
 let missSort = "custom";
 let tarefasSort = "data"; // redesign C13 (PR 8): ordenação das tarefas DATADAS na visão Tarefas
 let missComent = new Set(); // ids de tarefas com o editor de nota aberto
@@ -152,7 +154,10 @@ export default function renderPlanejamento(root, app) {
 
   bindActions(root, {
     ...pvAcoes({
-      get: () => (planoPreview && planoPv && planoPreview.itens.length ? { itens: planoPreview.itens, pv: planoPv, ad: adPlano(store) }
+      // As sugestões de avulsas moram na Lista; a proposta da semana, na Semana. Cada uma só
+      // recebe as ações da revisão quando é ela que está na tela.
+      get: () => (mostrarReplan && replanItens && replanPv && tarefasView === "soltas" ? { itens: replanItens, pv: replanPv, ad: adReplan(store) }
+        : planoPreview && planoPv && planoPreview.itens.length ? { itens: planoPreview.itens, pv: planoPv, ad: adPlano(store) }
         : importPreview && importPv ? { itens: importPreview, pv: importPv, ad: adCronograma(store) } : null),
       rerender: () => app.refresh(),
       corpo: root,
@@ -171,6 +176,7 @@ export default function renderPlanejamento(root, app) {
     // caminho: abre a Central JÁ no filtro de atrasadas, em vez de deixar o usuário procurar.
     "ir-central-atrasadas": () => app.navigate("revisoes", { status: "atrasada" }),
     "reta-ir": () => app.navigate("hoje", { reta: true }),
+    "reta-classificar": () => app.navigate("edital"),
     "ir-hoje": () => app.navigate("hoje"),
     "edit-coment": (el) => {
       missComent.add(el.getAttribute("data-id"));
@@ -224,27 +230,29 @@ export default function renderPlanejamento(root, app) {
     "toggle-replan": () => {
       mostrarReplan = true;
       tarefasView = "soltas";
+      replanItens = store.sugerirPlano().map((x) => ({ titulo: x.titulo, categoria: x.categoria, topicoId: x.topicoId || null }));
+      replanPv = null;
       app.refresh();
     },
     "cancelar-replan": () => {
       mostrarReplan = false;
+      replanItens = replanPv = null;
       app.refresh();
     },
     "aplicar-replan": () => {
+      if (!replanItens || !replanPv) return;
+      pvSalvarEdicao(root, replanItens, replanPv, adReplan(store)); // o que estava sendo editado vale
       let n = 0;
-      root.querySelectorAll(".replan-cb").forEach((cb) => {
-        if (!cb.checked) return;
-        const i = cb.getAttribute("data-i");
-        const titulo = root.querySelector(`.replan-txt[data-i="${i}"]`).value.trim();
-        const cat = root.querySelector(`.replan-cat[data-i="${i}"]`).value;
-        const top = root.querySelector(`.replan-top[data-i="${i}"]`).value || null;
-        if (titulo) {
-          store.addMissao({ titulo, categoria: cat, topicoId: top, origem: "replan" });
-          n++;
-        }
+      replanItens.forEach((t, i) => {
+        if (replanPv.fora.has(i)) return;
+        const titulo = String(t.titulo || "").trim();
+        if (!titulo) return;
+        store.addMissao({ titulo, categoria: t.categoria, topicoId: t.topicoId, origem: "replan" });
+        n++;
       });
       mostrarReplan = false;
-      toast(n ? `${plural(n, "tarefa adicionada", "tarefas adicionadas")} ao plano.` : "Nenhuma selecionada.", n ? "ok" : "erro");
+      replanItens = replanPv = null;
+      toast(n ? `${plural(n, "tarefa adicionada", "tarefas adicionadas")} às avulsas.` : "Nenhuma selecionada.", n ? "ok" : "erro");
     },
     "toggle-extrair": () => abrirAdicionarTarefas(app, "", { aba: "avulsas" }),
     "del-miss": async (el) => {
@@ -767,30 +775,48 @@ function printPlanejamento(st, plano, datasRevisao, porData) {
     <h2>Agenda de estudos</h2>${miss}`;
 }
 
+// SUGESTÕES DE AVULSAS (v0.29): a mesma revisão em lote da proposta da semana, na página.
+// Cada sugestão é uma linha de LEITURA que quebra o texto (nada cortado num campo de uma linha);
+// editar é sob demanda (✎) e só no item aberto. O aviso de reta final e o «tudo em dia» são
+// texto do painel, não itens que se possa salvar.
 function replanHTML(store) {
-  const sugs = store.sugerirPlano();
-  return `
-    <div class="card replan-panel">
-      <h3>Sugestões de avulsas <span class="muted small">(você aprova e ajusta; nada é aplicado sozinho)</span></h3>
-      <p class="muted small">Baseado em desempenho, cobertura, flashcards vencidos, erros e dias até a prova. Marque o que quiser e edite o texto.</p>
-      <ul class="replan-lista">
-        ${sugs
-          .map(
-            (s, i) => `<li class="replan-item">
-          <input type="checkbox" class="replan-cb" data-i="${i}" checked />
-          <input type="text" class="replan-txt" data-i="${i}" value="${esc(s.titulo)}" />
-          <span class="mini-tag">${esc(s.categoria)}</span>
-          <input type="hidden" class="replan-top" data-i="${i}" value="${s.topicoId || ""}" />
-          <input type="hidden" class="replan-cat" data-i="${i}" value="${esc(s.categoria)}" />
-        </li>`
-          )
-          .join("")}
-      </ul>
-      <div class="form-acoes">
-        <button class="btn btn-ghost" data-action="cancelar-replan">Cancelar</button>
-        <button class="btn btn-primary" data-action="aplicar-replan">Adicionar selecionadas</button>
-      </div>
-    </div>`;
+  if (!replanItens) return "";
+  const r = store.retaFinal();
+  const reta = r.ativo && r.dias > 0
+    ? `<p class="replan-reta">${icone("flame")} <span><b>Reta final</b> · mesma regra de «Montar a semana», explicada no aviso acima.</span></p>`
+    : "";
+  if (!replanItens.length) {
+    return `<section class="card replan-panel">
+      <h3>Sugestões de avulsas</h3>
+      ${reta}
+      <p class="muted">Tudo em dia: nada a sugerir agora. ${r.ativo ? "Revise o que você já estudou." : "Avance no próximo tópico do edital."}</p>
+      <div class="form-acoes"><span class="spacer"></span><button class="btn btn-ghost" data-action="cancelar-replan">Fechar</button></div>
+    </section>`;
+  }
+  if (!replanPv || replanPv.ref !== replanItens) { replanPv = novoPv(); replanPv.ref = replanItens; }
+  return `<section class="card pv-card-pagina replan-panel">
+    <h3 class="replan-h">Sugestões de avulsas <span class="muted small">você aprova e ajusta; nada é aplicado sozinho</span></h3>
+    ${reta}
+    ${pvHTML(replanItens, replanPv, adReplan(store), { voltar: null, descartar: "cancelar-replan", aceitar: "aplicar-replan" }, { inline: true })}
+  </section>`;
+}
+function adReplan() {
+  return {
+    singular: "sugestão",
+    plural: "sugestões",
+    verbo: "Adicionar",
+    titulo: (t) => t.titulo,
+    legenda: () => "Baseado no desempenho, nos erros, nas revisões e nos dias até a prova. Entram <b>sem dia</b>; desmarque o que não quiser ou ajuste o texto pelo ícone de editar.",
+    atencao: (t) => (String(t.titulo || "").trim() ? "" : "Sem título"),
+    semFiltroAtencao: true,
+    rotuloDescartar: "Cancelar",
+    rotuloPe: (n) => (n ? `Adicionar ${plural(n, "tarefa", "tarefas")}` : "Adicionar"),
+    // Texto inteiro, quebrando em quantas linhas precisar (sem o recorte de 2 linhas da lista).
+    linha: (t, i) => `<div class="pv-texto replan-txt-ler" id="pv-txt-${i}">${String(t.titulo || "").trim() ? esc(t.titulo) : '<span class="pv-muted">(sem título)</span>'}</div>
+      <div class="pv-meta"><span class="pv-chip">${esc(t.categoria || "Não definida")}</span></div>`,
+    editor: (t) => `<label class="pv-campo"><span>Tarefa</span><textarea class="pv-inp" data-k="titulo" rows="2">${esc(t.titulo || "")}</textarea></label>`,
+    lerEditor: (el, t) => { const v = el.querySelector('[data-k="titulo"]')?.value; if (v !== undefined) t.titulo = v; },
+  };
 }
 
 // Categorias de tarefa (etiqueta vinculada ao item) e a cor/classe de cada uma.
@@ -953,7 +979,9 @@ function retaFinalAvisoHTML(store) {
   const quando = r.dias === 0 ? "A prova é <b>hoje</b>" : `Faltam <b>${r.dias}</b> ${r.dias === 1 ? "dia" : "dias"} para a prova${m.dataProva ? ` (${fmtData(m.dataProva)})` : ""}`;
   const regra = r.dias === 0
     ? "Boa prova."
-    : "Na reta final, «Montar a semana» dá preferência ao que você já estudou e não propõe estudo novo dos tópicos de menor relevância; as sugestões de avulsas começam pela revisão.";
+    : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. As sugestões de avulsas começam pela revisão.";
+  // Quantos tópicos estão sem classificação: na reta eles só recebem prática direcionada.
+  const semClass = r.dias === 0 ? 0 : store.topicosSemClassificacao().length;
   // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
   return `<div class="reta-aviso">
     <span class="reta-aviso-ico">${icone("flame")}</span>
@@ -962,6 +990,7 @@ function retaFinalAvisoHTML(store) {
       ${r.dias === 0 ? "" : `<div class="reta-aviso-acoes">
         <button class="lnk lnk-acao" data-action="pedir-plano">Montar a semana</button>
         <button class="lnk lnk-acao" data-action="reta-ir">Revisar no Hoje →</button>
+        ${semClass ? `<button class="lnk lnk-acao" data-action="reta-classificar">Classificar ${semClass} ${semClass === 1 ? "tópico" : "tópicos"} no Edital</button>` : ""}
       </div>`}
     </div>
   </div>`;

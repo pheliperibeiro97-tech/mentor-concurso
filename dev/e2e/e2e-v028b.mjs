@@ -42,7 +42,7 @@ const st = (p, f, a) => p.evaluate(f, a);
   await st(p, () => { const x = new Date(); x.setDate(x.getDate() + 20); window.app.store.setConfig({ dataProva: new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }); });
   await ir(p, "planejamento");
   const aviso = (await p.locator(".reta-aviso").innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("Aviso de reta final a 20 dias, com o que muda", /Faltam 20 dias/.test(aviso) && /Montar a semana/.test(aviso) && /menor relevância/.test(aviso), aviso.slice(0, 160));
+  ok("Aviso de reta final a 20 dias, com o que muda", /Faltam 20 dias/.test(aviso) && /Montar a semana/.test(aviso) && /não recebem leitura nem questões novas/.test(aviso), aviso.slice(0, 160));
   ok("Aviso aponta para plano e revisão", (await p.locator('.reta-aviso [data-action="pedir-plano"]').count()) === 1 && (await p.locator('.reta-aviso [data-action="reta-ir"]').count()) === 1);
   await p.locator(".reta-aviso").screenshot({ path: path.join(OUT, "v028b-reta.png") });
   await clicar(p, '.reta-aviso [data-action="reta-ir"]');

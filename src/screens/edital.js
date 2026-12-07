@@ -7,6 +7,7 @@ import { progressRing } from "../viz.js";
 import { esc, fmtData, diaLocal, urlSegura } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
+import { estadoRelevancia } from "../store.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
@@ -78,10 +79,13 @@ export function relLabel(t) {
   if ((t.peso || 0) > 0 || t.maisCai) return relNamedNome(t);
   return "";
 }
-// ---- Relevância NOMEADA (Não cai · Baixa · Média · Alta · Altíssima) ----
+// ---- Relevância NOMEADA (Sem classificação · Não cai · Baixa · Média · Alta · Altíssima) ----
 // O sistema interpreta o % de incidência (peso) da banca e mostra um nível nomeado,
 // como pílula colorida. A edição grava um peso representativo do nível escolhido.
+// v0.29: «Não cai» é escolha explícita (`naoCai`); sem marca nenhuma, o tópico está «Sem
+// classificação» (é o caso de todo registro antigo com peso 0, que nunca foi uma escolha).
 const REL_NIVEIS = [
+  { v: "sem", nome: "Sem classificação", peso: 0 },
   { v: "nd", nome: "Não cai", peso: 0 },
   { v: "baixa", nome: "Baixa", peso: 15 },
   { v: "media", nome: "Média", peso: 40 },
@@ -91,9 +95,9 @@ const REL_NIVEIS = [
 // Valor nomeado atual de um tópico a partir do peso (maisCai sem % conta como Alta).
 export function relNamedValor(t) {
   const p = t.peso || 0;
-  if (p <= 0) return t.maisCai ? "alta" : "nd";
+  if (p <= 0) return t.maisCai ? "alta" : estadoRelevancia(t) === "naoCai" ? "nd" : "sem";
   if (p <= 20) return "baixa";
-  if (p <= 50) return "media";
+  if (p < 50) return "media"; // 50+ é Alta: a mesma fronteira da regra da reta final (pesoEfetivo >= 50)
   if (p <= 80) return "alta";
   return "altissima";
 }
@@ -108,7 +112,8 @@ export function relPillSelectHTML(t) {
 }
 export function aplicarRelNamed(store, id, val) {
   const n = REL_NIVEIS.find((x) => x.v === val);
-  if (!n || n.v === "nd") store.setRelevancia(id, { peso: 0, maisCai: false });
+  if (!n || n.v === "sem") store.setRelevancia(id, { peso: 0, maisCai: false });
+  else if (n.v === "nd") store.setRelevancia(id, { peso: 0, maisCai: false, naoCai: true });
   else store.setRelevancia(id, { peso: n.peso, maisCai: true });
 }
 
@@ -140,7 +145,7 @@ function sugIAHTML(store, carregando = "", rel = null) {
 // SUGESTÃO DE RELEVÂNCIA na revisão em lote (v0.23): tópico, a mudança por NÍVEL («Média 40% →
 // Alta 70%»), a origem (tema/prova/web) e a confiança. Baixar a relevância começa de fora e,
 // se marcado, a linha diz que baixa. Temas do material sem tópico no edital = grupo travado.
-const relNivelTxt = (peso) => (peso > 0 ? `${relNamedNome({ peso })} ${peso}%` : "sem relevância");
+const relNivelTxt = (peso, t) => (peso > 0 ? `${relNamedNome({ peso })} ${peso}%` : t ? relNamedNome(t) : "sem classificação");
 function itensSugRel(store, r) {
   const st = store.get();
   const discDe = (id) => { const t = st.topicos.find((x) => x.id === id); const d = t && st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : "Sem disciplina"; };
@@ -150,6 +155,7 @@ function itensSugRel(store, r) {
   ];
 }
 function adSugRel(store, r, estado) {
+  const topDe = (x) => (x && x.topicoId ? store.get().topicos.find((t) => t.id === x.topicoId) : null);
   const temOficial = !!store.coberturaOficial();
   const cabec =
     r.fonte === "provas"
@@ -166,7 +172,8 @@ function adSugRel(store, r, estado) {
     travado: (x) => (x._sem ? "sem tópico correspondente no seu edital" : ""),
     alertaNaLinha: false,
     atencao: (x) => (!x._sem && /baixa/i.test(x.confianca || "") ? "confiança baixa" : ""),
-    foraInicial: (x) => x._sem || !(x.pesoSugerido > (x.atual || 0)),
+    // «Não cai» escolhido por você começa de fora: a sugestão não desfaz uma decisão sua.
+    foraInicial: (x) => x._sem || !(x.pesoSugerido > (x.atual || 0)) || estadoRelevancia(topDe(x)) === "naoCai",
     grupo: (x) => (x._sem ? { chave: "~sem", rotulo: "Temas sem tópico no seu edital", ordem: 99 } : { chave: x._disc, rotulo: x._disc, ordem: 0 }),
     resumoGrupo: (incl, todos) => (todos[0] && todos[0]._sem ? `${todos.length} · defina à mão, no tópico certo` : `${todos.length}`),
     legenda: () => `${cabec}${fontes} Vem marcado o que AUMENTA a relevância.`,
@@ -179,10 +186,13 @@ function adSugRel(store, r, estado) {
       if (x._sem) return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}<p class="pv-ju-efeito">Ou o edital não tem esse tema, ou ele está repartido em vários itens. Defina a relevância à mão, no tópico certo.</p>`;
       const dentro = !pv.fora.has(i);
       const atual = x.atual || 0, novo = x.pesoSugerido;
+      const t = topDe(x);
+      const atualTxt = relNivelTxt(atual, atual > 0 ? null : t);
+      const decidiu = estadoRelevancia(t) === "naoCai" ? " Você marcou este tópico como «Não cai»." : "";
       const origem = x.tema ? `<span class="pv-chip">de “${esc(x.tema)}”${x.pct != null ? ` · ${String(x.pct).replace(".", ",")}%` : ""}</span>` : "";
       const nq = x.n != null ? `<span class="pv-chip">${plural(x.n, "questão", "questões")}</span>` : "";
       const conf = x.confianca && !/baixa/i.test(x.confianca) ? `<span class="pv-chip">confiança ${esc(x.confianca)}</span>` : ""; // baixa já vem no alerta
-      const efeito = !dentro ? `Desmarcado: fica em ${relNivelTxt(atual)}.` : novo > atual ? `Sobe de ${relNivelTxt(atual)} para <b>${relNivelTxt(novo)}</b>.` : novo < atual ? `<b>Baixa</b> de ${relNivelTxt(atual)} para ${relNivelTxt(novo)}.` : `Fica igual (${relNivelTxt(novo)}).`;
+      const efeito = (!dentro ? `Desmarcado: fica em ${atualTxt}.` : novo > atual ? `Sobe de ${atualTxt} para <b>${relNivelTxt(novo)}</b>.` : novo < atual ? `<b>Baixa</b> de ${atualTxt} para ${relNivelTxt(novo)}.` : `Fica igual (${relNivelTxt(novo)}).`) + decidiu;
       return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}
         ${origem || nq || conf ? `<div class="pv-meta">${origem}${nq}${conf}</div>` : ""}
         <p class="pv-ju-efeito">${efeito}</p>`;
@@ -1511,6 +1521,70 @@ export function abrirAnexarLink(app, topicoId) {
   });
 }
 
+// ---- Tópicos SEM CLASSIFICAÇÃO (v0.29) ----
+// Linha discreta acima da estrutura: quantos estão sem relevância e dois caminhos, os dois
+// opcionais e revisáveis: sugerir (proposta que você confere e aplica) e marcar «Não cai» em
+// lote. Nada é classificado sozinho.
+function semClassHTML(store) {
+  if (!store.get().disciplinas.length) return "";
+  const n = store.topicosSemClassificacao().length;
+  if (!n) return "";
+  return `<p class="ed-semclass small" role="note">
+    <span class="ed-semclass-txt">${icone("circle-dashed")} <b>${n}</b> ${n === 1 ? "tópico sem classificação" : "tópicos sem classificação"} de relevância.</span>
+    <button class="lnk lnk-acao" data-action="toggle-sug-ia">Sugerir relevância</button>
+    <button class="lnk lnk-acao" data-action="semclass-revisar">Marcar «Não cai» por disciplina</button>
+  </p>`;
+}
+// Revisão em lote OPCIONAL: os sem classificação, por disciplina (grupos recolhidos), todos
+// DESMARCADOS no início. Só o que você marcar vira «Não cai»; o resto continua sem classificação.
+function abrirRevisarSemClass(app) {
+  const { store } = app;
+  const st = store.get();
+  const discNome = new Map(st.disciplinas.map((d, i) => [d.id, { nome: d.nome, ordem: String(i).padStart(4, "0") }]));
+  const itens = store.topicosSemClassificacao().map((t) => ({ id: t.id, nome: t.nome, disc: discNome.get(t.disciplinaId) || { nome: "Sem disciplina", ordem: "9999" } }));
+  if (!itens.length) return toast("Nenhum tópico sem classificação.");
+  const pv = novoPv();
+  const ad = {
+    singular: "tópico", plural: "tópicos", verbo: "Marcar", masc: true,
+    titulo: (x) => x.nome,
+    atencao: () => "",
+    alertaNaLinha: false,
+    semFiltroAtencao: true,
+    foraInicial: () => true, // nada vem marcado: «Não cai» é decisão sua
+    grupo: (x) => ({ chave: x.disc.nome, rotulo: x.disc.nome, ordem: x.disc.ordem }),
+    grupoRecolhivel: true,
+    semAvisoVazio: true,
+    semMarcarTodas: true, // com centenas de tópicos, marcar tudo como «Não cai» seria fácil demais
+    rotuloDescartar: "Fechar",
+    resumoGrupo: (incl, todos) => (incl.length ? `${incl.length} de ${todos.length}` : `${todos.length}`),
+    legenda: () => "Marque só o que você sabe que não cai na sua prova. O que ficar desmarcado continua sem classificação, e você pode mudar qualquer tópico depois, na pílula de relevância.",
+    rotuloPe: (n) => (n ? `Marcar ${plural(n, "tópico", "tópicos")} como «Não cai»` : "Marcar como «Não cai»"),
+    linha: (x, i, { modo }) => pvTexto(esc(x.nome), i, modo),
+    editor: null,
+  };
+  abrirJanelaFluxo({
+    titulo: "Tópicos sem classificação",
+    tamanho: "md",
+    semTelaCheia: true,
+    render: (corpo) => {
+      corpo.closest(".mm-modal")?.classList.add("mm-modal--pv");
+      corpo.innerHTML = pvHTML(itens, pv, ad, { descartar: "semclass-fechar", aceitar: "semclass-aplicar" });
+    },
+    handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => ({ itens, pv, ad }), rerender, corpo }),
+      "semclass-fechar": () => fechar(),
+      "semclass-aplicar": () => {
+        const ids = itens.filter((_, i) => !pv.fora.has(i)).map((x) => x.id);
+        if (!ids.length) return toast("Marque ao menos um tópico.", "erro");
+        const n = store.marcarNaoCaiEmLote(ids);
+        toast(`${plural(n, "tópico marcado", "tópicos marcados")} como «Não cai».`);
+        fechar();
+        app.refresh();
+      },
+    }),
+  });
+}
+
 // "Sugerir por IA (provas/web)" — gerar → revisar (checkboxes) → aplicar. Render-loop.
 function abrirSugestaoIA(app) {
   const { store } = app;
@@ -2024,6 +2098,7 @@ export default function renderEdital(root, app) {
         </div>
       </details>
     </div>
+    ${semClassHTML(store)}
 
     <div class="edital-estrutura">
       ${st.disciplinas.length ? selBarHTML(store, st) : ""}
@@ -2404,6 +2479,7 @@ export default function renderEdital(root, app) {
     "toggle-add-disc": () => abrirAddEdital(app),
     "toggle-destaques": () => abrirDestaques(app),
     "toggle-sug-ia": () => abrirSugestaoIA(app),
+    "semclass-revisar": () => abrirRevisarSemClass(app),
     "toggle-oficial": () => abrirOficial(app),
     "add-top": async (el) => {
       const nome = await pedirTexto("Nome do tópico:", { rotuloOk: "Adicionar" });
@@ -2733,7 +2809,7 @@ function printEdital(st) {
     .map((d) => {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
       const itens = tops.length
-        ? `<ul>${tops.map((t) => { const rv = relNamedValor(t); const rel = rv !== "nd" ? ` <span class="print-meta">(${relNamedNome(t)})</span>` : ""; return `<li>${t.concluido ? "✓ " : ""}${t.destaque ? "★ " : ""}${esc(t.nome)}${rel}${t.previsaoAula ? ` <span class="print-meta">(aula prevista)</span>` : ""}</li>`; }).join("")}</ul>`
+        ? `<ul>${tops.map((t) => { const rv = relNamedValor(t); const rel = rv !== "nd" && rv !== "sem" ? ` <span class="print-meta">(${relNamedNome(t)})</span>` : ""; return `<li>${t.concluido ? "✓ " : ""}${t.destaque ? "★ " : ""}${esc(t.nome)}${rel}${t.previsaoAula ? ` <span class="print-meta">(aula prevista)</span>` : ""}</li>`; }).join("")}</ul>`
         : "<p>: </p>";
       return `<h2>${esc(d.nome)}</h2>${itens}`;
     })
