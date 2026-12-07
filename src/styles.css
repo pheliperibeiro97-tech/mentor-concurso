@@ -840,8 +840,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .sess-edit input, .sess-edit select,
 .sess-fase-sel select,
 .form-inline-mini select,
-.missao-edit input, .missao-edit select,
-.rotina-form input, .rotina-form select,
 .diag-disc-linha select,
 .prev-card-campos select, .prev-card-campos input { margin: 0; }
 /* Largura automática onde o campo acompanha um rótulo inline */
@@ -3674,10 +3672,6 @@ tr.item-foco > td { animation: focoPulse 2.2s ease-out; }
 .missao-nota.aberta .mn-txt { display: block; -webkit-line-clamp: unset; }
 .missao-nota .mn-txt a { color: var(--primary); text-decoration: underline; word-break: break-all; }
 .missao-nota .mn-acoes { display: flex; gap: 10px; margin-top: 2px; }
-.missao-edit { display: flex; flex-direction: column; gap: 8px; }
-.missao-edit-campos { display: flex; gap: 10px; flex-wrap: wrap; }
-.missao-edit-campos .inline { margin: 0; font-size: var(--fs-xs); color: var(--muted); gap: 4px; }
-.missao-edit-campos select { width: auto; max-width: 220px; }
 /* Legenda de categorias (cores das bordas) */
 .cat-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 14px; padding-bottom: 2px; }
 .cat-leg { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2xs); color: var(--text-2); }
@@ -4381,13 +4375,9 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 }
 .tarefa-tempo { flex-shrink: 0; white-space: nowrap; }
 .dia-tempo { white-space: nowrap; }
-/* Edição inline de um item da semana: vira um bloco (sai do formato pílula). */
-.dia-item.dia-item-editando { display: block; border-radius: 12px; padding: 10px 12px; background: var(--surface); width: 100%; }
-.dia-item-edit { display: flex; flex-direction: column; gap: 8px; }
-.dia-item-edit .miss-titulo-input { width: 100%; }
-.dia-item-edit-campos { display: flex; gap: 8px; flex-wrap: wrap; }
-.dia-item-edit-campos select { flex: 1; min-width: 120px; }
-.dia-item-edit-acoes { display: flex; gap: 12px; }
+/* Edição de um item da semana: o editor ocupa a linha inteira (sai da grade). */
+.dia-item.dia-item-editando { display: block; padding: 0; width: 100%; }
+.dia-item.dia-item-editando::before { display: none; }
 .dia-linha.drop-alvo { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
 .dia-linha.drop-alvo .dia-conteudo { background: var(--primary-soft); }
 .rot-badge { flex-shrink: 0; opacity: 0.6; font-size: var(--fs-xs); cursor: help; }
@@ -4396,8 +4386,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-acoes-linha { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 .dia-add { font-size: var(--fs-xs); font-weight: var(--fw-medium); }
 .dia-folga-set { font-size: var(--fs-xs); color: var(--muted); }
-.add-dia-box { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; width: 100%; }
-.add-dia-input { flex: 1; min-width: 220px; margin: 0; font-size: var(--fs-sm); padding: 6px 8px; }
+.add-dia-box { width: 100%; margin-bottom: 6px; }
 /* Dia de folga: faixa enxuta e apagada. */
 .dia-linha.dia-folga { background: repeating-linear-gradient(135deg, var(--surface-2), var(--surface-2) 10px, var(--surface) 10px, var(--surface) 20px); }
 .dia-linha.dia-folga .dia-rotulo { opacity: .65; --dia-cor: var(--muted-2); background: transparent; }
@@ -4405,17 +4394,6 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .folga-rotulo { font-weight: var(--fw-medium); color: var(--text-2); }
 .dia-folga-btn { font-size: var(--fs-xs); }
 .rotina-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
-.rotina-head .lnk { font-weight: var(--fw-medium); }
-.rotina-painel { background: var(--surface-2); }
-.rotina-lista { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
-.rotina-item { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--muted-2); border-radius: 8px; padding: 8px 10px; }
-.rotina-item.m-material { border-left-color: var(--primary-l); } .rotina-item.m-leiseca { border-left-color: var(--cat-lei); }
-.rotina-item.m-juris { border-left-color: var(--cat-juris); } .rotina-item.m-pratica { border-left-color: var(--accent-green); }
-.rotina-item.m-revisao { border-left-color: var(--amber); } .rotina-item.m-geral { border-left-color: var(--muted-2); }
-.rot-dia { font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; flex-shrink: 0; min-width: 34px; text-align: center; }
-.rotina-titulo { flex: 1; }
-.rotina-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rotina-form #rot-titulo { flex: 1; min-width: 180px; }
 .concluidas-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head .lnk { font-weight: var(--fw-medium); color: var(--muted); }
 .extrair-box { background: var(--surface-2); padding: 12px; border-radius: 8px; margin-bottom: 12px; }
@@ -9762,3 +9740,105 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .lr-ir { min-height: 44px; padding: 0 2px; }
   .lr-topo .btn-sm { min-width: 44px; min-height: 44px; }
 }
+
+/* ===== v0.28 — Planejamento sem cara de formulário =====
+   Links de ação com UMA medida (Hoje); editor único de tarefa (.ted): título e observação como
+   texto, propriedades em pílulas, rodapé com a ação principal à direita; rotina como lista leve;
+   as duas propostas do Mentor num botão só. */
+.lnk-acao { font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.lnk-acao .ico { width: 14px; height: 14px; vertical-align: -2px; }
+
+.ted { --ted-cor: var(--muted-2); position: relative; display: flex; flex-direction: column; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px 10px 18px; box-shadow: var(--elev-1);
+  transition: border-color var(--dur-2) var(--ease-std), box-shadow var(--dur-2) var(--ease-std);
+  animation: ted-entra var(--dur-3) var(--ease-std) both; }
+.ted::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ted-cor); transition: background var(--dur-2); }
+.ted:focus-within { border-color: color-mix(in srgb, var(--primary) 38%, var(--border)); box-shadow: var(--elev-2); }
+.ted:has(.cd-material) { --ted-cor: var(--primary-l); }
+.ted:has(.cd-leiseca) { --ted-cor: var(--cat-lei); }
+.ted:has(.cd-juris) { --ted-cor: var(--cat-juris); }
+.ted:has(.cd-pratica) { --ted-cor: var(--accent-green); }
+.ted:has(.cd-revisao) { --ted-cor: var(--amber); }
+@keyframes ted-entra { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .ted { animation: none; } }
+.ted .ted-titulo { margin: 0; min-height: 0; padding: 3px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  font-size: var(--fs-base); font-weight: var(--fw-semibold); color: var(--text); }
+.ted .ted-titulo:focus { box-shadow: 0 1px 0 0 color-mix(in srgb, var(--primary) 55%, transparent); }
+.ted .ted-obs { margin: 0; min-height: 0; padding: 2px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); resize: none; overflow: hidden; }
+.ted .ted-obs:focus { box-shadow: 0 1px 0 0 color-mix(in srgb, var(--primary) 55%, transparent); }
+.ted-props, .ted-dias { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ted-dias + .ted-props { margin-top: 2px; }
+.ted-prop { display: inline-flex; align-items: center; gap: 6px; height: 30px; max-width: 100%; margin: 0; padding: 0 4px 0 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-2);
+  color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-regular); cursor: pointer;
+  transition: border-color var(--dur-1), background var(--dur-1); }
+.ted-prop:hover { border-color: var(--border-hover); }
+.ted-prop:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
+.ted-prop > .ico { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.ted-prop select { width: auto; max-width: 260px; height: 28px; min-height: 0; margin: 0; padding: 0 22px 0 0; border: 0; box-shadow: none;
+  background-color: transparent; background-position: right 2px center; background-size: 14px;
+  font-size: var(--fs-xs); color: inherit; text-overflow: ellipsis; field-sizing: content; }
+.ted-prop select:focus { box-shadow: none; }
+.ted-dia-btn { min-width: 42px; height: 30px; padding: 0 10px; margin: 0; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--surface-2); color: var(--text-2); box-shadow: none; cursor: pointer;
+  font-size: var(--fs-xs); font-weight: var(--fw-medium); transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1); }
+.ted-dia-btn:hover { border-color: var(--border-hover); }
+.ted-dia-btn.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ted-dia-btn:focus-visible { box-shadow: var(--ring); outline: none; }
+.ted-rodape { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ted-rodape .sp { flex: 1; }
+.ted-remover { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.ted-remover .ico { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  .ted-prop, .ted-dia-btn { height: 40px; }
+  .ted-rodape .btn-sm { min-height: 44px; padding: 0 16px; }
+  .ted-remover { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .ted { padding: 12px 12px 10px 16px; }
+  .ted-prop-top { flex: 1 1 100%; order: 3; }
+  .ted-prop-top select { max-width: none; flex: 1; }
+}
+
+/* A linha em edição vira só o editor: nada de quadradinho, alça ou botões soltos ao lado. */
+.missao-item.missao-editando { display: block; padding: 0; background: none; border: 0; box-shadow: none; }
+.missao-item.missao-editando:hover { box-shadow: none; }
+
+/* Rotina semanal: lista leve. */
+.rotina-head .lnk-acao { display: inline-flex; align-items: center; gap: 6px; }
+.rot-n { font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 7px; font-weight: var(--fw-regular); }
+.rot-painel { margin: 4px 0 6px; }
+.rot-lista { list-style: none; margin: 0 0 6px; padding: 0; }
+.rot-item { --rot-cor: var(--muted-2); display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--border); }
+.rot-item:last-child { border-bottom: 0; }
+.rot-item.m-material { --rot-cor: var(--primary-l); } .rot-item.m-leiseca { --rot-cor: var(--cat-lei); }
+.rot-item.m-juris { --rot-cor: var(--cat-juris); } .rot-item.m-pratica { --rot-cor: var(--accent-green); }
+.rot-item.m-revisao { --rot-cor: var(--amber); }
+.rot-dia { padding: 2px 0 2px 10px; border-left: 3px solid var(--rot-cor); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-2); }
+.rot-corpo { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rot-tit { font-weight: var(--fw-medium); color: var(--text); overflow-wrap: anywhere; }
+.rot-meta { font-size: var(--fs-xs); color: var(--muted); }
+.rot-acoes { display: inline-flex; align-items: center; gap: 4px; opacity: .55; transition: opacity var(--dur-1); }
+.rot-item:hover .rot-acoes, .rot-acoes:focus-within { opacity: 1; }
+@media (pointer: coarse) { .rot-acoes { opacity: 1; } .rot-acoes .mover-btn { width: 40px; height: 40px; } }
+.rot-item.rot-editando { display: block; padding: 8px 0; border-bottom: 0; }
+.rot-add { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 2px; }
+.rot-vazio { margin: 4px 0 8px; }
+.rot-novo { margin: 4px 0; }
+
+/* As duas propostas do Mentor num botão só, ao lado de «Adicionar tarefas». */
+.mentor-menu { display: inline-block; }
+.mentor-menu > summary.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 6px 12px; line-height: normal;
+  color: var(--primary-d); font-weight: var(--fw-medium); background: var(--primary-soft); border: 1px solid var(--primary-soft-border); }
+.mentor-menu[open] > summary.btn, .mentor-menu > summary.btn:hover { background: var(--primary-soft-border); color: var(--primary-d); }
+.mentor-menu > summary .ico:last-child { width: 14px; height: 14px; transition: transform var(--dur-2); }
+.mentor-menu[open] > summary .ico:last-child { transform: rotate(180deg); }
+.doc-mais-pop.mentor-menu-pop { left: 0; right: auto; width: 340px; max-width: calc(100vw - 32px); }
+.doc-mais-pop .menu-item.menu-item-2l { align-items: flex-start; white-space: normal; padding: 10px; }
+.menu-item-2l > .ico { flex: none; margin-top: 2px; color: var(--primary-d); }
+.menu-item-2l > span { display: flex; flex-direction: column; gap: 2px; }
+.menu-item-2l b { font-weight: var(--fw-semibold); }
+.mentor-menu-nota { margin: 4px 10px 2px; padding-top: 8px; border-top: 1px solid var(--border); }

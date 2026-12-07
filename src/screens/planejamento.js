@@ -17,6 +17,8 @@ let missEdit = new Set(); // ids de tarefas com o título em edição
 let tarefasView = "semana"; // "semana" (grade Seg→Dom) | "soltas" (lista livre)
 let addDiaForm = null; // data ISO do dia com o formulário "+ tarefa" aberto
 let mostrarRotina = false; // painel de gerenciar a rotina semanal aberto
+let tedFocar = null; // chave do editor de tarefa recém-aberto (recebe o foco no próximo desenho)
+let rotinaEdit = null; // null | "nova" (editor de adicionar aberto) | id do item em edição
 let planoPreview = null; // proposta de plano gerada (aguardando aprovação)
 let planoDescartados = new Set(); // índices de itens do preview que o usuário desmarcou
 let mostrarDiag = false; // formulário de diagnóstico do plano aberto
@@ -217,8 +219,12 @@ export default function renderPlanejamento(root, app) {
       missComent.delete(id);
       toast("Nota salva.");
     },
+    // Um editor por vez (v0.28): abrir outro fecha o anterior, também o do «Adicionar tarefa»
+    // do dia e o da rotina. Antes um editor esquecido seguia aberto ao voltar à tela.
     "edit-titulo": (el) => {
+      missEdit.clear(); addDiaForm = null; rotinaEdit = null;
       missEdit.add(el.getAttribute("data-id"));
+      tedFocar = `edit:${el.getAttribute("data-id")}`;
       app.refresh();
     },
     "cancelar-edit": (el) => {
@@ -227,22 +233,22 @@ export default function renderPlanejamento(root, app) {
     },
     "salvar-edit": (el) => {
       const id = el.getAttribute("data-id");
-      const titulo = (root.querySelector(`.miss-titulo-input[data-id="${id}"]`)?.value || "").trim();
-      if (!titulo) return toast("O título não pode ficar vazio.", "erro");
-      const top = root.querySelector(`.miss-top-input[data-id="${id}"]`)?.value || null;
-      const cat = root.querySelector(`.miss-cat-input[data-id="${id}"]`)?.value;
-      const estim = root.querySelector(`.miss-estim-input[data-id="${id}"]`)?.value;
-      store.setMissaoTitulo(id, titulo);
-      store.setMissaoTopico(id, top);
-      if (cat) store.setMissaoCategoria(id, cat);
-      store.setMissaoEstim(id, estim);
-      const obs = root.querySelector(`.miss-obs-input[data-id="${id}"]`);
-      if (obs) store.setMissaoComentario(id, obs.value.trim());
+      const v = lerEditor(root, `edit:${id}`);
+      if (!v) return;
+      if (v.titulo) soltarFoco();
+      if (!v.titulo) { root.querySelector(`.ted[data-ted="edit:${id}"] .ted-titulo`)?.focus(); return toast("O título não pode ficar vazio.", "erro"); }
+      store.setMissaoTitulo(id, v.titulo);
+      store.setMissaoTopico(id, v.topicoId);
+      store.setMissaoCategoria(id, v.categoria);
+      store.setMissaoEstim(id, v.estimMin);
+      store.setMissaoComentario(id, v.comentario);
       missEdit.delete(id);
       toast("Tarefa atualizada.");
     },
+    // Abre as sugestões de avulsas (pode vir do menu «Mentor» na visão Semana: vai para a Lista).
     "toggle-replan": () => {
-      mostrarReplan = !mostrarReplan;
+      mostrarReplan = true;
+      tarefasView = "soltas";
       app.refresh();
     },
     "cancelar-replan": () => {
@@ -267,6 +273,7 @@ export default function renderPlanejamento(root, app) {
     },
     "toggle-extrair": () => abrirAdicionarTarefas(app, "", { aba: "avulsas" }),
     "del-miss": async (el) => {
+      soltarFoco();
       const m = store.get().missoes.find((x) => x.id === el.getAttribute("data-id"));
       const msg = m && m.indicacaoId
         ? "Esta tarefa está vinculada a uma meta de leitura (Lei Seca / Jurisprudência). Remover apaga também a meta na aba correspondente. Continuar?"
@@ -492,6 +499,7 @@ export default function renderPlanejamento(root, app) {
     },
     // Redesign C13 (PR 8): ordenação das tarefas datadas na visão Tarefas.
     "tarefas-ordem": (el) => { tarefasSort = el.getAttribute("data-ordem") || "data"; app.refresh(); },
+    "miss-ordem": (el) => { missSort = el.getAttribute("data-ordem") || "custom"; app.refresh(); },
     // Agendar (F2, aprovado pelo usuário em 30/11): dá um dia a uma tarefa sem data — a mesma
     // gravação do «mover» (store.setMissaoData). Próximos 14 dias, sem as folgas.
     "agendar-miss": async (el) => {
@@ -514,7 +522,9 @@ export default function renderPlanejamento(root, app) {
       app.refresh();
     },
     "abrir-add-dia": (el) => {
+      missEdit.clear(); rotinaEdit = null;
       addDiaForm = addDiaForm === el.getAttribute("data-data") ? null : el.getAttribute("data-data");
+      if (addDiaForm) tedFocar = `dia:${addDiaForm}`;
       app.refresh();
     },
     "cancelar-add-dia": () => {
@@ -523,17 +533,24 @@ export default function renderPlanejamento(root, app) {
     },
     "add-dia": (el) => {
       const data = el.getAttribute("data-data");
-      const inp = root.querySelector(`.add-dia-input[data-data="${data}"]`);
-      const titulo = (inp?.value || "").trim();
-      if (!titulo) return toast("Escreva a tarefa.", "erro");
-      const estim = root.querySelector(`.add-dia-estim[data-data="${data}"]`)?.value;
-      const top = root.querySelector(`.add-dia-top[data-data="${data}"]`)?.value || null;
-      store.addMissao({ titulo, data, origem: "manual", estimMin: estim, topicoId: top });
+      const v = lerEditor(root, `dia:${data}`);
+      if (!v || !v.titulo) { root.querySelector(`.ted[data-ted="dia:${data}"] .ted-titulo`)?.focus(); return toast("Escreva a tarefa.", "erro"); }
+      soltarFoco();
+      const m = store.addMissao({ titulo: v.titulo, data, origem: "manual", estimMin: v.estimMin, topicoId: v.topicoId, categoria: v.categoria });
+      if (m && v.comentario) store.setMissaoComentario(m.id, v.comentario);
       addDiaForm = null;
       toast("Tarefa adicionada ao dia.");
     },
+    // Dia da rotina no editor: troca o dia marcado sem redesenhar (o que foi digitado fica).
+    "ted-dia": (el) => {
+      const ed = el.closest(".ted");
+      if (!ed) return;
+      ed.querySelectorAll(".ted-dia-btn").forEach((b) => { const on = b === el; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+      const h = ed.querySelector(".ted-dia"); if (h) h.value = el.getAttribute("data-dia");
+    },
     "del-dia-miss": async (el) => {
-      if (await confirmar("Remover esta tarefa do dia?")) store.removerMissao(el.getAttribute("data-id"));
+      soltarFoco();
+      if (await confirmar("Remover esta tarefa do dia?")) { missEdit.delete(el.getAttribute("data-id")); store.removerMissao(el.getAttribute("data-id")); }
     },
     "toggle-folga": (el) => {
       const dia = el.getAttribute("data-dia");
@@ -541,18 +558,31 @@ export default function renderPlanejamento(root, app) {
       addDiaForm = null;
       app.refresh();
     },
+    // Rotina (v0.28): a lista fica limpa; o editor abre só ao adicionar ou editar um item.
+    "rotina-nova": () => { missEdit.clear(); addDiaForm = null; rotinaEdit = "nova"; tedFocar = "rotina:nova"; app.refresh(); },
+    "rotina-editar": (el) => { missEdit.clear(); addDiaForm = null; rotinaEdit = el.getAttribute("data-id"); tedFocar = `rotina:${rotinaEdit}`; app.refresh(); },
+    "rotina-cancelar": () => { rotinaEdit = null; app.refresh(); },
     "add-rotina": () => {
-      const titulo = (root.querySelector("#rot-titulo")?.value || "").trim();
-      if (!titulo) return toast("Escreva a tarefa da rotina.", "erro");
-      const dia = root.querySelector("#rot-dia")?.value ?? "1";
-      const cat = root.querySelector("#rot-cat")?.value || "Não definida";
-      const top = root.querySelector("#rot-top")?.value || null;
-      const estim = root.querySelector("#rot-estim")?.value || null;
-      store.addRotina({ titulo, dia, categoria: cat, topicoId: top, estimMin: estim });
-      toast("Rotina adicionada.");
+      const v = lerEditor(root, "rotina:nova");
+      if (!v || !v.titulo) { root.querySelector('.ted[data-ted="rotina:nova"] .ted-titulo')?.focus(); return toast("Escreva a tarefa da rotina.", "erro"); }
+      soltarFoco();
+      rotinaEdit = null;
+      store.addRotina({ titulo: v.titulo, dia: v.dia ?? 1, categoria: v.categoria, topicoId: v.topicoId, estimMin: v.estimMin || null, comentario: v.comentario });
+      toast("Adicionada à rotina.");
+    },
+    "salvar-rotina": (el) => {
+      const id = el.getAttribute("data-id");
+      const v = lerEditor(root, `rotina:${id}`);
+      if (!v) return;
+      if (!v.titulo) { root.querySelector(`.ted[data-ted="rotina:${id}"] .ted-titulo`)?.focus(); return toast("Escreva a tarefa da rotina.", "erro"); }
+      soltarFoco();
+      rotinaEdit = null;
+      store.setRotina(id, { titulo: v.titulo, dia: v.dia, categoria: v.categoria, topicoId: v.topicoId, estimMin: v.estimMin, comentario: v.comentario });
+      toast("Rotina atualizada.");
     },
     "del-rotina": async (el) => {
-      if (await confirmar("Remover este item da rotina semanal? (some de todas as semanas)")) store.removerRotina(el.getAttribute("data-id"));
+      soltarFoco();
+      if (await confirmar("Remover este item da rotina semanal? (some de todas as semanas)")) { rotinaEdit = null; store.removerRotina(el.getAttribute("data-id")); }
     },
     "limpar-concluidas": async () => {
       if (await confirmar("Limpar as tarefas concluídas? (indicações de leitura permanecem nas abas Lei Seca/Jurisprudência)")) {
@@ -669,6 +699,27 @@ export default function renderPlanejamento(root, app) {
     const t = n.querySelector(".mn-txt"); const b = n.querySelector('[data-action="toggle-nota"]');
     if (t && b) b.hidden = t.scrollHeight <= t.clientHeight + 2;
   }));
+  // Editor de tarefa (v0.28): Enter no título salva, Esc cancela; a observação cresce com o
+  // texto; a bolinha da categoria acompanha a escolha; ao abrir, o foco vai para o título.
+  root.querySelectorAll(".ted").forEach((ed) => {
+    const obs = ed.querySelector(".ted-obs");
+    const crescer = () => { if (!obs) return; obs.style.height = "auto"; obs.style.height = obs.scrollHeight + 2 + "px"; };
+    crescer();
+    obs?.addEventListener("input", crescer);
+    ed.querySelector(".ted-cat")?.addEventListener("change", (e) => {
+      const dot = ed.querySelector(".cat-dot");
+      if (dot) dot.className = `cat-dot cd-${CAT_CLASSE[e.target.value] || "geral"}`;
+    });
+    ed.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ed.querySelector(".ted-rodape .btn-ghost")?.click(); }
+      else if (e.key === "Enter" && e.target.classList.contains("ted-titulo")) { e.preventDefault(); ed.querySelector(".ted-ok")?.click(); }
+    });
+  });
+  if (tedFocar) {
+    const alvo = root.querySelector(`.ted[data-ted="${CSS.escape(tedFocar)}"] .ted-titulo`);
+    tedFocar = null;
+    if (alvo) requestAnimationFrame(() => { alvo.focus({ preventScroll: true }); alvo.closest(".ted").scrollIntoView({ block: "nearest", behavior: "smooth" }); const n = alvo.value.length; alvo.setSelectionRange(n, n); });
+  }
   // v0.24 (P4): alternativa ao arrastar pelo teclado: foco na alça e setas ↑/↓.
   root.querySelectorAll(".miss-grip[data-id]").forEach((g) =>
     g.addEventListener("keydown", (e) => {
@@ -742,7 +793,7 @@ function replanHTML(store) {
   const sugs = store.sugerirPlano();
   return `
     <div class="card replan-panel">
-      <h3>Sugestão de plano <span class="muted small">(você aprova e ajusta; nada é aplicado sozinho)</span></h3>
+      <h3>Sugestões de avulsas <span class="muted small">(você aprova e ajusta; nada é aplicado sozinho)</span></h3>
       <p class="muted small">Baseado em desempenho, cobertura, flashcards vencidos, erros e dias até a prova. Marque o que quiser e edite o texto.</p>
       <ul class="replan-lista">
         ${sugs
@@ -894,7 +945,6 @@ function cabecalhoAcoesHTML(st, store) {
     ? nSoltas ? `<button class="menu-item menu-item-perigo" data-action="limpar-avulsas">${icone("trash-2")} Limpar tarefas sem data</button>` : ""
     : `<button class="menu-item menu-item-perigo" data-action="limpar-semana">${icone("trash-2")} Limpar semana</button>`;
   return `<div class="plan-acoes no-print">
-    <button class="btn btn-ghost btn-sm" data-action="pedir-plano" data-tip-pos="bottom" data-tip="Monta a semana inteira a partir do seu tempo, das folgas e da relevância dos tópicos. Cálculo do app, sem IA.">${icone("calendar-plus")} Montar a semana</button>
     <details class="doc-mais plan-mais">
       <summary class="btn btn-ghost btn-sm plan-mais-btn" aria-label="Mais ações da agenda">${icone("ellipsis")}</summary>
       <div class="doc-mais-pop plan-mais-pop">
@@ -959,16 +1009,32 @@ function cronogramaCardHTML(st, store, opcoesTopico) {
     <div class="plano-h">
       <h2>Agenda de estudos</h2>
       <span class="sp"></span>
-      <span class="muted small" data-tip="Duas formas de ver o mesmo plano: Semana (por dia) e Tarefas (lista, com as sem data no fim). Nada é criado sem a sua aprovação." data-tip-pos="cima-dir">${icone("info")}</span>
+      <span class="muted small" data-tip="Duas formas de ver o mesmo plano: Semana (por dia) e Lista (as da semana e, no fim, as avulsas, sem dia). Nada é criado sem a sua aprovação." data-tip-pos="cima-dir">${icone("info")}</span>
     </div>
 
     <div class="seg u-mb-16" role="group" aria-label="Visão da agenda">
       <button class="${tarefasView === "semana" ? "on" : ""}" aria-pressed="${tarefasView === "semana"}" data-action="ver-semana">${icone("calendar-days")} Semana</button>
-      <button class="${tarefasView === "soltas" ? "on" : ""}" aria-pressed="${tarefasView === "soltas"}" data-action="ver-soltas">${icone("list-checks")} Tarefas</button>
+      <button class="${tarefasView === "soltas" ? "on" : ""}" aria-pressed="${tarefasView === "soltas"}" data-action="ver-soltas">${icone("list-checks")} Lista</button>
     </div>
 
     ${tarefasView === "soltas" ? blocoAvulsasHTML(st, store, opcoesTopico) : blocoSemanaHTML(st, store)}
   </section>`;
+}
+
+// v0.28: as duas propostas do Mentor num botão só, ao lado de «Adicionar tarefas», nas duas
+// visões. Antes «Montar a semana» ficava no cabeçalho da página e «Sugestões do Mentor» só na
+// visão de lista, longe uma da outra, embora façam a mesma coisa para destinos diferentes (com
+// dia × sem dia), como as duas abas da janela «Adicionar tarefas». Nenhuma das duas usa IA:
+// são cálculos do app (desempenho, cobertura, relevância, folgas, dias até a prova).
+function mentorMenuHTML() {
+  return `<details class="doc-mais mentor-menu">
+    <summary class="btn btn-soft btn-sm" aria-label="Propostas do Mentor">${icone("wand-sparkles")} Mentor ${icone("chevron-down")}</summary>
+    <div class="doc-mais-pop mentor-menu-pop">
+      <button class="menu-item menu-item-2l" data-action="pedir-plano">${icone("calendar-plus")}<span><b>Montar a semana</b><span class="muted small">Distribui tarefas pelos dias, pelo seu tempo, folgas e relevância dos tópicos.</span></span></button>
+      <button class="menu-item menu-item-2l" data-action="toggle-replan">${icone("list-checks")}<span><b>Sugerir avulsas</b><span class="muted small">Tarefas sem dia pelo seu desempenho, erros, revisões e dias até a prova.</span></span></button>
+      <p class="mentor-menu-nota muted small">Você revê tudo antes de entrar na agenda.</p>
+    </div>
+  </details>`;
 }
 
 // Aba "Semana": tudo entra COM dia. IA = montar a semana inteira; Adicionar = digitar/colar/
@@ -980,7 +1046,8 @@ function blocoSemanaHTML(st, store) {
       fluxoAberto
         ? ""
         : `<div class="add-toolbar">
-            <button class="btn btn-add btn-sm" data-action="abrir-import" data-tip="Digite, cole (uma por linha) ou importe um arquivo. A IA detecta os dias e data as tarefas.">${icone("square-pen")} Adicionar tarefas</button>
+            <button class="btn btn-add btn-sm" data-action="abrir-import" data-tip="Digite, cole (uma por linha) ou importe um arquivo. Com dia ou avulsas.">${icone("square-pen")} Adicionar tarefas</button>
+            ${mentorMenuHTML()}
             ${store.tarefasAtrasadas().length ? `<button class="btn btn-soft btn-sm" data-action="adaptar-atrasadas" data-tip="Redistribui as tarefas atrasadas pelos próximos dias disponíveis (pulando folgas). Você confirma antes.">${icone("calendar-days")} Adaptar atrasadas (${store.tarefasAtrasadas().length})</button>` : ""}
           </div>`
     }
@@ -1000,13 +1067,13 @@ function blocoAvulsasHTML(st, store, opcoesTopico) {
       fluxoAberto
         ? ""
         : `<div class="add-toolbar">
-            <button class="btn btn-add btn-sm" data-action="toggle-extrair" data-tip="Digite, cole (uma por linha) ou importe um arquivo. Entram sem dia; opcionalmente vincule a um tópico.">${icone("square-pen")} Adicionar tarefas</button>
-            <button class="btn ${iaOn ? "btn-ia" : "btn-ghost"} btn-sm" data-action="toggle-replan" data-tip="O Mentor sugere tarefas (sem dia) com base no seu desempenho, na cobertura do edital e nos dias até a prova.${iaOn ? "" : " Requer IA conectada."}">${icone("zap")} Sugestões do Mentor</button>
+            <button class="btn btn-add btn-sm" data-action="toggle-extrair" data-tip="Digite, cole (uma por linha) ou importe um arquivo. Com dia ou avulsas.">${icone("square-pen")} Adicionar tarefas</button>
+            ${mentorMenuHTML()}
           </div>`
     }
     ${mostrarReplan ? replanHTML(store) : ""}
     ${tarefasDatadasHTML(st, store)}
-    <h3 class="secao-sem-data">${icone("calendar-x")} Sem data <span class="muted small">ainda não estão em nenhum dia</span></h3>
+    <h3 class="secao-sem-data">${icone("calendar-x")} Avulsas <span class="muted small">sem dia; agende quando quiser</span></h3>
     ${soltasViewHTML(st, iaOn)}`;
 }
 
@@ -1196,7 +1263,7 @@ function adAvulsas(st, lista = []) {
     plural: "tarefas",
     verbo: "Adicionar",
     titulo: (t) => t.titulo,
-    legenda: () => "Avulsas entram <b>sem dia</b>: você agenda depois, em Tarefas. Repetidas começam de fora.",
+    legenda: () => "Avulsas entram <b>sem dia</b>: você agenda depois, na Lista. Repetidas começam de fora.",
     foraInicial: (t, i, itens) => !!dup(t, i, itens),
     atencao: (t) => {
       if (!norm(t.titulo)) return "Sem título";
@@ -1469,14 +1536,7 @@ function soltasViewHTML(st, iaOn = false) {
     ${soltas.length ? `    <div class="missoes-barra">
       <span class="missoes-stats muted">${plural(pendentes.length, "pendente", "pendentes")} · ${plural(concluidas.length, "concluída", "concluídas")}</span>
       <span class="spacer"></span>
-      <label class="inline">Ordenar por:
-        <select id="miss-sort" style="width:150px;padding:5px 10px;font-size:0.82rem">
-          <option value="custom" ${missSort === "custom" ? "selected" : ""}>Minha ordem</option>
-          <option value="categoria" ${missSort === "categoria" ? "selected" : ""}>Categoria</option>
-          <option value="disciplina" ${missSort === "disciplina" ? "selected" : ""}>Disciplina</option>
-          <option value="alfabetica" ${missSort === "alfabetica" ? "selected" : ""}>Alfabética</option>
-        </select>
-      </label>
+      <div class="seg seg-sm" role="group" aria-label="Ordenar as avulsas">${[["custom", "Minha ordem"], ["disciplina", "Disciplina"], ["categoria", "Categoria"], ["alfabetica", "A–Z"]].map(([v, r]) => `<button type="button" class="${missSort === v ? "on" : ""}" aria-pressed="${missSort === v}" data-action="miss-ordem" data-ordem="${v}">${r}</button>`).join("")}</div>
     </div>` : ""}
     ${
       soltas.length
@@ -1484,9 +1544,9 @@ function soltasViewHTML(st, iaOn = false) {
           ? missoesHTML(st, pendentes, missSort)
           : `<p class="muted" style="padding:10px 0">Nenhuma tarefa avulsa pendente.</p>`
         : vazio(
-            "Sua semana está livre\nAdicione tarefas ou monte um cronograma com o Mentor.",
+            "Nenhuma avulsa\nAvulsas são tarefas sem dia: entram aqui e você agenda quando quiser.",
             `<button class="btn btn-add" data-action="toggle-extrair">${icone("square-pen")} Adicionar tarefas</button>
-             <button class="btn ${iaOn ? "btn-ia" : "btn-ghost"}" data-action="toggle-replan">${icone("zap")} Sugestões do Mentor</button>`,
+             <button class="btn btn-soft" data-action="toggle-replan">${icone("wand-sparkles")} Sugerir avulsas</button>`,
             ""
           )
     }
@@ -1526,11 +1586,11 @@ function tarefasDatadasHTML(st, store) {
   const seg = (v, rot) => `<button type="button" class="${tarefasSort === v ? "on" : ""}" aria-pressed="${tarefasSort === v}" data-action="tarefas-ordem" data-ordem="${v}">${rot}</button>`;
   return `<section class="tarefas-datadas">
     <div class="tarefas-barra">
-      <h3>Nesta semana <span class="muted small">${plural(pend.length, "pendente", "pendentes")} · as mesmas do quadro Semana, em lista</span></h3>
+      <h3>Nesta semana <span class="muted small">${plural(pend.length, "pendente", "pendentes")} · as mesmas do quadro Semana</span></h3>
       <span class="spacer"></span>
       <div class="seg seg-sm" role="group" aria-label="Ordenar as tarefas da semana">${seg("data", "Data")}${seg("disciplina", "Disciplina")}${seg("categoria", "Categoria")}</div>
     </div>
-    ${pend.length ? `<ul class="dia-itens">${pend.map(linha).join("")}</ul>` : `<p class="muted small">Nada pendente nesta semana. Monte a semana na visão Semana ou adicione tarefas.</p>`}
+    ${pend.length ? `<ul class="dia-itens">${pend.map(linha).join("")}</ul>` : `<p class="muted small">Nada pendente nesta semana. Adicione tarefas ou peça ao Mentor para montar a semana.</p>`}
     ${feitas.length ? `<button class="lnk tarefas-feitas" data-action="toggle-concluidas">${mostrarConcluidas ? icone("chevron-down") : icone("chevron-right")} ${icone("check")} ${plural(feitas.length, "concluída", "concluídas")} nesta semana</button>
       ${mostrarConcluidas ? `<ul class="dia-itens">${feitas.map(linha).join("")}</ul>` : ""}` : ""}
   </section>`;
@@ -1581,13 +1641,7 @@ function semanaViewHTML(st, store) {
         <div class="dia-conteudo">
           ${
             addDiaForm === d
-              ? `<div class="add-dia-box">
-                  <input class="add-dia-input" data-data="${d}" placeholder="Tarefa neste dia" />
-                  <input type="number" min="0" max="1440" class="add-dia-estim u-w-64" data-data="${d}" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." />
-                  <select class="add-dia-top" data-data="${d}" data-tip="Vincular a um tópico (opcional)"><option value="">Sem tópico</option>${st.topicos.map((t) => { const dd = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}">${esc((dd ? dd.nome + " · " : "") + t.nome)}</option>`; }).join("")}</select>
-                  <button class="lnk" data-action="add-dia" data-data="${d}">adicionar</button>
-                  <button class="lnk" data-action="cancelar-add-dia">cancelar</button>
-                </div>`
+              ? `<div class="add-dia-box">${editorTarefaHTML(st, { chave: `dia:${d}`, salvar: "add-dia", cancelar: "cancelar-add-dia", dados: `data-data="${d}"`, rotuloSalvar: "Adicionar", placeholder: `Tarefa para ${DIAS_SEMANA[wd].toLowerCase()}` })}</div>`
               : ""
           }
           ${
@@ -1603,11 +1657,11 @@ function semanaViewHTML(st, store) {
     .join("");
   const nRot = st.rotinas.filter((r) => r.ativa !== false).length;
   return `
-    ${semDataPend ? `<button class="lnk sem-data-link" data-action="ver-soltas">${icone("calendar-x")} ${plural(semDataPend, "tarefa sem data", "tarefas sem data")} · ver em Tarefas</button>` : ""}
+    ${semDataPend ? `<button class="lnk sem-data-link" data-action="ver-soltas">${icone("calendar-x")} ${plural(semDataPend, "avulsa", "avulsas")} (sem dia) · ver na Lista</button>` : ""}
     <div class="semana-lista">${grid}</div>
     <div class="rotina-head">
-      <button class="lnk" data-action="toggle-rotina-painel">${mostrarRotina ? icone("chevron-down") : icone("chevron-right")} Rotina semanal recorrente (${nRot})</button>
-      <span class="muted small">tarefas que se repetem toda semana no mesmo dia</span>
+      <button class="lnk lnk-acao" data-action="toggle-rotina-painel" aria-expanded="${mostrarRotina}">${mostrarRotina ? icone("chevron-down") : icone("chevron-right")} Rotina semanal${nRot ? ` <span class="rot-n">${nRot}</span>` : ""}</button>
+      <span class="muted small">repete toda semana, no mesmo dia</span>
     </div>
     ${mostrarRotina ? rotinaPainelHTML(st) : ""}`;
 }
@@ -1624,28 +1678,74 @@ function diasMoverSelectHTML(it, diasMover) {
   </select>`;
 }
 
+// ---- EDITOR DE TAREFA (v0.28) ----
+// Um só editor para editar (tarefa com dia ou avulsa), adicionar num dia e montar a rotina.
+// Antes eram quatro formulários diferentes (campos com rótulo, selects largos, «salvar» em link).
+// Agora: o título e a observação são texto; categoria, tópico, tempo (e o dia, na rotina) viram
+// pílulas numa linha; as ações ficam no rodapé, com o principal à direita. Enter salva, Esc
+// cancela. Enquanto edita, a linha não mostra o quadradinho de concluir nem os botões da tarefa:
+// editar não conclui nada por engano. `data-sem-rerender` segura o redesenho em segundo plano.
+// chave: "edit:<id>" | "dia:<data ISO>" | "rotina:nova" | "rotina:<id>"
+function editorTarefaHTML(st, { chave, titulo = "", comentario = "", categoria = "Não definida", topicoId = "", estimMin = "", dia = null, salvar, cancelar, rotuloSalvar = "Salvar", remover = null, dados = "", placeholder = "O que fazer" }) {
+  const cls = CAT_CLASSE[categoria] || "geral";
+  const catOpts = CATEGORIAS.map((c) => `<option value="${c}" ${c === categoria ? "selected" : ""}>${c === "Não definida" ? "Sem categoria" : c}</option>`).join("");
+  const topOpts = `<option value="">Sem tópico</option>` + st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
+  let diasHTML = "";
+  if (dia !== null) {
+    const folga = st.config.diasFolga || [];
+    const disp = [1, 2, 3, 4, 5, 6, 0].filter((d) => !folga.includes(d) || d === Number(dia));
+    diasHTML = `<div class="ted-dias" role="radiogroup" aria-label="Dia da semana em que se repete">
+        ${disp.map((d) => `<button type="button" class="ted-dia-btn${d === Number(dia) ? " on" : ""}" role="radio" aria-checked="${d === Number(dia)}" aria-label="${DIAS_SEMANA[d]}" data-action="ted-dia" data-dia="${d}">${DIAS_SEMANA_CURTO[d]}</button>`).join("")}
+        <input type="hidden" class="ted-dia" value="${Number(dia)}" />
+      </div>`;
+  }
+  return `<div class="ted" data-ted="${esc(chave)}" data-sem-rerender>
+    <input class="ted-titulo" value="${esc(titulo)}" placeholder="${esc(placeholder)}" aria-label="Título da tarefa" maxlength="300" />
+    <textarea class="ted-obs" rows="1" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc(comentario || "")}</textarea>
+    ${diasHTML}
+    <div class="ted-props">
+      <label class="ted-prop" data-tip="Categoria (cor da tarefa)"><i class="cat-dot cd-${cls}" aria-hidden="true"></i><select class="ted-cat" aria-label="Categoria">${catOpts}</select></label>
+      <label class="ted-prop ted-prop-top" data-tip="Tópico do edital (opcional)">${icone("book-open")}<select class="ted-top" aria-label="Tópico">${topOpts}</select></label>
+      <label class="ted-prop ted-prop-tempo" data-tip="Tempo sugerido (opcional); nunca interrompe nada.">${icone("clock-3")}<select class="ted-estim" aria-label="Tempo sugerido">${tempoOpcoesHTML(estimMin)}</select></label>
+    </div>
+    <div class="ted-rodape">
+      ${remover ? `<button type="button" class="lnk lnk-danger ted-remover" data-action="${remover.acao}" ${remover.dados || ""}>${icone("trash-2")} Remover</button>` : ""}
+      <span class="sp"></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="${cancelar}" ${dados}>Cancelar</button>
+      <button type="button" class="btn btn-primary btn-sm ted-ok" data-action="${salvar}" ${dados}>${rotuloSalvar}</button>
+    </div>
+  </div>`;
+}
+// Tempo sugerido em pílula de escolha (sem teclado: no celular, campo de digitação abaixo de 16 px
+// faz o iPhone ampliar a tela). Um valor fora da lista (ex.: 50, vindo de um plano) entra nela.
+const TEMPOS = [15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 150, 180, 240];
+function tempoOpcoesHTML(atual) {
+  const v = Number(atual) || 0;
+  const lista = v && !TEMPOS.includes(v) ? [...TEMPOS, v].sort((a, b) => a - b) : TEMPOS;
+  return `<option value="" ${v ? "" : "selected"}>Sem tempo</option>` + lista.map((m) => `<option value="${m}" ${m === v ? "selected" : ""}>${fmtMin(m)}</option>`).join("");
+}
+// O editor tem `data-sem-rerender` (a gravação em segundo plano não apaga o que se digita). Ao
+// salvar, adicionar ou remover, o foco ainda está nele (Enter, clique em Salvar): sem soltá-lo
+// antes de gravar, a guarda adiaria o redesenho e o editor ficaria na tela depois de salvo.
+function soltarFoco() {
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest(".ted") && typeof ae.blur === "function") ae.blur();
+}
+// Lê o editor pela chave. Devolve null se não estiver na tela.
+function lerEditor(root, chave) {
+  const ed = root.querySelector(`.ted[data-ted="${CSS.escape(chave)}"]`);
+  if (!ed) return null;
+  const v = (s) => ed.querySelector(s)?.value ?? "";
+  return { titulo: v(".ted-titulo").trim(), comentario: v(".ted-obs").trim(), categoria: v(".ted-cat") || "Não definida", topicoId: v(".ted-top") || null, estimMin: v(".ted-estim"), dia: ed.querySelector(".ted-dia") ? v(".ted-dia") : null };
+}
+
 function diaItemHTML(st, it, diasMover) {
   const cls = CAT_CLASSE[it.categoria] || "geral";
-  // Edição inline (só tarefas datadas, tipo "missao"): título + tópico + categoria.
+  // Edição (só tarefas datadas, tipo "missao"): o editor ocupa a linha inteira.
   if (it.tipo === "missao" && missEdit.has(it.id)) {
-    const catOpts = CATEGORIAS.map((c) => `<option value="${c}" ${c === it.categoria ? "selected" : ""}>${c}</option>`).join("");
-    const topOpts =
-      `<option value="">Sem tópico</option>` +
-      st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === it.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
+    const m = st.missoes.find((x) => x.id === it.id) || it;
     return `<li class="dia-item m-${cls} dia-item-editando" data-id="${it.id}">
-      <div class="dia-item-edit">
-        <input class="miss-titulo-input" data-id="${it.id}" value="${esc(it.titulo)}" placeholder="Título da tarefa" />
-        <div class="dia-item-edit-campos">
-          <select class="miss-top-input" data-id="${it.id}" data-tip="Tópico">${topOpts}</select>
-          <select class="miss-cat-input" data-id="${it.id}" data-tip="Categoria">${catOpts}</select>
-          <input type="number" min="0" max="1440" class="miss-estim-input" data-id="${it.id}" value="${it.estimMin || ""}" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." style="width:74px" />
-        </div>
-        <textarea class="miss-obs-input" data-id="${it.id}" rows="2" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc((st.missoes.find((x) => x.id === it.id) || {}).comentario || "")}</textarea>
-        <div class="dia-item-edit-acoes">
-          <button class="lnk" data-action="salvar-edit" data-id="${it.id}">salvar</button>
-          <button class="lnk" data-action="cancelar-edit" data-id="${it.id}">cancelar</button>
-        </div>
-      </div>
+      ${editorTarefaHTML(st, { chave: `edit:${it.id}`, titulo: m.titulo, comentario: m.comentario, categoria: m.categoria, topicoId: m.topicoId, estimMin: m.estimMin, salvar: "salvar-edit", cancelar: "cancelar-edit", dados: `data-id="${it.id}"`, remover: { acao: "del-dia-miss", dados: `data-id="${it.id}"` } })}
     </li>`;
   }
   // Só tarefas datadas (missao) são arrastáveis entre dias; ocorrências de rotina ficam fixas.
@@ -1677,47 +1777,42 @@ function diaItemHTML(st, it, diasMover) {
   </li>`;
 }
 
+// Rotina semanal (v0.28): uma lista leve (dia, tarefa, detalhes) com editar e remover por item, e
+// «Adicionar à rotina» que abre o mesmo editor das tarefas, com o dia em pílulas. Antes era um
+// cartão dentro do cartão, com seis campos empilhados sempre abertos.
 function rotinaPainelHTML(st) {
-  const opcoesTopico = st.topicos.map((t) => `<option value="${t.id}">${esc(nomeTopico(st, t))}</option>`).join("");
-  const catOpts = CATEGORIAS.map((c) => `<option value="${c}">${c}</option>`).join("");
   // Não oferecer dias marcados como folga (a rotina não cai em dia de folga).
   const folga = st.config.diasFolga || [];
   const diasDisp = [1, 2, 3, 4, 5, 6, 0].filter((d) => !folga.includes(d));
-  const diaOpts = diasDisp.map((d, i) => `<option value="${d}" ${i === 0 ? "selected" : ""}>${DIAS_SEMANA[d]}</option>`).join("");
   const semDias = diasDisp.length === 0;
   const ativas = st.rotinas
     .filter((r) => r.ativa !== false)
     .slice()
     .sort((a, b) => ((a.dia + 6) % 7) - ((b.dia + 6) % 7) || (a.criadoEm || "").localeCompare(b.criadoEm || ""));
-  return `<div class="card rotina-painel">
-    ${
-      ativas.length
-        ? `<ul class="rotina-lista">${ativas
-            .map((r) => {
-              const cls = CAT_CLASSE[r.categoria] || "geral";
-              return `<li class="rotina-item m-${cls}">
-                <span class="rot-dia">${DIAS_SEMANA_CURTO[r.dia]}</span>
-                <span class="rotina-titulo">${esc(r.titulo)}</span>
-                ${r.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido.">≈ ${fmtMin(r.estimMin)}</span>` : ""}
-                <span class="mini-tag">${esc(r.categoria)}</span>
-                <button class="mover-btn mover-del" data-action="del-rotina" data-id="${r.id}" data-tip="Remover da rotina">${icone("x")}</button>
-              </li>`;
-            })
-            .join("")}</ul>`
-        : `<p class="muted small">Nenhuma tarefa na rotina ainda. Adicione abaixo o que você faz toda semana no mesmo dia.</p>`
+  const item = (r) => {
+    const cls = CAT_CLASSE[r.categoria] || "geral";
+    if (rotinaEdit === r.id) {
+      return `<li class="rot-item rot-editando m-${cls}">${editorTarefaHTML(st, { chave: `rotina:${r.id}`, titulo: r.titulo, comentario: r.comentario, categoria: r.categoria, topicoId: r.topicoId, estimMin: r.estimMin, dia: r.dia, salvar: "salvar-rotina", cancelar: "rotina-cancelar", dados: `data-id="${r.id}"`, remover: { acao: "del-rotina", dados: `data-id="${r.id}"` } })}</li>`;
     }
-    ${
-      semDias
-        ? `<p class="muted small">Todos os dias estão marcados como folga. Reative ao menos um dia (na agenda ou em Configurações ▸ Dias de estudo) para criar uma rotina.</p>`
-        : `<div class="rotina-form">
-            <input id="rot-titulo" placeholder="Ex.: Revisar flashcards do dia" />
-            <select id="rot-dia" data-tip="Dia da semana em que se repete">${diaOpts}</select>
-            <select id="rot-cat" data-tip="Categoria (cor)">${catOpts}</select>
-            <select id="rot-top" data-tip="Tópico (opcional)"><option value="">Sem tópico</option>${opcoesTopico}</select>
-            <input id="rot-estim" type="number" min="0" max="1440" placeholder="min" data-tip="Tempo sugerido (opcional); nunca interrompe nada." class="u-w-64" />
-            <button class="btn btn-add btn-sm" data-action="add-rotina">Adicionar à rotina</button>
-          </div>`
-    }
+    const top = r.topicoId ? nomeTopicoCurto(st, r.topicoId) : "";
+    const meta = [r.estimMin ? `≈ ${fmtMin(r.estimMin)}` : "", r.categoria && r.categoria !== "Não definida" ? esc(r.categoria) : "", top ? esc(top) : ""].filter(Boolean).join(" · ");
+    return `<li class="rot-item m-${cls}">
+      <span class="rot-dia" aria-label="${DIAS_SEMANA[r.dia]}">${DIAS_SEMANA_CURTO[r.dia]}</span>
+      <span class="rot-corpo"><span class="rot-tit">${esc(r.titulo)}</span>${meta ? `<span class="rot-meta">${meta}</span>` : ""}</span>
+      <span class="rot-acoes">
+        <button class="mover-btn" data-action="rotina-editar" data-id="${r.id}" data-tip="Editar" aria-label="Editar: ${esc(r.titulo)}">${icone("square-pen")}</button>
+        <button class="mover-btn mover-del" data-action="del-rotina" data-id="${r.id}" data-tip="Remover da rotina" aria-label="Remover da rotina: ${esc(r.titulo)}">${icone("x")}</button>
+      </span>
+    </li>`;
+  };
+  const novo = semDias
+    ? `<p class="muted small rot-vazio">Todos os dias estão marcados como folga. Reative ao menos um dia (na agenda ou em Configurações ▸ Dias de estudo) para criar uma rotina.</p>`
+    : rotinaEdit === "nova"
+      ? `<div class="rot-novo">${editorTarefaHTML(st, { chave: "rotina:nova", dia: diasDisp[0], salvar: "add-rotina", cancelar: "rotina-cancelar", rotuloSalvar: "Adicionar à rotina", placeholder: "Ex.: Revisar flashcards do dia" })}</div>`
+      : `<button class="lnk lnk-acao rot-add" data-action="rotina-nova">${icone("plus")} Adicionar à rotina</button>`;
+  return `<div class="rot-painel">
+    ${ativas.length ? `<ul class="rot-lista">${ativas.map(item).join("")}</ul>` : `<p class="muted small rot-vazio">Nada na rotina ainda. Ela serve para o que você faz toda semana no mesmo dia: aparece sozinha na agenda.</p>`}
+    ${novo}
   </div>`;
 }
 
@@ -1747,37 +1842,25 @@ function missoesHTML(st, missoes, sortMode) {
       const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null;
       const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null;
       const vinc = t ? `${d ? d.nome + " · " : ""}${t.nome}` : null;
-      const opts = CATEGORIAS.map((c) => `<option value="${c}" ${c === m.categoria ? "selected" : ""}>${c}</option>`).join("");
-      const topOpts =
-        `<option value="">Sem tópico</option>` +
-        st.topicos.map((tt) => `<option value="${tt.id}" ${tt.id === m.topicoId ? "selected" : ""}>${esc(nomeTopico(st, tt))}</option>`).join("");
-      const arrastavel = podeReordenar && !missEdit.has(m.id);
+      // v0.28: em edição, a linha é só o editor. Antes o quadradinho de concluir continuava à
+      // esquerda e Agendar/Editar/Remover à direita: um toque no quadradinho concluía a tarefa,
+      // que pulava para «Concluídas» com o editor aberto.
+      if (missEdit.has(m.id)) {
+        return `<li class="missao-item missao-editando m-${cls}" data-id="${m.id}" data-foco-id="${m.id}">
+          ${editorTarefaHTML(st, { chave: `edit:${m.id}`, titulo: m.titulo, comentario: m.comentario, categoria: m.categoria, topicoId: m.topicoId, estimMin: m.estimMin, salvar: "salvar-edit", cancelar: "cancelar-edit", dados: `data-id="${m.id}"`, remover: { acao: "del-miss", dados: `data-id="${m.id}"` } })}
+        </li>`;
+      }
+      const arrastavel = podeReordenar;
       return `<li class="missao-item m-${cls} ${arrastavel ? "arrastavel" : ""}" data-id="${m.id}" data-foco-id="${m.id}" ${arrastavel ? `draggable="true"` : ""}>
         ${arrastavel ? `<span class="dia-grip miss-grip" tabindex="0" role="button" data-id="${m.id}" data-tip="Arraste para reordenar (ou use as setas do teclado)" aria-label="Reordenar ${esc(m.titulo)}: setas para cima e para baixo">${icone("grip-vertical")}</span>` : ""}
         <input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" ${m.concluida ? "checked" : ""} aria-label="${m.concluida ? "Reabrir" : "Concluir"}: ${esc(m.titulo)}" />
         <div class="missao-corpo">
-          ${
-            missEdit.has(m.id)
-              ? `<div class="missao-edit">
-                  <input class="miss-titulo-input" data-id="${m.id}" value="${esc(m.titulo)}" placeholder="Título da tarefa" />
-                  <div class="missao-edit-campos">
-                    <label class="inline">Tópico <select class="miss-top-input" data-id="${m.id}">${topOpts}</select></label>
-                    <label class="inline">Categoria <select class="miss-cat-input" data-id="${m.id}">${opts}</select></label>
-                    <label class="inline">Tempo (min) <input type="number" min="0" max="1440" class="miss-estim-input" data-id="${m.id}" value="${m.estimMin || ""}" placeholder="opcional" style="width:84px" data-tip="Só sugestão; nunca interrompe nada." /></label>
-                  </div>
-                  <textarea class="miss-obs-input" data-id="${m.id}" rows="2" placeholder="Observação (opcional): orientação, link da aula, páginas" aria-label="Observação da tarefa">${esc(m.comentario || "")}</textarea>
-                  <div class="missao-coment-acoes">
-                    <button class="lnk" data-action="salvar-edit" data-id="${m.id}">salvar</button>
-                    <button class="lnk" data-action="cancelar-edit" data-id="${m.id}">cancelar</button>
-                  </div>
-                </div>`
-              : `<div class="missao-titulo-linha">
-                  <span class="missao-titulo ${m.concluida ? "feito" : ""}">${esc(m.titulo)}</span>
-                  ${m.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido: nunca interrompe nada.">≈ ${fmtMin(m.estimMin)}</span>` : ""}
-                  ${vinc ? `<span class="tag-topico" data-tip="Tópico vinculado">${esc(vinc)}</span>` : ""}
-                                  </div>
-                ${missComent.has(m.id) || !m.comentario ? "" : notaHTML(m, missComentAberto.has(m.id))}`
-          }
+          <div class="missao-titulo-linha">
+            <span class="missao-titulo ${m.concluida ? "feito" : ""}">${esc(m.titulo)}</span>
+            ${m.estimMin ? `<span class="tarefa-tempo muted small" data-tip="Tempo só sugerido: nunca interrompe nada.">≈ ${fmtMin(m.estimMin)}</span>` : ""}
+            ${vinc ? `<span class="tag-topico" data-tip="Tópico vinculado">${esc(vinc)}</span>` : ""}
+          </div>
+          ${missComent.has(m.id) || !m.comentario ? "" : notaHTML(m, missComentAberto.has(m.id))}
           ${
             missComent.has(m.id)
               ? `<div class="missao-coment-edit">
