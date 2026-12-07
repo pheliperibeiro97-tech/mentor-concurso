@@ -62,6 +62,7 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   await p.locator('.ed-semclass [data-action="semclass-revisar"]').click(); await p.waitForTimeout(600);
   const modal = p.locator(".mm-modal").last();
   ok("Revisão abre com grupos recolhidos (nenhum tópico à vista)", (await modal.locator(".pv-grupo-rec").count()) === 4 && (await modal.locator(".pv-item").count()) === 0);
+  ok("Modo de revisão com tópicos: «Um por vez»", (await modal.locator('.pv-modos [data-action="pv-modo"][data-m="uma"]').innerText()).trim() === "Um por vez");
   ok("Sem «Marcar todos» geral; só por disciplina", (await modal.locator('[data-action="pv-todas"]').count()) === 0 && (await modal.locator('[data-action="pv-grupo"]').count()) === 4);
   const pe0 = (await modal.locator(".pv-pe .btn-primary").innerText()).trim();
   ok("Nada vem marcado: botão desligado", (await modal.locator(".pv-pe .btn-primary").isDisabled()) && /Marcar como «Não cai»/.test(pe0), pe0);
@@ -180,6 +181,7 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   const pan = p.locator(".replan-panel");
   const nSug = await st(p, () => window.app.store.sugerirPlano().length);
   ok("Painel de avulsas: uma linha de leitura por sugestão, sem campo de texto permanente", (await pan.locator(".pv-item").count()) === nSug && (await pan.locator('input[type="text"], textarea').count()) === 0, `${nSug}`);
+  ok("Modo de revisão com sugestões: «Uma por vez»", (await pan.locator('.pv-modos [data-action="pv-modo"][data-m="uma"]').innerText()).trim() === "Uma por vez");
   ok("Painel de avulsas: a reta final é texto do painel, fora da lista", (await pan.locator(".replan-reta").count()) === 1 && (await pan.locator(".pv-item", { hasText: "Reta final" }).count()) === 0);
   await pan.locator('[data-action="pv-editar"]').first().click(); await p.waitForTimeout(300);
   ok("Editar é sob demanda: abre o campo só daquele item", (await pan.locator(".pv-editor textarea").count()) === 1);
@@ -191,6 +193,10 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   await pan.locator(".pv-pe .btn-primary").click(); await p.waitForTimeout(600);
   const add = await st(p, () => window.app.store.get().missoes.filter((m) => m.origem === "replan").map((m) => m.titulo));
   ok("Adicionar grava só as marcadas, com o texto editado", add.length - antesN === nSug - 1 && add.includes("Refazer os erros de Tópico A, com calma") && rot === `Adicionar ${nSug - 1} ${nSug - 1 === 1 ? "tarefa" : "tarefas"}`, `${rot} · ${add.length - antesN}`);
+  // Proposta da semana (tarefas): «Uma por vez».
+  await p.evaluate(() => document.querySelector('[data-action="pedir-plano"]').click()); await p.waitForTimeout(800);
+  ok("Modo de revisão com tarefas (proposta da semana): «Uma por vez»", (await p.locator('.pv-card-pagina .pv-modos [data-action="pv-modo"][data-m="uma"]').first().innerText()).trim() === "Uma por vez");
+  await p.evaluate(() => document.querySelector('[data-action="descartar-plano"]')?.click()); await p.waitForTimeout(400);
   // Fronteira: 50% é «Alta» na pílula, como na regra (pesoEfetivo >= 50).
   const fr = await st(p, () => { const s = window.app.store; const t = s.get().topicos.find((x) => x.nome === "Tópico D média"); s.setRelevancia(t.id, { peso: 50, maisCai: true }); const pl = s.gerarPlanoSemana(); return { id: t.id, entra: (pl.itens || pl).some((i) => i.topicoId === t.id) }; });
   await ir(p, "edital");

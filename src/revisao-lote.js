@@ -65,8 +65,8 @@ function visiveis(itens, pv, ad) {
   return idx;
 }
 
-// Texto principal do item. Na LISTA fica em 2 linhas e abre o item no modo «uma a uma» ao
-// clicar (ou Enter); no «uma a uma» aparece inteiro.
+// Texto principal do item. Na LISTA fica em 2 linhas e abre o item no modo «uma por vez» ao
+// clicar (ou Enter); no «uma por vez» aparece inteiro.
 export function pvTexto(html, i, modo) {
   return modo === "lista"
     ? `<div class="pv-texto is-curto" id="pv-txt-${i}" data-action="pv-ir" data-i="${i}" role="button" tabindex="0" data-tip="Abrir para ler inteiro">${html}</div>`
@@ -228,7 +228,7 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         <span><b class="pv-mono">${n}</b> ${n === 1 ? flex(ad, "incluída", "incluído") : flex(ad, "incluídas", "incluídos")}</span>
         ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${ad.rotulos && ad.rotulos.pedemAtencao ? ad.rotulos.pedemAtencao(nAtencao) : `${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção`}</span>` : ""}
         <span class="pv-sp"></span>
-        <div class="seg pv-modos" role="group" aria-label="Como ver">${modo("lista", "list", "Lista")}${modo("uma", "layout-panel-top", "Uma a uma")}</div>
+        <div class="seg pv-modos" role="group" aria-label="Como ver">${modo("lista", "list", "Lista")}${modo("uma", "layout-panel-top", flex(ad, "Uma por vez", "Um por vez"))}</div>
       </div>
       <div class="pv-barra">
         <div class="pv-filtros" role="group" aria-label="Filtrar">
@@ -282,7 +282,7 @@ export function pvSalvarEdicao(corpo, itens, pv, ad) {
 }
 
 // Mapa de ações do kit. `get()` devolve { itens, pv, ad } atuais (o preview pode ser trocado
-// entre renders). Liga também as setas ← → do modo «uma a uma» (uma vez, no corpo).
+// entre renders). Liga também as setas ← → do modo «uma por vez» (uma vez, no corpo).
 const LIGADOS = new WeakMap();
 const FOCO_LIGADO = new WeakSet();
 
@@ -373,7 +373,7 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
       const { pv } = ctx;
       salvar(ctx);
       if (pv.fora.has(i)) pv.fora.delete(i); else pv.fora.add(i);
-      // No «uma a uma», decidir já leva à próxima (revisão em sequência, sem 2 cliques).
+      // No «uma por vez», decidir já leva à próxima (revisão em sequência, sem 2 cliques).
       if (el.dataset.avancar && pv.fora.has(i)) {
         const vis = visiveis(ctx.itens, pv, ctx.ad);
         if (pv.cursor < vis.length - 1 && pv.filtro !== "fora") pv.cursor++;
