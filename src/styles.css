@@ -840,7 +840,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .sess-edit input, .sess-edit select,
 .sess-fase-sel select,
 .form-inline-mini select,
-.diag-disc-linha select,
 .prev-card-campos select, .prev-card-campos input { margin: 0; }
 /* Largura automática onde o campo acompanha um rótulo inline */
 .inline select, .inline input,
@@ -3692,13 +3691,6 @@ tr.item-foco > td { animation: focoPulse 2.2s ease-out; }
 /* ===== Plano de estudos do Mentor (dir. 1) ===== */
 .diag-box { margin-top: 14px; display: flex; flex-direction: column; gap: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
 .diag-disp-label { display: flex; flex-direction: column; gap: 6px; font-weight: var(--fw-medium); }
-.diag-disp-campo { display: inline-flex; align-items: center; gap: 8px; font-weight: var(--fw-regular); }
-.diag-disp-campo input { width: 110px; margin: 0; }
-.diag-niveis-titulo { margin: 0; font-weight: var(--fw-medium); }
-.diag-niveis { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; }
-.diag-disc-linha { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; justify-content: flex-start; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
-.diag-disc-nome { font-size: var(--fs-sm); flex-basis: 100%; font-weight: var(--fw-medium); }
-.diag-disc-linha select { width: 130px; flex-shrink: 0; }
 .plano-preview { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .plano-macro { display: flex; flex-wrap: wrap; gap: 6px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; font-size: var(--fs-sm); }
 .plano-macro-visual { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
@@ -3707,8 +3699,6 @@ tr.item-foco > td { animation: focoPulse 2.2s ease-out; }
 .pmc-barra { height: 9px; background: var(--surface-2); border-radius: var(--radius-pill); overflow: hidden; }
 .pmc-fill { height: 100%; background: linear-gradient(90deg, var(--amber), var(--accent-green)); border-radius: var(--radius-pill); transition: width var(--dur-3); }
 .plano-macro-info { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); flex: 1; min-width: 220px; }
-.diag-disc-linha.diag-adiada { opacity: .6; }
-.diag-adiar-lbl { white-space: nowrap; }
 .plano-dia { display: flex; gap: 14px; align-items: flex-start; }
 /* Separação clara ENTRE dias (linha + espaço), não entre tarefas. */
 .plano-dia + .plano-dia { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-strong); }
@@ -9911,3 +9901,42 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .replan-reta .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--warn)); }
 .replan-reta b { color: var(--text); }
 .replan-txt-ler { white-space: normal; overflow-wrap: anywhere; }
+
+/* v0.30b · «Ajustar o plano» (melhoria 4): escolhas rápidas de tempo, nível por disciplina em
+   segmentos, «Adiar» como botão de alternar. Sem seletor nem caixinha do sistema. */
+.diag2 { margin-top: 14px; display: flex; flex-direction: column; gap: 16px; }
+.diag2-h { margin: 0; }
+.diag2-intro { margin: -8px 0 0; max-width: 78ch; }
+.diag2-bloco { display: flex; flex-direction: column; gap: 8px; }
+.diag2-rot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-weight: var(--fw-semibold, 600); }
+.diag2-est { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-size: var(--fs-2xs, 11px); font-weight: var(--fw-semibold, 600); white-space: nowrap; }
+.diag2-est .ico { width: 11px; height: 11px; }
+.diag2-rot .muted { font-weight: var(--fw-regular); }
+.diag2-tempo-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.diag2-tempos > button { font-variant-numeric: tabular-nums; }
+.diag2-outro { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); }
+.diag2-outro input { width: 110px; margin: 0; }
+.diag2-outro input[aria-invalid="true"] { border-color: var(--danger); }
+.diag2-ajuda { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.diag2-ajuda.is-erro { color: var(--danger-ink, var(--danger)); font-weight: var(--fw-medium); }
+.diag2-regra { margin: 0; max-width: 78ch; }
+.diag2-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.diag2-disc { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
+.diag2-disc-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.diag2-disc-nome { font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.diag2-disc-motivo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.diag2-disc-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
+.diag2-disc.is-adiada .diag2-disc-nome { color: var(--muted); }
+.diag2-niveis > button:disabled { opacity: .45; cursor: not-allowed; }
+.diag2-adiar { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; }
+.diag2-adiar .ico { width: 14px; height: 14px; }
+.diag2-adiar:hover { border-color: var(--border-strong, var(--muted-2)); color: var(--text); }
+.diag2-adiar:focus-visible { outline: none; box-shadow: var(--ring); }
+.diag2-adiar.on { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); color: var(--warn-ink, var(--text)); }
+@media (pointer: coarse) {
+  .diag2-tempos > button, .diag2-niveis > button, .diag2-adiar { min-height: 40px; }
+}
+@media (max-width: 560px) {
+  .diag2-disc-ctl { width: 100%; justify-content: space-between; }
+  .diag2-tempos { flex-wrap: wrap; }
+}

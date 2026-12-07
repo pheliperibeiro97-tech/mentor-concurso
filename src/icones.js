@@ -23,6 +23,7 @@ import network from "lucide-static/icons/network.svg?raw";
 import settings from "lucide-static/icons/settings.svg?raw";
 import circleHelp from "lucide-static/icons/circle-help.svg?raw";
 import circleDashed from "lucide-static/icons/circle-dashed.svg?raw";
+import circlePause from "lucide-static/icons/circle-pause.svg?raw";
 import rocket from "lucide-static/icons/rocket.svg?raw";
 // Selos de origem
 import bookOpen from "lucide-static/icons/book-open.svg?raw";
@@ -219,6 +220,7 @@ const MAPA = {
   settings,
   "circle-help": circleHelp,
   "circle-dashed": circleDashed,
+  "circle-pause": circlePause,
   rocket,
   "book-open": bookOpen,
   bot,
