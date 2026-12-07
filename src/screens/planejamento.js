@@ -848,7 +848,7 @@ function iaRecebeHTML() {
       <li><b>Até 25 tópicos candidatos</b> do seu edital: o identificador técnico interno do tópico, o nome, a relevância, o aproveitamento nas questões, os erros pendentes e se já foi estudado.</li>
       <li><b>Um resumo do progresso</b>: dias até a prova (e se é reta final), cobertura do edital, revisões atrasadas e total de erros no caderno.</li>
     </ul>
-    <p>Esses são indicadores do seu estudo e vão como descritos acima. Não vão o seu nome, o seu e-mail, materiais, anotações nem enunciados de questões. A resposta volta como proposta; nada é gravado sem você.</p>
+    <p>Esses são indicadores do seu estudo e vão como descritos acima. O app não envia os dados do seu perfil (nome, e-mail), nem materiais, anotações ou enunciados de questões. Mas os títulos das tarefas e os nomes dos tópicos vão como você os escreveu: se algum deles tiver um nome, um e-mail ou outro dado, esse texto vai junto. A resposta volta como proposta; nada é gravado sem você.</p>
   </details>`;
 }
 
