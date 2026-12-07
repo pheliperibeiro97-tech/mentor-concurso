@@ -2,7 +2,7 @@
 // 1. Rolagem «travada»: um gesto contínuo de rolagem (dedo, touchpad) com o app gravando em segundo
 //    plano a cada 250 ms. Antes, cada gravação redesenhava a tela e devolvia a rolagem ao ponto de
 //    antes: andava ~140 px de 900. Agora a rolagem vai até o fim e o redesenho espera o gesto parar.
-// 2. Caderno: «- » virava lista (Backspace logo depois desfaz), «x / 2» não abre menu, expoente e
+// 2. Caderno: «- » é sinal de menos (lista é «* »), «x / 2» não abre menu, expoente e
 //    índice (Ctrl + . / Ctrl + ,) e o painel de símbolos (Σ).
 // 3. Modo foco: cartão largo, enunciado só um degrau acima das alternativas, A− / A+ e teclas.
 //    1b (v0.27b). Toque simples num botão não arma a inércia (o redesenho é imediato); arrastar o
@@ -86,14 +86,20 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   if (!(await p.locator(".cad-no-pag", { hasText: "Matemática" }).isVisible().catch(() => false))) { await p.locator(".cad-no-nome", { hasText: "Sem caderno" }).click(); await p.waitForTimeout(300); }
   await p.locator(".cad-no-pag", { hasText: "Matemática" }).click(); await p.waitForTimeout(700);
   const ed = p.locator("[data-cad-editor]"); await ed.click();
-  await p.keyboard.type("- ", { delay: 20 }); await p.waitForTimeout(150);
-  const virouLista = await ed.evaluate((e) => !!e.querySelector("ul"));
-  await p.keyboard.press("Backspace"); await p.waitForTimeout(150);
-  await p.keyboard.type("3 + 5 = 2", { delay: 12 });
+  // v0.27c: «- » é SEMPRE sinal de menos, sem conversão nem aviso; a lista é «* ».
+  await p.keyboard.type("- 3 + 5 = 2", { delay: 20 }); await p.waitForTimeout(150);
   const linha1 = await ed.evaluate((e) => ({ ul: !!e.querySelector("ul"), txt: e.textContent }));
-  ok("«- » vira lista, e Backspace logo depois volta ao sinal de menos", virouLista && !linha1.ul && /^-\s3 \+ 5 = 2$/.test(linha1.txt.replace(/ /g, " ")), JSON.stringify(linha1.txt));
+  const avisoMenos = (await p.locator(".toast").allTextContents()).join(" ");
+  ok("«- 3 + 5 = 2» fica como digitado: sem lista e sem aviso", !linha1.ul && /^-\s3 \+ 5 = 2$/.test(linha1.txt.replace(/\u00a0/g, " ")) && !/Virou/.test(avisoMenos), JSON.stringify(linha1.txt));
+  await p.keyboard.press("Enter"); await p.keyboard.type("x = -2 e -x - 1", { delay: 12 }); await p.waitForTimeout(100);
+  ok("sinal de menos no meio e no começo de termos fica intacto", /x = -2 e -x - 1/.test((await ed.textContent()).replace(/\u00a0/g, " ")) && !(await ed.evaluate((e) => !!e.querySelector("ul"))));
+  await p.keyboard.press("Enter"); await p.keyboard.type("* ", { delay: 20 }); await p.waitForTimeout(150);
+  const virouLista = await ed.evaluate((e) => !!e.querySelector("ul"));
+  await p.keyboard.type("item", { delay: 12 });
+  ok("«* » cria a lista com tópicos", virouLista && (await ed.evaluate((e) => e.querySelector("ul li")?.textContent)) === "item");
+  await p.keyboard.press("Enter"); await p.keyboard.press("Enter"); await p.waitForTimeout(100);
   await p.keyboard.press("Enter"); await p.keyboard.type("x / 2 = 4", { delay: 12 }); await p.waitForTimeout(150);
-  ok("«x / 2 = 4» fica como texto, sem abrir o menu", (await p.locator(".rt-slash-menu").count()) === 0 && /x \/ 2 = 4/.test((await ed.textContent()).replace(/ /g, " ")));
+  ok("«x / 2 = 4» fica como texto, sem abrir o menu", (await p.locator(".rt-slash-menu").count()) === 0 && /x \/ 2 = 4/.test((await ed.textContent()).replace(/\u00a0/g, " ")));
   await p.keyboard.press("Enter"); await p.keyboard.type("x", { delay: 12 }); await p.keyboard.press("Control+."); await p.keyboard.type("2", { delay: 12 }); await p.keyboard.press("Control+.");
   await p.keyboard.type(" + a", { delay: 12 }); await p.keyboard.press("Control+,"); await p.keyboard.type("1", { delay: 12 }); await p.keyboard.press("Control+,");
   const sup = await ed.evaluate((e) => ({ sup: e.querySelector("sup")?.textContent, sub: e.querySelector("sub")?.textContent }));
@@ -101,8 +107,10 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await p.keyboard.press("Enter"); await p.keyboard.type("10 ", { delay: 12 });
   await p.locator('.rt-toolbar [data-rt="math"]').dispatchEvent("mousedown"); await p.waitForTimeout(250);
   ok("botão Σ abre o painel de expressão", (await p.locator(".rt-mat").count()) === 1);
+  const limite = (await p.locator(".rt-mat-limite").innerText().catch(() => "")).replace(/\s+/g, " ");
+  ok("painel Σ diz o que o caderno desenha e o que ainda não (fração em linha, matriz e sistema não)", /em linha/.test(limite) && /Fração fica em linha/.test(limite) && /matriz e sistema com chave ainda não/.test(limite), limite);
   await p.locator('.rt-mat [data-sim="÷"]').click(); await p.keyboard.type(" 2", { delay: 12 });
-  ok("o símbolo do painel entra no ponto do cursor", /10 ÷ 2/.test((await ed.textContent()).replace(/ /g, " ")));
+  ok("o símbolo do painel entra no ponto do cursor", /10 ÷ 2/.test((await ed.textContent()).replace(/\u00a0/g, " ")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(1500);
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(400);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Matemática financeira").conteudoHTML);
@@ -156,7 +164,10 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     word: amostra("word"),
     katex: amostra("katex"),
     latex: { html: "", txt: "Montante $M = C(1+i)^n$ e Bhaskara \\[x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}\\]. Custa R$ 10,00 e R$ 20,00." },
+    simples: { html: "", txt: "Juros: $M = C(1+i)^n$ e soma $\\sum_{i=1}^{n} x_i$." },
+    matriz: { html: "", txt: "Identidade: $$\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$$" },
   };
+  const avisos = async () => { const t = (await p.locator(".toast").allTextContents()).join(" | "); await p.evaluate(() => document.querySelectorAll(".toast").forEach((x) => x.remove())); return t; };
   for (const n of Object.keys(casos)) await p.evaluate((t) => window.app.store.addResumo({ titulo: t, conteudoHTML: "<p><br></p>" }), "Colar " + n);
   await p.evaluate(() => window.app.navigate("resumos")); await p.waitForTimeout(800);
   if (!(await p.locator(".cad-no-pag", { hasText: "Colar word" }).isVisible().catch(() => false))) { await p.locator(".cad-no-nome", { hasText: "Sem caderno" }).click(); await p.waitForTimeout(300); }
@@ -178,7 +189,16 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   const k = await colar("katex");
   ok("colar de página com KaTeX: uma vez só, com expoente e índice (antes vinha duplicada e achatada)", /O montante é M = C\(1 \+ i\)<sup>n<\/sup>, e as raízes/.test(k) && !/katex/.test(k) && (k.match(/M = C/g) || []).length === 1, k.slice(0, 160));
   ok("colar de página com KaTeX: frações, raiz, limite e combinação legíveis", /C\(n, p\) = n!\/\(p!\(n − p\)!\)/.test(k) && /lim<sub>x→0<\/sub>/.test(k) && /∛27 = 3/.test(k));
+  await avisos();
   const l = await colar("latex");
+  const avL = await avisos();
+  ok("colar com fração: avisa que a fração ficou em linha (v0.27c)", /Fórmula colada: a fração ficou em linha/i.test(avL), avL.slice(0, 160));
+  await colar("simples");
+  const avS = await avisos();
+  ok("colar só com expoente e índice: nenhum aviso (nada mudou de forma)", !/Fórmula colada/.test(avS), avS.slice(0, 120));
+  const mz = await colar("matriz");
+  const avM = await avisos();
+  ok("colar matriz: avisa que ficou numa linha só e que o caderno ainda não desenha", /a matriz ficou numa linha só[\s\S]*ainda não desenha/.test(avM), `${avM.slice(0, 160)} · ${mz.slice(0, 80)}`);
   ok("colar LaTeX em texto: vira expressão; «R$ 10,00» fica como dinheiro", /M = C\(1 \+ i\)<sup>n<\/sup>/.test(l) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)\./.test(l) && /R\$ 10,00 e R\$ 20,00/.test(l), l.slice(0, 200));
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(1200);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Colar word").conteudoHTML);
@@ -263,9 +283,70 @@ for (const [w, h] of [[1366, 768], [390, 844]]) {
   ok("imprimir: filtro «Cai em prova» e sem comentários", /Página 2/.test(t2) && !/Página 4/.test(t2) && !/Comentário do grifo/.test(t2) && /só cai em prova/.test(t2), t2.replace(/\s+/g, " ").slice(0, 120));
   await p.locator('[data-lr-ir="2"]').click(); await p.waitForTimeout(400);
   ok("grifos e notas: «Ir para a página» fecha a tela e leva à pág. 2", (await p.locator(".leitor-resumo").count()) === 0 && (await campo.inputValue()) === "2");
-  await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(300); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  // v0.27c (auditoria do #138): janela modal de verdade — Tab e Shift+Tab presos nela, leitor
+  // atrás inerte, Esc devolve o foco ao botão que abriu.
+  await p.locator("[data-ver-grifos]").focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+  const ondeFoco = () => p.evaluate(() => { const a = document.activeElement; const c = document.querySelector(".leitor-resumo"); return { dentro: !!(c && c.contains(a)), id: a ? (a.getAttribute("data-lr-cor") || [...a.attributes].map((x) => x.name).find((n) => n.startsWith("data-lr")) || a.className) : "" }; });
+  const foraTab = [], foraShift = []; const visitados = new Set();
+  for (let i = 0; i < 14; i++) { await p.keyboard.press("Tab"); const f = await ondeFoco(); visitados.add(f.id); if (!f.dentro) foraTab.push(f.id); }
+  for (let i = 0; i < 14; i++) { await p.keyboard.press("Shift+Tab"); const f = await ondeFoco(); if (!f.dentro) foraShift.push(f.id); }
+  ok("grifos e notas: Tab circula só dentro da janela (14 vezes, passando por todos os controles)", !foraTab.length && visitados.size >= 6, JSON.stringify({ fora: foraTab, visitados: [...visitados] }));
+  ok("grifos e notas: Shift+Tab também fica preso dentro", !foraShift.length, JSON.stringify(foraShift));
+  await p.locator("[data-lr-imprimir]").focus(); await p.keyboard.press("Shift+Tab");
+  const ehUltimo = await p.evaluate(() => { const f = [...document.querySelectorAll(".leitor-resumo button:not(:disabled), .leitor-resumo [tabindex='0']")]; return f[f.length - 1] === document.activeElement; });
+  ok("grifos e notas: Shift+Tab no primeiro controle (Imprimir) vai ao último da janela", ehUltimo);
+  await p.keyboard.press("Tab"); const pri = await ondeFoco();
+  ok("grifos e notas: Tab no último volta ao primeiro (Imprimir)", pri.id === "data-lr-imprimir", pri.id);
+  ok("grifos e notas: o leitor atrás fica inerte (fora do Tab e do leitor de tela)", await p.evaluate(() => document.querySelector(".leitor").inert === true));
+  await p.evaluate(() => document.querySelector(".leitor-pag-num")?.focus()); const roubo = await ondeFoco();
+  ok("grifos e notas: foco que tenta ir para trás volta para a janela", roubo.dentro, roubo.id);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
   ok("grifos e notas: Esc volta à leitura sem fechar o leitor", (await p.locator(".leitor-resumo").count()) === 0 && (await p.locator(".leitor").count()) === 1);
+  ok("grifos e notas: ao fechar, o foco volta ao botão que abriu e o leitor deixa de ser inerte", await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute("data-ver-grifos") && document.querySelector(".leitor").inert === false));
+  await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(300); await p.locator("[data-lr-fechar]").click(); await p.waitForTimeout(200);
+  ok("grifos e notas: botão Fechar também devolve o foco", await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute("data-ver-grifos")));
   ok("leitor: sem erro de página", !erros.length, erros[0] || "");
+  await ctx.close();
+}
+
+// ---------- 4b. «Grifos e notas» no celular: alvos de toque e teclado (v0.27c) ----------
+for (const [w, h] of [[390, 844], [360, 780]]) {
+  const { ctx, p, erros } = await sessao({ w, h });
+  const docId = await p.evaluate(() => {
+    const st = window.app.store; const top = st.get().topicos[0];
+    const pags = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, texto: `Capítulo ${i + 1}\n` + Array.from({ length: 8 }, (_, k) => `Parágrafo ${k + 1} do capítulo ${i + 1}, texto de estudo.`).join("\n") }));
+    st.addDocumento({ titulo: "Apostila do celular", texto: pags.map((x) => x.texto).join("\n\n"), topicoId: top.id, topicoIds: [top.id], origem: "importado", paginas: pags });
+    const d = st.get().documentos.find((x) => x.titulo === "Apostila do celular");
+    const a = st.addAnotacao({ docId: d.id, pagina: 2, inicio: 10, fim: 40, cor: "vermelho" }); st.editarAnotacao(a.id, { nota: "Cai sempre." });
+    st.addAnotacao({ docId: d.id, pagina: 3, inicio: 10, fim: 40, cor: "amarelo" });
+    st.addAnotacao({ docId: d.id, pagina: 4, inicio: 10, fim: 40, cor: "verde" });
+    st.addNotaRapida({ texto: `${d.titulo} (pág. 3)\nNota da página três.`, tela: "leitor", docId: d.id, pagina: 3 });
+    return d.id;
+  });
+  await p.evaluate(async (id) => { const m = await import("/src/leitor.js"); await m.abrirLeitor(window.app, id); }, docId);
+  await p.waitForSelector(".leitor"); await p.waitForTimeout(400);
+  if (!(await p.locator("[data-ver-grifos]").isVisible())) { await p.locator('[data-aba="notas"]').click(); await p.waitForTimeout(250); }
+  await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(400);
+  const m = await p.evaluate(() => {
+    const els = [...document.querySelectorAll(".leitor-resumo button")];
+    const caixas = els.map((e) => { const r = e.getBoundingClientRect(); return { q: e.getAttribute("data-lr-cor") || [...e.attributes].map((x) => x.name).find((n) => n.startsWith("data-lr")), w: Math.round(r.width), h: Math.round(r.height), r }; });
+    let sobrepoe = [];
+    for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) { const x = caixas[i].r, y = caixas[j].r; if (x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5) sobrepoe.push(caixas[i].q + "×" + caixas[j].q); }
+    const chip = document.querySelector('.lr-chip[data-lr-cor="todas"]'); const antes = getComputedStyle(chip, "::before");
+    const l = document.querySelector(".leitor-resumo");
+    return { pequenos: caixas.filter((c) => c.w < 44 || c.h < 44).map((c) => `${c.q} ${c.w}×${c.h}`), sobrepoe, desenhoChip: Math.round(chip.getBoundingClientRect().height - parseFloat(antes.top) - parseFloat(antes.bottom)), lateral: l.scrollWidth - l.clientWidth };
+  });
+  ok(`grifos ${w}: todos os botões com área de toque ≥ 44 × 44 px`, !m.pequenos.length, JSON.stringify(m.pequenos));
+  ok(`grifos ${w}: nenhum alvo sobrepõe outro`, !m.sobrepoe.length, JSON.stringify(m.sobrepoe));
+  ok(`grifos ${w}: o filtro continua desenhado com 30 px`, m.desenhoChip === 30, `${m.desenhoChip} px`);
+  ok(`grifos ${w}: sem rolagem lateral`, m.lateral <= 1, String(m.lateral));
+  const dentro = () => p.evaluate(() => document.querySelector(".leitor-resumo").contains(document.activeElement));
+  let fora = 0; for (let i = 0; i < 16; i++) { await p.keyboard.press(i % 2 ? "Tab" : "Shift+Tab"); if (!(await dentro())) fora++; }
+  for (let i = 0; i < 12; i++) { await p.keyboard.press("Tab"); if (!(await dentro())) fora++; }
+  ok(`grifos ${w}: Tab e Shift+Tab presos na janela`, fora === 0, String(fora));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  ok(`grifos ${w}: Esc fecha e devolve o foco ao botão`, (await p.locator(".leitor-resumo").count()) === 0 && (await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute("data-ver-grifos"))));
+  ok(`grifos ${w}: sem erro de página`, !erros.length, erros[0] || "");
   await ctx.close();
 }
 
@@ -387,20 +468,29 @@ for (const [w, h] of [[1366, 768], [390, 844]]) {
 }
 
 // ---------- 6. Compositor do chat ----------
-for (const [w, h] of [[1366, 768], [390, 844]]) {
+for (const [w, h] of [[1366, 768], [390, 844], [360, 780]]) {
   const { ctx, p, erros } = await sessao({ w, h });
   await p.evaluate(() => window.app.store.setConfig({ iaProvider: "gemini", iaKey: "chave-falsa" }));
   if (await p.locator("[data-tb-mentor]").isVisible()) await p.click("[data-tb-mentor]"); else await p.evaluate(() => window.app.perguntarNoChat());
   await p.waitForTimeout(600);
   const m = await p.evaluate(() => {
     const r = (s) => document.querySelector(s).getBoundingClientRect();
+    // Desenho = caixa menos a borda transparente (v0.27c: no celular a caixa de toque é maior).
+    const vis = (s) => { const b = r(s), cs = getComputedStyle(document.querySelector(s)), bw = parseFloat(cs.borderTopWidth) || 0; return { left: b.left + bw, right: b.right - bw, top: b.top + bw, bottom: b.bottom - bw, width: b.width - 2 * bw, height: b.height - 2 * bw }; };
     const c = r("#chat-in"), a = r(".chat-clip"), mi = r(".chat-mic"), e = r("#chat-send");
-    return { ordem: a.left >= c.right - 1 && mi.left > a.left && e.left > mi.left, cy: [c, a, mi, e].map((b) => Math.round(b.top + b.height / 2)), lado: [a, mi, e].map((b) => [Math.round(b.width), Math.round(b.height)]) };
+    const va = vis(".chat-clip"), vm = vis(".chat-mic"), ve = vis("#chat-send");
+    const cruza = (x, y) => x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5;
+    const caixas = [c, a, mi, e]; let sobrepoe = 0;
+    for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) if (cruza(caixas[i], caixas[j])) sobrepoe++;
+    const painel = document.querySelector("#chat-panel").getBoundingClientRect();
+    return { ordem: a.left >= c.right - 1 && mi.left > a.left && e.left > mi.left, cy: [c, va, vm, ve].map((b) => Math.round(b.top + b.height / 2)), lado: [va, vm, ve].map((b) => [Math.round(b.width), Math.round(b.height)]), toque: [a, mi, e].map((b) => [Math.round(b.width), Math.round(b.height)]), sobrepoe, campo: Math.round(c.width), dentro: e.right <= painel.right + 0.5 };
   });
-  const alvo = w <= 560 ? 36 : 38;
+  const alvo = w <= 560 ? 36 : 38, toque = w <= 560 ? 44 : 38;
   ok(`compositor ${w}: anexar fica à direita do campo, junto do microfone e do enviar`, m.ordem);
   ok(`compositor ${w}: campo e os três botões alinhados (centro ±1 px)`, Math.max(...m.cy) - Math.min(...m.cy) <= 1, JSON.stringify(m.cy));
-  ok(`compositor ${w}: botões de ${alvo} px`, m.lado.every(([x, y]) => x === alvo && y === alvo), JSON.stringify(m.lado));
+  ok(`compositor ${w}: desenho dos botões com ${alvo} px`, m.lado.every(([x, y]) => x === alvo && y === alvo), JSON.stringify(m.lado));
+  ok(`compositor ${w}: área de toque de ${toque} × ${toque} px, sem sobreposição e dentro do painel`, m.toque.every(([x, y]) => x >= toque && y >= toque) && !m.sobrepoe && m.dentro, JSON.stringify({ toque: m.toque, sobrepoe: m.sobrepoe }));
+  if (w <= 560) ok(`compositor ${w}: o campo de mensagem continua largo (≥ 190 px)`, m.campo >= 190, `${m.campo} px`);
   await p.locator(".chat-clip").focus();
   const [esc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), p.keyboard.press("Enter")]);
   ok(`compositor ${w}: anexar abre pelo teclado`, !!esc);

@@ -9718,3 +9718,33 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 /* Mudo, a onda fica reta e não diz nada: sai, e o aviso cabe numa linha no painel do computador. */
 .chat-ditado.gravando.mudo .chat-ditado-onda { display: none; }
 @media (max-width: 420px) { .chat-ditado.gravando.mudo .chat-ditado-tempo { display: none; } }
+
+/* ===== v0.27c — Alvos de toque (auditoria do PR #138) =====
+   O desenho continua compacto (botão de 36 px, filtro de 30 px), mas a ÁREA de toque passa a ter
+   44 px: a caixa do botão cresce com borda transparente (o fundo pinta só por dentro dela) ou um
+   pseudo-elemento desenha o visual dentro de uma caixa maior. Nada se sobrepõe: as caixas encostam
+   umas nas outras em vez de usar `gap`. */
+@media (max-width: 560px) {
+  #chat-panel .chat-input { gap: 0; padding: 8px 4px 8px 10px; }
+  #chat-panel .chat-input > textarea { margin-right: 2px; }
+  #chat-panel .chat-input .chat-clip,
+  #chat-panel .chat-input .chat-mic,
+  #chat-panel .chat-input #chat-send { width: 44px; height: 44px; min-width: 44px; margin-bottom: -4px; border: 4px solid transparent; background-clip: padding-box; border-radius: 14px; }
+  #chat-panel .chat-input .chat-clip:focus-visible,
+  #chat-panel .chat-input .chat-mic:focus-visible,
+  #chat-panel .chat-input #chat-send:focus-visible { box-shadow: none; outline: 2px solid var(--primary); outline-offset: -3px; }
+}
+@media (max-width: 760px) {
+  .lr-chips { gap: 0 6px; }
+  .lr-chip { position: relative; z-index: 0; height: 44px; border-color: transparent; background: transparent; }
+  .lr-chip::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--surface); }
+  .lr-chip:hover:not(:disabled) { border-color: transparent; }
+  .lr-chip.on { background: transparent; border-color: transparent; }
+  .lr-chip.on::before { background: var(--primary-soft); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+  .lr-chip:focus-visible { box-shadow: none; }
+  .lr-chip:focus-visible::before { box-shadow: var(--ring); }
+  .lr-chave { height: 44px; }
+  .lr-filtros { row-gap: 0; padding-top: 2px; padding-bottom: 2px; }
+  .lr-ir { min-height: 44px; padding: 0 2px; }
+  .lr-topo .btn-sm { min-width: 44px; min-height: 44px; }
+}

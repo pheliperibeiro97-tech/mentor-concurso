@@ -4,18 +4,19 @@
 //    marca-texto e cor do texto, listas (tópicos, numerada, TAREFAS), citação, destaque,
 //    divisória, bloco recolhível, tabela, código, link, recuo, desfazer/refazer, limpar;
 //  - menu «/» no começo de um bloco (filtra enquanto digita; Enter aplica);
-//  - atalhos de digitação: «# », «## », «### », «- », «* », «1. », «[] », «> », «! », «---»;
+//  - atalhos de digitação: «# », «## », «### », «* », «1. », «[] », «> », «! », «---»;
+//    «- » NÃO é atalho (v0.27c): é o sinal de menos de quem escreve conta («- 3 + 5»). Lista com
+//    tópicos: «* », a barra ou o menu «/».
 //  - Ctrl+B/I/U (nativos), Ctrl+K (link), Tab/Shift+Tab (recuo);
 //  - lista de tarefas: clicar no quadradinho marca/desmarca;
 //  - EXPRESSÃO MATEMÁTICA (v0.27): expoente (x²), índice (x₂) e símbolos (− × ÷ √ π ≤ ≥…), pela
 //    barra, pelo menu «/» ou por Ctrl + . e Ctrl + , ;
-//  - Backspace logo depois de um atalho de digitação desfaz o atalho: «- 3 + 5» virava lista com
-//    tópicos e o sinal de menos sumia, sem caminho óbvio de volta (relato do usuário, 06/12/2026).
+//  - Backspace logo depois de um atalho de digitação desfaz o atalho (volta ao texto digitado).
 // As CORES viram CLASSES (rt-mk-*/rt-tx-*): o sanitizador apaga `style` e `<font>` — por isso o
 // marca-texto e a cor do texto sumiam ao salvar (defeito antigo, achado em 01/12/2026).
 import { icone } from "./icones.js";
 import { esc } from "./util.js";
-import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML } from "./colar-matematica.js";
+import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML, formulasEmLinha, AVISO_FORMATOS_MAT } from "./colar-matematica.js";
 
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
@@ -362,7 +363,7 @@ function fecharMenuSlash() {
 
 // ---------------------------------------------------------------- atalhos de digitação
 const ATALHOS = [
-  [/^###$/, "h3"], [/^##$/, "h2"], [/^#$/, "h1"], [/^[-*]$/, "ul"], [/^1[.)]$/, "ol"],
+  [/^###$/, "h3"], [/^##$/, "h2"], [/^#$/, "h1"], [/^\*$/, "ul"], [/^1[.)]$/, "ol"],
   [/^\[\s?\]$/, "check"], [/^>$/, "quote"], [/^!$/, "callout"],
 ];
 
@@ -602,7 +603,8 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
         <button type="button" class="rt-mat-modo" data-mat="sub" aria-pressed="false" title="Índice: liga e desliga (Ctrl + ,)"><span class="rt-mat-ex" aria-hidden="true">x<sub>2</sub></span>Índice</button>
       </div>
       <div class="rt-mat-grade" role="group" aria-label="Símbolos">${SIMBOLOS_MAT.map(([c, nome]) => `<button type="button" class="rt-mat-sim" data-sim="${esc(c)}" title="${esc(nome)}" aria-label="${esc(nome)}">${esc(c)}</button>`).join("")}</div>
-      <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>`;
+      <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>
+      <p class="rt-mat-dica rt-mat-limite">${esc(AVISO_FORMATOS_MAT)} Fração fica em linha, como (a + b)/c. Fração em dois andares, matriz e sistema com chave ainda não são desenhados.</p>`;
     document.body.appendChild(p);
     painelMat = p;
     ancora && ancora.setAttribute && ancora.setAttribute("aria-expanded", "true");
@@ -643,7 +645,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   // Pelo menu «/» (teclado): o painel abre junto do cursor, já com o foco nele.
   ed._rtAbrirMat = () => setTimeout(() => abrirMat(null, { focarPainel: true }), 0);
 
-  // Atalho de digitação recém-aplicado («- » virou lista): Backspace logo em seguida volta ao texto.
+  // Atalho de digitação recém-aplicado («* » virou lista): Backspace logo em seguida volta ao texto.
   let atalhoRecente = false;
   const NOME_ATALHO = { ul: "lista com tópicos", ol: "lista numerada", check: "lista de tarefas", quote: "citação", callout: "destaque", h1: "título", h2: "título", h3: "título" };
   function avisarAtalho(id) {
@@ -651,8 +653,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     try { n = Number(localStorage.getItem("mentor_rt_dica_atalho_v1")) || 0; } catch (_) { /* sem armazenamento */ }
     if (n >= 3) return;
     try { localStorage.setItem("mentor_rt_dica_atalho_v1", String(n + 1)); } catch (_) { /* sem armazenamento */ }
-    const conta = id === "ul" ? " Era um sinal de menos?" : "";
-    import("./ui.js").then(({ toast }) => toast(`Virou ${NOME_ATALHO[id] || "outro bloco"}.${conta} Aperte Backspace para voltar ao que você digitou.`, "ok", { duracao: 6000 }));
+        import("./ui.js").then(({ toast }) => toast(`Virou ${NOME_ATALHO[id] || "outro bloco"}. Aperte Backspace para voltar ao que você digitou.`, "ok", { duracao: 6000 }));
   }
 
   ed.addEventListener("keydown", (e) => {
@@ -661,7 +662,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     if (atalhoRecente && e.key === "Backspace" && !mod && !e.shiftKey && !e.altKey && getSelection().isCollapsed) {
       atalhoRecente = false;
       e.preventDefault();
-      hist.desfazer(); // volta ao texto de antes do atalho («-»)…
+      hist.desfazer(); // volta ao texto de antes do atalho («*»)…
       document.execCommand("insertText", false, " "); // …com o espaço que disparou o atalho
       return;
     }
@@ -741,11 +742,23 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       if (comFormula == null) return;
       e.preventDefault();
       op(() => document.execCommand("insertHTML", false, comFormula));
+      avisarFormaEmLinha(dt.getData("text/plain"));
       return;
     }
     e.preventDefault();
     op(() => document.execCommand("insertHTML", false, limparColagem(htmlColado)));
+    avisarFormaEmLinha(htmlColado);
   });
+  // Fração, matriz ou sistema colados: diz o que mudou de forma (o resto da fórmula fica fiel).
+  function avisarFormaEmLinha(fonte) {
+    const em = formulasEmLinha(fonte);
+    if (!em.length) return;
+    const partes = [];
+    if (em.includes("fração")) partes.push("a fração ficou em linha, como (a + b)/c");
+    const blocos = em.filter((x) => x !== "fração");
+    if (blocos.length) partes.push(`${blocos.map((x) => (x === "matriz" ? "a matriz" : "o sistema")).join(" e ")} ficou numa linha só, com ponto e vírgula entre as linhas (o caderno ainda não desenha essas estruturas)`);
+    import("./ui.js").then(({ toast }) => toast(`Fórmula colada: ${partes.join("; ")}. Confira se ficou legível.`, "ok", { duracao: 8000 }));
+  }
   ed.addEventListener("blur", () => setTimeout(() => { if (!ed.contains(document.activeElement)) fecharMenuSlash(); }, 150));
   // Lista de tarefas: o quadradinho é o ::before do <li> (clique na margem esquerda).
   ed.addEventListener("mousedown", (e) => {
