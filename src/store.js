@@ -132,7 +132,7 @@ function defaultState() {
 // tentativa de cada questão errada, fora as tiradas do caderno, mais os erros manuais).
 function sinaisPorTopico(state) {
   const porTop = new Map();
-  const sinal = (id) => { if (!porTop.has(id)) porTop.set(id, { q: 0, ok: 0, ultimo: "", errosPend: 0 }); return porTop.get(id); };
+  const sinal = (id) => { if (!porTop.has(id)) porTop.set(id, { q: 0, ok: 0, ultimo: "", errosPend: 0, pend: [] }); return porTop.get(id); };
   const ultimaPorQuestao = new Map();
   for (const t of state.tentativas || []) {
     if (!t.topicoId) continue;
@@ -143,8 +143,11 @@ function sinaisPorTopico(state) {
     const ant = ultimaPorQuestao.get(t.questaoId);
     if (!ant || (t.data || "") >= (ant.data || "")) ultimaPorQuestao.set(t.questaoId, t);
   }
-  for (const t of ultimaPorQuestao.values()) if (t.topicoId && !t.acertou && !t.foraDoCaderno) sinal(t.topicoId).errosPend++;
-  for (const e of state.errosManuais || []) if (e.topicoId) sinal(e.topicoId).errosPend++;
+  // `pend`: QUAIS são os erros pendentes (questão cuja última tentativa errou; erro manual), do
+  // mais recente ao mais antigo. Quem monta «Refazer N erros de X» sabe exatamente o que cobre.
+  for (const t of ultimaPorQuestao.values()) if (t.topicoId && !t.acertou && !t.foraDoCaderno) { const x = sinal(t.topicoId); x.errosPend++; x.pend.push({ questaoId: t.questaoId, data: t.data || "" }); }
+  for (const e of state.errosManuais || []) if (e.topicoId) { const x = sinal(e.topicoId); x.errosPend++; x.pend.push({ manualId: e.id, data: e.data || "" }); }
+  for (const x of porTop.values()) x.pend.sort((a, b) => (a.data < b.data ? 1 : -1));
   for (const s of state.sessoes || []) {
     if (!s.topicoId) continue;
     const d = s.data ? diaLocal(s.data) : "";
@@ -10365,6 +10368,10 @@ export const store = {
     const reta = m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30;
     if (reta) {
       const sinais = sinaisPorTopico(state);
+      // Ids do CADERNO que «Refazer N erros de X» cobre: as tentativas erradas (ainda no caderno)
+      // das N questões pendentes incluídas, e os erros manuais incluídos. Uma questão errada e
+      // depois acertada NÃO está pendente: a tentativa errada dela continua só na tarefa geral.
+      const idsDoCaderno = (itens) => itens.flatMap((it) => (it.manualId ? [it.manualId] : state.tentativas.filter((x) => x.questaoId === it.questaoId && !x.acertou && !x.foraDoCaderno).map((x) => x.id)));
       const nomeCurto = (t) => nomeTopicoCurto(t.nome);
       const relevantes = [], direcionadas = [];
       for (const t of state.topicos) {
@@ -10378,7 +10385,7 @@ export const store = {
         const dir = praticaDirecionada(sn);
         if (!dir) continue;
         const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
-        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id, cobreErros: dir.tipo === "erros" } });
+        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id, cobreErros: dir.tipo === "erros" ? idsDoCaderno(sn.pend.slice(0, n)) : null } });
       }
       const top = (l, k) => l.sort((a, b) => b.ord - a.ord).slice(0, k).map((x) => x.s);
       sugestoes.push(...top(relevantes, 4), ...top(direcionadas, 4));
@@ -10406,13 +10413,12 @@ export const store = {
     for (const t of state.topicos.filter((x) => x.previsaoAula && (!reta || pesoEfetivo(x) >= 50)).slice(0, 3)) {
       sugestoes.push({ titulo: `Preparar próxima aula: ${t.nome}`, categoria: "Não definida", topicoId: t.id });
     }
-    // Caderno de erros: o erro de um tópico que já tem «Refazer N erros de X» nesta lista fica
-    // na tarefa DO TÓPICO; a tarefa geral conta só os demais (sem tópico, ou de tópico que não
-    // entrou na lista). Assim nenhum erro é contado duas vezes. Vai para o começo: é revisão.
-    const cobertos = new Set(sugestoes.filter((x) => x.cobreErros && x.topicoId).map((x) => x.topicoId));
-    const topDoErro = (e) => e.topicoId || (e.questao && e.questao.topicoId) || null;
+    // Caderno de erros: cada erro (por id) conta UMA vez. O que «Refazer N erros de X» cobre
+    // (`cobreErros`, ids) fica na tarefa do tópico; a tarefa geral conta todo o resto do caderno,
+    // inclusive tentativas erradas de questões já acertadas depois. Vai para o começo: é revisão.
+    const cobertos = new Set(sugestoes.flatMap((x) => x.cobreErros || []));
     const errosCaderno = this.cadernoErros();
-    const restantes = errosCaderno.filter((e) => !cobertos.has(topDoErro(e))).length;
+    const restantes = errosCaderno.filter((e) => !cobertos.has(e.id)).length;
     if (restantes > 0) {
       const outros = restantes < errosCaderno.length;
       sugestoes.splice(venc > 0 ? 1 : 0, 0, { titulo: `Refazer e revisar ${restantes} ${outros ? (restantes === 1 ? "outro erro" : "outros erros") : restantes === 1 ? "erro" : "erros"} do caderno`, categoria: "Revisão", topicoId: null });

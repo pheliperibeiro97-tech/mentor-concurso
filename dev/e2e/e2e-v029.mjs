@@ -141,18 +141,39 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   ok("Avulsas na reta: sem classificação, Média e «Não cai» sem sinal ficam fora", !sv.C.length && !sv.D.length && !sv.E.length);
   ok("Avulsas na reta: destaque de relevância Baixa e aula prevista de tópico sem classificação ficam fora", !sv.F.length && !sv.H.length, JSON.stringify([sv.F, sv.H]));
   ok("Avulsas na reta: tópico Alta ainda não estudado recebe estudo, uma vez só", sv.G.length === 1 && /^Materiais: Estudar Tópico G alta novo \(relevância 95%\)/.test(sv.G[0]), JSON.stringify(sv.G));
-  // Itens informativos fora da lista; erros do caderno sem contagem dupla.
+  // Itens informativos fora da lista; cada erro do caderno conta UMA vez (por id, não por tópico).
   const cad = await st(p, () => {
-    const s = window.app.store; const sug = s.sugerirPlano();
-    const cobertos = new Set(sug.filter((x) => x.cobreErros).map((x) => x.topicoId));
-    const top = (e) => e.topicoId || (e.questao && e.questao.topicoId) || null;
-    const todos = s.cadernoErros();
-    const esperado = todos.filter((e) => !cobertos.has(top(e))).length;
+    const s = window.app.store; const st0 = s.get();
+    const d = st0.disciplinas.find((x) => x.nome === "Direito Tributário");
+    const X = s.addTopico(d.id, "Tópico X erro corrigido", true);
+    const q1 = s.addQuestao({ topicoId: X.id, enunciado: "X1", alternativas: ["c", "e"], gabarito: 0 });
+    const q2 = s.addQuestao({ topicoId: X.id, enunciado: "X2", alternativas: ["c", "e"], gabarito: 0 });
+    s.registrarTentativa({ questaoId: q1.id, escolha: 1, tempoSeg: 60 }); // errou…
+    s.registrarTentativa({ questaoId: q1.id, escolha: 0, tempoSeg: 60 }); // …e acertou depois
+    s.registrarTentativa({ questaoId: q2.id, escolha: 1, tempoSeg: 60 }); // errou e segue pendente
+    s.addErroManual({ topicoId: X.id, descricao: "Erro anotado à mão em X", correto: "c" });
+    const tent = s.get().tentativas;
+    const q1Errada = tent.find((t) => t.questaoId === q1.id && !t.acertou).id;
+    const q2Errada = tent.find((t) => t.questaoId === q2.id && !t.acertou).id;
+    const manual = s.get().errosManuais.find((e) => e.descricao === "Erro anotado à mão em X").id;
+    const sug = s.sugerirPlano();
+    const todos = s.cadernoErros().map((e) => e.id);
+    const ids = sug.flatMap((x) => x.cobreErros || []);
+    const tarefaX = sug.find((x) => x.topicoId === X.id);
     const geral = sug.find((x) => /do caderno$/.test(x.titulo));
-    return { info: sug.filter((x) => /^Reta final|Tudo em dia/.test(x.titulo)).length, cobertos: cobertos.size, total: todos.length, esperado, geral: geral ? geral.titulo : "" };
+    const nGeral = geral ? +(/(\d+)/.exec(geral.titulo) || [0, 0])[1] : 0;
+    return {
+      info: sug.filter((x) => /^Reta final|Tudo em dia/.test(x.titulo)).length,
+      tarefaX: tarefaX ? tarefaX.titulo : "", cobreX: tarefaX ? tarefaX.cobreErros : [],
+      q1NoCaderno: todos.includes(q1Errada), q1Coberta: ids.includes(q1Errada), q2Coberta: ids.includes(q2Errada), manualCoberto: ids.includes(manual),
+      semRepetir: new Set(ids).size === ids.length, todosNoCaderno: ids.every((id) => todos.includes(id)),
+      total: todos.length, cobertos: ids.length, nGeral, geral: geral ? geral.titulo : "",
+    };
   });
   ok("Avulsas: «Reta final…» e «Tudo em dia» não são itens selecionáveis", cad.info === 0);
-  ok("Avulsas: a tarefa geral do caderno conta só os erros sem tarefa do próprio tópico", cad.cobertos > 0 && (cad.esperado ? cad.geral.includes(`${cad.esperado} outros erros do caderno`) || cad.geral.includes(`${cad.esperado} outro erro do caderno`) : !cad.geral), JSON.stringify(cad));
+  ok("Avulsas: «Refazer 2 erros de X» cobre a questão pendente e o erro manual, por id", /^Refazer 2 erros de Tópico X/.test(cad.tarefaX) && cad.q2Coberta && cad.manualCoberto && cad.cobreX.length === 2, JSON.stringify(cad));
+  ok("Avulsas: a tentativa errada de questão acertada depois segue no caderno e fica na tarefa geral", cad.q1NoCaderno && !cad.q1Coberta);
+  ok("Avulsas: cada erro do caderno aparece uma única vez (por tópico + geral = total)", cad.semRepetir && cad.todosNoCaderno && cad.cobertos + cad.nGeral === cad.total && /outros erros do caderno$/.test(cad.geral), `${cad.cobertos} + ${cad.nGeral} = ${cad.total}`);
   // Painel: linhas de leitura, sem campo permanente; edição sob demanda; adicionar.
   await ir(p, "planejamento");
   await p.evaluate(() => document.querySelector('[data-action="toggle-replan"]').click()); await p.waitForTimeout(700);

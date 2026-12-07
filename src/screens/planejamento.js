@@ -783,7 +783,7 @@ function replanHTML(store) {
   if (!replanItens) return "";
   const r = store.retaFinal();
   const reta = r.ativo && r.dias > 0
-    ? `<p class="replan-reta">${icone("flame")} <span><b>Reta final:</b> faltam ${r.dias} ${r.dias === 1 ? "dia" : "dias"}. As sugestões seguem a regra de «Montar a semana»: revisão primeiro; estudo e questões novas só nos tópicos de relevância Alta ou Altíssima; nos demais, só refazer erros ou treinar onde o aproveitamento está abaixo de 60%.</span></p>`
+    ? `<p class="replan-reta">${icone("flame")} <span><b>Reta final</b> · mesma regra de «Montar a semana», explicada no aviso acima.</span></p>`
     : "";
   if (!replanItens.length) {
     return `<section class="card replan-panel">
