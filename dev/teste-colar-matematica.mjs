@@ -103,7 +103,12 @@ const AMB = [
   ["\\underset{x}{=}", "=<sub>x</sub>", "empilhado"],
   ["\\stackrel{?}{=}", "=<sup>?</sup>", "empilhado"],
   ["\\sum_{\\substack{i<n \\\\ j<m}} x", "∑<sub>i &lt; n, j &lt; m</sub> x", "empilhado"],
-  ["\\underbrace{a+b}_{n}", "a + b<sub>n</sub>", "chave"],
+  // v0.27e: o rótulo da chave é do termo INTEIRO (antes virava índice do «b»).
+  ["\\underbrace{a+b}_{n}", "(a + b) [n]", "chave"],
+  ["\\overbrace{x+y+z}^{3\\ \\text{termos}}", "(x + y + z) [3 termos]", "chave"],
+  ["S = \\underbrace{1 + 1 + \\cdots + 1}_{n \\text{ vezes}} = n", "S = (1 + 1 + ⋯ + 1) [n vezes] = n", "chave"],
+  ["\\underbrace{x}_{k}", "x [k]", "chave"],
+  ["\\underbrace{a+b}", "a + b", "chave"],
   ["\\cfrac{1}{2}", "1/2", "fração"],
 ];
 for (const [tex, html, aviso] of AMB) {

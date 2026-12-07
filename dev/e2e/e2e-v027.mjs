@@ -127,7 +127,11 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await ed.evaluate((el) => { const dt = new DataTransfer(); dt.setData("text/plain", "Bhaskara: $$x = \\frac{-b}{2a}$$"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
   await p.waitForTimeout(400);
   const depoisCola = await avisosEditor();
-  ok("avisos do editor: o da fórmula substitui o da lista (um só na tela)", antesCola.length === 1 && /Virou lista/.test(antesCola[0]) && depoisCola.length === 1 && /Fórmula colada/.test(depoisCola[0]), JSON.stringify({ antesCola, depoisCola }).slice(0, 220));
+  ok("avisos do editor: o da fórmula substitui o da lista (um só na tela)", antesCola.length === 1 && /Virou lista/.test(antesCola[0]) && depoisCola.length === 1 && /colada (em|numa) linha|com ajustes/.test(depoisCola[0]), JSON.stringify({ antesCola, depoisCola }).slice(0, 220));
+  // v0.27e: o aviso inicial é curto, com «Detalhes»; o detalhado traz «Entendi», que fecha na hora.
+  await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(400);
+  const detalhado = await avisosEditor();
+  ok("avisos do editor: «Detalhes» troca o curto pelo detalhado (um só)", detalhado.length === 1 && /Entendi$/.test(detalhado[0]), detalhado.join(" | "));
   await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(400);
   ok("avisos do editor: «Entendi» fecha o aviso na hora", (await avisosEditor()).length === 0);
 
@@ -184,6 +188,8 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     matriz: { html: "", txt: "Identidade: $$\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$$" },
     smallmatrix: { html: "", txt: "Pequena: $\\begin{smallmatrix} a & b \\\\ c & d \\end{smallmatrix}$ e alinhadas $$\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}$$" },
   };
+  // v0.27e: o aviso de fórmula é curto, com «Detalhes»; detalhes() abre o texto completo e o lê.
+  const detalhes = async () => { const b = p.locator('.toast[data-grupo="editor"] .toast-acao', { hasText: "Detalhes" }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(350); } return avisos(); };
   const avisos = async () => { const t = (await p.locator(".toast").allTextContents()).join(" | "); await p.evaluate(() => document.querySelectorAll(".toast").forEach((x) => x.remove())); return t; };
   for (const n of Object.keys(casos)) await p.evaluate((t) => window.app.store.addResumo({ titulo: t, conteudoHTML: "<p><br></p>" }), "Colar " + n);
   await p.evaluate(() => window.app.navigate("resumos")); await p.waitForTimeout(800);
@@ -209,22 +215,88 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await avisos();
   const l = await colar("latex");
   const avL = await avisos();
-  ok("colar com fração: avisa que a fração ficou em linha (v0.27c)", /Fórmula colada: a fração ficou em linha/i.test(avL), avL.slice(0, 160));
+  ok("colar com fração: avisa que a fração ficou em linha (v0.27c; curto desde a v0.27e)", /^Fração colada em linha\./i.test(avL), avL.slice(0, 160));
   await colar("simples");
   const avS = await avisos();
-  ok("colar só com expoente e índice: nenhum aviso (nada mudou de forma)", !/Fórmula colada/.test(avS), avS.slice(0, 120));
+  ok("colar só com expoente e índice: nenhum aviso (nada mudou de forma)", !/colada|Fórmula|Detalhes/.test(avS), avS.slice(0, 120));
   const mz = await colar("matriz");
-  const avM = await avisos();
+  const avM = await detalhes();
   ok("colar matriz: avisa que ficou numa linha só e que o caderno ainda não desenha", /a matriz ficou numa linha só[\s\S]*ainda não desenha/.test(avM), `${avM.slice(0, 160)} · ${mz.slice(0, 80)}`);
   // v0.27d (auditoria do #139): smallmatrix era achatada sem aviso; alinhadas também avisam.
   const sm = await colar("smallmatrix");
-  const avSm = await avisos();
+  const curtoSm = (await p.locator('.toast[data-grupo="editor"]').allTextContents()).join(" | ");
+  const avSm = await detalhes();
+  ok("aviso de fórmula: começa curto (uma frase + «Detalhes»)", /^Fórmula colada com ajustes\.Detalhes$/.test(curtoSm.trim()), curtoSm);
   ok("colar smallmatrix e aligned: um aviso só, citando matriz e equações alinhadas", /a matriz e o sistema \(ou as equações alinhadas\) ficaram numa linha só/.test(avSm) && (avSm.match(/Fórmula colada/g) || []).length === 1 && /a b; c d/.test(sm) && /x = 1; y = 2/.test(sm), `${avSm.slice(0, 200)} · ${sm.slice(0, 120)}`);
+  // v0.27e (auditoria do #140): o rótulo da chave horizontal é do termo INTEIRO. Nos três caminhos
+  // (LaTeX, MathML do KaTeX/MathJax, OMML do Word) sai «(termo) [rótulo]», nunca índice do último símbolo.
+  const chave = await p.evaluate(async () => {
+    const { limparColagem } = await import("/src/editor-rico.js");
+    const mi = (s) => `<mi>${s}</mi>`, mo = (s) => `<mo>${s}</mo>`;
+    const katexSob = `<span class="katex"><math><semantics><mrow><munder><munder accentunder="true"><mrow>${mi("a")}${mo("+")}${mi("b")}</mrow>${mo("⏟")}</munder>${mi("n")}</munder></mrow><annotation encoding="application/x-tex">\\underbrace{a+b}_{n}</annotation></semantics></math></span>`;
+    const katexSobre = `<math><mover><mover accent="true"><mrow>${mi("x")}${mo("+")}${mi("y")}</mrow>${mo("⏞")}</mover><mrow><mn>2</mn><mtext> termos</mtext></mrow></mover></math>`;
+    const mathjaxSemRotulo = `<math><munder><mrow>${mi("a")}${mo("+")}${mi("b")}</mrow>${mo("⏟")}</munder></math>`;
+    const r = (x) => `<m:r><m:t>${x}</m:t></m:r>`;
+    const word = (lim) => `<p>Soma: <!--[if gte msEquation 12]><m:oMath><m:${lim}><m:e><m:groupChr><m:groupChrPr><m:chr m:val="⏟"/></m:groupChrPr><m:e>${r("a+b")}</m:e></m:groupChr></m:e><m:lim>${r("n")}</m:lim></m:${lim}></m:oMath><![endif]--></p>`;
+    const limpo = (h) => limparColagem(h).replace(/<\/?p>/g, "").replace(/\u00a0/g, " ").trim();
+    return { katexSob: limpo(katexSob), katexSobre: limpo(katexSobre), semRotulo: limpo(mathjaxSemRotulo), wordSob: limpo(word("limLow")), wordSobre: limpo(word("limUpp")) };
+  });
+  ok("chave com rótulo, MathML (KaTeX, chave embaixo): «(a + b) [n]»", chave.katexSob === "(a + b) [n]", chave.katexSob);
+  ok("chave com rótulo, MathML (chave em cima): «(x + y) [2 termos]»", chave.katexSobre === "(x + y) [2 termos]", chave.katexSobre);
+  ok("chave sem rótulo, MathML: só o termo, sem símbolo solto", chave.semRotulo === "a + b", chave.semRotulo);
+  ok("chave com rótulo, Word (limLow e limUpp): «(a + b) [n]», nada em índice ou expoente", /Soma: \(a \+ b\) \[n\]$/.test(chave.wordSob) && /Soma: \(a \+ b\) \[n\]$/.test(chave.wordSobre) && !/<su[pb]>/.test(chave.wordSob + chave.wordSobre), JSON.stringify([chave.wordSob, chave.wordSobre]));
   ok("colar LaTeX em texto: vira expressão; «R$ 10,00» fica como dinheiro", /M = C\(1 \+ i\)<sup>n<\/sup>/.test(l) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)\./.test(l) && /R\$ 10,00 e R\$ 20,00/.test(l), l.slice(0, 200));
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(1200);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Colar word").conteudoHTML);
   ok("colar: a expressão colada fica salva", /<sup>n<\/sup>/.test(salvo) && /√/.test(salvo));
   ok("colar: sem erro de página", !erros.length, erros[0] || "");
+  await ctx.close();
+}
+
+// ---------- 2c. Aviso de fórmula no celular: curto e sem cobrir o que foi colado (v0.27e) ----------
+for (const [w, h, tema] of [[390, 844, "claro"], [360, 780, "claro"], [390, 844, "escuro"], [360, 780, "escuro"]]) {
+  const { ctx, p, erros } = await sessao({ w, h });
+  await p.evaluate((tm) => window.app.store.setConfig({ tema: tm }), tema);
+  const linhas = Array.from({ length: 14 }, (_, k) => `<p>Linha ${k + 1} de anotação de matemática financeira.</p>`).join("");
+  await p.evaluate((html) => window.app.store.addResumo({ titulo: "Colar no celular", conteudoHTML: html }), linhas);
+  await p.evaluate(() => window.app.navigate("resumos")); await p.waitForTimeout(800);
+  if (!(await p.locator(".cad-no-pag", { hasText: "Colar no celular" }).isVisible().catch(() => false))) { await p.locator(".cad-no-nome", { hasText: "Sem caderno" }).click(); await p.waitForTimeout(300); }
+  await p.locator(".cad-no-pag", { hasText: "Colar no celular" }).click(); await p.waitForTimeout(700);
+  const ed = p.locator("[data-cad-editor]");
+  await ed.evaluate((e) => { e.focus(); const r = document.createRange(); r.selectNodeContents(e.lastElementChild); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.lastElementChild.scrollIntoView({ block: "end" }); });
+  await p.keyboard.press("Enter");
+  await ed.evaluate((el) => { const dt = new DataTransfer(); dt.setData("text/plain", "Bhaskara: $$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$ e $$\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$$"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await p.waitForTimeout(700);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector('.toast[data-grupo="editor"]'); if (!t) return null;
+    const rt = t.getBoundingClientRect();
+    const blocos = [...document.querySelectorAll("[data-cad-editor] p")].filter((x) => /Bhaskara|\(−b|\(1 0; 0 1\)/.test(x.textContent));
+    const ult = blocos[blocos.length - 1]; const rf = ult ? ult.getBoundingClientRect() : null;
+    return { alt: Math.round(rt.height), topo: Math.round(rt.top), formula: rf ? Math.round(rf.bottom) : null, txt: t.textContent };
+  });
+  ok(`aviso ${w} ${tema}: curto (≤ 64 px de altura, uma frase + «Detalhes»)`, m && m.alt <= 64 && /Detalhes$/.test(m.txt), JSON.stringify(m));
+  ok(`aviso ${w} ${tema}: a fórmula recém-colada fica acima do aviso, visível`, m && m.formula != null && m.formula <= m.topo, JSON.stringify(m));
+  await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(700);
+  const d = await p.evaluate(() => { const t = document.querySelector('.toast[data-grupo="editor"]'); if (!t) return null; const blocos = [...document.querySelectorAll("[data-cad-editor] p")].filter((x) => /\(1 0; 0 1\)/.test(x.textContent)); const rf = blocos.length ? blocos[blocos.length - 1].getBoundingClientRect() : null; return { txt: t.textContent, alt: Math.round(t.getBoundingClientRect().height), topo: Math.round(t.getBoundingClientRect().top), formula: rf ? Math.round(rf.bottom) : null }; });
+  ok(`aviso ${w} ${tema}: o detalhado também não cobre a fórmula colada`, d && d.formula != null && d.formula <= d.topo, JSON.stringify({ ...d, txt: undefined }));
+  ok(`aviso ${w} ${tema}: «Detalhes» abre o texto completo, que fecha com «Entendi»`, d && /a fração ficou em linha, como \(a \+ b\)\/c/.test(d.txt) && /a matriz ficou numa linha só/.test(d.txt) && /Entendi$/.test(d.txt), JSON.stringify(d).slice(0, 200));
+  await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(400);
+  ok(`aviso ${w} ${tema}: «Entendi» fecha`, (await p.locator('.toast[data-grupo="editor"]').count()) === 0);
+  ok(`aviso ${w} ${tema}: sem erro de página`, !erros.length, erros[0] || "");
+  await ctx.close();
+}
+
+// v0.27e: cada aviso curto possível cabe numa linha com «Detalhes» (≤ 64 px) em 360 e 390.
+for (const [w, h] of [[390, 844], [360, 780]]) {
+  const { ctx, p, erros } = await sessao({ w, h });
+  const alts = await p.evaluate(async () => {
+    const { AVISO_CURTO } = await import("/src/editor-rico.js"); const { toast } = await import("/src/ui.js");
+    const r = {};
+    for (const [k, txt] of Object.entries(AVISO_CURTO)) { const t = toast(txt, "ok", { duracao: 5000, grupo: "editor", acaoLabel: "Detalhes", onAcao: () => {} }); await new Promise((s) => setTimeout(s, 350)); r[k] = Math.round(t.getBoundingClientRect().height); }
+    return r;
+  });
+  ok(`aviso ${w}: todo aviso curto cabe numa linha (≤ 64 px)`, Object.values(alts).length >= 6 && Object.values(alts).every((a) => a <= 64), JSON.stringify(alts));
+  ok(`aviso ${w}: sem erro de página (textos curtos)`, !erros.length, erros[0] || "");
   await ctx.close();
 }
 
@@ -375,10 +447,10 @@ for (const [w, h] of [[390, 844], [360, 780]]) {
   if (!(await p.locator("[data-ver-grifos]").isVisible())) { await p.locator('[data-aba="notas"]').click(); await p.waitForTimeout(250); }
   await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(400);
   const rot3 = (await p.locator('[data-lr-ir="3"]').innerText()).trim(), rot2 = (await p.locator('[data-lr-ir="2"]').innerText()).trim();
-  ok(`grifos ${w}: na página atual o botão diz «Voltar ao texto»; nas outras, «Ir para a página»`, rot3 === "Voltar ao texto" && rot2 === "Ir para a página", JSON.stringify({ rot3, rot2 }));
+  ok(`grifos ${w}: na página atual o botão diz «Voltar à página»; nas outras, «Ir para a página»`, rot3 === "Voltar à página" && rot2 === "Ir para a página", JSON.stringify({ rot3, rot2 }));
   await p.locator('[data-lr-ir="3"]').click(); await p.waitForTimeout(500);
   const aqui = await p.evaluate(() => ({ camada: !!document.querySelector(".leitor-resumo"), pag: document.querySelector(".leitor-pag-num")?.value, texto: !!document.querySelector(".leitor-texto") && getComputedStyle(document.querySelector(".leitor-texto")).display !== "none", foco: !!document.activeElement?.closest(".leitor-texto, .leitor-pdf") }));
-  ok(`grifos ${w}: «Voltar ao texto» na página atual fecha, mostra o texto da pág. 3 e põe o foco nele`, !aqui.camada && aqui.pag === "3" && aqui.texto && aqui.foco, JSON.stringify(aqui));
+  ok(`grifos ${w}: «Voltar à página» na página atual fecha, mostra a pág. 3 e põe o foco na leitura`, !aqui.camada && aqui.pag === "3" && aqui.texto && aqui.foco, JSON.stringify(aqui));
   if (!(await p.locator("[data-ver-grifos]").isVisible())) { await p.locator('[data-aba="notas"]').click(); await p.waitForTimeout(250); }
   await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(400);
   await p.locator('[data-lr-ir="2"]').click(); await p.waitForTimeout(500);
@@ -386,6 +458,54 @@ for (const [w, h] of [[390, 844], [360, 780]]) {
   ok(`grifos ${w}: «Ir para a página» de outra página vai até ela e põe o foco no texto`, outra.pag === "2" && outra.foco, JSON.stringify(outra));
   ok(`grifos ${w}: sem erro de página`, !erros.length, erros[0] || "");
   await ctx.close();
+}
+
+// ---------- 4c. «Grifos e notas» com PDF: a vista (Texto ou PDF) é preservada (v0.27e) ----------
+// Auditoria do #140: partindo da vista PDF, «Voltar ao texto» mostrava o PDF. Agora o rótulo é
+// «Voltar à página» e a ação preserva a vista; testado a partir de Texto e de PDF, na página atual
+// e em outra, no computador e no celular.
+{
+  const PDF_FIX = fs.readFileSync(new URL("../fixtures-office/prescricao.pdf", import.meta.url)).toString("base64");
+  for (const [w, h] of [[1366, 768], [390, 844]]) for (const vista of ["texto", "pdf"]) {
+    const { ctx, p, erros } = await sessao({ w, h });
+    const docId = await p.evaluate((b64) => {
+      const st = window.app.store; const top = st.get().topicos[0];
+      const pags = Array.from({ length: 3 }, (_, i) => ({ n: i + 1, texto: `Capítulo ${i + 1}\n` + Array.from({ length: 8 }, (_, k) => `Parágrafo ${k + 1} do capítulo ${i + 1}, texto de estudo.`).join("\n") }));
+      st.addDocumento({ titulo: "Apostila com PDF", texto: pags.map((x) => x.texto).join("\n\n"), topicoId: top.id, topicoIds: [top.id], origem: "importado", paginas: pags, pdfData: "data:application/pdf;base64," + b64 });
+      const d = st.get().documentos.find((x) => x.titulo === "Apostila com PDF");
+      st.addAnotacao({ docId: d.id, pagina: 2, inicio: 10, fim: 40, cor: "vermelho" });
+      st.addAnotacao({ docId: d.id, pagina: 3, inicio: 10, fim: 40, cor: "amarelo" });
+      return d.id;
+    }, PDF_FIX);
+    await p.evaluate(async (id) => { const m = await import("/src/leitor.js"); await m.abrirLeitor(window.app, id, 2); }, docId);
+    await p.waitForSelector(".leitor"); await p.waitForTimeout(500);
+    const vistaAtual = () => p.evaluate(() => (document.querySelector('.leitor [data-modo="pdf"].on') ? "pdf" : document.querySelector('.leitor [data-modo="texto"].on') ? "texto" : "?"));
+    if ((await vistaAtual()) !== vista) { await p.locator(`.leitor [data-modo="${vista}"]`).first().click(); await p.waitForTimeout(800); }
+    const abrir = async () => {
+      if (!(await p.locator("[data-ver-grifos]").isVisible())) { await p.locator('[data-aba="notas"]').click(); await p.waitForTimeout(250); }
+      await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(400);
+    };
+    const estado = () => p.evaluate(() => ({
+      camada: !!document.querySelector(".leitor-resumo"),
+      pag: document.querySelector(".leitor-pag-num")?.value,
+      vista: document.querySelector('.leitor [data-modo="pdf"].on') ? "pdf" : "texto",
+      area: !!document.querySelector(vistaPdf() ? ".leitor-pdf" : ".leitor-texto"),
+      foco: !!document.activeElement?.closest(".leitor-texto, .leitor-pdf"),
+      focoNaVista: !!document.activeElement?.closest(document.querySelector('.leitor [data-modo="pdf"].on') ? ".leitor-pdf" : ".leitor-texto"),
+    }));
+    await p.evaluate(() => { window.vistaPdf = () => !!document.querySelector('.leitor [data-modo="pdf"].on'); });
+    await abrir();
+    const rot = (await p.locator('[data-lr-ir="2"]').innerText()).trim();
+    await p.locator('[data-lr-ir="2"]').click(); await p.waitForTimeout(700);
+    const atual = await estado();
+    ok(`pdf ${w} vista ${vista}: página atual — «Voltar à página», mantém a vista ${vista} e o foco fica nela`, rot === "Voltar à página" && !atual.camada && atual.pag === "2" && atual.vista === vista && atual.area && atual.focoNaVista, JSON.stringify({ rot, ...atual }));
+    await abrir();
+    await p.locator('[data-lr-ir="3"]').click(); await p.waitForTimeout(900);
+    const outra = await estado();
+    ok(`pdf ${w} vista ${vista}: outra página — vai à pág. 3, mantém a vista ${vista} e o foco fica nela`, !outra.camada && outra.pag === "3" && outra.vista === vista && outra.area && outra.focoNaVista, JSON.stringify(outra));
+    ok(`pdf ${w} vista ${vista}: sem erro de página`, !erros.length, erros[0] || "");
+    await ctx.close();
+  }
 }
 
 // ---------- 5. Ditado no chat do Mentor ----------

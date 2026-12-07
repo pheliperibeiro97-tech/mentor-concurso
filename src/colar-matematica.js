@@ -68,6 +68,12 @@ export function juntar(tokens, compacto = false) {
 const jc = (t) => juntar(t, true);
 const semTags = (h) => h.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 // Parênteses só quando o pedaço não é «atômico» (um número, uma letra, x², ou já entre parênteses).
+// v0.27e (auditoria do #140): chave horizontal com rótulo (\underbrace{a+b}_{n}) → «(a + b) [n]».
+// Antes o rótulo virava índice do último símbolo («a + bₙ»), o que muda a matemática.
+function comRotulo(corpo, rotulo) {
+  const r = String(rotulo || "").trim();
+  return r ? `${par(corpo)} [${r}]` : corpo;
+}
 function par(h) {
   const t = semTags(h).trim();
   if (!t) return h;
@@ -154,6 +160,14 @@ function mm(el) {
         return [x(acentuar(juntar(base), semTags(sobre).trim()))];
       }
       if (n === "munder" && p1 && /^[_‾¯̲]$/.test(semTags(sob).trim())) return [x(acentuar(juntar(base), "\u0332"))];
+      // v0.27e: base = chave com o termo, e p1 = rótulo dela → «(termo) [rótulo]».
+      if (b && /^(munder|mover)$/.test(nomeDe(b))) {
+        const [tb, ch] = filhosEl(b);
+        if (ch && /^[⏞⏟︷︸]$/.test(ch.textContent.trim())) {
+          const rot = n === "munderover" ? [sob, sobre].filter((z) => semTags(z).trim()).join(" ") : (sob || sobre);
+          return [x(comRotulo(tb ? juntar(mm(tb)) : "", rot))];
+        }
+      }
       // v0.27d: a chave horizontal (⏞ ⏟ ︷ ︸) não tem como ser desenhada: sai, fica o termo.
       if (/^[⏞⏟︷︸]$/.test(semTags(n === "mover" ? sobre : sob).trim())) return base;
       if (OPERADORES_GRANDES.test(bt) || el.getAttribute("movablelimits") === "true" || n !== "mover") {
@@ -242,8 +256,13 @@ const om = (el) => {
     }
     case "m:acc": return [x(acentuar(h(f("m:e")), val(f("m:accpr"), "m:chr") || "\u0302"))];
     case "m:bar": return [x(acentuar(h(f("m:e")), (val(f("m:barpr"), "m:pos") || "bot") === "top" ? "\u0305" : "\u0332"))];
-    case "m:limlow": return anexar(linha(f("m:e")), "sub", hc(f("m:lim")));
-    case "m:limupp": return anexar(linha(f("m:e")), "sup", hc(f("m:lim")));
+    case "m:limlow": case "m:limupp": {
+      // v0.27e: base que é só uma chave (m:groupChr) → «(termo) [rótulo]», não índice do último símbolo.
+      const e = f("m:e");
+      const filhosE = e ? [...e.children].filter((c) => !/^m:(ctrlpr|argpr)$/i.test(c.localName)) : [];
+      if (filhosE.length === 1 && filhosE[0].localName.toLowerCase() === "m:groupchr") return [x(comRotulo(h(filhoOm(filhosE[0], "m:e")), hc(f("m:lim"))))];
+      return anexar(linha(e), n === "m:limlow" ? "sub" : "sup", hc(f("m:lim")));
+    }
     case "m:eqarr": return [x(filhosOm(el, "m:e").map((e) => h(e)).join("; "))];
     case "m:m": return [x(filhosOm(el, "m:mr").map((r) => filhosOm(r, "m:e").map((e) => h(e)).join(" ")).join("; "))];
     case "m:omathpara": return [x(filhosOm(el, "m:omath").map((e) => juntar(om(e))).join("; "))];
@@ -348,7 +367,12 @@ export function latexParaHTML(fonte) {
     if (nome === "sqrt") { const o = opcional(); return [x(raiz(o ? juntar(o) : "", juntar(argumento())))]; }
     if (TEXTO.has(nome)) { const t = grupoBruto(); return nome.startsWith("text") || nome === "mbox" ? tokensDeTexto(t, { texto: true }) : nome === "operatorname" ? [x(escH(t)), { tipo: "esp" }] : [x(latexParaHTML(t))]; }
     if (ACENTO_TEX[nome]) return [x(acentuar(juntar(argumento()), ACENTO_TEX[nome]))];
-    if (nome === "underbrace" || nome === "overbrace") return argumento();
+    if (nome === "underbrace" || nome === "overbrace") {
+      const corpo = juntar(argumento());
+      pularEsp();
+      if (src[i] === "_" || src[i] === "^") { i++; return [x(comRotulo(corpo, jc(argumento())))]; }
+      return [x(corpo)];
+    }
     // v0.27d: o que vai acima ou abaixo de um símbolo vira expoente ou índice (com aviso ao colar).
     if (nome === "overset" || nome === "stackrel" || nome === "underset") { const sobre = juntar(argumento()); const base = argumento(); return anexar(base, nome === "underset" ? "sub" : "sup", sobre); }
     // \substack{i<n \\ j<m}: as condições empilhadas ficam lado a lado, separadas por vírgula.

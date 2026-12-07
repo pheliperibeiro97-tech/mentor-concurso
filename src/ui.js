@@ -71,6 +71,7 @@ export function toast(msg, tipo = "ok", opts) {
   cont.appendChild(t);
   setTimeout(() => t.classList.add("show"), 10);
   setTimeout(fechar, (opts && opts.duracao) || 2600);
+  return t;
 }
 
 // Toast PERSISTENTE de "carregando" (spinner) — NÃO some sozinho; fica até a ação terminar.
