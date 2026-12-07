@@ -8,6 +8,23 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.29.0",
+    data: "dezembro/2026",
+    titulo: "Planejamento mais leve, reta final automática e relevância «Sem classificação»",
+    itens: [
+      "ANTES DE SINCRONIZAR: atualize todos os aparelhos (computador e navegador). Esta versão separa «Não cai» de «Sem classificação»; um aparelho antigo não apaga essa escolha, mas, se você marcar «Não cai» nele, os aparelhos novos vão mostrar o tópico como «Sem classificação».",
+      "Relevância: o tópico que você nunca classificou aparece como «Sem classificação» (antes aparecia como «Não cai»). «Não cai» passa a ser só uma escolha sua. Nenhum tópico foi mudado: muda só o que a tela mostra.",
+      "Edital: uma linha discreta mostra quantos tópicos estão sem classificação, com «Sugerir relevância» e «Marcar «Não cai» por disciplina». Essa revisão é opcional, abre com as disciplinas recolhidas e com nada marcado.",
+      "Sugerir relevância continua sendo uma proposta que você confere: um tópico que você marcou como «Não cai» vem desmarcado, com o aviso de que foi escolha sua. 50% de relevância passa a se chamar «Alta».",
+      "Reta final automática (prova a até 30 dias): saiu o botão «Modo Reta Final», que não mudava nada. Um aviso compacto explica o que muda: tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas, só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. A mesma regra vale em «Montar a semana» e nas sugestões de avulsas.",
+      "Sugestões de avulsas: cada sugestão é uma linha que mostra o texto inteiro, com edição só quando você clica no lápis. O aviso de reta final não vira mais tarefa, e um erro do caderno não é contado duas vezes.",
+      "Tarefas atrasadas aparecem antes da agenda, com contagem, «Hoje», «Outro dia» e «Redistribuir todas».",
+      "Tempo da tarefa digitado: 45, 90 min, 1h, 1h30 ou 1:30. Um valor que não é tempo (como «1h90», 0 ou mais de 24h) é recusado com um aviso dentro do editor, sem ajuste escondido.",
+      "Editar tarefa, adicionar no dia e rotina semanal usam o mesmo editor, sem cara de formulário. A semana tem as visões «Semana · Lista», e «Montar a semana» e «Sugerir avulsas» ficam juntos no menu «Mentor».",
+      "Revisões em lote: o modo de ver um item de cada vez se chama «Uma por vez» ou «Um por vez», conforme o que está sendo revisado.",
+    ],
+  },
+  {
     v: "0.26.0",
     data: "dezembro/2026",
     titulo: "Materiais: ler no PDF com grifos, Gerar com IA redesenhado e PDF que abre no computador",
