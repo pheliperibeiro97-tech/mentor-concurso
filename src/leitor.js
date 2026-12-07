@@ -397,6 +397,8 @@ export async function abrirLeitor(app, docId, pagina = null) {
     vistaGrifos = { cor: vistaGrifos ? vistaGrifos.cor : "todas", notas: vistaGrifos ? vistaGrifos.notas : true, opener: opener || null };
     pintarGrifos();
     ov.appendChild(camadaG);
+    // Janela modal de verdade: o leitor atrás fica inerte (sem foco, clique nem leitor de tela).
+    caixa.inert = true;
     camadaG.querySelector("[data-lr-fechar]")?.focus({ preventScroll: true });
   }
   function fecharGrifos(devolver = true) {
@@ -404,6 +406,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const opener = vistaGrifos.opener;
     vistaGrifos = { cor: vistaGrifos.cor, notas: vistaGrifos.notas, fechada: true };
     camadaG.remove();
+    caixa.inert = false;
     if (devolver) (opener && opener.isConnected ? opener : caixa.querySelector("[data-ver-grifos]"))?.focus({ preventScroll: true });
   }
   const grifosAbertos = () => !!(vistaGrifos && !vistaGrifos.fechada && camadaG.isConnected);
@@ -454,6 +457,22 @@ export async function abrirLeitor(app, docId, pagina = null) {
       if (i >= 0) irParaIndice(i, "texto");
     }
   });
+  // Tab e Shift+Tab circulam só dentro da janela (auditoria do PR #138): do último controle volta
+  // ao primeiro e vice-versa; o foco nunca vai para o leitor nem para o app atrás.
+  const focaveisG = () => [...camadaG.querySelectorAll("button:not(:disabled), [tabindex='0']")].filter((el) => el.offsetParent !== null || el === document.activeElement);
+  camadaG.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
+    const f = focaveisG();
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
+  // Se o foco escapar mesmo assim (clique fora, programa externo), volta para a janela.
+  const prenderFocoG = (e) => {
+    if (grifosAbertos() && !camadaG.contains(e.target)) (focaveisG()[0] || camadaG).focus({ preventScroll: true });
+  };
+  document.addEventListener("focusin", prenderFocoG);
   // Setas dentro do grupo de cores (padrão de botões de opção).
   camadaG.addEventListener("keydown", (e) => {
     const b = e.target.closest && e.target.closest(".lr-chip");
@@ -1062,6 +1081,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     fechando = true;
     salvarComentarios();
     document.removeEventListener("keydown", teclas, true);
+    document.removeEventListener("focusin", prenderFocoG);
     document.removeEventListener("selectionchange", aoMudarSelecao);
     ctlSelecao.abort();
     window.removeEventListener("resize", aoRedimensionar);

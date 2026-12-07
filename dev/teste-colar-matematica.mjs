@@ -4,7 +4,7 @@
 // coberto no navegador (dev/e2e/e2e-v027.mjs, com o que o Word e o Edge copiam de verdade).
 //
 // Uso: node dev/teste-colar-matematica.mjs
-import { latexParaHTML, textoComFormulasParaHTML, temLatex, normalizarLetrasMat } from "../src/colar-matematica.js";
+import { latexParaHTML, textoComFormulasParaHTML, temLatex, normalizarLetrasMat, formulasEmLinha } from "../src/colar-matematica.js";
 
 const erros = [];
 const igual = (veio, esperado, msg) => { if (veio !== esperado) erros.push(`${msg}\n    esperado: ${JSON.stringify(esperado)}\n    veio:     ${JSON.stringify(veio)}`); };
@@ -57,6 +57,20 @@ igual(temLatex("R$ 1.000,00 ou R$ 2.000,00"), false, "valores em reais não são
 
 // ---- 3. Letras matemáticas ---------------------------------------------------------------------
 igual(normalizarLetrasMat("𝑥² + 𝐲₁"), "x² + y₁", "só o bloco de letras matemáticas muda; ² e ₁ ficam");
+
+// ---- 4. O que fica em linha (v0.27c): o editor avisa o aluno -----------------------------------
+const lista = (x) => formulasEmLinha(x).join(", ");
+igual(lista("M = C(1+i)^n e \\sum_{i=1}^n x_i"), "", "expoente e somatório: nada muda de forma, sem aviso");
+igual(lista("x = \\frac{-b}{2a}"), "fração", "\\frac do LaTeX");
+igual(lista("\\dfrac{1}{2}"), "fração", "\\dfrac também");
+igual(lista("<m:f><m:num>1</m:num></m:f>"), "fração", "fração do Word (OMML)");
+igual(lista("<m:func><m:fName>sin</m:fName></m:func>"), "", "nome de função do Word não é fração");
+igual(lista("<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"), "fração", "fração MathML (KaTeX)");
+igual(lista('<mfrac linethickness="0px"><mi>n</mi><mi>p</mi></mfrac>'), "", "binomial MathML não é fração");
+igual(lista("\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}"), "matriz", "matriz LaTeX");
+igual(lista("<m:m><m:mr><m:e>1</m:e></m:mr></m:m>"), "matriz", "matriz do Word");
+igual(lista("\\begin{cases} x+y=3 \\\\ x-y=1 \\end{cases}"), "sistema ou equações alinhadas", "sistema com chave");
+igual(lista("<math><mtable><mtr><mtd>x</mtd></mtr></mtable></math>"), "sistema ou equações alinhadas", "tabela MathML (alinhadas)");
 
 if (erros.length) { console.error(`FALHOU (${erros.length}):\n- ` + erros.join("\n- ")); process.exit(1); }
 console.log("ok: colar fórmulas (LaTeX, dinheiro, letras matemáticas)");

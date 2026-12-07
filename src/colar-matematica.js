@@ -422,3 +422,18 @@ export function textoComFormulasParaHTML(texto) {
   if (linhas.length <= 1) return linhas[0] || "";
   return linhas.map((l) => `<p>${l || "<br>"}</p>`).join("");
 }
+
+// v0.27c (auditoria do PR #138): o caderno escreve a fórmula EM LINHA. Expoente, índice, raiz,
+// somatório, limite e símbolos ficam fiéis; fração em dois andares vira «a/b» e matriz, sistema
+// (chave) ou equações alinhadas viram linhas separadas por «;». Esta função diz, ANTES de colar,
+// quais dessas estruturas a fonte tem, para o editor avisar o aluno do que mudou de forma.
+// (Binomial em MathML — mfrac com linethickness 0 — vira C(n, p) e não conta como fração.)
+export function formulasEmLinha(fonte) {
+  const s = String(fonte || "");
+  const achou = [];
+  if (/<m:f[\s>]|<mfrac\b(?![^>]*linethickness\s*=\s*["']?0)|\\[dt]?frac\s*\{/i.test(s)) achou.push("fração");
+  if (/<m:m[\s>]|\\begin\{[pbvBV]?matrix\}/.test(s)) achou.push("matriz");
+  if (/<m:eqArr[\s>]|\\begin\{(cases|aligned|align\*?|array|gathered)\}/.test(s) || (/<mtable\b/i.test(s) && !achou.includes("matriz"))) achou.push("sistema ou equações alinhadas");
+  return achou;
+}
+export const AVISO_FORMATOS_MAT = "O caderno escreve a fórmula em linha: expoente, índice, raiz, somatório e símbolos ficam como no original.";
