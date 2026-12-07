@@ -127,6 +127,43 @@ function defaultState() {
 // devolvia os dois números, sempre idênticos, sob rótulos diferentes, e o comentário que
 // morava aqui ainda descrevia a regra ANTIGA ("estudado OU tem material"), contrariando o
 // código logo abaixo. Ficou um nome só.
+// Sinais por tópico, usados por «Montar a semana» (gerarPlanoSemana) e pelas sugestões de
+// avulsas (sugerirPlano): questões feitas e acertos, último contato e erros pendentes (a última
+// tentativa de cada questão errada, fora as tiradas do caderno, mais os erros manuais).
+function sinaisPorTopico(state) {
+  const porTop = new Map();
+  const sinal = (id) => { if (!porTop.has(id)) porTop.set(id, { q: 0, ok: 0, ultimo: "", errosPend: 0 }); return porTop.get(id); };
+  const ultimaPorQuestao = new Map();
+  for (const t of state.tentativas || []) {
+    if (!t.topicoId) continue;
+    const s = sinal(t.topicoId);
+    s.q++; if (t.acertou) s.ok++;
+    const d = t.data ? diaLocal(t.data) : "";
+    if (d > s.ultimo) s.ultimo = d;
+    const ant = ultimaPorQuestao.get(t.questaoId);
+    if (!ant || (t.data || "") >= (ant.data || "")) ultimaPorQuestao.set(t.questaoId, t);
+  }
+  for (const t of ultimaPorQuestao.values()) if (t.topicoId && !t.acertou && !t.foraDoCaderno) sinal(t.topicoId).errosPend++;
+  for (const e of state.errosManuais || []) if (e.topicoId) sinal(e.topicoId).errosPend++;
+  for (const s of state.sessoes || []) {
+    if (!s.topicoId) continue;
+    const d = s.data ? diaLocal(s.data) : "";
+    const x = sinal(s.topicoId);
+    if (d > x.ultimo) x.ultimo = d;
+  }
+  return porTop;
+}
+// Aproveitamento do tópico (%), só com 3+ questões; senão null.
+const acertoDe = (s) => (s && s.q >= 3 ? Math.round((s.ok / s.q) * 100) : null);
+// REGRA DA RETA FINAL (v0.29), a mesma nos dois caminhos: tópico de relevância abaixo de 50 ou
+// sem classificação só recebe prática DIRECIONADA: {tipo:"erros", n} | {tipo:"fraco", acerto} | null (fica fora).
+function praticaDirecionada(s) {
+  const acerto = acertoDe(s);
+  if (s && s.errosPend) return { tipo: "erros", n: Math.min(20, s.errosPend) };
+  if (acerto != null && acerto < 60) return { tipo: "fraco", acerto };
+  return null;
+}
+
 function topicoCoberto(state, t) {
   return !!t.concluido;
 }
@@ -10325,27 +10362,54 @@ export const store = {
     const errosPend = this.cadernoErros().length; // o que o aluno ve no caderno, nao o historico inteiro
     if (errosPend > 0) sugestoes.push({ titulo: `Refazer e revisar ${errosPend} ${errosPend === 1 ? "erro" : "erros"} do caderno`, categoria: "Revisão", topicoId: null });
 
-    for (const l of diag.porDisciplina) {
-      if (l.percentAcerto !== null && l.percentAcerto < 60) {
-        sugestoes.push({ titulo: `Reforçar ${l.disciplina.nome}: aproveitamento ${l.percentAcerto}% (resolver questões)`, categoria: "Prática", topicoId: null });
+    // Reta final (v0.29): a MESMA regra de «Montar a semana». Nada de sugestão geral por
+    // disciplina (ela mistura tópicos relevantes e irrelevantes): por tópico, estudo e questões
+    // só nos de relevância 50+; nos demais (e nos sem classificação), só prática direcionada.
+    const reta = m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30;
+    if (reta) {
+      const sinais = sinaisPorTopico(state);
+      const nomeCurto = (t) => nomeTopicoCurto(t.nome);
+      const relevantes = [], direcionadas = [];
+      for (const t of state.topicos) {
+        const sn = sinais.get(t.id);
+        const ac = acertoDe(sn);
+        if (pesoEfetivo(t) >= 50) {
+          if (!topicoCoberto(state, t)) relevantes.push({ ord: pesoEfetivo(t) + 30, s: { titulo: `Estudar ${nomeCurto(t)} (relevância ${t.peso ? t.peso + "%" : "alta"})`, categoria: "Materiais", topicoId: t.id } });
+          else if (ac != null && ac < 60) relevantes.push({ ord: pesoEfetivo(t) + (60 - ac), s: { titulo: `Reforçar ${nomeCurto(t)}: aproveitamento ${ac}% (resolver questões)`, categoria: "Prática", topicoId: t.id } });
+          continue;
+        }
+        const dir = praticaDirecionada(sn);
+        if (!dir) continue;
+        const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
+        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id } });
       }
-      if (l.totalTopicos > 0 && l.cobertura < 50) {
-        sugestoes.push({ titulo: `Cobrir ${l.disciplina.nome}: só ${l.cobertura}% dos tópicos concluídos`, categoria: "Materiais", topicoId: null });
+      const top = (l, k) => l.sort((a, b) => b.ord - a.ord).slice(0, k).map((x) => x.s);
+      sugestoes.push(...top(relevantes, 4), ...top(direcionadas, 4));
+    } else {
+      for (const l of diag.porDisciplina) {
+        if (l.percentAcerto !== null && l.percentAcerto < 60) {
+          sugestoes.push({ titulo: `Reforçar ${l.disciplina.nome}: aproveitamento ${l.percentAcerto}% (resolver questões)`, categoria: "Prática", topicoId: null });
+        }
+        if (l.totalTopicos > 0 && l.cobertura < 50) {
+          sugestoes.push({ titulo: `Cobrir ${l.disciplina.nome}: só ${l.cobertura}% dos tópicos concluídos`, categoria: "Materiais", topicoId: null });
+        }
       }
     }
-    // destaques (mais incidência) ainda sem material/questões
+    // destaques (mais incidência) ainda sem material/questões. Na reta, só os de relevância 50+
+    // (os outros seriam estudo novo de tópico de menor relevância).
     const destaques = state.topicos
-      .filter((t) => t.destaque)
+      .filter((t) => t.destaque && (!reta || pesoEfetivo(t) >= 50))
       .sort((a, b) => (b.peso || 0) - (a.peso || 0));
-    for (const t of destaques.slice(0, 4)) {
+    const jaSugerido = new Set(sugestoes.map((x) => x.topicoId).filter(Boolean));
+    for (const t of destaques.filter((x) => !jaSugerido.has(x.id)).slice(0, 4)) {
       const temConteudo = state.documentos.some((d) => docCobre(d, t.id)) || state.questoes.some((q) => q.topicoId === t.id) || state.mapasMentais.some((m) => m.topicoId === t.id) || state.resumos.some((r) => r.topicoId === t.id);
       if (!temConteudo) sugestoes.push({ titulo: `Estudar destaque: ${t.nome}${t.peso ? ` (incidência ${t.peso}%)` : ""}`, categoria: "Não definida", topicoId: t.id });
     }
     // tópicos previstos para as próximas aulas
-    for (const t of state.topicos.filter((x) => x.previsaoAula).slice(0, 3)) {
+    for (const t of state.topicos.filter((x) => x.previsaoAula && (!reta || pesoEfetivo(x) >= 50)).slice(0, 3)) {
       sugestoes.push({ titulo: `Preparar próxima aula: ${t.nome}`, categoria: "Não definida", topicoId: t.id });
     }
-    if (!sugestoes.length) sugestoes.push({ titulo: "Tudo em dia! Avance no próximo tópico do edital.", categoria: "Não definida", topicoId: null });
+    if (!sugestoes.length) sugestoes.push({ titulo: reta ? "Tudo em dia! Revise o que você já estudou." : "Tudo em dia! Avance no próximo tópico do edital.", categoria: "Não definida", topicoId: null });
     return sugestoes;
   },
 
@@ -10443,27 +10507,8 @@ export const store = {
     const ritmoProprio = { leitura: minPorPagina != null, questoes: tentComTempo.length >= 10 };
     const arred5 = (x) => Math.max(15, Math.round(x / 5) * 5);
 
-    // ---- Sinais por tópico ----
-    const porTop = new Map();
-    const sinal = (id) => { if (!porTop.has(id)) porTop.set(id, { q: 0, ok: 0, ultimo: "", errosPend: 0 }); return porTop.get(id); };
-    const ultimaPorQuestao = new Map();
-    for (const t of state.tentativas || []) {
-      if (!t.topicoId) continue;
-      const s = sinal(t.topicoId);
-      s.q++; if (t.acertou) s.ok++;
-      const d = t.data ? diaLocal(t.data) : "";
-      if (d > s.ultimo) s.ultimo = d;
-      const ant = ultimaPorQuestao.get(t.questaoId);
-      if (!ant || (t.data || "") >= (ant.data || "")) ultimaPorQuestao.set(t.questaoId, t);
-    }
-    for (const t of ultimaPorQuestao.values()) if (t.topicoId && !t.acertou && !t.foraDoCaderno) sinal(t.topicoId).errosPend++;
-    for (const e of state.errosManuais || []) if (e.topicoId) sinal(e.topicoId).errosPend++;
-    for (const s of state.sessoes || []) {
-      if (!s.topicoId) continue;
-      const d = s.data ? diaLocal(s.data) : "";
-      const x = sinal(s.topicoId);
-      if (d > x.ultimo) x.ultimo = d;
-    }
+    // ---- Sinais por tópico (os mesmos que as sugestões de avulsas usam) ----
+    const porTop = sinaisPorTopico(state);
     const fcVenc = new Map();
     for (const f of this.flashcardsVencidos()) if (f.topicoId) fcVenc.set(f.topicoId, (fcVenc.get(f.topicoId) || 0) + 1);
     // Tópicos que já têm tarefa aberta nesta semana: não duplicar.
@@ -10477,7 +10522,7 @@ export const store = {
         const coberto = topicoCoberto(state, t);
         const nivel = niveis[t.disciplinaId] || "pouco";
         const s = porTop.get(t.id) || { q: 0, ok: 0, ultimo: "", errosPend: 0 };
-        const acerto = s.q >= 3 ? Math.round((s.ok / s.q) * 100) : null;
+        const acerto = acertoDe(s);
         const desde = diasDesde(s.ultimo);
         const venc = fcVenc.get(t.id) || 0;
         const motivos = [];
@@ -10501,7 +10546,7 @@ export const store = {
       // Reta final (v0.29): tópico de relevância abaixo de 50 (Baixa, Média, Não cai) ou SEM
       // classificação só entra com prática DIRECIONADA: erros pendentes para refazer ou
       // aproveitamento abaixo de 60%. Sem nenhum dos dois, não ocupa a semana.
-      .filter((x) => !(reta && pesoEfetivo(x.t) < 50 && !x.s.errosPend && !(x.acerto != null && x.acerto < 60)))
+      .filter((x) => !(reta && pesoEfetivo(x.t) < 50 && !praticaDirecionada(x.s)))
       .sort((a, b) => b.score - a.score);
 
     // ---- Trilha por tópico, com duração pelo ritmo pessoal ----
@@ -10528,13 +10573,10 @@ export const store = {
       // Com erros pendentes, refaz SÓ os erros; sem erros (aproveitamento < 60%), treina o tópico
       // pelo ponto fraco. Nunca «questões novas» genéricas.
       if (reta && pesoEfetivo(t) < 50) {
-        if (x.s.errosPend) {
-          const nE = Math.min(20, x.s.errosPend);
-          base.push({ titulo: `Refazer ${nE} ${nE === 1 ? "erro" : "erros"} de ${nome}`, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(arred5((nE * segPorQuestao) / 60 + 5), capDia), observacao: porque });
-        } else {
-          const nT = qs.length ? Math.min(10, qs.length) : 10;
-          base.push({ titulo: `Treinar ${nome}: ${nT} questões (aproveitamento de ${x.acerto}%)`, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(arred5((nT * segPorQuestao) / 60 + 5), capDia), observacao: porque });
-        }
+        const dir = praticaDirecionada(x.s);
+        const n = dir.tipo === "erros" ? dir.n : qs.length ? Math.min(10, qs.length) : 10;
+        const titulo = dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nome}` : `Treinar ${nome}: ${n} questões (aproveitamento de ${dir.acerto}%)`;
+        base.push({ titulo, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(arred5((n * segPorQuestao) / 60 + 5), capDia), observacao: porque });
         continue;
       }
       // Prática: quantidade proporcional à fraqueza; refaz os erros primeiro.

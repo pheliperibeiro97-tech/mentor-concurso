@@ -206,7 +206,12 @@ const mesclarCom = (base, local, remoto, agora = em(60)) => mesclar({ base, loca
   const t2 = acha(P(r.estado).topicos, "t2");
   ok(t2.naoCai === true, "naoCai) aparelho antigo não apaga a marca «Não cai»");
   ok(t2.status === "estudando", "naoCai) a outra edição do aparelho antigo entra");
-  ok(r.conflitos.some((c) => c.tipo === "nao-cai-preservado"), "naoCai) o caso fica registrado");
+  ok(r.conflitos.some((c) => c.tipo === "nao-cai-preservado"), "naoCai) o caso aparece no relatório da mesclagem");
+  const hist = (r.estado.conflitosSync || []).filter((c) => c.tipo === "nao-cai-preservado");
+  ok(hist.length === 1 && hist[0].automatico && hist[0].caminho.endsWith("t2.naoCai") && hist[0].id && hist[0].em, "naoCai) o caso fica no HISTÓRICO gravado (estado.conflitosSync)");
+  // Uma segunda mesclagem igual não duplica o registro (mesmo id).
+  const r1b = mesclarCom(r.estado, r.estado, antigo);
+  ok((r1b.estado.conflitosSync || []).filter((c) => c.tipo === "nao-cai-preservado").length === 1, "naoCai) mesclar de novo não duplica o histórico");
   // O aparelho antigo deu um NÍVEL ao tópico: decisão posterior, vale o nível.
   const nivel = clone(antigo); acha(P(nivel).topicos, "t2").peso = 70; acha(P(nivel).topicos, "t2").maisCai = true;
   const r2 = mesclarCom(base, clone(base), nivel);

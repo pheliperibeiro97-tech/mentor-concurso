@@ -97,7 +97,7 @@ export function relNamedValor(t) {
   const p = t.peso || 0;
   if (p <= 0) return t.maisCai ? "alta" : estadoRelevancia(t) === "naoCai" ? "nd" : "sem";
   if (p <= 20) return "baixa";
-  if (p <= 50) return "media";
+  if (p < 50) return "media"; // 50+ é Alta: a mesma fronteira da regra da reta final (pesoEfetivo >= 50)
   if (p <= 80) return "alta";
   return "altissima";
 }
@@ -1554,6 +1554,7 @@ function abrirRevisarSemClass(app) {
     grupo: (x) => ({ chave: x.disc.nome, rotulo: x.disc.nome, ordem: x.disc.ordem }),
     grupoRecolhivel: true,
     semAvisoVazio: true,
+    semMarcarTodas: true, // com centenas de tópicos, marcar tudo como «Não cai» seria fácil demais
     rotuloDescartar: "Fechar",
     resumoGrupo: (incl, todos) => (incl.length ? `${incl.length} de ${todos.length}` : `${todos.length}`),
     legenda: () => "Marque só o que você sabe que não cai na sua prova. O que ficar desmarcado continua sem classificação, e você pode mudar qualquer tópico depois, na pílula de relevância.",

@@ -62,6 +62,7 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   await p.locator('.ed-semclass [data-action="semclass-revisar"]').click(); await p.waitForTimeout(600);
   const modal = p.locator(".mm-modal").last();
   ok("Revisão abre com grupos recolhidos (nenhum tópico à vista)", (await modal.locator(".pv-grupo-rec").count()) === 4 && (await modal.locator(".pv-item").count()) === 0);
+  ok("Sem «Marcar todos» geral; só por disciplina", (await modal.locator('[data-action="pv-todas"]').count()) === 0 && (await modal.locator('[data-action="pv-grupo"]').count()) === 4);
   const pe0 = (await modal.locator(".pv-pe .btn-primary").innerText()).trim();
   ok("Nada vem marcado: botão desligado", (await modal.locator(".pv-pe .btn-primary").isDisabled()) && /Marcar como «Não cai»/.test(pe0), pe0);
   await p.screenshot({ path: path.join(OUT, "v029-lote-recolhido-1366.png") });
@@ -121,6 +122,32 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   ok("Reta: aproveitamento abaixo de 60% vira treino direcionado", r.B.length === 1 && /^Prática: Treinar .* \(aproveitamento de 50%\)/.test(r.B[0]), JSON.stringify(r.B));
   ok("Reta: sem erros e sem desempenho fraco, fica fora (sem classificação, Média e «Não cai»)", !r.C.length && !r.D.length && !r.E.length);
   ok("Reta: nenhum «questões novas» nem leitura para os de menor relevância", !r.novas && !r.mat);
+  // Sugestões de avulsas: a MESMA regra.
+  const sv = await st(p, () => {
+    const s = window.app.store; const ts = s.get().topicos;
+    const byNome = (n) => ts.find((t) => t.nome === n);
+    // Um destaque de relevância Baixa sem conteúdo e um tópico Alta ainda não estudado.
+    const d = s.get().disciplinas.find((x) => x.nome === "Direito Tributário");
+    const F = s.addTopico(d.id, "Tópico F baixa destaque", true); s.setRelevancia(F.id, { peso: 15, maisCai: true });
+    const G = s.addTopico(d.id, "Tópico G alta novo", true); s.setRelevancia(G.id, { peso: 95, maisCai: true });
+    const H = s.addTopico(d.id, "Tópico H aula prevista", true); s.get().topicos.find((t) => t.id === H.id).previsaoAula = true;
+    const sug = s.sugerirPlano().map((x) => `${x.categoria}: ${x.titulo}`);
+    const de = (n) => sug.filter((x) => x.includes(n));
+    return { sug, A: de("Tópico A"), B: de("Tópico B"), C: de("Tópico C"), D: de("Tópico D"), E: de("Tópico E"), F: de("Tópico F"), G: de("Tópico G"), H: de("Tópico H"), discGeral: sug.filter((x) => /^(Prática: Reforçar|Materiais: Cobrir) Direito /.test(x)) };
+  });
+  ok("Avulsas na reta: sem sugestão geral por disciplina (Cobrir/Reforçar disciplina)", !sv.discGeral.length, JSON.stringify(sv.discGeral));
+  ok("Avulsas na reta: erros pendentes → só «Refazer N erros»", sv.A.length === 1 && /^Prática: Refazer 3 erros de Tópico A/.test(sv.A[0]), JSON.stringify(sv.A));
+  ok("Avulsas na reta: aproveitamento < 60% → «Treinar»", sv.B.length === 1 && /^Prática: Treinar Tópico B fraco: 4 questões \(aproveitamento de 50%\)/.test(sv.B[0]), JSON.stringify(sv.B));
+  ok("Avulsas na reta: sem classificação, Média e «Não cai» sem sinal ficam fora", !sv.C.length && !sv.D.length && !sv.E.length);
+  ok("Avulsas na reta: destaque de relevância Baixa e aula prevista de tópico sem classificação ficam fora", !sv.F.length && !sv.H.length, JSON.stringify([sv.F, sv.H]));
+  ok("Avulsas na reta: tópico Alta ainda não estudado recebe estudo, uma vez só", sv.G.length === 1 && /^Materiais: Estudar Tópico G alta novo \(relevância 95%\)/.test(sv.G[0]), JSON.stringify(sv.G));
+  // Fronteira: 50% é «Alta» na pílula, como na regra (pesoEfetivo >= 50).
+  const fr = await st(p, () => { const s = window.app.store; const t = s.get().topicos.find((x) => x.nome === "Tópico D média"); s.setRelevancia(t.id, { peso: 50, maisCai: true }); const pl = s.gerarPlanoSemana(); return { id: t.id, entra: (pl.itens || pl).some((i) => i.topicoId === t.id) }; });
+  await ir(p, "edital");
+  await p.evaluate(() => document.querySelectorAll("[data-action='ed-expandir']").forEach((x) => x.click())); await p.waitForTimeout(400);
+  const nome50 = await p.locator(`select[data-nivel-named][data-id="${fr.id}"]`).first().evaluate((e) => e.options[e.selectedIndex].text).catch(() => "?");
+  ok("Fronteira: relevância 50% aparece como «Alta» e conta como relevante na reta", nome50 === "Alta" && fr.entra, `${nome50} · entra=${fr.entra}`);
+  await st(p, (id) => window.app.store.setRelevancia(id, { peso: 40, maisCai: true }), fr.id);
   await ir(p, "planejamento");
   const av = (await p.locator(".reta-aviso").innerText()).replace(/\s+/g, " ");
   ok("Aviso descreve a regra exata", /sem classificação não recebem leitura nem questões novas/.test(av) && /abaixo de 60%/.test(av), av.slice(0, 260));
@@ -151,6 +178,45 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   ok("Rodapé sem «Voltar» redundante; «Fechar» no lugar de «Descartar»", (await m.locator(".pv-pe").innerText()).includes("Fechar") && !(await m.locator(".pv-pe").innerText()).includes("Voltar"));
   await p.screenshot({ path: path.join(OUT, "v029-lote-360.png") });
   ok("Sem erro de página (celular)", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// ---------- Base sintética com 268 tópicos sem classificação (como a do usuário), celular ----------
+for (const [w, h] of [[390, 844], [360, 740]]) {
+  const { ctx, p, erros } = await sessao({ w, h });
+  await st(p, () => {
+    const s = window.app.store;
+    const dist = [["Direito Civil", 50], ["Noções Gerais de Direito e Formação Humanística", 45], ["Direito Penal", 39], ["Direito Constitucional", 20], ["Direito Administrativo", 20], ["Direito Processual Civil", 19], ["Direito Empresarial", 17], ["Direito da Criança e do Adolescente", 16], ["Direitos Humanos", 11], ["Direito Eleitoral", 11], ["Direito Processual Penal", 7], ["Direito Ambiental", 7], ["Direito Tributário", 5], ["Direito do Consumidor", 1]];
+    // A base do popular() vira toda classificada; os 268 sintéticos ficam sem classificação.
+    s.get().topicos.forEach((t) => s.setRelevancia(t.id, { peso: 70, maisCai: true }));
+    for (const [dn, n] of dist) { const d = s.addDisciplina(dn + " (sint.)", true); for (let i = 1; i <= n; i++) s.addTopico(d.id, `${dn}: tema sintético ${i} com um nome comprido como os do edital oficial`, true); }
+    s.setConfig({});
+  });
+  await ir(p, "edital");
+  const nS = await st(p, () => window.app.store.topicosSemClassificacao().length);
+  ok(`268 (${w}): contagem`, nS === 268 && (await p.locator(".ed-semclass").innerText()).replace(/\s+/g, " ").includes("268 tópicos sem classificação"), String(nS));
+  await p.locator('.ed-semclass [data-action="semclass-revisar"]').click(); await p.waitForTimeout(800);
+  const m = p.locator(".mm-modal").last();
+  ok(`268 (${w}): 14 disciplinas recolhidas, nenhum tópico renderizado`, (await m.locator(".pv-grupo-rec").count()) === 14 && (await m.locator(".pv-item").count()) === 0);
+  ok(`268 (${w}): sem «Marcar todos» geral, e sem «Desmarcar» enquanto nada está marcado`, (await m.locator('[data-action="pv-todas"]').count()) === 0 && (await m.locator('[data-action="pv-nenhuma"]').count()) === 0);
+  await p.screenshot({ path: path.join(OUT, `v029-268-recolhido-${w}.png`) });
+  // Abre o maior grupo e rola até o fim: o rodapé continua visível e nada vaza para o lado.
+  await m.locator('[data-action="pv-grupo-abrir"]').first().click(); await p.waitForTimeout(400);
+  await m.locator('[data-action="pv-grupo"]').first().click(); await p.waitForTimeout(400);
+  const medida = await p.evaluate(() => {
+    const modal = [...document.querySelectorAll(".mm-modal")].pop();
+    const rolavel = [...modal.querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(e).overflowY));
+    if (rolavel) rolavel.scrollTop = rolavel.scrollHeight;
+    const pe = modal.querySelector(".pv-pe").getBoundingClientRect();
+    const ult = [...modal.querySelectorAll(".pv-item")].pop().getBoundingClientRect();
+    return { itens: modal.querySelectorAll(".pv-item").length, rolavel: !!rolavel, peVisivel: pe.top >= 0 && pe.bottom <= innerHeight + 0.5, ultimoAcimaDoRodape: ult.bottom <= pe.top + 1, lado: document.documentElement.scrollWidth > innerWidth + 1 || modal.scrollWidth > modal.clientWidth + 1 };
+  });
+  ok(`268 (${w}): grupo de 50 aberto rola dentro da janela, rodapé fixo e visível, sem vazar para o lado`, medida.itens === 50 && medida.rolavel && medida.peVisivel && medida.ultimoAcimaDoRodape && !medida.lado, JSON.stringify(medida));
+  ok(`268 (${w}): com algo marcado, aparece «Desmarcar todos»`, (await m.locator('[data-action="pv-nenhuma"]').innerText()).includes("Desmarcar todos"));
+  const peTxt = (await m.locator(".pv-pe .btn-primary").innerText()).trim();
+  ok(`268 (${w}): rodapé diz quantos serão marcados (50)`, /Marcar 50 tópicos como «Não cai»/.test(peTxt), peTxt);
+  await p.screenshot({ path: path.join(OUT, `v029-268-aberto-fim-${w}.png`) });
+  ok(`268 (${w}): sem erro de página`, erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
 

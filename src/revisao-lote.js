@@ -38,6 +38,7 @@
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
 //     resumoGrupo?(incluidos, todos) → texto ao lado do rótulo do grupo (ex.: «2h10»)
 //     grupoRecolhivel?: true — grupos começam recolhidos, com «Marcar todos» por grupo (v0.29)
+//     semMarcarTodas?: true — sem «Marcar todos» geral (ação ampla demais; a escolha é por grupo)
 //     semAvisoVazio?: true — nada incluído é o estado inicial normal, sem o aviso de lista vazia
 //     rotuloDescartar?: texto do botão de descartar (padrão «Descartar»)
 //     rotuloPe?(n, total) → texto do botão principal
@@ -185,7 +186,7 @@ function listaHTML(itens, vis, pv, ad) {
         const gid = "pvg-" + String(g.chave).replace(/[^\w-]/g, "_");
         return `<section class="pv-grupo pv-grupo-rec${aberto ? " is-aberto" : ""}">
           <div class="pv-grupo-cab">
-            <button type="button" class="pv-grupo-abrir" data-action="pv-grupo-abrir" data-g="${esc(g.chave)}" aria-expanded="${aberto}" aria-controls="${gid}">${icone(aberto ? "chevron-down" : "chevron-right")}<span>${esc(g.rotulo)}</span>${resumo ? `<span class="pv-grupo-resumo">${esc(resumo)}</span>` : ""}</button>
+            <button type="button" class="pv-grupo-abrir" data-action="pv-grupo-abrir" data-g="${esc(g.chave)}" aria-expanded="${aberto}" aria-controls="${gid}">${icone(aberto ? "chevron-down" : "chevron-right")}<span title="${esc(g.rotulo)}">${esc(g.rotulo)}</span>${resumo ? `<span class="pv-grupo-resumo">${esc(resumo)}</span>` : ""}</button>
             <button type="button" class="lnk small pv-grupo-todos" data-action="pv-grupo" data-g="${esc(g.chave)}" aria-label="${todosDentro ? "Desmarcar" : "Marcar"} todos de ${esc(g.rotulo)}">${todosDentro ? "Desmarcar todos" : "Marcar todos"}</button>
           </div>
           ${aberto ? `<ul class="pv-lista" id="${gid}">${g.idx.map((i) => itemListaHTML(itens, i, pv, ad)).join("")}</ul>` : ""}
@@ -238,8 +239,10 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
         </div>
         <div class="pv-sel-acoes" role="group" aria-label="Seleção">
         ${ad.ferramentas ? ad.ferramentas(pv) : ""}
-        <button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>
-        <button type="button" class="lnk pv-lnk" data-action="pv-nenhuma" ${n ? "" : "disabled"}>${flex(ad, "Nenhuma", "Nenhum")}</button>
+        ${ad.semMarcarTodas ? "" : `<button type="button" class="lnk pv-lnk" data-action="pv-todas" ${nFora ? "" : "disabled"}>${flex(ad, "Marcar todas", "Marcar todos")}</button>`}
+        ${ad.semMarcarTodas
+          ? (n ? `<button type="button" class="lnk pv-lnk" data-action="pv-nenhuma">Desmarcar todos</button>` : "")
+          : `<button type="button" class="lnk pv-lnk" data-action="pv-nenhuma" ${n ? "" : "disabled"}>${flex(ad, "Nenhuma", "Nenhum")}</button>`}
         </div>
       </div>
       ${ad.legenda ? `<p class="pv-legenda">${icone("info")}<span>${ad.legenda()}</span></p>` : ""}
@@ -379,7 +382,7 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
       if (pv.modo === "uma") corpo.querySelector(".pv-decisao")?.focus({ preventScroll: true });
       else focar(`.pv-item[data-i="${i}"] .pv-check`);
     }),
-    "pv-todas": com((ctx) => { salvar(ctx); ctx.pv.fora.clear(); if (ctx.ad.travado) ctx.itens.forEach((it, i) => { if (ctx.ad.travado(it)) ctx.pv.fora.add(i); }); rerender(); focar('[data-action="pv-nenhuma"]'); }),
+    "pv-todas": com((ctx) => { if (ctx.ad.semMarcarTodas) return; salvar(ctx); ctx.pv.fora.clear(); if (ctx.ad.travado) ctx.itens.forEach((it, i) => { if (ctx.ad.travado(it)) ctx.pv.fora.add(i); }); rerender(); focar('[data-action="pv-nenhuma"]'); }),
     "pv-mais": com((ctx) => {
       const antes = ctx.pv.limite || ctx.ad.limite || 0;
       ctx.pv.limite = antes + (ctx.ad.limite || 50);

@@ -113,6 +113,9 @@ export function mesclar({ base = null, local, remoto, agora = new Date().toISOSt
     if (v !== undefined) estado[k] = v;
   }
 
+  // Antes de montar o histórico: o caso «Não cai preservado» tem de entrar em `conflitosSync`.
+  protegerNaoCai(estado, local, remoto, ctx);
+
   // Conflitos: os já registrados (coleção que sincroniza) + os desta mesclagem.
   const ant = colecao(b ? b.conflitosSync : undefined, local.conflitosSync, remoto.conflitosSync, "conflitosSync", ctx) || [];
   const novos = rel.conflitos.map((c) => ({ id: "cf-" + hash([c.caminho, c.tipo, c.local, c.remoto]), em: agora, resolvido: !!c.automatico, ...c }));
@@ -121,8 +124,6 @@ export function mesclar({ base = null, local, remoto, agora = new Date().toISOSt
   const limiteResolvidos = agoraMs - 30 * 86400000;
   estado.conflitosSync = [...ant, ...novos.filter((c) => !vistos.has(c.id))].filter((c) => !c.resolvido || (Date.parse(c.resolvidoEm || c.em) || 0) >= limiteResolvidos);
   if (!estado.conflitosSync.length) delete estado.conflitosSync;
-
-  protegerNaoCai(estado, local, remoto, ctx);
 
   const indiceFinal = indexar(estado, "", new Map());
   rel.apagados = marcasDeExclusao(b, indiceFinal, agora);
