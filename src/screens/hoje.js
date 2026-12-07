@@ -146,11 +146,11 @@ export default function renderHoje(root, app) {
   };
   const planoSec = `
     <section class="plano-sec">
-      <div class="plano-h"><h2>Plano de hoje</h2>${nPlano ? `<span class="cnt">${plural(nPlano, "item", "itens")}${minPlano ? ` · ${fmtMin(minPlano)}` : ""}</span>` : ""}<span class="sp"></span><a data-action="hub-ir" data-rota="planejamento">Ver semana →</a></div>
+      <div class="plano-h"><h2>Plano de hoje</h2>${nPlano ? `<span class="cnt">${plural(nPlano, "item", "itens")}${minPlano ? ` · ${fmtMin(minPlano)}` : ""}</span>` : ""}<span class="sp"></span><button class="lnk lnk-acao" data-action="hub-ir" data-rota="planejamento">Ver semana →</button></div>
       <ul class="hl-lista">
         ${tarefasDia.map(pbTask).join("")}
       </ul>
-      <button class="lnk hl-add" data-action="hub-ir" data-rota="planejamento">Adicionar ao dia</button>
+      <button class="lnk lnk-acao hl-add" data-action="hub-ir" data-rota="planejamento">Adicionar ao dia</button>
       ${tarefasAvulsas.length ? `<div class="plano-avulsas-h muted small">${icone("clipboard-list")} ${plural(avulsasPendentes, "tarefa avulsa pendente", "tarefas avulsas pendentes")}${avulsasFeitasHoje ? ` · ${plural(avulsasFeitasHoje, "concluída hoje", "concluídas hoje")}` : ""} (sem dia marcado)</div>
       <ul class="hl-lista">${tarefasAvulsas.map(pbTask).join("")}</ul>` : ""}
     </section>`;
@@ -229,7 +229,7 @@ export default function renderHoje(root, app) {
       </div>
       <section class="plano-sec hoje-lembretes hoje-split-side">
         <div class="plano-h"><h2>Lembretes</h2>${lembPend ? `<span class="cnt">${lembPend}</span>` : ""}<span class="sp"></span>
-          <button class="lnk small" data-lem-novo data-tip="Adicionar um recado">Adicionar lembrete</button>
+          <button class="lnk lnk-acao" data-lem-novo data-tip="Adicionar um recado">Adicionar lembrete</button>
         </div>
         ${lembPend ? lembretesListaHTML(store, { soPendentes: true }) : `<p class="muted small lem-sec-vazia">Sem lembretes${lembTotal ? " pendentes" : ""}. Anote o que não pode esquecer. Prova, inscrição, boleto… <a data-lem-novo>criar o primeiro →</a></p>`}
       </section>
@@ -239,7 +239,7 @@ export default function renderHoje(root, app) {
 
     <div class="hoje-rodape">
       <span class="muted small">Hoje: <b>${fmtTempo(tempoHoje(st))}</b> em foco · <b>${sessoesHoje(st)}</b> ${sessoesHoje(st) === 1 ? "sessão" : "sessões"} · <b>${questoesHoje(st)}</b> ${questoesHoje(st) === 1 ? "questão" : "questões"}</span>
-      <button class="lnk small" data-action="hub-ir" data-rota="diagnostico">Ver acompanhamento completo →</button>
+      <button class="lnk lnk-acao" data-action="hub-ir" data-rota="diagnostico">Ver acompanhamento completo →</button>
     </div>`;
 
   // Onda 3: entrada única e fila "a confirmar". A entrada abre o formulário do tipo reconhecido,
@@ -604,7 +604,7 @@ function hubRevisoesHTML(store) {
   // Fase 1: "abrir tudo" e os itens de tópico/resumo/mapa apontam para a CENTRAL —
   // é ela quem lista e dá baixa graduada; as telas de origem guardam só o conteúdo.
   return `<section class="plano-sec revhub-sec">
-    ${cab(`<a data-action="hub-ir" data-rota="revisoes">abrir tudo →</a>`)}
+    ${cab(`<button class="lnk lnk-acao" data-action="hub-ir" data-rota="revisoes">Abrir tudo →</button>`)}
     <div class="revstrip">
       ${item(fc, icone("layers"), "flashcard", "flashcards", "flashcards")}
       ${item(mem, icone("brain"), "item de lei seca", "itens de lei seca", "leiseca")}

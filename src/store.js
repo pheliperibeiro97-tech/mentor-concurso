@@ -7616,6 +7616,7 @@ export const store = {
     if (patch.topicoId !== undefined) r.topicoId = patch.topicoId || null;
     if (patch.categoria !== undefined) r.categoria = patch.categoria;
     if (patch.comentario !== undefined) r.comentario = (patch.comentario || "").trim();
+    if (patch.estimMin !== undefined) r.estimMin = patch.estimMin != null && patch.estimMin !== "" ? Math.max(0, Number(patch.estimMin) || 0) : null;
     if (patch.ativa !== undefined) r.ativa = !!patch.ativa;
     commit();
   },
