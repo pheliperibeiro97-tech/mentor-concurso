@@ -1,0 +1,8 @@
+Juros compostos: montante e raízes.
+M=C(1+i)^n
+x^2-3x+2=0
+x=(-b±√(b^2-4ac))/2a
+∑_(i=1)^n▒x_i 
+J=C·i·t
+a_n=a_1+(n-1)r
+Texto com x2 (sobrescrito do Word) e H2O.

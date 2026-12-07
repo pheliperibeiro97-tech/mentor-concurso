@@ -1,0 +1,163 @@
+O montante é 
+M
+=
+C
+(
+1
++
+i
+)
+n
+M=C(1+i) 
+n
+ , e as raízes de 
+x
+2
+−
+3
+x
++
+2
+=
+0
+x 
+2
+ −3x+2=0 saem de
+
+x
+=
+−
+b
+±
+b
+2
+−
+4
+a
+c
+2
+a
+x= 
+2a
+−b± 
+b 
+2
+ −4ac
+​
+ 
+​
+ 
+Soma: 
+∑
+i
+=
+1
+n
+x
+i
+∑ 
+i=1
+n
+​
+ x 
+i
+​
+ ; juros simples 
+J
+=
+C
+⋅
+i
+⋅
+t
+J=C⋅i⋅t; PA 
+a
+n
+=
+a
+1
++
+(
+n
+−
+1
+)
+r
+a 
+n
+​
+ =a 
+1
+​
+ +(n−1)r; combinação 
+(
+n
+p
+)
+=
+n
+!
+p
+!
+(
+n
+−
+p
+)
+!
+( 
+p
+n
+​
+ )= 
+p!(n−p)!
+n!
+​
+ ; limite 
+lim
+⁡
+x
+→
+0
+sin
+⁡
+x
+x
+=
+1
+lim 
+x→0
+​
+  
+x
+sinx
+​
+ =1; 
+27
+3
+=
+3
+3
+  
+27
+​
+ =3; 
+x
+≤
+2
+ e 
+y
+≠
+0
+x≤2 e y
+
+=0; 
+x
+‾
+=
+5
+x
+ =5; 
+10
+%
+10%.

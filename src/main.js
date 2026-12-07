@@ -146,8 +146,18 @@ function ligarDeteccaoDeRolagem() {
   const op = { capture: true, passive: true };
   const marca = () => { rolagemDoUsuarioEm = performance.now(); };
   document.addEventListener("wheel", marca, op);
-  document.addEventListener("touchmove", marca, op);
-  document.addEventListener("touchend", () => { inerciaAte = performance.now() + 900; }, op);
+  // Inércia só depois de um toque que ROLOU: um toque simples num botão não pode atrasar o
+  // redesenho do que ele gravou (auditoria do PR #137).
+  // (O dedo treme uns pixels num toque: só conta como rolagem passando de 8 px.)
+  let tocouERolou = false, toqueX = 0, toqueY = 0;
+  document.addEventListener("touchstart", (e) => { tocouERolou = false; const t = e.touches[0]; if (t) { toqueX = t.clientX; toqueY = t.clientY; } }, op);
+  document.addEventListener("touchmove", (e) => {
+    const t = e.touches[0];
+    if (!tocouERolou && t && Math.abs(t.clientX - toqueX) < 8 && Math.abs(t.clientY - toqueY) < 8) return;
+    tocouERolou = true;
+    marca();
+  }, op);
+  document.addEventListener("touchend", () => { if (tocouERolou) inerciaAte = performance.now() + 900; tocouERolou = false; }, op);
   const TECLAS_ROLAGEM = new Set(["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End", " "]);
   document.addEventListener("keydown", (e) => {
     const t = e.target;

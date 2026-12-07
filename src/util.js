@@ -3,6 +3,12 @@
 // Fase 2 — traduz QUALQUER erro de IA para uma frase humana, em 1ª pessoa (voz do
 // Mentor), com a ação que resolve. Fim dos dois extremos: "Não deu certo agora"
 // (genérico inútil) e "Gemini 429: You exceeded..." (jargão cru na cara do usuário).
+// Chave recusada pelo provedor: tentar de novo não adianta, é preciso trocar a chave.
+export function chaveRecusada(e) {
+  const status = e && e.status;
+  const msg = (e && e.message) || "";
+  return status === 401 || status === 403 || /api.?key (not valid|expired|invalid)|API_KEY_INVALID|invalid api.?key/i.test(msg);
+}
 export function humanizarErroIA(e) {
   const status = e && e.status;
   const code = e && e.code;
@@ -14,6 +20,9 @@ export function humanizarErroIA(e) {
     return "Minha cota grátis deste modelo esgotou por agora. Já tentei os modelos reserva: aguarde ~1 minuto ou troque o modelo em Configurações → IA.";
   if (status === 401 || status === 403)
     return "A chave de IA foi recusada. Confira a chave em Configurações → IA (use o botão Testar conexão).";
+  // O Gemini responde chave inválida com 400 e mensagem em inglês («API key not valid»).
+  if (chaveRecusada(e))
+    return "A chave do Gemini não foi aceita (inválida ou expirada). Confira a chave em Configurações → IA (use o botão Testar conexão).";
   if (status === 404)
     return "O modelo configurado não existe para a sua chave. Troque o modelo em Configurações → IA.";
   if (code === "TIMEOUT" || /demorou demais|timeout|abort/i.test(msg))
