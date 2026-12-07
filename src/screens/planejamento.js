@@ -11,6 +11,8 @@ let mostrarConcluidas = false;
 let mostrarReplan = false;
 let replanItens = null; // sugestões de avulsas em revisão (cópias: editar não mexe no store)
 let replanPv = null;
+let replanRefino = null; // resposta conferida do «Refinar com IA» das avulsas (uma vez por proposta)
+let refinandoAvulsas = false;
 let missSort = "custom";
 let tarefasSort = "data"; // redesign C13 (PR 8): ordenação das tarefas DATADAS na visão Tarefas
 let missComent = new Set(); // ids de tarefas com o editor de nota aberto
@@ -232,11 +234,12 @@ export default function renderPlanejamento(root, app) {
       tarefasView = "soltas";
       replanItens = store.sugerirPlano().map((x) => ({ titulo: x.titulo, categoria: x.categoria, topicoId: x.topicoId || null }));
       replanPv = null;
+      replanRefino = null;
       app.refresh();
     },
     "cancelar-replan": () => {
       mostrarReplan = false;
-      replanItens = replanPv = null;
+      replanItens = replanPv = replanRefino = null;
       app.refresh();
     },
     "aplicar-replan": () => {
@@ -251,8 +254,35 @@ export default function renderPlanejamento(root, app) {
         n++;
       });
       mostrarReplan = false;
-      replanItens = replanPv = null;
+      replanItens = replanPv = replanRefino = null;
       toast(n ? `${plural(n, "tarefa adicionada", "tarefas adicionadas")} às avulsas.` : "Nenhuma selecionada.", n ? "ok" : "erro");
+    },
+    // «Refinar com IA» (v0.30a): a IA só ANOTA a proposta. O que ela sugere tirar ganha a nota com
+    // o motivo e continua marcado; o que ela acrescenta entra DESMARCADO, com o selo «IA». Nada é
+    // gravado até «Adicionar N tarefas». Uma vez por proposta (os números da lista não mudam).
+    "refinar-avulsas": async () => {
+      if (!replanItens || !replanItens.length || !replanPv || replanRefino || refinandoAvulsas) return;
+      if (!store.iaDisponivel()) return toast("Conecte a IA nas Configurações para refinar.", "erro");
+      pvSalvarEdicao(root, replanItens, replanPv, adReplan(store));
+      const itens = replanItens, pv = replanPv;
+      const foto = itens.map((t) => ({ titulo: t.titulo, categoria: t.categoria, topicoId: t.topicoId }));
+      refinandoAvulsas = true;
+      app.refresh();
+      try {
+        const r = await store.refinarAvulsasIA(foto);
+        if (replanItens === itens) {
+          for (const x of r.tirar) itens[x.i].iaTirar = x.motivo || "sem motivo informado";
+          for (const x of r.acrescentar) {
+            itens.push({ titulo: x.titulo, categoria: x.categoria, topicoId: x.topicoId, ia: true, iaMotivo: x.motivo });
+            pv.fora.add(itens.length - 1);
+          }
+          replanRefino = r;
+        }
+      } catch (e) {
+        toast("Não consegui refinar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+      }
+      refinandoAvulsas = false;
+      app.refresh();
     },
     "toggle-extrair": () => abrirAdicionarTarefas(app, "", { aba: "avulsas" }),
     "del-miss": async (el) => {
@@ -795,11 +825,29 @@ function replanHTML(store) {
   }
   if (!replanPv || replanPv.ref !== replanItens) { replanPv = novoPv(); replanPv.ref = replanItens; }
   return `<section class="card pv-card-pagina replan-panel">
-    <h3 class="replan-h">Sugestões de avulsas <span class="muted small">você aprova e ajusta; nada é aplicado sozinho</span></h3>
+    <div class="replan-topo">
+      <h3 class="replan-h">Sugestões de avulsas <span class="muted small">você aprova e ajusta; nada é aplicado sozinho</span></h3>
+      ${replanRefino ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="refinar-avulsas" ${refinandoAvulsas ? "disabled" : ""} data-tip-pos="cima-dir" data-tip="A IA comenta a lista e pode sugerir tirar ou acrescentar tarefas. Você decide cada uma.">${icone("sparkles")} ${refinandoAvulsas ? "Analisando…" : "Refinar com IA"}</button>`}
+    </div>
     ${reta}
+    ${replanRefino ? refinoAvulsasHTML(replanRefino) : ""}
     ${pvHTML(replanItens, replanPv, adReplan(store), { voltar: null, descartar: "cancelar-replan", aceitar: "aplicar-replan" }, { inline: true })}
   </section>`;
 }
+// O que a IA disse, acima da lista. As sugestões dela ficam nas próprias linhas.
+function refinoAvulsasHTML(r) {
+  const n = r.tirar.length + r.acrescentar.length;
+  const partes = [];
+  const um = (n, s1, s2) => (n === 1 ? s1 : s2);
+  if (r.tirar.length) partes.push(`sugere tirar ${plural(r.tirar.length, "item", "itens")} (${um(r.tirar.length, "continua marcado", "continuam marcados")})`);
+  if (r.acrescentar.length) partes.push(`acrescentou ${plural(r.acrescentar.length, "tarefa", "tarefas")} com o selo IA (${um(r.acrescentar.length, "entra desmarcada", "entram desmarcadas")})`);
+  return `<div class="replan-ia" role="status">
+    <div class="replan-ia-tit"><span class="orb orb-sm" aria-hidden="true"></span> Refino do Mentor IA <span class="selo selo-amarelo">${icone("bot")} confira</span></div>
+    ${r.comentario ? `<p class="replan-ia-txt">${esc(r.comentario)}</p>` : ""}
+    <p class="muted small">${n ? `A IA ${partes.join(" e ")}. Marque ou desmarque o que quiser.` : "A IA não sugeriu mudanças na lista."}${r.descartados ? ` ${plural(r.descartados, "sugestão fora da regra foi descartada", "sugestões fora da regra foram descartadas")}.` : ""}</p>
+  </div>`;
+}
+
 function adReplan() {
   return {
     singular: "sugestão",
@@ -813,7 +861,9 @@ function adReplan() {
     rotuloPe: (n) => (n ? `Adicionar ${plural(n, "tarefa", "tarefas")}` : "Adicionar"),
     // Texto inteiro, quebrando em quantas linhas precisar (sem o recorte de 2 linhas da lista).
     linha: (t, i) => `<div class="pv-texto replan-txt-ler" id="pv-txt-${i}">${String(t.titulo || "").trim() ? esc(t.titulo) : '<span class="pv-muted">(sem título)</span>'}</div>
-      <div class="pv-meta"><span class="pv-chip">${esc(t.categoria || "Não definida")}</span></div>`,
+      <div class="pv-meta"><span class="pv-chip">${esc(t.categoria || "Não definida")}</span>${t.ia ? `<span class="pv-chip replan-chip-ia">${icone("sparkles")} IA</span>` : ""}</div>
+      ${t.ia && t.iaMotivo ? `<div class="replan-nota-ia">${esc(t.iaMotivo)}</div>` : ""}
+      ${t.iaTirar ? `<div class="replan-nota-ia replan-nota-tirar">A IA sugere tirar: ${esc(t.iaTirar)}</div>` : ""}`,
     editor: (t) => `<label class="pv-campo"><span>Tarefa</span><textarea class="pv-inp" data-k="titulo" rows="2">${esc(t.titulo || "")}</textarea></label>`,
     lerEditor: (el, t) => { const v = el.querySelector('[data-k="titulo"]')?.value; if (v !== undefined) t.titulo = v; },
   };

@@ -1692,6 +1692,31 @@ export async function refinarPlano(cfg, { plano, contexto }) {
   return { comentario: (r && r.comentario) || "", ajustes: r && Array.isArray(r.ajustes) ? r.ajustes : [] };
 }
 
+// REFINAR AS SUGESTÕES DE AVULSAS (v0.30a): segunda opinião sobre a lista proposta. A IA só pode
+// propor TIRAR um item (pelo número) ou ACRESCENTAR tarefa de um tópico CANDIDATO (pelo id). O app
+// confere tudo (refino-avulsas.js) e o aluno decide item a item. Responde só JSON.
+export async function refinarAvulsas(cfg, { lista, candidatos, contexto, reta }) {
+  const system =
+    "Você é um mentor de estudos para concursos. Recebe uma LISTA NUMERADA de tarefas avulsas (sem dia) " +
+    "que o app propôs ao aluno, o panorama dele e TÓPICOS CANDIDATOS (com id, relevância, aproveitamento e " +
+    "erros pendentes). Devolva: (1) `comentario`: 1 a 3 frases sobre a prioridade da lista; (2) `ajustes` " +
+    "OPCIONAIS, no máximo 5, só o que melhora de verdade. Cada ajuste é um destes: " +
+    "{acao:'tirar', item:<número da lista>, motivo} ou {acao:'acrescentar', topicoId:<id de um candidato>, " +
+    "titulo:<tarefa curta e concreta>, categoria:'Materiais'|'Lei Seca'|'Jurisprudência'|'Prática'|'Revisão', motivo}. " +
+    "NUNCA acrescente tarefa sem topicoId de candidato; NUNCA invente tópico. Quando o candidato diz 'SÓ PODE', " +
+    "a tarefa dele é exatamente aquela. " +
+    (reta
+      ? "O aluno está na RETA FINAL: priorize revisão, erros e o que já foi estudado; não proponha estudo novo de tópico " +
+        "de baixa relevância. "
+      : "") +
+    "Se a lista já está boa, devolva ajustes vazio. Motivo em 1 frase. Responda só JSON.";
+  const user =
+    `Panorama: ${contexto}\n\nLista proposta:\n${lista || "(vazia)"}\n\nTópicos candidatos:\n${candidatos || "(nenhum)"}\n\n` +
+    `Responda EXATAMENTE: {"comentario":"...","ajustes":[{"acao":"tirar","item":2,"motivo":"..."},{"acao":"acrescentar","topicoId":"...","titulo":"...","categoria":"Revisão","motivo":"..."}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0.3 });
+  return r && typeof r === "object" ? r : {};
+}
+
 // ESTRUTURAR CRONOGRAMA externo (cursinho/mentor) em tarefas. Detecta o dia da semana
 // quando houver (0=Dom..6=Sáb) e a categoria; senão deixa null. Responde só JSON.
 // `literal` (opcional, default true): modo FIEL — a IA só SEPARA/NORMALIZA o texto colado

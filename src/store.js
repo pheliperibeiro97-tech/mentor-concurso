@@ -1,6 +1,7 @@
 // Store central: estado do app + todas as operações de domínio.
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
+import { validarRefinoAvulsas } from "./refino-avulsas.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
@@ -165,6 +166,14 @@ function praticaDirecionada(s) {
   if (s && s.errosPend) return { tipo: "erros", n: Math.min(20, s.errosPend) };
   if (acerto != null && acerto < 60) return { tipo: "fraco", acerto };
   return null;
+}
+
+// A tarefa da prática direcionada, com o mesmo texto nas sugestões de avulsas e no refino da IA.
+function tarefaDirecionada(state, t, dir) {
+  const nome = nomeTopicoCurto(t.nome);
+  const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
+  const titulo = dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nome}` : `Treinar ${nome}: ${n} questões (aproveitamento de ${dir.acerto}%)`;
+  return { titulo, categoria: "Prática", n };
 }
 
 function topicoCoberto(state, t) {
@@ -10384,8 +10393,8 @@ export const store = {
         }
         const dir = praticaDirecionada(sn);
         if (!dir) continue;
-        const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
-        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id, cobreErros: dir.tipo === "erros" ? idsDoCaderno(sn.pend.slice(0, n)) : null } });
+        const td = tarefaDirecionada(state, t, dir);
+        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + td.n : 60 - dir.acerto, s: { titulo: td.titulo, categoria: td.categoria, topicoId: t.id, cobreErros: dir.tipo === "erros" ? idsDoCaderno(sn.pend.slice(0, td.n)) : null } });
       }
       const top = (l, k) => l.sort((a, b) => b.ord - a.ord).slice(0, k).map((x) => x.s);
       sugestoes.push(...top(relevantes, 4), ...top(direcionadas, 4));
@@ -10693,6 +10702,48 @@ export const store = {
       (fracas.length ? `Disciplinas fracas: ${fracas.join(", ")}. ` : "") +
       (revCont.atrasadas ? `Revisões atrasadas: ${revCont.atrasadas}. ` : "");
     return iaProv.refinarPlano(state.config, { plano, contexto });
+  },
+  // «REFINAR COM IA» nas sugestões de avulsas (v0.30a): segunda opinião sobre a proposta. A IA
+  // vê a lista numerada e uma lista de CANDIDATOS escolhida pelo app com a mesma regra das
+  // sugestões; só pode propor tirar um item da lista ou acrescentar tarefa de um candidato. Na
+  // reta final, tópico abaixo de 50 (ou sem classificação) só entra com a prática direcionada.
+  // A resposta é conferida em refino-avulsas.js; não grava nada.
+  candidatosRefinoAvulsas(itens) {
+    const m = this.metas();
+    const reta = m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30;
+    const sinais = sinaisPorTopico(state);
+    const naLista = new Set((itens || []).map((x) => x.topicoId).filter(Boolean));
+    const lista = [];
+    for (const t of state.topicos) {
+      if (naLista.has(t.id)) continue;
+      const sn = sinais.get(t.id);
+      const ac = acertoDe(sn);
+      const peso = pesoEfetivo(t);
+      const errosPend = (sn && sn.errosPend) || 0;
+      let fixo = null;
+      if (reta && peso < 50) {
+        const dir = praticaDirecionada(sn);
+        if (!dir) continue;
+        const td = tarefaDirecionada(state, t, dir);
+        fixo = { titulo: td.titulo, categoria: td.categoria };
+      } else if (!reta && estadoRelevancia(t) === "naoCai") continue;
+      const ord = peso + errosPend * 5 + (ac != null && ac < 60 ? 60 - ac : 0) + (topicoCoberto(state, t) ? 0 : 10);
+      lista.push({ ord, c: { id: t.id, nome: nomeTopicoCurto(t.nome), relevancia: estadoRelevancia(t) === "sem" ? null : peso, acerto: ac, errosPend, estudado: topicoCoberto(state, t), fixo } });
+    }
+    return { reta, dias: m.diasProva, candidatos: lista.sort((a, b) => b.ord - a.ord).slice(0, 25).map((x) => x.c) };
+  },
+  async refinarAvulsasIA(itens) {
+    const { reta, dias, candidatos } = this.candidatosRefinoAvulsas(itens);
+    const lista = (itens || []).map((t, i) => `${i + 1}. ${t.titulo} [${t.categoria || "Não definida"}]`).join("\n");
+    const cand = candidatos.map((c) => `- id=${c.id} | ${c.nome} | relevância ${c.relevancia == null ? "sem classificação" : c.relevancia + "%"} | aproveitamento ${c.acerto == null ? "sem dados" : c.acerto + "%"} | erros pendentes ${c.errosPend} | ${c.estudado ? "já estudado" : "não estudado"}${c.fixo ? ` | SÓ PODE: «${c.fixo.titulo}»` : ""}`).join("\n");
+    const revCont = this.revisoesResumoContagem();
+    const contexto =
+      `Prova: ${dias != null ? dias + " dias restantes" : "sem data"}${reta ? " (reta final)" : ""}. ` +
+      `Cobertura do edital: ${this.coberturaEdital().pct}%. ` +
+      (revCont.atrasadas ? `Revisões atrasadas: ${revCont.atrasadas}. ` : "") +
+      `Erros no caderno: ${this.cadernoErros().length}.`;
+    const r = await iaProv.refinarAvulsas(state.config, { lista, candidatos: cand, contexto, reta });
+    return { ...validarRefinoAvulsas(r, { itens, candidatos }), reta };
   },
   // IMPORTAR cronograma externo: a IA estrutura o texto em tarefas (online). Mapeia o dia
   // da semana para a data desta semana (ou próxima, se já passou). Devolve a PROPOSTA

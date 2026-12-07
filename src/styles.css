@@ -9911,3 +9911,16 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .replan-reta .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--warn)); }
 .replan-reta b { color: var(--text); }
 .replan-txt-ler { white-space: normal; overflow-wrap: anywhere; }
+/* v0.30a · «Refinar com IA» nas avulsas: o botão divide a linha do título; o refino é uma nota
+   acima da lista e as sugestões da IA ficam nas próprias linhas. */
+.replan-topo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 12px; }
+.replan-topo .replan-h { flex: 1 1 260px; }
+.replan-topo > .btn { flex: none; }
+.replan-ia { margin: 0 0 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: 8px; padding: 10px 14px; }
+.replan-ia-tit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: var(--fw-semibold, 600); font-size: var(--fs-sm); }
+.replan-ia-txt { margin: 6px 0 4px; overflow-wrap: anywhere; }
+.replan-ia .muted { margin: 0; }
+.replan-chip-ia { display: inline-flex; align-items: center; gap: 4px; }
+.replan-chip-ia .ico { width: 12px; height: 12px; }
+.replan-nota-ia { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.replan-nota-tirar { color: var(--warn-ink, var(--warn)); }
