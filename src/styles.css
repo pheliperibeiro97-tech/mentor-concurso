@@ -9884,3 +9884,26 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .dia-linha .dia-folga-set { opacity: 0; transition: opacity var(--dur-1); }
   .dia-linha:hover .dia-folga-set, .dia-folga-set:focus-visible { opacity: 1; }
 }
+
+/* ============ v0.29 · Relevância: «Sem classificação» separado de «Não cai» ============ */
+/* Sem classificação = ausência de decisão: contorno tracejado, sem cor. «Não cai» (relp-nd)
+   segue com contorno cheio, porque é uma escolha. */
+.relp-sem { color: var(--muted); background-color: transparent; box-shadow: none; outline: 1px dashed var(--border-strong, var(--border)); outline-offset: -1px; }
+/* Linha discreta acima da estrutura do Edital: contagem + dois caminhos opcionais. */
+.ed-semclass { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 12px; color: var(--muted); }
+.ed-semclass-txt { display: inline-flex; align-items: center; gap: 6px; }
+.ed-semclass-txt b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ed-semclass .ico { width: 15px; height: 15px; }
+/* Revisão em lote com grupos recolhidos (por disciplina). */
+.pv-grupo-rec > .pv-grupo-cab { align-items: center; padding: 4px 4px 4px 0; }
+.pv-grupo-abrir { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 40px; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm, 6px); }
+.pv-grupo-abrir:hover { background: var(--surface-2, var(--hover)); }
+.pv-grupo-abrir .ico { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.pv-grupo-abrir > span:not(.pv-grupo-resumo) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-grupo-todos { flex: none; white-space: nowrap; }
+/* Toque: os links da linha do Edital e «Marcar todos» do grupo ganham área de 40 px, sem mudar o
+   desenho (padding compensado na margem). */
+@media (pointer: coarse) {
+  .ed-semclass .lnk-acao, .pv-grupo-todos { min-height: 40px; padding: 0 6px; margin: 0 -6px; display: inline-flex; align-items: center; }
+  .ed-semclass { gap: 0 14px; }
+}

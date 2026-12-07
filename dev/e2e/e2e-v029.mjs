@@ -1,0 +1,159 @@
+// Ponta a ponta v0.29 (auditoria de 07/12/2026). node e2e-v029.mjs <saida>
+// 1. «Sem classificação» separado de «Não cai»: registro antigo (peso 0, sem marca) aparece como
+//    Sem classificação; «Não cai» é escolha explícita (naoCai) e pode ser desfeita na pílula.
+// 2. Edital: linha discreta com a contagem, «Sugerir relevância» e «Marcar Não cai por disciplina».
+// 3. Revisão em lote opcional: grupos recolhidos, nada marcado no início, «Marcar todos» por
+//    disciplina; só o escolhido vira «Não cai»; decisão tomada no meio-tempo não é sobrescrita.
+// 4. Sugestão de relevância: tópico «Não cai» começa de fora e a linha diz que foi escolha sua.
+// 5. Reta final: tópico < 50 ou sem classificação só tem prática direcionada (refazer erros ou
+//    aproveitamento < 60%); sem isso, fica fora; nunca «questões novas». Aviso descreve a regra.
+import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { popular } from "./popular.mjs";
+const CANAL = process.env.E2E_CANAL || "msedge";
+const APP = process.env.E2E_APP || "http://localhost:1420";
+const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSync(OUT, { recursive: true });
+const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
+
+async function sessao({ w = 1366, h = 768 } = {}) {
+  const movel = w <= 560;
+  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v29-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
+  const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
+  await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);
+  return { ctx, p, erros };
+}
+const ir = async (p, rota) => { await p.evaluate((r) => window.app.navigate(r), rota); await p.waitForTimeout(700); };
+const st = (p, f, a) => p.evaluate(f, a);
+const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }`;
+
+{
+  const { ctx, p, erros } = await sessao();
+  // ---------- 1. Estados ----------
+  const est = await st(p, () => {
+    const s = window.app.store; const ts = s.get().topicos;
+    return { total: ts.length, sem: s.topicosSemClassificacao().length, algumaMarca: ts.some((t) => "naoCai" in t) };
+  });
+  ok("Registros antigos (peso 0, sem marca) contam como sem classificação; nenhuma marca gravada", est.sem === est.total && !est.algumaMarca, JSON.stringify(est));
+  await ir(p, "edital");
+  await p.evaluate(() => document.querySelectorAll(".disc-ac:not([open]) > summary, [data-action='ed-expandir']").forEach((x) => x.click?.())); await p.waitForTimeout(400);
+  const pil = p.locator("select[data-nivel-named]").first();
+  ok("Pílula mostra «Sem classificação» (tracejada)", (await pil.evaluate((e) => e.options[e.selectedIndex].text)) === "Sem classificação" && (await pil.getAttribute("class")).includes("relp-sem"));
+  ok("A pílula oferece «Sem classificação» e «Não cai» como opções distintas", await pil.evaluate((e) => [...e.options].map((o) => o.value).join() === "sem,nd,baixa,media,alta,altissima"));
+  const id0 = await pil.getAttribute("data-id");
+  await pil.selectOption("nd"); await p.waitForTimeout(500);
+  ok("Escolher «Não cai» grava a marca explícita", await st(p, (id) => window.app.store.get().topicos.find((t) => t.id === id).naoCai === true, id0));
+  const pil2 = p.locator(`select[data-nivel-named][data-id="${id0}"]`).first();
+  ok("Pílula «Não cai» com contorno cheio", (await pil2.getAttribute("class")).includes("relp-nd"));
+  await pil2.selectOption("alta"); await p.waitForTimeout(400);
+  const t0 = await st(p, (id) => window.app.store.get().topicos.find((t) => t.id === id), id0);
+  ok("Dar um nível apaga a marca «Não cai»", t0.peso === 70 && !("naoCai" in t0));
+  await p.locator(`select[data-nivel-named][data-id="${id0}"]`).first().selectOption("sem"); await p.waitForTimeout(400);
+  const t1 = await st(p, (id) => window.app.store.get().topicos.find((t) => t.id === id), id0);
+  ok("Voltar a «Sem classificação» limpa nível e marca", !t1.peso && !t1.maisCai && !("naoCai" in t1));
+
+  // ---------- 2. Linha do Edital ----------
+  const n = await st(p, () => window.app.store.topicosSemClassificacao().length);
+  const linha = (await p.locator(".ed-semclass").innerText()).replace(/\s+/g, " ");
+  ok("Edital mostra a contagem dos sem classificação", linha.includes(`${n} tópicos sem classificação`), linha);
+  ok("Dois caminhos, como links discretos", (await p.locator('.ed-semclass [data-action="toggle-sug-ia"].lnk').count()) === 1 && (await p.locator('.ed-semclass [data-action="semclass-revisar"].lnk').count()) === 1);
+  await p.screenshot({ path: path.join(OUT, "v029-edital-1366.png") });
+
+  // ---------- 3. Revisão em lote ----------
+  await p.locator('.ed-semclass [data-action="semclass-revisar"]').click(); await p.waitForTimeout(600);
+  const modal = p.locator(".mm-modal").last();
+  ok("Revisão abre com grupos recolhidos (nenhum tópico à vista)", (await modal.locator(".pv-grupo-rec").count()) === 4 && (await modal.locator(".pv-item").count()) === 0);
+  const pe0 = (await modal.locator(".pv-pe .btn-primary").innerText()).trim();
+  ok("Nada vem marcado: botão desligado", (await modal.locator(".pv-pe .btn-primary").isDisabled()) && /Marcar como «Não cai»/.test(pe0), pe0);
+  await p.screenshot({ path: path.join(OUT, "v029-lote-recolhido-1366.png") });
+  const g1 = modal.locator(".pv-grupo-rec").first();
+  await g1.locator('[data-action="pv-grupo-abrir"]').click(); await p.waitForTimeout(300);
+  ok("Abrir o grupo mostra os tópicos, desmarcados", (await modal.locator(".pv-item").count()) === 3 && (await g1.locator('[data-action="pv-grupo-abrir"]').getAttribute("aria-expanded")) === "true");
+  await g1.locator('[data-action="pv-grupo"]').click(); await p.waitForTimeout(300);
+  const pe1 = (await modal.locator(".pv-pe .btn-primary").innerText()).trim();
+  ok("«Marcar todos» do grupo: 3 tópicos", /Marcar 3 tópicos como «Não cai»/.test(pe1), pe1);
+  await p.screenshot({ path: path.join(OUT, "v029-lote-aberto-1366.png") });
+  // Decisão tomada no meio-tempo (outra tela) não é sobrescrita.
+  const idsGrupo = await st(p, () => { const s = window.app.store; const d = s.get().disciplinas[0]; return s.get().topicos.filter((t) => t.disciplinaId === d.id).map((t) => t.id); });
+  await st(p, (id) => window.app.store.setRelevancia(id, { peso: 95, maisCai: true }), idsGrupo[0]);
+  await modal.locator(".pv-pe .btn-primary").click(); await p.waitForTimeout(600);
+  const pos = await st(p, (ids) => ids.map((id) => { const t = window.app.store.get().topicos.find((x) => x.id === id); return { peso: t.peso, naoCai: !!t.naoCai }; }), idsGrupo);
+  ok("Só os que seguiam sem classificação viram «Não cai»; o que ganhou nível no meio-tempo fica", pos[0].peso === 95 && !pos[0].naoCai && pos[1].naoCai && pos[2].naoCai, JSON.stringify(pos));
+  const n2 = await st(p, () => window.app.store.topicosSemClassificacao().length);
+  ok("Contagem cai depois de aplicar", n2 === n - 3, `${n} → ${n2}`);
+  const outrosIntactos = await st(p, (ids) => window.app.store.get().topicos.filter((t) => !ids.includes(t.id)).every((t) => !t.naoCai), idsGrupo);
+  ok("Os demais tópicos ficaram sem classificação (nada automático)", outrosIntactos);
+
+  // ---------- 4. Sugestão de relevância ----------
+  await st(p, (ids) => {
+    const s = window.app.store; s.iaDisponivel = () => true;
+    s.sugerirRelevanciaPelaWeb = async () => ({ fonte: "web", fontesWeb: [], resumo: "", alvo: "", itens: [
+      { topicoId: ids[1], nome: s.get().topicos.find((t) => t.id === ids[1]).nome, atual: 0, pesoSugerido: 70, confianca: "alta" },
+      { topicoId: ids[3], nome: s.get().topicos.find((t) => t.id === ids[3]).nome, atual: 0, pesoSugerido: 70, confianca: "alta" } ] });
+  }, [...idsGrupo, await st(p, () => window.app.store.topicosSemClassificacao()[0].id)]);
+  await ir(p, "edital");
+  await p.locator('.ed-semclass [data-action="toggle-sug-ia"]').click(); await p.waitForTimeout(500);
+  await p.locator('[data-action="sug-web"]').click(); await p.waitForTimeout(800);
+  const m2 = p.locator(".mm-modal").last();
+  const linhas = await m2.locator(".pv-item").evaluateAll((els) => els.map((e) => ({ txt: e.innerText.replace(/\s+/g, " "), dentro: !e.classList.contains("is-fora") && !!e.querySelector('.pv-check[aria-pressed="true"], .pv-check:checked, [aria-checked="true"]') })));
+  const naoCaiLinha = linhas.find((l) => /Você marcou este tópico como «Não cai»/.test(l.txt));
+  const semLinha = linhas.find((l) => /Sobe de Sem classificação/.test(l.txt));
+  ok("Sugestão: tópico «Não cai» começa de fora e a linha diz que foi escolha sua", !!naoCaiLinha && !naoCaiLinha.dentro, JSON.stringify(linhas).slice(0, 300));
+  ok("Sugestão: tópico sem classificação vem marcado («Sobe de Sem classificação…»)", !!semLinha && semLinha.dentro);
+  await p.screenshot({ path: path.join(OUT, "v029-sugestao-1366.png") });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+
+  // ---------- 5. Reta final ----------
+  const r = await st(p, (isoSrc) => {
+    const iso = eval(isoSrc); const s = window.app.store;
+    s.setConfig({ dataProva: iso(20) });
+    s.get().topicos.forEach((t) => s.setRelevancia(t.id, { peso: 70, maisCai: true }));
+    const d = s.addDisciplina("Direito Tributário", true);
+    const A = s.addTopico(d.id, "Tópico A com erros", true), B = s.addTopico(d.id, "Tópico B fraco", true), C = s.addTopico(d.id, "Tópico C sem sinal", true), D = s.addTopico(d.id, "Tópico D média", true), E = s.addTopico(d.id, "Tópico E não cai", true);
+    s.setRelevancia(D.id, { peso: 40, maisCai: true }); s.setRelevancia(E.id, { peso: 0, maisCai: false, naoCai: true });
+    for (let k = 0; k < 3; k++) { const q = s.addQuestao({ topicoId: A.id, enunciado: "A" + k, alternativas: ["c", "e"], gabarito: 0 }); s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 60 }); }
+    for (let k = 0; k < 4; k++) { const q = s.addQuestao({ topicoId: B.id, enunciado: "B" + k, alternativas: ["c", "e"], gabarito: 0 }); s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 60 }); s.registrarTentativa({ questaoId: q.id, escolha: 0, tempoSeg: 60 }); }
+    const pl = s.gerarPlanoSemana(); const itens = pl.itens || pl;
+    const de = (t) => itens.filter((i) => i.topicoId === t.id).map((i) => `${i.categoria}: ${i.titulo}`);
+    const baixos = [A, B, C, D, E].flatMap(de);
+    return { A: de(A), B: de(B), C: de(C), D: de(D), E: de(E), novas: baixos.some((x) => /novas?|Resolver/i.test(x)), mat: baixos.some((x) => /^Materiais/.test(x)) };
+  }, isoMais);
+  ok("Reta: tópico sem classificação com erros só refaz os erros", r.A.length === 1 && /^Prática: Refazer 3 erros de/.test(r.A[0]), JSON.stringify(r.A));
+  ok("Reta: aproveitamento abaixo de 60% vira treino direcionado", r.B.length === 1 && /^Prática: Treinar .* \(aproveitamento de 50%\)/.test(r.B[0]), JSON.stringify(r.B));
+  ok("Reta: sem erros e sem desempenho fraco, fica fora (sem classificação, Média e «Não cai»)", !r.C.length && !r.D.length && !r.E.length);
+  ok("Reta: nenhum «questões novas» nem leitura para os de menor relevância", !r.novas && !r.mat);
+  await ir(p, "planejamento");
+  const av = (await p.locator(".reta-aviso").innerText()).replace(/\s+/g, " ");
+  ok("Aviso descreve a regra exata", /sem classificação não recebem leitura nem questões novas/.test(av) && /abaixo de 60%/.test(av), av.slice(0, 260));
+  const nSem = await st(p, () => window.app.store.topicosSemClassificacao().length);
+  const cls = p.locator('.reta-aviso [data-action="reta-classificar"]');
+  ok("Aviso mostra quantos estão sem classificação", (await cls.innerText()).includes(`Classificar ${nSem} tópicos no Edital`));
+  await p.locator(".reta-aviso").screenshot({ path: path.join(OUT, "v029-reta-1366.png") });
+  ok("Acessibilidade: o atalho novo fica fora do status", (await p.locator("[role=status] button").count()) === 0);
+  await cls.click(); await p.waitForTimeout(700);
+  ok("«Classificar no Edital» abre o Edital", (await p.locator(".ed-semclass").count()) === 1);
+  ok("Sem erro de página", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// ---------- Celular 360 ----------
+{
+  const { ctx, p, erros } = await sessao({ w: 360, h: 780 });
+  await ir(p, "edital");
+  const fit = await p.evaluate(() => { const e = document.querySelector(".ed-semclass"); const r = e.getBoundingClientRect(); return { dentro: r.left >= 0 && r.right <= innerWidth + 0.5, rolagem: document.documentElement.scrollWidth > innerWidth + 1, alt: [...e.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().height)) }; });
+  ok("Celular: linha do Edital dentro da tela, links com alvo de toque ≥ 40 px", fit.dentro && !fit.rolagem && fit.alt.every((h) => h >= 40), JSON.stringify(fit));
+  await p.locator(".ed-semclass").screenshot({ path: path.join(OUT, "v029-edital-360.png") });
+  await p.locator('.ed-semclass [data-action="semclass-revisar"]').click(); await p.waitForTimeout(600);
+  const m = p.locator(".mm-modal").last();
+  await m.locator('[data-action="pv-grupo-abrir"]').first().click(); await p.waitForTimeout(300);
+  const fm = await p.evaluate(() => { const g = document.querySelector(".pv-grupo-rec .pv-grupo-cab"); const r = g.getBoundingClientRect(); const bs = [...g.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().height)); return { dentro: r.right <= innerWidth + 0.5, bs }; });
+  ok("Celular: cabeçalho do grupo cabe, com alvos de toque ≥ 40 px", fm.dentro && fm.bs.every((h) => h >= 40), JSON.stringify(fm));
+  ok("Começar sem nada marcado não mostra aviso de erro", (await m.locator(".pv-aviso-vazio").count()) === 0);
+  ok("Rodapé sem «Voltar» redundante; «Fechar» no lugar de «Descartar»", (await m.locator(".pv-pe").innerText()).includes("Fechar") && !(await m.locator(".pv-pe").innerText()).includes("Voltar"));
+  await p.screenshot({ path: path.join(OUT, "v029-lote-360.png") });
+  ok("Sem erro de página (celular)", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+const f = res.filter((l) => l.startsWith("FALHA")).length;
+console.log(`${res.length - f} OK, ${f} FALHA`);
+process.exit(f ? 1 : 0);

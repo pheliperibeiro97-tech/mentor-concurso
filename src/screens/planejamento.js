@@ -171,6 +171,7 @@ export default function renderPlanejamento(root, app) {
     // caminho: abre a Central JÁ no filtro de atrasadas, em vez de deixar o usuário procurar.
     "ir-central-atrasadas": () => app.navigate("revisoes", { status: "atrasada" }),
     "reta-ir": () => app.navigate("hoje", { reta: true }),
+    "reta-classificar": () => app.navigate("edital"),
     "ir-hoje": () => app.navigate("hoje"),
     "edit-coment": (el) => {
       missComent.add(el.getAttribute("data-id"));
@@ -953,7 +954,9 @@ function retaFinalAvisoHTML(store) {
   const quando = r.dias === 0 ? "A prova é <b>hoje</b>" : `Faltam <b>${r.dias}</b> ${r.dias === 1 ? "dia" : "dias"} para a prova${m.dataProva ? ` (${fmtData(m.dataProva)})` : ""}`;
   const regra = r.dias === 0
     ? "Boa prova."
-    : "Na reta final, «Montar a semana» dá preferência ao que você já estudou e não propõe estudo novo dos tópicos de menor relevância; as sugestões de avulsas começam pela revisão.";
+    : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. As sugestões de avulsas começam pela revisão.";
+  // Quantos tópicos estão sem classificação: na reta eles só recebem prática direcionada.
+  const semClass = r.dias === 0 ? 0 : store.topicosSemClassificacao().length;
   // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
   return `<div class="reta-aviso">
     <span class="reta-aviso-ico">${icone("flame")}</span>
@@ -962,6 +965,7 @@ function retaFinalAvisoHTML(store) {
       ${r.dias === 0 ? "" : `<div class="reta-aviso-acoes">
         <button class="lnk lnk-acao" data-action="pedir-plano">Montar a semana</button>
         <button class="lnk lnk-acao" data-action="reta-ir">Revisar no Hoje →</button>
+        ${semClass ? `<button class="lnk lnk-acao" data-action="reta-classificar">Classificar ${semClass} ${semClass === 1 ? "tópico" : "tópicos"} no Edital</button>` : ""}
       </div>`}
     </div>
   </div>`;

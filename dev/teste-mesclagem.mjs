@@ -195,6 +195,29 @@ const mesclarCom = (base, local, remoto, agora = em(60)) => mesclar({ base, loca
   ok(JSON.stringify(mesclar({ local: base, remoto: null }).estado) === JSON.stringify(base), "sem remoto, o resultado é o próprio local");
 }
 
+// «Não cai» explícito (v0.29): um aparelho antigo (versao 1) não pode apagá-lo em silêncio.
+{
+  const v2 = (o) => { o._sync.versao = 2; return o; };
+  const base = v2(snap(perfilBase()));
+  acha(P(base).topicos, "t2").naoCai = true;
+  // Aparelho antigo sobe o tópico SEM a marca (montado antes de ela existir) e mexe em outra coisa.
+  const antigo = clone(base); antigo._sync.versao = 1; delete acha(P(antigo).topicos, "t2").naoCai; acha(P(antigo).topicos, "t2").status = "estudando"; antigo._sync.atualizadoEm = em(10);
+  const r = mesclarCom(base, clone(base), antigo);
+  const t2 = acha(P(r.estado).topicos, "t2");
+  ok(t2.naoCai === true, "naoCai) aparelho antigo não apaga a marca «Não cai»");
+  ok(t2.status === "estudando", "naoCai) a outra edição do aparelho antigo entra");
+  ok(r.conflitos.some((c) => c.tipo === "nao-cai-preservado"), "naoCai) o caso fica registrado");
+  // O aparelho antigo deu um NÍVEL ao tópico: decisão posterior, vale o nível.
+  const nivel = clone(antigo); acha(P(nivel).topicos, "t2").peso = 70; acha(P(nivel).topicos, "t2").maisCai = true;
+  const r2 = mesclarCom(base, clone(base), nivel);
+  const t2b = acha(P(r2.estado).topicos, "t2");
+  ok(t2b.peso === 70 && !t2b.naoCai, "naoCai) nível dado no aparelho antigo vence a marca antiga");
+  // Aparelho NOVO (versao 2) que tirou a marca: é decisão do usuário, vale.
+  const novo = clone(base); delete acha(P(novo).topicos, "t2").naoCai; novo._sync.atualizadoEm = em(10);
+  const r3 = mesclarCom(base, clone(base), novo);
+  ok(!acha(P(r3.estado).topicos, "t2").naoCai, "naoCai) aparelho novo que voltou o tópico a «sem classificação» é respeitado");
+}
+
 if (erros.length) {
   console.error("FALHOU:\n- " + erros.join("\n- "));
   process.exit(1);

@@ -2305,6 +2305,7 @@ export const store = {
         t.maisCai = false;
       }
       t.destaque = t.peso > 0 || t.maisCai;
+      delete t.naoCai; // ligar = relevante; desligar = volta a «Sem classificação», não «Não cai»
       commit();
     }
   },
@@ -2314,16 +2315,36 @@ export const store = {
     this.setRelevancia(id, { peso, maisCai: false });
   },
   // Controle UNIFICADO da relevância de um tópico, sincronizado entre Edital e Dossiê.
-  // Três estados: (a) Não definido (peso 0, maisCai false); (b) Mais cai SEM % (peso 0,
-  // maisCai true) — tema relevante cujo percentual não veio; (c) faixa com % (peso > 0).
-  // Um % conhecido implica "mais cai". destaque é derivado: relevante ⟺ peso>0 || maisCai.
-  setRelevancia(id, { peso = 0, maisCai = false } = {}) {
+  // Quatro estados (v0.29, ver `estadoRelevancia`): (a) Sem classificação (peso 0, maisCai false,
+  // sem `naoCai`); (b) Não cai, escolha EXPLÍCITA (`naoCai: true`); (c) Mais cai SEM % (peso 0,
+  // maisCai true); (d) faixa com % (peso > 0). Um % conhecido implica "mais cai" e apaga a marca
+  // de «Não cai». destaque é derivado: relevante ⟺ peso>0 || maisCai.
+  setRelevancia(id, { peso = 0, maisCai = false, naoCai = false } = {}) {
     const t = state.topicos.find((x) => x.id === id);
     if (!t) return;
     t.peso = Math.max(0, Math.min(100, Math.round(peso) || 0));
     t.maisCai = t.peso > 0 ? true : !!maisCai;
     t.destaque = t.peso > 0 || t.maisCai;
+    if (!t.destaque && naoCai) t.naoCai = true;
+    else delete t.naoCai;
     commit();
+  },
+  // Tópicos sem relevância informada (nem nível, nem «Não cai» explícito).
+  topicosSemClassificacao() {
+    return state.topicos.filter((t) => estadoRelevancia(t) === "sem");
+  },
+  // Revisão em lote opcional: marca «Não cai» só nos escolhidos que AINDA estão sem
+  // classificação (uma decisão tomada nesse meio-tempo, em outra tela, não é sobrescrita).
+  marcarNaoCaiEmLote(ids) {
+    let n = 0;
+    for (const id of ids || []) {
+      const t = state.topicos.find((x) => x.id === id);
+      if (!t || estadoRelevancia(t) !== "sem") continue;
+      t.naoCai = true;
+      n++;
+    }
+    if (n) commit();
+    return n;
   },
   // Marca como destaque ("mais cai") os tópicos cujo nome casa com as linhas do texto
   // (ex.: extraído de um PDF de pontos de destaque). Retorna o que casou e o que não.
@@ -10477,6 +10498,10 @@ export const store = {
         return { t, coberto, nivel, s, acerto, venc, score, motivos };
       })
       .filter((x) => !(x.coberto && x.nivel === "domino" && !x.s.errosPend && (x.acerto == null || x.acerto >= 80)))
+      // Reta final (v0.29): tópico de relevância abaixo de 50 (Baixa, Média, Não cai) ou SEM
+      // classificação só entra com prática DIRECIONADA: erros pendentes para refazer ou
+      // aproveitamento abaixo de 60%. Sem nenhum dos dois, não ocupa a semana.
+      .filter((x) => !(reta && pesoEfetivo(x.t) < 50 && !x.s.errosPend && !(x.acerto != null && x.acerto < 60)))
       .sort((a, b) => b.score - a.score);
 
     // ---- Trilha por tópico, com duração pelo ritmo pessoal ----
@@ -10498,6 +10523,19 @@ export const store = {
           titulo: pgsBloco ? `Ler ${nome} (${pgsBloco}${pgsBloco < pgs ? ` de ${pgs}` : ""} pág.)` : `Estudar ${nome}`,
           categoria: "Materiais", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(min, Math.max(30, capDia)), observacao: porque,
         });
+      }
+      // Reta final, tópico de menor relevância ou sem classificação: só prática direcionada.
+      // Com erros pendentes, refaz SÓ os erros; sem erros (aproveitamento < 60%), treina o tópico
+      // pelo ponto fraco. Nunca «questões novas» genéricas.
+      if (reta && pesoEfetivo(t) < 50) {
+        if (x.s.errosPend) {
+          const nE = Math.min(20, x.s.errosPend);
+          base.push({ titulo: `Refazer ${nE} ${nE === 1 ? "erro" : "erros"} de ${nome}`, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(arred5((nE * segPorQuestao) / 60 + 5), capDia), observacao: porque });
+        } else {
+          const nT = qs.length ? Math.min(10, qs.length) : 10;
+          base.push({ titulo: `Treinar ${nome}: ${nT} questões (aproveitamento de ${x.acerto}%)`, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(arred5((nT * segPorQuestao) / 60 + 5), capDia), observacao: porque });
+        }
+        continue;
       }
       // Prática: quantidade proporcional à fraqueza; refaz os erros primeiro.
       const nQ = x.s.errosPend ? Math.min(20, Math.max(x.s.errosPend, 10)) : x.acerto != null && x.acerto < 60 ? 15 : 10;
@@ -11010,4 +11048,17 @@ export function pesoEfetivo(t) {
   if (!t) return 0;
   if ((t.peso || 0) > 0) return t.peso;
   return t.maisCai ? 70 : 0;
+}
+
+// Estado da relevância (v0.29). Antes, «nunca classificado» e «Não cai» eram o mesmo registro
+// (peso 0, maisCai false). Agora «Não cai» só existe como escolha explícita (`naoCai: true`);
+// o registro antigo sem marca é «Sem classificação». Nenhum dado antigo é regravado: muda só a
+// leitura. Precedência: nível > «mais cai» > «Não cai» > sem classificação (uma marca antiga
+// de «Não cai» que sobrou ao lado de um nível, por um aparelho desatualizado, não vence o nível).
+export function estadoRelevancia(t) {
+  if (!t) return "sem";
+  if ((t.peso || 0) > 0) return "faixa";
+  if (t.maisCai) return "maisCai";
+  if (t.naoCai === true) return "naoCai";
+  return "sem";
 }

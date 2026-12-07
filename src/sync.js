@@ -14,7 +14,7 @@
 
 import { store } from "./store.js";
 import { CONFIG_LOCAL, limparConfigLocal } from "./config-local.js";
-import { mesclar, mesmoConteudo, marcasNovas } from "./mesclagem.js";
+import { mesclar, mesmoConteudo, marcasNovas, VERSAO_NAO_CAI } from "./mesclagem.js";
 import { canonico, docsEmRisco, docsDe } from "./restauracao.js";
 
 
@@ -365,7 +365,7 @@ export function montarSnapshotSync(state, dispositivo) {
   limparConfigLocal(snap);
   snap._sync = {
     app: "mentor-concurso",
-    versao: 1,
+    versao: VERSAO_NAO_CAI, // 2 desde a v0.29: o app conhece a marca «Não cai» (ver mesclagem.js)
     // Carimbo = última modificação REAL dos dados (não "agora"), senão a máquina pareceria
     // sempre a mais nova e nunca baixaria. Sem modificadoEm (estado novo) → epoch.
     atualizadoEm: state.modificadoEm || new Date(0).toISOString(),
@@ -512,7 +512,7 @@ export function cicloSync({ base, localSnap, remoto, agora = new Date().toISOStr
   mesclado._sync = {
     ...mesclado._sync,
     app: "mentor-concurso",
-    versao: 1,
+    versao: VERSAO_NAO_CAI, // 2 desde a v0.29: o app conhece a marca «Não cai» (ver mesclagem.js)
     formato: FORMATO_SYNC,
     // Se a nuvem não muda, o carimbo é o dela (senão os aparelhos se achariam sempre "novos").
     atualizadoEm: mudaRemoto ? agora : (remoto._sync && remoto._sync.atualizadoEm) || agora,

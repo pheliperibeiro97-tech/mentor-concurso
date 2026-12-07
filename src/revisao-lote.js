@@ -37,6 +37,9 @@
 //     ferramentas?() → HTML extra no topo (ex.: «Tópico para todas»)
 //     grupo?(item) → { chave, rotulo, ordem }   // agrupa a LISTA (ex.: cronograma por dia)
 //     resumoGrupo?(incluidos, todos) → texto ao lado do rótulo do grupo (ex.: «2h10»)
+//     grupoRecolhivel?: true — grupos começam recolhidos, com «Marcar todos» por grupo (v0.29)
+//     semAvisoVazio?: true — nada incluído é o estado inicial normal, sem o aviso de lista vazia
+//     rotuloDescartar?: texto do botão de descartar (padrão «Descartar»)
 //     rotuloPe?(n, total) → texto do botão principal
 //     podeAceitar?(incluidos, itens, pv) → false desliga o botão principal (padrão: ao menos 1
 //       incluído). Comparações usam: desmarcar uma renomeação também tem efeito }
@@ -174,6 +177,20 @@ function listaHTML(itens, vis, pv, ad) {
     .map((g) => {
       const dentro = g.idx.filter((i) => !pv.fora.has(i)).map((i) => itens[i]);
       const resumo = ad.resumoGrupo ? ad.resumoGrupo(dentro, g.idx.map((i) => itens[i])) : "";
+      if (ad.grupoRecolhivel) {
+        // Grupo recolhido por padrão (lista longa): o cabeçalho abre/fecha, e «Marcar todos»
+        // inclui ou tira o grupo inteiro de uma vez.
+        const aberto = !!(pv.abertos && pv.abertos.has(g.chave));
+        const todosDentro = dentro.length === g.idx.length;
+        const gid = "pvg-" + String(g.chave).replace(/[^\w-]/g, "_");
+        return `<section class="pv-grupo pv-grupo-rec${aberto ? " is-aberto" : ""}">
+          <div class="pv-grupo-cab">
+            <button type="button" class="pv-grupo-abrir" data-action="pv-grupo-abrir" data-g="${esc(g.chave)}" aria-expanded="${aberto}" aria-controls="${gid}">${icone(aberto ? "chevron-down" : "chevron-right")}<span>${esc(g.rotulo)}</span>${resumo ? `<span class="pv-grupo-resumo">${esc(resumo)}</span>` : ""}</button>
+            <button type="button" class="lnk small pv-grupo-todos" data-action="pv-grupo" data-g="${esc(g.chave)}" aria-label="${todosDentro ? "Desmarcar" : "Marcar"} todos de ${esc(g.rotulo)}">${todosDentro ? "Desmarcar todos" : "Marcar todos"}</button>
+          </div>
+          ${aberto ? `<ul class="pv-lista" id="${gid}">${g.idx.map((i) => itemListaHTML(itens, i, pv, ad)).join("")}</ul>` : ""}
+        </section>`;
+      }
       return `<section class="pv-grupo">
           <h4 class="pv-grupo-cab"><span>${esc(g.rotulo)}</span>${resumo ? `<span class="pv-grupo-resumo">${esc(resumo)}</span>` : ""}</h4>
           <ul class="pv-lista">${g.idx.map((i) => itemListaHTML(itens, i, pv, ad)).join("")}</ul>
@@ -244,10 +261,11 @@ export function pvHTML(itens, pv, ad, acoesPe, opts = {}) {
   const pe = `<div class="pv-pe">
       ${acoesPe.voltar ? `<button type="button" class="btn btn-ghost" data-action="${acoesPe.voltar}" data-tip-pos="cima-esq" data-tip="Volta à entrada para corrigir e revisar de novo.">${icone("arrow-left")} Voltar</button>` : ""}
       <span class="pv-sp"></span>
-      <button type="button" class="btn btn-ghost pv-descartar" data-action="${acoesPe.descartar}">Descartar</button>
+      <button type="button" class="btn btn-ghost pv-descartar" data-action="${acoesPe.descartar}">${esc(ad.rotuloDescartar || "Descartar")}</button>
       <button type="button" class="btn btn-primary" data-action="${acoesPe.aceitar}" ${pode ? "" : "disabled"}>${esc(rotulo)}</button>
     </div>`;
-  const vazio = !pode ? `<p class="pv-aviso-vazio">Nenhum item incluído. Marque ao menos um, ou volte para corrigir a entrada.</p>` : "";
+  // Fluxo em que NADA vem marcado de propósito (semAvisoVazio): começar vazio não é erro.
+  const vazio = !pode && !ad.semAvisoVazio ? `<p class="pv-aviso-vazio">Nenhum item incluído. Marque ao menos um, ou volte para corrigir a entrada.</p>` : "";
 
   return `<div class="pv-shell${opts.inline ? " pv-shell--inline" : ""}" data-pv-modo="${pv.modo}">${cab}${vazio}${corpo}${pe}</div>`;
 }
@@ -369,6 +387,22 @@ export function pvAcoes({ get: get0, rerender: rerender0, corpo }) {
       // o foco vai para o 1º item novo (quem usa teclado continua de onde parou)
       const vis = visiveis(ctx.itens, ctx.pv, ctx.ad);
       if (vis[antes] !== undefined) focar(`.pv-item[data-i="${vis[antes]}"] .pv-check, .pv-item[data-i="${vis[antes]}"] .pv-texto`);
+    }),
+    "pv-grupo-abrir": com((ctx, el) => {
+      const g = el.dataset.g;
+      ctx.pv.abertos = ctx.pv.abertos || new Set();
+      if (ctx.pv.abertos.has(g)) ctx.pv.abertos.delete(g); else ctx.pv.abertos.add(g);
+      rerender();
+      focar(`[data-action="pv-grupo-abrir"][data-g="${CSS.escape(g)}"]`);
+    }),
+    "pv-grupo": com((ctx, el) => {
+      const g = el.dataset.g;
+      const idx = ctx.itens.map((it, i) => i).filter((i) => ctx.ad.grupo(ctx.itens[i]).chave === g && !(ctx.ad.travado && ctx.ad.travado(ctx.itens[i])));
+      const todos = idx.every((i) => !ctx.pv.fora.has(i));
+      salvar(ctx);
+      idx.forEach((i) => (todos ? ctx.pv.fora.add(i) : ctx.pv.fora.delete(i)));
+      rerender();
+      focar(`[data-action="pv-grupo"][data-g="${CSS.escape(g)}"]`);
     }),
     "pv-nenhuma": com((ctx) => { salvar(ctx); ctx.itens.forEach((_, i) => ctx.pv.fora.add(i)); rerender(); focar('[data-action="pv-todas"]'); }),
     "pv-filtro": com((ctx, el) => { salvar(ctx); ctx.pv.filtro = el.dataset.f; ctx.pv.cursor = 0; ctx.pv.editando = -1; rerender(); focar(`[data-action="pv-filtro"][data-f="${el.dataset.f}"]`); }),
