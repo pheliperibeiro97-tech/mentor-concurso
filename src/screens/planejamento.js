@@ -845,10 +845,10 @@ function iaRecebeHTML() {
     <p>Só quando você clica em «Refinar com IA», o app envia ao provedor de IA configurado:</p>
     <ul>
       <li><b>A lista desta proposta</b>, numerada: o texto e a categoria de cada sugestão.</li>
-      <li><b>Até 25 tópicos candidatos</b> do seu edital: nome, relevância, aproveitamento nas questões, erros pendentes e se já foi estudado.</li>
+      <li><b>Até 25 tópicos candidatos</b> do seu edital: o identificador técnico interno do tópico, o nome, a relevância, o aproveitamento nas questões, os erros pendentes e se já foi estudado.</li>
       <li><b>Um resumo do progresso</b>: dias até a prova (e se é reta final), cobertura do edital, revisões atrasadas e total de erros no caderno.</li>
     </ul>
-    <p>Não envia materiais, anotações, enunciados de questões nem dados pessoais. A resposta volta como proposta; nada é gravado sem você.</p>
+    <p>Esses são indicadores do seu estudo e vão como descritos acima. Não vão o seu nome, o seu e-mail, materiais, anotações nem enunciados de questões. A resposta volta como proposta; nada é gravado sem você.</p>
   </details>`;
 }
 

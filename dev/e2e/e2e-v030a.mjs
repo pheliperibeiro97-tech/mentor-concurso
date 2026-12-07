@@ -63,7 +63,8 @@ const rotuloPe = (p) => p.locator(".replan-panel .pv-pe .btn-primary").innerText
   ok("«O que a IA recebe?» existe e começa recolhido", (await info.count()) === 1 && !(await info.evaluate((e) => e.open)) && /O que a IA recebe\?/.test(await info.locator("summary").innerText()));
   await info.locator("summary").focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
   const infoTxt = (await info.innerText()).replace(/\s+/g, " ");
-  ok("Abre pelo teclado e lista lista, candidatos e resumo do progresso", (await info.evaluate((e) => e.open)) && /A lista desta proposta/.test(infoTxt) && /Até 25 tópicos candidatos/.test(infoTxt) && /relevância, aproveitamento nas questões, erros pendentes/.test(infoTxt) && /dias até a prova/.test(infoTxt) && /cobertura do edital/.test(infoTxt), infoTxt.slice(0, 160));
+  ok("Abre pelo teclado e lista lista, candidatos e resumo do progresso", (await info.evaluate((e) => e.open)) && /A lista desta proposta/.test(infoTxt) && /Até 25 tópicos candidatos/.test(infoTxt) && /a relevância, o aproveitamento nas questões, os erros pendentes/.test(infoTxt) && /dias até a prova/.test(infoTxt) && /cobertura do edital/.test(infoTxt), infoTxt.slice(0, 160));
+  ok("Texto preciso: cita o ID técnico dos tópicos, diz que são indicadores do estudo e não promete «nenhum dado pessoal»", /identificador técnico interno/.test(infoTxt) && /indicadores do seu estudo/.test(infoTxt) && /Não vão o seu nome, o seu e-mail, materiais, anotações nem enunciados/.test(infoTxt) && !/dados pessoais/.test(infoTxt));
   await pan.locator('.pv-item [data-action="pv-incluir"]').first().click(); await p.waitForTimeout(300);
   ok("Continua aberto depois de um redesenho (marcar/desmarcar)", await pan.locator(".replan-ia-recebe").evaluate((e) => e.open));
   await pan.locator('.pv-item [data-action="pv-incluir"]').first().click(); await p.waitForTimeout(300);
@@ -100,6 +101,7 @@ const rotuloPe = (p) => p.locator(".replan-panel .pv-pe .btn-primary").innerText
   const missoes0 = await st(p, () => window.app.store.get().missoes.length);
   await pan.locator('[data-action="refinar-avulsas"]').click(); await p.waitForTimeout(1200);
   const pedido = pedidos.at(-1) || "";
+  ok("O pedido leva o ID técnico de cada candidato (como o painel avisa)", /id=\S+ \| /.test(pedido));
   ok("O pedido traz o que o painel descreve (cobertura, erros no caderno, candidatos com relevância e aproveitamento)", /Cobertura do edital/.test(pedido) && /Erros no caderno/.test(pedido) && /relevância .* \| aproveitamento .* \| erros pendentes/.test(pedido));
   ok("O pedido leva a reta final, a lista numerada e a tarefa fixa («SÓ PODE»)", /reta final/i.test(pedido) && /1\. /.test(pedido) && /SÓ PODE/.test(pedido) && !pedido.includes("Baixa sem sinal"));
   const box = (await pan.locator(".replan-ia").innerText()).replace(/\s+/g, " ");
