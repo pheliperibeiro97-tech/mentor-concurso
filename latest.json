@@ -1,11 +1,11 @@
 {
-  "version": "0.26.0",
-  "notes": "Materiais: leia no PDF e grife onde estiver lendo, inclusive tabelas e figuras com texto («só no PDF»). PDF mais nítido, com zoom (botões, Ctrl + roda, Ctrl + / −), ajustar à largura, página inteira e imprimir. Clique num grifo para mudar a cor, comentar, ajustar o trecho, gerar questões e flashcards ou apagar; a lista de anotações ficou mais limpa, com o «⋯». Novo «Perguntar à IA» sobre um trecho: a IA recebe a página (ou só a questão, em cadernos de questões) e você pode conferir o que vai junto. Gerar com IA redesenhado; nota da página protegida ao trocar de página, abrir outro material ou fechar o app. Correções: «Abrir PDF» bloqueado no computador, alternativas apagadas ao importar cadernos de questões, datas do dia seguinte depois das 21h.",
-  "pub_date": "2026-12-06T14:35:23Z",
+  "version": "0.27.0",
+  "notes": "Caderno com contas: o sinal de menos não vira mais lista (a lista começa com «* »), e o botão Σ traz expoente, índice e símbolos (Ctrl + . e Ctrl + ,). Cole fórmulas do Word, de páginas com KaTeX ou MathJax, de LaTeX ou da Wikipédia: elas viram texto legível, e um aviso curto, com «Detalhes», diz o que ficou em linha. Leitor: vá direto a uma página, volte de onde parou e veja ou imprima só os grifos e as notas, em «Grifos e notas». Modo foco mais largo, com A− e A+ para o tamanho da letra. Chat: dite a pergunta pelo microfone; o texto vai para o campo, e você confere antes de enviar. Correções: a rolagem que travava enquanto o app gravava em segundo plano, avisos do caderno que se empilhavam e botões pequenos demais para tocar no celular.",
+  "pub_date": "2026-12-07T12:36:45Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmp2T1ZzNEhqeGd3VG5yb2txbURGMUkveURJcWFUbGVPOGhpRFB3ZlR0Y0RYdVBRT2t4bm82RzhlQmxBU1Jxa2FacHJRbGV1TWNHWHNIWENscVBCYWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTY3Njk0CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjYuMF94NjQtc2V0dXAuZXhlClgrK0dqRFI0NW01OG1wS2p1bG03Wm9wWCtwM0RYWFFQODM0Sm1rQ0Fyamg2UEVSVkNtSDVMbkJZZmt3SHNXRFFicTVnaEEyOWYrMGxzU2RLalhqZkRRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.26.0/Mentor.Concurso_0.26.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm8xaXhhd1pCakd0ak95ZE9tRklBOVllWlBZNExpYW1EUHR0aTduRWZybG44Wlh4Nm1ubDZiaWF1WU9LUktucjJJWEJ5NFZvRGZWOGQxRzN0VklPZFFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjQ2OTk1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjcuMF94NjQtc2V0dXAuZXhlCkdDWDJZYUFQalRKYlk3cmNlZlJNMUpXdk1QcjVPWmJzcHhpTGRKbHBiWHZScFpURHVKWkJ1Q2pMdkt4QkFPMkZtbFhtS3JYRDFJRTlPY3RqNFZ4UURRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.27.0/Mentor.Concurso_0.27.0_x64-setup.exe"
     }
   }
 }
