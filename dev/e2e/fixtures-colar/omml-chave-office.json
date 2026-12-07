@@ -1,0 +1,17 @@
+{
+ "_origem": "OMML gerado em 07/12/2026 pelo conversor do próprio Office (MML2OMML.XSL, em Microsoft Office/root/Office16, o mesmo que o Word aplica ao receber MathML), via lxml, a partir de MathML no formato que o KaTeX produz para underbrace e overbrace. O MathML de entrada foi escrito à mão; o OMML é a saída real do conversor. Não é uma cópia pela área de transferência do Word.",
+ "esperado": {
+  "sob": "Soma: (a + b) [n]",
+  "sobre": "Soma: (x + y + z) [3 termos]",
+  "soma": "Soma: S = (1 + 1 + ⋯ + 1) [n vezes] = n",
+  "semRotulo": "Soma: a + b",
+  "umTermo": "Soma: x [k]"
+ },
+ "omml": {
+  "sob": "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:limLow><m:e><m:limLow><m:e><m:r><m:t>a+b</m:t></m:r></m:e><m:lim><m:r><m:t>⏟</m:t></m:r></m:lim></m:limLow></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limLow></m:oMath>",
+  "sobre": "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:limUpp><m:e><m:acc><m:accPr><m:chr m:val=\"⏞\"/></m:accPr><m:e><m:r><m:t>x+y+z</m:t></m:r></m:e></m:acc></m:e><m:lim><m:r><m:t>3</m:t></m:r><m:r><m:rPr><m:nor/></m:rPr><m:t> termos</m:t></m:r></m:lim></m:limUpp></m:oMath>",
+  "soma": "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>S=</m:t></m:r><m:limLow><m:e><m:limLow><m:e><m:r><m:t>1+1+⋯+1</m:t></m:r></m:e><m:lim><m:r><m:t>⏟</m:t></m:r></m:lim></m:limLow></m:e><m:lim><m:r><m:t>n</m:t></m:r><m:r><m:rPr><m:nor/></m:rPr><m:t> vezes</m:t></m:r></m:lim></m:limLow><m:r><m:t>=n</m:t></m:r></m:oMath>",
+  "semRotulo": "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:limLow><m:e><m:r><m:t>a+b</m:t></m:r></m:e><m:lim><m:r><m:t>⏟</m:t></m:r></m:lim></m:limLow></m:oMath>",
+  "umTermo": "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:limLow><m:e><m:limLow><m:e><m:r><m:t>x</m:t></m:r></m:e><m:lim><m:r><m:t>⏟</m:t></m:r></m:lim></m:limLow></m:e><m:lim><m:r><m:t>k</m:t></m:r></m:lim></m:limLow></m:oMath>"
+ }
+}

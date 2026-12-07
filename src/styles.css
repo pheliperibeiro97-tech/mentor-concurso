@@ -4672,6 +4672,11 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .toast-acao { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.24);
   border-radius: 8px; padding: 4px 12px; font-weight: 600; font-size: .82rem; line-height: 1.2; font-family: inherit; cursor: pointer; flex: none; }
 .toast-acao:hover { background: rgba(255,255,255,0.28); }
+/* v0.27f: no celular, o aviso do editor é um pouco mais justo, para a frase curta caber numa linha ao lado do botão. */
+@media (max-width: 560px) {
+  .toast[data-grupo="editor"] { padding-inline: 14px 10px; gap: 8px; }
+  .toast[data-grupo="editor"] .toast-acao { padding-inline: 10px; }
+}
 
 /* ===== Modal =====
    z-index ACIMA da janela modal (.mm-overlay = 9000): confirmações, "quantos gerar?"
@@ -7954,7 +7959,7 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 @media (max-width: 700px) { .rt-dica { display: none; } .rt-toolbar { flex-wrap: nowrap; overflow-x: auto; } }
 /* Expressão matemática (v0.27): painel com expoente, índice e símbolos. Os símbolos em fonte de
    texto (Inter tem − × ÷ ≤ ≥ √ π); a grade é de 8 colunas, que é também o passo das setas ↑ ↓. */
-.rt-mat { position: fixed; z-index: var(--z-tooltip); width: min(344px, calc(100vw - 16px)); padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); display: grid; gap: 10px; }
+.rt-mat { position: fixed; z-index: var(--z-tooltip); width: min(344px, calc(100vw - 16px)); padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); display: grid; gap: 10px; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .rt-mat-cab { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); color: var(--text); padding: 0 2px; }
 .rt-mat-x { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
 .rt-mat-x:hover { background: var(--surface-2); color: var(--text); }
@@ -7971,6 +7976,15 @@ mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rt-mat :is(.rt-mat-sim, .rt-mat-modo, .rt-mat-x):focus-visible { outline: none; box-shadow: var(--ring); }
 .rt-mat-dica { margin: 0; padding: 8px 4px 0; border-top: 1px solid var(--border); font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
 .rt-mat-dica kbd { font-size: .92em; }
+/* v0.27f: os limites do Σ ficam num resumo de uma linha; a lista completa abre sob demanda. */
+.rt-mat-limite summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; cursor: pointer; list-style: none; border-radius: 8px; }
+.rt-mat-limite summary::-webkit-details-marker { display: none; }
+.rt-mat-limite-ver { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--primary-d); font-weight: var(--fw-semibold); }
+.rt-mat-limite-ver::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentcolor; border-bottom: 1.5px solid currentcolor; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-2); }
+.rt-mat-limite[open] .rt-mat-limite-ver::after { transform: translateY(1px) rotate(-135deg); }
+.rt-mat-limite summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.rt-mat-limite p { margin: 6px 0 0; }
+@media (max-width: 760px) { .rt-mat-limite summary { min-height: 44px; } }
 /* Expoente e índice no texto do caderno: sem empurrar a altura da linha. */
 :is(.rt-editor, .resumo-corpo, .cad-editor) :is(sup, sub) { font-size: .72em; line-height: 0; }
 

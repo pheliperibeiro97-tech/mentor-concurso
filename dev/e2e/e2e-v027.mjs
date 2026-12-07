@@ -107,8 +107,13 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await p.keyboard.press("Enter"); await p.keyboard.type("10 ", { delay: 12 });
   await p.locator('.rt-toolbar [data-rt="math"]').dispatchEvent("mousedown"); await p.waitForTimeout(250);
   ok("botão Σ abre o painel de expressão", (await p.locator(".rt-mat").count()) === 1);
+  // v0.27f: o limite vem num resumo de uma linha; a lista completa fica num expansível fechado.
+  const resumoLim = await p.evaluate(() => { const d = document.querySelector(".rt-mat-limite"); return { tag: d.tagName, aberto: d.open, resumo: d.querySelector("summary").textContent.replace(/\s+/g, " ").trim() }; });
+  ok("painel Σ: limite em resumo curto, expansível fechado por padrão", resumoLim.tag === "DETAILS" && !resumoLim.aberto && /Fração, matriz e sistema ficam em linha\./.test(resumoLim.resumo) && /Ver limites$/.test(resumoLim.resumo), JSON.stringify(resumoLim));
+  await p.locator(".rt-mat-limite summary").click(); await p.waitForTimeout(150);
   const limite = (await p.locator(".rt-mat-limite").innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("painel Σ diz o que o caderno desenha e o que ainda não (fração em linha, matriz e sistema não)", /em linha/.test(limite) && /Fração fica em linha/.test(limite) && /matriz em grade, chave de sistema[^.]*ainda não são desenhados/.test(limite), limite);
+  ok("painel Σ diz o que o caderno desenha e o que ainda não (fração em linha, matriz e sistema não)", /em linha/.test(limite) && /Fração fica em linha/.test(limite) && /matriz em grade, chave de sistema[^.]*ainda não são desenhados/.test(limite) && /rótulo dela fica entre colchetes: \(a \+ b\) \[n\]/.test(limite), limite);
+  await p.locator(".rt-mat-limite summary").click(); await p.waitForTimeout(150);
   await p.locator('.rt-mat [data-sim="÷"]').click(); await p.keyboard.type(" 2", { delay: 12 });
   ok("o símbolo do painel entra no ponto do cursor", /10 ÷ 2/.test((await ed.textContent()).replace(/\u00a0/g, " ")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(1500);
@@ -245,6 +250,20 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   ok("chave com rótulo, MathML (chave em cima): «(x + y) [2 termos]»", chave.katexSobre === "(x + y) [2 termos]", chave.katexSobre);
   ok("chave sem rótulo, MathML: só o termo, sem símbolo solto", chave.semRotulo === "a + b", chave.semRotulo);
   ok("chave com rótulo, Word (limLow e limUpp): «(a + b) [n]», nada em índice ou expoente", /Soma: \(a \+ b\) \[n\]$/.test(chave.wordSob) && /Soma: \(a \+ b\) \[n\]$/.test(chave.wordSobre) && !/<su[pb]>/.test(chave.wordSob + chave.wordSobre), JSON.stringify([chave.wordSob, chave.wordSobre]));
+  // v0.27f: OMML real do conversor do Office (MML2OMML.XSL), que escreve a chave como m:acc ⏞ ou
+  // como outro limLow/limUpp cujo limite é só a chave (e não como m:groupChr). Mais o MathML no
+  // formato do MathJax, que envolve a chave num <mrow> de um filho só.
+  const office = JSON.parse(fs.readFileSync(new URL("omml-chave-office.json", FIX), "utf8"));
+  const chaveReal = await p.evaluate(async (fx) => {
+    const { limparColagem } = await import("/src/editor-rico.js");
+    const o = {};
+    for (const [k, om] of Object.entries(fx.omml)) o[k] = limparColagem(`<p>Soma: <!--[if gte msEquation 12]>${om.replace(/ xmlns:m="[^"]*"/, "")}<![endif]--></p>`).replace(/<\/?p>/g, "").replace(/\u00a0/g, " ").trim();
+    const mi = (s) => `<mi>${s}</mi>`, mo = (s) => `<mo>${s}</mo>`;
+    o.mathjaxOP = limparColagem(`<math><munder><mrow data-mjx-texclass="OP"><munder><mrow data-mjx-texclass="ORD">${mi("a")}${mo("+")}${mi("b")}</mrow>${mo("⏟")}</munder></mrow><mi>n</mi></munder></math>`).replace(/<\/?p>/g, "").trim();
+    return o;
+  }, office);
+  for (const [k, esp] of Object.entries(office.esperado)) ok(`chave, OMML do conversor do Office (${k}): «${esp}», sem índice nem expoente`, chaveReal[k] === esp && !/<su[pb]>/.test(chaveReal[k]), chaveReal[k]);
+  ok("chave, MathML no formato do MathJax (<mrow> de um filho só em volta): «(a + b) [n]»", chaveReal.mathjaxOP === "(a + b) [n]", chaveReal.mathjaxOP);
   ok("colar LaTeX em texto: vira expressão; «R$ 10,00» fica como dinheiro", /M = C\(1 \+ i\)<sup>n<\/sup>/.test(l) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)\./.test(l) && /R\$ 10,00 e R\$ 20,00/.test(l), l.slice(0, 200));
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(1200);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Colar word").conteudoHTML);
@@ -295,8 +314,30 @@ for (const [w, h] of [[390, 844], [360, 780]]) {
     for (const [k, txt] of Object.entries(AVISO_CURTO)) { const t = toast(txt, "ok", { duracao: 5000, grupo: "editor", acaoLabel: "Detalhes", onAcao: () => {} }); await new Promise((s) => setTimeout(s, 350)); r[k] = Math.round(t.getBoundingClientRect().height); }
     return r;
   });
+  const chaveTxt = await p.evaluate(async () => (await import("/src/editor-rico.js")).AVISO_CURTO.chave);
   ok(`aviso ${w}: todo aviso curto cabe numa linha (≤ 64 px)`, Object.values(alts).length >= 6 && Object.values(alts).every((a) => a <= 64), JSON.stringify(alts));
+  ok(`aviso ${w}: o da chave diz que o rótulo ficou (não que saiu)`, /^Chave e rótulo em linha\.$/.test(chaveTxt), chaveTxt);
   ok(`aviso ${w}: sem erro de página (textos curtos)`, !erros.length, erros[0] || "");
+  await ctx.close();
+}
+
+// v0.27f: o painel Σ no celular não fica alto demais; os limites abrem sob demanda.
+for (const [w, h, tema] of [[390, 844, "claro"], [390, 844, "escuro"], [360, 780, "claro"], [360, 780, "escuro"]]) {
+  const { ctx, p, erros } = await sessao({ w, h });
+  await p.evaluate((tm) => window.app.store.setConfig({ tema: tm }), tema);
+  await p.evaluate(() => window.app.store.addResumo({ titulo: "Painel Σ", conteudoHTML: "<p>Juros: M = C(1 + i)<sup>n</sup></p>" }));
+  await p.evaluate(() => window.app.navigate("resumos")); await p.waitForTimeout(800);
+  if (!(await p.locator(".cad-no-pag", { hasText: "Painel Σ" }).isVisible().catch(() => false))) { await p.locator(".cad-no-nome", { hasText: "Sem caderno" }).click(); await p.waitForTimeout(300); }
+  await p.locator(".cad-no-pag", { hasText: "Painel Σ" }).click(); await p.waitForTimeout(700);
+  await p.locator("[data-cad-editor]").click();
+  await p.locator('[data-rt="math"]').first().click(); await p.waitForTimeout(400);
+  const med = () => p.evaluate(() => { const r = document.querySelector(".rt-mat").getBoundingClientRect(); const s = document.querySelector(".rt-mat-limite summary").getBoundingClientRect(); const nav = document.querySelector(".mobile-bottombar"); const pe = nav && nav.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight; return { alt: Math.round(r.height), base: Math.round(r.bottom), janela: Math.round(pe), resumo: Math.round(s.height) }; });
+  const m = await med();
+  ok(`painel Σ ${w} ${tema}: fechado, no máximo 480 px (antes 572) e com o resumo tocável (≥ 44 px)`, m.alt <= 480 && m.base <= m.janela && m.resumo >= 44, JSON.stringify(m));
+  await p.locator(".rt-mat-limite summary").click(); await p.waitForTimeout(250);
+  const a2 = await med();
+  ok(`painel Σ ${w} ${tema}: «Ver limites» abre a lista e o painel continua acima da barra de navegação`, a2.alt > m.alt && a2.base <= a2.janela, JSON.stringify(a2));
+  ok(`painel Σ ${w} ${tema}: sem erro de página`, !erros.length, erros[0] || "");
   await ctx.close();
 }
 

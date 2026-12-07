@@ -459,7 +459,7 @@ export const AVISO_CURTO = {
   matriz: "Matriz colada numa linha.",
   "sistema ou equações alinhadas": "Equações coladas em linha.",
   empilhado: "Índices da fórmula movidos.",
-  chave: "Chave da fórmula retirada.",
+  chave: "Chave e rótulo em linha.",
   varios: "Fórmula colada com ajustes.",
 };
 
@@ -615,19 +615,27 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       </div>
       <div class="rt-mat-grade" role="group" aria-label="Símbolos">${SIMBOLOS_MAT.map(([c, nome]) => `<button type="button" class="rt-mat-sim" data-sim="${esc(c)}" title="${esc(nome)}" aria-label="${esc(nome)}">${esc(c)}</button>`).join("")}</div>
       <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>
-      <p class="rt-mat-dica rt-mat-limite">${esc(AVISO_FORMATOS_MAT)} Fração fica em linha, como (a + b)/c; matriz, sistema e equações alinhadas ficam numa linha só, com ponto e vírgula entre as linhas. Fração em dois andares, matriz em grade, chave de sistema, chave sobre o termo e o que fica acima ou abaixo de um símbolo ainda não são desenhados.</p>`;
+      <details class="rt-mat-dica rt-mat-limite"><summary>Fração, matriz e sistema ficam em linha.<span class="rt-mat-limite-ver">Ver limites</span></summary>
+        <p>${esc(AVISO_FORMATOS_MAT)} Fração fica em linha, como (a + b)/c; matriz, sistema e equações alinhadas ficam numa linha só, com ponto e vírgula entre as linhas. Fração em dois andares, matriz em grade, chave de sistema, chave sobre o termo e o que fica acima ou abaixo de um símbolo ainda não são desenhados. A chave sobre ou sob o termo é simplificada, e o rótulo dela fica entre colchetes: (a + b) [n].</p></details>`;
     document.body.appendChild(p);
     painelMat = p;
     ancora && ancora.setAttribute && ancora.setAttribute("aria-expanded", "true");
     // Junto do botão ou do cursor; nunca fora da janela.
     const r = (ancora && ancora.getBoundingClientRect()) || (selMat && selMat.getBoundingClientRect()) || ed.getBoundingClientRect();
     const w = p.offsetWidth || 320, h = p.offsetHeight || 300;
-    const abaixo = r.bottom + 6 + h <= innerHeight - 8;
+    // O pé útil da tela: acima da barra de navegação do celular, quando ela aparece.
+    const pe = () => { const nav = document.querySelector(".mobile-bottombar"); const rn = nav && nav.getClientRects().length ? nav.getBoundingClientRect() : null; const t = rn && rn.height ? rn.top : innerHeight; return Math.min(innerHeight, t) - 8; };
+    const abaixo = r.bottom + 6 + h <= pe();
     p.style.top = Math.max(8, abaixo ? r.bottom + 6 : r.top - h - 6) + "px";
     p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
     atualizarEstadoMat();
+    // v0.27f: ao abrir «Ver limites» o painel cresce; sobe o que precisar para continuar na tela.
+    p.querySelector(".rt-mat-limite")?.addEventListener("toggle", () => {
+      const alto = p.offsetHeight, topo = parseFloat(p.style.top) || 8;
+      if (topo + alto > pe()) p.style.top = Math.max(8, pe() - alto) + "px";
+    });
     // Clique no painel não tira o cursor do editor (mouse); no teclado o foco anda no painel.
-    p.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+    p.addEventListener("mousedown", (e) => { if (e.target.closest("button, summary")) e.preventDefault(); });
     p.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
@@ -769,7 +777,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     const blocos = em.filter((x) => x === "matriz" || x === "sistema ou equações alinhadas");
     if (blocos.length) partes.push(`${blocos.map((x) => (x === "matriz" ? "a matriz" : "o sistema (ou as equações alinhadas)")).join(" e ")} ${blocos.length > 1 ? "ficaram" : "ficou"} numa linha só, com ponto e vírgula entre as linhas (o caderno ainda não desenha essas estruturas)`);
     if (em.includes("empilhado")) partes.push("o que estava escrito acima ou abaixo de um símbolo virou expoente, índice ou ficou lado a lado");
-    if (em.includes("chave")) partes.push("a chave horizontal sobre ou sob o termo saiu, e o rótulo dela ficou entre colchetes depois do termo, como (a + b) [n]");
+    if (em.includes("chave")) partes.push("a chave horizontal sobre ou sob o termo foi simplificada, e o rótulo dela, quando há, foi mantido entre colchetes depois do termo, como (a + b) [n]");
     // v0.27e (auditoria do #140): no celular o aviso completo ocupava ~200 px por 6 s sobre o caderno.
     // Agora o aviso é de uma linha, com «Detalhes» para quem quiser o texto completo; e a fórmula
     // recém-colada é trazida para cima do aviso, para não ficar escondida.
