@@ -89,6 +89,17 @@ const abrirAjuste = async (p) => {
   r = await digitar("2h45");
   ok("«2h45» vale: sem erro, nenhuma escolha rápida marcada, campo mostra 2h45 no formato do app", !r.inval && (await tela.locator('[data-action="diag-tempo"][aria-pressed="true"]').count()) === 0 && /^2h45(min)?$/.test(await tela.locator("#diag-tempo-outro").inputValue()), r.msg + " · " + (await tela.locator("#diag-tempo-outro").inputValue()));
   await tela.screenshot({ path: path.join(OUT, "v030b-ajuste-editado-1366.png") });
+  // Apagar depois de um tempo válido: o campo fica vazio, o valor antigo não volta nem é salvo.
+  const campoO = tela.locator("#diag-tempo-outro");
+  await campoO.fill(""); await campoO.press("Enter"); await p.waitForTimeout(300);
+  ok("Apagar depois de «2h45»: campo continua vazio e nenhuma escolha rápida marcada", (await campoO.inputValue()) === "" && (await tela.locator('[data-action="diag-tempo"][aria-pressed="true"]').count()) === 0);
+  await linha(B).locator('[data-action="diag-nivel"]').first().click(); await p.waitForTimeout(300);
+  ok("Depois de um redesenho (clicar num nível), o campo apagado continua vazio", (await tela.locator("#diag-tempo-outro").inputValue()) === "");
+  await tela.locator('[data-action="salvar-diag-gerar"]').click(); await p.waitForTimeout(400);
+  const msgVazio = (await tela.locator("#dg-tempo-ajuda").innerText()).trim();
+  ok("Salvar com o campo apagado: não grava, pede uma escolha válida e devolve o foco ao campo", (await p.locator(".diag2").count()) === 1 && JSON.stringify(await cfg(p)) === JSON.stringify(antes) && /Escolha uma das opções ou digite um tempo válido antes de salvar/.test(msgVazio) && (await tela.locator("#dg-tempo-ajuda").getAttribute("role")) === "alert" && await p.evaluate(() => document.activeElement?.id === "diag-tempo-outro"), msgVazio);
+  await tela.locator('[data-action="diag-tempo"][data-min="180"]').click(); await p.waitForTimeout(300);
+  ok("Uma escolha rápida depois do erro limpa a mensagem e fica marcada", (await tela.locator('[data-action="diag-tempo"][aria-pressed="true"]').getAttribute("data-min")) === "180" && !(await tela.locator("#dg-tempo-ajuda").getAttribute("role")));
 
   // Cancelar: nada muda.
   await clicar(p, '[data-action="cancelar-plano"]'); await p.waitForTimeout(400);
@@ -111,6 +122,11 @@ const abrirAjuste = async (p) => {
   await clicar(p, '[data-action="corrigir-diag"]').catch(() => {}); await p.waitForTimeout(500);
   if (!(await p.locator(".diag2").count())) { await clicar(p, '[data-action="refazer-diag"]').catch(() => {}); await p.waitForTimeout(500); }
   ok("Reaberta depois de salvar: 2h45 no campo, A como escolha sua, B ainda estimado", /^2h45(min)?$/.test(await p.locator("#diag-tempo-outro").inputValue()) && /Escolha sua/.test(await linha(A).innerText()) && /estimado/.test(await linha(B).innerText()));
+  // Digitar um tempo válido e clicar DIRETO em «Salvar e gerar plano» (sem Enter, sem sair antes).
+  await p.locator("#diag-tempo-outro").fill("1h50");
+  await p.locator('.diag2 [data-action="salvar-diag-gerar"]').click(); await p.waitForTimeout(800);
+  const dir = await cfg(p);
+  ok("Digitar «1h50» e clicar direto em Salvar: grava 110 min e abre a proposta", dir.dispDiariaMin === 110 && (await p.locator(".diag2").count()) === 0 && (await p.locator(".pv-card-pagina, .plano-preview").count()) > 0, String(dir.dispDiariaMin));
   ok("1366: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

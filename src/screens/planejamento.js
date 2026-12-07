@@ -317,6 +317,7 @@ export default function renderPlanejamento(root, app) {
       diagRasc.dispTocado = true;
       diagRasc.dispTxt = "";
       diagRasc.dispErro = "";
+      diagRasc.outroMexido = false;
       diagFocar = `[data-action="diag-tempo"][data-min="${diagRasc.disp}"]`;
       app.refresh();
     },
@@ -338,9 +339,11 @@ export default function renderPlanejamento(root, app) {
     "salvar-diag-gerar": () => {
       if (!diagRasc) return;
       const campo = root.querySelector("#diag-tempo-outro");
-      if (campo && campo.value.trim()) lerTempoDiag(campo.value);
+      // O que está escrito no campo vale (mesmo sem ter saído dele). Se ele foi mexido e ficou
+      // vazio, o tempo fica vazio: nada de voltar ao valor antigo e salvá-lo em silêncio.
+      if (campo && (diagRasc.outroMexido || campo.value.trim())) lerTempoDiag(campo.value);
       if (diagRasc.dispErro) { diagFocar = "#diag-tempo-outro"; app.refresh(); return; }
-      if (!(diagRasc.disp > 0)) { diagRasc.dispErro = "Escolha quanto tempo você estuda por dia."; diagFocar = ".diag2-tempos button"; app.refresh(); return; }
+      if (!(diagRasc.disp > 0)) { diagRasc.dispErro = "Escolha uma das opções ou digite um tempo válido antes de salvar."; diagFocar = "#diag-tempo-outro"; app.refresh(); return; }
       store.salvarDiagnostico({ disp: diagRasc.disp, dispTocado: diagRasc.dispTocado, niveis: diagRasc.niveis, tocados: [...diagRasc.tocados], adiadas: [...diagRasc.adiadas] });
       mostrarDiag = false;
       diagRasc = null;
@@ -766,7 +769,9 @@ export default function renderPlanejamento(root, app) {
   );
   const tempoOutro = root.querySelector("#diag-tempo-outro");
   if (tempoOutro) {
-    tempoOutro.addEventListener("change", () => { lerTempoDiag(tempoOutro.value); diagFocar = "#diag-tempo-outro"; app.refresh(); });
+    // Sem redesenhar a tela: um redesenho ao sair do campo engoliria o clique em «Salvar».
+    tempoOutro.addEventListener("input", () => { if (diagRasc) diagRasc.outroMexido = true; });
+    tempoOutro.addEventListener("change", () => { if (!diagRasc) return; lerTempoDiag(tempoOutro.value); atualizarTempoDiag(root); });
     tempoOutro.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tempoOutro.dispatchEvent(new Event("change")); } });
   }
   if (diagFocar) { const alvo = root.querySelector(diagFocar); diagFocar = null; alvo?.focus(); }
@@ -1467,7 +1472,7 @@ function novoRascunhoDiag(store) {
     disp: temDisp ? c.dispDiariaMin : est.dispDiariaMin,
     dispEstimado: !temDisp || !!c.ritmoEstimado,
     dispOrigem: !temDisp ? (est.semHistorico ? "padrao" : "historico") : c.ritmoEstimado || null,
-    dispTocado: false, dispTxt: "", dispErro: "",
+    dispTocado: false, dispTxt: "", dispErro: "", outroMexido: false,
     niveis, estimado, base: est.base, tocados: new Set(),
     adiadas: new Set(c.disciplinasAdiadas || []),
   };
@@ -1476,7 +1481,12 @@ function novoRascunhoDiag(store) {
 function lerTempoDiag(txt) {
   const v = String(txt || "").trim();
   diagRasc.dispTxt = v;
-  if (!v) { diagRasc.dispErro = ""; return; }
+  if (!v) {
+    diagRasc.dispErro = "";
+    // Apagou o que tinha: o tempo fica vazio até uma escolha válida (o valor antigo não volta).
+    if (diagRasc.outroMexido) { diagRasc.disp = null; diagRasc.dispTocado = true; }
+    return;
+  }
   const r = analisarTempo(v);
   if (r.erro) {
     diagRasc.dispErro = /Zero/.test(r.erro) ? "Zero não é um tempo. Escolha uma opção ou digite, por exemplo, 2h30." : r.erro.replace("O tempo de uma tarefa vai até 24h.", "O tempo por dia vai até 24h.");
@@ -1486,6 +1496,25 @@ function lerTempoDiag(txt) {
   diagRasc.dispTocado = true;
   diagRasc.dispErro = "";
 }
+// Atualiza no lugar o que depende do tempo (escolhas rápidas, origem, ajuda/erro), sem redesenho.
+function atualizarTempoDiag(root) {
+  const r = diagRasc;
+  root.querySelectorAll('.diag2-tempos [data-action="diag-tempo"]').forEach((b) => {
+    const on = !r.dispErro && r.disp === parseInt(b.getAttribute("data-min"), 10);
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  if (r.dispTocado) root.querySelector("#dg-tempo")?.querySelectorAll(".diag2-est, .muted").forEach((x) => x.remove());
+  const aj = root.querySelector("#dg-tempo-ajuda");
+  if (aj) {
+    aj.textContent = r.dispErro || TEMPO_AJUDA_DIA;
+    aj.classList.toggle("is-erro", !!r.dispErro);
+    if (r.dispErro) aj.setAttribute("role", "alert"); else aj.removeAttribute("role");
+  }
+  const campo = root.querySelector("#diag-tempo-outro");
+  if (campo) { if (r.dispErro) campo.setAttribute("aria-invalid", "true"); else campo.removeAttribute("aria-invalid"); }
+}
+const TEMPO_AJUDA_DIA = "Escolha uma opção ou digite: 45, 90 min, 2h ou 2h30.";
 function motivoNivel(b) {
   if (!b || (!b.q && b.min < 1)) return "sem questões nem estudo registrados";
   const partes = [];
@@ -1497,7 +1526,7 @@ function diagHTML(st) {
   const r = diagRasc;
   if (!r) return "";
   const presets = TEMPOS_DIA.includes(r.disp);
-  const outroVal = r.dispErro ? r.dispTxt : !presets && r.disp ? fmtMin(r.disp) : "";
+  const outroVal = r.dispErro || r.outroMexido ? r.dispTxt : !presets && r.disp ? fmtMin(r.disp) : "";
   const origem = r.dispTocado ? "" : r.dispEstimado
     ? `<span class="diag2-est">${icone("sparkles")} estimado</span> <span class="muted small">${r.dispOrigem === "padrao" ? "padrão: não há sessões nas últimas 4 semanas" : "média dos dias com estudo nas últimas 4 semanas"}</span>`
     : "";
@@ -1532,7 +1561,7 @@ function diagHTML(st) {
         </div>
         <label class="diag2-outro"><span>Outro</span><input id="diag-tempo-outro" type="text" inputmode="text" autocomplete="off" value="${esc(outroVal)}" placeholder="ex.: 2h45" aria-describedby="dg-tempo-ajuda" ${r.dispErro ? 'aria-invalid="true"' : ""} /></label>
       </div>
-      <p id="dg-tempo-ajuda" class="diag2-ajuda${r.dispErro ? " is-erro" : ""}" ${r.dispErro ? 'role="alert"' : ""}>${r.dispErro ? esc(r.dispErro) : "Escolha uma opção ou digite: 45, 90 min, 2h ou 2h30."}</p>
+      <p id="dg-tempo-ajuda" class="diag2-ajuda${r.dispErro ? " is-erro" : ""}" ${r.dispErro ? 'role="alert"' : ""}>${r.dispErro ? esc(r.dispErro) : TEMPO_AJUDA_DIA}</p>
     </div>
     <div class="diag2-bloco">
       <div class="diag2-rot">Seu nível em cada disciplina</div>
