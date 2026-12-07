@@ -66,11 +66,57 @@ igual(lista("\\dfrac{1}{2}"), "fração", "\\dfrac também");
 igual(lista("<m:f><m:num>1</m:num></m:f>"), "fração", "fração do Word (OMML)");
 igual(lista("<m:func><m:fName>sin</m:fName></m:func>"), "", "nome de função do Word não é fração");
 igual(lista("<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"), "fração", "fração MathML (KaTeX)");
-igual(lista('<mfrac linethickness="0px"><mi>n</mi><mi>p</mi></mfrac>'), "", "binomial MathML não é fração");
+igual(lista('<mrow><mo fence="true">(</mo><mfrac linethickness="0px"><mi>n</mi><mi>p</mi></mfrac><mo fence="true">)</mo></mrow>'), "", "binomial MathML entre parênteses (vira C(n, p)): sem aviso");
+igual(lista('<mfrac linethickness="0px"><mi>n</mi><mi>p</mi></mfrac>'), "empilhado", "termos empilhados sem traço e sem parênteses: aviso");
 igual(lista("\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}"), "matriz", "matriz LaTeX");
 igual(lista("<m:m><m:mr><m:e>1</m:e></m:mr></m:m>"), "matriz", "matriz do Word");
 igual(lista("\\begin{cases} x+y=3 \\\\ x-y=1 \\end{cases}"), "sistema ou equações alinhadas", "sistema com chave");
-igual(lista("<math><mtable><mtr><mtd>x</mtd></mtr></mtable></math>"), "sistema ou equações alinhadas", "tabela MathML (alinhadas)");
+igual(lista("<math><mtable><mtr><mtd>x</mtd></mtr></mtable></math>"), "matriz", "tabela MathML sem o TeX junto: aviso de matriz");
+igual(lista('<math><mtable><mtr><mtd>x</mtd></mtr></mtable><annotation encoding="application/x-tex">\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}</annotation></math>'), "sistema ou equações alinhadas", "tabela MathML com o TeX do KaTeX: o TeX diz que são equações alinhadas");
+
+// ---- 5. Todo ambiente achatado gera aviso, e o resultado é legível (v0.27d) ------------------
+// Auditoria do #139: \begin{smallmatrix} era achatado sem aviso. Cada ambiente que o conversor
+// aceita: [LaTeX, texto esperado, aviso esperado].
+const AMB = [
+  ["\\begin{smallmatrix} a & b \\\\ c & d \\end{smallmatrix}", "a b; c d", "matriz"],
+  ["\\begin{matrix} 1 & 0 \\\\ 0 & 1 \\end{matrix}", "1 0; 0 1", "matriz"],
+  ["\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}", "(1 0; 0 1)", "matriz"],
+  ["\\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}", "[1 0; 0 1]", "matriz"],
+  ["\\begin{Bmatrix} 1 & 0 \\\\ 0 & 1 \\end{Bmatrix}", "{1 0; 0 1}", "matriz"],
+  ["\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}", "|a b; c d|", "matriz"],
+  ["\\begin{Vmatrix} a & b \\\\ c & d \\end{Vmatrix}", "‖a b; c d‖", "matriz"],
+  ["\\begin{array}{cc} 1 & 0 \\\\ 0 & 1 \\end{array}", "1 0; 0 1", "matriz"],
+  ["\\begin{cases} x + y = 3 \\\\ x - y = 1 \\end{cases}", "{ x + y = 3; x − y = 1", "sistema ou equações alinhadas"],
+  ["\\begin{dcases} x & a \\\\ y & b \\end{dcases}", "{ x a; y b", "sistema ou equações alinhadas"],
+  ["\\begin{rcases} x \\\\ y \\end{rcases}", "x; y }", "sistema ou equações alinhadas"],
+  ["\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{align} x &= 1 \\\\ y &= 2 \\end{align}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{align*} x &= 1 \\\\ y &= 2 \\end{align*}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{alignat}{2} x &= 1 \\\\ y &= 2 \\end{alignat}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{gather} x = 1 \\\\ y = 2 \\end{gather}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{gathered} x = 1 \\\\ y = 2 \\end{gathered}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{split} x &= 1 \\\\ &= 2 \\end{split}", "x = 1; =2", "sistema ou equações alinhadas"],
+  ["\\begin{multline} a + b \\\\ + c \\end{multline}", "a + b; +c", "sistema ou equações alinhadas"],
+  ["\\begin{eqnarray} x &=& 1 \\\\ y &=& 2 \\end{eqnarray}", "x = 1; y = 2", "sistema ou equações alinhadas"],
+  ["\\begin{equation} x = 1 \\end{equation}", "x = 1", ""],
+  ["\\overset{def}{=}", "=<sup>def</sup>", "empilhado"],
+  ["\\underset{x}{=}", "=<sub>x</sub>", "empilhado"],
+  ["\\stackrel{?}{=}", "=<sup>?</sup>", "empilhado"],
+  ["\\sum_{\\substack{i<n \\\\ j<m}} x", "∑<sub>i &lt; n, j &lt; m</sub> x", "empilhado"],
+  ["\\underbrace{a+b}_{n}", "a + b<sub>n</sub>", "chave"],
+  ["\\cfrac{1}{2}", "1/2", "fração"],
+];
+for (const [tex, html, aviso] of AMB) {
+  igual(latexParaHTML(tex), html, `conversão: ${tex}`);
+  igual(lista(tex), aviso, `aviso: ${tex}`);
+}
+// Word: várias equações num parágrafo (oMathPara) ficam numa linha; fração «lin» já é a/b (fiel).
+igual(lista("<m:oMathPara><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath><m:oMath><m:r><m:t>y=2</m:t></m:r></m:oMath></m:oMathPara>"), "sistema ou equações alinhadas", "Word: duas equações num parágrafo");
+igual(lista("<m:oMathPara><m:oMath><m:r><m:t>x=1</m:t></m:r></m:oMath></m:oMathPara>"), "", "Word: uma equação só no parágrafo");
+igual(lista('<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num>1</m:num><m:den>2</m:den></m:f>'), "", "Word: fração linear já é a/b");
+igual(lista('<m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num>n</m:num><m:den>p</m:den></m:f>'), "empilhado", "Word: fração sem traço = empilhado");
+igual(lista("<m:eqArr><m:e>x</m:e></m:eqArr>"), "sistema ou equações alinhadas", "Word: eqArr");
+igual(lista("<munder><mrow><mi>a</mi></mrow><mo>⏟</mo></munder>"), "chave", "MathML: chave horizontal");
 
 if (erros.length) { console.error(`FALHOU (${erros.length}):\n- ` + erros.join("\n- ")); process.exit(1); }
 console.log("ok: colar fórmulas (LaTeX, dinheiro, letras matemáticas)");

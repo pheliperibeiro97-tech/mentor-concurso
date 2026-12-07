@@ -604,7 +604,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       </div>
       <div class="rt-mat-grade" role="group" aria-label="Símbolos">${SIMBOLOS_MAT.map(([c, nome]) => `<button type="button" class="rt-mat-sim" data-sim="${esc(c)}" title="${esc(nome)}" aria-label="${esc(nome)}">${esc(c)}</button>`).join("")}</div>
       <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>
-      <p class="rt-mat-dica rt-mat-limite">${esc(AVISO_FORMATOS_MAT)} Fração fica em linha, como (a + b)/c. Fração em dois andares, matriz e sistema com chave ainda não são desenhados.</p>`;
+      <p class="rt-mat-dica rt-mat-limite">${esc(AVISO_FORMATOS_MAT)} Fração fica em linha, como (a + b)/c; matriz, sistema e equações alinhadas ficam numa linha só, com ponto e vírgula entre as linhas. Fração em dois andares, matriz em grade, chave de sistema, chave sobre o termo e o que fica acima ou abaixo de um símbolo ainda não são desenhados.</p>`;
     document.body.appendChild(p);
     painelMat = p;
     ancora && ancora.setAttribute && ancora.setAttribute("aria-expanded", "true");
@@ -653,7 +653,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     try { n = Number(localStorage.getItem("mentor_rt_dica_atalho_v1")) || 0; } catch (_) { /* sem armazenamento */ }
     if (n >= 3) return;
     try { localStorage.setItem("mentor_rt_dica_atalho_v1", String(n + 1)); } catch (_) { /* sem armazenamento */ }
-        import("./ui.js").then(({ toast }) => toast(`Virou ${NOME_ATALHO[id] || "outro bloco"}. Aperte Backspace para voltar ao que você digitou.`, "ok", { duracao: 6000 }));
+        import("./ui.js").then(({ toast }) => toast(`Virou ${NOME_ATALHO[id] || "outro bloco"}. Aperte Backspace para voltar ao que você digitou.`, "ok", { duracao: 4000, grupo: "editor", acaoLabel: "Entendi", onAcao: () => {} }));
   }
 
   ed.addEventListener("keydown", (e) => {
@@ -755,9 +755,11 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     if (!em.length) return;
     const partes = [];
     if (em.includes("fração")) partes.push("a fração ficou em linha, como (a + b)/c");
-    const blocos = em.filter((x) => x !== "fração");
-    if (blocos.length) partes.push(`${blocos.map((x) => (x === "matriz" ? "a matriz" : "o sistema")).join(" e ")} ficou numa linha só, com ponto e vírgula entre as linhas (o caderno ainda não desenha essas estruturas)`);
-    import("./ui.js").then(({ toast }) => toast(`Fórmula colada: ${partes.join("; ")}. Confira se ficou legível.`, "ok", { duracao: 8000 }));
+    const blocos = em.filter((x) => x === "matriz" || x === "sistema ou equações alinhadas");
+    if (blocos.length) partes.push(`${blocos.map((x) => (x === "matriz" ? "a matriz" : "o sistema (ou as equações alinhadas)")).join(" e ")} ${blocos.length > 1 ? "ficaram" : "ficou"} numa linha só, com ponto e vírgula entre as linhas (o caderno ainda não desenha essas estruturas)`);
+    if (em.includes("empilhado")) partes.push("o que estava escrito acima ou abaixo de um símbolo virou expoente, índice ou ficou lado a lado");
+    if (em.includes("chave")) partes.push("a chave horizontal sobre ou sob o termo saiu");
+    import("./ui.js").then(({ toast }) => toast(`Fórmula colada: ${partes.join("; ")}. Confira se ficou legível.`, "ok", { duracao: 6000, grupo: "editor", acaoLabel: "Entendi", onAcao: () => {} }));
   }
   ed.addEventListener("blur", () => setTimeout(() => { if (!ed.contains(document.activeElement)) fecharMenuSlash(); }, 150));
   // Lista de tarefas: o quadradinho é o ::before do <li> (clique na margem esquerda).

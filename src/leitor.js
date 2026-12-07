@@ -421,7 +421,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const lista = vazio
       ? `<p class="lr-vazio">${todas.length || nNotas ? "Nada com este filtro. Escolha outra cor ou mostre os comentários e as notas." : "Você ainda não grifou nem anotou este material. Selecione um trecho do texto para grifar."}</p>`
       : paginasG.map(([n, g]) => `<section class="lr-pag">
-          <h3 class="lr-pag-tit">${n ? `Página ${n}` : "Notas sem página"}${n ? `<button type="button" class="lnk lr-ir" data-lr-ir="${n}">${icone("corner-down-right")} Ir para a página</button>` : ""}</h3>
+          <h3 class="lr-pag-tit">${n ? `Página ${n}` : "Notas sem página"}${n ? (n === pg().n ? `<button type="button" class="lnk lr-ir" data-lr-ir="${n}" aria-label="Você está na página ${n}: voltar ao texto">${icone("corner-down-right")} Voltar ao texto</button>` : `<button type="button" class="lnk lr-ir" data-lr-ir="${n}">${icone("corner-down-right")} Ir para a página</button>`) : ""}</h3>
           ${g.grifos.map((a) => `<article class="lr-grifo cor-${esc(a.cor)}">
               <span class="lr-rot">${esc(CORES[a.cor] || a.cor)}${a.soPdf ? " · só no PDF" : ""}</span>
               <p class="lr-cit">${esc(a.citacao)}</p>
@@ -452,9 +452,16 @@ export async function abrirLeitor(app, docId, pagina = null) {
     if (t.dataset.lrCor) { vistaGrifos.cor = t.dataset.lrCor; pintarGrifos(); camadaG.querySelector(`[data-lr-cor="${t.dataset.lrCor}"]`)?.focus({ preventScroll: true }); return; }
     if (t.hasAttribute("data-lr-notas")) { vistaGrifos.notas = !vistaGrifos.notas; pintarGrifos(); camadaG.querySelector("[data-lr-notas]")?.focus({ preventScroll: true }); return; }
     if (t.dataset.lrIr) {
+      // v0.27d (auditoria do #139): na página ATUAL, irParaIndice não faz nada (já está nela) e o
+      // foco ficava perdido (no celular, na aba «Notas»). Agora: mostra o texto e põe o foco nele,
+      // na página atual ou em outra.
       const i = paginas.findIndex((p) => p.n === Number(t.dataset.lrIr));
       fecharGrifos(false);
-      if (i >= 0) irParaIndice(i, "texto");
+      (async () => {
+        if (i >= 0 && i !== idx) await irParaIndice(i, "texto");
+        else if (aba !== "texto") { aba = "texto"; desenhar(); }
+        caixa.querySelector(".leitor-texto, .leitor-pdf")?.focus({ preventScroll: true });
+      })();
     }
   });
   // Tab e Shift+Tab circulam só dentro da janela (auditoria do PR #138): do último controle volta

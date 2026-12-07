@@ -49,8 +49,11 @@ function containerToasts() {
 // opts (opcional): { acaoLabel, onAcao, duracao } — mostra um botão de 1 toque no toast.
 export function toast(msg, tipo = "ok", opts) {
   const cont = containerToasts();
+  // v0.27d: avisos do mesmo grupo (ex.: os do editor) não se empilham: o novo substitui o anterior.
+  if (opts && opts.grupo) cont.querySelectorAll(".toast").forEach((v) => { if (v.dataset.grupo === opts.grupo) v.remove(); });
   const t = document.createElement("div");
   t.className = `toast toast-${tipo}`;
+  if (opts && opts.grupo) t.dataset.grupo = opts.grupo;
   const fechar = () => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); };
   if (opts && opts.acaoLabel && typeof opts.onAcao === "function") {
     const sp = document.createElement("span");

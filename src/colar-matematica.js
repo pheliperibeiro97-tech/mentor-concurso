@@ -154,6 +154,8 @@ function mm(el) {
         return [x(acentuar(juntar(base), semTags(sobre).trim()))];
       }
       if (n === "munder" && p1 && /^[_‾¯̲]$/.test(semTags(sob).trim())) return [x(acentuar(juntar(base), "\u0332"))];
+      // v0.27d: a chave horizontal (⏞ ⏟ ︷ ︸) não tem como ser desenhada: sai, fica o termo.
+      if (/^[⏞⏟︷︸]$/.test(semTags(n === "mover" ? sobre : sob).trim())) return base;
       if (OPERADORES_GRANDES.test(bt) || el.getAttribute("movablelimits") === "true" || n !== "mover") {
         return [...anexar(anexar(base, "sub", sob), "sup", sobre), { tipo: "esp" }];
       }
@@ -326,17 +328,19 @@ export function latexParaHTML(fonte) {
   }
   function opcional() { pularEsp(); if (src[i] !== "[") return null; i++; const t = linha("]"); i++; return t; }
   function ambiente(nome) {
+    // v0.27d: a especificação de colunas de array/alignat ({cc}, {2}) não é conteúdo: antes vazava
+    // («cc1 0», «2x = 1»).
+    if (/^(array|subarray|alignat\*?|alignedat)$/.test(nome)) grupoBruto();
     const fimTag = `\\end{${nome}}`;
     const j = src.indexOf(fimTag, i);
     const corpo = src.slice(i, j < 0 ? src.length : j);
     i = j < 0 ? src.length : j + fimTag.length;
-    const linhas = corpo.split(/\\\\/).map((l) => l.split("&").map((c) => latexParaHTML(c)).filter(Boolean).join(" ")).filter(Boolean);
+    // A linha inteira é convertida de uma vez («x &= 1» → «x = 1», não «x =1»); a coluna vira um
+    // espaço de LaTeX («\ »), porque espaço comum some no modo matemático («1 & 0» virava «10»).
+    const linhas = corpo.split(/\\\\/).map((l) => latexParaHTML(l.replace(/(^|[^\\])&/g, "$1\\ "))).filter(Boolean);
     const dentro = linhas.join("; ");
-    if (nome === "cases") return [x("{ " + dentro)];
-    if (nome === "pmatrix") return [x(`(${dentro})`)];
-    if (nome === "bmatrix") return [x(`[${dentro}]`)];
-    if (nome === "vmatrix") return [x(`|${dentro}|`)];
-    return [x(dentro)];
+    const delim = { cases: ["{ ", ""], dcases: ["{ ", ""], rcases: ["", " }"], pmatrix: ["(", ")"], bmatrix: ["[", "]"], Bmatrix: ["{", "}"], vmatrix: ["|", "|"], Vmatrix: ["‖", "‖"] }[nome] || ["", ""];
+    return [x(delim[0] + dentro + delim[1])];
   }
   function comando(nome) {
     if (nome === "frac" || nome === "dfrac" || nome === "tfrac" || nome === "cfrac") { const a = juntar(argumento()); const b = juntar(argumento()); return [x(`${par(a)}/${par(b)}`)]; }
@@ -345,6 +349,10 @@ export function latexParaHTML(fonte) {
     if (TEXTO.has(nome)) { const t = grupoBruto(); return nome.startsWith("text") || nome === "mbox" ? tokensDeTexto(t, { texto: true }) : nome === "operatorname" ? [x(escH(t)), { tipo: "esp" }] : [x(latexParaHTML(t))]; }
     if (ACENTO_TEX[nome]) return [x(acentuar(juntar(argumento()), ACENTO_TEX[nome]))];
     if (nome === "underbrace" || nome === "overbrace") return argumento();
+    // v0.27d: o que vai acima ou abaixo de um símbolo vira expoente ou índice (com aviso ao colar).
+    if (nome === "overset" || nome === "stackrel" || nome === "underset") { const sobre = juntar(argumento()); const base = argumento(); return anexar(base, nome === "underset" ? "sub" : "sup", sobre); }
+    // \substack{i<n \\ j<m}: as condições empilhadas ficam lado a lado, separadas por vírgula.
+    if (nome === "substack") { const corpo = grupoBruto(); return [x(corpo.split(/\\\\/).map((l) => latexParaHTML(l)).filter(Boolean).join(", "))]; }
     if (nome === "begin") { const env = grupoBruto(); return ambiente(env); }
     if (nome === "end") { grupoBruto(); return []; }
     if (nome === "quad" || nome === "qquad" || nome === "," || nome === ";" || nome === ":" || nome === " " || nome === ">") return [{ tipo: "esp" }];
@@ -430,10 +438,27 @@ export function textoComFormulasParaHTML(texto) {
 // (Binomial em MathML — mfrac com linethickness 0 — vira C(n, p) e não conta como fração.)
 export function formulasEmLinha(fonte) {
   const s = String(fonte || "");
-  const achou = [];
-  if (/<m:f[\s>]|<mfrac\b(?![^>]*linethickness\s*=\s*["']?0)|\\[dt]?frac\s*\{/i.test(s)) achou.push("fração");
-  if (/<m:m[\s>]|\\begin\{[pbvBV]?matrix\}/.test(s)) achou.push("matriz");
-  if (/<m:eqArr[\s>]|\\begin\{(cases|aligned|align\*?|array|gathered)\}/.test(s) || (/<mtable\b/i.test(s) && !achou.includes("matriz"))) achou.push("sistema ou equações alinhadas");
-  return achou;
+  const achou = new Set();
+  // Fração: LaTeX, Word (OMML; o tipo «lin» já é a/b e fica fiel) e MathML com traço.
+  if (/\\[dtc]?frac\s*\{/.test(s) || /<mfrac\b(?![^>]*linethickness\s*=\s*["']?0)/i.test(s)) achou.add("fração");
+  for (const m of s.matchAll(/<m:f[\s>][\s\S]*?<\/m:f>/gi)) if (!/<m:type\s+m:val=["']?(lin|skw)/i.test(m[0])) achou.add(/<m:type\s+m:val=["']?noBar/i.test(m[0]) ? "empilhado" : "fração");
+  // Ambientes LaTeX: qualquer um com linhas (\\) ou colunas (&) é achatado.
+  for (const m of s.matchAll(/\\begin\{([A-Za-z]+\*?)\}([\s\S]*?)\\end\{\1\}/g)) {
+    const [, env, corpo] = m;
+    if (/^(p|b|B|v|V|small)?matrix$|^(array|subarray)$/.test(env)) achou.add("matriz");
+    else if (/\\\\|(^|[^\\])&/.test(corpo)) achou.add("sistema ou equações alinhadas");
+  }
+  // Word: matriz, sistema (eqArr) e várias equações num parágrafo só (oMathPara).
+  if (/<m:m[\s>]/i.test(s)) achou.add("matriz");
+  if (/<m:eqArr[\s>]/i.test(s)) achou.add("sistema ou equações alinhadas");
+  for (const m of s.matchAll(/<m:oMathPara[\s>][\s\S]*?<\/m:oMathPara>/gi)) if ((m[0].match(/<m:oMath[\s>]/gi) || []).length > 1) achou.add("sistema ou equações alinhadas");
+  // MathML: tabela (KaTeX/MathJax usam para matriz, sistema e alinhadas; o TeX junto diz qual).
+  if (/<mtable\b/i.test(s) && !achou.has("matriz") && !achou.has("sistema ou equações alinhadas")) achou.add("matriz");
+  // Acima ou abaixo de um símbolo, e termos empilhados sem traço (fora do binomial entre parênteses).
+  if (/\\(overset|underset|stackrel|substack)\b/.test(s)) achou.add("empilhado");
+  if (/(?<!\(\s*<\/mo>\s*)<mfrac\b[^>]*linethickness\s*=\s*["']?0/i.test(s)) achou.add("empilhado");
+  // Chave horizontal sobre ou sob o termo.
+  if (/\\(overbrace|underbrace)\b|[⏞⏟︷︸]/.test(s)) achou.add("chave");
+  return ["fração", "matriz", "sistema ou equações alinhadas", "empilhado", "chave"].filter((k) => achou.has(k));
 }
 export const AVISO_FORMATOS_MAT = "O caderno escreve a fórmula em linha: expoente, índice, raiz, somatório e símbolos ficam como no original.";
