@@ -66,7 +66,6 @@ function defaultState() {
       atencaoAdiada: {}, // pontos de atenção adiados/dispensados: key -> data|"sempre"
       atalhos: [], // atalhos personalizados do usuário (HOJE): {id,nome,tipo,alvo,icone}
       materialAgrupamento: "disciplina", // como agrupar a lista de Material: disciplina|topico|nenhum
-      retaFinal: false, // modo Reta Final ativo (prioriza revisão; revela os números no Planejamento)
       diasFolga: [], // dias da semana SEM estudo (0=Dom ... 6=Sáb); somem da agenda da semana
       perfRuim: 60, // semáforo de desempenho: abaixo disto = "ruim" (vermelho)
       perfBom: 80, // semáforo de desempenho: a partir disto = "bom" (verde); entre os dois = "regular" (amarelo)
@@ -1009,7 +1008,7 @@ const CONFIG_PERFIL = new Set([
   "metasLeitura", "ultimaLeitura", // meta e progresso de leitura (o "leitura", que é fonte/tamanho, fica global)
   "niveisDisciplina", "disciplinasAdiadas", "atencaoAdiada",
   "niveisEstimados", "niveisEstimadosEm", "ritmoEstimado", // plano em um clique (Onda 3): o que foi estimado, não escolhido
-  "bancasPreferidas", "baseEstudo", "retaFinal",
+  "bancasPreferidas", "baseEstudo",
   "cursosTransversais", // cursos do cursinho que cobrem várias matérias DESTE edital
   "atalhos", // apontam para disciplina/tópico/dossiê DESTE concurso
   // mentorPlanoVisto é comparado com mentorUltimaAnalise para dizer "há plano novo".
