@@ -1,11 +1,11 @@
 {
-  "version": "0.27.0",
-  "notes": "Caderno com contas: o sinal de menos não vira mais lista (a lista começa com «* »), e o botão Σ traz expoente, índice e símbolos (Ctrl + . e Ctrl + ,). Cole fórmulas do Word, de páginas com KaTeX ou MathJax, de LaTeX ou da Wikipédia: elas viram texto legível, e um aviso curto, com «Detalhes», diz o que ficou em linha. Leitor: vá direto a uma página, volte de onde parou e veja ou imprima só os grifos e as notas, em «Grifos e notas». Modo foco mais largo, com A− e A+ para o tamanho da letra. Chat: dite a pergunta pelo microfone; o texto vai para o campo, e você confere antes de enviar. Correções: a rolagem que travava enquanto o app gravava em segundo plano, avisos do caderno que se empilhavam e botões pequenos demais para tocar no celular.",
-  "pub_date": "2026-12-07T12:36:45Z",
+  "version": "0.29.0",
+  "notes": "ANTES DE SINCRONIZAR, atualize todos os aparelhos (computador e navegador): esta versão separa «Não cai» de «Sem classificação». Relevância: tópico nunca classificado aparece como «Sem classificação»; «Não cai» passa a ser só escolha sua, e nenhum tópico foi mudado. O Edital mostra quantos estão sem classificação, com «Sugerir relevância» e uma revisão opcional por disciplina. Reta final automática (prova a até 30 dias): tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas, só refazer erros ou treinar onde o aproveitamento está abaixo de 60%, em «Montar a semana» e nas sugestões de avulsas. Planejamento mais leve: um só editor de tarefa, tempo digitado (45, 1h30, 1:30), atrasadas antes da agenda com «Redistribuir todas», sugestões de avulsas com o texto inteiro e edição sob demanda.",
+  "pub_date": "2026-12-07T20:29:24Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm8xaXhhd1pCakd0ak95ZE9tRklBOVllWlBZNExpYW1EUHR0aTduRWZybG44Wlh4Nm1ubDZiaWF1WU9LUktucjJJWEJ5NFZvRGZWOGQxRzN0VklPZFFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjQ2OTk1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjcuMF94NjQtc2V0dXAuZXhlCkdDWDJZYUFQalRKYlk3cmNlZlJNMUpXdk1QcjVPWmJzcHhpTGRKbHBiWHZScFpURHVKWkJ1Q2pMdkt4QkFPMkZtbFhtS3JYRDFJRTlPY3RqNFZ4UURRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.27.0/Mentor.Concurso_0.27.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnNiOE84R1p5UEFTZEU2MUZYcVUyRzNZc2poVDlBRC9wR3YvQlJFZXN1UThZZDNXRXg0MnJ2aDhUMVdoY0NsU0kvZWhZbWs5OVBneWxFd25XVWhZeGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njc1MzQ1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjkuMF94NjQtc2V0dXAuZXhlCldsV1o2cEZ4dmVYQXh3MW9sbXppWkxEUDFPRU1zTTZuTk5RSktqbEkwWDFzZis4bXE5NU5lWTVDZ05FTGtwM0ZScmRaTGhXejdWTHh3RTZNc3hsWENRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.29.0/Mentor.Concurso_0.29.0_x64-setup.exe"
     }
   }
 }
