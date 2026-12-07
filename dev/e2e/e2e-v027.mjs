@@ -108,13 +108,29 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await p.locator('.rt-toolbar [data-rt="math"]').dispatchEvent("mousedown"); await p.waitForTimeout(250);
   ok("botão Σ abre o painel de expressão", (await p.locator(".rt-mat").count()) === 1);
   const limite = (await p.locator(".rt-mat-limite").innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("painel Σ diz o que o caderno desenha e o que ainda não (fração em linha, matriz e sistema não)", /em linha/.test(limite) && /Fração fica em linha/.test(limite) && /matriz e sistema com chave ainda não/.test(limite), limite);
+  ok("painel Σ diz o que o caderno desenha e o que ainda não (fração em linha, matriz e sistema não)", /em linha/.test(limite) && /Fração fica em linha/.test(limite) && /matriz em grade, chave de sistema[^.]*ainda não são desenhados/.test(limite), limite);
   await p.locator('.rt-mat [data-sim="÷"]').click(); await p.keyboard.type(" 2", { delay: 12 });
   ok("o símbolo do painel entra no ponto do cursor", /10 ÷ 2/.test((await ed.textContent()).replace(/\u00a0/g, " ")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(1500);
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(400);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Matemática financeira").conteudoHTML);
   ok("o conteúdo com expoente, índice e símbolos fica salvo", /<sup>2<\/sup>/.test(salvo) && /<sub>1<\/sub>/.test(salvo) && /÷/.test(salvo), salvo.slice(0, 120));
+  await p.evaluate(() => window.app.navigate("resumos")); await p.waitForTimeout(700);
+  await p.locator(".cad-no-pag", { hasText: "Matemática" }).click(); await p.waitForTimeout(700);
+  await ed.click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.press("Enter");
+  await p.evaluate(() => document.querySelectorAll(".toast").forEach((x) => x.remove()));
+  await p.keyboard.type("* ", { delay: 20 }); await p.waitForTimeout(200);
+  // v0.27d (auditoria do #139): o aviso da lista e o da fórmula colada não se empilham sobre o
+  // editor; o novo substitui o anterior, e «Entendi» fecha na hora.
+  const avisosEditor = () => p.evaluate(() => [...document.querySelectorAll('.toast[data-grupo="editor"]')].map((t) => t.textContent));
+  const antesCola = await avisosEditor();
+  await ed.evaluate((el) => { const dt = new DataTransfer(); dt.setData("text/plain", "Bhaskara: $$x = \\frac{-b}{2a}$$"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await p.waitForTimeout(400);
+  const depoisCola = await avisosEditor();
+  ok("avisos do editor: o da fórmula substitui o da lista (um só na tela)", antesCola.length === 1 && /Virou lista/.test(antesCola[0]) && depoisCola.length === 1 && /Fórmula colada/.test(depoisCola[0]), JSON.stringify({ antesCola, depoisCola }).slice(0, 220));
+  await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(400);
+  ok("avisos do editor: «Entendi» fecha o aviso na hora", (await avisosEditor()).length === 0);
+
   ok("caderno: sem erro de página", !erros.length, erros[0] || "");
   await ctx.close();
 }
@@ -166,6 +182,7 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     latex: { html: "", txt: "Montante $M = C(1+i)^n$ e Bhaskara \\[x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}\\]. Custa R$ 10,00 e R$ 20,00." },
     simples: { html: "", txt: "Juros: $M = C(1+i)^n$ e soma $\\sum_{i=1}^{n} x_i$." },
     matriz: { html: "", txt: "Identidade: $$\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$$" },
+    smallmatrix: { html: "", txt: "Pequena: $\\begin{smallmatrix} a & b \\\\ c & d \\end{smallmatrix}$ e alinhadas $$\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}$$" },
   };
   const avisos = async () => { const t = (await p.locator(".toast").allTextContents()).join(" | "); await p.evaluate(() => document.querySelectorAll(".toast").forEach((x) => x.remove())); return t; };
   for (const n of Object.keys(casos)) await p.evaluate((t) => window.app.store.addResumo({ titulo: t, conteudoHTML: "<p><br></p>" }), "Colar " + n);
@@ -199,6 +216,10 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   const mz = await colar("matriz");
   const avM = await avisos();
   ok("colar matriz: avisa que ficou numa linha só e que o caderno ainda não desenha", /a matriz ficou numa linha só[\s\S]*ainda não desenha/.test(avM), `${avM.slice(0, 160)} · ${mz.slice(0, 80)}`);
+  // v0.27d (auditoria do #139): smallmatrix era achatada sem aviso; alinhadas também avisam.
+  const sm = await colar("smallmatrix");
+  const avSm = await avisos();
+  ok("colar smallmatrix e aligned: um aviso só, citando matriz e equações alinhadas", /a matriz e o sistema \(ou as equações alinhadas\) ficaram numa linha só/.test(avSm) && (avSm.match(/Fórmula colada/g) || []).length === 1 && /a b; c d/.test(sm) && /x = 1; y = 2/.test(sm), `${avSm.slice(0, 200)} · ${sm.slice(0, 120)}`);
   ok("colar LaTeX em texto: vira expressão; «R$ 10,00» fica como dinheiro", /M = C\(1 \+ i\)<sup>n<\/sup>/.test(l) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)\./.test(l) && /R\$ 10,00 e R\$ 20,00/.test(l), l.slice(0, 200));
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(1200);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Colar word").conteudoHTML);
@@ -346,6 +367,23 @@ for (const [w, h] of [[390, 844], [360, 780]]) {
   ok(`grifos ${w}: Tab e Shift+Tab presos na janela`, fora === 0, String(fora));
   await p.keyboard.press("Escape"); await p.waitForTimeout(300);
   ok(`grifos ${w}: Esc fecha e devolve o foco ao botão`, (await p.locator(".leitor-resumo").count()) === 0 && (await p.evaluate(() => document.activeElement && document.activeElement.hasAttribute("data-ver-grifos"))));
+  // v0.27d (auditoria do #139): «Ir para a página» da página em que a pessoa JÁ está.
+  await p.evaluate(() => document.querySelectorAll(".toast").forEach((x) => x.remove()));
+  if (await p.locator('[data-aba="texto"]').isVisible().catch(() => false)) { await p.locator('[data-aba="texto"]').click(); await p.waitForTimeout(250); }
+  const campoPag = p.locator(".leitor-pag-num");
+  await campoPag.click(); await p.keyboard.type("3"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+  if (!(await p.locator("[data-ver-grifos]").isVisible())) { await p.locator('[data-aba="notas"]').click(); await p.waitForTimeout(250); }
+  await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(400);
+  const rot3 = (await p.locator('[data-lr-ir="3"]').innerText()).trim(), rot2 = (await p.locator('[data-lr-ir="2"]').innerText()).trim();
+  ok(`grifos ${w}: na página atual o botão diz «Voltar ao texto»; nas outras, «Ir para a página»`, rot3 === "Voltar ao texto" && rot2 === "Ir para a página", JSON.stringify({ rot3, rot2 }));
+  await p.locator('[data-lr-ir="3"]').click(); await p.waitForTimeout(500);
+  const aqui = await p.evaluate(() => ({ camada: !!document.querySelector(".leitor-resumo"), pag: document.querySelector(".leitor-pag-num")?.value, texto: !!document.querySelector(".leitor-texto") && getComputedStyle(document.querySelector(".leitor-texto")).display !== "none", foco: !!document.activeElement?.closest(".leitor-texto, .leitor-pdf") }));
+  ok(`grifos ${w}: «Voltar ao texto» na página atual fecha, mostra o texto da pág. 3 e põe o foco nele`, !aqui.camada && aqui.pag === "3" && aqui.texto && aqui.foco, JSON.stringify(aqui));
+  if (!(await p.locator("[data-ver-grifos]").isVisible())) { await p.locator('[data-aba="notas"]').click(); await p.waitForTimeout(250); }
+  await p.locator("[data-ver-grifos]").click(); await p.waitForTimeout(400);
+  await p.locator('[data-lr-ir="2"]').click(); await p.waitForTimeout(500);
+  const outra = await p.evaluate(() => ({ pag: document.querySelector(".leitor-pag-num")?.value, foco: !!document.activeElement?.closest(".leitor-texto, .leitor-pdf") }));
+  ok(`grifos ${w}: «Ir para a página» de outra página vai até ela e põe o foco no texto`, outra.pag === "2" && outra.foco, JSON.stringify(outra));
   ok(`grifos ${w}: sem erro de página`, !erros.length, erros[0] || "");
   await ctx.close();
 }

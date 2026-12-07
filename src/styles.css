@@ -7911,7 +7911,7 @@ body:not(:has(.fc-foco)):has(#chat-panel:not(.oculto)) #crono-fab { display: fle
 
 /* ===== Editor rico e blocos das notas (01/12/2026; src/editor-rico.js) =====
    Valem no editor, na leitura (.resumo-corpo), na página do Caderno e na impressão. */
-.rt-bloco { flex: none; width: auto; max-width: 130px; height: 30px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-weight: 500; font-size: var(--fs-xs); line-height: 1; font-family: inherit; padding: 0 6px; }
+.rt-bloco { flex: none; width: auto; max-width: 130px; height: 30px; border: 1px solid var(--border); border-radius: 8px; background-color: var(--surface); background-repeat: no-repeat; background-position: right 6px center; background-size: 13px; color: var(--text); font-weight: 500; font-size: var(--fs-xs); line-height: 1; font-family: inherit; padding: 0 22px 0 8px; } /* v0.27d: background-COLOR, não o atalho: o atalho tirava a seta no claro e, no escuro, a repetia pelo fundo todo. */
 .rt-grupo .ico { width: 14px; height: 14px; }
 .rt-dica { margin-left: auto; white-space: nowrap; }
 .rt-dica kbd { font-family: var(--font-mono); font-size: .9em; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; }
