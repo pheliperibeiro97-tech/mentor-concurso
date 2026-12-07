@@ -4386,11 +4386,6 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .concluidas-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head .lnk { font-weight: var(--fw-medium); color: var(--muted); }
 .extrair-box { background: var(--surface-2); padding: 12px; border-radius: 8px; margin-bottom: 12px; }
-.replan-panel { border-left: 4px solid var(--primary); background: linear-gradient(100deg, var(--primary-soft), var(--surface) 60%); }
-.replan-lista { list-style: none; padding: 0; margin: 8px 0; }
-.replan-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
-.replan-item input[type="checkbox"] { width: auto; margin: 0; flex-shrink: 0; }
-.replan-txt { flex: 1; margin: 0; }
 
 /* ===== Correção ===== */
 .cor-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
@@ -9907,3 +9902,12 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .ed-semclass .lnk-acao, .pv-grupo-todos { min-height: 40px; padding: 0 6px; margin: 0 -6px; display: inline-flex; align-items: center; }
   .ed-semclass { gap: 0 14px; }
 }
+
+/* Sugestões de avulsas (v0.29): linhas de leitura (o texto quebra, nada cortado em campo) e o
+   aviso de reta final como texto do painel, fora da lista. */
+.replan-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px; }
+.replan-h .muted { font-weight: var(--fw-regular); }
+.replan-reta { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; font-size: var(--fs-sm); color: var(--muted); }
+.replan-reta .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--warn)); }
+.replan-reta b { color: var(--text); }
+.replan-txt-ler { white-space: normal; overflow-wrap: anywhere; }

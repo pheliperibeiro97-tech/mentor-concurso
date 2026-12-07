@@ -10354,13 +10354,10 @@ export const store = {
     const diag = this.diagnostico();
     const m = this.metas();
 
-    if (m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30) {
-      sugestoes.push({ titulo: `Reta final: faltam ${m.diasProva} dias. Priorizar revisão (flashcards e erros)`, categoria: "Revisão", topicoId: null });
-    }
+    // Só TAREFAS entram na lista (v0.29): o aviso de reta final e o «tudo em dia» são texto do
+    // painel, não sugestões que se possa salvar como avulsa.
     const venc = sm2.vencidos(state.flashcards).length;
     if (venc > 0) sugestoes.push({ titulo: `Revisar ${venc} ${venc === 1 ? "flashcard vencido" : "flashcards vencidos"} hoje`, categoria: "Revisão", topicoId: null });
-    const errosPend = this.cadernoErros().length; // o que o aluno ve no caderno, nao o historico inteiro
-    if (errosPend > 0) sugestoes.push({ titulo: `Refazer e revisar ${errosPend} ${errosPend === 1 ? "erro" : "erros"} do caderno`, categoria: "Revisão", topicoId: null });
 
     // Reta final (v0.29): a MESMA regra de «Montar a semana». Nada de sugestão geral por
     // disciplina (ela mistura tópicos relevantes e irrelevantes): por tópico, estudo e questões
@@ -10381,7 +10378,7 @@ export const store = {
         const dir = praticaDirecionada(sn);
         if (!dir) continue;
         const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
-        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id } });
+        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id, cobreErros: dir.tipo === "erros" } });
       }
       const top = (l, k) => l.sort((a, b) => b.ord - a.ord).slice(0, k).map((x) => x.s);
       sugestoes.push(...top(relevantes, 4), ...top(direcionadas, 4));
@@ -10409,7 +10406,17 @@ export const store = {
     for (const t of state.topicos.filter((x) => x.previsaoAula && (!reta || pesoEfetivo(x) >= 50)).slice(0, 3)) {
       sugestoes.push({ titulo: `Preparar próxima aula: ${t.nome}`, categoria: "Não definida", topicoId: t.id });
     }
-    if (!sugestoes.length) sugestoes.push({ titulo: reta ? "Tudo em dia! Revise o que você já estudou." : "Tudo em dia! Avance no próximo tópico do edital.", categoria: "Não definida", topicoId: null });
+    // Caderno de erros: o erro de um tópico que já tem «Refazer N erros de X» nesta lista fica
+    // na tarefa DO TÓPICO; a tarefa geral conta só os demais (sem tópico, ou de tópico que não
+    // entrou na lista). Assim nenhum erro é contado duas vezes. Vai para o começo: é revisão.
+    const cobertos = new Set(sugestoes.filter((x) => x.cobreErros && x.topicoId).map((x) => x.topicoId));
+    const topDoErro = (e) => e.topicoId || (e.questao && e.questao.topicoId) || null;
+    const errosCaderno = this.cadernoErros();
+    const restantes = errosCaderno.filter((e) => !cobertos.has(topDoErro(e))).length;
+    if (restantes > 0) {
+      const outros = restantes < errosCaderno.length;
+      sugestoes.splice(venc > 0 ? 1 : 0, 0, { titulo: `Refazer e revisar ${restantes} ${outros ? (restantes === 1 ? "outro erro" : "outros erros") : restantes === 1 ? "erro" : "erros"} do caderno`, categoria: "Revisão", topicoId: null });
+    }
     return sugestoes;
   },
 

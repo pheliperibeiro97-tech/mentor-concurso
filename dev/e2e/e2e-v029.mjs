@@ -141,6 +141,35 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   ok("Avulsas na reta: sem classificação, Média e «Não cai» sem sinal ficam fora", !sv.C.length && !sv.D.length && !sv.E.length);
   ok("Avulsas na reta: destaque de relevância Baixa e aula prevista de tópico sem classificação ficam fora", !sv.F.length && !sv.H.length, JSON.stringify([sv.F, sv.H]));
   ok("Avulsas na reta: tópico Alta ainda não estudado recebe estudo, uma vez só", sv.G.length === 1 && /^Materiais: Estudar Tópico G alta novo \(relevância 95%\)/.test(sv.G[0]), JSON.stringify(sv.G));
+  // Itens informativos fora da lista; erros do caderno sem contagem dupla.
+  const cad = await st(p, () => {
+    const s = window.app.store; const sug = s.sugerirPlano();
+    const cobertos = new Set(sug.filter((x) => x.cobreErros).map((x) => x.topicoId));
+    const top = (e) => e.topicoId || (e.questao && e.questao.topicoId) || null;
+    const todos = s.cadernoErros();
+    const esperado = todos.filter((e) => !cobertos.has(top(e))).length;
+    const geral = sug.find((x) => /do caderno$/.test(x.titulo));
+    return { info: sug.filter((x) => /^Reta final|Tudo em dia/.test(x.titulo)).length, cobertos: cobertos.size, total: todos.length, esperado, geral: geral ? geral.titulo : "" };
+  });
+  ok("Avulsas: «Reta final…» e «Tudo em dia» não são itens selecionáveis", cad.info === 0);
+  ok("Avulsas: a tarefa geral do caderno conta só os erros sem tarefa do próprio tópico", cad.cobertos > 0 && (cad.esperado ? cad.geral.includes(`${cad.esperado} outros erros do caderno`) || cad.geral.includes(`${cad.esperado} outro erro do caderno`) : !cad.geral), JSON.stringify(cad));
+  // Painel: linhas de leitura, sem campo permanente; edição sob demanda; adicionar.
+  await ir(p, "planejamento");
+  await p.evaluate(() => document.querySelector('[data-action="toggle-replan"]').click()); await p.waitForTimeout(700);
+  const pan = p.locator(".replan-panel");
+  const nSug = await st(p, () => window.app.store.sugerirPlano().length);
+  ok("Painel de avulsas: uma linha de leitura por sugestão, sem campo de texto permanente", (await pan.locator(".pv-item").count()) === nSug && (await pan.locator('input[type="text"], textarea').count()) === 0, `${nSug}`);
+  ok("Painel de avulsas: a reta final é texto do painel, fora da lista", (await pan.locator(".replan-reta").count()) === 1 && (await pan.locator(".pv-item", { hasText: "Reta final" }).count()) === 0);
+  await pan.locator('[data-action="pv-editar"]').first().click(); await p.waitForTimeout(300);
+  ok("Editar é sob demanda: abre o campo só daquele item", (await pan.locator(".pv-editor textarea").count()) === 1);
+  await pan.locator('.pv-editor textarea').fill("Refazer os erros de Tópico A, com calma");
+  await pan.locator('[data-action="pv-concluir"]').click().catch(() => {}); await p.waitForTimeout(300);
+  await pan.locator('[data-action="pv-incluir"]').nth(1).click(); await p.waitForTimeout(300);
+  const antesN = await st(p, () => window.app.store.get().missoes.filter((m) => m.origem === "replan").length);
+  const rot = (await pan.locator(".pv-pe .btn-primary").innerText()).trim();
+  await pan.locator(".pv-pe .btn-primary").click(); await p.waitForTimeout(600);
+  const add = await st(p, () => window.app.store.get().missoes.filter((m) => m.origem === "replan").map((m) => m.titulo));
+  ok("Adicionar grava só as marcadas, com o texto editado", add.length - antesN === nSug - 1 && add.includes("Refazer os erros de Tópico A, com calma") && rot === `Adicionar ${nSug - 1} ${nSug - 1 === 1 ? "tarefa" : "tarefas"}`, `${rot} · ${add.length - antesN}`);
   // Fronteira: 50% é «Alta» na pílula, como na regra (pesoEfetivo >= 50).
   const fr = await st(p, () => { const s = window.app.store; const t = s.get().topicos.find((x) => x.nome === "Tópico D média"); s.setRelevancia(t.id, { peso: 50, maisCai: true }); const pl = s.gerarPlanoSemana(); return { id: t.id, entra: (pl.itens || pl).some((i) => i.topicoId === t.id) }; });
   await ir(p, "edital");
@@ -177,6 +206,16 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   ok("Começar sem nada marcado não mostra aviso de erro", (await m.locator(".pv-aviso-vazio").count()) === 0);
   ok("Rodapé sem «Voltar» redundante; «Fechar» no lugar de «Descartar»", (await m.locator(".pv-pe").innerText()).includes("Fechar") && !(await m.locator(".pv-pe").innerText()).includes("Voltar"));
   await p.screenshot({ path: path.join(OUT, "v029-lote-360.png") });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  // Sugestões de avulsas na reta, no celular: texto inteiro legível, sem corte nem rolagem interna.
+  await st(p, () => { const x = new Date(); x.setDate(x.getDate() + 20); window.app.store.setConfig({ dataProva: new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }); window.app.store.get().topicos.forEach((t, i) => window.app.store.setRelevancia(t.id, { peso: i % 2 ? 95 : 0, maisCai: !!(i % 2) })); });
+  await ir(p, "planejamento");
+  await p.evaluate(() => document.querySelector('[data-action="toggle-replan"]').click()); await p.waitForTimeout(700);
+  const leg = await p.evaluate(() => [...document.querySelectorAll(".replan-panel .replan-txt-ler")].map((e) => { const cs = getComputedStyle(e); return { corta: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1, clamp: cs.webkitLineClamp, ellipsis: cs.textOverflow === "ellipsis" && cs.whiteSpace === "nowrap" }; }));
+  ok("Celular: sugestões de avulsas com o texto inteiro (sem corte, recorte de linhas ou rolagem interna)", leg.length > 0 && leg.every((x) => !x.corta && (x.clamp === "none" || !x.clamp) && !x.ellipsis), JSON.stringify(leg.slice(0, 3)));
+  const lado = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+  ok("Celular: painel de avulsas sem rolagem lateral", !lado);
+  await p.locator(".replan-panel").screenshot({ path: path.join(OUT, "v029-avulsas-360.png") });
   ok("Sem erro de página (celular)", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
