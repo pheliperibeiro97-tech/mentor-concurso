@@ -397,8 +397,10 @@ export default function renderDiagnostico(root, app) {
   const { store } = app;
   const st = store.get();
   const diag = store.diagnostico();
-  // Padrão 7 dias. Vale a escolha do usuário (histPeriodoEscolhido); um 14 sem essa marca é o
-  // padrão antigo gravado na configuração e passa a 7. Outro valor salvo só existe se foi escolhido.
+  // Padrão 7 dias. Escolhas feitas a partir da v0.31 gravam histPeriodoEscolhido e valem sempre.
+  // Antes só o número era gravado: um 14 sem a marca pode ser o padrão antigo OU uma escolha
+  // manual — não há como distinguir —, e os dois passam a 7 (decisão aprovada). 30 e 90 salvos
+  // nunca foram padrão, então são escolhas e continuam.
   const histSalvo = Number(st.config.histPeriodo);
   const histPeriodo = [7, 14, 30, 90].includes(histSalvo) && (st.config.histPeriodoEscolhido || histSalvo !== 14) ? histSalvo : 7;
   const hist = store.historico(histPeriodo);
