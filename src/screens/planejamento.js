@@ -177,6 +177,7 @@ export default function renderPlanejamento(root, app) {
     "ir-central-atrasadas": () => app.navigate("revisoes", { status: "atrasada" }),
     "reta-ir": () => app.navigate("hoje", { reta: true }),
     "reta-classificar": () => app.navigate("edital"),
+    "reta-inicio": () => app.navigate("config", { aba: "estudo" }),
     "ir-hoje": () => app.navigate("hoje"),
     "edit-coment": (el) => {
       missComent.add(el.getAttribute("data-id"));
@@ -267,6 +268,8 @@ export default function renderPlanejamento(root, app) {
       store.moverMissao(el.getAttribute("data-id"), parseInt(el.getAttribute("data-dir"), 10));
     },
     // Reordenar tarefa AVULSA por TOQUE (subir/descer) — mesma operação do arrastar (reordenarMissao).
+    // Tarefa de simulado do plano (v0.30d): abre Simulados já filtrado pela prova, quando é uma.
+    "abrir-simulado": (el) => { const pid = el.getAttribute("data-prova"); app.navigate("simulados", pid ? { simProva: pid } : {}); },
     "miss-sobe": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), -1),
     "miss-desce": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), 1),
     "toggle-concluidas": () => {
@@ -646,6 +649,10 @@ export default function renderPlanejamento(root, app) {
       dragId = null;
     });
   });
+  // Checklist da semana da prova: marca/desmarca na hora (sem redesenhar a tela inteira).
+  root.querySelectorAll("[data-check-prova]").forEach((cb) =>
+    cb.addEventListener("change", () => store.marcarChecklistProva(cb.getAttribute("data-check-prova"), cb.checked))
+  );
   // Arrastar para reordenar as TAREFAS AVULSAS (modo "Minha ordem"): solta antes do alvo.
   let dragMissId = null;
   root.querySelectorAll(".missao-item.arrastavel").forEach((el) => {
@@ -979,7 +986,9 @@ function retaFinalAvisoHTML(store) {
   const quando = r.dias === 0 ? "A prova é <b>hoje</b>" : `Faltam <b>${r.dias}</b> ${r.dias === 1 ? "dia" : "dias"} para a prova${m.dataProva ? ` (${fmtData(m.dataProva)})` : ""}`;
   const regra = r.dias === 0
     ? "Boa prova."
-    : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. As sugestões de avulsas começam pela revisão.";
+    : r.semanaFinal
+      ? "Semana da prova: «Montar a semana» e as sugestões de avulsas só propõem revisão e refazer erros, sem estudo novo e sem simulado. As tarefas que você já tem continuam onde estão."
+      : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. Um simulado por semana, no dia com mais tempo livre, até 7 dias antes da prova. As sugestões de avulsas começam pela revisão.";
   // Quantos tópicos estão sem classificação: na reta eles só recebem prática direcionada.
   const semClass = r.dias === 0 ? 0 : store.topicosSemClassificacao().length;
   // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
@@ -991,9 +1000,23 @@ function retaFinalAvisoHTML(store) {
         <button class="lnk lnk-acao" data-action="pedir-plano">Montar a semana</button>
         <button class="lnk lnk-acao" data-action="reta-ir">Revisar no Hoje →</button>
         ${semClass ? `<button class="lnk lnk-acao" data-action="reta-classificar">Classificar ${semClass} ${semClass === 1 ? "tópico" : "tópicos"} no Edital</button>` : ""}
+        <button class="lnk lnk-acao reta-inicio" data-action="reta-inicio" data-tip="Escolha em Configurações ▸ Estudo: 30, 45, 60 ou 90 dias antes da prova.">Começa ${r.inicio} dias antes · mudar</button>
       </div>`}
     </div>
-  </div>`;
+  </div>
+  ${r.semanaFinal ? checklistProvaHTML(store) : ""}`;
+}
+
+// CHECKLIST DA SEMANA DA PROVA (v0.30d): últimos 7 dias. As marcações ficam presas à data da
+// prova (se a data mudar, o checklist recomeça). Lista plana, sem cartão, como a semana.
+function checklistProvaHTML(store) {
+  const c = store.checklistProva();
+  return `<section class="reta-check" aria-labelledby="reta-check-h">
+    <div class="reta-check-h"><h3 id="reta-check-h">Semana da prova</h3><span class="cnt" aria-label="${c.feitos} de ${c.total} itens marcados">${c.feitos}/${c.total}</span></div>
+    <ul class="reta-check-lista">
+      ${c.itens.map((it) => `<li><label class="reta-check-item"><input type="checkbox" class="missao-check" data-check-prova="${it.id}" ${it.ok ? "checked" : ""} /> <span>${esc(it.txt)}</span></label></li>`).join("")}
+    </ul>
+  </section>`;
 }
 
 function icsEsc(s) {
@@ -1529,6 +1552,10 @@ function previewHTML(st, store) {
     macro.jaAgendados ? `${icone("calendar-check")} ${plural(macro.jaAgendados, "tópico já tem", "tópicos já têm")} tarefa nesta semana (não repeti)` : "",
     macro.sobra > 0 ? `${icone("corner-down-right")} ${plural(macro.sobra, "tarefa", "tarefas")} ${macro.sobra === 1 ? "fica" : "ficam"} para as próximas semanas` : "",
     macro.adiadas && macro.adiadas.length ? `${icone("pause")} Adiadas (fora do plano): ${esc(macro.adiadas.join(", "))}` : "",
+    // Reta final (v0.30d): o que o plano fez com o simulado e com a semana da prova.
+    macro.semanaFinal ? `${icone("flame")} Semana da prova: só revisão e refazer erros (sem estudo novo nem simulado)` : "",
+    macro.simulado ? `${icone("clipboard-list")} Simulado da semana em ${esc(fmtData(macro.simulado.dia))}: o dia com mais tempo livre` : "",
+    macro.simuladoMotivo ? `${icone("clipboard-list")} ${esc(macro.simuladoMotivo)}` : "",
   ].filter(Boolean);
   const faixa = `<div class="plano-faixa">
       ${macro.totalTopicos
@@ -1545,7 +1572,9 @@ function previewHTML(st, store) {
     </div>
     ${detalhes.length ? `<details class="plano-como"><summary>${icone("info")} Como montei</summary><ul>${detalhes.map((d) => `<li>${d}</li>`).join("")}</ul></details>` : ""}`;
   if (!p.itens.length) {
-    return `<section class="card pv-card-pagina plano-vazio">${avisoEstimativaHTML(st)}${faixa}${planoPreview.semDiaUtil
+    return `<section class="card pv-card-pagina plano-vazio">${avisoEstimativaHTML(st)}${faixa}${planoPreview.semDiaPorProva
+      ? `<p class="muted">Não sobrou dia de estudo antes da prova nesta semana: o plano não põe tarefas no dia da prova nem depois dele. Boa prova!</p>`
+      : planoPreview.semDiaUtil
       ? `<p class="muted">Não sobrou nenhum dia útil nesta semana: todos os dias restantes estão marcados como folga ou feriado. Ajuste em <b>Configurações</b>, ou espere a semana virar.</p>`
       : `<p class="muted">Sem tarefas a sugerir agora (tudo concluído/dominado, ou faltam tópicos/relevância no Edital). Cadastre tópicos e marque os "que mais caem" no Edital.</p>`}
       <div class="form-acoes"><span class="spacer"></span><button class="btn btn-ghost" data-action="descartar-plano">Fechar</button></div></section>`;
@@ -1825,7 +1854,8 @@ function diaItemHTML(st, it, diasMover) {
   // inteira e quebra por palavra; tempo e categoria descem para a linha de metadados; as ações
   // ficam numa coluna própria. No toque/celular as ações vão para o menu «⋯» — antes, o seletor
   // «mover…» dentro da pílula espremia o título até uma letra por linha.
-  const meta = [it.rotuloData ? esc(it.rotuloData) : "", it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : ""].filter(Boolean).join(" · ");
+  const meta = [it.rotuloData ? esc(it.rotuloData) : "", it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : "",
+    it.simulado && !it.concluida ? `<button type="button" class="lnk lnk-acao dia-sim-abrir" data-action="abrir-simulado" data-prova="${esc(it.simulado.provaId || "")}">Abrir em Simulados →</button>` : ""].filter(Boolean).join(" · ");
   const acoes = it.tipo === "rotina"
     ? `<span class="rot-badge" role="img" data-tip="Tarefa da sua rotina semanal (gerencie abaixo)" aria-label="Tarefa da rotina semanal">${icone("repeat-2")}</span>`
     : `<span class="dia-item-acoes">

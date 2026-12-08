@@ -55,6 +55,12 @@ function cardSimulado(s) {
 export default function renderSimulados(root, app) {
   const { store } = app;
   const st = store.get();
+  // v0.30d: vindo da tarefa «Simulado: prova X» do plano, abre em «Novo simulado», múltipla escolha.
+  if (app.params && app.params.simProva) {
+    subModo = "fazer";
+    const qsProva = st.questoes.filter((q) => q.provaId === app.params.simProva);
+    formatoAtivo = qsProva.length && qsProva.filter((q) => q.formato === "ce").length > qsProva.length / 2 ? "ce" : "mc"; // aba do formato da prova
+  }
 
   const subtabs = `<div class="seg u-mb-16" role="tablist">
       <button class="${subModo === "fazer" ? "on" : ""}" data-sub="fazer">${icone("clipboard-list")}<span class="seg-txt">Novo simulado</span></button>

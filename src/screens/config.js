@@ -11,6 +11,7 @@ import { verificarAtualizacao } from "../updater.js";
 import { setEstiloAlarme, tocarAlarmeTeste } from "../cronometro.js";
 import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
+import { RETA_OPCOES, retaDiasDe } from "../reta.js";
 import { backendName, espacoDoNavegador } from "../persistence.js";
 import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS, CLAUDE_MODELOS } from "../ia-provider.js";
 import { NAV_ITENS, NAV_FIXOS, ordemNavEfetiva, gruposNav } from "../main.js";
@@ -177,6 +178,8 @@ const AJUDA_IA = {
 
 export default function renderConfig(root, app) {
   const { store } = app;
+  // Atalho de outra tela para uma aba (v0.30d: «mudar» no aviso de reta final abre «Estudo»).
+  if (app.params && app.params.aba) { abaCfg = app.params.aba; app.params.aba = null; }
   const st = store.get();
   const cfg = st.config;
   const c = st.concurso;
@@ -313,6 +316,14 @@ export default function renderConfig(root, app) {
           <input id="cfg-prova" type="date" value="${esc(cfg.dataProva || "")}" ${cfg.dataProva ? "" : "disabled"} />
         </label>
         <label class="inline small u-fw-regular"><input id="cfg-prova-pre" type="checkbox" ${cfg.dataProva ? "" : "checked"} /> Ainda sem data de prova</label>
+      </div>
+      <div class="cfg-reta">
+        <span class="cfg-reta-rot" id="cfg-reta-rot">Reta final começa</span>
+        <span class="seg seg-sm" role="group" aria-labelledby="cfg-reta-rot">
+          ${RETA_OPCOES.map((n) => `<button type="button" data-action="cfg-reta-dias" data-v="${n}" class="${retaDiasDe(cfg) === n ? "on" : ""}" aria-pressed="${retaDiasDe(cfg) === n}">${n} dias</button>`).join("")}
+        </span>
+        <span class="cfg-reta-depois">antes da prova</span>
+        <span class="muted small cfg-reta-ajuda">O mesmo início vale para o aviso, «Montar a semana», as sugestões de avulsas e o refino com IA.</span>
       </div>
       <div class="form-row">
         <label>Meta diária ${campoHM("cfg-meta-dia", cfg.metaDiariaMin, semMetas)}</label>
@@ -856,6 +867,13 @@ export default function renderConfig(root, app) {
   const chaveEmUso = (seletor, campo) => (root.querySelector(seletor)?.value || "").trim() || (store.get().config[campo] || "").trim();
 
   bindActions(root, {
+    // Reta final (v0.30d): um valor só para o app inteiro.
+    "cfg-reta-dias": (el) => {
+      const n = parseInt(el.getAttribute("data-v"), 10);
+      if (retaDiasDe(store.get().config) === n) return;
+      store.setRetaDias(n);
+      toast(`A reta final passa a começar ${n} dias antes da prova.`);
+    },
     "abrir-guia": () => abrirGuia(),
     "enviar-sugestao": () => {
       // E-mail do desenvolvedor que recebe as sugestões (exclusivo do Mentor).
