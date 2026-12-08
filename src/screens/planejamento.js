@@ -29,6 +29,8 @@ let mostrarAtrasadasTodas = false; // cartão das atrasadas: só 3 à vista ou t
 let planoPreview = null; // proposta de plano gerada (aguardando aprovação)
 let planoDescartados = new Set(); // índices de itens do preview que o usuário desmarcou
 let mostrarDiag = false; // formulário de diagnóstico do plano aberto
+let diagRasc = null; // rascunho da tela «Ajustar o plano» (nada grava antes de «Salvar e gerar plano»)
+let diagFocar = null; // seletor que recebe o foco depois do redesenho (teclado não perde o lugar)
 let planoRefino = null; // texto da explicação/refino da IA sobre o plano
 let refinandoPlano = false;
 let mostrarImport = false; // painel de importar cronograma externo
@@ -349,6 +351,7 @@ export default function renderPlanejamento(root, app) {
     },
     "corrigir-diag": () => {
       mostrarDiag = true;
+      diagRasc = novoRascunhoDiag(store);
       planoPreview = null;
       app.refresh();
     },
@@ -363,25 +366,54 @@ export default function renderPlanejamento(root, app) {
     },
     "cancelar-plano": () => {
       mostrarDiag = false;
+      diagRasc = null;
+      app.refresh();
+    },
+    // Tela «Ajustar o plano» (melhoria 4): tempo por escolha rápida ou digitado, nível por
+    // disciplina em três botões, «Adiar» como botão de alternar. Tudo num rascunho.
+    "diag-tempo": (el) => {
+      if (!diagRasc) return;
+      diagRasc.disp = parseInt(el.getAttribute("data-min"), 10);
+      diagRasc.dispTocado = true;
+      diagRasc.dispTxt = "";
+      diagRasc.dispErro = "";
+      diagRasc.outroMexido = false;
+      diagFocar = `[data-action="diag-tempo"][data-min="${diagRasc.disp}"]`;
+      app.refresh();
+    },
+    "diag-nivel": (el) => {
+      if (!diagRasc) return;
+      const id = el.getAttribute("data-disc"), n = el.getAttribute("data-nivel");
+      diagRasc.niveis[id] = n;
+      diagRasc.tocados.add(id);
+      diagFocar = `[data-action="diag-nivel"][data-disc="${id}"][data-nivel="${n}"]`;
+      app.refresh();
+    },
+    "diag-adiar": (el) => {
+      if (!diagRasc) return;
+      const id = el.getAttribute("data-disc");
+      if (diagRasc.adiadas.has(id)) diagRasc.adiadas.delete(id); else diagRasc.adiadas.add(id);
+      diagFocar = `[data-action="diag-adiar"][data-disc="${id}"]`;
       app.refresh();
     },
     "salvar-diag-gerar": () => {
-      const disp = parseInt(root.querySelector("#diag-disp")?.value, 10);
-      if (!disp || disp <= 0) return toast("Informe quanto tempo consegue estudar por dia.", "erro");
-      store.setConfig({ dispDiariaMin: disp });
-      root.querySelectorAll(".diag-nivel").forEach((sel) => {
-        if (sel.value) store.setNivelDisciplina(sel.getAttribute("data-disc"), sel.value);
-      });
-      const adiadas = [...root.querySelectorAll(".diag-adiar:checked")].map((c) => c.getAttribute("data-disc"));
-      // Conferido pelo usuário: deixa de ser estimativa.
-      store.setConfig({ disciplinasAdiadas: adiadas, niveisEstimados: {}, ritmoEstimado: null });
+      if (!diagRasc) return;
+      const campo = root.querySelector("#diag-tempo-outro");
+      // O que está escrito no campo vale (mesmo sem ter saído dele). Se ele foi mexido e ficou
+      // vazio, o tempo fica vazio: nada de voltar ao valor antigo e salvá-lo em silêncio.
+      if (campo && (diagRasc.outroMexido || campo.value.trim())) lerTempoDiag(campo.value);
+      if (diagRasc.dispErro) { diagFocar = "#diag-tempo-outro"; app.refresh(); return; }
+      if (!(diagRasc.disp > 0)) { diagRasc.dispErro = "Escolha uma das opções ou digite um tempo válido antes de salvar."; diagFocar = "#diag-tempo-outro"; app.refresh(); return; }
+      store.salvarDiagnostico({ disp: diagRasc.disp, dispTocado: diagRasc.dispTocado, niveis: diagRasc.niveis, tocados: [...diagRasc.tocados], adiadas: [...diagRasc.adiadas] });
       mostrarDiag = false;
+      diagRasc = null;
       planoPreview = store.gerarPlanoSemana();
       planoDescartados = new Set();
       app.refresh();
     },
     "refazer-diag": () => {
       mostrarDiag = true;
+      diagRasc = novoRascunhoDiag(store);
       planoPreview = null;
       app.refresh();
     },
@@ -834,18 +866,18 @@ export default function renderPlanejamento(root, app) {
     })
   );
   root.querySelector(".replan-ia-recebe")?.addEventListener("toggle", (e) => { replanIaInfoAberta = e.currentTarget.open; });
+  const tempoOutro = root.querySelector("#diag-tempo-outro");
+  if (tempoOutro) {
+    // Sem redesenhar a tela: um redesenho ao sair do campo engoliria o clique em «Salvar».
+    tempoOutro.addEventListener("input", () => { if (diagRasc) diagRasc.outroMexido = true; });
+    tempoOutro.addEventListener("change", () => { if (!diagRasc) return; lerTempoDiag(tempoOutro.value); atualizarTempoDiag(root); });
+    tempoOutro.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tempoOutro.dispatchEvent(new Event("change")); } });
+  }
+  if (diagFocar) { const alvo = root.querySelector(diagFocar); diagFocar = null; alvo?.focus(); }
   root.querySelector("#miss-sort")?.addEventListener("change", (e) => {
     missSort = e.target.value;
     app.refresh();
   });
-  // "Adiar" disciplina no diagnóstico: desabilita o seletor de nível ao vivo.
-  root.querySelectorAll(".diag-adiar").forEach((cb) =>
-    cb.addEventListener("change", () => {
-      const sel = root.querySelector(`.diag-nivel[data-disc="${cb.getAttribute("data-disc")}"]`);
-      if (sel) sel.disabled = cb.checked;
-      cb.closest(".diag-disc-linha")?.classList.toggle("diag-adiada", cb.checked);
-    })
-  );
 }
 
 function printPlanejamento(st, plano, datasRevisao, porData) {
@@ -1571,42 +1603,128 @@ function importPreviewHTML(st, store) {
   return `<section class="card pv-card-pagina">${pvHTML(importPreview, importPv, adCronograma(store), { voltar: "voltar-import", descartar: "descartar-import", aceitar: "aceitar-import" }, { inline: true })}</section>`;
 }
 
+// ---- AJUSTAR O PLANO (melhoria 4, v0.30b) ----
+// Antes: campo numérico, um seletor e uma caixinha por disciplina. Agora: escolhas rápidas de
+// tempo (ou digitar, com a mesma checagem do editor de tarefas), três botões de nível por
+// disciplina com a estimativa e o motivo à vista, e «Adiar» como botão de alternar.
+const TEMPOS_DIA = [60, 90, 120, 180, 240];
+const NIVEIS_DIAG = [["nunca", "Nunca vi"], ["pouco", "Vi pouco"], ["domino", "Domino"]];
+function novoRascunhoDiag(store) {
+  const c = store.get().config;
+  const est = store.estimarDiagnostico();
+  const escolhidos = c.niveisDisciplina || {};
+  const estimados = c.niveisEstimados || {};
+  const niveis = {}, estimado = {};
+  for (const d of store.get().disciplinas) {
+    niveis[d.id] = escolhidos[d.id] || est.niveis[d.id] || "";
+    estimado[d.id] = !escolhidos[d.id] || !!estimados[d.id];
+  }
+  const temDisp = (c.dispDiariaMin || 0) > 0;
+  return {
+    disp: temDisp ? c.dispDiariaMin : est.dispDiariaMin,
+    dispEstimado: !temDisp || !!c.ritmoEstimado,
+    dispOrigem: !temDisp ? (est.semHistorico ? "padrao" : "historico") : c.ritmoEstimado || null,
+    dispTocado: false, dispTxt: "", dispErro: "", outroMexido: false,
+    niveis, estimado, base: est.base, tocados: new Set(),
+    adiadas: new Set(c.disciplinasAdiadas || []),
+  };
+}
+// Mesma leitura do editor de tarefas (analisarTempo), com as mensagens no contexto «por dia».
+function lerTempoDiag(txt) {
+  const v = String(txt || "").trim();
+  diagRasc.dispTxt = v;
+  if (!v) {
+    diagRasc.dispErro = "";
+    // Apagou o que tinha: o tempo fica vazio até uma escolha válida (o valor antigo não volta).
+    if (diagRasc.outroMexido) { diagRasc.disp = null; diagRasc.dispTocado = true; }
+    return;
+  }
+  const r = analisarTempo(v);
+  if (r.erro) {
+    diagRasc.dispErro = /Zero/.test(r.erro) ? "Zero não é um tempo. Escolha uma opção ou digite, por exemplo, 2h30." : r.erro.replace("O tempo de uma tarefa vai até 24h.", "O tempo por dia vai até 24h.");
+    return;
+  }
+  diagRasc.disp = r.min;
+  diagRasc.dispTocado = true;
+  diagRasc.dispErro = "";
+}
+// Atualiza no lugar o que depende do tempo (escolhas rápidas, origem, ajuda/erro), sem redesenho.
+function atualizarTempoDiag(root) {
+  const r = diagRasc;
+  root.querySelectorAll('.diag2-tempos [data-action="diag-tempo"]').forEach((b) => {
+    const on = !r.dispErro && r.disp === parseInt(b.getAttribute("data-min"), 10);
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  if (r.dispTocado) root.querySelector("#dg-tempo")?.querySelectorAll(".diag2-est, .muted").forEach((x) => x.remove());
+  const aj = root.querySelector("#dg-tempo-ajuda");
+  if (aj) {
+    aj.textContent = r.dispErro || TEMPO_AJUDA_DIA;
+    aj.classList.toggle("is-erro", !!r.dispErro);
+    if (r.dispErro) aj.setAttribute("role", "alert"); else aj.removeAttribute("role");
+  }
+  const campo = root.querySelector("#diag-tempo-outro");
+  if (campo) { if (r.dispErro) campo.setAttribute("aria-invalid", "true"); else campo.removeAttribute("aria-invalid"); }
+}
+const TEMPO_AJUDA_DIA = "Escolha uma opção ou digite: 45, 90 min, 2h ou 2h30.";
+function motivoNivel(b) {
+  if (!b || (!b.q && b.min < 1)) return "sem questões nem estudo registrados";
+  const partes = [];
+  if (b.q) partes.push(`${plural(b.q, "questão", "questões")}, ${Math.round((b.ok / b.q) * 100)}% de acerto`);
+  if (b.min >= 1) partes.push(`${fmtMin(Math.round(b.min))} de estudo`);
+  return partes.join(" · ");
+}
 function diagHTML(st) {
-  const niveis = st.config.niveisDisciplina || {};
-  const opt = (v, atual, txt) => `<option value="${v}" ${atual === v ? "selected" : ""}>${txt}</option>`;
-  return `<div class="diag-box">
-    <label class="diag-disp-label">Quanto tempo, em média, você consegue estudar por dia?
-      <span class="diag-disp-campo"><input id="diag-disp" type="number" min="0" step="15" value="${st.config.dispDiariaMin || ""}" placeholder="ex.: 120" /> min</span>
-    </label>
-    <p class="diag-niveis-titulo">Seu nível em cada disciplina <span class="muted small">(define quanto de estudo novo × prática o plano sugere)</span>:</p>
-    <div class="diag-niveis">
-      ${
-        st.disciplinas.length
-          ? st.disciplinas
-              .map((d) => {
-                const adiada = (st.config.disciplinasAdiadas || []).includes(d.id);
-                return `<div class="diag-disc-linha ${adiada ? "diag-adiada" : ""}">
-                  <span class="diag-disc-nome">${esc(d.nome)}</span>
-                  <select class="diag-nivel" data-disc="${d.id}" ${adiada ? "disabled" : ""}>
-                    ${opt("", niveis[d.id] || "", "Sem nível")}
-                    ${opt("nunca", niveis[d.id], "Nunca vi")}
-                    ${opt("pouco", niveis[d.id], "Vi pouco")}
-                    ${opt("domino", niveis[d.id], "Domino")}
-                  </select>
-                  <label class="inline small diag-adiar-lbl" data-tip-pos="cima-dir" data-tip="Fixar ajuste do macro: o plano NÃO inclui esta disciplina agora (ex.: 'deixar para outubro').">
-                    <input type="checkbox" class="diag-adiar" data-disc="${d.id}" ${adiada ? "checked" : ""} /> adiar
-                  </label>
-                </div>`;
-              })
-              .join("")
-          : `<p class="muted small">Cadastre disciplinas no Edital primeiro.</p>`
-      }
+  const r = diagRasc;
+  if (!r) return "";
+  const presets = TEMPOS_DIA.includes(r.disp);
+  const outroVal = r.dispErro || r.outroMexido ? r.dispTxt : !presets && r.disp ? fmtMin(r.disp) : "";
+  const origem = r.dispTocado ? "" : r.dispEstimado
+    ? `<span class="diag2-est">${icone("sparkles")} estimado</span> <span class="muted small">${r.dispOrigem === "padrao" ? "padrão: não há sessões nas últimas 4 semanas" : "média dos dias com estudo nas últimas 4 semanas"}</span>`
+    : "";
+  const disc = st.disciplinas.map((d) => {
+    const adiada = r.adiadas.has(d.id);
+    const nivel = r.niveis[d.id];
+    const est = r.estimado[d.id] && !r.tocados.has(d.id);
+    const nomeNivel = (NIVEIS_DIAG.find((x) => x[0] === nivel) || [])[1];
+    const linha2 = adiada
+      ? `<span class="muted">Adiada: fica fora do plano agora.</span>`
+      : est
+      ? `<span class="diag2-est">${icone("sparkles")} estimado</span> <span class="muted">${esc(motivoNivel(r.base[d.id]))}</span>`
+      : `<span class="muted">${nomeNivel ? "Escolha sua" : "Sem nível"}${r.base[d.id] && r.base[d.id].q ? ` · ${esc(motivoNivel(r.base[d.id]))}` : ""}</span>`;
+    return `<li class="diag2-disc${adiada ? " is-adiada" : ""}">
+      <div class="diag2-disc-txt"><span class="diag2-disc-nome" id="dg-n-${d.id}">${esc(d.nome)}</span><span class="diag2-disc-motivo small">${linha2}</span></div>
+      <div class="diag2-disc-ctl">
+        <div class="seg seg-sm diag2-niveis" role="group" aria-labelledby="dg-n-${d.id}">
+          ${NIVEIS_DIAG.map(([v, t]) => `<button type="button" class="${nivel === v ? "on" : ""}" aria-pressed="${nivel === v}" data-action="diag-nivel" data-disc="${d.id}" data-nivel="${v}" ${adiada ? "disabled" : ""}>${t}</button>`).join("")}
+        </div>
+        <button type="button" class="diag2-adiar${adiada ? " on" : ""}" aria-pressed="${adiada}" data-action="diag-adiar" data-disc="${d.id}" aria-label="Adiar ${esc(d.nome)}" data-tip="${adiada ? "Adiada: o plano não inclui esta disciplina. Clique para voltar." : "Tirar esta disciplina do plano por enquanto."}">${icone("circle-pause")} ${adiada ? "Adiada" : "Adiar"}</button>
+      </div>
+    </li>`;
+  }).join("");
+  return `<section class="card diag2">
+    <h3 class="diag2-h">Ajustar o plano</h3>
+    <p class="muted small diag2-intro">O plano usa o seu tempo por dia e o seu nível em cada disciplina. O que está como <b>estimado</b> saiu das suas questões e sessões: mude só o que não bater. Nada é gravado antes de «Salvar e gerar plano».</p>
+    <div class="diag2-bloco">
+      <div class="diag2-rot" id="dg-tempo">Tempo de estudo por dia ${origem}</div>
+      <div class="diag2-tempo-linha">
+        <div class="seg diag2-tempos" role="group" aria-labelledby="dg-tempo">
+          ${TEMPOS_DIA.map((m) => `<button type="button" class="${r.disp === m && !r.dispErro ? "on" : ""}" aria-pressed="${r.disp === m && !r.dispErro}" data-action="diag-tempo" data-min="${m}">${fmtMin(m)}</button>`).join("")}
+        </div>
+        <label class="diag2-outro"><span>Outro</span><input id="diag-tempo-outro" type="text" inputmode="text" autocomplete="off" value="${esc(outroVal)}" placeholder="ex.: 2h45" aria-describedby="dg-tempo-ajuda" ${r.dispErro ? 'aria-invalid="true"' : ""} /></label>
+      </div>
+      <p id="dg-tempo-ajuda" class="diag2-ajuda${r.dispErro ? " is-erro" : ""}" ${r.dispErro ? 'role="alert"' : ""}>${r.dispErro ? esc(r.dispErro) : TEMPO_AJUDA_DIA}</p>
+    </div>
+    <div class="diag2-bloco">
+      <div class="diag2-rot">Seu nível em cada disciplina</div>
+      <p class="muted small diag2-regra">Define quanto de estudo novo e quanto de prática o plano propõe. Estimativa: <b>Domino</b> com 5 ou mais questões e 80% de acerto; <b>Vi pouco</b> com 3 ou mais questões ou 30 min de estudo; senão, <b>Nunca vi</b>.</p>
+      ${st.disciplinas.length ? `<ul class="diag2-lista">${disc}</ul>` : `<p class="muted small">Cadastre disciplinas no Edital primeiro.</p>`}
     </div>
     <div class="form-acoes">
       <button class="btn btn-ghost" data-action="cancelar-plano">Cancelar</button>
       <button class="btn btn-primary" data-action="salvar-diag-gerar">Salvar e gerar plano</button>
     </div>
-  </div>`;
+  </section>`;
 }
 
 const mdLevePlano = (txt) => md(txt); // renderizador único de markdown (ui.js)
@@ -1648,7 +1766,7 @@ function avisoEstimativaHTML(st) {
     : st.config.ritmoEstimado === "historico"
     ? `o seu ritmo de <b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b> (média das últimas 4 semanas)`
     : `o seu ritmo de <b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b>`;
-  return `<div class="plano-estimado small">${icone("sparkles")} Montei com ${ritmo} e o nível de ${n === st.disciplinas.length ? "cada disciplina" : `${n} disciplinas`} <b>estimado</b> pelas suas questões e sessões. <button type="button" class="lnk" data-action="corrigir-diag">Corrigir</button></div>`;
+  return `<div class="plano-estimado small">${icone("sparkles")} Montei com ${ritmo} e o nível de ${n === st.disciplinas.length ? "cada disciplina" : `${n} disciplinas`} <b>estimado</b> pelas suas questões e sessões. <button type="button" class="lnk" data-action="corrigir-diag">Ajustar o plano</button></div>`;
 }
 
 // PLANO SEMANAL GERADO («Montar a semana», v0.22 — kit src/revisao-lote.js). Mesma revisão do
