@@ -10633,6 +10633,29 @@ export const store = {
     commit();
     return e;
   },
+  // Tela «Ajustar o plano» (melhoria 4, v0.30b): grava o rascunho de uma vez. Regra: o que o
+  // usuário TOCOU vira escolha dele (sai de niveisEstimados); o que ele só viu continua estimado
+  // (e marcado assim); uma escolha anterior dele nunca é trocada por estimativa.
+  // r: { disp, dispTocado, niveis: {discId: nivel}, tocados: [discId], adiadas: [discId] }
+  salvarDiagnostico(r) {
+    const c = state.config;
+    if (r.disp > 0) {
+      c.dispDiariaMin = r.disp;
+      if (r.dispTocado) c.ritmoEstimado = null;
+    }
+    const escolhidos = { ...(c.niveisDisciplina || {}) };
+    const estimados = { ...(c.niveisEstimados || {}) };
+    const tocados = new Set(r.tocados || []);
+    for (const [id, nivel] of Object.entries(r.niveis || {})) {
+      if (!nivel) continue;
+      if (tocados.has(id)) { escolhidos[id] = nivel; delete estimados[id]; }
+      else if (!escolhidos[id]) { escolhidos[id] = nivel; estimados[id] = true; }
+    }
+    c.niveisDisciplina = escolhidos;
+    c.niveisEstimados = estimados;
+    c.disciplinasAdiadas = [...new Set(r.adiadas || [])];
+    commit();
+  },
   // Histórico de classificação (classificacao-origem.js): quem pôs o tópico e quantas
   // classificações automáticas do Mentor o usuário depois corrigiu.
   estatisticaClassificacao() {
