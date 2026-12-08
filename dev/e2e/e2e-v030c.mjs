@@ -120,6 +120,49 @@ const linhaDia = (p, d) => p.locator(`.semana-lista .dia-linha[data-dia-data="${
   await ctx.close();
 }
 
+// Menu «⋯» perto da barra de navegação do celular: abre para cima e fica inteiro à vista.
+for (const [w, h] of [[390, 844], [360, 740]]) {
+  const { ctx, p, erros, dia } = await sessao({ w, h });
+  const ult = linhaDia(p, dia).locator(".dia-item", { hasText: "Tarefa C" });
+  const geo = async () => p.evaluate(() => {
+    const d = [...document.querySelectorAll("details.dia-mais")].find((x) => x.open);
+    const m = d.querySelector(".dia-mais-menu").getBoundingClientRect();
+    const c = document.getElementById("content").getBoundingClientRect();
+    const b = document.querySelector(".mobile-bottombar").getBoundingClientRect();
+    return { cima: d.classList.contains("abre-cima"), topo: Math.round(m.top), fundo: Math.round(m.bottom), limCima: Math.round(c.top), limBaixo: Math.round(b.top) };
+  });
+  // Última tarefa encostada na barra de baixo.
+  await ult.evaluate((el) => { const c = document.getElementById("content"); const b = document.querySelector(".mobile-bottombar").getBoundingClientRect(); c.scrollTop += el.getBoundingClientRect().bottom - b.top + 4; });
+  await p.waitForTimeout(300);
+  await ult.locator(".dia-mais-btn").click(); await p.waitForTimeout(400);
+  const g1 = await geo();
+  ok(`${w}: menu da última tarefa junto à barra abre para cima`, g1.cima, JSON.stringify(g1));
+  ok(`${w}: inteiro à vista, sem passar sob a barra de baixo nem sob o topo`, g1.topo >= g1.limCima && g1.fundo <= g1.limBaixo, JSON.stringify(g1));
+  await p.screenshot({ path: path.join(OUT, `v030c-menu-cima-${w}.png`) });
+  await ult.locator(".dia-mais-btn").click(); await p.waitForTimeout(200);
+  // Com espaço abaixo, continua abrindo para baixo.
+  const prim = linhaDia(p, dia).locator(".dia-item", { hasText: "Tarefa A" });
+  await prim.evaluate((el) => { const c = document.getElementById("content"); c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 20; });
+  await p.waitForTimeout(300);
+  await prim.locator(".dia-mais-btn").click(); await p.waitForTimeout(400);
+  const g2 = await geo();
+  ok(`${w}: com espaço abaixo, abre para baixo e cabe`, !g2.cima && g2.fundo <= g2.limBaixo, JSON.stringify(g2));
+  await prim.locator(".dia-mais-btn").click(); await p.waitForTimeout(200);
+  // Caso que o ajudante antigo errava: o menu caberia até o fim da JANELA, mas passaria sob a barra.
+  const meio = linhaDia(p, dia).locator(".dia-item", { hasText: "Tarefa B" });
+  await meio.evaluate((el) => { const c = document.getElementById("content"); c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 20; });
+  await p.waitForTimeout(300); await meio.locator(".dia-mais-btn").click(); await p.waitForTimeout(400);
+  const gm = await geo(); const altMenu = gm.fundo - gm.topo;
+  await meio.locator(".dia-mais-btn").click(); await p.waitForTimeout(200);
+  await meio.locator(".dia-mais-btn").evaluate((el, alt) => { const c = document.getElementById("content"); const b = document.querySelector(".mobile-bottombar").getBoundingClientRect(); c.scrollTop += el.getBoundingClientRect().bottom - (b.top - alt + 20); }, altMenu);
+  await p.waitForTimeout(300);
+  await meio.locator(".dia-mais-btn").click(); await p.waitForTimeout(400);
+  const g3 = await geo();
+  ok(`${w}: menu que só a barra de baixo cobriria também abre para cima`, g3.cima && g3.topo + altMenu + 4 < h - 8 && g3.fundo <= g3.limBaixo && g3.topo >= g3.limCima, JSON.stringify(g3));
+  ok(`${w}: sem erro de página`, erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
 const f = res.filter((l) => l.startsWith("FALHA")).length;
 console.log(`${res.length - f} OK, ${f} FALHA`);
 process.exit(f ? 1 : 0);
