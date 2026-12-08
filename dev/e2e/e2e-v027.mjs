@@ -62,7 +62,8 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     document.getElementById("content").scrollTop = 0;
     window.__renders = 0;
     new MutationObserver(() => window.__renders++).observe(document.getElementById("app"), { childList: true });
-    window.__fundo = setInterval(() => window.app.store.setSyncNuvemMeta({ e2e: Date.now() }), 250);
+    // Gravação de DADOS em segundo plano (a do status da sincronização não redesenha mais a tela: e2e-piscar).
+    window.__fundo = setInterval(() => window.app.store.setConfig({ e2eFundo: Date.now() }), 250);
   });
   const gesto = cdp.send("Input.synthesizeScrollGesture", { x: 800, y: 460, yDistance: -900, speed: 600, gestureSourceType: "mouse" });
   await p.waitForTimeout(900);
@@ -152,7 +153,7 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   const medida = p.evaluate(() => new Promise((fim) => {
     let t0 = 0;
     const mo = new MutationObserver(() => { mo.disconnect(); fim(Math.round(performance.now() - t0)); });
-    document.addEventListener("click", () => { t0 = performance.now(); mo.observe(document.getElementById("app"), { childList: true }); window.app.store.setSyncNuvemMeta({ e2e: Date.now() }); }, { once: true, capture: true });
+    document.addEventListener("click", () => { t0 = performance.now(); mo.observe(document.getElementById("app"), { childList: true }); window.app.store.setConfig({ e2eFundo: Date.now() }); }, { once: true, capture: true });
     setTimeout(() => fim(-1), 4000);
   }));
   await p.waitForTimeout(150);
@@ -164,7 +165,7 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await p.evaluate(() => {
     document.getElementById("content").scrollTop = 0; window.__renders = 0;
     new MutationObserver(() => window.__renders++).observe(document.getElementById("app"), { childList: true });
-    window.__fundo = setInterval(() => window.app.store.setSyncNuvemMeta({ e2e: Date.now() }), 250);
+    window.__fundo = setInterval(() => window.app.store.setConfig({ e2eFundo: Date.now() }), 250);
   });
   // Dedo de verdade: eventos de toque crus (o gesto sintético de toque não rola no Edge sem tela).
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 195, y: 780 }] });
