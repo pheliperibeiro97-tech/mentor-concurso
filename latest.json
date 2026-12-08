@@ -1,11 +1,11 @@
 {
-  "version": "0.31.0",
-  "notes": "Atualize todos os aparelhos (computador e navegador): os dados continuam compatíveis, mas num aparelho antigo a reta final volta a começar 30 dias antes. Acompanhamento reorganizado: «O que fazer agora» no topo, indicadores que levam aonde você age, «Sua semana» com resumo calculado pelo app (tarefas contadas até hoje) e explicação opcional por IA com até 3 ajustes. A semana vai de segunda a domingo em toda parte; o gráfico «Tempo em foco» abre em 7 dias (quem deixou em 14 volta a 7 e pode escolher de novo). Controles e caixas de marcar do app, «i» acessível, impressão sem repetição e sempre em papel claro. Reta final configurável (30, 45, 60 ou 90 dias), simulado da semana na reta, semana da prova só com revisão e refazer erros, ordem das tarefas dentro do dia e «Refinar com IA» nas avulsas.",
-  "pub_date": "2026-12-08T15:30:56Z",
+  "version": "0.31.1",
+  "notes": "Opções de impressão no visual do app: nas janelas de impressão (Caderno de erros, Prática, Flashcards, Escrita e Lei Seca), cada opção é uma linha maior e mais fácil de tocar, com a escolha em destaque nos dois temas. No alto contraste do Windows, a opção escolhida e o foco continuam visíveis. Lei Seca no celular: o número do filtro não fica mais sozinho na segunda linha.",
+  "pub_date": "2026-12-08T16:53:45Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnV6NVBybXJvTU5CeXcwUTcwUVVndjV5WGV3SHZrSFMvNU9ud2xtV0g0RzUrOHRkbTIvckw3T3NWWWtwUVVzWnVianZOU2pkbFNiUE41VU9yb0xwSndNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzNzY1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMzEuMF94NjQtc2V0dXAuZXhlCkYwZkVVNW1GUlIxTUkvc1YxVm5PZlZ6UWY0NjFmajI2VE93QmJQc3NpWGUyNnh2ZWVBOGRPcWt3SzJqamxpelFJcVF4U2dnOTBmMy9Wamprd3FET0FRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.31.0/Mentor.Concurso_0.31.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnYreitKMlNSaVFIL3Y3cVhPSkxaVnRxeHArUk9NcUtRTjlueTd5SFRHeVkyR0tHdzhhcG16QnQ3M1F0Z3hvN3JUTThVM3A0N0ErOWUzVDBZSm9LbFEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ4ODA1CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzEuMV94NjQtc2V0dXAuZXhlCm9RZHZQOGpmUCt2ZXpmU0sxSE9DU2JFRHMxK0hSK2IvVmFiaXdwMHNCd0F2aC81V3JzdjBIYXQ5dDNhVFNiK2pXQzNKS0FZYjNRSVdDYjViUFZmSEFBPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.31.1/Mentor.Concurso_0.31.1_x64-setup.exe"
     }
   }
 }
