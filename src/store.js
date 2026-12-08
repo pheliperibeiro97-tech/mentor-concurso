@@ -26,7 +26,7 @@ import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, b
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
-import { retaDiasDe, faseReta, marcacoesChecklist, CHECKLIST_PROVA, escolherDiaSimulado, SIMULADO_MIN_QUESTOES, SIMULADO_ANTECEDENCIA } from "./reta.js";
+import { retaDiasDe, faseReta, marcacoesChecklist, CHECKLIST_PROVA, escolherDiaSimulado, SIMULADO_MIN_QUESTOES, SIMULADO_ULTIMO_DIA } from "./reta.js";
 import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCartao } from "./agendador.js";
 import { gerarUnidades } from "./unidades-recordacao.js";
 import { apagarBlocos as apagarBlocosAudio, LIMITE_PADRAO_MB, lerBloco as lerBlocoAudio, blobParaBase64, idAparelho } from "./gravacao.js";
@@ -10682,12 +10682,13 @@ export const store = {
     const tituloRev = [nVenc ? `${nVenc} ${nVenc === 1 ? "flashcard vencido" : "flashcards vencidos"}` : "", nErros ? `${nErros} ${nErros === 1 ? "erro" : "erros"} do caderno` : ""].filter(Boolean).join(" e ");
 
     // SIMULADO DA SEMANA (v0.30d): na reta, fora da semana da prova, no máximo 1 por semana, no
-    // dia com mais tempo livre, e o último pelo menos 7 dias antes da prova. Usa uma prova
+    // dia com mais tempo livre, e o último até D−8 (nenhum na semana da prova). Usa uma prova
     // importada ainda não feita; sem ela, um simulado com questões do banco, com a quantidade e
     // o tempo estimado ditos na tarefa. Quando não dá, `simuladoMotivo` diz por quê.
     let simulado = null, simuladoMotivo = null;
-    const ocupado = new Map(); // minutos já agendados (tarefas abertas) em cada dia da semana
-    for (const x of state.missoes || []) if (!x.concluida && x.data && dias.includes(x.data)) ocupado.set(x.data, (ocupado.get(x.data) || 0) + (x.estimMin || 0));
+    // Minutos já comprometidos em cada dia da semana: tarefas datadas E rotina (recorrentes)
+    // ainda não concluídas naquele dia — o mesmo conjunto que a grade mostra (tarefasDoDia).
+    const ocupado = new Map(dias.map((d) => [d, this.tarefasDoDia(d).filter((x) => !x.concluida).reduce((a, x) => a + (x.estimMin || 0), 0)]));
     if (reta && !semanaFinal && m.dataProva && dias.length) {
       const jaTem = (state.missoes || []).some((x) => x.simulado && x.data && semana.includes(x.data))
         || (state.simulados || []).some((sm) => sm.data && semana.includes(diaLocal(sm.data)));
@@ -10696,12 +10697,25 @@ export const store = {
       if (jaTem) simuladoMotivo = "Já há um simulado nesta semana.";
       else {
         const livre = new Map(dias.map((d) => [d, Math.max(0, capDia - (ocupado.get(d) || 0))]));
+        const NOME_FMT = { mc: "múltipla escolha", ce: "certo/errado" }, ABA_FMT = { mc: "Múltipla escolha", ce: "Certo / errado" };
+        // Título curto (cabe no celular): quantidade e tempo. A prova, o formato e o que fica
+        // de fora vão no `detalhe`, uma linha visível embaixo do título.
+        const tituloSim = (n, min) => `Simulado: ${n} questões (≈ ${fmtMin(min)})`;
         const pnf = this.provaNaoFeita();
         if (pnf) {
+          // Um simulado do app tem UM formato (Simulados ▸ Múltipla escolha OU Certo / errado).
+          // Prova mista: propõe o formato com mais questões (empate: múltipla escolha) e diz,
+          // com o número, que as do outro formato ficam de fora e onde fazê-las.
+          const ceQs = pnf.qs.filter((q) => q.formato === "ce"), mcQs = pnf.qs.filter((q) => q.formato !== "ce");
+          const formato = ceQs.length > mcQs.length ? "ce" : "mc", outro = formato === "ce" ? "mc" : "ce";
+          const qs = formato === "ce" ? ceQs : mcQs, fora = pnf.qs.length - qs.length;
           // Tempo exato do motor de Simulados (a sugestão que a tela mostra), sem arredondar.
-          const min = pnf.qs.reduce((a, q) => a + minPorQ(q), 0);
-          const dia = escolherDiaSimulado(dias, livre, min, m.dataProva, addDays);
-          if (dia) simulado = { dia, n: pnf.qs.length, min, provaId: pnf.prova.id, titulo: `Simulado: prova ${pnf.titulo} (${pnf.qs.length} questões, ≈ ${fmtMin(min)})`, como: `Em Simulados ▸ Novo simulado, filtre pela prova «${pnf.titulo}».` };
+          const min = qs.reduce((a, q) => a + minPorQ(q), 0);
+          const dia = qs.length >= SIMULADO_MIN_QUESTOES ? escolherDiaSimulado(dias, livre, min, m.dataProva, addDays) : null;
+          if (dia) simulado = { dia, n: qs.length, min, provaId: pnf.prova.id, formato, fora,
+            titulo: tituloSim(qs.length, min),
+            detalhe: `Prova «${pnf.titulo}», ${NOME_FMT[formato]}` + (fora ? `. Atenção: as ${fora} de ${NOME_FMT[outro]} ficam de fora; faça-as em Simulados ▸ ${ABA_FMT[outro]}.` : ", a prova inteira."),
+            como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} filtrado pela prova, com as ${qs.length} questões.` };
         }
         if (!simulado) {
           const mc = state.questoes.filter((q) => !q.anulada && q.formato !== "ce");
@@ -10713,12 +10727,15 @@ export const store = {
             // Tempo exato do motor de Simulados (n × 3 min, ou × 2 no Certo/errado): cabe no dia.
             const n = Math.min(pool.length, 60, Math.floor(livre.get(dia) / porQ));
             const min = n * porQ;
-            simulado = { dia, n, min, provaId: null, titulo: `Simulado com ${n} questões do seu banco (≈ ${fmtMin(min)})`, como: `Em Simulados ▸ Novo simulado${pool === ce ? " (Certo / errado)" : ""}, monte com ${n} questões: o app distribui pela relevância das matérias.` };
+            const formato = pool === ce ? "ce" : "mc";
+            simulado = { dia, n, min, provaId: null, formato, fora: 0, titulo: tituloSim(n, min),
+              detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.`,
+              como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} com as ${n} questões distribuídas; dá para mudar antes de começar.` };
           } else simuladoMotivo = pool.length < SIMULADO_MIN_QUESTOES
             ? `Sem simulado: há menos de ${SIMULADO_MIN_QUESTOES} questões no seu banco.`
-            : `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ANTECEDENCIA} dias antes da prova.`;
+            : `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado).`;
         }
-        if (!simulado && !simuladoMotivo) simuladoMotivo = `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ANTECEDENCIA} dias antes da prova.`;
+        if (!simulado && !simuladoMotivo) simuladoMotivo = `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado).`;
       }
     }
 
@@ -10730,8 +10747,8 @@ export const store = {
     dias.forEach((d, k) => {
       let usado = 0;
       if (simulado && d === simulado.dia) {
-        itens.push({ data: d, titulo: simulado.titulo, categoria: "Prática", topicoId: null, estimMin: simulado.min, simulado: { provaId: simulado.provaId, n: simulado.n, min: simulado.min },
-          observacao: `Por quê: reta final, um simulado por semana no dia com mais tempo livre; o último fica pelo menos ${SIMULADO_ANTECEDENCIA} dias antes da prova. ${simulado.como}` });
+        itens.push({ data: d, titulo: simulado.titulo, categoria: "Prática", topicoId: null, estimMin: simulado.min, simulado: { provaId: simulado.provaId, n: simulado.n, min: simulado.min, formato: simulado.formato, fora: simulado.fora, detalhe: simulado.detalhe },
+          observacao: `Por quê: reta final, um simulado por semana no dia com mais tempo livre; o último fica até ${SIMULADO_ULTIMO_DIA} dias antes da prova, fora da semana da prova. ${simulado.como}` });
         // No dia do simulado conta também o que já estava agendado: o dia não passa da capacidade.
         usado += simulado.min + (ocupado.get(d) || 0);
       } else if (temRevisao && k % 2 === 0) {
@@ -10783,7 +10800,9 @@ export const store = {
     for (const it of itens || []) {
       const m = this.addMissao({ titulo: it.titulo, categoria: it.categoria, topicoId: it.topicoId || null, data: it.data, estimMin: it.estimMin, origem: "plano" });
       if (m && it.simulado) { m.simulado = { ...it.simulado }; commit(); } // marca: 1 simulado por semana
-      if (m && it.observacao) this.setMissaoComentario(m.id, it.observacao);
+      // Simulado: o detalhe (prova, formato, o que fica de fora) abre a nota da tarefa.
+      const nota = [it.simulado && it.simulado.detalhe, it.observacao].filter((x) => x && String(x).trim()).join(" ");
+      if (m && nota) this.setMissaoComentario(m.id, nota);
       n++;
     }
     return n;

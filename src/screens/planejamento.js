@@ -300,7 +300,11 @@ export default function renderPlanejamento(root, app) {
     },
     // Reordenar tarefa AVULSA por TOQUE (subir/descer) — mesma operação do arrastar (reordenarMissao).
     // Tarefa de simulado do plano (v0.30d): abre Simulados já filtrado pela prova, quando é uma.
-    "abrir-simulado": (el) => { const pid = el.getAttribute("data-prova"); app.navigate("simulados", pid ? { simProva: pid } : {}); },
+    // Leva os dados da tarefa: prova (se houver), formato e quantidade. Simulados abre já montado.
+    "abrir-simulado": (el) => {
+      const pid = el.getAttribute("data-prova"), fmt = el.getAttribute("data-fmt") === "ce" ? "ce" : "mc", n = parseInt(el.getAttribute("data-n"), 10) || 0;
+      app.navigate("simulados", pid ? { simProva: pid, simFormato: fmt } : { simFormato: fmt, simN: n });
+    },
     "miss-sobe": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), -1),
     "miss-desce": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), 1),
     "toggle-concluidas": () => {
@@ -1056,7 +1060,7 @@ function retaFinalAvisoHTML(store) {
     ? "Boa prova."
     : r.semanaFinal
       ? "Semana da prova: «Montar a semana» e as sugestões de avulsas só propõem revisão e refazer erros, sem estudo novo e sem simulado. As tarefas que você já tem continuam onde estão."
-      : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. Um simulado por semana, no dia com mais tempo livre, até 7 dias antes da prova. As sugestões de avulsas começam pela revisão.";
+      : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. Um simulado por semana, no dia com mais tempo livre; o último até 8 dias antes da prova (na semana da prova, nenhum). As sugestões de avulsas começam pela revisão.";
   // Quantos tópicos estão sem classificação: na reta eles só recebem prática direcionada.
   const semClass = r.dias === 0 ? 0 : store.topicosSemClassificacao().length;
   // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
@@ -1476,6 +1480,7 @@ function adCronograma(store, { acaoDia = "imp-dia" } = {}) {
       const cls = CAT_CLASSE[t.categoria] || "geral";
       const titulo = (t.titulo || "").trim();
       return `${pvTexto(titulo ? esc(titulo) : `<span class="pv-muted">(sem título)</span>`, i, modo)}
+        ${t.simulado && t.simulado.detalhe ? `<p class="pv-sim-det${t.simulado.fora ? " pv-sim-fora" : ""}">${esc(t.simulado.detalhe)}</p>` : ""}
         ${(t.observacao || "").trim() ? `<p class="pv-obs-linha">${esc(t.observacao)}</p>` : ""}
         <div class="pv-meta">
           <span class="pv-chip"><span class="pv-dot m-${cls}" aria-hidden="true"></span>${esc(t.categoria || "Não definida")}</span>
@@ -1923,7 +1928,7 @@ function diaItemHTML(st, it, diasMover) {
   // ficam numa coluna própria. No toque/celular as ações vão para o menu «⋯» — antes, o seletor
   // «mover…» dentro da pílula espremia o título até uma letra por linha.
   const meta = [it.rotuloData ? esc(it.rotuloData) : "", it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : "",
-    it.simulado && !it.concluida ? `<button type="button" class="lnk lnk-acao dia-sim-abrir" data-action="abrir-simulado" data-prova="${esc(it.simulado.provaId || "")}">Abrir em Simulados →</button>` : ""].filter(Boolean).join(" · ");
+    it.simulado && !it.concluida ? `<button type="button" class="lnk lnk-acao dia-sim-abrir" data-action="abrir-simulado" data-prova="${esc(it.simulado.provaId || "")}" data-fmt="${it.simulado.formato === "ce" ? "ce" : "mc"}" data-n="${Number(it.simulado.n) || 0}">Abrir em Simulados →</button>` : ""].filter(Boolean).join(" · ");
   const acoes = it.tipo === "rotina"
     ? `<span class="rot-badge" role="img" data-tip="Tarefa da sua rotina semanal (gerencie abaixo)" aria-label="Tarefa da rotina semanal">${icone("repeat-2")}</span>`
     : `<span class="dia-item-acoes">

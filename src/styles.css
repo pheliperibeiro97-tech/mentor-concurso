@@ -9902,6 +9902,11 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 /* v0.30d — Simulados: prova importada em uso como simulado. */
 .sim-prova-ativa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; font-size: var(--fs-sm); }
 .sim-prova-ativa .ico { width: 15px; height: 15px; color: var(--muted); }
+.sim-plano-ativo { flex-wrap: nowrap; align-items: flex-start; }
+.sim-plano-ativo .ico { flex: none; margin-top: 2px; }
+/* v0.30d: detalhe do simulado no preview (prova, formato, o que fica de fora): quebra linha. */
+.pv-sim-det { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--text); }
+.pv-sim-det.pv-sim-fora { color: var(--warn-ink); }
 
 /* v0.30d — Tarefa de simulado do plano: atalho para Simulados dentro da linha de detalhes. */
 .dia-item-meta .dia-sim-abrir { font-size: inherit; padding: 0; min-height: 0; }

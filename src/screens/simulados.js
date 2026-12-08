@@ -55,11 +55,15 @@ function cardSimulado(s) {
 export default function renderSimulados(root, app) {
   const { store } = app;
   const st = store.get();
-  // v0.30d: vindo da tarefa «Simulado: prova X» do plano, abre em «Novo simulado», múltipla escolha.
-  if (app.params && app.params.simProva) {
+  // v0.30d: vindo da tarefa de simulado do plano, abre em «Novo simulado», no formato que a
+  // tarefa propôs (a tarefa já disse se parte de uma prova mista fica de fora).
+  if (app.params && (app.params.simProva || app.params.simN)) {
     subModo = "fazer";
-    const qsProva = st.questoes.filter((q) => q.provaId === app.params.simProva);
-    formatoAtivo = qsProva.length && qsProva.filter((q) => q.formato === "ce").length > qsProva.length / 2 ? "ce" : "mc"; // aba do formato da prova
+    if (app.params.simFormato) formatoAtivo = app.params.simFormato === "ce" ? "ce" : "mc";
+    else if (app.params.simProva) {
+      const qsProva = st.questoes.filter((q) => q.provaId === app.params.simProva && !q.anulada);
+      formatoAtivo = qsProva.length && qsProva.filter((q) => q.formato === "ce").length > qsProva.length / 2 ? "ce" : "mc";
+    }
   }
 
   const subtabs = `<div class="seg u-mb-16" role="tablist">

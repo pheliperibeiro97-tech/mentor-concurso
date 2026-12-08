@@ -9,7 +9,9 @@
 export const RETA_OPCOES = [30, 45, 60, 90];
 export const RETA_PADRAO = 30;
 export const SEMANA_FINAL_DIAS = 7; // últimos 7 dias: só revisão e erros
-export const SIMULADO_ANTECEDENCIA = 7; // o último simulado fica pelo menos 7 dias antes da prova
+// Regra do simulado na reta (decidida em 08/12/2026): NENHUM simulado nos últimos 7 dias antes
+// da prova (a semana da prova, D−7…D−1, é só revisão). O último dia possível é D−8.
+export const SIMULADO_ULTIMO_DIA = 8; // dias antes da prova: D−8 vale; D−7 já não
 export const SIMULADO_MIN_QUESTOES = 10; // menos que isso não é simulado: o plano não propõe
 
 // Quantos dias antes da prova a reta começa, a partir do config (valor fora da lista = padrão).
@@ -88,10 +90,10 @@ export function marcacoesChecklist(guardado, dataProva) {
 
 // Dia do simulado: entre os dias de estudo que sobram na semana, o que tem MAIS tempo livre
 // (capacidade do dia menos o que já está agendado). Empate: o mais cedo. Só dias que caibam o
-// simulado inteiro e que fiquem pelo menos SIMULADO_ANTECEDENCIA dias antes da prova.
+// simulado inteiro e que fiquem até D−SIMULADO_ULTIMO_DIA (D−8: fora da semana da prova).
 // `livrePorDia`: Map dia → minutos livres. Devolve o dia ou null.
 export function escolherDiaSimulado(dias, livrePorDia, minutos, dataProva, addDays) {
-  const limite = dataProva ? addDays(dataProva, -SIMULADO_ANTECEDENCIA) : null;
+  const limite = dataProva ? addDays(dataProva, -SIMULADO_ULTIMO_DIA) : null;
   let melhor = null;
   for (const d of dias) {
     if (limite && d > limite) continue;

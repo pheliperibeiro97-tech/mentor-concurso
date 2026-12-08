@@ -180,9 +180,16 @@ export default function renderSimulado(root, app, formato = "mc") {
   // v0.30d: tarefa «Simulado: prova X» do plano (ou o atalho abaixo) abre já filtrado pela prova.
   if (app.params && app.params.simProva) {
     const ss0 = SS[formato];
-    if (!ss0.sim) { ss0.cfg.prova = app.params.simProva; ss0.cfg.material = ""; ss0.cfg.topico = ""; ss0.cfg.status = "todas"; ss0.cfg.cotas = {}; ss0.cfg.provaCheia = true; }
+    if (!ss0.sim) { ss0.cfg.prova = app.params.simProva; ss0.cfg.material = ""; ss0.cfg.topico = ""; ss0.cfg.status = "todas"; ss0.cfg.cotas = {}; ss0.cfg.provaCheia = true; ss0.cfg.planoN = 0; }
     app.params.simProva = null;
+  } else if (app.params && app.params.simN) {
+    // Simulado do banco proposto pelo plano: N questões pela relevância do edital (o mesmo
+    // «Pelo edital»), todo o banco deste formato; a linha de status diz de onde veio.
+    const ss0 = SS[formato];
+    if (!ss0.sim) { ss0.cfg.prova = ""; ss0.cfg.material = ""; ss0.cfg.topico = ""; ss0.cfg.status = "todas"; ss0.cfg.cotas = {}; ss0.cfg.provaCheia = false; ss0.cfg.planoN = Number(app.params.simN) || 0; }
+    app.params.simN = null;
   }
+  if (app.params) app.params.simFormato = null;
   const ss = SS[formato];
   if (ss.sim && ss.sim.resultado) return renderResultado(root, app, st, formato);
   if (ss.sim && ss.sim.pausado) return renderPausado(root, app, formato); // prova pausada (Esc → "Pausar e continuar depois")
@@ -206,6 +213,17 @@ function renderSetup(root, app, st, formato) {
   if (cfg.prova && !provaAtual) { cfg.prova = ""; cfg.provaCheia = false; }
   const comp = composicaoDisponivel(st, formato, cfg);
   if (cfg.provaCheia) { comp.forEach((c) => (cfg.cotas[c.key] = c.disp)); cfg.provaCheia = false; }
+  // Do plano: distribui as N questões da tarefa (limitadas ao disponível) uma vez. A linha de
+  // status fica enquanto o total for o do plano; mexeu nas cotas, ela some.
+  if (cfg.planoN) {
+    const disp = comp.reduce((a, c) => a + c.disp, 0), n = Math.min(cfg.planoN, disp);
+    cfg.cotas = distribuir(n, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+    cfg.planoInfo = { n, previsto: cfg.planoN, disp };
+    cfg.planoN = 0;
+  }
+  const pi = cfg.planoInfo && !cfg.prova && totalCotas(ss) === cfg.planoInfo.n ? cfg.planoInfo : null;
+  if (!pi) cfg.planoInfo = null;
+  const planoAviso = pi ? `Simulado da semana, do seu plano: <b>${pi.n}</b> ${pi.n === 1 ? "questão" : "questões"} de todo o banco, distribuídas pela relevância do edital${pi.n < pi.previsto ? ` (o plano previa ${pi.previsto}; há ${pi.disp} disponíveis)` : ""}. Ajuste as cotas abaixo se quiser.` : "";
   const total = totalCotas(ss);
   const sugestao = tempoSugerido(total, formato);
   const rotTotal = (n) => (n === 1 ? "questão" : "questões");
@@ -252,6 +270,7 @@ function renderSetup(root, app, st, formato) {
               <button class="lnk sim-modo-limpar" data-action="modo-limpar" data-tip="Zera as cotas.">limpar</button>
             </div>
 
+            ${planoAviso ? `<p class="sim-prova-ativa sim-plano-ativo" role="status">${icone("calendar-days")} <span>${planoAviso}</span></p>` : ""}
             ${provaAtual ? `<p class="sim-prova-ativa" role="status">${icone("file-text")} <span>Só as questões da prova <b>${esc(app.store._tituloProva(provaAtual))}</b>.</span> <button class="lnk" data-action="modo-prova-sair">Usar todo o banco</button></p>` : ""}
             <details class="sim-filtros"${cfg.status !== "todas" || cfg.material ? " open" : ""}>
             <summary>${icone("list-filter")} Filtrar: <b>${esc({ todas: "todas as questões", pendente: "só pendentes", errei: "só as que errei", acertei: "só as que acertei", fracos: "pontos fracos" }[cfg.status] || "todas as questões")}</b>${cfg.material ? ` · <b>${esc((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "material")}</b>` : ""}</summary>

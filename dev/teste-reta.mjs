@@ -47,14 +47,16 @@ ok(R.marcacoesChecklist(g, "2026-12-27").size === 0, "data mudou: checklist reco
 ok(R.marcacoesChecklist(null, "2026-12-20").size === 0 && R.marcacoesChecklist(g, null).size === 0, "sem guardado ou sem prova: vazio");
 ok(R.CHECKLIST_PROVA.length === 6 && new Set(R.CHECKLIST_PROVA.map((c) => c.id)).size === 6, "6 itens de ids únicos");
 
-// 6. Dia do simulado: mais tempo livre, cabendo o simulado e até 7 dias antes da prova.
+// 6. Dia do simulado: mais tempo livre, cabendo o simulado; o último em D−8 (nenhum nos 7 dias antes da prova).
 const dias = ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"];
 const livre = new Map([["2026-12-08", 120], ["2026-12-09", 180], ["2026-12-10", 180], ["2026-12-11", 240]]);
 ok(R.escolherDiaSimulado(dias, livre, 120, "2026-12-30", addDays) === "2026-12-11", "o dia com mais tempo livre");
-ok(R.escolherDiaSimulado(dias, livre, 120, "2026-12-17", addDays) === "2026-12-09", "limite 7 dias antes (10/12): fica 09/12, o mais cedo no empate entre os que restam");
+ok(R.escolherDiaSimulado(dias, livre, 120, "2026-12-17", addDays) === "2026-12-09", "prova 17/12: limite D−8 = 09/12; 10 e 11 ficam de fora; fica 09/12");
 ok(R.escolherDiaSimulado(dias, livre, 200, "2026-12-17", addDays) === null, "não cabe em nenhum dia permitido: null");
-ok(R.escolherDiaSimulado(dias, livre, 60, "2026-12-14", addDays) === null, "todos a menos de 7 dias: null");
-ok(R.escolherDiaSimulado(dias, livre, 60, "2026-12-15", addDays) === "2026-12-08", "exatamente 7 dias antes vale");
+ok(R.escolherDiaSimulado(dias, livre, 60, "2026-12-14", addDays) === null, "todos na semana da prova: null");
+ok(R.escolherDiaSimulado(dias, livre, 60, "2026-12-16", addDays) === "2026-12-08", "D−8 (08/12 para prova em 16/12) vale");
+ok(R.escolherDiaSimulado(["2026-12-08"], livre, 60, "2026-12-15", addDays) === null, "D−7 (08/12 para prova em 15/12) já não vale: é a semana da prova");
+ok(R.SIMULADO_ULTIMO_DIA === R.SEMANA_FINAL_DIAS + 1, "o último dia do simulado é o dia anterior à semana da prova");
 
 if (erros.length) { console.error("FALHAS:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("reta: ok");
