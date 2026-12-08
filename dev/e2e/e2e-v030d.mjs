@@ -60,6 +60,20 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
   await ctx.close();
 }
 
+// ---------- 1b. Limites da faixa: ponto de atenção, plano e chip do topo usam a MESMA config ----------
+{
+  const { ctx, p, erros } = await sessao();
+  const casos = [[30, 30, true], [30, 31, false], [45, 45, true], [45, 46, false], [60, 60, true], [60, 61, false], [90, 90, true], [90, 91, false]];
+  for (const [ini, dias, dentro] of casos) {
+    await p.evaluate((n) => window.app.store.setRetaDias(n), ini);
+    await provaEm(p, dias); await p.waitForTimeout(150);
+    const r = await p.evaluate(() => { const s = window.app.store; return { rf: s.retaFinal().ativo, ponto: s._pontosBrutos().some((x) => x.key === "reta"), plano: s.gerarPlanoSemana().macro.reta, chip: !!document.querySelector(".tb-chip.urg") }; });
+    ok(`Reta ${ini}: prova em ${dias} dias → ${dentro ? "dentro" : "fora"} (estado, ponto de atenção, plano e topo concordam)`, r.rf === dentro && r.ponto === dentro && r.plano === dentro && r.chip === dentro, JSON.stringify(r));
+  }
+  ok("Limites da faixa: sem erro de página", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
 // ---------- 2. Simulado da semana ----------
 {
   const { ctx, p, erros } = await sessao();

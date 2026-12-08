@@ -977,7 +977,7 @@ function cabecalhoAcoesHTML(st, store) {
 
 // RETA FINAL (v0.28b). Saiu o «Modo Reta Final» manual: o interruptor gravava config.retaFinal,
 // que nenhuma regra lia (só mudava o próprio cartão). A reta que vale é a automática de
-// store.retaFinal() (até 30 dias da prova). Aqui só um aviso compacto, dizendo com precisão o
+// store.retaFinal() (faixa de config.retaDias). Aqui só um aviso compacto, dizendo com precisão o
 // que muda (o mesmo que gerarPlanoSemana e sugerirPlano fazem) e para onde ir.
 function retaFinalAvisoHTML(store) {
   const r = store.retaFinal();

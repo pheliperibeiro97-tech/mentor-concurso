@@ -9255,7 +9255,8 @@ export const store = {
         });
     }
     // Cada ponto carrega uma AÇÃO direta (atalho) para a tela onde se resolve.
-    if (snap.prova && snap.prova.diasRestantes >= 0 && snap.prova.diasRestantes <= 30)
+    // Reta final: a MESMA fonte do aviso, do plano e das avulsas (config.retaDias: 30/45/60/90).
+    if (snap.prova && this.retaFinal().ativo)
       lista.push({ key: "reta", icone: "calendar", txt: `Reta final: ${snap.prova.diasRestantes} ${snap.prova.diasRestantes === 1 ? "dia" : "dias"} para a prova`, acao: { rota: "planejamento", label: "Planejar reta" } });
     if (snap.revisao.flashcardsVencidos > 0)
       lista.push({ key: "venc", icone: "repeat-2", txt: `${snap.revisao.flashcardsVencidos} ${snap.revisao.flashcardsVencidos === 1 ? "flashcard vencido" : "flashcards vencidos"} para revisar`, acao: { rota: "flashcards", label: "Revisar agora" } });
@@ -10964,7 +10965,7 @@ export const store = {
       if (faz >= 2) out.push({ tipo: "inatividade", titulo: "Sentimos sua falta", corpo: `Faz ${faz} dias sem estudar. Que tal retomar com algo leve hoje?` });
     }
     if (n.marcos) {
-      // Marco de reta final: faltam ≤30 dias para a prova (mesma faixa do banner do HOJE
+      // Marco de reta final: dentro da faixa de config.retaDias (mesma faixa do banner do HOJE
       // e do ponto de atenção "reta"). Opt-in junto com os demais marcos, sem novo campo.
       const rf = this.retaFinal();
       if (rf.ativo) {
