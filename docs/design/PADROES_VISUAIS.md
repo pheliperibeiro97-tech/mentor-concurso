@@ -6,7 +6,7 @@ Decisões do usuário que valem para o app inteiro. Ao revisar ou criar uma tela
 
 | Estilo | Classe | Quando usar | Exemplos |
 |---|---|---|---|
-| Verde forte | `btn btn-ia` (ou `btn-primary` para ação do app que fecha um fluxo) | A **principal ação de IA** da tela (uma por tela) | «Explicar minha semana» (Acompanhamento), «Gerar com IA» |
+| Verde forte | `btn btn-ia` (ou `btn-primary` para ação do app que fecha um fluxo) | A **principal ação de IA** da tela (uma por tela) | «Explicar com IA» (resumo da semana, Acompanhamento), «Gerar com IA» |
 | Verde claro | `btn btn-soft` | **Ações do app** (cálculos determinísticos, sem IA), mesmo que tenham o nome «Mentor» | «Mentor ▾» do Planejamento (Montar a semana, Sugerir avulsas), «Adicionar tarefas» |
 | Discreto com ✦ | `btn btn-ghost btn-sm` + ícone `sparkles` | **IA secundária** dentro de um painel, que só comenta ou refina uma proposta | «Refinar com IA» (proposta da semana, sugestões de avulsas) |
 
@@ -15,6 +15,7 @@ O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é 
 ## Ícone de informação (07/12/2026)
 
 - Padrão único: o **«i»** (ícone `info`). O «?» antigo (`defMetrica`) foi substituído.
+- Em código: `dicaInfo(texto, { assunto })` (ui.js). `defMetrica()` devolve o mesmo «i» com o texto do glossário. Dentro de `<label>`, o rótulo precisa de `for=` para o «i» não virar o controle do rótulo.
 - O «i» é um controle: recebe foco pelo teclado, tem foco visível e rótulo para leitor de tela, abre a dica no foco e no toque, e fecha com Esc ou ao sair.
 - Fica **colado ao título** que explica, não empurrado para a direita.
 
@@ -27,3 +28,19 @@ O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é 
 
 - Planejamento é **plano** (seções sobre o fundo, com título e divisória), sem cartões brancos soltos.
 - Acompanhamento é painel: cartões só onde há indicador; detalhes em expansíveis com resumo de uma linha visível, sem cartão dentro de cartão.
+
+## Controles do app, nunca os do sistema (08/12/2026)
+
+- **Escolher um item** (disciplina, tópico): `campoEscolhaHTML()` abre a lista do app (`escolher`). O `<select>` só fica onde a lista própria (lista-escolha.js) já o substitui ao abrir.
+- **Data**: `escolherData()` (mês navegável, teclado: setas, PageUp/PageDown, Enter, Esc), não o calendário do sistema.
+- **Períodos curtos** (7 · 14 · 30 · 90 dias; Hoje · 7 dias · Mês · Tudo): segmentos `.seg`. Com `.seg-linha`, ficam numa linha só também no celular.
+- **Marcar opções** numa janela: o item de escolha do app (`.escolha-item.escolha-check`).
+- Janelas que não precisam de tela cheia abrem com `semTelaCheia`.
+
+## Acompanhamento (08/12/2026)
+
+- Ordem: «O que fazer agora» (até 3 ações com link) → indicadores (cada um com link para onde se age) → Metas e Revisões → resumo da semana → Constância («Ver mês» abre o calendário) → blocos temáticos → histórico com as anotações.
+- Bloco expansível: linha-cartão (`.acp-bloco`) com ícone, título, **resumo de uma linha visível fechado** e seta à direita; todos começam fechados. Bloco sem dado não aparece.
+- «A semana» é a do Planejamento (segunda a domingo) no indicador, nas metas e no resumo.
+- Impressão: cada parte da tela pertence a uma seção só (`data-print` único, nunca aninhado); gráficos como imagem; nenhum controle no papel; o papel usa as cores do tema claro.
+

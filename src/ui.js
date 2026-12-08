@@ -1334,7 +1334,19 @@ export function imprimir(titulo, htmlInterno, opts = {}) {
     pageStyle.textContent = "@page { size: landscape; margin: 10mm; }";
     document.head.appendChild(pageStyle);
   }
-  const limpar = () => { if (pageStyle) { pageStyle.remove(); pageStyle = null; } window.removeEventListener("afterprint", limpar); };
+  // Papel é sempre branco: no tema escuro, os textos e gráficos sairiam claros sobre o branco.
+  // Imprime com as cores do tema claro e volta ao tema do usuário depois (v0.31).
+  // `opts.temaOriginal`: quem já trocou o tema antes de montar o HTML (para medir as cores dos
+  // gráficos no claro) informa qual era, para ele ser restaurado aqui.
+  const docEl = document.documentElement;
+  const temaOriginal = opts.temaOriginal || docEl.getAttribute("data-tema");
+  let temaTrocado = temaOriginal === "escuro";
+  if (temaTrocado) docEl.setAttribute("data-tema", "claro");
+  const limpar = () => {
+    if (pageStyle) { pageStyle.remove(); pageStyle = null; }
+    if (temaTrocado) { temaTrocado = false; docEl.setAttribute("data-tema", temaOriginal); }
+    window.removeEventListener("afterprint", limpar);
+  };
   window.addEventListener("afterprint", limpar);
   window.print();
   setTimeout(limpar, 1500); // fallback caso afterprint não dispare
@@ -1407,9 +1419,115 @@ export function dicaInfo(texto, { assunto = "", pos = "cima" } = {}) {
   const rot = assunto ? `Sobre ${assunto}: ${texto}` : texto;
   return `<button type="button" class="info-dica" data-tip="${esc(texto)}" data-tip-pos="${pos}" aria-label="${esc(rot)}">${icone("info")}</button>`;
 }
+// v0.31: o antigo «?» das métricas virou o mesmo «i» do resto do app (dicaInfo): recebe foco,
+// tem rótulo para leitor de tela e fecha com Esc. O texto continua sendo o do glossário MET.
+const MET_ASSUNTO = { cobertura: "a cobertura", desempenho: "o desempenho", aproveitamento: "o aproveitamento", constancia: "a constância", relevancia: "a relevância", vencimento: "o vencimento", streak: "a sequência" };
 export function defMetrica(chave, pos = "cima") {
   if (!MET[chave]) return "";
-  return `<span class="kpi-info" data-tip="${esc(MET[chave])}" data-tip-pos="${pos}" tabindex="0" role="button" aria-label="O que é isto?">?</span>`;
+  return dicaInfo(MET[chave], { assunto: MET_ASSUNTO[chave] || "", pos });
+}
+
+// CAMPO DE ESCOLHA do app (v0.31): parece um campo, abre a lista própria (escolher/escolherData)
+// em vez do seletor do sistema. Só devolve o HTML; a tela liga a ação pelo data-action.
+// `vazio`: texto quando nada está escolhido (fica em tom apagado).
+export function campoEscolhaHTML({ acao, rotulo = "", texto = "", vazio = "Escolher", icone: ico = "chevron-down", dados = {}, id = "" } = {}) {
+  const extras = Object.entries(dados).map(([k, v]) => ` data-${k}="${esc(String(v))}"`).join("");
+  const val = texto || vazio;
+  return `<button type="button" class="campo-escolha${texto ? "" : " is-vazio"}" data-action="${esc(acao)}"${id ? ` id="${esc(id)}"` : ""}${extras}${rotulo ? ` aria-label="${esc(rotulo)}: ${esc(val)}"` : ""}><span class="campo-escolha-txt">${esc(val)}</span>${icone(ico)}</button>`;
+}
+
+// SELETOR DE DATA do app (v0.31): um mês navegável, no lugar do calendário do sistema. Devolve a
+// data ISO escolhida, "" (limpar) ou null (cancelou). Teclado: setas movem o dia, PageUp/PageDown
+// trocam o mês, Enter escolhe, Esc fecha.
+export function escolherData(msg, { atual = "", min = "", max = "", limpar = true } = {}) {
+  return new Promise((resolve) => {
+    const hoje = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+    const iso = (a, m, d) => `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const somaDias = (d, n) => { const [a, m, dd] = d.split("-").map(Number); const x = new Date(a, m - 1, dd + n); return iso(x.getFullYear(), x.getMonth() + 1, x.getDate()); };
+    const fora = (d) => (min && d < min) || (max && d > max);
+    // O foco nunca fica num dia desativado: fora do intervalo De/Até, vai para o limite mais
+    // próximo (hoje fora dos limites, setas ou PageUp/PageDown que passariam do intervalo).
+    const noIntervalo = (d) => (min && d < min ? min : max && d > max ? max : d);
+    let foco = noIntervalo(atual || hoje);
+    let mes = foco.slice(0, 7);
+    const mesIni = min ? min.slice(0, 7) : "", mesFim = max ? max.slice(0, 7) : "";
+    const ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    const grade = () => {
+      const [a, m] = mes.split("-").map(Number);
+      const nomeRaw = new Date(a, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+      const nome = nomeRaw.charAt(0).toUpperCase() + nomeRaw.slice(1);
+      const ini = new Date(a, m - 1, 1).getDay();
+      const n = new Date(a, m, 0).getDate();
+      let cel = "";
+      for (let i = 0; i < ini; i++) cel += `<span></span>`;
+      for (let d = 1; d <= n; d++) {
+        const k = iso(a, m, d);
+        cel += `<button type="button" class="dp-dia${k === atual ? " on" : ""}${k === hoje ? " hoje" : ""}" data-d="${k}" tabindex="${k === foco ? 0 : -1}" ${fora(k) ? "disabled" : ""} aria-label="${new Date(a, m - 1, d).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}"${k === atual ? ' aria-pressed="true"' : ""}>${d}</button>`;
+      }
+      return `<div class="dp-cab">
+          <button type="button" class="btn btn-ghost btn-sm dp-nav" data-nav="-1" aria-label="Mês anterior" ${mesIni && mes <= mesIni ? "disabled" : ""}>${icone("chevron-left")}</button>
+          <b class="dp-mes" aria-live="polite">${esc(nome)}</b>
+          <button type="button" class="btn btn-ghost btn-sm dp-nav" data-nav="1" aria-label="Próximo mês" ${mesFim && mes >= mesFim ? "disabled" : ""}>${icone("chevron-right")}</button>
+        </div>
+        <div class="dp-sem" aria-hidden="true">${["D", "S", "T", "Q", "Q", "S", "S"].map((x) => `<span>${x}</span>`).join("")}</div>
+        <div class="dp-grade" role="group" aria-label="${esc(nome)}">${cel}</div>`;
+    };
+    ov.innerHTML = `
+      <div class="modal modal-compacto dp-modal" role="dialog" aria-modal="true" aria-label="${esc(msg)}">
+        <p class="modal-msg">${esc(msg)}</p>
+        <div class="dp-corpo">${grade()}</div>
+        <div class="modal-acoes u-mt-12">
+          <button type="button" class="btn btn-ghost btn-sm" data-x="hoje" ${fora(hoje) ? 'disabled title="Hoje está fora do intervalo permitido"' : ""}>Hoje</button>
+          ${limpar && atual ? `<button type="button" class="btn btn-ghost btn-sm" data-x="limpar">Limpar</button>` : ""}
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-x="cancelar">Cancelar</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    const corpo = ov.querySelector(".dp-corpo");
+    const soltarFoco = prenderFoco(ov);
+    const redesenhar = (focar) => { corpo.innerHTML = grade(); if (focar) corpo.querySelector(`[data-d="${foco}"]`)?.focus(); };
+    const fim = (v) => { soltarFoco(); fecharAnimado(ov); document.removeEventListener("keydown", onKey); resolve(v); };
+    const irPara = (d) => { foco = noIntervalo(d); mes = foco.slice(0, 7); redesenhar(true); };
+    const mover = (n) => irPara(somaDias(foco, n));
+    const onKey = (e) => {
+      if (e.key === "Escape") return fim(null);
+      if (!e.target.closest || !e.target.closest(".dp-grade")) return;
+      const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (passo) { e.preventDefault(); mover(passo); }
+      else if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); const [a, m, d] = foco.split("-").map(Number); const x = new Date(a, m - 1 + (e.key === "PageUp" ? -1 : 1), 1); const ult = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); irPara(iso(x.getFullYear(), x.getMonth() + 1, Math.min(d, ult))); }
+    };
+    document.addEventListener("keydown", onKey);
+    ov.addEventListener("click", (e) => {
+      if (e.target === ov) return fim(null);
+      const nav = e.target.closest("[data-nav]");
+      if (nav) {
+        if (nav.disabled) return;
+        const [a, m] = mes.split("-").map(Number); const x = new Date(a, m - 1 + Number(nav.getAttribute("data-nav")), 1);
+        // Foco no 1º dia válido do mês mostrado (o Tab entra na grade por ele).
+        const novo = noIntervalo(iso(x.getFullYear(), x.getMonth() + 1, 1));
+        mes = iso(x.getFullYear(), x.getMonth() + 1, 1).slice(0, 7);
+        foco = novo.slice(0, 7) === mes ? novo : mes + "-01";
+        redesenhar(false);
+        // O redesenho recria os botões: o foco volta ao mesmo botão de mês; se ele ficou
+        // desativado no limite, vai para o dia em foco (ou para o outro botão de mês).
+        const mesmo = corpo.querySelector(`.dp-nav[data-nav="${nav.getAttribute("data-nav")}"]:not([disabled])`);
+        const dia = corpo.querySelector(`[data-d="${foco}"]:not([disabled])`);
+        (mesmo || dia || corpo.querySelector(".dp-nav:not([disabled])"))?.focus();
+        return;
+      }
+      const dia = e.target.closest("[data-d]");
+      if (dia && !dia.disabled) return fim(dia.getAttribute("data-d"));
+      const x = e.target.closest("[data-x]");
+      if (!x) return;
+      const k = x.getAttribute("data-x");
+      if (k === "cancelar") fim(null);
+      else if (k === "limpar") fim("");
+      else if (k === "hoje" && !fora(hoje)) fim(hoje);
+    });
+    setTimeout(() => corpo.querySelector(`[data-d="${foco}"]`)?.focus(), 40);
+  });
 }
 
 // Cabeçalho padrão de tela.

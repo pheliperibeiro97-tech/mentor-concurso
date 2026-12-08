@@ -163,6 +163,17 @@ export default function renderPlanejamento(root, app) {
   ligarArquivo("#import-file", "#import-texto", "Cronograma carregado. Revise e clique em Estruturar.", "um cronograma ou plano de estudos organizado por dias/semanas: extraia as datas/dias, as disciplinas e os assuntos de cada período, preservando a estrutura temporal");
 
   focarItem(root, focoMiss);
+  // Vindo do Acompanhamento (indicador da prova, v0.31): leva ao aviso da reta final.
+  if (app.params && app.params.focoReta) {
+    app.params.focoReta = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const av = root.querySelector(".reta-aviso");
+      if (!av) return;
+      av.scrollIntoView({ behavior: "smooth", block: "center" });
+      av.classList.add("item-foco");
+      setTimeout(() => av.classList.remove("item-foco"), 2200);
+    }));
+  }
 
   bindActions(root, {
     ...pvAcoes({
@@ -1183,7 +1194,7 @@ function cronogramaCardHTML(st, store, opcoesTopico) {
     <div class="plano-h">
       <h2>Agenda de estudos</h2>
       <span class="sp"></span>
-      <span class="muted small" data-tip="Duas formas de ver o mesmo plano: Semana (por dia) e Lista (as da semana e, no fim, as avulsas, sem dia). Nada é criado sem a sua aprovação." data-tip-pos="cima-dir">${icone("info")}</span>
+      ${dicaInfo(`Duas formas de ver o mesmo plano: Semana (por dia) e Lista (as da semana e, no fim, as avulsas, sem dia). Nada é criado sem a sua aprovação.`, { pos: "cima-dir" })}
     </div>
 
     <div class="seg u-mb-16" role="group" aria-label="Visão da agenda">
@@ -1401,7 +1412,7 @@ function extrairBoxHTML(opcoesTopico, store, texto = "", top = "", estim = "", e
     `value="${esc(top)}" selected`
   );
   return `<div class="extrair-box">
-    <div class="muted small u-mb-8">Tarefas <b>avulsas</b> (sem dia): uma por linha. <b>Tempo</b> opcional no fim, ex.: <code>(45 min)</code>, <code>(1h)</code>. <b>Observação</b> opcional após <code>//</code> (ex.: <code>Ler Lei 8.112 // focar arts. 116/117</code>). <span class="muted" data-tip="Com IA conectada, além do “//”, a observação também é separada automaticamente da frase. Sem IA, use o “//” para separar a observação.">${icone("info")}</span>${iaOn ? "" : ' <i>(sem IA: cada linha vira uma tarefa; use “//” para a observação)</i>'}</div>
+    <div class="muted small u-mb-8">Tarefas <b>avulsas</b> (sem dia): uma por linha. <b>Tempo</b> opcional no fim, ex.: <code>(45 min)</code>, <code>(1h)</code>. <b>Observação</b> opcional após <code>//</code> (ex.: <code>Ler Lei 8.112 // focar arts. 116/117</code>). ${dicaInfo(`Com IA conectada, além do “//”, a observação também é separada automaticamente da frase. Sem IA, use o “//” para separar a observação.`)}${iaOn ? "" : ' <i>(sem IA: cada linha vira uma tarefa; use “//” para a observação)</i>'}</div>
     <label>Tarefas
       <textarea id="extrair-texto" rows="4" placeholder="Ex.: Ler a Lei 8.112 // atenção aos arts. 116 e 117 (45 min)&#10;Resolver 20 questões de licitações // focar na Lei 14.133 (30 min)">${esc(texto)}</textarea>
     </label>
@@ -1472,7 +1483,7 @@ function adAvulsas(st, lista = []) {
 function importPanelHTML(st, store) {
   const iaOn = store.iaDisponivel();
   return `<div class="diag-box">
-    <label class="diag-disp-label"><span class="lbl-info-linha">Adicionar à semana <span class="muted small" style="font-weight:400" data-tip="Dia numa linha (Segunda ou Segunda-feira. Tanto faz). Abaixo, UMA tarefa por linha (não precisa de “•”). Tempo opcional no fim entre parênteses: (50 min), (1h), (1h30). Observação opcional após “//”.">${icone("info")}</span></span>
+    <label class="diag-disp-label" for="import-texto"><span class="lbl-info-linha">Adicionar à semana ${dicaInfo(`Dia numa linha (Segunda ou Segunda-feira. Tanto faz). Abaixo, UMA tarefa por linha (não precisa de “•”). Tempo opcional no fim entre parênteses: (50 min), (1h), (1h30). Observação opcional após “//”.`)}</span>
       <span class="muted small" style="display:block; font-weight:400; margin:2px 0 6px">
         <b>Dia:</b> uma linha só com o dia (“Segunda” ou “Segunda-feira”, tanto faz).
         <b>Tarefas:</b> uma por linha abaixo do dia (sem precisar de “•”).
