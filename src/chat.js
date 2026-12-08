@@ -3,6 +3,7 @@
 // multi-turno no prompt) e STREAMING REAL (o texto chega token a token, com markdown
 // formatado desde o primeiro pedaço; botão Parar disponível durante a geração).
 import { iaDisponivel, responderChatStream, interpretarComando, planoDoResumo } from "./ia-provider.js";
+import { contextoRoteador, consultaDeBusca, montarConversa, LIMITES as LIM_CONVERSA } from "./chat-contexto.js";
 import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS, focoDoPedido, anexosFalamDe, resumoPropostaAnexos } from "./chat-acoes.js";
 import { lerArquivoFonte } from "./leitura-fontes.js";
 import { trechosDaFonte, selecionarTrechos } from "./fontes-multi.js";
@@ -107,6 +108,8 @@ export function montarChat(store, app) {
   fab.addEventListener("click", () => (panel.classList.contains("oculto") ? abrir() : fechar()));
   panel.querySelector(".chat-x").addEventListener("click", fechar);
   panel.querySelector(".chat-limpar").addEventListener("click", () => {
+    fila.splice(0);
+    renderFila();
     store.chatLimpar();
     for (const k of Object.keys(anexos)) delete anexos[k];
     renderAnexos();
@@ -283,6 +286,9 @@ export function montarChat(store, app) {
         const st = store.get();
         const cmd = await interpretarComando(cfg, {
           pergunta: q,
+          // As últimas falas (curtas, com teto): sem elas, «agora 10, mais difíceis» ou «refaça»
+          // não tinham a que se referir. O pedido atual vai à parte.
+          conversa: contextoRoteador(store.chatHistorico().slice(0, -1)),
           topicos: (st.topicos || []).map((t) => t.nome),
           materiais: (st.documentos || []).map((d) => rotuloDocumento(st, d)),
           resumos: (st.resumos || []).map((r) => r.titulo),
@@ -392,10 +398,10 @@ export function montarChat(store, app) {
     msgs.scrollTop = msgs.scrollHeight;
     // A proposta e o desfecho entram no histórico: sem isso, a IA da conversa via o pedido
     // «sem resposta» e o atendia em prosa na mensagem seguinte.
-    store.chatRegistrar("bot", `Propus: ${cmd.resumo || cmd.acao}`);
+    store.chatRegistrar("bot", `Propus: ${cmd.resumo || cmd.acao}`, { tipo: "acao", cmd });
     d.querySelector(".chat-acao-no").addEventListener("click", () => {
       d.querySelector(".chat-acao-btns").innerHTML = `<span class="chat-nota">Cancelado.</span>`;
-      store.chatRegistrar("bot", "Cancelado: não fiz nada.");
+      store.chatRegistrar("bot", "Cancelado: não fiz nada.", { tipo: "acao" });
     });
     d.querySelector(".chat-acao-ok").addEventListener("click", async () => {
       const btns = d.querySelector(".chat-acao-btns");
@@ -405,13 +411,13 @@ export function montarChat(store, app) {
           ? await executarComAnexos(store, app, cmd.acao, cmd.params, doAnexo)
           : await executarComando(store, app, cmd.acao, cmd.params);
         btns.outerHTML = `<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`;
-        store.chatRegistrar("bot", `✓ ${msg}`); // reabrir o chat mostra o que foi feito
+        store.chatRegistrar("bot", `✓ ${msg}`, { tipo: "acao" }); // reabrir o chat mostra o que foi feito
       } catch (e) {
         // Erro de ação (ex.: «Não encontrei o tópico») já vem em linguagem de gente; erro da IA
         // (HTTP, cota) passa pelo humanizador, como no resto do chat.
         const txt = e && (e.status || (e.code && e.code !== "TETO_IA")) ? humanizarErroIA(e) : (e && e.message) || humanizarErroIA(e);
         btns.innerHTML = `<span class="chat-nota">${icone("triangle-alert")} Não fiz nada: ${esc(txt)}</span>`;
-        store.chatRegistrar("bot", `Não consegui executar: ${txt}`);
+        store.chatRegistrar("bot", `Não consegui executar: ${txt}`, { tipo: "acao" });
       }
     });
   }
@@ -421,7 +427,11 @@ export function montarChat(store, app) {
   async function responderPergunta(q) {
     const cfg = store.get().config;
     // v0.25: com anexos, os trechos DELES vêm primeiro (é o que a pessoa acabou de mostrar).
-    const res = [...(temAnexos() ? await trechosDosAnexos(q) : []), ...(await store.recuperarTrechos(q))];
+    // Conversa anterior SEM o turno do usuário que acabou de entrar (a pergunta vai à parte).
+    const historico = store.chatHistorico().slice(0, -1);
+    // «e o prazo disso?» sozinho não acha nada: a busca leva junto a fala anterior do aluno.
+    const consulta = consultaDeBusca(q, historico);
+    const res = [...(temAnexos() ? await trechosDosAnexos(consulta) : []), ...(await store.recuperarTrechos(consulta))];
     // Cada trecho de material/resumo leva um botão que ABRE a página citada (Onda 2): conferir a
     // fonte tem de ser um toque, não uma busca manual pela apostila.
     const fontesHTML = res.length
@@ -454,8 +464,6 @@ export function montarChat(store, app) {
 
     if (iaDisponivel(cfg)) {
       const pensando = addPensando();
-      // Conversa anterior SEM o turno do usuário que acabou de entrar (a pergunta vai à parte).
-      const historico = store.chatHistorico().slice(0, -1);
       const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
       const d = document.createElement("div");
       d.className = "chat-msg bot";
@@ -516,10 +524,7 @@ export function montarChat(store, app) {
           rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
         }
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
-        if (cfg.iaProvider === "gemini") {
-          const nEnv = res.filter((x) => x.tipo !== "guia").length;
-          rodape += `<p class="chat-nota muted">${icone("send")} Enviado ao Google (Gemini): a pergunta, a conversa recente${nEnv ? ` e ${plural(nEnv, "trecho", "trechos")}` : ""}. Nada mais do seu material saiu do aparelho.</p>`;
-        }
+        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn });
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = `<p>${md(textoFinal)}</p>` + rodape;
         msgs.scrollTop = msgs.scrollHeight;
@@ -568,6 +573,21 @@ export function montarChat(store, app) {
     }
   }
 
+  // Rodapé «Enviado ao Google»: o resumo numa linha e, ao abrir, a lista do que saiu.
+  function notaEnvio(historico, res, { web }) {
+    const { nFalas, nAnteriores } = montarConversa(historico);
+    const nTrechos = res.filter((x) => x.tipo !== "guia").length;
+    const resumo = [
+      "a pergunta",
+      nFalas ? plural(nFalas, "mensagem recente", "mensagens recentes") : "nenhuma mensagem anterior",
+      nAnteriores ? "um resumo curto do começo da conversa" : "",
+      "o panorama do seu estudo",
+      nTrechos ? plural(nTrechos, "trecho", "trechos") : "",
+    ].filter(Boolean);
+    const ult = resumo.pop();
+    return `<details class="chat-envio chat-nota muted"><summary>${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}. Ver o que foi</summary>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web }))}</details>`;
+  }
+
   // O rotulo diz o que esta REALMENTE acontecendo. Antes era sempre "lendo seu material":
   // mentira quando o app so esta interpretando o pedido, e mentira maior ainda para quem nao
   // importou material nenhum.
@@ -581,16 +601,60 @@ export function montarChat(store, app) {
     return d;
   }
 
+  // UMA RESPOSTA DE CADA VEZ (etapa 1). Antes, a 2ª mensagem enviada enquanto a 1ª resposta
+  // chegava disparava outra resposta em paralelo: ela saía sem a 1ª no contexto, e as duas
+  // entravam no histórico fora de ordem. Agora a mensagem nova espera na fila, visível e
+  // cancelável, e só entra na conversa quando a anterior termina.
+  let ocupado = false;
+  const fila = [];
+  const avisoFila = document.createElement("div");
+  avisoFila.className = "chat-fila";
+  avisoFila.hidden = true;
+  avisoFila.setAttribute("role", "status");
+  panel.querySelector(".chat-anexos").before(avisoFila);
+  function renderFila() {
+    avisoFila.hidden = !fila.length;
+    if (!fila.length) { avisoFila.innerHTML = ""; return; }
+    const ult = fila[fila.length - 1];
+    avisoFila.innerHTML = `${icone("clock-3")}<span class="chat-fila-txt">${fila.length === 1 ? "1 mensagem na fila" : `${fila.length} mensagens na fila`}: «${esc(ult.length > 60 ? ult.slice(0, 59) + "…" : ult)}». Envio quando eu terminar a resposta.</span><button type="button" class="lnk chat-fila-x">Tirar da fila</button>`;
+    avisoFila.querySelector(".chat-fila-x").addEventListener("click", () => {
+      // Devolve o texto ao campo, para não perder o que foi escrito.
+      const txt = fila.splice(0).join("\n");
+      input.value = input.value.trim() ? `${input.value}\n${txt}` : txt;
+      ajustarAltura();
+      renderFila();
+      input.focus();
+    });
+  }
+  async function processar(q) {
+    ocupado = true;
+    try {
+      // Se a conversa ainda mostra só a saudação, limpa antes do 1º turno real.
+      if (!store.chatHistorico().length) msgs.innerHTML = "";
+      add(esc(q), "user");
+      store.chatRegistrar("user", q); // memória (multi-turno + rehidratação)
+      await new Promise((ok) => setTimeout(ok, 120));
+      await responder(q);
+    } catch (e) {
+      console.warn("[chat] resposta falhou:", e);
+    } finally {
+      ocupado = false;
+      const prox = fila.shift();
+      renderFila();
+      if (prox != null) processar(prox);
+    }
+  }
   function enviar(texto) {
     const q = (texto != null ? texto : input.value).trim();
     if (!q) return;
-    // Se a conversa ainda mostra só a saudação, limpa antes do 1º turno real.
-    if (!store.chatHistorico().length) msgs.innerHTML = "";
-    add(esc(q), "user");
-    store.chatRegistrar("user", q); // memória (multi-turno + rehidratação)
     input.value = "";
     ajustarAltura();
-    setTimeout(() => responder(q), 120);
+    if (ocupado) {
+      fila.push(q);
+      renderFila();
+      return;
+    }
+    processar(q);
   }
   panel.querySelector("#chat-send").addEventListener("click", () => enviar());
   // v0.25: Esc fecha o chat solto (com o foco dentro dele e sem janela aberta por cima).
@@ -664,6 +728,36 @@ export function montarChat(store, app) {
 // Marcador que a IA põe no início de uma resposta que só pede esclarecimento (ia-provider.js).
 // Some do texto, inclusive enquanto chega aos pedaços («[escla…»).
 const MARCA_ESCLARECIMENTO = /^\s*\[esclarecimento\]\s*/i;
+// O QUE SAI PARA A IA (etapa 1 do Mentor), em linguagem de gente. A mesma lista aparece na
+// saudação (antes do 1º envio, em termos gerais) e no rodapé de cada resposta (com os números
+// daquela chamada). Tem de bater com o código: chat-contexto.js (conversa), store.contextoChatMentor
+// (panorama), ia-provider.interpretarComando (roteador) e store.recuperarTrechos (busca).
+const milhar = (n) => n.toLocaleString("pt-BR");
+function itensEnvio(store, { nFalas = null, nAnt = 0, nTrechos = null, web = false } = {}) {
+  const st = store.get();
+  const temIndice = !!(st.embeddings && st.embeddings.itens && st.embeddings.itens.length);
+  const L = LIM_CONVERSA;
+  return [
+    nFalas == null
+      ? `<b>A conversa recente:</b> a sua mensagem e até ${L.mensagens} falas anteriores (no máximo ${milhar(L.charsConversa)} caracteres). Ações do app vão como nota curta.`
+      : `<b>A conversa recente:</b> a sua mensagem e ${plural(nFalas, "fala anterior", "falas anteriores")} (no máximo ${L.mensagens} e ${milhar(L.charsConversa)} caracteres). Ações do app vão como nota curta.`,
+    `<b>Do começo da conversa,</b> só os seus pedidos, encurtados (até ${L.charsResumo} caracteres)${nAnt ? `: ${plural(nAnt, "fala ficou", "falas ficaram")} de fora por inteiro` : ""}. A conversa completa fica salva no app (e na sua nuvem, se a sincronização estiver ligada).`,
+    `<b>Um panorama do seu estudo</b> (até ${milhar(6000)} caracteres): concurso e data da prova, metas e tempo feito, cobertura do edital, acerto, cobertura e tempo por disciplina, até 8 tópicos mais fracos, revisões e flashcards vencidos, simulados, quando você rende mais, tarefas de hoje, a última análise e o plano do Mentor, e a memória do Mentor sobre você.`,
+    nTrechos == null
+      ? `<b>Trechos</b> do seu material ou dos anexos ligados à pergunta (até 6), nunca o material inteiro.`
+      : nTrechos
+        ? `<b>${plural(nTrechos, "trecho", "trechos")}</b> do seu material ou dos anexos, os mais ligados à pergunta; nunca o material inteiro.`
+        : `<b>Nenhum trecho</b> do seu material.`,
+    `<b>Antes, para saber se é um pedido de ação:</b> a mensagem, as últimas ${L.roteadorFalas} falas (até ${milhar(L.roteadorChars)} caracteres) e os nomes de até 60 tópicos, materiais e resumos, além dos nomes dos anexos.`,
+    temIndice ? `<b>Busca por significado:</b> o texto da busca também vai ao Google para achar os trechos.` : "",
+    web ? `<b>Buscar na web ligada:</b> o Gemini pesquisa a pergunta na Busca Google.` : "",
+    `Nada é criado nem alterado no app sem o seu «Confirmar».`,
+  ].filter(Boolean);
+}
+function htmlEnvio(itens) {
+  return `<ul class="chat-envio-lista">${itens.map((t) => `<li>${t}</li>`).join("")}</ul>`;
+}
+
 function semMarcaEsclarecimento(t) {
   const s = String(t || "");
   const ini = s.trimStart().toLowerCase();
@@ -839,5 +933,6 @@ function msgInicial(store, rota) {
           cap("Quero treinar a letra da lei", "Treinar ou ler a letra da lei e da jurisprudência"),
         ])}
       </div>
+      ${st.config && st.config.iaProvider === "gemini" ? `<details class="chat-envio-info"><summary>${icone("send")}<span>O que vai para a IA (Google Gemini)</span>${icone("chevron-right")}</summary>${htmlEnvio(itensEnvio(store))}</details>` : ""}
     </div>`;
 }

@@ -1,5 +1,6 @@
 import { medidor, estimarTokens, tetoDaConfig } from "./ia-uso.js";
 import { extrairCitacoes } from "./citacoes.js";
+import { montarConversa } from "./chat-contexto.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -1199,12 +1200,13 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
       " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
       "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
       "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.") + naoCria;
-  // Conversa anterior (últimos turnos) + pergunta atual com o contexto RAG.
-  const turnos = (historico || [])
-    .slice(-6)
-    .filter((m) => m && m.texto)
-    .map((m) => ({ role: m.who === "user" ? "user" : "model", parts: [{ text: corta(m.texto, 1500) }] }));
-  const contents = [...turnos, { role: "user", parts: [{ text: `${perfilLinha}PERGUNTA: ${pergunta}\n\n${ancora}` }] }];
+  // Conversa: só o recente (até 8 falas e 6.000 caracteres, com as ações como nota curta) e um
+  // resumo curto dos pedidos antigos. O histórico inteiro fica no app (src/chat-contexto.js).
+  const { turnos, resumo } = montarConversa(historico || []);
+  const resumoLinha = resumo
+    ? `RESUMO DO INÍCIO DA CONVERSA (só os pedidos do aluno, encurtados; o resto ficou de fora):\n${resumo}\n\n`
+    : "";
+  const contents = [...turnos, { role: "user", parts: [{ text: `${perfilLinha}${resumoLinha}PERGUNTA: ${pergunta}\n\n${ancora}` }] }];
 
   if (cfg.iaProvider !== "gemini") {
     // claude-cli: sem streaming — usa a rota clássica e entrega o texto inteiro.
@@ -2871,7 +2873,7 @@ function normalizaNota(n) {
 // (ação a executar no app, após confirmação) ou apenas uma PERGUNTA.
 // Retorna { acao, params, resumo }. acao=null => trate como pergunta (RAG).
 // ---------------------------------------------------------------------------
-export async function interpretarComando(cfg, { pergunta, topicos = [], materiais = [], resumos = [], anexos = [] }) {
+export async function interpretarComando(cfg, { pergunta, conversa = "", topicos = [], materiais = [], resumos = [], anexos = [] }) {
   const lista = (arr) => (arr || []).slice(0, 60).join(" · ") || "(nenhum)";
   const system =
     "Você é o ROTEADOR de comandos de um app de estudos para concursos. Decida se a mensagem é " +
@@ -2910,10 +2912,18 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
         "Com arquivos anexados, pedido de gerar (questões, itens C/E, flashcards, resumo, mapa) que não aponte OUTRA fonte já salva " +
         "usa os anexos: escolha a ação normal com origem:'anexos' e alvo = o assunto pedido (ou '' se for o arquivo inteiro).\n"
       : "") +
+    "CONVERSA RECENTE (quando vier): serve SÓ para entender a MENSAGEM ATUAL. Decida pela mensagem atual; nunca " +
+    "execute de novo um pedido antigo. Se a mensagem atual AJUSTA uma proposta ou geração anterior (ex.: «agora 10», " +
+    "«mais difíceis», «refaça no estilo da FCC», «só sobre prazos», «troque para Certo/Errado»), devolva a MESMA ação " +
+    "da proposta anterior com os parâmetros dela, alterados só no que o ajuste pede; o resumo diz o novo pedido inteiro. " +
+    "Se a mensagem atual for pergunta ou comentário sobre a proposta (ex.: «por que esse tópico?»), é PERGUNTA.\n" +
     "Use EXATAMENTE os nomes existentes quando o usuário se referir a um tópico/material/resumo. " +
     "Não invente nomes. Se um dado essencial faltar, deixe null (quem executa pedirá). " +
     'Responda SÓ JSON: {"acao":<string|null>,"params":{...},"resumo":<frase curta, 1ª pessoa, do que será feito p/ o usuário confirmar, ex.: "Criar 5 flashcards (nível médio) de Atos administrativos.">}.';
-  const obj = (await chamar(cfg, { system, user: pergunta, json: true, temperature: 0.1 })) || {};
+  const user = conversa
+    ? `CONVERSA RECENTE (só para resolver referências; não execute pedidos antigos):\n${conversa}\n\nMENSAGEM ATUAL: ${pergunta}`
+    : pergunta;
+  const obj = (await chamar(cfg, { system, user, json: true, temperature: 0.1 })) || {};
   return { acao: obj.acao || null, params: obj.params || {}, resumo: obj.resumo || "" };
 }
 

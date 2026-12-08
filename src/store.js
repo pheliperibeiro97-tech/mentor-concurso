@@ -10392,11 +10392,21 @@ export const store = {
   chatHistorico() {
     return Array.isArray(state.chatHistorico) ? state.chatHistorico : [];
   },
-  chatRegistrar(who, texto) {
+  // Etapa 1 do Mentor (08/12/2026): o histórico LOCAL guarda a conversa toda (até 200 registros;
+  // antes, 30). O que vai à IA é outra coisa, recortado e com teto (src/chat-contexto.js).
+  // `extra.tipo = "acao"` marca as linhas que o app grava ao propor/executar («Propus», «✓»),
+  // que viram nota curta e não ocupam o lugar da conversa; `extra.cmd` guarda a ação proposta
+  // (nome e parâmetros), para «agora 10, mais difíceis» ajustar a proposta certa.
+  chatRegistrar(who, texto, extra = null) {
     if (!texto || !String(texto).trim()) return;
     if (!Array.isArray(state.chatHistorico)) state.chatHistorico = [];
-    state.chatHistorico.push({ who: who === "user" ? "user" : "bot", texto: String(texto).slice(0, 4000), data: nowISO() });
-    if (state.chatHistorico.length > 30) state.chatHistorico = state.chatHistorico.slice(-30);
+    const reg = { who: who === "user" ? "user" : "bot", texto: String(texto).slice(0, 4000), data: nowISO() };
+    if (extra && extra.tipo === "acao") reg.tipo = "acao";
+    if (extra && extra.cmd && extra.cmd.acao) {
+      try { reg.cmd = JSON.parse(JSON.stringify({ acao: extra.cmd.acao, params: extra.cmd.params || {} }).slice(0, 600)); } catch (_) { reg.cmd = { acao: extra.cmd.acao }; }
+    }
+    state.chatHistorico.push(reg);
+    if (state.chatHistorico.length > 200) state.chatHistorico = state.chatHistorico.slice(-200);
     commit();
   },
   chatLimpar() {

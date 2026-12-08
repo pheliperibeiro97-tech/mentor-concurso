@@ -10179,3 +10179,26 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .diag2-disc-ctl { width: 100%; justify-content: space-between; }
   .diag2-tempos { flex-wrap: wrap; }
 }
+
+/* ===== Etapa 1 do Mentor: fila do chat e o que vai para a IA ===== */
+/* A 2ª mensagem enviada durante uma resposta espera aqui, à vista e cancelável. */
+#chat-panel .chat-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 12px 6px; padding: 7px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: var(--fs-xs); color: var(--muted); background: var(--surface-2); }
+#chat-panel .chat-fila[hidden] { display: none; }
+#chat-panel .chat-fila > svg { width: 14px; height: 14px; flex: none; }
+#chat-panel .chat-fila-txt { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+#chat-panel .chat-fila-x { font-size: var(--fs-xs); min-height: 32px; }
+/* Rodapé «Enviado ao Google»: uma linha; abrir mostra a lista do que saiu. */
+#chat-panel .chat-envio summary { cursor: pointer; list-style: none; }
+#chat-panel .chat-envio summary::-webkit-details-marker { display: none; }
+#chat-panel .chat-envio summary svg { width: 12px; height: 12px; vertical-align: -2px; }
+#chat-panel .chat-envio summary:focus-visible, #chat-panel .chat-envio-info summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+#chat-panel .chat-envio-lista { margin: 6px 0 2px; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-2); }
+#chat-panel .chat-envio-lista b { color: var(--text); font-weight: var(--fw-semibold); }
+/* Na saudação: o mesmo conteúdo, antes do 1º envio. */
+#chat-panel .chat-envio-info { margin-top: 12px; font-size: var(--fs-xs); }
+#chat-panel .chat-envio-info summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--muted); font-weight: var(--fw-medium); padding: 6px 2px; min-height: 32px; }
+#chat-panel .chat-envio-info summary::-webkit-details-marker { display: none; }
+#chat-panel .chat-envio-info summary:hover { color: var(--text); }
+#chat-panel .chat-envio-info summary > span { flex: 1; }
+#chat-panel .chat-envio-info summary svg { width: 14px; height: 14px; flex: none; transition: transform var(--dur-1); }
+#chat-panel .chat-envio-info[open] summary svg:last-child { transform: rotate(90deg); }
