@@ -8,6 +8,25 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.31.0",
+    data: "dezembro/2026",
+    titulo: "Acompanhamento novo, reta final configurável e simulado da semana",
+    itens: [
+      "Atualize todos os aparelhos (computador e navegador). Os dados continuam compatíveis, mas num aparelho antigo a reta final volta a começar 30 dias antes e o simulado da semana aparece como uma tarefa comum.",
+      "Acompanhamento reorganizado: «O que fazer agora» no topo, depois os indicadores (cada um leva aonde você age), Metas e Revisões, Constância com «Ver mês» e blocos que abrem com um resumo à vista. As anotações das sessões aparecem na própria linha do histórico, com os filtros «Com anotação» e «Com questões».",
+      "«Sua semana»: um resumo calculado pelo app (tempo e meta, tarefas, questões, revisões, caderno de erros, disciplinas e prova). As tarefas contam o que estava previsto até hoje; as dos próximos dias aparecem à parte e não contam como atraso. «Explicar com IA» é opcional e traz até 3 ajustes, cada um com link para onde se faz a mudança.",
+      "A semana do app vai de segunda a domingo em toda parte: meta semanal, resumo, comparação com a semana anterior e gráficos semanais.",
+      "Gráfico «Tempo em foco» abre em 7 dias. Quem tinha deixado em 14 volta a 7 (basta escolher de novo); a partir desta versão, sua escolha fica guardada.",
+      "Controles do app no lugar dos do sistema: listas, seletor de data (funciona pelo teclado) e caixas de marcar. Os «?» viraram «i», que também abrem pelo teclado.",
+      "Impressão: escolha as partes, sem repetição; gráficos saem como imagem e nada de botão no papel. Todo papel sai no tema claro, mesmo com o app no escuro.",
+      "Reta final: escolha quando ela começa (30, 45, 60 ou 90 dias antes da prova, em Configurações ▸ Estudo). O mesmo valor vale para o aviso, o Hoje, os pontos de atenção, «Montar a semana» e as avulsas.",
+      "Simulado da semana: na reta, até um por semana, no dia com mais tempo livre e nunca nos últimos 7 dias antes da prova. Usa uma prova importada que você ainda não fez ou monta um com o seu banco, pela relevância do edital.",
+      "Semana da prova: só revisão e refazer erros, com um checklist preso à data da prova. Revisões vencidas na reta seguem a relevância (Altíssima primeiro) e, em cada grupo, a mais atrasada primeiro; nenhuma some.",
+      "Ordem dentro do dia: arraste a tarefa no próprio dia ou use Alt+↑/↓; no celular, «Subir/Descer no dia» no menu ⋯. Mudar de dia põe a tarefa no fim do dia.",
+      "«Refinar com IA» nas sugestões de avulsas: a IA só propõe tirar ou acrescentar, e nada muda sem você confirmar.",
+    ],
+  },
+  {
     v: "0.29.0",
     data: "dezembro/2026",
     titulo: "Planejamento mais leve, reta final automática e relevância «Sem classificação»",
