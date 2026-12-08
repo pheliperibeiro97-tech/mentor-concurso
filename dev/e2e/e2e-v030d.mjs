@@ -67,9 +67,13 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
   for (const [ini, dias, dentro] of casos) {
     await p.evaluate((n) => window.app.store.setRetaDias(n), ini);
     await provaEm(p, dias); await p.waitForTimeout(150);
-    const r = await p.evaluate(() => { const s = window.app.store; return { rf: s.retaFinal().ativo, ponto: s._pontosBrutos().some((x) => x.key === "reta"), plano: s.gerarPlanoSemana().macro.reta, chip: !!document.querySelector(".tb-chip.urg") }; });
-    ok(`Reta ${ini}: prova em ${dias} dias → ${dentro ? "dentro" : "fora"} (estado, ponto de atenção, plano e topo concordam)`, r.rf === dentro && r.ponto === dentro && r.plano === dentro && r.chip === dentro, JSON.stringify(r));
+    const r = await p.evaluate(() => { const s = window.app.store; return { rf: s.retaFinal().ativo, ponto: s._pontosBrutos().some((x) => x.key === "reta"), plano: s.gerarPlanoSemana().macro.reta, refino: s.candidatosRefinoAvulsas([]).reta, chip: !!document.querySelector(".tb-chip.urg") }; });
+    ok(`Reta ${ini}: prova em ${dias} dias → ${dentro ? "dentro" : "fora"} (estado, ponto de atenção, plano, refino com IA e topo concordam)`, r.rf === dentro && r.ponto === dentro && r.plano === dentro && r.refino === dentro && r.chip === dentro, JSON.stringify(r));
   }
+  // Refino com IA (#150) na semana da prova: os candidatos só podem «Refazer erros».
+  await p.evaluate(() => window.app.store.setRetaDias(30)); await provaEm(p, 5);
+  const ref = await p.evaluate(() => window.app.store.candidatosRefinoAvulsas([]));
+  ok("Refino com IA na semana da prova: todo candidato é fixo e só «Refazer erros»", ref.reta && ref.semanaFinal && ref.candidatos.length > 0 && ref.candidatos.every((c) => c.fixo && /^Refazer \d+ erros? de /.test(c.fixo.titulo)), JSON.stringify(ref.candidatos.map((c) => c.fixo && c.fixo.titulo)).slice(0, 300));
   ok("Limites da faixa: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
