@@ -1717,6 +1717,25 @@ export async function refinarAvulsas(cfg, { lista, candidatos, contexto, reta })
   return r && typeof r === "object" ? r : {};
 }
 
+// EXPLICAR A SEMANA (v0.31, Acompanhamento): recebe só o resumo calculado pelo app e devolve um
+// comentário curto e até 3 ajustes, cada um apontando para um lugar do app (lista fechada). O app
+// confere tudo (resumo-semana.js). Responde só JSON.
+export async function explicarSemana(cfg, { resumo }) {
+  const system =
+    "Você é um mentor de estudos para concursos. Recebe o RESUMO DA SEMANA de um aluno, calculado pelo app " +
+    "(tempo × meta, tarefas, questões, revisões, caderno de erros, disciplinas e prova). Devolva: (1) `comentario`: " +
+    "2 a 4 frases em linguagem simples, dizendo o que está bom e o que pede atenção, só com base nos números recebidos " +
+    "(não invente dado); (2) `ajustes`: no máximo 3, concretos e para a próxima semana ou os próximos dias, cada um " +
+    "{texto:<uma frase>, onde:'planejamento'|'revisoes'|'erros'|'pratica'|'edital'} indicando onde o aluno faz o ajuste. " +
+    "Se a semana está boa, devolva ajustes vazio. Responda só JSON.";
+  const user = `Resumo da semana:
+${resumo}
+
+Responda EXATAMENTE: {"comentario":"...","ajustes":[{"texto":"...","onde":"planejamento"}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0.3 });
+  return r && typeof r === "object" ? r : {};
+}
+
 // ESTRUTURAR CRONOGRAMA externo (cursinho/mentor) em tarefas. Detecta o dia da semana
 // quando houver (0=Dom..6=Sáb) e a categoria; senão deixa null. Responde só JSON.
 // `literal` (opcional, default true): modo FIEL — a IA só SEPARA/NORMALIZA o texto colado

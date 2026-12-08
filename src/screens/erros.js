@@ -30,6 +30,12 @@ export default function renderErros(root, app) {
     filtroTop.sel = [app.params.topicoId];
     app.params.topicoId = null;
   }
+  // Vindo do Acompanhamento («Onde você mais erra», v0.31): pré-filtra pela disciplina inteira.
+  if (app.params && app.params.disciplinaId) {
+    const tops = st.topicos.filter((t) => t.disciplinaId === app.params.disciplinaId).map((t) => t.id);
+    if (tops.length) filtroTop.sel = tops;
+    app.params.disciplinaId = null;
+  }
   // Vindo do Estudar ("Abrir Caderno de Erros"): pré-filtra pela fonte (lei/juris).
   if (app.params && app.params.fonteFiltro) {
     filtroFonte = app.params.fonteFiltro;

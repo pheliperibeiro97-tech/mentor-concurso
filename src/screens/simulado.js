@@ -3,7 +3,7 @@
 // final e é COMPOSTO POR MATÉRIA (cotas: X questões de cada disciplina), como uma prova
 // real. Tem modos rápidos, tempo sugerido, embaralho das alternativas e resultado por
 // matéria. Cada resposta vira tentativa (Caderno de Erros + Diagnóstico).
-import { bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md } from "../ui.js";
+import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md } from "../ui.js";
 import { esc, fmtMMSS, fmtTempo, pct } from "../util.js";
 import { icone } from "../icones.js";
 import { comentarSimulado } from "../ia-provider.js";
@@ -357,7 +357,7 @@ function renderSetup(root, app, st, formato) {
             <div class="sim-iniciar">
               <div class="sim-iniciar-resumo">
                 <span class="sim-total"><b>${total}</b> ${rotTotal(total)} ${total === 1 ? "selecionada" : "selecionadas"}</span>
-                <span class="muted small" data-tip="O gabarito só aparece ao finalizar. Os erros vão para o Caderno de Erros e o tempo para o Acompanhamento.">${icone("info")} Como funciona o simulado</span>
+                <span class="muted small sim-como">${dicaInfo("O gabarito só aparece ao finalizar. Os erros vão para o Caderno de Erros e o tempo para o Acompanhamento.", { assunto: "o simulado" })} Como funciona o simulado</span>
               </div>
               <button class="btn btn-primary btn-lg" data-action="iniciar" ${total ? "" : "disabled"}>${icone("play")} Iniciar${total ? ` · ${total} ${rotTotal(total)}` : ""}</button>
             </div>`
@@ -911,7 +911,7 @@ function renderResultado(root, app, st, formato) {
             <input type="checkbox" data-action="toggle-cebraspe"${cebraspeAtivo ? " checked" : ""}>
             <span>Correção com desconto (estilo Cebraspe)</span>
           </label>
-          <span class="sim-ceb-info" data-tip="Cada erro anula um acerto; questões em branco não contam.">${icone("info")}</span>
+          ${dicaInfo(`Cada erro anula um acerto; questões em branco não contam.`)}
           <div class="muted small sim-ceb-aviso">Critério específico de bancas que descontam (Cebraspe/Cespe). Nem toda prova C/E usa esse critério.</div>
         </div>`
       : "";

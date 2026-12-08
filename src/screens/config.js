@@ -3,7 +3,7 @@
 // (inclusive quando uma sincronização termina), e um bloco montado à mão sumia sozinho.
 let senhaVisivel = false;
 let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
-import { bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
+import { dicaInfo, bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
 import { pesoTexto, encolheriaTexto, guardarCopiaObrigatoria, montarCopiaProtegida, dispositivoId } from "../sync.js";
 import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
@@ -34,7 +34,7 @@ function cartaoGastoIA(cfg) {
   const linha = (rot, x) => `<p class="small u-m-0"><b>${rot}:</b> ${x.chamadas} ${x.chamadas === 1 ? "chamada" : "chamadas"} · ${milTokens(x.entrada)} tokens enviados · ${milTokens(x.saida)} recebidos · <b>${usd(x.usd)}</b></p>`;
   const bloqueado = !v.ok;
   return `<section class="card">
-    <h3>${icone("bar-chart-3")} Gasto com IA <span class="muted small" data-tip="Estimativa com os tokens que o Google informa em cada resposta. A fatura é do Google. Os preços do Flash-Lite e do Flash foram conferidos na página oficial em 29/11/2026; os outros modelos estão propositalmente altos.">${icone("info")}</span></h3>
+    <h3>${icone("bar-chart-3")} Gasto com IA ${dicaInfo(`Estimativa com os tokens que o Google informa em cada resposta. A fatura é do Google. Os preços do Flash-Lite e do Flash foram conferidos na página oficial em 29/11/2026; os outros modelos estão propositalmente altos.`)}</h3>
     ${linha("Hoje", r.dia)}
     ${linha("Este mês", r.mes)}
     <p class="muted small u-mt-4">Conta só o que <b>este aparelho</b> gastou. Com a chave gratuita o Google não cobra (mas usa os dados para treino); com o faturamento ativo, estes são os valores estimados.</p>
@@ -180,6 +180,9 @@ export default function renderConfig(root, app) {
   const { store } = app;
   // Atalho de outra tela para uma aba (v0.30d: «mudar» no aviso de reta final abre «Estudo»).
   if (app.params && app.params.aba) { abaCfg = app.params.aba; app.params.aba = null; }
+  // Campo a destacar (v0.31: «Definir em Configurações» e «Ajustar» do Acompanhamento).
+  let focoCampo = null;
+  if (app.params && app.params.focoCampo) { focoCampo = app.params.focoCampo; app.params.focoCampo = null; }
   const st = store.get();
   const cfg = st.config;
   const c = st.concurso;
@@ -402,7 +405,7 @@ export default function renderConfig(root, app) {
     <p class="cfg-grupo-sub">A camada de IA que orquestra questões, flashcards, correção e chat. O núcleo do app funciona sem ela.</p>
 
     <section class="card">
-      <h3>${icone("bot")} Camada de IA <span class="muted small" data-tip="O essencial funciona offline. A IA é só orquestradora (com selo de origem) e a chave fica salva apenas na sua máquina.">${icone("info")}</span></h3>
+      <h3>${icone("bot")} Camada de IA ${dicaInfo(`O essencial funciona offline. A IA é só orquestradora (com selo de origem) e a chave fica salva apenas na sua máquina.`)}</h3>
       <p class="muted small">Conecte uma chave para liberar os recursos de IA.</p>
       <p class="small">Status: ${iaDisponivel(cfg) ? '<b style="color:var(--success)">IA conectada</b> ' : '<b>Offline</b> (funções de IA bloqueadas)'}</p>
       <div class="form-row">
@@ -438,7 +441,7 @@ export default function renderConfig(root, app) {
       </label>
       ${
         cfg.iaProvider === "gemini"
-          ? `<label>Chave reserva <span class="muted small" data-tip="Opcional. Use uma 2ª chave grátis do Gemini (de outra conta Google). Ela só entra em ação automaticamente quando a chave principal estoura a cota diária (erro 429): no uso normal, a principal é sempre usada.">${icone("info")}</span>
+          ? `<label for="cfg-key2">Chave reserva ${dicaInfo(`Opcional. Use uma 2ª chave grátis do Gemini (de outra conta Google). Ela só entra em ação automaticamente quando a chave principal estoura a cota diária (erro 429): no uso normal, a principal é sempre usada.`)}
         <input id="cfg-key2" type="password" value="" autocomplete="off" placeholder="${temReservaSalva ? "chave salva · deixe em branco para manter" : "opcional. Entra só quando a principal esgota a cota"}" ${iaInativa ? "disabled" : ""} />
         ${temReservaSalva ? `<button type="button" class="lnk cfg-key-limpar" data-action="limpar-chave" data-alvo="iaKeyReserva">${icone("trash-2")} remover a chave reserva</button>` : ""}
       </label>`
@@ -866,6 +869,17 @@ export default function renderConfig(root, app) {
   // testar sem redigitar diria "cole a chave" com a chave salva funcionando.
   const chaveEmUso = (seletor, campo) => (root.querySelector(seletor)?.value || "").trim() || (store.get().config[campo] || "").trim();
 
+  if (focoCampo) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = root.querySelector(`#${focoCampo}`);
+      if (!el) return;
+      const alvo = el.closest(".form-row, .cfg-prova-linha, label") || el;
+      alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+      alvo.classList.add("item-foco");
+      setTimeout(() => alvo.classList.remove("item-foco"), 2200);
+      if (!el.disabled) el.focus({ preventScroll: true });
+    }));
+  }
   bindActions(root, {
     // Reta final (v0.30d): um valor só para o app inteiro.
     "cfg-reta-dias": (el) => {

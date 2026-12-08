@@ -2,6 +2,7 @@
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { validarRefinoAvulsas } from "./refino-avulsas.js";
+import { textoResumoSemana, validarExplicacaoSemana } from "./resumo-semana.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
@@ -8787,10 +8788,10 @@ export const store = {
     const dia = (iso) => (iso || "").slice(0, 10);
     const somaTempo = (pred) => state.sessoes.filter((s) => pred(dia(s.data))).reduce((a, s) => a + (s.tempoSeg || 0), 0);
     const tempoHoje = somaTempo((d) => d === hoje);
-    const tempoSemana = somaTempo((d) => {
-      const n = daysBetween(d, hoje);
-      return n >= 0 && n < 7;
-    });
+    // Semana da meta semanal = a semana do Planejamento (segunda até hoje), v0.31. Antes eram os
+    // últimos 7 dias, e o Acompanhamento mostrava dois números diferentes para «a semana».
+    const iniSemana = inicioSemanaISO(hoje);
+    const tempoSemana = somaTempo((d) => d >= iniSemana && d <= hoje);
     const tempoMes = somaTempo((d) => d.slice(0, 7) === mesAtual);
 
     let diasProva = null;
@@ -10196,6 +10197,75 @@ export const store = {
     return { atual: agg(domAtual, hoje), anterior: agg(domAnterior, fimAnterior) };
   },
 
+  // RESUMO DA SEMANA (v0.31, Acompanhamento): calculado pelo app, sem IA. A semana é a do
+  // Planejamento (segunda a domingo, semanaAtual); a comparação usa os mesmos dias da semana
+  // anterior (segunda até o mesmo dia da semana), para não comparar semana parcial com inteira.
+  resumoSemana(refISO = todayISO()) {
+    const hoje = refISO;
+    const dias = this.semanaAtual(hoje);
+    const ini = dias[0], fim = dias[6];
+    const iniAnt = addDays(ini, -7), fimAnt = addDays(hoje, -7);
+    const no = (d, a, b) => { const x = d ? diaLocal(d) : ""; return x >= a && x <= b; };
+    const discDoTop = new Map(state.topicos.map((t) => [t.id, t.disciplinaId]));
+    let tempoSeg = 0, tempoAntSeg = 0, sessoes = 0;
+    const porDisc = new Map();
+    for (const s of state.sessoes) {
+      if (no(s.data, ini, hoje)) {
+        tempoSeg += s.tempoSeg || 0; sessoes++;
+        const d = s.topicoId ? discDoTop.get(s.topicoId) : null;
+        if (d) porDisc.set(d, (porDisc.get(d) || 0) + (s.tempoSeg || 0));
+      } else if (no(s.data, iniAnt, fimAnt)) tempoAntSeg += s.tempoSeg || 0;
+    }
+    // Tarefas da semana: datadas + rotina, a semana inteira. Atrasadas: dia que já passou.
+    let planejadas = 0, concluidas = 0, atrasadas = 0;
+    for (const d of dias) {
+      for (const t of this.tarefasDoDia(d)) {
+        planejadas++;
+        if (t.concluida) concluidas++;
+        else if (d < hoje) atrasadas++;
+      }
+    }
+    const avulsasFeitas = state.missoes.filter((m) => !m.data && m.concluida && m.concluidaEm && m.concluidaEm >= ini && m.concluidaEm <= hoje).length;
+    // Questões da semana (Prática + registro manual nas sessões), como no comparativo.
+    const cmp = this.comparativoSemana();
+    let qTot = 0, qOk = 0;
+    for (const t of state.tentativas) if (no(t.data, ini, hoje)) { qTot++; if (t.acertou) qOk++; }
+    for (const s of state.sessoes) if (no(s.data, ini, hoje)) { qTot += (s.qAcertos || 0) + (s.qErros || 0); qOk += s.qAcertos || 0; }
+    // Erros do caderno: novos = questões erradas pela 1ª vez nesta semana (e erros manuais
+    // criados nela); resolvidos = questões que estavam erradas e cuja última tentativa, nesta
+    // semana, foi um acerto.
+    const porQ = new Map();
+    for (const t of state.tentativas) { if (!porQ.has(t.questaoId)) porQ.set(t.questaoId, []); porQ.get(t.questaoId).push(t); }
+    let errosNovos = 0, errosResolvidos = 0;
+    for (const ts of porQ.values()) {
+      ts.sort((a, b) => ((a.data || "") < (b.data || "") ? -1 : 1));
+      const primErro = ts.find((t) => !t.acertou);
+      if (primErro && !primErro.foraDoCaderno && no(primErro.data, ini, hoje)) errosNovos++;
+      const ult = ts[ts.length - 1];
+      if (primErro && ult.acertou && no(ult.data, ini, hoje) && (primErro.data || "") < (ult.data || "")) errosResolvidos++;
+    }
+    errosNovos += (state.errosManuais || []).filter((e) => no(e.data, ini, hoje)).length;
+    const revCont = this.revisoesResumoContagem();
+    const revFeitas = (state.revisoesFeitas || []).filter((x) => no(x.data, ini, hoje)).length;
+    // Disciplina mais e menos estudada na semana (só as que têm tópico no edital).
+    const discs = state.disciplinas.filter((d) => state.topicos.some((t) => t.disciplinaId === d.id)).map((d) => ({ id: d.id, nome: d.nome, seg: porDisc.get(d.id) || 0 }));
+    const ord = [...discs].sort((a, b) => b.seg - a.seg || a.nome.localeCompare(b.nome, "pt-BR"));
+    const mais = ord.length && ord[0].seg > 0 ? ord[0] : null;
+    const semEstudo = discs.filter((d) => !d.seg);
+    const menos = ord.length > 1 ? (semEstudo.length ? semEstudo.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))[0] : ord[ord.length - 1]) : null;
+    const m = this.metas();
+    return {
+      ini, fim, hoje, diaDaSemana: daysBetween(ini, hoje) + 1,
+      tempoSeg, tempoAntSeg, sessoes, metaSemanalMin: m.metaSemanalMin || 0,
+      tarefas: { planejadas, concluidas, atrasadas, avulsasFeitas },
+      questoes: { total: qTot, acertos: qOk, pct: qTot ? Math.round((qOk / qTot) * 100) : null, pctAnterior: cmp.anterior.pct },
+      revisoes: { feitas: revFeitas, atrasadas: revCont.atrasadas },
+      erros: { novos: errosNovos, resolvidos: errosResolvidos, pendentes: this.cadernoErros().length },
+      disciplinas: { mais, menos: menos && (!mais || menos.id !== mais.id) ? menos : null, semEstudo: semEstudo.length, total: discs.length },
+      prova: { dias: m.diasProva, data: m.dataProva, reta: this.retaFinal() },
+    };
+  },
+
   // ---------- Central de Revisões (VISÃO consolidada; não duplica estado) ----------
   // Junta TODAS as revisões espaçadas (tópicos, resumos, mapas, lei/juris) num formato único,
   // + flashcards como item-LOTE por disciplina. status: atrasada | hoje | proxima (pela data).
@@ -10911,6 +10981,12 @@ export const store = {
       `Erros no caderno: ${this.cadernoErros().length}.`;
     const r = await iaProv.refinarAvulsas(state.config, { lista, candidatos: cand, contexto, reta });
     return { ...validarRefinoAvulsas(r, { itens, candidatos }), reta };
+  },
+  // «Explicar com IA» do resumo da semana (v0.31): envia só o texto do resumo (o mesmo do cartão).
+  async explicarSemanaIA() {
+    const resumo = textoResumoSemana(this.resumoSemana());
+    const r = await iaProv.explicarSemana(state.config, { resumo });
+    return validarExplicacaoSemana(r);
   },
   // IMPORTAR cronograma externo: a IA estrutura o texto em tarefas (online). Mapeia o dia
   // da semana para a data desta semana (ou próxima, se já passou). Devolve a PROPOSTA

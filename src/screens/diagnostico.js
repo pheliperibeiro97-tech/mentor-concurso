@@ -1,39 +1,52 @@
-// Acompanhamento: controle das sessões por período (botões), por dia (calendário
-// mensal navegável) e desempenho por disciplina/tópico (com último dia estudado).
-// SEM "previsão de aprovação" (decisão do plano).
-import { bindActions, header, vazio, toast, confirmar, focarItem, faixaIA, abrirJanela, imprimir, botaoImprimir, plural, defMetrica } from "../ui.js";
+// Acompanhamento (v0.31). Ordem da tela, decidida com o usuário:
+//   1. «O que fazer agora» (até 3 ações com link; junta o antigo «O Mentor notou» e as Sugestões)
+//   2. indicadores (cada um leva ao lugar onde se age sobre ele)
+//   3. Metas e Revisões · resumo da semana calculado pelo app (explicação por IA opcional)
+//   4. Constância, com «Ver mês» (o calendário deixou de ser um bloco à parte)
+//   5. blocos temáticos expansíveis, fechados, cada um com um resumo de uma linha visível
+//   6. histórico de sessões, com as anotações dentro (filtro «Com anotação»)
+// Nenhum controle do sistema: períodos em segmentos, disciplina/tópico pelo campo de escolha do
+// app, datas pelo seletor de data do app. SEM "previsão de aprovação" (decisão do plano).
+import { bindActions, header, vazio, toast, confirmar, focarItem, abrirJanela, imprimir, botaoImprimir, plural, defMetrica, dicaInfo, campoEscolhaHTML, escolher, escolherData, avisoIA } from "../ui.js";
 import { esc, fmtTempo, fmtTempoCurto, fmtMin, fmtData, todayISO, daysBetween, diaLocal, LEITURA_MOTIVO, urlSegura } from "../util.js";
 import { padroesPorDisciplina } from "./erros.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { linhaConstanciaMes, progressRing } from "../viz.js";
 import { ligarTooltipsGraficos, tipAttrs } from "../chart-tooltip.js";
-import { iaDisponivel as _iaOn, responderChat as _responderChat } from "../ia-provider.js";
+import { nivelRelevancia } from "../reta.js";
+import { linhasResumoSemana, ONDE } from "../resumo-semana.js";
+import { htmlImpressao, SECOES_IMPRESSAO } from "./diagnostico-impressao.js";
 
-let periodoSel = "hoje"; // hoje | semana | mes | tudo
+let periodoSel = "semana"; // hoje | semana | mes | tudo (v0.31: abre nos últimos 7 dias, com as anotações recentes)
 let diaSel = null; // 'yyyy-mm-dd' quando um dia do calendário é clicado
 let mesCal = null; // 'yyyy-mm' em exibição no calendário
 let calFiltro = "tudo"; // filtro do calendário: "tudo" | "E" (estudo) | "A" (prática) | "R" (revisão)
 let desempDisc = ""; // filtro do gráfico "Evolução do desempenho": disciplina (id) — "" = todas
 let desempTop = "";  // filtro do gráfico "Evolução do desempenho": tópico (id, contextual à disciplina) — "" = todos
 let sessaoSort = { col: "data", dir: "desc" }; // ordenação da tabela de sessões
-// Filtros do histórico de sessões (painel "Filtros" com campos rotulados + chips). "" = sem filtro.
-let sessFiltroDisc = ""; // disciplina (id) — "" = todas
-let sessFiltroFase = ""; // fase — "" = todas
-let sessFiltroTop = ""; // tópico (id, contextual à disciplina) — "" = todos
-let sessFiltroIni = ""; // data início (yyyy-mm-dd) do intervalo
-let sessFiltroFim = ""; // data fim (yyyy-mm-dd) do intervalo
-let sessFiltroObs = ""; // busca por texto na observação
-let sessFiltrosAbertos = false; // painel "Filtros" aberto/fechado
-let rolarParaSessoes = false; // ao trocar período/dia, rola até a lista de sessões
-let statsDetAbertas = false; // lembra se "Estatísticas detalhadas" está aberto (sobrevive ao re-render)
-let sessAberto = false; // lembra se o bloco recolhível "Sessões" está aberto (sobrevive ao re-render)
-let calDetAberto = false; // lembra se o bloco recolhível "Calendário" está aberto (sobrevive ao re-render)
-let kpiAnimou = false; // count-up dos KPIs só na 1ª renderização da sessão (não re-anima a cada ação)
+// Filtros do histórico de sessões. "" = sem filtro.
+let sessFiltroDisc = "";
+let sessFiltroFase = "";
+let sessFiltroTop = "";
+let sessFiltroIni = "";
+let sessFiltroFim = "";
+let sessFiltroObs = ""; // busca por texto na anotação
+let sessComAnotacao = false; // só sessões com anotação
+let sessComQuestoes = false; // só sessões com questões
+let sessFiltrosAbertos = false;
+let rolarParaSessoes = false; // ao escolher um dia ou «Na semana», rola até o histórico
+const blocosAbertos = new Set(); // blocos expansíveis abertos (sobrevive ao redesenho)
+let mesAberto = false; // «Ver mês» da Constância
+let kpiAnimou = false; // count-up dos KPIs só na 1ª renderização da sessão
+let semanaIA = null; // resposta conferida do «Explicar com IA»
+let explicandoSemana = false;
+let semanaIaInfoAberta = false;
 const sessEdit = new Set(); // ids de sessões em edição
-const sessDet = new Set(); // ids de sessões com o detalhamento (materiais) aberto
+const sessDet = new Set(); // ids de sessões com o detalhamento aberto
 
 const LABEL = { hoje: "Hoje", semana: "Últimos 7 dias", mes: "Mês atual", tudo: "Todo o período" };
+const SEG_PERIODO = { hoje: "Hoje", semana: "7 dias", mes: "Mês", tudo: "Tudo" };
 const SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 function pad2(n) {
@@ -54,8 +67,8 @@ function rotuloIntervalo() {
   return `até ${fmtData(sessFiltroFim)}`;
 }
 
-// Aplica os filtros do histórico de sessões (data + fase/disciplina/tópico/observação) e ordena.
-// Prioridade da data: intervalo (Data início/fim do painel) > dia (calendário) > período (cards).
+// Aplica os filtros do histórico de sessões e ordena.
+// Prioridade da data: intervalo (De/Até) > dia (calendário) > período (segmentos).
 function filtrarSessoes(store) {
   const todasSessoes = store.sessoesDetalhadas();
   const hoje = todayISO();
@@ -66,7 +79,7 @@ function filtrarSessoes(store) {
     mes: (d) => d.slice(0, 7) === mesAtual,
     tudo: () => true,
   };
-  let ss, tituloSessoes;
+  let ss, recorte;
   if (sessFiltroIni || sessFiltroFim) {
     ss = todasSessoes.filter((s) => {
       const d = diaLocal(s.data);
@@ -74,83 +87,71 @@ function filtrarSessoes(store) {
       if (sessFiltroFim && d > sessFiltroFim) return false;
       return true;
     });
-    tituloSessoes = `Histórico de sessões · ${rotuloIntervalo()}`;
+    recorte = rotuloIntervalo();
   } else if (diaSel) {
     ss = todasSessoes.filter((s) => diaLocal(s.data) === diaSel);
-    tituloSessoes = `Histórico de sessões · ${fmtData(diaSel)}`;
+    recorte = fmtData(diaSel);
   } else {
     ss = todasSessoes.filter((s) => preds[periodoSel](diaLocal(s.data)));
-    tituloSessoes = `Histórico de sessões · ${LABEL[periodoSel]}`;
+    recorte = LABEL[periodoSel];
   }
   if (sessFiltroDisc) ss = ss.filter((s) => s.disciplinaId === sessFiltroDisc);
   if (sessFiltroFase) ss = ss.filter((s) => s.fase === sessFiltroFase);
   if (sessFiltroTop) ss = ss.filter((s) => s.topicoId === sessFiltroTop);
+  if (sessComAnotacao) ss = ss.filter((s) => (s.comentario || "").trim());
+  if (sessComQuestoes) ss = ss.filter((s) => (s.qAcertos || 0) + (s.qErros || 0) > 0);
   const q = sessFiltroObs.trim().toLowerCase();
   if (q) ss = ss.filter((s) => (s.comentario || "").toLowerCase().includes(q));
   ss = ordenarSessoes(ss, sessaoSort);
-  return { todasSessoes, sessoesFiltradas: ss, tituloSessoes };
+  return { todasSessoes, sessoesFiltradas: ss, recorte };
 }
+
+function nomeDisc(st, id) { return (st.disciplinas.find((d) => d.id === id) || {}).nome || ""; }
+function nomeTop(st, id) { return (st.topicos.find((t) => t.id === id) || {}).nome || ""; }
 
 // Chips dos filtros ativos (com × individual) + "limpar tudo".
 function sessChipsHTML(st) {
-  const nomeDisc = (id) => (st.disciplinas.find((d) => d.id === id) || {}).nome || "?";
-  const nomeTop = (id) => (st.topicos.find((t) => t.id === id) || {}).nome || "?";
-  const chip = (label, tipo, val) => `<span class="sess-chip">${esc(label)}<button class="sess-chip-x" data-action="sess-chip-remover" data-tipo="${tipo}" data-val="${val || ""}" aria-label="Remover filtro">${icone("x")}</button></span>`;
+  const chip = (label, tipo) => `<span class="sess-chip">${esc(label)}<button type="button" class="sess-chip-x" data-action="sess-chip-remover" data-tipo="${tipo}" aria-label="Remover o filtro ${esc(label)}">${icone("x")}</button></span>`;
   const chips = [];
   if (sessFiltroIni || sessFiltroFim) chips.push(chip(rotuloIntervalo(), "data"));
   else if (diaSel) chips.push(chip(fmtData(diaSel), "dia"));
-  else if (periodoSel !== "tudo") chips.push(chip(LABEL[periodoSel], "periodo"));
-  if (sessFiltroDisc) chips.push(chip(nomeDisc(sessFiltroDisc), "disc"));
+  if (sessFiltroDisc) chips.push(chip(nomeDisc(st, sessFiltroDisc) || "?", "disc"));
+  if (sessFiltroTop) chips.push(chip(nomeTop(st, sessFiltroTop) || "?", "top"));
   if (sessFiltroFase) chips.push(chip(FASES[sessFiltroFase].nome, "fase"));
-  if (sessFiltroTop) chips.push(chip(nomeTop(sessFiltroTop), "top"));
+  if (sessComAnotacao) chips.push(chip("Com anotação", "anot"));
+  if (sessComQuestoes) chips.push(chip("Com questões", "quest"));
   if (sessFiltroObs.trim()) chips.push(chip(`"${sessFiltroObs.trim()}"`, "obs"));
   if (!chips.length) return "";
-  return `<div class="sess-chips">${chips.join("")}<button class="lnk small sess-limpar" data-action="sess-limpar-tudo">limpar tudo</button></div>`;
+  return `<div class="sess-chips">${chips.join("")}<button type="button" class="lnk small sess-limpar" data-action="sess-limpar-tudo">limpar tudo</button></div>`;
 }
 
-// Painel de filtros: card de campos rotulados (disciplina, tópico, datas, fase + busca).
-// Abre abaixo do botão "Filtros"; a tabela continua visível e atualiza ao vivo.
+// Painel de filtros: só componentes do app (campo de escolha, segmentos, seletor de data).
 function sessPainelHTML(st) {
   if (!sessFiltrosAbertos) return "";
   const semDisc = !st.disciplinas.length;
-  const discOpts = st.disciplinas.map((d) => `<option value="${d.id}" ${sessFiltroDisc === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
-  // Tópico contextual: disciplina selecionada → só os tópicos dela; senão → todos, agrupados por disciplina.
-  let topOpts;
-  if (sessFiltroDisc) {
-    topOpts = st.topicos.filter((t) => t.disciplinaId === sessFiltroDisc).map((t) => `<option value="${t.id}" ${sessFiltroTop === t.id ? "selected" : ""}>${esc(t.nome)}</option>`).join("");
-  } else {
-    topOpts = st.disciplinas
-      .map((d) => {
-        const ts = st.topicos.filter((t) => t.disciplinaId === d.id);
-        if (!ts.length) return "";
-        return `<optgroup label="${esc(d.nome)}">${ts.map((t) => `<option value="${t.id}" ${sessFiltroTop === t.id ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</optgroup>`;
-      })
-      .join("");
-  }
-  const faseOpts = ORDEM_FASES.map((f) => `<option value="${f}" ${sessFiltroFase === f ? "selected" : ""}>${esc(FASES[f].nome)}</option>`).join("");
-  const temFiltro = sessFiltroDisc || sessFiltroFase || sessFiltroTop || sessFiltroIni || sessFiltroFim || sessFiltroObs.trim() || periodoSel !== "tudo" || diaSel;
-  const campoSel = (id, label, inner, dis) => `<label class="sff-field">
-        <span class="sff-lbl">${label}</span>
-        <select id="${id}" class="sff-input sff-input-sel" ${dis ? "disabled" : ""}>${inner}</select>
-      </label>`;
-  const campoData = (id, label, val) => `<label class="sff-field">
-        <span class="sff-lbl">${label}</span>
-        <input type="date" id="${id}" class="sff-input sff-date" value="${val || ""}" />
-      </label>`;
+  const fases = [["", "Todas"], ...ORDEM_FASES.map((f) => [f, FASES[f].nome])];
+  const temFiltro = sessFiltroDisc || sessFiltroFase || sessFiltroTop || sessFiltroIni || sessFiltroFim || sessFiltroObs.trim() || sessComAnotacao || sessComQuestoes || diaSel;
+  const tg = (on, acao, rot) => `<button type="button" class="chip-sel${on ? " on" : ""}" data-action="${acao}" aria-pressed="${on}">${on ? icone("check") : ""}${rot}</button>`;
   return `<div class="sess-filtros-painel" role="region" aria-label="Filtros do histórico">
       <div class="sff-head">
         <span class="sff-tit">${icone("list-filter")} Filtros</span>
-        <span class="sff-sub">Refine o histórico de sessões</span>
-        ${temFiltro ? `<button class="sff-limpar" data-action="sess-limpar-tudo">${icone("rotate-ccw")} Limpar filtros</button>` : ""}
+        ${temFiltro ? `<button type="button" class="sff-limpar" data-action="sess-limpar-tudo">${icone("rotate-ccw")} Limpar filtros</button>` : ""}
       </div>
       <div class="sff-grid">
-        ${campoSel("sess-f-disc", "Disciplina", `<option value="">Todas as disciplinas</option>${discOpts}`, semDisc)}
-        ${campoSel("sess-f-top", "Tópico", `<option value="">Todos os tópicos</option>${topOpts}`, semDisc)}
-        ${campoData("sess-f-ini", "Data início", sessFiltroIni)}
-        ${campoData("sess-f-fim", "Data fim", sessFiltroFim)}
-        ${campoSel("sess-f-fase", "Fase", `<option value="">Todas as fases</option>${faseOpts}`, false)}
+        <div class="sff-field"><span class="sff-lbl" id="sff-l-disc">Disciplina</span>${semDisc ? `<span class="muted small">sem disciplinas</span>` : campoEscolhaHTML({ acao: "sess-esc-disc", rotulo: "Disciplina", texto: nomeDisc(st, sessFiltroDisc), vazio: "Todas as disciplinas" })}</div>
+        <div class="sff-field"><span class="sff-lbl">Tópico</span>${semDisc ? `<span class="muted small">sem tópicos</span>` : campoEscolhaHTML({ acao: "sess-esc-top", rotulo: "Tópico", texto: nomeTop(st, sessFiltroTop), vazio: "Todos os tópicos" })}</div>
+        <div class="sff-field"><span class="sff-lbl">De</span>${campoEscolhaHTML({ acao: "sess-esc-ini", rotulo: "Data inicial", texto: sessFiltroIni ? fmtData(sessFiltroIni) : "", vazio: "Qualquer data", icone: "calendar-days" })}</div>
+        <div class="sff-field"><span class="sff-lbl">Até</span>${campoEscolhaHTML({ acao: "sess-esc-fim", rotulo: "Data final", texto: sessFiltroFim ? fmtData(sessFiltroFim) : "", vazio: "Qualquer data", icone: "calendar-days" })}</div>
       </div>
-      <div class="sff-busca">${icone("search")}<input id="sess-busca" type="search" class="sff-busca-input" placeholder="Buscar nas observações…" value="${esc(sessFiltroObs)}" /></div>
+      <div class="sff-linha">
+        <span class="sff-lbl" id="sff-l-fase">Fase</span>
+        <span class="seg seg-sm" role="group" aria-labelledby="sff-l-fase">${fases.map(([v, r]) => `<button type="button" data-action="sess-fase" data-v="${v}" class="${sessFiltroFase === v ? "on" : ""}" aria-pressed="${sessFiltroFase === v}">${r}</button>`).join("")}</span>
+      </div>
+      <div class="sff-linha">
+        <span class="sff-lbl">Mostrar só</span>
+        <span class="chips-rapidos">${tg(sessComAnotacao, "sess-anot", "Com anotação")}${tg(sessComQuestoes, "sess-quest", "Com questões")}</span>
+      </div>
+      <div class="sff-busca">${icone("search")}<input id="sess-busca" type="search" class="sff-busca-input" placeholder="Buscar nas anotações…" aria-label="Buscar nas anotações" value="${esc(sessFiltroObs)}" /></div>
     </div>`;
 }
 
@@ -222,7 +223,7 @@ function riscoGrupoHTML(d) {
   // O vermelho só acende quando há veredito de verdade: amostra suficiente E grupo
   // abaixo. Alarme que dispara sempre é desligado, e aí não avisa quando importa.
   const alerta = abaixo.length > 0;
-  return `<section class="card risco-grupo${alerta ? " rg-alerta" : ""}">
+  return `<section class="card risco-grupo${alerta ? " rg-alerta" : ""}" data-print="risco">
     <h3>${icone(alerta ? "triangle-alert" : "target")} Desempenho por grupo de matérias</h3>
     <p class="rg-veredito">${frase}${ressalva}</p>
     <ul class="rg-lista">${linhas}</ul>
@@ -231,319 +232,336 @@ function riscoGrupoHTML(d) {
   </section>`;
 }
 
+
+// «O que fazer agora»: os pontos de atenção do app (os mesmos do Hoje e do Mentor), até 3, cada
+// um com o link para onde se resolve. Junta o antigo «O Mentor notou» (1 ponto) e as Sugestões.
+function agoraHTML(pontos) {
+  const top = pontos.slice(0, 3);
+  const lista = top.length
+    ? `<ol class="agora-lista">${top
+        .map(
+          (p) => `<li class="agora-item">
+            <span class="agora-ico" aria-hidden="true">${icone(p.icone || "arrow-right")}</span>
+            <span class="agora-txt">${esc(p.txt)}</span>
+            ${p.acao ? `<button type="button" class="lnk agora-ir" data-action="ponto-acao" data-rota="${esc(p.acao.rota)}" data-disc="${esc(p.acao.disc || "")}" data-aba="${esc(p.acao.aba || "")}">${esc(p.acao.label)} ${icone("arrow-right")}</button>` : ""}
+          </li>`
+        )
+        .join("")}</ol>`
+    : `<p class="muted small u-m-0">Nada pedindo atenção agora. Siga o plano do dia.</p>`;
+  const mais = pontos.length > 3 ? `${pontos.length - 3} ${pontos.length - 3 === 1 ? "outro ponto" : "outros pontos"} no Mentor` : "Ver tudo no Mentor";
+  return `<section class="card agora-card" data-print="agora">
+    <div class="agora-cab">
+      <h2>${icone("compass")} O que fazer agora</h2>
+      <button type="button" class="lnk small agora-mentor no-print" data-action="ir-mentor">${mais} ${icone("arrow-right")}</button>
+    </div>
+    ${lista}
+  </section>`;
+}
+
+// Indicadores. Cada um tem um link para onde se age sobre ele (o «i» explica a métrica).
+function kpisHTML(store, { diag, r, m, kpiAnima }) {
+  const st = store.get();
+  const discComTop = diag.porDisciplina.filter((l) => l.topicos.length);
+  const cob = discComTop.length ? Math.round(discComTop.reduce((a, l) => a + l.cobertura, 0) / discComTop.length) : null;
+  // Cobertura dos tópicos de relevância Alta e Altíssima (v0.28): o que mais cai, à parte.
+  const altos = st.topicos.filter((t) => ["alta", "altissima"].includes(nivelRelevancia(t)));
+  const cobAltos = altos.length ? Math.round((altos.filter((t) => store.topicoCoberto(t)).length / altos.length) * 100) : null;
+  const semDado = `<span class="sem-dado">Sem dado</span>`;
+  const delta = (atual, anterior, fmt, suf = "") => {
+    if (atual == null || anterior == null) return "";
+    const d = atual - anterior;
+    if (d === 0) return `<span class="sc-delta flat">igual à semana passada</span>`;
+    return `<span class="sc-delta ${d > 0 ? "up" : "down"}">${icone(d > 0 ? "trending-up" : "trending-down")} ${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}${suf} <span class="sr-only">em relação à semana passada</span></span>`;
+  };
+  const ir = (acao, rot, extra = "") => `<button type="button" class="lnk sc-ir no-print" data-action="${acao}"${extra}>${rot} ${icone("arrow-right")}</button>`;
+  const reta = r.prova.reta;
+  let prova;
+  if (!m.dataProva) {
+    prova = `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num sc-num-vazio">${semDado}</span><span class="sc-rot">Data da prova</span>${ir("ir-config-prova", "Definir em Configurações")}`;
+  } else if (m.diasProva < 0) {
+    prova = `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num sc-num-vazio">${semDado}</span><span class="sc-rot">A prova de ${fmtData(m.dataProva)} já passou</span>${ir("ir-config-prova", "Mudar a data")}`;
+  } else {
+    prova = `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num" ${kpiAnima ? `data-count="${m.diasProva}"` : ""}>${m.diasProva}</span><span class="sc-rot">${m.diasProva === 1 ? "dia" : "dias"} até a prova · ${fmtData(m.dataProva)}</span>${
+      reta.ativo ? `<span class="sc-reta">${icone("flame")} ${reta.semanaFinal ? "Semana da prova" : "Reta final"}</span>${ir("ir-reta", "Ver no Planejamento")}` : ""
+    }`;
+  }
+  return `<section class="scorecard acp-kpis stagger" data-print="kpis">
+      <div class="sc-pilar">
+        <span class="kpi-ico">${icone("list-checks")}</span>
+        <span class="sc-num" ${cob === null || !kpiAnima ? "" : `data-count="${cob}" data-suf="%"`}>${cob === null ? semDado : cob + "%"}</span>
+        <span class="sc-rot">Cobertura do edital ${defMetrica("cobertura")}</span>
+        ${cobAltos != null ? `<span class="sc-sub">relevância alta e altíssima: <b>${cobAltos}%</b></span>` : ""}
+        ${ir("ir-edital", "Ver no edital")}
+      </div>
+      <div class="sc-pilar">
+        <span class="kpi-ico">${icone("target")}</span>
+        <span class="sc-num ${perfClasse(store, diag.percentGeral)}" ${diag.percentGeral === null || !kpiAnima ? "" : `data-count="${diag.percentGeral}" data-suf="%"`}>${diag.percentGeral === null ? semDado : diag.percentGeral + "%"}</span>
+        <span class="sc-rot">Aproveitamento ${defMetrica("aproveitamento")}</span>
+        ${delta(r.questoes.total ? r.questoes.pct : null, r.questoes.pctAnterior, (v) => v, " pontos")}
+        ${ir("ir-erros", "Ver os erros")}
+      </div>
+      <div class="sc-pilar">
+        <span class="kpi-ico">${icone("clock-3")}</span>
+        <span class="sc-num">${fmtTempoCurto(r.tempoSeg)}</span>
+        <span class="sc-rot">Nesta semana ${dicaInfo("Tempo em foco desde segunda-feira (a semana do Planejamento). A comparação usa os mesmos dias da semana passada.", { assunto: "o tempo da semana" })}</span>
+        ${delta(r.tempoSeg, r.tempoAntSeg, (v) => fmtTempoCurto(v))}
+        ${ir("ver-sessoes-semana", "Ver as sessões")}
+      </div>
+      <div class="sc-prova${reta.ativo ? " sc-prova-reta" : ""}">${prova}</div>
+    </section>`;
+}
+
+// Metas (o mesmo cálculo do Hoje) + link para ajustá-las.
+function metasCompactasHTML(m) {
+  const partes = [];
+  const parte = (rot, feito, meta) => {
+    const pct = Math.round((feito / meta) * 100);
+    return `<span class="meta-parte">${rot} <b>${fmtMin(feito)} / ${fmtMin(meta)}</b> <span class="muted">(${pct}%)</span>${pct >= 100 ? ` <span class="meta-tag-ok">${icone("check")} batida</span>` : ""}</span>`;
+  };
+  if (m.metaDiariaMin) partes.push(parte("Hoje", m.feitoHojeMin, m.metaDiariaMin));
+  if (m.metaSemanalMin) partes.push(parte("Semana", m.feitoSemanaMin, m.metaSemanalMin));
+  if (m.metaMensalMin) partes.push(parte("Mês", m.feitoMesMin, m.metaMensalMin));
+  const corpo = partes.length ? partes.join("") : `<span class="muted">Sem metas definidas.</span>`;
+  const disp = m.dispDiariaMin ? `<p class="muted small u-m-0">Disponível: ${fmtMin(m.dispDiariaMin)} por dia${m.dispAteProvaMin != null ? ` · cerca de ${Math.round(m.dispAteProvaMin / 60)}h até a prova` : ""}</p>` : "";
+  return `<section class="card metas-card" data-print="metas">
+    <div class="acp-card-cab"><h3>${icone("target")} Metas</h3><button type="button" class="lnk small no-print" data-action="ir-config-metas">${partes.length ? "Ajustar" : "Definir metas"} ${icone("arrow-right")}</button></div>
+    <div class="metas-itens small">${corpo}</div>
+    ${disp}
+  </section>`;
+}
+
+function revisoesCardHTML(revCont) {
+  if (!revCont.total) {
+    return `<section class="card rev-resumo-card" data-print="metas">
+      <div class="acp-card-cab"><h3>${icone("calendar-check")} Revisões</h3></div>
+      <p class="muted small u-m-0">Nenhuma revisão agendada.</p>
+    </section>`;
+  }
+  const taxa = revCont.taxaConclusao;
+  return `<section class="card rev-resumo-card ${revCont.atrasadas ? "rev-resumo-alerta" : ""}" data-print="metas">
+    <div class="acp-card-cab"><h3>${icone("calendar-check")} Revisões</h3><button type="button" class="lnk small no-print" data-action="ir-central-revisoes">Abrir a central ${icone("arrow-right")}</button></div>
+    <div class="rev-resumo-sub small">${revCont.atrasadas ? `<b class="rev-resumo-atraso">${revCont.atrasadas} ${revCont.atrasadas > 1 ? "atrasadas" : "atrasada"}</b> · ` : ""}${revCont.hoje} para hoje · ${revCont.total} agendadas</div>
+    <p class="muted small u-m-0">Concluídas nos últimos 30 dias: <b class="rev-resumo-num ${taxa != null && taxa >= 70 ? "ok" : taxa != null && taxa < 50 ? "baixo" : ""}">${taxa == null ? "sem dado" : taxa + "%"}</b></p>
+  </section>`;
+}
+
+// Resumo da semana (calculado pelo app, funciona sem IA) + «Explicar com IA» opcional.
+function semanaHTML(r) {
+  const linhas = linhasResumoSemana(r);
+  const res = semanaIA;
+  const ia = res
+    ? `<div class="acp-semana-ia" role="status">
+        <div class="acp-semana-ia-cab"><span class="orb orb-xs" aria-hidden="true"></span> <b>Explicação da IA</b><span class="sp"></span><button type="button" class="lnk small no-print" data-action="acp-semana-ia-fechar">Fechar</button></div>
+        ${res.comentario ? `<p class="acp-semana-ia-com">${esc(res.comentario)}</p>` : ""}
+        ${res.ajustes.length ? `<ol class="acp-semana-ia-ajustes">${res.ajustes.map((a) => `<li><span>${esc(a.texto)}</span><button type="button" class="lnk small no-print" data-action="semana-ir" data-rota="${ONDE[a.onde].rota}">${ONDE[a.onde].label} ${icone("arrow-right")}</button></li>`).join("")}</ol>` : `<p class="muted small u-m-0">A IA não sugeriu ajustes para esta semana.</p>`}
+        ${res.descartados ? `<p class="muted small u-m-0">${res.descartados} ${res.descartados === 1 ? "sugestão ficou" : "sugestões ficaram"} de fora (passou de 3 ou veio sem texto).</p>` : ""}
+      </div>`
+    : "";
+  return `<section class="card acp-semana-card" data-print="semana">
+    <div class="acp-card-cab">
+      <h3>${icone("calendar-days")} Sua semana <span class="muted small acp-semana-datas">${fmtData(r.ini)} a ${fmtData(r.fim)}</span></h3>
+      <button type="button" class="btn btn-ia btn-sm no-print" data-action="explicar-semana" ${explicandoSemana ? "disabled" : ""}>${icone("sparkles")} ${explicandoSemana ? "Explicando…" : "Explicar com IA"}</button>
+    </div>
+    <dl class="acp-semana-lista">${linhas
+      .map((l) => `<div class="acp-semana-linha${l.alerta ? " is-alerta" : ""}"><dt>${esc(l.rot)}</dt><dd><span class="acp-semana-val">${esc(l.txt)}</span>${l.det ? `<span class="acp-semana-det">${esc(l.det)}</span>` : ""}</dd></div>`)
+      .join("")}</dl>
+    <details class="cad-como-feito acp-semana-ia-recebe no-print" ${semanaIaInfoAberta ? "open" : ""}>
+      <summary>${icone("info")} O que a IA recebe?</summary>
+      <p>Só quando você clica em «Explicar com IA», o app envia ao provedor de IA configurado <b>exatamente as linhas deste cartão</b>, com as datas da semana. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
+      <p>A resposta volta como sugestão: um comentário e até 3 ajustes, cada um com um link para onde você faz a mudança. Nada é gravado nem muda no seu plano.</p>
+    </details>
+    ${ia}
+  </section>`;
+}
+
+// Bloco expansível temático: linha-cartão com resumo de uma linha visível mesmo fechado.
+function blocoHTML({ id, ico, titulo, resumo, corpo, print }) {
+  return `<details class="acp-bloco" id="${id}" data-bloco="${id}" data-print="${print}" ${blocosAbertos.has(id) ? "open" : ""}>
+    <summary class="acp-bloco-sum">
+      <span class="acp-bloco-ico" aria-hidden="true">${icone(ico)}</span>
+      <span class="acp-bloco-txt"><span class="acp-bloco-tit">${titulo}</span><span class="acp-bloco-res">${resumo}</span></span>
+      <span class="acp-bloco-seta" aria-hidden="true">${icone("chevron-right")}</span>
+    </summary>
+    <div class="acp-bloco-corpo">${corpo}</div>
+  </details>`;
+}
+
+// Segmentos do período do gráfico (7 · 14 · 30 · 90 dias).
+function segDias(atual) {
+  return `<span class="seg seg-sm seg-linha" role="group" aria-label="Período do gráfico">${[7, 14, 30, 90]
+    .map((n) => `<button type="button" data-action="hist-periodo" data-v="${n}" class="${atual === n ? "on" : ""}" aria-pressed="${atual === n}">${n} dias</button>`)
+    .join("")}</span>`;
+}
+
 export default function renderDiagnostico(root, app) {
   const { store } = app;
   const st = store.get();
   const diag = store.diagnostico();
-  const histPeriodo = Number(st.config.histPeriodo) || 14;
+  const histPeriodo = [7, 14, 30, 90].includes(Number(st.config.histPeriodo)) ? Number(st.config.histPeriodo) : 14;
   const hist = store.historico(histPeriodo);
   const ofens = store.ofensiva();
+  const r = store.resumoSemana();
+  const m = store.metas();
   if (!mesCal) mesCal = todayISO().slice(0, 7);
   // Deep-link de uma sessão específica (vindo do Dossiê): mostra todo o período,
-  // limpa filtros e rola até a linha dela.
+  // limpa filtros, abre o histórico e rola até a linha dela.
   let focoSess = null;
   if (app.params && app.params.focoSessaoId) {
     focoSess = app.params.focoSessaoId;
     app.params.focoSessaoId = null;
+    limparFiltros();
     periodoSel = "tudo";
-    diaSel = null;
-    sessFiltroDisc = "";
-    sessFiltroFase = "";
-    sessFiltroTop = "";
-    sessFiltroIni = "";
-    sessFiltroFim = "";
-    sessFiltroObs = "";
+    blocosAbertos.add("acp-sessoes");
   }
 
-  // ----- histórico de sessões: filtros (período/dia + fase/disciplina/tópico/observação) -----
-  const { todasSessoes, sessoesFiltradas, tituloSessoes } = filtrarSessoes(store);
-  const dateAtiva = !!(sessFiltroIni || sessFiltroFim || diaSel || periodoSel !== "tudo");
-  const nCatFiltros =
-    (dateAtiva ? 1 : 0) + (sessFiltroDisc ? 1 : 0) + (sessFiltroFase ? 1 : 0) + (sessFiltroTop ? 1 : 0) + (sessFiltroObs.trim() ? 1 : 0);
-
-  const m = store.metas();
-  const observacoes = store.observacoesRecentes();
-
-  const pontoTopo = store.pontosAtencao()[0];
-
-  // Cobertura geral = média da cobertura por disciplina (dado já presente no diag).
-  const discComTop = diag.porDisciplina.filter((l) => l.topicos.length);
-  const coberturaGeral = discComTop.length
-    ? Math.round(discComTop.reduce((a, l) => a + l.cobertura, 0) / discComTop.length)
-    : null;
-  const semanaSeg = hist.periodos.semana.tempoSeg;
-  // Resumo de revisões (Central de Revisões) — mostrado como card clicável.
+  const { todasSessoes, sessoesFiltradas, recorte } = filtrarSessoes(store);
+  const nFiltros = (sessFiltroIni || sessFiltroFim || diaSel ? 1 : 0) + (sessFiltroDisc ? 1 : 0) + (sessFiltroFase ? 1 : 0) + (sessFiltroTop ? 1 : 0) + (sessFiltroObs.trim() ? 1 : 0) + (sessComAnotacao ? 1 : 0) + (sessComQuestoes ? 1 : 0);
+  const pontos = store.pontosAtencao();
   const revCont = store.revisoesResumoContagem();
-  // Deltas vs a semana anterior (mesmo trecho da semana): direção "de relance" nos KPIs.
-  const cmp = store.comparativoSemana();
-  const deltaHTML = (atual, anterior, fmt, suf = "") => {
-    if (atual == null || anterior == null) return "";
-    const d = atual - anterior;
-    if (d === 0) return `<span class="sc-delta flat" data-tip="Igual ao mesmo período da semana passada">sem mudança</span>`;
-    const cls = d > 0 ? "up" : "down";
-    return `<span class="sc-delta ${cls}" data-tip="Comparado ao mesmo período da semana passada">${icone(d > 0 ? "trending-up" : "trending-down")} ${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}${suf}</span>`;
-  };
-  // Guarda: os KPIs contam 0→N só ao ENTRAR na tela; nas re-renderizações (trocar período,
-  // ordenar, filtrar) emitem o valor final estático, sem re-animar (evita o "piscar").
   const kpiAnima = !kpiAnimou;
   kpiAnimou = true;
+
+  // ----- resumos de uma linha dos blocos -----
+  const resEvolucao = `${fmtTempoCurto(r.tempoSeg)} nesta semana${r.metaSemanalMin ? ` · ritmo ${Math.round((r.tempoSeg / 60 / r.metaSemanalMin) * 100)}% da meta` : ` · ${plural(r.sessoes, "sessão", "sessões")}`}`;
+  const comQ = diag.porDisciplina.filter((l) => l.percentAcerto !== null).sort((a, b) => a.percentAcerto - b.percentAcerto);
+  const resDisc = !diag.porDisciplina.length ? "nenhuma disciplina ainda" : comQ.length ? `pior: ${esc(comQ[0].disciplina.nome)} ${comQ[0].percentAcerto}%` : `${plural(diag.porDisciplina.length, "disciplina", "disciplinas")} · sem questões ainda`;
+  const rel = store.questoesRelatorio();
+  const esf = store.esforcoPorTipo();
+  const resBanca = rel && rel.total ? `${plural(rel.total, "questão", "questões")}${rel.porFormato.mc.total ? ` · Múltipla escolha ${rel.porFormato.mc.percent}%` : ""}${rel.porFormato.ce.total ? ` · Certo/errado ${rel.porFormato.ce.percent}%` : ""}` : esf && (esf.paginas || esf.videoMin) ? `${esf.paginas} páginas · ${esf.videoMin} min de vídeo` : "sem questões nem materiais registrados";
+  const fcRel = store.flashcardsRelatorio();
+  const comp = store.comportamentoHorario();
+  const temHorario = comp && comp.total && comp.melhorFaixaIdx != null;
+  const resSess = `${plural(todasSessoes.length, "sessão registrada", "sessões registradas")}${todasSessoes.some((s) => (s.comentario || "").trim()) ? ` · ${todasSessoes.filter((s) => (s.comentario || "").trim()).length} com anotação` : ""}`;
+
+  const blocos = [
+    blocoHTML({ id: "acp-evolucao", ico: "trending-up", titulo: "Evolução", resumo: resEvolucao, print: "evolucao", corpo: evolucaoHTML(store, st, hist, histPeriodo, m) }),
+    blocoHTML({
+      id: "acp-disciplinas", ico: "library", titulo: "Por disciplina", resumo: resDisc, print: "disciplinas",
+      corpo: diag.porDisciplina.length
+        ? `<div class="disc-grid">${diag.porDisciplina.map((l) => cardDisciplina(l, store)).join("")}</div>
+           <p class="diag-totais muted small">${plural(diag.totalTentativas, "questão resolvida", "questões resolvidas")} no total · ${fmtTempo(diag.tempoTotalSeg)} em foco.<span class="no-print"> Toque numa disciplina para abrir o painel dela.</span></p>
+           ${pontosFracosHTML(store, diag.porDisciplina)}`
+        : vazio("Nenhuma disciplina ainda\nCadastre disciplinas e tópicos no Edital para acompanhar o desempenho.", "", icone("library")),
+    }),
+    blocoHTML({ id: "acp-banca", ico: "clipboard-list", titulo: "Banca e volume", resumo: resBanca, print: "banca", corpo: `${blocoPorBanca(store, rel)}${volumeHTML(esf)}` }),
+    fcRel && fcRel.total ? blocoHTML({ id: "acp-flash", ico: "repeat-2", titulo: "Flashcards", resumo: `${plural(fcRel.total, "cartão", "cartões")} · ${fcRel.vencidos} ${fcRel.vencidos === 1 ? "vencido" : "vencidos"} hoje`, print: "flashcards", corpo: blocoFlashcards(store) }) : "",
+    temHorario ? blocoHTML({ id: "acp-comport", ico: "clock-3", titulo: "Comportamento", resumo: `você rende mais: ${DIAS_LBL[comp.melhorDiaIdx]} · ${FAIXAS_LBL[comp.melhorFaixaIdx].toLowerCase()}`, print: "comport", corpo: `<p class="muted small u-m-0 u-mb-8">Quando você estuda mais, por dia da semana e faixa do dia.</p><div class="comport-heat">${heatmapHorario(comp)}</div>` }) : "",
+    blocoHTML({
+      id: "acp-sessoes", ico: "clock-3", titulo: "Histórico de sessões", resumo: resSess, print: "sessoes",
+      corpo: sessoesHTML(st, { todasSessoes, sessoesFiltradas, recorte, nFiltros }),
+    }),
+  ].join("");
+
   root.innerHTML = `
-    ${header("Acompanhamento", "Sua evolução, num relance.", `${app.store && app.store.iaDisponivel() ? `<button class="btn btn-ia btn-sm" data-action="explicar-semana" data-tip="O Mentor lê seus números da semana e explica em linguagem humana o que está bom e o que ajustar.">${icone("sparkles")} Explicar minha semana</button>` : ""}${botaoImprimir()}`)}
-
-    ${
-      pontoTopo
-        ? faixaIA({
-            texto: `O Mentor notou: <b>${esc(pontoTopo.txt)}</b>`,
-            ctaLabel: pontoTopo.acao ? pontoTopo.acao.label : "",
-            rota: pontoTopo.acao ? pontoTopo.acao.rota : "",
-            key: "acomp-" + pontoTopo.key,
-          })
-        : ""
-    }
-
+    ${header("Acompanhamento", "Sua evolução, num relance.", botaoImprimir())}
+    ${agoraHTML(pontos)}
     ${riscoGrupoHTML(store.desempenhoPorGrupo())}
-
-    <!-- 1) VISÃO GERAL (o "num relance"): KPIs primeiro. -->
-    <section class="scorecard stagger" data-print="kpis" data-print-label="Indicadores (cobertura, aproveitamento, prova)">
-      <div class="sc-pilar">
-        <span class="kpi-ico">${icone("list-checks")}</span>
-        <span class="sc-num" ${coberturaGeral === null || !kpiAnima ? "" : `data-count="${coberturaGeral}" data-suf="%"`}>${coberturaGeral === null ? '<span class="sem-dado">Sem dado</span>' : coberturaGeral + "%"}</span>
-        <span class="sc-rot">Cobertura do edital ${defMetrica("cobertura")}</span>
+    ${kpisHTML(store, { diag, r, m, kpiAnima })}
+    <div class="acp-par">
+      ${metasCompactasHTML(m)}
+      ${revisoesCardHTML(revCont)}
+    </div>
+    ${semanaHTML(r)}
+    <section class="card constancia-card" data-print="constancia">
+      <div class="acp-card-cab">
+        <h3>${icone("flame")} Constância ${defMetrica("constancia")}</h3>
+        <span class="chip chip-count constancia-seq">${ofensivaTexto(ofens)}</span>
       </div>
-      <div class="sc-pilar">
-        <span class="kpi-ico">${icone("target")}</span>
-        <span class="sc-num ${perfClasse(store, diag.percentGeral)}" ${diag.percentGeral === null || !kpiAnima ? "" : `data-count="${diag.percentGeral}" data-suf="%"`}>${diag.percentGeral === null ? '<span class="sem-dado">Sem dado</span>' : diag.percentGeral + "%"}</span>
-        <span class="sc-rot">Aproveitamento ${defMetrica("aproveitamento")}</span>
-        ${deltaHTML(cmp.atual.pct, cmp.anterior.pct, (v) => v, "pp")}
+      ${linhaConstanciaMes(st.sessoes, { folgaDias: st.config.diasFolga || [] })}
+      <div class="constancia-pe no-print">
+        <span class="muted small">${mesAberto ? "Selecione um dia para ver as sessões dele." : "Cada quadrado é um dia deste mês."}</span>
+        <button type="button" class="lnk small" data-action="ver-mes" aria-expanded="${mesAberto}" aria-controls="cal-container">${mesAberto ? "Fechar o mês" : "Ver mês"} ${icone(mesAberto ? "chevron-up" : "chevron-down")}</button>
       </div>
-      <div class="sc-pilar" data-tip="Tempo em foco nos últimos 7 dias.">
-        <span class="kpi-ico">${icone("clock-3")}</span>
-        <span class="sc-num">${fmtTempoCurto(semanaSeg)}</span>
-        <span class="sc-rot">Na semana</span>
-        ${deltaHTML(cmp.atual.tempoSeg, cmp.anterior.tempoSeg, (v) => fmtTempoCurto(v))}
-      </div>
-      <div class="sc-prova">
-        ${
-          m.dataProva
-            ? m.diasProva >= 0
-              ? `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num" ${kpiAnima ? `data-count="${m.diasProva}"` : ""}>${m.diasProva}</span><span class="sc-rot">${m.diasProva === 1 ? "dia" : "dias"} até a prova · ${fmtData(m.dataProva)}</span>`
-              : `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-rot">Prova em ${fmtData(m.dataProva)} já passou</span>`
-            : `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-rot muted">Defina a data da prova em <b>Configurações</b></span>`
-        }
-      </div>
+      ${mesAberto ? `<div id="cal-container" class="constancia-mes">${calendarioHTML(store)}</div>` : ""}
     </section>
-
-    ${metasCompactasHTML(m)}
-
-    ${
-      revCont.total
-        ? `<button type="button" class="card card-click rev-resumo-card ${revCont.atrasadas ? "rev-resumo-alerta" : ""}" data-action="ir-central-revisoes" data-tip="Abrir a Central de Revisões">
-            <span class="rev-resumo-ico">${icone("calendar-check")}</span>
-            <div class="rev-resumo-txt">
-              <div class="rev-resumo-tit">Revisões <span class="muted small">taxa de conclusão (30 dias)</span></div>
-              <div class="rev-resumo-sub">${revCont.atrasadas ? `<b class="rev-resumo-atraso">${revCont.atrasadas} atrasada${revCont.atrasadas > 1 ? "s" : ""}</b> · ` : ""}${revCont.hoje} para hoje · ${revCont.total} em circulação</div>
-            </div>
-            <span class="rev-resumo-num ${revCont.taxaConclusao != null && revCont.taxaConclusao >= 70 ? "ok" : revCont.taxaConclusao != null && revCont.taxaConclusao < 50 ? "baixo" : ""}">${revCont.taxaConclusao == null ? '<span class="sem-dado">Sem dado</span>' : revCont.taxaConclusao + "%"}</span>
-            <span class="rev-resumo-ir">Ver central ${icone("arrow-right")}</span>
-          </button>`
-        : ""
-    }
-
-    <!-- 2) CONSTÂNCIA (assinatura, compacta e sempre visível). -->
-    <section class="card constancia-card" data-print="constancia" data-print-label="Constância (heatmap)">
-      <div class="plano-h" style="margin-bottom:4px">
-        <h2>${icone("flame")} Constância</h2>${defMetrica("constancia")}
-        <span class="sp"></span>
-        <span class="chip chip-count" style="cursor:default">${ofensivaTexto(ofens)}</span>
-      </div>
-      <p class="muted small u-m-0 u-mt-4 u-mb-12">Cada quadrado é um dia deste mês. Dia sem registro fica neutro: selecione um dia para ver as sessões.</p>
-      ${linhaConstanciaMes(store.get().sessoes, { folgaDias: store.get().config.diasFolga || [] })}
-    </section>
-
-    <!-- 2b) CALENDÁRIO (recolhível, logo abaixo da Constância). -->
-    <details class="bloco-recolhe" id="cal-det" data-print="calendario" data-print-label="Calendário" ${calDetAberto ? "open" : ""}>
-      <summary><span class="sum-tit">${icone("calendar-days")} Calendário</span><span class="sum-dica muted small">selecione um dia para ver as sessões</span></summary>
-      <div class="card card-plano">
-        <div id="cal-container">${calendarioHTML(store)}</div>
-      </div>
-    </details>
-
-    <details class="bloco-recolhe" id="stats-det" data-print="stats" data-print-label="Estatísticas detalhadas (gráficos + por disciplina)" ${statsDetAbertas ? "open" : ""}>
-      <summary><span class="sum-tit">${icone("bar-chart-3")} Estatísticas detalhadas</span><span class="sum-dica muted small">gráficos · por disciplina · banca · materiais · comportamento</span></summary>
-      <div class="card card-plano">
-        <div class="stat-sub stat-sub--top"><span class="stat-sub-tit">${icone("trending-up")} Evolução</span> <span class="muted small">esforço e desempenho no tempo</span></div>
-        <!-- Ordem lógica: TEMPO/esforço (dia → semana) · composição · DESEMPENHO (acurácia → por disciplina). -->
-        <div class="graficos-grid">
-          <div class="grafico-bloco">
-            <div class="grafico-tit-linha">
-              <h4 class="grafico-tit">Tempo em foco <span class="muted small">por dia (últimos ${histPeriodo} dias)</span></h4>
-              <span class="grafico-tit-acoes">
-                <select id="hist-periodo" class="hist-periodo-sel" data-tip="Janela do gráfico de histórico">
-                  ${[7, 14, 30, 90].map((n) => `<option value="${n}" ${histPeriodo === n ? "selected" : ""}>${n} dias</option>`).join("")}
-                </select>
-                <button class="lnk" data-action="ampliar-hist" data-tip="Ver o gráfico ampliado">${icone("maximize-2")} Ampliar</button>
-              </span>
-            </div>
-            ${graficoHistorico(hist.porDia, histPeriodo)}
-          </div>
-          <div class="grafico-bloco">
-            <div class="grafico-tit-linha">
-              <h4 class="grafico-tit">Ritmo semanal <span class="muted small">horas por semana × meta</span></h4>
-              <button class="lnk" data-action="ampliar-horas" data-tip="Ver o gráfico ampliado">${icone("maximize-2")} Ampliar</button>
-            </div>
-            ${graficoHorasSemana(store.tempoPorSemana(8), m.metaSemanalMin)}
-          </div>
-          <div class="grafico-bloco">
-            <div class="grafico-tit-linha">
-              <h4 class="grafico-tit">Para onde vai seu tempo <span class="muted small">distribuição por etapa</span></h4>
-              <button class="lnk" data-action="ampliar-pizza" data-tip="Ver o gráfico ampliado">${icone("maximize-2")} Ampliar</button>
-            </div>
-            <div class="grafico-centro">${graficoTempoPizza(hist.tempoFase)}</div>
-          </div>
-          <div class="grafico-bloco">
-            <div class="grafico-tit-linha">
-              <h4 class="grafico-tit">Evolução do desempenho <span class="muted small">% de acerto por semana</span></h4>
-              <span class="grafico-tit-acoes">
-                <select id="desemp-disc" class="hist-periodo-sel" data-tip="Filtrar por disciplina">
-                  <option value="">Todas as disciplinas</option>
-                  ${st.disciplinas.map((d) => `<option value="${d.id}" ${desempDisc === d.id ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}
-                </select>
-                ${
-                  desempDisc
-                    ? `<select id="desemp-top" class="hist-periodo-sel" data-tip="Filtrar por tópico">
-                        <option value="">Todos os tópicos</option>
-                        ${st.topicos.filter((t) => t.disciplinaId === desempDisc).map((t) => `<option value="${t.id}" ${desempTop === t.id ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}
-                      </select>`
-                    : ""
-                }
-                <button class="lnk" data-action="ampliar-acuracia" data-tip="Ver o gráfico ampliado">${icone("maximize-2")} Ampliar</button>
-              </span>
-            </div>
-            ${graficoAcuraciaSemanal(store.acuraciaPorSemana(12, desempTop ? { topicoId: desempTop } : desempDisc ? { disciplinaId: desempDisc } : null))}
-          </div>
-        </div>
-        <div class="stat-sub"><span class="stat-sub-tit">${icone("library")} Por disciplina</span> <span class="muted small" data-tip="Selecione uma disciplina para abrir o painel: KPIs, semáforo por tópico e análise do Mentor.">${icone("info")}</span></div>
-        ${
-          diag.porDisciplina.length
-            ? `<div class="disc-grid stagger">${diag.porDisciplina.map((l) => cardDisciplina(l, store)).join("")}</div>
-              <p class="diag-totais muted small">${diag.totalTentativas} questões resolvidas no total · ${fmtTempo(diag.tempoTotalSeg)} em foco.</p>`
-            : vazio("Nenhuma disciplina ainda\nCadastre disciplinas e tópicos no Edital para acompanhar o desempenho.", "", icone("library"))
-        }
-        ${pontosFracosHTML(store, diag.porDisciplina)}
-        ${blocoPorBanca(store, store.questoesRelatorio())}
-
-        <div class="stat-sub"><span class="stat-sub-tit">${icone("layers")} Volume por tipo</span> <span class="muted small">quanto de cada material você consumiu</span></div>
-        <div data-print="volume" data-print-label="Volume por tipo de estudo">${blocoEsforcoTipo(store.esforcoPorTipo())}</div>
-
-        <div class="stat-sub"><span class="stat-sub-tit">${icone("repeat-2")} Flashcards</span> <span class="muted small">composição e desempenho</span></div>
-        ${blocoFlashcards(store)}
-
-        <div class="stat-sub"><span class="stat-sub-tit">${icone("clock-3")} Comportamento</span> <span class="muted small">quando você rende mais + análise do Mentor</span></div>
-        <div data-print="comport" data-print-label="Comportamental">
-          <p class="muted small u-m-0 u-mb-8">Seus hábitos → onde ajustar a rotina. A análise completa (horários, constância, edital e revisões) fica no <b>Mentor IA</b>, no card Sugestões abaixo.</p>
-          <div class="comport-heat">${heatmapHorario(store.comportamentoHorario())}</div>
-        </div>
-      </div>
-    </details>
-
-    ${
-      observacoes.length
-        ? `<details class="bloco-recolhe">
-            <summary><span class="sum-tit">${icone("message-square")} Anotações das sessões</span><span class="sum-dica muted small">o que você escreveu no campo Observação ao registrar uma sessão</span></summary>
-            <div class="card card-plano">
-              <ul class="obs-lista">
-                ${observacoes
-                  .map(
-                    (o) => `<li class="obs-item">
-                      <span class="obs-meta muted small">${fmtData(o.data)}${o.disciplinaNome ? " · " + esc(o.disciplinaNome) : ""}${o.topicoNome ? " · " + esc(o.topicoNome) : ""}</span>
-                      <span class="obs-texto">${esc(o.comentario)}</span>
-                    </li>`
-                  )
-                  .join("")}
-              </ul>
-              <p class="muted small">O Mentor também lê estas anotações ao conversar e ao analisar seu progresso. Observações de tarefas ficam na própria tarefa, no Planejamento.</p>
-            </div>
-          </details>`
-        : ""
-    }
-
-    <section class="card diag-sugestoes">
-      <div class="plano-h"><h2>${icone("lightbulb")} Sugestões</h2></div>
-      ${diag.sugestoes.length ? `<ul>${diag.sugestoes.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : `<p class="muted small">Sem alertas no momento. Continue o ciclo.</p>`}
-      <button class="btn btn-ghost btn-sm" data-action="ir-mentor" data-tip="Ver o plano completo e aplicar ações sugeridas pela IA.">${icone("compass")} Abrir o Mentor IA</button>
-    </section>
-
-    <!-- ÚLTIMA TABELA: histórico de sessões detalhado (recolhível). -->
-    <details class="bloco-recolhe" id="sess-det" data-print="sessoes" data-print-label="Histórico de sessões" ${sessAberto ? "open" : ""}>
-      <summary><span class="sum-tit">${icone("clock-3")} Histórico de sessões</span><span class="sum-dica muted small">${plural(todasSessoes.length, "sessão registrada", "sessões registradas")} · tabela detalhada</span></summary>
-    <section class="card" id="sess-sec">
-      <div class="plano-h" style="margin-bottom:10px">
-        <h2>${icone("clock-3")} ${esc(tituloSessoes)}</h2>
-        <span class="cnt" id="sess-count">${plural(sessoesFiltradas.length, "sessão", "sessões")}</span>
-        ${diaSel ? `<button class="btn btn-ghost btn-sm" data-action="limpar-dia">${icone("arrow-left")} Voltar ao período</button>` : ""}
-        <span class="sp"></span>
-        <button class="btn btn-ghost btn-sm ${sessFiltrosAbertos || nCatFiltros ? "on" : ""}" data-action="sess-filtros-toggle" data-tip="Filtrar por data, fase, disciplina, tópico ou observação.">${icone("list-filter")} Filtros${nCatFiltros ? ` <span class="cnt">${nCatFiltros}</span>` : ""}</button>
-      </div>
-      <div class="u-flex u-wrap u-mb-8" role="group" aria-label="Período do histórico" data-ui="sess-presets">
-        ${["hoje", "semana", "mes", "tudo"].map((p) => `<button class="btn btn-ghost btn-sm ${!sessFiltroIni && !sessFiltroFim && !diaSel && periodoSel === p ? "on" : ""}" data-action="periodo" data-p="${p}">${LABEL[p]}</button>`).join("")}
-      </div>
-      ${sessChipsHTML(st)}
-      ${sessPainelHTML(st)}
-      ${
-        sessoesFiltradas.length
-          ? `<div class="tab-scroll"><table class="tabela tabela-sessoes">
-              <thead><tr>
-                ${thSort("data", "Data")}
-                ${thSort("disciplina", "Disciplina / Tópico")}
-                ${thSort("tempo", "Tempo", " num")}
-                ${thSort("questoes", "Questões", " num")}
-                <th class="th-acoes"></th>
-              </tr></thead>
-              <tbody>${sessoesFiltradas.map((s) => linhaSessao(s, st, sessEdit.has(s.id))).join("")}</tbody>
-            </table></div>`
-          : todasSessoes.length
-          ? vazio("Nenhuma sessão neste filtro\nAjuste o período, o dia ou os filtros acima.", "", icone("search"))
-          : vazio("Ainda sem sessões registradas\nRegistre estudo no Hoje e seu progresso aparece aqui.", "", icone("clipboard-list"))
-      }
-    </section>
-    </details>`;
+    <div class="acp-blocos">${blocos}</div>`;
 
   focarItem(root, focoSess);
 
-  // Rola até a lista de sessões após trocar período/dia. Feito DENTRO do render (duplo
-  // rAF) para rodar depois da restauração de rolagem do main.js.
   if (rolarParaSessoes) {
     rolarParaSessoes = false;
-    const irParaSessoes = () => {
-      const sec = root.querySelector("#sess-sec");
+    const ir = () => {
+      const sec = root.querySelector("#acp-sessoes");
       if (!sec) return;
       sec.scrollIntoView({ behavior: "smooth", block: "start" });
-      // destaque breve para deixar claro que chegou nas Sessões
       sec.classList.remove("flash-destaque");
-      void sec.offsetWidth; // reinicia a animação
+      void sec.offsetWidth;
       sec.classList.add("flash-destaque");
     };
-    // Roda depois da restauração de rolagem do main.js (duplo rAF + um reforço atrasado p/ vencer a corrida).
-    requestAnimationFrame(() => requestAnimationFrame(irParaSessoes));
-    setTimeout(irParaSessoes, 160);
+    requestAnimationFrame(() => requestAnimationFrame(ir));
+    setTimeout(ir, 160);
   }
 
   ligarTooltipsGraficos(root);
 
+  const abrirHistorico = () => { blocosAbertos.add("acp-sessoes"); rolarParaSessoes = true; };
+  const desempFiltro = () => (desempTop ? { topicoId: desempTop } : desempDisc ? { disciplinaId: desempDisc } : null);
+
   bindActions(root, {
+    "ponto-acao": (el) => {
+      const params = {};
+      if (el.getAttribute("data-disc")) params.focoDisciplinaId = el.getAttribute("data-disc");
+      if (el.getAttribute("data-aba")) params.aba = el.getAttribute("data-aba");
+      app.navigate(el.getAttribute("data-rota"), params);
+    },
+    "ir-mentor": () => app.navigate("mentor"),
+    "ir-edital": () => app.navigate("edital"),
+    "ir-erros": () => app.navigate("erros"),
+    "ir-erros-disc": (el) => app.navigate("erros", { disciplinaId: el.getAttribute("data-id") }),
+    "ir-reta": () => app.navigate("planejamento", { focoReta: true }),
+    "ir-config-prova": () => app.navigate("config", { aba: "estudo", focoCampo: "cfg-prova" }),
+    "ir-config-metas": () => app.navigate("config", { aba: "estudo", focoCampo: "cfg-meta-dia-h" }),
     "ir-central-revisoes": () => app.navigate("revisoes"),
     "ir-flashcards-venc": () => app.navigate("flashcards"),
-    // A análise comportamental deixou de ser uma ilha: o Mentor IA já cruza horários +
-    // constância + edital + revisões numa análise só. Aqui só levamos o usuário até lá.
-    "ampliar-hist": () => {
-      const jp = Number(store.get().config.histPeriodo) || 14;
-      abrirJanela({
-        titulo: `Tempo em foco (últimos ${jp} dias)`,
-        semTelaCheia: true,
-        corpoHTML: `<div class="grafico-ampliado">${graficoHistorico(store.historico(jp).porDia, jp)}</div>`,
-        aoMontar: (ov) => ligarTooltipsGraficos(ov),
-      });
+    "ver-sessoes-semana": () => {
+      limparFiltros();
+      periodoSel = "semana";
+      abrirHistorico();
+      app.refresh();
     },
+    "ver-mes": () => {
+      mesAberto = !mesAberto;
+      app.refresh();
+    },
+    "explicar-semana": async () => {
+      if (explicandoSemana) return;
+      if (!store.iaDisponivel()) return avisoIA(app, "A explicação da semana");
+      explicandoSemana = true;
+      app.refresh();
+      try {
+        semanaIA = await store.explicarSemanaIA();
+      } catch (e) {
+        toast("Não consegui explicar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+      }
+      explicandoSemana = false;
+      app.refresh();
+    },
+    "acp-semana-ia-fechar": () => { semanaIA = null; app.refresh(); },
+    "semana-ir": (el) => app.navigate(el.getAttribute("data-rota")),
+    "hist-periodo": (el) => {
+      store.setConfig({ histPeriodo: Number(el.getAttribute("data-v")) || 14 });
+    },
+    "desemp-esc-disc": async () => {
+      const opc = [{ label: "Todas as disciplinas", value: "" }, ...st.disciplinas.map((d) => ({ label: d.nome, value: d.id }))];
+      const v = await escolher("Evolução do desempenho: disciplina", opc, { lista: true, compacto: true });
+      if (v === null) return;
+      desempDisc = v;
+      desempTop = "";
+      app.refresh();
+    },
+    "desemp-esc-top": async () => {
+      const opc = [{ label: "Todos os tópicos", value: "" }, ...st.topicos.filter((t) => t.disciplinaId === desempDisc).map((t) => ({ label: t.nome, value: t.id }))];
+      const v = await escolher("Evolução do desempenho: tópico", opc, { lista: true, compacto: true });
+      if (v === null) return;
+      desempTop = v;
+      app.refresh();
+    },
+    "ampliar-hist": () => abrirJanela({
+      titulo: `Tempo em foco (últimos ${histPeriodo} dias)`,
+      semTelaCheia: true,
+      corpoHTML: `<div class="grafico-ampliado">${graficoHistorico(store.historico(histPeriodo).porDia, histPeriodo)}</div>`,
+      aoMontar: (ov) => ligarTooltipsGraficos(ov),
+    }),
     "ampliar-horas": () => abrirJanela({
       titulo: "Ritmo semanal",
       semTelaCheia: true,
@@ -553,51 +571,31 @@ export default function renderDiagnostico(root, app) {
     "ampliar-pizza": () => abrirJanela({
       titulo: "Para onde vai seu tempo",
       semTelaCheia: true,
-      corpoHTML: `<div class="grafico-ampliado grafico-centro">${graficoTempoPizza(store.historico(store.get().config.histPeriodo || 14).tempoFase)}</div>`,
+      corpoHTML: `<div class="grafico-ampliado grafico-centro">${graficoTempoPizza(store.historico(histPeriodo).tempoFase)}</div>`,
       aoMontar: (ov) => ligarTooltipsGraficos(ov),
     }),
     "ampliar-acuracia": () => abrirJanela({
       titulo: "Evolução do desempenho",
       semTelaCheia: true,
-      corpoHTML: `<div class="grafico-ampliado">${graficoAcuraciaSemanal(store.acuraciaPorSemana(12, desempTop ? { topicoId: desempTop } : desempDisc ? { disciplinaId: desempDisc } : null))}</div>`,
+      corpoHTML: `<div class="grafico-ampliado">${graficoAcuraciaSemanal(store.acuraciaPorSemana(12, desempFiltro()))}</div>`,
       aoMontar: (ov) => ligarTooltipsGraficos(ov),
     }),
-    // Fase 3: a tela mais densa em números ganha a VOZ do Mentor (mesmo padrão do Dossiê) —
-    // manda os números da semana para o chat e ele explica em linguagem humana.
-    "explicar-semana": () => {
-      if (!app.perguntarNoChat) return;
-      const st2 = store.get();
-      const hoje = new Date();
-      const seg = new Date(hoje); seg.setDate(hoje.getDate() - ((hoje.getDay() + 6) % 7));
-      const iniISO = `${seg.getFullYear()}-${String(seg.getMonth() + 1).padStart(2, "0")}-${String(seg.getDate()).padStart(2, "0")}`;
-      const sem = (st2.sessoes || []).filter((s) => diaLocal(s.data) >= iniISO);
-      const minSem = Math.round(sem.reduce((a, s) => a + (s.tempoSeg || 0), 0) / 60);
-      const tents = (st2.tentativas || []).filter((s) => diaLocal(s.data) >= iniISO);
-      const acer = tents.filter((x) => x.acertou).length;
-      const resumoNums = `tempo ${minSem} min em ${sem.length} sessões; questões ${tents.length} (${tents.length ? Math.round((acer / tents.length) * 100) : 0}% de acerto)`;
-      app.perguntarNoChat(`Explique minha semana de estudos em linguagem simples e me diga o que ajustar (números desta semana: ${resumoNums}).`);
-    },
-    // Impressão SELECIONÁVEL: o usuário escolhe quais seções da página entram no PDF/impressão.
-    // Ação "imprimir" (a do botaoImprimir() padrão) — antes esta tela tinha botão e ação
-    // próprios, com markup e tooltip diferentes de todas as outras.
+    // Impressão por seções, sem sobreposição: cada seção da lista aparece uma vez no papel.
     imprimir: () => {
-      const secoes = [...root.querySelectorAll("[data-print]")];
-      if (!secoes.length) return;
-      const itens = secoes
-        .map(
-          (s) =>
-            `<label class="imp-sec"><input type="checkbox" class="imp-chk" value="${s.getAttribute("data-print")}" checked /> ${esc(s.getAttribute("data-print-label") || s.getAttribute("data-print"))}</label>`
-        )
+      const itens = SECOES_IMPRESSAO.filter((s) => s.tem({ store, pontos, fcRel, temHorario, todasSessoes }))
+        .map((s) => `<label class="escolha-item escolha-check imp-sec"><input type="checkbox" class="imp-chk" value="${s.key}" checked /><span class="escolha-item-txt">${esc(s.label)}${s.desc ? `<span class="escolha-item-desc">${esc(s.desc)}</span>` : ""}</span></label>`)
         .join("");
       abrirJanela({
         titulo: "Imprimir acompanhamento",
+        semTelaCheia: true,
+        tamanho: "md",
         corpoHTML: `
-          <p class="muted small" style="margin:0 0 10px">Escolha o que imprimir desta página:</p>
+          <p class="muted small u-m-0 u-mb-8">Escolha o que vai para o papel. Cada seção sai uma vez, sem botões nem filtros.</p>
           <div class="imp-lista">${itens}</div>
-          <div class="barra-acoes" style="margin-top:16px">
-            <button class="btn btn-ghost btn-sm imp-toggle">Marcar/desmarcar todos</button>
+          <div class="barra-acoes u-mt-16">
+            <button type="button" class="btn btn-ghost btn-sm imp-toggle">Marcar ou desmarcar todas</button>
             <span class="spacer"></span>
-            <button class="btn btn-primary btn-sm imp-go">${icone("printer")} Imprimir</button>
+            <button type="button" class="btn btn-primary btn-sm imp-go">${icone("printer")} Imprimir</button>
           </div>`,
         aoMontar: (overlay, fechar) => {
           overlay.querySelector(".imp-toggle").addEventListener("click", () => {
@@ -608,42 +606,28 @@ export default function renderDiagnostico(root, app) {
           overlay.querySelector(".imp-go").addEventListener("click", () => {
             const escolhidas = [...overlay.querySelectorAll(".imp-chk:checked")].map((c) => c.value);
             if (!escolhidas.length) return toast("Selecione ao menos uma seção.", "erro");
-            const html = escolhidas
-              .map((key) => {
-                const orig = root.querySelector(`[data-print="${key}"]`);
-                if (!orig) return "";
-                const clone = orig.cloneNode(true);
-                clone.querySelectorAll("details").forEach((d) => d.setAttribute("open", ""));
-                // Tira TODOS os controles de UI que não fazem sentido no papel (ampliar, filtros,
-                // navegação, expandir-detalhes, setas de ordenação) SEM remover os cards de
-                // conteúdo (que também são <button>). Cabeçalhos de ordenação viram texto simples.
-                clone.querySelectorAll('.grafico-tit-acoes, [data-action^="ampliar"], [data-action="ir-central-revisoes"], [data-action="sess-filtros-toggle"], .sess-filtros-painel, [data-ui="sess-presets"], [data-action="toggle-sess-det"], .sort-ar').forEach((el) => el.remove());
-                clone.querySelectorAll('[data-action="sort-sessao"]').forEach((th) => { th.removeAttribute("data-action"); th.classList.remove("sortavel"); });
-                return `<section class="print-sec">${clone.innerHTML}</section>`;
-              })
-              .join('<hr class="print-sep"/>');
-            imprimir("Acompanhamento", html);
+            // Mede as cores dos gráficos já no tema claro (o papel é branco); imprimir() volta ao
+            // tema do usuário no fim.
+            const temaOriginal = document.documentElement.getAttribute("data-tema");
+            document.documentElement.setAttribute("data-tema", "claro");
+            imprimir("Acompanhamento", htmlImpressao(root, escolhidas), { cls: "pa-acomp", temaOriginal });
             fechar();
           });
         },
       });
     },
-    "ir-mentor": () => app.navigate("mentor"),
     "disc-painel": (el) => app.navigate("edital", { dossieDiscId: el.getAttribute("data-id") }),
-    // Presets de período do histórico (chips dentro da própria seção — sem rolagem).
     periodo: (el) => {
       periodoSel = el.getAttribute("data-p");
       diaSel = null;
       sessFiltroIni = "";
       sessFiltroFim = "";
-      sessAberto = true;
       app.refresh();
     },
     "limpar-dia": () => {
       diaSel = null;
       app.refresh();
     },
-    // Navegação/filtro do calendário: re-renderiza SÓ o calendário (não fecha o bloco).
     "mes-prev": () => { mesCal = deslocaMes(mesCal, -1); rerenderCal(root, store); },
     "mes-next": () => { mesCal = deslocaMes(mesCal, 1); rerenderCal(root, store); },
     "mes-hoje": () => { mesCal = todayISO().slice(0, 7); rerenderCal(root, store); },
@@ -653,7 +637,7 @@ export default function renderDiagnostico(root, app) {
       diaSel = diaSel === d ? null : d;
       sessFiltroIni = "";
       sessFiltroFim = "";
-      if (diaSel) { rolarParaSessoes = true; sessAberto = true; }
+      if (diaSel) abrirHistorico();
       app.refresh();
     },
     "sort-sessao": (el) => {
@@ -724,87 +708,72 @@ export default function renderDiagnostico(root, app) {
       sessFiltrosAbertos = !sessFiltrosAbertos;
       app.refresh();
     },
-    "sess-limpar-tudo": () => {
-      sessFiltroDisc = "";
-      sessFiltroFase = "";
-      sessFiltroTop = "";
-      sessFiltroIni = "";
-      sessFiltroFim = "";
-      sessFiltroObs = "";
-      periodoSel = "tudo";
+    "sess-esc-disc": async () => {
+      const opc = [{ label: "Todas as disciplinas", value: "" }, ...st.disciplinas.map((d) => ({ label: d.nome, value: d.id }))];
+      const v = await escolher("Filtrar por disciplina", opc, { lista: true, compacto: true });
+      if (v === null) return;
+      sessFiltroDisc = v;
+      if (sessFiltroDisc && sessFiltroTop) {
+        const t = st.topicos.find((x) => x.id === sessFiltroTop);
+        if (!t || t.disciplinaId !== sessFiltroDisc) sessFiltroTop = "";
+      }
+      app.refresh();
+    },
+    "sess-esc-top": async () => {
+      const ts = st.topicos.filter((t) => !sessFiltroDisc || t.disciplinaId === sessFiltroDisc);
+      const grupos = st.disciplinas
+        .map((d) => ({ rotulo: d.nome, aberto: d.id === sessFiltroDisc || ts.some((t) => t.id === sessFiltroTop && t.disciplinaId === d.id), itens: ts.filter((t) => t.disciplinaId === d.id).map((t) => ({ label: t.nome, value: t.id })) }))
+        .filter((g) => g.itens.length);
+      const v = await escolher("Filtrar por tópico", [], { grupos, extra: [{ label: "Todos os tópicos", value: "" }] });
+      if (v === null) return;
+      sessFiltroTop = v;
+      app.refresh();
+    },
+    "sess-esc-ini": async () => {
+      const v = await escolherData("Sessões a partir de", { atual: sessFiltroIni, max: sessFiltroFim || "" });
+      if (v === null) return;
+      sessFiltroIni = v;
       diaSel = null;
+      app.refresh();
+    },
+    "sess-esc-fim": async () => {
+      const v = await escolherData("Sessões até", { atual: sessFiltroFim, min: sessFiltroIni || "" });
+      if (v === null) return;
+      sessFiltroFim = v;
+      diaSel = null;
+      app.refresh();
+    },
+    "sess-fase": (el) => { sessFiltroFase = el.getAttribute("data-v") || ""; app.refresh(); },
+    "sess-anot": () => { sessComAnotacao = !sessComAnotacao; app.refresh(); },
+    "sess-quest": () => { sessComQuestoes = !sessComQuestoes; app.refresh(); },
+    "sess-limpar-tudo": () => {
+      limparFiltros();
       app.refresh();
     },
     "sess-chip-remover": (el) => {
       const tipo = el.getAttribute("data-tipo");
       if (tipo === "data") { sessFiltroIni = ""; sessFiltroFim = ""; }
       else if (tipo === "dia") diaSel = null;
-      else if (tipo === "periodo") periodoSel = "tudo";
       else if (tipo === "disc") { sessFiltroDisc = ""; sessFiltroTop = ""; }
       else if (tipo === "fase") sessFiltroFase = "";
       else if (tipo === "top") sessFiltroTop = "";
       else if (tipo === "obs") sessFiltroObs = "";
+      else if (tipo === "anot") sessComAnotacao = false;
+      else if (tipo === "quest") sessComQuestoes = false;
       app.refresh();
     },
   });
 
-  root.querySelector("#stats-det")?.addEventListener("toggle", (e) => {
-    statsDetAbertas = e.target.open;
-  });
-  root.querySelector("#cal-det")?.addEventListener("toggle", (e) => {
-    calDetAberto = e.target.open;
-  });
-  root.querySelector("#sess-det")?.addEventListener("toggle", (e) => {
-    sessAberto = e.target.open;
-  });
+  // Blocos: lembra quais estão abertos (sobrevive ao redesenho).
+  root.querySelectorAll(".acp-bloco").forEach((d) =>
+    d.addEventListener("toggle", () => {
+      if (d.open) blocosAbertos.add(d.id);
+      else blocosAbertos.delete(d.id);
+    })
+  );
+  root.querySelector(".acp-semana-ia-recebe")?.addEventListener("toggle", (e) => { semanaIaInfoAberta = e.target.open; });
 
-  root.querySelector("#hist-periodo")?.addEventListener("change", (e) => {
-    store.setConfig({ histPeriodo: Number(e.target.value) || 14 });
-    app.refresh();
-  });
-
-  // Filtro do gráfico "Evolução do desempenho" (disciplina → tópico contextual).
-  root.querySelector("#desemp-disc")?.addEventListener("change", (e) => {
-    desempDisc = e.target.value;
-    desempTop = ""; // ao trocar de disciplina, zera o tópico
-    app.refresh();
-  });
-  root.querySelector("#desemp-top")?.addEventListener("change", (e) => {
-    desempTop = e.target.value;
-    app.refresh();
-  });
-
-  // Filtros do histórico de sessões (selects/datas do painel + busca com foco preservado).
-  root.querySelector("#sess-f-disc")?.addEventListener("change", (e) => {
-    sessFiltroDisc = e.target.value;
-    // Se o tópico selecionado não pertence à nova disciplina, limpa.
-    if (sessFiltroDisc && sessFiltroTop) {
-      const t = st.topicos.find((x) => x.id === sessFiltroTop);
-      if (!t || t.disciplinaId !== sessFiltroDisc) sessFiltroTop = "";
-    }
-    app.refresh();
-  });
-  root.querySelector("#sess-f-top")?.addEventListener("change", (e) => {
-    sessFiltroTop = e.target.value;
-    app.refresh();
-  });
-  root.querySelector("#sess-f-fase")?.addEventListener("change", (e) => {
-    sessFiltroFase = e.target.value;
-    app.refresh();
-  });
-  root.querySelector("#sess-f-ini")?.addEventListener("change", (e) => {
-    sessFiltroIni = e.target.value;
-    periodoSel = "tudo";
-    diaSel = null;
-    app.refresh();
-  });
-  root.querySelector("#sess-f-fim")?.addEventListener("change", (e) => {
-    sessFiltroFim = e.target.value;
-    periodoSel = "tudo";
-    diaSel = null;
-    app.refresh();
-  });
-  // Busca na observação: atualiza SÓ o corpo da tabela + contagem (não re-renderiza, preserva o foco/cursor).
+  // Busca na anotação: atualiza SÓ o corpo da tabela + contagem (não redesenha; preserva o foco).
   root.querySelector("#sess-busca")?.addEventListener("input", (e) => {
     sessFiltroObs = e.target.value;
     const { sessoesFiltradas: ss } = filtrarSessoes(store);
@@ -812,10 +781,113 @@ export default function renderDiagnostico(root, app) {
     if (tbody)
       tbody.innerHTML = ss.length
         ? ss.map((s) => linhaSessao(s, st, sessEdit.has(s.id))).join("")
-        : `<tr><td colspan="5" class="muted small" style="text-align:center;padding:14px">Nenhuma sessão com esse texto.</td></tr>`;
+        : `<tr><td colspan="5" class="muted small sess-sem-texto">Nenhuma sessão com esse texto.</td></tr>`;
     const cnt = root.querySelector("#sess-count");
     if (cnt) cnt.textContent = plural(ss.length, "sessão", "sessões");
   });
+}
+
+function limparFiltros() {
+  sessFiltroDisc = "";
+  sessFiltroFase = "";
+  sessFiltroTop = "";
+  sessFiltroIni = "";
+  sessFiltroFim = "";
+  sessFiltroObs = "";
+  sessComAnotacao = false;
+  sessComQuestoes = false;
+  periodoSel = "tudo";
+  diaSel = null;
+}
+
+// Conteúdo do bloco «Evolução»: os quatro gráficos, com segmentos e campo de escolha do app.
+// No celular (até 560px) os rótulos dos eixos sobem para 16 unidades do viewBox (styles.css), para
+// que, reduzidos pela escala do SVG, fiquem legíveis; as margens do desenho acompanham essa fonte,
+// senão o primeiro dígito do eixo Y e a última data do eixo X saem cortados.
+function eixoLargo() { return typeof matchMedia === "function" && matchMedia("(max-width: 560px)").matches; }
+
+function evolucaoHTML(store, st, hist, histPeriodo, m) {
+  const nomeD = desempDisc ? nomeDisc(st, desempDisc) : "";
+  const nomeT = desempTop ? nomeTop(st, desempTop) : "";
+  return `<div class="graficos-grid">
+      <div class="grafico-bloco" data-graf="hist">
+        <div class="grafico-tit-linha">
+          <h4 class="grafico-tit">Tempo em foco <span class="muted small">por dia</span></h4>
+          <span class="grafico-tit-acoes no-print">
+            ${segDias(histPeriodo)}
+            <button type="button" class="lnk" data-action="ampliar-hist">${icone("maximize-2")} Ampliar</button>
+          </span>
+        </div>
+        ${graficoHistorico(hist.porDia, histPeriodo)}
+      </div>
+      <div class="grafico-bloco" data-graf="horas">
+        <div class="grafico-tit-linha">
+          <h4 class="grafico-tit">Ritmo semanal <span class="muted small">horas por semana × meta</span></h4>
+          <span class="grafico-tit-acoes no-print"><button type="button" class="lnk" data-action="ampliar-horas">${icone("maximize-2")} Ampliar</button></span>
+        </div>
+        ${graficoHorasSemana(store.tempoPorSemana(8), m.metaSemanalMin)}
+      </div>
+      <div class="grafico-bloco" data-graf="pizza">
+        <div class="grafico-tit-linha">
+          <h4 class="grafico-tit">Para onde vai seu tempo <span class="muted small">por etapa, últimos ${histPeriodo} dias</span></h4>
+          <span class="grafico-tit-acoes no-print"><button type="button" class="lnk" data-action="ampliar-pizza">${icone("maximize-2")} Ampliar</button></span>
+        </div>
+        <div class="grafico-centro">${graficoTempoPizza(hist.tempoFase)}</div>
+      </div>
+      <div class="grafico-bloco" data-graf="acuracia">
+        <div class="grafico-tit-linha">
+          <h4 class="grafico-tit">Evolução do desempenho <span class="muted small">% de acerto por semana${nomeT ? ` · ${esc(nomeT)}` : nomeD ? ` · ${esc(nomeD)}` : ""}</span></h4>
+          <span class="grafico-tit-acoes no-print">
+            ${st.disciplinas.length ? campoEscolhaHTML({ acao: "desemp-esc-disc", rotulo: "Disciplina do gráfico", texto: nomeD, vazio: "Todas as disciplinas" }) : ""}
+            ${desempDisc ? campoEscolhaHTML({ acao: "desemp-esc-top", rotulo: "Tópico do gráfico", texto: nomeT, vazio: "Todos os tópicos" }) : ""}
+            <button type="button" class="lnk" data-action="ampliar-acuracia">${icone("maximize-2")} Ampliar</button>
+          </span>
+        </div>
+        ${graficoAcuraciaSemanal(store.acuraciaPorSemana(12, desempTop ? { topicoId: desempTop } : desempDisc ? { disciplinaId: desempDisc } : null))}
+      </div>
+    </div>`;
+}
+
+// Volume por tipo de material (dentro de «Banca e volume»).
+function volumeHTML(esf) {
+  return `<div class="stat-sub"><span class="stat-sub-tit">${icone("layers")} Volume por tipo</span> <span class="muted small">quanto de cada material você consumiu</span></div>
+    ${blocoEsforcoTipo(esf)}`;
+}
+
+// Conteúdo do bloco «Histórico de sessões» (com as anotações dentro).
+function sessoesHTML(st, { todasSessoes, sessoesFiltradas, recorte, nFiltros }) {
+  const periodoAtivo = !sessFiltroIni && !sessFiltroFim && !diaSel;
+  return `<section id="sess-sec" class="sess-sec">
+      <div class="sess-cab">
+        <span class="seg seg-sm seg-linha sess-periodos no-print" role="group" aria-label="Período do histórico">${["hoje", "semana", "mes", "tudo"]
+          .map((p) => `<button type="button" data-action="periodo" data-p="${p}" class="${periodoAtivo && periodoSel === p ? "on" : ""}" aria-pressed="${periodoAtivo && periodoSel === p}">${SEG_PERIODO[p]}</button>`)
+          .join("")}</span>
+        <span class="cnt" id="sess-count">${plural(sessoesFiltradas.length, "sessão", "sessões")}</span>
+        <span class="muted small sess-recorte">${esc(recorte)}</span>
+        ${diaSel ? `<button type="button" class="lnk small no-print" data-action="limpar-dia">${icone("arrow-left")} Voltar ao período</button>` : ""}
+        <span class="sp"></span>
+        <button type="button" class="btn btn-ghost btn-sm no-print ${sessFiltrosAbertos || nFiltros ? "on" : ""}" data-action="sess-filtros-toggle" aria-expanded="${sessFiltrosAbertos}">${icone("list-filter")} Filtros${nFiltros ? ` <span class="cnt">${nFiltros}</span>` : ""}</button>
+      </div>
+      ${sessChipsHTML(st)}
+      ${sessPainelHTML(st)}
+      ${
+        sessoesFiltradas.length
+          ? `<div class="tab-scroll"><table class="tabela tabela-sessoes">
+              <thead><tr>
+                ${thSort("data", "Data")}
+                ${thSort("disciplina", "Disciplina / Tópico")}
+                ${thSort("tempo", "Tempo", " num")}
+                ${thSort("questoes", "Questões", " num")}
+                <th class="th-acoes"><span class="sr-only">Ações</span></th>
+              </tr></thead>
+              <tbody>${sessoesFiltradas.map((s) => linhaSessao(s, st, sessEdit.has(s.id))).join("")}</tbody>
+            </table></div>`
+          : todasSessoes.length
+          ? vazio("Nenhuma sessão neste filtro\nAjuste o período ou os filtros acima.", "", icone("search"))
+          : vazio("Ainda sem sessões registradas\nRegistre estudo no Hoje e seu progresso aparece aqui.", "", icone("clipboard-list"))
+      }
+      <p class="muted small u-mt-8">As anotações que você escreve ao registrar uma sessão aparecem na própria linha. O Mentor também as lê ao conversar e ao analisar seu progresso.</p>
+    </section>`;
 }
 
 // Re-renderiza SÓ o calendário (mês/filtro) sem app.refresh — evita fechar o bloco.
@@ -975,7 +1047,7 @@ function detalhesSessao(s, st) {
   if (m.mapa) extras.push(`<li>${icone("brain")} <b>Mapa mental:</b> ${esc(m.mapa)}</li>`);
   const listaExtras = extras.length ? `<div class="sd-grupo"><b>${icone("library")} Lei, jurisprudência e revisões</b><ul>${extras.join("")}</ul></div>` : "";
 
-  const obs = s.comentario ? `<div class="sd-grupo"><b>${icone("message-square")} Observação</b><ul><li>${esc(s.comentario)}</li></ul></div>` : "";
+  const obs = s.comentario ? `<div class="sd-grupo"><b>${icone("message-square")} Anotação</b><ul><li>${esc(s.comentario)}</li></ul></div>` : "";
 
   return `<div class="sess-det">${chips}${listaLeituras}${listaVideos}${linkQ}${listaExtras}${obs}</div>`;
 }
@@ -984,16 +1056,17 @@ function detalhesSessao(s, st) {
 // Dieta de colunas (Fase 5): a linha mostra só Data · Disciplina/Tópico · Tempo · Questões.
 // Fase, páginas e observação moram no detalhamento expansível (toda linha tem o botão).
 function linhaSessao(s, st, editando) {
-  const traco = `<span class="cel-vazia"> a </span>`;
+  const traco = `<span class="cel-vazia" aria-label="sem dado">—</span>`;
   const tq = s.qAcertos + s.qErros;
   const q = tq ? `${s.qAcertos}/${tq} (${Math.round((s.qAcertos / tq) * 100)}%)` : traco;
   const fi = FASES[s.fase];
   const cor = fi ? fi.cor : "var(--muted)";
   const disc = s.disciplinaNome && s.disciplinaNome !== "—" ? esc(s.disciplinaNome) : "";
   const top = s.topicoNome && s.topicoNome !== "—" ? esc(s.topicoNome) : "";
-  const discTopTd = disc || top ? `${disc || top}${disc && top ? `<div class="muted small">${top}</div>` : ""}` : traco;
+  const anot = (s.comentario || "").trim();
+  const discTopTd = `${disc || top ? `${disc || top}${disc && top ? `<div class="muted small">${top}</div>` : ""}` : traco}${anot ? `<div class="sess-anot" title="${esc(anot)}">${icone("message-square")}<span>${esc(anot)}</span></div>` : ""}`;
   const aberto = sessDet.has(s.id);
-  const btnDet = `<button class="mover-btn sess-det-btn ${aberto ? "on" : ""}" data-action="toggle-sess-det" data-id="${s.id}" data-tip-pos="cima-dir" data-tip="${aberto ? "Ocultar" : "Ver"} detalhes (fase, páginas, observação, materiais)">${icone("chevron-down")}</button>`;
+  const btnDet = `<button class="mover-btn sess-det-btn ${aberto ? "on" : ""}" data-action="toggle-sess-det" data-id="${s.id}" data-tip-pos="cima-dir" data-tip="${aberto ? "Ocultar" : "Ver"} detalhes (fase, páginas, anotação, materiais)" aria-label="${aberto ? "Ocultar" : "Ver"} detalhes da sessão" aria-expanded="${aberto}">${icone("chevron-down")}</button>`;
   const linha = `<tr class="sess-row ${aberto ? "det-aberto" : ""}" style="--cor:${cor}" data-foco-id="${s.id}">
     <td>${fmtData(s.data)}</td>
     <td>${discTopTd}</td>
@@ -1001,8 +1074,8 @@ function linhaSessao(s, st, editando) {
     <td class="num">${q}</td>
     <td class="sess-acoes">
       ${btnDet}
-      <button class="mover-btn" data-action="edit-sessao" data-id="${s.id}" data-tip-pos="cima-dir" data-tip="Editar sessão">${icone("square-pen")}</button>
-      <button class="mover-btn mover-del" data-action="del-sessao" data-id="${s.id}" data-tip-pos="cima-dir" data-tip="Remover sessão">${icone("x")}</button>
+      <button class="mover-btn" data-action="edit-sessao" data-id="${s.id}" data-tip-pos="cima-dir" data-tip="Editar sessão" aria-label="Editar sessão">${icone("square-pen")}</button>
+      <button class="mover-btn mover-del" data-action="del-sessao" data-id="${s.id}" data-tip-pos="cima-dir" data-tip="Remover sessão" aria-label="Remover sessão">${icone("x")}</button>
     </td>
   </tr>`;
   const detRow = aberto && !editando ? `<tr class="sess-det-row"><td colspan="5">${detalhesSessao(s, st)}</td></tr>` : "";
@@ -1030,7 +1103,7 @@ function linhaSessao(s, st, editando) {
       <label class="inline">Pág. até <input type="number" min="0" max="99999" class="se-pfim" data-id="${s.id}" value="${s.paginaFinal || 0}" /></label>
       <label class="inline">Certas <input type="number" min="0" max="9999" class="se-ac" data-id="${s.id}" value="${s.qAcertos || 0}" /></label>
       <label class="inline">Total <input type="number" min="0" max="9999" class="se-tot" data-id="${s.id}" value="${tq}" /></label>
-      <label class="inline">Observação <input type="text" class="se-obs" data-id="${s.id}" value="${esc(s.comentario || "")}" /></label>
+      <label class="inline">Anotação <input type="text" class="se-obs" data-id="${s.id}" value="${esc(s.comentario || "")}" /></label>
       <label class="inline">Tarefa <select class="se-missao" data-id="${s.id}">${opcoesMissaoSessao(st, s.missaoId)}</select></label>
       <button class="btn btn-ghost btn-sm" data-action="cancelar-sessao" data-id="${s.id}">Cancelar</button>
       <button class="btn btn-primary btn-sm" data-action="salvar-sessao" data-id="${s.id}">Salvar</button>
@@ -1075,7 +1148,7 @@ function cardDisciplina(l, store) {
     ? `<div class="pring pring-vazio" style="width:66px;height:66px"><span class="pring-txt muted" style="font-size:var(--fs-2xs)">sem<br>questões</span></div>`
     : progressRing(aprov, { cor: corAproveitamento(aprov) });
   const ultimo = l.ultimoEstudo ? haQuantoTempo(l.ultimoEstudo) : "nunca estudado";
-  return `<button class="card card-click disc-card" data-action="disc-painel" data-id="${l.disciplina.id}" data-tip="Abrir a disciplina: aproveitamento e tempo por tópico" data-tip-pos="cima">
+  return `<button type="button" class="card card-click disc-card" data-action="disc-painel" data-id="${l.disciplina.id}" aria-label="Abrir o painel de ${esc(l.disciplina.nome)}">
     <div class="disc-card-top">
       <span class="disc-cor" style="background:${cor}"></span>
       <span class="disc-card-nome">${esc(l.disciplina.nome)}</span>
@@ -1083,40 +1156,13 @@ function cardDisciplina(l, store) {
     <div class="disc-card-mid">
       ${anel}
       <div class="disc-card-metas">
-        <div class="disc-meta"><span class="disc-meta-lbl">Aproveitamento</span><span class="disc-meta-val">${aprov === null ? '<span class="sem-dado">Sem dado</span>' : aprov + "%"}</span></div>
+        <div class="disc-meta"><span class="disc-meta-lbl">Aproveitamento</span><span class="disc-meta-val">${aprov === null ? '<span class="cel-vazia" title="sem questões" aria-label="sem questões">—</span>' : aprov + "%"}</span></div>
         <div class="disc-meta"><span class="disc-meta-lbl">Cobertura</span><span class="disc-meta-val">${l.cobertura}%</span></div>
         <div class="disc-meta"><span class="disc-meta-lbl">Tempo</span><span class="disc-meta-val">${fmtTempoCurto(l.tempoSeg)}</span></div>
       </div>
     </div>
     <div class="disc-card-foot muted small">${plural(l.topicos.length, "tópico", "tópicos")} · ${ultimo}</div>
   </button>`;
-}
-
-// ----- metas: linha única compacta (o card de 3 barras virou este resumo; a meta
-// aparece UMA vez na tela — os valores são configurados em Configurações) -----
-function metasCompactasHTML(m) {
-  const partes = [];
-  const parte = (rot, feito, meta) => {
-    const pct = Math.round((feito / meta) * 100);
-    return `<span>${rot} <b>${fmtMin(feito)} / ${fmtMin(meta)}</b> <span class="muted">(${pct}%)</span>${pct >= 100 ? ` <span class="meta-tag-ok">${icone("check")} batida</span>` : ""}</span>`;
-  };
-  if (m.metaDiariaMin) partes.push(parte("Hoje", m.feitoHojeMin, m.metaDiariaMin));
-  if (m.metaSemanalMin) partes.push(parte("Semana", m.feitoSemanaMin, m.metaSemanalMin));
-  if (m.metaMensalMin) partes.push(parte("Mês", m.feitoMesMin, m.metaMensalMin));
-  const corpo = partes.length
-    ? partes.join(`<span class="muted">·</span>`)
-    : `<span class="muted">Defina suas metas em <b>Configurações</b>.</span>`;
-  const tip = m.dispDiariaMin
-    ? ` data-tip="Disponibilidade: ${fmtMin(m.dispDiariaMin)}/dia · ${fmtMin(m.dispSemanaMin)}/semana${m.dispAteProvaMin != null ? ` · ~${Math.round(m.dispAteProvaMin / 60)}h até a prova` : ""}"`
-    : "";
-  // "Metas" e o TITULO do cartao, nao o primeiro item da lista. Estava na mesma linha que
-  // "Hoje", enquanto "Semana" e "Mes" caiam na linha de baixo — o rotulo parecia parte do
-  // primeiro periodo. Agora e uma linha de titulo propria (como em todos os outros cartoes
-  // da tela) e os tres periodos ficam juntos embaixo.
-  return `<section class="card metas-card" data-print="metas" data-print-label="Metas">
-    <p class="metas-tit u-m-0"${tip}>${icone("target")} <b>Metas</b></p>
-    <div class="metas-itens small">${corpo}</div>
-  </section>`;
 }
 
 // ----- ofensiva (constância): linha discreta, sem caixa -----
@@ -1149,17 +1195,18 @@ function pontosFracosHTML(store, porDisciplina) {
     .map((l) => {
       const p = porCausa.get(l.disciplina.nome);
       const causa = p
-        ? `<span class="fraco-causa" data-tip="${p.n} dos ${p.total} erros classificados nesta disciplina. ${esc(LEITURA_MOTIVO[p.motivo] || "")}">${icone("flag")} ${esc(p.motivo.toLowerCase())}</span>`
+        ? `<span class="fraco-causa" title="${p.n} dos ${p.total} erros classificados nesta disciplina. ${esc(LEITURA_MOTIVO[p.motivo] || "")}">${icone("flag")} ${esc(p.motivo.toLowerCase())}</span>`
         : "";
-      return `<li class="fraco-item">
+      return `<li><button type="button" class="fraco-item" data-action="ir-erros-disc" data-id="${l.disciplina.id}" aria-label="${esc(l.disciplina.nome)}, ${l.percentAcerto}%: abrir os erros desta disciplina">
         <span class="fraco-nome">${esc(l.disciplina.nome)}</span>
         ${causa}
         <span class="fraco-pct ${perfClasse(store, l.percentAcerto)}">${l.percentAcerto}%</span>
-      </li>`;
+        <span class="fraco-ir" aria-hidden="true">${icone("chevron-right")}</span>
+      </button></li>`;
     })
     .join("");
   return `
-    <h3 style="margin-top:20px">${icone("target")} Onde você mais erra <span class="muted small" data-tip="Disciplinas com pior aproveitamento (apenas as que têm questões registradas). Quando há erros classificados suficientes, mostra também a causa dominante.">${icone("info")}</span></h3>
+    <h4 class="fracos-tit">${icone("target")} Onde você mais erra ${dicaInfo("Disciplinas com pior aproveitamento (só as que têm questões). Quando há erros classificados suficientes, mostra também a causa dominante. Toque numa linha para abrir os erros dela.", { assunto: "onde você mais erra" })}</h4>
     <ul class="fracos-lista">${itens}</ul>`;
 }
 
@@ -1173,11 +1220,11 @@ function blocoFlashcards(store) {
   const pct = (n) => Math.round((n / comp) * 100);
   const tile = (ico, num, rot, action) =>
     `<div class="esf-tile${action ? " esf-tile-click" : ""}"${action ? ` role="button" tabindex="0" data-action="${action}" data-tip="Revisar os vencidos agora"` : ""}><span class="esf-ico">${icone(ico)}</span><b class="esf-num">${num}</b><span class="esf-rot">${rot}</span></div>`;
-  return `<div data-print="flashstats" data-print-label="Flashcards">
+  return `<div class="fc-relatorio">
     <div class="esf-tipos">
       ${tile("layers", rel.total, `cartões${rel.suspensos ? ` · ${rel.suspensos} dispensado${rel.suspensos > 1 ? "s" : ""}` : ""}`)}
       ${tile("alarm-clock", rel.vencidos, `vencidos hoje${rel.atrasados ? ` · ${rel.atrasados} atrasado${rel.atrasados > 1 ? "s" : ""}` : ""}`, rel.vencidos ? "ir-flashcards-venc" : "")}
-      ${tile("target", rel.precisao != null ? rel.precisao + "%" : '<span class="sem-dado">Sem dado</span>', `precisão (${rel.dias}d) · ${rel.revisados} ${rel.revisados === 1 ? "revisão" : "revisões"}`)}
+      ${tile("target", rel.precisao != null ? rel.precisao + "%" : '<span class="cel-vazia" aria-label="sem dado">—</span>', `precisão (${rel.dias}d) · ${rel.revisados} ${rel.revisados === 1 ? "revisão" : "revisões"}`)}
     </div>
     <div class="fc-comp u-mt-16">
       <div class="fc-comp-barra" role="img" aria-label="Composição: ${rel.novos} novos, ${rel.aprendizado} em aprendizado, ${rel.maduros} maduros">
@@ -1210,26 +1257,28 @@ function blocoPorBanca(store, rel) {
       </div>`).join("")}</div>`
     : `<p class="muted small u-m-0 u-mt-8">Importe questões de provas com banca (em Prática/Questões) para ver o desempenho por banca.</p>`;
   return `<div class="stat-sub"><span class="stat-sub-tit">${icone("clipboard-list")} Por banca</span> <span class="muted small">acerto nas questões praticadas, por banca e tipo</span></div>
-  <div data-print="banca" data-print-label="Desempenho por banca / tipo">
+  <div class="qb-bloco">
     <p class="muted small u-m-0 u-mb-12">${rel.total} praticadas no treino · ${tipo("Múltipla escolha", mc)}${mc.total && ce.total ? " · " : ""}${tipo("Certo/Errado", ce)}</p>
     ${lista}
   </div>`;
 }
 
+const DIAS_LBL = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const FAIXAS_LBL = ["Madrugada", "Manhã", "Tarde", "Noite"];
 // Heatmap "quando você rende mais": dia da semana (linhas) × faixa do dia (colunas), célula
 // mais forte = mais tempo em foco. Dá a leitura CONCRETA que a análise por IA descreve em texto.
 function heatmapHorario(comp) {
   if (!comp || !comp.total)
     return vazio("Sem dados de horário ainda\nRegistre sessões com o cronômetro para ver quando você rende mais.", "", icone("clock-3"));
-  const diasLbl = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-  const faixasLbl = ["Madrugada", "Manhã", "Tarde", "Noite"];
+  const diasLbl = DIAS_LBL;
+  const faixasLbl = FAIXAS_LBL;
   const nivel = (v) => { if (!v) return 0; const r = v / comp.maxCel; return r > 0.75 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1; };
   const cabec = `<div class="hh-row hh-head"><span class="hh-dia"></span>${faixasLbl.map((f) => `<span class="hh-cel-lbl">${f}</span>`).join("")}</div>`;
   const linhas = diasLbl.map((d, di) =>
     `<div class="hh-row"><span class="hh-dia">${d}</span>${comp.grade[di].map((v, fi) => `<span class="hh-cel hh-n${nivel(v)}" data-tip="${d} · ${faixasLbl[fi]}: ${fmtTempoCurto(v)}"></span>`).join("")}</div>`
   ).join("");
   const insight = comp.melhorDiaIdx != null
-    ? `<p class="hh-insight"><span class="orb orb-sm" aria-hidden="true"></span> Você rende mais: <b>${diasLbl[comp.melhorDiaIdx]}</b>${comp.melhorFaixaIdx != null ? ` · <b>${faixasLbl[comp.melhorFaixaIdx]}</b>` : ` <span class="muted small">(o horário aparece quando houver sessões com hora: as lançadas só com a data não contam)</span>`}</p>`
+    ? `<p class="hh-insight"><span class="orb orb-sm" aria-hidden="true"></span> Você rende mais: <b>${diasLbl[comp.melhorDiaIdx]}</b>${comp.melhorFaixaIdx != null ? ` · <b>${faixasLbl[comp.melhorFaixaIdx]}</b>` : ""}</p>`
     : "";
   // Legenda da intensidade (mesmo idioma da Constância: "menos → mais").
   const legenda = `<div class="hh-leg muted small">menos <span class="hh-cel hh-n1"></span><span class="hh-cel hh-n2"></span><span class="hh-cel hh-n3"></span><span class="hh-cel hh-n4"></span> mais tempo/dia</div>`;
@@ -1242,7 +1291,7 @@ function blocoEsforcoTipo(e) {
   if (!e || (!e.paginas && !e.videoMin && !e.questoes && !e.flashcardsRev && !e.leiSecaN && !e.jurisN && !e.resumoN && !e.mapaN))
     return vazio("Sem materiais registrados ainda\nRegistre leituras, vídeos ou questões ao registrar uma sessão.", "", icone("layers"));
   const hV = Math.floor(e.videoMin / 60), mV = e.videoMin % 60;
-  const tempoVideo = e.videoMin ? (hV ? `${hV}h${mV ? String(mV).padStart(2, "0") : ""}` : `${mV}min`) : '<span class="sem-dado">Sem dado</span>';
+  const tempoVideo = e.videoMin ? (hV ? `${hV}h${mV ? String(mV).padStart(2, "0") : ""}` : `${mV}min`) : "0 min";
   const tile = (ico, num, rot) => `<div class="esf-tile"><span class="esf-ico">${icone(ico)}</span><b class="esf-num">${num}</b><span class="esf-rot">${rot}</span></div>`;
   const tileSe = (cond, ico, num, rot) => (cond ? tile(ico, num, rot) : "");
   const sess = (n) => `${plural(n, "sessão", "sessões")}`;
@@ -1323,7 +1372,7 @@ function graficoHistorico(porDia, janelaDias = 14) {
 
   const W = 520;
   const H = 200;
-  const padR = 14;
+  const padR = eixoLargo() ? 26 : 14;
   const padTop = 14;
   const padBottom = 26;
   const maxSeg = Math.max(1, ...serie.map((d) => d.tempoSeg || 0));
@@ -1332,7 +1381,7 @@ function graficoHistorico(porDia, janelaDias = 14) {
   // Margem esquerda dimensionada pelo MAIOR rótulo do eixo Y (senão o 1º dígito é cortado, ex.: "1h30min").
   const rotulosY = [0, maxMin / 2, maxMin].map(fmtMin);
   const maxLabel = Math.max(...rotulosY.map((s) => s.length));
-  const padL = Math.max(40, Math.round(maxLabel * 6.4) + 12);
+  const padL = Math.max(40, Math.round(maxLabel * (eixoLargo() ? 10 : 6.4)) + 12);
   const innerW = W - padL - padR;
   const innerH = H - padTop - padBottom;
   const n = serie.length;
@@ -1392,7 +1441,7 @@ function graficoAcuraciaSemanal(serie) {
   const comDado = (serie || []).filter((s) => s.pct !== null);
   if (comDado.length < 2) return vazio("Poucos dados ainda\nResolva questões (na Prática ou no registro) por algumas semanas para ver sua evolução de acerto.", "", icone("trending-up"));
 
-  const W = 520, H = 200, padR = 44, padTop = 14, padBottom = 26, padL = 40;
+  const W = 520, H = 200, padR = 44, padTop = 14, padBottom = 26, padL = eixoLargo() ? 52 : 40;
   const innerW = W - padL - padR;
   const innerH = H - padTop - padBottom;
   const n = serie.length;
@@ -1460,14 +1509,14 @@ function graficoHorasSemana(serie, metaSemanalMin = 0) {
   const algum = dados.some((s) => (s.tempoSeg || 0) > 0);
   if (!dados.length || !algum) return vazio("Sem horas registradas ainda\nRegistre estudo para ver suas horas por semana.", "", icone("bar-chart-3"));
 
-  const W = 520, H = 200, padTop = 16, padBottom = 26, padR = 14;
+  const W = 520, H = 200, padTop = 16, padBottom = 26, padR = eixoLargo() ? 26 : 14;
   const metaSeg = (metaSemanalMin || 0) * 60;
   const maxSeg = Math.max(1, ...dados.map((s) => s.tempoSeg || 0), metaSeg);
   // topo arredondado para a hora cheia acima (mín. 1h)
   const maxMin = Math.max(60, Math.ceil(maxSeg / 60 / 60) * 60);
   const rotulosY = [0, maxMin / 2, maxMin].map(fmtMin);
   const maxLabel = Math.max(...rotulosY.map((s) => s.length));
-  const padL = Math.max(40, Math.round(maxLabel * 6.4) + 12);
+  const padL = Math.max(40, Math.round(maxLabel * (eixoLargo() ? 10 : 6.4)) + 12);
   const innerW = W - padL - padR;
   const innerH = H - padTop - padBottom;
   const n = dados.length;
