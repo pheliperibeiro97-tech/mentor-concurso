@@ -7462,9 +7462,42 @@ export const store = {
   setMissaoData(id, data) {
     const m = state.missoes.find((x) => x.id === id);
     if (m) {
-      m.data = data || null;
+      const nova = data || null;
+      // Mudar de dia é separado de ordenar: a tarefa entra no FIM do dia de destino (v0.30c).
+      if (nova !== m.data) {
+        const doDestino = state.missoes.filter((x) => x.id !== id && (x.data || null) === nova);
+        m.ordem = doDestino.reduce((mx, x) => Math.max(mx, x.ordem ?? 0), -1) + 1;
+      }
+      m.data = nova;
       commit();
     }
+  },
+  // ORDEM DENTRO DO DIA (v0.30c): só entre as tarefas com dia (as de rotina ficam fixas no topo).
+  // `alvoId`: insere antes do alvo (arrastar); `delta`: -1 sobe, +1 desce (toque e teclado).
+  // Devolve { pos, total } (1-based) para o anúncio, ou null se não mexeu.
+  reordenarNoDia(id, { alvoId = null, delta = 0 } = {}) {
+    const m = state.missoes.find((x) => x.id === id);
+    if (!m || !m.data) return null;
+    const lista = state.missoes.filter((x) => x.data === m.data).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const i = lista.findIndex((x) => x.id === id);
+    let j;
+    if (alvoId) {
+      const semEla = lista.filter((x) => x.id !== id);
+      const k = semEla.findIndex((x) => x.id === alvoId);
+      if (k < 0) return null;
+      semEla.splice(k, 0, m);
+      lista.splice(0, lista.length, ...semEla);
+      j = k;
+    } else {
+      j = i + delta;
+      if (!delta || j < 0 || j >= lista.length) return null;
+      lista.splice(i, 1);
+      lista.splice(j, 0, m);
+    }
+    if (j === i) return null;
+    lista.forEach((x, k) => { x.ordem = k; });
+    commit();
+    return { pos: j + 1, total: lista.length };
   },
   setMissaoCategoria(id, categoria) {
     const m = state.missoes.find((x) => x.id === id);

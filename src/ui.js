@@ -1400,6 +1400,13 @@ export const MET = {
   streak: "Sequência: dias seguidos estudando (a folga configurada não quebra a sequência).",
 };
 // Marcador [?] discreto com o texto do glossário (tooltip via portal). pos: data-tip-pos opcional.
+// ÍCONE DE INFORMAÇÃO padrão (v0.30c, docs/design/PADROES_VISUAIS.md): o «i» é um controle.
+// Recebe foco (Tab) com anel visível; o leitor de tela lê «Sobre <assunto>: <texto>»; abre no
+// foco, no clique e no toque; fecha com Esc, ao sair ou ao tocar fora (tooltip.js).
+export function dicaInfo(texto, { assunto = "", pos = "cima" } = {}) {
+  const rot = assunto ? `Sobre ${assunto}: ${texto}` : texto;
+  return `<button type="button" class="info-dica" data-tip="${esc(texto)}" data-tip-pos="${pos}" aria-label="${esc(rot)}">${icone("info")}</button>`;
+}
 export function defMetrica(chave, pos = "cima") {
   if (!MET[chave]) return "";
   return `<span class="kpi-info" data-tip="${esc(MET[chave])}" data-tip-pos="${pos}" tabindex="0" role="button" aria-label="O que é isto?">?</span>`;

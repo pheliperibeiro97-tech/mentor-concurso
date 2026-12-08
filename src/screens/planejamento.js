@@ -1,5 +1,5 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
-import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks } from "../ui.js";
+import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks, dicaInfo } from "../ui.js";
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
@@ -22,6 +22,7 @@ let missEdit = new Set(); // ids de tarefas com o título em edição
 let tarefasView = "semana"; // "semana" (grade Seg→Dom) | "soltas" (lista livre)
 let addDiaForm = null; // data ISO do dia com o formulário "+ tarefa" aberto
 let mostrarRotina = false; // painel de gerenciar a rotina semanal aberto
+let focoDiaItem = null; // tarefa com dia recém-movida na ordem do dia (recebe o foco)
 let tedFocar = null; // chave do editor de tarefa recém-aberto (recebe o foco no próximo desenho)
 let rotinaEdit = null;
 let mostrarAtrasadasTodas = false; // cartão das atrasadas: só 3 à vista ou todas // null | "nova" (editor de adicionar aberto) | id do item em edição
@@ -38,6 +39,14 @@ let importTextoSalvo = ""; // texto colado preservado para "Voltar para editar"
 export default function renderPlanejamento(root, app) {
   const { store } = app;
   const st = store.get();
+  // Move a tarefa com dia dentro do próprio dia e devolve o foco a ela (teclado e toque).
+  const moverNoDia = (id, delta) => {
+    const r = store.reordenarNoDia(id, { delta });
+    if (!r) return;
+    focoDiaItem = id;
+    toast(`Tarefa na posição ${r.pos} de ${r.total} entre as tarefas agendadas.`);
+    // Sem app.refresh(): o commit já redesenha (microtarefa) e é esse desenho que devolve o foco.
+  };
   const plano = store.planoHoje();
   // Foco numa tarefa específica (Dossiê): mostra todas e rola até ela.
   let focoMiss = null;
@@ -106,8 +115,8 @@ export default function renderPlanejamento(root, app) {
     ${atrasadasHTML(st, store)}
     ${cronogramaCardHTML(st, store, opcoesTopico)}
 
-    <section class="card">
-      <div class="plano-h"><h2>Próximas revisões</h2>${datasRevisao.length ? `<span class="cnt">${datasRevisao.length}</span>` : ""}<span class="sp"></span><span class="muted small" data-tip="Flashcards, tópicos e resumos com revisão agendada." data-tip-pos="cima-dir">${icone("info")}</span></div>
+    <section class="plan-revisoes" aria-labelledby="plan-rev-h">
+      <div class="plan-rev-h"><h2 id="plan-rev-h">Próximas revisões</h2>${datasRevisao.length ? `<span class="cnt" aria-label="${plural(datasRevisao.length, "dia com revisão", "dias com revisão")}">${datasRevisao.length}</span>` : ""}${dicaInfo("Flashcards, tópicos e resumos com revisão agendada, agrupados por dia.", { assunto: "Próximas revisões" })}</div>
       ${
         datasRevisao.length
           ? `<ul class="lista-simples">${datasRevisao
@@ -305,6 +314,8 @@ export default function renderPlanejamento(root, app) {
       const pid = el.getAttribute("data-prova"), fmt = el.getAttribute("data-fmt") === "ce" ? "ce" : "mc", n = parseInt(el.getAttribute("data-n"), 10) || 0;
       app.navigate("simulados", pid ? { simProva: pid, simFormato: fmt } : { simFormato: fmt, simN: n });
     },
+    // Ordem dentro do dia (toque: menu «⋯»). O foco volta para a tarefa movida.
+    "dia-ordem": (el) => moverNoDia(el.getAttribute("data-id"), parseInt(el.getAttribute("data-delta"), 10)),
     "miss-sobe": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), -1),
     "miss-desce": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), 1),
     "toggle-concluidas": () => {
@@ -687,6 +698,40 @@ export default function renderPlanejamento(root, app) {
   // Checklist da semana da prova: marca/desmarca na hora (sem redesenhar a tela inteira).
   root.querySelectorAll("[data-check-prova]").forEach((cb) =>
     cb.addEventListener("change", () => store.marcarChecklistProva(cb.getAttribute("data-check-prova"), cb.checked))
+  );
+  // Ordem DENTRO do dia (v0.30c): soltar sobre outra tarefa do MESMO dia insere antes dela. Sobre
+  // tarefa de outro dia, ou no espaço do dia, vale o arrastar de sempre (muda o dia).
+  root.querySelectorAll(".semana-lista .dia-item.arrastavel").forEach((alvo) => {
+    const mesmoDia = () => {
+      const m = dragId && store.get().missoes.find((x) => x.id === dragId);
+      return m && alvo.closest(".dia-linha")?.getAttribute("data-dia-data") === m.data && alvo.getAttribute("data-id") !== dragId;
+    };
+    alvo.addEventListener("dragover", (e) => {
+      if (!mesmoDia()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      alvo.classList.add("drop-antes");
+    });
+    alvo.addEventListener("dragleave", (e) => { if (!alvo.contains(e.relatedTarget)) alvo.classList.remove("drop-antes"); });
+    alvo.addEventListener("drop", (e) => {
+      if (!mesmoDia()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      alvo.classList.remove("drop-antes");
+      const r = store.reordenarNoDia(dragId, { alvoId: alvo.getAttribute("data-id") });
+      if (r) toast(`Tarefa na posição ${r.pos} de ${r.total} entre as tarefas agendadas.`);
+      dragId = null;
+    });
+  });
+  if (focoDiaItem) { const alvo = root.querySelector(`.semana-lista .missao-check[data-id="${focoDiaItem}"]`); focoDiaItem = null; alvo?.focus(); }
+  // Teclado: Alt+↑ / Alt+↓ numa tarefa com dia muda a ordem dentro do dia.
+  root.querySelectorAll('.semana-lista .missao-check[aria-keyshortcuts]').forEach((cb) =>
+    cb.addEventListener("keydown", (e) => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      moverNoDia(cb.getAttribute("data-id"), e.key === "ArrowUp" ? -1 : 1);
+    })
   );
   // Arrastar para reordenar as TAREFAS AVULSAS (modo "Minha ordem"): solta antes do alvo.
   let dragMissId = null;
@@ -1781,7 +1826,11 @@ function semanaViewHTML(st, store) {
           }
           ${
             itens.length
-              ? `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover)).join("")}</ul>`
+              ? (() => {
+                  // Ordem dentro do dia (v0.30c): posição entre as tarefas com dia (rotina fica fixa).
+                  const datadas = itens.filter((x) => x.tipo === "missao").map((x) => x.id);
+                  return `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover, it.tipo === "missao" ? { pos: datadas.indexOf(it.id) + 1, total: datadas.length, temRotina: itens.some((x) => x.tipo !== "missao") } : null)).join("")}</ul>`;
+                })()
               : addDiaForm === d
                 ? ""
                 : `<button class="dia-vazio-add" data-action="abrir-add-dia" data-data="${d}" data-tip="Adicionar uma tarefa neste dia.">Nada planejado. Adicionar tarefa</button>`
@@ -1912,7 +1961,7 @@ function lerEditor(root, chave) {
   return { titulo: v(".ted-titulo").trim(), comentario: v(".ted-obs").trim(), categoria: v(".ted-cat") || "Não definida", topicoId: v(".ted-top") || null, estimMin: lerTempo(v(".ted-estim")), dia: ed.querySelector(".ted-dia") ? v(".ted-dia") : null };
 }
 
-function diaItemHTML(st, it, diasMover) {
+function diaItemHTML(st, it, diasMover, ordem = null) {
   const cls = CAT_CLASSE[it.categoria] || "geral";
   // Edição (só tarefas datadas, tipo "missao"): o editor ocupa a linha inteira.
   if (it.tipo === "missao" && missEdit.has(it.id)) {
@@ -1939,13 +1988,16 @@ function diaItemHTML(st, it, diasMover) {
          <summary class="dia-mais-btn" aria-label="Mais ações: mover, editar, remover">${icone("ellipsis")}</summary>
          <div class="dia-mais-menu">
            ${diasMoverSelectHTML(it, diasMover)}
+           ${ordem && ordem.total > 1 ? `${ordem.pos > 1 ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="-1">${icone("chevron-up")} Subir no dia</button>` : ""}
+           ${ordem.pos < ordem.total ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="1">${icone("chevron-down")} Descer no dia</button>` : ""}
+           <p class="dia-mais-nota">${ordem.temRotina ? "A ordem vale entre as tarefas agendadas; a rotina fica fixa no topo." : "A ordem vale entre as tarefas agendadas do dia."}</p>` : ""}
            <button class="lnk" data-action="edit-titulo" data-id="${it.id}">${icone("square-pen")} Editar</button>
            <button class="lnk lnk-danger" data-action="del-dia-miss" data-id="${it.id}">${icone("x")} Remover</button>
          </div>
        </details>`;
   return `<li class="dia-item m-${cls} ${it.concluida ? "feito" : ""} ${arrastavel ? "arrastavel" : ""}" data-id="${it.id}" ${arrastavel ? `draggable="true"` : ""}>
-    ${arrastavel ? `<span class="dia-grip" data-tip="Arraste para outro dia" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
-    <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
+    ${arrastavel ? `<span class="dia-grip" data-tip="${ordem ? "Arraste para mudar a ordem no dia ou para outro dia. Teclado: Alt+↑ / Alt+↓" : "Arraste para outro dia"}" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
+    <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${ordem && ordem.total > 1 ? `aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-ordem="${ordem.pos}/${ordem.total}"` : ""} ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
     <span class="dia-item-corpo"><span class="dia-item-txt">${esc(it.titulo)}</span>${meta ? `<span class="dia-item-meta">${meta}</span>` : ""}${it.comentario ? notaHTML(it, missComentAberto.has(it.id)) : ""}</span>
     ${acoes}
   </li>`;
