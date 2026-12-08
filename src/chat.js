@@ -393,6 +393,45 @@ export function montarChat(store, app) {
     });
   }
 
+  // A fonte não sustentou a quantidade pedida: NADA foi gravado. Diz quantos cabem sem repetir
+  // nem acrescentar e deixa escolher: criar esses, acrescentar fontes ou não fazer nada.
+  function oferecerFonteCurta(d, cmd, fc, epP) {
+    const btns = d.querySelector(".chat-acao-btns");
+    const k = fc.possiveis, n = fc.pedidos;
+    const plural = (x) => (x === 1 ? "flashcard" : "flashcards");
+    const txt = k
+      ? `A fonte sustenta ${k} ${plural(k)} sem repetir nem acrescentar, e você pediu ${n}. Não completei a quantidade. Nada foi criado ainda.`
+      : `A fonte não sustentou nenhum flashcard sem repetir ou acrescentar o que ela não diz. Nada foi criado.`;
+    const det = [fc.descartes && `Descartei: ${fc.descartes}.`, fc.motivo && `A IA explicou: ${fc.motivo}`].filter(Boolean).join(" ");
+    const box = document.createElement("div");
+    box.className = "chat-fonte-curta";
+    box.innerHTML = `<p class="chat-nota">${icone("triangle-alert")} ${esc(txt)}</p>${det ? `<p class="chat-nota chat-fonte-curta-det">${esc(det)}</p>` : ""}
+      <div class="chat-acao-btns">
+        ${k ? `<button class="btn btn-sm btn-primary chat-fc-menos">Criar ${k} ${plural(k)}</button>` : ""}
+        <button class="btn btn-sm btn-ghost chat-fc-fontes">Acrescentar fontes</button>
+        <button class="btn btn-sm btn-ghost chat-fc-nao">Cancelar</button>
+      </div>`;
+    btns.replaceWith(box);
+    msgs.scrollTop = msgs.scrollHeight;
+    if (epP === epoca) store.chatRegistrar("bot", `Fonte curta: ${txt}`, { tipo: "acao" });
+    const fim = (html, reg) => {
+      box.querySelector(".chat-acao-btns").outerHTML = html;
+      if (reg && epP === epoca) store.chatRegistrar("bot", reg, { tipo: "acao" });
+    };
+    box.querySelector(".chat-fc-menos")?.addEventListener("click", () => {
+      const msg = fc.gravar();
+      fim(`<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`, `✓ ${msg}`);
+    });
+    box.querySelector(".chat-fc-nao").addEventListener("click", () => fim(`<span class="chat-nota">Cancelado: não criei nada.</span>`, "Cancelado: não criei nada."));
+    box.querySelector(".chat-fc-fontes").addEventListener("click", () => {
+      const alvo = String((cmd.params && cmd.params.alvo) || "").trim();
+      const pedido = `crie ${n} flashcards${alvo ? ` de ${alvo}` : ""}`;
+      input.value = pedido;
+      fim(`<span class="chat-nota">Anexe pelo clipe o material que falta e envie «${esc(pedido)}». Com anexos, o pedido usa o conteúdo deles. Nada foi criado.</span>`, "Pediu para acrescentar fontes: não criei nada.");
+      inputArq.click();
+    });
+  }
+
   // Propõe uma ação e só executa após CONFIRMAÇÃO (o assistente sugere, não age sozinho).
   // Com `doAnexo` (fotografia dos anexos no momento da proposta), gera a partir deles.
   function propor(cmd, doAnexo = null) {
@@ -433,6 +472,7 @@ export function montarChat(store, app) {
         if (epP === epoca) store.chatRegistrar("bot", `✓ ${msg}`, { tipo: "acao" });
         else toast(msg, "ok");
       } catch (e) {
+        if (e && e.code === "FONTE_CURTA") { oferecerFonteCurta(d, cmd, e.fonteCurta, epP); return; }
         // Erro de ação (ex.: «Não encontrei o tópico») já vem em linguagem de gente; erro da IA
         // (HTTP, cota) passa pelo humanizador, como no resto do chat.
         const txt = e && (e.status || (e.code && e.code !== "TETO_IA")) ? humanizarErroIA(e) : (e && e.message) || humanizarErroIA(e);

@@ -6,6 +6,7 @@ import { textoResumoSemana, validarExplicacaoSemana } from "./resumo-semana.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
+import { conferirFlashcards, coletarConferencias } from "./flashcards-fonte.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -1272,6 +1273,7 @@ let emitAgendado = false;
 // Lote de geração atual: quando um handler abre um lote (iniciarLoteGeracao), TODO flashcard/questão
 // criado enquanto ele estiver aberto recebe o mesmo geracaoId — permite mostrar "só os recém-gerados".
 let loteGeracao = null;
+let fcAdiados = null; // { lote, itens }: flashcards gerados à espera da decisão (adiarFlashcards)
 let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync automática)
 
 // `info.soMeta`: todas as gravações desde o último aviso só mexeram nos metadados da sincronização
@@ -4988,10 +4990,43 @@ export const store = {
       geracaoId: loteGeracao ? loteGeracao.id : null, // lote de geração (filtro "só os recém-gerados")
       geracaoRotulo: loteGeracao ? loteGeracao.rotulo : null,
     };
+    // Geração do chat em espera (adiarFlashcards): o cartão fica guardado, sem gravar, até a
+    // pessoa decidir (fonte curta: criar menos ou acrescentar fontes).
+    if (fcAdiados && loteGeracao && loteGeracao.id === fcAdiados.lote) { fcAdiados.itens.push(f); return f; }
     registrarClassificacao(f, f.topicoId, f.criadoEm);
     state.flashcards.push(f);
     commit();
     return f;
+  },
+  // Roda `fn` (uma geração de flashcards dentro do lote `loteId`) sem gravar nada: devolve os
+  // cartões montados e a conferência de cada chamada à IA (pedidos, aceitos, descartados).
+  async adiarFlashcards(loteId, fn) {
+    const antes = fcAdiados;
+    const conf = [];
+    const colAntes = coletarConferencias(conf);
+    fcAdiados = { lote: loteId, itens: [] };
+    try {
+      await fn();
+      // Repetição ENTRE partes (documento em blocos, vários anexos): a conferência de cada
+      // chamada não vê as outras.
+      const { aceitos, descartados } = conferirFlashcards(fcAdiados.itens, "");
+      return { cards: aceitos, conferencias: conf, descartadosEntrePartes: descartados };
+    } finally {
+      fcAdiados = antes;
+      coletarConferencias(colAntes);
+    }
+  },
+  // Grava os cartões que estavam em espera, no lote de geração aberto agora.
+  gravarFlashcardsAdiados(cards) {
+    for (const f of cards) {
+      f.criadoEm = nowISO();
+      f.geracaoId = loteGeracao ? loteGeracao.id : null;
+      f.geracaoRotulo = loteGeracao ? loteGeracao.rotulo : null;
+      registrarClassificacao(f, f.topicoId, f.criadoEm);
+      state.flashcards.push(f);
+    }
+    if (cards.length) commit();
+    return cards;
   },
   // Lote de geração: o handler abre um lote antes de gerar e encerra depois; tudo criado no meio
   // ganha o mesmo geracaoId (a tela mostra "só os recém-gerados de X" até o usuário ver todos).

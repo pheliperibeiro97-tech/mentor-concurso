@@ -1,4 +1,5 @@
 import { medidor, estimarTokens, tetoDaConfig } from "./ia-uso.js";
+import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
 import { extrairCitacoes } from "./citacoes.js";
 import { montarConversa } from "./chat-contexto.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
@@ -817,24 +818,46 @@ export async function extrairQuestoesPDF(cfg, { texto, formato = "mc", n = 60, l
     });
 }
 
-// Gera flashcards (pergunta → resposta) a partir do conteúdo.
+// Gera flashcards (pergunta → resposta) a partir do conteúdo. Cada cartão traz o CONCEITO e o
+// TRECHO da fonte que o sustenta; o app confere (flashcards-fonte.js) e descarta repetição e
+// acréscimo. Fonte curta demais NÃO é completada: a IA devolve menos e diz quantos cabem.
+// Devolve o array dos aceitos, com .pedidos, .descartados e .limite (o que a IA declarou).
 export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade = "medio", banca, cargo, topico }) {
   const system =
     "Você cria flashcards de estudo para concursos. Cada flashcard tem uma FRENTE (pergunta " +
     "objetiva sobre um conceito examinável) e um VERSO (resposta correta e concisa). Baseie-se " +
     "SOMENTE no conteúdo fornecido; não invente; não pergunte sobre metadados (autor, página, " +
     "nome de professor). Responda exclusivamente em JSON válido." +
-    diretrizesIA({ banca, cargo, topico, dificuldade });
+    diretrizesIA({ banca, cargo, topico, dificuldade }) +
+    " REGRAS DA FONTE, que valem acima do nível de dificuldade: (1) cada cartão cobre um conceito " +
+    "ou fato DIFERENTE; dois cartões sobre a mesma ideia, ainda que com perguntas diferentes, " +
+    "são proibidos; (2) o verso só afirma o que o conteúdo diz: nada de artigo, prazo, " +
+    "jurisprudência, definição legal ou generalização («em todos os casos», «sem distinção») que " +
+    "o conteúdo não traga; a dificuldade muda a FORMA da pergunta (aplicação a um caso, exceção, " +
+    "contraste entre dois pontos do texto), nunca acrescenta conteúdo; (3) em cada cartão, copie " +
+    "em \"trecho\" a frase do conteúdo que sustenta o verso, literalmente; (4) se o conteúdo não " +
+    "sustenta a quantidade pedida sem repetir nem acrescentar, crie SÓ os que ele sustenta e diga " +
+    "por quê em \"motivo\". Menos cartões é o resultado certo nesse caso. (5) Antes de reduzir, conte " +
+    "os fatos distintos do conteúdo: cada prazo, regra, exceção, requisito ou efeito é um fato próprio, " +
+    "e um fato simples também vira cartão difícil quando a pergunta o aplica a um caso. Só devolva " +
+    "menos que o pedido se o conteúdo tiver menos fatos distintos, e então \"motivo\" é obrigatório.";
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
-    `Crie ${n} flashcards a partir do CONTEÚDO abaixo.\n\n` +
+    `Crie ${n} flashcards a partir do CONTEÚDO abaixo (menos, só se ele não tiver ${n} fatos distintos).\n\n` +
     `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
-    `Formato EXATO: {"cards":[{"frente":"...","verso":"..."}]}`;
+    `Formato EXATO: {"cards":[{"conceito":"...","frente":"...","verso":"...","trecho":"..."}],"suportados":0,"motivo":""}`;
   const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
   const arr = Array.isArray(out) ? out : out.cards || [];
-  return arr
+  const brutos = arr
     .filter((c) => c && c.frente && c.verso)
-    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), selo: "amarelo" }));
+    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), conceito: c.conceito ? String(c.conceito) : "", trecho: c.trecho != null ? String(c.trecho) : null }));
+  const fonte = String(texto || "").slice(0, LIMITE_TEXTO_GERAR);
+  const { aceitos, descartados } = conferirFlashcards(brutos, fonte, n);
+  const limite = !Array.isArray(out) && out ? { suportados: Number(out.suportados) || null, motivo: String(out.motivo || "").trim() } : { suportados: null, motivo: "" };
+  registrarConferencia({ pedidos: n, aceitos: aceitos.length, descartados, limite });
+  const res = aceitos.map((c) => ({ frente: c.frente, verso: c.verso, selo: "amarelo" }));
+  res.pedidos = n; res.descartados = descartados; res.limite = limite;
+  return res;
 }
 
 // COMENTA questões já existentes para virar flashcards: o verso EXPLICA por que a
