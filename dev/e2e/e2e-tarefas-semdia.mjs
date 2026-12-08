@@ -42,6 +42,6 @@ for (const [w, h] of [[1366, 800], [390, 844]]) {
   await ctx.close();
 }
 const falhas = res.filter((l) => l.startsWith("FALHA")).length;
-console.log(`\n${res.length - falhas}/${res.length} ok`);
+console.log(`\n${res.length - falhas} OK, ${falhas} FALHA`);
 fs.writeFileSync(path.join(OUT, "e2e-tarefas-semdia.txt"), res.join("\n"));
 process.exit(falhas ? 1 : 0);
