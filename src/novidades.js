@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.32.0",
+    data: "dezembro/2026",
+    titulo: "«Ajustar o plano»: tempo e nível do jeito certo",
+    itens: [
+      "No Planejamento, o botão «Corrigir» virou «Ajustar o plano» e abre uma tela nova no lugar da grade de campos: tempo por dia em um toque (1h a 4h) ou digitado em «Outro» (ex.: 2h45), com o motivo escrito quando o valor não vale.",
+      "Nível por disciplina (Nunca vi, Vi pouco, Domino) com a origem da estimativa à vista, por exemplo «12 questões, 67% de acerto». «Adiar» tira a disciplina do plano até você trazê-la de volta.",
+      "Nada é gravado antes de «Salvar e gerar plano»; «Cancelar» não muda nada. O que você mexe vira escolha sua, o que só viu continua como estimado, e uma escolha sua nunca é trocada por estimativa.",
+    ],
+  },
+  {
     v: "0.31.1",
     data: "dezembro/2026",
     titulo: "Opções de impressão no visual do app",
