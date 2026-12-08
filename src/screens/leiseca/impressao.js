@@ -55,7 +55,7 @@ export async function imprimirLeiContexto(store, norma, listaFinal, listaVisivel
   const escopoOpts = [{ v: "todos", rot: `A lei inteira (${arts.length} artigos)` }];
   if (filtroAtivo && FLBL[filtroAtivo]) {
     const nVis = listaVisivel.filter((i) => (i.texto || "").trim() && !i.revogado).length;
-    escopoOpts.push({ v: "filtro", rot: `Só os ${FLBL[filtroAtivo]} (filtro atual · ${nVis})` });
+    escopoOpts.push({ v: "filtro", rot: `Só os ${FLBL[filtroAtivo]} (filtro atual · ${nVis})` }); // NBSP: no celular estreito o número não fica sozinho na 2ª linha
   }
   if (temMarcas) escopoOpts.push({ v: "marcados", rot: "Só os artigos grifados/anotados" });
   const grupos = [{ key: "escopo", label: "O que imprimir", opcoes: escopoOpts, def: "todos" }];

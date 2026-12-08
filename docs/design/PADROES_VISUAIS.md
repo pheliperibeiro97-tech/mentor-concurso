@@ -35,6 +35,7 @@ O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é 
 - **Data**: `escolherData()` (mês navegável, teclado: setas, PageUp/PageDown, Enter, Esc), não o calendário do sistema.
 - **Períodos curtos** (7 · 14 · 30 · 90 dias; Hoje · 7 dias · Mês · Tudo): segmentos `.seg`. Com `.seg-linha`, ficam numa linha só também no celular.
 - **Marcar opções** numa janela: o item de escolha do app (`.escolha-item.escolha-check`).
+- **Uma opção entre poucas** numa janela (ex.: opções de impressão, `opcoesImpressao`): linha `.op-radio` com borda, círculo desenhado pelo app (o `<input type=radio>` nativo continua por baixo: setas e leitor de tela), a linha escolhida em destaque (`--primary-soft`) e altura mínima de 44px. Mesma linguagem das caixas de marcar (08/12/2026). No alto contraste do Windows (`forced-colors`) volta o rádio nativo e a linha escolhida ganha borda de 2px em `Highlight`: fundos e imagens de fundo somem nesse modo, e com eles sumia a escolha.
 - Janelas que não precisam de tela cheia abrem com `semTelaCheia`.
 
 ## Acompanhamento (08/12/2026)
