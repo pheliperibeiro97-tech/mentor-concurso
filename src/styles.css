@@ -2192,8 +2192,21 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .op-impressao .modal-msg { text-align: left; font-weight: var(--fw-medium); }
 .op-impressao .op-grupo { margin: 12px 0; }
 .op-grupo-lbl { display: block; font-size: var(--fs-2xs); font-weight: var(--fw-bold); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
-.op-opcoes { display: flex; flex-direction: column; gap: 8px; }
-.op-radio { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); cursor: pointer; }
+.op-opcoes { display: flex; flex-direction: column; gap: 6px; }
+/* Opções em linhas do app (mesma linguagem das caixas de marcar das janelas de múltipla escolha):
+   linha com borda, círculo desenhado pelo app e a linha escolhida em destaque. O <input type=radio>
+   continua nativo por baixo (setas, Tab e leitor de tela funcionam como antes). */
+.op-radio { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); cursor: pointer; line-height: 1.35;
+  min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+  transition: border-color var(--dur-1), background var(--dur-1); }
+.op-radio:hover { border-color: var(--primary); }
+.op-radio:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); color: var(--text); font-weight: var(--fw-medium); }
+.op-radio input[type="radio"] { appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 50%; background: transparent; cursor: pointer;
+  transition: border-color var(--dur-2), background var(--dur-2); }
+.op-radio input[type="radio"]:hover { border-color: var(--primary); }
+.op-radio input[type="radio"]:checked { border-color: var(--primary); background: radial-gradient(circle, #fff 0 3px, var(--primary) 3.5px); }
+.op-radio input[type="radio"]:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* ===== Modo foco (leitura limpa de Lei Seca/Jurisprudência) ===== */
 .leitura-foco { max-width: 68ch; margin: 0 auto; padding: 6px 6px 48px; }
