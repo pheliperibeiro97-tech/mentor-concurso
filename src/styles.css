@@ -10202,3 +10202,14 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 #chat-panel .chat-envio-info summary > span { flex: 1; }
 #chat-panel .chat-envio-info summary svg { width: 14px; height: 14px; flex: none; transition: transform var(--dur-1); }
 #chat-panel .chat-envio-info[open] summary svg:last-child { transform: rotate(90deg); }
+/* Tarefas pendentes sem dia (cartão «Sua semana»). No computador, texto · link na mesma linha;
+   em tela estreita o link vai para uma linha própria e o separador some (nunca fica sozinho
+   no começo ou no fim de uma linha). */
+.acp-semana-semdia { display: block; }
+.acp-semdia-acao { white-space: nowrap; }
+.acp-semdia-sep { margin: 0 6px; }
+@media (max-width: 600px) {
+  .acp-semdia-acao { display: block; margin-top: 2px; }
+  .acp-semdia-sep { display: none; }
+  .acp-semdia-acao .lnk { min-height: 32px; display: inline-flex; align-items: center; }
+}

@@ -10242,6 +10242,9 @@ export const store = {
       }
     }
     const avulsasFeitas = state.missoes.filter((m) => !m.data && m.concluida && m.concluidaEm && m.concluidaEm >= ini && m.concluidaEm <= hoje).length;
+    // Avulsas PENDENTES (sem dia): mostradas à parte. Não entram em planejadas/previstas nem
+    // contam como atraso — sem dia, não há data para ter passado.
+    const semDia = state.missoes.filter((m) => !m.data && !m.concluida).length;
     // Questões da semana (Prática + registro manual nas sessões), como no comparativo.
     const cmp = this.comparativoSemana(hoje);
     let qTot = 0, qOk = 0;
@@ -10273,7 +10276,7 @@ export const store = {
     return {
       ini, fim, hoje, diaDaSemana: daysBetween(ini, hoje) + 1,
       tempoSeg, tempoAntSeg, sessoes, metaSemanalMin: m.metaSemanalMin || 0,
-      tarefas: { planejadas, concluidas, atrasadas, previstasAteHoje, concluidasAteHoje, paraHoje, futuras, adiantadas, avulsasFeitas },
+      tarefas: { planejadas, concluidas, atrasadas, previstasAteHoje, concluidasAteHoje, paraHoje, futuras, adiantadas, avulsasFeitas, semDia },
       questoes: { total: qTot, acertos: qOk, pct: qTot ? Math.round((qOk / qTot) * 100) : null, pctAnterior: cmp.anterior.pct },
       revisoes: { feitas: revFeitas, atrasadas: revCont.atrasadas },
       erros: { novos: errosNovos, resolvidos: errosResolvidos, pendentes: this.cadernoErros().length },
