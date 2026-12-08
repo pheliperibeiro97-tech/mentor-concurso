@@ -40,9 +40,11 @@ const abrirAjuste = async (p) => {
   const est = await p.evaluate(() => window.app.store.estimarDiagnostico().niveis);
   const outro = (n) => (n === "domino" ? "nunca" : "domino");
   await p.evaluate(([id, n]) => { const s = window.app.store; s.setNivelDisciplina(id, n); const e = { ...s.get().config.niveisEstimados }; delete e[id]; s.setConfig({ niveisEstimados: e }); }, [X, outro(est[X])]);
+  const rotuloBotao = (await p.locator('[data-action="corrigir-diag"]').first().innerText()).trim();
   await clicar(p, '[data-action="corrigir-diag"]'); await p.waitForTimeout(500);
   const tela = p.locator(".diag2");
-  ok("«Corrigir» abre «Ajustar o plano»", (await tela.count()) === 1 && /Ajustar o plano/.test(await tela.locator("h3").innerText()));
+  ok("o aviso do plano tem o botão «Ajustar o plano» (mesmo nome da tela que ele abre)", rotuloBotao === "Ajustar o plano", JSON.stringify(rotuloBotao));
+  ok("«Ajustar o plano» abre a tela «Ajustar o plano»", (await tela.count()) === 1 && /Ajustar o plano/.test(await tela.locator("h3").innerText()));
   ok("Sem seletor, caixinha nem campo numérico do sistema", (await tela.locator('select, input[type="checkbox"], input[type="number"]').count()) === 0);
   ok("Uma linha por disciplina, cada uma com 3 botões de nível e «Adiar»", (await tela.locator(".diag2-disc").count()) === discs.length && (await tela.locator('.diag2-disc [data-action="diag-nivel"]').count()) === discs.length * 3 && (await tela.locator('.diag2-disc [data-action="diag-adiar"]').count()) === discs.length);
   const linha = (id) => tela.locator(".diag2-disc", { has: p.locator(`[data-disc="${id}"]`) });

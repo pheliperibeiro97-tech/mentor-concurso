@@ -1766,7 +1766,7 @@ function avisoEstimativaHTML(st) {
     : st.config.ritmoEstimado === "historico"
     ? `o seu ritmo de <b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b> (média das últimas 4 semanas)`
     : `o seu ritmo de <b>${fmtMin(st.config.dispDiariaMin || 0)} por dia</b>`;
-  return `<div class="plano-estimado small">${icone("sparkles")} Montei com ${ritmo} e o nível de ${n === st.disciplinas.length ? "cada disciplina" : `${n} disciplinas`} <b>estimado</b> pelas suas questões e sessões. <button type="button" class="lnk" data-action="corrigir-diag">Corrigir</button></div>`;
+  return `<div class="plano-estimado small">${icone("sparkles")} Montei com ${ritmo} e o nível de ${n === st.disciplinas.length ? "cada disciplina" : `${n} disciplinas`} <b>estimado</b> pelas suas questões e sessões. <button type="button" class="lnk" data-action="corrigir-diag">Ajustar o plano</button></div>`;
 }
 
 // PLANO SEMANAL GERADO («Montar a semana», v0.22 — kit src/revisao-lote.js). Mesma revisão do
