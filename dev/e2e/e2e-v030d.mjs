@@ -205,6 +205,17 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
     const sim = s.gerarPlanoSemana().itens.find((i) => i.simulado); return sim && { prova: sim.simulado.provaId, det: sim.simulado.detalhe };
   });
   ok("Prova que não cabe: simulado do banco, e o detalhe diz que a prova não coube", nc && nc.prova === null && /A prova «.+» \(60 questões, ≈ 3h\) não coube em nenhum dia desta semana\./.test(nc.det), JSON.stringify(nc));
+  // e) Prova mista cuja parte maior tem menos de 10 (8 ME + 4 C/E), com banco suficiente: o
+  // simulado vem do banco e o detalhe explica por que a prova não entrou.
+  const pq = await p.evaluate(() => {
+    const s = window.app.store; s.get().missoes.filter((m) => m.simulado).forEach((m) => s.removerMissao(m.id));
+    s.get().questoes.filter((q) => /^Longa/.test(q.enunciado)).forEach((q) => { q.anulada = true; });
+    s.importarProva({ referencia: { banca: "Banca Curta", ano: "2026", orgao: "TRE", cargo: "Técnico" }, questoes: [...Array.from({ length: 8 }, (_, i) => ({ enunciado: `Curta MC ${i + 1}`, alternativas: ["A", "B", "C", "D"], gabarito: 0 })), ...Array.from({ length: 4 }, (_, i) => ({ enunciado: `Curta CE ${i + 1}`, alternativas: ["Certo", "Errado"], gabarito: 0, formato: "ce" }))] });
+    const pnf = s.provaNaoFeita();
+    const pl = s.gerarPlanoSemana(); const sim = pl.itens.find((i) => i.simulado);
+    return { pnf: pnf && pnf.qs.length, prova: sim && sim.simulado.provaId, det: sim && sim.simulado.detalhe, motivo: pl.macro.simuladoMotivo };
+  });
+  ok("Maioria com menos de 10 (8 ME + 4 C/E), banco suficiente: simulado do banco, e o detalhe diz por que a prova não entrou", pq.pnf === 12 && pq.prova === null && /^Do seu banco, múltipla escolha, distribuídas pela relevância do edital\. A prova «.+» não entrou: tem 8 de múltipla escolha e 4 de certo\/errado, e o simulado usa um formato só, com pelo menos 10 questões\.$/.test(pq.det || ""), JSON.stringify(pq));
   ok("Atalho e prova mista: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
@@ -255,6 +266,13 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
   await provaEm(p, 25);
   const r2 = await p.evaluate(() => window.app.store.gerarPlanoSemana().macro.simuladoMotivo);
   ok("Sem questões suficientes: diz por quê, sem inventar", /menos de 10 questões/.test(r2 || ""), r2);
+  // Maioria com menos de 10 e SEM banco suficiente: o motivo junta a prova e o banco.
+  const r3 = await p.evaluate(() => {
+    const s = window.app.store;
+    s.importarProva({ referencia: { banca: "Banca Curta", ano: "2026", orgao: "TRE", cargo: "Técnico" }, questoes: [...Array.from({ length: 8 }, (_, i) => ({ enunciado: `Curta MC ${i + 1}`, alternativas: ["A", "B", "C", "D"], gabarito: 0 })), ...Array.from({ length: 4 }, (_, i) => ({ enunciado: `Curta CE ${i + 1}`, alternativas: ["Certo", "Errado"], gabarito: 0, formato: "ce" }))] });
+    const pl = s.gerarPlanoSemana(); return { sim: pl.itens.some((i) => i.simulado), motivo: pl.macro.simuladoMotivo };
+  });
+  ok("Maioria com menos de 10 e banco insuficiente: o motivo diz o que houve com a prova e por que o banco não serve", !r3.sim && /^Sem simulado\. A prova «.+» não entrou: tem 8 de múltipla escolha e 4 de certo\/errado, e o simulado usa um formato só, com pelo menos 10 questões\. Do banco também não: há menos de 10 questões de um mesmo formato no seu banco\.$/.test(r3.motivo || ""), r3.motivo);
   ok("Limites: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

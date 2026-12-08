@@ -10703,7 +10703,9 @@ export const store = {
         // Espaço inseparável no tempo: «(≈ 1h30)» não quebra no meio em tela estreita.
         const tituloSim = (n, min) => `Simulado: ${n} questões (≈\u00a0${fmtMin(min).replace(" ", "\u00a0")})`;
         const pnf = this.provaNaoFeita();
-        let provaFora = ""; // a prova existe mas não coube: o simulado do banco diz isso
+        // A prova importada existe mas não entrou (parte majoritária com menos de 10 questões, ou
+        // não coube em nenhum dia): o simulado do banco, ou o motivo de não haver simulado, diz isso.
+        let provaFora = "";
         if (pnf) {
           // Um simulado do app tem UM formato (Simulados ▸ Múltipla escolha OU Certo / errado).
           // Prova mista: propõe o formato com mais questões (empate: múltipla escolha) e diz,
@@ -10718,7 +10720,10 @@ export const store = {
             titulo: tituloSim(qs.length, min),
             detalhe: `Prova «${pnf.titulo}», ${NOME_FMT[formato]}` + (fora ? `. Atenção: as ${fora} de ${NOME_FMT[outro]} ficam de fora; faça-as em Simulados ▸ ${ABA_FMT[outro]}.` : ", a prova inteira."),
             como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} filtrado pela prova, com as ${qs.length} questões.` };
-          else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = ` A prova «${pnf.titulo}» (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
+          else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = `A prova «${pnf.titulo}» (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
+          // provaNaoFeita() aceita 10 no total, mas o simulado usa um formato só: a parte maior
+          // pode ficar abaixo de 10 (ex.: 8 de múltipla escolha + 4 de certo/errado).
+          else provaFora = `A prova «${pnf.titulo}» não entrou: tem ${mcQs.length} de múltipla escolha e ${ceQs.length} de certo/errado, e o simulado usa um formato só, com pelo menos ${SIMULADO_MIN_QUESTOES} questões.`;
         }
         if (!simulado) {
           const mc = state.questoes.filter((q) => !q.anulada && q.formato !== "ce");
@@ -10732,11 +10737,16 @@ export const store = {
             const min = n * porQ;
             const formato = pool === ce ? "ce" : "mc";
             simulado = { dia, n, min, provaId: null, formato, fora: 0, titulo: tituloSim(n, min),
-              detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.${provaFora}`,
+              detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.${provaFora ? " " + provaFora : ""}`,
               como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} com as ${n} questões distribuídas; dá para mudar antes de começar.` };
-          } else simuladoMotivo = pool.length < SIMULADO_MIN_QUESTOES
-            ? `Sem simulado: há menos de ${SIMULADO_MIN_QUESTOES} questões no seu banco.`
-            : `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado).`;
+          } else {
+            // Sem simulado: diz o que houve com a prova importada (se houver) E por que o banco
+            // também não serve.
+            const porque = pool.length < SIMULADO_MIN_QUESTOES
+              ? `há menos de ${SIMULADO_MIN_QUESTOES} questões de um mesmo formato no seu banco`
+              : `nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado)`;
+            simuladoMotivo = provaFora ? `Sem simulado. ${provaFora} Do banco também não: ${porque}.` : `Sem simulado: ${porque}.`;
+          }
         }
         if (!simulado && !simuladoMotivo) simuladoMotivo = `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado).`;
       }
