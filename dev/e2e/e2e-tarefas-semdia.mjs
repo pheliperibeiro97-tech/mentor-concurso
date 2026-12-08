@@ -8,7 +8,7 @@ const APP = process.env.E2E_APP || "http://localhost:1420";
 const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSync(OUT, { recursive: true });
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 
-for (const [w, h] of [[1366, 800], [390, 844]]) {
+for (const [w, h] of [[1366, 800], [390, 844], [360, 740], [320, 640]]) {
   const movel = w < 600;
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "sd-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
@@ -30,6 +30,14 @@ for (const [w, h] of [[1366, 800], [390, 844]]) {
   await p.evaluate(() => window.app.navigate("diagnostico")); await p.waitForTimeout(900);
   const linha = await p.evaluate(() => { const l = [...document.querySelectorAll(".acp-semana-linha")].find((x) => x.querySelector("dt").textContent === "Tarefas"); return l ? { txt: l.innerText.replace(/\s+/g, " "), alerta: l.classList.contains("is-alerta"), link: !!l.querySelector('[data-action="ver-avulsas"]') } : null; });
   ok(`${sufixo}: a linha Tarefas mostra as sem dia à parte, com link`, linha && new RegExp(`${info.semDia} pendentes sem dia \\(fora da contagem\\)`).test(linha.txt) && linha.link, linha ? linha.txt : "sem linha");
+  const geo = await p.evaluate(() => {
+    const t = document.querySelector(".acp-semdia-txt"), b = document.querySelector('[data-action="ver-avulsas"]'), s = document.querySelector(".acp-semdia-sep");
+    const rt = t.getClientRects(), rb = b.getBoundingClientRect();
+    const ultT = rt[rt.length - 1];
+    return { sepVisivel: !!s && getComputedStyle(s).display !== "none", mesmaLinha: Math.abs(ultT.top - rb.top) < 6, linkAbaixo: rb.top >= ultT.bottom - 1, linkAlt: Math.round(rb.height) };
+  });
+  ok(`${sufixo}: ${w <= 600 ? "link numa linha própria, sem «·» solto" : "texto · link na mesma linha"}`,
+    w <= 600 ? !geo.sepVisivel && geo.linkAbaixo : geo.sepVisivel && geo.mesmaLinha, JSON.stringify(geo));
   const larg = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok(`${sufixo}: sem rolagem horizontal`, larg <= 0, String(larg));
   const card = p.locator(".acp-semana-card");
