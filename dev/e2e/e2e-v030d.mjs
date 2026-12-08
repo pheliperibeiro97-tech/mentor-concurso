@@ -215,7 +215,7 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
     const pl = s.gerarPlanoSemana(); const sim = pl.itens.find((i) => i.simulado);
     return { pnf: pnf && pnf.qs.length, prova: sim && sim.simulado.provaId, det: sim && sim.simulado.detalhe, motivo: pl.macro.simuladoMotivo };
   });
-  ok("Maioria com menos de 10 (8 ME + 4 C/E), banco suficiente: simulado do banco, e o detalhe diz por que a prova não entrou", pq.pnf === 12 && pq.prova === null && /^Do seu banco, múltipla escolha, distribuídas pela relevância do edital\. A prova «.+» não entrou: tem 8 de múltipla escolha e 4 de certo\/errado, e o simulado usa um formato só, com pelo menos 10 questões\.$/.test(pq.det || ""), JSON.stringify(pq));
+  ok("Maioria com menos de 10 (8 ME + 4 C/E), banco suficiente: simulado do banco, e o detalhe diz por que a prova não entrou", pq.pnf === 12 && pq.prova === null && /^Do seu banco, múltipla escolha, distribuídas pela relevância do edital\. A prova «.+» não entrou: tem 8 de múltipla escolha e 4 de certo\/errado, e o simulado pede 10 de um mesmo formato\.$/.test(pq.det || ""), JSON.stringify(pq));
   ok("Atalho e prova mista: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
@@ -272,7 +272,7 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
     s.importarProva({ referencia: { banca: "Banca Curta", ano: "2026", orgao: "TRE", cargo: "Técnico" }, questoes: [...Array.from({ length: 8 }, (_, i) => ({ enunciado: `Curta MC ${i + 1}`, alternativas: ["A", "B", "C", "D"], gabarito: 0 })), ...Array.from({ length: 4 }, (_, i) => ({ enunciado: `Curta CE ${i + 1}`, alternativas: ["Certo", "Errado"], gabarito: 0, formato: "ce" }))] });
     const pl = s.gerarPlanoSemana(); return { sim: pl.itens.some((i) => i.simulado), motivo: pl.macro.simuladoMotivo };
   });
-  ok("Maioria com menos de 10 e banco insuficiente: o motivo diz o que houve com a prova e por que o banco não serve", !r3.sim && /^Sem simulado\. A prova «.+» não entrou: tem 8 de múltipla escolha e 4 de certo\/errado, e o simulado usa um formato só, com pelo menos 10 questões\. Do banco também não: há menos de 10 questões de um mesmo formato no seu banco\.$/.test(r3.motivo || ""), r3.motivo);
+  ok("Maioria com menos de 10 e banco insuficiente: o motivo diz o que houve com a prova e por que o banco não serve", !r3.sim && /^Sem simulado\. A prova «.+» não entrou: tem 8 de múltipla escolha e 4 de certo\/errado, e o simulado pede 10 de um mesmo formato\. Do banco também não: há menos de 10 questões de um mesmo formato no seu banco\.$/.test(r3.motivo || ""), r3.motivo);
   ok("Limites: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

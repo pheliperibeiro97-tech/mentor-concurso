@@ -10756,7 +10756,7 @@ export const store = {
           else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = `A prova «${pnf.titulo}» (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
           // provaNaoFeita() aceita 10 no total, mas o simulado usa um formato só: a parte maior
           // pode ficar abaixo de 10 (ex.: 8 de múltipla escolha + 4 de certo/errado).
-          else provaFora = `A prova «${pnf.titulo}» não entrou: tem ${mcQs.length} de múltipla escolha e ${ceQs.length} de certo/errado, e o simulado usa um formato só, com pelo menos ${SIMULADO_MIN_QUESTOES} questões.`;
+          else provaFora = `A prova «${pnf.titulo}» não entrou: tem ${mcQs.length} de múltipla escolha e ${ceQs.length} de certo/errado, e o simulado pede ${SIMULADO_MIN_QUESTOES} de um mesmo formato.`;
         }
         if (!simulado) {
           const mc = state.questoes.filter((q) => !q.anulada && q.formato !== "ce");
