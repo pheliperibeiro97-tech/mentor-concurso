@@ -446,8 +446,10 @@ button, input, select, textarea { font-family: inherit; }
 .nav-sec-head:hover { color: var(--side-sub); }
 .nav-sec-label { flex: 1; }
 .nav-chev { font-size: 0.7rem; opacity: 0.7; transition: transform var(--dur-1); }
-.nav-sec-itens { display: flex; flex-direction: column; gap: 1px; padding-bottom: 4px;
-  animation: navSecIn 0.16s ease; }
+.nav-sec-itens { display: flex; flex-direction: column; gap: 1px; padding-bottom: 4px; }
+/* Só a seção que o usuário acabou de abrir anima; redesenhar a barra (troca de tela, gravação)
+   não repete a entrada — antes os botões da barra piscavam a cada atualização. */
+.nav-sec-itens.abrindo { animation: navSecIn 0.16s ease; }
 @keyframes navSecIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 .nav-sec-head .nav-selo { animation: navSeloPulse 1.8s ease-in-out infinite; }
 
@@ -5369,6 +5371,10 @@ label.inline > select{margin-left:6px}
 @keyframes riseIn { from { opacity:0; transform: translateY(10px); } to { opacity:1; transform:none; } }
 .reveal { animation: riseIn var(--dur-3) var(--ease-decel) both; }
 .stagger > * { animation: riseIn var(--dur-3) var(--ease-decel) both; }
+/* Redesenho da mesma tela (body.redesenho, posto em main.js › render): as entradas não se
+   repetem. Cartões, barras e rosca já estão no lugar; refazer a entrada a cada gravação
+   (sincronização, uma marcação) fazia o Acompanhamento piscar. */
+body.redesenho :is(.stagger > *, .reveal, .grafico-svg .g-bar-aprov, .grafico-svg .g-bar-cob, .donut-svg) { animation: none; }
 .stagger > *:nth-child(2){ animation-delay:.03s } .stagger > *:nth-child(3){ animation-delay:.06s }
 .stagger > *:nth-child(4){ animation-delay:.09s } .stagger > *:nth-child(5){ animation-delay:.12s }
 .stagger > *:nth-child(6){ animation-delay:.15s } .stagger > *:nth-child(7){ animation-delay:.18s }

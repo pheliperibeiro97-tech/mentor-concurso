@@ -1274,8 +1274,15 @@ let emitAgendado = false;
 let loteGeracao = null;
 let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync automática)
 
+// `info.soMeta`: todas as gravações desde o último aviso só mexeram nos metadados da sincronização
+// (status, «sincronizando», progresso). Quem desenha a tela pode ignorar: nada visível mudou
+// fora de Configurações, e redesenhar a cada sincronização (a cada 3 min e a cada foco na
+// janela) fazia a tela inteira piscar.
+let emitSoMeta = true;
 function emit() {
-  for (const fn of listeners) fn(state);
+  const info = { soMeta: emitSoMeta };
+  emitSoMeta = true;
+  for (const fn of listeners) fn(state, info);
 }
 
 // Notificação deferida (microtask): garante que o handler do evento termine de
@@ -1470,6 +1477,7 @@ function persist() {
 // quando `opts.semCarimbo` (ex.: escritas de status do próprio sync não contam como
 // mudança de dados — senão a máquina pareceria sempre a mais nova e nunca baixaria).
 function commit(opts) {
+  if (!opts || !opts.soMeta) emitSoMeta = false;
   if (!opts || !opts.semCarimbo) state.modificadoEm = new Date().toISOString();
   recolherOrfas(); // nenhuma coleção escapa para o topo entre a escrita e o save
   persist();
@@ -11218,7 +11226,7 @@ export const store = {
   // status/última-sync não são "mudança de dados". Usado por src/sync.js.
   setSyncMeta(patch) {
     state.config.sync = { ...(state.config.sync || {}), ...patch };
-    commit({ semCarimbo: true });
+    commit({ semCarimbo: true, soMeta: true });
   },
   // Metadados da sincronização NA NUVEM por senha (config.syncNuvem) — mesmo contrato do
   // setSyncMeta (sem carimbar modificadoEm). Guarda status, dispositivo e a senha LOCAL
@@ -11226,7 +11234,7 @@ export const store = {
   // src/sync-nuvem.js.
   setSyncNuvemMeta(patch) {
     state.config.syncNuvem = { ...(state.config.syncNuvem || {}), ...patch };
-    commit({ semCarimbo: true });
+    commit({ semCarimbo: true, soMeta: true });
   },
   // ---------- atalhos personalizados (HOJE e, opcional, barra lateral) ----------
   addAtalho({ nome, tipo, alvo, icone, naNav, noHoje }) {

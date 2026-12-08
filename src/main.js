@@ -124,6 +124,7 @@ export function gruposNav(cfg) {
 
 let rotaAtual = "hoje";
 let rotaRenderizada = null; // última rota efetivamente montada (p/ animar só na TROCA de tela)
+let navSecAbrindo = null; // seção da barra lateral que o usuário ACABOU de abrir (só ela anima)
 let params = {};
 let cleanupAtual = null;
 
@@ -325,9 +326,10 @@ function navHTML() {
           ${temSelo ? `<span class="nav-selo" data-tip="Há pendências aqui dentro" data-tip-pos="cima-dir"></span>` : ""}
           <span class="nav-chev">${icone(aberto ? "chevron-down" : "chevron-right")}</span>
         </button>
-        ${aberto ? `<div class="nav-sec-itens">${visiveis.map((it) => btn(rotaPorId(it.id))).join("")}</div>` : ""}
+        ${aberto ? `<div class="nav-sec-itens${grupo === navSecAbrindo ? " abrindo" : ""}">${visiveis.map((it) => btn(rotaPorId(it.id))).join("")}</div>` : ""}
       </div>`;
   }).join("");
+  navSecAbrindo = null; // a animação vale só para este desenho
 
   // 3) Atalhos + Configurações no rodapé da navegação.
   const configHTML = (itensPorGrupo["Sistema"] || []).map((it) => btn(rotaPorId(it.id))).join("");
@@ -701,6 +703,10 @@ function render(preservarScroll = true) {
     return;
   }
 
+  // Redesenho da MESMA tela (estado mudou): as animações de entrada (cartões que sobem, barras
+  // que crescem, seções da barra lateral) não se repetem — repeti-las a cada gravação fazia a
+  // tela piscar. Na troca de tela elas continuam.
+  document.body.classList.toggle("redesenho", rotaAtual === rotaRenderizada);
   root.innerHTML = `
     <div class="shell">
       ${navHTML()}
@@ -831,7 +837,7 @@ function render(preservarScroll = true) {
       const g = h.getAttribute("data-grupo");
       if (!gruposNavAbertos) gruposNavAbertos = new Set();
       if (gruposNavAbertos.has(g)) gruposNavAbertos.delete(g);
-      else gruposNavAbertos.add(g);
+      else { gruposNavAbertos.add(g); navSecAbrindo = g; }
       render();
     });
   });
@@ -1062,7 +1068,10 @@ async function bootstrap() {
     };
     esperaRolagem = setTimeout(tentar, 150);
   };
-  store.subscribe(() => {
+  store.subscribe((_st, info) => {
+    // Só o status da sincronização mudou: nada visível fora de Configurações (redesenhar a
+    // cada sincronização fazia a tela inteira piscar a cada poucos minutos).
+    if (info && info.soMeta && rotaAtual !== "config") return;
     if (document.querySelector(".fc-foco")) return;
     if (editando()) { renderPendente = true; return; }
     if (usuarioRolando()) return redesenharQuandoParar();
