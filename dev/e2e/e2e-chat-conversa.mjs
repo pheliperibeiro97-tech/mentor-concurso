@@ -157,6 +157,6 @@ await p.screenshot({ path: path.join(OUT, "chat-conversa-envio.png") });
 ok("sem erros de página", erros.length === 0, erros.join(" | "));
 await ctx.close();
 const falhas = res.filter((l) => l.startsWith("FALHA")).length;
-console.log(`\n${res.length - falhas}/${res.length} ok`);
+console.log(`\n${res.length - falhas} OK, ${falhas} FALHA`);
 fs.writeFileSync(path.join(OUT, "e2e-chat-conversa.txt"), res.join("\n"));
 process.exit(falhas ? 1 : 0);
