@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.31.1",
+    data: "dezembro/2026",
+    titulo: "Opções de impressão no visual do app",
+    itens: [
+      "Janelas de impressão (Caderno de erros, Prática, Flashcards, Escrita e Lei Seca): cada opção é uma linha do app, maior e mais fácil de tocar, com a escolha em destaque nos dois temas. Setas e Tab funcionam como antes.",
+      "No alto contraste do Windows, a opção escolhida e o foco do teclado continuam visíveis.",
+      "Lei Seca no celular: o número do filtro não fica mais sozinho na segunda linha.",
+    ],
+  },
+  {
     v: "0.31.0",
     data: "dezembro/2026",
     titulo: "Acompanhamento novo, reta final configurável e simulado da semana",
