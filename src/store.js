@@ -10700,8 +10700,10 @@ export const store = {
         const NOME_FMT = { mc: "múltipla escolha", ce: "certo/errado" }, ABA_FMT = { mc: "Múltipla escolha", ce: "Certo / errado" };
         // Título curto (cabe no celular): quantidade e tempo. A prova, o formato e o que fica
         // de fora vão no `detalhe`, uma linha visível embaixo do título.
-        const tituloSim = (n, min) => `Simulado: ${n} questões (≈ ${fmtMin(min)})`;
+        // Espaço inseparável no tempo: «(≈ 1h30)» não quebra no meio em tela estreita.
+        const tituloSim = (n, min) => `Simulado: ${n} questões (≈\u00a0${fmtMin(min).replace(" ", "\u00a0")})`;
         const pnf = this.provaNaoFeita();
+        let provaFora = ""; // a prova existe mas não coube: o simulado do banco diz isso
         if (pnf) {
           // Um simulado do app tem UM formato (Simulados ▸ Múltipla escolha OU Certo / errado).
           // Prova mista: propõe o formato com mais questões (empate: múltipla escolha) e diz,
@@ -10716,6 +10718,7 @@ export const store = {
             titulo: tituloSim(qs.length, min),
             detalhe: `Prova «${pnf.titulo}», ${NOME_FMT[formato]}` + (fora ? `. Atenção: as ${fora} de ${NOME_FMT[outro]} ficam de fora; faça-as em Simulados ▸ ${ABA_FMT[outro]}.` : ", a prova inteira."),
             como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} filtrado pela prova, com as ${qs.length} questões.` };
+          else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = ` A prova «${pnf.titulo}» (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
         }
         if (!simulado) {
           const mc = state.questoes.filter((q) => !q.anulada && q.formato !== "ce");
@@ -10729,7 +10732,7 @@ export const store = {
             const min = n * porQ;
             const formato = pool === ce ? "ce" : "mc";
             simulado = { dia, n, min, provaId: null, formato, fora: 0, titulo: tituloSim(n, min),
-              detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.`,
+              detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.${provaFora}`,
               como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} com as ${n} questões distribuídas; dá para mudar antes de começar.` };
           } else simuladoMotivo = pool.length < SIMULADO_MIN_QUESTOES
             ? `Sem simulado: há menos de ${SIMULADO_MIN_QUESTOES} questões no seu banco.`

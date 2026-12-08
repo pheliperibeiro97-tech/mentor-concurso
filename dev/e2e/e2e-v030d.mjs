@@ -96,7 +96,7 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
   const sims = pl.itens.filter((i) => i.simulado);
   ok("Reta: «Montar a semana» propõe 1 simulado", sims.length === 1, JSON.stringify(pl.macro.simuladoMotivo));
   ok("No dia com mais tempo livre", sims[0] && sims[0].data === info.ultimo, `${sims[0] && sims[0].data} × ${info.ultimo}`);
-  ok("Sem prova importada: banco; título curto só com quantidade e tempo", sims[0] && /^Simulado: \d+ questões \(≈ .+\)$/.test(sims[0].titulo) && sims[0].simulado.provaId === null, sims[0] && sims[0].titulo);
+  ok("Sem prova importada: banco; título curto só com quantidade e tempo", sims[0] && /^Simulado: \d+ questões \(≈\u00a0\S+\)$/.test(sims[0].titulo) && sims[0].simulado.provaId === null, sims[0] && sims[0].titulo);
   ok("O detalhe diz a origem e o formato (banco, múltipla escolha)", sims[0] && sims[0].simulado.detalhe === "Do seu banco, múltipla escolha, distribuídas pela relevância do edital." && sims[0].simulado.formato === "mc", sims[0] && sims[0].simulado.detalhe);
   ok("Tempo do simulado = 3 min por questão (o do motor de Simulados), cabendo no dia", sims[0] && sims[0].estimMin === sims[0].simulado.n * 3 && sims[0].estimMin <= 180, sims[0] && `${sims[0].simulado.n} q · ${sims[0].estimMin} min`);
   const noDia = await p.evaluate((d) => { const s = window.app.store; const ja = s.get().missoes.filter((m) => m.data === d && !m.concluida).reduce((a, m) => a + (m.estimMin || 0), 0); return ja; }, sims[0] && sims[0].data);
@@ -109,7 +109,7 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
   });
   const pl2 = await p.evaluate(() => window.app.store.gerarPlanoSemana());
   const s2 = pl2.itens.find((i) => i.simulado);
-  ok("Prova importada ainda não feita é a escolhida (12 questões × 3 min = ≈ 36 min, o mesmo da sugestão de Simulados)", s2 && s2.simulado.provaId && s2.titulo === "Simulado: 12 questões (≈ 36 min)", s2 && s2.titulo);
+  ok("Prova importada ainda não feita é a escolhida (12 questões × 3 min = ≈ 36 min, o mesmo da sugestão de Simulados)", s2 && s2.simulado.provaId && s2.titulo === "Simulado: 12 questões (≈\u00a036\u00a0min)", s2 && s2.titulo);
   ok("O nome da prova vai no detalhe, não no título", s2 && /^Prova «.+», múltipla escolha, a prova inteira\.$/.test(s2.simulado.detalhe) && s2.simulado.fora === 0, s2 && s2.simulado.detalhe);
   // UI: «Montar a semana», aceitar, e o atalho da tarefa abre Simulados filtrado.
   await ir(p, "planejamento");
@@ -145,6 +145,8 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
   const { ctx, p, erros } = await sessao();
   await provaEm(p, 25);
   // a) Banco: «Abrir em Simulados» abre Múltipla escolha com as N questões já distribuídas.
+  // Relevância só em parte das matérias (o caso que fazia as cotas passarem de N).
+  await p.evaluate(() => { const s = window.app.store; const tp = s.get().topicos; [95, 70, 40].forEach((peso, i) => s.setRelevancia(tp[i].id, { peso, maisCai: false })); });
   const nBanco = await p.evaluate(() => { const s = window.app.store; const pl = s.gerarPlanoSemana(); s.aceitarPlanoSemana(pl.itens); const m = s.get().missoes.find((x) => x.simulado); return m ? m.simulado.n : 0; });
   await ir(p, "planejamento");
   const tb = p.locator(".dia-item", { hasText: `Simulado: ${nBanco} questões` });
@@ -165,7 +167,7 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
     s.importarProva({ referencia: { banca: "Banca Mista", ano: "2025", orgao: "TRT", cargo: "Analista" }, questoes: [...mc, ...ce] });
   });
   const sm = await p.evaluate(() => window.app.store.gerarPlanoSemana().itens.find((i) => i.simulado));
-  ok("Prova mista: propõe só a parte de múltipla escolha (12 × 3 = 36 min), sem anunciar 17", sm && sm.titulo === "Simulado: 12 questões (≈ 36 min)" && sm.simulado.formato === "mc" && sm.simulado.n === 12 && sm.estimMin === 36, sm && `${sm.titulo} · ${sm.simulado.formato}`);
+  ok("Prova mista: propõe só a parte de múltipla escolha (12 × 3 = 36 min), sem anunciar 17", sm && sm.titulo === "Simulado: 12 questões (≈\u00a036\u00a0min)" && sm.simulado.formato === "mc" && sm.simulado.n === 12 && sm.estimMin === 36, sm && `${sm.titulo} · ${sm.simulado.formato}`);
   ok("Prova mista: aviso explícito do que fica de fora e onde fazer", sm && /^Prova «.+», múltipla escolha\. Atenção: as 5 de certo\/errado ficam de fora; faça-as em Simulados ▸ Certo \/ errado\.$/.test(sm.simulado.detalhe) && sm.simulado.fora === 5, sm && sm.simulado.detalhe);
   await ir(p, "planejamento");
   await p.evaluate(() => document.querySelector('[data-action="pedir-plano"]').click()); await p.waitForTimeout(900);
@@ -186,13 +188,23 @@ const isoMais = (p, k) => p.evaluate((k) => { const x = new Date(); x.setDate(x.
     s.importarProva({ referencia: { banca: "Banca CE", ano: "2026", orgao: "TRF", cargo: "Técnico" }, questoes: [...mc, ...ce] });
   });
   const sc = await p.evaluate(() => window.app.store.gerarPlanoSemana().itens.find((i) => i.simulado));
-  ok("Maioria C/E: propõe certo/errado (11 × 2 = 22 min) e diz que as 4 de múltipla escolha ficam de fora", sc && sc.titulo === "Simulado: 11 questões (≈ 22 min)" && sc.simulado.formato === "ce" && /as 4 de múltipla escolha ficam de fora; faça-as em Simulados ▸ Múltipla escolha/.test(sc.simulado.detalhe), sc && `${sc.titulo} · ${sc.simulado.detalhe}`);
+  ok("Maioria C/E: propõe certo/errado (11 × 2 = 22 min) e diz que as 4 de múltipla escolha ficam de fora", sc && sc.titulo === "Simulado: 11 questões (≈\u00a022\u00a0min)" && sc.simulado.formato === "ce" && /as 4 de múltipla escolha ficam de fora; faça-as em Simulados ▸ Múltipla escolha/.test(sc.simulado.detalhe), sc && `${sc.titulo} · ${sc.simulado.detalhe}`);
   await p.evaluate(() => { const s = window.app.store; s.aceitarPlanoSemana(s.gerarPlanoSemana().itens); });
   await ir(p, "planejamento");
   await p.locator(".dia-item", { hasText: "Simulado: 11 questões" }).locator('[data-action="abrir-simulado"]').click(); await p.waitForTimeout(900);
   const fmtC = await p.evaluate(() => document.querySelector('.sim-fmt .on')?.getAttribute("data-fmt"));
   const totC = await p.evaluate(() => [...document.querySelectorAll(".sim-cota")].reduce((a, i) => a + (parseInt(i.value, 10) || 0), 0));
   ok("Maioria C/E: Simulados abre Certo / errado com as 11", fmtC === "ce" && totC === 11, `${fmtC} · ${totC}`);
+  // d) Prova que não cabe em nenhum dia (60 questões = 3h, com 30 min já agendados por dia): o
+  // simulado vem do banco e o detalhe diz que a prova não coube.
+  const nc = await p.evaluate(() => {
+    const s = window.app.store; s.get().missoes.filter((m) => m.simulado).forEach((m) => s.removerMissao(m.id));
+    s.get().questoes.filter((q) => /^CE-maior/.test(q.enunciado)).forEach((q) => { q.anulada = true; });
+    s.importarProva({ referencia: { banca: "Banca Longa", ano: "2026", orgao: "TJ", cargo: "Juiz" }, questoes: Array.from({ length: 60 }, (_, i) => ({ enunciado: `Longa ${i + 1}`, alternativas: ["A", "B", "C", "D"], gabarito: 0 })) });
+    const pl0 = s.gerarPlanoSemana(); pl0.dias.forEach((d) => s.addMissao({ titulo: "Meia hora", data: d, estimMin: 30, categoria: "Prática" }));
+    const sim = s.gerarPlanoSemana().itens.find((i) => i.simulado); return sim && { prova: sim.simulado.provaId, det: sim.simulado.detalhe };
+  });
+  ok("Prova que não cabe: simulado do banco, e o detalhe diz que a prova não coube", nc && nc.prova === null && /A prova «.+» \(60 questões, ≈ 3h\) não coube em nenhum dia desta semana\./.test(nc.det), JSON.stringify(nc));
   ok("Atalho e prova mista: sem erro de página", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

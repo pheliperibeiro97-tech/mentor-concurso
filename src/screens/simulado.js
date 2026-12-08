@@ -155,9 +155,14 @@ function tempoSugerido(total, formato) {
 // Distribui N itens entre matérias proporcional a um peso, respeitando o disponível (max).
 function distribuir(N, itens) {
   const res = {};
-  const pesoTotal = itens.reduce((a, i) => a + Math.max(0, i.peso), 0) || itens.reduce((a, i) => a + i.max, 0) || 1;
+  // Peso de cada matéria: a relevância do edital; se NENHUMA tem relevância, o disponível. Antes
+  // a matéria sem relevância entrava com o disponível como peso, mas o total só somava as
+  // relevâncias: as frações passavam de 1 e as cotas passavam de N (pedia 33, vinham 36).
+  const temPeso = itens.some((i) => i.peso > 0);
+  const pesoDe = (i) => (temPeso ? Math.max(0, i.peso || 0) : i.max);
+  const pesoTotal = itens.reduce((a, i) => a + pesoDe(i), 0) || 1;
   const comFrac = itens.map((i) => {
-    const ideal = ((Math.max(0, i.peso) || i.max) / pesoTotal) * N;
+    const ideal = (pesoDe(i) / pesoTotal) * N;
     const base = Math.min(i.max, Math.floor(ideal));
     return { key: i.key, max: i.max, base, frac: ideal - Math.floor(ideal) };
   });
