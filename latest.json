@@ -1,11 +1,11 @@
 {
-  "version": "0.29.0",
-  "notes": "ANTES DE SINCRONIZAR, atualize todos os aparelhos (computador e navegador): esta versão separa «Não cai» de «Sem classificação». Relevância: tópico nunca classificado aparece como «Sem classificação»; «Não cai» passa a ser só escolha sua, e nenhum tópico foi mudado. O Edital mostra quantos estão sem classificação, com «Sugerir relevância» e uma revisão opcional por disciplina. Reta final automática (prova a até 30 dias): tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas, só refazer erros ou treinar onde o aproveitamento está abaixo de 60%, em «Montar a semana» e nas sugestões de avulsas. Planejamento mais leve: um só editor de tarefa, tempo digitado (45, 1h30, 1:30), atrasadas antes da agenda com «Redistribuir todas», sugestões de avulsas com o texto inteiro e edição sob demanda.",
-  "pub_date": "2026-12-07T20:29:24Z",
+  "version": "0.31.0",
+  "notes": "Atualize todos os aparelhos (computador e navegador): os dados continuam compatíveis, mas num aparelho antigo a reta final volta a começar 30 dias antes. Acompanhamento reorganizado: «O que fazer agora» no topo, indicadores que levam aonde você age, «Sua semana» com resumo calculado pelo app (tarefas contadas até hoje) e explicação opcional por IA com até 3 ajustes. A semana vai de segunda a domingo em toda parte; o gráfico «Tempo em foco» abre em 7 dias (quem deixou em 14 volta a 7 e pode escolher de novo). Controles e caixas de marcar do app, «i» acessível, impressão sem repetição e sempre em papel claro. Reta final configurável (30, 45, 60 ou 90 dias), simulado da semana na reta, semana da prova só com revisão e refazer erros, ordem das tarefas dentro do dia e «Refinar com IA» nas avulsas.",
+  "pub_date": "2026-12-08T15:30:56Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnNiOE84R1p5UEFTZEU2MUZYcVUyRzNZc2poVDlBRC9wR3YvQlJFZXN1UThZZDNXRXg0MnJ2aDhUMVdoY0NsU0kvZWhZbWs5OVBneWxFd25XVWhZeGdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njc1MzQ1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMjkuMF94NjQtc2V0dXAuZXhlCldsV1o2cEZ4dmVYQXh3MW9sbXppWkxEUDFPRU1zTTZuTk5RSktqbEkwWDFzZis4bXE5NU5lWTVDZ05FTGtwM0ZScmRaTGhXejdWTHh3RTZNc3hsWENRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.29.0/Mentor.Concurso_0.29.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnV6NVBybXJvTU5CeXcwUTcwUVVndjV5WGV3SHZrSFMvNU9ud2xtV0g0RzUrOHRkbTIvckw3T3NWWWtwUVVzWnVianZOU2pkbFNiUE41VU9yb0xwSndNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQzNzY1CWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMzEuMF94NjQtc2V0dXAuZXhlCkYwZkVVNW1GUlIxTUkvc1YxVm5PZlZ6UWY0NjFmajI2VE93QmJQc3NpWGUyNnh2ZWVBOGRPcWt3SzJqamxpelFJcVF4U2dnOTBmMy9Wamprd3FET0FRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.31.0/Mentor.Concurso_0.31.0_x64-setup.exe"
     }
   }
 }
