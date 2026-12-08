@@ -4341,6 +4341,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
   padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--elev-2); }
 .dia-mais-menu .lnk { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: var(--radius-sm); text-align: left; }
 .dia-mais-menu .lnk:hover { background: var(--surface-2); }
+.dia-mais-menu .dia-mais-nota { margin: 2px 0 0; padding: 6px 10px 2px; border-top: 1px solid var(--border); font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); }
 .dia-mais-menu .dia-mover-sel { display: block; width: 100%; height: 40px; margin: 0 0 2px; font-size: var(--fs-sm); }
 /* Redesign C13 (PR 8): visão Tarefas — as datadas da semana em lista; depois, as sem data. */
 .sem-data-link { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; font-weight: var(--fw-medium); }
@@ -5620,7 +5621,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 .hl-add { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; }
 .plano-h { display: flex; align-items: baseline; gap: 12px; margin: 0 0 3px; }
 .plano-h h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01em; margin: 0; }
-.plano-h .cnt { font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 8px; }
+.plano-h .cnt, .plan-rev-h .cnt { font-family: var(--font-num); font-size: var(--fs-2xs); color: var(--muted); background: var(--surface-3); border-radius: var(--radius-xs); padding: 1px 8px; }
 .plano-h .sp { flex: 1; }
 .plano-h a { font-size: var(--fs-xs); color: var(--primary); text-decoration: none; font-weight: var(--fw-medium); cursor: pointer; }
 .plano-h a:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 2px; }
@@ -9871,7 +9872,45 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .reta-aviso-corpo { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 16px; }
 .reta-aviso-txt { flex: 1 1 320px; min-width: 0; line-height: 1.5; }
 .reta-aviso-tit { font-weight: var(--fw-semibold); }
-.reta-aviso-acoes { display: inline-flex; gap: 14px; align-items: center; padding-top: 2px; }
+.reta-aviso-acoes { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding-top: 2px; }
+.reta-aviso-acoes .reta-inicio { color: var(--muted); font-weight: var(--fw-regular, 400); }
+.reta-aviso-acoes .reta-inicio:hover { color: var(--text); }
+
+/* v0.30d — Checklist da semana da prova: plano, sem cartão, logo abaixo do aviso de reta. */
+.reta-check { margin: -4px 0 18px; padding: 0 2px; }
+.reta-check-h { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.reta-check-h h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.reta-check-h .cnt { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.reta-check-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2px 20px; }
+.reta-check-item { display: flex; align-items: flex-start; gap: 10px; min-height: 36px; padding: 6px 0; font-size: var(--fs-sm); line-height: 1.4; font-weight: var(--fw-regular, 400); cursor: pointer; }
+.reta-check-item input { margin-top: 2px; width: 18px; height: 18px; }
+.reta-check-item:has(input:checked) span { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+@media (pointer: coarse) { .reta-check-item { min-height: 44px; align-items: center; } .reta-check-item input { margin-top: 0; } }
+
+/* v0.30d — Configurações: quando a reta final começa (30/45/60/90 dias). */
+.cfg-reta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 16px; }
+.cfg-reta-rot { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.cfg-reta-depois { font-size: var(--fs-sm); }
+.cfg-reta-ajuda { flex: 1 1 100%; }
+
+/* v0.30d — Central de Revisões na reta: grupos de relevância dentro das atrasadas. */
+.rev-reta-nota { display: flex; align-items: flex-start; gap: 6px; margin: -4px 0 10px; }
+.rev-reta-nota .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--warn)); }
+.rev-grupo-h { display: flex; align-items: center; gap: 6px; margin: 12px 0 6px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-2); }
+.rev-grupo-h:first-of-type { margin-top: 0; }
+.rev-grupo-h .cnt { font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-regular, 400); font-variant-numeric: tabular-nums; }
+
+/* v0.30d — Simulados: prova importada em uso como simulado. */
+.sim-prova-ativa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; font-size: var(--fs-sm); }
+.sim-prova-ativa .ico { width: 15px; height: 15px; color: var(--muted); }
+.sim-plano-ativo { flex-wrap: nowrap; align-items: flex-start; }
+.sim-plano-ativo .ico { flex: none; margin-top: 2px; }
+/* v0.30d: detalhe do simulado no preview (prova, formato, o que fica de fora): quebra linha. */
+.pv-sim-det { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--text); }
+.pv-sim-det.pv-sim-fora { color: var(--warn-ink); }
+
+/* v0.30d — Tarefa de simulado do plano: atalho para Simulados dentro da linha de detalhes. */
+.dia-item-meta .dia-sim-abrir { font-size: inherit; padding: 0; min-height: 0; }
 
 /* «folga» (marcar o dia como folga): só ao passar o mouse ou com foco, no computador. O dia de
    folga em si continua à vista, com a faixa listrada; no toque, o link fica sempre visível. */
@@ -9911,3 +9950,33 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .replan-reta .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--warn)); }
 .replan-reta b { color: var(--text); }
 .replan-txt-ler { white-space: normal; overflow-wrap: anywhere; }
+/* v0.30a · «Refinar com IA» nas avulsas: o botão divide a linha do título; o refino é uma nota
+   acima da lista e as sugestões da IA ficam nas próprias linhas. */
+.replan-topo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 12px; }
+.replan-topo .replan-h { flex: 1 1 260px; }
+.replan-topo > .btn { flex: none; }
+.replan-ia { margin: 0 0 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: 8px; padding: 10px 14px; }
+.replan-ia-tit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: var(--fw-semibold, 600); font-size: var(--fs-sm); }
+.replan-ia-txt { margin: 6px 0 4px; overflow-wrap: anywhere; }
+.replan-ia .muted { margin: 0; }
+.replan-chip-ia { display: inline-flex; align-items: center; gap: 4px; }
+.replan-chip-ia .ico { width: 12px; height: 12px; }
+.replan-nota-ia { margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.replan-nota-tirar { color: var(--warn-ink, var(--warn)); }
+.replan-ia-recebe { margin: -2px 0 10px; }
+.replan-ia-recebe p { margin: 4px 0; }
+.replan-ia-recebe[open] { max-width: 72ch; }
+
+/* v0.30c · Ícone de informação padrão («i» acessível, docs/design/PADROES_VISUAIS.md). */
+.info-dica { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; margin: 0 0 0 2px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: help; vertical-align: middle; flex: none; }
+.info-dica .ico { width: 15px; height: 15px; }
+.info-dica:hover { color: var(--text); background: var(--surface-2); }
+.info-dica:focus-visible { outline: none; box-shadow: var(--ring); color: var(--text); }
+@media (pointer: coarse) { .info-dica { width: 32px; height: 32px; } }
+@media print { .info-dica { display: none !important; } }
+
+/* v0.30c · «Próximas revisões» plano, no estilo da semana (sem cartão branco). */
+.plan-revisoes { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.plan-rev-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.plan-rev-h h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01em; margin: 0; }
+.plan-revisoes .lista-simples { margin-top: 4px; }

@@ -615,9 +615,9 @@ function hubRevisoesHTML(store) {
   </section>`;
 }
 
-// Aviso de RETA FINAL (≤30 dias): banner destacado e premium na tela Hoje. Discreto
+// Aviso de RETA FINAL (faixa de config.retaDias: 30/45/60/90): banner destacado na tela Hoje. Discreto
 // (não é pop-up), reusa as classes do banner da prova + um modificador de realce. A
-// faixa de 30 dias é decidida em store.retaFinal() (mesma fonte dos pontos/notificações).
+// faixa é decidida em store.retaFinal() (mesma fonte dos pontos/notificações).
 function retaFinalHTML(m) {
   const d = m.diasProva;
   let titulo, micro;

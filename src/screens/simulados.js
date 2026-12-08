@@ -55,6 +55,16 @@ function cardSimulado(s) {
 export default function renderSimulados(root, app) {
   const { store } = app;
   const st = store.get();
+  // v0.30d: vindo da tarefa de simulado do plano, abre em «Novo simulado», no formato que a
+  // tarefa propôs (a tarefa já disse se parte de uma prova mista fica de fora).
+  if (app.params && (app.params.simProva || app.params.simN)) {
+    subModo = "fazer";
+    if (app.params.simFormato) formatoAtivo = app.params.simFormato === "ce" ? "ce" : "mc";
+    else if (app.params.simProva) {
+      const qsProva = st.questoes.filter((q) => q.provaId === app.params.simProva && !q.anulada);
+      formatoAtivo = qsProva.length && qsProva.filter((q) => q.formato === "ce").length > qsProva.length / 2 ? "ce" : "mc";
+    }
+  }
 
   const subtabs = `<div class="seg u-mb-16" role="tablist">
       <button class="${subModo === "fazer" ? "on" : ""}" data-sub="fazer">${icone("clipboard-list")}<span class="seg-txt">Novo simulado</span></button>

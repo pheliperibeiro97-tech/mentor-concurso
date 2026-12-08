@@ -16,7 +16,7 @@ import { focoShellHTML, focoChromeKey } from "./foco-quiz.js";
 
 // Estado independente por formato.
 function novoSS() {
-  return { cfg: { status: "todas", material: "", topico: "", cotas: {}, tempoMin: 0, embaralhar: false }, addState: { aberto: false }, sim: null };
+  return { cfg: { status: "todas", material: "", topico: "", prova: "", cotas: {}, tempoMin: 0, embaralhar: false }, addState: { aberto: false }, sim: null };
 }
 const SS = { mc: novoSS(), ce: novoSS() };
 let formatoAtivo = "mc";
@@ -74,6 +74,7 @@ function poolBase(st, formato, cfg) {
     if (!ehDoFormato(q, formato)) return false;
     if (c.material && !(q.fonte && q.fonte.tipo === "documento" && q.fonte.id === c.material)) return false;
     if (c.topico && q.topicoId !== c.topico) return false;
+    if (c.prova && (q.provaId !== c.prova || q.anulada)) return false; // v0.30d: a prova importada inteira
     if (status === "todas") return true;
     const s = statusQuestao(st, q);
     if (status === "fracos") return s === "errei" || s === "pendente";
@@ -154,9 +155,14 @@ function tempoSugerido(total, formato) {
 // Distribui N itens entre matérias proporcional a um peso, respeitando o disponível (max).
 function distribuir(N, itens) {
   const res = {};
-  const pesoTotal = itens.reduce((a, i) => a + Math.max(0, i.peso), 0) || itens.reduce((a, i) => a + i.max, 0) || 1;
+  // Peso de cada matéria: a relevância do edital; se NENHUMA tem relevância, o disponível. Antes
+  // a matéria sem relevância entrava com o disponível como peso, mas o total só somava as
+  // relevâncias: as frações passavam de 1 e as cotas passavam de N (pedia 33, vinham 36).
+  const temPeso = itens.some((i) => i.peso > 0);
+  const pesoDe = (i) => (temPeso ? Math.max(0, i.peso || 0) : i.max);
+  const pesoTotal = itens.reduce((a, i) => a + pesoDe(i), 0) || 1;
   const comFrac = itens.map((i) => {
-    const ideal = ((Math.max(0, i.peso) || i.max) / pesoTotal) * N;
+    const ideal = (pesoDe(i) / pesoTotal) * N;
     const base = Math.min(i.max, Math.floor(ideal));
     return { key: i.key, max: i.max, base, frac: ideal - Math.floor(ideal) };
   });
@@ -176,6 +182,19 @@ export default function renderSimulado(root, app, formato = "mc") {
   formatoAtivo = formato;
   const { store } = app;
   const st = store.get();
+  // v0.30d: tarefa «Simulado: prova X» do plano (ou o atalho abaixo) abre já filtrado pela prova.
+  if (app.params && app.params.simProva) {
+    const ss0 = SS[formato];
+    if (!ss0.sim) { ss0.cfg.prova = app.params.simProva; ss0.cfg.material = ""; ss0.cfg.topico = ""; ss0.cfg.status = "todas"; ss0.cfg.cotas = {}; ss0.cfg.provaCheia = true; ss0.cfg.planoN = 0; }
+    app.params.simProva = null;
+  } else if (app.params && app.params.simN) {
+    // Simulado do banco proposto pelo plano: N questões pela relevância do edital (o mesmo
+    // «Pelo edital»), todo o banco deste formato; a linha de status diz de onde veio.
+    const ss0 = SS[formato];
+    if (!ss0.sim) { ss0.cfg.prova = ""; ss0.cfg.material = ""; ss0.cfg.topico = ""; ss0.cfg.status = "todas"; ss0.cfg.cotas = {}; ss0.cfg.provaCheia = false; ss0.cfg.planoN = Number(app.params.simN) || 0; }
+    app.params.simN = null;
+  }
+  if (app.params) app.params.simFormato = null;
   const ss = SS[formato];
   if (ss.sim && ss.sim.resultado) return renderResultado(root, app, st, formato);
   if (ss.sim && ss.sim.pausado) return renderPausado(root, app, formato); // prova pausada (Esc → "Pausar e continuar depois")
@@ -192,7 +211,24 @@ function renderSetup(root, app, st, formato) {
   if (cfg.material && !matComQ.some((d) => d.id === cfg.material)) { cfg.material = ""; cfg.topico = ""; }
   const topsMat = cfg.material ? topicosDoMaterial(st, formato, cfg.material) : [];
   if (cfg.topico && !topsMat.some((t) => t.id === cfg.topico)) cfg.topico = "";
+  // Prova importada ainda não feita (v0.30d): atalho para fazê-la inteira como simulado.
+  const provaNF = app.store.provaNaoFeita ? app.store.provaNaoFeita() : null;
+  const provaNFaqui = provaNF && provaNF.qs.some((q) => ehDoFormato(q, formato)) ? provaNF : null;
+  const provaAtual = cfg.prova ? (st.provas || []).find((p) => p.id === cfg.prova) : null;
+  if (cfg.prova && !provaAtual) { cfg.prova = ""; cfg.provaCheia = false; }
   const comp = composicaoDisponivel(st, formato, cfg);
+  if (cfg.provaCheia) { comp.forEach((c) => (cfg.cotas[c.key] = c.disp)); cfg.provaCheia = false; }
+  // Do plano: distribui as N questões da tarefa (limitadas ao disponível) uma vez. A linha de
+  // status fica enquanto o total for o do plano; mexeu nas cotas, ela some.
+  if (cfg.planoN) {
+    const disp = comp.reduce((a, c) => a + c.disp, 0), n = Math.min(cfg.planoN, disp);
+    cfg.cotas = distribuir(n, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+    cfg.planoInfo = { n, previsto: cfg.planoN, disp };
+    cfg.planoN = 0;
+  }
+  const pi = cfg.planoInfo && !cfg.prova && totalCotas(ss) === cfg.planoInfo.n ? cfg.planoInfo : null;
+  if (!pi) cfg.planoInfo = null;
+  const planoAviso = pi ? `Simulado da semana, do seu plano: <b>${pi.n}</b> ${pi.n === 1 ? "questão" : "questões"} de todo o banco, distribuídas pela relevância do edital${pi.n < pi.previsto ? ` (o plano previa ${pi.previsto}; há ${pi.disp} disponíveis)` : ""}. Ajuste as cotas abaixo se quiser.` : "";
   const total = totalCotas(ss);
   const sugestao = tempoSugerido(total, formato);
   const rotTotal = (n) => (n === 1 ? "questão" : "questões");
@@ -234,10 +270,13 @@ function renderSetup(root, app, st, formato) {
                 <button class="sim-chip" data-action="modo-edital" data-tip="Sorteia N questões distribuídas pela relevância do edital.">${icone("target")} Pelo edital</button>
                 <button class="sim-chip" data-action="modo-aleatorio" data-tip="Sorteia N questões aleatórias entre as disciplinas.">${icone("dices")} Aleatória</button>
                 <button class="sim-chip" data-action="modo-fracos" data-tip="Foca no que você errou ou ainda não respondeu.">${icone("bandage")} Pontos fracos</button>
+                ${provaNFaqui && cfg.prova !== provaNFaqui.prova.id ? `<button class="sim-chip" data-action="modo-prova" data-id="${provaNFaqui.prova.id}" data-tip="Faz a prova importada inteira, que você ainda não respondeu.">${icone("file-text")} Prova não feita: ${esc(app.store._tituloProva(provaNFaqui.prova))}</button>` : ""}
               </div>
               <button class="lnk sim-modo-limpar" data-action="modo-limpar" data-tip="Zera as cotas.">limpar</button>
             </div>
 
+            ${planoAviso ? `<p class="sim-prova-ativa sim-plano-ativo" role="status">${icone("calendar-days")} <span>${planoAviso}</span></p>` : ""}
+            ${provaAtual ? `<p class="sim-prova-ativa" role="status">${icone("file-text")} <span>Só as questões da prova <b>${esc(app.store._tituloProva(provaAtual))}</b>.</span> <button class="lnk" data-action="modo-prova-sair">Usar todo o banco</button></p>` : ""}
             <details class="sim-filtros"${cfg.status !== "todas" || cfg.material ? " open" : ""}>
             <summary>${icone("list-filter")} Filtrar: <b>${esc({ todas: "todas as questões", pendente: "só pendentes", errei: "só as que errei", acertei: "só as que acertei", fracos: "pontos fracos" }[cfg.status] || "todas as questões")}</b>${cfg.material ? ` · <b>${esc((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "material")}</b>` : ""}</summary>
             <div class="sim-situacao">
@@ -374,6 +413,14 @@ function renderSetup(root, app, st, formato) {
     },
     "modo-limpar": () => {
       cfg.cotas = {};
+      app.refresh();
+    },
+    "modo-prova": (el) => {
+      cfg.prova = el.getAttribute("data-id"); cfg.material = ""; cfg.topico = ""; cfg.status = "todas"; cfg.cotas = {}; cfg.provaCheia = true;
+      app.refresh();
+    },
+    "modo-prova-sair": () => {
+      cfg.prova = ""; cfg.cotas = {}; cfg.provaCheia = false;
       app.refresh();
     },
     "modo-fracos": () => {

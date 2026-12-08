@@ -10,6 +10,7 @@ import { abrirRegistroSessao } from "../registro-sessao.js";
 import { sanitize } from "./resumos.js"; // sanitiza conteudoHTML também na LEITURA (sync/import antigo pode não ter passado pelo save)
 import { corpoArtigoLimpo } from "./leiseca/leitor.js"; // limpa o texto do artigo p/ a cloze do foco
 import * as crono from "../cronometro.js";
+import { agruparRevisoesReta } from "../reta.js";
 
 // Cloze do foco (lei/juris): normaliza (acento/caixa) e renderiza o texto com <input> nas lacunas.
 const _clNorm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -99,6 +100,19 @@ function secao(titulo, itens, iconeNome, cls, extraHeader = "") {
     </section>`;
 }
 
+// Reta final (v0.30d): as revisões vencidas (Atrasadas e Para hoje) em grupos de relevância do
+// tópico (Altíssima → Não cai e, no fim, «Sem tópico»: lote de flashcards e revisões sem tópico);
+// em cada grupo, a mais atrasada primeiro. Nenhuma some: só muda a ordem.
+function secaoReta(titulo, iconeNome, cls, grupos, total, extraHeader, nota) {
+  if (!total) return "";
+  return `<section class="rev-secao ${cls} rev-sec-reta">
+      <h3 class="rev-secao-h">${icone(iconeNome)} ${titulo} <span class="cnt">${total}</span>${extraHeader ? `<span class="rev-secao-sp"></span>${extraHeader}` : ""}</h3>
+      ${nota ? `<p class="rev-reta-nota muted small">${icone("flame")} <span>Reta final: em ordem de relevância do tópico e, no mesmo grupo, da mais atrasada para a menos.</span></p>` : ""}
+      ${grupos.map((g) => `<h4 class="rev-grupo-h">${esc(g.nome)} <span class="cnt" aria-label="${g.itens.length} ${g.itens.length === 1 ? "revisão" : "revisões"}">${g.itens.length}</span></h4>
+      <div class="rev-lista">${g.itens.map(cardItem).join("")}</div>`).join("")}
+    </section>`;
+}
+
 function cardConcluida(c) {
   const ti = TIPO_INFO[c.tipo] || { ico: "scroll-text", nome: "Lei / juris", cor: "#8b5cf6" };
   return `<div class="rev-item rev-concluida" style="--cor:${ti.cor}">
@@ -122,7 +136,13 @@ export default function renderCentralRevisoes(root, app) {
   }
   const cont = store.revisoesResumoContagem();
   // Fila da sessão única: vencidas (atrasada+hoje) que dão baixa (exclui o lote de flashcards).
-  const pendentesFoco = store.revisoesConsolidadas().filter((i) => (i.status === "atrasada" || i.status === "hoje") && i.acoes);
+  let pendentesFoco = store.revisoesConsolidadas().filter((i) => (i.status === "atrasada" || i.status === "hoje") && i.acoes);
+  // Reta final: a sessão em foco segue a mesma ordem da lista (relevância, depois atraso).
+  if (store.retaFinal().ativo) {
+    const tp = (id) => st.topicos.find((t) => t.id === id);
+    const ordem = (status) => agruparRevisoesReta(pendentesFoco.filter((i) => i.status === status), tp).flatMap((g) => g.itens);
+    pendentesFoco = [...ordem("atrasada"), ...ordem("hoje")];
+  }
 
   let itens = store.revisoesConsolidadas();
   // Filtros
@@ -133,6 +153,11 @@ export default function renderCentralRevisoes(root, app) {
   else if (filtroStatus !== "todas") itens = itens.filter((i) => i.status === filtroStatus);
 
   const atrasadas = itens.filter((i) => i.status === "atrasada").sort((a, b) => b.diasAtraso - a.diasAtraso);
+  // Reta final: a mesma lista, agrupada pela relevância do tópico (ver secaoAtrasadasReta).
+  const naReta = store.retaFinal().ativo;
+  const topPorId = (id) => st.topicos.find((t) => t.id === id);
+  const gruposReta = naReta ? agruparRevisoesReta(atrasadas, topPorId) : null;
+  const gruposHojeReta = naReta ? agruparRevisoesReta(itens.filter((i) => i.status === "hoje"), topPorId) : null;
   const hoje = itens.filter((i) => i.status === "hoje");
   const proximas = itens.filter((i) => i.status === "proxima").sort((a, b) => a.proxima.localeCompare(b.proxima));
 
@@ -205,8 +230,11 @@ export default function renderCentralRevisoes(root, app) {
               `<button class="btn btn-add btn-sm" data-action="rev-limpar">${icone("x")} Limpar filtros</button>`,
               icone("calendar-check")
             )
-        : `${secao("Atrasadas", atrasadas, "triangle-alert", "rev-sec-atraso", atrasadas.length ? `<button class="btn btn-ghost btn-sm rev-lote" data-action="rev-lote-atrasadas" data-tip="Move todas as atrasadas para hoje">${icone("calendar-check")} Trazer todas para hoje</button>` : "")}
-           ${secao("Para hoje", hoje, "calendar-check", "rev-sec-hoje")}
+        : `${(() => {
+            const lote = atrasadas.length ? `<button class="btn btn-ghost btn-sm rev-lote" data-action="rev-lote-atrasadas" data-tip="Move todas as atrasadas para hoje">${icone("calendar-check")} Trazer todas para hoje</button>` : "";
+            return gruposReta ? secaoReta("Atrasadas", "triangle-alert", "rev-sec-atraso", gruposReta, atrasadas.length, lote, true) : secao("Atrasadas", atrasadas, "triangle-alert", "rev-sec-atraso", lote);
+          })()}
+           ${gruposHojeReta ? secaoReta("Para hoje", "calendar-check", "rev-sec-hoje", gruposHojeReta, hoje.length, "", !atrasadas.length) : secao("Para hoje", hoje, "calendar-check", "rev-sec-hoje")}
            ${secao("Próximas", proximas, "calendar-days", "rev-sec-prox")}`
     }
     ${focoRev.ativo ? focoRevOverlayHTML(st, focoRev.anim ? "in" : "fade") : ""}`;

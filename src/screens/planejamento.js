@@ -1,5 +1,5 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
-import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks } from "../ui.js";
+import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks, dicaInfo } from "../ui.js";
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
 import { icone } from "../icones.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
@@ -11,6 +11,9 @@ let mostrarConcluidas = false;
 let mostrarReplan = false;
 let replanItens = null; // sugestões de avulsas em revisão (cópias: editar não mexe no store)
 let replanPv = null;
+let replanRefino = null; // resposta conferida do «Refinar com IA» das avulsas (uma vez por proposta)
+let refinandoAvulsas = false;
+let replanIaInfoAberta = false; // «O que a IA recebe?» aberto (sobrevive ao redesenho)
 let missSort = "custom";
 let tarefasSort = "data"; // redesign C13 (PR 8): ordenação das tarefas DATADAS na visão Tarefas
 let missComent = new Set(); // ids de tarefas com o editor de nota aberto
@@ -19,6 +22,7 @@ let missEdit = new Set(); // ids de tarefas com o título em edição
 let tarefasView = "semana"; // "semana" (grade Seg→Dom) | "soltas" (lista livre)
 let addDiaForm = null; // data ISO do dia com o formulário "+ tarefa" aberto
 let mostrarRotina = false; // painel de gerenciar a rotina semanal aberto
+let focoDiaItem = null; // tarefa com dia recém-movida na ordem do dia (recebe o foco)
 let tedFocar = null; // chave do editor de tarefa recém-aberto (recebe o foco no próximo desenho)
 let rotinaEdit = null;
 let mostrarAtrasadasTodas = false; // cartão das atrasadas: só 3 à vista ou todas // null | "nova" (editor de adicionar aberto) | id do item em edição
@@ -35,6 +39,14 @@ let importTextoSalvo = ""; // texto colado preservado para "Voltar para editar"
 export default function renderPlanejamento(root, app) {
   const { store } = app;
   const st = store.get();
+  // Move a tarefa com dia dentro do próprio dia e devolve o foco a ela (teclado e toque).
+  const moverNoDia = (id, delta) => {
+    const r = store.reordenarNoDia(id, { delta });
+    if (!r) return;
+    focoDiaItem = id;
+    toast(`Tarefa na posição ${r.pos} de ${r.total} entre as tarefas agendadas.`);
+    // Sem app.refresh(): o commit já redesenha (microtarefa) e é esse desenho que devolve o foco.
+  };
   const plano = store.planoHoje();
   // Foco numa tarefa específica (Dossiê): mostra todas e rola até ela.
   let focoMiss = null;
@@ -103,8 +115,8 @@ export default function renderPlanejamento(root, app) {
     ${atrasadasHTML(st, store)}
     ${cronogramaCardHTML(st, store, opcoesTopico)}
 
-    <section class="card">
-      <div class="plano-h"><h2>Próximas revisões</h2>${datasRevisao.length ? `<span class="cnt">${datasRevisao.length}</span>` : ""}<span class="sp"></span><span class="muted small" data-tip="Flashcards, tópicos e resumos com revisão agendada." data-tip-pos="cima-dir">${icone("info")}</span></div>
+    <section class="plan-revisoes" aria-labelledby="plan-rev-h">
+      <div class="plan-rev-h"><h2 id="plan-rev-h">Próximas revisões</h2>${datasRevisao.length ? `<span class="cnt" aria-label="${plural(datasRevisao.length, "dia com revisão", "dias com revisão")}">${datasRevisao.length}</span>` : ""}${dicaInfo("Flashcards, tópicos e resumos com revisão agendada, agrupados por dia.", { assunto: "Próximas revisões" })}</div>
       ${
         datasRevisao.length
           ? `<ul class="lista-simples">${datasRevisao
@@ -177,6 +189,7 @@ export default function renderPlanejamento(root, app) {
     "ir-central-atrasadas": () => app.navigate("revisoes", { status: "atrasada" }),
     "reta-ir": () => app.navigate("hoje", { reta: true }),
     "reta-classificar": () => app.navigate("edital"),
+    "reta-inicio": () => app.navigate("config", { aba: "estudo" }),
     "ir-hoje": () => app.navigate("hoje"),
     "edit-coment": (el) => {
       missComent.add(el.getAttribute("data-id"));
@@ -232,11 +245,12 @@ export default function renderPlanejamento(root, app) {
       tarefasView = "soltas";
       replanItens = store.sugerirPlano().map((x) => ({ titulo: x.titulo, categoria: x.categoria, topicoId: x.topicoId || null }));
       replanPv = null;
+      replanRefino = null;
       app.refresh();
     },
     "cancelar-replan": () => {
       mostrarReplan = false;
-      replanItens = replanPv = null;
+      replanItens = replanPv = replanRefino = null;
       app.refresh();
     },
     "aplicar-replan": () => {
@@ -251,8 +265,35 @@ export default function renderPlanejamento(root, app) {
         n++;
       });
       mostrarReplan = false;
-      replanItens = replanPv = null;
+      replanItens = replanPv = replanRefino = null;
       toast(n ? `${plural(n, "tarefa adicionada", "tarefas adicionadas")} às avulsas.` : "Nenhuma selecionada.", n ? "ok" : "erro");
+    },
+    // «Refinar com IA» (v0.30a): a IA só ANOTA a proposta. O que ela sugere tirar ganha a nota com
+    // o motivo e continua marcado; o que ela acrescenta entra DESMARCADO, com o selo «IA». Nada é
+    // gravado até «Adicionar N tarefas». Uma vez por proposta (os números da lista não mudam).
+    "refinar-avulsas": async () => {
+      if (!replanItens || !replanItens.length || !replanPv || replanRefino || refinandoAvulsas) return;
+      if (!store.iaDisponivel()) return toast("Conecte a IA nas Configurações para refinar.", "erro");
+      pvSalvarEdicao(root, replanItens, replanPv, adReplan(store));
+      const itens = replanItens, pv = replanPv;
+      const foto = itens.map((t) => ({ titulo: t.titulo, categoria: t.categoria, topicoId: t.topicoId }));
+      refinandoAvulsas = true;
+      app.refresh();
+      try {
+        const r = await store.refinarAvulsasIA(foto);
+        if (replanItens === itens) {
+          for (const x of r.tirar) itens[x.i].iaTirar = x.motivo || "sem motivo informado";
+          for (const x of r.acrescentar) {
+            itens.push({ titulo: x.titulo, categoria: x.categoria, topicoId: x.topicoId, ia: true, iaMotivo: x.motivo });
+            pv.fora.add(itens.length - 1);
+          }
+          replanRefino = r;
+        }
+      } catch (e) {
+        toast("Não consegui refinar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+      }
+      refinandoAvulsas = false;
+      app.refresh();
     },
     "toggle-extrair": () => abrirAdicionarTarefas(app, "", { aba: "avulsas" }),
     "del-miss": async (el) => {
@@ -267,6 +308,14 @@ export default function renderPlanejamento(root, app) {
       store.moverMissao(el.getAttribute("data-id"), parseInt(el.getAttribute("data-dir"), 10));
     },
     // Reordenar tarefa AVULSA por TOQUE (subir/descer) — mesma operação do arrastar (reordenarMissao).
+    // Tarefa de simulado do plano (v0.30d): abre Simulados já filtrado pela prova, quando é uma.
+    // Leva os dados da tarefa: prova (se houver), formato e quantidade. Simulados abre já montado.
+    "abrir-simulado": (el) => {
+      const pid = el.getAttribute("data-prova"), fmt = el.getAttribute("data-fmt") === "ce" ? "ce" : "mc", n = parseInt(el.getAttribute("data-n"), 10) || 0;
+      app.navigate("simulados", pid ? { simProva: pid, simFormato: fmt } : { simFormato: fmt, simN: n });
+    },
+    // Ordem dentro do dia (toque: menu «⋯»). O foco volta para a tarefa movida.
+    "dia-ordem": (el) => moverNoDia(el.getAttribute("data-id"), parseInt(el.getAttribute("data-delta"), 10)),
     "miss-sobe": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), -1),
     "miss-desce": (el) => moverAvulsaOrdem(store, el.getAttribute("data-id"), 1),
     "toggle-concluidas": () => {
@@ -646,6 +695,44 @@ export default function renderPlanejamento(root, app) {
       dragId = null;
     });
   });
+  // Checklist da semana da prova: marca/desmarca na hora (sem redesenhar a tela inteira).
+  root.querySelectorAll("[data-check-prova]").forEach((cb) =>
+    cb.addEventListener("change", () => store.marcarChecklistProva(cb.getAttribute("data-check-prova"), cb.checked))
+  );
+  // Ordem DENTRO do dia (v0.30c): soltar sobre outra tarefa do MESMO dia insere antes dela. Sobre
+  // tarefa de outro dia, ou no espaço do dia, vale o arrastar de sempre (muda o dia).
+  root.querySelectorAll(".semana-lista .dia-item.arrastavel").forEach((alvo) => {
+    const mesmoDia = () => {
+      const m = dragId && store.get().missoes.find((x) => x.id === dragId);
+      return m && alvo.closest(".dia-linha")?.getAttribute("data-dia-data") === m.data && alvo.getAttribute("data-id") !== dragId;
+    };
+    alvo.addEventListener("dragover", (e) => {
+      if (!mesmoDia()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      alvo.classList.add("drop-antes");
+    });
+    alvo.addEventListener("dragleave", (e) => { if (!alvo.contains(e.relatedTarget)) alvo.classList.remove("drop-antes"); });
+    alvo.addEventListener("drop", (e) => {
+      if (!mesmoDia()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      alvo.classList.remove("drop-antes");
+      const r = store.reordenarNoDia(dragId, { alvoId: alvo.getAttribute("data-id") });
+      if (r) toast(`Tarefa na posição ${r.pos} de ${r.total} entre as tarefas agendadas.`);
+      dragId = null;
+    });
+  });
+  if (focoDiaItem) { const alvo = root.querySelector(`.semana-lista .missao-check[data-id="${focoDiaItem}"]`); focoDiaItem = null; alvo?.focus(); }
+  // Teclado: Alt+↑ / Alt+↓ numa tarefa com dia muda a ordem dentro do dia.
+  root.querySelectorAll('.semana-lista .missao-check[aria-keyshortcuts]').forEach((cb) =>
+    cb.addEventListener("keydown", (e) => {
+      if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      moverNoDia(cb.getAttribute("data-id"), e.key === "ArrowUp" ? -1 : 1);
+    })
+  );
   // Arrastar para reordenar as TAREFAS AVULSAS (modo "Minha ordem"): solta antes do alvo.
   let dragMissId = null;
   root.querySelectorAll(".missao-item.arrastavel").forEach((el) => {
@@ -735,6 +822,7 @@ export default function renderPlanejamento(root, app) {
       }
     })
   );
+  root.querySelector(".replan-ia-recebe")?.addEventListener("toggle", (e) => { replanIaInfoAberta = e.currentTarget.open; });
   root.querySelector("#miss-sort")?.addEventListener("change", (e) => {
     missSort = e.target.value;
     app.refresh();
@@ -795,11 +883,45 @@ function replanHTML(store) {
   }
   if (!replanPv || replanPv.ref !== replanItens) { replanPv = novoPv(); replanPv.ref = replanItens; }
   return `<section class="card pv-card-pagina replan-panel">
-    <h3 class="replan-h">Sugestões de avulsas <span class="muted small">você aprova e ajusta; nada é aplicado sozinho</span></h3>
+    <div class="replan-topo">
+      <h3 class="replan-h">Sugestões de avulsas <span class="muted small">você aprova e ajusta; nada é aplicado sozinho</span></h3>
+      ${replanRefino ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="refinar-avulsas" ${refinandoAvulsas ? "disabled" : ""} data-tip-pos="cima-dir" data-tip="A IA comenta a lista e pode sugerir tirar ou acrescentar tarefas. Você decide cada uma.">${icone("sparkles")} ${refinandoAvulsas ? "Analisando…" : "Refinar com IA"}</button>`}
+    </div>
+    ${iaRecebeHTML()}
     ${reta}
+    ${replanRefino ? refinoAvulsasHTML(replanRefino) : ""}
     ${pvHTML(replanItens, replanPv, adReplan(store), { voltar: null, descartar: "cancelar-replan", aceitar: "aplicar-replan" }, { inline: true })}
   </section>`;
 }
+// Transparência do refino (v0.30a): o que sai do aparelho quando se pede «Refinar com IA».
+// Recolhido por padrão; a lista é exatamente o que store.refinarAvulsasIA monta.
+function iaRecebeHTML() {
+  return `<details class="cad-como-feito replan-ia-recebe" ${replanIaInfoAberta ? "open" : ""}>
+    <summary>${icone("info")} O que a IA recebe?</summary>
+    <p>Só quando você clica em «Refinar com IA», o app envia ao provedor de IA configurado:</p>
+    <ul>
+      <li><b>A lista desta proposta</b>, numerada: o texto e a categoria de cada sugestão.</li>
+      <li><b>Até 25 tópicos candidatos</b> do seu edital: o identificador técnico interno do tópico, o nome, a relevância, o aproveitamento nas questões, os erros pendentes e se já foi estudado.</li>
+      <li><b>Um resumo do progresso</b>: dias até a prova (e se é reta final), cobertura do edital, revisões atrasadas e total de erros no caderno.</li>
+    </ul>
+    <p>Esses são indicadores do seu estudo e vão como descritos acima. O app não envia os dados do seu perfil (nome, e-mail), nem materiais, anotações ou enunciados de questões. Mas os títulos das tarefas e os nomes dos tópicos vão como você os escreveu: se algum deles tiver um nome, um e-mail ou outro dado, esse texto vai junto. A resposta volta como proposta; nada é gravado sem você.</p>
+  </details>`;
+}
+
+// O que a IA disse, acima da lista. As sugestões dela ficam nas próprias linhas.
+function refinoAvulsasHTML(r) {
+  const n = r.tirar.length + r.acrescentar.length;
+  const partes = [];
+  const um = (n, s1, s2) => (n === 1 ? s1 : s2);
+  if (r.tirar.length) partes.push(`sugere tirar ${plural(r.tirar.length, "item", "itens")} (${um(r.tirar.length, "continua marcado", "continuam marcados")})`);
+  if (r.acrescentar.length) partes.push(`acrescentou ${plural(r.acrescentar.length, "tarefa", "tarefas")} com o selo IA (${um(r.acrescentar.length, "entra desmarcada", "entram desmarcadas")})`);
+  return `<div class="replan-ia" role="status">
+    <div class="replan-ia-tit"><span class="orb orb-sm" aria-hidden="true"></span> Refino do Mentor IA <span class="selo selo-amarelo">${icone("bot")} confira</span></div>
+    ${r.comentario ? `<p class="replan-ia-txt">${esc(r.comentario)}</p>` : ""}
+    <p class="muted small">${n ? `A IA ${partes.join(" e ")}. Marque ou desmarque o que quiser.` : "A IA não sugeriu mudanças na lista."}${r.descartados ? ` ${plural(r.descartados, "sugestão fora da regra foi descartada", "sugestões fora da regra foram descartadas")}.` : ""}</p>
+  </div>`;
+}
+
 function adReplan() {
   return {
     singular: "sugestão",
@@ -813,7 +935,9 @@ function adReplan() {
     rotuloPe: (n) => (n ? `Adicionar ${plural(n, "tarefa", "tarefas")}` : "Adicionar"),
     // Texto inteiro, quebrando em quantas linhas precisar (sem o recorte de 2 linhas da lista).
     linha: (t, i) => `<div class="pv-texto replan-txt-ler" id="pv-txt-${i}">${String(t.titulo || "").trim() ? esc(t.titulo) : '<span class="pv-muted">(sem título)</span>'}</div>
-      <div class="pv-meta"><span class="pv-chip">${esc(t.categoria || "Não definida")}</span></div>`,
+      <div class="pv-meta"><span class="pv-chip">${esc(t.categoria || "Não definida")}</span>${t.ia ? `<span class="pv-chip replan-chip-ia">${icone("sparkles")} IA</span>` : ""}</div>
+      ${t.ia && t.iaMotivo ? `<div class="replan-nota-ia">${esc(t.iaMotivo)}</div>` : ""}
+      ${t.iaTirar ? `<div class="replan-nota-ia replan-nota-tirar">A IA sugere tirar: ${esc(t.iaTirar)}</div>` : ""}`,
     editor: (t) => `<label class="pv-campo"><span>Tarefa</span><textarea class="pv-inp" data-k="titulo" rows="2">${esc(t.titulo || "")}</textarea></label>`,
     lerEditor: (el, t) => { const v = el.querySelector('[data-k="titulo"]')?.value; if (v !== undefined) t.titulo = v; },
   };
@@ -970,7 +1094,7 @@ function cabecalhoAcoesHTML(st, store) {
 
 // RETA FINAL (v0.28b). Saiu o «Modo Reta Final» manual: o interruptor gravava config.retaFinal,
 // que nenhuma regra lia (só mudava o próprio cartão). A reta que vale é a automática de
-// store.retaFinal() (até 30 dias da prova). Aqui só um aviso compacto, dizendo com precisão o
+// store.retaFinal() (faixa de config.retaDias). Aqui só um aviso compacto, dizendo com precisão o
 // que muda (o mesmo que gerarPlanoSemana e sugerirPlano fazem) e para onde ir.
 function retaFinalAvisoHTML(store) {
   const r = store.retaFinal();
@@ -979,7 +1103,9 @@ function retaFinalAvisoHTML(store) {
   const quando = r.dias === 0 ? "A prova é <b>hoje</b>" : `Faltam <b>${r.dias}</b> ${r.dias === 1 ? "dia" : "dias"} para a prova${m.dataProva ? ` (${fmtData(m.dataProva)})` : ""}`;
   const regra = r.dias === 0
     ? "Boa prova."
-    : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. As sugestões de avulsas começam pela revisão.";
+    : r.semanaFinal
+      ? "Semana da prova: «Montar a semana» e as sugestões de avulsas só propõem revisão e refazer erros, sem estudo novo e sem simulado. As tarefas que você já tem continuam onde estão."
+      : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. Um simulado por semana, no dia com mais tempo livre; o último até 8 dias antes da prova (na semana da prova, nenhum). As sugestões de avulsas começam pela revisão.";
   // Quantos tópicos estão sem classificação: na reta eles só recebem prática direcionada.
   const semClass = r.dias === 0 ? 0 : store.topicosSemClassificacao().length;
   // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
@@ -991,9 +1117,23 @@ function retaFinalAvisoHTML(store) {
         <button class="lnk lnk-acao" data-action="pedir-plano">Montar a semana</button>
         <button class="lnk lnk-acao" data-action="reta-ir">Revisar no Hoje →</button>
         ${semClass ? `<button class="lnk lnk-acao" data-action="reta-classificar">Classificar ${semClass} ${semClass === 1 ? "tópico" : "tópicos"} no Edital</button>` : ""}
+        <button class="lnk lnk-acao reta-inicio" data-action="reta-inicio" data-tip="Escolha em Configurações ▸ Estudo: 30, 45, 60 ou 90 dias antes da prova.">Começa ${r.inicio} dias antes · mudar</button>
       </div>`}
     </div>
-  </div>`;
+  </div>
+  ${r.semanaFinal ? checklistProvaHTML(store) : ""}`;
+}
+
+// CHECKLIST DA SEMANA DA PROVA (v0.30d): últimos 7 dias. As marcações ficam presas à data da
+// prova (se a data mudar, o checklist recomeça). Lista plana, sem cartão, como a semana.
+function checklistProvaHTML(store) {
+  const c = store.checklistProva();
+  return `<section class="reta-check" aria-labelledby="reta-check-h">
+    <div class="reta-check-h"><h3 id="reta-check-h">Semana da prova</h3><span class="cnt" aria-label="${c.feitos} de ${c.total} itens marcados">${c.feitos}/${c.total}</span></div>
+    <ul class="reta-check-lista">
+      ${c.itens.map((it) => `<li><label class="reta-check-item"><input type="checkbox" class="missao-check" data-check-prova="${it.id}" ${it.ok ? "checked" : ""} /> <span>${esc(it.txt)}</span></label></li>`).join("")}
+    </ul>
+  </section>`;
 }
 
 function icsEsc(s) {
@@ -1385,6 +1525,7 @@ function adCronograma(store, { acaoDia = "imp-dia" } = {}) {
       const cls = CAT_CLASSE[t.categoria] || "geral";
       const titulo = (t.titulo || "").trim();
       return `${pvTexto(titulo ? esc(titulo) : `<span class="pv-muted">(sem título)</span>`, i, modo)}
+        ${t.simulado && t.simulado.detalhe ? `<p class="pv-sim-det${t.simulado.fora ? " pv-sim-fora" : ""}">${esc(t.simulado.detalhe)}</p>` : ""}
         ${(t.observacao || "").trim() ? `<p class="pv-obs-linha">${esc(t.observacao)}</p>` : ""}
         <div class="pv-meta">
           <span class="pv-chip"><span class="pv-dot m-${cls}" aria-hidden="true"></span>${esc(t.categoria || "Não definida")}</span>
@@ -1529,6 +1670,10 @@ function previewHTML(st, store) {
     macro.jaAgendados ? `${icone("calendar-check")} ${plural(macro.jaAgendados, "tópico já tem", "tópicos já têm")} tarefa nesta semana (não repeti)` : "",
     macro.sobra > 0 ? `${icone("corner-down-right")} ${plural(macro.sobra, "tarefa", "tarefas")} ${macro.sobra === 1 ? "fica" : "ficam"} para as próximas semanas` : "",
     macro.adiadas && macro.adiadas.length ? `${icone("pause")} Adiadas (fora do plano): ${esc(macro.adiadas.join(", "))}` : "",
+    // Reta final (v0.30d): o que o plano fez com o simulado e com a semana da prova.
+    macro.semanaFinal ? `${icone("flame")} Semana da prova: só revisão e refazer erros (sem estudo novo nem simulado)` : "",
+    macro.simulado ? `${icone("clipboard-list")} Simulado da semana em ${esc(fmtData(macro.simulado.dia))}: o dia com mais tempo livre` : "",
+    macro.simuladoMotivo ? `${icone("clipboard-list")} ${esc(macro.simuladoMotivo)}` : "",
   ].filter(Boolean);
   const faixa = `<div class="plano-faixa">
       ${macro.totalTopicos
@@ -1545,7 +1690,9 @@ function previewHTML(st, store) {
     </div>
     ${detalhes.length ? `<details class="plano-como"><summary>${icone("info")} Como montei</summary><ul>${detalhes.map((d) => `<li>${d}</li>`).join("")}</ul></details>` : ""}`;
   if (!p.itens.length) {
-    return `<section class="card pv-card-pagina plano-vazio">${avisoEstimativaHTML(st)}${faixa}${planoPreview.semDiaUtil
+    return `<section class="card pv-card-pagina plano-vazio">${avisoEstimativaHTML(st)}${faixa}${planoPreview.semDiaPorProva
+      ? `<p class="muted">Não sobrou dia de estudo antes da prova nesta semana: o plano não põe tarefas no dia da prova nem depois dele. Boa prova!</p>`
+      : planoPreview.semDiaUtil
       ? `<p class="muted">Não sobrou nenhum dia útil nesta semana: todos os dias restantes estão marcados como folga ou feriado. Ajuste em <b>Configurações</b>, ou espere a semana virar.</p>`
       : `<p class="muted">Sem tarefas a sugerir agora (tudo concluído/dominado, ou faltam tópicos/relevância no Edital). Cadastre tópicos e marque os "que mais caem" no Edital.</p>`}
       <div class="form-acoes"><span class="spacer"></span><button class="btn btn-ghost" data-action="descartar-plano">Fechar</button></div></section>`;
@@ -1679,7 +1826,11 @@ function semanaViewHTML(st, store) {
           }
           ${
             itens.length
-              ? `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover)).join("")}</ul>`
+              ? (() => {
+                  // Ordem dentro do dia (v0.30c): posição entre as tarefas com dia (rotina fica fixa).
+                  const datadas = itens.filter((x) => x.tipo === "missao").map((x) => x.id);
+                  return `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover, it.tipo === "missao" ? { pos: datadas.indexOf(it.id) + 1, total: datadas.length, temRotina: itens.some((x) => x.tipo !== "missao") } : null)).join("")}</ul>`;
+                })()
               : addDiaForm === d
                 ? ""
                 : `<button class="dia-vazio-add" data-action="abrir-add-dia" data-data="${d}" data-tip="Adicionar uma tarefa neste dia.">Nada planejado. Adicionar tarefa</button>`
@@ -1810,7 +1961,7 @@ function lerEditor(root, chave) {
   return { titulo: v(".ted-titulo").trim(), comentario: v(".ted-obs").trim(), categoria: v(".ted-cat") || "Não definida", topicoId: v(".ted-top") || null, estimMin: lerTempo(v(".ted-estim")), dia: ed.querySelector(".ted-dia") ? v(".ted-dia") : null };
 }
 
-function diaItemHTML(st, it, diasMover) {
+function diaItemHTML(st, it, diasMover, ordem = null) {
   const cls = CAT_CLASSE[it.categoria] || "geral";
   // Edição (só tarefas datadas, tipo "missao"): o editor ocupa a linha inteira.
   if (it.tipo === "missao" && missEdit.has(it.id)) {
@@ -1825,7 +1976,8 @@ function diaItemHTML(st, it, diasMover) {
   // inteira e quebra por palavra; tempo e categoria descem para a linha de metadados; as ações
   // ficam numa coluna própria. No toque/celular as ações vão para o menu «⋯» — antes, o seletor
   // «mover…» dentro da pílula espremia o título até uma letra por linha.
-  const meta = [it.rotuloData ? esc(it.rotuloData) : "", it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : ""].filter(Boolean).join(" · ");
+  const meta = [it.rotuloData ? esc(it.rotuloData) : "", it.estimMin ? `≈ ${fmtMin(it.estimMin)}` : "", it.categoria && it.categoria !== "Não definida" ? esc(it.categoria) : "",
+    it.simulado && !it.concluida ? `<button type="button" class="lnk lnk-acao dia-sim-abrir" data-action="abrir-simulado" data-prova="${esc(it.simulado.provaId || "")}" data-fmt="${it.simulado.formato === "ce" ? "ce" : "mc"}" data-n="${Number(it.simulado.n) || 0}">Abrir em Simulados →</button>` : ""].filter(Boolean).join(" · ");
   const acoes = it.tipo === "rotina"
     ? `<span class="rot-badge" role="img" data-tip="Tarefa da sua rotina semanal (gerencie abaixo)" aria-label="Tarefa da rotina semanal">${icone("repeat-2")}</span>`
     : `<span class="dia-item-acoes">
@@ -1836,13 +1988,16 @@ function diaItemHTML(st, it, diasMover) {
          <summary class="dia-mais-btn" aria-label="Mais ações: mover, editar, remover">${icone("ellipsis")}</summary>
          <div class="dia-mais-menu">
            ${diasMoverSelectHTML(it, diasMover)}
+           ${ordem && ordem.total > 1 ? `${ordem.pos > 1 ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="-1">${icone("chevron-up")} Subir no dia</button>` : ""}
+           ${ordem.pos < ordem.total ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="1">${icone("chevron-down")} Descer no dia</button>` : ""}
+           <p class="dia-mais-nota">${ordem.temRotina ? "A ordem vale entre as tarefas agendadas; a rotina fica fixa no topo." : "A ordem vale entre as tarefas agendadas do dia."}</p>` : ""}
            <button class="lnk" data-action="edit-titulo" data-id="${it.id}">${icone("square-pen")} Editar</button>
            <button class="lnk lnk-danger" data-action="del-dia-miss" data-id="${it.id}">${icone("x")} Remover</button>
          </div>
        </details>`;
   return `<li class="dia-item m-${cls} ${it.concluida ? "feito" : ""} ${arrastavel ? "arrastavel" : ""}" data-id="${it.id}" ${arrastavel ? `draggable="true"` : ""}>
-    ${arrastavel ? `<span class="dia-grip" data-tip="Arraste para outro dia" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
-    <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
+    ${arrastavel ? `<span class="dia-grip" data-tip="${ordem ? "Arraste para mudar a ordem no dia ou para outro dia. Teclado: Alt+↑ / Alt+↓" : "Arraste para outro dia"}" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
+    <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${ordem && ordem.total > 1 ? `aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-ordem="${ordem.pos}/${ordem.total}"` : ""} ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
     <span class="dia-item-corpo"><span class="dia-item-txt">${esc(it.titulo)}</span>${meta ? `<span class="dia-item-meta">${meta}</span>` : ""}${it.comentario ? notaHTML(it, missComentAberto.has(it.id)) : ""}</span>
     ${acoes}
   </li>`;

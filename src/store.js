@@ -1,6 +1,7 @@
 // Store central: estado do app + todas as operações de domínio.
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
+import { validarRefinoAvulsas } from "./refino-avulsas.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
@@ -25,6 +26,7 @@ import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, b
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
+import { retaDiasDe, faseReta, marcacoesChecklist, CHECKLIST_PROVA, escolherDiaSimulado, SIMULADO_MIN_QUESTOES, SIMULADO_ULTIMO_DIA } from "./reta.js";
 import { revisarCartao, previaDias as previaDiasCartao, retencao as retencaoCartao } from "./agendador.js";
 import { gerarUnidades } from "./unidades-recordacao.js";
 import { apagarBlocos as apagarBlocosAudio, LIMITE_PADRAO_MB, lerBloco as lerBlocoAudio, blobParaBase64, idAparelho } from "./gravacao.js";
@@ -165,6 +167,14 @@ function praticaDirecionada(s) {
   if (s && s.errosPend) return { tipo: "erros", n: Math.min(20, s.errosPend) };
   if (acerto != null && acerto < 60) return { tipo: "fraco", acerto };
   return null;
+}
+
+// A tarefa da prática direcionada, com o mesmo texto nas sugestões de avulsas e no refino da IA.
+function tarefaDirecionada(state, t, dir) {
+  const nome = nomeTopicoCurto(t.nome);
+  const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
+  const titulo = dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nome}` : `Treinar ${nome}: ${n} questões (aproveitamento de ${dir.acerto}%)`;
+  return { titulo, categoria: "Prática", n };
 }
 
 function topicoCoberto(state, t) {
@@ -1040,6 +1050,7 @@ const GLOBAL_TOP = new Set([
 // de leis, backup por arquivo). Vem para cá o que muda quando o concurso muda.
 const CONFIG_PERFIL = new Set([
   "dataProva",
+  "retaDias", "checklistProva", // reta final (v0.30d): quando começa e o checklist da semana da prova
   // dispDiariaMin é ESPELHO de metaDiariaMin (screens/config.js: patch.dispDiariaMin =
   // patch.metaDiariaMin). O plano o listava como global ("disponibilidade de vida"), mas
   // deixá-lo global faria a disponibilidade de um perfil valer para o outro até o próximo
@@ -7451,9 +7462,42 @@ export const store = {
   setMissaoData(id, data) {
     const m = state.missoes.find((x) => x.id === id);
     if (m) {
-      m.data = data || null;
+      const nova = data || null;
+      // Mudar de dia é separado de ordenar: a tarefa entra no FIM do dia de destino (v0.30c).
+      if (nova !== m.data) {
+        const doDestino = state.missoes.filter((x) => x.id !== id && (x.data || null) === nova);
+        m.ordem = doDestino.reduce((mx, x) => Math.max(mx, x.ordem ?? 0), -1) + 1;
+      }
+      m.data = nova;
       commit();
     }
+  },
+  // ORDEM DENTRO DO DIA (v0.30c): só entre as tarefas com dia (as de rotina ficam fixas no topo).
+  // `alvoId`: insere antes do alvo (arrastar); `delta`: -1 sobe, +1 desce (toque e teclado).
+  // Devolve { pos, total } (1-based) para o anúncio, ou null se não mexeu.
+  reordenarNoDia(id, { alvoId = null, delta = 0 } = {}) {
+    const m = state.missoes.find((x) => x.id === id);
+    if (!m || !m.data) return null;
+    const lista = state.missoes.filter((x) => x.data === m.data).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const i = lista.findIndex((x) => x.id === id);
+    let j;
+    if (alvoId) {
+      const semEla = lista.filter((x) => x.id !== id);
+      const k = semEla.findIndex((x) => x.id === alvoId);
+      if (k < 0) return null;
+      semEla.splice(k, 0, m);
+      lista.splice(0, lista.length, ...semEla);
+      j = k;
+    } else {
+      j = i + delta;
+      if (!delta || j < 0 || j >= lista.length) return null;
+      lista.splice(i, 1);
+      lista.splice(j, 0, m);
+    }
+    if (j === i) return null;
+    lista.forEach((x, k) => { x.ordem = k; });
+    commit();
+    return { pos: j + 1, total: lista.length };
   },
   setMissaoCategoria(id, categoria) {
     const m = state.missoes.find((x) => x.id === id);
@@ -7725,6 +7769,7 @@ export const store = {
         estimMin: m.estimMin || 0,
         concluida: m.concluida,
         data: dataISO,
+        simulado: m.simulado || null, // v0.30d: tarefa de simulado do plano (abre Simulados)
       }));
     const wd = weekdayISO(dataISO);
     const rot = state.rotinas
@@ -8768,13 +8813,41 @@ export const store = {
     };
   },
 
-  // RETA FINAL (determinístico): único ponto de verdade da faixa de ≤30 dias para a
-  // prova. Reusado pelo banner do HOJE, pelos pontos de atenção (key "reta") e pelas
-  // notificações — para todos dizerem a mesma coisa, sem duplicar a regra.
+  // RETA FINAL (determinístico): único ponto de verdade da faixa da reta. v0.30d: começa
+  // 30, 45, 60 ou 90 dias antes da prova (config.retaDias, padrão 30) e um valor só governa o
+  // aviso, o banner do Hoje, os pontos de atenção, as notificações, «Montar a semana», as
+  // sugestões de avulsas e o refino com IA. `semanaFinal`: últimos 7 dias (só revisão e erros).
   retaFinal() {
-    const d = this.metas().diasProva;
-    const ativo = typeof d === "number" && d >= 0 && d <= 30;
-    return { ativo, dias: ativo ? d : null };
+    return faseReta(this.metas().diasProva, retaDiasDe(state.config));
+  },
+  setRetaDias(n) {
+    state.config.retaDias = retaDiasDe({ retaDias: n });
+    commit();
+  },
+  // Checklist da semana da prova. As marcações ficam presas à data da prova: se a data mudar,
+  // o checklist recomeça (as marcas antigas não valem para outra prova).
+  checklistProva() {
+    const dp = state.config.dataProva || null;
+    const ok = marcacoesChecklist(state.config.checklistProva, dp);
+    return { data: dp, itens: CHECKLIST_PROVA.map((c) => ({ ...c, ok: ok.has(c.id) })), feitos: ok.size, total: CHECKLIST_PROVA.length };
+  },
+  marcarChecklistProva(id, marcado) {
+    const dp = state.config.dataProva || null;
+    if (!dp || !CHECKLIST_PROVA.some((c) => c.id === id)) return;
+    const ok = marcacoesChecklist(state.config.checklistProva, dp);
+    if (marcado) ok.add(id); else ok.delete(id);
+    state.config.checklistProva = { data: dp, marcados: [...ok] };
+    commit();
+  },
+  // Prova importada ainda NÃO FEITA (nenhuma questão dela respondida), com questões suficientes
+  // para um simulado. A mais recente primeiro. Devolve { prova, titulo, qs } ou null.
+  provaNaoFeita() {
+    const respondidas = new Set((state.tentativas || []).map((t) => t.questaoId));
+    const cands = (state.provas || [])
+      .map((p) => ({ prova: p, qs: state.questoes.filter((q) => q.provaId === p.id && !q.anulada) }))
+      .filter((x) => x.qs.length >= SIMULADO_MIN_QUESTOES && !x.qs.some((q) => respondidas.has(q.id)))
+      .sort((a, b) => String(b.prova.criadoEm || "").localeCompare(String(a.prova.criadoEm || "")));
+    return cands.length ? { prova: cands[0].prova, titulo: this._tituloProva(cands[0].prova), qs: cands[0].qs } : null;
   },
 
   // ---------- dossiê por tópico (visão agregada) ----------
@@ -9224,7 +9297,8 @@ export const store = {
         });
     }
     // Cada ponto carrega uma AÇÃO direta (atalho) para a tela onde se resolve.
-    if (snap.prova && snap.prova.diasRestantes >= 0 && snap.prova.diasRestantes <= 30)
+    // Reta final: a MESMA fonte do aviso, do plano e das avulsas (config.retaDias: 30/45/60/90).
+    if (snap.prova && this.retaFinal().ativo)
       lista.push({ key: "reta", icone: "calendar", txt: `Reta final: ${snap.prova.diasRestantes} ${snap.prova.diasRestantes === 1 ? "dia" : "dias"} para a prova`, acao: { rota: "planejamento", label: "Planejar reta" } });
     if (snap.revisao.flashcardsVencidos > 0)
       lista.push({ key: "venc", icone: "repeat-2", txt: `${snap.revisao.flashcardsVencidos} ${snap.revisao.flashcardsVencidos === 1 ? "flashcard vencido" : "flashcards vencidos"} para revisar`, acao: { rota: "flashcards", label: "Revisar agora" } });
@@ -10365,7 +10439,10 @@ export const store = {
     // Reta final (v0.29): a MESMA regra de «Montar a semana». Nada de sugestão geral por
     // disciplina (ela mistura tópicos relevantes e irrelevantes): por tópico, estudo e questões
     // só nos de relevância 50+; nos demais (e nos sem classificação), só prática direcionada.
-    const reta = m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30;
+    const fase = this.retaFinal();
+    const reta = fase.ativo;
+    // Semana da prova: só revisão e erros (nada de estudo novo nem de questões novas).
+    const semanaFinal = fase.semanaFinal;
     if (reta) {
       const sinais = sinaisPorTopico(state);
       // Ids do CADERNO que «Refazer N erros de X» cobre: as tentativas erradas (ainda no caderno)
@@ -10377,15 +10454,15 @@ export const store = {
       for (const t of state.topicos) {
         const sn = sinais.get(t.id);
         const ac = acertoDe(sn);
-        if (pesoEfetivo(t) >= 50) {
+        if (pesoEfetivo(t) >= 50 && !semanaFinal) {
           if (!topicoCoberto(state, t)) relevantes.push({ ord: pesoEfetivo(t) + 30, s: { titulo: `Estudar ${nomeCurto(t)} (relevância ${t.peso ? t.peso + "%" : "alta"})`, categoria: "Materiais", topicoId: t.id } });
           else if (ac != null && ac < 60) relevantes.push({ ord: pesoEfetivo(t) + (60 - ac), s: { titulo: `Reforçar ${nomeCurto(t)}: aproveitamento ${ac}% (resolver questões)`, categoria: "Prática", topicoId: t.id } });
           continue;
         }
         const dir = praticaDirecionada(sn);
-        if (!dir) continue;
-        const n = dir.tipo === "erros" ? dir.n : Math.min(10, state.questoes.filter((q) => q.topicoId === t.id).length || 10);
-        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + n : 60 - dir.acerto, s: { titulo: dir.tipo === "erros" ? `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nomeCurto(t)}` : `Treinar ${nomeCurto(t)}: ${n} questões (aproveitamento de ${dir.acerto}%)`, categoria: "Prática", topicoId: t.id, cobreErros: dir.tipo === "erros" ? idsDoCaderno(sn.pend.slice(0, n)) : null } });
+        if (!dir || (semanaFinal && dir.tipo !== "erros")) continue;
+        const td = tarefaDirecionada(state, t, dir);
+        direcionadas.push({ ord: dir.tipo === "erros" ? 100 + td.n : 60 - dir.acerto, s: { titulo: td.titulo, categoria: td.categoria, topicoId: t.id, cobreErros: dir.tipo === "erros" ? idsDoCaderno(sn.pend.slice(0, td.n)) : null } });
       }
       const top = (l, k) => l.sort((a, b) => b.ord - a.ord).slice(0, k).map((x) => x.s);
       sugestoes.push(...top(relevantes, 4), ...top(direcionadas, 4));
@@ -10402,7 +10479,7 @@ export const store = {
     // destaques (mais incidência) ainda sem material/questões. Na reta, só os de relevância 50+
     // (os outros seriam estudo novo de tópico de menor relevância).
     const destaques = state.topicos
-      .filter((t) => t.destaque && (!reta || pesoEfetivo(t) >= 50))
+      .filter((t) => t.destaque && !semanaFinal && (!reta || pesoEfetivo(t) >= 50))
       .sort((a, b) => (b.peso || 0) - (a.peso || 0));
     const jaSugerido = new Set(sugestoes.map((x) => x.topicoId).filter(Boolean));
     for (const t of destaques.filter((x) => !jaSugerido.has(x.id)).slice(0, 4)) {
@@ -10410,7 +10487,7 @@ export const store = {
       if (!temConteudo) sugestoes.push({ titulo: `Estudar destaque: ${t.nome}${t.peso ? ` (incidência ${t.peso}%)` : ""}`, categoria: "Não definida", topicoId: t.id });
     }
     // tópicos previstos para as próximas aulas
-    for (const t of state.topicos.filter((x) => x.previsaoAula && (!reta || pesoEfetivo(x) >= 50)).slice(0, 3)) {
+    for (const t of state.topicos.filter((x) => x.previsaoAula && !semanaFinal && (!reta || pesoEfetivo(x) >= 50)).slice(0, 3)) {
       sugestoes.push({ titulo: `Preparar próxima aula: ${t.nome}`, categoria: "Não definida", topicoId: t.id });
     }
     // Caderno de erros: cada erro (por id) conta UMA vez. O que «Refazer N erros de X» cobre
@@ -10503,12 +10580,17 @@ export const store = {
     const capDia = (c.dispDiariaMin || 0) > 0 ? c.dispDiariaMin : 120;
     const hoje = todayISO();
     const semana = this.semanaAtual();
-    const dias = semana.filter((d) => d >= hoje && !this.diaEhFolga(weekdayISO(d), d));
-    // Sem dia disponível, a causa é folga/feriado, e não falta de tópico. Sem isto a tela dizia
-    // "tudo coberto/dominado", que manda o aluno procurar o problema no lugar errado.
-    const semDiaUtil = dias.length === 0;
     const m = this.metas();
-    const reta = m.diasProva != null && m.diasProva >= 0 && m.diasProva <= 30; // reta final: mais prática
+    // v0.30d: nada depois da prova nem no dia dela (a véspera é o último dia de estudo).
+    const diasUteis = semana.filter((d) => d >= hoje && !this.diaEhFolga(weekdayISO(d), d));
+    const dias = c.dataProva ? diasUteis.filter((d) => d < c.dataProva) : diasUteis;
+    // Sem dia disponível, a causa é folga/feriado (ou a prova), e não falta de tópico. Sem isto a
+    // tela dizia "tudo coberto/dominado", que manda o aluno procurar o problema no lugar errado.
+    const semDiaUtil = dias.length === 0;
+    const semDiaPorProva = semDiaUtil && diasUteis.length > 0;
+    const fase = this.retaFinal();
+    const reta = fase.ativo; // reta final: mais prática (começa em config.retaDias, padrão 30)
+    const semanaFinal = fase.semanaFinal; // últimos 7 dias: só revisão e erros
 
     // ---- Ritmo pessoal (com piso/teto e padrão honesto quando não há histórico) ----
     const sessLeitura = (state.sessoes || []).filter((s) => (s.paginas || 0) > 0 && (s.tempoSeg || 0) > 0);
@@ -10571,7 +10653,8 @@ export const store = {
       const docs = state.documentos.filter((d) => docCobre(d, t.id));
       const qs = state.questoes.filter((q) => q.topicoId === t.id);
       // Estudo: só se não está coberto e não domina — e, na reta final, só se é relevante.
-      if (!x.coberto && x.nivel !== "domino" && !(reta && !(pesoEfetivo(t) >= 50))) {
+      // Na semana da prova, nunca (nada de estudo novo nos últimos 7 dias).
+      if (!semanaFinal && !x.coberto && x.nivel !== "domino" && !(reta && !(pesoEfetivo(t) >= 50))) {
         const pgs = docs.reduce((a, d) => a + ((d.paginas && d.paginas.length) || 0), 0);
         // Bloco de no máx. ~2/3 do dia; o resto do material fica para os próximos dias.
         const tetoMin = Math.max(30, Math.round(capDia * 0.66));
@@ -10581,6 +10664,13 @@ export const store = {
           titulo: pgsBloco ? `Ler ${nome} (${pgsBloco}${pgsBloco < pgs ? ` de ${pgs}` : ""} pág.)` : `Estudar ${nome}`,
           categoria: "Materiais", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(min, Math.max(30, capDia)), observacao: porque,
         });
+      }
+      // Semana da prova: só refazer os erros pendentes do tópico (nem questões novas).
+      if (semanaFinal) {
+        if (!x.s.errosPend) continue;
+        const n = Math.min(20, x.s.errosPend);
+        base.push({ titulo: `Refazer ${n} ${n === 1 ? "erro" : "erros"} de ${nome}`, categoria: "Prática", topicoId: t.id, discId: t.disciplinaId, estimMin: Math.min(arred5((n * segPorQuestao) / 60 + 5), capDia), observacao: porque });
+        continue;
       }
       // Reta final, tópico de menor relevância ou sem classificação: só prática direcionada.
       // Com erros pendentes, refaz SÓ os erros; sem erros (aproveitamento < 60%), treina o tópico
@@ -10624,13 +10714,90 @@ export const store = {
     const minRevisao = temRevisao ? Math.min(40, arred5(nVenc * 0.4 + Math.min(nErros, 15) * 1.5)) : 0;
     const tituloRev = [nVenc ? `${nVenc} ${nVenc === 1 ? "flashcard vencido" : "flashcards vencidos"}` : "", nErros ? `${nErros} ${nErros === 1 ? "erro" : "erros"} do caderno` : ""].filter(Boolean).join(" e ");
 
+    // SIMULADO DA SEMANA (v0.30d): na reta, fora da semana da prova, no máximo 1 por semana, no
+    // dia com mais tempo livre, e o último até D−8 (nenhum na semana da prova). Usa uma prova
+    // importada ainda não feita; sem ela, um simulado com questões do banco, com a quantidade e
+    // o tempo estimado ditos na tarefa. Quando não dá, `simuladoMotivo` diz por quê.
+    let simulado = null, simuladoMotivo = null;
+    // Minutos já comprometidos em cada dia da semana: tarefas datadas E rotina (recorrentes)
+    // ainda não concluídas naquele dia — o mesmo conjunto que a grade mostra (tarefasDoDia).
+    const ocupado = new Map(dias.map((d) => [d, this.tarefasDoDia(d).filter((x) => !x.concluida).reduce((a, x) => a + (x.estimMin || 0), 0)]));
+    if (reta && !semanaFinal && m.dataProva && dias.length) {
+      const jaTem = (state.missoes || []).some((x) => x.simulado && x.data && semana.includes(x.data))
+        || (state.simulados || []).some((sm) => sm.data && semana.includes(diaLocal(sm.data)));
+      const fmtMin = (min) => (min >= 60 ? `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, "0") : ""}` : `${min} min`);
+      const minPorQ = (q) => (q.formato === "ce" ? 2 : 3); // o mesmo tempo sugerido do motor de Simulados
+      if (jaTem) simuladoMotivo = "Já há um simulado nesta semana.";
+      else {
+        const livre = new Map(dias.map((d) => [d, Math.max(0, capDia - (ocupado.get(d) || 0))]));
+        const NOME_FMT = { mc: "múltipla escolha", ce: "certo/errado" }, ABA_FMT = { mc: "Múltipla escolha", ce: "Certo / errado" };
+        // Título curto (cabe no celular): quantidade e tempo. A prova, o formato e o que fica
+        // de fora vão no `detalhe`, uma linha visível embaixo do título.
+        // Espaço inseparável no tempo: «(≈ 1h30)» não quebra no meio em tela estreita.
+        const tituloSim = (n, min) => `Simulado: ${n} questões (≈\u00a0${fmtMin(min).replace(" ", "\u00a0")})`;
+        const pnf = this.provaNaoFeita();
+        // A prova importada existe mas não entrou (parte majoritária com menos de 10 questões, ou
+        // não coube em nenhum dia): o simulado do banco, ou o motivo de não haver simulado, diz isso.
+        let provaFora = "";
+        if (pnf) {
+          // Um simulado do app tem UM formato (Simulados ▸ Múltipla escolha OU Certo / errado).
+          // Prova mista: propõe o formato com mais questões (empate: múltipla escolha) e diz,
+          // com o número, que as do outro formato ficam de fora e onde fazê-las.
+          const ceQs = pnf.qs.filter((q) => q.formato === "ce"), mcQs = pnf.qs.filter((q) => q.formato !== "ce");
+          const formato = ceQs.length > mcQs.length ? "ce" : "mc", outro = formato === "ce" ? "mc" : "ce";
+          const qs = formato === "ce" ? ceQs : mcQs, fora = pnf.qs.length - qs.length;
+          // Tempo exato do motor de Simulados (a sugestão que a tela mostra), sem arredondar.
+          const min = qs.reduce((a, q) => a + minPorQ(q), 0);
+          const dia = qs.length >= SIMULADO_MIN_QUESTOES ? escolherDiaSimulado(dias, livre, min, m.dataProva, addDays) : null;
+          if (dia) simulado = { dia, n: qs.length, min, provaId: pnf.prova.id, formato, fora,
+            titulo: tituloSim(qs.length, min),
+            detalhe: `Prova «${pnf.titulo}», ${NOME_FMT[formato]}` + (fora ? `. Atenção: as ${fora} de ${NOME_FMT[outro]} ficam de fora; faça-as em Simulados ▸ ${ABA_FMT[outro]}.` : ", a prova inteira."),
+            como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} filtrado pela prova, com as ${qs.length} questões.` };
+          else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = `A prova «${pnf.titulo}» (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
+          // provaNaoFeita() aceita 10 no total, mas o simulado usa um formato só: a parte maior
+          // pode ficar abaixo de 10 (ex.: 8 de múltipla escolha + 4 de certo/errado).
+          else provaFora = `A prova «${pnf.titulo}» não entrou: tem ${mcQs.length} de múltipla escolha e ${ceQs.length} de certo/errado, e o simulado pede ${SIMULADO_MIN_QUESTOES} de um mesmo formato.`;
+        }
+        if (!simulado) {
+          const mc = state.questoes.filter((q) => !q.anulada && q.formato !== "ce");
+          const ce = state.questoes.filter((q) => !q.anulada && q.formato === "ce");
+          const pool = mc.length >= SIMULADO_MIN_QUESTOES ? mc : ce;
+          const porQ = pool === ce ? 2 : 3;
+          const dia = pool.length >= SIMULADO_MIN_QUESTOES ? escolherDiaSimulado(dias, livre, SIMULADO_MIN_QUESTOES * porQ, m.dataProva, addDays) : null;
+          if (dia) {
+            // Tempo exato do motor de Simulados (n × 3 min, ou × 2 no Certo/errado): cabe no dia.
+            const n = Math.min(pool.length, 60, Math.floor(livre.get(dia) / porQ));
+            const min = n * porQ;
+            const formato = pool === ce ? "ce" : "mc";
+            simulado = { dia, n, min, provaId: null, formato, fora: 0, titulo: tituloSim(n, min),
+              detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.${provaFora ? " " + provaFora : ""}`,
+              como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} com as ${n} questões distribuídas; dá para mudar antes de começar.` };
+          } else {
+            // Sem simulado: diz o que houve com a prova importada (se houver) E por que o banco
+            // também não serve.
+            const porque = pool.length < SIMULADO_MIN_QUESTOES
+              ? `há menos de ${SIMULADO_MIN_QUESTOES} questões de um mesmo formato no seu banco`
+              : `nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado)`;
+            simuladoMotivo = provaFora ? `Sem simulado. ${provaFora} Do banco também não: ${porque}.` : `Sem simulado: ${porque}.`;
+          }
+        }
+        if (!simulado && !simuladoMotivo) simuladoMotivo = `Sem simulado: nenhum dia desta semana tem tempo livre para ele até ${SIMULADO_ULTIMO_DIA} dias antes da prova (na semana da prova não há simulado).`;
+      }
+    }
+
     // Distribui pelos dias respeitando a capacidade diária; a revisão abre o 1º dia e volta a
-    // cada 2 dias (repetição curta), não todos os dias.
+    // cada 2 dias (repetição curta), não todos os dias. No dia do simulado, ele vem primeiro e a
+    // revisão fica para outro dia (o simulado já ocupa o dia).
     const itens = [];
     let idx = 0;
     dias.forEach((d, k) => {
       let usado = 0;
-      if (temRevisao && k % 2 === 0) {
+      if (simulado && d === simulado.dia) {
+        itens.push({ data: d, titulo: simulado.titulo, categoria: "Prática", topicoId: null, estimMin: simulado.min, simulado: { provaId: simulado.provaId, n: simulado.n, min: simulado.min, formato: simulado.formato, fora: simulado.fora, detalhe: simulado.detalhe },
+          observacao: `Por quê: reta final, um simulado por semana no dia com mais tempo livre; o último fica até ${SIMULADO_ULTIMO_DIA} dias antes da prova, fora da semana da prova. ${simulado.como}` });
+        // No dia do simulado conta também o que já estava agendado: o dia não passa da capacidade.
+        usado += simulado.min + (ocupado.get(d) || 0);
+      } else if (temRevisao && k % 2 === 0) {
         itens.push({ data: d, titulo: `Revisar ${tituloRev || "flashcards e caderno de erros"}`, categoria: "Revisão", topicoId: null, estimMin: minRevisao, observacao: "Por quê: revisão espaçada do que já venceu." });
         usado += minRevisao;
       }
@@ -10647,6 +10814,7 @@ export const store = {
       itens,
       dias,
       semDiaUtil, // a tela precisa saber POR QUE não há tarefa: folga/feriado ou falta de tópico
+      semDiaPorProva, // os dias que sobram são o da prova ou depois dela
       macro: {
         diasProva: m.diasProva,
         dataProva: m.dataProva,
@@ -10659,6 +10827,9 @@ export const store = {
         sobra,
         jaAgendados: jaNaSemana.size,
         reta,
+        semanaFinal,
+        simulado: simulado ? { dia: simulado.dia, n: simulado.n, min: simulado.min, provaId: simulado.provaId } : null,
+        simuladoMotivo,
         ritmo: {
           minPorPagina: minPorPagina != null ? Math.round(minPorPagina * 10) / 10 : null,
           segPorQuestao: Math.round(segPorQuestao),
@@ -10674,7 +10845,10 @@ export const store = {
     let n = 0;
     for (const it of itens || []) {
       const m = this.addMissao({ titulo: it.titulo, categoria: it.categoria, topicoId: it.topicoId || null, data: it.data, estimMin: it.estimMin, origem: "plano" });
-      if (m && it.observacao) this.setMissaoComentario(m.id, it.observacao);
+      if (m && it.simulado) { m.simulado = { ...it.simulado }; commit(); } // marca: 1 simulado por semana
+      // Simulado: o detalhe (prova, formato, o que fica de fora) abre a nota da tarefa.
+      const nota = [it.simulado && it.simulado.detalhe, it.observacao].filter((x) => x && String(x).trim()).join(" ");
+      if (m && nota) this.setMissaoComentario(m.id, nota);
       n++;
     }
     return n;
@@ -10693,6 +10867,50 @@ export const store = {
       (fracas.length ? `Disciplinas fracas: ${fracas.join(", ")}. ` : "") +
       (revCont.atrasadas ? `Revisões atrasadas: ${revCont.atrasadas}. ` : "");
     return iaProv.refinarPlano(state.config, { plano, contexto });
+  },
+  // «REFINAR COM IA» nas sugestões de avulsas (v0.30a): segunda opinião sobre a proposta. A IA
+  // vê a lista numerada e uma lista de CANDIDATOS escolhida pelo app com a mesma regra das
+  // sugestões; só pode propor tirar um item da lista ou acrescentar tarefa de um candidato. Na
+  // reta final (a faixa de config.retaDias, a MESMA de store.retaFinal()), tópico abaixo de 50
+  // (ou sem classificação) só entra com a prática direcionada; na semana da prova, só «Refazer
+  // erros» (como em sugerirPlano). A resposta é conferida em refino-avulsas.js; não grava nada.
+  candidatosRefinoAvulsas(itens) {
+    const m = this.metas();
+    const fase = this.retaFinal();
+    const reta = fase.ativo, semanaFinal = fase.semanaFinal;
+    const sinais = sinaisPorTopico(state);
+    const naLista = new Set((itens || []).map((x) => x.topicoId).filter(Boolean));
+    const lista = [];
+    for (const t of state.topicos) {
+      if (naLista.has(t.id)) continue;
+      const sn = sinais.get(t.id);
+      const ac = acertoDe(sn);
+      const peso = pesoEfetivo(t);
+      const errosPend = (sn && sn.errosPend) || 0;
+      let fixo = null;
+      if (reta && (peso < 50 || semanaFinal)) {
+        const dir = praticaDirecionada(sn);
+        if (!dir || (semanaFinal && dir.tipo !== "erros")) continue;
+        const td = tarefaDirecionada(state, t, dir);
+        fixo = { titulo: td.titulo, categoria: td.categoria };
+      } else if (!reta && estadoRelevancia(t) === "naoCai") continue;
+      const ord = peso + errosPend * 5 + (ac != null && ac < 60 ? 60 - ac : 0) + (topicoCoberto(state, t) ? 0 : 10);
+      lista.push({ ord, c: { id: t.id, nome: nomeTopicoCurto(t.nome), relevancia: estadoRelevancia(t) === "sem" ? null : peso, acerto: ac, errosPend, estudado: topicoCoberto(state, t), fixo } });
+    }
+    return { reta, semanaFinal, dias: m.diasProva, candidatos: lista.sort((a, b) => b.ord - a.ord).slice(0, 25).map((x) => x.c) };
+  },
+  async refinarAvulsasIA(itens) {
+    const { reta, semanaFinal, dias, candidatos } = this.candidatosRefinoAvulsas(itens);
+    const lista = (itens || []).map((t, i) => `${i + 1}. ${t.titulo} [${t.categoria || "Não definida"}]`).join("\n");
+    const cand = candidatos.map((c) => `- id=${c.id} | ${c.nome} | relevância ${c.relevancia == null ? "sem classificação" : c.relevancia + "%"} | aproveitamento ${c.acerto == null ? "sem dados" : c.acerto + "%"} | erros pendentes ${c.errosPend} | ${c.estudado ? "já estudado" : "não estudado"}${c.fixo ? ` | SÓ PODE: «${c.fixo.titulo}»` : ""}`).join("\n");
+    const revCont = this.revisoesResumoContagem();
+    const contexto =
+      `Prova: ${dias != null ? dias + " dias restantes" : "sem data"}${semanaFinal ? " (semana da prova: nada de estudo novo nem questões novas, só revisão e refazer erros)" : reta ? " (reta final)" : ""}. ` +
+      `Cobertura do edital: ${this.coberturaEdital().pct}%. ` +
+      (revCont.atrasadas ? `Revisões atrasadas: ${revCont.atrasadas}. ` : "") +
+      `Erros no caderno: ${this.cadernoErros().length}.`;
+    const r = await iaProv.refinarAvulsas(state.config, { lista, candidatos: cand, contexto, reta });
+    return { ...validarRefinoAvulsas(r, { itens, candidatos }), reta };
   },
   // IMPORTAR cronograma externo: a IA estrutura o texto em tarefas (online). Mapeia o dia
   // da semana para a data desta semana (ou próxima, se já passou). Devolve a PROPOSTA
@@ -10865,7 +11083,7 @@ export const store = {
       if (faz >= 2) out.push({ tipo: "inatividade", titulo: "Sentimos sua falta", corpo: `Faz ${faz} dias sem estudar. Que tal retomar com algo leve hoje?` });
     }
     if (n.marcos) {
-      // Marco de reta final: faltam ≤30 dias para a prova (mesma faixa do banner do HOJE
+      // Marco de reta final: dentro da faixa de config.retaDias (mesma faixa do banner do HOJE
       // e do ponto de atenção "reta"). Opt-in junto com os demais marcos, sem novo campo.
       const rf = this.retaFinal();
       if (rf.ativo) {
