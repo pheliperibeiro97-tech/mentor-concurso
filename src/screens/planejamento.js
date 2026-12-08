@@ -41,7 +41,7 @@ export default function renderPlanejamento(root, app) {
     const r = store.reordenarNoDia(id, { delta });
     if (!r) return;
     focoDiaItem = id;
-    toast(`Tarefa na posição ${r.pos} de ${r.total} do dia.`);
+    toast(`Tarefa na posição ${r.pos} de ${r.total} entre as tarefas agendadas.`);
     // Sem app.refresh(): o commit já redesenha (microtarefa) e é esse desenho que devolve o foco.
   };
   const plano = store.planoHoje();
@@ -678,7 +678,7 @@ export default function renderPlanejamento(root, app) {
       e.stopPropagation();
       alvo.classList.remove("drop-antes");
       const r = store.reordenarNoDia(dragId, { alvoId: alvo.getAttribute("data-id") });
-      if (r) toast(`Tarefa na posição ${r.pos} de ${r.total} do dia.`);
+      if (r) toast(`Tarefa na posição ${r.pos} de ${r.total} entre as tarefas agendadas.`);
       dragId = null;
     });
   });
@@ -1727,7 +1727,7 @@ function semanaViewHTML(st, store) {
               ? (() => {
                   // Ordem dentro do dia (v0.30c): posição entre as tarefas com dia (rotina fica fixa).
                   const datadas = itens.filter((x) => x.tipo === "missao").map((x) => x.id);
-                  return `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover, it.tipo === "missao" ? { pos: datadas.indexOf(it.id) + 1, total: datadas.length } : null)).join("")}</ul>`;
+                  return `<ul class="dia-itens">${itens.map((it) => diaItemHTML(st, it, diasMover, it.tipo === "missao" ? { pos: datadas.indexOf(it.id) + 1, total: datadas.length, temRotina: itens.some((x) => x.tipo !== "missao") } : null)).join("")}</ul>`;
                 })()
               : addDiaForm === d
                 ? ""
@@ -1885,8 +1885,9 @@ function diaItemHTML(st, it, diasMover, ordem = null) {
          <summary class="dia-mais-btn" aria-label="Mais ações: mover, editar, remover">${icone("ellipsis")}</summary>
          <div class="dia-mais-menu">
            ${diasMoverSelectHTML(it, diasMover)}
-           ${ordem && ordem.total > 1 ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="-1" ${ordem.pos === 1 ? "disabled" : ""}>${icone("chevron-up")} Subir no dia</button>
-           <button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="1" ${ordem.pos === ordem.total ? "disabled" : ""}>${icone("chevron-down")} Descer no dia</button>` : ""}
+           ${ordem && ordem.total > 1 ? `${ordem.pos > 1 ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="-1">${icone("chevron-up")} Subir no dia</button>` : ""}
+           ${ordem.pos < ordem.total ? `<button class="lnk" data-action="dia-ordem" data-id="${it.id}" data-delta="1">${icone("chevron-down")} Descer no dia</button>` : ""}
+           <p class="dia-mais-nota">${ordem.temRotina ? "A ordem vale entre as tarefas agendadas; a rotina fica fixa no topo." : "A ordem vale entre as tarefas agendadas do dia."}</p>` : ""}
            <button class="lnk" data-action="edit-titulo" data-id="${it.id}">${icone("square-pen")} Editar</button>
            <button class="lnk lnk-danger" data-action="del-dia-miss" data-id="${it.id}">${icone("x")} Remover</button>
          </div>
