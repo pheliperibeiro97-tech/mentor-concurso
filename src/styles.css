@@ -9949,6 +9949,11 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .acp-card-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .acp-card-cab h3 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-md); }
 .acp-card-cab h3 .ico { width: 17px; height: 17px; }
+/* Período da semana: no celular vai para a linha de baixo do título, sem partir «2º dia de 7». */
+.acp-semana-card .acp-card-cab h3 { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .acp-semana-datas { flex-basis: 100%; padding-left: 23px; }
+}
 
 /* «O que fazer agora». */
 .agora-card { padding: 18px 22px; }
@@ -10103,8 +10108,17 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   #print-area.pa-acomp .tab-scroll { overflow: visible; }
   #print-area.pa-acomp tr { break-inside: avoid; }
   /* Partes curtas não se dividem entre páginas; o subtítulo que abre um bloco não repete a linha do título da seção. */
-  #print-area.pa-acomp .constancia-card, #print-area.pa-acomp .agora-card, #print-area.pa-acomp .fracos-lista, #print-area.pa-acomp .fracos-tit { break-inside: avoid; }
+  #print-area.pa-acomp .constancia-card, #print-area.pa-acomp .agora-card, #print-area.pa-acomp .fracos-tit, #print-area.pa-acomp .fracos-lista > li { break-inside: avoid; }
   #print-area.pa-acomp .fracos-tit { break-after: avoid; }
+  /* Papel compacto: lista de pontos fracos em 2 colunas, estados vazios e rosca menores, para
+     que uma seção curta não empurre o resto para uma página quase vazia. Listas longas podem
+     se dividir entre itens (nunca no meio de um). */
+  #print-area.pa-acomp .fracos-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; max-width: none; width: 100%; }
+  #print-area.pa-acomp .fracos-lista > li:nth-child(odd) > .fraco-item { background: none; }
+  #print-area.pa-acomp .fraco-item { border-bottom: 1px solid #e3e3e3; border-radius: 0; }
+  #print-area.pa-acomp .empty { padding: 12px 14px; min-height: 0; }
+  #print-area.pa-acomp .empty-icon { display: none; }
+  #print-area.pa-acomp .donut-wrap .print-graf { width: 110px !important; margin: 0; }
   #print-area.pa-acomp .print-corpo > .stat-sub:first-child { margin-top: 4px; padding-top: 0; border-top: 0; }
 }
 .escolha-check input[type="checkbox"]:focus-visible { outline: none; box-shadow: var(--ring); }

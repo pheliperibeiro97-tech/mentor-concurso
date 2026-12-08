@@ -10,7 +10,8 @@ const ok = (c, m) => { if (!c) erros.push(m); };
 const base = {
   ini: "2026-12-07", fim: "2026-12-13", hoje: "2026-12-09", diaDaSemana: 3,
   tempoSeg: 225 * 60, tempoAntSeg: 90 * 60, sessoes: 5, metaSemanalMin: 600,
-  tarefas: { planejadas: 8, concluidas: 3, atrasadas: 2, avulsasFeitas: 1 },
+  // quarta: 6 previstas até hoje (3 feitas, 2 de dias anteriores abertas, 1 de hoje aberta), 3 nos próximos dias, 1 adiantada
+  tarefas: { planejadas: 10, concluidas: 4, atrasadas: 2, previstasAteHoje: 6, concluidasAteHoje: 3, paraHoje: 1, futuras: 3, adiantadas: 1, avulsasFeitas: 1 },
   questoes: { total: 40, acertos: 26, pct: 65, pctAnterior: 58 },
   revisoes: { feitas: 4, atrasadas: 3 },
   erros: { novos: 14, resolvidos: 2, pendentes: 30 },
@@ -23,7 +24,17 @@ const L = R.linhasResumoSemana(base);
 const por = Object.fromEntries(L.map((l) => [l.k, l]));
 ok(por.tempo.txt === "3h45min de 10h da meta (38%)", "tempo × meta: " + por.tempo.txt);
 ok(por.tempo.det === "semana passada, até o mesmo dia: 1h30min", "comparação com a semana anterior: " + por.tempo.det);
-ok(por.tarefas.txt === "3 de 8 concluídas" && por.tarefas.det === "2 atrasadas · 1 avulsa feita" && por.tarefas.alerta, "tarefas: " + por.tarefas.det);
+ok(por.tarefas.txt === "3 de 6 concluídas (previstas até hoje)", "tarefas, denominador até hoje: " + por.tarefas.txt);
+ok(por.tarefas.det === "2 atrasadas de dias anteriores · 1 ainda para hoje · 3 nos próximos dias · 1 adiantada · 1 avulsa feita" && por.tarefas.alerta, "tarefas, detalhe: " + por.tarefas.det);
+// Começo da semana: nada atrasado, tarefas futuras não viram atraso nem alerta.
+const seg = R.linhasResumoSemana({ ...base, tarefas: { planejadas: 14, concluidas: 1, atrasadas: 0, previstasAteHoje: 2, concluidasAteHoje: 1, paraHoje: 1, futuras: 12, adiantadas: 0, avulsasFeitas: 0 } }).find((l) => l.k === "tarefas");
+ok(seg.txt === "1 de 2 concluídas (previstas até hoje)" && seg.det === "nenhuma atrasada · 1 ainda para hoje · 12 nos próximos dias" && !seg.alerta, "começo da semana: " + seg.txt + " | " + seg.det);
+// Só tarefas futuras (nada previsto até hoje).
+const fut = R.linhasResumoSemana({ ...base, tarefas: { planejadas: 3, concluidas: 0, atrasadas: 0, previstasAteHoje: 0, concluidasAteHoje: 0, paraHoje: 0, futuras: 3, adiantadas: 0, avulsasFeitas: 0 } }).find((l) => l.k === "tarefas");
+ok(fut.txt === "nenhuma prevista até hoje" && fut.det === "3 nos próximos dias" && !fut.alerta, "só futuras: " + fut.txt + " | " + fut.det);
+// Singular.
+const um = R.linhasResumoSemana({ ...base, tarefas: { planejadas: 1, concluidas: 1, atrasadas: 0, previstasAteHoje: 1, concluidasAteHoje: 1, paraHoje: 0, futuras: 0, adiantadas: 0, avulsasFeitas: 0 } }).find((l) => l.k === "tarefas");
+ok(um.txt === "1 de 1 concluída (prevista até hoje)", "singular: " + um.txt);
 ok(por.questoes.txt === "40 resolvidas, 65% de acerto" && por.questoes.det === "semana passada: 58%", "questões");
 ok(por.revisoes.txt === "4 feitas" && por.revisoes.det === "3 atrasadas agora" && por.revisoes.alerta, "revisões");
 ok(por.erros.txt === "14 erros novos, 2 resolvidos" && por.erros.det === "30 no caderno", "erros");
@@ -31,7 +42,7 @@ ok(por.disciplinas.txt === "mais estudada: Direito Civil (2h15min)" && por.disci
 ok(por.prova.txt === "em 25 dias" && por.prova.det === "reta final", "prova na reta");
 
 // 2. Casos de borda: sem meta, sem tarefas, sem questões, sem data de prova, uma disciplina só.
-const vazio = { ...base, tempoSeg: 0, tempoAntSeg: 0, metaSemanalMin: 0, tarefas: { planejadas: 0, concluidas: 0, atrasadas: 0, avulsasFeitas: 0 }, questoes: { total: 0, acertos: 0, pct: null, pctAnterior: null }, revisoes: { feitas: 0, atrasadas: 0 }, disciplinas: { mais: null, menos: null, semEstudo: 1, total: 1 }, prova: { dias: null, data: null, reta: { ativo: false } } };
+const vazio = { ...base, tempoSeg: 0, tempoAntSeg: 0, metaSemanalMin: 0, tarefas: { planejadas: 0, concluidas: 0, atrasadas: 0, previstasAteHoje: 0, concluidasAteHoje: 0, paraHoje: 0, futuras: 0, adiantadas: 0, avulsasFeitas: 0 }, questoes: { total: 0, acertos: 0, pct: null, pctAnterior: null }, revisoes: { feitas: 0, atrasadas: 0 }, disciplinas: { mais: null, menos: null, semEstudo: 1, total: 1 }, prova: { dias: null, data: null, reta: { ativo: false } } };
 const V = Object.fromEntries(R.linhasResumoSemana(vazio).map((l) => [l.k, l]));
 ok(V.tempo.txt === "0 min (sem meta semanal)" && V.tempo.det === "", "sem tempo e sem meta");
 ok(V.tarefas.txt === "nenhuma tarefa com dia nesta semana" && !V.tarefas.alerta, "sem tarefas");
@@ -43,9 +54,10 @@ ok(!R.linhasResumoSemana({ ...vazio, disciplinas: { mais: null, menos: null, sem
 ok(R.linhasResumoSemana({ ...base, prova: { dias: 5, reta: { ativo: true, semanaFinal: true } } }).find((l) => l.k === "prova").det === "semana da prova: só revisão e refazer erros", "semana da prova");
 ok(R.linhasResumoSemana({ ...base, prova: { dias: 1, reta: { ativo: true } } }).find((l) => l.k === "prova").txt === "em 1 dia", "singular de dia");
 
-// 3. O texto da IA é exatamente o cartão: cabeçalho + uma linha por item, nada além.
+// 3. O texto da IA é exatamente o cartão: o período do título + uma linha por item, nada além.
 const T = R.textoResumoSemana(base).split("\n");
-ok(T[0] === "Semana de 2026-12-07 a 2026-12-13; hoje é o 3º dia dela.", "cabeçalho: " + T[0]);
+ok(R.periodoSemana(base) === "07/12/2026 a 13/12/2026 · 3º dia de 7", "período do título: " + R.periodoSemana(base));
+ok(T[0] === "Sua semana: 07/12/2026 a 13/12/2026 · 3º dia de 7.", "cabeçalho = título do cartão: " + T[0]);
 ok(T.length === L.length + 1 && T[1] === "- Tempo: 3h45min de 10h da meta (38%) (semana passada, até o mesmo dia: 1h30min).", "uma linha por item: " + T[1]);
 ok(!R.textoResumoSemana(base).includes("d1") && !R.textoResumoSemana(base).includes("@"), "sem identificadores internos");
 

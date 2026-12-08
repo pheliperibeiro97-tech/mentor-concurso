@@ -6,7 +6,7 @@
 // - texto vazio é descartado e contado.
 // Nada aqui grava nem muda o plano: os ajustes são sugestões com link.
 
-import { fmtMin } from "./util.js";
+import { fmtMin, fmtData } from "./util.js";
 
 export const MAX_AJUSTES_SEMANA = 3;
 // Lugares para onde um ajuste pode levar. O rótulo é do app, nunca da IA.
@@ -31,12 +31,27 @@ export function linhasResumoSemana(r) {
     txt: `${fmtMin(min)}${meta ? ` de ${fmtMin(meta)} da meta (${pct(min, meta)}%)` : " (sem meta semanal)"}`,
     det: minAnt || min ? `semana passada, até o mesmo dia: ${fmtMin(minAnt)}` : "",
   });
+  // Tarefas: o denominador é o que estava previsto ATÉ HOJE. As dos próximos dias aparecem à
+  // parte e nunca contam como atraso; atrasada = dia anterior a hoje, sem concluir.
   const t = r.tarefas;
+  const n = (v, um, varios) => `${v} ${v === 1 ? um : varios}`;
   L.push({
     k: "tarefas",
     rot: "Tarefas",
-    txt: t.planejadas ? `${t.concluidas} de ${t.planejadas} concluídas` : "nenhuma tarefa com dia nesta semana",
-    det: [t.atrasadas ? `${t.atrasadas} ${t.atrasadas === 1 ? "atrasada" : "atrasadas"}` : "", t.avulsasFeitas ? `${t.avulsasFeitas} ${t.avulsasFeitas === 1 ? "avulsa feita" : "avulsas feitas"}` : ""].filter(Boolean).join(" · "),
+    txt: !t.planejadas
+      ? "nenhuma tarefa com dia nesta semana"
+      : t.previstasAteHoje
+        ? `${t.concluidasAteHoje} de ${t.previstasAteHoje} ${t.previstasAteHoje === 1 ? "concluída (prevista até hoje)" : "concluídas (previstas até hoje)"}`
+        : "nenhuma prevista até hoje",
+    det: !t.planejadas
+      ? (t.avulsasFeitas ? n(t.avulsasFeitas, "avulsa feita", "avulsas feitas") : "")
+      : [
+          t.atrasadas ? `${n(t.atrasadas, "atrasada", "atrasadas")} de dias anteriores` : t.previstasAteHoje ? "nenhuma atrasada" : "",
+          t.paraHoje ? `${t.paraHoje} ainda para hoje` : "",
+          t.futuras ? `${t.futuras} nos próximos dias` : "",
+          t.adiantadas ? n(t.adiantadas, "adiantada", "adiantadas") : "",
+          t.avulsasFeitas ? n(t.avulsasFeitas, "avulsa feita", "avulsas feitas") : "",
+        ].filter(Boolean).join(" · "),
     alerta: t.atrasadas > 0,
   });
   const q = r.questoes;
@@ -80,9 +95,14 @@ export function linhasResumoSemana(r) {
   return L;
 }
 
-// O texto que vai para a IA: as mesmas linhas do cartão, com o dia da semana.
+// Período mostrado no título do cartão e enviado à IA (o mesmo texto nos dois).
+export function periodoSemana(r) {
+  return `${fmtData(r.ini)} a ${fmtData(r.fim)} · ${r.diaDaSemana}º dia de 7`;
+}
+
+// O texto que vai para a IA: o período do título e as mesmas linhas do cartão. Nada além disso.
 export function textoResumoSemana(r) {
-  const cab = `Semana de ${r.ini} a ${r.fim}; hoje é o ${r.diaDaSemana}º dia dela.`;
+  const cab = `Sua semana: ${periodoSemana(r)}.`;
   return [cab, ...linhasResumoSemana(r).map((l) => `- ${l.rot}: ${l.txt}${l.det ? ` (${l.det})` : ""}.`)].join("\n");
 }
 

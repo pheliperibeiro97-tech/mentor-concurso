@@ -72,7 +72,7 @@ function defaultState() {
       diasFolga: [], // dias da semana SEM estudo (0=Dom ... 6=Sáb); somem da agenda da semana
       perfRuim: 60, // semáforo de desempenho: abaixo disto = "ruim" (vermelho)
       perfBom: 80, // semáforo de desempenho: a partir disto = "bom" (verde); entre os dois = "regular" (amarelo)
-      histPeriodo: 14, // janela (em dias) do gráfico de histórico no Acompanhamento (7|14|30|90)
+      histPeriodo: 7, // janela (em dias) do gráfico de histórico no Acompanhamento (7|14|30|90); escolha do usuário marca histPeriodoEscolhido
       sidebarColapsada: false, // barra lateral recolhida (só ícones) vs. completa (ícones + nome)
       niveisDisciplina: {}, // diagnóstico do plano: discId -> 'nunca' | 'pouco' | 'domino'
       disciplinasAdiadas: [], // "fixar ajuste" do macro: disciplinas que o gerador NÃO inclui agora
@@ -10117,12 +10117,12 @@ export const store = {
     commit();
   },
 
-  // Domingo (início da semana) de uma data ISO 'yyyy-mm-dd'.
-  _domingoSemana(iso) {
-    const d = (iso || "").slice(0, 10);
-    if (!d) return null;
-    const [a, m, dd] = d.split("-").map(Number);
-    return addDays(d, -new Date(a, m - 1, dd).getDay());
+  // Segunda-feira (início da semana) de uma data: a semana do app é a do Planejamento,
+  // de segunda a domingo (v0.31), no resumo, na comparação e nos gráficos semanais.
+  // diaLocal: o carimbo da sessão vira o dia do aluno (sem escorregar pelo fuso).
+  _inicioSemana(iso) {
+    const d = diaLocal(iso);
+    return d ? inicioSemanaISO(d) : null;
   },
   // Acurácia (% de acerto) por semana nas últimas N semanas. Junta as tentativas da Prática
   // (cada uma acertou/errou) com as questões lançadas no registro de sessão (qAcertos/qErros).
@@ -10135,7 +10135,7 @@ export const store = {
     else if (filtro && filtro.disciplinaId) topsOk = new Set(state.topicos.filter((t) => t.disciplinaId === filtro.disciplinaId).map((t) => t.id));
     const buckets = {};
     const add = (dataISO, ac, tot) => {
-      const dom = this._domingoSemana(dataISO);
+      const dom = this._inicioSemana(dataISO);
       if (!dom || !tot) return;
       if (!buckets[dom]) buckets[dom] = { acertos: 0, total: 0 };
       buckets[dom].acertos += ac;
@@ -10150,7 +10150,7 @@ export const store = {
       const tot = (s.qAcertos || 0) + (s.qErros || 0);
       if (tot) add(s.data, s.qAcertos || 0, tot);
     }
-    const domAtual = this._domingoSemana(todayISO());
+    const domAtual = this._inicioSemana(todayISO());
     const out = [];
     for (let i = semanas - 1; i >= 0; i--) {
       const dom = addDays(domAtual, -7 * i);
@@ -10159,18 +10159,18 @@ export const store = {
     }
     return out;
   },
-  // Tempo de estudo agregado por SEMANA (bucket = domingo da semana), últimas `semanas`.
+  // Tempo de estudo agregado por SEMANA (bucket = segunda da semana), últimas `semanas`.
   // Espelha acuraciaPorSemana; usado no gráfico "Horas por semana" (esforço vs meta).
   tempoPorSemana(semanas = 8) {
     const buckets = {};
     for (const s of state.sessoes) {
-      const dom = this._domingoSemana(s.data);
+      const dom = this._inicioSemana(s.data);
       if (!dom) continue;
       if (!buckets[dom]) buckets[dom] = { tempoSeg: 0, sessoes: 0 };
       buckets[dom].tempoSeg += s.tempoSeg || 0;
       buckets[dom].sessoes += 1;
     }
-    const domAtual = this._domingoSemana(todayISO());
+    const domAtual = this._inicioSemana(todayISO());
     const out = [];
     for (let i = semanas - 1; i >= 0; i--) {
       const dom = addDays(domAtual, -7 * i);
@@ -10179,15 +10179,14 @@ export const store = {
     }
     return out;
   },
-  // Comparativo desta semana vs a anterior (deltas dos KPIs). Compara janelas do MESMO
-  // tamanho: domingo→hoje (semana atual parcial) × domingo anterior→mesmo dia da semana.
-  comparativoSemana() {
-    const hoje = todayISO();
-    const domAtual = this._domingoSemana(hoje);
+  // Comparativo desta semana vs a anterior. Compara janelas do MESMO tamanho:
+  // segunda→hoje (semana atual parcial) × segunda anterior→mesmo dia da semana.
+  comparativoSemana(refISO = todayISO()) {
+    const hoje = refISO;
+    const domAtual = this._inicioSemana(hoje);
     const domAnterior = addDays(domAtual, -7);
-    const [a, m, d] = hoje.split("-").map(Number);
-    const fimAnterior = addDays(domAnterior, new Date(a, m - 1, d).getDay());
-    const noIntervalo = (dataISO, ini, fim) => { const x = (dataISO || "").slice(0, 10); return x >= ini && x <= fim; };
+    const fimAnterior = addDays(hoje, -7);
+    const noIntervalo = (dataISO, ini, fim) => { const x = diaLocal(dataISO); return !!x && x >= ini && x <= fim; };
     const agg = (ini, fim) => {
       let tempoSeg = 0, acertos = 0, total = 0;
       for (const s of state.sessoes) if (noIntervalo(s.data, ini, fim)) { tempoSeg += s.tempoSeg || 0; acertos += s.qAcertos || 0; total += (s.qAcertos || 0) + (s.qErros || 0); }
@@ -10217,17 +10216,26 @@ export const store = {
       } else if (no(s.data, iniAnt, fimAnt)) tempoAntSeg += s.tempoSeg || 0;
     }
     // Tarefas da semana: datadas + rotina, a semana inteira. Atrasadas: dia que já passou.
-    let planejadas = 0, concluidas = 0, atrasadas = 0;
+    // Até hoje (dias ≤ hoje): previstas e concluídas. Atrasadas: dia anterior a hoje, não
+    // concluídas. As de hoje ainda abertas não são atraso; as dos próximos dias também não.
+    // Concluída antes do dia previsto conta como adiantada (fora do «até hoje»).
+    let planejadas = 0, concluidas = 0, atrasadas = 0, previstasAteHoje = 0, concluidasAteHoje = 0, paraHoje = 0, futuras = 0, adiantadas = 0;
     for (const d of dias) {
       for (const t of this.tarefasDoDia(d)) {
         planejadas++;
         if (t.concluida) concluidas++;
-        else if (d < hoje) atrasadas++;
+        if (d <= hoje) {
+          previstasAteHoje++;
+          if (t.concluida) concluidasAteHoje++;
+          else if (d < hoje) atrasadas++;
+          else paraHoje++;
+        } else if (t.concluida) adiantadas++;
+        else futuras++;
       }
     }
     const avulsasFeitas = state.missoes.filter((m) => !m.data && m.concluida && m.concluidaEm && m.concluidaEm >= ini && m.concluidaEm <= hoje).length;
     // Questões da semana (Prática + registro manual nas sessões), como no comparativo.
-    const cmp = this.comparativoSemana();
+    const cmp = this.comparativoSemana(hoje);
     let qTot = 0, qOk = 0;
     for (const t of state.tentativas) if (no(t.data, ini, hoje)) { qTot++; if (t.acertou) qOk++; }
     for (const s of state.sessoes) if (no(s.data, ini, hoje)) { qTot += (s.qAcertos || 0) + (s.qErros || 0); qOk += s.qAcertos || 0; }
@@ -10257,7 +10265,7 @@ export const store = {
     return {
       ini, fim, hoje, diaDaSemana: daysBetween(ini, hoje) + 1,
       tempoSeg, tempoAntSeg, sessoes, metaSemanalMin: m.metaSemanalMin || 0,
-      tarefas: { planejadas, concluidas, atrasadas, avulsasFeitas },
+      tarefas: { planejadas, concluidas, atrasadas, previstasAteHoje, concluidasAteHoje, paraHoje, futuras, adiantadas, avulsasFeitas },
       questoes: { total: qTot, acertos: qOk, pct: qTot ? Math.round((qOk / qTot) * 100) : null, pctAnterior: cmp.anterior.pct },
       revisoes: { feitas: revFeitas, atrasadas: revCont.atrasadas },
       erros: { novos: errosNovos, resolvidos: errosResolvidos, pendentes: this.cadernoErros().length },

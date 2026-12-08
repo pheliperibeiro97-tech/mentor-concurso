@@ -15,7 +15,7 @@ import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { linhaConstanciaMes, progressRing } from "../viz.js";
 import { ligarTooltipsGraficos, tipAttrs } from "../chart-tooltip.js";
 import { nivelRelevancia } from "../reta.js";
-import { linhasResumoSemana, ONDE } from "../resumo-semana.js";
+import { linhasResumoSemana, periodoSemana, ONDE } from "../resumo-semana.js";
 import { htmlImpressao, SECOES_IMPRESSAO } from "./diagnostico-impressao.js";
 
 let periodoSel = "semana"; // hoje | semana | mes | tudo (v0.31: abre nos últimos 7 dias, com as anotações recentes)
@@ -359,7 +359,7 @@ function semanaHTML(r) {
     : "";
   return `<section class="card acp-semana-card" data-print="semana">
     <div class="acp-card-cab">
-      <h3>${icone("calendar-days")} Sua semana <span class="muted small acp-semana-datas">${fmtData(r.ini)} a ${fmtData(r.fim)}</span></h3>
+      <h3>${icone("calendar-days")} Sua semana <span class="muted small acp-semana-datas">${esc(periodoSemana(r)).replace(/ · (\d+º dia de 7)$/, ' · <span class="u-nowrap">$1</span>')}</span></h3>
       <button type="button" class="btn btn-ia btn-sm no-print" data-action="explicar-semana" ${explicandoSemana ? "disabled" : ""}>${icone("sparkles")} ${explicandoSemana ? "Explicando…" : "Explicar com IA"}</button>
     </div>
     <dl class="acp-semana-lista">${linhas
@@ -367,7 +367,7 @@ function semanaHTML(r) {
       .join("")}</dl>
     <details class="cad-como-feito acp-semana-ia-recebe no-print" ${semanaIaInfoAberta ? "open" : ""}>
       <summary>${icone("info")} O que a IA recebe?</summary>
-      <p>Só quando você clica em «Explicar com IA», o app envia ao provedor de IA configurado <b>exatamente as linhas deste cartão</b>, com as datas da semana. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
+      <p>Só quando você clica em «Explicar com IA», o app envia ao provedor de IA configurado <b>exatamente o que este cartão mostra</b>: o período do título (datas e dia da semana) e as linhas abaixo dele. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
       <p>A resposta volta como sugestão: um comentário e até 3 ajustes, cada um com um link para onde você faz a mudança. Nada é gravado nem muda no seu plano.</p>
     </details>
     ${ia}
@@ -397,7 +397,10 @@ export default function renderDiagnostico(root, app) {
   const { store } = app;
   const st = store.get();
   const diag = store.diagnostico();
-  const histPeriodo = [7, 14, 30, 90].includes(Number(st.config.histPeriodo)) ? Number(st.config.histPeriodo) : 14;
+  // Padrão 7 dias. Vale a escolha do usuário (histPeriodoEscolhido); um 14 sem essa marca é o
+  // padrão antigo gravado na configuração e passa a 7. Outro valor salvo só existe se foi escolhido.
+  const histSalvo = Number(st.config.histPeriodo);
+  const histPeriodo = [7, 14, 30, 90].includes(histSalvo) && (st.config.histPeriodoEscolhido || histSalvo !== 14) ? histSalvo : 7;
   const hist = store.historico(histPeriodo);
   const ofens = store.ofensiva();
   const r = store.resumoSemana();
@@ -539,7 +542,7 @@ export default function renderDiagnostico(root, app) {
     "acp-semana-ia-fechar": () => { semanaIA = null; app.refresh(); },
     "semana-ir": (el) => app.navigate(el.getAttribute("data-rota")),
     "hist-periodo": (el) => {
-      store.setConfig({ histPeriodo: Number(el.getAttribute("data-v")) || 14 });
+      store.setConfig({ histPeriodo: Number(el.getAttribute("data-v")) || 7, histPeriodoEscolhido: true });
     },
     "desemp-esc-disc": async () => {
       const opc = [{ label: "Todas as disciplinas", value: "" }, ...st.disciplinas.map((d) => ({ label: d.nome, value: d.id }))];
@@ -1404,7 +1407,8 @@ function graficoHistorico(porDia, janelaDias = 14) {
 
   // rótulos de data: ~5 marcas IGUALMENTE espaçadas do 1º ao último ponto (inclusive),
   // sem colisão (o esquema "i % passo + último forçado" sobrepunha as 2 últimas datas).
-  const nTicks = Math.min(5, n);
+  // Até 7 pontos (o padrão é 7 dias), todos os dias têm rótulo: cabem mesmo no celular.
+  const nTicks = n <= 7 ? n : 5;
   const div = Math.max(1, nTicks - 1);
   const tickIdx = new Set(Array.from({ length: nTicks }, (_, k) => Math.round((k * (n - 1)) / div)));
   const eixoX = serie

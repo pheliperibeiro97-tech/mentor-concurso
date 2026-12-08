@@ -10,6 +10,12 @@
 // 6. Resumo da semana sem IA; «Explicar com IA» mostra até 3 ajustes com link.
 // 7. Impressão: seções sem repetição, gráficos como imagem, sem controles, tema claro no papel.
 // 8. Celular: indicadores 2 × 2, nada vaza para a direita.
+// 9. Revisão 2: semana de segunda a domingo (resumo, comparação e gráficos, com sessões no
+//    domingo e na segunda); gráfico abre em 7 dias e respeita a escolha; tarefas com denominador
+//    «até hoje» e futuras à parte; o texto da IA é o que o cartão mostra; seletor de data com
+//    limites (hoje fora do intervalo, setas e PageUp/PageDown nos limites).
+// 10. Compartilhados: impressão no tema claro em outras telas (Planejamento, Caderno de erros) e
+//     caixas de marcar do app em escolherTopicos e escolherVarios (clique, Espaço, foco).
 import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
@@ -178,7 +184,21 @@ const conteudo = (p) => p.locator("#content");
   });
   await p.locator('[data-action="explicar-semana"]').click(); await p.waitForTimeout(900);
   ok("Explicação: comentário, ajustes com link e aviso do que ficou de fora", (await p.locator(".acp-semana-ia-com").innerText()).includes("Boa constância") && (await p.locator(".acp-semana-ia-ajustes li").count()) === 2 && (await p.locator(".acp-semana-ia", { hasText: "1 sugestão ficou de fora" }).count()) === 1);
-  ok("«O que a IA recebe?» diz que só as linhas do cartão vão", /exatamente as linhas deste cartão/.test(await p.locator(".acp-semana-ia-recebe").textContent()));
+  ok("«O que a IA recebe?» diz que vai exatamente o que o cartão mostra", /exatamente o que este cartão mostra/.test(await p.locator(".acp-semana-ia-recebe").textContent()));
+  // O texto enviado à IA (textoResumoSemana) não traz nada que o cartão não mostre.
+  const envio = await p.evaluate(async () => {
+    const m = await import("/src/resumo-semana.js");
+    const r = window.app.store.resumoSemana();
+    const card = document.querySelector(".acp-semana-card").textContent.replace(/\s+/g, " ");
+    const titulo = document.querySelector(".acp-semana-datas").textContent.trim();
+    const texto = m.textoResumoSemana(r);
+    const pedacos = [m.periodoSemana(r), ...m.linhasResumoSemana(r).flatMap((l) => [l.rot, l.txt, l.det].filter(Boolean))];
+    const faltam = pedacos.filter((x) => !card.includes(x));
+    // cada linha do texto é montada só com esses pedaços
+    const sobra = texto.split("\n").map((l, i) => (i === 0 ? l.replace("Sua semana: " + m.periodoSemana(r) + ".", "") : pedacos.reduce((acc, x) => acc.replace(x, ""), l).replace(/^- : ?\(?\)?\.?$|[-:().\s]/g, ""))).filter(Boolean);
+    return { faltam, sobra, titulo, per: m.periodoSemana(r), dia: r.diaDaSemana };
+  });
+  ok("Texto da IA = o que o cartão mostra (período com o dia da semana no título)", envio.faltam.length === 0 && envio.sobra.length === 0 && envio.titulo === envio.per && envio.per.includes(`${envio.dia}º dia de 7`), JSON.stringify({ f: envio.faltam, s: envio.sobra, t: envio.titulo }));
   await p.locator('.acp-semana-card').screenshot({ path: path.join(OUT, "v031-semana-ia-1366.png") });
   await p.locator('[data-action="semana-ir"]').first().click(); await p.waitForTimeout(900);
   ok("Link do ajuste leva às revisões", await p.evaluate(() => /Revis/.test(document.querySelector("#content h1")?.innerText || "")));
@@ -253,6 +273,186 @@ for (const w of [390, 360]) {
   }));
   ok(`${w}: rótulos dos eixos dos gráficos sem corte`, corte.length === 0, corte.slice(0, 5).join(", "));
   ok(`${w}: sem erro de página`, erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// ---------- 9. Revisão 2 ----------
+{
+  const { ctx, p, erros } = await sessao();
+  // 9a. Semana de segunda a domingo: sessões no domingo (semana anterior) e na segunda.
+  const sem = await p.evaluate(() => {
+    const s = window.app.store, st = s.get();
+    const pad = (n) => String(n).padStart(2, "0");
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const soma = (x, n) => { const [a, m, d] = x.split("-").map(Number); return iso(new Date(a, m - 1, d + n)); };
+    const hoje = iso(new Date());
+    const dow = new Date().getDay();
+    const segunda = soma(hoje, -((dow + 6) % 7));
+    const domingo = soma(segunda, -1);
+    const top = st.topicos[0].id;
+    const medir = () => {
+      const tps = s.tempoPorSemana(2), acs = s.acuraciaPorSemana(2);
+      return {
+        tpIni: tps.map((x) => x.inicio), tp: tps.map((x) => x.tempoSeg), ac: acs.map((x) => x.total),
+        res: s.resumoSemana(hoje).tempoSeg, cmp: s.comparativoSemana(hoje).atual.tempoSeg, cmpQ: s.comparativoSemana(hoje).atual.questoes,
+        resDom: s.resumoSemana(domingo).tempoSeg, resDomIni: s.resumoSemana(domingo).ini, cmpDom: s.comparativoSemana(domingo).atual.tempoSeg,
+        meta: s.metas().feitoSemanaMin,
+      };
+    };
+    const antes = medir();
+    const novas = [
+      { id: "e2e-dom", data: domingo + "T12:00:00.000Z", tempoSeg: 600, topicoId: top, qAcertos: 1, qErros: 0, fase: "estudo" },
+      { id: "e2e-seg", data: segunda + "T12:00:00.000Z", tempoSeg: 1200, topicoId: top, qAcertos: 0, qErros: 2, fase: "estudo" },
+    ];
+    st.sessoes.push(...novas);
+    const depois = medir();
+    st.sessoes.splice(st.sessoes.length - 2, 2);
+    const d = (k, i) => (i == null ? depois[k] - antes[k] : depois[k][i] - antes[k][i]);
+    return { segunda, domingo, tpIni: depois.tpIni, dTp: [d("tp", 0), d("tp", 1)], dAc: [d("ac", 0), d("ac", 1)], dRes: d("res"), dCmp: d("cmp"), dCmpQ: d("cmpQ"), dResDom: d("resDom"), resDomIni: depois.resDomIni, dCmpDom: d("cmpDom"), dMeta: d("meta") };
+  });
+  ok("Gráfico semanal: semanas começam na segunda; domingo fica na semana anterior", sem.tpIni[1] === sem.segunda && sem.dTp[1] === 1200 && sem.dTp[0] === 600, JSON.stringify(sem));
+  ok("Desempenho por semana: mesma divisão (domingo na anterior, segunda na atual)", sem.dAc[1] === 2 && sem.dAc[0] === 1, JSON.stringify(sem.dAc));
+  ok("Resumo, comparação e meta da semana contam a segunda e não o domingo", sem.dRes === 1200 && sem.dCmp === 1200 && sem.dCmpQ === 2 && sem.dMeta === 20, JSON.stringify(sem));
+  ok("Visto num domingo: a semana é a de segunda a domingo que termina nele", sem.dResDom === 600 && sem.dCmpDom === 600 && sem.resDomIni === (() => { const [a, m, d] = sem.segunda.split("-").map(Number); const x = new Date(a, m - 1, d - 7); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; })(), JSON.stringify(sem));
+
+  // 9b. Tarefas: denominador até hoje; futuras não são atraso.
+  const tar = await p.evaluate(async () => {
+    const s = window.app.store, st = s.get();
+    const pad = (n) => String(n).padStart(2, "0");
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const soma = (x, n) => { const [a, m, d] = x.split("-").map(Number); return iso(new Date(a, m - 1, d + n)); };
+    const hoje = iso(new Date());
+    const segunda = soma(hoje, -((new Date().getDay() + 6) % 7));
+    const quarta = soma(segunda, 2);
+    const antes = s.resumoSemana(quarta).tarefas;
+    const mk = (data, concluida) => ({ id: "e2e-t-" + data + concluida, titulo: "Tarefa e2e", data, concluida, categoria: "estudo", ordem: 999 });
+    const novas = [mk(segunda, false), mk(quarta, false), mk(soma(segunda, 4), false), mk(soma(segunda, 5), true)];
+    st.missoes.push(...novas);
+    const r = s.resumoSemana(quarta);
+    const depois = r.tarefas;
+    const m = await import("/src/resumo-semana.js");
+    const linha = m.linhasResumoSemana(r).find((l) => l.k === "tarefas");
+    st.missoes.splice(st.missoes.length - 4, 4);
+    const d = (k) => depois[k] - antes[k];
+    return { d: { prev: d("previstasAteHoje"), atr: d("atrasadas"), hoje: d("paraHoje"), fut: d("futuras"), adi: d("adiantadas"), conc: d("concluidasAteHoje") }, depois, linha };
+  });
+  ok("Tarefas: previstas até hoje, atrasadas (dias anteriores), para hoje, futuras e adiantadas separadas", tar.d.prev === 2 && tar.d.atr === 1 && tar.d.hoje === 1 && tar.d.fut === 1 && tar.d.adi === 1 && tar.d.conc === 0, JSON.stringify(tar.d));
+  ok("Linha de tarefas: denominador «até hoje» e futuras à parte", /^\d+ de \d+ concluídas? \(previstas? até hoje\)$/.test(tar.linha.txt) && tar.linha.det.includes(`${tar.depois.futuras} nos próximos dias`) && (tar.depois.atrasadas > 0) === !!tar.linha.alerta, `${tar.linha.txt} | ${tar.linha.det}`);
+
+  // 9c. Gráfico abre em 7 dias; respeita a escolha; 14 antigo sem marca vira 7.
+  await ir(p, "diagnostico");
+  await p.locator("#acp-evolucao > summary").click(); await p.waitForTimeout(300);
+  const pressed = async () => p.locator('[data-action="hist-periodo"][aria-pressed="true"]').getAttribute("data-v");
+  ok("Gráfico «Tempo em foco» abre em 7 dias", (await pressed()) === "7", await pressed());
+  const cfgs = [];
+  for (const [cfg, esperado] of [[{ histPeriodo: 14, histPeriodoEscolhido: false }, "7"], [{ histPeriodo: 30, histPeriodoEscolhido: false }, "30"], [{ histPeriodo: 14, histPeriodoEscolhido: true }, "14"]]) {
+    await p.evaluate((c) => window.app.store.setConfig(c), cfg); await p.waitForTimeout(500);
+    if (!(await p.locator("#acp-evolucao").evaluate((d) => d.open))) { await p.locator("#acp-evolucao > summary").click(); await p.waitForTimeout(300); }
+    cfgs.push(`${JSON.stringify(cfg)}→${await pressed()}`);
+    if ((await pressed()) !== esperado) cfgs.push("ERRO");
+  }
+  ok("Preferência: 14 antigo sem escolha → 7; 30 salvo e 14 escolhido são mantidos", !cfgs.includes("ERRO"), cfgs.join(" "));
+  await p.locator('[data-action="hist-periodo"][data-v="14"]').click(); await p.waitForTimeout(500);
+  ok("Escolher no gráfico grava a marca de escolha", await p.evaluate(() => window.app.store.get().config.histPeriodo === 14 && window.app.store.get().config.histPeriodoEscolhido === true));
+
+  // 9d. Seletor de data com limites.
+  await p.locator("#acp-sessoes > summary").click(); await p.waitForTimeout(300);
+  if (!(await p.locator(".sess-filtros-painel").isVisible().catch(() => false))) { await p.locator('[data-action="sess-filtros-toggle"]').click(); await p.waitForTimeout(300); }
+  const hojeISO = await p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+  const somaISO = (x, n) => { const [a, m, d] = x.split("-").map(Number); const y = new Date(a, m - 1, d + n); return `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`; };
+  // De = hoje + 3 (pelo teclado)
+  await p.locator('[data-action="sess-esc-ini"]').click(); await p.waitForTimeout(400);
+  for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("Enter"); await p.waitForTimeout(600);
+  const min = somaISO(hojeISO, 3);
+  // Até: min = De; hoje fica fora do intervalo
+  await p.locator('[data-action="sess-esc-fim"]').click(); await p.waitForTimeout(400);
+  const focoDp = () => p.evaluate(() => { const a = document.activeElement; return a && a.matches(".dp-dia") ? { d: a.getAttribute("data-d"), dis: a.disabled } : { d: null, tag: a && a.className }; });
+  const f0 = await focoDp();
+  ok("Hoje fora do intervalo: o foco começa no 1º dia válido (De), não num dia desativado", f0.d === min && !f0.dis, JSON.stringify(f0));
+  ok("Hoje fora do intervalo: «Hoje» desativado", await p.locator('.dp-modal [data-x="hoje"]').isDisabled());
+  await p.keyboard.press("ArrowLeft"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("PageUp");
+  const f1 = await focoDp();
+  ok("←, ↑ e PageUp não passam do limite inferior: foco fica no limite", f1.d === min && !f1.dis, JSON.stringify(f1));
+  await p.keyboard.press("ArrowRight");
+  const f2 = await focoDp();
+  ok("Depois do limite, → segue navegando", f2.d === somaISO(min, 1), JSON.stringify(f2));
+  await p.keyboard.press("Enter"); await p.waitForTimeout(600);
+  const max = somaISO(min, 1);
+  // De de novo: max = Até
+  await p.locator('[data-action="sess-esc-ini"]').click(); await p.waitForTimeout(400);
+  for (let i = 0; i < 9; i++) await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("PageDown"); await p.keyboard.press("ArrowDown");
+  const f3 = await focoDp();
+  ok("→, ↓ e PageDown não passam do limite superior: foco fica em Até", f3.d === max && !f3.dis, JSON.stringify(f3));
+  const navProx = await p.locator('.dp-modal .dp-nav[data-nav="1"]').isDisabled();
+  ok("Botão de próximo mês desativado quando o mês de Até já está à vista", navProx === (max.slice(0, 7) === f3.d.slice(0, 7)));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  await p.locator('.dp-modal').count().then((n) => ok("Esc fecha o seletor com limites", n === 0));
+  ok("Revisão 2: sem erro de página", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// ---------- 10. Componentes compartilhados fora do Acompanhamento ----------
+// imprimir() força o tema claro em TODAS as telas; as caixas de marcar do app valem em todas as
+// janelas de múltipla escolha (escolherTopicos, escolherVarios).
+for (const tema of ["escuro", "claro"]) {
+  const { ctx, p, erros } = await sessao();
+  await p.evaluate((t) => {
+    window.app.store.setConfig({ tema: t }); document.documentElement.setAttribute("data-tema", t);
+    window.print = () => { window.__impr = { tema: document.documentElement.getAttribute("data-tema"), conteudo: (document.getElementById("print-area")?.innerText || "").length }; };
+  }, tema);
+  // Planejamento: imprime direto
+  await ir(p, "planejamento");
+  // Cronograma (menu ⋯ da agenda) → «Imprimir / PDF»
+  await p.evaluate(() => { window.__impr = null; document.querySelector('#content [data-action="exp-crono-print"]').click(); });
+  await p.waitForTimeout(500);
+  if (await p.locator(".op-impressao").count()) { await p.locator('.op-impressao [data-x="ok"]').click(); await p.waitForTimeout(600); }
+  const pl = await p.evaluate(() => window.__impr);
+  await p.emulateMedia({ media: "print" });
+  if (tema === "escuro") await p.pdf({ path: path.join(OUT, "v031-planejamento-impressao-de-escuro.pdf"), format: "A4", printBackground: true });
+  await p.emulateMedia({ media: "screen" });
+  const volta = await p.evaluate(() => new Promise((r) => setTimeout(() => r(document.documentElement.getAttribute("data-tema")), 1700)));
+  ok(`Planejamento (app no ${tema}): papel no claro, com conteúdo, e o tema volta`, pl && pl.tema === "claro" && pl.conteudo > 50 && volta === tema, JSON.stringify({ pl, volta }));
+  // Caderno de erros: janela de opções → imprime
+  await ir(p, "erros");
+  await p.evaluate(() => { window.__impr = null; document.querySelector('#content [data-action="imprimir"]').click(); });
+  await p.waitForTimeout(500);
+  if (await p.locator(".op-impressao").count()) {
+    await p.locator('.op-impressao [data-x="ok"]').click(); await p.waitForTimeout(600);
+    const er = await p.evaluate(() => window.__impr);
+    const volta2 = await p.evaluate(() => new Promise((r) => setTimeout(() => r(document.documentElement.getAttribute("data-tema")), 1700)));
+    ok(`Caderno de erros (app no ${tema}): papel no claro e o tema volta`, er && er.tema === "claro" && er.conteudo > 20 && volta2 === tema, JSON.stringify({ er, volta2 }));
+  } else ok(`Caderno de erros (app no ${tema}): janela de opções abre`, false);
+  // Caixas do app: escolherTopicos (lista agrupada) e escolherVarios (lista simples)
+  for (const [nome, abrir] of [
+    ["escolherTopicos", () => import("/src/ui.js").then((ui) => { window.__res = ui.escolherTopicos(window.app.store.get(), "Tópicos para teste", {}); })],
+    ["escolherVarios", () => import("/src/ui.js").then((ui) => { window.__res = ui.escolherVarios("Escolha um ou mais", [{ value: "a", label: "Primeira opção" }, { value: "b", label: "Segunda opção" }, { value: "c", label: "Terceira opção" }]); })],
+  ]) {
+    await p.evaluate(abrir); await p.waitForTimeout(600);
+    // escolherTopicos abre com as disciplinas recolhidas: abre a 1ª pelo título, como o usuário
+    if (await p.locator(".modal-overlay .escolha-grupo > summary").count()) { await p.locator(".modal-overlay .escolha-grupo > summary").first().click(); await p.waitForTimeout(250); }
+    const cx = await p.evaluate(() => {
+      const ins = [...document.querySelectorAll(".modal-overlay .escolha-check input[type=checkbox]")];
+      const vis = ins.filter((i) => i.offsetParent !== null);
+      const cs = vis[0] ? getComputedStyle(vis[0]) : null;
+      return { n: vis.length, app: !!cs && cs.appearance === "none" && cs.webkitAppearance === "none" };
+    });
+    // clique e teclado (Espaço) marcam
+    const caixas = p.locator(".modal-overlay .escolha-check input[type=checkbox]:visible");
+    await caixas.nth(0).click(); await p.waitForTimeout(150);
+    await caixas.nth(1).focus(); await p.keyboard.press("Space"); await p.waitForTimeout(150);
+    const est = await p.evaluate(() => {
+      const vis = [...document.querySelectorAll(".modal-overlay .escolha-check input[type=checkbox]")].filter((i) => i.offsetParent !== null);
+      const foc = document.activeElement;
+      return { a: vis[0].checked, b: vis[1].checked, anel: foc && getComputedStyle(foc).boxShadow !== "none", bg: getComputedStyle(vis[0]).backgroundColor };
+    });
+    await p.locator(".modal-overlay").last().screenshot({ path: path.join(OUT, `v031-${nome}-${tema}.png`) });
+    await p.locator('.modal-overlay [data-v="confirmar"]').last().click(); await p.waitForTimeout(500);
+    const val = await p.evaluate(() => window.__res);
+    ok(`${nome} (${tema}): caixas do app, clique e Espaço marcam, foco visível, devolve a escolha`, cx.n >= 2 && cx.app && est.a && est.b && est.anel && Array.isArray(val) && val.length === 2, JSON.stringify({ cx, est, val }));
+  }
+  ok(`Compartilhados (${tema}): sem erro de página`, erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
 
