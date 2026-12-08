@@ -53,6 +53,9 @@ export function linhasResumoSemana(r) {
           t.avulsasFeitas ? n(t.avulsasFeitas, "avulsa feita", "avulsas feitas") : "",
         ].filter(Boolean).join(" · "),
     alerta: t.atrasadas > 0,
+    // Pendentes sem dia: à parte, sem entrar na contagem nem no atraso. O cartão mostra um link
+    // para a lista de avulsas (onde se dá dia a elas).
+    semDia: t.semDia ? `${n(t.semDia, "pendente sem dia", "pendentes sem dia")} (fora da contagem)` : "",
   });
   const q = r.questoes;
   L.push({
@@ -103,7 +106,7 @@ export function periodoSemana(r) {
 // O texto que vai para a IA: o período do título e as mesmas linhas do cartão. Nada além disso.
 export function textoResumoSemana(r) {
   const cab = `Sua semana: ${periodoSemana(r)}.`;
-  return [cab, ...linhasResumoSemana(r).map((l) => `- ${l.rot}: ${l.txt}${l.det ? ` (${l.det})` : ""}.`)].join("\n");
+  return [cab, ...linhasResumoSemana(r).map((l) => `- ${l.rot}: ${l.txt}${l.det ? ` (${l.det})` : ""}${l.semDia ? `; ${l.semDia}` : ""}.`)].join("\n");
 }
 
 // resposta: { comentario, ajustes: [{ texto, onde }] }

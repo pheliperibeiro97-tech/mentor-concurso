@@ -10179,3 +10179,15 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .diag2-disc-ctl { width: 100%; justify-content: space-between; }
   .diag2-tempos { flex-wrap: wrap; }
 }
+
+/* Tarefas pendentes sem dia (cartão «Sua semana»). No computador, texto · link na mesma linha;
+   em tela estreita o link vai para uma linha própria e o separador some (nunca fica sozinho
+   no começo ou no fim de uma linha). */
+.acp-semana-semdia { display: block; }
+.acp-semdia-acao { white-space: nowrap; }
+.acp-semdia-sep { margin: 0 6px; }
+@media (max-width: 600px) {
+  .acp-semdia-acao { display: block; margin-top: 2px; }
+  .acp-semdia-sep { display: none; }
+  .acp-semdia-acao .lnk { min-height: 32px; display: inline-flex; align-items: center; }
+}

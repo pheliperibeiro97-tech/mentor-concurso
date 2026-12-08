@@ -78,5 +78,15 @@ ok(v.ajustes[0].onde === "revisoes" && v.ajustes[1].onde === "erros" && v.ajuste
 ok(R.validarExplicacaoSemana(null).ajustes.length === 0 && R.validarExplicacaoSemana({ ajustes: "x" }).descartados === 0, "resposta inválida não quebra");
 ok(Object.values(R.ONDE).every((o) => o.rota && o.label), "todo destino tem rota e rótulo do app");
 
+// 4. Pendentes sem dia: à parte, fora da contagem e do atraso; vão no texto da IA como no cartão.
+const sd0 = R.linhasResumoSemana({ ...vazio, tarefas: { ...vazio.tarefas, semDia: 5 } }).find((l) => l.k === "tarefas");
+ok(sd0.txt === "nenhuma tarefa com dia nesta semana" && sd0.semDia === "5 pendentes sem dia (fora da contagem)" && !sd0.alerta, "só avulsas: linha separada, sem alerta: " + sd0.semDia);
+const sd1 = R.linhasResumoSemana({ ...base, tarefas: { ...base.tarefas, semDia: 1 } }).find((l) => l.k === "tarefas");
+const sdBase = R.linhasResumoSemana(base).find((l) => l.k === "tarefas");
+ok(sd1.txt === sdBase.txt && sd1.det === sdBase.det && sd1.alerta === sdBase.alerta, "sem dia não muda a contagem nem o atraso");
+ok(sd1.semDia === "1 pendente sem dia (fora da contagem)", "singular: " + sd1.semDia);
+ok(!sdBase.semDia, "sem pendentes sem dia, nada a mostrar");
+ok(R.textoResumoSemana({ ...vazio, tarefas: { ...vazio.tarefas, semDia: 5 } }).includes("- Tarefas: nenhuma tarefa com dia nesta semana; 5 pendentes sem dia (fora da contagem)."), "texto da IA = cartão");
+
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("teste-resumo-semana: ok");
