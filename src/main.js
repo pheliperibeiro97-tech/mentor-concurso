@@ -1398,7 +1398,11 @@ document.addEventListener("toggle", (e) => {
     const rb = barra && getComputedStyle(barra).display !== "none" ? barra.getBoundingClientRect() : null;
     const fundo = rb && rb.height ? Math.min(innerHeight, rb.top) : innerHeight;
     if (r.bottom <= fundo - margem) return;
-    const acima = s.top - margem, abaixo = fundo - s.bottom - margem;
+    // Para cima, o limite é o começo da área de conteúdo (abaixo da faixa fixa do topo): o
+    // #content rola e corta o que passa da borda dele. Menus fora dele (topo, gaveta) usam a janela.
+    const cont = d.closest("#content");
+    const teto = cont ? Math.max(0, cont.getBoundingClientRect().top) : 0;
+    const acima = s.top - teto - margem, abaixo = fundo - s.bottom - margem;
     if (acima > abaixo) d.classList.add("abre-cima");
     const espaco = Math.max(acima, abaixo) - 6;
     if (r.height > espaco) { pop.style.maxHeight = espaco + "px"; pop.style.overflowY = "auto"; }

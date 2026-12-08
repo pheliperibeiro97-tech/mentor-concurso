@@ -163,6 +163,54 @@ for (const [w, h] of [[390, 844], [360, 740]]) {
   await ctx.close();
 }
 
+// O ajuste em main.js vale para TODOS os menus suspensos ancorados ao botão. No celular, além do «⋯»
+// da tarefa, só o «⋯» do foco (Hoje) e o seletor de perfil ficam ancorados; os de Materiais, Resumos
+// e Lei Seca viram folha fixa (styles.css, bloco 35) e não passam pelo ajudante.
+const geoMenu = (p, sel) => p.evaluate((ss) => {
+  const d = [...document.querySelectorAll(ss)].find((x) => x.open);
+  const pop = [...d.children].find((c) => c.tagName !== "SUMMARY");
+  const m = pop.getBoundingClientRect(), c = document.getElementById("content").getBoundingClientRect();
+  const barra = document.querySelector(".mobile-bottombar"); const bv = barra && getComputedStyle(barra).display !== "none";
+  return { cima: d.classList.contains("abre-cima"), pos: getComputedStyle(pop).position, topo: Math.round(m.top), fundo: Math.round(m.bottom), limCima: Math.round(c.top), limBaixo: Math.round(bv ? barra.getBoundingClientRect().top : innerHeight) };
+}, sel);
+// (a) Celular com tela baixa (ex.: teclado aberto ou aparelho deitado): «⋯» do foco em Hoje. O menu
+// caberia até o fim da janela, mas passaria sob a barra fixa.
+for (const [w, h] of [[390, 400], [360, 380]]) {
+  const { ctx, p, erros } = await sessao({ w, h });
+  await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(900);
+  await p.evaluate(() => { document.getElementById("content").scrollTop = 0; }); await p.waitForTimeout(200);
+  await p.locator(".foco-mais-btn").click(); await p.waitForTimeout(450);
+  const g = await geoMenu(p, "details.foco-mais");
+  ok(`Hoje ${w}×${h}: «⋯» do foco não passa sob a barra fixa de baixo nem sob a faixa do topo`, g.pos === "absolute" && g.fundo <= g.limBaixo && g.topo >= g.limCima, JSON.stringify(g));
+  // Sem espaço inteiro em nenhum lado: rolagem própria, e todas as opções continuam alcançáveis.
+  const ultima = p.locator("details.foco-mais .foco-mais-menu .lnk").last();
+  await ultima.scrollIntoViewIfNeeded();
+  const vis = await ultima.evaluate((el) => { const r = el.getBoundingClientRect(), m = el.closest(".foco-mais-menu").getBoundingClientRect(); return r.bottom <= m.bottom + 1 && r.top >= m.top - 1; });
+  ok(`Hoje ${w}×${h}: a última opção do menu é alcançável (rolagem própria se não couber)`, vis);
+  await p.screenshot({ path: path.join(OUT, `v030c-hoje-foco-menu-${w}x${h}.png`) });
+  ok(`Hoje ${w}×${h}: sem erro de página`, erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+// (b) Computador (sem barra fixa): o «⋯» de um material continua usando o fim da janela como limite.
+{
+  const { ctx, p, erros } = await sessao({ w: 1366, h: 768 });
+  await p.evaluate(() => { const s = window.app.store; const tp = s.get().topicos[0]; for (let i = 1; i <= 8; i++) s.addDocumento({ titulo: `Apostila ${i}`, texto: "Texto do material ".repeat(30), topicoId: tp.id, topicoIds: [tp.id], origem: "importado" }); });
+  await p.evaluate(() => window.app.navigate("documentos")); await p.waitForTimeout(900);
+  const m = p.locator("details.doc-mais:not(.doc-gerar-menu):visible").nth(3);
+  await m.locator("summary").evaluate((el) => { const c = document.getElementById("content"); c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 40; });
+  await p.waitForTimeout(250); await m.locator("summary").click(); await p.waitForTimeout(500);
+  const g0 = await geoMenu(p, "details.doc-mais");
+  ok("Computador: «⋯» de material com espaço abre para baixo", g0.pos === "absolute" && !g0.cima && g0.fundo <= g0.limBaixo, JSON.stringify(g0));
+  await m.locator("summary").click(); await p.waitForTimeout(200);
+  await m.locator("summary").evaluate((el) => { const c = document.getElementById("content"); c.scrollTop += el.getBoundingClientRect().bottom - (innerHeight - 30); });
+  await p.waitForTimeout(250); await m.locator("summary").click(); await p.waitForTimeout(500);
+  const g1 = await geoMenu(p, "details.doc-mais");
+  ok("Computador: «⋯» de material junto ao fim da janela abre para cima, inteiro", g1.cima && g1.fundo <= g1.limBaixo && g1.topo >= 0, JSON.stringify(g1));
+  await p.screenshot({ path: path.join(OUT, "v030c-materiais-menu-1366.png") });
+  ok("Computador (Materiais): sem erro de página", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
 const f = res.filter((l) => l.startsWith("FALHA")).length;
 console.log(`${res.length - f} OK, ${f} FALHA`);
 process.exit(f ? 1 : 0);
