@@ -1,11 +1,11 @@
 {
-  "version": "0.31.1",
-  "notes": "Opções de impressão no visual do app: nas janelas de impressão (Caderno de erros, Prática, Flashcards, Escrita e Lei Seca), cada opção é uma linha maior e mais fácil de tocar, com a escolha em destaque nos dois temas. No alto contraste do Windows, a opção escolhida e o foco continuam visíveis. Lei Seca no celular: o número do filtro não fica mais sozinho na segunda linha.",
-  "pub_date": "2026-12-08T16:53:45Z",
+  "version": "0.32.0",
+  "notes": "«Ajustar o plano»: no Planejamento, o botão «Corrigir» virou «Ajustar o plano» e abre uma tela nova no lugar da grade de campos. Tempo por dia em um toque (1h a 4h) ou digitado em «Outro», nível por disciplina (Nunca vi, Vi pouco, Domino) com a origem da estimativa à vista e «Adiar» para tirar a disciplina do plano. Nada é gravado antes de «Salvar e gerar plano»; o que você mexe vira escolha sua e uma escolha sua nunca é trocada por estimativa.",
+  "pub_date": "2026-12-08T20:05:12Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnYreitKMlNSaVFIL3Y3cVhPSkxaVnRxeHArUk9NcUtRTjlueTd5SFRHeVkyR0tHdzhhcG16QnQ3M1F0Z3hvN3JUTThVM3A0N0ErOWUzVDBZSm9LbFEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzQ4ODA1CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzEuMV94NjQtc2V0dXAuZXhlCm9RZHZQOGpmUCt2ZXpmU0sxSE9DU2JFRHMxK0hSK2IvVmFiaXdwMHNCd0F2aC81V3JzdjBIYXQ5dDNhVFNiK2pXQzNKS0FZYjNRSVdDYjViUFZmSEFBPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.31.1/Mentor.Concurso_0.31.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnVKTnh6R2JXN2MwYmRDOSttdUlzS1lVVFZaa3g1cXFiVG5vcDBjeS8zZW0xcUMyZEV1bGpQN0R2dG5uMGl0VkwvQ01Qb1BZT1J4OTE5UjcyRnROdEF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzYwMjkyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzIuMF94NjQtc2V0dXAuZXhlClI2UTVxUUFRWjdtZnpXRkJhMHFJL2kvRFpmK1hON2dCT1dTU2FMMFRNT0Ywdm40L1hrZUViTHYweU1oVjdRa1JnSUlGOFkwa2tpVjQ4Tmo3eEVyWERnPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.32.0/Mentor.Concurso_0.32.0_x64-setup.exe"
     }
   }
 }
