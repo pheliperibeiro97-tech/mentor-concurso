@@ -363,7 +363,7 @@ function semanaHTML(r) {
       <button type="button" class="btn btn-ia btn-sm no-print" data-action="explicar-semana" ${explicandoSemana ? "disabled" : ""}>${icone("sparkles")} ${explicandoSemana ? "Explicando…" : "Explicar com IA"}</button>
     </div>
     <dl class="acp-semana-lista">${linhas
-      .map((l) => `<div class="acp-semana-linha${l.alerta ? " is-alerta" : ""}"><dt>${esc(l.rot)}</dt><dd><span class="acp-semana-val">${esc(l.txt)}</span>${l.det ? `<span class="acp-semana-det">${esc(l.det)}</span>` : ""}</dd></div>`)
+      .map((l) => `<div class="acp-semana-linha${l.alerta ? " is-alerta" : ""}"><dt>${esc(l.rot)}</dt><dd><span class="acp-semana-val">${esc(l.txt)}</span>${l.det ? `<span class="acp-semana-det">${esc(l.det)}</span>` : ""}${l.semDia ? `<span class="acp-semana-det acp-semana-semdia">${esc(l.semDia)}<span class="no-print"> <span class="u-nowrap">· <button type="button" class="lnk small" data-action="ver-avulsas">Ver nas Tarefas avulsas</button></span></span></span>` : ""}</dd></div>`)
       .join("")}</dl>
     <details class="cad-como-feito acp-semana-ia-recebe no-print" ${semanaIaInfoAberta ? "open" : ""}>
       <summary>${icone("info")} O que a IA recebe?</summary>
@@ -543,6 +543,8 @@ export default function renderDiagnostico(root, app) {
     },
     "acp-semana-ia-fechar": () => { semanaIA = null; app.refresh(); },
     "semana-ir": (el) => app.navigate(el.getAttribute("data-rota")),
+    // Abre o Planejamento já na Lista (avulsas), onde se dá dia às pendentes.
+    "ver-avulsas": () => app.navigate("planejamento", { verAvulsas: true }),
     "hist-periodo": (el) => {
       store.setConfig({ histPeriodo: Number(el.getAttribute("data-v")) || 7, histPeriodoEscolhido: true });
     },

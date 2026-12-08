@@ -50,6 +50,12 @@ export default function renderPlanejamento(root, app) {
     // Sem app.refresh(): o commit já redesenha (microtarefa) e é esse desenho que devolve o foco.
   };
   const plano = store.planoHoje();
+  // Vindo do Acompanhamento («Ver nas Tarefas avulsas», no cartão da semana): abre na Lista
+  // (antes do desenho: a aba vem de tarefasView).
+  if (app.params && app.params.verAvulsas) {
+    app.params.verAvulsas = null;
+    tarefasView = "soltas";
+  }
   // Foco numa tarefa específica (Dossiê): mostra todas e rola até ela.
   let focoMiss = null;
   if (app.params && app.params.focoMissaoId) {
