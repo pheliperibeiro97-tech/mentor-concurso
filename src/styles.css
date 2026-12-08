@@ -10182,11 +10182,19 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 
 /* ===== Etapa 1 do Mentor: fila do chat e o que vai para a IA ===== */
 /* A 2ª mensagem enviada durante uma resposta espera aqui, à vista e cancelável. */
-#chat-panel .chat-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 12px 6px; padding: 7px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: var(--fs-xs); color: var(--muted); background: var(--surface-2); }
+#chat-panel .chat-fila { margin: 0 12px 6px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: var(--fs-xs); color: var(--muted); background: var(--surface-2); max-height: 40vh; overflow-y: auto; }
 #chat-panel .chat-fila[hidden] { display: none; }
-#chat-panel .chat-fila > svg { width: 14px; height: 14px; flex: none; }
-#chat-panel .chat-fila-txt { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
-#chat-panel .chat-fila-x { font-size: var(--fs-xs); min-height: 32px; }
+#chat-panel .chat-fila-cab { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 4px; }
+#chat-panel .chat-fila-cab > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+#chat-panel .chat-fila-lista { list-style: decimal; margin: 0; padding: 0 0 0 22px; }
+#chat-panel .chat-fila-lista li { padding: 0; display: list-item; }
+#chat-panel .chat-fila-lista li > * { vertical-align: middle; }
+#chat-panel .chat-fila-msg { color: var(--text-2); overflow-wrap: anywhere; margin-right: 8px; }
+#chat-panel .chat-fila-x, #chat-panel .chat-fila-todas, #chat-panel .chat-rascunho-ok { font-size: var(--fs-xs); min-height: 32px; }
+#chat-panel .chat-fila-todas { margin-top: 2px; }
+#chat-panel .chat-envio-resumo { margin-top: 6px; }
+#chat-panel .chat-envio-resumo summary { cursor: pointer; }
+#chat-panel .chat-envio-resumo p { margin: 4px 0 0; padding: 6px 8px; border-left: 2px solid var(--border); color: var(--text-2); overflow-wrap: anywhere; }
 /* Rodapé «Enviado ao Google»: uma linha; abrir mostra a lista do que saiu. */
 #chat-panel .chat-envio summary { cursor: pointer; list-style: none; }
 #chat-panel .chat-envio summary::-webkit-details-marker { display: none; }

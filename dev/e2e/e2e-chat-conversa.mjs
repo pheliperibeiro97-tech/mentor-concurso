@@ -33,6 +33,7 @@ await ctx.route("**/*", async (r) => {
   if (/ROTEADOR de comandos/.test(sys)) {
     pedidos.push({ tipo: "roteador", usuario: ultimo, contents });
     const msg = atual(ultimo);
+    if (/^pedido lento de flashcards/i.test(msg)) { await new Promise((ok2) => setTimeout(ok2, 2000)); return json({ acao: "criar_flashcards", params: { origem: "resumo", alvo: "Responsabilidade civil", n: 3 }, resumo: "Criar 3 flashcards do resumo Responsabilidade civil." }).catch(() => {}); }
     if (/^Crie 5 flashcards do resumo/i.test(msg)) return json({ acao: "criar_flashcards", params: { origem: "resumo", alvo: "Responsabilidade civil", n: 5, dificuldade: "medio" }, resumo: "Criar 5 flashcards (nível médio) do resumo Responsabilidade civil." });
     // Só dá para entender «agora 10, mais difíceis» olhando a proposta anterior.
     if (/^agora 10, mais difíceis/i.test(msg)) {
@@ -147,12 +148,85 @@ const res3 = (/RESUMO DO INÍCIO DA CONVERSA[^\n]*\n([\s\S]*?)\n\n/.exec(ult3) |
 ok("o início da conversa vai só como um resumo curto (≤ 600 caracteres)", res3.length > 0 && res3.length <= 600 && /pergunta antiga/.test(res3), `${res3.length} caracteres`);
 ok("a conversa começa com uma fala do aluno (formato que o Gemini espera)", p3 && p3.contents[0].role === "user");
 
+// O resumo exato enviado pode ser conferido na nota (o mesmo texto que saiu na chamada).
+{
+  const visto = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); const r = d && d.querySelector(".chat-envio-resumo"); if (!r) return null; d.open = true; r.open = true; return { rot: r.querySelector("summary").innerText, txt: r.querySelector("p").innerText }; });
+  ok("«Ver o resumo enviado» mostra exatamente o resumo que foi ao Gemini", visto && visto.txt === res3 && new RegExp(`\(${res3.length} caracteres\)`).test(visto.rot), visto ? `${visto.rot} · igual: ${visto.txt === res3}` : "sem o detalhe");
+}
+
 // ---------- 4. Transparência ----------
 const nota = await p.evaluate(() => { const n = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); return n ? n.innerText.replace(/\s+/g, " ") : ""; });
 ok("a nota de envio diz que vai o panorama do seu estudo, não só «a conversa recente»", /panorama do seu estudo/i.test(nota) && /mensagens/i.test(nota), nota.slice(0, 200));
 const detalhe = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); if (!d) return ""; d.open = true; return d.innerText.replace(/\s+/g, " "); });
 ok("o detalhe lista o que vai: metas, desempenho, plano, memória, trechos, nomes ao roteador", ["metas", "disciplina", "plano", "memória", "trecho", "tópicos"].every((k) => detalhe.toLowerCase().includes(k)), detalhe.slice(0, 240));
 await p.screenshot({ path: path.join(OUT, "chat-conversa-envio.png") });
+
+// ---------- 5. «Limpar conversa» durante uma resposta: ela não pode voltar ----------
+const fimDe = (re) => p.waitForFunction((src) => !new RegExp(src).test(document.getElementById("chat-msgs").innerText), re, { timeout: 100 }).catch(() => {});
+await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x"); await p.click("[data-tb-mentor]"); await p.waitForTimeout(300);
+{
+  await envia("primeira pergunta que vou apagar");
+  await p.waitForTimeout(700); // a resposta lenta (2,5 s) está chegando
+  await envia("mensagem na fila que também some");
+  await p.waitForTimeout(150);
+  await p.click(".chat-limpar");
+  await p.waitForTimeout(3500);
+  const h = await historico();
+  const tela = await p.evaluate(() => document.getElementById("chat-msgs").innerText);
+  ok("limpar durante a resposta: nada volta ao histórico", h.length === 0, JSON.stringify(h));
+  ok("limpar durante a resposta: a resposta não reaparece na tela", !/Resposta UM|primeira pergunta que vou apagar/.test(tela) && /Como posso ajudar/.test(tela), tela.replace(/\s+/g, " ").slice(0, 80));
+  ok("limpar também esvazia a fila (a mensagem dela não é enviada)", !pedidos.some((x) => /mensagem na fila que também some/.test(x.usuario)) && (await p.evaluate(() => document.querySelector(".chat-fila").hidden)));
+}
+{
+  const f0 = await nFlash();
+  await envia("pedido lento de flashcards do resumo");
+  await p.waitForTimeout(600); // o roteador demora 2 s
+  await p.click(".chat-limpar");
+  await p.waitForTimeout(2600);
+  const props = await p.locator("#chat-msgs .chat-acao").count();
+  ok("limpar enquanto o roteador decide: a proposta não aparece nem entra no histórico", props === 0 && (await historico()).length === 0 && (await nFlash()) === f0, `${props} proposta(s) · ${(await historico()).length} registro(s)`);
+}
+
+// ---------- 6. Fila com várias mensagens: cada uma à vista, «Tirar» de uma só ----------
+{
+  await envia("primeira pergunta para a fila");
+  await p.waitForTimeout(400);
+  for (const t of ["fila A", "fila B", "fila C"]) { await envia(t); await p.waitForTimeout(120); }
+  const itens = await p.evaluate(() => [...document.querySelectorAll(".chat-fila-lista li .chat-fila-msg")].map((x) => x.textContent));
+  ok("a fila mostra as 3 mensagens, na ordem", itens.join("|") === "fila A|fila B|fila C", itens.join("|"));
+  await p.click('.chat-fila-x[data-i="1"]');
+  const depois = await p.evaluate(() => [...document.querySelectorAll(".chat-fila-lista li .chat-fila-msg")].map((x) => x.textContent));
+  ok("«Tirar» na 2ª remove só ela e devolve o texto ao campo", depois.join("|") === "fila A|fila C" && (await p.inputValue("#chat-in")) === "fila B", `${depois.join("|")} · campo «${await p.inputValue("#chat-in")}»`);
+  const rotTodas = await p.locator(".chat-fila-todas").innerText().catch(() => "");
+  ok("com 2 ou mais, o botão diz que tira todas e quantas", rotTodas === "Tirar todas da fila (2)", rotTodas);
+  await p.click(".chat-fila-todas");
+  const dlg = await p.locator(".modal-overlay .modal-msg").innerText().catch(() => "");
+  ok("a confirmação diz que tira todas e que nenhuma será enviada", /Tirar as 2 mensagens da fila\? Nenhuma delas será enviada/.test(dlg), dlg);
+  await p.click('.modal-overlay [data-c="ok"]'); await p.waitForTimeout(300);
+  ok("confirmado: fila vazia e o texto de todas no campo", (await p.evaluate(() => document.querySelector(".chat-fila").hidden)) && (await p.inputValue("#chat-in")) === "fila B\nfila A\nfila C", JSON.stringify(await p.inputValue("#chat-in")));
+  await p.fill("#chat-in", "");
+  await p.waitForTimeout(2800);
+  ok("nenhuma das mensagens tiradas foi enviada", !pedidos.some((x) => /fila [ABC]/.test(x.usuario)));
+}
+
+// ---------- 7. Fechar o app com mensagens na fila: voltam como rascunho, sem envio ----------
+{
+  await envia("primeira pergunta antes de fechar");
+  await p.waitForTimeout(400);
+  await envia("rascunho 1"); await envia("rascunho 2");
+  await p.waitForTimeout(200);
+  const n0 = pedidos.length;
+  await p.reload(); await p.waitForTimeout(2500);
+  await p.click("[data-tb-mentor]").catch(() => p.evaluate(() => window.app.perguntarNoChat())); await p.waitForTimeout(500);
+  const campo = await p.inputValue("#chat-in");
+  const aviso = await p.evaluate(() => { const a = document.querySelector(".chat-rascunho"); return a && !a.hidden ? a.innerText.replace(/\s+/g, " ") : ""; });
+  await p.waitForTimeout(2500);
+  ok("depois de fechar e abrir, as mensagens da fila voltam para o campo", campo === "rascunho 1\nrascunho 2", JSON.stringify(campo));
+  ok("e um aviso diz que nada foi enviado", /voltaram para o campo/.test(aviso) && /Nada foi enviado/.test(aviso), aviso);
+  ok("o rascunho não é enviado sozinho", !pedidos.slice(n0).some((x) => /rascunho [12]/.test(x.usuario)));
+  ok("o rascunho sai do armazenamento depois de voltar ao campo", await p.evaluate(() => localStorage.getItem("mentorChatFilaPendente") === null));
+  await p.fill("#chat-in", "");
+}
 
 ok("sem erros de página", erros.length === 0, erros.join(" | "));
 await ctx.close();
