@@ -399,7 +399,8 @@ button, input, select, textarea { font-family: inherit; }
    de toda tela (e a barra inferior fixa) para baixo da dobra, com a rolagem "pulando" a cada
    arrasto. O 100vh fica como reserva para navegador sem suporte a dvh. */
 #app { position: relative; z-index: 1; height: 100vh; height: 100dvh; }
-.shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); height: 100vh; height: 100dvh; }
+/* A linha tem a altura da janela: com muitas seções abertas, quem rola é o menu (.nav), não a página inteira. */
+.shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; }
 .sidebar {
   background: var(--side-bg-1);
   color: var(--side-text-soft); display: flex; flex-direction: column;
@@ -472,7 +473,9 @@ button, input, select, textarea { font-family: inherit; }
 .ob-tag-opt { color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); }
 /* Coluna principal = barra de comando (topo, fixa) + conteúdo rolável abaixo. */
 .main-col { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.content { overflow-y: auto; padding: 30px clamp(18px, 3.2vw, 48px) 64px; max-width: 1480px; width: 100%; margin: 0 auto; box-sizing: border-box; flex: 1 1 auto; }
+/* Largura ÚNICA para todas as telas (não criar max-width por rota): texto longo se limita no próprio bloco.
+   O espaço da barra de rolagem fica sempre reservado: tela curta e tela longa têm a mesma largura. */
+.content { overflow-y: auto; scrollbar-gutter: stable; padding: 30px clamp(18px, 3.2vw, 48px) 64px; max-width: 1480px; width: 100%; margin: 0 auto; box-sizing: border-box; flex: 1 1 auto; }
 
 /* ===== Barra de comando no topo (gatilho visível da paleta ⌘K) ===== */
 .topbar { flex: none; padding: 8px 0; border-bottom: 1px solid var(--border); background: var(--surface); }
@@ -1213,9 +1216,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .foco-mais-menu .lnk { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-radius: var(--radius-sm); color: var(--text); text-align: left; }
 .foco-mais-menu .lnk:hover { background: var(--surface-2); text-decoration: none; }
 .hoje-data { font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-medium); }
-/* Redesign C13: largura de leitura por tela (conteúdo útil 1120 px; Mentor 1320 px por causa do chat). */
-.content[data-rota="hoje"], .content[data-rota="planejamento"] { max-width: calc(1120px + 2 * clamp(18px, 3.2vw, 48px)); }
-.content[data-rota="mentor"] { max-width: calc(1320px + 2 * clamp(18px, 3.2vw, 48px)); }
 .foco-eyebrow { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.14em; text-transform: uppercase; color: var(--cor, var(--muted)); }
 .foco-fase { font-size: var(--fs-3xl); font-weight: var(--fw-black); letter-spacing: -0.035em; color: var(--text); line-height: 1.08; margin-top: 4px; }
 .foco-desc { color: var(--text-2); margin: 6px 0 18px; max-width: 54ch; font-size: var(--fs-base); }
@@ -6488,7 +6488,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   /* Dia da semana: rótulo de 116px numa coluna fixa deixava ~156px para a tarefa inteira
      (caixa + título + tempo + mover + editar + remover). Vira cabeçalho em cima. */
   .dia-linha { flex-direction: column; }
-  .dia-rotulo { width: 100%; flex-direction: row; align-items: center; gap: 8px;
+  .dia-rotulo { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px;
     border-right: 0; border-bottom: 1px solid var(--border); border-radius: 11px 11px 0 0; }
 }
 
@@ -10252,7 +10252,21 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
    da semana, «Ajustar» com menu ⋯, confirmação com destinos e baralho, check-in
    no Hoje e etiqueta de assunto no chat. Sem cartão dentro de cartão.
    ========================================================================== */
-.mt { max-width: 980px; }
+/* A tela usa a largura padrão; quem se limita é o texto corrido (--mt-leitura). A divisão em colunas
+   depende do espaço do conteúdo (menu fixo ou recolhido), não da janela: por isso @container. */
+.mentor-layout { container: mentor / inline-size; }
+.mt { --mt-leitura: 72ch; }
+.mt .page-head .sub, .mt .page-head .mt-modo, .mt-cont, .mt-pri b, .mt-pri span, .mt-avisos .mt-modo, .mt-leve-corpo, .mt-it-tx > *,
+.mt .mem-lista .mem-item > *, .mentor-sec-corpo p { max-width: var(--mt-leitura); }
+.mt .page-head .sub { text-wrap: balance; }
+@container mentor (min-width: 1000px) {
+  .mt-corpo { display: grid; grid-template-columns: minmax(260px, 25%) minmax(0, 1fr); gap: 40px; align-items: start; }
+  .mt-estado { padding-top: 20px; }
+  .mt .mt-estado .mt-ind { grid-template-columns: 1fr; }
+  .mt .mt-estado .mt-ind > div { padding: 12px 0; }
+  .mt .mt-estado .mt-ind > div + div { border-left: 0; border-top: 1px solid var(--border); }
+  .mt-grps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; align-items: start; }
+}
 .mt-sub { margin: 2px 0 0; }
 .mt-sec-t { font-size: var(--fs-md); font-weight: var(--fw-semibold); margin: 0 0 4px; letter-spacing: -0.01em; }
 /* Indicadores: uma linha leve, com fio em cima e embaixo e separadores discretos */

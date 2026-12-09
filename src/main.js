@@ -672,6 +672,7 @@ function render(preservarScroll = true) {
   // Preserva a posição de rolagem entre re-renders (ex.: expandir uma disciplina),
   // para a tela não "pular" para o topo. Ao navegar, preservarScroll=false.
   const scrollAnterior = preservarScroll ? document.getElementById("content")?.scrollTop || 0 : 0;
+  const navRolagem = root.querySelector(".sidebar .nav")?.scrollTop || 0; // o menu fica onde estava, também ao navegar
   if (cleanupAtual) {
     try { cleanupAtual(); } catch (_) {}
     cleanupAtual = null;
@@ -718,6 +719,18 @@ function render(preservarScroll = true) {
     </div>
     <div class="nav-backdrop" id="nav-backdrop"></div>
     ${bottomBarHTML()}`;
+
+  const nav = root.querySelector(".sidebar .nav");
+  if (nav) {
+    nav.scrollTop = navRolagem;
+    // Na troca de tela (paleta, links), o item ativo aparece mesmo com o menu rolado.
+    const ativo = rotaAtual !== rotaRenderizada && nav.querySelector(".nav-item.ativo");
+    if (ativo) {
+      const n = nav.getBoundingClientRect(), a = ativo.getBoundingClientRect();
+      if (a.top < n.top) nav.scrollTop -= n.top - a.top;
+      else if (a.bottom > n.bottom) nav.scrollTop += a.bottom - n.bottom;
+    }
+  }
 
   const fecharDrawer = () => document.body.classList.remove("nav-aberta");
 

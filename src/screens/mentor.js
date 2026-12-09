@@ -326,7 +326,9 @@ function inicioHTML(store, plano, hoje, iaOn) {
     </div>
     ${iaOn ? "" : `<div class="mentor-sem-ia" role="status"><span class="msi-ico">${icone("plug")}</span><span class="msi-txt"><b>Sem IA conectada.</b> A análise nova precisa de uma IA; o Gemini tem chave gratuita.${plano ? " A última proposta salva continua abaixo." : ""}</span><button class="lnk msi-acao" data-action="ir-kpi" data-rota="config">Conectar →</button></div>`}
     ${resultadoHTML()}
-    ${comoEstaHTML(store, hoje)}
+    <div class="mt-corpo">
+    <section class="mt-estado" aria-labelledby="mt-estado-t">${comoEstaHTML(store, hoje)}</section>
+    <div class="mt-principal">
     <section class="card mt-prop" id="mentor-plano-slot" aria-labelledby="mt-prop-t">${propostaHTML(store, plano, hoje, iaOn)}</section>
     ${plano && (plano.analise || (plano.atencao || []).length || (plano.melhorar || []).length) ? `<details class="mt-leve"><summary>${icone("chevron-right")} Ler a análise completa${cortesDe(plano).length ? ` <span class="mt-leve-n">· ${plural(cortesDe(plano).length, "trecho corrigido", "trechos corrigidos")} pelo app</span>` : ""}</summary>
       <div class="mt-leve-corpo">
@@ -340,6 +342,8 @@ function inicioHTML(store, plano, hoje, iaOn) {
       ${secao("memoria", "O que o Mentor sabe de você", memPend ? plural(memPend, "hipótese para confirmar", "hipóteses para confirmar") : memVig.length ? plural(memVig.length, "item", "itens") : "", memoriaHTML(store))}
       ${secao("historico", "Histórico de propostas", recs.length ? `${recs.length} · você seguiu ${recs.filter((r) => r.decisao === "seguida").length}` : "", recomendacoesHTML(store))}
       ${secao("autonomia", "Quanto o Mentor faz sozinho", esc(nivelAut), autonomiaHTML(store))}
+    </div>
+    </div>
     </div>`;
 }
 
@@ -371,7 +375,7 @@ function comoEstaHTML(store, hoje) {
     tend = `<span class="mt-tend-ico" aria-hidden="true">${icone("info")}</span><div class="mt-tend-tx"><span class="mt-tend-t">Sem tendência ainda</span><small>${plural(t.nAtualTotal, "questão", "questões")} nesta quinzena, ${t.nAntTotal} na anterior: ${t.nAtualTotal >= 10 && t.nAntTotal >= 10 ? "poucas por disciplina" : "poucas"} para comparar</small>`;
   }
   return `
-    <h2 class="mt-sec-t">Como você está</h2>
+    <h2 class="mt-sec-t" id="mt-estado-t">Como você está</h2>
     <div class="mt-ind">
       ${cel("Tempo na semana", s.metaMin ? `${fmtMin(s.feitoMin)} de ${fmtMin(s.metaMin)}` : fmtMin(s.feitoMin), `${s.pct !== null ? `${s.pct}% da meta` : "sem meta semanal"} · ${s.dia}º dia de 7`, "Acompanhamento", "diagnostico")}
       ${a.medido
@@ -405,6 +409,18 @@ function propostaHTML(store, plano, hoje, iaOn) {
 }
 
 // ---------- ajustar ----------
+// Divide os grupos em duas colunas de altura parecida SEM mudar a ordem (a do teclado e a do celular,
+// onde as colunas ficam uma embaixo da outra). O título do grupo conta como um item.
+function emDuasColunas(grupos) {
+  if (grupos.length < 2) return [grupos];
+  const peso = (l) => l.reduce((n, [, itens]) => n + itens.length + 1, 0);
+  let corte = 1, menor = Infinity;
+  for (let i = 1; i < grupos.length; i++) {
+    const dif = Math.abs(peso(grupos.slice(0, i)) - peso(grupos.slice(i)));
+    if (dif < menor) { menor = dif; corte = i; }
+  }
+  return [grupos.slice(0, corte), grupos.slice(corte)];
+}
 function ajustarHTML(store, plano, hoje, iaOn) {
   const todos = itensDaProposta(plano, hoje);
   const entram = todos.filter((x) => !x.fora);
@@ -442,7 +458,7 @@ function ajustarHTML(store, plano, hoje, iaOn) {
   return `
     <button class="lnk mt-volta" data-action="mt-voltar">${icone("chevron-left")} Mentor</button>
     <div class="page-head"><div><h1>Ajustar a proposta</h1><p class="sub">${entram.length} de ${plural(todos.length, "item", "itens")} ${entram.length === 1 ? "entra" : "entram"} · os ajustes ficam salvos na proposta; nos destinos, só entra o que você aplicar</p><p class="mt-modo">${esc(autoTexto(store, plano))}</p></div></div>
-    ${grupos.map(([g, l]) => `<div class="mt-grp"><p class="mt-grp-t">${esc(g.grupo)} <span>${l.filter((x) => !x.fora).length} de ${l.length}</span></p>${l.map(item).join("")}</div>`).join("")}
+    <div class="mt-grps">${emDuasColunas(grupos).map((col) => `<div class="mt-grps-c">${col.map(([g, l]) => `<div class="mt-grp"><p class="mt-grp-t">${esc(g.grupo)} <span>${l.filter((x) => !x.fora).length} de ${l.length}</span></p>${l.map(item).join("")}</div>`).join("")}</div>`).join("")}</div>
     <div class="mt-barra">
       <button class="btn btn-primary" data-action="mt-revisar"${entram.length ? "" : " disabled"}>Revisar e aplicar ${plural(entram.length, "item", "itens")}…</button>
       <button class="btn btn-ghost" data-action="mt-voltar">Voltar</button>
