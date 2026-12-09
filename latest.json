@@ -1,11 +1,11 @@
 {
-  "version": "0.32.0",
-  "notes": "«Ajustar o plano»: no Planejamento, o botão «Corrigir» virou «Ajustar o plano» e abre uma tela nova no lugar da grade de campos. Tempo por dia em um toque (1h a 4h) ou digitado em «Outro», nível por disciplina (Nunca vi, Vi pouco, Domino) com a origem da estimativa à vista e «Adiar» para tirar a disciplina do plano. Nada é gravado antes de «Salvar e gerar plano»; o que você mexe vira escolha sua e uma escolha sua nunca é trocada por estimativa.",
-  "pub_date": "2026-12-08T20:05:12Z",
+  "version": "0.33.0",
+  "notes": "Mentor novo: proposta curta, você decide cada tarefa.",
+  "pub_date": "2026-12-09T15:14:50Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnVKTnh6R2JXN2MwYmRDOSttdUlzS1lVVFZaa3g1cXFiVG5vcDBjeS8zZW0xcUMyZEV1bGpQN0R2dG5uMGl0VkwvQ01Qb1BZT1J4OTE5UjcyRnROdEF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzYwMjkyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzIuMF94NjQtc2V0dXAuZXhlClI2UTVxUUFRWjdtZnpXRkJhMHFJL2kvRFpmK1hON2dCT1dTU2FMMFRNT0Ywdm40L1hrZUViTHYweU1oVjdRa1JnSUlGOFkwa2tpVjQ4Tmo3eEVyWERnPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.32.0/Mentor.Concurso_0.32.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmh4c2hLZDhuVzZpRGJZNkROeW9la2lhamkzanc4eVJnTkVhQW14ZG5LeUdwZ2I0UzVtZHdqQk82SmdRcDhIZk5rbWdxMFYrMGUzNnRBSEVveXV6NVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODI5MjgyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzMuMF94NjQtc2V0dXAuZXhlCkVOR1YrSXV2NFExUVFqaHdXakcyWkdERTZHZkpMOEVoczAwdUlzd0JVR0pmQ0h6WkkxbndGUzc5OU5RSkNyYTd3RHZEbzhSVmhCSjZSWmxPTTVBZkF3PT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.33.0/Mentor.Concurso_0.33.0_x64-setup.exe"
     }
   }
 }
