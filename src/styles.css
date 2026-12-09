@@ -6166,7 +6166,8 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 @media (hover: none) {
   /* legendas dos modos foco (quiz/flashcards/simulado/revisões/leitura), barra de atalhos,
      selos de tecla nas alternativas/notas, rodapé da paleta e o kbd da barra de comando. */
-  .fq-rodape,
+  /* O rodapé da Lei Seca tem botões (lido, favorito, IA, níveis…): ali some só a legenda. */
+  .fq-rodape:not(:has(.lf-barra, .cl-barra)),
   .lf-legenda,
   .fc-atalhos,
   .alt-key,
@@ -6567,6 +6568,41 @@ body:has(#crono-fab.ativo) .fc-foco .fq-palco { padding-inline: 164px; }
   body:has(.fc-foco) :is(#chat-fab, #crono-fab, #lem-fab) { right: calc(18px + env(safe-area-inset-right)); }
   body:has(.fc-foco) #lem-fab { bottom: calc(66px + env(safe-area-inset-bottom)); }
   body:has(.fc-foco) #crono-fab { bottom: calc(122px + env(safe-area-inset-bottom)); }
+}
+
+/* ----- 11b. Lei Seca em foco no celular: ações numa linha só e painel «Aa» inteiro na tela ----- */
+@media (max-width: 900px) {
+  .fq-rodape:has(.lf-barra, .cl-barra) { padding: 8px 12px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+  .lf-barra { position: relative; }
+  .lf-barra .lf-cfg { position: static; }
+  .lf-barra .lf-cfg-pop { position: absolute; inset: auto 0 calc(100% + 12px); width: min(340px, 100%); max-width: none; margin-inline: auto; max-height: calc(100dvh - 240px); overflow-y: auto; text-align: left; }
+}
+@media (max-width: 560px) {
+  .lf-barra, .lf-acoes { width: 100%; }
+  .lf-acoes { flex-wrap: nowrap; gap: 0; justify-content: space-between; max-width: 400px; }
+  .lf-acoes .lf-sep { display: none; }
+  .lf-acoes .lfoco-btn, .lf-acoes .lf-cfg > summary.lfoco-btn { width: 42px; height: 44px; }
+  .lf-acoes .lfoco-btn { flex-shrink: 1; }
+}
+@media (hover: none) {
+  .cl-barra .cl-nivel, .lf-barra .lf-modo { min-height: 40px; }
+  .cl-barra .cl-acoes :is(.btn, .lfoco-btn) { min-height: 44px; min-width: 44px; }
+}
+@media (min-width: 561px) and (max-width: 900px) and (max-height: 500px) {
+  .lf-barra, .cl-barra { flex-direction: row; justify-content: center; gap: 16px; }
+  .lf-barra .lf-cfg-pop { max-height: calc(100dvh - 160px); }
+}
+
+/* ----- 11c. Modo Foco: o aviso passageiro não cobre a questão -----
+   Ele fica no fim da área de leitura, acima do rodapé e dos flutuantes; se o conteúdo chegaria até
+   ali, o palco encolhe enquanto o aviso dura (ui.js mede e define as duas variáveis). */
+.fc-foco .fq-palco { margin-bottom: var(--foco-avisos, 0px); }
+/* No computador o cartão rola por dentro: encolhe junto, para a última alternativa continuar alcançável. */
+@media (min-width: 901px) { .fq-card--ia, .fq-qcard:not(.fq-simcard), .fq-revcard { max-height: calc(100dvh - 150px - var(--foco-avisos, 0px)); } }
+body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); max-height: 40dvh; justify-content: flex-end; }
+@media (min-width: 561px) and (max-width: 900px) and (max-height: 500px) {
+  body:has(.fc-foco) #toasts { right: calc(84px + env(safe-area-inset-right)); left: 24px; }
+  body:has(.fc-foco):has(#crono-fab.ativo) #toasts { right: calc(150px + env(safe-area-inset-right)); }
 }
 
 /* ----- 12. Edital: acervo do topico visivel no toque -----

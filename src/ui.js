@@ -42,8 +42,40 @@ function containerToasts() {
     cont.setAttribute("aria-live", "polite");
     cont.setAttribute("aria-atomic", "false");
     document.body.appendChild(cont);
+    if (typeof ResizeObserver === "function") {
+      obsAvisos = new ResizeObserver(ajustarAvisosFoco);
+      palcoVisto = null; obsAvisos.observe(cont);
+      window.addEventListener("resize", ajustarAvisosFoco);
+    }
   }
   return cont;
+}
+
+// Modo foco: o aviso não cobre o texto. Ele fica no fim do palco (acima do rodapé e dos
+// flutuantes) e, se o conteúdo chegaria até ali, o palco encolhe a altura do aviso enquanto ele
+// dura. Com espaço livre embaixo do cartão, nada se mexe.
+let obsAvisos = null;
+let palcoVisto = null;
+export function ajustarAvisosFoco() {
+  const cont = qs("#toasts"), palco = qs(".fc-foco .fq-palco"), raiz = document.documentElement;
+  if (palco !== palcoVisto) { // cada tela recria o palco: passa a observar o atual
+    if (palcoVisto && obsAvisos) { obsAvisos.disconnect(); if (cont) obsAvisos.observe(cont); }
+    palcoVisto = palco;
+    if (palco && obsAvisos) { obsAvisos.observe(palco); if (palco.firstElementChild) obsAvisos.observe(palco.firstElementChild); }
+  }
+  const alto = cont && palco ? cont.offsetHeight : 0;
+  if (!alto && !raiz.style.getPropertyValue("--foco-avisos")) return;
+  // Mede sem o recuo do aviso e devolve a rolagem: quem lia o fim continua vendo o fim.
+  const rolam = palco ? [palco, ...palco.querySelectorAll(".fq-qcard, .fq-revcard")] : [];
+  const onde = rolam.map((e) => [e, e.scrollTop, e.scrollTop > 0 && e.scrollTop + e.clientHeight >= e.scrollHeight - 2]);
+  raiz.style.removeProperty("--foco-avisos");
+  if (alto) {
+    const r = palco.getBoundingClientRect();
+    const livre = (r.height - (palco.firstElementChild?.offsetHeight || 0)) / 2; // o palco centraliza
+    raiz.style.setProperty("--foco-avisos-base", `${Math.round(window.innerHeight - r.bottom)}px`);
+    raiz.style.setProperty("--foco-avisos", livre >= alto + 12 ? "0px" : `${alto + 8}px`);
+  }
+  for (const [e, y, noFim] of onde) e.scrollTop = noFim ? e.scrollHeight : y;
 }
 
 // opts (opcional): { acaoLabel, onAcao, duracao } — mostra um botão de 1 toque no toast.
