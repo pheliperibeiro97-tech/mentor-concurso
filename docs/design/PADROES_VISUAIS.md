@@ -24,6 +24,17 @@ O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é 
 - **Avulsas** («Minha ordem»): no computador, só arrastar; as setas ↑ ↓ aparecem só no toque. Não pôr setas no computador.
 - **Tarefas com dia**: a ordem dentro do dia é manual (arrastar dentro do dia; setas no toque; Alt+↑/↓ no teclado). Mover para outro dia é outra ação (arrastar para outro dia, «Agendar»), separada da ordenação.
 
+## Largura das telas (09/12/2026)
+
+- **Uma largura só para todas as telas**, a de `.content`, alinhada à barra do topo. Não criar `max-width` por rota (`.content[data-rota=…]`) nem no bloco raiz da tela.
+- O espaço da barra de rolagem fica sempre reservado (`scrollbar-gutter: stable`): tela curta e tela longa têm a mesma largura.
+- Em tela larga, reorganizar em colunas; quem se limita é o **texto corrido** (no Mentor, `--mt-leitura`, 72ch), não a tela.
+- A página nunca rola: rolam o conteúdo (`.content`) e o menu (`.nav`), cada um por dentro.
+- **Barra fixa embaixo**: encosta na borda, opaca e depois do último item; o recuo inferior é dela, não da tela.
+- Texto que vem do usuário (nome de arquivo, questão, cartão, lei) quebra em qualquer ponto (`overflow-wrap: anywhere`): endereço não tem espaço.
+- **Modo foco**: os botões flutuantes têm espaço próprio, fora da área que rola (faixa embaixo no celular em pé; margem lateral no computador e no celular deitado). Recuo só no fim da rolagem não basta: no meio dela o botão cobre o texto. No celular, só o palco rola, não o cartão (exceções: cartão do simulado e flashcard). `e2e-foco-flutuantes.mjs` percorre a rolagem inteira.
+- `e2e-largura.mjs` mede todas as telas, vazias e preenchidas (`popular-cheio.mjs`).
+
 ## Blocos de página
 
 - Planejamento é **plano** (seções sobre o fundo, com título e divisória), sem cartões brancos soltos.
