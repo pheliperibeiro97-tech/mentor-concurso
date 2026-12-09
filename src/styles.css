@@ -4541,6 +4541,21 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-acao-txt { margin: 0 0 8px; line-height: 1.4; }
 .chat-acao-btns { display: flex; gap: 8px; }
 .chat-acao-feito { color: var(--success); border-top: none; padding-top: 0; margin-top: 6px; font-weight: var(--fw-medium); }
+/* Fonte curta: aviso e escolha, sem nada gravado (oferecerFonteCurta em chat.js) */
+.chat-fonte-curta .chat-nota { color: var(--text-2); }
+.chat-fonte-curta .chat-nota .ico { width: 14px; height: 14px; vertical-align: -2px; color: var(--warn-ink, var(--muted)); }
+.chat-fonte-curta .chat-fonte-curta-det { border-top: none; padding-top: 0; margin-top: 4px; color: var(--muted); }
+.chat-fonte-curta .chat-acao-btns { flex-wrap: wrap; }
+.chat-fonte-curta-t { color: var(--text); font-weight: var(--fw-medium); }
+/* Janela de decisão das telas (fc-decisao.js): opções em coluna, cada uma com o que faz */
+.fc-decisao { max-width: 520px; }
+.fc-decisao .modal-msg { display: flex; gap: 8px; align-items: flex-start; font-weight: var(--fw-semibold); }
+.fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
+.fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+.fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.fc-decisao-opcoes .btn { justify-content: flex-start; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
+.fc-decisao-opcoes .btn small { font-weight: var(--fw-regular); font-size: var(--fs-xs); opacity: 0.85; }
 .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); background: var(--surface); padding: 12px; gap: 8px; align-items: flex-end; }
 .chat-input textarea { flex: 1; margin: 0; resize: none; border-radius: 12px; max-height: 90px; border-radius: 10px; min-height: 42px; padding: 10px 12px; line-height: 1.4; }
 .chat-input button { width: 42px; border: none; border-radius: 12px; background: var(--primary); color: var(--on-primary); cursor: pointer; font-size: var(--fs-lg); transition: background var(--dur-1); flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
@@ -10180,6 +10195,36 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .diag2-tempos { flex-wrap: wrap; }
 }
 
+/* ===== Etapa 1 do Mentor: fila do chat e o que vai para a IA ===== */
+/* A 2ª mensagem enviada durante uma resposta espera aqui, à vista e cancelável. */
+#chat-panel .chat-fila { margin: 0 12px 6px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); font-size: var(--fs-xs); color: var(--muted); background: var(--surface-2); max-height: 40vh; overflow-y: auto; }
+#chat-panel .chat-fila[hidden] { display: none; }
+#chat-panel .chat-fila-cab { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 4px; }
+#chat-panel .chat-fila-cab > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+#chat-panel .chat-fila-lista { list-style: decimal; margin: 0; padding: 0 0 0 22px; }
+#chat-panel .chat-fila-lista li { padding: 0; display: list-item; }
+#chat-panel .chat-fila-lista li > * { vertical-align: middle; }
+#chat-panel .chat-fila-msg { color: var(--text-2); overflow-wrap: anywhere; margin-right: 8px; }
+#chat-panel .chat-fila-x, #chat-panel .chat-fila-todas, #chat-panel .chat-rascunho-ok { font-size: var(--fs-xs); min-height: 32px; }
+#chat-panel .chat-fila-todas { margin-top: 2px; }
+#chat-panel .chat-envio-resumo { margin-top: 6px; }
+#chat-panel .chat-envio-resumo summary { cursor: pointer; }
+#chat-panel .chat-envio-resumo p { margin: 4px 0 0; padding: 6px 8px; border-left: 2px solid var(--border); color: var(--text-2); overflow-wrap: anywhere; }
+/* Rodapé «Enviado ao Google»: uma linha; abrir mostra a lista do que saiu. */
+#chat-panel .chat-envio summary { cursor: pointer; list-style: none; }
+#chat-panel .chat-envio summary::-webkit-details-marker { display: none; }
+#chat-panel .chat-envio summary svg { width: 12px; height: 12px; vertical-align: -2px; }
+#chat-panel .chat-envio summary:focus-visible, #chat-panel .chat-envio-info summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+#chat-panel .chat-envio-lista { margin: 6px 0 2px; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-2); }
+#chat-panel .chat-envio-lista b { color: var(--text); font-weight: var(--fw-semibold); }
+/* Na saudação: o mesmo conteúdo, antes do 1º envio. */
+#chat-panel .chat-envio-info { margin-top: 12px; font-size: var(--fs-xs); }
+#chat-panel .chat-envio-info summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--muted); font-weight: var(--fw-medium); padding: 6px 2px; min-height: 32px; }
+#chat-panel .chat-envio-info summary::-webkit-details-marker { display: none; }
+#chat-panel .chat-envio-info summary:hover { color: var(--text); }
+#chat-panel .chat-envio-info summary > span { flex: 1; }
+#chat-panel .chat-envio-info summary svg { width: 14px; height: 14px; flex: none; transition: transform var(--dur-1); }
+#chat-panel .chat-envio-info[open] summary svg:last-child { transform: rotate(90deg); }
 /* Tarefas pendentes sem dia (cartão «Sua semana»). No computador, texto · link na mesma linha;
    em tela estreita o link vai para uma linha própria e o separador some (nunca fica sozinho
    no começo ou no fim de uma linha). */
@@ -10191,3 +10236,17 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .acp-semdia-sep { display: none; }
   .acp-semdia-acao .lnk { min-height: 32px; display: inline-flex; align-items: center; }
 }
+
+/* Revisão 4 do #163: no chat, a oferta de fonte curta deixa à vista o resumo e as escolhas; o resto em «Ver detalhes». */
+.chat-fonte-curta-nada { font-weight: var(--fw-semibold); color: var(--text); }
+.chat-fc-detalhes { margin-top: 4px; }
+.chat-fc-detalhes summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); padding: 4px 2px; border-radius: var(--radius-xs); }
+.chat-fc-detalhes summary::-webkit-details-marker { display: none; }
+.chat-fc-detalhes summary:hover { color: var(--text); }
+.chat-fc-detalhes summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.chat-fc-detalhes summary .ico, .chat-fc-detalhes summary svg { width: 12px; height: 12px; transition: transform var(--dur-1); }
+.chat-fc-detalhes[open] summary .ico, .chat-fc-detalhes[open] summary svg { transform: rotate(90deg); }
+
+/* 360 px: os botões da oferta quebram linha dentro da caixa; no misto, a composição desce inteira. */
+.chat-fonte-curta-opcoes .btn { white-space: normal; max-width: 100%; height: auto; min-height: 32px; text-align: left; flex-wrap: wrap; column-gap: 0.3em; row-gap: 2px; justify-content: flex-start; }
+.chat-fonte-curta-opcoes .chat-fc-rot { white-space: nowrap; }

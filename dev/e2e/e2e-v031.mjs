@@ -192,10 +192,10 @@ const conteudo = (p) => p.locator("#content");
     const card = document.querySelector(".acp-semana-card").textContent.replace(/\s+/g, " ");
     const titulo = document.querySelector(".acp-semana-datas").textContent.trim();
     const texto = m.textoResumoSemana(r);
-    const pedacos = [m.periodoSemana(r), ...m.linhasResumoSemana(r).flatMap((l) => [l.rot, l.txt, l.det].filter(Boolean))];
+    const pedacos = [m.periodoSemana(r), ...m.linhasResumoSemana(r).flatMap((l) => [l.rot, l.txt, l.det, l.semDia].filter(Boolean))];
     const faltam = pedacos.filter((x) => !card.includes(x));
     // cada linha do texto é montada só com esses pedaços
-    const sobra = texto.split("\n").map((l, i) => (i === 0 ? l.replace("Sua semana: " + m.periodoSemana(r) + ".", "") : pedacos.reduce((acc, x) => acc.replace(x, ""), l).replace(/^- : ?\(?\)?\.?$|[-:().\s]/g, ""))).filter(Boolean);
+    const sobra = texto.split("\n").map((l, i) => (i === 0 ? l.replace("Sua semana: " + m.periodoSemana(r) + ".", "") : pedacos.reduce((acc, x) => acc.replace(x, ""), l).replace(/^- : ?\(?\)?\.?$|[-:().;\s]/g, ""))).filter(Boolean);
     return { faltam, sobra, titulo, per: m.periodoSemana(r), dia: r.diaDaSemana };
   });
   ok("Texto da IA = o que o cartão mostra (período com o dia da semana no título)", envio.faltam.length === 0 && envio.sobra.length === 0 && envio.titulo === envio.per && envio.per.includes(`${envio.dia}º dia de 7`), JSON.stringify({ f: envio.faltam, s: envio.sobra, t: envio.titulo }));

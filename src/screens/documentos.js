@@ -1125,7 +1125,8 @@ export default function renderDocumentos(root, app) {
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
       const lote = store.iniciarLoteGeracao(rot);
       const cards = await comOcupado(
-        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarFlashcardsDeDoc.bind(store)) : store.gerarFlashcardsDeDoc(id, n, dificuldade, escopo.bloco),
+        // Várias partes: UMA decisão para o conjunto (não uma janela por parte).
+        () => escopo.blocos ? store.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: ["doc:" + id] } }, () => gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarFlashcardsDeDoc.bind(store))) : store.gerarFlashcardsDeDoc(id, n, dificuldade, escopo.bloco),
         { botao: el, msg: "Gerando flashcards…" }
       );
       store.encerrarLoteGeracao();

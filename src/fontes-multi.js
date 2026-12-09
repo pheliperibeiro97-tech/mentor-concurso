@@ -420,6 +420,8 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
     fonte: { tipo: "multi", titulo: focoLimpo ? `${focoLimpo} · ${rotFontes}` : rotFontes, fontes: nomes },
     topicoId: tops.length === 1 ? tops[0] : null,
     docIds: fontes.filter((f) => f.id.startsWith("doc:")).map((f) => f.id.slice(4)),
+    // As fontes do catálogo usadas (sem os arquivos soltos): «Acrescentar fontes» parte delas.
+    fonteIds: fontes.filter((f) => !f.id.startsWith("arq:")).map((f) => f.id),
     bloco: null,
     avisos: { vazias, semRelevancia, trechos: escolhidos.length, caracteres: texto.length, disponivel },
     avisosArquivos: avisosDosArquivos(ids, arquivos).map((x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;")),

@@ -6,6 +6,7 @@ import { textoResumoSemana, validarExplicacaoSemana } from "./resumo-semana.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
+import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -1272,6 +1273,9 @@ let emitAgendado = false;
 // Lote de geração atual: quando um handler abre um lote (iniciarLoteGeracao), TODO flashcard/questão
 // criado enquanto ele estiver aberto recebe o mesmo geracaoId — permite mostrar "só os recém-gerados".
 let loteGeracao = null;
+let fcAdiados = null; // { lote, itens }: flashcards gerados à espera da decisão (adiarFlashcards)
+// Quem decide quando a geração rende menos que o pedido (a UI registra; sem ele, grava o que passou).
+let decisorFlashcards = null;
 let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync automática)
 
 // `info.soMeta`: todas as gravações desde o último aviso só mexeram nos metadados da sincronização
@@ -3843,14 +3847,16 @@ export const store = {
   },
   // Gera e salva flashcards a partir de UM trecho da busca semântica (online, ).
   async gerarFlashcardsDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 5, dificuldade = "medio" }) {
-    const topicoId = this._topicoDaFonte(fonteId, tipo);
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto, contexto: contexto || "geral", n,
-      ...iaExtras(state, { topicoId, topico: contexto, dificuldade }),
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: fonteId && tipo ? [(tipo === "resumo" ? "res:" : tipo === "aula" ? "aula:" : "doc:") + fonteId] : [] } }, async () => {
+      const topicoId = this._topicoDaFonte(fonteId, tipo);
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto, contexto: contexto || "geral", n,
+        ...iaExtras(state, { topicoId, topico: contexto, dificuldade }),
+      });
+      // Origem com material e PÁGINA (Onda 2): o card gerado de um trecho tem de levar de volta a ele.
+      const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
     });
-    // Origem com material e PÁGINA (Onda 2): o card gerado de um trecho tem de levar de volta a ele.
-    const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
-    return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
   },
   // Gera e salva questões a partir de UM trecho da busca semântica (online, ).
   async gerarQuestoesDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 3, dificuldade = "medio" }) {
@@ -4966,7 +4972,7 @@ export const store = {
   },
 
   // ---------- flashcards ----------
-  addFlashcard({ topicoId, disciplinaId, frente, verso, selo, fonte, tipo, gabaritoCerto }) {
+  addFlashcard({ topicoId, disciplinaId, frente, verso, selo, fonte, tipo, gabaritoCerto, nivel }) {
     // Garante a disciplina coerente: se veio um tópico, herda a disciplina dele.
     let discId = disciplinaId || null;
     if (topicoId) {
@@ -4988,10 +4994,67 @@ export const store = {
       geracaoId: loteGeracao ? loteGeracao.id : null, // lote de geração (filtro "só os recém-gerados")
       geracaoRotulo: loteGeracao ? loteGeracao.rotulo : null,
     };
+    // Geração do chat em espera (adiarFlashcards): o cartão fica guardado, sem gravar, até a
+    // pessoa decidir (fonte curta: criar menos ou acrescentar fontes).
+    // Sem lote (telas), só o que a IA gerou (selo amarelo) entra na espera: um cartão escrito à mão
+    // no meio da geração é gravado na hora.
+    if (fcAdiados && (fcAdiados.lote ? loteGeracao && loteGeracao.id === fcAdiados.lote : f.selo === "amarelo")) {
+      // O nível que a IA declarou fica só na memória (não enumerável: não vai para o banco).
+      if (nivel) Object.defineProperty(f, "nivel", { value: String(nivel), enumerable: false, configurable: true });
+      fcAdiados.itens.push(f);
+      return f;
+    }
     registrarClassificacao(f, f.topicoId, f.criadoEm);
     state.flashcards.push(f);
     commit();
     return f;
+  },
+  // Roda `fn` (uma geração de flashcards dentro do lote `loteId`) sem gravar nada: devolve os
+  // cartões montados e a conferência de cada chamada à IA (pedidos, aceitos, descartados).
+  async adiarFlashcards(loteId, fn) {
+    const antes = fcAdiados;
+    const conf = [];
+    const colAntes = coletarConferencias(conf);
+    fcAdiados = { lote: loteId, itens: [] };
+    try {
+      await fn();
+      // Repetição ENTRE partes (documento em blocos, vários anexos): a conferência de cada
+      // chamada não vê as outras.
+      const { aceitos, descartados } = conferirFlashcards(fcAdiados.itens, "");
+      return { cards: aceitos, conferencias: conf, descartadosEntrePartes: descartados };
+    } finally {
+      fcAdiados = antes;
+      coletarConferencias(colAntes);
+    }
+  },
+  setDecisorFlashcards(fn) { decisorFlashcards = typeof fn === "function" ? fn : null; },
+  // UMA decisão por geração, em qualquer tela: gera em espera, confere contra o pedido (quantidade e
+  // nível) e, se rendeu menos, pergunta antes de gravar. Aninhada (o chat, ou uma geração em partes
+  // que chama outra), quem está fora decide. `origem.preSel`: fontes para «Acrescentar fontes».
+  // Devolve os cartões gravados; se a pessoa não quis gravar nada, lança FC_NADA_GRAVADO (as telas
+  // tratam em silêncio: a janela de decisão já disse o que aconteceu).
+  async gerarFlashcardsDecidindo({ pedidos, dificuldade = "medio", origem = {} }, fn) {
+    if (fcAdiados) return fn();
+    const r = await this.adiarFlashcards(loteGeracao ? loteGeracao.id : null, fn);
+    if (!r.conferencias.length) return this.gravarFlashcardsAdiados(r.cards); // sem IA: nada a conferir
+    const plano = avaliarGeracao(r, pedidos, dificuldade);
+    if (plano.ok || !decisorFlashcards) return this.gravarFlashcardsAdiados(plano.paraCriar);
+    const escolha = await decisorFlashcards({ ...plano, origem });
+    const lista = escolha === "criar" ? plano.paraCriar : escolha === "misto" ? plano.misto : [];
+    if (!lista.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
+    return this.gravarFlashcardsAdiados(lista);
+  },
+  // Grava os cartões que estavam em espera, no lote de geração aberto agora.
+  gravarFlashcardsAdiados(cards) {
+    for (const f of cards) {
+      f.criadoEm = nowISO();
+      f.geracaoId = loteGeracao ? loteGeracao.id : null;
+      f.geracaoRotulo = loteGeracao ? loteGeracao.rotulo : null;
+      registrarClassificacao(f, f.topicoId, f.criadoEm);
+      state.flashcards.push(f);
+    }
+    if (cards.length) commit();
+    return cards;
   },
   // Lote de geração: o handler abre um lote antes de gerar e encerra depois; tudo criado no meio
   // ganha o mesmo geracaoId (a tela mostra "só os recém-gerados de X" até o usuário ver todos).
@@ -5013,18 +5076,20 @@ export const store = {
   },
   // Geração de flashcards pela IA (online). Requer iaDisponivel() — a UI bloqueia antes.
   async gerarFlashcardsDeDoc(docId, n = 6, dificuldade = "medio", bloco = null) {
-    await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
-    const doc = state.documentos.find((d) => d.id === docId);
-    if (!doc) return [];
-    const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco);
-    if (!texto.trim()) return [];
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto,
-      contexto: nomeContexto(state, topicoId),
-      n,
-      ...iaExtras(state, { topicoId, dificuldade }),
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: ["doc:" + docId] } }, async () => {
+      await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
+      const doc = state.documentos.find((d) => d.id === docId);
+      if (!doc) return [];
+      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco);
+      if (!texto.trim()) return [];
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto,
+        contexto: nomeContexto(state, topicoId),
+        n,
+        ...iaExtras(state, { topicoId, dificuldade }),
+      });
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
     });
-    return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
   },
   // Gera afirmações Certo/Errado a partir das questões (gabarito = Certo; 1 distrator = Errado).
   gerarAfirmacoesDeQuestoes(filtroTopico = "todos") {
@@ -6390,13 +6455,15 @@ export const store = {
   // Exportações a partir da revisão de tópico (brain-dump + feedback da IA), vinculadas ao tópico.
   // `contexto` opcional sobrescreve o nome do tópico no prompt (default: o nome do próprio tópico).
   async gerarFlashcardsDeTopico(topicoId, texto, n = 5, dificuldade = "medio", contexto = null) {
-    const t = state.topicos.find((x) => x.id === topicoId);
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto, contexto: contexto || (t ? t.nome : "geral"), n,
-      ...iaExtras(state, { topicoId, dificuldade }),
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { topicoId } }, async () => {
+      const t = state.topicos.find((x) => x.id === topicoId);
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto, contexto: contexto || (t ? t.nome : "geral"), n,
+        ...iaExtras(state, { topicoId, dificuldade }),
+      });
+      const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
     });
-    const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
-    return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
   },
   async gerarQuestoesDeTopico(topicoId, texto, n = 3, dificuldade = "medio", contexto = null, formato = "mc") {
     const t = state.topicos.find((x) => x.id === topicoId);
@@ -6432,17 +6499,19 @@ export const store = {
     return Array.from({ length: partes }, () => { const extra = resto > 0 ? 1 : 0; if (resto > 0) resto--; return base + extra; });
   },
   async gerarFlashcardsDeTopicos(topicoId, texto, extraTopicoIds = [], n = 5, dificuldade = "medio") {
-    if (!extraTopicoIds.length) return this.gerarFlashcardsDeTopico(topicoId, texto, n, dificuldade);
-    const extras = extraTopicoIds.map((id) => state.topicos.find((x) => x.id === id)).filter(Boolean);
-    const fatias = this.distribuirN(n, 1 + extras.length);
-    const resultados = [];
-    if (fatias[0]) resultados.push(...await this.gerarFlashcardsDeTopico(topicoId, texto, fatias[0], dificuldade));
-    for (let i = 0; i < extras.length; i++) {
-      if (!fatias[i + 1]) continue;
-      const t = extras[i];
-      resultados.push(...await this.gerarFlashcardsDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id)}`, fatias[i + 1], dificuldade));
-    }
-    return resultados;
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { topicoId } }, async () => {
+      if (!extraTopicoIds.length) return this.gerarFlashcardsDeTopico(topicoId, texto, n, dificuldade);
+      const extras = extraTopicoIds.map((id) => state.topicos.find((x) => x.id === id)).filter(Boolean);
+      const fatias = this.distribuirN(n, 1 + extras.length);
+      const resultados = [];
+      if (fatias[0]) resultados.push(...await this.gerarFlashcardsDeTopico(topicoId, texto, fatias[0], dificuldade));
+      for (let i = 0; i < extras.length; i++) {
+        if (!fatias[i + 1]) continue;
+        const t = extras[i];
+        resultados.push(...await this.gerarFlashcardsDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id)}`, fatias[i + 1], dificuldade));
+      }
+      return resultados;
+    });
   },
   async gerarQuestoesDeTopicos(topicoId, texto, extraTopicoIds = [], n = 3, dificuldade = "medio", formato = "mc") {
     if (!extraTopicoIds.length) return this.gerarQuestoesDeTopico(topicoId, texto, n, dificuldade, null, formato);
@@ -7123,14 +7192,16 @@ export const store = {
   // Flashcards pela IA a partir do texto de UMA indicação (pergunta/resposta, estilo estudo).
   // Online (requer iaDisponivel()). Vincula à fonte lei/juris. Devolve os cards criados.
   async gerarFlashcardsIADeIndicacao(id, n = 4, dificuldade = "medio") {
-    const i = state.indicacoes.find((x) => x.id === id);
-    if (!i || !(i.texto || "").trim()) return [];
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto: i.texto, contexto: i.referencia, n,
-      ...iaExtras(state, { topicoId: i.topicoId, topico: i.referencia, dificuldade }),
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: {} }, async () => {
+      const i = state.indicacoes.find((x) => x.id === id);
+      if (!i || !(i.texto || "").trim()) return [];
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto: i.texto, contexto: i.referencia, n,
+        ...iaExtras(state, { topicoId: i.topicoId, topico: i.referencia, dificuldade }),
+      });
+      const fonte = { tipo: i.tipo === "juris" ? "juris" : "lei", titulo: i.referencia };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: i.topicoId, disciplinaId: i.disciplinaId, fonte, selo: "amarelo" }));
     });
-    const fonte = { tipo: i.tipo === "juris" ? "juris" : "lei", titulo: i.referencia };
-    return cards.map((c) => this.addFlashcard({ ...c, topicoId: i.topicoId, disciplinaId: i.disciplinaId, fonte, selo: "amarelo" }));
   },
   // F1 — CLOZE ("complete a lei"): gera cards de LACUNA a partir do texto da indicação,
   // apagando palavras-chave (números/prazos, quóruns, verbos de comando, termos restritivos).
@@ -8346,16 +8417,18 @@ export const store = {
   },
   // Mapa como FONTE: gera flashcards/questões a partir da árvore (igual material/resumo).
   async gerarFlashcardsDeMapa(mapaId, n = 8, dificuldade = "medio") {
-    const m = state.mapasMentais.find((x) => x.id === mapaId);
-    if (!m) return [];
-    const fonte = { tipo: "mapa", id: m.id, titulo: m.titulo };
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto: mapaParaTexto(m.arvore),
-      contexto: m.titulo || nomeContexto(state, m.topicoId),
-      n,
-      ...iaExtras(state, { topicoId: m.topicoId, dificuldade }),
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: {} }, async () => {
+      const m = state.mapasMentais.find((x) => x.id === mapaId);
+      if (!m) return [];
+      const fonte = { tipo: "mapa", id: m.id, titulo: m.titulo };
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto: mapaParaTexto(m.arvore),
+        contexto: m.titulo || nomeContexto(state, m.topicoId),
+        n,
+        ...iaExtras(state, { topicoId: m.topicoId, dificuldade }),
+      });
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: m.topicoId, fonte, selo: "amarelo" }));
     });
-    return cards.map((c) => this.addFlashcard({ ...c, topicoId: m.topicoId, fonte, selo: "amarelo" }));
   },
   async gerarQuestoesDeMapa(mapaId, n = 5, dificuldade = "medio") {
     const m = state.mapasMentais.find((x) => x.id === mapaId);
@@ -8519,20 +8592,22 @@ export const store = {
   },
   // Flashcards e questões a partir de um resumo — pela IA (online, requer iaDisponivel()).
   async gerarFlashcardsDeResumo(id, n = 6, dificuldade = "medio") {
-    const r = state.resumos.find((x) => x.id === id);
-    if (!r) return [];
-    const texto = r.conteudoHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    if (!texto) return [];
-    const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto,
-      contexto: nomeContexto(state, r.topicoId),
-      n,
-      ...iaExtras(state, { topicoId: r.topicoId, dificuldade }),
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
+      const r = state.resumos.find((x) => x.id === id);
+      if (!r) return [];
+      const texto = r.conteudoHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (!texto) return [];
+      const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto,
+        contexto: nomeContexto(state, r.topicoId),
+        n,
+        ...iaExtras(state, { topicoId: r.topicoId, dificuldade }),
+      });
+      return cards.map((c) =>
+        this.addFlashcard({ ...c, topicoId: r.topicoId, disciplinaId: r.disciplinaId, fonte, selo: "amarelo" })
+      );
     });
-    return cards.map((c) =>
-      this.addFlashcard({ ...c, topicoId: r.topicoId, disciplinaId: r.disciplinaId, fonte, selo: "amarelo" })
-    );
   },
   async gerarQuestoesDeResumo(id, n = 5, dificuldade = "medio") {
     const r = state.resumos.find((x) => x.id === id);
@@ -8676,26 +8751,28 @@ export const store = {
     return out;
   },
   async gerarFlashcardsDeEscopo(escopo, n = 6, dificuldade = "medio") {
-    if (!escopo || !escopo.texto) return [];
-    if (escopo.modo === "material") return this.gerarFlashcardsDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
-    if (escopo.modo === "material-multi") {
-      const fatias = this.distribuirN(n, escopo.blocos.length);
-      const resultados = [];
-      for (let i = 0; i < escopo.blocos.length; i++) {
-        if (!fatias[i]) continue;
-        resultados.push(...await this.gerarFlashcardsDeDoc(escopo.docIds[0], fatias[i], dificuldade, escopo.blocos[i]));
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
+      if (!escopo || !escopo.texto) return [];
+      if (escopo.modo === "material") return this.gerarFlashcardsDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
+      if (escopo.modo === "material-multi") {
+        const fatias = this.distribuirN(n, escopo.blocos.length);
+        const resultados = [];
+        for (let i = 0; i < escopo.blocos.length; i++) {
+          if (!fatias[i]) continue;
+          resultados.push(...await this.gerarFlashcardsDeDoc(escopo.docIds[0], fatias[i], dificuldade, escopo.blocos[i]));
+        }
+        return resultados;
       }
-      return resultados;
-    }
-    if (escopo.modo === "multi") {
-      const cards = await this._gerarEmPartes(escopo, n, (texto, k) => iaProv.gerarFlashcards(state.config, { texto, contexto: escopo.contexto || "geral", n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }));
+      if (escopo.modo === "multi") {
+        const cards = await this._gerarEmPartes(escopo, n, (texto, k) => iaProv.gerarFlashcards(state.config, { texto, contexto: escopo.contexto || "geral", n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }));
+        return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
+      }
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto: escopo.texto, contexto: escopo.contexto || "geral", n,
+        ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
+      });
       return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
-    }
-    const cards = await iaProv.gerarFlashcards(state.config, {
-      texto: escopo.texto, contexto: escopo.contexto || "geral", n,
-      ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
     });
-    return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
   },
   async gerarQuestoesDeEscopo(escopo, n = 5, dificuldade = "medio") {
     if (!escopo || !escopo.texto) return [];
@@ -10395,11 +10472,21 @@ export const store = {
   chatHistorico() {
     return Array.isArray(state.chatHistorico) ? state.chatHistorico : [];
   },
-  chatRegistrar(who, texto) {
+  // Etapa 1 do Mentor (08/12/2026): o histórico LOCAL guarda a conversa toda (até 200 registros;
+  // antes, 30). O que vai à IA é outra coisa, recortado e com teto (src/chat-contexto.js).
+  // `extra.tipo = "acao"` marca as linhas que o app grava ao propor/executar («Propus», «✓»),
+  // que viram nota curta e não ocupam o lugar da conversa; `extra.cmd` guarda a ação proposta
+  // (nome e parâmetros), para «agora 10, mais difíceis» ajustar a proposta certa.
+  chatRegistrar(who, texto, extra = null) {
     if (!texto || !String(texto).trim()) return;
     if (!Array.isArray(state.chatHistorico)) state.chatHistorico = [];
-    state.chatHistorico.push({ who: who === "user" ? "user" : "bot", texto: String(texto).slice(0, 4000), data: nowISO() });
-    if (state.chatHistorico.length > 30) state.chatHistorico = state.chatHistorico.slice(-30);
+    const reg = { who: who === "user" ? "user" : "bot", texto: String(texto).slice(0, 4000), data: nowISO() };
+    if (extra && extra.tipo === "acao") reg.tipo = "acao";
+    if (extra && extra.cmd && extra.cmd.acao) {
+      try { reg.cmd = JSON.parse(JSON.stringify({ acao: extra.cmd.acao, params: extra.cmd.params || {} }).slice(0, 600)); } catch (_) { reg.cmd = { acao: extra.cmd.acao }; }
+    }
+    state.chatHistorico.push(reg);
+    if (state.chatHistorico.length > 200) state.chatHistorico = state.chatHistorico.slice(-200);
     commit();
   },
   chatLimpar() {

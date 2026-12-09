@@ -7,6 +7,8 @@ import { abrirMapaCompleto } from "./mapa-mental.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { montarEscopoMulti, ORCAMENTO_RESUMO, trechosDaFonte, termosDoFoco, pontuar } from "./fontes-multi.js";
 import { toast } from "./ui.js";
+import { avaliarGeracao } from "./flashcards-fonte.js";
+import { textoGravado } from "./fc-decisao.js";
 
 // Telas que o chat sabe abrir. Tem de bater com o `ROTAS` do `main.js`: faltavam cinco telas
 // que existem (Simulados, Mapas mentais, Revisões, o Guia e o "Por onde começar"), então pedir
@@ -198,15 +200,63 @@ export function podeOferecerSemFonte(acao, params = {}) {
 }
 
 // Executa a ação. Retorna uma frase de resultado.
+// Fecha uma geração de flashcards feita em espera (store.adiarFlashcards), com a MESMA avaliação
+// das outras telas (flashcards-fonte.js › avaliarGeracao): quantidade e, no pedido difícil, só os
+// cartões que de fato são difíceis. Se rendeu menos, NADA é gravado: lança FONTE_CURTA com o
+// plano e `gravar(escolha)` para o chat oferecer as escolhas dentro da conversa.
+function concluirFlashcards(store, app, adiado, n, rot, sufixo, extra = "", dificuldade = "medio", origem = {}) {
+  const gravarLista = (lista) => {
+    const lote = store.iniciarLoteGeracao(rot);
+    try {
+      store.gravarFlashcardsAdiados(lista);
+    } finally {
+      store.encerrarLoteGeracao();
+    }
+    if (lista.length) app.navigate("flashcards", { lote, loteRotulo: rot });
+    return lista.length;
+  };
+  const usouIA = adiado.conferencias.length > 0;
+  if (!usouIA) {
+    const k = gravarLista(adiado.cards.slice(0, n));
+    return `Criei ${k} ${k === 1 ? "flashcard" : "flashcards"} ${sufixo}.${extra}`;
+  }
+  const plano = avaliarGeracao(adiado, n, dificuldade);
+  if (plano.ok) {
+    const k = gravarLista(plano.paraCriar);
+    return `Criei ${k} ${k === 1 ? "flashcard" : "flashcards"} ${sufixo}.${extra}`;
+  }
+  const gravar = (escolha) => {
+    const k = gravarLista(escolha === "misto" ? plano.misto : plano.paraCriar);
+    return textoGravado(plano, escolha, k) + extra;
+  };
+  throw Object.assign(new Error("FONTE_CURTA"), { code: "FONTE_CURTA", fonteCurta: { plano, origem, gravar } });
+}
+
+// De onde saíram os flashcards de um pedido do chat (para «Acrescentar fontes» somar a ela).
+function origemDoPedido(store, p) {
+  if (p.origem === "lei" || p.origem === "juris") return { preSel: [] };
+  const r = p.origem === "resumo" ? resumoDe(store, p.alvo) : null;
+  const doc = r ? null : docDe(store, p.alvo, p.origem);
+  return { preSel: r ? ["res:" + r.id] : doc ? ["doc:" + doc.id] : [] };
+}
+
 export async function executarComando(store, app, acao, params = {}) {
   const p = params || {};
   switch (acao) {
     // Gerar pelo Mentor ABRE a tela do resultado (era só uma frase "veja em Flashcards" — no
     // celular o painel do chat cobre a tela inteira, então o resultado ficava escondido atrás).
     case "criar_flashcards": {
-      const { n: q, lote, rot } = await gerarComLote(store, p, "fc");
-      if (q) app.navigate("flashcards", { lote, loteRotulo: rot });
-      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} (nível ${NIVEL[dif(p.dificuldade)]}).`;
+      // Gera SEM gravar; grava só se a fonte sustentou o pedido inteiro (senão pergunta).
+      const n = clampInt(p.n, 1, 20, 6);
+      const rot = `do pedido «${String(p.alvo || "Mentor").slice(0, 40)}»`;
+      const lote = store.iniciarLoteGeracao(rot);
+      let adiado;
+      try {
+        adiado = await store.adiarFlashcards(lote, () => gerar(store, p, "fc"));
+      } finally {
+        store.encerrarLoteGeracao();
+      }
+      return concluirFlashcards(store, app, adiado, n, rot, `(nível ${NIVEL[dif(p.dificuldade)]})`, "", dif(p.dificuldade), origemDoPedido(store, p));
     }
     case "criar_questoes": {
       const fmt = p.formato === "ce" ? "ce" : "mc";
@@ -473,11 +523,8 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
     const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
     const d = dif(p.dificuldade);
     if (acao === "criar_flashcards") {
-      const itens = await store.gerarFlashcardsDeEscopo(escopo, n, d);
-      const q = Array.isArray(itens) ? itens.length : 0;
-      if (!q) throw new Error("A IA não devolveu nenhum flashcard válido a partir dos anexos. Tente de novo.");
-      app.navigate("flashcards", { lote, loteRotulo: rot });
-      return `Criei ${q} ${q === 1 ? "flashcard" : "flashcards"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}${usado}${naoLido}`;
+      const adiado = await store.adiarFlashcards(lote, () => store.gerarFlashcardsDeEscopo(escopo, n, d));
+      return concluirFlashcards(store, app, adiado, n, rot, `a partir de ${deQuem} (nível ${NIVEL[d]})`, `${semFoco}${usado}${naoLido}`, d, { anexos: true });
     }
     const ce = p.formato === "ce";
     const itens = ce ? await store.gerarQuestoesCEDeEscopo(escopo, n, d) : await store.gerarQuestoesDeEscopo(escopo, n, d);

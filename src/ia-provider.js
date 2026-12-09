@@ -1,5 +1,7 @@
 import { medidor, estimarTokens, tetoDaConfig } from "./ia-uso.js";
+import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
 import { extrairCitacoes } from "./citacoes.js";
+import { montarConversa } from "./chat-contexto.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -816,24 +818,58 @@ export async function extrairQuestoesPDF(cfg, { texto, formato = "mc", n = 60, l
     });
 }
 
-// Gera flashcards (pergunta → resposta) a partir do conteúdo.
+// Gera flashcards (pergunta → resposta) a partir do conteúdo. Cada cartão traz o CONCEITO e o
+// TRECHO da fonte que o sustenta; o app confere (flashcards-fonte.js) e descarta repetição e
+// acréscimo. Fonte curta demais NÃO é completada: a IA devolve menos e diz quantos cabem.
+// Devolve o array dos aceitos, com .pedidos, .descartados e .limite (o que a IA declarou).
 export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade = "medio", banca, cargo, topico }) {
   const system =
     "Você cria flashcards de estudo para concursos. Cada flashcard tem uma FRENTE (pergunta " +
     "objetiva sobre um conceito examinável) e um VERSO (resposta correta e concisa). Baseie-se " +
     "SOMENTE no conteúdo fornecido; não invente; não pergunte sobre metadados (autor, página, " +
     "nome de professor). Responda exclusivamente em JSON válido." +
-    diretrizesIA({ banca, cargo, topico, dificuldade });
+    diretrizesIA({ banca, cargo, topico, dificuldade }) +
+    " REGRAS DA FONTE, que valem acima do nível de dificuldade: (1) cada cartão cobre um conceito " +
+    "ou fato DIFERENTE; dois cartões sobre a mesma ideia, ainda que com perguntas diferentes, " +
+    "são proibidos; (2) o verso só afirma o que o conteúdo diz: nada de artigo, prazo, " +
+    "jurisprudência, definição legal ou generalização («em todos os casos», «sem distinção») que " +
+    "o conteúdo não traga; a dificuldade muda a FORMA da pergunta (aplicação a um caso, exceção, " +
+    "contraste entre dois pontos do texto), nunca acrescenta conteúdo; (3) em cada cartão, copie " +
+    "em \"trecho\" a frase do conteúdo que sustenta o verso, literalmente; (4) se o conteúdo não " +
+    "sustenta a quantidade pedida sem repetir nem acrescentar, crie SÓ os que ele sustenta e diga " +
+    "por quê em \"motivo\". Menos cartões é o resultado certo nesse caso. (5) Antes de reduzir, conte " +
+    "os fatos distintos do conteúdo: cada prazo, regra, exceção, requisito ou efeito é um fato próprio, " +
+    "e um fato simples também vira cartão difícil quando a pergunta o aplica a um caso. Só devolva " +
+    "menos que o pedido se o conteúdo tiver menos fatos distintos, e então \"motivo\" é obrigatório. " +
+    "(6) Não infira exclusividade nem generalidade: se o conteúdo diz que X produz um efeito, não " +
+    "pergunte «qual é o ato (meio, causa) que» produz o efeito nem use «só», «somente», «apenas», " +
+    "«único», «sempre», «nunca», «todos» ou «qualquer», a menos que o próprio conteúdo use; pergunte " +
+    "o que ele afirma (por exemplo, «Que efeito tem X sobre Y?»). (7) Marque em \"tipo\" o que o " +
+    "cartão exige, com honestidade: \"lembranca\" (recordar prazo, definição, regra), \"aplicacao\" " +
+    "(resolver um caso concreto), \"contraste\" (distinguir dois pontos do conteúdo) ou \"excecao\" " +
+    "(aplicar a exceção a um caso concreto). Lembrança direta não é difícil: só é difícil aplicar uma regra " +
+    "a um caso concreto ou contrastar conceitos; enumerar hipóteses, requisitos ou circunstâncias, ou enunciar a " +
+    "regra em abstrato, é \"lembranca\"." +
+    (["dificil", "muito_dificil", "avancada"].includes(String(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
+    "o máximo de aplicação a casos concretos e de contraste que o conteúdo sustentar; se não der para todos, complete " +
+    "com lembrança marcada como \"lembranca\" e diga em \"motivo\" quantos difíceis o conteúdo sustenta." : "");
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
-    `Crie ${n} flashcards a partir do CONTEÚDO abaixo.\n\n` +
+    `Crie ${n} flashcards a partir do CONTEÚDO abaixo (menos, só se ele não tiver ${n} fatos distintos).\n\n` +
     `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
-    `Formato EXATO: {"cards":[{"frente":"...","verso":"..."}]}`;
+    `Formato EXATO: {"cards":[{"conceito":"...","tipo":"lembranca|aplicacao|contraste|excecao","frente":"...","verso":"...","trecho":"..."}],"suportados":0,"motivo":""}`;
   const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
   const arr = Array.isArray(out) ? out : out.cards || [];
-  return arr
+  const brutos = arr
     .filter((c) => c && c.frente && c.verso)
-    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), selo: "amarelo" }));
+    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), conceito: c.conceito ? String(c.conceito) : "", trecho: c.trecho != null ? String(c.trecho) : null, nivel: c.tipo ? String(c.tipo) : "" }));
+  const fonte = String(texto || "").slice(0, LIMITE_TEXTO_GERAR);
+  const { aceitos, descartados } = conferirFlashcards(brutos, fonte, n);
+  const limite = !Array.isArray(out) && out ? { suportados: Number(out.suportados) || null, motivo: String(out.motivo || "").trim() } : { suportados: null, motivo: "" };
+  registrarConferencia({ pedidos: n, aceitos: aceitos.length, descartados, limite });
+  const res = aceitos.map((c) => ({ frente: c.frente, verso: c.verso, selo: "amarelo", nivel: c.nivel }));
+  res.pedidos = n; res.descartados = descartados; res.limite = limite;
+  return res;
 }
 
 // COMENTA questões já existentes para virar flashcards: o verso EXPLICA por que a
@@ -1199,12 +1235,13 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
       " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
       "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
       "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.") + naoCria;
-  // Conversa anterior (últimos turnos) + pergunta atual com o contexto RAG.
-  const turnos = (historico || [])
-    .slice(-6)
-    .filter((m) => m && m.texto)
-    .map((m) => ({ role: m.who === "user" ? "user" : "model", parts: [{ text: corta(m.texto, 1500) }] }));
-  const contents = [...turnos, { role: "user", parts: [{ text: `${perfilLinha}PERGUNTA: ${pergunta}\n\n${ancora}` }] }];
+  // Conversa: só o recente (até 8 falas e 6.000 caracteres, com as ações como nota curta) e um
+  // resumo curto dos pedidos antigos. O histórico inteiro fica no app (src/chat-contexto.js).
+  const { turnos, resumo } = montarConversa(historico || []);
+  const resumoLinha = resumo
+    ? `RESUMO DO INÍCIO DA CONVERSA (só os pedidos do aluno, encurtados; o resto ficou de fora):\n${resumo}\n\n`
+    : "";
+  const contents = [...turnos, { role: "user", parts: [{ text: `${perfilLinha}${resumoLinha}PERGUNTA: ${pergunta}\n\n${ancora}` }] }];
 
   if (cfg.iaProvider !== "gemini") {
     // claude-cli: sem streaming — usa a rota clássica e entrega o texto inteiro.
@@ -2871,7 +2908,7 @@ function normalizaNota(n) {
 // (ação a executar no app, após confirmação) ou apenas uma PERGUNTA.
 // Retorna { acao, params, resumo }. acao=null => trate como pergunta (RAG).
 // ---------------------------------------------------------------------------
-export async function interpretarComando(cfg, { pergunta, topicos = [], materiais = [], resumos = [], anexos = [] }) {
+export async function interpretarComando(cfg, { pergunta, conversa = "", topicos = [], materiais = [], resumos = [], anexos = [] }) {
   const lista = (arr) => (arr || []).slice(0, 60).join(" · ") || "(nenhum)";
   const system =
     "Você é o ROTEADOR de comandos de um app de estudos para concursos. Decida se a mensagem é " +
@@ -2910,10 +2947,18 @@ export async function interpretarComando(cfg, { pergunta, topicos = [], materiai
         "Com arquivos anexados, pedido de gerar (questões, itens C/E, flashcards, resumo, mapa) que não aponte OUTRA fonte já salva " +
         "usa os anexos: escolha a ação normal com origem:'anexos' e alvo = o assunto pedido (ou '' se for o arquivo inteiro).\n"
       : "") +
+    "CONVERSA RECENTE (quando vier): serve SÓ para entender a MENSAGEM ATUAL. Decida pela mensagem atual; nunca " +
+    "execute de novo um pedido antigo. Se a mensagem atual AJUSTA uma proposta ou geração anterior (ex.: «agora 10», " +
+    "«mais difíceis», «refaça no estilo da FCC», «só sobre prazos», «troque para Certo/Errado»), devolva a MESMA ação " +
+    "da proposta anterior com os parâmetros dela, alterados só no que o ajuste pede; o resumo diz o novo pedido inteiro. " +
+    "Se a mensagem atual for pergunta ou comentário sobre a proposta (ex.: «por que esse tópico?»), é PERGUNTA.\n" +
     "Use EXATAMENTE os nomes existentes quando o usuário se referir a um tópico/material/resumo. " +
     "Não invente nomes. Se um dado essencial faltar, deixe null (quem executa pedirá). " +
     'Responda SÓ JSON: {"acao":<string|null>,"params":{...},"resumo":<frase curta, 1ª pessoa, do que será feito p/ o usuário confirmar, ex.: "Criar 5 flashcards (nível médio) de Atos administrativos.">}.';
-  const obj = (await chamar(cfg, { system, user: pergunta, json: true, temperature: 0.1 })) || {};
+  const user = conversa
+    ? `CONVERSA RECENTE (só para resolver referências; não execute pedidos antigos):\n${conversa}\n\nMENSAGEM ATUAL: ${pergunta}`
+    : pergunta;
+  const obj = (await chamar(cfg, { system, user, json: true, temperature: 0.1 })) || {};
   return { acao: obj.acao || null, params: obj.params || {}, resumo: obj.resumo || "" };
 }
 
