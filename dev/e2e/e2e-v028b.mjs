@@ -11,6 +11,8 @@ import { chromium } from "playwright-core"; import fs from "node:fs"; import os 
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
+// Segunda-feira, 10h, hora local: cenário igual em qualquer dia em que o teste rode.
+const DATA_FIXA = "2026-12-07T10:00:00";
 const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSync(OUT, { recursive: true });
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 
@@ -18,8 +20,15 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   const movel = w <= 560;
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v28b-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
+  // Data CONGELADA antes de abrir o app: o popular() data tarefas na semana atual e conclui só a
+  // primeira de cada dia, então, sem isto, as atrasadas variavam com o dia da semana real (5 na
+  // segunda e na terça, 6 a partir de quarta). Numa segunda-feira, a semana não tem dia passado e
+  // as atrasadas são só as 5 que este teste cria. O tempo continua andando a partir daí (timers normais).
+  await ctx.clock.install({ time: new Date(DATA_FIXA) });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);
+  const dia = await p.evaluate(() => new Date().getDay());
+  if (dia !== 1) throw new Error(`relógio não congelou na segunda-feira (getDay = ${dia})`);
   return { ctx, p, erros };
 }
 const ir = async (p, rota) => { await p.evaluate((r) => window.app.navigate(r), rota); await p.waitForTimeout(600); };
