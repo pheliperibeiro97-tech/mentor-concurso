@@ -4,7 +4,7 @@
 // navegar no computador (fica aberto) e no celular (fecha e fica inerte), posição do painel
 // encostado nas barras no celular, «Parar» no meio da resposta, falha com «Tentar de novo»,
 // falha da geração depois do «Confirmar», histórico após recarregar e «Limpar conversa».
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -14,7 +14,7 @@ let modoStream = "ok"; // ok | lento | erro
 let modoGerar = "ok"; // ok | erro
 async function abrirSessao(w, h) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cf-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("cf-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {

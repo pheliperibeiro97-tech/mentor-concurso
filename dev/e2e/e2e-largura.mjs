@@ -7,7 +7,7 @@
 //    sem espaço: nada cortado nem rolando para o lado, nem por dentro do modo foco.
 // 5) «Ajustar a proposta»: a barra fixa encosta na borda e é opaca; o último item, o foco do teclado e
 //    o menu ⋯ ficam acima dela (computador e celular, claro e escuro).
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs";
 import { popularMentor } from "./popular-mentor.mjs";
 import { popularCheio, ESTADOS, medirCorte } from "./popular-cheio.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
@@ -15,7 +15,7 @@ const APP = process.env.E2E_APP || "http://localhost:1420";
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 const ROTAS = "hoje planejamento diagnostico mentor mentor:ajustar edital documentos leiseca jurisprudencia resumos mapas gravacoes pratica pratica-ce correcao simulados revisoes flashcards revtopico erros config ajuda comecar".split(" ");
 // O headless esconde a barra de rolagem; aqui ela precisa ocupar espaço, como no app.
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "largura-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
+const ctx = await abrirPerfil("largura-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
 await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
 await ctx.clock.install({ time: new Date("2026-12-09T10:00:00") });
 const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
@@ -75,7 +75,7 @@ await ctx.close();
 
 // 4 e 5) um contexto por tamanho (celular com toque)
 for (const [w, h, movel] of [[1920, 1080, false], [1366, 860, false], [1366, 620, false], [768, 1000, false], [390, 844, true], [320, 640, true]]) {
-  const cx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "largura-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const cx = await abrirPerfil("largura-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await cx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
   await cx.clock.install({ time: new Date("2026-12-09T10:00:00") });
   const q = cx.pages()[0]; q.setDefaultTimeout(8000); const errs = []; q.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));

@@ -7,7 +7,7 @@
 //    «Outro dia» (escolha própria, sem calendário nativo) e «Redistribuir» com confirmação certa.
 //    A barra da Semana não repete mais «Adaptar atrasadas».
 // 4. «folga» discreta no computador (aparece ao passar o mouse); o dia de folga segue à vista.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -21,7 +21,7 @@ const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA
 
 async function sessao({ w = 1366, h = 768, data = DATA_FIXA, diaSemana = 1 } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v28b-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("v28b-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
   // Data CONGELADA antes de abrir o app: o popular() data tarefas na semana atual e conclui só a
   // primeira de cada dia, então, sem isto, as atrasadas variavam com o dia da semana real (5 na

@@ -3,7 +3,7 @@
 // Questões longas (múltipla escolha e certo/errado), antes e depois de responder, com o cronômetro
 // parado e rodando, e flashcard; 320, 360 e 390 px, celular deitado, 768 e computador; dois temas.
 // E2E_FOTOS=<pasta> grava início, meio e fim da rolagem; E2E_SO=320,360 limita as larguras.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import path from "node:path";
 import { popularMentor } from "./popular-mentor.mjs";
 import { popularCheio, medirCorte } from "./popular-cheio.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge", APP = process.env.E2E_APP || "http://localhost:1420", FOTOS = process.env.E2E_FOTOS, SO = process.env.E2E_SO?.split(",").map(Number);
@@ -35,7 +35,7 @@ const medir = () => {
 const rolar = (y) => { const c = document.querySelector(".fq-qcard"), d = c && /auto|scroll/.test(getComputedStyle(c).overflowY) ? Math.min(y, c.scrollHeight - c.clientHeight) : 0; if (c) c.scrollTop = d; document.querySelector(".fq-palco").scrollTop = y - d; };
 
 for (const [w, h, movel] of TAMANHOS) {
-  const cx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "foco-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const cx = await abrirPerfil("foco-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await cx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
   await cx.clock.install({ time: new Date("2026-12-09T10:00:00") });
   const p = cx.pages()[0]; p.setDefaultTimeout(8000); const errs = []; p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));

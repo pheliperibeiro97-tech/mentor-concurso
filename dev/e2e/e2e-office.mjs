@@ -1,7 +1,7 @@
 // Ponta a ponta v0.24l: arquivos mistos em «Várias fontes» (sem chave e com IA simulada), avisos
 // do que não foi lido, proveniência nos trechos; capturas desktop/celular, claro/escuro.
 // node e2e-office.mjs <saida>
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 import { fileURLToPath } from "node:url";
 const AQUI_E2E = path.dirname(fileURLToPath(import.meta.url));
@@ -15,9 +15,8 @@ const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSyn
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 let corpoIA = [];
 async function abrir({ comChave = false, w = 1366, tema = "claro" } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "of-"));
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(dir, { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: movel ? 844 : 860 }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("of-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: movel ? 844 : 860 }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {
@@ -30,9 +29,9 @@ async function abrir({ comChave = false, w = 1366, tema = "claro" } = {}) {
   await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p); await p.reload(); await p.waitForTimeout(2500);
   await p.evaluate(({ comChave, tema }) => { const st = window.app.store; st.setConfig(comChave ? { iaProvider: "gemini", iaKey: "chave-falsa-simulada", tema, mentorPlano: null } : { iaProvider: "", iaKey: "", tema, mentorPlano: null }); }, { comChave, tema });
   await p.waitForTimeout(600);
-  return { ctx, p, erros, dir };
+  return { ctx, p, erros };
 }
-const fechar = async (a) => { await a.ctx.close(); fs.rmSync(a.dir, { recursive: true, force: true }); };
+const fechar = async (a) => { await a.ctx.close(); };
 const limpa = (p) => p.evaluate(() => document.querySelectorAll(".tt, .tooltip, [role=tooltip]").forEach((t) => t.remove()));
 const toasts = (p) => p.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent.trim()));
 async function abrirEstudio(p) {

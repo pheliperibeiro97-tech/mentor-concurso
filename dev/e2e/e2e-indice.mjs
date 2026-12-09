@@ -1,5 +1,5 @@
 // Ponta a ponta v0.24l: índice «Neste resumo» e links do texto. node e2e-indice.mjs <saida>
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 import { fileURLToPath } from "node:url";
 const AQUI_E2E = path.dirname(fileURLToPath(import.meta.url));
@@ -15,8 +15,7 @@ const longo = (n) => Array.from({ length: n }, (_, i) => `<p>Parágrafo ${i + 1}
 const C = `<h3>Prescrição</h3><h4>Conceito</h4>${longo(4)}<p>Veja o <a href="https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm">Código Civil</a> no site oficial.</p><blockquote class="rt-callout"><p><b>Atenção:</b> prescrição atinge a pretensão, não o direito.</p></blockquote>${longo(5)}<p><b>Exemplo:</b> cobrança de aluguéis em 3 anos.</p><table class="rt-tabela"><tbody><tr><th>Prazo</th><th>Hipótese</th></tr><tr><td>10 anos</td><td>Regra geral</td></tr></tbody></table>${longo(5)}<h3>Decadência</h3><h4>Conceito</h4>${longo(6)}<p><b>Exemplo:</b> anulação por erro em 4 anos.</p><p><b>Para lembrar:</b> PRE-tensão prescreve; POT-estativo decai.</p>${longo(6)}<h3>Perguntas para se testar</h3><ol><li>O que a prescrição extingue?</li></ol>${longo(8)}`;
 for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390, "escuro"]]) {
   const movel = w <= 560; const suf = `${w}-${tema}`; const principal = w === 1366 && tema === "claro";
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ix-"));
-  const ctx = await chromium.launchPersistentContext(dir, { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: movel ? 844 : 860 }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("ix-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: movel ? 844 : 860 }, isMobile: movel, hasTouch: movel });
   const abertas = []; ctx.on("page", (pg) => abertas.push(pg.url()));
   await ctx.route("**/*", (r) => { const u = r.request().url(); if (u.includes("planalto.gov.br")) { abertas.push(u); return r.abort(); } return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") || u === "about:blank" ? r.continue() : r.abort(); });
   const p = ctx.pages()[0]; p.on("console", (m) => { if (/DBGLINK/.test(m.text())) console.log("   ", m.text()); }); const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
@@ -106,6 +105,6 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
     ok("página com menos de 3 destinos: sem índice", await p.evaluate(() => { const d = document.querySelector(".cad-indice"); return !d || d.hidden; }));
   }
   ok(`[${suf}] sem erros de JavaScript; sem rolagem lateral`, !erros.length && !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), erros.join(" | "));
-  await ctx.close(); fs.rmSync(dir, { recursive: true, force: true });
+  await ctx.close();
 }
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

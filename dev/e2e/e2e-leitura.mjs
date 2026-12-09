@@ -1,7 +1,7 @@
 // Ponta a ponta v0.24l: leitura honesta de PDF escaneado/misto, imagens (soltas e embutidas),
 // cota, interrupção, «ler as que faltaram» e cobertura do resumo. IA SIMULADA (rota interceptada).
 // node e2e-leitura.mjs <saida>
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 import { fileURLToPath } from "node:url";
 const AQUI_E2E = path.dirname(fileURLToPath(import.meta.url));
@@ -15,9 +15,8 @@ const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSyn
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 let modo = "ok", visoes = 0, okAntesDaCota = 0, atraso = 0, resumos = 0, corpos = [];
 async function abrir({ comChave, w = 1366, tema = "claro" }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "le-"));
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(dir, { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: movel ? 844 : 860 }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("le-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: movel ? 844 : 860 }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {
@@ -43,9 +42,9 @@ async function abrir({ comChave, w = 1366, tema = "claro" }) {
   await p.locator('[data-action="gerar-varias"]').first().click(); await p.waitForTimeout(900);
   await p.locator('[data-se="modo"][data-v="varias"]').click().catch(() => {}); await p.waitForTimeout(300);
   await p.evaluate(() => document.querySelectorAll('.vf-item input[data-se="fonte"]:checked').forEach((i) => i.click()));
-  return { ctx, p, erros, dir };
+  return { ctx, p, erros };
 }
-const fechar = async (a) => { await a.ctx.close(); fs.rmSync(a.dir, { recursive: true, force: true }); };
+const fechar = async (a) => { await a.ctx.close(); };
 const anexar = async (p, arqs) => { await p.locator('[data-se="arquivos"]').setInputFiles(arqs); await p.waitForTimeout(300); await p.waitForFunction(() => !document.querySelector(".vf-lendo"), null, { timeout: 240000 }); await p.waitForTimeout(400); };
 const linha = (p, nome) => p.evaluate((nome) => { const it = [...document.querySelectorAll(".vf-item")].find((x) => x.querySelector(".escolha-item-txt").childNodes[0].textContent === nome); return it ? { sub: it.querySelector(".escolha-item-desc").textContent, av: [...it.querySelectorAll(".vf-aviso")].map((v) => v.textContent.trim()), reler: [...it.querySelectorAll("[data-se=reler]")].map((b) => b.textContent.trim()), marcado: it.querySelector("input").checked } : null; }, nome);
 const toasts = (p) => p.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent.trim()));

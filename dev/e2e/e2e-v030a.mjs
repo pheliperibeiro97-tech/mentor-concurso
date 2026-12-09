@@ -5,7 +5,7 @@
 // 3. Regra mecânica: só candidatos do app; na reta, tópico < 50 entra com a prática direcionada
 //    do app (o texto da IA é ignorado); tópico fora da regra é descartado e contado.
 // 4. Falha da IA: aviso, lista intacta, botão de volta. Celular (360): sem vazamento lateral.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -15,7 +15,7 @@ const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA
 let resposta = {}; let modo = "ok"; const pedidos = [];
 async function sessao({ w = 1366, h = 768 } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v30a-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("v30a-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {
