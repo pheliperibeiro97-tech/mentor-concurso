@@ -45,14 +45,16 @@ export function dataDoDia(dia, hojeISO) {
 export const proximosDias = (hojeISO) => Array.from({ length: 7 }, (_, i) => somarDias(hojeISO, i));
 
 // ---------- ajustes ----------
-// plano.ajustes = { fora: { "missoes:1": true }, dias: { "missoes:0": "2026-12-10" | "" }, baralho: discId }
+// plano.ajustes = { fora: { "missoes:1": true }, dias: { "missoes:0": "2026-12-10" | "" }, baralho: discId,
+//   porque: { "missoes:1": "repete «Revisão — Recursos», já agendada para qua 09/12" } }
+// «porque» = o APP tirou o item (conferência da agenda), não o aluno; some ao desfazer.
 export const ajustesDe = (plano) => {
   const a = (plano && plano.ajustes) || {};
-  return { fora: a.fora || {}, dias: a.dias || {}, baralho: a.baralho || null };
+  return { fora: a.fora || {}, dias: a.dias || {}, baralho: a.baralho || null, porque: a.porque || {} };
 };
 export function comAjuste(plano, mudar) {
   const a = ajustesDe(plano);
-  const novo = { fora: { ...a.fora }, dias: { ...a.dias }, baralho: a.baralho };
+  const novo = { fora: { ...a.fora }, dias: { ...a.dias }, baralho: a.baralho, porque: { ...a.porque } };
   mudar(novo);
   return { ...plano, ajustes: novo };
 }
@@ -67,7 +69,7 @@ export function diaDaTarefa(plano, i, hojeISO) {
 }
 
 const corta = (t, n) => { const s = String(t || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
-const fmtMin = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? `${h}h${m ? String(m).padStart(2, "0") : ""}` : `${m} min`; };
+export const fmtMin = (min) => { const h = Math.floor(min / 60), m = min % 60; return h ? `${h}h${m ? String(m).padStart(2, "0") : ""}` : `${m} min`; };
 
 // ---------- itens ----------
 // Lista plana dos itens da proposta, na ordem dos grupos, com o que a tela precisa mostrar.
@@ -75,7 +77,7 @@ export function itensDaProposta(plano, hojeISO) {
   const a = (plano && plano.acoes) || {};
   const aj = ajustesDe(plano);
   const out = [];
-  const push = (tipo, i, titulo, motivo, extra = {}) => out.push({ k: `${tipo}:${i}`, tipo, i, titulo, motivo, fora: !!aj.fora[`${tipo}:${i}`], ...extra });
+  const push = (tipo, i, titulo, motivo, extra = {}) => out.push({ k: `${tipo}:${i}`, tipo, i, titulo, motivo, fora: !!aj.fora[`${tipo}:${i}`], tiradoPeloApp: aj.porque[`${tipo}:${i}`] || "", ...extra });
   (a.missoes || []).forEach((m, i) => {
     const dia = diaDaTarefa(plano, i, hojeISO);
     const quando = dia ? `${diaCurto(dia)} ${ddmm(dia)}` : "Sem dia";
@@ -147,7 +149,7 @@ export function destinoFlashcards(plano, hojeISO, discDoTopico, disciplinas = []
 
 // ---------- confirmação ----------
 // Uma linha por destino. Planejamento diz os dias e o tempo total; flashcards, o baralho.
-export function destinos(plano, hojeISO, discDoTopico, disciplinas = []) {
+export function destinos(plano, hojeISO, discDoTopico, disciplinas = [], agenda = null) {
   const itens = itensQueEntram(plano, hojeISO);
   const linhas = [];
   for (const g of GRUPOS) {
@@ -158,7 +160,11 @@ export function destinos(plano, hojeISO, discDoTopico, disciplinas = []) {
       const sem = doTipo.length - datas.length;
       const min = doTipo.reduce((s, x) => s + (x.min || 0), 0);
       const dias = datas.length ? (datas[0] === datas[datas.length - 1] ? `${diaCurto(datas[0]).toLowerCase()} ${ddmm(datas[0])}` : `${diaCurto(datas[0]).toLowerCase()} ${ddmm(datas[0])} a ${diaCurto(datas[datas.length - 1]).toLowerCase()} ${ddmm(datas[datas.length - 1])}`) : "";
-      linhas.push({ tipo: g.tipo, ico: g.ico, titulo: g.destino, qtd: qtd(doTipo.length, g.tipo), detalhe: [dias, sem ? `${sem} sem dia` : "", min ? `${fmtMin(min)} no total` : ""].filter(Boolean).join(" · ") });
+      const conf = agenda ? conflitosAgenda(plano, agenda, hojeISO) : null;
+      const alertas = [];
+      if (conf && conf.repetem) alertas.push(conf.repetem === 1 ? "1 repete uma tarefa já agendada" : `${conf.repetem} repetem tarefas já agendadas`);
+      if (conf && conf.diasExcedidos.length) alertas.push(conf.diasExcedidos.length === 1 ? `${conf.diasExcedidos[0].rotulo} passa do seu tempo do dia (${fmtMin(conf.diasExcedidos[0].totalMin)} de ${fmtMin(conf.diasExcedidos[0].capacidadeMin)})` : `${conf.diasExcedidos.length} dias passam do seu tempo do dia`);
+      linhas.push({ tipo: g.tipo, ico: g.ico, titulo: g.destino, qtd: qtd(doTipo.length, g.tipo), detalhe: [dias, sem ? `${sem} sem dia` : "", min ? `${fmtMin(min)} no total` : ""].filter(Boolean).join(" · "), alerta: alertas.join(" · ") });
     } else if (g.tipo === "flashcards") {
       const d = destinoFlashcards(plano, hojeISO, discDoTopico, disciplinas);
       linhas.push({ tipo: g.tipo, ico: g.ico, titulo: g.destino, qtd: String(doTipo.length), baralho: d });
@@ -226,4 +232,86 @@ export function tendencia(registros, hojeISO) {
   if (cands.length) return { tipo: cands[0].dif < 0 ? "queda" : "alta", ...cands[0], outras: cands.length - 1, periodos, nAtualTotal: nAtual, nAntTotal: nAnt };
   const comAmostra = [...por.values()].some((d) => d.discId && d.a.n >= MIN_TENDENCIA && d.b.n >= MIN_TENDENCIA);
   return { tipo: comAmostra ? "estavel" : "sem-amostra", nAtualTotal: nAtual, nAntTotal: nAnt, periodos };
+}
+
+// ---------- agenda: repetição e tempo do dia ----------
+// agenda = { capacidadeMin, dias: { "yyyy-mm-dd": [{ titulo, min, topico, categoria }] } } — as
+// tarefas PENDENTES já marcadas de hoje a hoje+6 (store.agendaMentor). Uma tarefa da proposta
+// REPETE a agenda quando tem o mesmo título (inteiro), ou o mesmo tópico e o mesmo tipo (revisão,
+// questões, teoria, lei, jurisprudência) de uma tarefa já marcada nesses dias. PASSA DO TEMPO
+// quando, somada ao que já está marcado no dia e às tarefas da proposta antes dela, excede o
+// tempo diário (as primeiras cabem; as seguintes, não). Só as tarefas que entram contam.
+export const normTexto = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export function tipoTarefa(titulo, categoria) {
+  const t = normTexto(`${categoria || ""} ${titulo || ""}`);
+  if (/\brevis/.test(t)) return "revisao";
+  if (/\bjurisprud/.test(t)) return "juris";
+  if (/\blei seca\b|\bletra da lei\b/.test(t)) return "lei";
+  if (/\bquest|\bsimulad|\bpratica\b|\bexercic/.test(t)) return "questoes";
+  if (/\bteoria\b|\bleitura\b|\bestud|\bmateria|\baula\b|\bpdf\b/.test(t)) return "teoria";
+  return "outra";
+}
+export function conflitosAgenda(plano, agenda, hojeISO) {
+  const out = { porItem: {}, repetem: 0, diasExcedidos: [] };
+  if (!plano || !agenda || !agenda.dias) return out;
+  const marcadas = [];
+  for (const [dia, l] of Object.entries(agenda.dias)) for (const t of l || []) marcadas.push({ ...t, dia });
+  const tarefas = itensQueEntram(plano, hojeISO).filter((x) => x.tipo === "missoes");
+  const missoes = (plano.acoes && plano.acoes.missoes) || [];
+  const usado = {};
+  for (const [dia, l] of Object.entries(agenda.dias)) usado[dia] = (l || []).reduce((s, t) => s + (parseInt(t.min, 10) || 0), 0);
+  const cap = parseInt(agenda.capacidadeMin, 10) || 0;
+  const excedidos = {};
+  for (const x of tarefas) {
+    const m = missoes[x.i] || {};
+    const tipo = tipoTarefa(m.titulo, m.categoria);
+    const top = normTexto(m.topico);
+    const tit = normTexto(m.titulo);
+    const igual = marcadas.find((t) => (tit && normTexto(t.titulo) === tit) || (top && normTexto(t.topico) === top && tipoTarefa(t.titulo, t.categoria) === tipo && tipo !== "outra"));
+    const info = {};
+    if (igual) { info.repete = { titulo: igual.titulo, dia: igual.dia, rotulo: `${diaCurto(igual.dia).toLowerCase()} ${ddmm(igual.dia)}` }; out.repetem++; }
+    if (x.dia && cap && Object.prototype.hasOwnProperty.call(agenda.dias, x.dia)) {
+      const antes = usado[x.dia] || 0;
+      const total = antes + (x.min || 0);
+      usado[x.dia] = total;
+      if (x.min && total > cap) {
+        info.excede = { dia: x.dia, rotulo: `${diaCurto(x.dia).toLowerCase()} ${ddmm(x.dia)}`, totalMin: total, capacidadeMin: cap };
+        excedidos[x.dia] = info.excede;
+      }
+    }
+    if (info.repete || info.excede) out.porItem[x.k] = info;
+  }
+  out.diasExcedidos = Object.keys(excedidos).sort().map((d) => excedidos[d]);
+  return out;
+}
+// Na hora da análise: as tarefas que REPETEM a agenda saem da proposta, com o motivo à vista e
+// «Desfazer». As que passam do tempo do dia ficam, com o aviso (o aluno decide).
+export function tirarRepetidas(plano, agenda, hojeISO) {
+  const c = conflitosAgenda(plano, agenda, hojeISO);
+  const ks = Object.entries(c.porItem).filter(([, v]) => v.repete);
+  if (!ks.length) return plano;
+  return comAjuste(plano, (a) => {
+    for (const [k, v] of ks) { a.fora[k] = true; a.porque[k] = `repete «${v.repete.titulo}», já agendada para ${v.repete.rotulo}`; }
+  });
+}
+// Tira do plano os itens i de um tipo (aplicados sozinhos pela autonomia) e reindexa os
+// ajustes desse tipo, para «missoes:3» continuar apontando a mesma tarefa.
+export function semItens(plano, tipo, indices) {
+  const lista = ((plano.acoes || {})[tipo]) || [];
+  const tirar = new Set(indices);
+  if (!tirar.size) return plano;
+  const novoIdx = {}; let j = 0;
+  lista.forEach((_, i) => { if (!tirar.has(i)) novoIdx[i] = j++; });
+  const aj = ajustesDe(plano);
+  const remap = (obj) => {
+    const o = {};
+    for (const [k, v] of Object.entries(obj)) {
+      const [t, i] = k.split(":");
+      if (t !== tipo) { o[k] = v; continue; }
+      if (novoIdx[i] != null) o[`${t}:${novoIdx[i]}`] = v;
+    }
+    return o;
+  };
+  const acoes = { ...plano.acoes, [tipo]: tipo === "metas" ? null : lista.filter((_, i) => !tirar.has(i)) };
+  return { ...plano, acoes, ajustes: { fora: remap(aj.fora), dias: remap(aj.dias), baralho: aj.baralho, porque: remap(aj.porque) } };
 }

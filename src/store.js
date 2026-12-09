@@ -11,7 +11,8 @@ import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendac
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
 import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
-import { acertoRecente, tendencia } from "./mentor-proposta.js";
+import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, diaDaTarefa } from "./mentor-proposta.js";
+import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
@@ -9073,24 +9074,42 @@ export const store = {
   // ---- AUTONOMIA DO MENTOR (Onda 5; regras em src/autonomia.js) ----
   // Depois de cada análise, aplica o que o nível permite; o que ele aplicou sai do plano (para
   // não ser oferecido de novo) e fica no histórico, com desfazer.
+  // Não aplica sozinho: o item que o app já tirou (repete a agenda) nem a tarefa que passa do
+  // tempo do dia — esses ficam na proposta para o aluno revisar. Só o que foi aplicado sai dela.
   aplicarPlanoAutomatico(plano) {
     const tipos = tiposAutomaticos(state.config);
     if (!tipos.size || !plano || !plano.acoes) return null;
-    const res = aplicarItensDoPlano(this, plano, (tipo) => tipos.has(tipo));
+    const hoje = todayISO();
+    const fora = (plano.ajustes && plano.ajustes.fora) || {};
+    const conf = conflitosAgenda(plano, this.agendaMentor(), hoje).porItem;
+    const aplicados = {};
+    const escolhido = (tipo, i = 0) => {
+      const k = `${tipo}:${i}`;
+      const ok = tipos.has(tipo) && !fora[k] && !conf[k];
+      if (ok) (aplicados[tipo] = aplicados[tipo] || []).push(i);
+      return ok;
+    };
+    const res = aplicarItensDoPlano(this, plano, escolhido, { diaDe: (i) => diaDaTarefa(plano, i, hoje) });
     // As tarefas que ele aplicou contam como recomendações SEGUIDAS (decisão do nível escolhido).
     const missoes = plano.acoes.missoes || [];
-    if (tipos.has("missoes") && missoes.length) {
-      this.registrarRecomendacoes(missoes.map((m) => {
+    const idxM = aplicados.missoes || [];
+    if (idxM.length) {
+      this.registrarRecomendacoes(idxM.map((i) => {
+        const m = missoes[i];
         const t = m.topico ? this.acharTopicoPorNome(m.topico) : null;
         return { titulo: m.titulo, topicoId: t ? t.id : null, justificativa: m.porque || String(plano.analise || "").slice(0, 200), seguida: true };
       }));
     }
-    if (!res.n) return null;
-    const acoes = { ...plano.acoes };
-    for (const t of tipos) acoes[t] = t === "metas" ? null : [];
-    state.config.mentorPlano = { ...plano, acoes };
+    // O que ficou para o aluno revisar, dos tipos que este nível aplicaria sozinho.
+    const retidos = new Set([...Object.keys(conf), ...Object.keys(fora)].filter((k) => tipos.has(k.split(":")[0]))).size;
+    let novo = plano;
+    for (const [t, idx] of Object.entries(aplicados)) novo = semItens(novo, t, idx);
+    // A tela diz o que entrou sozinho e o que ficou (plano.autoAplicado); some ao aplicar/descartar.
+    state.config.mentorPlano = { ...novo, autoAplicado: { em: nowISO(), nivel: state.config.mentorAutonomia, porTipo: Object.fromEntries(Object.entries(aplicados).map(([t, l]) => [t, l.length])), retidos } };
+    if (!res.n) { commit(); return null; }
     const reg = { id: uid("auto"), em: nowISO(), nivel: state.config.mentorAutonomia, resumo: String(plano.analise || "").slice(0, 160), criados: res.criados, metasAntes: res.metasAntes, desfeitaEm: null };
     state.acoesAutomaticas = [...(state.acoesAutomaticas || []), reg].slice(-50);
+    state.config.mentorPlano.autoAplicado.regId = reg.id;
     commit();
     return reg;
   },
@@ -9230,8 +9249,7 @@ export const store = {
     // que o aluno já agendou (evita duplicar) e considerar a carga já planejada.
     const hojeISO = todayISO();
     const planoHoje = this.tarefasDoDia(hojeISO).filter((t) => !t.concluida);
-    let planejadoSemana = 0;
-    for (let d = 0; d < 7; d++) planejadoSemana += this.tarefasDoDia(addDays(hojeISO, d)).filter((t) => !t.concluida).length;
+    const agendaSem = this.agendaMentor();
 
     // Comportamento (antes era uma análise ISOLADA): QUANDO o aluno rende mais + regularidade.
     // Assim a análise do Mentor deixa de ser cega ao horário e pode ajustar a rotina.
@@ -9311,7 +9329,21 @@ export const store = {
       // O que o aluno JÁ planejou (para o Mentor não sugerir tarefa duplicada e respeitar a carga).
       planejado: {
         hoje: planoHoje.map((t) => ({ titulo: t.titulo, min: t.estimMin || null, topico: t.topicoId ? ((state.topicos.find((x) => x.id === t.topicoId) || {}).nome || null) : null })),
-        totalSemana: planejadoSemana,
+      },
+      // A AGENDA dos 7 dias (hoje a hoje+6): o que já está marcado em cada dia e o tempo livre,
+      // para a IA não repetir tarefa nem passar do tempo do dia (o app confere de novo depois).
+      agenda: {
+        tempoDiarioMin: agendaSem.capacidadeMin || null,
+        dias: Object.entries(agendaSem.dias).map(([data, l]) => {
+          const marcadoMin = l.reduce((a, t) => a + (t.min || 0), 0);
+          return {
+            data,
+            dia: ["dom", "seg", "ter", "qua", "qui", "sex", "sab"][new Date(data + "T12:00:00").getDay()],
+            marcadoMin,
+            livreMin: agendaSem.capacidadeMin ? Math.max(0, agendaSem.capacidadeMin - marcadoMin) : null,
+            tarefas: l.slice(0, 10).map((t) => ({ titulo: String(t.titulo || "").slice(0, 80), min: t.min || null, topico: t.topico || null })),
+          };
+        }),
       },
       // Quando o aluno rende mais + constância (unifica a análise comportamental à do Mentor).
       comportamento: comp.total
@@ -9536,6 +9568,19 @@ export const store = {
     commit();
   },
 
+  // AGENDA para o Mentor: as tarefas PENDENTES já marcadas de hoje a hoje+6 (datadas e rotina) e o
+  // tempo diário de estudo. A IA recebe isto no panorama; a tela confere repetição e excesso.
+  agendaMentor() {
+    const hoje = todayISO();
+    const nomeTop = new Map(state.topicos.map((t) => [t.id, t.nome]));
+    const dias = {};
+    for (let d = 0; d < 7; d++) {
+      const iso = addDays(hoje, d);
+      dias[iso] = this.tarefasDoDia(iso).filter((t) => !t.concluida).map((t) => ({ titulo: t.titulo, min: t.estimMin || 0, topico: t.topicoId ? nomeTop.get(t.topicoId) || null : null, categoria: t.categoria || "" }));
+    }
+    const m = this.metas();
+    return { capacidadeMin: m.dispDiariaMin || m.metaDiariaMin || 0, dias };
+  },
   // Roda a análise do mentor (online, requer iaDisponivel()). Devolve o PLANO
   // proposto — nada é aplicado aqui; a aprovação acontece na tela do Mentor.
   async analisarComMentor() {
@@ -9546,7 +9591,11 @@ export const store = {
       ? { analise: String(ant.analise).slice(0, 600), quando: state.config.mentorUltimaAnalise || null }
       : null;
     this.atualizarMemoriaAluno(); // observados e vencimentos em dia antes de a IA ler
-    const r = await iaProv.analisarProgresso(state.config, { ...this.snapshotMentor(), planoAnterior });
+    const panorama = { ...this.snapshotMentor(), planoAnterior };
+    const r0 = await iaProv.analisarProgresso(state.config, panorama);
+    // Conferência no app, antes de mostrar: corta afirmação sem apoio nos dados enviados
+    // (src/mentor-conferencia.js) e tira da proposta a tarefa que repete a agenda (com o motivo).
+    const r = r0 ? tirarRepetidas(conferirPlano(r0, panorama), this.agendaMentor(), todayISO()) : r0;
     // Registra quando analisou + PERSISTE o plano (para a auto-análise semanal sobreviver e
     // aparecer na aba Mentor mesmo sem o usuário ter clicado).
     state.config.mentorUltimaAnalise = nowISO();
@@ -9595,21 +9644,24 @@ export const store = {
     const lista = p && p.acoes && p.acoes[tipo];
     if (!lista || !lista[i]) throw new Error("Este item não está mais na proposta.");
     const rot = (x) => String(x.titulo || x.frente || x.enunciado || x.descricao || x.referencia || "").slice(0, 120);
-    const novo = await iaProv.trocarItemDoPlano(state.config, {
+    const novo0 = await iaProv.trocarItemDoPlano(state.config, {
       tipo,
       atual: lista[i],
       outros: lista.filter((_, j) => j !== i).map(rot),
       analise: p.analise || "",
       topicos: state.topicos.map((t) => t.nome),
+      agenda: tipo === "missoes" ? this.snapshotMentor().agenda.dias.map((d) => ({ dia: d.dia, livreMin: d.livreMin, tarefas: d.tarefas.map((t) => t.titulo) })) : null,
     });
+    const novo = conferirItem(tipo, novo0, this.snapshotMentor()).item;
     const atual = state.config.mentorPlano;
     if (!atual || !atual.acoes || !atual.acoes[tipo] || !atual.acoes[tipo][i]) throw new Error("A proposta mudou enquanto a IA respondia.");
     const k = `${tipo}:${i}`;
     const aj = atual.ajustes || {};
     const fora = { ...(aj.fora || {}) }; delete fora[k];
     const dias = { ...(aj.dias || {}) }; delete dias[k];
+    const porque = { ...(aj.porque || {}) }; delete porque[k];
     const acoes = { ...atual.acoes, [tipo]: atual.acoes[tipo].map((x, j) => (j === i ? novo : x)) };
-    state.config.mentorPlano = { ...atual, acoes, ajustes: { ...aj, fora, dias } };
+    state.config.mentorPlano = { ...atual, acoes, ajustes: { ...aj, fora, dias, porque } };
     commit();
     return novo;
   },

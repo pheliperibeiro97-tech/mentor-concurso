@@ -1105,7 +1105,10 @@ async function bootstrap() {
   // resultado ficava mudo numa aba e o momento de maior mágica era desperdiçado.
   store.autoAnalisarMentorSeDevido().then((rodou) => {
     if (rodou) {
-      toast("Preparei um plano novo para você enquanto isso.", "ok", {
+      // Se a autonomia aplicou algo sozinha, o aviso diz (o detalhe está na tela do Mentor).
+      const aa = (store.get().config.mentorPlano || {}).autoAplicado;
+      const n = aa ? Object.values(aa.porTipo || {}).reduce((s, k) => s + k, 0) : 0;
+      toast(n ? `Preparei a proposta da semana; ${n === 1 ? "1 item já entrou" : `${n} itens já entraram`} sozinho${n === 1 ? "" : "s"} pelo seu nível de autonomia.` : "Preparei a proposta da semana para você revisar.", "ok", {
         acaoLabel: "Ver plano",
         duracao: 9000,
         onAcao: () => app.navigate("mentor"),

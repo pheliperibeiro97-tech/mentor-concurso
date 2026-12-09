@@ -4,6 +4,8 @@
 //   - Colaborativo: depois de cada análise, o Mentor já põe as TAREFAS na sua agenda; o resto
 //     (metas, flashcards, questões, anotações) continua esperando a sua aprovação.
 //   - Autônomo: aplica sozinho os tipos que você pré-autorizou.
+// Nos dois últimos, o que REPETE a agenda ou PASSA do tempo do dia não entra sozinho: fica na
+// proposta para o aluno revisar (store.aplicarPlanoAutomatico).
 // Tudo o que o Mentor aplica sozinho fica num HISTÓRICO, com DESFAZER, que remove exatamente o
 // que ele criou e devolve as metas anteriores.
 //
@@ -13,9 +15,9 @@ import { esc, todayISO } from "./util.js";
 import { dataDoDia } from "./mentor-proposta.js";
 
 export const NIVEIS = {
-  assistido: { nome: "Assistido", desc: "Nada é aplicado sem você aprovar." },
-  colaborativo: { nome: "Colaborativo", desc: "As tarefas do plano entram sozinhas na agenda; o resto espera a sua aprovação." },
-  autonomo: { nome: "Autônomo", desc: "Aplica sozinho o que você autorizar abaixo. Tudo fica no histórico, com desfazer." },
+  assistido: { nome: "Assistido", desc: "Nada entra nos destinos sem você aplicar." },
+  colaborativo: { nome: "Colaborativo", desc: "As tarefas de cada análise nova entram direto na agenda, menos as que repetem o que já está marcado ou passam do tempo do dia; o resto espera você aplicar." },
+  autonomo: { nome: "Autônomo", desc: "Aplica direto o que você autorizar abaixo, com as mesmas exceções da agenda. Tudo fica no histórico, com desfazer." },
 };
 export const TIPOS_PLANO = {
   metas: "metas diária e semanal",

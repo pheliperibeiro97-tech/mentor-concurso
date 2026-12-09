@@ -10401,4 +10401,24 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .mt-barra-desc { margin: 0 auto; }
   .mt-ck-acoes { margin-left: 0; width: 100%; }
   .mt-ck-acao { flex: 1; justify-content: center; }
+  /* Ajustar no celular: grupos mais próximos, sem apertar a leitura de cada item */
+  .mt-grp { margin-bottom: 12px; }
+  .mt-it { padding: 8px 0; }
 }
+/* Revisão 1 do #166: o que é salvo, o que a autonomia aplica, a agenda e a conferência */
+.mt-modo { font-size: var(--fs-xs); color: var(--text-2); margin: 6px 0 0; line-height: 1.45; }
+.mt-avisos { margin: -6px 0 16px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.mt-avisos .mt-modo { margin: 0; }
+.mt-avisos .mt-modo + .mt-modo { margin-top: 4px; }
+.mt-conf-modal .mt-modo { margin: 6px 0 0; }
+.mt-alerta { display: flex; align-items: flex-start; gap: 5px; font-style: normal; color: var(--warn-ink); font-size: var(--fs-xs); margin-top: 3px; overflow-wrap: anywhere; }
+.mt-alerta svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.mt-conf-l small.mt-alerta { color: var(--warn-ink); margin-top: 4px; }
+.mt-leve-n { color: var(--muted); font-size: var(--fs-xs); }
+.mt-confere { margin: 4px 0 12px; padding: 8px 12px; border-left: 2px solid var(--warn); background: var(--surface-2); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.mt-confere .mt-leve-t { margin-top: 0; }
+.mt-confere ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.mt-confere li { display: flex; flex-direction: column; gap: 1px; padding: 6px 0; border-top: 1px solid var(--border); font-size: var(--fs-xs); }
+.mt-confere-m { color: var(--warn-ink); font-weight: var(--fw-semibold); }
+.mt-confere s { color: var(--muted); }
+

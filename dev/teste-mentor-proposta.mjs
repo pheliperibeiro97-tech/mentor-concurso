@@ -115,5 +115,54 @@ ok(t.tipo === "queda" && t.nome === "Direito Constitucional" && t.outras === 1, 
 t = P.tendencia([reg("2026-11-25", "civ", 5, 10), reg("2026-11-26", "civ", 9, 10)], HOJE);
 ok(t.tipo === "alta", "25/11 é da quinzena anterior; 26/11, da atual");
 
+// ---------- agenda: repetição e tempo do dia (revisão 1 do #166) ----------
+{
+  // Agenda com tarefas FUTURAS já marcadas: quinta e sábado; tempo diário de 2h.
+  const agenda = { capacidadeMin: 120, dias: {
+    "2026-12-09": [{ titulo: "Revisão — Recursos", min: 50, topico: "Recursos", categoria: "Revisão" }],
+    "2026-12-10": [{ titulo: "Questões de Controle de constitucionalidade", min: 60, topico: "Controle de constitucionalidade", categoria: "Prática" }, { titulo: "Leitura — Tutela provisória", min: 40, topico: "Tutela provisória", categoria: "Materiais" }],
+    "2026-12-11": [], "2026-12-12": [{ titulo: "Simulado de Penal", min: 60, topico: "", categoria: "Prática" }], "2026-12-13": [], "2026-12-14": [], "2026-12-15": [] } };
+  const pl = { acoes: { missoes: [
+    { titulo: "Revisar Recursos", categoria: "Revisão", topico: "Recursos", dia: "sab", minutos: 30 },          // 0: repete a revisão de hoje
+    { titulo: "Bateria de questões de controle", categoria: "Prática", topico: "Controle de constitucionalidade", dia: "sex", minutos: 40 }, // 1: repete as questões de quinta
+    { titulo: "Teoria de Direitos fundamentais", categoria: "Materiais", topico: "Direitos fundamentais", dia: "qui", minutos: 30 }, // 2: qui 100+30 = 130 > 120
+    { titulo: "Teoria de Prescrição", categoria: "Materiais", topico: "Prescrição e decadência", dia: "sex", minutos: 50 },     // 3: cabe
+    { titulo: "Simulado de Penal", categoria: "Prática", topico: "", dia: "dom", minutos: 60 },                    // 4: mesmo título que sábado
+  ] } };
+  const c = P.conflitosAgenda(pl, agenda, HOJE);
+  ok(c.porItem["missoes:0"]?.repete?.titulo === "Revisão — Recursos" && c.porItem["missoes:0"].repete.rotulo === "qua 09/12", "revisão do mesmo tópico já marcada hoje: repete");
+  ok(c.porItem["missoes:1"]?.repete?.dia === "2026-12-10", "questões do mesmo tópico marcadas para quinta: repete");
+  ok(!c.porItem["missoes:2"]?.repete && c.porItem["missoes:2"]?.excede?.totalMin === 130 && c.porItem["missoes:2"].excede.capacidadeMin === 120, "quinta passa do tempo do dia: 1h40 marcadas + 30 min");
+  ok(!c.porItem["missoes:3"], "sexta com 40 + 50 min cabe em 2h e não repete nada");
+  ok(c.porItem["missoes:4"]?.repete?.rotulo === "sáb 12/12", "mesmo título em outro dia: repete");
+  ok(c.repetem === 3 && c.diasExcedidos.length === 1 && c.diasExcedidos[0].dia === "2026-12-10", "contagem: 3 repetidas, 1 dia excedido");
+  // Mudar o dia muda a conta: a tarefa 2 para sexta passa a caber? 40+50+30 = 120 cabe.
+  const pl2 = P.comAjuste(pl, (a) => { a.dias["missoes:2"] = "2026-12-11"; });
+  ok(!P.conflitosAgenda(pl2, agenda, HOJE).porItem["missoes:2"], "mudar para sexta: 2h cabe");
+  // Tirada pelo aluno não conta.
+  const pl3 = P.comAjuste(pl, (a) => { a.fora["missoes:2"] = true; });
+  ok(!P.conflitosAgenda(pl3, agenda, HOJE).porItem["missoes:2"] && P.conflitosAgenda(pl3, agenda, HOJE).diasExcedidos.length === 0, "tirada não conta no tempo do dia");
+  // Sem tempo diário: só a repetição.
+  ok(P.conflitosAgenda(pl, { ...agenda, capacidadeMin: 0 }, HOJE).diasExcedidos.length === 0, "sem tempo diário: não acusa excesso");
+  // tirarRepetidas: só as repetidas saem, com o motivo; a excedida fica.
+  const t = P.tirarRepetidas(pl, agenda, HOJE);
+  const it = P.itensDaProposta(t, HOJE);
+  ok(it.filter((x) => x.fora).map((x) => x.i).join() === "0,1,4", "saem as 3 repetidas");
+  ok(it[0].tiradoPeloApp === "repete «Revisão — Recursos», já agendada para qua 09/12", "motivo do app à vista: " + it[0].tiradoPeloApp);
+  ok(!it[2].fora, "a que passa do tempo fica, com aviso");
+  // Destinos: o Planejamento avisa.
+  const d = P.destinos(pl, HOJE, () => null, [], agenda);
+  ok(/3 repetem tarefas já agendadas/.test(d.linhas[0].alerta) && d.linhas[0].alerta.includes("qui 10/12 passa do seu tempo do dia (2h10 de 2h)"), "confirmação avisa: " + d.linhas[0].alerta);
+  // semItens reindexa os ajustes.
+  const t2 = P.semItens(P.comAjuste(t, (a) => { a.dias["missoes:3"] = "2026-12-13"; }), "missoes", [2]);
+  ok(t2.acoes.missoes.length === 4 && t2.ajustes.dias["missoes:2"] === "2026-12-13" && t2.ajustes.fora["missoes:3"] && !t2.ajustes.fora["missoes:4"], "semItens: índices remapeados");
+  // Mesmo tópico, tipo diferente: não repete (falso positivo do teste real de 09/12).
+  const ag2 = { capacidadeMin: 0, dias: { "2026-12-13": [{ titulo: "Prática — Responsabilidade civil", min: 40, topico: "Responsabilidade civil", categoria: "Prática" }] } };
+  const pl4 = { acoes: { missoes: [{ titulo: "Revisão — Responsabilidade civil", categoria: "Revisão", topico: "Responsabilidade civil", dia: "sex", minutos: 30 }, { titulo: "Prática — Responsabilidade civil", categoria: "Prática", topico: "Responsabilidade civil", dia: "", minutos: 40 }] } };
+  const c4 = P.conflitosAgenda(pl4, ag2, HOJE);
+  ok(!c4.porItem["missoes:0"] && c4.porItem["missoes:1"]?.repete, "revisão x prática do mesmo tópico: só a prática repete");
+  ok(P.tipoTarefa("Revisão — Recursos") === "revisao" && P.tipoTarefa("Simulado curto") === "questoes" && P.tipoTarefa("x", "Jurisprudência") === "juris", "tipo da tarefa");
+}
+
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("teste-mentor-proposta: tudo ok");
