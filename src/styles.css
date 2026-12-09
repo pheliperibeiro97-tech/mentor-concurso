@@ -10246,3 +10246,7 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .chat-fc-detalhes summary:focus-visible { outline: none; box-shadow: var(--ring); }
 .chat-fc-detalhes summary .ico, .chat-fc-detalhes summary svg { width: 12px; height: 12px; transition: transform var(--dur-1); }
 .chat-fc-detalhes[open] summary .ico, .chat-fc-detalhes[open] summary svg { transform: rotate(90deg); }
+
+/* 360 px: os botões da oferta quebram linha dentro da caixa; no misto, a composição desce inteira. */
+.chat-fonte-curta-opcoes .btn { white-space: normal; max-width: 100%; height: auto; min-height: 32px; text-align: left; flex-wrap: wrap; column-gap: 0.3em; row-gap: 2px; justify-content: flex-start; }
+.chat-fonte-curta-opcoes .chat-fc-rot { white-space: nowrap; }

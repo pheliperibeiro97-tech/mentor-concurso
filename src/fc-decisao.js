@@ -35,7 +35,7 @@ export function textosDecisao(plano, { emEstudio = false, comAnexos = false } = 
     const rot = k ? `Criar ${m} ${m === 1 ? "misto" : "mistos"}` : `Criar ${m} de lembrança`;
     const comp = `${k} ${k === 1 ? "difícil" : "difíceis"} e ${m - k} de lembrança`;
     // No chat a composição vai no próprio rótulo («Criar 9 mistos · 3 difíceis e 6 de lembrança»).
-    botoes.push({ v: "misto", rot, desc: `${comp} direta`, rotCurto: k ? `${rot} · ${comp}` : rot, cls: k ? "btn-ghost" : "btn-primary" });
+    botoes.push({ v: "misto", rot, desc: `${comp} direta`, rotCurto: k ? `${rot} · ${comp}` : rot, comp: k ? comp : "", cls: k ? "btn-ghost" : "btn-primary" });
   }
   botoes.push({ v: "fontes", rot: "Acrescentar fontes…", desc: fontes, cls: "btn-ghost" });
   botoes.push({ v: "cancelar", rot: "Cancelar", cls: "btn-ghost" });
