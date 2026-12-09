@@ -1095,7 +1095,7 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
   // a resposta — sem isso o chat responde "no vácuo", sem saber o contexto do aluno.
   const perfilLinha = !perfil ? ""
     : String(perfil).trim().startsWith("{")
-      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar; não repita o JSON. Em memoriaAluno, HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON${/"propostaEmConversa"/.test(String(perfil)) ? "; o aluno está conversando sobre a proposta da semana, que vem resumida em propostaEmConversa: responda sobre ela com base nesse resumo e, para mudar um item, oriente a usar «Ver e ajustar os itens» na tela do Mentor" : ""}). Use para personalizar; não repita o JSON. Em memoriaAluno, HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
       : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
 
   if (web && cfg.iaProvider === "gemini") {
@@ -1210,7 +1210,7 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
   const panorama = perfil && String(perfil).trim().startsWith("{");
   const perfilLinha = !perfil ? ""
     : panorama
-      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar e para responder sobre o progresso dele quando ele perguntar; numa pergunta de conteúdo, responda só a ela, sem acrescentar análise de progresso, metas, tempo de estudo ou orientação que não foi pedida. Não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON${/"propostaEmConversa"/.test(String(perfil)) ? "; o aluno está conversando sobre a proposta da semana, que vem resumida em propostaEmConversa: responda sobre ela com base nesse resumo e, para mudar um item, oriente a usar «Ver e ajustar os itens» na tela do Mentor" : ""}). Use para personalizar e para responder sobre o progresso dele quando ele perguntar; numa pergunta de conteúdo, responda só a ela, sem acrescentar análise de progresso, metas, tempo de estudo ou orientação que não foi pedida. Não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
       : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
   // v0.25: nesta conversa a IA NÃO cria nada no app — quem cria é o fluxo de ações, com
   // confirmação. Sem esta regra, um pedido de gerar que caiu aqui (ou um pedido anterior que
@@ -2070,6 +2070,68 @@ export async function sugerirPalavrasChave(cfg, { texto, contexto }) {
   return arr.map((s) => String(s).trim()).filter(Boolean);
 }
 
+// Data de hoje por extenso, para a IA marcar os dias das tarefas a partir dela.
+function hojeExtenso() {
+  const d = new Date();
+  const dias = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${dias[d.getDay()]}, ${iso}`;
+}
+const DIAS_IA = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
+function missaoDaIA(m) {
+  const dia = String(m.dia || "").toLowerCase().slice(0, 3).replace("á", "a");
+  const min = parseInt(m.minutos, 10);
+  return {
+    titulo: String(m.titulo).trim(),
+    categoria: String(m.categoria || "Não definida").trim(),
+    topico: String(m.topico || "").trim(),
+    porque: String(m.porque || "").trim(),
+    dia: DIAS_IA.includes(dia) ? dia : "",
+    minutos: Number.isFinite(min) && min > 0 ? Math.min(min, 600) : null,
+  };
+}
+
+// «PEDIR OUTRA» (tela nova do Mentor): troca UM item da proposta por outro do mesmo tipo.
+// Vai à IA: o item atual, os títulos dos outros itens do mesmo grupo (para não repetir), a
+// análise da semana (até 600 caracteres) e os nomes de até 60 tópicos. Devolve o item novo,
+// no mesmo formato do plano, ou lança erro.
+export async function trocarItemDoPlano(cfg0, { tipo, atual, outros = [], analise = "", topicos = [] }) {
+  const cfg = cfgParaTarefa(cfg0, "analise-progresso");
+  const FORMATO = {
+    missoes: `{"titulo":"...","categoria":"Prática","topico":"","dia":"qua","minutos":40,"porque":"1 frase com o dado que justifica"}`,
+    flashcards: `{"frente":"...","verso":"...","topico":""}`,
+    questoes: `{"enunciado":"...","alternativas":["a","b","c","d"],"correta":0,"topico":""}`,
+    erros: `{"descricao":"confusão comum a fixar","correto":"o correto","topico":"","motivo":"Pegadinha"}`,
+    resumos: `{"titulo":"...","conteudo":"síntese curta dos pontos-chave","topico":""}`,
+    indicacoes: `{"tipo":"lei","referencia":"art. 37, CF","topico":""}`,
+  }[tipo];
+  if (!FORMATO) throw new Error("Este item não pode ser trocado.");
+  const system =
+    PERSONA_MENTOR + " O aluno pediu OUTRA opção para um item da proposta da semana. Proponha UM item novo, " +
+    "do mesmo tipo, com o mesmo objetivo, mas diferente do atual e dos outros itens. Não invente dados. Responda só JSON.";
+  const user =
+    `HOJE: ${hojeExtenso()}.\nANÁLISE DA SEMANA: ${corta(analise, 600)}\n` +
+    `ITEM ATUAL (não repita): ${corta(JSON.stringify(atual), 800)}\n` +
+    `OUTROS ITENS DO GRUPO (não repita): ${corta(outros.join(" | "), 800)}\n` +
+    `TÓPICOS DO ALUNO ("topico" deve ser exatamente um destes ou ""): ${corta(topicos.slice(0, 60).join(" | "), 3000)}\n\n` +
+    `Responda no formato EXATO: ${FORMATO}` +
+    (tipo === "missoes" ? ` "dia" ∈ ["seg","ter","qua","qui","sex","sab","dom"], de hoje até domingo, ou "".` : "");
+  const out = await chamar(cfg, { system, user, json: true, temperature: 0.7 });
+  const o = out && typeof out === "object" ? out : {};
+  const s = (x) => String(x || "").trim();
+  let novo = null;
+  if (tipo === "missoes" && o.titulo) novo = missaoDaIA(o);
+  else if (tipo === "flashcards" && o.frente && o.verso) novo = { frente: s(o.frente), verso: s(o.verso), topico: s(o.topico) };
+  else if (tipo === "questoes" && o.enunciado && Array.isArray(o.alternativas) && o.alternativas.length >= 2) {
+    const alt = o.alternativas.map((x) => s(x)).filter(Boolean);
+    novo = { enunciado: s(o.enunciado), alternativas: alt, correta: Math.max(0, Math.min(alt.length - 1, parseInt(o.correta, 10) || 0)), topico: s(o.topico) };
+  } else if (tipo === "erros" && o.descricao) novo = { descricao: s(o.descricao), correto: s(o.correto), topico: s(o.topico), motivo: s(o.motivo) };
+  else if (tipo === "resumos" && o.titulo && o.conteudo) novo = { titulo: s(o.titulo), conteudo: s(o.conteudo), topico: s(o.topico) };
+  else if (tipo === "indicacoes" && o.referencia) novo = { tipo: s(o.tipo) === "juris" ? "juris" : "lei", referencia: s(o.referencia), topico: s(o.topico) };
+  if (!novo) throw new Error("A IA não devolveu um item válido. Tente de novo.");
+  return novo;
+}
+
 // MENTOR PROATIVO: recebe um panorama do progresso (JSON) e devolve análise +
 // um PLANO de ações concretas (metas, missões, flashcards, questões, anotações de
 // erro). Tudo 🤖 e sujeito à aprovação do aluno antes de aplicar.
@@ -2099,19 +2161,23 @@ export async function analisarProgresso(cfg0, snapshot) {
     "questões) são auxiliares de estudo (selo amarelo) e serão REVISADAS pelo aluno. Responda " +
     "exclusivamente em JSON válido.";
   const user =
+    `HOJE: ${hojeExtenso()}.\n\n` +
     `PANORAMA DO ALUNO:\n${JSON.stringify(snapshot)}\n\n` +
     `Responda no formato EXATO:\n` +
     `{"analise":"2 a 4 frases","atencao":["ponto que precisa de atenção","..."],` +
     `"melhorar":["sugestão de melhoria","..."],` +
+    `"prioridades":[{"titulo":"até 6 palavras","motivo":"1 linha curta com o dado que justifica, com a amostra (ex.: 'acerto caiu de 66% para 54% em 41 questões')"}],` +
     `"acoes":{` +
     `"metas":{"diariaMin":0,"semanalMin":0,"justificativa":""},` +
-    `"missoes":[{"titulo":"...","categoria":"Prática","topico":"","porque":"1 frase: por que esta tarefa agora, com o dado que a justifica"}],` +
+    `"missoes":[{"titulo":"...","categoria":"Prática","topico":"","dia":"qua","minutos":50,"porque":"1 frase: por que esta tarefa agora, com o dado que a justifica"}],` +
     `"flashcards":[{"frente":"...","verso":"...","topico":""}],` +
     `"questoes":[{"enunciado":"...","alternativas":["a","b","c","d"],"correta":0,"topico":""}],` +
     `"erros":[{"descricao":"confusão comum a fixar","correto":"o correto","topico":"","motivo":"Pegadinha"}],` +
     `"resumos":[{"titulo":"...","conteudo":"síntese curta dos pontos-chave","topico":""}],` +
     `"indicacoes":[{"tipo":"lei","referencia":"art. 37, CF","topico":""}]}}\n` +
     `Limites: até 6 flashcards, 4 questões, 6 missões, 4 erros, 2 resumos, 4 indicações. Use "metas":null se as metas atuais já estão boas. ` +
+    `"prioridades": no máximo 3, as que mais pesam nesta semana, na ordem; cada uma resume um conjunto de ações (ex.: "Reforçar Controle de constitucionalidade"). ` +
+    `"dia" de cada missão ∈ ["seg","ter","qua","qui","sex","sab","dom"], de HOJE até domingo (nunca um dia que já passou), ou "" se não importa o dia; distribua a carga e respeite o que já está planejado. "minutos" = tempo sugerido da tarefa (inteiro). ` +
     `"topico" deve ser EXATAMENTE um dos nomes de tópico citados no panorama, ou "" se geral. ` +
     `"categoria" das missões ∈ ["Materiais","Lei Seca","Jurisprudência","Prática","Revisão","Não definida"]. ` +
     `"motivo" dos erros ∈ ["Não sabia","Esqueci","Interpretação","Distração","Pegadinha"]. ` +
@@ -2125,6 +2191,10 @@ export async function analisarProgresso(cfg0, snapshot) {
     analise: String(out.analise || "").trim(),
     atencao: arr(out.atencao).map(String),
     melhorar: arr(out.melhorar).map(String),
+    prioridades: arr(out.prioridades)
+      .filter((p) => p && p.titulo)
+      .slice(0, 3)
+      .map((p) => ({ titulo: String(p.titulo).trim(), motivo: String(p.motivo || "").trim() })),
     acoes: {
       metas:
         a.metas && (a.metas.diariaMin || a.metas.semanalMin)
@@ -2136,7 +2206,7 @@ export async function analisarProgresso(cfg0, snapshot) {
           : null,
       missoes: arr(a.missoes)
         .filter((m) => m && m.titulo)
-        .map((m) => ({ titulo: String(m.titulo).trim(), categoria: String(m.categoria || "Não definida").trim(), topico: String(m.topico || "").trim() })),
+        .map((m) => missaoDaIA(m)),
       flashcards: arr(a.flashcards)
         .filter((c) => c && c.frente && c.verso)
         .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), topico: String(c.topico || "").trim() })),

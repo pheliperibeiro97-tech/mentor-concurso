@@ -19,37 +19,10 @@ import { abrirAdicionarTarefas } from "./planejamento.js";
 import { abrirImportarMaterial } from "./documentos.js";
 import { abrirImportarLei } from "./leiseca/importar.js";
 import { lembretesListaHTML, abrirLembretes, tratarCliqueLembrete } from "../lembretes.js";
+import { itensQueEntram } from "../mentor-proposta.js";
 
 // Foco de agora: estado e regra vivem em src/foco.js (compartilhado com o Planejamento).
 let anelAnimou = false; // count-up dos anéis só na 1ª renderização da sessão (não re-anima a cada ação)
-let mentorFalou = false; // streaming do texto do Mentor só uma vez por sessão (não re-digita a cada ação)
-
-// "Por quê" data-driven do foco de hoje (voz de IA de verdade, não filler): usa SÓ sinais
-// que existem no app — revisão vencida, desempenho fraco, flashcards vencidos, relevância.
-// Degrada para "" quando não há sinal (usuário novo/base vazia) — a lição do redesign revertido:
-// NUNCA inventar dado nem mostrar caixa vazia. Combina no máximo 2 sinais, do mais urgente ao menos.
-function porqueFoco(store, st, topico) {
-  if (!topico) return "";
-  const sinais = [];
-  // Nota: "a revisão vence hoje" NÃO entra aqui — é redundante com a seção de revisões
-  // logo abaixo na própria tela (decisão do usuário, jul/2026).
-  const d = store.dossie(topico.id);
-  if (d && d.totalTentativas >= 3 && d.acertos / d.totalTentativas < 0.6)
-    sinais.push(`você acertou ${d.acertos} de ${plural(d.totalTentativas, "questão", "questões")} dele`);
-  if (sinais.length < 2) {
-    const fc = store.flashcardsVencidos().filter((f) => f.topicoId === topico.id).length;
-    if (fc) sinais.push(`${plural(fc, "flashcard vencido", "flashcards vencidos")} esperando`);
-  }
-  if (sinais.length < 2) {
-    if (topico.peso > 0) sinais.push(`cai bastante na sua banca (~${topico.peso}%)`);
-    else if (topico.maisCai) sinais.push("é dos temas que mais caem");
-  }
-  if (!sinais.length) return "";
-  // v0.24 (H1): a frase NOMEIA o tópico. Antes saía só «Cai bastante na sua banca», e no card do
-  // Mentor (longe do título do foco) não dava para saber o que caía.
-  const frase = sinais.slice(0, 2).join(" e ");
-  return `${nomeFocoCurto(topico.nome)}: ${frase}.`;
-}
 
 // Hoje enxuto (Onda 3): o tópico do edital é uma enumeração ("(2) Princípios… · … · …"); o foco
 // mostra só a 1ª parte, e o nome inteiro fica na dica.
@@ -157,18 +130,10 @@ export default function renderHoje(root, app) {
 
   // Recomposição visual (gap nº1): o card de FOCO é o herói (topo) e é o ÚNICO lugar do
   // foco sugerido — o "Plano de hoje" abaixo lista só o que o usuário planejou.
-  const porqueHoje = topicoSel ? porqueFoco(store, st, topicoSel) : "";
   const discFoco = topicoSel ? st.disciplinas.find((d) => d.id === topicoSel.disciplinaId) : null;
-  // O que o Mentor tem a propor além do que já está em foco: o tópico do ciclo (quando não é o
-  // que você já está vendo) e as revisões pendentes. Vira botão no card dele.
-  const revPendentes = store.flashcardsVencidos().length + store.revisoesTopicoCount() + store.memoriasParaRevisar() + store.resumosParaRevisar() + store.mapasParaRevisar();
-  const sugestaoMentor = {
-    topico: plano.topico || null,
-    fase: plano.fase || "",
-    jaEmFoco: !!(plano.topico && topicoSel && plano.topico.id === topicoSel.id && !tarefaFoco),
-    revisoes: revPendentes,
-    topicoRev: revFoco && revFoco.proxima && revFoco.proxima <= todayISO() && topicoSel ? topicoSel.id : "",
-  };
+  // Check-in do Mentor (tela nova, 09/12/2026): substitui o bloco «Mentor sugere». Uma faixa
+  // discreta, no máximo uma por dia, com uma ação, «Dispensar» e «Não mostrar mais».
+  const checkin = checkinMentor(store, st, { topicoSel, focoRevVenceHoje, pontoInsight });
   const ondePareiFase = ultimaSess ? (FASES[ultimaSess.fase] && FASES[ultimaSess.fase].nome) || "" : "";
   const dataExtenso = (() => { const d = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }); return d.charAt(0).toUpperCase() + d.slice(1); })();
   // CTA do foco: Começar / Continuar / Ver sessão conforme o cronômetro (src/cta-foco.js).
@@ -181,6 +146,8 @@ export default function renderHoje(root, app) {
         <h1 class="hoje-hero">Seu dia de estudo</h1>
       </div>
     </div>
+
+    ${checkin ? checkinHTML(checkin) : ""}
 
     ${reta.ativo ? retaFinalHTML(metas) : ""}
 
@@ -218,7 +185,6 @@ export default function renderHoje(root, app) {
     </section>
       <aside class="hoje-side">
         ${andamentoHTML(store)}
-        ${mentorVozHTML(store, st, topicoSel, focoRevVenceHoje ? `A revisão de ${topicoSel.nome} vence hoje: quer resolver agora?` : porqueHoje || (pontoInsight ? pontoInsight.txt : ""), sugestaoMentor)}
       </aside>
     </div>
 
@@ -262,16 +228,6 @@ export default function renderHoje(root, app) {
   if (!anelAnimou) {
     ativarCountUp(root);
     anelAnimou = true;
-  }
-  // Fase 2: o insight do card do Mentor é DETERMINÍSTICO (heurística local, instantâneo) —
-  // efeito de "digitação" aqui era teatro de IA e desgastava a credibilidade do streaming
-  // verdadeiro (chat). Entra com um fade sutil, 1x por sessão.
-  if (!mentorFalou) {
-    const mv = root.querySelector(".hmv-txt[data-stream]");
-    if (mv) {
-      mv.classList.add("hmv-fade-in");
-      mentorFalou = true;
-    }
   }
 
   function atualizaVinculo() {
@@ -365,12 +321,6 @@ export default function renderHoje(root, app) {
         app.refresh();
       });
     },
-    // Sugestões do card do Mentor: repassa ao chat (propõe → confirma → executa).
-    "mentor-sug": (el) => {
-      const q = el.getAttribute("data-q") || "";
-      if (typeof app.perguntarNoChat === "function") app.perguntarNoChat(q);
-      else app.navigate("mentor");
-    },
     // "Refazer meu plano": abre o Mentor IA e dispara a reanálise (ação real, não mais chat morto).
     // v0.24 (H2): «Gerar questões» pergunta o FORMATO antes (múltipla escolha ou certo/errado).
     "foco-det-mais": (el) => {
@@ -379,19 +329,6 @@ export default function renderHoje(root, app) {
       const aberta = n.classList.toggle("aberta");
       el.textContent = aberta ? "ver menos" : "ver tudo";
     },
-    "mentor-questoes": async (el) => {
-      const nome = el.getAttribute("data-top") || "";
-      const fmt = await escolher("Que tipo de questão?", [
-        { value: "me", label: "Múltipla escolha", desc: "Alternativas de A a E" },
-        { value: "ce", label: "Certo ou errado", desc: "Itens para julgar" },
-      ], { lista: true, compacto: true, semBusca: true });
-      if (!fmt) return;
-      const q = fmt === "ce" ? `Gere 10 itens de certo ou errado de ${nome}` : `Gere 10 questões de múltipla escolha de ${nome}`;
-      if (typeof app.perguntarNoChat === "function") app.perguntarNoChat(q);
-      else app.navigate("mentor");
-    },
-    // Fase 3: plano novo (auto-análise) — só ABRE (sem reanalisar de novo).
-    "ver-plano": () => app.navigate("mentor"),
     // Marca/desmarca uma tarefa de hoje como feita (missão ou ocorrência de rotina).
     "th-toggle": (el) => {
       const id = el.getAttribute("data-id");
@@ -415,18 +352,40 @@ export default function renderHoje(root, app) {
       requestAnimationFrame(() => root.querySelector(".foco-hero")?.scrollIntoView({ behavior: "smooth", block: "center" }));
       toast(sel.topicoId ? "Foco atualizado: comece quando quiser." : "Foco atualizado: esta tarefa não tem tópico, e tudo bem.");
     },
-    // Sugestão do Mentor (tópico do ciclo ou revisão) → vira o foco, do mesmo jeito que uma
-    // tarefa do plano. Antes a sugestão era só texto: não dava para aceitá-la em um clique.
-    "focar-sugestao": (el) => {
+    // Check-in do Mentor: a ação marca o dia (some até amanhã). Revisão vira o foco, com 10 min
+    // no cronômetro (se ele estiver parado); proposta abre o Mentor; ponto de atenção abre a tela.
+    "ck-acao": (el) => {
+      store.setConfig({ mentorCheckinDia: todayISO() });
+      const tipo = el.getAttribute("data-tipo");
+      const rota = el.getAttribute("data-rota");
+      if (tipo === "proposta") return app.navigate("mentor");
+      if (tipo === "ponto" || (tipo === "revisao" && rota)) {
+        const params = {};
+        if (el.getAttribute("data-disc")) params.focoDisciplinaId = el.getAttribute("data-disc");
+        if (el.getAttribute("data-aba")) params.aba = el.getAttribute("data-aba");
+        return app.navigate(rota || "revisoes", params);
+      }
       const top = el.getAttribute("data-top");
-      const f = el.getAttribute("data-fase");
-      sel.tarefaId = null; sel.tarefaTipo = null; sel.missaoId = null; sel.blocoMin = null;
-      sel.manual = true; // sugestão aceita à mão: a semente do plano não sobrescreve
+      sel.tarefaId = null; sel.tarefaTipo = null; sel.missaoId = null; sel.blocoMin = 10;
+      sel.manual = true;
       if (top) sel.topicoId = top;
-      if (f && FASES[f]) { sel.fase = f; sel.faseDeTarefa = null; }
+      sel.fase = "R"; sel.faseDeTarefa = null;
+      const snap = crono.snapshot();
+      const pos = !snap.running && snap.elapsed === 0;
+      if (pos) { crono.setModo("regressivo"); crono.setTarget(600); }
       app.refresh();
       requestAnimationFrame(() => root.querySelector(".foco-hero")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-      toast("Foco atualizado: comece quando quiser.");
+      toast(pos ? "Revisão em foco, com 10 min no cronômetro. Comece quando quiser." : "Revisão em foco. O cronômetro já estava em uso e não foi mexido.");
+    },
+    "ck-dispensar": () => {
+      store.setConfig({ mentorCheckinDia: todayISO() });
+      app.refresh();
+      toast("Dispensado. O Mentor volta amanhã, se tiver algo a dizer.");
+    },
+    "ck-desligar": () => {
+      store.setConfig({ mentorCheckinDesligado: true });
+      app.refresh();
+      toast("Check-in desligado. Para religar: Mentor ▸ Quanto o Mentor faz sozinho.");
     },
     "ir-pratica": async () => {
       sel.fase = "A";
@@ -535,49 +494,50 @@ function focoDetalheHTML(st, t) {
     </div>`;
 }
 
-// Card do Mentor com voz: o "porquê" do foco agora (banca/erros/flashcards), ou a revisão
-// que vence, ou um ponto de atenção — tudo aqui, NÃO no card de foco + sugestões (propõe, não executa).
-function mentorVozHTML(store, st, topicoSel, insightTxt, sugestao) {
-  const nomeTop = topicoSel ? rotuloTopico(st, topicoSel) : "";
-  const sug = (q, lbl) => `<button class="chip hmv-sug" data-action="mentor-sug" data-q="${esc(q)}">${esc(lbl)}</button>`;
-  // O que o Mentor sugere vira BOTÃO, não só texto: aceitar a sugestão em um clique é o mesmo
-  // gesto de clicar numa tarefa do plano. Antes o card só falava, e trocar o foco era manual.
-  const sugFoco = [
-    sugestao && sugestao.revisoes
-      ? `<button class="chip hmv-sug hmv-sug-foco" data-action="focar-sugestao" data-fase="R"${sugestao.topicoRev ? ` data-top="${sugestao.topicoRev}"` : ""} data-tip="Põe a Revisão em foco agora.">${icone("repeat-2")} Revisar (${sugestao.revisoes} ${sugestao.revisoes === 1 ? "pendente" : "pendentes"})</button>`
-      : "",
-    sugestao && sugestao.topico && !sugestao.jaEmFoco
-      ? `<button class="chip hmv-sug hmv-sug-foco" data-action="focar-sugestao" data-top="${sugestao.topico.id}" data-fase="${sugestao.fase || ""}" data-tip="Põe este tópico em foco agora.">${icone("target")} Estudar ${esc(sugestao.topico.nome.length > 42 ? sugestao.topico.nome.slice(0, 42) + "…" : sugestao.topico.nome)}</button>`
-      : "",
-  ].filter(Boolean).join("");
-  // Fase 3: PLANO NOVO ainda não visto tem prioridade no card — a fala genuína da IA
-  // (auto-análise do boot) aparece AQUI, não escondida numa aba.
-  const planoNovo = store.mentorPlanoNaoVisto && store.mentorPlanoNaoVisto() ? st.config.mentorPlano : null;
-  if (planoNovo && planoNovo.analise) {
-    const nSug = Object.values((planoNovo.acoes || {})).reduce((s, arr) => s + (Array.isArray(arr) ? arr.length : 0), 0);
-    const frase = String(planoNovo.analise).split(/(?<=\.)\s/)[0].slice(0, 220);
-    return `<section class="hoje-mentor-voz">
-        <div class="hmv-head"><h2>Mentor sugere</h2><span class="hmv-badge">plano novo</span></div>
-        <p class="hmv-porque">${icone("sparkles")} <span class="hmv-txt" data-stream>Analisei seu progresso: ${esc(frase)}</span></p>
-        <div class="hmv-sugs">
-          <button class="chip hmv-sug" data-action="ver-plano" data-tip="Abre o plano completo para você revisar.">${icone("arrow-right")} Ver o plano completo${nSug ? ` (${nSug} ${nSug === 1 ? "sugestão" : "sugestões"})` : ""}</button>
-        </div>
-      </section>`;
+// CHECK-IN DO MENTOR (tela nova, 09/12/2026). Substitui o bloco «Mentor sugere»: uma faixa
+// discreta sob o título, sem modal nem notificação, com UMA ação, «Dispensar» e, no ⋯, «Não
+// mostrar mais». No máximo um por dia: dispensar ou agir o esconde até amanhã
+// (config.mentorCheckinDia). «Não mostrar mais» desliga (config.mentorCheckinDesligado); religa
+// em Mentor ▸ Quanto o Mentor faz sozinho. Tudo determinístico, com os dados do app.
+export function checkinMentor(store, st, { topicoSel = null, focoRevVenceHoje = false, pontoInsight = null } = {}) {
+  const cfg = st.config || {};
+  const hoje = todayISO();
+  if (cfg.mentorCheckinDesligado || cfg.mentorCheckinDia === hoje) return null;
+  // 1) Proposta nova ainda não vista.
+  if (store.mentorPlanoNaoVisto && store.mentorPlanoNaoVisto()) {
+    const n = itensQueEntram(cfg.mentorPlano, hoje).length;
+    if (n) return { tipo: "proposta", texto: `a proposta desta semana está pronta, com ${plural(n, "item", "itens")} para você revisar.`, acao: "Ver a proposta" };
   }
-  const txt = insightTxt
-    ? esc(insightTxt)
-    : topicoSel
-    ? "Peça questões ou um resumo deste tópico."
-    : "Escolha um tópico e eu ajudo com questões, resumo e plano.";
-  return `<section class="hoje-mentor-voz">
-      <div class="hmv-head"><h2>Mentor sugere</h2></div>
-      <p class="hmv-porque${insightTxt ? "" : " muted"}">${insightTxt ? `${icone("sparkles")} <span class="hmv-txt" data-stream>${txt}</span>` : `<span class="hmv-txt">${txt}</span>`}</p>
-      <div class="hmv-sugs">
-        ${sugFoco}
-        ${topicoSel ? `<button class="chip hmv-sug" data-action="mentor-questoes" data-top="${esc(nomeTop)}" data-tip="Escolha o formato; o Mentor monta a proposta e você confirma.">${icone("pencil-line")} Gerar questões</button>` : ""}
-        ${topicoSel ? `<button class="chip hmv-sug" data-action="mentor-sug" data-q="${esc(`Faça um resumo de ${nomeTop}`)}">${icone("file-text")} Resumir o tópico</button>` : ""}
-      </div>
-    </section>`;
+  // 2) Revisões atrasadas (a mais antiga dá o nome e o tópico).
+  const atrasadas = store.revisoesConsolidadas().filter((r) => r.status === "atrasada").sort((a, b) => (a.proxima < b.proxima ? -1 : 1));
+  if (atrasadas.length) {
+    const r = atrasadas[0];
+    const quando = r.diasAtraso === 1 ? "desde ontem" : `há ${r.diasAtraso} dias`;
+    const nome = `de ${r.titulo}`;
+    const texto = atrasadas.length === 1
+      ? `a revisão ${nome} está atrasada ${quando}. Fazer 10 min agora?`
+      : `${atrasadas.length} revisões atrasadas; a mais antiga é ${nome}, ${quando}. Fazer 10 min agora?`;
+    return { tipo: "revisao", texto, acao: "Revisar 10 min", topicoId: r.tipo === "topico" ? r.topicoId : "", rota: r.tipo === "topico" ? "" : "revisoes" };
+  }
+  // 3) A revisão do tópico em foco vence hoje.
+  if (focoRevVenceHoje && topicoSel) return { tipo: "revisao", texto: `a revisão de ${topicoSel.nome} vence hoje. Fazer 10 min agora?`, acao: "Revisar 10 min", topicoId: topicoSel.id };
+  // 4) Um ponto de atenção que ainda não aparece no resto da tela.
+  if (pontoInsight && pontoInsight.acao) return { tipo: "ponto", texto: pontoInsight.txt, acao: pontoInsight.acao.label, rota: pontoInsight.acao.rota, disc: pontoInsight.acao.disc || "", aba: pontoInsight.acao.aba || "" };
+  return null;
+}
+function checkinHTML(c) {
+  return `<div class="mt-ck" role="status" data-ck="${c.tipo}">
+      <span class="orb orb-xs" aria-hidden="true"></span>
+      <span class="mt-ck-tx"><b>Mentor:</b> ${esc(c.texto)}</span>
+      <span class="mt-ck-acoes">
+        <button type="button" class="btn btn-sm btn-ghost mt-ck-acao" data-action="ck-acao" data-tipo="${c.tipo}" data-top="${esc(c.topicoId || "")}" data-rota="${esc(c.rota || "")}" data-disc="${esc(c.disc || "")}" data-aba="${esc(c.aba || "")}">${esc(c.acao)}</button>
+        <button type="button" class="lnk mt-ck-disp" data-action="ck-dispensar">Dispensar</button>
+        <details class="mt-ck-mais">
+          <summary class="mt-ck-m" aria-label="Mais opções do check-in" title="Mais opções">${icone("ellipsis")}</summary>
+          <div class="mt-ck-menu"><button type="button" data-action="ck-desligar">${icone("bell-off")} Não mostrar mais</button></div>
+        </details>
+      </span>
+    </div>`;
 }
 
 function hubRevisoesHTML(store) {

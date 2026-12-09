@@ -40,6 +40,10 @@ export function montarChat(store, app) {
       <button class="chat-exp" title="Expandir / recolher o chat">${icone("maximize-2")}</button>
       <button class="chat-x" title="Fechar">${icone("x")}</button>
     </div>
+    <div class="chat-assunto" hidden>
+      <span class="chat-assunto-et"><span class="chat-assunto-txt"></span><button type="button" class="chat-assunto-x">${icone("x")}</button></span>
+      <p class="chat-assunto-envia"></p>
+    </div>
     <div class="chat-webbar">
       <button class="chat-web" aria-pressed="false" title="Busca ao vivo na internet. Requer uma IA conectada com suporte a busca na web.">${icone("globe")} Buscar na web: desligada</button>
       <span class="spacer"></span>
@@ -69,10 +73,48 @@ export function montarChat(store, app) {
   mqEstreito.addEventListener("change", ajustarPlaceholder);
 
   // MEMÓRIA: rehidrata a conversa salva (o Mentor não tem mais amnésia entre sessões).
+  // ASSUNTO DA CONVERSA (tela nova do Mentor, 09/12/2026). «Conversar sobre este plano» abre o
+  // chat com a etiqueta «Conversando sobre: …». Enquanto ela está ativa, o resumo do assunto vai
+  // junto com cada mensagem (store.contextoChatMentor({ proposta })); o × a tira e o envio para.
+  // { id, rotulo, resumo: () => texto, limite, saudacao: () => html }. Não é salvo: vive na sessão.
+  let assunto = null;
+  const barraAssunto = panel.querySelector(".chat-assunto");
+  const resumoAssunto = () => { try { return assunto ? String(assunto.resumo() || "") : ""; } catch (_) { return ""; } };
+  const cercaDe = (n) => Math.max(50, Math.round(n / 50) * 50);
+  function renderAssunto() {
+    barraAssunto.hidden = !assunto;
+    if (!assunto) return;
+    barraAssunto.querySelector(".chat-assunto-txt").innerHTML = `Conversando sobre: <b>${esc(assunto.rotulo)}</b>`;
+    const x = barraAssunto.querySelector(".chat-assunto-x");
+    x.setAttribute("aria-label", `Tirar o assunto e parar de enviar ${assunto.rotulo}`);
+    x.title = `Tirar o assunto e parar de enviar ${assunto.rotulo}`;
+    const n = resumoAssunto().length;
+    barraAssunto.querySelector(".chat-assunto-envia").textContent = `Vai junto com cada mensagem: ${assunto.envia || assunto.rotulo} (cerca de ${cercaDe(n)} caracteres)`;
+  }
+  barraAssunto.querySelector(".chat-assunto-x").addEventListener("click", () => {
+    encerrarAssunto(assunto && assunto.id, { aviso: true });
+    input.focus();
+  });
+  function encerrarAssunto(id, { aviso = false } = {}) {
+    if (!assunto || (id && assunto.id !== id)) return;
+    const rot = assunto.rotulo;
+    assunto = null;
+    renderAssunto();
+    msgs.querySelectorAll(".chat-ctx-msg").forEach((m) => m.remove());
+    if (!store.chatHistorico().length) renderConversa();
+    else if (aviso) {
+      const d = document.createElement("div");
+      d.className = "chat-msg bot chat-assunto-fim";
+      d.innerHTML = `<p class="chat-nota">${icone("x")} Parei de enviar ${esc(rot)}. As próximas mensagens vão sem ela.</p>`;
+      msgs.appendChild(d);
+      msgs.scrollTop = msgs.scrollHeight;
+    }
+  }
+
   function renderConversa() {
     const hist = store.chatHistorico();
     if (!hist.length) {
-      msgs.innerHTML = msgInicial(store, app.rotaAtual);
+      msgs.innerHTML = assunto && assunto.saudacao ? assunto.saudacao() : msgInicial(store, app.rotaAtual);
       return;
     }
     msgs.innerHTML = hist
@@ -441,7 +483,7 @@ export function montarChat(store, app) {
       }
       fim(`<span class="chat-nota">Nada foi criado. Abri «Várias fontes» com a fonte deste pedido já marcada: as que você marcar somam-se a ela.</span>`, "Pediu para acrescentar fontes: não criei nada.");
       const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
-      if (!document.querySelector("#chat-panel.ancorado")) fechar();
+      fechar();
       abrirSeletorEscopo(app, { tipo: "flashcards", varias: true, preSel: (fc.origem && fc.origem.preSel) || [], n, dificuldade: fc.plano.dificuldade });
     }));
   }
@@ -539,6 +581,7 @@ export function montarChat(store, app) {
 
     if (iaDisponivel(cfg)) {
       const pensando = addPensando();
+      const assuntoEnviado = assunto ? { rotulo: assunto.envia || assunto.rotulo, n: resumoAssunto().length } : null;
       const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
       ctrlAtual = ctrl;
       const d = document.createElement("div");
@@ -559,7 +602,8 @@ export function montarChat(store, app) {
           fontes: res,
           web: webOn,
           // Onda 5: o panorama compacto do Mentor e o último plano, não mais uma linha.
-          perfil: store.contextoChatMentor ? store.contextoChatMentor() : store.contextoAlunoCurto(),
+          // A proposta da semana só vai com a etiqueta «Conversando sobre» ativa (tela nova do Mentor).
+          perfil: store.contextoChatMentor ? store.contextoChatMentor({ proposta: resumoAssunto() }) : store.contextoAlunoCurto(),
           historico,
           signal: ctrl ? ctrl.signal : undefined,
           onChunk: (parcial) => {
@@ -602,7 +646,7 @@ export function montarChat(store, app) {
           rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
         }
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
-        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn });
+        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn, assuntoEnviado });
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = `<p>${md(textoFinal)}</p>` + rodape;
         msgs.scrollTop = msgs.scrollHeight;
@@ -655,7 +699,7 @@ export function montarChat(store, app) {
   }
 
   // Rodapé «Enviado ao Google»: o resumo numa linha e, ao abrir, a lista do que saiu.
-  function notaEnvio(historico, res, { web }) {
+  function notaEnvio(historico, res, { web, assuntoEnviado = null }) {
     const { nFalas, nAnteriores, resumo: resumoEnviado } = montarConversa(historico);
     const nTrechos = res.filter((x) => x.tipo !== "guia").length;
     const resumo = [
@@ -663,10 +707,11 @@ export function montarChat(store, app) {
       nFalas ? plural(nFalas, "mensagem recente", "mensagens recentes") : "nenhuma mensagem anterior",
       nAnteriores ? "um resumo curto do começo da conversa" : "",
       "o panorama do seu estudo",
+      assuntoEnviado ? assuntoEnviado.rotulo : "",
       nTrechos ? plural(nTrechos, "trecho", "trechos") : "",
     ].filter(Boolean);
     const ult = resumo.pop();
-    return `<details class="chat-envio chat-nota muted"><summary>${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}. Ver o que foi</summary>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web }))}${resumoEnviado ? `<details class="chat-envio-resumo"><summary>Ver o resumo enviado (${resumoEnviado.length} caracteres)</summary><p>${esc(resumoEnviado)}</p></details>` : ""}</details>`;
+    return `<details class="chat-envio chat-nota muted"><summary>${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}. Ver o que foi</summary>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web, assunto: assuntoEnviado }))}${resumoEnviado ? `<details class="chat-envio-resumo"><summary>Ver o resumo enviado (${resumoEnviado.length} caracteres)</summary><p>${esc(resumoEnviado)}</p></details>` : ""}</details>`;
   }
 
   // O rotulo diz o que esta REALMENTE acontecendo. Antes era sempre "lendo seu material":
@@ -793,7 +838,7 @@ export function montarChat(store, app) {
   panel.querySelector("#chat-send").addEventListener("click", () => enviar());
   // v0.25: Esc fecha o chat solto (com o foco dentro dele e sem janela aberta por cima).
   panel.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || panel.classList.contains("ancorado")) return;
+    if (e.key !== "Escape") return;
     if (document.querySelector(".modal-overlay, .mm-overlay, .paleta-overlay")) return;
     e.stopPropagation();
     fechar();
@@ -837,26 +882,28 @@ export function montarChat(store, app) {
 
   // Ponte para a paleta ⌘K: abre o chat e (opcional) já envia uma pergunta/comando,
   // reusando todo o fluxo do chat (interpretar → propor → confirmar → executar).
-  app.fecharChat = () => { if (!panel.classList.contains("ancorado")) fechar(); };
+  app.fecharChat = () => fechar();
   app.perguntarNoChat = (texto) => {
     abrir();
     if (texto != null && String(texto).trim()) enviar(texto);
   };
-
-  // Redesign C13 (PR 7): na tela Mentor larga, o MESMO painel fica ancorado numa coluna à
-  // direita (só CSS: .chat-panel.ancorado). Mostra sem roubar o foco; ao sair, volta a fechado.
-  app.ancorarChat = (on) => {
-    if (on) {
-      atualizarSaudacao();
-      panel.classList.add("ancorado");
-      panel.classList.remove("oculto");
-      panel.removeAttribute("inert");
-      input.removeAttribute("tabindex");
-    } else if (panel.classList.contains("ancorado")) {
-      panel.classList.remove("ancorado");
-      fechar();
+  // Abre o chat com um assunto (etiqueta + saudação própria). Com conversa já em andamento, a
+  // saudação do assunto entra no fim, sem ir para o histórico salvo.
+  app.conversarSobre = (novo) => {
+    assunto = novo;
+    renderAssunto();
+    msgs.querySelectorAll(".chat-ctx-msg").forEach((m) => m.remove());
+    if (!store.chatHistorico().length) renderConversa();
+    else if (novo.saudacao) {
+      const d = document.createElement("div");
+      d.className = "chat-msg bot chat-ctx-msg";
+      d.innerHTML = novo.saudacao();
+      msgs.appendChild(d);
+      msgs.scrollTop = msgs.scrollHeight;
     }
+    abrir();
   };
+  app.encerrarAssunto = (id) => encerrarAssunto(id);
 }
 
 // Marcador que a IA põe no início de uma resposta que só pede esclarecimento (ia-provider.js).
@@ -867,7 +914,7 @@ const MARCA_ESCLARECIMENTO = /^\s*\[esclarecimento\]\s*/i;
 // daquela chamada). Tem de bater com o código: chat-contexto.js (conversa), store.contextoChatMentor
 // (panorama), ia-provider.interpretarComando (roteador) e store.recuperarTrechos (busca).
 const milhar = (n) => n.toLocaleString("pt-BR");
-function itensEnvio(store, { nFalas = null, nAnt = 0, nTrechos = null, web = false } = {}) {
+function itensEnvio(store, { nFalas = null, nAnt = 0, nTrechos = null, web = false, assunto = null } = {}) {
   const st = store.get();
   const temIndice = !!(st.embeddings && st.embeddings.itens && st.embeddings.itens.length);
   const L = LIM_CONVERSA;
@@ -876,7 +923,8 @@ function itensEnvio(store, { nFalas = null, nAnt = 0, nTrechos = null, web = fal
       ? `<b>A conversa recente:</b> a sua mensagem e até ${L.mensagens} falas anteriores (no máximo ${milhar(L.charsConversa)} caracteres). Ações do app vão como nota curta.`
       : `<b>A conversa recente:</b> a sua mensagem e ${plural(nFalas, "fala anterior", "falas anteriores")} (no máximo ${L.mensagens} e ${milhar(L.charsConversa)} caracteres). Ações do app vão como nota curta.`,
     `<b>Do começo da conversa,</b> só os seus pedidos, encurtados (até ${L.charsResumo} caracteres)${nAnt ? `: ${plural(nAnt, "fala ficou", "falas ficaram")} de fora por inteiro` : ""}. A conversa completa fica salva no app (e na sua nuvem, se a sincronização estiver ligada).`,
-    `<b>Um panorama do seu estudo</b> (até ${milhar(6000)} caracteres): concurso e data da prova, metas e tempo feito, cobertura do edital, acerto, cobertura e tempo por disciplina, até 8 tópicos mais fracos, revisões e flashcards vencidos, simulados, quando você rende mais, tarefas de hoje, a última análise e o plano do Mentor, e a memória do Mentor sobre você.`,
+    `<b>Um panorama do seu estudo</b> (até ${milhar(6000)} caracteres): concurso e data da prova, metas e tempo feito, cobertura do edital, acerto, cobertura e tempo por disciplina, até 8 tópicos mais fracos, revisões e flashcards vencidos, simulados, quando você rende mais, tarefas de hoje e a memória do Mentor sobre você. A proposta da semana não vai, salvo com a etiqueta «Conversando sobre» ativa.`,
+    assunto ? `<b>${esc(assunto.rotulo.charAt(0).toUpperCase() + assunto.rotulo.slice(1))}</b> (${milhar(assunto.n)} caracteres), porque a etiqueta «Conversando sobre» estava ativa.` : "",
     nTrechos == null
       ? `<b>Trechos</b> do seu material ou dos anexos ligados à pergunta (até 6), nunca o material inteiro.`
       : nTrechos
@@ -930,11 +978,11 @@ function comoUsaAnexos(acao, params, arquivos) {
 // md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
 
 // Gerar de VÁRIAS fontes (inclusive arquivos do computador) não cabe no chat, que não recebe
-// anexos: abre o Estúdio de geração em «Várias fontes». O chat solto fecha para não ficar por
-// cima da janela; ancorado na tela Mentor, fica.
+// anexos: abre o Estúdio de geração em «Várias fontes». O chat fecha para não ficar por cima
+// da janela.
 async function abrirEstudioVarias(app, fecharChat, tipo = "resumo") {
   const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
-  if (!document.querySelector("#chat-panel.ancorado")) fecharChat();
+  fecharChat();
   abrirSeletorEscopo(app, { tipo, titulo: "Gerar com IA", varias: true, escolherTipo: true });
 }
 
