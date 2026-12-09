@@ -32,6 +32,7 @@ O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é 
 - A página nunca rola: rolam o conteúdo (`.content`) e o menu (`.nav`), cada um por dentro.
 - **Barra fixa embaixo**: encosta na borda, opaca e depois do último item; o recuo inferior é dela, não da tela.
 - Texto que vem do usuário (nome de arquivo, questão, cartão, lei) quebra em qualquer ponto (`overflow-wrap: anywhere`): endereço não tem espaço.
+- **Modo foco**: os botões flutuantes têm espaço próprio, fora da área que rola (faixa embaixo no celular em pé; margem lateral no computador e no celular deitado). Recuo só no fim da rolagem não basta: no meio dela o botão cobre o texto. No celular, só o palco rola, não o cartão (exceções: cartão do simulado e flashcard). `e2e-foco-flutuantes.mjs` percorre a rolagem inteira.
 - `e2e-largura.mjs` mede todas as telas, vazias e preenchidas (`popular-cheio.mjs`).
 
 ## Blocos de página

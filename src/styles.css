@@ -2631,6 +2631,8 @@ button.fq-tag-topico.expandido { max-width: 100%; white-space: normal; text-alig
 /* Riscada: lembrete visual de "descartei essa" — reversível, não é resposta nem seleção. */
 .fq-qcard .alt.riscada .alt-txt, .fq-qcard .alt.riscada .alt-letra, .fq-qcard .alt.riscada { text-decoration: line-through; }
 .fq-qcard .alt.riscada { opacity: .55; text-decoration: none; }
+/* O texto da alternativa termina antes da tesoura (ela cobria o fim da primeira linha). */
+.fq-qcard .alt-wrap > .alt-btn { padding-right: 40px; }
 .alt-riscar { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--surface); color: var(--muted); cursor: pointer; display: grid; place-items: center; opacity: 0; transition: opacity var(--dur-1); z-index: 1; }
 .alt-wrap:hover .alt-riscar, .alt-riscar:focus-visible, .alt-wrap:has(.riscada) .alt-riscar { opacity: 1; }
@@ -6540,17 +6542,31 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   .lemc-body, .lemc-txt { overflow-wrap: anywhere; }
 }
 
-/* ----- 11. Modo Foco no celular: os flutuantes saem de cima dos botões de nota -----
-   O auto-ocultar do item 9 depende da rolagem do #content, que NÃO rola com o overlay
-   aberto (o foco é position:fixed e quem rola é o próprio palco). Medido em 390×844: os
-   três FABs caem exatamente sobre Errei/Difícil/Bom/Fácil. Aqui eles descem para a faixa
-   do rodapé (livre no toque, onde a barra inferior fica coberta pelo overlay) e o palco
-   reserva essa altura, para o card nunca terminar embaixo deles. */
+/* ----- 11. Modo Foco: os flutuantes têm espaço próprio, fora da área que rola -----
+   Até 09/12/2026 eles flutuavam sobre o palco: o preenchimento no fim só os livrava no fim da
+   rolagem e, no meio de uma questão longa, cobriam o enunciado e as alternativas. Agora o palco
+   TERMINA antes deles: faixa embaixo no celular em pé; margem lateral no computador e no celular
+   deitado (onde a altura é escassa). Ordem da direita para a esquerda: Assistente, Lembretes e
+   Cronômetro, que vira pílula com o tempo e cresce para a esquerda, onde há espaço. */
+.fc-foco .fq-palco { padding-inline: 96px; }
+body:has(#crono-fab.ativo) .fc-foco .fq-palco { padding-inline: 164px; }
 @media (max-width: 900px) {
-  body:has(.fc-foco) #chat-fab { bottom: calc(10px + env(safe-area-inset-bottom)); }
-  body:has(.fc-foco) #crono-fab { bottom: calc(16px + env(safe-area-inset-bottom)); right: 86px; }
-  body:has(.fc-foco) #lem-fab { bottom: calc(16px + env(safe-area-inset-bottom)); right: 144px; }
-  .fc-foco .fq-palco { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .fc-foco { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .fc-foco .fq-palco, body:has(#crono-fab.ativo) .fc-foco .fq-palco { padding-inline: clamp(16px, 4vw, 40px); }
+  body:has(.fc-foco) :is(#chat-fab, #crono-fab, #lem-fab) { bottom: calc(10px + env(safe-area-inset-bottom)); }
+  /* «Esconder ao rolar» é da tela de trás: rolada antes de abrir o foco, sumia com os três a sessão toda. */
+  body.fabs-ocultos:not(.fabs-digitando):has(.fc-foco) :is(#chat-fab, #crono-fab, #lem-fab) { transform: none; opacity: 1; pointer-events: auto; }
+  body:has(.fc-foco) :is(.cf-pop, .lf-pop) { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  /* Uma rolagem só: o cartão cresce e quem rola é o palco (antes rolavam os dois, um dentro do outro). */
+  .fq-qcard:not(.fq-simcard), .fq-revcard { max-height: none; overflow: visible; }
+}
+@media (min-width: 561px) and (max-width: 900px) and (max-height: 500px) {
+  .fc-foco { padding-bottom: env(safe-area-inset-bottom); }
+  .fc-foco .fq-palco { padding-inline: 24px calc(84px + env(safe-area-inset-right)); }
+  body:has(#crono-fab.ativo) .fc-foco .fq-palco { padding-inline: 24px calc(150px + env(safe-area-inset-right)); }
+  body:has(.fc-foco) :is(#chat-fab, #crono-fab, #lem-fab) { right: calc(18px + env(safe-area-inset-right)); }
+  body:has(.fc-foco) #lem-fab { bottom: calc(66px + env(safe-area-inset-bottom)); }
+  body:has(.fc-foco) #crono-fab { bottom: calc(122px + env(safe-area-inset-bottom)); }
 }
 
 /* ----- 12. Edital: acervo do topico visivel no toque -----
@@ -7639,7 +7655,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
    pílula. Chat e lembretes sem botão próprio: a conversa abre pela paleta («Continuar conversa
    com o Mentor») e pela tela Mentor; os lembretes pela seção do Hoje e pelo item do menu.
    Exceção (decisão antiga do usuário): no modo de leitura em foco (.fc-foco) os três continuam
-   flutuando — ali não há topo nem barra inferior. */
+   à vista, em espaço próprio (item 11) — ali não há topo nem barra inferior. */
 body:not(:has(.fc-foco)) #chat-fab, body:not(:has(.fc-foco)) #lem-fab { display: none !important; }
 /* Cronômetro: o contêiner (#crono-fab, que também guarda o painel e a tela cheia) fica no canto
    do TOPO; a pílula vem primeiro e o painel abre para baixo dela. */
@@ -7665,8 +7681,6 @@ body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
   .content { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   /* O «« de recolher a barra lateral não existe no celular (lá ela é um menu deslizante). */
   .sidebar-toggle, [data-sidebar-toggle] { display: none !important; }
-  /* Modo foco: sem barra inferior, os botões voltam a flutuar acima dos controles do foco. */
-  body:has(.fc-foco) .chat-fab, body:has(.fc-foco) .lf, body:has(.fc-foco) .cf { bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 
 /* Onda 9: os dois FUNDOS que usavam --primary-d (que no escuro virou azul claro, de texto). */
