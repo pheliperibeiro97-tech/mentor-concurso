@@ -254,6 +254,12 @@ for (const [w, h] of [[390, 844], [360, 740]]) {
   const bt = await p.locator('.mt-conf [data-c="aplicar"]').boundingBox();
   ok(`${w}: «Aplicar» à vista sem rolar a janela`, bt && bt.y + bt.height <= h && bt.y > 0, JSON.stringify(bt));
   ok(`${w}: confirmação sem transbordo`, (await transborda(p)) <= 0);
+  // O corpo da janela rola até o fim e o último aviso fica inteiro acima do rodapé fixo.
+  await p.locator(".mt-conf-modal").hover();
+  for (let i = 0; i < 12; i++) { await p.mouse.wheel(0, 400); await p.waitForTimeout(50); }
+  await p.waitForTimeout(300);
+  const fim = await st(p, () => { const m = document.querySelector(".mt-conf-modal"); const n = [...m.querySelectorAll(".mt-conf-n")].pop().getBoundingClientRect(); const r = m.querySelector(".modal-acoes").getBoundingClientRect(); return { noFim: Math.ceil(m.scrollTop + m.clientHeight) >= m.scrollHeight - 1, folga: Math.round(r.top - n.bottom) }; });
+  ok(`${w}: confirmação rola até o fim e o aviso não fica sob o rodapé`, fim.noFim && fim.folga >= 0, JSON.stringify(fim));
   await p.keyboard.press("Escape"); await p.waitForTimeout(250);
   await ir(p, "hoje");
   ok(`${w}: check-in sem transbordo e com a ação inteira`, (await transborda(p)) <= 0 && (await p.locator(".mt-ck-acao").isVisible()));
