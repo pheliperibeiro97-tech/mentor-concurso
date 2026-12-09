@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.33.0",
+    data: "dezembro/2026",
+    titulo: "Mentor novo: proposta curta, você decide cada tarefa",
+    itens: [
+      "A tela do Mentor abre direto no que importa: a proposta da semana em poucas linhas, com o motivo de cada tarefa. Em cada uma dá para «Ajustar», «Pedir outra» ou mudar o dia, e a confirmação mostra para onde cada tarefa vai (agenda, baralho de revisão) antes de gravar.",
+      "O Mentor agora olha a sua agenda: avisa quando uma tarefa repete o que já está marcado ou passa do tempo livre do dia, e não põe sozinho o que tem conflito. Afirmações sem apoio nos seus dados (consequências, prazos, «muito importante» sem motivo) são cortadas, e a tela mostra o que foi tirado e por quê.",
+      "A conversa com o Mentor marca quando a resposta é dele, e o Hoje ganhou um check-in rápido. Os textos de cada nível de autonomia dizem com clareza o que entra sozinho e o que espera a sua confirmação.",
+    ],
+  },
+  {
     v: "0.32.0",
     data: "dezembro/2026",
     titulo: "«Ajustar o plano»: tempo e nível do jeito certo",
