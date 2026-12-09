@@ -11,15 +11,27 @@ import { chromium } from "playwright-core"; import fs from "node:fs"; import os 
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
+// Segunda-feira, 10h, hora local: cenário igual em qualquer dia em que o teste rode.
+const DATA_FIXA = "2026-12-07T10:00:00";
+// Quarta-feira da mesma semana: o caso em que tarefas da PRÓPRIA semana (do popular()) já passaram.
+const DATA_QUARTA = "2026-12-09T10:00:00";
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSync(OUT, { recursive: true });
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 
-async function sessao({ w = 1366, h = 768 } = {}) {
+async function sessao({ w = 1366, h = 768, data = DATA_FIXA, diaSemana = 1 } = {}) {
   const movel = w <= 560;
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v28b-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
+  // Data CONGELADA antes de abrir o app: o popular() data tarefas na semana atual e conclui só a
+  // primeira de cada dia, então, sem isto, as atrasadas variavam com o dia da semana real (5 na
+  // segunda e na terça, 6 a partir de quarta). Numa segunda-feira, a semana não tem dia passado e
+  // as atrasadas são só as 5 que este teste cria. O tempo continua andando a partir daí (timers normais).
+  await ctx.clock.install({ time: new Date(data) });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);
+  const dia = await p.evaluate(() => new Date().getDay());
+  if (dia !== diaSemana) throw new Error(`relógio não congelou na ${DIAS[diaSemana]} (getDay = ${dia})`);
   return { ctx, p, erros };
 }
 const ir = async (p, rota) => { await p.evaluate((r) => window.app.navigate(r), rota); await p.waitForTimeout(600); };
@@ -144,6 +156,35 @@ const st = (p, f, a) => p.evaluate(f, a);
   ok("Dia de folga segue visível na semana", (await p.locator(".dia-linha.dia-folga").count()) >= 1 && (await p.locator(".dia-linha.dia-folga .folga-rotulo").first().isVisible()));
 
   ok("Sem erro de página", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// ---------- Quarta-feira fixa: tarefas da própria semana que já passaram contam como atrasadas ----------
+// O popular() cria, em cada dia da semana, (i % 3) + 1 tarefas e conclui só a primeira. Na quarta,
+// segunda (1 tarefa, concluída) e terça (2 tarefas, 1 concluída) já passaram: sobra 1 atrasada da
+// própria semana, que se soma às 5 criadas aqui. A contagem esperada é tirada dos dados, e também
+// conferida explicitamente (6), sem depender da data real em que a suíte roda.
+{
+  const { ctx, p, erros } = await sessao({ data: DATA_QUARTA, diaSemana: 3 });
+  await st(p, () => {
+    const s = window.app.store; const d = new Date();
+    const loc = (k) => { const x = new Date(d); x.setDate(x.getDate() - k); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    for (let k = 1; k <= 5; k++) s.addMissao({ titulo: `Atrasada ${k}`, data: loc(7 + k), categoria: "Revisão", origem: "manual" });
+  });
+  const dados = await st(p, () => {
+    const s = window.app.store; const sem = s.semanaAtual(); const atr = s.tarefasAtrasadas();
+    return { semana: [sem[0], sem[6]], total: atr.length, criadas: atr.filter((m) => /^Atrasada \d$/.test(m.titulo)).length, daSemana: atr.filter((m) => sem.includes(m.data)).map((m) => m.data) };
+  });
+  ok("Quarta fixa: além das 5 criadas, 1 tarefa da própria semana (terça) já conta como atrasada", dados.criadas === 5 && dados.daSemana.length === 1 && dados.daSemana[0] === "2026-12-08" && dados.total === 6, JSON.stringify(dados));
+  await st(p, () => window.app.store.setConfig({ dataProva: "2027-06-01" }));
+  await ir(p, "planejamento");
+  const titQ = await p.locator(".atr-h").innerText();
+  ok("Quarta fixa: o cartão conta as 6 (5 criadas + 1 da semana), igual aos dados", titQ.includes(`${dados.total} tarefas atrasadas`) && /(^|\D)6 tarefas atrasadas/.test(titQ), titQ);
+  ok("Quarta fixa: até 3 à vista e «Ver todas (6)»", (await p.locator(".atr-item").count()) === 3 && (await p.locator(".atr-mais").innerText()).includes("Ver todas (6)"));
+  await clicar(p, ".atr-mais");
+  const nomes = await p.locator(".atr-item").allInnerTexts();
+  ok("Quarta fixa: «Ver todas» mostra as 6, incluindo a da terça", nomes.length === 6 && nomes.filter((t) => /Atrasada \d/.test(t)).length === 5, String(nomes.length));
+  ok("Sem erro de página (quarta fixa)", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
 

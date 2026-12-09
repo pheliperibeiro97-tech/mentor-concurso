@@ -10250,3 +10250,6 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 /* 360 px: os botões da oferta quebram linha dentro da caixa; no misto, a composição desce inteira. */
 .chat-fonte-curta-opcoes .btn { white-space: normal; max-width: 100%; height: auto; min-height: 32px; text-align: left; flex-wrap: wrap; column-gap: 0.3em; row-gap: 2px; justify-content: flex-start; }
 .chat-fonte-curta-opcoes .chat-fc-rot { white-space: nowrap; }
+/* Misto: a composição é um subtítulo na segunda linha, sem separador no início (como na janela). */
+.chat-fonte-curta-opcoes .chat-fc-misto { flex-direction: column; align-items: flex-start; gap: 1px; padding-block: 5px; }
+.chat-fonte-curta-opcoes .chat-fc-comp { font-size: var(--fs-xs); font-weight: var(--fw-regular); opacity: 0.85; line-height: 1.25; }

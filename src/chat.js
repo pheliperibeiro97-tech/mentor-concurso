@@ -406,7 +406,7 @@ export function montarChat(store, app) {
     // Em «Ver detalhes»: os de lembrança, os descartes, a explicação da IA e o que «Acrescentar fontes» faz.
     box.innerHTML = `<p class="chat-nota chat-fonte-curta-t">${icone("triangle-alert")} ${esc(t.titulo)}. <strong class="chat-fonte-curta-nada">${esc(t.nada)}</strong></p>
       <div class="chat-acao-btns chat-fonte-curta-opcoes">
-        ${t.botoes.map((b) => `<button class="btn btn-sm ${b.cls} chat-fc-${b.v}" data-v="${b.v}"${b.desc ? ` title="${esc(b.desc)}"` : ""}>${b.comp ? `<span class="chat-fc-rot">${esc(b.rot)}</span> <span class="chat-fc-comp">· ${esc(b.comp)}</span>` : esc(b.rotCurto || b.rot)}</button>`).join("")}
+        ${t.botoes.map((b) => `<button class="btn btn-sm ${b.cls} chat-fc-${b.v}" data-v="${b.v}"${b.comp ? ` aria-label="${esc(`${b.rot}: ${b.comp}`)}"` : b.desc ? ` title="${esc(b.desc)}"` : ""}>${b.comp ? `<span class="chat-fc-rot">${esc(b.rot)}</span><small class="chat-fc-comp">${esc(b.comp)}</small>` : esc(b.rotCurto || b.rot)}</button>`).join("")}
       </div>
       <p class="chat-nota chat-fonte-curta-det chat-fc-fontes-dica">«Acrescentar fontes»: ${esc(t.fontesCurto)}</p>
       <details class="chat-fc-detalhes"><summary>${icone("chevron-right")} Ver detalhes</summary>
