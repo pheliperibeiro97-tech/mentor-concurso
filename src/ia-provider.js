@@ -1095,7 +1095,7 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
   // a resposta — sem isso o chat responde "no vácuo", sem saber o contexto do aluno.
   const perfilLinha = !perfil ? ""
     : String(perfil).trim().startsWith("{")
-      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar; não repita o JSON. Em memoriaAluno, HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON${/"propostaEmConversa"/.test(String(perfil)) ? "; o aluno está conversando sobre a proposta da semana, que vem resumida em propostaEmConversa: responda sobre ela com base nesse resumo e, para mudar um item, oriente a usar «Ver e ajustar os itens» na tela do Mentor; nunca escreva ao aluno o nome do campo (propostaEmConversa) nem o cite entre colchetes: diga «a proposta desta semana»" : ""}). Use para personalizar; não repita o JSON. Em memoriaAluno, HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
       : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
 
   if (web && cfg.iaProvider === "gemini") {
@@ -1210,7 +1210,7 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
   const panorama = perfil && String(perfil).trim().startsWith("{");
   const perfilLinha = !perfil ? ""
     : panorama
-      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON, mais o último plano em ultimoPlano). Use para personalizar e para responder sobre o progresso dele quando ele perguntar; numa pergunta de conteúdo, responda só a ela, sem acrescentar análise de progresso, metas, tempo de estudo ou orientação que não foi pedida. Não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
+      ? `PANORAMA DO ALUNO (o mesmo que a análise do Mentor usa, em JSON${/"propostaEmConversa"/.test(String(perfil)) ? "; o aluno está conversando sobre a proposta da semana, que vem resumida em propostaEmConversa: responda sobre ela com base nesse resumo e, para mudar um item, oriente a usar «Ver e ajustar os itens» na tela do Mentor; nunca escreva ao aluno o nome do campo (propostaEmConversa) nem o cite entre colchetes: diga «a proposta desta semana»" : ""}). Use para personalizar e para responder sobre o progresso dele quando ele perguntar; numa pergunta de conteúdo, responda só a ela, sem acrescentar análise de progresso, metas, tempo de estudo ou orientação que não foi pedida. Não repita o JSON. Em memoriaAluno, a natureza vem entre colchetes: HIPÓTESE NÃO CONFIRMADA não é fato. Não invente dado que não esteja aqui: ${perfil}\n\n`
       : `PERFIL DO ALUNO (para personalizar; não repita literalmente): ${perfil}\n\n`;
   // v0.25: nesta conversa a IA NÃO cria nada no app — quem cria é o fluxo de ações, com
   // confirmação. Sem esta regra, um pedido de gerar que caiu aqui (ou um pedido anterior que
@@ -2070,6 +2070,71 @@ export async function sugerirPalavrasChave(cfg, { texto, contexto }) {
   return arr.map((s) => String(s).trim()).filter(Boolean);
 }
 
+// Data de hoje por extenso, para a IA marcar os dias das tarefas a partir dela.
+function hojeExtenso() {
+  const d = new Date();
+  const dias = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${dias[d.getDay()]}, ${iso}`;
+}
+const DIAS_IA = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
+function missaoDaIA(m) {
+  const dia = String(m.dia || "").toLowerCase().slice(0, 3).replace("á", "a");
+  const min = parseInt(m.minutos, 10);
+  return {
+    titulo: String(m.titulo).trim(),
+    categoria: String(m.categoria || "Não definida").trim(),
+    topico: String(m.topico || "").trim(),
+    porque: String(m.porque || "").trim(),
+    dia: DIAS_IA.includes(dia) ? dia : "",
+    minutos: Number.isFinite(min) && min > 0 ? Math.min(min, 600) : null,
+  };
+}
+
+// «PEDIR OUTRA» (tela nova do Mentor): troca UM item da proposta por outro do mesmo tipo.
+// Vai à IA: o item atual, os títulos dos outros itens do mesmo grupo (para não repetir), a
+// análise da semana (até 600 caracteres) e os nomes de até 60 tópicos. Devolve o item novo,
+// no mesmo formato do plano, ou lança erro.
+export async function trocarItemDoPlano(cfg0, { tipo, atual, outros = [], analise = "", topicos = [], agenda = null }) {
+  const cfg = cfgParaTarefa(cfg0, "analise-progresso");
+  const FORMATO = {
+    missoes: `{"titulo":"...","categoria":"Prática","topico":"","dia":"qua","minutos":40,"porque":"1 frase com o dado que justifica"}`,
+    flashcards: `{"frente":"...","verso":"...","topico":""}`,
+    questoes: `{"enunciado":"...","alternativas":["a","b","c","d"],"correta":0,"topico":""}`,
+    erros: `{"descricao":"confusão comum a fixar","correto":"o correto","topico":"","motivo":"Pegadinha"}`,
+    resumos: `{"titulo":"...","conteudo":"síntese curta dos pontos-chave","topico":""}`,
+    indicacoes: `{"tipo":"lei","referencia":"art. 37, CF","topico":""}`,
+  }[tipo];
+  if (!FORMATO) throw new Error("Este item não pode ser trocado.");
+  const system =
+    PERSONA_MENTOR + " O aluno pediu OUTRA opção para um item da proposta da semana. Proponha UM item novo, " +
+    "do mesmo tipo, com o mesmo objetivo, mas diferente do atual e dos outros itens. Não invente dados. Responda só JSON.";
+  const user =
+    `HOJE: ${hojeExtenso()}.\nANÁLISE DA SEMANA: ${corta(analise, 600)}\n` +
+    `ITEM ATUAL (não repita): ${corta(JSON.stringify(atual), 800)}\n` +
+    `OUTROS ITENS DO GRUPO (não repita): ${corta(outros.join(" | "), 800)}\n` +
+    `TÓPICOS DO ALUNO ("topico" deve ser exatamente um destes ou ""): ${corta(topicos.slice(0, 60).join(" | "), 3000)}\n\n` +
+    `Responda no formato EXATO: ${FORMATO}` +
+    (tipo === "missoes" ? ` "dia" ∈ ["seg","ter","qua","qui","sex","sab","dom"], de hoje até domingo, ou "".` +
+      (agenda ? `
+AGENDA dos próximos dias (tarefas já marcadas e tempo livre em minutos): ${corta(JSON.stringify(agenda), 2500)}
+Não repita tarefa já marcada (mesmo tópico e mesmo tipo) e ponha a tarefa num dia com livreMin suficiente, ou "".` : "") : "");
+  const out = await chamar(cfg, { system, user, json: true, temperature: 0.7 });
+  const o = out && typeof out === "object" ? out : {};
+  const s = (x) => String(x || "").trim();
+  let novo = null;
+  if (tipo === "missoes" && o.titulo) novo = missaoDaIA(o);
+  else if (tipo === "flashcards" && o.frente && o.verso) novo = { frente: s(o.frente), verso: s(o.verso), topico: s(o.topico) };
+  else if (tipo === "questoes" && o.enunciado && Array.isArray(o.alternativas) && o.alternativas.length >= 2) {
+    const alt = o.alternativas.map((x) => s(x)).filter(Boolean);
+    novo = { enunciado: s(o.enunciado), alternativas: alt, correta: Math.max(0, Math.min(alt.length - 1, parseInt(o.correta, 10) || 0)), topico: s(o.topico) };
+  } else if (tipo === "erros" && o.descricao) novo = { descricao: s(o.descricao), correto: s(o.correto), topico: s(o.topico), motivo: s(o.motivo) };
+  else if (tipo === "resumos" && o.titulo && o.conteudo) novo = { titulo: s(o.titulo), conteudo: s(o.conteudo), topico: s(o.topico) };
+  else if (tipo === "indicacoes" && o.referencia) novo = { tipo: s(o.tipo) === "juris" ? "juris" : "lei", referencia: s(o.referencia), topico: s(o.topico) };
+  if (!novo) throw new Error("A IA não devolveu um item válido. Tente de novo.");
+  return novo;
+}
+
 // MENTOR PROATIVO: recebe um panorama do progresso (JSON) e devolve análise +
 // um PLANO de ações concretas (metas, missões, flashcards, questões, anotações de
 // erro). Tudo 🤖 e sujeito à aprovação do aluno antes de aplicar.
@@ -2086,32 +2151,37 @@ export async function analisarProgresso(cfg0, snapshot) {
     "erros e as observações do aluno. RESPEITE a BASE DE ESTUDO (campo baseEstudo): se for " +
     "'cursinho', PRIORIZE e ORDENE as sugestões e as missões seguindo a SEQUÊNCIA DAS AULAS " +
     "(campo sequenciaCursinho: Aula 1 → 2 → ...), avançando a partir de onde o aluno parou; se for " +
-    "'edital', priorize por matéria, relevância e cobertura. " +
+    "'edital', priorize por matéria, relevância e cobertura (relevância só a do campo topicosPrioritarios; os tópicos não trazem relevância própria). " +
     "CONSIDERE a CENTRAL DE REVISÕES (campo revisao): se houver revisões atrasadas/para hoje (revisao.atrasadas, revisao.vencidasPorTipo por tópico/resumo/mapa/lei/juris/flashcards), TRATE-AS como prioridade e reflita isso em 'atencao' e nas missões de categoria 'Revisão'. " +
     "USE o desempenho POR TÓPICO (disciplinas[].topicos[].percentAcerto e questoes): mire os TÓPICOS específicos mais fracos, não só a disciplina. " +
-    "NÃO proponha missões que DUPLIQUEM o que o aluno JÁ planejou (campo planejado.hoje/totalSemana); complemente, não repita, e respeite a carga já agendada. " +
+    "AGENDA (campo agenda): para cada um dos próximos 7 dias, as tarefas que o aluno JÁ marcou (título, minutos, tópico) e o tempo livre do dia (livreMin = agenda.tempoDiarioMin menos o já marcado). NÃO proponha tarefa que repita uma já marcada em qualquer desses dias (mesmo tópico e mesmo tipo: revisão, questões, teoria, lei, jurisprudência); complemente. Ponha cada tarefa num dia com livreMin suficiente e não passe do livreMin do dia somando as suas tarefas; se não couber, use outro dia ou \"\". " +
     "CONSIDERE o COMPORTAMENTO (campo comportamento): quando houver, sugira aproveitar o melhor dia/faixa do dia (comportamento.melhorDia/melhorFaixa) para as tarefas mais difíceis, e reforce a constância (comportamento.ofensivaDias = sequência de dias seguidos; chame de 'sequência', nunca de 'ofensiva')." +
     "CONSIDERE os SIMULADOS (campo simulados: total, media, melhor, ultimo): se a última nota (simulados.ultimo.aproveitamento) estiver abaixo da média (simulados.media), aponte a queda e onde revisar; se não houver simulados (simulados.total=0) e a prova estiver próxima, sugira fazer um simulado diagnóstico. Compare também com a meta diária (metas.feitoHojeMin × metas.diariaMin). " +
     "CONSIDERE a LEI SECA/JURISPRUDÊNCIA (campo leiSeca): se houver pontos de ALTA INCIDÊNCIA sem treinar (leiSeca.pqNaoTreinada/pqNaoTreinadaEx) ou dispositivos FRACOS no drill (leiSeca.dispositivosFracos/dispositivosFracosEx), destaque em 'atencao' e sugira treinar a letra desses dispositivos. Também considere: novidade legislativa a revisar (leiSeca.novidadeLei/novidadeJuris), vigência não conferida há muito tempo (leiSeca.vigenciaPendente), entendimentos antigos (leiSeca.jurisAntigas) e metas de leitura pendentes (leiSeca.metasLeituraPendentes). " +
-    "CONSIDERE os LEMBRETES vencidos (campo lembretesVencidos: recados que o próprio aluno deixou, com data já passada): se houver, mencione-os em 'atencao' de forma acolhedora (ex.: 'você anotou X para o dia tal'). " +
+    "CONSIDERE os LEMBRETES vencidos (campo lembretesVencidos: recados que o próprio aluno deixou, com data já passada): se houver, mencione-os em 'atencao' de forma acolhedora (ex.: 'você anotou X para o dia tal'), repetindo o texto e a data como estão. NUNCA acrescente consequência, risco ou prazo que o lembrete não diz (ex.: 'para não perder a prova', 'sob pena de eliminação'): você não sabe o que acontece se ele não for cumprido. " +
+    "FIDELIDADE AOS DADOS: afirme só o que está no panorama. Não qualifique tópico como de alta relevância, muito cobrado, que mais cai ou de alta incidência, salvo os nomes do campo topicosPrioritarios (relevância) e de leiSeca.pqNaoTreinadaEx (incidência). Se prova for null, não fale em data da prova, dias restantes ou reta final. " +
     "USE a MEMÓRIA DO ALUNO (campo memoriaAluno): cada linha diz a natureza entre colchetes. O que o aluno disse e o que os dados mostram são fatos; o temporário vale só até a data indicada; a HIPÓTESE NÃO CONFIRMADA nunca é fato: pode, no máximo, virar uma pergunta ao aluno. Se o que ele disse contradiz o que os dados mostram, prefira os dados e comente com cuidado. " +
     "NÃO invente dados fora do panorama. As ações (flashcards/" +
     "questões) são auxiliares de estudo (selo amarelo) e serão REVISADAS pelo aluno. Responda " +
     "exclusivamente em JSON válido.";
   const user =
+    `HOJE: ${hojeExtenso()}.\n\n` +
     `PANORAMA DO ALUNO:\n${JSON.stringify(snapshot)}\n\n` +
     `Responda no formato EXATO:\n` +
     `{"analise":"2 a 4 frases","atencao":["ponto que precisa de atenção","..."],` +
     `"melhorar":["sugestão de melhoria","..."],` +
+    `"prioridades":[{"titulo":"até 6 palavras","motivo":"1 linha curta com o dado que justifica, com a amostra (ex.: 'acerto caiu de 66% para 54% em 41 questões')"}],` +
     `"acoes":{` +
     `"metas":{"diariaMin":0,"semanalMin":0,"justificativa":""},` +
-    `"missoes":[{"titulo":"...","categoria":"Prática","topico":"","porque":"1 frase: por que esta tarefa agora, com o dado que a justifica"}],` +
+    `"missoes":[{"titulo":"...","categoria":"Prática","topico":"","dia":"qua","minutos":50,"porque":"1 frase: por que esta tarefa agora, com o dado que a justifica"}],` +
     `"flashcards":[{"frente":"...","verso":"...","topico":""}],` +
     `"questoes":[{"enunciado":"...","alternativas":["a","b","c","d"],"correta":0,"topico":""}],` +
     `"erros":[{"descricao":"confusão comum a fixar","correto":"o correto","topico":"","motivo":"Pegadinha"}],` +
     `"resumos":[{"titulo":"...","conteudo":"síntese curta dos pontos-chave","topico":""}],` +
     `"indicacoes":[{"tipo":"lei","referencia":"art. 37, CF","topico":""}]}}\n` +
     `Limites: até 6 flashcards, 4 questões, 6 missões, 4 erros, 2 resumos, 4 indicações. Use "metas":null se as metas atuais já estão boas. ` +
+    `"prioridades": no máximo 3, as que mais pesam nesta semana, na ordem; cada uma resume um conjunto de ações (ex.: "Reforçar Controle de constitucionalidade"). ` +
+    `"dia" de cada missão ∈ ["seg","ter","qua","qui","sex","sab","dom"], de HOJE até domingo (nunca um dia que já passou), ou "" se não importa o dia; distribua a carga pelo livreMin de cada dia da agenda e não repita tarefa já marcada. "minutos" = tempo sugerido da tarefa (inteiro). ` +
     `"topico" deve ser EXATAMENTE um dos nomes de tópico citados no panorama, ou "" se geral. ` +
     `"categoria" das missões ∈ ["Materiais","Lei Seca","Jurisprudência","Prática","Revisão","Não definida"]. ` +
     `"motivo" dos erros ∈ ["Não sabia","Esqueci","Interpretação","Distração","Pegadinha"]. ` +
@@ -2125,6 +2195,10 @@ export async function analisarProgresso(cfg0, snapshot) {
     analise: String(out.analise || "").trim(),
     atencao: arr(out.atencao).map(String),
     melhorar: arr(out.melhorar).map(String),
+    prioridades: arr(out.prioridades)
+      .filter((p) => p && p.titulo)
+      .slice(0, 3)
+      .map((p) => ({ titulo: String(p.titulo).trim(), motivo: String(p.motivo || "").trim() })),
     acoes: {
       metas:
         a.metas && (a.metas.diariaMin || a.metas.semanalMin)
@@ -2136,7 +2210,7 @@ export async function analisarProgresso(cfg0, snapshot) {
           : null,
       missoes: arr(a.missoes)
         .filter((m) => m && m.titulo)
-        .map((m) => ({ titulo: String(m.titulo).trim(), categoria: String(m.categoria || "Não definida").trim(), topico: String(m.topico || "").trim() })),
+        .map((m) => missaoDaIA(m)),
       flashcards: arr(a.flashcards)
         .filter((c) => c && c.frente && c.verso)
         .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), topico: String(c.topico || "").trim() })),

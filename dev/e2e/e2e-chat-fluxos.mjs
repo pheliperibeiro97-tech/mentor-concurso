@@ -111,10 +111,10 @@ async function enviar(p, msg) {
   const fim = await p.evaluate(() => [...document.querySelectorAll(".chat-acao")].pop().innerText);
   ok("geração que falha: diz o erro e não finge que fez", !/Criei/.test(fim) && /falh|tente|erro|IA/i.test(fim), fim.split("\n").pop().slice(0, 120));
   modoGerar = "ok";
-  // tela Mentor (≥1201 px): ancorado, sem fechar/expandir
+  // tela Mentor (tela nova, 09/12/2026): o chat não fica mais ancorado; abre só pelo contexto
   await p.evaluate(() => window.app.navigate("mentor")); await p.waitForTimeout(1200);
   const anc = await p.evaluate(() => { const el = document.getElementById("chat-panel"); return { anc: el.classList.contains("ancorado"), x: getComputedStyle(el.querySelector(".chat-x")).display }; });
-  ok("tela Mentor: chat ancorado na coluna, sem botão fechar", anc.anc && anc.x === "none");
+  ok("tela Mentor: chat solto, com botão fechar (sem coluna ancorada)", !anc.anc && anc.x !== "none");
   // histórico após recarregar
   await p.reload(); await p.waitForTimeout(2500); await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(600);
   await p.click("[data-tb-mentor]"); await p.waitForTimeout(400);

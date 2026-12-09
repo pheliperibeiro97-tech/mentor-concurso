@@ -180,7 +180,8 @@ ok("a conversa começa com uma fala do aluno (formato que o Gemini espera)", p3 
 const nota = await p.evaluate(() => { const n = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); return n ? n.innerText.replace(/\s+/g, " ") : ""; });
 ok("a nota de envio diz que vai o panorama do seu estudo, não só «a conversa recente»", /panorama do seu estudo/i.test(nota) && /mensagens/i.test(nota), nota.slice(0, 200));
 const detalhe = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); if (!d) return ""; d.open = true; return d.innerText.replace(/\s+/g, " "); });
-ok("o detalhe lista o que vai: metas, desempenho, plano, memória, trechos, nomes ao roteador", ["metas", "disciplina", "plano", "memória", "trecho", "tópicos"].every((k) => detalhe.toLowerCase().includes(k)), detalhe.slice(0, 240));
+ok("o detalhe lista o que vai: metas, desempenho, memória, trechos, nomes ao roteador", ["metas", "disciplina", "memória", "trecho", "tópicos"].every((k) => detalhe.toLowerCase().includes(k)), detalhe.slice(0, 240));
+ok("o detalhe diz que a proposta da semana só vai com a etiqueta", /proposta da semana não vai, salvo com a etiqueta/i.test(detalhe));
 await p.screenshot({ path: path.join(OUT, "chat-conversa-envio.png") });
 
 // ---------- 5. «Limpar conversa» durante uma resposta: ela não pode voltar ----------
