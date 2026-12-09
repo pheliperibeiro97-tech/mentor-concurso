@@ -3,8 +3,13 @@
 //    barra de rolagem, com o menu recolhido ou fixo; nenhuma rola para o lado, nem em tela estreita.
 // 2) Mentor: duas colunas quando há espaço, uma quando não há; o texto longo não passa de 72ch.
 // 3) Menu fixo mais alto que a janela: rola o menu, não a página, e ele fica onde estava ao navegar.
+// 4) Telas preenchidas (materiais, lei seca, flashcards, questões…) com textos extensos e endereços
+//    sem espaço: nada cortado nem rolando para o lado, nem por dentro do modo foco.
+// 5) «Ajustar a proposta»: a barra fixa encosta na borda e é opaca; o último item, o foco do teclado e
+//    o menu ⋯ ficam acima dela (computador e celular, claro e escuro).
 import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popularMentor } from "./popular-mentor.mjs";
+import { popularCheio, ESTADOS, medirCorte } from "./popular-cheio.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
@@ -67,5 +72,52 @@ const dep = await p.evaluate(() => { const n = document.querySelector(".sidebar 
 ok("menu alto: fica onde estava ao navegar, com o item ativo à vista", dep.rota === "flashcards" && dep.visivel && Math.abs(dep.top - nav.top) < 2, JSON.stringify(dep));
 ok("sem erros de página", !erros.length, erros.join(" | "));
 await ctx.close();
+
+// 4 e 5) um contexto por tamanho (celular com toque)
+for (const [w, h, movel] of [[1920, 1080, false], [1366, 860, false], [1366, 620, false], [768, 1000, false], [390, 844, true], [320, 640, true]]) {
+  const cx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "largura-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"], serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  await cx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
+  await cx.clock.install({ time: new Date("2026-12-09T10:00:00") });
+  const q = cx.pages()[0]; q.setDefaultTimeout(8000); const errs = []; q.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+  await q.goto(APP + "/"); await q.waitForTimeout(2500); await popularMentor(q, {}); await popularCheio(q);
+  await q.evaluate(() => window.app.store.setConfig({ navFixa: false, iaProvider: "gemini", iaKey: "chave-falsa-sintetica" }));
+  for (const tema of ["claro", "escuro"]) {
+    const tag = `Ajustar ${w}×${h} ${tema}`;
+    await q.evaluate((t) => { window.app.store.setConfig({ tema: t }); window.app.navigate("hoje"); window.app.navigate("mentor", { vista: "ajustar" }); }, tema); await q.waitForTimeout(400);
+    const barra = () => q.evaluate(() => {
+      const b = document.querySelector(".mt-barra"), r = b.getBoundingClientRect(), nav = document.querySelector(".mobile-bottombar"), n = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : innerHeight;
+      const m = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); m.fillStyle = getComputedStyle(b).backgroundColor; m.fillRect(0, 0, 1, 1);
+      // Da barra até a borda (ou até a navegação), em toda a largura, só há a própria barra.
+      const por = new Set(); for (let y = r.top + 2; y < n - 1; y += 4) for (let x = r.left + 2; x < r.right - 1; x += 24) { const e = document.elementFromPoint(x, y); if (e && !e.closest(".mt-barra, #toasts")) por.add(String(e.className).slice(0, 30) || e.tagName); }
+      const ult = [...document.querySelectorAll(".mt-grps-c")].map((c) => c.querySelector(".mt-it:last-child:is(.mt-grp:last-child *)").getBoundingClientRect());
+      const bot = [...b.querySelectorAll("button")].map((x) => x.getBoundingClientRect().bottom);
+      return { topo: r.top, fresta: Math.round(n - r.bottom), opaca: m.getImageData(0, 0, 1, 1).data[3] === 255, por: [...por], botoes: bot.every((x) => x <= n), ultimos: ult.map((u) => Math.round(r.top - u.bottom)) };
+    });
+    const meio = await barra();
+    ok(`${tag}: barra opaca até a borda, sem conteúdo por baixo, botões à vista`, meio.opaca && meio.fresta <= 0 && !meio.por.length && meio.botoes, JSON.stringify(meio));
+    await q.evaluate(() => { const c = document.querySelector(".content"); c.scrollTop = c.scrollHeight; }); await q.waitForTimeout(150);
+    const fim = await barra();
+    ok(`${tag}: no fim, o último item de cada coluna fica inteiro acima da barra`, fim.ultimos.length === 2 && fim.ultimos.every((d) => d >= 0), JSON.stringify(fim.ultimos));
+    await q.evaluate(() => { document.querySelector(".content").scrollTop = 0; document.querySelector(".mt-volta").focus(); });
+    const n = await q.locator(".mt-it-m").count(); let coberto = 0, vistos = 0;
+    for (let i = 0; i < n; i++) { await q.keyboard.press("Tab"); const d = await q.evaluate(() => { const e = document.activeElement; return e.matches(".mt-it-m") ? document.querySelector(".mt-barra").getBoundingClientRect().top - e.getBoundingClientRect().bottom : null; }); if (d !== null) { vistos++; if (d < 0) coberto++; } }
+    ok(`${tag}: pelo teclado, nenhum ⋯ focado fica atrás da barra`, vistos === n && !coberto, `${vistos} de ${n}, ${coberto} coberto(s)`);
+    for (const [rot, sel] of [["do último item", ".mt-grps-c:last-child .mt-grp:last-child .mt-it:last-child .mt-it-m"], ["do último da primeira coluna", ".mt-grps-c:first-child .mt-grp:last-child .mt-it:last-child .mt-it-m"]]) {
+      await q.locator(sel).click(); await q.waitForTimeout(250);
+      const mn = await q.evaluate(() => { const m = document.querySelector(".mt-menu").getBoundingClientRect(), b = document.querySelector(".mt-barra").getBoundingClientRect(), c = document.querySelector(".content").getBoundingClientRect(); return { folga: Math.round(b.top - m.bottom), topo: Math.round(m.top - c.top) }; });
+      ok(`${tag}: menu ⋯ ${rot} abre inteiro acima da barra`, mn.folga >= 0 && mn.topo >= 0, JSON.stringify(mn));
+      await q.keyboard.press("Escape"); await q.waitForTimeout(150);
+    }
+  }
+  if (h !== 620) for (const [nome, rota, preparar] of ESTADOS) {
+    await q.evaluate((r) => window.app.navigate(r), rota); await q.waitForTimeout(300);
+    let falhou = ""; if (preparar) await preparar(q).catch((e) => { falhou = String(e.message).split("\n")[0]; });
+    const m = await q.evaluate(medirCorte);
+    ok(`${nome} preenchido ${w}: nada cortado nem rolando para o lado`, !falhou && m.lateral <= 0 && !m.cortado.length, falhou || JSON.stringify(m));
+    await q.evaluate(() => document.querySelector('[data-action="sair-foco"]')?.click()); await q.waitForTimeout(120);
+  }
+  ok(`${w}×${h}: sem erros de página com as telas preenchidas`, !errs.length, errs[0] || "");
+  await cx.close();
+}
 const f = res.filter((l) => l.startsWith("FALHA")).length;
 console.log(`\n${res.length - f} OK, ${f} FALHA`); process.exit(f ? 1 : 0);

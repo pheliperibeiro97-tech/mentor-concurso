@@ -30,7 +30,9 @@ O nome «Mentor» não define a cor: o que define é se a ação usa IA e se é 
 - O espaço da barra de rolagem fica sempre reservado (`scrollbar-gutter: stable`): tela curta e tela longa têm a mesma largura.
 - Em tela larga, reorganizar em colunas; quem se limita é o **texto corrido** (no Mentor, `--mt-leitura`, 72ch), não a tela.
 - A página nunca rola: rolam o conteúdo (`.content`) e o menu (`.nav`), cada um por dentro.
-- `e2e-largura.mjs` mede todas as telas.
+- **Barra fixa embaixo**: encosta na borda, opaca e depois do último item; o recuo inferior é dela, não da tela.
+- Texto que vem do usuário (nome de arquivo, questão, cartão, lei) quebra em qualquer ponto (`overflow-wrap: anywhere`): endereço não tem espaço.
+- `e2e-largura.mjs` mede todas as telas, vazias e preenchidas (`popular-cheio.mjs`).
 
 ## Blocos de página
 

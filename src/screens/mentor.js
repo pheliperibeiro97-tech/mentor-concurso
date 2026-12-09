@@ -265,6 +265,10 @@ export default function renderMentor(root, app) {
     fecharMenus();
     app.refresh();
   };
+  if (menuAberto) requestAnimationFrame(() => { // depois de a rolagem ser devolvida e antes do foco
+    const m = root.querySelector(".mt-menu"), b = root.querySelector(".mt-barra");
+    if (m && b && m.getBoundingClientRect().bottom > b.getBoundingClientRect().top) m.classList.add("acima");
+  });
   if (aberto) {
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onFora, true);
