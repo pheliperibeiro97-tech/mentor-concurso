@@ -402,12 +402,17 @@ export function montarChat(store, app) {
     const t = textosDecisao(fc.plano, { comAnexos });
     const box = document.createElement("div");
     box.className = "chat-fonte-curta";
-    box.innerHTML = `<p class="chat-nota chat-fonte-curta-t">${icone("triangle-alert")} ${esc(t.titulo)}.</p>
-      <p class="chat-nota chat-fonte-curta-det">${esc(t.texto)}</p>${t.det ? `<p class="chat-nota chat-fonte-curta-det">${esc(t.det)}</p>` : ""}
+    // À vista: o resumo, «Nada foi gravado ainda.» e as escolhas (o misto já diz a composição).
+    // Em «Ver detalhes»: os de lembrança, os descartes, a explicação da IA e o que «Acrescentar fontes» faz.
+    box.innerHTML = `<p class="chat-nota chat-fonte-curta-t">${icone("triangle-alert")} ${esc(t.titulo)}. <strong class="chat-fonte-curta-nada">${esc(t.nada)}</strong></p>
       <div class="chat-acao-btns chat-fonte-curta-opcoes">
-        ${t.botoes.map((b) => `<button class="btn btn-sm ${b.cls} chat-fc-${b.v}" data-v="${b.v}"${b.desc ? ` title="${esc(b.desc)}"` : ""}>${esc(b.rot)}</button>`).join("")}
+        ${t.botoes.map((b) => `<button class="btn btn-sm ${b.cls} chat-fc-${b.v}" data-v="${b.v}"${b.desc ? ` title="${esc(b.desc)}"` : ""}>${esc(b.rotCurto || b.rot)}</button>`).join("")}
       </div>
-      <p class="chat-nota chat-fonte-curta-det chat-fc-fontes-dica">«Acrescentar fontes»: ${esc(t.fontes)}</p>`;
+      <p class="chat-nota chat-fonte-curta-det chat-fc-fontes-dica">«Acrescentar fontes»: ${esc(t.fontesCurto)}</p>
+      <details class="chat-fc-detalhes"><summary>${icone("chevron-right")} Ver detalhes</summary>
+        <p class="chat-nota chat-fonte-curta-det">${esc(t.explicacao)}</p>${t.det ? `<p class="chat-nota chat-fonte-curta-det">${esc(t.det)}</p>` : ""}
+        <p class="chat-nota chat-fonte-curta-det">«Acrescentar fontes»: ${esc(t.fontes)}</p>
+      </details>`;
     btns.replaceWith(box);
     msgs.scrollTop = msgs.scrollHeight;
     if (epP === epoca) store.chatRegistrar("bot", `Fonte curta: ${t.titulo}. ${t.texto}`, { tipo: "acao" });

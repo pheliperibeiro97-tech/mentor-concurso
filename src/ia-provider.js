@@ -847,9 +847,11 @@ export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade
     "o que ele afirma (por exemplo, «Que efeito tem X sobre Y?»). (7) Marque em \"tipo\" o que o " +
     "cartão exige, com honestidade: \"lembranca\" (recordar prazo, definição, regra), \"aplicacao\" " +
     "(resolver um caso concreto), \"contraste\" (distinguir dois pontos do conteúdo) ou \"excecao\" " +
-    "(regra e sua exceção). Lembrança direta não é difícil." +
+    "(aplicar a exceção a um caso concreto). Lembrança direta não é difícil: só é difícil aplicar uma regra " +
+    "a um caso concreto ou contrastar conceitos; enumerar hipóteses, requisitos ou circunstâncias, ou enunciar a " +
+    "regra em abstrato, é \"lembranca\"." +
     (["dificil", "muito_dificil", "avancada"].includes(String(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
-    "o máximo de aplicação, contraste e exceção que o conteúdo sustentar; se não der para todos, complete " +
+    "o máximo de aplicação a casos concretos e de contraste que o conteúdo sustentar; se não der para todos, complete " +
     "com lembrança marcada como \"lembranca\" e diga em \"motivo\" quantos difíceis o conteúdo sustenta." : "");
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +

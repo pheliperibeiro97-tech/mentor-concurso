@@ -10236,3 +10236,13 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
   .acp-semdia-sep { display: none; }
   .acp-semdia-acao .lnk { min-height: 32px; display: inline-flex; align-items: center; }
 }
+
+/* Revisão 4 do #163: no chat, a oferta de fonte curta deixa à vista o resumo e as escolhas; o resto em «Ver detalhes». */
+.chat-fonte-curta-nada { font-weight: var(--fw-semibold); color: var(--text); }
+.chat-fc-detalhes { margin-top: 4px; }
+.chat-fc-detalhes summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); padding: 4px 2px; border-radius: var(--radius-xs); }
+.chat-fc-detalhes summary::-webkit-details-marker { display: none; }
+.chat-fc-detalhes summary:hover { color: var(--text); }
+.chat-fc-detalhes summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.chat-fc-detalhes summary .ico, .chat-fc-detalhes summary svg { width: 12px; height: 12px; transition: transform var(--dur-1); }
+.chat-fc-detalhes[open] summary .ico, .chat-fc-detalhes[open] summary svg { transform: rotate(90deg); }

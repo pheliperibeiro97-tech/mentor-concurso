@@ -101,7 +101,10 @@ const FAMILIAS = [
 const PEDE_UNICO = /\bqual\s+(e\s+)?((o|a)\s+)?(ato|meio|causa|forma|fato|evento|hipotese|situacao|instrumento|modo)\b/;
 export function exclusividade(card, apoio) {
   const ap = normalizar(apoio);
-  const frente = normalizar(card.frente), verso = normalizar(card.verso);
+  // Num caso concreto, o fato narrado é a hipótese, não uma afirmação («João só descobriu a autoria
+  // seis meses depois»): confere a exclusividade só na pergunta e na resposta (teste real r4).
+  const frases = String(card.frente || "").split(/[.!;]\s+/);
+  const frente = normalizar(frases.length > 1 && fatoNarrado(card.frente) ? frases[frases.length - 1] : card.frente), verso = normalizar(card.verso);
   if (PEDE_UNICO.test(frente) && !FAMILIAS[1][1].test(ap)) return "a pergunta pede o único meio ou ato, e a fonte não diz que é o único";
   for (const [nome, re] of FAMILIAS) {
     if ((re.test(frente) || re.test(verso)) && !re.test(ap)) return `diz «${nome}», e a fonte não afirma isso`;
@@ -109,10 +112,33 @@ export function exclusividade(card, apoio) {
   return "";
 }
 
-// NÍVEL. O modelo marca cada cartão (lembranca | aplicacao | contraste | excecao); o app desconfia
-// da marca quando a pergunta tem forma de lembrança direta (prazo, definição, «o que é»).
+// NÍVEL (revisão 4). O modelo marca cada cartão (lembranca | aplicacao | contraste | excecao), mas a
+// marca não basta: só conta como DIFÍCIL a pergunta que aplica uma regra a um CASO CONCRETO ou que
+// CONTRASTA conceitos. Enumeração («em que hipóteses…», «quais os requisitos…»), definição e regra
+// em abstrato são lembrança, seja qual for a marca. A verificação é pela forma (lexical).
 const FORMA_LEMBRANCA = /^(qual|quais)\s+(e|sao)?\s*(o|a|os|as)?\s*(\w+\s+)?(prazo|marco|conceito|definicao|requisitos?|elementos?|pressupostos?|efeito juridico)\b|^o que (e|sao|define|extingue|atinge|caracteriza|significa)\b|^em quanto tempo\b|^quant[oa]s?\b|^qual e o prazo\b|^a partir de (que|qual) (momento|marco|data)\b|^quando (comeca|inicia|se inicia)\b/;
 const VERSO_SO_PRAZO = /^(\S+\s+){0,4}?((o|esse|este) prazo (e|sera) (de )?|prescreve em |decai em |em |de |e de )?(\S+ ){1,2}(anos?|meses|dias|horas|vezes?)$/;
+// Caso concreto (revisão 4): um FATO narrado com um sujeito, e depois a pergunta. Conta: (a) uma
+// frase antes da pergunta com sujeito determinado («João teve o nome inscrito…. Precisa provar?»,
+// «Em um contrato, as partes estipularam…. O juiz pode…?»); (b) «em um caso / numa situação de…»;
+// (c) «Se» com sujeito determinado («Se uma empresa inscreve…, o consumidor precisa…?»).
+// Não conta: o sujeito genérico numa pergunta só («Um devedor pode renunciar…? Quais requisitos?»)
+// nem a regra em abstrato com «se» («Se a decadência for convencional, o juiz pode…?»).
+const SUJEITO = /\b(joao|maria|pedro|ana|jose|carlos|paulo|beatriz|antonio|fernanda|lucas|marcos|fulano|beltrano|ciclano)\b|\b(um|uma)\s+[a-z]{3,}|\bas partes\b|\bo (credor|devedor|autor|reu|consumidor|empregado|empregador|segurado|locatario|locador|comprador|vendedor|herdeiro|servidor)\b/;
+const CASO_EXPLICITO = /\b(em|num|numa|no) (um |uma )?(caso|situacao)\b/;
+const semAcento = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+function fatoNarrado(frente) {
+  const frases = semAcento(frente).trim().split("?")[0].split(/[.!;]\s+/);
+  return frases.length > 1 && frases.slice(0, -1).some((x) => SUJEITO.test(x));
+}
+function ehCaso(frente) {
+  const t = semAcento(frente).trim();
+  if (CASO_EXPLICITO.test(t)) return true;
+  if (/^se\s/.test(t)) return SUJEITO.test(t.split(",")[0]);
+  return fatoNarrado(frente);
+}
+// Contraste: a pergunta pede a diferença entre dois conceitos.
+const CONTRASTE = /\b(diferen\w*|distin\w*|contrast\w*|compar\w*|versus)\b/;
 export function ehLembranca(card) {
   const t = String(card.nivel || "").toLowerCase();
   if (t.startsWith("lembr")) return true;
@@ -120,8 +146,12 @@ export function ehLembranca(card) {
   // Verso que só dá um prazo ou uma quantidade («O prazo é de dez anos.») é lembrança, mesmo
   // com a pergunta em forma de caso.
   if (VERSO_SO_PRAZO.test(normalizar(card.verso).replace(/[.!]+$/, "").trim())) return true;
-  return FORMA_LEMBRANCA.test(normalizar(card.frente));
+  const f = normalizar(card.frente);
+  if (CONTRASTE.test(f) || ehCaso(card.frente)) return false;
+  return true; // enumeração, definição ou regra em abstrato
 }
+// Mantida para quem a usa nos testes: a forma de lembrança mais comum.
+export const formaDeLembranca = (frente) => FORMA_LEMBRANCA.test(normalizar(frente));
 export const NIVEIS_DIFICEIS = new Set(["dificil", "muito_dificil", "avancada"]);
 
 // Avalia o resultado de uma geração (já conferida) contra o pedido. `cards` são os aceitos.

@@ -105,7 +105,7 @@ for (const [nome, expr, escolha, esperado] of CAMINHOS) {
   ok(`${nome}: nada gravado com a janela aberta`, durante === n0, `${n0} → ${durante}`);
   if (nome.startsWith("leitor")) {
     ok("a janela explica os de lembrança e o que foi descartado", /1 de lembrança direta/.test(j.txt) && /Descartei: 1 repetia outro cartão; 3 traziam o que a fonte não diz; 1 dava a entender exclusividade ou regra geral que a fonte não afirma/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt), j.txt);
-    ok("opções: criar 1 difícil, nível misto, acrescentar fontes, cancelar", JSON.stringify(j.botoes) === JSON.stringify(["criar", "misto", "fontes", "cancelar"]) && /Criar 1 difícil/.test(j.txt) && /Criar 2 em nível misto/.test(j.txt) && /somam-se/.test(j.txt), JSON.stringify(j.botoes));
+    ok("opções: criar 1 difícil, nível misto, acrescentar fontes, cancelar", JSON.stringify(j.botoes) === JSON.stringify(["criar", "misto", "fontes", "cancelar"]) && /Criar 1 difícil/.test(j.txt) && /Criar 2 mistos/.test(j.txt) && /1 difícil e 1 de lembrança direta/.test(j.txt) && /somam-se/.test(j.txt), JSON.stringify(j.botoes));
   }
   if (nome.includes("uma janela só")) ok(`${nome}: uma única janela para as várias partes`, (await p.locator(".fc-decisao").count()) === 1 && chamadasIA - ch0 >= 2);
   await escolher(escolha);

@@ -20,7 +20,8 @@ export function textosDecisao(plano, { emEstudio = false, comAnexos = false } = 
     const ini = plano.nDificeis ? `Além ${plano.nDificeis === 1 ? "dele" : "deles"}, ${um ? "saiu" : "saíram"}` : (um ? "Saiu" : "Saíram");
     partes.push(`${ini} ${plano.nLembranca} de lembrança direta (prazo, definição), que não ${um ? "conta como difícil" : "contam como difíceis"}.`);
   }
-  partes.push("Não completei a quantidade com repetição nem com o que a fonte não diz. Nada foi gravado ainda.");
+  partes.push("Não completei a quantidade com repetição nem com o que a fonte não diz.");
+  const nada = "Nada foi gravado ainda.";
   const det = [plano.descartes && `Descartei: ${plano.descartes}.`, plano.motivo && `A IA explicou: ${plano.motivo}`].filter(Boolean).join(" ");
   const fontes = comAnexos
     ? "Anexe mais arquivos pelo clipe e peça de novo: os anexos desta conversa continuam e somam-se aos novos."
@@ -29,10 +30,17 @@ export function textosDecisao(plano, { emEstudio = false, comAnexos = false } = 
       : "Abre «Várias fontes» com esta fonte já marcada: as que você marcar somam-se a ela.";
   const botoes = [];
   if (k) botoes.push({ v: "criar", rot: plano.exigeNivel ? `Criar ${pl(k, "difícil", "difíceis")}` : `Criar ${pl(k, "flashcard", "flashcards")}`, cls: "btn-primary" });
-  if (plano.exigeNivel && plano.misto.length > k) botoes.push({ v: "misto", rot: `Criar ${plano.misto.length} em nível misto`, desc: `${k} ${k === 1 ? "difícil" : "difíceis"} e ${plano.misto.length - k} de lembrança direta`, cls: k ? "btn-ghost" : "btn-primary" });
+  if (plano.exigeNivel && plano.misto.length > k) {
+    const m = plano.misto.length;
+    const rot = k ? `Criar ${m} ${m === 1 ? "misto" : "mistos"}` : `Criar ${m} de lembrança`;
+    const comp = `${k} ${k === 1 ? "difícil" : "difíceis"} e ${m - k} de lembrança`;
+    // No chat a composição vai no próprio rótulo («Criar 9 mistos · 3 difíceis e 6 de lembrança»).
+    botoes.push({ v: "misto", rot, desc: `${comp} direta`, rotCurto: k ? `${rot} · ${comp}` : rot, cls: k ? "btn-ghost" : "btn-primary" });
+  }
   botoes.push({ v: "fontes", rot: "Acrescentar fontes…", desc: fontes, cls: "btn-ghost" });
   botoes.push({ v: "cancelar", rot: "Cancelar", cls: "btn-ghost" });
-  return { titulo, texto: partes.join(" "), det, botoes, fontes };
+  const fontesCurto = comAnexos ? "os anexos desta conversa continuam e somam-se aos novos." : emEstudio ? "as que você marcar somam-se às atuais." : "as fontes que você marcar somam-se a esta.";
+  return { titulo, texto: `${partes.join(" ")} ${nada}`, explicacao: partes.join(" "), nada, det, botoes, fontes, fontesCurto };
 }
 
 // Mensagem do que foi gravado (chat e telas).
