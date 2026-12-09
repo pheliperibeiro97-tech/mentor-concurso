@@ -4,6 +4,14 @@ import { chromium } from "playwright-core"; import fs from "node:fs"; import os 
 import { fileURLToPath } from "node:url";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
+// Flashcards simulados SUSTENTADOS pelo texto enviado (a conferência do app descarta o que a fonte
+// não traz): uma frase do conteúdo vira o verso e o trecho de apoio.
+function cardsDoTrecho(post) {
+  let txt = ""; try { txt = JSON.parse(post).contents.map((c) => c.parts.map((x) => x.text).join("")).join(""); } catch (_) {}
+  const m = /CONTEÚDO:\n"""\n([\s\S]*?)\n"""/.exec(txt);
+  const frases = (m ? m[1] : "").split(/(?<=\.)\s+/).map((x) => x.trim()).filter((x) => x.length > 25).slice(0, 2);
+  return frases.map((f, i) => ({ conceito: "trecho " + (i + 1), frente: `O que diz o trecho ${i + 1}?`, verso: f, trecho: f }));
+}
 const APP = process.env.E2E_APP || "http://localhost:1420";
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const PDF = fs.readFileSync(path.join(aqui, "..", "fixtures-office", "prescricao.pdf"));
@@ -15,7 +23,7 @@ async function sessao({ w = 1366, h = 768, tema = "claro", csp = null, dsf = 1 }
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cap-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: dsf });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
-    if (u.startsWith("https://generativelanguage.googleapis.com/")) { try { (globalThis.__pedidosIA ||= []).push(r.request().postData() || ""); } catch (_) {} return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: [{ frente: "A decadência se suspende?", verso: "Não, salvo disposição legal (art. 207)." }, { frente: "O que a prescrição extingue?", verso: "A pretensão (art. 189)." }] }) }] } }] }) }); }
+    if (u.startsWith("https://generativelanguage.googleapis.com/")) { try { (globalThis.__pedidosIA ||= []).push(r.request().postData() || ""); } catch (_) {} return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: cardsDoTrecho(r.request().postData() || "") }) }] } }] }) }); }
     if (!(u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:"))) return r.abort();
     if (csp && r.request().resourceType() === "document") { const resp = await r.fetch(); return r.fulfill({ response: resp, headers: { ...resp.headers(), "content-security-policy": csp } }); }
     return r.continue();
