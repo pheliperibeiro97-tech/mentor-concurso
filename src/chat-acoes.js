@@ -7,7 +7,8 @@ import { abrirMapaCompleto } from "./mapa-mental.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { montarEscopoMulti, ORCAMENTO_RESUMO, trechosDaFonte, termosDoFoco, pontuar } from "./fontes-multi.js";
 import { toast } from "./ui.js";
-import { resumoDescartes } from "./flashcards-fonte.js";
+import { avaliarGeracao } from "./flashcards-fonte.js";
+import { textoGravado } from "./fc-decisao.js";
 
 // Telas que o chat sabe abrir. Tem de bater com o `ROTAS` do `main.js`: faltavam cinco telas
 // que existem (Simulados, Mapas mentais, Revisões, o Guia e o "Por onde começar"), então pedir
@@ -199,31 +200,44 @@ export function podeOferecerSemFonte(acao, params = {}) {
 }
 
 // Executa a ação. Retorna uma frase de resultado.
-// Fecha uma geração de flashcards feita em espera (store.adiarFlashcards). Se a IA foi usada e a
-// fonte não sustentou a quantidade pedida, NADA é gravado: lança FONTE_CURTA com o que foi
-// possível e uma função `gravar` para a pessoa escolher «criar menos». Completar a quantidade
-// com repetição ou com o que a fonte não diz não é opção.
-function concluirFlashcards(store, app, adiado, n, rot, sufixo, extra = "") {
-  const cards = adiado.cards.slice(0, n);
-  const gravar = () => {
+// Fecha uma geração de flashcards feita em espera (store.adiarFlashcards), com a MESMA avaliação
+// das outras telas (flashcards-fonte.js › avaliarGeracao): quantidade e, no pedido difícil, só os
+// cartões que de fato são difíceis. Se rendeu menos, NADA é gravado: lança FONTE_CURTA com o
+// plano e `gravar(escolha)` para o chat oferecer as escolhas dentro da conversa.
+function concluirFlashcards(store, app, adiado, n, rot, sufixo, extra = "", dificuldade = "medio", origem = {}) {
+  const gravarLista = (lista) => {
     const lote = store.iniciarLoteGeracao(rot);
     try {
-      store.gravarFlashcardsAdiados(cards);
+      store.gravarFlashcardsAdiados(lista);
     } finally {
       store.encerrarLoteGeracao();
     }
-    const k = cards.length;
-    if (k) app.navigate("flashcards", { lote, loteRotulo: rot });
-    return `Criei ${k} ${k === 1 ? "flashcard" : "flashcards"} ${sufixo}.${extra}`;
+    if (lista.length) app.navigate("flashcards", { lote, loteRotulo: rot });
+    return lista.length;
   };
   const usouIA = adiado.conferencias.length > 0;
-  if (!usouIA || cards.length >= n) return gravar();
-  const descartados = [...adiado.conferencias.flatMap((c) => c.descartados), ...adiado.descartadosEntrePartes];
-  const motivo = adiado.conferencias.map((c) => c.limite && c.limite.motivo).find(Boolean) || "";
-  throw Object.assign(new Error("FONTE_CURTA"), {
-    code: "FONTE_CURTA",
-    fonteCurta: { pedidos: n, possiveis: cards.length, motivo, descartes: resumoDescartes(descartados), gravar },
-  });
+  if (!usouIA) {
+    const k = gravarLista(adiado.cards.slice(0, n));
+    return `Criei ${k} ${k === 1 ? "flashcard" : "flashcards"} ${sufixo}.${extra}`;
+  }
+  const plano = avaliarGeracao(adiado, n, dificuldade);
+  if (plano.ok) {
+    const k = gravarLista(plano.paraCriar);
+    return `Criei ${k} ${k === 1 ? "flashcard" : "flashcards"} ${sufixo}.${extra}`;
+  }
+  const gravar = (escolha) => {
+    const k = gravarLista(escolha === "misto" ? plano.misto : plano.paraCriar);
+    return textoGravado(plano, escolha, k) + extra;
+  };
+  throw Object.assign(new Error("FONTE_CURTA"), { code: "FONTE_CURTA", fonteCurta: { plano, origem, gravar } });
+}
+
+// De onde saíram os flashcards de um pedido do chat (para «Acrescentar fontes» somar a ela).
+function origemDoPedido(store, p) {
+  if (p.origem === "lei" || p.origem === "juris") return { preSel: [] };
+  const r = p.origem === "resumo" ? resumoDe(store, p.alvo) : null;
+  const doc = r ? null : docDe(store, p.alvo, p.origem);
+  return { preSel: r ? ["res:" + r.id] : doc ? ["doc:" + doc.id] : [] };
 }
 
 export async function executarComando(store, app, acao, params = {}) {
@@ -242,7 +256,7 @@ export async function executarComando(store, app, acao, params = {}) {
       } finally {
         store.encerrarLoteGeracao();
       }
-      return concluirFlashcards(store, app, adiado, n, rot, `(nível ${NIVEL[dif(p.dificuldade)]})`);
+      return concluirFlashcards(store, app, adiado, n, rot, `(nível ${NIVEL[dif(p.dificuldade)]})`, "", dif(p.dificuldade), origemDoPedido(store, p));
     }
     case "criar_questoes": {
       const fmt = p.formato === "ce" ? "ce" : "mc";
@@ -510,7 +524,7 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
     const d = dif(p.dificuldade);
     if (acao === "criar_flashcards") {
       const adiado = await store.adiarFlashcards(lote, () => store.gerarFlashcardsDeEscopo(escopo, n, d));
-      return concluirFlashcards(store, app, adiado, n, rot, `a partir de ${deQuem} (nível ${NIVEL[d]})`, `${semFoco}${usado}${naoLido}`);
+      return concluirFlashcards(store, app, adiado, n, rot, `a partir de ${deQuem} (nível ${NIVEL[d]})`, `${semFoco}${usado}${naoLido}`, d, { anexos: true });
     }
     const ce = p.formato === "ce";
     const itens = ce ? await store.gerarQuestoesCEDeEscopo(escopo, n, d) : await store.gerarQuestoesDeEscopo(escopo, n, d);

@@ -20,6 +20,13 @@ const GENERICAS = new Set("prazo inici parti termo defin carac estab confi conce
 function radicais(t) {
   return normalizar(t).split(" ").filter((w) => w.length >= 4 && !STOP.has(w)).map((w) => w.slice(0, 5)).filter((r) => !GENERICAS.has(r));
 }
+// Fração do menor conjunto contida no maior (um verso curto dentro de um longo conta como igual).
+function contido(a, b) {
+  const A = new Set(a), B = new Set(b);
+  if (!A.size || !B.size) return 0;
+  let i = 0; for (const x of A) if (B.has(x)) i++;
+  return i / Math.min(A.size, B.size);
+}
 function jaccard(a, b) {
   const A = new Set(a), B = new Set(b);
   if (!A.size || !B.size) return 0;
@@ -62,7 +69,10 @@ export function acrescimos(card, fonte) {
 }
 
 export const LIMIAR_NOVO = 0.4; // mais de 40% do vocabulário do verso fora da fonte = acréscimo
-export const LIMIAR_REPETIDO = 0.5;
+// Repetição: resposta quase igual (0,7) ou pergunta+resposta muito parecidas (0,6). Um cartão de
+// contraste repete palavras do outro de propósito; 0,5 o acusava (validado nos casos do teste).
+export const LIMIAR_REPETIDO = 0.7;
+export const LIMIAR_REPETIDO_PAR = 0.6;
 
 export function semApoio(card, fonte) {
   if (card.trecho != null && !trechoNaFonte(card.trecho, fonte)) return "o trecho citado não está na fonte";
@@ -70,16 +80,79 @@ export function semApoio(card, fonte) {
   if (a.arts.length) return `cita ${a.arts.join(", ").replace(/art /g, "art. ")}, que a fonte não traz`;
   if (a.nums.length) return `traz ${a.nums.join(", ")}, que a fonte não traz`;
   if (a.total >= 3 && a.fracao > LIMIAR_NOVO) return "a resposta vai além do que a fonte diz";
+  const ex = exclusividade(card, card.trecho && trechoNaFonte(card.trecho, fonte) ? card.trecho : fonte);
+  if (ex) return ex;
   return "";
+}
+
+// EXCLUSIVIDADE OU GENERALIDADE INFERIDA. A fonte diz «o despacho interrompe»; o cartão não pode
+// virar «só o despacho interrompe» nem perguntar «qual ato interrompe», que pede o único. Também
+// «sempre», «nunca», «todos», «qualquer», «nenhum»: o cartão só os usa se a fonte (o trecho de
+// apoio, quando há) os usa. Comparação por família de palavras, sem acento.
+const FAMILIAS = [
+  ["só/somente/apenas", /\b(so|somente|apenas|unicamente)\b/],
+  ["único", /\b(unic[oa]s?|exclusiv\w*)\b/],
+  ["sempre", /\bsempre\b/],
+  ["nunca", /\b(nunca|jamais)\b/],
+  ["todos/qualquer", /\b(tod[oa]s|qualquer|quaisquer)\b/],
+  ["nenhum", /\b(nenhum|nenhuma)\b/],
+];
+// «Qual (é) o ato/meio/causa…» pede O ÚNICO; «quais», no plural, não.
+const PEDE_UNICO = /\bqual\s+(e\s+)?((o|a)\s+)?(ato|meio|causa|forma|fato|evento|hipotese|situacao|instrumento|modo)\b/;
+export function exclusividade(card, apoio) {
+  const ap = normalizar(apoio);
+  const frente = normalizar(card.frente), verso = normalizar(card.verso);
+  if (PEDE_UNICO.test(frente) && !FAMILIAS[1][1].test(ap)) return "a pergunta pede o único meio ou ato, e a fonte não diz que é o único";
+  for (const [nome, re] of FAMILIAS) {
+    if ((re.test(frente) || re.test(verso)) && !re.test(ap)) return `diz «${nome}», e a fonte não afirma isso`;
+  }
+  return "";
+}
+
+// NÍVEL. O modelo marca cada cartão (lembranca | aplicacao | contraste | excecao); o app desconfia
+// da marca quando a pergunta tem forma de lembrança direta (prazo, definição, «o que é»).
+const FORMA_LEMBRANCA = /^(qual|quais)\s+(e|sao)?\s*(o|a|os|as)?\s*(\w+\s+)?(prazo|marco|conceito|definicao|requisitos?|elementos?|pressupostos?|efeito juridico)\b|^o que (e|sao|define|extingue|atinge|caracteriza|significa)\b|^em quanto tempo\b|^quant[oa]s?\b|^qual e o prazo\b|^a partir de (que|qual) (momento|marco|data)\b|^quando (comeca|inicia|se inicia)\b/;
+const VERSO_SO_PRAZO = /^(\S+\s+){0,4}?((o|esse|este) prazo (e|sera) (de )?|prescreve em |decai em |em |de |e de )?(\S+ ){1,2}(anos?|meses|dias|horas|vezes?)$/;
+export function ehLembranca(card) {
+  const t = String(card.nivel || "").toLowerCase();
+  if (t.startsWith("lembr")) return true;
+  if (!/^(aplica|contrast|excec)/.test(normalizar(t))) return true; // sem marca confiável: não conta como difícil
+  // Verso que só dá um prazo ou uma quantidade («O prazo é de dez anos.») é lembrança, mesmo
+  // com a pergunta em forma de caso.
+  if (VERSO_SO_PRAZO.test(normalizar(card.verso).replace(/[.!]+$/, "").trim())) return true;
+  return FORMA_LEMBRANCA.test(normalizar(card.frente));
+}
+export const NIVEIS_DIFICEIS = new Set(["dificil", "muito_dificil", "avancada"]);
+
+// Avalia o resultado de uma geração (já conferida) contra o pedido. `cards` são os aceitos.
+// Devolve o que criar em cada escolha e se dá para gravar direto.
+export function avaliarGeracao({ cards, conferencias = [], descartadosEntrePartes = [] }, pedidos, dificuldade = "medio") {
+  const exigeNivel = NIVEIS_DIFICEIS.has(dificuldade);
+  const todos = cards.slice(0, Math.max(pedidos, 0) || cards.length);
+  const dificeis = cards.filter((c) => !ehLembranca(c)).slice(0, pedidos);
+  const lembranca = todos.filter((c) => ehLembranca(c));
+  const paraCriar = exigeNivel ? dificeis : todos;
+  // Nível misto: os difíceis primeiro, completados com os de lembrança (sem passar do pedido).
+  const misto = exigeNivel ? [...dificeis, ...cards.filter((c) => ehLembranca(c))].slice(0, pedidos) : todos;
+  const descartados = [...conferencias.flatMap((c) => c.descartados || []), ...descartadosEntrePartes];
+  const motivo = conferencias.map((c) => c.limite && c.limite.motivo).find(Boolean) || "";
+  return {
+    pedidos, dificuldade, exigeNivel, paraCriar, misto,
+    nDificeis: dificeis.length, nLembranca: exigeNivel ? misto.length - dificeis.length : lembranca.length,
+    ok: paraCriar.length >= pedidos,
+    descartes: resumoDescartes(descartados), motivo,
+  };
 }
 
 export function repete(a, b) {
   const ca = normalizar(a.conceito), cb = normalizar(b.conceito);
-  if (ca && cb && ca === cb) return "mesmo conceito";
+  // O mesmo rótulo só é repetição se o conteúdo também coincide: a IA às vezes usa um tema amplo
+  // («Responsabilidade civil») para fatos distintos (culpa x atividade de risco) — teste real r3.
+  if (ca && cb && ca === cb && (contido(radicais(a.trecho || ""), radicais(b.trecho || "")) >= 0.6 || contido(radicais(a.verso), radicais(b.verso)) >= 0.6)) return "mesmo conceito";
   if (a.trecho && b.trecho && jaccard(radicais(a.trecho), radicais(b.trecho)) >= 0.8) return "mesmo trecho da fonte";
   const va = radicais(a.verso), vb = radicais(b.verso);
   if (va.length >= 3 && vb.length >= 3 && jaccard(va, vb) >= LIMIAR_REPETIDO) return "mesma resposta";
-  if (jaccard(radicais(a.frente + " " + a.verso), radicais(b.frente + " " + b.verso)) >= LIMIAR_REPETIDO) return "mesma pergunta e resposta";
+  if (jaccard(radicais(a.frente + " " + a.verso), radicais(b.frente + " " + b.verso)) >= LIMIAR_REPETIDO_PAR) return "mesma pergunta e resposta";
   return "";
 }
 
@@ -108,9 +181,11 @@ export function registrarConferencia(info) { if (coletor) coletor.push(info); }
 // Texto curto para o aviso: «2 repetiam outro cartão; 1 trazia o que a fonte não diz».
 export function resumoDescartes(descartados) {
   const rep = descartados.filter((d) => d.motivo.startsWith("repete")).length;
-  const apoio = descartados.length - rep;
+  const excl = descartados.filter((d) => /único|não afirma isso/.test(d.motivo)).length;
+  const apoio = descartados.length - rep - excl;
   const p = [];
   if (rep) p.push(`${rep} ${rep === 1 ? "repetia outro cartão" : "repetiam outros cartões"}`);
   if (apoio) p.push(`${apoio} ${apoio === 1 ? "trazia o que a fonte não diz" : "traziam o que a fonte não diz"}`);
+  if (excl) p.push(`${excl} ${excl === 1 ? "dava a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)" : "davam a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)"}`);
   return p.join("; ");
 }

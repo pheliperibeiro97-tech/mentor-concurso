@@ -110,7 +110,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   const estado = {
     modo: modoInicial, // "material" | "varias" | "trecho"
     docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
-    n: prefDe(tipo).n || cfg.padrao, dificuldade: prefDe(tipo).dificuldade || "medio",
+    n: o.n || prefDe(tipo).n || cfg.padrao, dificuldade: o.dificuldade || prefDe(tipo).dificuldade || "medio",
     // v0.24 (G10): como o resumo sai. Sempre visível no resumo (nada escondido em «Ajustar»).
     profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
     estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
@@ -210,6 +210,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       else msgFeita(res, qtd, escopo);
     } catch (e) {
       if (e && e.code === "CANCELADO") toast("Resumo cancelado: nada foi salvo.");
+      else if (e && e.code === "FC_NADA_GRAVADO") { /* a janela de decisão já disse */ }
       else toast(humanizarErroIA(e), "erro");
     } finally {
       store.encerrarLoteGeracao();

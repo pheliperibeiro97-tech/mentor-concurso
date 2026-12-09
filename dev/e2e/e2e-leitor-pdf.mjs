@@ -129,6 +129,10 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.click('[data-se="saida"][data-v="flashcards"]');
   await p.waitForTimeout(200);
   await p.click('[data-se="gerar"]'); await p.waitForTimeout(2500);
+  // O trecho sustenta menos cartões que o pedido: a decisão (revisão 3) vem antes de gravar.
+  const decisao = await p.locator(".fc-decisao").count();
+  ok("o trecho curto mostra a decisão antes de gravar (nada gravado com ela aberta)", decisao === 1 && (await p.evaluate(() => window.app.store.get().flashcards.length)) === nCards0);
+  if (decisao) { await p.click('.fc-decisao [data-v="criar"]'); await p.waitForTimeout(1500); }
   const perguntou = (await p.locator(".modal-overlay .modal-msg", { hasText: "ainda não guardou" }).count()) === 1;
   ok("«Gerar do trecho» com nota não guardada pergunta antes de sair do leitor", perguntou, sel);
   if (perguntou) await p.click('.modal-overlay:last-of-type button:has-text("Continuar escrevendo")');

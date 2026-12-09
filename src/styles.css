@@ -4546,6 +4546,16 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-fonte-curta .chat-nota .ico { width: 14px; height: 14px; vertical-align: -2px; color: var(--warn-ink, var(--muted)); }
 .chat-fonte-curta .chat-fonte-curta-det { border-top: none; padding-top: 0; margin-top: 4px; color: var(--muted); }
 .chat-fonte-curta .chat-acao-btns { flex-wrap: wrap; }
+.chat-fonte-curta-t { color: var(--text); font-weight: var(--fw-medium); }
+/* Janela de decisão das telas (fc-decisao.js): opções em coluna, cada uma com o que faz */
+.fc-decisao { max-width: 520px; }
+.fc-decisao .modal-msg { display: flex; gap: 8px; align-items: flex-start; font-weight: var(--fw-semibold); }
+.fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
+.fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+.fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.fc-decisao-opcoes .btn { justify-content: flex-start; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
+.fc-decisao-opcoes .btn small { font-weight: var(--fw-regular); font-size: var(--fs-xs); opacity: 0.85; }
 .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); background: var(--surface); padding: 12px; gap: 8px; align-items: flex-end; }
 .chat-input textarea { flex: 1; margin: 0; resize: none; border-radius: 12px; max-height: 90px; border-radius: 10px; min-height: 42px; padding: 10px 12px; line-height: 1.4; }
 .chat-input button { width: 42px; border: none; border-radius: 12px; background: var(--primary); color: var(--on-primary); cursor: pointer; font-size: var(--fs-lg); transition: background var(--dur-1); flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }

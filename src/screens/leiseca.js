@@ -5,7 +5,7 @@
 // classifica tribunal (TJSP/STJ/STF) e categoria (súmula/tema/precedente).
 // Permite importar (texto/PDF) e gerar flashcards/questões.
 import { bindActions, toast, toastCarregando, header, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, escolher, escolherVarios, focarItem, pedirNumero, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, comOcupado } from "../ui.js";
-import { esc, todayISO } from "../util.js";
+import { esc, todayISO, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
 import { montarMarcacao } from "../marcacao.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
@@ -375,15 +375,25 @@ function renderIndicacoes(root, app, tipo) {
     const lote = store.iniciarLoteGeracao(rot);
     const fim = toastCarregando(itens.length > 12 ? "Gerando flashcards com IA… (limite de 12 por vez)" : "Gerando flashcards com IA…");
     if (el) { el.classList.add("carregando"); el.disabled = true; el.setAttribute("aria-busy", "true"); }
-    let total = 0;
+    let total = 0, semGravar = false;
     try {
-      let i = 0;
-      for (const it of alvo) { fim(`Gerando flashcards com IA… ${++i}/${alvo.length}`); try { const cs = await store.gerarFlashcardsIADeIndicacao(it.id, n, dificuldade); total += cs.length; } catch (e) { console.error(e); } }
+      // Vários dispositivos: UMA decisão para o conjunto (não uma janela por artigo).
+      const gravados = await store.gerarFlashcardsDecidindo({ pedidos: n * alvo.length, dificuldade, origem: {} }, async () => {
+        const out = [];
+        let i = 0;
+        for (const it of alvo) { fim(`Gerando flashcards com IA… ${++i}/${alvo.length}`); try { out.push(...await store.gerarFlashcardsIADeIndicacao(it.id, n, dificuldade)); } catch (e) { console.error(e); } }
+        return out;
+      });
+      total = gravados.length;
+    } catch (e) {
+      if (e && e.code === "FC_NADA_GRAVADO") semGravar = true;
+      else { console.error(e); toast(humanizarErroIA(e), "erro"); semGravar = true; }
     } finally {
       fim();
       if (el) { el.classList.remove("carregando"); el.disabled = false; el.removeAttribute("aria-busy"); }
       store.encerrarLoteGeracao();
     }
+    if (semGravar) return;
     toast(total ? `${plural(total, "flashcard gerado", "flashcards gerados")}${itens.length > 12 ? " (12 primeiros do escopo)" : ""}.` : "A IA não retornou flashcards.", total ? "ok" : "erro");
     if (total) app.navigate("flashcards", { lote, loteRotulo: rot }); // abre mostrando só os recém-gerados
   };

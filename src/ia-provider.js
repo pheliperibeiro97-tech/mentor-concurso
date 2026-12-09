@@ -840,22 +840,32 @@ export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade
     "por quê em \"motivo\". Menos cartões é o resultado certo nesse caso. (5) Antes de reduzir, conte " +
     "os fatos distintos do conteúdo: cada prazo, regra, exceção, requisito ou efeito é um fato próprio, " +
     "e um fato simples também vira cartão difícil quando a pergunta o aplica a um caso. Só devolva " +
-    "menos que o pedido se o conteúdo tiver menos fatos distintos, e então \"motivo\" é obrigatório.";
+    "menos que o pedido se o conteúdo tiver menos fatos distintos, e então \"motivo\" é obrigatório. " +
+    "(6) Não infira exclusividade nem generalidade: se o conteúdo diz que X produz um efeito, não " +
+    "pergunte «qual é o ato (meio, causa) que» produz o efeito nem use «só», «somente», «apenas», " +
+    "«único», «sempre», «nunca», «todos» ou «qualquer», a menos que o próprio conteúdo use; pergunte " +
+    "o que ele afirma (por exemplo, «Que efeito tem X sobre Y?»). (7) Marque em \"tipo\" o que o " +
+    "cartão exige, com honestidade: \"lembranca\" (recordar prazo, definição, regra), \"aplicacao\" " +
+    "(resolver um caso concreto), \"contraste\" (distinguir dois pontos do conteúdo) ou \"excecao\" " +
+    "(regra e sua exceção). Lembrança direta não é difícil." +
+    (["dificil", "muito_dificil", "avancada"].includes(String(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
+    "o máximo de aplicação, contraste e exceção que o conteúdo sustentar; se não der para todos, complete " +
+    "com lembrança marcada como \"lembranca\" e diga em \"motivo\" quantos difíceis o conteúdo sustenta." : "");
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
     `Crie ${n} flashcards a partir do CONTEÚDO abaixo (menos, só se ele não tiver ${n} fatos distintos).\n\n` +
     `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
-    `Formato EXATO: {"cards":[{"conceito":"...","frente":"...","verso":"...","trecho":"..."}],"suportados":0,"motivo":""}`;
+    `Formato EXATO: {"cards":[{"conceito":"...","tipo":"lembranca|aplicacao|contraste|excecao","frente":"...","verso":"...","trecho":"..."}],"suportados":0,"motivo":""}`;
   const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
   const arr = Array.isArray(out) ? out : out.cards || [];
   const brutos = arr
     .filter((c) => c && c.frente && c.verso)
-    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), conceito: c.conceito ? String(c.conceito) : "", trecho: c.trecho != null ? String(c.trecho) : null }));
+    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), conceito: c.conceito ? String(c.conceito) : "", trecho: c.trecho != null ? String(c.trecho) : null, nivel: c.tipo ? String(c.tipo) : "" }));
   const fonte = String(texto || "").slice(0, LIMITE_TEXTO_GERAR);
   const { aceitos, descartados } = conferirFlashcards(brutos, fonte, n);
   const limite = !Array.isArray(out) && out ? { suportados: Number(out.suportados) || null, motivo: String(out.motivo || "").trim() } : { suportados: null, motivo: "" };
   registrarConferencia({ pedidos: n, aceitos: aceitos.length, descartados, limite });
-  const res = aceitos.map((c) => ({ frente: c.frente, verso: c.verso, selo: "amarelo" }));
+  const res = aceitos.map((c) => ({ frente: c.frente, verso: c.verso, selo: "amarelo", nivel: c.nivel }));
   res.pedidos = n; res.descartados = descartados; res.limite = limite;
   return res;
 }

@@ -4,6 +4,7 @@
 // formatado desde o primeiro pedaço; botão Parar disponível durante a geração).
 import { iaDisponivel, responderChatStream, interpretarComando, planoDoResumo } from "./ia-provider.js";
 import { contextoRoteador, consultaDeBusca, montarConversa, LIMITES as LIM_CONVERSA } from "./chat-contexto.js";
+import { textosDecisao } from "./fc-decisao.js";
 import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS, focoDoPedido, anexosFalamDe, resumoPropostaAnexos } from "./chat-acoes.js";
 import { lerArquivoFonte } from "./leitura-fontes.js";
 import { trechosDaFonte, selecionarTrechos } from "./fontes-multi.js";
@@ -393,43 +394,51 @@ export function montarChat(store, app) {
     });
   }
 
-  // A fonte não sustentou a quantidade pedida: NADA foi gravado. Diz quantos cabem sem repetir
-  // nem acrescentar e deixa escolher: criar esses, acrescentar fontes ou não fazer nada.
+  // A geração rendeu menos que o pedido (quantidade, ou cartões difíceis de verdade): NADA foi
+  // gravado. Mesmas escolhas e mesmos textos da janela das outras telas (fc-decisao.js).
   function oferecerFonteCurta(d, cmd, fc, epP) {
     const btns = d.querySelector(".chat-acao-btns");
-    const k = fc.possiveis, n = fc.pedidos;
-    const plural = (x) => (x === 1 ? "flashcard" : "flashcards");
-    const txt = k
-      ? `A fonte sustenta ${k} ${plural(k)} sem repetir nem acrescentar, e você pediu ${n}. Não completei a quantidade. Nada foi criado ainda.`
-      : `A fonte não sustentou nenhum flashcard sem repetir ou acrescentar o que ela não diz. Nada foi criado.`;
-    const det = [fc.descartes && `Descartei: ${fc.descartes}.`, fc.motivo && `A IA explicou: ${fc.motivo}`].filter(Boolean).join(" ");
+    const comAnexos = !!(fc.origem && fc.origem.anexos);
+    const t = textosDecisao(fc.plano, { comAnexos });
     const box = document.createElement("div");
     box.className = "chat-fonte-curta";
-    box.innerHTML = `<p class="chat-nota">${icone("triangle-alert")} ${esc(txt)}</p>${det ? `<p class="chat-nota chat-fonte-curta-det">${esc(det)}</p>` : ""}
-      <div class="chat-acao-btns">
-        ${k ? `<button class="btn btn-sm btn-primary chat-fc-menos">Criar ${k} ${plural(k)}</button>` : ""}
-        <button class="btn btn-sm btn-ghost chat-fc-fontes">Acrescentar fontes</button>
-        <button class="btn btn-sm btn-ghost chat-fc-nao">Cancelar</button>
-      </div>`;
+    box.innerHTML = `<p class="chat-nota chat-fonte-curta-t">${icone("triangle-alert")} ${esc(t.titulo)}.</p>
+      <p class="chat-nota chat-fonte-curta-det">${esc(t.texto)}</p>${t.det ? `<p class="chat-nota chat-fonte-curta-det">${esc(t.det)}</p>` : ""}
+      <div class="chat-acao-btns chat-fonte-curta-opcoes">
+        ${t.botoes.map((b) => `<button class="btn btn-sm ${b.cls} chat-fc-${b.v}" data-v="${b.v}"${b.desc ? ` title="${esc(b.desc)}"` : ""}>${esc(b.rot)}</button>`).join("")}
+      </div>
+      <p class="chat-nota chat-fonte-curta-det chat-fc-fontes-dica">«Acrescentar fontes»: ${esc(t.fontes)}</p>`;
     btns.replaceWith(box);
     msgs.scrollTop = msgs.scrollHeight;
-    if (epP === epoca) store.chatRegistrar("bot", `Fonte curta: ${txt}`, { tipo: "acao" });
+    if (epP === epoca) store.chatRegistrar("bot", `Fonte curta: ${t.titulo}. ${t.texto}`, { tipo: "acao" });
     const fim = (html, reg) => {
-      box.querySelector(".chat-acao-btns").outerHTML = html;
+      box.querySelector(".chat-fonte-curta-opcoes").outerHTML = html;
+      box.querySelector(".chat-fc-fontes-dica")?.remove();
       if (reg && epP === epoca) store.chatRegistrar("bot", reg, { tipo: "acao" });
     };
-    box.querySelector(".chat-fc-menos")?.addEventListener("click", () => {
-      const msg = fc.gravar();
-      fim(`<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`, `✓ ${msg}`);
-    });
-    box.querySelector(".chat-fc-nao").addEventListener("click", () => fim(`<span class="chat-nota">Cancelado: não criei nada.</span>`, "Cancelado: não criei nada."));
-    box.querySelector(".chat-fc-fontes").addEventListener("click", () => {
+    box.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", async () => {
+      const v = b.getAttribute("data-v");
+      if (v === "criar" || v === "misto") {
+        const msg = fc.gravar(v);
+        return fim(`<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`, `✓ ${msg}`);
+      }
+      if (v === "cancelar") return fim(`<span class="chat-nota">Cancelado: não criei nada.</span>`, "Cancelado: não criei nada.");
+      // Acrescentar fontes: as novas SOMAM-SE à de origem. Com anexos, os da conversa continuam e
+      // entram junto com os novos; sem anexos, abre «Várias fontes» com a origem já marcada.
       const alvo = String((cmd.params && cmd.params.alvo) || "").trim();
-      const pedido = `crie ${n} flashcards${alvo ? ` de ${alvo}` : ""}`;
-      input.value = pedido;
-      fim(`<span class="chat-nota">Anexe pelo clipe o material que falta e envie «${esc(pedido)}». Com anexos, o pedido usa o conteúdo deles. Nada foi criado.</span>`, "Pediu para acrescentar fontes: não criei nada.");
-      inputArq.click();
-    });
+      const n = fc.plano.pedidos;
+      if (comAnexos) {
+        const pedido = `crie ${n} flashcards${alvo ? ` de ${alvo}` : ""}`;
+        input.value = pedido;
+        fim(`<span class="chat-nota">Nada foi criado. Anexe mais arquivos pelo clipe e envie «${esc(pedido)}»: os anexos desta conversa continuam e somam-se aos novos.</span>`, "Pediu para acrescentar fontes: não criei nada.");
+        inputArq.click();
+        return;
+      }
+      fim(`<span class="chat-nota">Nada foi criado. Abri «Várias fontes» com a fonte deste pedido já marcada: as que você marcar somam-se a ela.</span>`, "Pediu para acrescentar fontes: não criei nada.");
+      const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
+      if (!document.querySelector("#chat-panel.ancorado")) fechar();
+      abrirSeletorEscopo(app, { tipo: "flashcards", varias: true, preSel: (fc.origem && fc.origem.preSel) || [], n, dificuldade: fc.plano.dificuldade });
+    }));
   }
 
   // Propõe uma ação e só executa após CONFIRMAÇÃO (o assistente sugere, não age sozinho).

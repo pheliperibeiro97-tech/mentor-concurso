@@ -10,6 +10,7 @@ import { toast, toastCarregando, plural, confirmar, pedirTexto, escolher } from 
 import { preencherEntradaUnica } from "./entrada-unica.js";
 import { esc, fmtMMSS } from "./util.js";
 import { montarChat, atualizarChatVisibilidade } from "./chat.js";
+import { registrarDecisorFlashcards } from "./fc-decisao.js";
 import { abrirPaleta } from "./paleta.js";
 import { ligarFaixasIA, ativarReveal, ativarCountUp } from "./ui.js";
 import { montarCronometro, setEstiloAlarme, montarCronoMini, setAoPedirRegistro, snapshot as cronoSnapshot, setModoTela as cronoFoco, onTick as cronoOnTick } from "./cronometro.js";
@@ -944,6 +945,7 @@ async function bootstrap() {
     setTimeout(() => toast(`Lei Seca corrigida (${porLei}): saiu um texto técnico do site do Planalto que tinha grudado no fim do artigo. Treino, respostas e anotações ficaram intactos.`, "ok"), 600);
   }
   montarChat(store, app); // widget flutuante persistente (fora do #app)
+  registrarDecisorFlashcards(store, app, toast); // fonte curta: perguntar antes de gravar flashcards
   // Paleta de comando ⌘K (launcher): de qualquer tela, navega rápido (offline) e repassa
   // pergunta/ação ao chat. Só liga depois do app pronto (não no onboarding/crono).
   document.addEventListener("keydown", (e) => {

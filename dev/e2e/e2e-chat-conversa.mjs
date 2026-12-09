@@ -41,6 +41,8 @@ await ctx.route("**/*", async (r) => {
         ? { acao: "criar_flashcards", params: { origem: "resumo", alvo: "Responsabilidade civil", n: 10, dificuldade: "dificil" }, resumo: "Criar 10 flashcards (nível difícil) do resumo Responsabilidade civil." }
         : { acao: null });
     }
+    const an = /^gere (\d+) flashcards dos anexos$/i.exec(msg);
+    if (an) return json({ acao: "criar_flashcards", params: { n: Number(an[1]), dificuldade: "dificil" }, resumo: `Criar ${an[1]} flashcards (nível difícil) a partir dos anexos.` });
     const fc = /^gere (\d+) flashcards do resumo (.+)$/i.exec(msg);
     if (fc) return json({ acao: "criar_flashcards", params: { origem: "resumo", alvo: fc[2].trim(), n: Number(fc[1]), dificuldade: "dificil" }, resumo: `Criar ${fc[1]} flashcards (nível difícil) do resumo ${fc[2].trim()}.` });
     return json({ acao: null });
@@ -49,16 +51,17 @@ await ctx.route("**/*", async (r) => {
   if (/Você cria flashcards de estudo/.test(sys)) {
     pedidos.push({ tipo: "flashcards", usuario: ultimo, sys });
     if (/FONTE CURTA SINTÉTICA/.test(ultimo)) return json({ cards: [
-      { conceito: "Prazo da reparação civil", frente: "Em quanto tempo prescreve a pretensão de reparação civil?", verso: "Em três anos.", trecho: "A pretensão de reparação civil prescreve em três anos" },
-      { conceito: "Dano in re ipsa", frente: "A inscrição indevida em cadastro de inadimplentes exige prova do prejuízo?", verso: "Não: o dano moral dispensa prova do prejuízo nesse caso.", trecho: "O dano moral dispensa prova do prejuízo na inscrição indevida em cadastro de inadimplentes" },
-      { conceito: "dano in re ipsa", frente: "Que dano a inscrição indevida configura?", verso: "Dano moral presumido.", trecho: "O dano moral dispensa prova do prejuízo na inscrição indevida" },
-      { conceito: "Medida da indenização", frente: "Como se mede a indenização?", verso: "Pela extensão do dano (art. 944).", trecho: "A pretensão de reparação civil prescreve em três anos" },
-      { conceito: "Ato ilícito", frente: "O que define o ato ilícito?", verso: "Ação ou omissão voluntária que viola direito.", trecho: "o art. 186 define o ato ilícito como ação ou omissão voluntária" },
-      { conceito: "Prazo para todos", frente: "O prazo vale para toda responsabilidade?", verso: "Sim, para toda responsabilidade contratual, extracontratual, objetiva e subjetiva, sem exceção legal.", trecho: "A pretensão de reparação civil prescreve em três anos" },
-    ], suportados: 2, motivo: "O texto tem só dois fatos distintos." });
+      { conceito: "Dano in re ipsa", tipo: "aplicacao", frente: "João teve o nome inscrito indevidamente em cadastro de inadimplentes. Ele precisa provar o prejuízo para ser indenizado?", verso: "Não: o dano moral dispensa prova do prejuízo na inscrição indevida.", trecho: "O dano moral dispensa prova do prejuízo na inscrição indevida em cadastro de inadimplentes" },
+      { conceito: "Prazo da reparação civil", tipo: "lembranca", frente: "Em quanto tempo prescreve a pretensão de reparação civil?", verso: "Em três anos.", trecho: "A pretensão de reparação civil prescreve em três anos" },
+      { conceito: "dano in re ipsa", tipo: "aplicacao", frente: "Maria foi negativada por engano. Precisa provar prejuízo?", verso: "Não, o dano moral dispensa prova.", trecho: "O dano moral dispensa prova do prejuízo" },
+      { conceito: "Medida da indenização", tipo: "aplicacao", frente: "Como se mede a indenização?", verso: "Pela extensão do dano (art. 944).", trecho: "A pretensão de reparação civil prescreve em três anos" },
+      { conceito: "Ato ilícito", tipo: "aplicacao", frente: "O que define o ato ilícito?", verso: "Ação ou omissão voluntária que viola direito.", trecho: "o art. 186 define o ato ilícito como ação ou omissão voluntária" },
+      { conceito: "Prazo para toda responsabilidade", tipo: "excecao", frente: "O prazo vale para toda responsabilidade?", verso: "Sim, para toda responsabilidade contratual, extracontratual, objetiva e subjetiva, sem exceção legal.", trecho: "A pretensão de reparação civil prescreve em três anos" },
+      { conceito: "Única hipótese", tipo: "aplicacao", frente: "Em que hipótese o dano moral dispensa prova do prejuízo?", verso: "Só na inscrição indevida em cadastro de inadimplentes.", trecho: "O dano moral dispensa prova do prejuízo na inscrição indevida em cadastro de inadimplentes" },
+    ], suportados: 2, motivo: "O texto tem só dois fatos; um sustenta caso concreto." });
     if (/FONTE COMPLETA SINTÉTICA/.test(ultimo)) return json({ cards: [
-      { conceito: "Culpa na subjetiva", frente: "A responsabilidade subjetiva exige culpa?", verso: "Sim, exige culpa.", trecho: "A responsabilidade subjetiva exige culpa" },
-      { conceito: "Culpa na objetiva", frente: "A responsabilidade objetiva exige culpa?", verso: "Não: a objetiva dispensa a culpa.", trecho: "A responsabilidade objetiva dispensa a culpa" },
+      { conceito: "Culpa na subjetiva", tipo: "aplicacao", frente: "Pedro causou dano a Ana sem culpa, numa hipótese de responsabilidade subjetiva. Responde?", verso: "Não: a responsabilidade subjetiva exige culpa.", trecho: "A responsabilidade subjetiva exige culpa" },
+      { conceito: "Culpa na objetiva", tipo: "contraste", frente: "Diferencie a responsabilidade subjetiva da objetiva quanto à culpa.", verso: "A subjetiva exige culpa; a objetiva dispensa a culpa.", trecho: "A responsabilidade objetiva dispensa a culpa" },
     ], suportados: 2, motivo: "" });
     return json({ cards: [] });
   }
@@ -247,61 +250,92 @@ await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x");
   await p.fill("#chat-in", "");
 }
 
-// ---------- 8. Fonte curta: nada é gravado; avisa e oferece criar menos ou acrescentar fontes ----------
+// ---------- 8. Fonte curta: nada é gravado; avisa e oferece as mesmas escolhas das outras telas ----------
 {
-  p.on("filechooser", () => {}); // «Acrescentar fontes» abre o seletor de arquivos: aqui só se confere que abriu
-  let abriuSeletor = false; p.on("filechooser", () => { abriuSeletor = true; });
-  await p.evaluate(() => {
+  let abriuSeletor = false; p.on("filechooser", () => { abriuSeletor = true; }); // «Acrescentar fontes» com anexos abre o clipe
+  const CURTA = "FONTE CURTA SINTÉTICA. A pretensão de reparação civil prescreve em três anos. O dano moral dispensa prova do prejuízo na inscrição indevida em cadastro de inadimplentes.";
+  const resIds = await p.evaluate((curta) => {
     const st = window.app.store;
-    st.addResumo({ titulo: "Fonte curta sintética", conteudoHTML: "<p>FONTE CURTA SINTÉTICA. A pretensão de reparação civil prescreve em três anos. O dano moral dispensa prova do prejuízo na inscrição indevida em cadastro de inadimplentes.</p>" });
-    st.addResumo({ titulo: "Fonte completa sintética", conteudoHTML: "<p>FONTE COMPLETA SINTÉTICA. A responsabilidade subjetiva exige culpa. A responsabilidade objetiva dispensa a culpa.</p>" });
-  });
+    const a = st.addResumo({ titulo: "Fonte curta sintética", conteudoHTML: `<p>${curta}</p>` });
+    const b = st.addResumo({ titulo: "Fonte completa sintética", conteudoHTML: "<p>FONTE COMPLETA SINTÉTICA. A responsabilidade subjetiva exige culpa. A responsabilidade objetiva dispensa a culpa.</p>" });
+    return { curta: (a && a.id) || a, completa: (b && b.id) || b };
+  }, CURTA);
   const pedirEConfirmar = async (txt) => {
     const antes = await p.locator("#chat-msgs .chat-acao-ok").count();
     await envia(txt);
     await p.waitForFunction((n) => document.querySelectorAll("#chat-msgs .chat-acao-ok").length > n, antes, { timeout: 15000 }).catch(() => {});
     await p.locator("#chat-msgs .chat-acao-ok").last().click();
   };
-  const oferta = async () => { await p.waitForSelector("#chat-msgs .chat-fonte-curta:last-of-type", { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(300); return p.evaluate(() => { const l = [...document.querySelectorAll("#chat-msgs .chat-fonte-curta")].pop(); return l ? l.innerText.replace(/\s+/g, " ") : ""; }); };
   const caixas = () => p.locator("#chat-msgs .chat-fonte-curta");
+  const oferta = async (n) => { await p.waitForFunction((k) => document.querySelectorAll("#chat-msgs .chat-fonte-curta").length > k, n, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(300); return p.evaluate(() => { const l = [...document.querySelectorAll("#chat-msgs .chat-fonte-curta")].pop(); return l ? l.innerText.replace(/\s+/g, " ") : ""; }); };
+  const fecharJanelas = async () => { for (let k = 0; k < 4 && (await p.locator(".modal-overlay, .mm-overlay").count()); k++) { const x = p.locator(".mm-overlay .mm-close").last(); if (await x.count()) await x.click(); else await p.keyboard.press("Escape"); await p.waitForTimeout(300); } };
+  const ruins = /944|ação ou omissão|sem exceção|Maria foi negativada|Só na inscrição/;
 
-  // 8a. Pediu 6, a fonte sustenta 2: avisa, nada gravado; «Cancelar» não cria nada.
+  // 8a. Pediu 6 difíceis; a fonte sustenta 1 difícil (+1 de lembrança): avisa, nada gravado; «Cancelar».
   const f0 = await nFlash();
+  let cx = await caixas().count();
   await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
-  const t1 = await oferta();
+  const t1 = await oferta(cx);
   const promptFc = pedidos.filter((x) => x.tipo === "flashcards").pop() || {};
-  ok("o pedido à IA proíbe repetir e acrescentar e pede o trecho de apoio", /REGRAS DA FONTE/.test(promptFc.sys || "") && /DIFERENTE/.test(promptFc.sys || "") && /trecho/.test(promptFc.usuario || "") && /Crie 6 flashcards/.test(promptFc.usuario || ""));
-  ok("fonte curta: avisa que a fonte sustenta 2 de 6 e que nada foi criado", /sustenta 2 flashcards/.test(t1) && /pediu 6/.test(t1) && /Nada foi criado/.test(t1), t1);
-  ok("o aviso diz o que foi descartado e por quê", /Descartei: 1 repetia outro cartão; 3 traziam o que a fonte não diz/.test(t1) && /só dois fatos/.test(t1), t1);
-  ok("a oferta: «Criar 2 flashcards», «Acrescentar fontes» e «Cancelar»", await caixas().last().locator(".chat-fc-menos").innerText() === "Criar 2 flashcards" && await caixas().last().locator(".chat-fc-fontes").count() === 1 && await caixas().last().locator(".chat-fc-nao").count() === 1);
+  ok("o pedido à IA proíbe repetir, acrescentar e inferir exclusividade, e pede trecho e tipo", /REGRAS DA FONTE/.test(promptFc.sys || "") && /DIFERENTE/.test(promptFc.sys || "") && /Não infira exclusividade/.test(promptFc.sys || "") && /Lembrança direta não é difícil/.test(promptFc.sys || "") && /"tipo"/.test(promptFc.usuario || "") && /Crie 6 flashcards/.test(promptFc.usuario || ""));
+  ok("fonte curta: «sustenta 1 flashcard difícil, e você pediu 6», com a de lembrança à parte, e nada criado", /sustenta 1 flashcard difícil, e você pediu 6/.test(t1) && /saiu 1 de lembrança direta/.test(t1) && /Nada foi gravado ainda/.test(t1), t1);
+  ok("o aviso diz o que foi descartado e por quê", /Descartei: 1 repetia outro cartão; 3 traziam o que a fonte não diz; 1 dava a entender exclusividade ou regra geral que a fonte não afirma/.test(t1) && /só dois fatos/.test(t1), t1);
+  const rot = await caixas().last().locator("[data-v]").allInnerTexts();
+  ok("as escolhas: «Criar 1 difícil», «Criar 2 em nível misto», «Acrescentar fontes…», «Cancelar»", JSON.stringify(rot) === JSON.stringify(["Criar 1 difícil", "Criar 2 em nível misto", "Acrescentar fontes…", "Cancelar"]), JSON.stringify(rot));
+  ok("antes de escolher, o chat explica que «Acrescentar fontes» soma à fonte atual", /Acrescentar fontes»: Abre «Várias fontes» com esta fonte já marcada: as que você marcar somam-se a ela/.test(t1), t1);
   ok("nada foi gravado antes da escolha", (await nFlash()) === f0, `${f0} → ${await nFlash()}`);
-  await caixas().last().locator(".chat-fc-nao").click(); await p.waitForTimeout(300);
+  await caixas().last().locator('[data-v="cancelar"]').click(); await p.waitForTimeout(300);
   ok("«Cancelar» não cria nada", (await nFlash()) === f0 && /não criei nada/.test(await caixas().last().innerText()));
 
-  // 8b. De novo, «Acrescentar fontes»: nada criado, pedido no campo, seletor de arquivos aberto.
+  // 8b. «Acrescentar fontes» (resumo): nada criado; abre «Várias fontes» com o resumo já marcado.
+  cx = await caixas().count();
   await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
-  await oferta();
-  await caixas().last().locator(".chat-fc-fontes").click(); await p.waitForTimeout(400);
-  ok("«Acrescentar fontes»: nada criado, o pedido volta ao campo e o seletor de arquivos abre", (await nFlash()) === f0 && (await p.inputValue("#chat-in")) === "crie 6 flashcards de Fonte curta sintética" && abriuSeletor, `${await p.inputValue("#chat-in")} · seletor ${abriuSeletor}`);
-  await p.fill("#chat-in", "");
-
-  // 8c. De novo, «Criar 2 flashcards»: grava só os 2 que a fonte sustenta, sem repetição nem acréscimo.
-  await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
-  await oferta();
-  await caixas().last().locator(".chat-fc-menos").click(); await p.waitForTimeout(800);
-  const criados = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.frente + " → " + c.verso), f0);
-  ok("«Criar 2 flashcards» grava exatamente os 2 sustentados pela fonte", criados.length === 2 && /três anos/.test(criados[0]) && /dispensa prova/.test(criados[1]), criados.join(" | "));
-  ok("nenhum gravado repete o mesmo conceito nem traz art. 944, art. 186 ou «sem exceção»", !criados.some((c) => /944|ação ou omissão|sem exceção|presumido/.test(c)));
-  ok("o chat confirma o que criou", /Criei 2 flashcards/.test(await caixas().last().innerText()));
+  await oferta(cx);
+  await caixas().last().locator('[data-v="fontes"]').click(); await p.waitForTimeout(900);
+  const marcada = await p.evaluate((rid) => { const c = document.querySelector(`input[data-se="fonte"][value="res:${rid}"]`); return c ? c.checked : null; }, resIds.curta);
+  ok("«Acrescentar fontes»: nada criado e «Várias fontes» abre com o resumo de origem marcado (soma, não troca)", (await nFlash()) === f0 && marcada === true && /somam-se a ela/.test(await caixas().last().innerText()), `marcada ${marcada}`);
+  await fecharJanelas();
   await p.evaluate(() => window.app.perguntarNoChat()); await p.waitForTimeout(400);
 
-  // 8d. Fonte que sustenta o pedido: grava direto, sem oferta.
-  const f1 = await nFlash(); const cx = await caixas().count(); const feitos = await p.locator("#chat-msgs .chat-acao-feito").count();
+  // 8c. «Criar 1 difícil»: grava só o caso concreto.
+  cx = await caixas().count();
+  await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
+  await oferta(cx);
+  await caixas().last().locator('[data-v="criar"]').click(); await p.waitForTimeout(800);
+  let criados = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.frente + " → " + c.verso), f0);
+  ok("«Criar 1 difícil» grava só o difícil de verdade (o caso concreto)", criados.length === 1 && /^João teve o nome inscrito/.test(criados[0]), criados.join(" | "));
+  ok("o chat confirma o que criou, com o nível", /Criei 1 flashcard difícil/.test(await caixas().last().innerText()));
+  await p.evaluate(() => window.app.perguntarNoChat()); await p.waitForTimeout(400);
+
+  // 8d. «Criar 2 em nível misto»: o difícil e o de lembrança, ditos como tal.
+  const fm = await nFlash(); cx = await caixas().count();
+  await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
+  await oferta(cx);
+  await caixas().last().locator('[data-v="misto"]').click(); await p.waitForTimeout(800);
+  criados = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.frente + " → " + c.verso), fm);
+  ok("«nível misto» grava 2 (1 difícil + 1 de lembrança) e diz isso", criados.length === 2 && /nível misto: 1 difícil e 1 de lembrança direta/.test(await caixas().last().innerText()), criados.join(" | "));
+  const todos = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.frente + " → " + c.verso), f0);
+  ok("nenhum gravado repete conceito, acrescenta (art. 944, art. 186, «sem exceção») ou infere «só»", !todos.some((c) => ruins.test(c)), todos.join(" | "));
+  await p.evaluate(() => window.app.perguntarNoChat()); await p.waitForTimeout(400);
+
+  // 8e. Fonte que sustenta o pedido: grava direto, sem oferta.
+  const f1 = await nFlash(); cx = await caixas().count(); const feitos = await p.locator("#chat-msgs .chat-acao-feito").count();
   await pedirEConfirmar("gere 2 flashcards do resumo Fonte completa sintética");
   await p.waitForFunction((n) => document.querySelectorAll("#chat-msgs .chat-acao-feito").length > n, feitos, { timeout: 15000 }).catch(() => {});
   await p.waitForTimeout(300);
-  ok("quando a fonte sustenta o pedido, grava direto e sem aviso", (await nFlash()) === f1 + 2 && (await caixas().count()) === cx, `${f1} → ${await nFlash()}`);
+  ok("quando a fonte sustenta o pedido (2 difíceis de 2), grava direto e sem aviso", (await nFlash()) === f1 + 2 && (await caixas().count()) === cx, `${f1} → ${await nFlash()}`);
   await p.evaluate(() => window.app.perguntarNoChat()); await p.waitForTimeout(300);
+
+  // 8f. Com ANEXO: «Acrescentar fontes» explica que os anexos continuam e somam-se aos novos.
+  await p.setInputFiles("#chat-panel .chat-clip input", { name: "fonte-curta.txt", mimeType: "text/plain", buffer: Buffer.from(CURTA, "utf8") });
+  await p.waitForTimeout(1500);
+  const f2 = await nFlash(); cx = await caixas().count(); abriuSeletor = false;
+  await pedirEConfirmar("gere 6 flashcards dos anexos");
+  const t3 = await oferta(cx);
+  ok("com anexo: o mesmo aviso, e a explicação de que os anexos continuam e somam-se", /sustenta 1 flashcard difícil/.test(t3) && /os anexos desta conversa continuam e somam-se aos novos/.test(t3), t3);
+  await caixas().last().locator('[data-v="fontes"]').click(); await p.waitForTimeout(500);
+  ok("com anexo: «Acrescentar fontes» não cria nada, põe o pedido no campo e abre o clipe", (await nFlash()) === f2 && (await p.inputValue("#chat-in")) === "crie 6 flashcards" && abriuSeletor, `${await p.inputValue("#chat-in")} · clipe ${abriuSeletor}`);
+  await p.fill("#chat-in", "");
 }
 
 ok("sem erros de página", erros.length === 0, erros.join(" | "));

@@ -50,7 +50,8 @@ ok(/10/.test(F.semApoio(c("Prazo?", "10 anos."), FONTE)), "número ausente da fo
 ok(F.semApoio(c("Prazo da pretensão de reparação civil?", "Três anos (art. 206, § 3º, V)."), FONTE) === "", "artigo e número da fonte aceitos");
 
 // 4) Repetição: mesmo conceito declarado, mesmo trecho, mesma resposta.
-ok(F.repete(c("a?", "x", { conceito: "Dano in re ipsa" }), c("b?", "y", { conceito: "dano in re ipsa" })) === "mesmo conceito", "conceito igual (caixa diferente) = repetição");
+ok(F.repete(c("João foi negativado por engano. Precisa provar o prejuízo?", "Não: o dano moral dispensa prova do prejuízo na inscrição indevida.", { conceito: "Dano in re ipsa" }), c("Maria foi negativada. Precisa provar?", "Não, o dano moral dispensa prova.", { conceito: "dano in re ipsa" })) === "mesmo conceito", "conceito igual (caixa diferente) e mesmo conteúdo = repetição");
+ok(F.repete(c("O que caracteriza o dano moral sob a ótica da lesão a direitos?", "O dano moral é caracterizado pela lesão a direito da personalidade.", { conceito: "Dano Moral", trecho: "Dano moral: lesão a direito da personalidade" }), c("Em um caso de inscrição indevida em cadastro de inadimplentes, o autor precisa produzir provas específicas do prejuízo sofrido para configurar o dano moral?", "Não, pois trata-se de dano in re ipsa, que dispensa a prova do prejuízo.", { conceito: "Dano Moral", trecho: "dispensa prova do prejuízo em hipóteses como inscrição indevida em cadastro de inadimplentes (dano in re ipsa)" })) === "", "real r3: o mesmo rótulo amplo com fatos distintos (definição x in re ipsa) não é repetição");
 ok(/trecho/.test(F.repete(c("a?", "x", { trecho: "dispensa prova do prejuízo em hipóteses como inscrição indevida" }), c("b?", "y", { trecho: "dispensa prova do prejuízo em hipóteses como inscrição indevida em cadastro" }))), "mesmo trecho = repetição");
 ok(F.repete(c("Prazo?", "Três anos."), c("Pressupostos?", "Ato ilícito, culpa, dano e nexo causal.")) === "", "cartões diferentes não são repetição");
 ok(F.repete(c("Dano moral é o quê?", "Dano moral."), c("Inscrição indevida gera?", "Dano moral in re ipsa.")) === "", "resposta curta parecida não basta para acusar repetição");
@@ -67,7 +68,45 @@ F.registrarConferencia({ pedidos: 3 });
 F.coletarConferencias(antes);
 F.registrarConferencia({ pedidos: 9 });
 ok(col.length === 1 && col[0].pedidos === 3, "coletor recebe só enquanto ativo");
-ok(F.resumoDescartes(r.descartados) === `${r.descartados.filter((d) => d.motivo.startsWith("repete")).length === 1 ? "1 repetia outro cartão" : r.descartados.filter((d) => d.motivo.startsWith("repete")).length + " repetiam outros cartões"}; ${r.descartados.filter((d) => !d.motivo.startsWith("repete")).length} traziam o que a fonte não diz`, "resumo do descarte conta os dois motivos");
+ok(F.resumoDescartes([{ motivo: "repete outro cartão (mesmo conceito)" }, { motivo: "sem apoio na fonte: art. 944 não está na fonte" }, { motivo: "sem apoio na fonte: diz «só», e a fonte não afirma isso" }, { motivo: "sem apoio na fonte: a pergunta pede o único meio ou ato, e a fonte não diz que é o único" }]) === "1 repetia outro cartão; 1 trazia o que a fonte não diz; 2 davam a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)", "resumo do descarte separa repetição, acréscimo e exclusividade");
+
+// 7) Exclusividade inferida (revisão 2): a fonte diz que o despacho INTERROMPE, não que é o único.
+const FONTE_C = "A interrupção da prescrição somente poderá ocorrer uma vez (art. 202), e o despacho do juiz que ordenar a citação a interrompe (art. 202, I). A renúncia da prescrição só vale depois que ela se consumar e sem prejuízo de terceiro (art. 191).";
+const card6 = c("Quantas vezes pode ocorrer a interrupção da prescrição e qual ato judicial a deflagra?", "A interrupção só pode ocorrer uma vez, sendo deflagrada pelo despacho do juiz que ordenar a citação.", { trecho: "A interrupção da prescrição somente poderá ocorrer uma vez (art. 202), e o despacho do juiz que ordenar a citação a interrompe (art. 202, I)." });
+ok(/único/.test(F.semApoio(card6, FONTE_C)), "cartão 6 real («qual ato judicial a deflagra») descartado: pede o único ato");
+ok(/só\/somente\/apenas/.test(F.exclusividade(c("O que interrompe a prescrição?", "Só o despacho do juiz que ordena a citação."), "o despacho do juiz que ordenar a citação a interrompe")), "«só o despacho» sem «só» na fonte: descartado");
+ok(F.exclusividade(c("Que efeito tem o despacho que ordena a citação sobre a prescrição?", "Interrompe a prescrição."), "o despacho do juiz que ordenar a citação a interrompe") === "", "a pergunta pelo efeito (o que a fonte afirma) passa");
+ok(F.exclusividade(c("Quantas vezes a prescrição pode ser interrompida?", "Somente uma vez."), "A interrupção da prescrição somente poderá ocorrer uma vez") === "", "«somente» que está na fonte passa");
+ok(F.exclusividade(c("A renúncia vale antes da consumação?", "Não: só vale depois de consumada."), "A renúncia da prescrição só vale depois que ela se consumar") === "", "«só vale» da fonte passa");
+ok(/todos\/qualquer/.test(F.semApoio(REAIS[9], FONTE)), "cartão 10 real («a todas as formas») agora descartado por generalidade");
+ok(/único/.test(F.exclusividade(c("Qual é o meio de interromper a prescrição?", "O despacho que ordena a citação."), FONTE_C)), "«qual é o meio» pede o único");
+ok(F.exclusividade(c("Qual é o único meio?", "O despacho."), "o único meio é o despacho") === "", "com «único» na fonte, a pergunta pelo único passa");
+
+// 8) Nível: lembrança direta não conta como difícil, mesmo marcada como aplicação.
+ok(F.ehLembranca(c("Qual o prazo prescricional para a reparação civil?", "Três anos.", { nivel: "aplicacao" })), "forma de lembrança vence a marca «aplicacao»");
+ok(F.ehLembranca(c("Quais são os quatro elementos da responsabilidade subjetiva?", "Ato ilícito, culpa, dano e nexo.", { nivel: "contraste" })), "«quais são os quatro elementos» é lembrança");
+ok(F.ehLembranca(c("Pergunta qualquer de caso concreto bem longa?", "Resposta.", { nivel: "lembranca" })), "marca «lembranca» é lembrança");
+ok(F.ehLembranca(c("Pergunta sem marca de tipo?", "Resposta.")), "sem marca: não conta como difícil");
+ok(F.ehLembranca(c("Se uma lei não estipular um prazo prescricional específico para uma pretensão, qual é o prazo geral aplicado?", "O prazo é de dez anos.", { nivel: "aplicacao" })), "real r3: verso que só dá o prazo é lembrança, mesmo em forma de caso");
+ok(F.ehLembranca(c("João sofreu um dano civil. Qual o prazo para que sua pretensão de reparação prescreva?", "A pretensão prescreve em três anos.", { nivel: "aplicacao" })), "real r3: «A pretensão prescreve em três anos» é lembrança");
+ok(F.ehLembranca(c("A partir de que momento inicia-se, em regra, a contagem do prazo prescricional para a pretensão de reparação civil?", "Inicia-se a partir da ciência do dano e de sua autoria (actio nata).", { nivel: "aplicacao" })), "real r3: pergunta pelo marco inicial é lembrança");
+ok(!F.ehLembranca(c("Um devedor deseja renunciar à prescrição antes de ela se completar. A renúncia vale?", "Não: a renúncia só vale depois que a prescrição se consumar e sem prejuízo de terceiro.", { nivel: "excecao" })), "real r3: caso com regra e condição continua difícil");
+ok(!F.ehLembranca(c("Um autor ajuizou uma ação e o juiz ordenou a citação. Qual o efeito desse despacho na contagem do prazo prescricional?", "O despacho que ordena a citação interrompe a prescrição.", { nivel: "aplicacao" })), "real r3: caso com efeito jurídico continua difícil");
+ok(!F.ehLembranca(c("João teve o nome inscrito indevidamente no cadastro de inadimplentes. Precisa provar o prejuízo para ter indenização?", "Não: nessa hipótese o dano moral dispensa prova do prejuízo.", { nivel: "aplicacao" })), "caso concreto marcado como aplicação é difícil");
+ok(!F.ehLembranca(c("Diferencie o objeto da decadência do objeto da prescrição.", "A prescrição atinge a pretensão; a decadência, o direito potestativo.", { nivel: "contraste" })), "contraste é difícil");
+
+// 9) avaliarGeracao: pedido difícil conta só os difíceis; misto completa com lembrança; médio conta todos.
+const dif = (i) => c(`João, no caso ${i}, precisa provar o prejuízo para a indenização número ${i}?`, `Não ${i}.`, { nivel: "aplicacao" });
+const lem = (i) => c(`Qual o prazo ${i}?`, `Três anos ${i}.`, { nivel: "lembranca" });
+const ger = { cards: [dif(1), lem(1), dif(2), lem(2), lem(3)], conferencias: [{ descartados: [{ motivo: "repete outro cartão (mesmo conceito)" }], limite: { motivo: "Só dois casos." } }] };
+let pl = F.avaliarGeracao(ger, 5, "dificil");
+ok(!pl.ok && pl.paraCriar.length === 2 && pl.nDificeis === 2 && pl.nLembranca === 3 && pl.misto.length === 5, `difícil: 2 difíceis, 3 de lembrança, misto 5 (${pl.paraCriar.length}/${pl.nLembranca}/${pl.misto.length})`);
+ok(pl.misto[0] === ger.cards[0] && pl.misto[1] === ger.cards[2], "no misto, os difíceis vêm primeiro");
+ok(pl.descartes === "1 repetia outro cartão" && pl.motivo === "Só dois casos.", "o plano traz descarte e motivo");
+pl = F.avaliarGeracao(ger, 5, "medio");
+ok(pl.ok && pl.paraCriar.length === 5, "médio: os 5 contam");
+pl = F.avaliarGeracao(ger, 2, "dificil");
+ok(pl.ok && pl.paraCriar.length === 2, "difícil com 2 pedidos e 2 difíceis: grava direto");
 
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("teste-flashcards-fonte: tudo ok");

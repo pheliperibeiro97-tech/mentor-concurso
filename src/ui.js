@@ -106,6 +106,8 @@ export async function comOcupado(fn, { botao = null, msg = "Processando…", err
   try {
     return await fn();
   } catch (e) {
+    // A pessoa escolheu não gravar os flashcards (janela de decisão): já foi dito, sem erro.
+    if (e && e.code === "FC_NADA_GRAVADO") return null;
     console.error(e);
     // Fase 2: erro de IA vira frase humana com a acao que resolve; o texto custom de
     // o erro (quando o chamador passou um) continua tendo prioridade.
