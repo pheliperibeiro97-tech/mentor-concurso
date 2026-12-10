@@ -3,6 +3,7 @@
 //    painel «Aa» cabe na tela; «Anotar» com trecho selecionado liga a nota ao trecho; «Completar o artigo» mostra os níveis e as ações.
 // 2) Aviso passageiro: nunca cobre a questão, as alternativas, o rodapé nem os botões flutuantes, no
 //    início, no meio e no fim da rolagem; curto, longo, com botão, dois juntos e «carregando».
+// 3) Cabeçalho do foco: «Próximo» e «Fechar» não se sobrepõem.
 // 320, 360, 390, celular deitado (toque) e computador; claro e escuro. E2E_FOTOS=<pasta> grava capturas.
 import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import path from "node:path";
 import { popularMentor } from "./popular-mentor.mjs";
@@ -48,6 +49,18 @@ for (const [w, h, movel] of [[320, 640, true], [360, 780, true], [390, 844, true
   // Mesmo elemento e mesmas classes do toast() do app: na versão compilada não há como importar o módulo.
   const avisar = async (lista) => { await p.evaluate((l) => { let c = document.querySelector("#toasts"); for (const [m, acao, carga] of l) { const t = document.createElement("div"); t.className = `toast show ${carga ? "toast-load" : "toast-ok"}`; t.innerHTML = `${carga ? '<span class="mini-spin"></span>' : ""}<span class="toast-msg"></span>${acao ? '<button class="toast-acao">Desfazer</button>' : ""}`; t.querySelector(".toast-msg").textContent = m; c.append(t); } }, lista); await p.waitForTimeout(450); };
 
+  // Cabeçalho: «Próximo», «Fechar» e os demais não se encostam, e cada um recebe o próprio toque.
+  const cabecalho = async (nome, T, tema) => {
+    const medir = (txt) => p.evaluate((txt) => {
+      const e = document.querySelector(".fq-prog-txt"), antes = e.innerHTML; if (txt) e.innerHTML = txt;
+      const bs = [...document.querySelectorAll(".fq-top button")].filter((b) => b.checkVisibility()), es = [...bs, e], chave = (b) => b.matches(".fq-nav, .fq-sair, .fq-prog-txt"), rs = es.map((b) => b.getBoundingClientRect()); let folga = 99; const ruins = [];
+      rs.forEach((a, i) => rs.forEach((b, j) => { if (j > i && (chave(es[i]) || chave(es[j]))) folga = Math.min(folga, Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)); }));
+      for (const b of bs) { const r = b.getBoundingClientRect(); for (const f of [0.15, 0.5, 0.85]) if (!b.disabled && !b.contains(document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2))) ruins.push(b.dataset.action); if (r.left < 0 || r.right > innerWidth) ruins.push("fora " + b.dataset.action); }
+      const o = { folga: Math.round(folga * 10) / 10, barra: Math.round(document.querySelector(".fq-prog-bar").getBoundingClientRect().width), ruins, tem: !!document.querySelector('.fq-top [data-action="foco-proximo"]') && !!document.querySelector('.fq-top [data-action="sair-foco"]') }; e.innerHTML = antes; return o;
+    }, txt);
+    const m = [await medir(), await medir("<b>188</b><i>/</i>200")];
+    ok(`${nome} ${T}: «Próximo» e «Fechar» separados no cabeçalho, também com contagem de três dígitos`, m.every((x) => x.tem && x.folga >= 8 && x.barra >= 20 && !x.ruins.length), JSON.stringify(m)); await foto(`topo-${nome.replace(/ /g, "-").toLowerCase()}-${w}-${tema}`);
+  };
   // «Anotar» com trecho selecionado. O navegador de teste não seleciona por toque longo (nem em página
   // neutra): a seleção vem por script, que dispara os mesmos eventos; os toques nos botões são reais.
   const anotarTrecho = async (T, tema) => {
@@ -94,6 +107,8 @@ for (const [w, h, movel] of [[320, 640, true], [360, 780, true], [390, 844, true
     const livre = await p.evaluate(cobertos), lat = await p.evaluate(medirCorte);
     ok(`Lei Seca ${T}: barra e flutuantes não cobrem o texto nem um ao outro; nada rola para o lado`, !livre.cobre.length && lat.lateral <= 0 && livre.palco >= h * 0.5, JSON.stringify({ ...livre, lat }));
     await foto(`leiseca-${w}-${tema}`);
+    await cabecalho("Lei Seca", T, tema);
+    try { const n = () => p.evaluate(() => Number(document.querySelector(".fq-prog-txt b").textContent)), a = await n(); await tocar('[data-action="foco-proximo"]'); const b = await n(); await tocar('[data-action="foco-anterior"]'); ok(`Lei Seca ${T}: tocar em «Próximo» avança, sem fechar`, b === a + 1 && (await n()) === a, `${a} → ${b}`); } catch (e) { ok(`Lei Seca ${T}: tocar em «Próximo» avança, sem fechar`, false, String(e.message).split("\n")[0]); }
     await anotarTrecho(T, tema);
     let falhou = ""; const dicas = []; const estado = () => p.evaluate(() => { const i = window.app.store.get().indicacoes.filter((x) => x.tipo === "lei" && x.modo === "memoria"); return [i.filter((x) => x.favorito).length, i.filter((x) => x.dificil).length, i.filter((x) => x.pq).length, i.filter((x) => x.lido).length, Number(document.querySelector(".fq-prog-txt b").textContent)]; });
     try {
@@ -134,6 +149,7 @@ for (const [w, h, movel] of [[320, 640, true], [360, 780, true], [390, 844, true
     for (const [nome, rota] of [["questao", "pratica"], ["certo-errado", "pratica-ce"], ["flashcard", "flashcards"]]) {
       await p.evaluate((r) => { window.app.store.get().tentativas.length = 0; window.app.navigate(r, { topicoId: window.__topicoExtenso }); }, rota); await p.waitForTimeout(400);
       await js('[data-action="praticar-agora"], [data-action="entrar-foco"]'); await p.evaluate(() => document.body.classList.remove("fabs-ocultos")); await limpar(); await p.waitForTimeout(300);
+      await cabecalho(nome, T, tema);
       const antes = await p.evaluate(cobertos);
       for (const [rot, lista] of [["curto", [[CURTO]]], ["longo com botão", [[LONGO, true]]], ["dois juntos", [[CURTO], [LONGO]]], ["carregando", [["Consultando a IA…", false, true]]]]) {
         const ruins = [];

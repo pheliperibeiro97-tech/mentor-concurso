@@ -2455,6 +2455,8 @@ body:has(#chat-panel:not(.oculto)) #lem-fab { display: none; }
 
 /* Navegação livre entre cards (← progresso →) — no TOPO, flanqueando a barra de progresso */
 .fq-topnav { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 200px; max-width: 480px; }
+/* Entre as setas, quem cede é a barra: os 180px mínimos empurravam «Próximo» para baixo de «Fechar» em 320px. */
+.fq-topnav .fq-prog { min-width: 0; }
 .fq-nav { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0;
   border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); background: color-mix(in srgb, var(--surface) 72%, transparent);
   backdrop-filter: blur(12px); color: var(--text-2); transition: all var(--dur-2); }
