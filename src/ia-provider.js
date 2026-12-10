@@ -498,7 +498,8 @@ export function falhaDaIA(e) {
   return null;
 }
 export const FALHA_GENERICA = { motivo: "houve um erro que não consegui identificar", acao: "Tente de novo ou ajuste o pedido.", config: false };
-async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, lista }) {
+// `existentes`: questões já guardadas, comparadas aqui no aparelho (não vão à IA).
+async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, lista, existentes = [] }) {
   const lote = loteAtual();
   const ce = formato === "ce";
   const modeloPedido = (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "";
@@ -510,7 +511,7 @@ async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, li
     const falta = n - aceitos.length;
     const { system, user, esquema } = montar({ n: falta, cotas: resta(), aceitos, descartados });
     const out = await chamar(cfg, { system, user, json: true, temperature: 0.5, esquema, registro: chamadas });
-    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, cotas: resta() });
+    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta() });
     aceitos = [...aceitos, ...r.aceitos];
     descartados.push(...r.descartados);
     motivo = (!Array.isArray(out) && out && String(out.motivo || "").trim()) || motivo;
@@ -543,6 +544,8 @@ function pedidoDeCorrecao({ aceitos, descartados }, ce) {
     (feitos ? ` Já foram aceitos os itens abaixo; não repita o ponto que cobram:\n"""\n${feitos}\n"""` : "") +
     (descartados.length ? `\nOutros foram recusados porque: ${[...new Set(descartados.map((d) => d.motivo))].slice(0, 6).join("; ")}. Não repita esses defeitos.` : "");
 }
+// Pontos já cobrados desta parte do material, só de questões que o próprio app gerou (regra D5).
+const pontosFeitos = (feitas) => ((feitas || []).length ? `\n\nJá existem questões sobre os pontos abaixo. Cobre OUTROS pontos do conteúdo:\n"""\n${feitas.map((x) => "- " + String(x).slice(0, 240)).join("\n")}\n"""` : "");
 const TXT = { type: "STRING" };
 const ESQUEMA_MC = (n) => ({
   type: "OBJECT", required: ["questoes"], properties: {
@@ -562,7 +565,7 @@ const ESQUEMA_CE = (n) => ({
 });
 
 // Gera questões de múltipla escolha FIÉIS ao conteúdo fornecido.
-export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade = "medio", topico }) {
+export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade = "medio", topico, existentes, feitas }) {
   const system =
     "Você é um elaborador de questões para concursos públicos brasileiros. Elabore questões de múltipla escolha " +
     "que cobrem CONCEITOS examináveis do conteúdo fornecido. Regras rígidas: (1) baseie-se " +
@@ -580,12 +583,12 @@ export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade =
     diretrizesIA({ topico, dificuldade });
   const fonte = corta(texto, LIMITE_TEXTO_GERAR);
   return gerarConferindo(cfg, {
-    formato: "mc", n, fonte, dificuldade, lista: "questoes",
+    formato: "mc", n, fonte, dificuldade, lista: "questoes", existentes,
     montar: (p) => ({
       system, esquema: ESQUEMA_MC(p.n),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Gere ${p.n} ${p.n === 1 ? "questão" : "questões"} de múltipla escolha (4 alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
-        `CONTEÚDO:\n"""\n${fonte}\n"""${pedidoDeCorrecao(p, false)}\n\n` +
+        `CONTEÚDO:\n"""\n${fonte}\n"""${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false)}\n\n` +
         `Formato EXATO: {"questoes":[{"trecho":"...","enunciado":"...","alternativas":[{"texto":"...","certa":true},{"texto":"...","certa":false},{"texto":"...","certa":false},{"texto":"...","certa":false}],"justificativa":"..."}]}`,
     }),
   });
@@ -617,7 +620,7 @@ export function citaNumeroNormativo(...textos) {
 
 // Devolve { questoes, pedidas, geradas, descartadas } — os contadores servem para a tela dizer
 // a verdade quando sobrou menos do que foi pedido, em vez de completar com o que foi barrado.
-export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade = "medio", web = false, formato = "mc" }) {
+export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", existentes = [] }) {
   const ehCE = formato === "ce";
   // Não há regra mandando "evitar matéria de reforma recente": ela existiu aqui e foi removida.
   // Era inverificável e, pior, SILENCIOSA — se você pede a nova lei de licitações, o modelo
@@ -671,7 +674,7 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
   }
   // Sem fonte não há apoio a conferir: só formato, gabarito e repetição. O selo diz que não há fonte.
   const lista = Array.isArray(out) ? out : (out && (ehCE ? out.itens : out.questoes)) || [];
-  const { aceitos: base, descartados } = conferirItens(lista, { formato: ehCE ? "ce" : "mc", fonte: null });
+  const { aceitos: base, descartados } = conferirItens(lista, { formato: ehCE ? "ce" : "mc", fonte: null, existentes });
   // O filtro de número vale TAMBÉM com busca ligada: página achada pode estar desatualizada, e
   // um número errado com fonte ao lado é ainda mais convincente.
   const limpas = base.filter((q) =>
@@ -738,7 +741,7 @@ function normalizaCE(arr, seloFn) {
 }
 
 // GERA itens CERTO/ERRADO a partir do conteúdo: mesmo motor da múltipla escolha, regras próprias.
-export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico }) {
+export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico, existentes, feitas }) {
   const system =
     "Você elabora itens CERTO/ERRADO para concursos. Cada item é UMA AFIRMAÇÃO " +
     "claramente verdadeira (certo) ou falsa (errado) sobre um conceito examinável, com uma breve " +
@@ -749,12 +752,12 @@ export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade
     diretrizesIA({ topico, dificuldade });
   const fonte = corta(texto, LIMITE_TEXTO_GERAR);
   return gerarConferindo(cfg, {
-    formato: "ce", n, fonte, dificuldade, lista: "itens",
+    formato: "ce", n, fonte, dificuldade, lista: "itens", existentes,
     montar: (p) => ({
       system, esquema: ESQUEMA_CE(p.n),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Crie ${p.n} ${p.n === 1 ? "item" : "itens"} Certo/Errado a partir do CONTEÚDO abaixo: ${p.cotas.certo} com gabarito certo e ${p.cotas.errado} com gabarito errado.\n\n` +
-        `CONTEÚDO:\n"""\n${fonte}\n"""${pedidoDeCorrecao(p, true)}\n\n` +
+        `CONTEÚDO:\n"""\n${fonte}\n"""${pontosFeitos(feitas)}${pedidoDeCorrecao(p, true)}\n\n` +
         `Formato EXATO: {"itens":[{"trecho":"...","afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`,
     }),
   });

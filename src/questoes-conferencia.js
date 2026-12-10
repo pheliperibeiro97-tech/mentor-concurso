@@ -123,6 +123,24 @@ export function repeteItem(a, b) {
   if (a.trecho && b.trecho && jaccard(radicais(a.trecho), radicais(b.trecho)) >= 0.8 && contido(ra, rb) >= 0.6) return "mesmo ponto da fonte";
   return "";
 }
+// Contra as questões JÁ GUARDADAS a régua é mais estrita: no banco inteiro, duas questões podem ter a
+// mesma resposta («três anos») e cobrar pontos diferentes. Repetição é a mesma pergunta, ou o mesmo
+// trecho com a mesma resposta.
+export function jaExiste(a, existentes) {
+  const r = (x) => ({ p: radicais(x.pergunta || ""), r: radicais(x.resposta || ""), t: radicais(x.trecho || "") });
+  const A = r(a);
+  return (existentes || []).some((x) => {
+    const B = x.rad || (x.rad = r(x));
+    if (normalizar((a.pergunta || "") + a.resposta) === normalizar((x.pergunta || "") + x.resposta)) return true;
+    const resposta = A.r.length >= 3 && B.r.length >= 3 ? jaccard(A.r, B.r) : 0;
+    if (!A.p.length && !B.p.length) return resposta >= 0.7 || (A.t.length > 0 && B.t.length > 0 && jaccard(A.t, B.t) >= 0.8 && contido(A.r, B.r) >= 0.6);
+    const pergunta = A.p.length >= 5 && B.p.length >= 5 ? jaccard(A.p, B.p) : 0;
+    if (pergunta >= 0.8 || (pergunta >= 0.5 && resposta >= 0.6)) return true;
+    return A.t.length > 0 && B.t.length > 0 && jaccard(A.t, B.t) >= 0.8 && contido(A.r, B.r) >= 0.6;
+  });
+}
+// O fato de uma questão como o app a guarda.
+export const fatoGuardado = (q) => (q.formato === "ce" ? { pergunta: "", resposta: q.enunciado, trecho: q.trecho || "" } : { pergunta: q.enunciado, resposta: (q.alternativas || [])[q.gabarito] || "", trecho: q.trecho || "" });
 const fatoMC = (q) => ({ pergunta: q.enunciado, resposta: q.alternativas[q.gabarito], trecho: q.trecho });
 // No C/E, a versão errada de uma afirmação certa cobra o mesmo ponto: compara também a afirmação.
 const fatoCE = (x) => ({ pergunta: "", resposta: x.afirmacao, trecho: x.trecho });
@@ -155,7 +173,7 @@ export function defeitoCE(x) {
 // `brutos`: itens como vieram da IA. `fonte` null = geração sem material (só formato e repetição).
 // `jaAceitos`: os da primeira tentativa. `cotas` (C/E): { certo, errado }, o que falta de cada um.
 // Devolve { aceitos, descartados: [{ tipo, motivo }] }.
-export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], cotas = null } = {}) {
+export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null } = {}) {
   const ce = formato === "ce";
   const aceitos = [], descartados = [];
   const fora = (tipo, motivo) => descartados.push({ tipo, motivo });
@@ -173,6 +191,7 @@ export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infini
     }
     const igual = [...jaAceitos, ...aceitos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
     if (igual) { fora("repeticao", igual); continue; }
+    if (jaExiste(fato(q), existentes)) { fora("repeticao", "repete uma questão que já existe"); continue; }
     if (aceitos.length >= n) continue; // veio a mais: não é defeito
     if (resta) {
       const lado = q.certo ? "certo" : "errado";

@@ -78,11 +78,14 @@ const ids = await p.evaluate(([curta, completa]) => {
 
 const nQ = () => p.evaluate(() => window.app.store.get().questoes.length);
 const ultimas = (n0) => p.evaluate((n0) => window.app.store.get().questoes.slice(n0).map((q) => ({ e: q.enunciado, g: q.alternativas[q.gabarito], f: q.formato, banca: q.banca, nivel: q.nivel, j: q.justificativa, t: q.trecho, ger: q.geracao })), n0);
-const disparar = (expr) => p.evaluate(([e, ids]) => {
+// A IA simulada devolve sempre as mesmas questões, e o app recusa as que já existem: cada cenário começa
+// com as anteriores irreconhecíveis (sem mudar a contagem).
+const ESQUECER = `for (const q of window.app.store.get().questoes) if (q.geracao && !q.cenario) { q.cenario = 1; q.trecho = ""; q.enunciado = "Cenário anterior " + q.id; if (q.formato !== "ce") q.alternativas = q.alternativas.map((_, i) => "Opção " + i + " de " + q.id); }`;
+const disparar = async (expr) => { await p.evaluate(ESQUECER); return p.evaluate(([e, ids]) => {
   window.__q = null; const s = window.app.store;
   Promise.resolve().then(() => new Function("s", "ids", "return (async () => " + e + ")()")(s, ids))
     .then((r) => { window.__q = { n: Array.isArray(r) ? r.length : -1 }; }, (err) => { window.__q = { erro: (err && err.code) || String(err) }; });
-}, [expr, ids]);
+}, [expr, ids]); };
 const desfecho = async () => { await p.waitForFunction(() => window.__q, null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => window.__q); };
 const janela = async () => { await p.waitForSelector(".fc-decisao", { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return j ? { txt: j.innerText.replace(/\s+/g, " "), botoes: [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() } : null; }); };
 const escolher = (v) => p.click(`.fc-decisao [data-v="${v}"]`);
@@ -201,7 +204,7 @@ for (const tema of ["FGV", "questões da banca Banca Sintética", "estilo Cebras
 // Nenhum aviso sobre a janela: nem o «Nada foi criado» anterior, nem o «Gerando…», nem um que chegue depois.
 for (const [w, h] of [[390, 844], [360, 640], [1366, 860]]) for (const m of ["normal", "cota"]) {
   modo = m; await p.setViewportSize({ width: w, height: h });
-  const abrir = () => p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); window.__q = null; ui.comOcupado(() => window.app.store.gerarQuestoesDeResumo(ids.rc, 5), { msg: "Gerando questões…" }).then(() => { window.__q = 1; }); }, ids);
+  const abrir = () => p.evaluate(ESQUECER).then(() => p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); window.__q = null; ui.comOcupado(() => window.app.store.gerarQuestoesDeResumo(ids.rc, 5), { msg: "Gerando questões…" }).then(() => { window.__q = 1; }); }, ids));
   await abrir(); await janela(); await escolher("cancelar"); await desfecho(); // deixa o «Nada foi criado» na tela
   await abrir(); await janela();
   await p.evaluate(async () => { (await import("/src/ui.js")).toast("Aviso que chegou depois", "erro"); }); await p.waitForTimeout(450);

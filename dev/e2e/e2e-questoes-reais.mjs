@@ -56,11 +56,14 @@ const ids = await p.evaluate(([pags, soQ]) => {
   return { d, t1, t2, t3, soQ: id(s.addDocumento({ titulo: "Só questões", texto: soQ, topicoId: t2 })), r: id(s.addResumo({ titulo: "Resumo sintético", conteudoHTML: html, topicoId: t1 })), real: id(real) };
 }, [PAGS, SO_QUESTOES]);
 
-const disparar = (expr) => p.evaluate(([e, ids]) => {
+// A IA simulada devolve sempre as mesmas questões, e o app recusa as que já existem: cada cenário começa
+// com as anteriores irreconhecíveis (sem mudar a contagem).
+const ESQUECER = `for (const q of window.app.store.get().questoes) if (q.geracao && !q.cenario) { q.cenario = 1; q.trecho = ""; q.enunciado = "Cenário anterior " + q.id; if (q.formato !== "ce") q.alternativas = q.alternativas.map((_, i) => "Opção " + i + " de " + q.id); }`;
+const disparar = async (expr) => { await p.evaluate(ESQUECER); return p.evaluate(([e, ids]) => {
   window.__q = null; const s = window.app.store;
   Promise.resolve().then(() => new Function("s", "ids", "return (async () => " + e + ")()")(s, ids))
     .then((r) => { window.__q = { n: Array.isArray(r) ? r.length : -1 }; }, async (err) => { window.__q = { erro: (err && err.code) || String(err), msg: (await import("/src/util.js")).humanizarErroIA(err) }; });
-}, [expr, ids]);
+}, [expr, ids]); };
 const esperar = async () => { await p.waitForFunction(() => window.__q || document.querySelector(".fc-decisao"), null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return { q: window.__q, txt: j ? j.innerText.replace(/\s+/g, " ") : "", botoes: j ? [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() : "" }; }); };
 const fotos = async (nome) => { for (const [w, h] of [[1366, 860], [390, 844], [360, 640]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/${nome}-${w}-${tema}.png` }); } await p.setViewportSize({ width: 1366, height: 860 }); };
 const escolher = async (v) => { await p.click(`.fc-decisao [data-v="${v}"]`); await p.waitForTimeout(150); };

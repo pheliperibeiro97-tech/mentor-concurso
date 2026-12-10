@@ -7,8 +7,9 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
-import { MARCA, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
-import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca } from "./questoes-conferencia.js";
+import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
+import { MAX_PARTES, semSumario, dividir, escolherPartes, usosPorParte } from "./partes-material.js";
+import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -620,15 +621,55 @@ const contextoDeEscopo = (st, e) => rotuloParaIA(st, e.modo === "multi" ? e.foco
 async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
   const espera = (nome === "gerarFlashcards" ? fcAdiados : qAdiadas) || {};
   if (espera.cancelada) throw nadaCriado(espera.cancelada); // há laço de tela que engole erro e seguiria
-  const r = separarQuestoes(pedido.texto);
-  const texto = r.retirou ? semMarcas(r.texto) : pedido.texto;
+  if (espera.falhaParte) throw espera.falhaParte; // uma parte já falhou: não insiste nas seguintes
+  const limpo = tirarConhecidas([{ texto: separarQuestoes(pedido.texto).texto }], questoesDeProva())[0].texto;
+  const r = { retirou: limpo.includes(MARCA) };
+  let texto = r.retirou ? semMarcas(limpo) : pedido.texto;
   if (r.retirou && !temTeoria(texto)) { espera.semTeoria = true; return []; }
   if (ref && trechoEmQuestao(texto, ref.completo, ref.teoria)) throw erroTrecho();
   if (corte || r.retirou) { espera.retirou = true; espera.tipo = { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[nome] || "questoes"; }
-  if (espera.ensaio) return [];
+  if (espera.ensaio) { espera.chamadas = (espera.chamadas || 0) + 1; return []; }
   await avisarRetirada(espera);
-  return iaProv[nome](state.config, { ...pedido, texto });
+  const semIndice = semSumario(texto);
+  if (temTeoria(semIndice)) texto = semIndice;
+  if (nome === "gerarFlashcards") return iaProv[nome](state.config, { ...pedido, texto });
+  return gerarPorPartes(nome, { ...pedido, texto }, espera);
 }
+// Questões: o texto que não cabe num pedido é dividido, e as questões saem de partes diferentes
+// (partes-material.js). Quem chama já pode ter dividido (blocos do índice, várias fontes): o lote inteiro
+// fica em MAX_PARTES pedidos, ou em um por chamada, se elas já passarem disso.
+async function gerarPorPartes(nome, pedido, espera) {
+  const formato = nome === "gerarQuestoesCE" ? "ce" : "mc";
+  const doLote = () => [...(Array.isArray(espera) ? espera : []), ...out.map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))];
+  const out = [];
+  const partes = [dividir(pedido.texto, iaProv.LIMITE_TEXTO_GERAR), [pedido.texto]].find((x) => x.length);
+  const k = Math.max(1, Math.min(pedido.n, partes.length, Math.floor(MAX_PARTES / (espera.chamadas || 1))));
+  const usadas = escolherPartes(partes, k, [...state.questoes, ...doLote()]);
+  const fatias = store.distribuirN(pedido.n, usadas.length);
+  espera.fatos = espera.fatos || fatosGuardados(formato);
+  if (partes.length > 1) (espera.partes = espera.partes || []).push({ total: partes.length, usadas: usadas.map((i) => i + 1) });
+  for (let i = 0; i < usadas.length; i++) {
+    const texto = partes[usadas[i]].trim(), lote = doLote();
+    // À IA só vão os pontos das questões que o próprio app gerou desta parte (regra D5).
+    const daParte = [...state.questoes.filter((q) => q.geracao), ...lote].filter((q) => q.trecho && usosPorParte([texto], [q])[0]);
+    try {
+      out.push(...await iaProv[nome](state.config, {
+        ...pedido, texto, n: fatias[i], existentes: [...espera.fatos, ...lote.map(fatoGuardado)],
+        feitas: daParte.slice(-12).map((q) => (q.formato === "ce" ? q.enunciado : `${q.enunciado} → ${(q.alternativas || [])[q.gabarito] || ""}`)),
+      }));
+    } catch (e) {
+      // As das partes anteriores não se perdem: voltam a quem chamou, e o lote para (gerarQuestoesDecidindo).
+      if (!out.length || !Array.isArray(espera) || (e && (e.cancelado || e.code === "CANCELADO"))) throw e;
+      espera.falhaParte = e;
+      break;
+    }
+  }
+  return out;
+}
+// O que as questões guardadas cobram, para não gravar outra igual. A comparação é só no aparelho.
+const fatosGuardados = (formato) => state.questoes.filter((q) => (q.formato === "ce" ? "ce" : "mc") === formato && !q.treino).map(fatoGuardado);
+// Questões de prova guardadas no app (importadas, extraídas ou digitadas), para reconhecê-las no material.
+const questoesDeProva = () => state.questoes.filter((q) => !q.geracao && !q.treino && (q.provaId || q.banca || q.selo === "verde" || q.selo === "oficial"));
 const nadaCriado = (escolha) => Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
 // Ensaio do lote, SEM IA: passa por todas as partes antes do primeiro pedido, para o aviso (um só) e a
 // recusa virem antes de qualquer envio.
@@ -4605,6 +4646,7 @@ export const store = {
         n,
         web,
         formato,
+        existentes: [...fatosGuardados(formato), ...(qAdiadas || []).map(fatoGuardado)],
         ...iaExtras(state, { topicoId, dificuldade }),
       });
       // Com busca, a fonte deixa de ser "nenhuma" e vira a lista de páginas — guardada junto da
@@ -5108,6 +5150,7 @@ export const store = {
       coletarConferencias(colAntes);
     }
   },
+  questoesDeProva,
   setDecisorFlashcards(fn) { decisorFlashcards = typeof fn === "function" ? fn : null; },
   // UMA decisão por geração, em qualquer tela: gera em espera, confere contra o pedido (quantidade e
   // nível) e, se rendeu menos, pergunta antes de gravar. Aninhada (o chat, ou uma geração em partes
@@ -5146,7 +5189,9 @@ export const store = {
         const { lote, fechar } = abrirLote();
         try {
           if (rodadas === 1) await ensaiarFonte(espera, fn);
+          espera.falhaParte = null;
           await fn();
+          if (espera.falhaParte) throw espera.falhaParte;
         } catch (e) {
           falha = iaProv.falhaDaIA(e);
           // Cancelamento, ou erro que não é da IA e sem nada pronto: não há o que decidir.
@@ -5163,6 +5208,7 @@ export const store = {
       const { aceitos, descartados } = tirarRepetidos(espera);
       plano = avaliarQuestoes({ itens: aceitos, conferencias, ultimas, descartadosEntrePartes: descartados, falha, rodadas }, pedidos, formato, dificuldade);
       plano.registro.questoesRetiradas = !!espera.retirou;
+      if (espera.partes) plano.registro.partes = espera.partes; // que partes do material foram lidas
       plano.parteSemTeoria = !!espera.semTeoria;
       if (plano.ok) break;
       if (!decisorFlashcards) { if (erro && !plano.paraCriar.length) throw erro; break; }
@@ -8912,14 +8958,15 @@ export const store = {
     return com.length ? com : escopo.blocos;
   },
   // VÁRIAS FONTES (src/fontes-multi.js): cada parte cabe num pedido à IA. Com n menor que o
-  // número de partes, usa n partes espalhadas (do começo ao fim da seleção), uma questão cada.
+  // número de partes, usa n partes espalhadas (do começo ao fim da seleção, as menos usadas antes),
+  // uma questão cada.
   async _gerarEmPartes(escopo, n, chamar) {
     const partes = (escopo.partes && escopo.partes.length ? escopo.partes : [escopo.texto]).filter(Boolean);
     const k = Math.max(1, Math.min(n, partes.length));
-    const usadas = Array.from({ length: k }, (_, i) => partes[Math.floor((i * partes.length) / k)]);
-    const fatias = this.distribuirN(n, k);
+    const usadas = escolherPartes(partes, k, [...state.questoes, ...(qAdiadas || [])]).map((i) => partes[i]);
+    const fatias = this.distribuirN(n, usadas.length);
     const out = [];
-    for (let i = 0; i < k; i++) if (fatias[i]) out.push(...((await chamar(usadas[i], fatias[i])) || []));
+    for (let i = 0; i < usadas.length; i++) if (fatias[i]) out.push(...((await chamar(usadas[i], fatias[i])) || []));
     return out;
   },
   async gerarFlashcardsDeEscopo(escopo, n = 6, dificuldade = "medio") {

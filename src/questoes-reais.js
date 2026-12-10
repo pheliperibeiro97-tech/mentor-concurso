@@ -153,6 +153,44 @@ export const semMarcas = (t) => String(t || "").split(MARCA).join("\n").replace(
 // Sobrou teoria para gerar? (cabeçalhos e links soltos não contam)
 export const temTeoria = (t) => (semMarcas(t).replace(/https?:\S+/g, " ").match(/\p{L}{3,}/gu) || []).length >= 25;
 
+// QUESTÕES DE PROVA JÁ GUARDADAS no app que apareçam no material: saem mesmo sem marca nenhuma. Aqui o
+// texto é conhecido: saem só as linhas dele, não a seção. Exige a maior parte do enunciado, para não
+// tirar o artigo de lei que a questão transcreveu.
+const PASSO = 40;
+export function tirarConhecidas(paginas, questoes) {
+  const pags = paginas || [], linhas = [], dono = [];
+  pags.forEach((p, k) => String((p && p.texto) || "").split("\n").forEach((l) => { linhas.push(l); dono.push(k); }));
+  const de = []; let T = ""; // de[n] = onde começa a linha n no texto compacto
+  for (const l of linhas) { de.push(T.length); T += l === MARCA ? "" : compacto(l); }
+  if (T.length < PASSO || !(questoes || []).length) return pags;
+  const pedacos = (t) => { const c = compacto(t), o = []; for (let i = 0; i + PASSO <= c.length; i += PASSO) o.push(c.slice(i, i + PASSO)); return o; };
+  const onde = new Map(); // pedaço procurado → posição no texto
+  const alvos = questoes.map((q) => ({ e: pedacos(q.enunciado), a: (q.alternativas || []).flatMap(pedacos) })).filter((x) => x.e.length >= 3);
+  for (const x of alvos) for (const p of [...x.e, ...x.a]) onde.set(p, -1);
+  for (let i = 0; i + PASSO <= T.length; i++) { const p = T.slice(i, i + PASSO); if (onde.get(p) === -1) onde.set(p, i); }
+  const fora = new Set();
+  for (const x of alvos) {
+    const achou = x.e.filter((p) => onde.get(p) >= 0);
+    if (achou.length < x.e.length * 0.6) continue;
+    const ini = onde.get(achou[0]);
+    for (const p of [...achou, ...x.a]) {
+      const em = onde.get(p);
+      if (em < 0 || Math.abs(em - ini) > 8000) continue; // alternativa igual em outro lugar é teoria
+      for (let n = linhaEm(de, em); n < de.length && de[n] < em + PASSO; n++) if (linhas[n].trim()) fora.add(n);
+    }
+  }
+  if (!fora.size) return pags;
+  const por = pags.map(() => ({ l: [], f: [] }));
+  linhas.forEach((l, i) => { por[dono[i]].l.push(l); por[dono[i]].f.push(!fora.has(i)); });
+  return pags.map((p, k) => ({ ...p, texto: montar(por[k].l, por[k].f) }));
+}
+// Última linha que começa em `em` ou antes.
+function linhaEm(de, em) {
+  let a = 0, b = de.length - 1;
+  while (a < b) { const m = (a + b + 1) >> 1; if (de[m] <= em) a = m; else b = m - 1; }
+  return a;
+}
+
 // Trecho escolhido na busca ou selecionado no leitor: pode ser o miolo de um comentário, sem marca
 // nenhuma. Compara com o material: se algum pedaço só existe na parte retirada, o trecho não serve.
 const compacto = (t) => String(t || "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
