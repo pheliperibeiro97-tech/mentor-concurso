@@ -1,4 +1,5 @@
 // Helpers de UI (vanilla JS): seleção, eventos, toast, modal de confirmação, selos.
+import { AVISO_FONTE } from "./questoes-reais.js";
 import { SELO } from "./ia.js";
 import { esc , humanizarErroIA } from "./util.js";
 import { icone } from "./icones.js";
@@ -745,7 +746,7 @@ export function abrirJanelaFluxo({ titulo = "", telaCheia = false, render, handl
 // existentes NÃO mudam. `nivelPadrao` define o nível pré-selecionado ("medio").
 export function pedirNumero(
   msg,
-  { min = 1, max = 50, padrao = 5, presets = [3, 5, 10], rotuloOk = "Gerar", nivel = false, nivelPadrao = "medio", formato = false } = {}
+  { min = 1, max = 50, padrao = 5, presets = [3, 5, 10], rotuloOk = "Gerar", nivel = false, nivelPadrao = "medio", formato = false, avisoFonte = nivel } = {}
 ) {
   // `formato` (questões): mostra «Múltipla escolha | Certo/Errado» e devolve { n, dificuldade,
   // formato: "mc"|"ce" }. Sem valor fixo, usa a última escolha da pessoa (fica no aparelho).
@@ -783,6 +784,7 @@ export function pedirNumero(
         <div class="num-presets">${presets.map((p) => `<button class="btn btn-ghost btn-sm" data-preset="${p}">${p}</button>`).join("")}</div>
         <label class="num-linha">Quantidade <input class="num-input" type="number" min="${min}" max="${max}" value="${padrao}" /></label>
         ${blocoNivel}
+        ${avisoFonte ? `<p class="aviso-fonte">${esc(AVISO_FONTE)}</p>` : ""}
         <div class="modal-acoes">
           <button class="btn btn-ghost" data-c="cancel">Cancelar</button>
           <button class="btn btn-primary" data-c="ok">${esc(rotuloOk)}</button>

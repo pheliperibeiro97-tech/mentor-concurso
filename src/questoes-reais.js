@@ -165,3 +165,6 @@ export function teoriaDoDoc(doc) {
   return n;
 }
 export const erroSemTeoria = () => Object.assign(new Error("Fora das questões de prova, não sobrou teoria suficiente para gerar. Nada foi enviado à IA. Escolha outra fonte ou selecione no material um trecho que seja só teoria. Para treinar com as questões do próprio material, use «Extrair»."), { code: "SEM_TEXTO", semTeoria: true });
+
+// Dito ANTES de gerar, em qualquer fonte: sem marcas não há o que reconhecer, e nenhuma janela abriria.
+export const AVISO_FONTE = "O app só reconhece questões de prova com marcas, como «Questão 12» ou «Gabarito». Se a fonte tiver questões sem essas marcas, escolha outra ou selecione um trecho só de teoria.";

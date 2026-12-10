@@ -596,7 +596,7 @@ function renderIndicacoes(root, app, tipo) {
     // Certo/Errado: perguntar quantidade+nível é o PADRÃO (igual a flashcards/questões).
     "estudar-ce": async () => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar Certo/Errado");
-      const g = await pedirNumero("Quantos itens Certo/Errado por dispositivo?", { padrao: 4, min: 1, max: 8, nivel: true });
+      const g = await pedirNumero("Quantos itens Certo/Errado por dispositivo?", { padrao: 4, min: 1, max: 8, nivel: true, avisoFonte: false });
       if (!g) return;
       iniciarCE(escopoItens(), { n: g.n, dificuldade: g.dificuldade, regenerate: true });
     },
@@ -639,13 +639,13 @@ function renderIndicacoes(root, app, tipo) {
     // "Gerar material": perguntar quantidade+nível é o PADRÃO (não há mais "Opções…").
     "estudar-flashcards": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards");
-      const g = await pedirNumero("Quantos flashcards por artigo?", { padrao: 3, min: 1, max: 6, nivel: true });
+      const g = await pedirNumero("Quantos flashcards por artigo?", { padrao: 3, min: 1, max: 6, nivel: true, avisoFonte: false });
       if (!g) return;
       gerarFlashcardsEscopo(el, g.n, g.dificuldade);
     },
     "estudar-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
-      const g = await pedirNumero("Quantas questões por artigo?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
+      const g = await pedirNumero("Quantas questões por artigo?", { padrao: 2, min: 1, max: 5, nivel: true, avisoFonte: false, formato: true });
       if (!g) return;
       gerarQuestoesEscopo(el, g.n, g.dificuldade, g.formato);
     },
@@ -819,14 +819,14 @@ function renderIndicacoes(root, app, tipo) {
     "card-ce": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar Certo/Errado");
       const it = st.indicacoes.find((x) => x.id === el.getAttribute("data-id")); if (!it) return;
-      const g = await pedirNumero("Quantos itens Certo/Errado desta tese?", { padrao: 4, min: 1, max: 8, nivel: true });
+      const g = await pedirNumero("Quantos itens Certo/Errado desta tese?", { padrao: 4, min: 1, max: 8, nivel: true, avisoFonte: false });
       if (!g) return;
       iniciarCE([it], { n: g.n, dificuldade: g.dificuldade, regenerate: true });
     },
     "card-questoes": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
       const id = el.getAttribute("data-id");
-      const g = await pedirNumero("Quantas questões desta tese?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
+      const g = await pedirNumero("Quantas questões desta tese?", { padrao: 2, min: 1, max: 5, nivel: true, avisoFonte: false, formato: true });
       if (!g) return;
       const rot = rotuloDispositivo(store, id);
       const lote = store.iniciarLoteGeracao(rot); // abre a tela mostrando só o recém-gerado
@@ -839,7 +839,7 @@ function renderIndicacoes(root, app, tipo) {
     "card-flash": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards");
       const id = el.getAttribute("data-id");
-      const g = await pedirNumero("Quantos flashcards desta tese?", { padrao: 4, min: 1, max: 6, nivel: true });
+      const g = await pedirNumero("Quantos flashcards desta tese?", { padrao: 4, min: 1, max: 6, nivel: true, avisoFonte: false });
       if (!g) return;
       const rot = rotuloDispositivo(store, id);
       const lote = store.iniciarLoteGeracao(rot); // abre a tela mostrando só o recém-gerado

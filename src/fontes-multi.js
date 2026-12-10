@@ -405,18 +405,21 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
   const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
   const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
   const porFonte = [];
-  let corte = null; // { total, ficou }: houve questões de prova retiradas
+  // { total, ficou }, somando todas as fontes marcadas, se houve questões de prova retiradas.
+  let total = 0, ficou = 0, cortou = false;
   const tam = (l) => l.reduce((s, t) => s + t.texto.length, 0);
   for (const f of fontes) {
     let trechos = await trechosDaFonte(store, f, arquivos, { semQuestoes });
+    let antes = tam(trechos);
     if (semQuestoes && trechos.some((t) => t.texto.includes(MARCA))) {
       trechos = trechos.map((t) => ({ ...t, texto: semMarcas(t.texto) })).filter((t) => /\p{L}{3}/u.test(t.texto));
-      corte = corte || { total: 0, ficou: 0 };
-      corte.total += tam(await trechosDaFonte(store, f, arquivos));
-      corte.ficou += tam(trechos);
+      antes = tam(await trechosDaFonte(store, f, arquivos));
+      cortou = true;
     }
+    total += antes; ficou += tam(trechos);
     porFonte.push({ fonte: f, trechos });
   }
+  const corte = cortou ? { total, ficou } : null;
   if (corte && !temTeoria(porFonte.flatMap((x) => x.trechos.map((t) => t.texto)).join("\n"))) throw erroSemTeoria();
   const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
   let escolhidos, semRelevancia;
