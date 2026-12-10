@@ -1,6 +1,6 @@
 // Ponta a ponta, modo foco:
 // 1) Lei Seca em tela de toque: a barra de ações aparece inteira, cada ação responde ao toque, o
-//    painel «Aa» cabe na tela; «Completar o artigo» mostra os níveis e as ações.
+//    painel «Aa» cabe na tela; «Anotar» com trecho selecionado liga a nota ao trecho; «Completar o artigo» mostra os níveis e as ações.
 // 2) Aviso passageiro: nunca cobre a questão, as alternativas, o rodapé nem os botões flutuantes, no
 //    início, no meio e no fim da rolagem; curto, longo, com botão, dois juntos e «carregando».
 // 320, 360, 390, celular deitado (toque) e computador; claro e escuro. E2E_FOTOS=<pasta> grava capturas.
@@ -48,6 +48,38 @@ for (const [w, h, movel] of [[320, 640, true], [360, 780, true], [390, 844, true
   // Mesmo elemento e mesmas classes do toast() do app: na versão compilada não há como importar o módulo.
   const avisar = async (lista) => { await p.evaluate((l) => { let c = document.querySelector("#toasts"); for (const [m, acao, carga] of l) { const t = document.createElement("div"); t.className = `toast show ${carga ? "toast-load" : "toast-ok"}`; t.innerHTML = `${carga ? '<span class="mini-spin"></span>' : ""}<span class="toast-msg"></span>${acao ? '<button class="toast-acao">Desfazer</button>' : ""}`; t.querySelector(".toast-msg").textContent = m; c.append(t); } }, lista); await p.waitForTimeout(450); };
 
+  // «Anotar» com trecho selecionado. O navegador de teste não seleciona por toque longo (nem em página
+  // neutra): a seleção vem por script, que dispara os mesmos eventos; os toques nos botões são reais.
+  const anotarTrecho = async (T, tema) => {
+    const TRECHO = "conferir a leitura", NOTA = `Nota sintética ${tema}`; let erro = "", s0, s1, s2, s3, s4, m, fim, pop;
+    const ver = () => p.evaluate(() => { const cx = document.querySelector(".fq-palco").getBoundingClientRect(), b = document.querySelector(".grifo-fut"), c = b?.querySelector(".gf-nota"), q = b?.getBoundingClientRect(), h = [...(CSS.highlights?.get("gf-trecho") || [])][0], r = h?.getBoundingClientRect(); const alvos = [...(b?.querySelectorAll("button") || [])].map((e) => e.getBoundingClientRect()); return { sel: getSelection().toString(), aberto: !!c && b.checkVisibility(), foco: !!c && document.activeElement === c, valor: c?.value, realce: h?.toString(), dentro: !!q && q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight, tapaTrecho: !!r && q.top < r.bottom && q.bottom > r.top, trechoVisivel: !!r && r.top >= cx.top && r.bottom <= cx.bottom, menor: alvos.length ? Math.round(Math.min(...alvos.flatMap((a) => [a.width, a.height]))) : 0 }; });
+    // A 4ª ocorrência: o texto se repete, e a nota tem de ficar NESTA, não na primeira igual.
+    const selecionar = () => p.evaluate((t) => { const w = document.createTreeWalker(document.querySelector(".fc-foco [data-art-corpo]"), NodeFilter.SHOW_TEXT); let n, k = 0; while ((n = w.nextNode())) for (let i = n.textContent.indexOf(t); i >= 0; i = n.textContent.indexOf(t, i + 1)) if (++k === 4) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + t.length); const palco = document.querySelector(".fq-palco"), c = palco.getBoundingClientRect(); palco.scrollTop += r.getBoundingClientRect().top - c.top - c.height / 2; getSelection().removeAllRanges(); getSelection().addRange(r); return; } throw new Error("sem trecho"); }, TRECHO);
+    try {
+      await selecionar(); if (!movel) await p.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup"))); await p.waitForTimeout(600); s0 = await ver(); await foto(`anotar-1selecao-${w}-${tema}`);
+      await tocar('[data-action="lf-anotar"]'); await p.waitForTimeout(700); s1 = await ver(); await foto(`anotar-2campo-${w}-${tema}`);
+      // Navegador que mantém a seleção viva: os eventos atrasados do toque não podem fechar o campo.
+      if (movel) { await p.evaluate(() => { const h = [...(CSS.highlights?.get("gf-trecho") || [])][0]; if (h) { const r = document.createRange(); r.setStart(h.startContainer, h.startOffset); r.setEnd(h.endContainer, h.endOffset); getSelection().removeAllRanges(); getSelection().addRange(r); } document.dispatchEvent(new Event("touchend")); }); await p.waitForTimeout(500); s2 = await ver(); await tocar(".gf-nota"); }
+      await p.keyboard.type(NOTA);
+      if (movel && h > w) { await p.setViewportSize({ width: w, height: h - 290 }); await p.waitForTimeout(400); s3 = await ver(); await foto(`anotar-3teclado-${w}-${tema}`); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300); }
+      s4 = await ver(); await tocar('[data-gf="nota-ok"]'); await p.waitForTimeout(400);
+      const marca = () => p.evaluate((n) => { const st = window.app.store.get(), ms = st.marcacoes.filter((x) => x.nota === n), x = ms[0]; if (!x) return null; const ind = st.indicacoes.find((i) => i.id === x.alvoId), e = document.querySelector(`.fc-foco mark.mk[data-mid="${x.id}"]`); let pos = -1; for (let k = 0; k < 4; k++) pos = ind.texto.indexOf(x.texto, pos + 1); return { n: ms.length, texto: x.texto, cru: ind.texto.slice(x.inicio, x.fim), quarta: pos === x.inicio, artigo: document.querySelector(".fc-foco [data-art-corpo]")?.getAttribute("data-art-corpo") === x.alvoId, marcado: e?.textContent, id: x.id }; }, NOTA);
+      m = await marca();
+      // Sai do artigo e volta: a ligação vem dos dados, não da tela.
+      await js('[data-action="foco-proximo"]'); const fora = await marca(); await js('[data-action="foco-anterior"]'); fim = { ...(await marca()), noOutro: fora?.marcado };
+      await p.evaluate((id) => document.querySelector(`mark.mk[data-mid="${id}"]`).scrollIntoView({ block: "center" }), m.id); await p.waitForTimeout(300);
+      await tocar(`.fc-foco mark.mk[data-mid="${m.id}"]`); pop = await p.evaluate(() => { const e = document.querySelector(".marca-pop"); return e?.checkVisibility() ? e.querySelector(".marca-pop-nota")?.textContent : null; }); await foto(`anotar-4ligada-${w}-${tema}`);
+    } catch (e) { erro = String(e.message).split("\n")[0]; }
+    const bom = (s) => s?.aberto && s.trechoVisivel && s.realce === TRECHO && s.dentro && !s.tapaTrecho;
+    ok(`Anotar ${T}: com trecho selecionado, o campo abre e o trecho continua realçado`, !erro && s0.sel === TRECHO && bom(s1) && s1.foco && (!movel || s1.menor >= 40), erro || JSON.stringify({ s0, s1 }));
+    if (movel) ok(`Anotar ${T}: os eventos atrasados do toque não fecham o campo`, !erro && bom(s2), JSON.stringify(s2));
+    if (movel && h > w) ok(`Anotar ${T}: com o teclado aberto, trecho e campo continuam à vista`, !erro && bom(s3) && s3.trechoVisivel && s3.valor === NOTA, JSON.stringify(s3));
+    ok(`Anotar ${T}: a nota fica ligada ao trecho escolhido, e só a ele`, !erro && s4.valor === NOTA && m.n === 1 && m.texto === TRECHO && m.cru === TRECHO && m.quarta && m.artigo && m.marcado === TRECHO, erro || JSON.stringify({ s4, m }));
+    ok(`Anotar ${T}: trocar de artigo e voltar mantém a ligação; tocar no trecho mostra a nota`, !erro && fim.marcado === TRECHO && !fim.noOutro && pop === NOTA, erro || JSON.stringify({ fim, pop }));
+    await p.evaluate((n) => { document.body.click(); const st = window.app.store; for (const x of st.get().marcacoes.filter((y) => y.nota === n)) st.removerMarca(x.id); }, NOTA);
+    await js('[data-action="foco-proximo"]', '[data-action="foco-anterior"]'); await limpar();
+  };
+
   for (const tema of ["claro", "escuro"]) {
     const T = `${w}×${h} ${tema}`; await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema);
     // ---------- 1) Lei Seca: leitura em foco
@@ -62,6 +94,7 @@ for (const [w, h, movel] of [[320, 640, true], [360, 780, true], [390, 844, true
     const livre = await p.evaluate(cobertos), lat = await p.evaluate(medirCorte);
     ok(`Lei Seca ${T}: barra e flutuantes não cobrem o texto nem um ao outro; nada rola para o lado`, !livre.cobre.length && lat.lateral <= 0 && livre.palco >= h * 0.5, JSON.stringify({ ...livre, lat }));
     await foto(`leiseca-${w}-${tema}`);
+    await anotarTrecho(T, tema);
     let falhou = ""; const dicas = []; const estado = () => p.evaluate(() => { const i = window.app.store.get().indicacoes.filter((x) => x.tipo === "lei" && x.modo === "memoria"); return [i.filter((x) => x.favorito).length, i.filter((x) => x.dificil).length, i.filter((x) => x.pq).length, i.filter((x) => x.lido).length, Number(document.querySelector(".fq-prog-txt b").textContent)]; });
     try {
       const a = await estado(); for (const x of ["lf-fav", "lf-dif", "lf-pq"]) { await tocar(`[data-action="${x}"]`); if (movel) { const m = await p.evaluate(cobertos); if (m.cobre.some((c) => c.startsWith("palco"))) dicas.push(x, m.dica); } }

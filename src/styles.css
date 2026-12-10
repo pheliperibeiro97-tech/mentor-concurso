@@ -308,6 +308,7 @@ button, input, select, textarea { font-family: inherit; }
 .spacer { flex: 1; }
 .aviso { color: var(--warn); }
 ::selection { background: var(--primary-soft); color: var(--text); }
+::highlight(gf-trecho) { background-color: var(--primary-soft); color: var(--text); } /* trecho sendo anotado (grifo.js) */
 
 /* Acessibilidade: anel de foco visível só para teclado. As classes extras (Fase 8) vencem
    os "box-shadow: none" de base (.btn-ghost, .lnk, .chip…) por especificidade. */
@@ -6461,6 +6462,7 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
    texto passavam de 440px numa tela de 360 e vazavam pela direita. Quebra em duas linhas e
    nunca passa da largura da tela. */
 .grifo-fut { flex-wrap: wrap; max-width: calc(100vw - 16px); }
+@media (hover: none) { .grifo-fut .gf-voltar, .grifo-fut .gf-nota-ok { min-width: 40px; min-height: 40px; justify-content: center; } .grifo-fut:has(.gf-nota) { flex-wrap: nowrap; } }
 
 /* Simulados ---------------------------------------------------------------- */
 @media (max-width: 560px) {

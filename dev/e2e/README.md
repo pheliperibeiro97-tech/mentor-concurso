@@ -24,6 +24,6 @@ A lógica desses fluxos também está coberta na suíte comum (`npm test`), sem 
 2. Em um terminal: `npm run dev` (app em http://localhost:1420).
 3. Em outro: `npm run test:e2e` (capturas em `%TEMP%/mentor-e2e`, ou passe a pasta como argumento).
 
-Todo teste abre o navegador com `abrirPerfil` (`perfil.mjs`), que apaga o perfil temporário ao terminar, mesmo se o teste quebrar.
+Todo teste abre o navegador com `abrirPerfil` (`perfil.mjs`), que apaga o perfil temporário ao terminar, mesmo se o teste quebrar. Ele também isola o perfil: sem rede externa para o próprio navegador, sem login com a conta do Windows, sem sincronização e sem importação do histórico. Ao fechar, confere se nada disso entrou; se entrou, o arquivo de teste falha. Scripts de captura também devem abrir por aqui, nunca com `launchPersistentContext` direto.
 
 Variáveis: `E2E_APP` (endereço do app), `E2E_CANAL` (`msedge`, padrão; `chromium` no Linux).

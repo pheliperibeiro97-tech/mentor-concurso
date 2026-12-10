@@ -23,7 +23,11 @@ export function garantirGrifoFlutuante() {
   document.body.appendChild(bar);
   let modo = "menu";      // "menu" | "cores" | "nota"
   let cap = null;         // { id, ini, fim, exact, prefix, suffix, texto } capturado quando o menu abre
-  const esconder = () => { bar.style.display = "none"; modo = "menu"; cap = null; };
+  let trecho = null;      // Range do trecho capturado
+  // Focar o campo da nota APAGA a seleção do navegador: sem este realce, quem escrevia deixava de ver
+  // qual trecho estava anotando. (Navegador sem a API: só não realça; a captura não depende dela.)
+  const realcar = (r) => { if (!window.Highlight || !window.CSS?.highlights) return; if (r) CSS.highlights.set("gf-trecho", new Highlight(r)); else CSS.highlights.delete("gf-trecho"); };
+  const esconder = () => { bar.style.display = "none"; modo = "menu"; cap = null; trecho = null; realcar(null); };
   const finalizar = () => { try { window.getSelection().removeAllRanges(); } catch {} esconder(); const ctx = S._leitorCtx; if (ctx) { if (ctx.onMarca) ctx.onMarca(); else ctx.app.refresh(); } }; // no Foco, re-renderiza o overlay (não o fundo)
 
   // Offset no texto CRU a partir de um ponto (node,off) da seleção: base do bloco (data-raw) +
@@ -82,13 +86,16 @@ export function garantirGrifoFlutuante() {
         `<button data-gf="ia" class="gf-ia">${icone("sparkles")}<span>Perguntar</span></button>`;
     }
   };
+  // Fim da área que se vê: o teclado do celular pode encolher só a janela VISUAL.
+  const fundoVisivel = () => { const v = window.visualViewport; return v ? Math.min(window.innerHeight, v.offsetTop + v.height) : window.innerHeight; };
   const posicionar = (rect) => {
     bar.style.display = "flex";
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
+    const fundo = fundoVisivel();
     let top;
     if (modo === "nota") { // campo de comentário: ABAIXO da seleção (não cobre o texto)
       top = rect.bottom + 8;
-      if (top + bh > window.innerHeight - 8) top = Math.max(8, rect.top - bh - 8);
+      if (top + bh > fundo - 8) top = Math.max(8, Math.min(rect.top - bh - 8, fundo - bh - 8));
     } else { // menu de cores/ações: acima (ou abaixo se não couber)
       top = rect.top - bh - 8; if (top < 8) top = rect.bottom + 8;
     }
@@ -101,7 +108,9 @@ export function garantirGrifoFlutuante() {
   const abrir = () => {
     const s = selDentro();
     if (!s) { if (modo === "menu") esconder(); return; }
-    cap = capturar(s);
+    // Fim atrasado do MESMO toque (80/350 ms) com a nota já aberta: não troca o campo pelo menu.
+    if (modo === "nota" && trecho && s.range.compareBoundaryPoints(Range.START_TO_START, trecho) === 0 && s.range.compareBoundaryPoints(Range.END_TO_END, trecho) === 0) return;
+    cap = capturar(s); trecho = s.range.cloneRange(); realcar(null);
     lastRect = s.range.getBoundingClientRect();
     modo = "menu"; render();
     posicionar(lastRect);
@@ -149,7 +158,18 @@ export function garantirGrifoFlutuante() {
   }, true);
   // No celular, ABRIR O TECLADO dispara `resize` — e isso fechava o campo de comentário no
   // instante em que o usuário ia digitar. Redimensionar só fecha o menu, nunca a nota.
-  window.addEventListener("resize", () => { if (modo !== "nota") esconder(); });
+  // A nota acompanha: trecho e campo ficam acima do teclado.
+  const acompanharTeclado = () => {
+    if (modo !== "nota" || bar.style.display === "none" || !trecho || !trecho.startContainer.isConnected) return;
+    const palco = trecho.startContainer.parentElement?.closest(".fq-palco");
+    const base = trecho.getBoundingClientRect().bottom;
+    // Cabe o campo abaixo do trecho, e o trecho não fica atrás do rodapé do foco.
+    const sobra = palco ? Math.max(base + bar.offsetHeight + 20 - fundoVisivel(), base + 8 - palco.getBoundingClientRect().bottom) : 0;
+    if (sobra > 0) palco.scrollTop += sobra;
+    lastRect = trecho.getBoundingClientRect(); posicionarAtual();
+  };
+  window.addEventListener("resize", () => { if (modo !== "nota") esconder(); else acompanharTeclado(); });
+  window.visualViewport?.addEventListener("resize", acompanharTeclado);
   bar.addEventListener("mousedown", (e) => { if (!e.target.closest(".gf-nota")) e.preventDefault(); }); // não perde a seleção (menos no input)
   bar.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest(".gf-nota")) { e.preventDefault(); salvarNota(); } if (e.key === "Escape") esconder(); });
 
@@ -175,6 +195,7 @@ export function garantirGrifoFlutuante() {
     if (!s) return false;
     cap = capturar(s);
     if (!cap || cap.ini == null) { cap = null; return false; }
+    trecho = s.range.cloneRange(); realcar(trecho);
     lastRect = s.range.getBoundingClientRect();
     modo = "nota"; render(); posicionar(lastRect);
     bar.querySelector(".gf-nota")?.focus();
@@ -187,7 +208,7 @@ export function garantirGrifoFlutuante() {
     if (btn.hasAttribute("data-cor")) return grifar(btn.getAttribute("data-cor"));
     const acao = btn.getAttribute("data-gf");
     if (acao === "voltar") { modo = "menu"; render(); posicionarAtual(); return; }
-    if (acao === "comentar") { modo = "nota"; render(); posicionarAtual(); bar.querySelector(".gf-nota")?.focus(); return; }
+    if (acao === "comentar") { modo = "nota"; realcar(trecho); render(); posicionarAtual(); bar.querySelector(".gf-nota")?.focus(); return; }
     if (acao === "nota-ok") return salvarNota();
     if (acao === "copiar") { const t = cap ? cap.texto : ""; if (t) { try { await navigator.clipboard.writeText(t); toast("Trecho copiado."); } catch { toast("Não consegui copiar.", "erro"); } } finalizar(); return; }
     if (acao === "ia") { const t = cap ? cap.texto : ""; const id = cap ? cap.id : null; esconder(); if (t) perguntarIASobreTrecho(ctx, id, t); return; }
