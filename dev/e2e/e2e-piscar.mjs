@@ -4,7 +4,7 @@
 // 2) Redesenho da MESMA tela (uma gravação de verdade) não repete as entradas: cartões que sobem
 //    (.stagger), barras de cobertura/aproveitamento que crescem, rosca e seções da barra lateral.
 // 3) Na troca de tela a entrada continua; a seção da barra lateral anima só quando o usuário a abre.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -17,7 +17,7 @@ const mesmoNo = (p, sel) => p.evaluate((s) => document.querySelector(s)?.dataset
 const microtarefas = (p) => p.evaluate(() => new Promise((r) => setTimeout(r, 120)));
 
 for (const tema of ["claro", "escuro"]) {
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "piscar-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
+  const ctx = await abrirPerfil("piscar-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);

@@ -6,7 +6,7 @@
 // Cobre: o que vai à IA (agenda dos 7 dias com o tempo livre; as regras novas), a conferência no
 // app (cortes registrados e à vista), as tarefas repetidas tiradas com o motivo, o aviso de tempo
 // do dia, e os três níveis de autonomia: o que entra sozinho, o que fica e o que a tela diz.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popularMentor } from "./popular-mentor.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -48,7 +48,7 @@ const RESPOSTA = {
 
 async function sessao(nivel, tipos) {
   const pedidos = [];
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "ma-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 900 } });
+  const ctx = await abrirPerfil("ma-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 900 } });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {

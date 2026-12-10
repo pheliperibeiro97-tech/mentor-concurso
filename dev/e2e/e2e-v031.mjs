@@ -16,7 +16,7 @@
 //    limites (hoje fora do intervalo, setas e PageUp/PageDown nos limites).
 // 10. Compartilhados: impressão no tema claro em outras telas (Planejamento, Caderno de erros) e
 //     caixas de marcar do app em escolherTopicos e escolherVarios (clique, Espaço, foco).
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -25,7 +25,7 @@ const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA
 
 async function sessao({ w = 1366, h = 900, prova = 25 } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v31-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("v31-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);

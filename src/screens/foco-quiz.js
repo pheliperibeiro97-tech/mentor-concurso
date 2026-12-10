@@ -7,7 +7,7 @@
 // (`foco-anterior`/`foco-proximo`/`sair-foco`) e chamar `bindFocoCrono(map)`.
 import { icone } from "../icones.js";
 import { fmtMMSS } from "../util.js";
-import { cicloTab } from "../ui.js";
+import { cicloTab, ajustarAvisosFoco } from "../ui.js";
 import * as crono from "../cronometro.js";
 
 // ---- Fase 8 (a11y): focus-trap central do Modo Foco ----
@@ -309,6 +309,7 @@ export function focoShellHTML({ idx, total, fim = false, mostrarNav = true, plac
   ligarTrapModoFoco(); // Fase 8: garante o focus-trap do overlay (idempotente)
   ligarFonteFoco(); // v0.27: tamanho da letra (idempotente; aplica a escala guardada)
   ligarDeslizarFoco(); // celular: deslizar ← → navega (idempotente)
+  queueMicrotask(ajustarAvisosFoco); // aviso já na tela quando o palco é recriado
   const pctProg = total ? Math.round((Math.min(idx, total) / total) * 100) : 100;
   const posicao = Math.min(idx + (fim ? 0 : 1), total);
   const nav = mostrarNav && !fim;

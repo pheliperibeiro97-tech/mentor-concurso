@@ -8,7 +8,7 @@
 //  - «Acrescentar fontes» abre «Várias fontes» com a fonte de origem já marcada (somar, não trocar);
 //  - com fonte suficiente, grava direto, sem janela;
 //  - nenhum cartão repetido, com acréscimo ou com exclusividade inferida chega a ser gravado.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -34,7 +34,7 @@ const CARDS_COMPLETA = [
 ];
 const ruins = ["art. 944", "ação ou omissão", "sem exceção", "Maria foi negativada", "Só na inscrição"];
 
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "fcd-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
+const ctx = await abrirPerfil("fcd-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
 let chamadasIA = 0;
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();

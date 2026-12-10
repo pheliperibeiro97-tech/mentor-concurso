@@ -87,6 +87,11 @@ function posicionar(alvo) {
   // No toque, a dica perde a parte que ensina tecla; se não sobrar nada, nem abre o balão.
   const txt = ehToque() ? dicaParaToque(bruto) : bruto;
   if (!txt) return esconder();
+  // Modo foco no toque: a dica aparece DEPOIS do toque e ficaria 2,5s sobre o texto que se lê.
+  // Dentro da questão ela não abre (salvo o «i», que existe para isso); a do rodapé abre abaixo dele.
+  const focoToque = ehToque() && alvo.closest(".fc-foco");
+  if (focoToque && alvo.closest(".fq-palco") && !alvo.matches(".info-dica")) return esconder();
+  const noRodape = focoToque && !!alvo.closest(".fq-rodape");
   alvoAtual = alvo;
   const pos = alvo.getAttribute("data-tip-pos") || "cima";
   const el = ensureEl();
@@ -99,7 +104,8 @@ function posicionar(alvo) {
   const tw = el.offsetWidth, th = el.offsetHeight;
   const gap = 9, vw = window.innerWidth, vh = window.innerHeight;
 
-  let abaixo = pos.startsWith("bottom");
+  if (noRodape && r.bottom + th + gap > vh - 4) return esconder(); // celular deitado: só caberia sobre o texto
+  let abaixo = noRodape || pos.startsWith("bottom");
   if (!abaixo && r.top - th - gap < 4) abaixo = true;         // sem espaço acima → vira p/ baixo
   else if (abaixo && r.bottom + th + gap > vh - 4) abaixo = false; // sem espaço abaixo → volta p/ cima
   const top = abaixo ? r.bottom + gap : r.top - th - gap;
@@ -164,7 +170,7 @@ export function initTooltips() {
         // usuário já acionou. Nesse caso ele some na hora. Verificado no frame seguinte,
         // depois de o handler do próprio botão rodar.
         setTimeout(() => {
-          if (document.querySelector(".cf-pop:not([hidden]), .lf-pop:not([hidden]), #chat-panel:not(.oculto), .mm-overlay, .modal-overlay, .paleta-overlay")) esconder();
+          if (alvo.matches("details[open] > summary") || document.querySelector(".cf-pop:not([hidden]), .lf-pop:not([hidden]), #chat-panel:not(.oculto), .mm-overlay, .modal-overlay, .paleta-overlay")) esconder();
         }, 60);
         return; // deixa a ação (clique no botão) prosseguir; mantém o balão visível
       }

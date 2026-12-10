@@ -18,7 +18,7 @@
 //    que o áudio já foi; chave recusada → mensagem em português e «Abrir Configurações».
 // 6. (v0.27b) Compositor do chat: anexar à direita do campo, os três botões alinhados e menores no
 //    celular.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -32,7 +32,7 @@ const FIX = new URL("./fixtures-colar/", import.meta.url);
 
 async function sessao({ w = 1366, h = 768 } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "v27-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, permissions: ["microphone"], args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+  const ctx = await abrirPerfil("v27-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, permissions: ["microphone"], args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {

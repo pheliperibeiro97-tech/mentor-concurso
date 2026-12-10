@@ -1,7 +1,7 @@
 // Ponta a ponta: TAREFAS SEM DIA no cartão «Sua semana» (Acompanhamento). node e2e-tarefas-semdia.mjs <saida>
 // Estado sintético (popular), sem IA. As pendentes sem dia aparecem à parte, com link para a
 // Lista de avulsas; não entram em planejadas/previstas nem viram atraso.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -10,7 +10,7 @@ const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA
 
 for (const [w, h] of [[1366, 800], [390, 844], [360, 740], [320, 640]]) {
   const movel = w < 600;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "sd-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("sd-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", (r) => { const u = r.request().url(); return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort(); });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);

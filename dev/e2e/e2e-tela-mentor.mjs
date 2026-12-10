@@ -6,7 +6,7 @@
 // escolher com várias disciplinas e sem tópico (inclusive «Outro…»); falha dita pelo nome; a
 // proposta só vai ao chat com a etiqueta ativa; check-in no Hoje (ação, dispensar, não mostrar
 // mais, religar); pouca amostra; sem IA; celular 390 e 360 sem transbordo.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popularMentor } from "./popular-mentor.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -17,7 +17,7 @@ const pedidos = []; // corpos enviados à IA simulada
 
 async function sessao({ w = 1366, h = 900, pop = {}, ia = true } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "tm-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
+  const ctx = await abrirPerfil("tm-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) {

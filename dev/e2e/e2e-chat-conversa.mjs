@@ -8,7 +8,7 @@
 //  - linhas internas («Propus», «✓ Criei», «Cancelado») não podem tomar o lugar da conversa;
 //  - histórico local completo, com envio só do recente (com teto) e um resumo curto do antigo;
 //  - a nota do que foi enviado ao Gemini tem de dizer o que de fato saiu.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -21,7 +21,7 @@ const sse = (txt) => `data: ${JSON.stringify({ candidates: [{ content: { parts: 
 // A mensagem ATUAL dentro do texto do roteador (com ou sem a conversa recente junto).
 const atual = (t) => { const m = /MENSAGEM ATUAL:\s*([\s\S]*)$/.exec(t); return (m ? m[1] : t).trim(); };
 
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 800 } });
+const ctx = await abrirPerfil("cc-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 800 } });
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (!u.startsWith("https://generativelanguage.googleapis.com/")) return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort();

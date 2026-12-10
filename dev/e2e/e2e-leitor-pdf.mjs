@@ -1,6 +1,6 @@
 // Ponta a ponta v0.26: «Ler e anotar» com vista PDF (grifo sobre o PDF, nota não guardada) e o
 // Estúdio «Gerar com IA» (Por tópico visível e removível, ajustes). node e2e-leitor-pdf.mjs
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { popular } from "./popular.mjs";
 const CANAL = process.env.E2E_CANAL || "msedge";
@@ -20,7 +20,7 @@ const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA
 const CSP_DESKTOP = JSON.parse(fs.readFileSync(path.join(aqui, "..", "..", "src-tauri", "tauri.conf.json"), "utf8")).app.security.csp;
 async function sessao({ w = 1366, h = 768, tema = "claro", csp = null, dsf = 1 } = {}) {
   const movel = w <= 560;
-  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "cap-")), { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: dsf });
+  const ctx = await abrirPerfil("cap-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel, deviceScaleFactor: dsf });
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("https://generativelanguage.googleapis.com/")) { try { (globalThis.__pedidosIA ||= []).push(r.request().postData() || ""); } catch (_) {} return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ cards: cardsDoTrecho(r.request().postData() || "") }) }] } }] }) }); }

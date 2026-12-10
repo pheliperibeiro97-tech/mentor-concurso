@@ -3,7 +3,7 @@
 // Confere: anexar pelo clipe (CSV + XLSX), fileira de anexos, tirar um, pergunta usa os trechos
 // do anexo (vão no pedido à IA e aparecem como «Arquivo anexado»), pedido de gerar propõe com a
 // fonte dita, «Confirmar» gera as questões a partir do anexo, «Limpar conversa» tira os anexos.
-import { chromium } from "playwright-core"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { popular } from "./popular.mjs";
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
@@ -14,8 +14,7 @@ const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSyn
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 
 const corpos = { roteador: [], stream: [], questoes: [] };
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ca-"));
-const ctx = await chromium.launchPersistentContext(dir, { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
+const ctx = await abrirPerfil("ca-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (u.startsWith("https://generativelanguage.googleapis.com/")) {
