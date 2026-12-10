@@ -181,6 +181,18 @@ const fotosNota = async (onde, pedir) => { // trocar o tema redesenha a tela: o 
   ok("seleção: ao trocar a fonte, a nota some", (await nota()).n === 0);
   await p.keyboard.press("Escape"); await p.waitForTimeout(300);
 }
+{ // Revisão do tópico, pela tela: o que a pessoa escreveu copia a parte retirada. A avaliação é simulada.
+  await p.evaluate(([ids]) => { const s = window.app.store; document.querySelectorAll("#toasts .toast").forEach((x) => x.remove()); s.avaliarRecallTopico = async () => ({ texto: "Você lembrou o ponto principal. Faltou dizer o prazo.", selo: "amarelo" }); window.app.navigate("revtopico", { topicoId: ids.t1 }); }, [ids]);
+  await p.click('[data-action="modo-escrever"]'); await p.fill("#revtop-braindump", MIOLO); await p.click('[data-action="avaliar-ia"]');
+  await p.waitForSelector('[data-action="exp-questoes"]'); await p.waitForTimeout(1200);
+  const c0 = corpos.length;
+  const pedir = async (acao = "exp-questoes") => {
+    await p.click(`[data-action="${acao}"]`); await p.click(".modal-overlay [data-c=ok]"); await p.waitForSelector(".modal-overlay", { state: "detached" });
+    await p.waitForFunction(() => { const n = document.querySelector(".nota-recusa"); return n && n.textContent && !document.querySelector(".toast-load"); }, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(400);
+  };
+  for (const acao of ["exp-flashcards", "exp-questoes"]) { await pedir(acao); const x = await nota(); ok(`revisão, ${acao}: a nota aparece junto dos botões, uma só`, certa(x) && corpos.length === c0, JSON.stringify(x)); }
+  await fotosNota("revisao", pedir);
+}
 { // Pedido feito de um menu que já fechou: aviso comum do app, sem o vermelho de erro.
   await p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); await ui.comOcupado(() => window.app.store.gerarQuestoesDeDoc(ids.soQ, 2), { msg: "Gerando…" }); }, ids); await p.waitForTimeout(300);
   ok("sem lugar próprio: aviso comum, não o de erro", await p.evaluate(() => /^Nada foi enviado à IA/.test((document.querySelector(".toast-info") || {}).textContent || "") && !document.querySelector(".toast-erro")));
