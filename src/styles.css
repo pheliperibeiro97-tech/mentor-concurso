@@ -4649,6 +4649,12 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .toast.show { opacity: 1; transform: translateY(0) scale(1); }
 .toast-erro { background: var(--toast-danger); border-color: rgba(255,255,255,0.12); }
 .toast-ok { background: var(--toast-bg); }
+/* Fonte recusada antes de chamar a IA (ui.js › mostrarRecusa): informa, não alarma. */
+.nota-recusa { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn-line); border-radius: var(--radius-sm); }
+.nota-recusa:empty { display: none; }
+.nota-recusa b { color: var(--text); font-weight: var(--fw-medium); }
+.nota-recusa .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink); }
+.est-trecho .nota-recusa { margin: 0; }
 .toast:has(.toast-acao) { display: flex; align-items: center; gap: 12px; }
 .toast-acao { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.24);
   border-radius: 8px; padding: 4px 12px; font-weight: 600; font-size: .82rem; line-height: 1.2; font-family: inherit; cursor: pointer; flex: none; }

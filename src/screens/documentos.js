@@ -1535,7 +1535,7 @@ function resultadosSemHTML(res) {
           (r, i) => `
         <div class="sem-item">
           <div class="sem-item-trecho">${realcarTermos(r.trecho.length > 320 ? r.trecho.slice(0, 320) + "…" : r.trecho, semQuery)}</div>
-          <div class="sem-item-meta">
+          <div class="sem-item-meta" data-recusa-aqui>
             <span class="tag-topico">${esc(r.origem)}</span>
             <span class="muted small">afinidade <span class="num">${(r.score * 100).toFixed(0)}%</span></span>
             <span class="spacer"></span>

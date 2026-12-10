@@ -178,6 +178,6 @@ export function teoriaDoDoc(doc) {
   cache.set(doc, n);
   return n;
 }
-export const erroSemTeoria = () => Object.assign(new Error("Fora das questões de prova, não sobrou teoria suficiente para gerar. Nada foi enviado à IA. Escolha outra fonte ou selecione no material um trecho que seja só teoria. Para treinar com as questões do próprio material, use «Extrair»."), { code: "SEM_TEXTO", semTeoria: true });
+export const erroSemTeoria = () => Object.assign(new Error("Nada foi enviado à IA. Fora das questões de prova, não sobrou teoria suficiente para gerar. Escolha outra fonte ou selecione no material um trecho que seja só teoria. Para treinar com as questões do próprio material, use «Extrair»."), { code: "SEM_TEXTO", semTeoria: true });
 // Trecho escolhido na parte retirada: pode ser teoria, mas não dá para saber. Não vai.
-export const erroTrecho = () => Object.assign(new Error("Não usei este texto: ele está numa parte do material em que não consegui separar a teoria das questões com segurança. Nada foi enviado à IA. Selecione outro trecho ou use outra fonte."), { code: "SEM_TEXTO", trechoRecusado: true });
+export const erroTrecho = () => Object.assign(new Error("Nada foi enviado à IA. Este texto está numa parte do material em que não consegui separar a teoria das questões com segurança. Selecione outro trecho ou use outra fonte."), { code: "SEM_TEXTO", trechoRecusado: true });
