@@ -140,11 +140,53 @@ const sel = (t, fn) => `s.${fn}({ texto: ${JSON.stringify(t)}, topicoId: ids.t1,
 for (const [nome, expr] of [["busca, questões", `s.gerarQuestoesDeTrecho(${trecho(MIOLO)})`], ["busca, flashcards", `s.gerarFlashcardsDeTrecho(${trecho(MIOLO)})`], ["seleção no leitor", sel(MIOLO, "gerarQuestoesDeEscopo")], ["revisão do tópico", `s.gerarQuestoesDeTopico(ids.t1, ${JSON.stringify(MIOLO)}, 1)`]]) {
   const c0 = corpos.length; await disparar(expr); const j = await esperar();
   ok(`trecho da parte retirada (${nome}): recusado, com o motivo e o que fazer`, corpos.length === c0 && !j.txt && j.q && /não consegui separar a teoria das questões com segurança/.test(j.q.msg) && /Selecione outro trecho ou use outra fonte/.test(j.q.msg) && !/(é|pode ser) (de )?uma questão/.test(j.q.msg), JSON.stringify(j));
-  if (nome === "busca, questões") for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) {
-    await p.setViewportSize({ width: w, height: h }); await p.evaluate((x) => window.app.store.setConfig({ tema: x }), tema);
-    await p.evaluate(async ([e, ids]) => { const ui = await import("/src/ui.js"); const s = window.app.store; document.querySelectorAll("#toasts .toast").forEach((x) => x.remove()); await ui.comOcupado(() => new Function("s", "ids", "return " + e)(s, ids), { msg: "Gerando…" }); }, [expr, ids]);
-    await p.waitForTimeout(450); await p.screenshot({ path: `${OUT}/trecho-recusado-${w}-${tema}.png` }); await p.setViewportSize({ width: 1366, height: 860 });
+}
+// A recusa na tela: nota junto do trecho, sem faixa vermelha e sem cobrir nada.
+const TELAS = [[1366, 860], [390, 844], [360, 640]];
+const nota = () => p.evaluate(() => {
+  const n = document.querySelector(".nota-recusa"); if (!n) return { n: 0 };
+  const r = n.getBoundingClientRect(), meio = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return { n: document.querySelectorAll(".nota-recusa").length, txt: n.innerText.replace(/\s+/g, " ").trim(), visivel: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && n.contains(meio), fixa: getComputedStyle(n).position, onde: !!n.closest(".sem-item, .est-trecho, .revtop-feedback"), alto: Math.round(r.height), erro: document.querySelectorAll(".toast-erro").length, gerando: [...document.querySelectorAll("#toasts .toast")].some((x) => /Gerando/.test(x.textContent)) };
+});
+const DIZ = /^Nada foi enviado à IA\. Este texto está numa parte do material em que não consegui separar a teoria das questões com segurança\. Selecione outro trecho ou use outra fonte\.$/;
+const certa = (x) => x.n === 1 && DIZ.test(x.txt) && x.visivel && x.fixa === "static" && x.onde && !x.erro && !x.gerando;
+const fotosNota = async (onde, pedir) => { // trocar o tema redesenha a tela: o pedido é refeito
+  for (const [w, h] of TELAS) for (const tema of ["claro", "escuro"]) {
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate((x) => window.app.store.setConfig({ tema: x }), tema); await p.waitForTimeout(300); await pedir();
+    const x = await nota(); ok(`recusa na ${onde}, ${w} ${tema}: nota no lugar, inteira e sem aviso de erro`, certa(x), JSON.stringify(x));
+    await p.screenshot({ path: `${OUT}/trecho-recusado-${onde}-${w}-${tema}.png` });
   }
+  await p.setViewportSize({ width: 1366, height: 860 });
+};
+{ // Busca por significado, com o resultado simulado (sem IA).
+  const c0 = corpos.length;
+  await p.evaluate(([t, ids]) => { const s = window.app.store; document.querySelectorAll("#toasts .toast").forEach((x) => x.remove()); const st = s.statusIndice.bind(s); s.statusIndice = (...a) => ({ ...st(...a), temIndice: true }); s.buscaSemantica = async () => [{ trecho: t, titulo: "Apostila sintética", origem: "Apostila sintética, p. 3", fonteId: ids.d, tipo: "material", pagina: 3, score: 0.82 }, { trecho: "A pretensão de reparação civil prescreve em três anos.", titulo: "Apostila sintética", origem: "Apostila sintética, p. 1", fonteId: ids.d, tipo: "material", pagina: 1, score: 0.7 }]; window.app.navigate("documentos"); }, [MIOLO, ids]);
+  await p.waitForTimeout(600);
+  await p.evaluate(() => { document.querySelector(".buscas-card").open = true; document.querySelector("#busca").value = "remissão"; document.querySelector('[data-action="buscar-sem"]').click(); });
+  await p.waitForSelector(".sem-item");
+  const pedir = async (acao = "result-questoes") => {
+    await p.evaluate(() => { document.querySelector(".buscas-card").open = true; });
+    await p.click(`.sem-item >> nth=0 >> [data-action="${acao}"]`);
+    await p.click(".modal-overlay [data-c=ok]"); await p.waitForSelector(".modal-overlay", { state: "detached" });
+    await p.waitForFunction(() => { const n = document.querySelector(".nota-recusa"); return n && n.textContent && !document.querySelector(".toast-load"); }, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(400);
+  };
+  for (const acao of ["result-flashcards", "result-questoes"]) { await pedir(acao); const x = await nota(); ok(`busca, ${acao}: a nota aparece no cartão do resultado, uma só`, certa(x) && corpos.length === c0, JSON.stringify(x)); }
+  await fotosNota("busca", pedir);
+}
+{ // Trecho selecionado no leitor: a janela «Gerar» continua aberta, com a nota junto do trecho.
+  const c0 = corpos.length;
+  await p.evaluate(async ([t, ids]) => { const m = await import("/src/screens/seletor-escopo.js"); window.app.navigate("hoje"); m.abrirSeletorEscopo(window.app, { tipo: "questoes", escolherTipo: true, trecho: { texto: t, fonteId: ids.d, titulo: "Apostila sintética", pagina: 3, topicoId: ids.t1 } }); }, [MIOLO, ids]);
+  const pedir = async () => { await p.click('[data-se="gerar"]'); await p.waitForSelector('[data-se="gerar"]:not([disabled])'); await p.waitForSelector(".est-trecho .nota-recusa", { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(400); };
+  await p.waitForSelector('[data-se="gerar"]'); await pedir();
+  const x = await nota(); ok("seleção: a janela continua aberta, com a nota junto do trecho", certa(x) && corpos.length === c0, JSON.stringify(x));
+  await fotosNota("selecao", pedir);
+  await p.click('[data-se="trecho-material"]'); await p.waitForTimeout(200);
+  ok("seleção: ao trocar a fonte, a nota some", (await nota()).n === 0);
+  await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+}
+{ // Pedido feito de um menu que já fechou: aviso comum do app, sem o vermelho de erro.
+  await p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); await ui.comOcupado(() => window.app.store.gerarQuestoesDeDoc(ids.soQ, 2), { msg: "Gerando…" }); }, ids); await p.waitForTimeout(300);
+  ok("sem lugar próprio: aviso comum, não o de erro", await p.evaluate(() => /^Nada foi enviado à IA/.test((document.querySelector(".toast-info") || {}).textContent || "") && !document.querySelector(".toast-erro")));
 }
 { const c0 = corpos.length; await disparar(`s.gerarQuestoesDeTrecho(${trecho(A + ". " + ENCHE)})`); const j = await esperar(); ok("trecho de teoria: segue sem pergunta sobre a fonte", !/questões? de prova/.test(j.txt) && corpos.length > c0, j.txt); await terminar(); }
 // Só questões, ou caderno de erros com questão de prova: não chama a IA e diz o que fazer.

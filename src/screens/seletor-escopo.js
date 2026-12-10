@@ -14,7 +14,7 @@
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
-import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar } from "../ui.js";
+import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar, ehRecusa, notaRecusaHTML } from "../ui.js";
 import { planoDoResumo } from "../ia-provider.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
 import { lerArquivoFonte } from "../leitura-fontes.js";
@@ -124,6 +124,13 @@ export function abrirSeletorEscopo(app, o = {}) {
     montagem: semIA ? "sem-ia" : (prefs.resumo && prefs.resumo.montagem) || "ia",
   };
   let ocupado = false;
+  // Fonte recusada antes de chamar a IA: a nota fica junto dela e some quando a pessoa troca a fonte.
+  let recusa = null; // { msg, fonte }
+  const fonteAgora = () => JSON.stringify([estado.modo, estado.docId, estado.matBlocos, [...estado.sel]]);
+  const recusaHTML = () => (recusa && recusa.fonte === fonteAgora() ? `<p class="nota-recusa" role="status">${notaRecusaHTML(recusa.msg)}</p>` : "");
+  const recusar = (e) => { recusa = { msg: e.message, fonte: fonteAgora() }; };
+  const mostrarRecusa = () => { rerender(); document.querySelectorAll('#toasts .toast[data-grupo="gerando"]').forEach((x) => x.remove()); // já não é verdade
+    document.querySelector(".nota-recusa")?.scrollIntoView({ block: "nearest" }); };
   let cancelamento = null; // v0.24d: { cancelado } do resumo em curso (vale ao fim da parte atual)
   let rerender = () => {};
   let fecharJanela = () => {};
@@ -174,10 +181,11 @@ export function abrirSeletorEscopo(app, o = {}) {
 
   async function executar(fnEscopo, msgFeita) {
     lembrar();
+    recusa = null;
     ocupado = true;
     rerender();
     let escopo;
-    try { escopo = await fnEscopo(); } catch (e) { ocupado = false; rerender(); return toast(e && e.message ? e.message : "Não consegui ler o conteúdo agora.", "erro"); }
+    try { escopo = await fnEscopo(); } catch (e) { ocupado = false; if (ehRecusa(e)) { recusar(e); return mostrarRecusa(); } rerender(); return toast(e && e.message ? e.message : "Não consegui ler o conteúdo agora.", "erro"); }
     if (!escopo) { ocupado = false; return rerender(); }
     // v0.24l: o material vai inteiro. Muitos pedidos? Avisa ANTES (tempo e cota) e deixa decidir.
     if (tipo === "resumo") {
@@ -188,7 +196,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         if (!okGerar) { ocupado = false; return rerender(); }
       }
     }
-    toast(`Gerando ${cfg.rotulo} com IA…`);
+    toast(`Gerando ${cfg.rotulo} com IA…`, "ok", { grupo: "gerando" });
     const rot = rotuloLote(escopo);
     const lote = store.iniciarLoteGeracao(rot);
     let qtd = 0, res = null;
@@ -211,12 +219,14 @@ export function abrirSeletorEscopo(app, o = {}) {
     } catch (e) {
       if (e && e.code === "CANCELADO") toast("Resumo cancelado: nada foi salvo.");
       else if (e && e.code === "FC_NADA_GRAVADO") { /* a janela de decisão já disse */ }
+      else if (ehRecusa(e)) recusar(e);
       else toast(humanizarErroIA(e), "erro");
     } finally {
       store.encerrarLoteGeracao();
       ocupado = false;
       cancelamento = null;
       if (qtd) abrirResultado(lote, rot, res);
+      else if (recusa) mostrarRecusa();
       else rerender();
     }
   }
@@ -364,6 +374,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     return `<section class="est-sec est-sec-fontes" aria-labelledby="est-h-fontes">
       <div class="est-sec-cab"><h3 class="est-sec-tit" id="est-h-fontes">Fontes</h3>${origemHTML()}</div>
       <div class="est-corpo">${estado.modo === "varias" ? variasHTML() : materialHTML(st)}</div>
+      ${recusaHTML()}
       ${focoHTML()}
     </section>`;
   }
@@ -387,6 +398,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       return `<div class="est-trecho">
         <div class="est-trecho-cab">${icone("quote")} <b>Trecho de ${esc(trecho.titulo || "material")}${esc(pag)}</b>${t ? ` <span class="muted small">· ${esc(t.nome)}</span>` : ""}</div>
         <blockquote class="est-trecho-txt" tabindex="0" aria-label="Trecho selecionado">${esc(trecho.texto.length > 600 ? trecho.texto.slice(0, 598) + "…" : trecho.texto)}</blockquote>
+        ${recusaHTML()}
         ${trecho.texto.length > LIMITE_TEXTO_GERAR ? `<p class="pv-alerta-tag est-trecho-longo" role="note">${icone("triangle-alert")} Trecho longo (${trecho.texto.length.toLocaleString("pt-BR")} caracteres): a IA lê os primeiros ${LIMITE_TEXTO_GERAR.toLocaleString("pt-BR")}. Para usar outra parte, selecione menos.</p>` : ""}
         ${!trecho.topicoId ? `<p class="muted small u-m-0">Esta página não está ligada a um tópico: o que for criado fica sem tópico (dá para vincular depois).</p>` : ""}
         <p class="muted small u-m-0">Gera só deste trecho; o que for criado guarda o material e a página. <button type="button" class="lnk" data-se="trecho-material">Usar o material inteiro</button></p>

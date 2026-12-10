@@ -128,18 +128,39 @@ export function toastCarregando(msg = "Processando…", opts = {}) {
   };
 }
 
+// O app RECUSOU a fonte antes de chamar a IA (questoes-reais.js): não é falha. A nota fica junto de onde a
+// pessoa pediu (contêiner com data-recusa-aqui), sem cobrir a tela; sem esse lugar, um aviso comum.
+export const ehRecusa = (e) => !!(e && (e.trechoRecusado || e.semTeoria));
+export function notaRecusaHTML(msg) {
+  const [, ini, resto] = /^([^.]+\.)\s*([\s\S]*)$/.exec(msg) || [0, msg, ""];
+  return `${icone("info")}<span><b>${esc(ini)}</b> ${esc(resto)}</span>`;
+}
+function mostrarRecusa(e, botao) {
+  const lugar = botao && botao.isConnected && botao.getClientRects().length ? botao.closest("[data-recusa-aqui]") : null;
+  if (!lugar) return toast(e.message, "info", { duracao: 9000, grupo: "recusa" });
+  const nota = document.createElement("p");
+  nota.className = "nota-recusa";
+  nota.setAttribute("role", "status");
+  lugar.after(nota);
+  // Preenchida depois de entrar na página: só assim o leitor de tela a anuncia.
+  requestAnimationFrame(() => { nota.innerHTML = notaRecusaHTML(e.message); nota.scrollIntoView({ block: "nearest" }); });
+}
+
 // PADRÃO para toda AÇÃO ASSÍNCRONA (gerar, extrair, importar, chamar IA…): enquanto processa,
 // mostra o toast "carregando" e deixa o botão ocupado (spinner + desabilitado); ao terminar,
 // remove tudo. Em erro, mostra um toast de erro e devolve null (NÃO lança — o chamador não
 // precisa de try/catch). Uso: `const r = await comOcupado(() => store.gerarX(...), { botao, msg })`.
 export async function comOcupado(fn, { botao = null, msg = "Processando…", erro = "Não deu certo agora. Tente de novo em instantes." } = {}) {
   const fim = toastCarregando(msg);
+  const aqui = botao && botao.closest("[data-recusa-aqui]");
+  if (aqui && aqui.nextElementSibling && aqui.nextElementSibling.matches(".nota-recusa")) aqui.nextElementSibling.remove(); // a do pedido anterior
   if (botao) { botao.classList.add("carregando"); botao.disabled = true; botao.setAttribute("aria-busy", "true"); }
   try {
     return await fn();
   } catch (e) {
     // A pessoa escolheu não gravar os flashcards (janela de decisão): já foi dito, sem erro.
     if (e && e.code === "FC_NADA_GRAVADO") return null;
+    if (ehRecusa(e)) { mostrarRecusa(e, botao); return null; }
     console.error(e);
     // Fase 2: erro de IA vira frase humana com a acao que resolve; o texto custom de
     // o erro (quando o chamador passou um) continua tendo prioridade.
