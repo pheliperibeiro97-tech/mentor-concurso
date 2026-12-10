@@ -178,7 +178,7 @@ function reviewHTML(store, topico) {
           ? `<div class="revtop-feedback">
               <div class="revtop-feedback-titulo"><span class="orb orb-sm" aria-hidden="true"></span> <span class="txt-ia">Avaliação da IA</span> <span class="selo selo-amarelo">${icone("bot")} confira</span></div>
               <div class="revtop-feedback-corpo">${mdLeve(recallFeedback)}</div>
-              <div class="revtop-export" data-recusa-aqui>
+              <div class="revtop-export" data-recusa-aqui="O pedido de geração não foi enviado à IA.">
                 <span class="muted small">Aproveitar esta revisão:</span>
                 <button class="lnk" data-action="exp-resumo" data-tip-pos="cima-esq" data-tip="Salvar um resumo com o que você escreveu + a avaliação.">${icone("file-text")} Resumo</button>
                 <button class="lnk" data-action="exp-erro" data-tip-pos="cima-esq" data-tip="Registrar no Caderno de Erros os pontos que faltaram.">${icone("flag")} Caderno de Erros</button>

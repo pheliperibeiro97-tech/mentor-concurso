@@ -146,11 +146,12 @@ const nota = () => p.evaluate(() => {
   return { n: document.querySelectorAll(".nota-recusa").length, txt: n.innerText.replace(/\s+/g, " ").trim(), visivel: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && n.contains(meio), fixa: getComputedStyle(n).position, onde: !!n.closest(".sem-item, .est-trecho, .revtop-feedback"), alto: Math.round(r.height), erro: document.querySelectorAll(".toast-erro").length, gerando: [...document.querySelectorAll("#toasts .toast")].some((x) => /Gerando/.test(x.textContent)) };
 });
 const DIZ = /^Nada foi enviado à IA\. Este texto está numa parte do material em que não consegui separar a teoria das questões com segurança\. Selecione outro trecho ou use outra fonte\.$/;
-const certa = (x) => x.n === 1 && DIZ.test(x.txt) && x.visivel && x.fixa === "static" && x.onde && !x.erro && !x.gerando;
-const fotosNota = async (onde, pedir) => { // trocar o tema redesenha a tela: o pedido é refeito
+const DIZ_REVISAO = new RegExp(DIZ.source.replace("Nada foi enviado à IA", "O pedido de geração não foi enviado à IA")); // a tela já mostra uma avaliação da IA
+const certa = (x, diz = DIZ) => x.n === 1 && diz.test(x.txt) && x.visivel && x.fixa === "static" && x.onde && !x.erro && !x.gerando;
+const fotosNota = async (onde, pedir, diz) => { // trocar o tema redesenha a tela: o pedido é refeito
   for (const [w, h] of TELAS) for (const tema of ["claro", "escuro"]) {
     await p.setViewportSize({ width: w, height: h }); await p.evaluate((x) => window.app.store.setConfig({ tema: x }), tema); await p.waitForTimeout(300); await pedir();
-    const x = await nota(); ok(`recusa na ${onde}, ${w} ${tema}: nota no lugar, inteira e sem aviso de erro`, certa(x), JSON.stringify(x));
+    const x = await nota(); ok(`recusa na ${onde}, ${w} ${tema}: nota no lugar, inteira e sem aviso de erro`, certa(x, diz), JSON.stringify(x));
     await p.screenshot({ path: `${OUT}/trecho-recusado-${onde}-${w}-${tema}.png` });
   }
   await p.setViewportSize({ width: 1366, height: 860 });
@@ -190,8 +191,8 @@ const fotosNota = async (onde, pedir) => { // trocar o tema redesenha a tela: o 
     await p.click(`[data-action="${acao}"]`); await p.click(".modal-overlay [data-c=ok]"); await p.waitForSelector(".modal-overlay", { state: "detached" });
     await p.waitForFunction(() => { const n = document.querySelector(".nota-recusa"); return n && n.textContent && !document.querySelector(".toast-load"); }, null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(400);
   };
-  for (const acao of ["exp-flashcards", "exp-questoes"]) { await pedir(acao); const x = await nota(); ok(`revisão, ${acao}: a nota aparece junto dos botões, uma só`, certa(x) && corpos.length === c0, JSON.stringify(x)); }
-  await fotosNota("revisao", pedir);
+  for (const acao of ["exp-flashcards", "exp-questoes"]) { await pedir(acao); const x = await nota(); ok(`revisão, ${acao}: a nota aparece junto dos botões, uma só, e fala só do pedido de geração`, certa(x, DIZ_REVISAO) && corpos.length === c0, JSON.stringify(x)); }
+  await fotosNota("revisao", pedir, DIZ_REVISAO);
 }
 { // Pedido feito de um menu que já fechou: aviso comum do app, sem o vermelho de erro.
   await p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); await ui.comOcupado(() => window.app.store.gerarQuestoesDeDoc(ids.soQ, 2), { msg: "Gerando…" }); }, ids); await p.waitForTimeout(300);
