@@ -281,7 +281,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     let avisos = null;
     return executar(async () => {
       // Resumo: material inteiro (o foco só orienta a ênfase). Os outros geradores filtram pelo foco.
-      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo" });
+      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo", semQuestoes: tipo !== "resumo" && tipo !== "mapa" });
       if (!e.texto) throw new Error("As fontes marcadas não têm texto para usar.");
       const av = e.avisos || {};
       if (tipo !== "resumo" && estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);

@@ -10,6 +10,7 @@
 // termos, todas as fontes representadas); sem foco, uma amostra proporcional de cada fonte.
 // O resultado é um ESCOPO no mesmo formato de store.resolverEscopo, com `modo: "multi"` e
 // `partes` (cada uma cabe num pedido à IA) — os geradores dividem a quantidade entre as partes.
+import { MARCA, separarPaginas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, erroSemTeoria } from "./questoes-reais.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { carregarTranscricao, transcricaoEmMemoria, trechosParaBusca, fmtTempo } from "./transcricao.js";
 
@@ -137,7 +138,9 @@ function fatiar(texto, rotuloBase, { numerar = true } = {}) {
 }
 
 // Trechos de UMA fonte: [{ rotulo, texto }]. Baixa o material do cofre / a transcrição se preciso.
-export async function trechosDaFonte(store, fonte, arquivos = {}) {
+// `semQuestoes` (gerar questões e flashcards, regra D5): as questões de prova saem, com a MARCA no
+// lugar; a limpeza é da fonte inteira, antes de fatiar.
+export async function trechosDaFonte(store, fonte, arquivos = {}, { semQuestoes = false } = {}) {
   const st = store.get();
   const [tipo, id] = [fonte.id.slice(0, fonte.id.indexOf(":")), fonte.id.slice(fonte.id.indexOf(":") + 1)];
   if (tipo === "doc") {
@@ -150,13 +153,13 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
     const rot = rotuloDocumento(st, d);
     if (Array.isArray(d.paginas) && d.paginas.length) {
       // Página a página (a referência «p. N» viaja com o trecho); páginas longas são partidas.
-      return d.paginas.flatMap((p) => fatiar(p.texto || "", `${rot}, p. ${p.n}`, { numerar: false }));
+      return (semQuestoes ? teoriaDoDoc(d).paginas : d.paginas).flatMap((p) => fatiar(p.texto || "", `${rot}, p. ${p.n}`, { numerar: false }));
     }
-    return fatiar(d.texto || "", rot);
+    return fatiar(semQuestoes ? teoriaDoDoc(d).texto : d.texto || "", rot);
   }
   if (tipo === "res") {
     const r = (st.resumos || []).find((x) => x.id === id);
-    return r ? fatiar(stripHTML(r.conteudoHTML), r.titulo || "Resumo") : [];
+    return r ? fatiar(semQuestoes ? separarQuestoes(linhasDeHTML(r.conteudoHTML)).texto : stripHTML(r.conteudoHTML), r.titulo || "Resumo") : [];
   }
   if (tipo === "aula") {
     const g = (st.gravacoes || []).find((x) => x.id === id);
@@ -165,7 +168,8 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
     if (!dados) { try { dados = await carregarTranscricao(id, (g.transcricao && g.transcricao.hash) || null); } catch (_) { dados = null; } }
     if (!dados) return [];
     // Trechos de ~3 min com o minuto de início (a fala do professor, não o material).
-    return trechosParaBusca(dados, 180).map((x) => ({ rotulo: `${g.titulo || "Aula"} · ${fmtTempo(x.t)} (fala do professor)`, texto: x.texto }));
+    const falas = trechosParaBusca(dados, 180).map((x) => ({ rotulo: `${g.titulo || "Aula"} · ${fmtTempo(x.t)} (fala do professor)`, texto: x.texto }));
+    return semQuestoes ? separarPaginas(falas) : falas;
   }
   if (tipo === "lei" || tipo === "jur") {
     const { lei, juris } = gruposDeIndicacoes(st);
@@ -178,13 +182,15 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
     const top = id === "_" ? null : id;
     const nome = nomeTopicoDe(st, top);
     // Um trecho por cartão: frente e verso inteiros, como estão.
-    return (st.flashcards || []).filter((c) => (c.topicoId || null) === top).map((c, i) => ({ rotulo: `Flashcard ${i + 1} · ${nome}`, texto: `${String(c.frente || "").trim()}\n→ ${String(c.verso || "").trim()}` }));
+    return (st.flashcards || []).filter((c) => (c.topicoId || null) === top).map((c, i) => ({ rotulo: `Flashcard ${i + 1} · ${nome}`, texto: semQuestoes && c.fonte && c.fonte.tipo === "questao" ? MARCA : `${String(c.frente || "").trim()}\n→ ${String(c.verso || "").trim()}` }));
   }
   if (tipo === "err") {
     const top = id === "_" ? null : id;
     const nome = nomeTopicoDe(st, top);
     const erros = (store.cadernoErros ? store.cadernoErros() : []).filter((e) => (topicoDoErro(e) || null) === top);
     return erros.map((e, i) => {
+      // O caderno guarda questões respondidas: só as que o próprio app gerou podem servir de fonte.
+      if (semQuestoes && !(e.questao && e.questao.geracao)) return { rotulo: `Erro ${i + 1} · ${nome}`, texto: MARCA };
       const enun = e.manual ? e.descricao : e.questao ? e.questao.enunciado : "";
       const cert = e.manual ? e.correto : e.questao && Array.isArray(e.questao.alternativas) ? e.questao.alternativas[e.questao.gabarito] : "";
       return { rotulo: `Erro ${i + 1} · ${nome}`, texto: `${String(enun || "").trim()}${cert ? `\nResposta certa: ${String(cert).trim()}` : ""}` };
@@ -193,7 +199,10 @@ export async function trechosDaFonte(store, fonte, arquivos = {}) {
   if (tipo === "arq") {
     const a = arquivos[id];
     if (!a) return [];
-    return a.secoes ? fatiarSecoes(a.secoes) : fatiar(a.texto, a.nome);
+    if (!semQuestoes) return a.secoes ? fatiarSecoes(a.secoes) : fatiar(a.texto, a.nome);
+    if (!a.secoes) return fatiar(separarQuestoes(a.texto).texto, a.nome);
+    const limpos = separarPaginas(a.secoes.flatMap((s) => s.itens || []));
+    return fatiarSecoes(a.secoes.map((s) => ({ ...s, itens: limpos.splice(0, (s.itens || []).length) })));
   }
   return [];
 }
@@ -391,12 +400,24 @@ export function avisosDosArquivos(ids, arquivos = {}) {
 // `integral: true` (o RESUMO): todos os trechos de todas as fontes marcadas, na ordem; o foco NÃO
 // filtra, só orienta a ênfase da IA (decisão do usuário: o resumo leva o material inteiro).
 // Sem `integral` (questões, flashcards, mapa): o foco seleciona os trechos que falam dele.
-export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO, integral = false } = {}) {
+export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO, integral = false, semQuestoes = !integral } = {}) {
   const catalogo = listarFontes(store);
   const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
   const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
   const porFonte = [];
-  for (const f of fontes) porFonte.push({ fonte: f, trechos: await trechosDaFonte(store, f, arquivos) });
+  let corte = null; // { total, ficou }: houve questões de prova retiradas
+  const tam = (l) => l.reduce((s, t) => s + t.texto.length, 0);
+  for (const f of fontes) {
+    let trechos = await trechosDaFonte(store, f, arquivos, { semQuestoes });
+    if (semQuestoes && trechos.some((t) => t.texto.includes(MARCA))) {
+      trechos = trechos.map((t) => ({ ...t, texto: semMarcas(t.texto) })).filter((t) => /\p{L}{3}/u.test(t.texto));
+      corte = corte || { total: 0, ficou: 0 };
+      corte.total += tam(await trechosDaFonte(store, f, arquivos));
+      corte.ficou += tam(trechos);
+    }
+    porFonte.push({ fonte: f, trechos });
+  }
+  if (corte && !temTeoria(porFonte.flatMap((x) => x.trechos.map((t) => t.texto)).join("\n"))) throw erroSemTeoria();
   const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
   let escolhidos, semRelevancia;
   if (integral) {
@@ -412,6 +433,7 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
   const focoLimpo = String(foco || "").trim();
   return {
     modo: "multi",
+    corte,
     texto,
     partes: montarPartes(escolhidos),
     foco: focoLimpo || null,

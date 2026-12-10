@@ -7,6 +7,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
+import { MARCA, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria } from "./questoes-reais.js";
 import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca } from "./questoes-conferencia.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
@@ -399,7 +400,14 @@ function dividirTextoQuestoes(texto, max = 13000) {
 function topicoDoDoc(doc) {
   return (doc && (doc.topicoId || (Array.isArray(doc.topicoIds) && doc.topicoIds[0]))) || null;
 }
-function ctxDeDoc(doc, bloco) {
+// `soTeoria` (gerar questões e flashcards, regra D5): sem as questões de prova do material, com a
+// MARCA onde elas estavam; `total` é o tamanho antes do corte.
+function ctxDeDoc(doc, bloco, soTeoria = false) {
+  if (soTeoria) {
+    const t = teoriaDoDoc(doc);
+    const r = ctxDeDoc({ ...doc, texto: t.texto, paginas: t.paginas }, bloco && bloco.textoOverride ? { ...bloco, textoOverride: separarQuestoes(bloco.textoOverride).texto } : bloco);
+    return { ...r, total: ctxDeDoc(doc, bloco).texto.length };
+  }
   let texto = (doc.texto || "").trim();
   if (bloco) {
     if (bloco.textoOverride) texto = bloco.textoOverride;
@@ -607,6 +615,47 @@ const contextoIA = (st, topicoId) => rotuloParaIA(st, nomeContexto(st, topicoId)
 // costumam trazer banca, órgão e ano («Prova TJ 2023»).
 const contextoDeEscopo = (st, e) => rotuloParaIA(st, e.modo === "multi" ? e.foco || nomeContexto(st, e.topicoId) : e.contexto) || "geral";
 // Pelo mesmo motivo, sai o rótulo «[arquivo · p. 3]» que separa os trechos das várias fontes.
+// ÚNICA saída de conteúdo para gerar questões e flashcards. Regra D5: questão de prova que esteja no
+// material não vai à IA. Limpa de novo o texto (última defesa), avisa ANTES de enviar quando algo saiu
+// e, se o trecho escolhido pode ser de uma questão, pergunta. `total`: tamanho antes do corte; `corte`:
+// o de várias fontes; `ref`: { completo, teoria } do material de onde o trecho saiu.
+async function gerarDaTeoria(nome, pedido, { total = 0, corte = null, ref = null } = {}) {
+  const espera = (nome === "gerarFlashcards" ? fcAdiados : qAdiadas) || {};
+  const r = separarQuestoes(pedido.texto);
+  const texto = r.retirou ? semMarcas(r.texto) : pedido.texto;
+  if (r.retirou && !temTeoria(texto)) { espera.semTeoria = true; return []; }
+  const duvida = !!ref && trechoEmQuestao(texto, ref.completo, ref.teoria);
+  // Só importa o corte na parte que segue para a IA (os geradores leem até o limite).
+  const retirou = !!corte || r.texto.slice(0, iaProv.LIMITE_TEXTO_GERAR).includes(MARCA);
+  if (retirou) espera.retirou = true;
+  if (duvida ? !espera.trechoOk : retirou && !espera.fonteOk && decisorFlashcards) {
+    // Texto que já chegou limpo, sem o tamanho original: não há percentual a dizer.
+    const c = corte || { total: total || (String(pedido.texto).includes(MARCA) ? 0 : pedido.texto.length), ficou: texto.length };
+    const escolha = decisorFlashcards ? await decisorFlashcards({
+      fonte: duvida ? "duvida" : "retirou", origem: espera.origem || {}, pedidos: espera.pedidos, dificuldade: espera.dificuldade,
+      tipo: { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[nome] || "questoes",
+      pct: c.total ? Math.min(99, Math.max(1, Math.round((100 * c.ficou) / c.total))) : null,
+    }) : "cancelar";
+    if (escolha !== "criar") throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
+    if (duvida) espera.trechoOk = true;
+    espera.fonteOk = true;
+  }
+  return iaProv[nome](state.config, { ...pedido, texto });
+}
+// De onde saiu um trecho (busca, seleção no leitor, revisão): o original e a teoria, para comparar.
+const refDeDocs = (docs) => ({
+  completo: docs.map((d) => [d.texto, ...(d.paginas || []).map((p) => p.texto)].join("\n")).join("\n"),
+  teoria: docs.map((d) => { const t = teoriaDoDoc(d); return [t.texto, ...t.paginas.map((p) => p.texto)].join("\n"); }).join("\n"),
+});
+async function refDaFonte(store, id, tipo) {
+  if (tipo === "resumo") {
+    const r = state.resumos.find((x) => x.id === id), h = r ? linhasDeHTML(r.conteudoHTML) : "";
+    return { completo: h, teoria: separarQuestoes(h).texto };
+  }
+  if (tipo === "aula" || !state.documentos.some((x) => x.id === id)) return null;
+  await store.exigirConteudoDoc(id);
+  return refDeDocs(state.documentos.filter((x) => x.id === id));
+}
 const semRotulos = (texto) => String(texto || "").replace(/^\[[^\]\n]+\]$/gm, "---");
 
 // ---- Importar LEI/JURISPRUDÊNCIA em TEXTO CORRIDO (não é lista) → fatiar em unidades ----
@@ -3852,10 +3901,10 @@ export const store = {
   async gerarFlashcardsDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 5, dificuldade = "medio" }) {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: fonteId && tipo ? [(tipo === "resumo" ? "res:" : tipo === "aula" ? "aula:" : "doc:") + fonteId] : [] } }, async () => {
       const topicoId = this._topicoDaFonte(fonteId, tipo);
-      const cards = await iaProv.gerarFlashcards(state.config, {
+      const cards = await gerarDaTeoria("gerarFlashcards", {
         texto, contexto: contextoIA(state, topicoId), n, // o título do material não vai (D5)
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { ref: await refDaFonte(this, fonteId, tipo) });
       // Origem com material e PÁGINA (Onda 2): o card gerado de um trecho tem de levar de volta a ele.
       const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
       return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
@@ -3865,10 +3914,10 @@ export const store = {
   async gerarQuestoesDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 3, dificuldade = "medio" }) {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, origem: { preSel: fonteId && tipo ? [(tipo === "resumo" ? "res:" : tipo === "aula" ? "aula:" : "doc:") + fonteId] : [] } }, async () => {
       const topicoId = this._topicoDaFonte(fonteId, tipo);
-      const qs = await iaProv.gerarQuestoes(state.config, {
+      const qs = await gerarDaTeoria("gerarQuestoes", {
         texto, contexto: contextoIA(state, topicoId), n, // o título do material não vai (D5)
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { ref: await refDaFonte(this, fonteId, tipo) });
       const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
       return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
     });
@@ -4518,14 +4567,14 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco);
+      const { texto, topicoId, fonte, total } = ctxDeDoc(doc, bloco, true);
       if (!texto.trim()) return [];
-      const qs = await iaProv.gerarQuestoes(state.config, {
+      const qs = await gerarDaTeoria("gerarQuestoes", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { total });
       return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
     });
   },
@@ -4655,14 +4704,14 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco);
+      const { texto, topicoId, fonte, total } = ctxDeDoc(doc, bloco, true);
       if (!texto.trim()) return [];
-      const itens = await iaProv.gerarQuestoesCE(state.config, {
+      const itens = await gerarDaTeoria("gerarQuestoesCE", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { total });
       return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte }));
     });
   },
@@ -5031,13 +5080,14 @@ export const store = {
   },
   // Roda `fn` (uma geração de flashcards dentro do lote `loteId`) sem gravar nada: devolve os
   // cartões montados e a conferência de cada chamada à IA (pedidos, aceitos, descartados).
-  async adiarFlashcards(loteId, fn) {
+  async adiarFlashcards(loteId, fn, pedido = { origem: { chat: true } }) {
     const antes = fcAdiados;
     const conf = [];
     const colAntes = coletarConferencias(conf);
-    fcAdiados = { lote: loteId, itens: [] };
+    fcAdiados = { ...pedido, lote: loteId, itens: [] };
     try {
       await fn();
+      if (fcAdiados.semTeoria && !conf.length) throw erroSemTeoria();
       // Repetição ENTRE partes (documento em blocos, vários anexos): a conferência de cada
       // chamada não vê as outras.
       const { aceitos, descartados } = conferirFlashcards(fcAdiados.itens, "");
@@ -5055,7 +5105,7 @@ export const store = {
   // tratam em silêncio: a janela de decisão já disse o que aconteceu).
   async gerarFlashcardsDecidindo({ pedidos, dificuldade = "medio", origem = {} }, fn) {
     if (fcAdiados) return fn();
-    const r = await this.adiarFlashcards(loteGeracao ? loteGeracao.id : null, fn);
+    const r = await this.adiarFlashcards(loteGeracao ? loteGeracao.id : null, fn, { pedidos, dificuldade, origem });
     if (!r.conferencias.length) return this.gravarFlashcardsAdiados(r.cards); // sem IA: nada a conferir
     const plano = avaliarGeracao(r, pedidos, dificuldade);
     if (plano.ok || !decisorFlashcards) return this.gravarFlashcardsAdiados(plano.paraCriar);
@@ -5073,21 +5123,39 @@ export const store = {
       if (loteGeracao && loteGeracao.id !== qAdiadas.lote) throw Object.assign(new Error("Já há questões sendo geradas. Espere terminar e gere de novo."), { code: "GERACAO_EM_CURSO" });
       return fn(); // aninhada: quem está fora decide
     }
-    const espera = (qAdiadas = []);
-    espera.lote = loteGeracao ? loteGeracao.id : null;
-    const { lote, fechar } = abrirLote();
-    let falha = "";
-    try { await fn(); } catch (e) {
-      if (!espera.length || (e && (e.cancelado || e.code === "CANCELADO"))) throw e;
-      console.error(e);
-      falha = iaProv.falhaDaIA(e);
-    } finally { qAdiadas = null; fechar(); }
-    if (!lote.conferencias.length && !falha) return []; // nada foi pedido à IA (fonte sem texto)
-    const { aceitos, descartados } = tirarRepetidos(espera);
-    const plano = avaliarQuestoes({ itens: aceitos, conferencias: lote.conferencias, descartadosEntrePartes: descartados, falha }, pedidos, formato, dificuldade);
-    if (!plano.ok && decisorFlashcards) {
+    const espera = Object.assign([], { lote: loteGeracao ? loteGeracao.id : null, pedidos, dificuldade, origem });
+    const conferencias = [];
+    let plano = null;
+    // Uma rodada por pedido da pessoa: «Tentar de novo» gera outra vez e SOMA às que já estão prontas.
+    for (let rodadas = 1; ; rodadas++) {
+      let falha = null, erro = null, ultimas = [];
+      if (qAdiadas) falha = { motivo: "outra geração de questões está em andamento", acao: "Espere ela terminar e tente de novo.", config: false };
+      else {
+        qAdiadas = espera;
+        const { lote, fechar } = abrirLote();
+        try { await fn(); } catch (e) {
+          falha = iaProv.falhaDaIA(e);
+          // Cancelamento, ou erro que não é da IA e sem nada pronto: não há o que decidir.
+          if (e && (e.cancelado || e.code === "CANCELADO" || e.code === "FC_NADA_GRAVADO")) throw e;
+          if (!falha && !espera.length) throw e;
+          console.error(e);
+          erro = e;
+          falha = falha || iaProv.FALHA_GENERICA;
+        } finally { qAdiadas = null; fechar(); }
+        ultimas = lote.conferencias;
+        conferencias.push(...ultimas);
+      }
+      if (!conferencias.length && !falha) { if (espera.semTeoria) throw erroSemTeoria(); return []; } // nada foi pedido à IA
+      const { aceitos, descartados } = tirarRepetidos(espera);
+      plano = avaliarQuestoes({ itens: aceitos, conferencias, ultimas, descartadosEntrePartes: descartados, falha, rodadas }, pedidos, formato, dificuldade);
+      plano.registro.questoesRetiradas = !!espera.retirou;
+      plano.parteSemTeoria = !!espera.semTeoria;
+      if (plano.ok) break;
+      if (!decisorFlashcards) { if (erro && !plano.paraCriar.length) throw erro; break; }
       const escolha = await decisorFlashcards({ ...plano, origem });
+      if (escolha === "repetir") continue;
       if (escolha !== "criar" || !plano.paraCriar.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
+      break;
     }
     for (const q of plano.paraCriar) {
       q.criadoEm = nowISO();
@@ -5141,14 +5209,14 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco);
+      const { texto, topicoId, fonte, total } = ctxDeDoc(doc, bloco, true);
       if (!texto.trim()) return [];
-      const cards = await iaProv.gerarFlashcards(state.config, {
+      const cards = await gerarDaTeoria("gerarFlashcards", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { total });
       return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
     });
   },
@@ -6518,10 +6586,10 @@ export const store = {
   async gerarFlashcardsDeTopico(topicoId, texto, n = 5, dificuldade = "medio", contexto = null) {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { topicoId } }, async () => {
       const t = state.topicos.find((x) => x.id === topicoId);
-      const cards = await iaProv.gerarFlashcards(state.config, {
+      const cards = await gerarDaTeoria("gerarFlashcards", {
         texto, contexto: rotuloParaIA(state, contexto || (t ? t.nome : "")) || "geral", n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { ref: refDeDocs(state.documentos.filter((d) => docCobre(d, topicoId))) });
       const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
       return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
     });
@@ -6530,14 +6598,14 @@ export const store = {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato, dificuldade, origem: { topicoId } }, async () => {
       const t = state.topicos.find((x) => x.id === topicoId);
       if (formato === "ce") {
-        const itens = await iaProv.gerarQuestoesCE(state.config, { texto, contexto: rotuloParaIA(state, contexto || (t ? t.nome : "")) || "geral", n, ...iaExtras(state, { topicoId, dificuldade }) });
+        const itens = await gerarDaTeoria("gerarQuestoesCE", { texto, contexto: rotuloParaIA(state, contexto || (t ? t.nome : "")) || "geral", n, ...iaExtras(state, { topicoId, dificuldade }) }, { ref: refDeDocs(state.documentos.filter((d) => docCobre(d, topicoId))) });
         const fonteCE = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
         return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte: fonteCE }));
       }
-      const qs = await iaProv.gerarQuestoes(state.config, {
+      const qs = await gerarDaTeoria("gerarQuestoes", {
         texto, contexto: rotuloParaIA(state, contexto || (t ? t.nome : "")) || "geral", n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      });
+      }, { ref: refDeDocs(state.documentos.filter((d) => docCobre(d, topicoId))) });
       const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
       return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
     });
@@ -6571,7 +6639,7 @@ export const store = {
       for (let i = 0; i < extras.length; i++) {
         if (!fatias[i + 1]) continue;
         const t = extras[i];
-        resultados.push(...await this.gerarFlashcardsDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id)}`, fatias[i + 1], dificuldade));
+        resultados.push(...await this.gerarFlashcardsDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id, { soTeoria: true })}`, fatias[i + 1], dificuldade));
       }
       return resultados;
     });
@@ -6586,7 +6654,7 @@ export const store = {
       for (let i = 0; i < extras.length; i++) {
         if (!fatias[i + 1]) continue;
         const t = extras[i];
-        resultados.push(...await this.gerarQuestoesDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id)}`, fatias[i + 1], dificuldade, null, formato));
+        resultados.push(...await this.gerarQuestoesDeTopico(t.id, `Tópico: ${t.nome}\n${await this.conteudoDeTopico(t.id, { soTeoria: true })}`, fatias[i + 1], dificuldade, null, formato));
       }
       return resultados;
     });
@@ -6626,12 +6694,12 @@ export const store = {
     const s = sess[0];
     return s ? { ini: s.paginaInicial, fim: s.paginaFinal, sessaoId: s.id } : null;
   },
-  palavrasParaReler(topicoId) {
+  palavrasParaReler(topicoId, { soTeoria = false } = {}) {
     // 1ª escolha: palavras-chave 🟡 marcadas (tricromático, dir.4) nos itens do tópico.
     const chaves = this.palavrasChaveDoTopico(topicoId);
     if (chaves.length) return { fonte: "Palavras-chave marcadas (em amarelo)", texto: chaves.map((t) => "• " + t).join("\n") };
     const resumo = state.resumos.find((r) => r.topicoId === topicoId && stripHTML(r.conteudoHTML).trim());
-    if (resumo) return { fonte: "Resumo: " + (resumo.titulo || "sem título"), texto: stripHTML(resumo.conteudoHTML).trim() };
+    if (resumo) return { fonte: "Resumo: " + (resumo.titulo || "sem título"), texto: soTeoria ? separarQuestoes(linhasDeHTML(resumo.conteudoHTML)).texto : stripHTML(resumo.conteudoHTML).trim() };
     const docs = state.documentos.filter((d) => docCobre(d, topicoId) && (d.texto || "").trim());
     // Materiais que cobrem o tópico mas cujo conteúdo ainda está no cofre: sem isto a tela
     // afirmaria que não há o que reler, quando na verdade há — só não neste aparelho.
@@ -6645,7 +6713,7 @@ export const store = {
     if (reg) {
       for (const d of docs) {
         if (!Array.isArray(d.paginas) || !d.paginas.length) continue;
-        const t = d.paginas.filter((p) => p.n >= reg.ini && p.n <= reg.fim).map((p) => p.texto || "").join("\n\n").trim();
+        const t = (soTeoria ? teoriaDoDoc(d).paginas : d.paginas).filter((p) => p.n >= reg.ini && p.n <= reg.fim).map((p) => p.texto || "").join("\n\n").trim();
         if (t) return { fonte: `Trecho registrado: ${rotuloDocumento(state, d)} (p.${reg.ini} a ${reg.fim})`, texto: t.slice(0, 4000), docId: d.id, pagina: reg.ini };
       }
     }
@@ -6656,7 +6724,7 @@ export const store = {
       for (const d of docs) {
         const blocos = ((d.estrutura && d.estrutura.blocos) || []).filter((b) => b.topicoId === topicoId);
         for (const b of blocos) {
-          const t = ctxDeDoc(d, b).texto;
+          const t = ctxDeDoc(d, b, soTeoria).texto;
           if (t) trechos.push({ rotulo: `${rotuloDocumento(state, d)} · ${b.numero || ""} ${b.titulo} (p.${b.pIni} a ${b.pFim})`.trim(), texto: t });
         }
       }
@@ -6664,7 +6732,7 @@ export const store = {
         const texto = trechos.map((t) => t.texto).join("\n\n").slice(0, 4000);
         return { fonte: "Trecho do material: " + trechos[0].rotulo + (trechos.length > 1 ? ` (+${trechos.length - 1})` : ""), texto };
       }
-      const texto = docs.map((d) => (d.texto || "").trim()).join("\n\n").slice(0, 4000);
+      const texto = docs.map((d) => (soTeoria ? teoriaDoDoc(d).texto : d.texto || "").trim()).join("\n\n").slice(0, 4000);
       return { fonte: "Material: " + (rotuloDocumento(state, docs[0]) || "sem título") + (docs.length > 1 ? ` (+${docs.length - 1})` : ""), texto };
     }
     return null;
@@ -7260,7 +7328,7 @@ export const store = {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: {} }, async () => {
       const i = state.indicacoes.find((x) => x.id === id);
       if (!i || !(i.texto || "").trim()) return [];
-      const cards = await iaProv.gerarFlashcards(state.config, {
+      const cards = await gerarDaTeoria("gerarFlashcards", {
         texto: i.texto, contexto: i.referencia, n,
         ...iaExtras(state, { topicoId: i.topicoId, topico: i.referencia, dificuldade }),
       });
@@ -7442,7 +7510,7 @@ export const store = {
       const extras = iaExtras(state, { topicoId: i.topicoId, dificuldade });
       const fonte = { tipo: ehJuris ? "juris" : "lei", titulo: i.referencia };
       if (formato === "ce") {
-        const itens = await iaProv.gerarQuestoesCE(state.config, { texto, contexto, n, ...extras });
+        const itens = await gerarDaTeoria("gerarQuestoesCE", { texto, contexto, n, ...extras });
         return itens.map((it) =>
           this.addQuestao({
             enunciado: it.afirmacao,
@@ -7460,7 +7528,7 @@ export const store = {
           })
         );
       }
-      const qs = await iaProv.gerarQuestoes(state.config, { texto, contexto, n, ...extras });
+      const qs = await gerarDaTeoria("gerarQuestoes", { texto, contexto, n, ...extras });
       return qs.map((q) =>
         this.addQuestao({ ...q, topicoId: i.topicoId, disciplinaId: i.disciplinaId, referencia: i.referencia, fonte })
       ).filter(Boolean); // addQuestao recusa item sem gabarito válido
@@ -8489,7 +8557,7 @@ export const store = {
       const m = state.mapasMentais.find((x) => x.id === mapaId);
       if (!m) return [];
       const fonte = { tipo: "mapa", id: m.id, titulo: m.titulo };
-      const cards = await iaProv.gerarFlashcards(state.config, {
+      const cards = await gerarDaTeoria("gerarFlashcards", {
         texto: mapaParaTexto(m.arvore),
         contexto: rotuloParaIA(state, m.titulo) || contextoIA(state, m.topicoId),
         n,
@@ -8503,7 +8571,7 @@ export const store = {
       const m = state.mapasMentais.find((x) => x.id === mapaId);
       if (!m) return [];
       const fonte = { tipo: "mapa", id: m.id, titulo: m.titulo };
-      const qs = await iaProv.gerarQuestoes(state.config, {
+      const qs = await gerarDaTeoria("gerarQuestoes", {
         texto: mapaParaTexto(m.arvore),
         contexto: rotuloParaIA(state, m.titulo) || contextoIA(state, m.topicoId),
         n,
@@ -8517,7 +8585,7 @@ export const store = {
       const m = state.mapasMentais.find((x) => x.id === mapaId);
       if (!m) return [];
       const fonte = { tipo: "mapa", id: m.id, titulo: m.titulo };
-      const itens = await iaProv.gerarQuestoesCE(state.config, {
+      const itens = await gerarDaTeoria("gerarQuestoesCE", {
         texto: mapaParaTexto(m.arvore),
         contexto: rotuloParaIA(state, m.titulo) || contextoIA(state, m.topicoId),
         n,
@@ -8533,13 +8601,13 @@ export const store = {
   // cobrem o tópico precisa descer ANTES de virar contexto da IA. Sem isto, gerar questões,
   // flashcards ou mapa a partir de um TÓPICO produziria material a partir do nome dele —
   // silenciosamente, que é o pior jeito de falhar.
-  async conteudoDeTopico(topicoId) {
+  async conteudoDeTopico(topicoId, { soTeoria = false } = {}) {
     const t = state.topicos.find((x) => x.id === topicoId);
     if (!t) return "";
     const doTopico = state.documentos.filter((d) => docCobre(d, topicoId));
     await this.garantirConteudoDocs(doTopico.map((d) => d.id));
-    const mats = doTopico.map((d) => d.texto).filter(Boolean);
-    const res = state.resumos.filter((r) => r.topicoId === topicoId).map((r) => (r.conteudoHTML || "").replace(/<[^>]+>/g, " ")).filter(Boolean);
+    const mats = doTopico.map((d) => (soTeoria ? teoriaDoDoc(d).texto : d.texto)).filter(Boolean);
+    const res = state.resumos.filter((r) => r.topicoId === topicoId).map((r) => (soTeoria ? separarQuestoes(linhasDeHTML(r.conteudoHTML)).texto : (r.conteudoHTML || "").replace(/<[^>]+>/g, " "))).filter(Boolean);
     // Cair no NOME do tópico é legítimo quando não há material nem resumo — é o modo sem fonte,
     // e o app rotula o resultado como tal. Deixa de ser legítimo quando o material EXISTE e só
     // não pôde ser baixado: aí o usuário pediu "a partir do meu material" e receberia o
@@ -8667,10 +8735,10 @@ export const store = {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
       const r = state.resumos.find((x) => x.id === id);
       if (!r) return [];
-      const texto = r.conteudoHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
       if (!texto) return [];
       const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
-      const cards = await iaProv.gerarFlashcards(state.config, {
+      const cards = await gerarDaTeoria("gerarFlashcards", {
         texto,
         contexto: contextoIA(state, r.topicoId),
         n,
@@ -8685,10 +8753,10 @@ export const store = {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
       const r = state.resumos.find((x) => x.id === id);
       if (!r) return [];
-      const texto = r.conteudoHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
       if (!texto) return [];
       const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
-      const qs = await iaProv.gerarQuestoes(state.config, {
+      const qs = await gerarDaTeoria("gerarQuestoes", {
         texto,
         contexto: contextoIA(state, r.topicoId),
         n,
@@ -8701,10 +8769,10 @@ export const store = {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
       const r = state.resumos.find((x) => x.id === id);
       if (!r) return [];
-      const texto = r.conteudoHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
       if (!texto) return [];
       const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
-      const itens = await iaProv.gerarQuestoesCE(state.config, {
+      const itens = await gerarDaTeoria("gerarQuestoesCE", {
         texto,
         contexto: contextoIA(state, r.topicoId),
         n,
@@ -8764,7 +8832,8 @@ export const store = {
   //    entra de fato, não só o primeiro — ver distribuirN); mapa/resumo combinam o texto todo.
   //  - "agregado": vários tópicos/materiais → soma os textos (só blocos casados quando há índice)
   //    + resumos dos tópicos; topicoId = tópico único (ou null se vários).
-  resolverEscopo({ topicoIds = [], aulaId = null, docId = null, bi = null, bis = null } = {}) {
+  // `soTeoria`: sem as questões de prova (os geradores refazem assim o escopo agregado, por `pedido`).
+  resolverEscopo({ topicoIds = [], aulaId = null, docId = null, bi = null, bis = null, soTeoria = false } = {}) {
     const ids = (topicoIds || []).filter(Boolean);
     // Modo material: um bloco específico, vários blocos, ou um material inteiro.
     if (docId) {
@@ -8797,17 +8866,17 @@ export const store = {
     const partesMat = mats
       .map((d) => {
         const casados = ((d.estrutura && d.estrutura.blocos) || []).filter((b) => b.topicoId && set.has(b.topicoId));
-        if (casados.length) return casados.map((b) => ctxDeDoc(d, b).texto).filter(Boolean).join("\n\n");
-        return (d.texto || "").trim();
+        if (casados.length) return casados.map((b) => ctxDeDoc(d, b, soTeoria).texto).filter(Boolean).join("\n\n");
+        return (soTeoria ? teoriaDoDoc(d).texto : d.texto || "").trim();
       })
       .filter(Boolean);
-    const partesRes = state.resumos.filter((r) => set.has(r.topicoId)).map((r) => stripHTML(r.conteudoHTML)).filter(Boolean);
+    const partesRes = state.resumos.filter((r) => set.has(r.topicoId)).map((r) => (soTeoria ? separarQuestoes(linhasDeHTML(r.conteudoHTML)).texto : stripHTML(r.conteudoHTML))).filter(Boolean);
     const texto = [...partesMat, ...partesRes].join("\n\n").trim();
     const topicoId = ids.length === 1 ? ids[0] : null;
     const aula = aulaId ? (state.aulas || []).find((a) => a.id === aulaId) : null;
     const contexto = aula ? aula.nome : this._contextoDosTopicos(ids);
     const fonte = { tipo: "escopo", titulo: aula ? `Aula: ${aula.nome}` : "Tópicos: " + this._contextoDosTopicos(ids) };
-    return { texto, topicoId, fonte, contexto, docIds: mats.map((d) => d.id), bloco: null, modo: "agregado" };
+    return { texto, topicoId, fonte, contexto, docIds: mats.map((d) => d.id), bloco: null, modo: "agregado", pedido: { topicoIds: ids, aulaId } };
   },
 
   // Geradores por ESCOPO. modo "material" delega ao caminho *DeDoc já provado; "material-multi"
@@ -8815,6 +8884,19 @@ export const store = {
   // MESMO raciocínio de gerarQuestoesDeTopicos: um só texto combinado com "gere N" não garante
   // que a IA cubra todos os blocos, então a divisão é decidida aqui, não pelo modelo. "agregado"
   // chama a IA com o texto somado e vincula fonte/topicoId do escopo a cada item.
+  // Texto e conferência de um escopo que não é material: o agregado é refeito só com a teoria; o trecho
+  // selecionado é comparado com o material de origem.
+  async _teoriaDoEscopo(escopo) {
+    if (escopo.modo === "agregado" && escopo.pedido) return { texto: this.resolverEscopo({ ...escopo.pedido, soTeoria: true }).texto, meta: { total: escopo.texto.length } };
+    if (escopo.modo === "trecho") return { texto: escopo.texto, meta: { ref: await refDaFonte(this, escopo.fonte.id, escopo.fonte.tipo) } };
+    return { texto: escopo.texto, meta: { corte: escopo.corte || null } };
+  },
+  // Partes do índice com teoria: a quantidade pedida se divide só entre elas.
+  _blocosComTeoria(escopo) {
+    const d = state.documentos.find((x) => x.id === escopo.docIds[0]);
+    const com = d ? escopo.blocos.filter((b) => { const t = ctxDeDoc(d, b, true).texto; return !t.includes(MARCA) || temTeoria(t); }) : [];
+    return com.length ? com : escopo.blocos;
+  },
   // VÁRIAS FONTES (src/fontes-multi.js): cada parte cabe num pedido à IA. Com n menor que o
   // número de partes, usa n partes espalhadas (do começo ao fim da seleção), uma questão cada.
   async _gerarEmPartes(escopo, n, chamar) {
@@ -8831,22 +8913,24 @@ export const store = {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarFlashcardsDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
       if (escopo.modo === "material-multi") {
-        const fatias = this.distribuirN(n, escopo.blocos.length);
+        const blocos = this._blocosComTeoria(escopo);
+        const fatias = this.distribuirN(n, blocos.length);
         const resultados = [];
-        for (let i = 0; i < escopo.blocos.length; i++) {
+        for (let i = 0; i < blocos.length; i++) {
           if (!fatias[i]) continue;
-          resultados.push(...await this.gerarFlashcardsDeDoc(escopo.docIds[0], fatias[i], dificuldade, escopo.blocos[i]));
+          resultados.push(...await this.gerarFlashcardsDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i]));
         }
         return resultados;
       }
+      const fonte = await this._teoriaDoEscopo(escopo);
       if (escopo.modo === "multi") {
-        const cards = await this._gerarEmPartes(escopo, n, (texto, k) => iaProv.gerarFlashcards(state.config, { texto: semRotulos(texto), contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }));
+        const cards = await this._gerarEmPartes(escopo, n, (texto, k) => gerarDaTeoria("gerarFlashcards", { texto: semRotulos(texto), contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta));
         return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
       }
-      const cards = await iaProv.gerarFlashcards(state.config, {
-        texto: escopo.texto, contexto: contextoDeEscopo(state, escopo), n,
+      const cards = await gerarDaTeoria("gerarFlashcards", {
+        texto: fonte.texto, contexto: contextoDeEscopo(state, escopo), n,
         ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
-      });
+      }, fonte.meta);
       return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
     });
   },
@@ -8855,17 +8939,19 @@ export const store = {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
       if (escopo.modo === "material-multi") {
-        const fatias = this.distribuirN(n, escopo.blocos.length);
+        const blocos = this._blocosComTeoria(escopo);
+        const fatias = this.distribuirN(n, blocos.length);
         const resultados = [];
-        for (let i = 0; i < escopo.blocos.length; i++) {
+        for (let i = 0; i < blocos.length; i++) {
           if (!fatias[i]) continue;
-          resultados.push(...await this.gerarQuestoesDeDoc(escopo.docIds[0], fatias[i], dificuldade, escopo.blocos[i]));
+          resultados.push(...await this.gerarQuestoesDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i]));
         }
         return resultados;
       }
-      const gerar = async (texto, k) => (await iaProv.gerarQuestoes(state.config, { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }))
+      const fonte = await this._teoriaDoEscopo(escopo);
+      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoes", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta))
         .map((q) => this.addQuestao({ ...q, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean); // a cada parte: se a próxima falhar, estas não se perdem
-      return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(escopo.texto, n);
+      return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(fonte.texto, n);
     });
   },
   async gerarQuestoesCEDeEscopo(escopo, n = 6, dificuldade = "medio") {
@@ -8873,17 +8959,19 @@ export const store = {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
       if (escopo.modo === "material-multi") {
-        const fatias = this.distribuirN(n, escopo.blocos.length);
+        const blocos = this._blocosComTeoria(escopo);
+        const fatias = this.distribuirN(n, blocos.length);
         const resultados = [];
-        for (let i = 0; i < escopo.blocos.length; i++) {
+        for (let i = 0; i < blocos.length; i++) {
           if (!fatias[i]) continue;
-          resultados.push(...await this.gerarQuestoesCEDeDoc(escopo.docIds[0], fatias[i], dificuldade, escopo.blocos[i]));
+          resultados.push(...await this.gerarQuestoesCEDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i]));
         }
         return resultados;
       }
-      const gerar = async (texto, k) => (await iaProv.gerarQuestoesCE(state.config, { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }))
+      const fonte = await this._teoriaDoEscopo(escopo);
+      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoesCE", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta))
         .map((q) => this.addQuestaoCE({ ...q, enunciado: q.afirmacao, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean); // a cada parte: se a próxima falhar, estas não se perdem
-      return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(escopo.texto, n);
+      return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(fonte.texto, n);
     });
   },
   // Mapa mental é UMA árvore só (não tem "quantidade" pra dividir) — o texto combinado de

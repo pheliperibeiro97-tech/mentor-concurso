@@ -1,6 +1,7 @@
 import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
+import { chaveRecusada } from "./util.js";
 import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
-import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC } from "./questoes-conferencia.js";
+import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita } from "./questoes-conferencia.js";
 import { extrairCitacoes } from "./citacoes.js";
 import { montarConversa } from "./chat-contexto.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
@@ -481,16 +482,28 @@ function diretrizesIA({ topico, dificuldade } = {}) {
 // (questoes-conferencia.js) e, se faltou, tenta completar UMA vez por lote. Nunca completa com o que
 // foi barrado. Devolve só os aceitos; o que faltou e por quê vai para o lote, e o store pergunta
 // antes de gravar. `montar({ n, cotas, aceitos, descartados })` devolve { system, user, esquema }.
-export const falhaDaIA = (e) => (e && e.code === "FORMATO_IA" ? "a resposta da IA veio ilegível"
-  : e && e.status === 429 ? "o limite de uso da IA foi atingido"
-    : e && e.code === "TETO_IA" ? "o seu teto de gasto com IA foi atingido"
-      : e && (e.status || e.transiente || e.code === "TIMEOUT" || e.code === "NETWORK") ? "a IA não respondeu" : "uma parte da geração falhou");
+// Falha em palavras simples: { motivo, acao, config }. null = não é falha da IA.
+export function falhaDaIA(e) {
+  const s = e && e.status, c = e && e.code;
+  const f = (motivo, acao, config = false) => ({ motivo, acao, config });
+  if (c === "FORMATO_IA") return f("a resposta da IA veio ilegível", "Tente de novo. Se repetir, peça uma quantidade menor.");
+  if (c === "TETO_IA") return f("o seu teto de gasto com IA foi atingido", "Para continuar, ajuste o teto em Configurações.", true);
+  if (s === 429) return f("o limite de uso da IA foi atingido", "Espere cerca de um minuto e tente de novo. Se for o limite do dia, só no dia seguinte.");
+  if (s === 401 || s === 403 || chaveRecusada(e)) return f("a chave da IA não foi aceita", "Confira a chave em Configurações.", true);
+  if (s === 404) return f("a IA escolhida não está disponível para a sua chave", "Escolha outra em Configurações.", true);
+  if (s >= 500) return f("o serviço da IA está sobrecarregado ou fora do ar", "Espere um pouco e tente de novo.");
+  if (c === "TIMEOUT") return f("a IA demorou demais para responder", "Tente de novo. Se repetir, peça uma quantidade menor.");
+  if (c === "NETWORK") return f("não houve conexão com a IA", "Confira a internet e tente de novo.");
+  if (s || (e && e.transiente)) return f("a IA não respondeu", "Tente de novo ou ajuste o pedido.");
+  return null;
+}
+export const FALHA_GENERICA = { motivo: "houve um erro que não consegui identificar", acao: "Tente de novo ou ajuste o pedido.", config: false };
 async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, lista }) {
   const lote = loteAtual();
   const ce = formato === "ce";
   const modeloPedido = (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "";
   const chamadas = [], descartados = [];
-  let aceitos = [], falha = "", motivo = "", corrigiu = false;
+  let aceitos = [], falha = null, motivo = "", corrigiu = false;
   const cotas = ce ? cotasCE(n, lote) : null;
   const resta = () => (ce ? { certo: cotas.certo - aceitos.filter((x) => x.certo).length, errado: cotas.errado - aceitos.filter((x) => !x.certo).length } : null);
   const tentar = async () => {
@@ -509,15 +522,15 @@ async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, li
     lote.correcoes++; corrigiu = true;
     try { await tentar(); erro = null; } catch (e) {
       if (e && e.cancelado) throw e;
-      falha = falhaDaIA(e);
+      falha = falhaDaIA(e) || FALHA_GENERICA;
       erro = erro || e;
     }
   }
   if (erro && !aceitos.length && !lote.conferencias.length) throw erro; // nada a decidir: é erro, não falta
   if (ce) { lote.certos += aceitos.filter((x) => x.certo).length; lote.errados += aceitos.filter((x) => !x.certo).length; }
-  lote.conferencias.push({ pedidos: n, aceitos: aceitos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido });
+  lote.conferencias.push({ pedidos: n, aceitos: aceitos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido, comFonte: fonte !== null });
   // `geracao` marca o que nasceu da IA; o store completa com modelo, tempo e custo do lote.
-  const geracao = { nivelPedido: dificuldade, conferencia: fonte === null ? "formato" : "formato-e-fonte" };
+  const geracao = { nivelPedido: dificuldade, checagem: checagemFeita(fonte !== null) };
   return aceitos.map((q) => (ce
     ? { afirmacao: q.afirmacao, certo: q.certo, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }
     : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }))(embaralhar(q))));
@@ -669,8 +682,8 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
   const resta = ehCE ? cotasCE(n) : null;
   const finais = (ehCE ? limpas.filter((q) => resta[q.certo ? "certo" : "errado"]-- > 0) : limpas).slice(0, n);
   if (finais.length < n) for (let i = finais.length; i < limpas.length; i++) descartados.push({ tipo: "equilibrio", motivo: "passou da cota" });
-  loteAtual().conferencias.push({ pedidos: n, aceitos: finais.length, descartados, falha: "", motivo: "", corrigiu: false, chamadas, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
-  const geracao = { nivelPedido: dificuldade, conferencia: "formato" };
+  loteAtual().conferencias.push({ pedidos: n, aceitos: finais.length, descartados, falha: null, motivo: "", corrigiu: false, chamadas, comFonte: false, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
+  const geracao = { nivelPedido: dificuldade, checagem: checagemFeita(false) };
   const temFontes = usaWeb && fontesWeb.length > 0;
   return {
     // O selo sai daqui decidido: "web" só quando a busca REALMENTE trouxe links; "semfonte"

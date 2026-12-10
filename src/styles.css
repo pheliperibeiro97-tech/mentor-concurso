@@ -2036,6 +2036,8 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .lote-banner span { flex: 1; min-width: 0; }
 .lote-banner b { color: var(--text); font-weight: var(--fw-bold); }
 .lote-banner .lnk { font-weight: var(--fw-medium); white-space: nowrap; flex: 0 0 auto; }
+/* Celular: o texto usa a largura toda e o link vai para baixo. */
+@media (max-width: 600px) { .lote-banner { flex-wrap: wrap; align-items: flex-start; } .lote-banner span { flex-basis: calc(100% - 26px); } .lote-banner .lnk { margin-left: 26px; } }
 @keyframes lote-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* #12 — tempo estimado do conjunto de questões (chip discreto no cabeçalho). */
 .tempo-est { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); margin-left: 8px; font-weight: var(--fw-regular); white-space: nowrap; }

@@ -116,20 +116,31 @@ ok(/CORREÇÃO/.test(pedidos[1].corpo) && /Gere 1 questão/.test(pedidos[1].corp
 r = await rodar([{ questoes: [mc.oculto, ruim] }, { questoes: [ruim] }, { questoes: [mc.garantia] }], gera(2));
 ok(r.itens?.length === 1 && r.n === 2, "nunca mais de uma correção, e não completa com o que foi barrado");
 let plano = Q.avaliarQuestoes({ itens: r.itens, conferencias: r.lote.conferencias }, 2);
-ok(!plano.ok && /2 sem apoio na fonte/.test(plano.descartes), "o plano pede decisão: " + plano.descartes);
+ok(!plano.ok && /2 com citação ou norma que não está na fonte/.test(plano.descartes), "o plano pede decisão: " + plano.descartes);
 
 r = await rodar([{ questoes: [mc.oculto] }, { questoes: [] }, { questoes: [mc.garantia] }], async () => [...await gera(2)(), ...await gera(2)()]);
 ok(r.n === 3 && r.lote.correcoes === 1, "a correção é uma por LOTE, não por parte");
 
 r = await rodar([{ questoes: [mc.oculto] }, ...Array(12).fill(429)], gera(2));
 plano = r.itens && Q.avaliarQuestoes({ itens: r.itens, conferencias: r.lote.conferencias }, 2);
-ok(r.itens?.length === 1 && plano && !plano.ok && /limite de uso/.test(plano.falha), "cota esgotada na correção: guarda a pronta e diz a falha");
+ok(r.itens?.length === 1 && plano && !plano.ok && /limite de uso/.test(plano.falha.motivo) && /tente de novo/.test(plano.falha.acao), "cota esgotada na correção: guarda a pronta e diz a falha");
 r = await rodar(Array(12).fill(429), gera(2));
 ok(r.erro && r.erro.status === 429, "cota esgotada de início: erro, sem correção");
 
 r = await rodar([429, { questoes: [mc.oculto] }], gera(1));
 reg = Q.registroDoLote(r.lote.conferencias);
-ok(r.itens?.length === 1 && reg.trocou && /não respondeu/.test(Q.avisoModelo(reg)), "troca de modelo fica registrada e é dita");
+ok(r.itens?.length === 1 && reg.trocou && /troca automática/.test(Q.avisoTroca(reg)), "a troca fica registrada e é dita");
+const MODELO = /gemini|flash|gpt|claude|\bmodelo/i;
+for (const x of [{ ...reg, questoes: 1, pedidas: 1 }, { ...reg, questoes: 1, pedidas: 3 }]) ok(!MODELO.test(Q.situacaoLote(x) + Q.detalheLote(x)) && /não confirma que a citação sustente o gabarito/.test(Q.situacaoLote(x)), "tela sem nome de modelo e com o limite da checagem: " + Q.situacaoLote(x) + Q.detalheLote(x));
+ok(/em parte: 1 de 3/.test(Q.situacaoLote({ ...reg, questoes: 1, pedidas: 3 })), "lote menor que o pedido é dito");
+for (const c of [reg.checagem, r.itens[0].geracao.checagem]) ok(c.formato === "verificado" && c.citacaoNaFonte === "verificado" && c.citacaoSustentaGabarito === "não verificado" && c.merito === "não verificado", "o registro diz o que não foi verificado: " + JSON.stringify(c));
+for (const e of [{ status: 429 }, { status: 503 }, { status: 404 }, { status: 401 }, { status: 400, message: "API key not valid" }, { code: "TIMEOUT" }, { code: "NETWORK" }, { code: "TETO_IA" }, { code: "FORMATO_IA" }, { status: 418 }]) {
+  const f = IA.falhaDaIA(Object.assign(new Error(e.message || "models/gemini-x"), e));
+  ok(f && f.motivo && f.acao && !MODELO.test(f.motivo + f.acao), "falha com motivo e ação, sem modelo: " + JSON.stringify([e, f]));
+}
+ok(IA.falhaDaIA(Object.assign(new Error("x"), { code: "SEM_TEXTO" })) === null && IA.falhaDaIA(new TypeError("x")) === null, "erro que não é da IA não vira falha da IA");
+// Duas rodadas somadas no C/E: nenhum lado passa da metade.
+ok(Q.avaliarQuestoes({ itens: [0, 0, 0, 1, 1].map((gabarito) => ({ gabarito })), rodadas: 2 }, 4, "ce").paraCriar.filter((q) => !q.gabarito).length === 2, "rodadas somadas mantêm o equilíbrio");
 
 r = await rodar(["isto não é JSON", { questoes: [mc.oculto] }], gera(1));
 ok(r.itens?.length === 1 && r.n === 2, "resposta ilegível conta como tentativa e é corrigida uma vez");

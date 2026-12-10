@@ -229,35 +229,52 @@ export function resumoDescartesQ(descartados) {
   const k = (t) => descartados.filter((d) => d.tipo === t).length;
   const p = [];
   if (k("formato")) p.push(pl(k("formato"), "com defeito de formato ou de gabarito", "com defeito de formato ou de gabarito"));
-  if (k("fonte")) p.push(pl(k("fonte"), "sem apoio na fonte", "sem apoio na fonte"));
+  if (k("fonte")) p.push(`${k("fonte")} com citação ou norma que não está na fonte`);
   if (k("repeticao")) p.push(pl(k("repeticao"), "repetida", "repetidas"));
   if (k("equilibrio")) p.push(`${k("equilibrio")} para manter o equilíbrio entre certos e errados`);
   if (k("numero")) p.push(pl(k("numero"), "que dependia de número de artigo, prazo ou percentual", "que dependiam de número de artigo, prazo ou percentual"));
   return p.join("; ");
 }
 
-// Totais do lote: modelo(s) que responderam, o configurado, tempo, tokens e custo estimado.
+// O que o código checou e o que NÃO checou, gravado em cada questão e no lote. A citação existir na
+// fonte não prova que ela sustente o gabarito: o teste com IA real trouxe um caso assim.
+export const checagemFeita = (comFonte) => ({
+  formato: "verificado", citacaoNaFonte: comFonte ? "verificado" : "não se aplica (sem material)",
+  citacaoSustentaGabarito: "não verificado", merito: "não verificado",
+});
+export const limiteChecagem = (comFonte = true) => (comFonte
+  ? "A checagem automática vê só o formato e se a citação existe na fonte. Ela não confirma que a citação sustente o gabarito."
+  : "A checagem automática vê só o formato. Ela não confirma o gabarito.");
+
+// Totais do lote (registro técnico): modelo(s) que responderam, o configurado, tempo, tokens e custo estimado.
 export function registroDoLote(conferencias) {
   const ch = conferencias.flatMap((c) => c.chamadas || []);
   const soma = (k) => ch.reduce((s, c) => s + (c[k] || 0), 0);
   const modelos = [...new Set(ch.map((c) => c.modelo).filter(Boolean))];
   const pedido = (conferencias.find((c) => c.modeloPedido) || {}).modeloPedido || "";
   return {
+    checagem: checagemFeita(conferencias.length > 0 && conferencias.every((c) => c.comFonte)),
     modeloPedido: pedido, modelos, trocou: !!pedido && modelos.some((m) => m !== pedido),
     pedidosIA: ch.length, correcoes: conferencias.filter((c) => c.corrigiu).length,
     ms: soma("ms"), entrada: soma("entrada"), saida: soma("saida"), usd: Math.round(soma("usd") * 1e6) / 1e6,
   };
 }
 
-// O que fazer com o lote: gravar direto (ok) ou perguntar antes.
-export function avaliarQuestoes({ itens, conferencias = [], descartadosEntrePartes = [], falha = "" }, pedidos, formato = "mc", dificuldade = "medio") {
+// O que fazer com o lote: gravar direto (ok) ou perguntar antes. `ultimas`: as conferências da última
+// rodada (a pessoa pode ter tentado de novo): a falha que vale é a dela.
+export function avaliarQuestoes({ itens, conferencias = [], ultimas = conferencias, descartadosEntrePartes = [], falha = null, rodadas = 1 }, pedidos, formato = "mc", dificuldade = "medio") {
   const descartados = [...conferencias.flatMap((c) => c.descartados || []), ...descartadosEntrePartes];
-  const paraCriar = itens.slice(0, pedidos);
+  let prontas = itens;
+  if (formato === "ce" && rodadas > 1) { // duas rodadas somadas: nenhum lado passa da metade
+    const resta = [Math.ceil(pedidos / 2), Math.ceil(pedidos / 2)];
+    prontas = itens.filter((q) => resta[q.gabarito ? 1 : 0]-- > 0);
+  }
+  const paraCriar = prontas.slice(0, pedidos);
   return {
     questoes: true, formato, pedidos, dificuldade, paraCriar,
-    ok: paraCriar.length >= pedidos && !falha,
+    ok: paraCriar.length >= pedidos,
     descartes: resumoDescartesQ(descartados),
-    falha: falha || conferencias.map((c) => c.falha).find(Boolean) || "",
+    falha: falha || ultimas.map((c) => c.falha).find(Boolean) || null,
     motivo: conferencias.map((c) => c.motivo).find(Boolean) || "",
     registro: registroDoLote(conferencias),
   };
@@ -276,13 +293,19 @@ export function semBanca(texto, nomes = []) {
 }
 
 // ---------- o que dizer do lote ----------
-// Troca de modelo nunca é silenciosa: o app troca quando o configurado não responde.
-export const avisoModelo = (r) => (r && r.trocou ? `O modelo configurado (${r.modeloPedido}) não respondeu a tudo: ${r.modelos.length > 1 ? "responderam" : "respondeu"} ${r.modelos.join(" e ")}.` : "");
+// Sem nome de modelo na tela: ele fica só no registro técnico (q.geracao.lote).
+export const avisoTroca = (r) => (r && r.trocou ? "Houve troca automática da IA, porque a primeira opção não respondeu." : "");
+const comFonteNoLote = (r) => !r.checagem || r.checagem.citacaoNaFonte === "verificado";
+export function situacaoLote(r) {
+  if (!r) return "";
+  const fim = r.questoes < r.pedidas ? `Geração concluída em parte: ${r.questoes} de ${r.pedidas}.` : "Geração concluída.";
+  return [fim, avisoTroca(r), limiteChecagem(comFonteNoLote(r))].filter(Boolean).join(" ");
+}
 export function detalheLote(r) {
   if (!r) return "";
   const s = Math.max(1, Math.round(r.ms / 1000));
   const custo = r.usd ? `custo estimado de US$ ${r.usd.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} (sem cobrança na chave gratuita)` : "sem custo por uso";
-  return `${r.modelos.join(" e ") || r.modeloPedido}, ${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}. O app verificou a estrutura, não o mérito: confira o gabarito na fonte em caso de dúvida.`;
+  return `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}.${r.questoesRetiradas ? " As questões de prova reconhecidas no material não foram enviadas à IA." : ""} Em caso de dúvida, confira o gabarito na fonte.`;
 }
 // Tema digitado pela pessoa, sem a banca. "" quando, tirada a banca, não sobra matéria («questões da
 // FGV»): quem chama pede o assunto, e NUNCA volta ao texto original, que levaria a banca à IA.

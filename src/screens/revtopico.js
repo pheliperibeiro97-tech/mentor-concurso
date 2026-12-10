@@ -351,7 +351,7 @@ function bindReview(root, app, store, topico) {
 // Fonte para gerar flashcards/questões: TÓPICO + conteúdo de referência + o que o aluno
 // lembrou + a avaliação da IA (o usuário pediu considerar "tópico + resposta da IA").
 function fonteExport(store, topico) {
-  const ref = store.palavrasParaReler(topico.id);
+  const ref = store.palavrasParaReler(topico.id, { soTeoria: true });
   const partes = [`Tópico: ${topico.nome}`];
   if (ref && ref.texto) partes.push(`Conteúdo de referência:\n${ref.texto}`);
   if (braindumpTexto) partes.push(`O que o aluno lembrou:\n${braindumpTexto}`);

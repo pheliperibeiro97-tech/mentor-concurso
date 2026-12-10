@@ -8,7 +8,7 @@ import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, 
 import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { icone } from "../icones.js";
-import { avisoModelo, detalheLote } from "../questoes-conferencia.js";
+import { situacaoLote, detalheLote } from "../questoes-conferencia.js";
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
@@ -154,7 +154,7 @@ function renderTreino(root, app, formato) {
   const questoes = st.questoes
     .filter((q) => !q.treino && ehDoFormato(q, formato) && (!s.filtroLote || q.geracaoId === s.filtroLote) && questaoNoFiltro(q, s.filtroTop.sel) && (s.filtroStatus === "todas" || statusQuestao(st, q) === s.filtroStatus))
     .sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || "")); // recém-criadas primeiro (padrão)
-  const loteReg = s.filtroLote ? store.registroGeracao(s.filtroLote) : null; // modelo, tempo e custo do lote
+  const loteReg = s.filtroLote ? store.registroGeracao(s.filtroLote) : null; // situação, tempo e custo do lote
   const nErradas = st.questoes.filter((q) => !q.treino && ehDoFormato(q, formato) && statusQuestao(st, q) === "errei").length;
   // Fila inteligente do herói "Praticar agora": dentro do FILTRO atual, erradas primeiro,
   // depois pendentes, e por fim as já acertadas (revisão). O herói só aparece se houver
@@ -198,7 +198,7 @@ function renderTreino(root, app, formato) {
     </div>
     ${filtroTopicosPainelHTML(st, s.filtroTop.sel, s.filtroTop.aberto)}
 
-    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? `${loteReg.trocou ? " " + esc(avisoModelo(loteReg)) : ""} ${dicaInfo(detalheLote(loteReg), { assunto: "como foram geradas" })}` : ""}</span><button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div>` : ""}
+    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? `<br>${esc(situacaoLote(loteReg))} ${dicaInfo(detalheLote(loteReg), { assunto: "como foram geradas" })}` : ""}</span><button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div>` : ""}
 
     ${nPraticar ? `
     <section class="card foco-hero pratica-hero">
