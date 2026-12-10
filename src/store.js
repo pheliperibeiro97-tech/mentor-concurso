@@ -7,7 +7,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
-import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca } from "./questoes-conferencia.js";
+import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca } from "./questoes-conferencia.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -4536,12 +4536,14 @@ export const store = {
   // Devolve { questoes, pedidas, geradas, descartadas } — os contadores sobem para a tela
   // poder dizer a verdade quando o filtro de números derrubar parte do lote.
   async gerarQuestoesSemFonte(assunto, n = 5, dificuldade = "medio", web = false, formato = "mc") {
-    const t = this.acharTopicoPorNome(assunto);
+    const tema = temaSemBanca(assunto, [(state.concurso || {}).banca]);
+    if (!tema) throw Object.assign(new Error("Diga o assunto das questões, por exemplo «Prescrição». O nome da banca não é enviado à IA."), { code: "SEM_TEXTO" });
+    const t = this.acharTopicoPorNome(tema) || this.acharTopicoPorNome(assunto);
     const topicoId = t ? t.id : null;
     let r = null;
     const salvas = await this.gerarQuestoesDecidindo({ pedidos: n, formato, dificuldade, origem: { semFonte: true } }, async () => {
       r = await iaProv.gerarQuestoesSemFonte(state.config, {
-        assunto: rotuloParaIA(state, assunto) || assunto,
+        assunto: tema,
         n,
         web,
         formato,

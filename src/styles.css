@@ -4557,6 +4557,9 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-fonte-curta-t { color: var(--text); font-weight: var(--fw-medium); }
 /* Janela de decisão das telas (fc-decisao.js): opções em coluna, cada uma com o que faz */
 .fc-decisao { max-width: 520px; }
+/* Janela aberta: nenhum aviso sobre ela. O «Gerando…» some (a geração espera a escolha) e os demais vão para o topo. */
+body:has(.modal-overlay > .fc-decisao) #toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .fc-decisao .modal-msg { display: flex; gap: 8px; align-items: flex-start; font-weight: var(--fw-semibold); }
 .fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
 .fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }

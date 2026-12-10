@@ -77,6 +77,11 @@ ok(Q.semBanca("Direito Civil · Posse (FGV 2023)") === "Direito Civil · Posse",
 ok(Q.semBanca("prescrição no estilo da banca Banca Sintética", ["Banca Sintética"]) === "prescrição", "semBanca com a banca do concurso: " + Q.semBanca("prescrição no estilo da banca Banca Sintética", ["Banca Sintética"]));
 ok(Q.semBanca("Lei 8.112/1990 e regimento", ["própria"]) === "Lei 8.112/1990 e regimento", "semBanca não mexe no resto");
 
+ok(Q.semBanca("questões da FGV sobre posse") === "questões sobre posse", "semBanca sem sobra: " + Q.semBanca("questões da FGV sobre posse"));
+// Tema só com a banca: fica vazio (quem chama pede o assunto), nunca volta ao original.
+for (const x of ["FGV", "Vunesp 2023", "estilo da banca Cebraspe", "questões da FGV", "Banca Sintética", "itens certo e errado do Cespe", "  "]) ok(Q.temaSemBanca(x, ["Banca Sintética"]) === "", `tema só com banca «${x}» → «${Q.temaSemBanca(x, ["Banca Sintética"])}»`);
+ok(Q.temaSemBanca("Posse (FGV 2023)") === "Posse" && Q.temaSemBanca("Dolo") === "Dolo" && Q.temaSemBanca("Lei 8.112") === "Lei 8.112", "tema com matéria fica");
+
 // 7) O motor, com a IA simulada.
 const cfg = { iaProvider: "gemini", iaKey: "chave-falsa", iaModelo: "", banca: "FGV", cargo: "Juiz do TJXX" };
 let pedidos = [], fila = [];

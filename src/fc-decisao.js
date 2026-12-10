@@ -87,6 +87,7 @@ export function janelaDecisaoFlashcards(plano, opts = {}) {
         </div>
       </div>`;
     document.body.appendChild(ov);
+    document.querySelectorAll('#toasts .toast[data-grupo="decisao"]').forEach((x) => x.remove()); // o aviso da decisão anterior já não vale
     const soltar = prenderFoco(ov);
     const fim = (v) => { soltar(); ov.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
     const onKey = (e) => { if (e.key === "Escape") fim("cancelar"); };
@@ -105,11 +106,11 @@ export function registrarDecisorFlashcards(store, app, toast) {
   store.setDecisorFlashcards(async (plano) => {
     const origem = plano.origem || {};
     const escolha = await janelaDecisaoFlashcards(plano, { emEstudio: !!origem.estudio, semFontes: !!origem.chat, semMaterial: !!origem.semFonte });
-    if (escolha === "cancelar") toast("Nada foi criado.");
+    if (escolha === "cancelar") toast("Nada foi criado.", "ok", { grupo: "decisao" });
     if (escolha === "fontes") {
-      if (origem.estudio) toast("Nada foi criado. Marque mais fontes e gere de novo.");
+      if (origem.estudio) toast("Nada foi criado. Marque mais fontes e gere de novo.", "ok", { grupo: "decisao" });
       else {
-        toast("Nada foi criado. Marque mais fontes e gere de novo.");
+        toast("Nada foi criado. Marque mais fontes e gere de novo.", "ok", { grupo: "decisao" });
         const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
         abrirSeletorEscopo(app, { tipo: plano.questoes ? (plano.formato === "ce" ? "ce" : "questoes") : "flashcards", varias: true, preSel: origem.preSel || [], topicoId: origem.topicoId || null, n: plano.pedidos, dificuldade: plano.dificuldade });
       }

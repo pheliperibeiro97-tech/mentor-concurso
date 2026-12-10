@@ -157,6 +157,37 @@ for (const [m, nome] of [["normal", "modelo configurado"], ["troca", "outro mode
   }
 }
 modo = "normal";
+// Geração sem material: a banca digitada no tema não vai à IA; só a banca, pede o assunto sem chamar.
+for (const tema of ["FGV", "questões da banca Banca Sintética", "estilo Cebraspe 2023"]) {
+  const c0 = corpos.length;
+  const e = await p.evaluate(async (t) => { try { await window.app.store.gerarQuestoesSemFonte(t, 2); return ""; } catch (x) { return (await import("/src/util.js")).humanizarErroIA(x); } }, tema);
+  ok(`sem material, tema «${tema}»: pede o assunto e não chama a IA`, /^Diga o assunto/.test(e) && corpos.length === c0, e);
+}
+{
+  const c0 = corpos.length;
+  for (const f of ["mc", "ce"]) { await disparar(`s.gerarQuestoesSemFonte('Prescrição, estilo da banca Banca Sintética (FGV 2023)', 2, 'medio', false, '${f}')`); if (f === "mc") await desfecho(); else { await p.waitForFunction(() => window.__q || document.querySelector(".fc-decisao")); if (await p.locator(".fc-decisao").count()) await escolher("cancelar"); await desfecho(); } }
+  const c = corpos.slice(c0);
+  ok("sem material, tema com banca: só a matéria vai à IA (múltipla escolha e C/E)", c.length >= 2 && c.every((x) => /Tema: Prescrição/.test(x) && !/Banca Sintética|FGV|2023/.test(x)), String(c.length));
+}
+// Nenhum aviso sobre a janela: nem o «Nada foi criado» anterior, nem o «Gerando…», nem um que chegue depois.
+for (const [w, h] of [[390, 844], [360, 640], [1366, 860]]) for (const m of ["normal", "cota"]) {
+  modo = m; await p.setViewportSize({ width: w, height: h });
+  const abrir = () => p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); window.__q = null; ui.comOcupado(() => window.app.store.gerarQuestoesDeResumo(ids.rc, 5), { msg: "Gerando questões…" }).then(() => { window.__q = 1; }); }, ids);
+  await abrir(); await janela(); await escolher("cancelar"); await desfecho(); // deixa o «Nada foi criado» na tela
+  await abrir(); await janela();
+  await p.evaluate(async () => { (await import("/src/ui.js")).toast("Aviso que chegou depois", "erro"); }); await p.waitForTimeout(450);
+  const r = await p.evaluate(() => {
+    const j = document.querySelector(".fc-decisao").getBoundingClientRect();
+    const av = [...document.querySelectorAll("#toasts .toast")].map((t) => ({ t: t.textContent, r: t.getBoundingClientRect() })).filter((x) => x.r.height);
+    const livres = [...document.querySelectorAll(".fc-decisao [data-v]")].every((b) => { const q = b.getBoundingClientRect(); return [0.1, 0.5, 0.9].every((f) => b.contains(document.elementFromPoint(q.left + q.width * f, q.top + q.height / 2))); });
+    return { visiveis: av.map((x) => x.t), sobre: av.filter((x) => x.r.bottom > j.top && x.r.top < j.bottom && x.r.right > j.left && x.r.left < j.right).map((x) => x.t), livres };
+  });
+  ok(`${w}×${h} (${m}): nenhum aviso sobre a janela e botões livres`, !r.sobre.length && r.livres && r.visiveis.includes("Aviso que chegou depois") && !r.visiveis.some((t) => /Nada foi criado|Gerando/.test(t)), JSON.stringify(r));
+  await p.waitForTimeout(2600);
+  for (const tema of ["claro", "escuro"]) { await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(300); await p.screenshot({ path: `${OUT}/decisao-${m}-${w}-${tema}-depois.png` }); }
+  await escolher("cancelar"); await desfecho();
+}
+modo = "normal"; await p.setViewportSize({ width: 1366, height: 860 });
 // Segunda geração antes de a primeira terminar: recusada com aviso; a primeira não perde nada.
 {
   const n0 = await nQ();

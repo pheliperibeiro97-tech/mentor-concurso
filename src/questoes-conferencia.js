@@ -271,7 +271,7 @@ const BANCAS = ["cebraspe", "cespe", "fgv", "fcc", "vunesp", "cesgranrio", "ibfc
 const escaparRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function semBanca(texto, nomes = []) {
   const lista = [...nomes.map((x) => String(x || "").trim()).filter((x) => x.length >= 3 && !/^(a definir|pr[óo]pria|outr[ao]s?|nenhuma|n[ãa]o\b.*)$/i.test(x)), ...BANCAS].sort((a, b) => b.length - a.length);
-  const re = new RegExp(`(?<![\\p{L}\\d])(?:(?:no )?estilo (?:d[aeo] )?)?(?:(?:d?a )?banca )?(?:${lista.map(escaparRe).join("|")})(?![\\p{L}\\d])(?:\\s*\\((?:19|20)\\d{2}\\)|\\s*[-/–]?\\s*(?:19|20)\\d{2}\\b)?`, "giu");
+  const re = new RegExp(`(?<![\\p{L}\\d])(?:(?:no )?estilo (?:d[aeo] )?)?(?:(?:d?a )?banca |d[aeo] )?(?:${lista.map(escaparRe).join("|")})(?![\\p{L}\\d])(?:\\s*\\((?:19|20)\\d{2}\\)|\\s*[-/–]?\\s*(?:19|20)\\d{2}\\b)?`, "giu");
   return String(texto || "").replace(re, " ").replace(/\(\s*\)/g, " ").replace(/\s{2,}/g, " ").replace(/^[\s·,;:–-]+|[\s·,;:–-]+$/g, "");
 }
 
@@ -282,5 +282,12 @@ export function detalheLote(r) {
   if (!r) return "";
   const s = Math.max(1, Math.round(r.ms / 1000));
   const custo = r.usd ? `custo estimado de US$ ${r.usd.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} (sem cobrança na chave gratuita)` : "sem custo por uso";
-  return `${r.modelos.join(" e ") || r.modeloPedido}, ${pl(r.pedidosIA, "pedido", "pedidos")} à IA, ${s} s, ${custo}. O app verificou a estrutura, não o mérito: confira o gabarito na fonte em caso de dúvida.`;
+  return `${r.modelos.join(" e ") || r.modeloPedido}, ${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}. O app verificou a estrutura, não o mérito: confira o gabarito na fonte em caso de dúvida.`;
+}
+// Tema digitado pela pessoa, sem a banca. "" quando, tirada a banca, não sobra matéria («questões da
+// FGV»): quem chama pede o assunto, e NUNCA volta ao texto original, que levaria a banca à IA.
+const SEM_MATERIA = /^(quest(ao|oes)|ite(m|ns)|provas?|simulados?|concursos?|bancas?|estilo|nivel|modelo|tipo|cobranca|sobre|para|como|com|por|que|das?|dos?|de|em|n[ao]s?|e|a|o|as|os|um|uma|certo|errado|multipla|escolha|\d+)$/;
+export function temaSemBanca(texto, nomes = []) {
+  const t = semBanca(texto, nomes);
+  return normalizar(t).split(" ").some((w) => w && !SEM_MATERIA.test(w)) ? t : "";
 }
