@@ -130,20 +130,24 @@ export function toastCarregando(msg = "Processando…", opts = {}) {
 
 // O app RECUSOU a fonte antes de chamar a IA (questoes-reais.js): não é falha. A nota fica junto de onde a
 // pessoa pediu (contêiner com data-recusa-aqui), sem cobrir a tela; sem esse lugar, um aviso comum.
+// O valor de data-recusa-aqui, se houver, abre a nota no lugar de «Nada foi enviado à IA.»: na revisão do
+// tópico a tela já mostra uma avaliação feita pela IA, e só o pedido de geração deixou de ir.
 export const ehRecusa = (e) => !!(e && (e.trechoRecusado || e.semTeoria));
 export function notaRecusaHTML(msg) {
   const [, ini, resto] = /^([^.]+\.)\s*([\s\S]*)$/.exec(msg) || [0, msg, ""];
   return `${icone("info")}<span><b>${esc(ini)}</b> ${esc(resto)}</span>`;
 }
 function mostrarRecusa(e, botao) {
-  const lugar = botao && botao.isConnected && botao.getClientRects().length ? botao.closest("[data-recusa-aqui]") : null;
-  if (!lugar) return toast(e.message, "info", { duracao: 9000, grupo: "recusa" });
+  const aqui = botao && botao.closest("[data-recusa-aqui]");
+  const lugar = aqui && botao.isConnected && botao.getClientRects().length ? aqui : null;
+  const msg = aqui && aqui.dataset.recusaAqui ? e.message.replace(/^Nada foi enviado à IA\./, aqui.dataset.recusaAqui) : e.message;
+  if (!lugar) return toast(msg, "info", { duracao: 9000, grupo: "recusa" });
   const nota = document.createElement("p");
   nota.className = "nota-recusa";
   nota.setAttribute("role", "status");
   lugar.after(nota);
   // Preenchida depois de entrar na página: só assim o leitor de tela a anuncia.
-  requestAnimationFrame(() => { nota.innerHTML = notaRecusaHTML(e.message); nota.scrollIntoView({ block: "nearest" }); });
+  requestAnimationFrame(() => { nota.innerHTML = notaRecusaHTML(msg); nota.scrollIntoView({ block: "nearest" }); });
 }
 
 // PADRÃO para toda AÇÃO ASSÍNCRONA (gerar, extrair, importar, chamar IA…): enquanto processa,
