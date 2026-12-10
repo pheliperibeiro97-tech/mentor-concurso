@@ -13,7 +13,6 @@
 //  - o resto fica RECOLHIDO numa linha («5 questões · Múltipla escolha · Médio · Ajustar») que
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
-import { AVISO_FONTE } from "../questoes-reais.js";
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar } from "../ui.js";
 import { planoDoResumo } from "../ia-provider.js";
@@ -548,7 +547,6 @@ export function abrirSeletorEscopo(app, o = {}) {
       const podeGerar = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : !!estado.docId;
       corpo.innerHTML = `
         ${saidaHTML()}
-        ${tipo !== "resumo" && tipo !== "mapa" ? `<p class="aviso-fonte aviso-fonte--topo">${esc(AVISO_FONTE)}</p>` : ""}
         ${fontesSecHTML(st)}
         ${outrasFormasMapaHTML()}
         ${comoSaiHTML()}

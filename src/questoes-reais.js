@@ -5,8 +5,8 @@
 // «Gabarito», «Comentário»). O começo costuma ter marca; o FIM, não: o comentário emenda na teoria.
 // Por isso o corte é largo, de propósito: vai do começo da questão até o próximo TÍTULO numerado da
 // apostila (ou até o fim), e leva junto a teoria que estiver no meio.
-// O que ela NÃO garante: questão sem marca nenhuma (enunciado solto, sem alternativas nem gabarito)
-// passa. A janela que antecede o envio diz isso (fc-decisao.js).
+// O que ela NÃO garante: REDUZ o envio de questões reais, não o impede em todos os casos. Enunciado
+// solto, alternativas sem letras ou comentário sem linguagem de correção podem passar.
 // Puro: usado pelo store, por fontes-multi e pelos testes.
 
 // Fica no texto só até o envio (o store a tira): onde houve corte. Um caractere só, de uso privado:
@@ -37,6 +37,19 @@ const CORPO = [
   /\b(correto|incorreto)\s+(o que se afirma|afirmar)\b.*:$/i,
   /^quais\s+est[ãa]o\s+corretas/i,
   /\(\s*\)\s*(certo|errado|verdadeir|fals|[CEVF]\b)/i,
+];
+// Linguagem de quem CORRIGE uma questão («a assertiva está errada porque…»), no comentário sem rótulo.
+// Lida na linha e na seguinte juntas (o PDF quebra a frase). Fora de propósito: «a questão foi tratada
+// no Tema…», «o Enunciado 412 exige…» e «obrigação alternativa», que são teoria.
+const ERRO = "(?:in)?corret[ao]s?|errad[ao]s?|fals[ao]s?|verdadeir[ao]s?";
+const COMENTARIO = [
+  new RegExp(`\\b(?:as?|os?|ess[ae]s?|est[ae]s?|n?as demais|as outras)\\s+(?:assertivas?|alternativas?|afirmativas?|letras?|itens|item|op[çc](?:ão|ões))\\b[^.;]{0,80}?\\b(?:est(?:á|ão)|é|são|ficam?|torna(?:m|-se)?)\\s+(?:${ERRO})\\b`, "i"),
+  new RegExp(`^(?:${ERRO}|certo|errado)\\s*[.,:–-]\\s*(?:porque|pois|uma vez que|já que|de acordo com|conforme|nos termos|segundo|a |o |os |as )`, "i"),
+  /\b(?:a|essa) quest[ãa]o (?:exig(?:e|ia|iu)|cobr(?:a|ou|ava)|pede|pedia|pediu|quer|queria)\b/i,
+  // No presente («a banca cobra muito», «o examinador tenta confundir») é dica de estudo: fica.
+  /\b(?:a banca|o examinador)\b[^.;]{0,50}?\b(?:exigiu|cobrou|pediu|queria|quis|trocou|inverteu|tentou|considerou|afirmou|misturou|alterou|substituiu)\b/i,
+  /\b(?:o enunciado da quest[ãa]o|gabarito da (?:banca|quest[ãa]o)|nosso gabarito|resposta da quest[ãa]o)\b/i,
+  /\b(?:o erro|a incorre[çc][ãa]o) d[ao] (?:assertiva|alternativa|afirmativa|item|letra|quest[ãa]o)\b/i,
 ];
 
 // Marcas no meio da linha (PDF ou página que perdeu as quebras): cada uma passa a abrir linha.
@@ -102,7 +115,8 @@ function escolher(linhas) {
       continue;
     }
     if (INICIO.some((r) => r.test(l)) || numerada(i)) { cortando = true; corteEm = i; viuCorpo = false; fica[i] = false; continue; }
-    if (CORPO.some((r) => r.test(l)) || alternativas(i)) {
+    const par = l && L[i + 1] && !titulo(L[i + 1]) ? `${l} ${L[i + 1]}` : l;
+    if (CORPO.some((r) => r.test(l)) || COMENTARIO.some((r) => r.test(par)) || alternativas(i)) {
       // Sem começo marcado: não dá para saber onde o enunciado começou. Sai tudo desde o último título.
       for (let k = desde; k <= i; k++) fica[k] = false;
       cortando = true; corteEm = desde; viuCorpo = CORPO.slice(0, 4).some((r) => r.test(l));
@@ -165,6 +179,5 @@ export function teoriaDoDoc(doc) {
   return n;
 }
 export const erroSemTeoria = () => Object.assign(new Error("Fora das questões de prova, não sobrou teoria suficiente para gerar. Nada foi enviado à IA. Escolha outra fonte ou selecione no material um trecho que seja só teoria. Para treinar com as questões do próprio material, use «Extrair»."), { code: "SEM_TEXTO", semTeoria: true });
-
-// Dito ANTES de gerar, em qualquer fonte: sem marcas não há o que reconhecer, e nenhuma janela abriria.
-export const AVISO_FONTE = "O app só reconhece questões de prova com marcas, como «Questão 12» ou «Gabarito». Se a fonte tiver questões sem essas marcas, escolha outra ou selecione um trecho só de teoria.";
+// Trecho escolhido na parte retirada: pode ser teoria, mas não dá para saber. Não vai.
+export const erroTrecho = () => Object.assign(new Error("Não usei este texto: ele está numa parte do material em que não consegui separar a teoria das questões com segurança. Nada foi enviado à IA. Selecione outro trecho ou use outra fonte."), { code: "SEM_TEXTO", trechoRecusado: true });

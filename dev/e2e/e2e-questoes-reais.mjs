@@ -2,11 +2,8 @@
 // node e2e-questoes-reais.mjs <saida>. IA simulada, apostila sintética, nenhuma chave real.
 //  - em todos os caminhos de geração (questões, C/E e flashcards), o corpo do pedido não leva
 //    enunciado, alternativa, gabarito nem comentário, mesmo quando a parte começa no meio do comentário;
-//  - a janela aparece ANTES do primeiro pedido, diz que o filtro pode falhar, e a prévia recolhida traz
-//    TODOS os textos do lote: o que sai é exatamente o que foi mostrado;
-//  - pouco texto restante ou trecho duvidoso: «Gerar» não é o principal e só libera com a prévia aberta;
-//  - cancelar, Esc, clicar fora e «Escolher outra fonte» não enviam nada;
-//  - trecho escolhido na parte duvidosa: pergunta; material só com questões: não chama a IA;
+//  - uma janela curta vem ANTES do primeiro pedido: gerar com o restante, outra fonte ou cancelar;
+//  - trecho escolhido na parte retirada: recusado, sem chamar a IA; material só com questões: idem;
 //  - extrair questões, resumo e mapa continuam com o material inteiro.
 import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
@@ -64,13 +61,11 @@ const disparar = (expr) => p.evaluate(([e, ids]) => {
   Promise.resolve().then(() => new Function("s", "ids", "return (async () => " + e + ")()")(s, ids))
     .then((r) => { window.__q = { n: Array.isArray(r) ? r.length : -1 }; }, async (err) => { window.__q = { erro: (err && err.code) || String(err), msg: (await import("/src/util.js")).humanizarErroIA(err) }; });
 }, [expr, ids]);
-const esperar = async () => { await p.waitForFunction(() => window.__q || document.querySelector(".fc-decisao"), null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return { q: window.__q, txt: j ? j.innerText.replace(/\s+/g, " ") : "", botoes: j ? [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() : "", principal: j ? [...j.querySelectorAll(".btn-primary")].map((b) => b.getAttribute("data-v")).join() : "", travado: !!(j && j.querySelector('[data-v="criar"]:disabled')), aberta: !!(j && j.querySelector(".fc-previa[open]")), previa: j ? [...j.querySelectorAll(".fc-previa-texto")].map((x) => x.textContent) : [], medida: j && j.querySelector(".fc-previa-medida") ? j.querySelector(".fc-previa-medida").innerText.replace(/\s+/g, " ") : "" }; }); };
-const abrirPrevia = async () => { await p.click(".fc-previa > summary"); await p.waitForTimeout(200); };
-const conteudo = (c) => { const t = JSON.parse(c).contents.map((x) => x.parts.map((y) => y.text).join("")).join(""); return (t.match(/CONTEÚDO:\n"""\n([\s\S]*?)\n"""/) || ["", "(sem conteúdo)"])[1]; };
+const esperar = async () => { await p.waitForFunction(() => window.__q || document.querySelector(".fc-decisao"), null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return { q: window.__q, txt: j ? j.innerText.replace(/\s+/g, " ") : "", botoes: j ? [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() : "" }; }); };
 const fotos = async (nome) => { for (const [w, h] of [[1366, 860], [390, 844], [360, 640]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/${nome}-${w}-${tema}.png` }); } await p.setViewportSize({ width: 1366, height: 860 }); };
 const escolher = async (v) => { await p.click(`.fc-decisao [data-v="${v}"]`); await p.waitForTimeout(150); };
 // Segue até o fim: na janela de quantidade, cria o que houver (ou cancela).
-const terminar = async () => { for (let k = 0; k < 4; k++) { const e = await esperar(); if (e.q) return e.q; if (e.travado) await abrirPrevia(); await escolher(/criar/.test(e.botoes) ? "criar" : "cancelar"); } return (await esperar()).q; };
+const terminar = async () => { for (let k = 0; k < 4; k++) { const e = await esperar(); if (e.q) return e.q; await escolher(/criar/.test(e.botoes) ? "criar" : "cancelar"); } return (await esperar()).q; };
 const SEGREDO = /SEGREDO[A-Z]+/;
 const multi = (fn, fonte) => `(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, [${fonte}]); return s.${fn}(e, 2); })()`;
 const ANEXO = `(async () => { const f = await import('/src/fontes-multi.js'); const pg = s.get().documentos.find((x) => x.id === ids.d).paginas; const arquivos = { z: { nome: 'anexo.pdf', texto: '', secoes: [{ rotulo: 'anexo.pdf', unidade: 'paginas', itens: pg.map((x) => ({ ref: x.n, texto: x.texto })) }] } }; return s.gerarQuestoesDeEscopo(await f.montarEscopoMulti(s, ['arq:z'], { arquivos }), 2); })()`;
@@ -94,65 +89,39 @@ for (const [nome, expr] of CAMINHOS) {
   const c0 = corpos.length;
   await disparar(expr);
   const j = await esperar();
-  const avisou = /Há questões de prova nesta fonte/.test(j.txt);
-  ok(`${nome}: avisa antes de enviar e diz o limite`, avisou && /Nada foi enviado à IA ainda/.test(j.txt) && /pode ter deixado passar/.test(j.txt) && j.botoes === "criar,outra,cancelar" && corpos.length === c0, j.txt.slice(0, 160) + JSON.stringify(j.q));
-  const pct = (j.medida.match(/\d+/g) || []).map(Number);
-  ok(`${nome}: prévia recolhida, com a proporção retirada e restante`, !j.aberta && j.previa.length > 0 && pct.length === 2 && pct[0] + pct[1] === 100 && pct[0] > 5 && pct[1] > 5, j.medida + " " + j.previa.length);
+  ok(`${nome}: aviso curto antes do primeiro pedido`, /^Retirei questões de prova desta fonte Excluí as que reconheci\. Parte da teoria pode ter saído junto\. Gerar com o restante/.test(j.txt) && !/%/.test(j.txt) && j.botoes === "criar,outra,cancelar" && corpos.length === c0, j.txt.slice(0, 200) + JSON.stringify(j.q));
   if (!capturou) {
-    capturou = true;
-    ok("restante razoável: «Gerar» é o principal e está livre; o foco começa na prévia", j.principal === "criar" && !j.travado && (await p.evaluate(() => document.activeElement.tagName)) === "SUMMARY", JSON.stringify([j.principal, j.travado]));
-    await fotos("previa-recolhida"); await abrirPrevia(); await fotos("previa-aberta");
-    ok("abrir a prévia não envia nada", corpos.length === c0 && (await esperar()).aberta);
+    capturou = true; await fotos("retirada");
+    await p.setViewportSize({ width: 360, height: 640 }); await p.waitForTimeout(300);
+    ok("360×640: os três botões cabem na tela, livres e com 44 px ou mais", await p.evaluate(() => [...document.querySelectorAll(".fc-decisao [data-v]")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })));
+    const ordem = []; for (let k = 0; k < 3; k++) { ordem.push(await p.evaluate(() => document.activeElement.getAttribute("data-v"))); await p.keyboard.press("Tab"); }
+    ok("360×640: o teclado alcança os três, na ordem", ordem.join() === "criar,outra,cancelar", ordem.join());
+    await p.setViewportSize({ width: 1366, height: 860 });
   }
   await terminar();
   const novos = corpos.slice(c0);
-  ok(`${nome}: só sai o texto que a prévia mostrou, inteiro`, novos.length > 0 && novos.every((c) => j.previa.includes(conteudo(c))) && j.previa.every((x) => novos.some((c) => conteudo(c) === x)), JSON.stringify([j.previa.length, novos.map((c) => conteudo(c).slice(0, 60))]));
   ok(`${nome}: nenhum pedido leva questão de prova, e a teoria vai`, novos.length > 0 && !novos.some((c) => SEGREDO.test(c) || /Gabarito: B|Questão 4000|/.test(c)) && novos.some((c) => c.includes(A) || c.includes(B)), `${novos.length} pedido(s) ${(novos.join(" ").match(/.{30}SEGREDO.{20}/) || [""])[0]}`);
 }
 // Cancelar e «Escolher outra fonte» não enviam nada.
 for (const v of ["cancelar", "esc", "fora", "outra"]) for (const gerador of v === "outra" ? ["gerarQuestoesDeDoc"] : ["gerarQuestoesDeDoc", "gerarFlashcardsDeDoc"]) {
-  const c0 = corpos.length; await disparar(`s.${gerador}(ids.d, 2)`); await esperar(); await abrirPrevia();
+  const c0 = corpos.length; await disparar(`s.${gerador}(ids.d, 2)`); await esperar();
   if (v === "esc") await p.keyboard.press("Escape"); else if (v === "fora") await p.mouse.click(5, 5); else await escolher(v); await p.waitForTimeout(700);
-  ok(`«${v}» com a prévia aberta (${gerador}): nada é enviado`, corpos.length === c0 && (await p.evaluate(() => window.__q.erro)) === "FC_NADA_GRAVADO");
+  ok(`«${v}» (${gerador}): nada é enviado`, corpos.length === c0 && (await p.evaluate(() => window.__q.erro)) === "FC_NADA_GRAVADO");
   if (v === "outra") { ok("«Escolher outra fonte» abre a geração sem a fonte recusada", await p.evaluate((d) => { const l = [...document.querySelectorAll('input[data-se="fonte"]')]; return l.length > 0 && !l.some((c) => c.checked); }, ids.d)); await p.keyboard.press("Escape"); await p.waitForTimeout(300); await p.keyboard.press("Escape"); }
-}
-// Sobrou pouco: «Gerar» não é o principal e fica travado até a pessoa abrir o texto.
-{
-  const pouco = await p.evaluate(([a, e]) => { const s = window.app.store; const x = s.addDocumento({ titulo: "Quase só questões", texto: `11.1 Tema\n${a}. ${e} ${e}\nQuestão 3\n${"SEGREDOENUNCIADO longo do caso concreto. ".repeat(80)}`, topicoId: null }); return (x && x.id) || x; }, [A, ENCHE]);
-  const c0 = corpos.length; await disparar(`s.gerarQuestoesDeDoc('${pouco}', 2)`); let j = await esperar();
-  ok("sobrou pouco: diz quanto, e o principal é escolher outra fonte", /sobrou só \d+% do texto/.test(j.txt) && j.principal === "outra" && j.travado && !j.aberta, JSON.stringify(j).slice(0, 400));
-  await p.locator('.fc-decisao [data-v="criar"]').click({ force: true, timeout: 1500 }).catch(() => {}); await p.waitForTimeout(200);
-  ok("sobrou pouco: «Gerar» travado não envia", corpos.length === c0 && (await p.locator(".fc-decisao").count()) === 1);
-  await fotos("pouco-texto-recolhida");
-  await p.focus(".fc-previa > summary"); await p.keyboard.press("Enter"); await p.waitForTimeout(250); j = await esperar();
-  ok("sobrou pouco: abrir o texto (pelo teclado) libera «Gerar», sem enviar e sem torná-lo principal", j.aberta && !j.travado && j.principal === "outra" && corpos.length === c0);
-  await fotos("pouco-texto-aberta");
-  await escolher("criar"); await terminar();
-  ok("sobrou pouco: confirmado, envia só o texto mostrado", corpos.length > c0 && corpos.slice(c0).every((c) => conteudo(c) === j.previa[0] && !SEGREDO.test(c)));
-}
-// Texto maior que o limite: a prévia diz quanto vai e mostra só isso.
-{
-  const longo = await p.evaluate(([a, e]) => { const s = window.app.store; const x = s.addDocumento({ titulo: "Longo", texto: `11.1 Tema\n${a}. ${(e + "\n").repeat(90)}Questão 3\nSEGREDOENUNCIADO`, topicoId: null }); return (x && x.id) || x; }, [A, ENCHE]);
-  const c0 = corpos.length; await disparar(`s.gerarQuestoesDeDoc('${longo}', 2)`); const j = await esperar(); await abrirPrevia();
-  ok("texto longo: diz que vão só os primeiros 6.000 caracteres", /Vão só os primeiros 6\.000 de/.test((await esperar()).txt) && j.previa[0].length < 6020 && corpos.length === c0);
-  await terminar(); ok("texto longo: sai o que a prévia mostrou", corpos.slice(c0).every((c) => conteudo(c) === j.previa[0]));
 }
 // Laço da Lei Seca, que engole erros: cancelar vale para todos os artigos, e a janela é uma só.
 {
   const c0 = corpos.length;
   await p.evaluate(([a, b]) => { const s = window.app.store; window.__inds = [a, b].map((x, i) => { const r = s.addIndicacao({ tipo: "lei", referencia: `Art. ${i + 1} (sintético)`, texto: `11.1 Tema\n${x}. ${x}. ${x}.\nQuestão 3\nSEGREDOENUNCIADO`, topicoId: null }); return (r && r.id) || r; }); }, [A + " " + ENCHE, B + " " + ENCHE]);
   await disparar("s.gerarFlashcardsDecidindo({ pedidos: 2, origem: {} }, async () => { for (const i of window.__inds) { try { await s.gerarFlashcardsIADeIndicacao(i, 1); } catch (e) {} } return []; })");
-  const j = await esperar(); ok("vários artigos: uma janela, com os dois textos", j.previa.length === 2 && j.previa.some((x) => x.includes(A)) && j.previa.some((x) => x.includes(B)), String(j.previa.length));
+  const j = await esperar(); ok("vários artigos: aviso antes do primeiro pedido", /Retirei questões/.test(j.txt) && corpos.length === c0);
   await escolher("cancelar"); await p.waitForTimeout(500);
   ok("vários artigos: cancelar não envia nenhum", corpos.length === c0 && !(await p.locator(".fc-decisao").count()) && (await p.evaluate(() => window.__q.erro)) === "FC_NADA_GRAVADO");
 }
-// Fonte sem marcas: nenhuma janela abriria; o limite é dito antes, onde se escolhe a quantidade.
+// Fonte sem nada retirado: nenhuma janela e nenhum aviso fixo nas telas de geração.
 {
-  await p.evaluate(async () => { (await import("/src/ui.js")).pedirNumero("Quantas questões a IA deve gerar?", { nivel: true, formato: true }); }); await p.waitForTimeout(5000); // sem o aviso «Nada foi criado» na captura
-  ok("janela de quantidade avisa o limite do reconhecimento", /só reconhece questões de prova com marcas/.test(await p.locator(".modal .aviso-fonte").innerText())); await fotos("quantidade"); await p.click('.modal [data-c="cancel"]');
-  await p.evaluate(async () => { (await import("/src/screens/seletor-escopo.js")).abrirSeletorEscopo(window.app, { tipo: "questoes", varias: true }); }); await p.waitForTimeout(700);
-  for (const [w, h] of [[390, 844], [360, 640], [1366, 860]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300); ok(`janela de geração: o aviso está à vista, sem rolar (${w}×${h})`, await p.evaluate(() => { const r = document.querySelector(".aviso-fonte--topo").getBoundingClientRect(); return r.height > 0 && r.top >= 0 && document.querySelector(".aviso-fonte--topo").contains(document.elementFromPoint(r.left + 5, r.bottom - 4)); })); }
-  ok("janela de geração avisa o limite do reconhecimento", /só reconhece questões de prova com marcas/.test(await p.locator(".aviso-fonte").first().innerText())); await fotos("geracao"); await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+  await p.evaluate(async () => { (await import("/src/ui.js")).pedirNumero("Quantas questões a IA deve gerar?", { nivel: true, formato: true }); }); await p.waitForTimeout(300);
+  ok("janela de quantidade sem aviso fixo", !/questões de prova/.test(await p.locator(".modal").innerText())); await p.click('.modal [data-c="cancel"]');
 }
 // Registro do lote.
 {
@@ -161,16 +130,18 @@ for (const v of ["cancelar", "esc", "fora", "outra"]) for (const gerador of v ==
   const g = await p.evaluate((n) => (window.app.store.get().questoes[n] || {}).geracao, n0);
   ok("o registro do lote diz que houve retirada e o que não foi verificado", !!g && g.lote.questoesRetiradas === true && g.lote.checagem.citacaoSustentaGabarito === "não verificado" && g.checagem.merito === "não verificado", JSON.stringify(g));
 }
-// Trecho no miolo do comentário, sem marca: pergunta antes; teoria segue direto.
+// Trecho no miolo do comentário, sem marca: recusado, sem dizer que é questão; teoria segue direto.
 const trecho = (t) => `{ texto: ${JSON.stringify(t)}, contexto: 'x', fonteId: ids.d, tipo: 'material', n: 1 }`;
 const MIOLO = COMENT.replace("SEGREDOCOMENTARIO ", "");
 const sel = (t, fn) => `s.${fn}({ texto: ${JSON.stringify(t)}, topicoId: ids.t1, contexto: 'x', fonte: { tipo: 'documento', id: ids.d, titulo: 'x' }, docIds: [ids.d], bloco: null, modo: 'trecho' }, 1)`;
 for (const [nome, expr] of [["busca, questões", `s.gerarQuestoesDeTrecho(${trecho(MIOLO)})`], ["busca, flashcards", `s.gerarFlashcardsDeTrecho(${trecho(MIOLO)})`], ["seleção no leitor", sel(MIOLO, "gerarQuestoesDeEscopo")], ["revisão do tópico", `s.gerarQuestoesDeTopico(ids.t1, ${JSON.stringify(MIOLO)}, 1)`]]) {
   const c0 = corpos.length; await disparar(expr); const j = await esperar();
-  ok(`trecho duvidoso (${nome}): pergunta antes de enviar`, /Este trecho pode ser de uma questão de prova/.test(j.txt) && j.principal === "outra" && j.travado && j.previa.length === 1 && corpos.length === c0, j.txt.slice(0, 120) + JSON.stringify(j.q));
-  if (nome === "busca, questões") await fotos("trecho-duvidoso");
-  if (j.txt) await escolher("cancelar");
-  ok(`trecho duvidoso (${nome}): cancelar não envia`, corpos.length === c0);
+  ok(`trecho da parte retirada (${nome}): recusado, com o motivo e o que fazer`, corpos.length === c0 && !j.txt && j.q && /não consegui separar a teoria das questões com segurança/.test(j.q.msg) && /Selecione outro trecho ou use outra fonte/.test(j.q.msg) && !/(é|pode ser) (de )?uma questão/.test(j.q.msg), JSON.stringify(j));
+  if (nome === "busca, questões") for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) {
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate((x) => window.app.store.setConfig({ tema: x }), tema);
+    await p.evaluate(async ([e, ids]) => { const ui = await import("/src/ui.js"); const s = window.app.store; document.querySelectorAll("#toasts .toast").forEach((x) => x.remove()); await ui.comOcupado(() => new Function("s", "ids", "return " + e)(s, ids), { msg: "Gerando…" }); }, [expr, ids]);
+    await p.waitForTimeout(450); await p.screenshot({ path: `${OUT}/trecho-recusado-${w}-${tema}.png` }); await p.setViewportSize({ width: 1366, height: 860 });
+  }
 }
 { const c0 = corpos.length; await disparar(`s.gerarQuestoesDeTrecho(${trecho(A + ". " + ENCHE)})`); const j = await esperar(); ok("trecho de teoria: segue sem pergunta sobre a fonte", !/questões? de prova/.test(j.txt) && corpos.length > c0, j.txt); await terminar(); }
 // Só questões, ou caderno de erros com questão de prova: não chama a IA e diz o que fazer.

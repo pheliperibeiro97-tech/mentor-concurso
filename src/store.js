@@ -7,7 +7,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
-import { MARCA, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria } from "./questoes-reais.js";
+import { MARCA, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
 import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca } from "./questoes-conferencia.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
@@ -401,12 +401,11 @@ function topicoDoDoc(doc) {
   return (doc && (doc.topicoId || (Array.isArray(doc.topicoIds) && doc.topicoIds[0]))) || null;
 }
 // `soTeoria` (gerar questões e flashcards, regra D5): sem as questões de prova do material, com a
-// MARCA onde elas estavam; `total` é o tamanho antes do corte.
+// MARCA onde elas estavam.
 function ctxDeDoc(doc, bloco, soTeoria = false) {
   if (soTeoria) {
     const t = teoriaDoDoc(doc);
-    const r = ctxDeDoc({ ...doc, texto: t.texto, paginas: t.paginas }, bloco && bloco.textoOverride ? { ...bloco, textoOverride: separarQuestoes(bloco.textoOverride).texto } : bloco);
-    return { ...r, total: ctxDeDoc(doc, bloco).texto.length };
+    return ctxDeDoc({ ...doc, texto: t.texto, paginas: t.paginas }, bloco && bloco.textoOverride ? { ...bloco, textoOverride: separarQuestoes(bloco.textoOverride).texto } : bloco);
   }
   let texto = (doc.texto || "").trim();
   if (bloco) {
@@ -614,55 +613,35 @@ const contextoIA = (st, topicoId) => rotuloParaIA(st, nomeContexto(st, topicoId)
 // Contexto de um escopo para gerar questões. De várias fontes, só o foco: os nomes dos arquivos
 // costumam trazer banca, órgão e ano («Prova TJ 2023»).
 const contextoDeEscopo = (st, e) => rotuloParaIA(st, e.modo === "multi" ? e.foco || nomeContexto(st, e.topicoId) : e.contexto) || "geral";
-// ÚNICA saída de conteúdo para gerar questões e flashcards. Regra D5: questão de prova que esteja no
-// material não vai à IA. Limpa de novo o texto (última defesa). Quando algo saiu, ou o trecho pode ser
-// de uma questão, só envia o texto que a pessoa pôde conferir e confirmou. `total`: tamanho antes do
-// corte; `corte`: o de várias fontes; `ref`: { completo, teoria } do material de onde o trecho saiu.
-async function gerarDaTeoria(nome, pedido, { total = 0, corte = null, ref = null } = {}) {
+// ÚNICA saída de conteúdo para gerar questões e flashcards. Regra D5: tira as questões de prova que
+// reconhece no material (limpa de novo aqui, como última defesa) e avisa antes do primeiro pedido.
+// `corte`: várias fontes, já limpas, de onde algo saiu. `ref`: { completo, teoria } do material de onde
+// o trecho veio; trecho da parte retirada é recusado.
+async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
   const espera = (nome === "gerarFlashcards" ? fcAdiados : qAdiadas) || {};
   if (espera.cancelada) throw nadaCriado(espera.cancelada); // há laço de tela que engole erro e seguiria
   const r = separarQuestoes(pedido.texto);
   const texto = r.retirou ? semMarcas(r.texto) : pedido.texto;
   if (r.retirou && !temTeoria(texto)) { espera.semTeoria = true; return []; }
-  const duvida = !!ref && trechoEmQuestao(texto, ref.completo, ref.teoria);
-  const retirou = !!corte || r.retirou;
-  if (retirou) espera.retirou = true;
-  // Texto que já chegou limpo, sem o tamanho original: vale a proporção do material de origem.
-  const medida = corte || (total ? { total, ficou: texto.length }
-    : ref && String(pedido.texto).includes(MARCA) ? { total: ref.completo.length, ficou: semMarcas(ref.teoria).length }
-      : { total: pedido.texto.length, ficou: texto.length });
-  const item = { nome, texto, duvida, retirou, medida };
-  if (espera.ensaio) { espera.ensaio.push(item); return []; }
-  await confirmarFonte(espera, [item]);
+  if (ref && trechoEmQuestao(texto, ref.completo, ref.teoria)) throw erroTrecho();
+  if (corte || r.retirou) { espera.retirou = true; espera.tipo = { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[nome] || "questoes"; }
+  if (espera.ensaio) return [];
+  await avisarRetirada(espera);
   return iaProv[nome](state.config, { ...pedido, texto });
 }
 const nadaCriado = (escolha) => Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
-// Ensaio do lote, SEM IA: roda a geração só para reunir os textos que ela enviaria, de todas as partes,
-// e pergunta uma vez, antes do primeiro pedido, mostrando esses textos.
+// Ensaio do lote, SEM IA: passa por todas as partes antes do primeiro pedido, para o aviso (um só) e a
+// recusa virem antes de qualquer envio.
 async function ensaiarFonte(espera, fn) {
-  espera.ensaio = [];
-  let itens;
-  try { await fn(); } finally { itens = espera.ensaio; espera.ensaio = null; if (espera.itens) espera.itens = []; }
-  await confirmarFonte(espera, itens);
+  espera.ensaio = true;
+  try { await fn(); } finally { espera.ensaio = false; if (espera.itens) espera.itens = []; }
+  await avisarRetirada(espera);
 }
-async function confirmarFonte(espera, itens) {
-  const ok = (espera.confirmados = espera.confirmados || new Set());
-  const suspeitos = itens.filter((x) => (x.duvida || x.retirou) && !ok.has(x.texto));
-  if (!suspeitos.length) return;
-  const duvida = suspeitos.some((x) => x.duvida);
-  let escolha = duvida ? "cancelar" : "criar"; // sem interface para perguntar
-  if (decisorFlashcards) {
-    const medidas = [...new Set(itens.map((x) => x.medida))];
-    const soma = (k) => medidas.reduce((s, m) => s + m[k], 0);
-    escolha = await decisorFlashcards({
-      fonte: duvida ? "duvida" : "retirou", origem: espera.origem || {}, pedidos: espera.pedidos, dificuldade: espera.dificuldade,
-      tipo: { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[itens[0].nome] || "questoes",
-      pct: suspeitos.some((x) => x.retirou) ? Math.min(99, Math.max(1, Math.round((100 * soma("ficou")) / (soma("total") || 1)))) : null,
-      previa: [...new Set(itens.map((x) => x.texto))].map((x) => ({ texto: iaProv.textoEnviado(x), tamanho: x.length, lidos: Math.min(x.length, iaProv.LIMITE_TEXTO_GERAR) })),
-    });
-  }
+async function avisarRetirada(espera) {
+  if (!espera.retirou || espera.avisado || !decisorFlashcards) return;
+  const escolha = await decisorFlashcards({ fonte: true, tipo: espera.tipo, origem: espera.origem || {}, pedidos: espera.pedidos, dificuldade: espera.dificuldade });
   if (escolha !== "criar") { espera.cancelada = escolha || "cancelar"; throw nadaCriado(escolha); }
-  itens.forEach((x) => ok.add(x.texto));
+  espera.avisado = true;
 }
 // De onde saiu um trecho (busca, seleção no leitor, revisão): o original e a teoria, para comparar.
 const refDeDocs = (docs) => ({
@@ -4596,14 +4575,14 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte, total } = ctxDeDoc(doc, bloco, true);
+      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco, true);
       if (!texto.trim()) return [];
       const qs = await gerarDaTeoria("gerarQuestoes", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      }, { total });
+      });
       return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
     });
   },
@@ -4734,14 +4713,14 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte, total } = ctxDeDoc(doc, bloco, true);
+      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco, true);
       if (!texto.trim()) return [];
       const itens = await gerarDaTeoria("gerarQuestoesCE", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      }, { total });
+      });
       return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte }));
     });
   },
@@ -5244,14 +5223,14 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte, total } = ctxDeDoc(doc, bloco, true);
+      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco, true);
       if (!texto.trim()) return [];
       const cards = await gerarDaTeoria("gerarFlashcards", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
         ...iaExtras(state, { topicoId, dificuldade }),
-      }, { total });
+      });
       return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
     });
   },
@@ -8922,9 +8901,9 @@ export const store = {
   // Texto e conferência de um escopo que não é material: o agregado é refeito só com a teoria; o trecho
   // selecionado é comparado com o material de origem.
   async _teoriaDoEscopo(escopo) {
-    if (escopo.modo === "agregado" && escopo.pedido) return { texto: this.resolverEscopo({ ...escopo.pedido, soTeoria: true }).texto, meta: { total: escopo.texto.length } };
+    if (escopo.modo === "agregado" && escopo.pedido) return { texto: this.resolverEscopo({ ...escopo.pedido, soTeoria: true }).texto, meta: {} };
     if (escopo.modo === "trecho") return { texto: escopo.texto, meta: { ref: await refDaFonte(this, escopo.fonte.id, escopo.fonte.tipo) } };
-    return { texto: escopo.texto, meta: { corte: escopo.corte || null } };
+    return { texto: escopo.texto, meta: { corte: !!escopo.corte } };
   },
   // Partes do índice com teoria: a quantidade pedida se divide só entre elas.
   _blocosComTeoria(escopo) {

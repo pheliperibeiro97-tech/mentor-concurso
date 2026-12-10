@@ -34,38 +34,20 @@ function textosQuestoes(plano, { emEstudio = false, semFontes = false, semMateri
   return { titulo, texto: `${explicacao} ${nada}`, explicacao, nada, det, botoes, fontes, fontesCurto: fontes };
 }
 
-// ANTES de enviar à IA (store.js › confirmarFonte): o material traz questões de prova, ou o trecho
-// escolhido pode ser de uma. O filtro pode falhar: a janela diz isso e mostra o texto que será enviado.
-// Com pouco texto restante, ou trecho duvidoso, «Gerar» não é o botão principal e só libera com a
-// prévia aberta.
-const POUCO = 30; // % restante abaixo do qual o filtro tirou quase tudo
-function textosFonte(plano, { emEstudio = false, semFontes = false } = {}) {
-  const duvida = plano.fonte === "duvida", pouco = !duvida && plano.pct < POUCO, cautela = duvida || pouco;
-  const nada = "Nada foi enviado à IA ainda.";
-  const explicacao = duvida
-    ? "Ele está numa parte do material em que não consegui separar a teoria das questões. Gere só se for explicação da matéria, sem questão nem comentário de questão."
-    : pouco ? `Retirei as que reconheci, e sobrou só ${plano.pct}% do texto. O filtro pode ter deixado passar alguma questão e ter tirado teoria junto. Confira o texto ou escolha outra fonte.`
-      : "Retirei as que reconheci, mas o filtro pode ter deixado passar alguma e ter tirado teoria junto. Confira o texto ou escolha outra fonte.";
-  const gerar = { v: "criar", rot: "Gerar", desc: cautela ? "Abra o texto acima para liberar." : "", cls: cautela ? "btn-ghost" : "btn-primary", travado: cautela };
-  const outra = { v: "outra", rot: "Escolher outra fonte", desc: semFontes ? "Encerra este pedido. Indique ou anexe outra fonte na conversa." : emEstudio ? "Volta à janela anterior." : "Abre «Várias fontes».", cls: cautela ? "btn-primary" : "btn-ghost" };
-  const botoes = [...(cautela ? [outra, gerar] : [gerar, outra]), { v: "cancelar", rot: "Cancelar", cls: "btn-ghost" }];
-  return { titulo: duvida ? "Este trecho pode ser de uma questão de prova" : "Há questões de prova nesta fonte", texto: `${explicacao} ${nada}`, explicacao, nada, det: "", botoes, fontes: "", fontesCurto: "", previa: plano.previa || [], pct: plano.pct };
-}
-const num = (x) => Number(x).toLocaleString("pt-BR");
-function previaHTML(t) {
-  if (!t.previa || !t.previa.length) return "";
-  const varias = t.previa.length > 1;
-  return `${t.pct ? `<p class="fc-previa-medida"><span>Retirado: <b>${100 - t.pct}%</b></span><span>Restante: <b>${t.pct}%</b></span></p>` : ""}
-    <details class="fc-previa">
-      <summary tabindex="0">${icone("chevron-right")} Conferir texto que será enviado</summary>
-      <div class="fc-previa-corpo" tabindex="0" role="region" aria-label="Texto que será enviado à IA">
-        ${t.previa.map((p, i) => `${varias || p.lidos < p.tamanho ? `<p class="fc-previa-parte">${varias ? `Parte ${i + 1} de ${t.previa.length}. ` : ""}${p.lidos < p.tamanho ? `Vão só os primeiros ${num(p.lidos)} de ${num(p.tamanho)} caracteres.` : ""}</p>` : ""}<div class="fc-previa-texto">${esc(p.texto)}</div>`).join("")}
-      </div>
-    </details>`;
+// ANTES de enviar à IA (store.js › avisarRetirada): o app retirou questões de prova da fonte. Só diz o
+// que fez e o que pode ter saído junto; não promete que a fonte ficou livre de questões.
+function textosFonte({ emEstudio = false, semFontes = false } = {}) {
+  const explicacao = "Excluí as que reconheci. Parte da teoria pode ter saído junto.";
+  const botoes = [
+    { v: "criar", rot: "Gerar com o restante", cls: "btn-primary" },
+    { v: "outra", rot: "Escolher outra fonte", desc: semFontes ? "Encerra este pedido. Indique ou anexe outra fonte na conversa." : emEstudio ? "Volta à janela anterior." : "Abre «Várias fontes».", cls: "btn-ghost" },
+    { v: "cancelar", rot: "Cancelar", cls: "btn-ghost" },
+  ];
+  return { titulo: "Retirei questões de prova desta fonte", texto: explicacao, explicacao, nada: "", det: "", botoes, fontes: "", fontesCurto: "" };
 }
 
 export function textosDecisao(plano, opts = {}) {
-  if (plano.fonte) return textosFonte(plano, opts);
+  if (plano.fonte) return textosFonte(opts);
   if (plano.questoes) return textosQuestoes(plano, opts);
   const { emEstudio = false, comAnexos = false } = opts;
   const n = plano.pedidos, k = plano.paraCriar.length;
@@ -119,19 +101,13 @@ export function janelaDecisaoFlashcards(plano, opts = {}) {
         <p class="modal-msg" id="fc-dec-t">${icone("triangle-alert")} ${esc(t.titulo)}</p>
         <p class="fc-decisao-tx">${esc(t.texto)}</p>
         ${t.det ? `<p class="fc-decisao-det">${esc(t.det)}</p>` : ""}
-        ${previaHTML(t)}
         <div class="fc-decisao-opcoes">
-          ${t.botoes.map((b) => `<button class="btn ${b.cls}" data-v="${b.v}"${b.travado ? " disabled" : ""}><span>${esc(b.rot)}</span>${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</button>`).join("")}
+          ${t.botoes.map((b) => `<button class="btn ${b.cls}" data-v="${b.v}"><span>${esc(b.rot)}</span>${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</button>`).join("")}
         </div>
       </div>`;
     document.body.appendChild(ov);
     document.querySelectorAll('#toasts .toast[data-grupo="decisao"]').forEach((x) => x.remove()); // o aviso da decisão anterior já não vale
     const soltar = prenderFoco(ov);
-    const previa = ov.querySelector(".fc-previa");
-    if (previa) previa.addEventListener("toggle", () => {
-      const g = ov.querySelector('[data-v="criar"][disabled]');
-      if (previa.open && g) { g.disabled = false; g.querySelector("small").textContent = "Só se o texto acima não tiver questão de prova."; }
-    });
     const fim = (v) => { soltar(); ov.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
     const onKey = (e) => { if (e.key === "Escape") fim("cancelar"); };
     document.addEventListener("keydown", onKey);

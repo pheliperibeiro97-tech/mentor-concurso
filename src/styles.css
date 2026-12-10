@@ -4566,19 +4566,6 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
 .fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 .fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
-.fc-previa-medida { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
-.fc-previa { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; }
-.fc-previa > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; cursor: pointer; list-style: none; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-.fc-previa > summary::-webkit-details-marker { display: none; }
-.fc-previa > summary .ico { width: 16px; height: 16px; flex: none; }
-.fc-previa[open] > summary .ico { transform: rotate(90deg); }
-.fc-previa-corpo { max-height: min(38dvh, 340px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
-.fc-previa-parte { margin: 0 0 6px; color: var(--muted); font-size: var(--fs-xs); }
-.fc-previa-texto { white-space: pre-wrap; overflow-wrap: anywhere; }
-.fc-previa-texto + .fc-previa-parte { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
-.aviso-fonte { margin: 10px 0 0; color: var(--muted); font-size: var(--fs-xs); }
-.aviso-fonte--topo { margin: 0 0 12px; }
-@media (max-height: 700px) { .fc-previa-corpo { max-height: 28dvh; } }
 .fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .fc-decisao-opcoes .btn { justify-content: center; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
 .fc-decisao-opcoes .btn small { font-weight: var(--fw-regular); font-size: var(--fs-xs); opacity: 0.85; }

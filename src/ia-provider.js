@@ -428,8 +428,6 @@ function corta(texto, max) {
   const t = String(texto || "");
   return t.length > max ? t.slice(0, max) + "\n[...]" : t;
 }
-// O que os geradores de questões e flashcards leem de um texto: a prévia mostra exatamente isto.
-export const textoEnviado = (texto) => corta(texto, LIMITE_TEXTO_GERAR);
 
 // ---------------------------------------------------------------------------
 // Enriquecimento de prompt: tópico + nível de dificuldade. Tudo OPCIONAL.

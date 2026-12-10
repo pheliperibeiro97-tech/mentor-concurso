@@ -43,6 +43,22 @@ for (const [nome, q] of Object.entries({
   const s = R.semMarcas(R.separarQuestoes(`${T1}\n11.6.3.1 Exemplos\n${q}\n${T2}`).texto);
   ok(!/SEGREDO/.test(s) && /TEORIA1/.test(s) && /TEORIA2/.test(s), `sem começo marcado (${nome}): ${s}`);
 }
+// Questão sem cabeçalho, nos quatro formatos. O que o filtro reconhece E o que ele não reconhece: o
+// limite fica no teste, para ninguém ler esta suíte como garantia.
+const formato = (linhas) => R.semMarcas(R.separarQuestoes(`${T1}\n11.6.3.1 Exemplos\n${linhas}\n${T2}`).texto);
+const reconhece = {
+  "alternativas com letras": ["SEGREDO João deve a Pedro.\nA) SEGREDO\nB) SEGREDO\nC) SEGREDO"],
+  "alternativas sem letras": ["SEGREDO João deve a Pedro. Assinale a alternativa correta.\nSEGREDO um\nSEGREDO dois\nSEGREDO três", "SEGREDO sobre o tema, é correto afirmar:\nSEGREDO um\nSEGREDO dois"],
+  "só o enunciado": ["SEGREDO João deve a Pedro. Julgue o item seguinte.", "SEGREDO caso. Marque a opção correta."],
+  "só o comentário": ["SEGREDO a assertiva está errada porque a lei exige outra coisa.", "SEGREDO. As demais alternativas, por tratarem de outro\ninstituto, estão incorretas.", "Errada, pois o prazo é outro. SEGREDO", "SEGREDO. A banca cobrou a literalidade do artigo.", "O erro da afirmativa está no prazo. SEGREDO", "SEGREDO. O examinador trocou o sujeito."],
+};
+for (const [nome, l] of Object.entries(reconhece)) for (const x of l) { const r = formato(x); ok(!/SEGREDO/.test(r) && /TEORIA1/.test(r) && /TEORIA2/.test(r), `sem cabeçalho (${nome}): ${r}`); }
+for (const [nome, x] of Object.entries({
+  "alternativas sem letras": "João deve a Pedro e morre. Nesse caso,\na dívida se extingue\no herdeiro responde nos limites da herança",
+  "só o enunciado": "João deve a Pedro e morre antes do vencimento. A dívida passa aos herdeiros.",
+  "só o comentário": "O herdeiro responde apenas nos limites da herança, como visto no caso de João.",
+})) ok(formato(x).includes(x), `LIMITE CONHECIDO (${nome}): se passou a ser reconhecido, atualize a limitação na Ajuda`);
+
 // Sem título depois da questão não há fronteira segura: sai até o fim.
 ok(R.semMarcas(R.separarQuestoes(`${T1}\n${formas["código Q"]}\n${fim}\nTexto que pode ser teoria ou SEGREDO.`).texto) === T1, "sem título seguinte, corta até o fim");
 // Retoma na sequência da teoria («II.» depois do «I.»), mas não na enumeração do próprio comentário.
@@ -60,7 +76,12 @@ for (const t of [
   "Questão interessante é o prazo do vício oculto. A resposta correta depende do caso.\nNas obrigações alternativas, a escolha cabe ao devedor.",
   "A. Direito à prestação: interesse do credor.\nB. Dever de prestar: ônus do devedor.\nC. Garantia: patrimônio.",
   "(REsp 1.234.567/SP, Terceira Turma, julgado em 10/03/2020)\n1. Recurso provido.\n2. Comentários gerais.",
-  "As questões sobre o tema caem com frequência nas provas.",
+  "As questões sobre o tema caem com frequência nas provas. O examinador, em geral, tenta confundir os institutos.",
+  "A banca cobra muito este prazo: memorize a tabela.",
+  "A questão foi tratada no Tema 123 do STJ. O Enunciado 412 da Jornada exige prova do dano.",
+  "Na obrigação alternativa, a prestação é certa depois da escolha. A letra da lei é clara.",
+  "A premissa é falsa quando o credor consente. Certa a dívida, cabe a execução.",
+  "É verdadeira a paternidade reconhecida em juízo. Os itens do contrato são essenciais.",
 ]) { const r = R.separarQuestoes(t); ok(!r.retirou && r.texto === t, "teoria intacta: " + r.texto); }
 
 // Páginas: a questão que começa numa continua cortada na seguinte.

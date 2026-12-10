@@ -258,7 +258,8 @@ export const GUIA = [
         <li><b>Usam IA conectada</b>: gerar/comentar/corrigir (questões, flashcards, redação), Visão/OCR, leitura de edital e do plano do cursinho em PDF, busca por significado, sugestões de palavras-chave/incidência e a análise/cronograma do Mentor.</li>
         <li>Provedor instável? O app tenta <b>outro modelo</b> e a <b>chave reserva</b> automaticamente.</li>
         <li>Você conecta a IA em <b>Configurações → IA</b>, com a sua própria chave.</li>
-        <li>Ao gerar questões ou flashcards, escolha <b>quantidade</b> e <b>nível</b> (Fácil/Médio/Difícil); as questões saem no estilo da sua banca e cargo.</li>
+        <li>Ao gerar questões ou flashcards, escolha <b>quantidade</b> e <b>nível</b>; a banca e o cargo não são enviados à IA.</li>
+        <li>Ao gerar questões e flashcards, o app retira do material as <b>questões de prova que reconhece</b>. Isso reduz o envio de questões reais à IA, mas não o impede em todos os casos. Teoria misturada às questões pode sair junto, e um trecho selecionado nessa parte não é usado. O treino «letra da lei», na Lei Seca, usa outro gerador e não passa por esse filtro nem pela checagem automática das questões.</li>
       </ul>` },
 
   { id: "dados", grupo: "IA, dados e privacidade", titulo: "Dados, backup e privacidade", html: `

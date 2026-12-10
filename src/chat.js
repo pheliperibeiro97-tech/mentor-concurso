@@ -17,7 +17,6 @@ import { icone } from "./icones.js";
 import { skeletonDoc, plural, md, abrirJanela, toast, confirmar } from "./ui.js";
 import { registrarAtividade } from "./atividade.js";
 import { rotuloDocumento } from "./estrutura.js";
-import { AVISO_FONTE } from "./questoes-reais.js";
 import { botaoDitadoHTML, faixaDitadoHTML, ligarDitado } from "./chat-ditado.js";
 
 export function montarChat(store, app) {
@@ -501,7 +500,7 @@ export function montarChat(store, app) {
       ? `${avisoTamanho(cmd.acao, doAnexo)}<div class="chat-acao-fonte"><p class="chat-acao-rot">${Object.keys(doAnexo).length === 1 ? "Fonte" : `Fontes (${Object.keys(doAnexo).length})`}</p>${Object.values(doAnexo).map((a) => `<p class="chat-acao-arq">${icone("paperclip")}<span class="chat-acao-arq-n">${esc(a.nome)}</span><span class="chat-acao-arq-i">${esc(resumoLeitura(a))}</span></p>`).join("")}<p class="chat-acao-rot chat-acao-como">${esc(comoUsaAnexos(cmd.acao, cmd.params, doAnexo))}</p></div>`
       : "";
     d.innerHTML = `<div class="chat-acao">
-        <p class="chat-acao-txt">${icone("sparkles")}<span>${esc(cmd.resumo || "Executar esta ação?")}</span></p>${fonteTxt}${/^criar_(questoes|flashcards)$/.test(cmd.acao) && !/^(lei|juris)$/.test((cmd.params || {}).origem || "") ? `<p class="aviso-fonte">${esc(AVISO_FONTE)}</p>` : ""}
+        <p class="chat-acao-txt">${icone("sparkles")}<span>${esc(cmd.resumo || "Executar esta ação?")}</span></p>${fonteTxt}
         <div class="chat-acao-btns">
           <button class="btn btn-sm btn-primary chat-acao-ok">Confirmar</button>
           <button class="btn btn-sm btn-ghost chat-acao-no">Cancelar</button>
