@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.33.1",
+    data: "dezembro/2026",
+    titulo: "Modo foco completo no celular e telas alinhadas",
+    itens: [
+      "Lei Seca no modo foco, em tela de toque: voltaram as ações da leitura (lido, favorito, difícil, o que mais cai, anotar, IA e aparência) e as de «Completar o artigo». Ao anotar, o trecho escolhido continua destacado enquanto você escreve.",
+      "No modo foco, avisos temporários e botões flutuantes não cobrem mais o texto da questão. Em telas bem estreitas, «Próximo» não fica mais atrás de «Fechar».",
+      "Hoje, Planejamento, Acompanhamento e Mentor têm agora a mesma largura e o mesmo alinhamento das outras telas. Em «Ajustar a proposta», a barra de baixo não cobre mais o conteúdo.",
+    ],
+  },
+  {
     v: "0.33.0",
     data: "dezembro/2026",
     titulo: "Mentor novo: proposta curta, você decide cada tarefa",
