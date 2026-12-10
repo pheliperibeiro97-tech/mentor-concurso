@@ -17,17 +17,17 @@ export function normalizar(t) {
 // Palavras de conteúdo, reduzidas ao radical curto (5 letras): «subjetiva»≈«subjetivo».
 // Palavras de enunciado que qualquer cartão usa sem acrescentar conteúdo («prazo», «define»).
 const GENERICAS = new Set("prazo inici parti termo defin carac estab confi conce hipot requi eleme aplic consi signi corre exemp respo pergu afirm verda falso certo errad princi".split(" "));
-function radicais(t) {
+export function radicais(t) {
   return normalizar(t).split(" ").filter((w) => w.length >= 4 && !STOP.has(w)).map((w) => w.slice(0, 5)).filter((r) => !GENERICAS.has(r));
 }
 // Fração do menor conjunto contida no maior (um verso curto dentro de um longo conta como igual).
-function contido(a, b) {
+export function contido(a, b) {
   const A = new Set(a), B = new Set(b);
   if (!A.size || !B.size) return 0;
   let i = 0; for (const x of A) if (B.has(x)) i++;
   return i / Math.min(A.size, B.size);
 }
-function jaccard(a, b) {
+export function jaccard(a, b) {
   const A = new Set(a), B = new Set(b);
   if (!A.size || !B.size) return 0;
   let i = 0; for (const x of A) if (B.has(x)) i++;

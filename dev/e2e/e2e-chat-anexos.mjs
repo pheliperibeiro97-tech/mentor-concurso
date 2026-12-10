@@ -32,7 +32,10 @@ await ctx.route("**/*", async (r) => {
     }
     if (/múltipla escolha/.test(corpo)) {
       corpos.questoes.push(corpo);
-      return json({ questoes: [1, 2, 3].map((i) => ({ enunciado: `Questão simulada ${i} sobre súmulas`, alternativas: ["a", "b", "c", "d"], correta: 0 })) });
+      // A conferência exige trecho literal da fonte: cada questão cita uma linha do próprio pedido.
+      const txt = (JSON.parse(corpo).contents || []).flatMap((c) => c.parts.map((x) => x.text)).join("");
+      const linhas = ((txt.split('CONTEÚDO:\n"""\n')[1] || "").split('\n"""')[0]).split("\n").map((l) => l.trim()).filter((l) => l.length > 25);
+      return json({ questoes: linhas.slice(0, 12).map((l, i) => ({ trecho: l, enunciado: `Questão simulada ${i + 1} sobre súmulas`, alternativas: [{ texto: l, certa: true }, { texto: "b", certa: false }, { texto: "c", certa: false }, { texto: "d", certa: false }], justificativa: l })) });
     }
     return json({});
   }
@@ -83,7 +86,7 @@ await p.waitForSelector(".chat-acao-feito", { timeout: 30000 });
 const depois = await p.evaluate(() => window.app.store.get().questoes.length);
 const feito = await p.textContent(".chat-acao-feito");
 ok("Confirmar gera as questões a partir do anexo", depois - antes === 3 && /sumulas\.csv/.test(feito), `${depois - antes} novas · ${feito.trim()}`);
-ok("o gerador recebeu o conteúdo do anexo", corpos.questoes.length > 0 && (corpos.questoes[0].includes("sumulas.csv") || (linhaCsv && corpos.questoes[0].includes(linhaCsv))));
+ok("o gerador recebeu o conteúdo do anexo, sem o nome do arquivo (D5)", corpos.questoes.length > 0 && corpos.questoes[0].includes("Proposta a ação no prazo fixado") && !corpos.questoes[0].includes("sumulas.csv"));
 ok("abriu a tela de Questões com o lote", await p.evaluate(() => window.app.rotaAtual === "pratica"));
 
 // 5) limpar conversa tira os anexos

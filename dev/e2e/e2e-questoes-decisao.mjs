@@ -1,0 +1,181 @@
+// Ponta a ponta: QUESTÕES geradas passam na conferência do código antes de serem gravadas.
+// node e2e-questoes-decisao.mjs <saida>. IA simulada, dados sintéticos, nenhuma chave real.
+//  - fonte curta: a janela aparece, nada é gravado enquanto ela está aberta, uma correção só;
+//  - «Cancelar» e «Acrescentar fontes» não gravam; «Criar k» grava só as que passaram;
+//  - cota esgotada no meio: oferece as prontas e diz o motivo;
+//  - lote completo grava direto, com nível pedido, modelo, tempo e custo registrados;
+//  - troca de modelo aparece na tela; banca, cargo e nome do arquivo não vão no pedido (D5).
+import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { popular } from "./popular.mjs";
+const CANAL = process.env.E2E_CANAL || "msedge";
+const APP = process.env.E2E_APP || "http://localhost:1420";
+const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSync(OUT, { recursive: true });
+const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
+
+const A = "A pretensão de reparação civil prescreve em três anos";
+const B = "O dano moral dispensa prova do prejuízo na inscrição indevida em cadastro de inadimplentes";
+const C = "A responsabilidade objetiva dispensa a demonstração de culpa do agente";
+const CURTA = `FONTE CURTA SINTÉTICA. ${A}. ${B}.`;
+const COMPLETA = `FONTE COMPLETA SINTÉTICA. ${A}. ${B}. ${C}.`;
+const alts = (certa) => [{ texto: certa, certa: true }, { texto: "Distrator um", certa: false }, { texto: "Distrator dois", certa: false }, { texto: "Distrator três", certa: false }];
+const qA = { trecho: A, enunciado: "Qual é o prazo da pretensão de reparação civil?", alternativas: alts("Prescreve em três anos"), justificativa: "A reparação civil prescreve em três anos." };
+const qB = { trecho: B, enunciado: "João foi inscrito indevidamente em cadastro de inadimplentes. Precisa provar o prejuízo?", alternativas: alts("Não, o dano moral dispensa prova do prejuízo"), justificativa: "Na inscrição indevida, o dano moral dispensa prova do prejuízo." };
+const qC = { trecho: C, enunciado: "O que caracteriza a responsabilidade objetiva?", alternativas: alts("A dispensa da demonstração de culpa"), justificativa: "A responsabilidade objetiva dispensa a culpa." };
+// As que a conferência tem de barrar: sem gabarito, trecho inventado, artigo fora da fonte, repetida.
+const RUINS = [
+  { ...qC, enunciado: "RUIM sem gabarito?", alternativas: alts("x").map((a) => ({ texto: a.texto, certa: false })) },
+  { ...qC, enunciado: "RUIM trecho inventado?", trecho: "frase que não consta de lugar nenhum do material" },
+  { ...qA, enunciado: "RUIM artigo fora da fonte?", justificativa: "Conforme o art. 944." },
+  { ...qA, enunciado: "RUIM repetida?" },
+];
+const item = (trecho, afirmacao, gabarito, justificativa) => ({ trecho, afirmacao, gabarito, justificativa });
+const ceA = item(A, "A pretensão de reparação civil prescreve em cinco anos.", "errado", "Prescreve em três anos.");
+const ceB = item(B, "Na inscrição indevida em cadastro de inadimplentes, o dano moral dispensa prova do prejuízo.", "certo", "O dano moral dispensa prova do prejuízo.");
+const ceRuim = item(C, "RUIM sem gabarito", "", "x");
+
+const ctx = await abrirPerfil("qd-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
+const corpos = []; let modo = "normal";
+await ctx.route("**/*", async (r) => {
+  const u = r.request().url();
+  if (!u.startsWith("https://generativelanguage.googleapis.com/")) return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort();
+  const corpo = r.request().postData() || "";
+  let b = {}; try { b = JSON.parse(corpo); } catch (_) {}
+  const sys = ((b.systemInstruction || {}).parts || []).map((x) => x.text).join("");
+  const txt = (b.contents || []).map((c) => (c.parts || []).map((x) => x.text).join("")).join("");
+  const json = (o) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 600 } }) });
+  const mc = /elaborador de questões/.test(sys), ce = /itens CERTO\/ERRADO/.test(sys);
+  if (mc || ce) {
+    corpos.push(corpo);
+    const correcao = /Esta é a CORREÇÃO/.test(txt);
+    if (modo === "cota" && correcao) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { message: "quota (simulado)" } }) });
+    if (modo === "troca" && u.includes("gemini-3.1-flash-lite")) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { message: "quota (simulado)" } }) });
+    if (/FONTE COMPLETA/.test(txt)) return json(ce ? { itens: [ceA, ceB] } : { questoes: [qA, qB, qC] });
+    return json(ce ? { itens: [ceA, ceB, ceRuim] } : { questoes: correcao ? RUINS : [qA, qB, ...RUINS] });
+  }
+  return json({});
+});
+const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
+await p.goto(APP + "/"); await p.waitForTimeout(2500); await popular(p);
+const ids = await p.evaluate(([curta, completa]) => {
+  const s = window.app.store; const st = s.get();
+  s.setConfig({ iaProvider: "gemini", iaKey: "chave-falsa-simulada", iaKeyReserva: "", iaModelo: "" });
+  st.concurso.banca = "Banca Sintética"; st.concurso.cargo = "Cargo do Órgão Sintético";
+  const t1 = st.topicos[0], t2 = st.topicos[1]; const id = (x) => (x && x.id) || x;
+  const m = curta.split(". ");
+  return {
+    rc: id(s.addResumo({ titulo: "Resumo curto VUNESP 2023", conteudoHTML: `<p>${curta}</p>`, topicoId: t1.id })),
+    rk: id(s.addResumo({ titulo: "Resumo completo sintético", conteudoHTML: `<p>${completa}</p>`, topicoId: t1.id })),
+    d: id(s.addDocumento({ titulo: "Prova VUNESP 2023", texto: curta, topicoId: t1.id })),
+    i: id(s.addIndicacao({ tipo: "lei", referencia: "Art. 1 (sintético)", texto: curta, topicoId: t1.id })),
+    m: id(s.addMapaMental({ titulo: "Mapa curto", arvore: { titulo: m[0], ramos: m.slice(1).map((f) => ({ titulo: f, ramos: [] })) }, topicoId: t1.id })),
+    t1: t1.id, t2: t2.id,
+  };
+}, [CURTA, COMPLETA]);
+
+const nQ = () => p.evaluate(() => window.app.store.get().questoes.length);
+const ultimas = (n0) => p.evaluate((n0) => window.app.store.get().questoes.slice(n0).map((q) => ({ e: q.enunciado, g: q.alternativas[q.gabarito], f: q.formato, banca: q.banca, nivel: q.nivel, j: q.justificativa, t: q.trecho, ger: q.geracao })), n0);
+const disparar = (expr) => p.evaluate(([e, ids]) => {
+  window.__q = null; const s = window.app.store;
+  Promise.resolve().then(() => new Function("s", "ids", "return (async () => " + e + ")()")(s, ids))
+    .then((r) => { window.__q = { n: Array.isArray(r) ? r.length : -1 }; }, (err) => { window.__q = { erro: (err && err.code) || String(err) }; });
+}, [expr, ids]);
+const desfecho = async () => { await p.waitForFunction(() => window.__q, null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => window.__q); };
+const janela = async () => { await p.waitForSelector(".fc-decisao", { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return j ? { txt: j.innerText.replace(/\s+/g, " "), botoes: [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() } : null; }); };
+const escolher = (v) => p.click(`.fc-decisao [data-v="${v}"]`);
+const fechar = async () => { for (let k = 0; k < 3 && (await p.locator(".modal-overlay, .janela-fluxo, [role=dialog]").count()); k++) { await p.keyboard.press("Escape"); await p.waitForTimeout(250); } };
+
+const J = JSON.stringify(CURTA);
+const CAMINHOS = [ // nome, expressão, formato, escolha, gravadas, máximo de pedidos à IA
+  ["trecho", `s.gerarQuestoesDeTrecho({ texto: ${J}, contexto: 'Prova VUNESP 2023', fonteId: ids.d, tipo: 'material', n: 5, dificuldade: 'dificil' })`, "mc", "criar", 2, 2],
+  ["material", "s.gerarQuestoesDeDoc(ids.d, 5)", "mc", "cancelar", 0, 2],
+  ["material C/E", "s.gerarQuestoesCEDeDoc(ids.d, 5)", "ce", "criar", 2, 2],
+  ["material em partes (laço da tela)", "s.gerarQuestoesDecidindo({ pedidos: 10, origem: {} }, async () => { await s.gerarQuestoesDeDoc(ids.d, 5); await s.gerarQuestoesDeDoc(ids.d, 5); })", "mc", "criar", 2, 3],
+  ["tópico", `s.gerarQuestoesDeTopico(ids.t1, ${J}, 5)`, "mc", "criar", 2, 2],
+  ["tópico C/E", `s.gerarQuestoesDeTopico(ids.t1, ${J}, 5, 'medio', null, 'ce')`, "ce", "criar", 2, 2],
+  ["vários tópicos", `s.gerarQuestoesDeTopicos(ids.t1, ${J}, [ids.t2], 10)`, "mc", "criar", 2, 3],
+  ["lei seca", "s.gerarQuestoesDeIndicacao(ids.i, 5)", "mc", "criar", 2, 2],
+  ["lei seca C/E", "s.gerarQuestoesDeIndicacao(ids.i, 5, 'medio', 'ce')", "ce", "criar", 2, 2],
+  ["mapa mental", "s.gerarQuestoesDeMapa(ids.m, 5)", "mc", "criar", 2, 2],
+  ["mapa mental C/E", "s.gerarQuestoesCEDeMapa(ids.m, 5)", "ce", "criar", 2, 2],
+  ["resumo", "s.gerarQuestoesDeResumo(ids.rc, 5)", "mc", "fontes", 0, 2],
+  ["resumo C/E", "s.gerarQuestoesCEDeResumo(ids.rc, 5)", "ce", "criar", 2, 2],
+  ["várias fontes", "(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, ['res:' + ids.rc, 'doc:' + ids.d]); return s.gerarQuestoesDeEscopo(e, 5); })()", "mc", "criar", 2, 9],
+];
+for (const [nome, expr, formato, escolha, esperado, maxIA] of CAMINHOS) {
+  const n0 = await nQ(), c0 = corpos.length;
+  await disparar(expr);
+  const j = await janela();
+  ok(`${nome}: pergunta antes de gravar, e nada é gravado com a janela aberta`, !!j && /(2 questões ficaram prontas|2 itens ficaram prontos), e você pediu (5|10)/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt) && (await nQ()) === n0, j ? j.txt.slice(0, 260) : "(sem janela)");
+  ok(`${nome}: no máximo uma correção no lote`, corpos.slice(c0).filter((c) => /Esta é a CORREÇÃO/.test(c)).length === 1 && corpos.length - c0 <= maxIA, String(corpos.length - c0));
+  if (nome === "trecho") {
+    ok("a janela diz o que descartou", /com defeito de formato ou de gabarito/.test(j.txt) && /sem apoio na fonte/.test(j.txt) && /repetida/.test(j.txt), j.txt);
+    await p.screenshot({ path: `${OUT}/questoes-decisao.png` });
+  }
+  if (!j) continue;
+  await escolher(escolha);
+  const f = await desfecho(); await p.waitForTimeout(250);
+  const nov = await ultimas(n0);
+  ok(`${nome}: «${escolha}» grava ${esperado}`, nov.length === esperado && (esperado ? f.n === esperado : f.erro === "FC_NADA_GRAVADO"), JSON.stringify(f) + " " + nov.length);
+  ok(`${nome}: nada barrado foi gravado, e o formato é o pedido`, nov.every((q) => !/RUIM/.test(q.e) && q.f === formato && !q.banca && q.t && q.j && q.ger.nivelPedido && q.ger.lote.modelos.length), JSON.stringify(nov).slice(0, 300));
+  if (formato === "mc" && esperado) ok(`${nome}: o gabarito acompanha o embaralhamento`, nov.every((q) => /três anos|dispensa prova/.test(q.g)), nov.map((q) => q.g).join(" | "));
+  if (escolha === "fontes") {
+    await p.waitForTimeout(600);
+    ok("«Acrescentar fontes» abre «Várias fontes» com a origem marcada", await p.evaluate((rid) => { const c = document.querySelector(`input[data-se="fonte"][value="res:${rid}"]`); return !!c && c.checked; }, ids.rc));
+    await fechar();
+  }
+}
+ok("D5: nenhum pedido leva banca, cargo, nome de arquivo ou ano de prova", corpos.length > 10 && !corpos.some((c) => /Banca Sintética|Órgão Sintético|VUNESP|Cebraspe|FGV|2023/i.test(c)), (corpos.join(" ").match(/.{40}(Banca Sintética|Órgão Sintético|VUNESP|Cebraspe|FGV|2023).{20}/i) || [""])[0]);
+
+// Cota esgotada no meio: oferece as prontas, diz o motivo e não sugere mais fontes.
+{
+  modo = "cota"; const n0 = await nQ();
+  await disparar("s.gerarQuestoesDeResumo(ids.rc, 5)");
+  const j = await janela();
+  ok("cota no meio: diz que a geração não terminou e por quê", !!j && /A geração não terminou: o limite de uso da IA foi atingido/.test(j.txt) && j.botoes === "criar,cancelar" && (await nQ()) === n0, JSON.stringify(j));
+  await p.screenshot({ path: `${OUT}/questoes-decisao-cota.png` });
+  await escolher("criar"); await desfecho(); ok("cota no meio: «Criar» grava as 2 prontas", (await nQ()) === n0 + 2);
+  modo = "normal";
+}
+// Lote completo, com o modelo configurado fora do ar: grava direto e a tela diz quem respondeu.
+for (const [m, nome] of [["normal", "modelo configurado"], ["troca", "outro modelo"]]) {
+  modo = m; const n0 = await nQ();
+  await p.evaluate(() => { window.__lote = window.app.store.iniciarLoteGeracao("do resumo sintético"); });
+  await disparar("s.gerarQuestoesDeResumo(ids.rk, 3, 'dificil')");
+  const f = await desfecho();
+  await p.evaluate(() => { const s = window.app.store; s.encerrarLoteGeracao(); window.app.navigate("pratica", { lote: window.__lote, loteRotulo: "do resumo sintético" }); });
+  await p.waitForSelector(".lote-banner"); await p.waitForTimeout(400);
+  const b = await p.evaluate(() => { const x = document.querySelector(".lote-banner"); return { txt: x.innerText.replace(/\s+/g, " "), dica: (x.querySelector(".info-dica") || { getAttribute: () => "" }).getAttribute("data-tip") }; });
+  const nov = await ultimas(n0);
+  ok(`${nome}: lote completo grava direto, sem janela`, f.n === 3 && nov.length === 3 && !(await p.locator(".fc-decisao").count()), JSON.stringify(f));
+  ok(`${nome}: registra nível pedido, tempo e custo, sem carimbar o selo de nível`, nov.every((q) => q.ger.nivelPedido === "dificil" && !q.nivel && q.ger.lote.usd > 0 && q.ger.lote.ms >= 0), JSON.stringify(nov[0] && nov[0].ger));
+  ok(`${nome}: o «i» do aviso traz modelo, tempo e custo, e não promete conferência de mérito`, /gemini-/.test(b.dica) && /custo estimado de US\$/.test(b.dica) && /não o mérito/.test(b.dica), b.dica);
+  ok(`${nome}: ${m === "troca" ? "a troca aparece na tela" : "sem aviso de troca"}`, /não respondeu a tudo/.test(b.txt) === (m === "troca"), b.txt);
+  if (m === "normal") {
+    // Responder mostra a justificativa também na múltipla escolha.
+    await p.locator('.alt-btn[data-action="responder"]').first().click(); await p.waitForTimeout(400);
+    ok("múltipla escolha: a justificativa aparece depois da resposta", /Justificativa:/.test(await p.locator(".ce-justif").first().innerText().catch(() => "")));
+  }
+}
+modo = "normal";
+// Segunda geração antes de a primeira terminar: recusada com aviso; a primeira não perde nada.
+{
+  const n0 = await nQ();
+  const r = await p.evaluate(async (ids) => {
+    const s = window.app.store;
+    s.iniciarLoteGeracao("primeira"); const a = s.gerarQuestoesDeResumo(ids.rk, 3);
+    s.iniciarLoteGeracao("segunda"); let e = ""; try { await s.gerarQuestoesDeResumo(ids.rk, 3); } catch (x) { e = (await import("/src/util.js")).humanizarErroIA(x); }
+    s.encerrarLoteGeracao(); const k = (await a).length; s.encerrarLoteGeracao(); return { e, k };
+  }, ids);
+  ok("duas gerações ao mesmo tempo: a segunda é recusada com aviso, a primeira fica inteira", /Já há questões sendo geradas/.test(r.e) && r.k === 3 && (await nQ()) === n0 + 3, JSON.stringify(r));
+}
+// Dispositivo sem texto: erro claro, sem chamar a IA.
+{
+  const c0 = corpos.length;
+  await p.evaluate(() => { const s = window.app.store; window.__ind = s.addIndicacao({ tipo: "lei", referencia: "Art. 2 (sem texto)", texto: "", topicoId: null }); });
+  const e = await p.evaluate(async () => { const s = window.app.store; const i = window.__ind; try { await s.gerarQuestoesDeIndicacao((i && i.id) || i, 2); return ""; } catch (x) { return (await import("/src/util.js")).humanizarErroIA(x); } });
+  ok("dispositivo sem texto: avisa e não chama a IA", /está sem o texto/.test(e) && corpos.length === c0, e);
+}
+ok("sem erro de JavaScript", !erros.length, erros.join(" | "));
+await ctx.close();
+const f = res.filter((l) => l.startsWith("FALHA")).length;
+console.log(`\n${res.length - f} OK, ${f} FALHA`); process.exit(f ? 1 : 0);

@@ -1148,7 +1148,7 @@ export default function renderDocumentos(root, app) {
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(
-        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, fn) : fn(id, n, dificuldade, escopo.bloco),
+        () => escopo.blocos ? store.gerarQuestoesDecidindo({ pedidos: n, formato: ce ? "ce" : "mc", dificuldade, origem: { preSel: ["doc:" + id] } }, () => gerarPorBlocos(id, escopo.blocos, n, dificuldade, fn)) : fn(id, n, dificuldade, escopo.bloco),
         { botao: el, msg: ce ? "Gerando itens Certo/Errado…" : "Gerando questões…" }
       );
       store.encerrarLoteGeracao();
@@ -1168,7 +1168,7 @@ export default function renderDocumentos(root, app) {
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
       const lote = store.iniciarLoteGeracao(rot);
       const itens = await comOcupado(
-        () => escopo.blocos ? gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarQuestoesCEDeDoc.bind(store)) : store.gerarQuestoesCEDeDoc(id, n, dificuldade, escopo.bloco),
+        () => escopo.blocos ? store.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { preSel: ["doc:" + id] } }, () => gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarQuestoesCEDeDoc.bind(store))) : store.gerarQuestoesCEDeDoc(id, n, dificuldade, escopo.bloco),
         { botao: el, msg: "Gerando itens Certo/Errado…" }
       );
       store.encerrarLoteGeracao();

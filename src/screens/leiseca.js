@@ -345,7 +345,7 @@ function renderIndicacoes(root, app, tipo) {
     // Progresso narrado: a geração itera artigo a artigo (lenta); o rótulo do toast é
     // atualizado a cada item — e o corte de 12 é avisado ANTES, não depois.
     const fim = toastCarregando(opts.regenerate && itens.length > 12 ? "Gerando Certo/Errado… (limite de 12 por vez)" : "Preparando o treino…");
-    let fila = [];
+    let fila = [], pedidos = 0, prontos = 0;
     try {
       let i = 0;
       for (const it of alvo) {
@@ -356,11 +356,13 @@ function renderIndicacoes(root, app, tipo) {
           if (opts.regenerate) store.limparTreinoDeIndicacao(it.id);
           fim(`Gerando Certo/Errado… ${i}/${alvo.length}`);
           try { q = await store.gerarTreinoDeIndicacao(it.id, opts.n || 4, opts.dificuldade || "medio"); } catch (e) { console.error(e); }
+          pedidos += opts.n || 4; prontos += q.length;
         }
         fila = fila.concat(q.map((x) => x.id));
       }
     } finally { fim(); }
     if (!fila.length) return toast("Não consegui montar o treino agora.", "erro");
+    if (prontos < pedidos) toast(`Saíram ${prontos} de ${pedidos} itens novos: os outros vieram com defeito ou a IA não respondeu.`);
     app.navigate("pratica-ce", { focoErrosIds: fila });
   };
 
@@ -407,17 +409,26 @@ function renderIndicacoes(root, app, tipo) {
     const lote = store.iniciarLoteGeracao(rot);
     const fim = toastCarregando(itens.length > 12 ? "Gerando questões com IA… (limite de 12 por vez)" : "Gerando questões de múltipla escolha com IA…");
     if (el) { el.classList.add("carregando"); el.disabled = true; el.setAttribute("aria-busy", "true"); }
-    let total = 0;
+    let total = 0, semGravar = false;
     try {
-      let i = 0;
-      for (const it of alvo) { fim(`Gerando questões com IA… ${++i}/${alvo.length}`); try { const qs = await store.gerarQuestoesDeIndicacao(it.id, n, dificuldade, formato); total += qs.length; } catch (e) { console.error(e); } }
+      // Vários dispositivos: UMA decisão para o conjunto. Se a IA parar no meio (cota), a janela diz
+      // e oferece as que ficaram prontas.
+      const gravadas = await store.gerarQuestoesDecidindo({ pedidos: n * alvo.length, formato, dificuldade, origem: {} }, async () => {
+        let i = 0;
+        for (const it of alvo) { fim(`Gerando questões com IA… ${++i}/${alvo.length}`); await store.gerarQuestoesDeIndicacao(it.id, n, dificuldade, formato); }
+      });
+      total = gravadas.length;
+    } catch (e) {
+      semGravar = true;
+      if (!e || e.code !== "FC_NADA_GRAVADO") { console.error(e); toast(humanizarErroIA(e), "erro"); }
     } finally {
       fim();
       if (el) { el.classList.remove("carregando"); el.disabled = false; el.removeAttribute("aria-busy"); }
       store.encerrarLoteGeracao();
     }
+    if (semGravar) return;
     toast(total ? `${plural(total, "questão gerada", "questões geradas")}${itens.length > 12 ? " (12 primeiros do escopo)" : ""}.` : "A IA não retornou questões. Confira se os artigos têm texto.", total ? "ok" : "erro");
-    if (total) app.navigate("pratica", { lote, loteRotulo: rot }); // abre mostrando só as recém-geradas
+    if (total) app.navigate(formato === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot }); // abre mostrando só as recém-geradas
   };
 
   // Painel de REVISÃO de marcas nos itens abertos (Fase 5: semPinceis — só os modos Texto/

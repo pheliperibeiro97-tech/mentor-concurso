@@ -4,10 +4,11 @@
 // Itens C/E são modelados como questão de 2 alternativas ["Certo","Errado"],
 // então tentativas, Caderno de Erros e Acompanhamento funcionam igual.
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
-import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, pedirTexto, focarItem, explicacaoIAHTML, abrirJanela , plural, comOcupado } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, pedirTexto, focarItem, explicacaoIAHTML, abrirJanela , plural, comOcupado, dicaInfo } from "../ui.js";
 import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { icone } from "../icones.js";
+import { avisoModelo, detalheLote } from "../questoes-conferencia.js";
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
@@ -153,6 +154,7 @@ function renderTreino(root, app, formato) {
   const questoes = st.questoes
     .filter((q) => !q.treino && ehDoFormato(q, formato) && (!s.filtroLote || q.geracaoId === s.filtroLote) && questaoNoFiltro(q, s.filtroTop.sel) && (s.filtroStatus === "todas" || statusQuestao(st, q) === s.filtroStatus))
     .sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || "")); // recém-criadas primeiro (padrão)
+  const loteReg = s.filtroLote ? store.registroGeracao(s.filtroLote) : null; // modelo, tempo e custo do lote
   const nErradas = st.questoes.filter((q) => !q.treino && ehDoFormato(q, formato) && statusQuestao(st, q) === "errei").length;
   // Fila inteligente do herói "Praticar agora": dentro do FILTRO atual, erradas primeiro,
   // depois pendentes, e por fim as já acertadas (revisão). O herói só aparece se houver
@@ -196,7 +198,7 @@ function renderTreino(root, app, formato) {
     </div>
     ${filtroTopicosPainelHTML(st, s.filtroTop.sel, s.filtroTop.aberto)}
 
-    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.</span><button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div>` : ""}
+    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? `${loteReg.trocou ? " " + esc(avisoModelo(loteReg)) : ""} ${dicaInfo(detalheLote(loteReg), { assunto: "como foram geradas" })}` : ""}</span><button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div>` : ""}
 
     ${nPraticar ? `
     <section class="card foco-hero pratica-hero">
@@ -353,7 +355,7 @@ function renderTreino(root, app, formato) {
               const nivel = jan.querySelector("#qe-nivel").value || null;
               if (alts.length < 2) return toast("Informe ao menos 2 alternativas (uma por linha).", "erro");
               if (!gab || gab < 1 || gab > alts.length) return toast(`Gabarito deve ser entre 1 e ${alts.length}.`, "erro");
-              store.editarQuestao(id, { enunciado: enun, alternativas: alts, gabarito: gab - 1, topicoId, nivel, referencia });
+              store.editarQuestao(id, { enunciado: enun, alternativas: alts, gabarito: gab - 1, justificativa: jan.querySelector("#qe-justif").value.trim(), topicoId, nivel, referencia });
             }
             toast(formato === "ce" ? "Item atualizado." : "Questão atualizada.");
             fechar();
@@ -598,6 +600,7 @@ function editFormHTML(st, q, opcoesVincular, formato) {
       <label>Alternativas (uma por linha)
         <textarea id="qe-alts" rows="4">${esc(q.alternativas.join("\n"))}</textarea>
       </label>
+      <label>Justificativa (opcional) <textarea id="qe-justif" rows="2">${esc(q.justificativa || "")}</textarea></label>
       <div class="form-row">
         <label>Nº da alternativa correta <input id="qe-gab" type="number" min="1" value="${q.gabarito + 1}" /></label>
         <label class="u-grow-2">Referência (opcional) <input id="qe-ref" type="text" value="${esc(q.referencia || "")}" placeholder="Ex.: Q12345 · Prova VUNESP 2023 · art. 1.003 CPC" /></label>
@@ -664,7 +667,7 @@ function questaoHTML(st, q, formato, s) {
   let feedback = "";
   let cardAcoes = "";
   if (respondida) {
-    const justif = ce && q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "";
+    const justif = q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "";
     if (ultima.acertou) {
       feedback = `<div class="feedback ok">${icone("check")} Você acertou.</div>${justif}
         <div class="duvida-row">
@@ -859,7 +862,7 @@ function focoQuestaoHTML(st, q, formato, s) {
 
   let feedback = "";
   if (respondida) {
-    const justif = ce && q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "";
+    const justif = q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "";
     feedback = `
       <div class="fq-qfeedback">
         <div class="feedback ${ultima.acertou ? "ok" : "erro"}">${icone(ultima.acertou ? "check" : "x")} ${ultima.acertou ? "Você acertou." : "Resposta incorreta. Salva no Caderno de Erros."}</div>

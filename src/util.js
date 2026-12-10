@@ -15,7 +15,7 @@ export function humanizarErroIA(e) {
   const msg = (e && e.message) || "";
   // Teto de gasto definido pelo próprio usuário: a mensagem já diz o que fazer, e "tente de novo"
   // seria falso (de novo bate no mesmo teto).
-  if (code === "TETO_IA") return msg;
+  if (code === "TETO_IA" || code === "GERACAO_EM_CURSO" || code === "SEM_TEXTO") return msg;
   if (status === 429 || /quota|resource.?exhausted/i.test(msg))
     return "Minha cota grátis deste modelo esgotou por agora. Já tentei os modelos reserva: aguarde ~1 minuto ou troque o modelo em Configurações → IA.";
   if (status === 401 || status === 403)
