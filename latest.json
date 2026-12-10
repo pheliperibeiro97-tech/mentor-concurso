@@ -1,11 +1,11 @@
 {
-  "version": "0.33.0",
-  "notes": "Mentor novo: proposta curta, você decide cada tarefa.",
-  "pub_date": "2026-12-09T15:14:50Z",
+  "version": "0.33.1",
+  "notes": "Modo foco completo no celular e telas alinhadas.",
+  "pub_date": "2026-12-10T01:53:17Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmh4c2hLZDhuVzZpRGJZNkROeW9la2lhamkzanc4eVJnTkVhQW14ZG5LeUdwZ2I0UzVtZHdqQk82SmdRcDhIZk5rbWdxMFYrMGUzNnRBSEVveXV6NVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODI5MjgyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzMuMF94NjQtc2V0dXAuZXhlCkVOR1YrSXV2NFExUVFqaHdXakcyWkdERTZHZkpMOEVoczAwdUlzd0JVR0pmQ0h6WkkxbndGUzc5OU5RSkNyYTd3RHZEbzhSVmhCSjZSWmxPTTVBZkF3PT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.33.0/Mentor.Concurso_0.33.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm5rdU5LTnR3QjZuRG5XWjVFS1VFOUIwTWF5QUV6MkNvQmpyNUZYWSs5UDdwMnhuQS9sRzkrNTVaUlg4MjFTencxeWdudHJXQUxCb1ZlUDhpSi90L3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODY3NTgyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzMuMV94NjQtc2V0dXAuZXhlCjZJOFUxVnRScXQwbXVjSHJsamtHc3p1Q3p3TEprUnBoUzNNWHdaYkwrQ3F3aUtDNmVYYXAzUmJGRzlZckx2ZzNrUXgyUTBXdUQ5OHZqQkRhYWhYSUNRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.33.1/Mentor.Concurso_0.33.1_x64-setup.exe"
     }
   }
 }
