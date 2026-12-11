@@ -27,7 +27,7 @@ const alts = (certa) => [
 ];
 const qA = { regras: [A, B], trecho: A, enunciado: "Qual é o prazo da pretensão de reparação civil?", alternativas: alts("Prescreve em três anos"), justificativa: "A reparação civil prescreve em três anos." };
 const qB = { regras: [B, A], trecho: B, enunciado: "João foi inscrito indevidamente em cadastro de inadimplentes. Precisa provar o prejuízo?", alternativas: alts("Não, o dano moral dispensa prova do prejuízo"), justificativa: "Na inscrição indevida, o dano moral dispensa prova do prejuízo." };
-const qC = { regras: [C, A], trecho: C, enunciado: "O que caracteriza a responsabilidade objetiva?", alternativas: alts("A dispensa da demonstração de culpa"), justificativa: "A responsabilidade objetiva dispensa a culpa." };
+const qC = { regras: [C, A, B], trecho: C, enunciado: 'Considere o trecho: "A responsabilidade objetiva dispensa a demonstração de culpa do agente". O que caracteriza essa responsabilidade?', alternativas: alts("A dispensa da demonstração de culpa"), justificativa: "A responsabilidade objetiva dispensa a culpa." };
 // As que a conferência tem de barrar: sem gabarito, trecho inventado, artigo fora da fonte, repetida.
 const RUINS = [
   { ...qC, enunciado: "RUIM sem gabarito?", alternativas: alts("x").map((a) => ({ texto: a.texto, certa: false })) },

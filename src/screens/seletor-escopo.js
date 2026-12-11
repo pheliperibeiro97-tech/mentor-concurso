@@ -16,6 +16,10 @@
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar, ehRecusa, notaRecusaHTML } from "../ui.js";
 import { NIVEIS_DIFICULDADE, normalizarDificuldade as nivelLegado } from "../niveis.js";
+import {
+  MODALIDADES, ESTILOS_GERACAO, normalizarModalidades, rotuloModalidade,
+  temJurisprudencia, resolverModalidadesParaFonte, normalizarEstilo, perfilEstilo, sugerirEstiloPorBanca,
+} from "../modalidades-banca.js";
 import { planoDoResumo } from "../ia-provider.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
 import { lerArquivoFonte } from "../leitura-fontes.js";
@@ -27,8 +31,8 @@ import { icone } from "../icones.js";
 // Cada tipo sabe seu rótulo, padrão de quantidade e como gerar/extrair pelo store.
 const TIPOS = {
   flashcards: { rotulo: "flashcards", unidade: ["flashcard", "flashcards"], padrao: 6, pedeQuantidade: true, gerar: (s, e, n, d) => s.gerarFlashcardsDeEscopo(e, n, d), extrair: null },
-  questoes: { rotulo: "questões", unidade: ["questão", "questões"], padrao: 5, pedeQuantidade: true, gerar: (s, e, n, d) => s.gerarQuestoesDeEscopo(e, n, d), extrair: (s, e) => s.extrairQuestoesDeEscopo(e) },
-  ce: { rotulo: "itens Certo/Errado", unidade: ["item Certo/Errado", "itens Certo/Errado"], padrao: 6, pedeQuantidade: true, gerar: (s, e, n, d) => s.gerarQuestoesCEDeEscopo(e, n, d), extrair: (s, e) => s.extrairQuestoesCEDeEscopo(e) },
+  questoes: { rotulo: "questões", unidade: ["questão", "questões"], padrao: 5, pedeQuantidade: true, gerar: (s, e, n, d, op) => s.gerarQuestoesDeEscopo(e, n, d, op), extrair: (s, e) => s.extrairQuestoesDeEscopo(e) },
+  ce: { rotulo: "itens Certo/Errado", unidade: ["item Certo/Errado", "itens Certo/Errado"], padrao: 6, pedeQuantidade: true, gerar: (s, e, n, d, op) => s.gerarQuestoesCEDeEscopo(e, n, d, op), extrair: (s, e) => s.extrairQuestoesCEDeEscopo(e) },
   // Mapa: UM mapa por vez (pedir «quantos mapas» confundia mais do que ajudava).
   mapa: { rotulo: "mapa mental", unidade: ["mapa", "mapas"], padrao: 1, pedeQuantidade: false, semNivel: true, gerar: async (s, e) => [await s.gerarMapaMentalDeEscopo(e)].filter(Boolean), extrair: null },
   resumo: { rotulo: "resumo", unidade: ["resumo", "resumos"], padrao: 1, pedeQuantidade: false, semNivel: true, gerar: (s, e) => s.gerarResumoDeEscopo(e), extrair: null },
@@ -112,6 +116,8 @@ export function abrirSeletorEscopo(app, o = {}) {
     modo: modoInicial, // "material" | "varias" | "trecho"
     docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
     n: o.n || prefDe(tipo).n || cfg.padrao, dificuldade: nivelLegado(o.dificuldade || prefDe(tipo).dificuldade || "medio"),
+    modalidades: normalizarModalidades(o.modalidades || prefDe(tipo).modalidades || ["mista"]),
+    estiloQuestao: normalizarEstilo(o.estilo || prefDe(tipo).estilo || "geral"),
     // v0.24 (G10): como o resumo sai. Sempre visível no resumo (nada escondido em «Ajustar»).
     profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
     estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
@@ -141,15 +147,57 @@ export function abrirSeletorEscopo(app, o = {}) {
     tipo = t; cfg = TIPOS[t];
     estado.n = prefDe(t).n || cfg.padrao;
     estado.dificuldade = nivelLegado(prefDe(t).dificuldade || "medio");
+    if (t === "questoes" || t === "ce") {
+      estado.modalidades = normalizarModalidades(prefDe(t).modalidades || ["mista"]);
+      estado.estiloQuestao = normalizarEstilo(prefDe(t).estilo || "geral");
+    }
   };
   const lembrar = () => {
     const p = lerPrefs();
     p.modo = estado.modo === "trecho" ? p.modo : estado.modo;
-    if (cfg.pedeQuantidade) p[tipo] = { n: estado.n, dificuldade: estado.dificuldade };
+    if (cfg.pedeQuantidade) {
+      p[tipo] = {
+        n: estado.n,
+        dificuldade: estado.dificuldade,
+        ...(tipo === "questoes" || tipo === "ce" ? { modalidades: estado.modalidades, estilo: estado.estiloQuestao } : {}),
+      };
+    }
     if (tipo === "questoes" || tipo === "ce") p.formatoQuestao = tipo === "ce" ? "ce" : "mc";
     if (tipo === "resumo") p.resumo = { profundidade: estado.profundidade, estilo: estado.estilo, forma: [...estado.forma], montagem: semIA ? (p.resumo && p.resumo.montagem) || "ia" : estado.montagem };
     gravarPrefs(p);
   };
+
+  // Heurística textual local para saber se a fonte atual tem menção detectável a tribunal/súmula.
+  // Retorna true | false | null (null = fonte ainda não escolhida ou conteúdo pendente de download).
+  function fonteTemJuris(st) {
+    if (estado.modo === "trecho") return temJurisprudencia(trecho && trecho.texto);
+    if (estado.modo === "material") {
+      if (!estado.docId) return null;
+      const doc = (st.documentos || []).find((d) => d.id === estado.docId);
+      if (!doc || store.conteudoPendente(doc)) return null;
+      if (estado.matBlocos.length) {
+        const e = escopoAtual();
+        return e && e.texto ? temJurisprudencia(e.texto) : false;
+      }
+      return temJurisprudencia(doc.texto || "");
+    }
+    if (!estado.sel.size) return null;
+    for (const id of estado.sel) {
+      if (id.startsWith("juris:")) return true;
+      if (id.startsWith("doc:")) {
+        const doc = (st.documentos || []).find((d) => d.id === id.slice(4));
+        if (doc && store.conteudoPendente(doc)) return null;
+        if (doc && temJurisprudencia(doc.texto || "")) return true;
+      } else if (id.startsWith("res:")) {
+        const res = (st.resumos || []).find((r) => r.id === id.slice(4));
+        if (res && temJurisprudencia(res.conteudoHTML || res.texto || "")) return true;
+      } else if (id.startsWith("arq:")) {
+        const arq = estado.arquivos[id.slice(4)];
+        if (arq && temJurisprudencia(arq.texto || "")) return true;
+      }
+    }
+    return false;
+  }
 
   // Rótulo do lote: a tela de destino abre mostrando SÓ o que acabou de ser gerado.
   const rotuloLote = (escopo) => `de «${String((escopo && escopo.contexto) || "material").slice(0, 40)}»`;
@@ -210,7 +258,10 @@ export function abrirSeletorEscopo(app, o = {}) {
         };
         rerender();
       }
-      res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade);
+      const opGerar = (tipo === "questoes" || tipo === "ce")
+        ? { modalidades: estado.modalidades, estilo: estado.estiloQuestao }
+        : undefined;
+      res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade, opGerar);
       qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
       const inc = tipo === "resumo" && res && res.origem && res.origem.incompleto;
       if (!qtd) toast("A IA não retornou nada.", "erro");
@@ -220,6 +271,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     } catch (e) {
       if (e && e.code === "CANCELADO") toast("Resumo cancelado: nada foi salvo.");
       else if (e && e.code === "FC_NADA_GRAVADO") { /* a janela de decisão já disse */ }
+      else if (e && e.code === "MODALIDADE_INDISPONIVEL") recusar(e);
       else if (ehRecusa(e)) recusar(e);
       else toast(humanizarErroIA(e), "erro");
     } finally {
@@ -519,11 +571,21 @@ export function abrirSeletorEscopo(app, o = {}) {
 
   // Linha recolhida dos ajustes + painel. v0.26: controles segmentados de mesma altura (antes,
   // pílulas largas e um campo de número de outra altura, desalinhado ao lado delas).
-  function ajustesHTML(st) {
+  function ajustesHTML(st, statusMod = null) {
+    const ehQ = tipo === "questoes" || tipo === "ce";
     const partes = [];
-    if (tipo === "questoes" || tipo === "ce") partes.push(tipo === "ce" ? "Certo/Errado" : "Múltipla escolha");
+    if (ehQ) partes.push(tipo === "ce" ? "Certo/Errado" : "Múltipla escolha");
     if (cfg.pedeQuantidade) partes.unshift(plural(estado.n, cfg.unidade[0], cfg.unidade[1]));
     if (!cfg.semNivel) partes.push((NIVEIS.find((x) => x[0] === estado.dificuldade) || NIVEIS[1])[1]);
+    if (ehQ) {
+      const modsVis = statusMod && !statusMod.bloqueada ? statusMod.modalidades : estado.modalidades;
+      if (modsVis.length && !(modsVis.length === 1 && modsVis[0] === "mista")) {
+        partes.push(modsVis.length === 1 ? rotuloModalidade(modsVis[0]) : `${modsVis.length} modalidades`);
+      }
+      if (estado.estiloQuestao && estado.estiloQuestao !== "geral") {
+        partes.push(perfilEstilo(estado.estiloQuestao).rotCurto);
+      }
+    }
     const cads = st.cadernos || [];
     if (tipo === "resumo" && cads.length) { const c = cads.find((x) => x.id === estado.cadernoId); partes.push(c ? `no caderno «${c.nome}»` : "sem caderno"); }
     if (tipo === "resumo") partes.unshift(...(semMontagemIA() ? ["Organizar sem IA"] : [(PROFUNDIDADES_RESUMO[estado.profundidade] || PROFUNDIDADES_RESUMO.equilibrado).nome, estado.estilo === "texto" ? "Texto guiado" : "Tópicos"]));
@@ -533,12 +595,51 @@ export function abrirSeletorEscopo(app, o = {}) {
     const seg = (rotulo, se, ops, atual) => `<div class="est-segm" role="group" aria-label="${esc(rotulo)}">${ops.map(([v, r]) => `<button type="button" class="${String(atual) === String(v) ? "on" : ""}" data-se="${se}" data-v="${v}" aria-pressed="${String(atual) === String(v)}">${r}</button>`).join("")}</div>`;
     const linha = (rot, html) => `<div class="est-aj-linha"><span class="est-aj-rot">${rot}</span><div class="est-aj-ops">${html}</div></div>`;
     const ajustar = tipo === "resumo" && !cads.length ? "" : `<button type="button" class="est-aj-btn" data-se="ajustar" aria-expanded="${estado.ajustes}">${icone(estado.ajustes ? "chevron-up" : "sliders-horizontal")} ${estado.ajustes ? "Fechar" : "Ajustar"}</button>`;
+
+    let modHTML = "", estHTML = "", avisoModHTML = "";
+    if (ehQ) {
+      const temJuris = statusMod ? statusMod.temJuris : null;
+      const jurisIndisp = temJuris === false;
+      const chipsMod = MODALIDADES.map((m) => {
+        const ativa = estado.modalidades.includes(m.v);
+        const desab = m.v === "jurisprudencial" && jurisIndisp && !ativa;
+        const tip = m.v === "jurisprudencial" && jurisIndisp
+          ? "Indisponível: não detectamos referência a tribunal ou súmula nesta fonte."
+          : m.desc;
+        return `<button type="button" class="chip${ativa ? " on" : ""}${m.v === "jurisprudencial" && jurisIndisp ? " is-indisp" : ""}" data-se="modalidade" data-v="${m.v}" aria-pressed="${ativa}" ${desab ? 'disabled aria-disabled="true"' : ""} title="${esc(tip)}">${esc(m.rot)}</button>`;
+      }).join("");
+      modHTML = linha("Modalidade", `<div class="nivel-chips est-chips" role="group" aria-label="Modalidade das questões">${chipsMod}</div>`);
+
+      if (statusMod && statusMod.bloqueada) {
+        avisoModHTML = `<p class="est-aviso-mod is-bloq" role="status">${icone("triangle-alert")}<span>A modalidade <b>Jurisprudencial</b> não está disponível porque não detectamos referência a tribunal ou súmula nesta fonte. Escolha outra modalidade ou <button type="button" class="lnk" data-se="mod-mista">usar Mista</button>.</span></p>`;
+      } else if (statusMod && statusMod.removidas && statusMod.removidas.length) {
+        const restRot = statusMod.modalidades.map(rotuloModalidade).join(", ");
+        avisoModHTML = `<p class="est-aviso-mod" role="status">${icone("info")}<span><b>Jurisprudencial</b> foi retirada para esta fonte (sem referência detectável a tribunal ou súmula). A geração seguirá com: ${esc(restRot)}.</span></p>`;
+      }
+
+      const opsEst = ESTILOS_GERACAO.map((e) => [e.v, tipo === "ce" ? e.rot.replace(/\s*\(\d+\s*opções\)/, "") : e.rot, e.desc]);
+      const chipsEst = opsEst.map(([v, r, d]) => `<button type="button" class="chip${estado.estiloQuestao === v ? " on" : ""}" data-se="estilo-q" data-v="${v}" aria-pressed="${estado.estiloQuestao === v}" title="${esc(d)}">${esc(r)}</button>`).join("");
+      const sug = sugerirEstiloPorBanca(st.concurso && st.concurso.banca);
+      const sugPerf = sug ? perfilEstilo(sug) : null;
+      const rotSug = sugPerf ? (tipo === "ce" ? sugPerf.rot.replace(/\s*\(\d+\s*opções\)/, "") : sugPerf.rot) : "";
+      const notaEstilo = sugPerf
+        ? (estado.estiloQuestao === sug
+          ? `<p class="est-desc est-estilo-nota">Sugestão aplicada para o seu concurso (você pode voltar a <b>Geral</b> acima).</p>`
+          : `<p class="est-desc est-estilo-nota">Sugestão para o seu concurso: <b>${esc(rotSug)}</b>. <button type="button" class="lnk" data-se="estilo-sug" data-v="${sug}">Aplicar</button></p>`)
+        : `<p class="est-desc est-estilo-nota">${esc(perfilEstilo(estado.estiloQuestao).desc)}</p>`;
+      estHTML = linha("Estilo", `<div class="nivel-chips est-chips" role="group" aria-label="Estilo da questão">${chipsEst}</div>${notaEstilo}`);
+    }
+
     return `<div class="cfg-resumo est-ajustes"><span class="est-aj-resumo">${partes.map((p) => `<span class="est-aj-pill">${esc(p)}</span>`).join("")}</span>${irComo}${ajustar}</div>
+      ${!estado.ajustes && avisoModHTML ? avisoModHTML : ""}
       <div class="cfg-painel est-aj-painel" ${estado.ajustes ? "" : "hidden"}>
-        ${tipo === "questoes" || tipo === "ce" ? linha("Tipo", seg("Tipo de questão", "tipoq", [["questoes", "Múltipla escolha"], ["ce", "Certo/Errado"]], tipo)) : ""}
+        ${ehQ ? linha("Tipo", seg("Tipo de questão", "tipoq", [["questoes", "Múltipla escolha"], ["ce", "Certo/Errado"]], tipo)) : ""}
         ${cfg.pedeQuantidade ? linha("Quantidade", `${seg("Quantidade", "nq", [3, 5, 10, 15].map((q) => [q, q]), [3, 5, 10, 15].includes(estado.n) ? estado.n : "")}
           <div class="est-qtd" role="group" aria-label="Outra quantidade"><button type="button" data-se="n-passo" data-v="-1" aria-label="Uma a menos" ${estado.n <= 1 ? "disabled" : ""}>${icone("minus")}</button><input type="number" data-se="n" min="1" max="30" value="${estado.n}" aria-label="Quantidade" /><button type="button" data-se="n-passo" data-v="1" aria-label="Uma a mais" ${estado.n >= 30 ? "disabled" : ""}>${icone("plus")}</button></div>`) : ""}
         ${!cfg.semNivel ? linha("Nível", seg("Nível", "nivel", NIVEIS, estado.dificuldade)) : ""}
+        ${modHTML}
+        ${avisoModHTML}
+        ${estHTML}
         ${tipo === "resumo" && cads.length ? `<label class="est-campo">Guardar no caderno <select data-se="caderno"><option value="">Sem caderno</option>${cads.map((c) => ({ id: c.id, rot: caminho(c) })).sort((a, b) => a.rot.localeCompare(b.rot, "pt-BR")).map((x) => `<option value="${esc(x.id)}" ${estado.cadernoId === x.id ? "selected" : ""}>${esc(x.rot)}</option>`).join("")}</select></label>` : ""}
       </div>`;
   }
@@ -557,14 +658,20 @@ export function abrirSeletorEscopo(app, o = {}) {
       rerender = ctx.rerender;
       fecharJanela = ctx.fechar;
       const st = store.get();
-      const podeGerar = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : !!estado.docId;
+      const ehQ = tipo === "questoes" || tipo === "ce";
+      const temJuris = ehQ ? fonteTemJuris(st) : null;
+      const statusMod = ehQ
+        ? { temJuris, ...(temJuris === false ? resolverModalidadesParaFonte(estado.modalidades, { comFonte: true, temJuris: false }) : { modalidades: estado.modalidades, removidas: [], bloqueada: false }) }
+        : null;
+      const podeGerarBase = estado.modo === "trecho" ? !ocupado : estado.modo === "varias" ? estado.sel.size > 0 && !estado.lendo : !!estado.docId;
+      const podeGerar = podeGerarBase && !(statusMod && statusMod.bloqueada);
       corpo.innerHTML = `
         ${saidaHTML()}
         ${fontesSecHTML(st)}
         ${outrasFormasMapaHTML()}
         ${comoSaiHTML()}
         <div class="est-rodape">
-          ${ajustesHTML(st)}
+          ${ajustesHTML(st, statusMod)}
           ${ocupado && cancelamento ? `<button type="button" class="btn btn-ghost" data-se="cancelar" ${cancelamento.cancelado ? "disabled" : ""}>${cancelamento.cancelado ? "Cancelando…" : "Cancelar"}</button>` : ""}
           <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone(semMontagemIA() ? "list-tree" : "sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
         </div>`;
@@ -668,6 +775,20 @@ export function abrirSeletorEscopo(app, o = {}) {
       qa('[data-se="nq"]').forEach((b) => b.addEventListener("click", () => { estado.n = parseInt(b.dataset.v, 10); rerender(); }));
       q('[data-se="n"]')?.addEventListener("input", (e) => { estado.n = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || cfg.padrao)); });
       qa('[data-se="nivel"]').forEach((b) => b.addEventListener("click", () => { estado.dificuldade = b.dataset.v; rerender(); }));
+      qa('[data-se="modalidade"]').forEach((b) => b.addEventListener("click", () => {
+        const v = b.dataset.v;
+        if (v === "mista") {
+          estado.modalidades = ["mista"];
+        } else {
+          const atual = estado.modalidades.filter((x) => x !== "mista");
+          const prox = atual.includes(v) ? atual.filter((x) => x !== v) : [...atual, v];
+          estado.modalidades = prox.length ? prox : ["mista"];
+        }
+        rerender();
+      }));
+      q('[data-se="mod-mista"]')?.addEventListener("click", () => { estado.modalidades = ["mista"]; rerender(); });
+      qa('[data-se="estilo-q"]').forEach((b) => b.addEventListener("click", () => { estado.estiloQuestao = normalizarEstilo(b.dataset.v); rerender(); }));
+      q('[data-se="estilo-sug"]')?.addEventListener("click", (e) => { estado.estiloQuestao = normalizarEstilo(e.currentTarget.dataset.v); rerender(); });
       q('[data-se="caderno"]')?.addEventListener("change", (e) => { estado.cadernoId = e.target.value; rerender(); });
       qa('[data-se="mapa-outra"]').forEach((b) => b.addEventListener("click", async () => {
         fecharJanela();

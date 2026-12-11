@@ -10,6 +10,7 @@
 // Puro: usado pelo ia-provider, pelo store e pelos testes.
 import { normalizar, radicais, jaccard, contido } from "./flashcards-fonte.js";
 import { normalizarDificuldade } from "./niveis.js";
+import { temJurisprudencia, jurisprudenciaForaDaFonte, temTrechoInterpretavel, MODALIDADES_VERIFICAVEIS } from "./modalidades-banca.js";
 
 export const ALTERNATIVAS_MC = 4;
 export const MAX_ITENS_POR_CHAMADA = 25;
@@ -76,19 +77,79 @@ export function distribuirCotasReposicaoCE(faltam, blocos, baseCE = { certos: 0,
 // Consolida candidatos válidos de um lote (ou chamada): seleciona até n (ou cotasGlobais no C/E)
 // e separa excedentes válidos como extras (no C/E, em pares equilibrados). Só marca descarte de
 // equilíbrio quando falta um lado e sobra do outro (se registrarEquilibrio=true).
-export function consolidarLote(candidatos, { formato = "mc", n = Infinity, cotas = null, registrarEquilibrio = false } = {}) {
+export function consolidarLote(candidatos, { formato = "mc", n = Infinity, cotas = null, registrarEquilibrio = false, planoAlvoModalidades = null } = {}) {
   const lista = Array.isArray(candidatos) ? candidatos : [];
   if (formato !== "ce" || !cotas) {
-    return { aceitos: lista.slice(0, n), extras: lista.slice(n), descartados: [], faltam: null };
+    if (!Array.isArray(planoAlvoModalidades) || !planoAlvoModalidades.length || !Number.isFinite(n) || lista.length <= n) {
+      return { aceitos: lista.slice(0, n), extras: lista.slice(n), descartados: [], faltam: null };
+    }
+    const preciso = new Map();
+    for (const p of planoAlvoModalidades) {
+      const m = typeof p === "string" ? p : p && p.modalidade;
+      if (m) preciso.set(m, (preciso.get(m) || 0) + 1);
+    }
+    const prio = [], resto = [];
+    for (const q of lista) {
+      const m = (q && q.modalidadePedido) || (q && q.geracao && q.geracao.modalidadePedido);
+      if (m && (preciso.get(m) || 0) > 0) { prio.push(q); preciso.set(m, preciso.get(m) - 1); }
+      else resto.push(q);
+    }
+    const ordenados = [...prio, ...resto];
+    return { aceitos: ordenados.slice(0, n), extras: ordenados.slice(n), descartados: [], faltam: null };
   }
   const ehCerto = (q) => (typeof q.certo === "boolean" ? q.certo : q.gabarito === 0);
   const cAlvo = Math.max(0, cotas.certo || 0), eAlvo = Math.max(0, cotas.errado || 0);
-  let rC = cAlvo, rE = eAlvo;
-  const aceitos = [], sobraC = [], sobraE = [];
-  for (const q of lista) {
-    if (ehCerto(q)) { if (rC > 0) { aceitos.push(q); rC--; } else sobraC.push(q); }
-    else { if (rE > 0) { aceitos.push(q); rE--; } else sobraE.push(q); }
+  const candC = [], candE = [];
+  for (const q of lista) (ehCerto(q) ? candC : candE).push(q);
+
+  let aceitos = [], sobraC = [], sobraE = [];
+  const temPlanoMod = Array.isArray(planoAlvoModalidades) && planoAlvoModalidades.length > 0;
+  if (temPlanoMod && (candC.length > cAlvo || candE.length > eAlvo)) {
+    const preciso = new Map();
+    for (const p of planoAlvoModalidades) {
+      const m = typeof p === "string" ? p : p && p.modalidade;
+      if (m) preciso.set(m, (preciso.get(m) || 0) + 1);
+    }
+    const modDe = (q) => (q && q.modalidadePedido) || (q && q.geracao && q.geracao.modalidadePedido) || null;
+    const modsC = new Set(candC.map(modDe).filter(Boolean));
+    const modsE = new Set(candE.map(modDe).filter(Boolean));
+    const escC = [], escE = [];
+    const pegar = (cands, esc, alvo, filtro) => {
+      for (const q of cands) {
+        if (esc.length >= alvo) break;
+        if (esc.includes(q)) continue;
+        const m = modDe(q);
+        if (m && (preciso.get(m) || 0) > 0 && filtro(m)) {
+          esc.push(q);
+          preciso.set(m, preciso.get(m) - 1);
+        }
+      }
+    };
+    // 1º passo: modalidades exclusivas de cada lado (evita que um lado consuma uma compartilhada e deixe exclusiva de fora).
+    pegar(candC, escC, cAlvo, (m) => !modsE.has(m));
+    pegar(candE, escE, eAlvo, (m) => !modsC.has(m));
+    // 2º passo: demais modalidades do plano alvo.
+    pegar(candC, escC, cAlvo, () => true);
+    pegar(candE, escE, eAlvo, () => true);
+    // 3º passo: completa cotas com os candidatos restantes de cada lado.
+    const restoC = candC.filter((q) => !escC.includes(q));
+    const restoE = candE.filter((q) => !escE.includes(q));
+    const faltaC = Math.max(0, cAlvo - escC.length), faltaE = Math.max(0, eAlvo - escE.length);
+    const finC = [...escC, ...restoC.slice(0, faltaC)];
+    const finE = [...escE, ...restoE.slice(0, faltaE)];
+    const escolhidosSet = new Set([...finC, ...finE]);
+    aceitos = lista.filter((q) => escolhidosSet.has(q));
+    sobraC = restoC.slice(faltaC);
+    sobraE = restoE.slice(faltaE);
+  } else {
+    let rC = cAlvo, rE = eAlvo;
+    for (const q of lista) {
+      if (ehCerto(q)) { if (rC > 0) { aceitos.push(q); rC--; } else sobraC.push(q); }
+      else { if (rE > 0) { aceitos.push(q); rE--; } else sobraE.push(q); }
+    }
   }
+  const rC = Math.max(0, cAlvo - aceitos.filter(ehCerto).length);
+  const rE = Math.max(0, eAlvo - aceitos.filter((q) => !ehCerto(q)).length);
   const faltam = { certo: rC, errado: rE };
   const descartados = [];
   const extras = [];
@@ -106,7 +167,7 @@ export function consolidarLote(candidatos, { formato = "mc", n = Infinity, cotas
 // - recuperáveis (formato, tamanho, nivel): orientam repetir na mesma parte;
 // - não recuperáveis na mesma parte (fonte, repeticao, copia): orientam buscar parte ainda não lida.
 // (`numero` só ocorre em geração sem fonte; `equilibrio` só ocorre após consolidação global.)
-const DESCARTES_RECUPERAVEIS = new Set(["formato", "tamanho", "nivel"]);
+const DESCARTES_RECUPERAVEIS = new Set(["formato", "tamanho", "nivel", "modalidade"]);
 export function escolherParteReposicao(partes, usadas, statsPorParte = new Map(), escolherNaoLida = null) {
   if (!Array.isArray(usadas) || !usadas.length) return 0;
   if (usadas.length === 1) return usadas[0];
@@ -365,20 +426,32 @@ export function copiaDoMaterial(q, fonte) {
 }
 
 // Devolve { aceitos, extras, descartados: [{ tipo, motivo }] }.
-export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null, dificuldade = "medio" } = {}) {
+// Quando `planoModalidades` é fornecido, cada item na posição `i` da resposta recebe sua modalidade
+// atribuída pelo app ANTES de qualquer filtragem (evitando deslocamento quando itens anteriores caem).
+// Verificação estrutural por código existe apenas para `interpretativa` e `jurisprudencial`;
+// `lei_seca`, `caso`, `comparativa` e `conceitual` são orientações de geração sem descarte heurístico.
+export function conferirItens(brutos, {
+  formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null,
+  dificuldade = "medio", nAlternativas = ALTERNATIVAS_MC, planoModalidades = null,
+} = {}) {
   const precisa = MIN_REGRAS[normalizarDificuldade(dificuldade)] || 1;
   const ce = formato === "ce";
   const validos = [], descartados = [];
   const fora = (tipo, motivo) => descartados.push({ tipo, motivo });
   const fato = ce ? fatoCE : fatoMC;
-  for (const b of Array.isArray(brutos) ? brutos : []) {
+  const listaBrutos = Array.isArray(brutos) ? brutos : [];
+  for (let i = 0; i < listaBrutos.length; i++) {
+    const b = listaBrutos[i];
+    const itemPlano = Array.isArray(planoModalidades) ? planoModalidades[i] : null;
+    const modAtribuida = typeof itemPlano === "string" ? itemPlano : (itemPlano && itemPlano.modalidade) || null;
     const q = ce ? lerItemCE(b) : lerQuestao(b);
-    const d = ce ? defeitoCE(q) : defeitoMC(q);
+    const d = ce ? defeitoCE(q) : defeitoMC(q, { nAlternativas });
     if (d) { fora("formato", d); continue; }
     if (!ce && corretaMaisLonga(q)) { fora("tamanho", "a alternativa correta ficou muito mais longa que as erradas"); continue; }
+    let afirma = "";
     if (fonte !== null) {
       // No item errado, a afirmação traz o erro de propósito: o apoio é da justificativa.
-      const afirma = ce ? (q.certo ? q.afirmacao + " " + q.justificativa : q.justificativa) : q.enunciado + " " + q.alternativas[q.gabarito] + " " + q.justificativa;
+      afirma = ce ? (q.certo ? q.afirmacao + " " + q.justificativa : q.justificativa) : q.enunciado + " " + q.alternativas[q.gabarito] + " " + q.justificativa;
       const s = semApoio(q.trecho, afirma, fonte);
       if (s) { fora("fonte", s); continue; }
       if (!ce && copiaDoMaterial(q, fonte)) { fora("copia", "copia uma questão que já está no material"); continue; }
@@ -388,11 +461,32 @@ export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infini
         if (tem < precisa) { fora("nivel", `o nível pedido combina ${precisa} pontos do conteúdo e a questão declara ${tem} que a pessoa precise saber`); continue; }
       }
     }
+    // Conferência estrutural de modalidade (somente para `interpretativa` e `jurisprudencial`).
+    if (modAtribuida === "interpretativa" && fonte !== null) {
+      if (!temTrechoInterpretavel(ce ? q.afirmacao : q.enunciado, fonte, { ce, trechoLiteralFn: trechoLiteral })) {
+        fora("modalidade", "questão interpretativa sem trecho literal delimitado da fonte no enunciado");
+        continue;
+      }
+    } else if (modAtribuida === "jurisprudencial") {
+      if (fonte === null || !temJurisprudencia(q.trecho)) {
+        fora("modalidade", "questão jurisprudencial sem referência jurisprudencial no trecho da fonte");
+        continue;
+      }
+      const jFora = jurisprudenciaForaDaFonte(afirma, fonte);
+      if (jFora.length) {
+        fora("modalidade", `cita ${jFora.join(", ")}, que a fonte não traz`);
+        continue;
+      }
+    }
     const igual = [...jaAceitos, ...validos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
     if (igual) { fora("repeticao", igual); continue; }
     if (jaExiste(fato(q), existentes)) { fora("repeticao", "repete uma questão que já existe"); continue; }
     // Justificativa que cita letra ficaria falsa depois de embaralhar.
     if (!ce && LETRA.test(q.justificativa)) q.justificativa = "";
+    if (modAtribuida) {
+      q.modalidadePedido = modAtribuida;
+      q.modalidadeVerificada = MODALIDADES_VERIFICAVEIS.has(modAtribuida);
+    }
     validos.push(q);
   }
   const cons = consolidarLote(validos, { formato, n, cotas, registrarEquilibrio: true });
@@ -447,6 +541,7 @@ export function resumoDescartesQ(descartados) {
   if (k("repeticao")) p.push(pl(k("repeticao"), "repetida", "repetidas"));
   if (k("equilibrio")) p.push(`${k("equilibrio")} para manter o equilíbrio entre certos e errados`);
   if (k("nivel")) p.push(pl(k("nivel"), "sem as regras que o nível pede", "sem as regras que o nível pede"));
+  if (k("modalidade")) p.push(pl(k("modalidade"), "fora da modalidade pedida", "fora da modalidade pedida"));
   if (k("copia")) p.push(pl(k("copia"), "copiada de questão que já está no material", "copiadas de questão que já está no material"));
   if (k("numero")) p.push(pl(k("numero"), "que dependia de número de artigo, prazo ou percentual", "que dependiam de número de artigo, prazo ou percentual"));
   return p.join("; ");
@@ -454,9 +549,10 @@ export function resumoDescartesQ(descartados) {
 
 // O que o código checou e o que NÃO checou, gravado em cada questão e no lote. A citação existir na
 // fonte não prova que ela sustente o gabarito: o teste com IA real trouxe um caso assim.
-export const checagemFeita = (comFonte) => ({
+export const checagemFeita = (comFonte, { modalidadePedido = null } = {}) => ({
   formato: "verificado", citacaoNaFonte: comFonte ? "verificado" : "não se aplica (sem material)",
   citacaoSustentaGabarito: "não verificado", merito: "não verificado",
+  ...(modalidadePedido ? { modalidade: MODALIDADES_VERIFICAVEIS.has(modalidadePedido) ? "verificado_estrutural" : "orientacao" } : {}),
 });
 export const limiteChecagem = (comFonte = true) => (comFonte
   ? "A checagem automática aplica filtros de formato, repetição e extensão das alternativas e verifica a presença da citação na fonte. Ela não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido."

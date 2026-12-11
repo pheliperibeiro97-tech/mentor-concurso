@@ -9001,6 +9001,7 @@ details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4p
   .est-seg > button { justify-content: center; padding: 7px 8px; }
   .est-sec-fontes .vf-lista { max-height: 46vh; }
   .mm-corpo > .est-rodape { bottom: calc(-14px - env(safe-area-inset-bottom)); margin: 16px -14px calc(-14px - env(safe-area-inset-bottom)); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .mm-corpo > .est-rodape:has(.est-aj-painel:not([hidden])) { position: static; }
 }
 .est-sec-fontes .vf-grupo { gap: 1px; }
 .est-sec-fontes .vf-item { padding: 7px 10px; border-color: transparent; background: transparent; }
@@ -9416,6 +9417,11 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .est-qtd > input:focus { outline: none; background: var(--primary-soft); }
 /* Resumo: as opções «Incluir» seguem o mesmo raio dos segmentados (nada de pílula gigante). */
 .est-chips .chip { height: 30px; border-radius: 8px; }
+.est-chips .chip:disabled, .est-chips .chip.is-indisp:not(.on) { opacity: .45; cursor: not-allowed; }
+.est-aviso-mod { display: flex; align-items: flex-start; gap: 7px; margin: 2px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
+.est-aviso-mod.is-bloq { border-color: var(--warn-border, var(--border)); background: var(--warn-soft, var(--surface)); color: var(--text); }
+.est-aviso-mod .ico { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 1px; }
+.est-estilo-nota { flex-basis: 100%; margin: 2px 0 0; }
 @media (max-width: 560px) {
   .est-aj-linha { grid-template-columns: 1fr; gap: 6px; }
   .est-segm { width: 100%; }

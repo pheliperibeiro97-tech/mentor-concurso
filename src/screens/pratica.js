@@ -348,6 +348,11 @@ function renderTreino(root, app, formato) {
         corpoHTML: editFormHTML(st, q, opcoesVincular, formato),
         aoMontar: (jan, fechar) => {
           jan.querySelector('[data-action="cancelar-edicao"]').addEventListener("click", fechar);
+          jan.querySelector("#qe-alts")?.addEventListener("input", (e) => {
+            const nAlts = Math.max(2, e.target.value.split(/\r?\n/).map((a) => a.trim()).filter(Boolean).length);
+            const gabEl = jan.querySelector("#qe-gab");
+            if (gabEl) gabEl.max = String(nAlts);
+          });
           jan.querySelector('[data-action="salvar-edicao"]').addEventListener("click", () => {
             const enun = jan.querySelector("#qe-enun").value.trim();
             const topicoId = jan.querySelector("#qe-top").value || null;
@@ -606,11 +611,11 @@ function editFormHTML(st, q, opcoesVincular, formato) {
       </div>
       <label>Enunciado <textarea id="qe-enun" rows="2">${esc(q.enunciado)}</textarea></label>
       <label>Alternativas (uma por linha)
-        <textarea id="qe-alts" rows="4">${esc(q.alternativas.join("\n"))}</textarea>
+        <textarea id="qe-alts" rows="${Math.max(4, q.alternativas.length)}">${esc(q.alternativas.join("\n"))}</textarea>
       </label>
       <label>Justificativa (opcional) <textarea id="qe-justif" rows="2">${esc(q.justificativa || "")}</textarea></label>
       <div class="form-row">
-        <label>Nº da alternativa correta <input id="qe-gab" type="number" min="1" value="${q.gabarito + 1}" /></label>
+        <label>Nº da alternativa correta <input id="qe-gab" type="number" min="1" max="${q.alternativas.length}" value="${q.gabarito + 1}" /></label>
         <label class="u-grow-2">Referência (opcional) <input id="qe-ref" type="text" value="${esc(q.referencia || "")}" placeholder="Ex.: Q12345 · Prova VUNESP 2023 · art. 1.003 CPC" /></label>
       </div>
       <div class="form-acoes">
