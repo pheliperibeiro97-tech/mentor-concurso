@@ -9,6 +9,11 @@ import {
   resolverModalidadesParaFonte, temJurisprudencia, perfilEstilo,
   instrucoesEstiloPrompt, planejarModalidades, instrucoesPlanoModalidades, modalidadesFaltantes,
 } from "./modalidades-banca.js";
+import {
+  PADRAO_DISCURSIVA, MIN_ITENS_ESPELHO, ESQUEMA_DISCURSIVA, ESQUEMA_CORRECAO_DISCURSIVA,
+  normalizarFormatoDiscursiva, normalizarLimiteLinhas, rotuloFormatoDiscursiva,
+  conferirDiscursiva, espelhoPrevioParaPrompt, sanitizarTextoD5, estimarLinhas,
+} from "./discursiva-espelho.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -1748,8 +1753,7 @@ function espelhoParaTexto(e) {
   const lin = [];
   const pct = itensEnfrentadosPct(e);
   lin.push(`**Itens esperados**: você enfrentou **${pct}%** deles.\n`);
-  lin.push("| Item | Situação | Observação |", "| --- | --- | --- |");
-  for (const i of e.itens) lin.push(`| ${i.titulo || ""} | ${i.situacao || ""} | ${i.observacao || ""} |`);
+  for (const i of e.itens) lin.push(`- **${i.titulo || ""}** — **${i.situacao || ""}**${i.observacao ? `: ${i.observacao}` : ""}`);
   if (Array.isArray(e.eixos) && e.eixos.length) {
     lin.push("\n**Estrutura da sentença**");
     for (const x of e.eixos) lin.push(`- **${x.nome}**: ${x.situacao}${x.observacao ? ". " + x.observacao : ""}`);
@@ -1766,53 +1770,175 @@ function espelhoParaTexto(e) {
   return lin.join("\n");
 }
 
-export async function gerarPerguntaDiscursiva(cfg, { contexto, texto, tipo }) {
+function espelhoDiscursivaParaTexto(e) {
+  const lin = [];
+  const pct = itensEnfrentadosPct(e);
+  if (pct != null) lin.push(`**Itens do espelho**: você enfrentou **${pct}%** deles.\n`);
+  for (const i of e.itens) lin.push(`- **${i.titulo || ""}** — **${i.situacao || ""}**${i.observacao ? `: ${i.observacao}` : ""}`);
+  if (e.mesoestrutura) lin.push(`\n**Mesoestrutura (arquitetura textual)**\n${e.mesoestrutura}`);
+  if (e.microestrutura) lin.push(`\n**Microestrutura (rigor gramatical)**\n${e.microestrutura}`);
+  if (e.nota != null) lin.push(`\n**Nota**: ${e.nota}${e.veredito ? ` · ${e.veredito}` : ""}${e.memoriaCalculo ? `\n${e.memoriaCalculo}` : ""}`);
+  if (Array.isArray(e.pontosFortes) && e.pontosFortes.length) {
+    lin.push("\n**Pontos fortes**");
+    for (const pf of e.pontosFortes) lin.push(`- ${pf}`);
+  }
+  if (Array.isArray(e.comoMelhorar) && e.comoMelhorar.length) {
+    lin.push("\n**Como melhorar**");
+    for (const c of e.comoMelhorar) lin.push(`- ${c}`);
+  }
+  return lin.join("\n");
+}
+
+function diretrizNivelDiscursiva(nivel) {
+  const n = normalizarDificuldade(nivel);
+  if (n === "facil") return "NÍVEL FÁCIL: cobre a exposição clara e objetiva de UM instituto ou regra central do assunto (ao menos 1 item no espelho).";
+  if (n === "dificil") return "NÍVEL DIFÍCIL: elabore um problema com REGRA e EXCEÇÃO (ou contraste entre regimes), exigindo aplicação fundamentada (ao menos 2 itens no espelho).";
+  if (n === "muito_dificil") return "NÍVEL MUITO DIFÍCIL: elabore uma situação complexa com QUESTÕES DEPENDENTES (ex.: itens a, b e c encadeados) e tomada de posição fundamentada (ao menos 3 itens no espelho).";
+  return "NÍVEL MÉDIO: cobre DOIS aspectos ou itens com aplicação de regra do assunto (ao menos 2 itens no espelho).";
+}
+
+export async function gerarPerguntaDiscursiva(cfg, {
+  contexto, texto, tipo, ehBriefing = false, nivel = PADRAO_DISCURSIVA.nivel,
+  formato = PADRAO_DISCURSIVA.formato, limiteLinhas = PADRAO_DISCURSIVA.limiteLinhas,
+}) {
   const ehRedacao = tipo === "redacao";
-  // SENTENÇA: a prova prática não dá uma "pergunta", dá um CASO — relatório das peças,
-  // com teses de parte a parte, para o candidato decidir. Gerar 1-3 frases aqui seria
-  // treinar outra coisa. Modelo tirado das provas reais do TJSP (192º).
-  const system = EH_SENTENCA(tipo)
-    ? "Você elabora o ENUNCIADO de uma prova prática de SENTENÇA de concurso da magistratura estadual brasileira, " +
-      "no formato do TJSP/VUNESP. Escreva o relatório das peças do processo em seções nomeadas " +
-      (tipo === "sentenca-criminal"
-        ? "(DENÚNCIA · RESPOSTA À ACUSAÇÃO · INSTRUÇÃO · ALEGAÇÕES FINAIS DO MINISTÉRIO PÚBLICO · ALEGAÇÕES FINAIS DA DEFESA · FOLHA DE ANTECEDENTES), " +
-          "com teses defensivas concretas a enfrentar (preliminares, excludentes, desclassificação) e os elementos necessários à DOSIMETRIA."
-        : "(PETIÇÃO INICIAL · CONTESTAÇÃO/RECONVENÇÃO · RÉPLICA · ESPECIFICAÇÃO DE PROVAS · MANIFESTAÇÃO DO MINISTÉRIO PÚBLICO, quando couber), " +
-          "com pedidos cumulados, questões processuais a enfrentar e pontos controvertidos de mérito.") +
-      " Feche com o comando (ex.: \"proferir sentença, dispensado o relatório, enfrentando todos os fundamentos\"). " +
-      "NÃO resolva o caso, NÃO antecipe a solução e NÃO use nomes de pessoas reais. Responda apenas com o enunciado."
-    : ehRedacao
-    ? "Você propõe UM tema de redação dissertativo-argumentativa de concurso, claro e atual, no estilo de banca brasileira. Responda APENAS com o tema/proposta (1 a 3 frases), sem desenvolver."
-    : "Você elabora UMA questão discursiva de concurso brasileiro, clara e objetiva, no estilo de banca, exigindo desenvolvimento. Responda APENAS com o enunciado (1 a 3 frases), sem resolver.";
-  const user =
-    `Assunto/contexto: ${contexto || "geral"}\n` +
-    (texto ? `\nBaseie-se neste conteúdo do aluno:\n"""\n${corta(texto, 5000)}\n"""` : "");
-  const enunciado = await chamar(cfg, { system, user, json: false, temperature: 0.7 });
-  return { enunciado: String(enunciado).trim().replace(/^["“]|["”]$/g, "") };
+  const contextoLimpo = sanitizarTextoD5(contexto || "geral") || "geral";
+  const textoLimpo = sanitizarTextoD5(texto || "");
+  const fonteRecortada = textoLimpo ? corta(textoLimpo, 12000) : "";
+
+  // SENTENÇA e REDAÇÃO: fluxos preservados (com limpeza D5 nos prompts e no payload).
+  if (EH_SENTENCA(tipo) || ehRedacao) {
+    const system = EH_SENTENCA(tipo)
+      ? "Você elabora o ENUNCIADO de uma prova prática de SENTENÇA de concurso da magistratura estadual brasileira. " +
+        "Escreva o relatório das peças do processo em seções nomeadas " +
+        (tipo === "sentenca-criminal"
+          ? "(DENÚNCIA · RESPOSTA À ACUSAÇÃO · INSTRUÇÃO · ALEGAÇÕES FINAIS DO MINISTÉRIO PÚBLICO · ALEGAÇÕES FINAIS DA DEFESA · FOLHA DE ANTECEDENTES), " +
+            "com teses defensivas concretas a enfrentar (preliminares, excludentes, desclassificação) e os elementos necessários à DOSIMETRIA."
+          : "(PETIÇÃO INICIAL · CONTESTAÇÃO/RECONVENÇÃO · RÉPLICA · ESPECIFICAÇÃO DE PROVAS · MANIFESTAÇÃO DO MINISTÉRIO PÚBLICO, quando couber), " +
+            "com pedidos cumulados, questões processuais a enfrentar e pontos controvertidos de mérito.") +
+        " Feche com o comando (ex.: \"proferir sentença, dispensado o relatório, enfrentando todos os fundamentos\"). " +
+        "NÃO resolva o caso, NÃO antecipe a solução (inclusive em decisão saneadora) e NÃO use nomes de pessoas reais. Responda apenas com o enunciado."
+      : "Você propõe UM tema de redação dissertativo-argumentativa de concurso brasileiro, claro e atual. Responda APENAS com o tema/proposta (1 a 3 frases), sem desenvolver.";
+    const user =
+      `Assunto/contexto: ${contextoLimpo}\n` +
+      (fonteRecortada ? `\nBaseie-se neste conteúdo do aluno:\n"""\n${corta(fonteRecortada, 5000)}\n"""` : "");
+    const enunciado = await chamar(cfg, { system, user, json: false, temperature: 0.7 });
+    return { enunciado: String(enunciado).trim().replace(/^["“]|["”]$/g, "") };
+  }
+
+  // DISCURSIVA (Etapa 7): gera enunciado + espelho prévio juntos, com conferência estrutural heurística e no máximo 1 retry.
+  const niv = normalizarDificuldade(nivel || PADRAO_DISCURSIVA.nivel);
+  const fmt = normalizarFormatoDiscursiva(formato);
+  const lim = normalizarLimiteLinhas(limiteLinhas);
+  const minItens = MIN_ITENS_ESPELHO[niv] || 2;
+  const comFonte = Boolean(fonteRecortada) && !ehBriefing;
+
+  const instrucaoFormato = fmt === "caso"
+    ? "FORMATO CASO PRÁTICO: narre uma situação hipotética concreta (com nomes fictícios) e feche com perguntas objetivas (ex.: itens a, b…) que o candidato deve responder fundamentadamente."
+    : "FORMATO DISSERTATIVA: elabore uma questão discursiva analítica e objetiva com comando claro, sem pedir resposta de uma palavra só.";
+  const instrucaoLinhas = lim > 0
+    ? `Extensão esperada da resposta: até ${lim} linhas (estimativa aproximada); dimensione a profundidade do enunciado para caber nessa faixa.`
+    : "Extensão esperada da resposta: livre.";
+
+  const system =
+    "Você elabora UMA questão discursiva de concurso público brasileiro acompanhada do respectivo ESPELHO DE CORREÇÃO PRÉVIO. " +
+    "Regras rígidas: (1) NÃO cite nome de banca, órgão, ano de prova ou concurso; " +
+    (comFonte
+      ? "(2) baseie-se SOMENTE no CONTEÚDO fornecido, sem inventar artigo, súmula ou lei ausente dele; em cada item do espelho, copie em \"trecho\" a frase LITERAL do conteúdo que sustenta a resposta; "
+      : "(2) como não há texto de apoio, elabore sobre conceitos consolidados do assunto e deixe \"trecho\" vazio (\"\"); ") +
+    "(3) o ENUNCIADO deve ser autossuficiente e NUNCA pode revelar a resposta, conter rótulos de gabarito/espelho nem antecipar a solução jurídica do caso; " +
+    `(4) o ESPELHO deve conter ao menos ${minItens} ${minItens === 1 ? "item" : "itens"} claros (título + abordagem esperada), critérios gerais objetivos e observações concisas; ` +
+    `(5) ${diretrizNivelDiscursiva(niv)} ` +
+    `(6) ${instrucaoFormato} ` +
+    `(7) ${instrucaoLinhas} ` +
+    "(8) responda exclusivamente em JSON válido no esquema pedido.";
+
+  const chamadas = [];
+  let ultimoMotivo = "";
+  let conf = null;
+
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const corr = tentativa > 0 && ultimoMotivo
+      ? `\n\nCORREÇÃO OBRIGATÓRIA (a tentativa anterior foi reprovada porque: ${ultimoMotivo}): corrija esse problema mantendo enunciado e espelho completos e separados.`
+      : "";
+    const user =
+      `Assunto/contexto: ${contextoLimpo}\n` +
+      `Formato: ${rotuloFormatoDiscursiva(fmt)} · Nível pedido: ${niv}${lim > 0 ? ` · Limite estimado: ${lim} linhas` : ""}\n` +
+      (comFonte
+        ? `\nCONTEÚDO DE APOIO:\n"""\n${fonteRecortada}\n"""\n`
+        : ehBriefing && fonteRecortada
+        ? `\nINSTRUÇÃO DO CANDIDATO:\n"""\n${fonteRecortada}\n"""\n`
+        : "") +
+      corr +
+      `\nFormato EXATO: {"enunciado":"...","espelho":{"itens":[{"titulo":"...","esperado":"...","trecho":"..."}],"criteriosGerais":["..."],"observacoes":"..."}}`;
+
+    const bruto = await chamar(cfg, {
+      system,
+      user,
+      json: true,
+      esquema: ESQUEMA_DISCURSIVA,
+      temperature: tentativa === 0 ? 0.6 : 0.4,
+      registro: chamadas,
+    });
+    const parsed = typeof bruto === "string" ? (() => { try { return JSON.parse(bruto); } catch { return null; } })() : bruto;
+    conf = conferirDiscursiva(parsed, { fonte: comFonte ? fonteRecortada : "", nivel: niv });
+    if (conf.ok) break;
+    ultimoMotivo = conf.motivo;
+  }
+
+  if (!conf || !conf.ok) {
+    const err = new Error(`Não consegui gerar uma discursiva válida com espelho (${ultimoMotivo || "formato inválido"}). Tente novamente ou ajuste o nível/origem.`);
+    err.code = "DISCURSIVA_INVALIDA";
+    throw err;
+  }
+
+  const modeloPedido = cfg.iaModelo || MODELO_PADRAO[cfg.iaProvider] || "";
+  const modelosUsados = [...new Set(chamadas.map((c) => c.modelo).filter(Boolean))];
+  return {
+    enunciado: conf.enunciado,
+    espelho: conf.espelho,
+    nivel: niv,
+    formato: fmt,
+    limiteLinhas: lim,
+    checagem: conf.checagem,
+    geracao: {
+      nivelPedido: niv,
+      formato: fmt,
+      limiteLinhas: lim,
+      modeloPedido,
+      modelos: modelosUsados,
+      trocou: Boolean(modeloPedido && modelosUsados.some((m) => m !== modeloPedido)),
+      tentativas: chamadas.length,
+      ms: chamadas.reduce((a, c) => a + (c.ms || 0), 0),
+      entrada: chamadas.reduce((a, c) => a + (c.entrada || 0), 0),
+      saida: chamadas.reduce((a, c) => a + (c.saida || 0), 0),
+      usd: chamadas.reduce((a, c) => a + (c.usd || 0), 0),
+      checagem: conf.checagem,
+    },
+  };
 }
 
 // DISCURSIVA — corrige a resposta do aluno com feedback rico: o que deveria constar,
 // o que faltou, o que errou, pontos fortes e como melhorar. Com web=true (Gemini),
 // pesquisa na internet para checar fatos/atualidade e devolve as fontes.
-export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, palavras }) {
+export async function corrigirDiscursiva(cfg0, {
+  enunciado, texto, tipo, web, palavras, espelhoPrevio = null, limiteLinhas = 0, nivel = null,
+}) {
   const cfg = cfgParaTarefa(cfg0, "correcao-redacao");
   const usaWeb = web && cfg.iaProvider === "gemini";
   const ehRedacao = tipo === "redacao";
-  const linhasEstim = palavras ? Math.max(1, Math.round(palavras / 11)) : null; // ~11 palavras/linha
+  const linhasEstim = palavras ? estimarLinhas(palavras) : null;
+  const enunLimpo = sanitizarTextoD5(enunciado || "");
 
-  // SENTENÇA tem rubrica PRÓPRIA. A da discursiva avalia "introdução com tese",
-  // "conectivos", "paralelismo" — critérios de dissertação, que numa sentença não
-  // significam nada. O espelho oficial do TJSP ("abordagem esperada") não é uma grade
-  // genérica: é uma LISTA DE ITENS ESPERADOS PARA AQUELE CASO, cada um valendo pontos,
-  // e declara até o que NÃO será considerado erro. É esse formato que se imita aqui.
+  // SENTENÇA tem rubrica PRÓPRIA (preservada, com remoção de menções a banca no prompt — D5).
   if (EH_SENTENCA(tipo)) {
     const criminal = tipo === "sentenca-criminal";
     const sysSent =
-      "Você é EXAMINADOR de prova prática de SENTENÇA em concurso da magistratura estadual brasileira " +
-      "(padrão TJSP/VUNESP), corrigindo pelo espelho de 'abordagem esperada'. Rigoroso, técnico, sem elogio genérico.\n\n" +
+      "Você é EXAMINADOR de prova prática de SENTENÇA em concurso da magistratura estadual brasileira, " +
+      "corrigindo pelo espelho de 'abordagem esperada'. Rigoroso, técnico, sem elogio genérico.\n\n" +
       "Primeiro, DECOMPONHA o caso nos ITENS QUE O ESPELHO COBRARIA — cada questão processual e cada tese de mérito " +
       "que o enunciado obriga a enfrentar. Depois avalie a resposta item a item, EXATAMENTE assim:\n\n" +
-      "**Itens esperados** — tabela com uma linha por item: | Item | Situação | Observação |\n" +
+      "**Itens esperados** — lista com um item por linha no formato: - **Item** — **Situação**: observação\n" +
       "Situação = ENFRENTADO / PARCIAL / AUSENTE / EQUIVOCADO. Na observação, cite o TRECHO do candidato entre aspas.\n\n" +
       "**Estrutura da sentença** — diga Conforme/Inconforme e por quê:\n" +
       "• Relatório (ou registro correto da dispensa, quando o enunciado dispensar).\n" +
@@ -1834,23 +1960,13 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
       "Não invente dispositivo nem precedente; quando não puder confirmar, mande conferir na fonte oficial.";
     const userSent =
       `Tipo: sentença ${criminal ? "criminal" : "cível"}\n` +
-      `CASO (enunciado da prova):\n"""\n${corta(enunciado || "(não informado)", 6000)}\n"""\n` +
-      (palavras ? `\nExtensão da resposta: ${palavras} palavras (~${linhasEstim} linhas).\n` : "") +
+      `CASO (enunciado da prova):\n"""\n${corta(enunLimpo || "(não informado)", 6000)}\n"""\n` +
+      (palavras ? `\nExtensão da resposta: ${palavras} palavras (~${linhasEstim} linhas estimadas).\n` : "") +
       `\nSENTENÇA DO CANDIDATO:\n"""\n${corta(texto, 9000)}\n"""`;
     if (usaWeb) {
       const r = await responderChatWebGemini(cfg, { system: sysSent, user: userSent });
       return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo" };
     }
-    // ESPELHO ESTRUTURADO: pede o mesmo conteúdo em JSON, para o app renderizar a tabela
-    // e medir "quantos itens você enfrentou" prova a prova.
-    //
-    // Por que a métrica é essa e não "nota por critério", como o plano dizia: os itens
-    // esperados são de CADA caso — o "item 3" de uma prova não é o "item 3" de outra, e
-    // acompanhar isso ao longo do tempo seria comparar coisas diferentes. O que compara é
-    // a FRAÇÃO de itens enfrentados, que significa o mesmo em qualquer caso.
-    //
-    // Fallback para texto: se o JSON vier quebrado, a correção não pode se perder — ela é
-    // o produto principal da tela.
     try {
       const bruto = await chamar(cfg, {
         system:
@@ -1875,14 +1991,24 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
     return { texto: String(ts).trim(), fontesWeb: [], selo: "amarelo" };
   }
 
+  const temEspelhoPrevio = !ehRedacao && espelhoPrevio && Array.isArray(espelhoPrevio.itens) && espelhoPrevio.itens.length > 0;
+  const blocoEspelho = temEspelhoPrevio ? `\n${espelhoPrevioParaPrompt(espelhoPrevio)}\n` : "";
+  const infoLinhas = palavras
+    ? `Extensão: ${palavras} palavras (~${linhasEstim} linhas estimadas${limiteLinhas > 0 ? `; limite de referência: ~${limiteLinhas} linhas estimadas` : ""}).\n`
+    : "";
+
   const system =
-    "Você é um EXAMINADOR SÊNIOR de provas discursivas/redações de concurso público brasileiro " +
-    "(padrão Cebraspe/FGV/FCC/VUNESP), rigoroso, analítico e técnico, corrigindo por ESPELHO oficial. " +
+    "Você é um EXAMINADOR SÊNIOR de provas discursivas/redações de concurso público brasileiro, " +
+    "rigoroso, analítico e técnico, corrigindo por ESPELHO oficial. " +
     "Seja cirúrgico e honesto: NÃO faça elogios genéricos; aponte exatamente o TRECHO onde ocorre cada desvio. " +
     "IMPORTANTE: você recebe APENAS o TEXTO digitado do candidato (sem a folha física) — portanto NÃO avalie " +
     "margem, justificação, translineação, recuo de parágrafo nem caligrafia, e cite os erros pelo TRECHO " +
-    "(entre aspas), NUNCA por número de linha. Baseie-se SOMENTE no que o candidato escreveu; não presuma o " +
-    "que ele não disse. Organize a correção EXATAMENTE nestas seções, com **negrito** nos títulos:\n\n" +
+    "(entre aspas), NUNCA por número de linha. A contagem de linhas é apenas estimativa aproximada. " +
+    "Baseie-se SOMENTE no que o candidato escreveu; não presuma o que ele não disse. " +
+    (temEspelhoPrevio
+      ? "Avalie a resposta ITEM A ITEM contra o ESPELHO PRÉVIO fornecido, sem inventar critérios novos fora dele nem ignorar itens do espelho. "
+      : "") +
+    "Organize a correção EXATAMENTE nestas seções, com **negrito** nos títulos:\n\n" +
     "**1. Macroestrutura (conteúdo técnico)** — avalie e dê nota 0 a 10 a cada item, justificando:\n" +
     "• Aderência ao comando: respondeu exatamente ao que foi pedido, ou tangenciou/fugiu?\n" +
     "• Subunidades do comando: decomponha o enunciado em suas frações lógicas (ex.: identificar, conceituar, " +
@@ -1902,8 +2028,8 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
     "Trecho: \"…\" | Tipo: [Crase/Regência/Concordância/Pontuação/Paralelismo/Ortografia/Coesão] | Correção: \"…\".\n" +
     "Se não houver erros relevantes, escreva 'sem erros relevantes'.\n\n" +
     "**4. Nota e memória de cálculo** — dê a NOTA FINAL de 0 a 10 e mostre o raciocínio: parta da média do " +
-    "conteúdo (bloco 1) e PENALIZE os erros do bloco 3 de forma proporcional à extensão do texto (estilo " +
-    "Cebraspe: a nota cai com a densidade de erros por linha). Penalize erro técnico-jurídico MAIS do que " +
+    "conteúdo (bloco 1) e PENALIZE os erros do bloco 3 de forma proporcional à extensão do texto " +
+    "(quanto maior a densidade de erros por linha estimada, maior a penalização). Penalize erro técnico-jurídico MAIS do que " +
     "deslize de forma. Feche com um veredito: Insuficiente / Regular / Bom / Excelente.\n\n" +
     "**Pontos fortes** — o que o candidato fez bem (objetivo, sem inflar).\n" +
     "**Como melhorar** — 2 a 4 orientações práticas e acionáveis para a próxima resposta." +
@@ -1911,15 +2037,43 @@ export async function corrigirDiscursiva(cfg0, { enunciado, texto, tipo, web, pa
       ? " Use BUSCA NA WEB para conferir leis, súmulas e atualidade; cite as fontes e lembre que prazos/normas podem mudar (confira a fonte oficial)."
       : " Quando não puder confirmar uma lei/precedente, sinalize que o candidato deve conferir a fonte oficial, em vez de afirmar como certo.");
   const user =
-    `Tipo: ${ehRedacao ? "redação dissertativo-argumentativa" : "questão discursiva"}\n` +
-    `Pergunta/tema: ${enunciado || "(não informado — avalie como tema livre, inferindo o comando)"}\n` +
-    (palavras ? `Extensão: ${palavras} palavras (~${linhasEstim} linhas estimadas).\n` : "") +
+    `Tipo: ${ehRedacao ? "redação dissertativo-argumentativa" : "questão discursiva"}${nivel ? ` · Nível pedido: ${nivel}` : ""}\n` +
+    `Pergunta/tema: ${enunLimpo || "(não informado — avalie como tema livre, inferindo o comando)"}\n` +
+    infoLinhas +
+    blocoEspelho +
     `\nRESPOSTA DO CANDIDATO:\n"""\n${corta(texto, 7000)}\n"""`;
 
   if (usaWeb) {
     const r = await responderChatWebGemini(cfg, { system, user });
     return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo" };
   }
+
+  // Discursiva com espelho prévio: pede avaliação estruturada item a item contra o espelho prévio.
+  // Se o JSON vier quebrado, cai no fallback para texto livre sem inventar percentual (itensPct = null).
+  if (temEspelhoPrevio) {
+    try {
+      const bruto = await chamar(cfg, {
+        system:
+          system +
+          "\n\nRESPONDA EM JSON, sem cercas de código, avaliando CADA item do ESPELHO PRÉVIO neste formato exato:\n" +
+          '{"itens":[{"titulo":"...","situacao":"ENFRENTADO|PARCIAL|AUSENTE|EQUIVOCADO","observacao":"..."}],' +
+          '"mesoestrutura":"...","microestrutura":"...",' +
+          '"nota":0,"veredito":"Insuficiente|Regular|Bom|Excelente","memoriaCalculo":"...",' +
+          '"pontosFortes":["..."],"comoMelhorar":["..."]}',
+        user,
+        json: true,
+        esquema: ESQUEMA_CORRECAO_DISCURSIVA,
+        temperature: 0.3,
+      });
+      const esp = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
+      if (esp && Array.isArray(esp.itens) && esp.itens.length) {
+        return { texto: espelhoDiscursivaParaTexto(esp), espelho: esp, fontesWeb: [], selo: "amarelo" };
+      }
+    } catch (_) {
+      /* JSON falhou — cai no texto livre sem percentual */
+    }
+  }
+
   const t = await chamar(cfg, { system, user, json: false, temperature: 0.4 });
   return { texto: String(t).trim(), fontesWeb: [], selo: "amarelo" };
 }

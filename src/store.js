@@ -21,6 +21,7 @@ import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./auto
 import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, diaDaTarefa } from "./mentor-proposta.js";
 import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
+import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
@@ -8660,38 +8661,109 @@ export const store = {
   },
 
   // ---------- redações / correção de texto ----------
-  // Gera uma pergunta discursiva (ou tema de redação) pela IA, a partir de um tópico,
-  // de um material (PDF) ou de um tema livre. Online (requer iaDisponivel()).
-  async gerarPerguntaDiscursiva({ fonte, alvo, tipo }) {
+  // Reúne e sanitiza (cadeia D5) os materiais locais vinculados a um tópico para apoio da discursiva.
+  materiaisDoTopicoParaDiscursiva(topicoId) {
+    if (!topicoId) return { texto: "", qtdFontes: 0, titulos: [] };
+    const nomesConc = (state.concursos || []).flatMap((c) => [c.nome, c.banca, c.orgao].filter(Boolean));
+    const qsProva = questoesDeProva();
+    const limparFonte = (bruto, exigirTeoria = true) => {
+      const limpo = tirarConhecidas([{ texto: separarQuestoes(bruto).texto }], qsProva)[0].texto;
+      let t = limpo.includes(MARCA) ? semMarcas(limpo) : String(bruto || "");
+      if (exigirTeoria && !temTeoria(t)) return "";
+      const semInd = semSumario(t);
+      if (exigirTeoria ? temTeoria(semInd) : semInd.trim()) t = semInd;
+      return sanitizarTextoD5(t, nomesConc);
+    };
+    const blocos = [];
+    const titulos = [];
+    for (const d of state.documentos || []) {
+      const ligado = d.topicoId === topicoId || (Array.isArray(d.topicoIds) && d.topicoIds.includes(topicoId));
+      if (!ligado || this.conteudoPendente(d) || !(d.texto || "").trim()) continue;
+      const t = limparFonte(d.texto, true);
+      if (t) {
+        blocos.push(t);
+        titulos.push(sanitizarTextoD5(rotuloParaIA(state, rotuloDocumento(state, d)), nomesConc) || "Material");
+      }
+    }
+    for (const r of state.resumos || []) {
+      if (r.topicoId !== topicoId || !(r.conteudoHTML || "").trim()) continue;
+      const t = limparFonte(linhasDeHTML(r.conteudoHTML), true);
+      if (t) {
+        blocos.push(t);
+        titulos.push(sanitizarTextoD5(rotuloParaIA(state, r.titulo), nomesConc) || "Resumo");
+      }
+    }
+    for (const ind of state.indicacoes || []) {
+      if (ind.topicoId !== topicoId || !(ind.texto || "").trim()) continue;
+      const t = limparFonte(ind.texto, false);
+      if (t) {
+        blocos.push(t);
+        titulos.push(sanitizarTextoD5(ind.referencia || "Norma", nomesConc) || "Norma");
+      }
+    }
+    let texto = blocos.join("\n\n").trim();
+    if (texto.length > 12000) {
+      const partes = dividir(texto, 6000);
+      const foco = nomeContexto(state, topicoId);
+      const idxs = escolhaPorTopico(partes, termosDoFoco(foco), new Set(), 2);
+      texto = (idxs.length ? idxs : [0, 1].filter((i) => i < partes.length)).map((i) => partes[i].texto).join("\n\n");
+    }
+    return { texto, qtdFontes: titulos.length, titulos };
+  },
+
+  // Gera uma pergunta discursiva com espelho prévio (ou tema de redação / caso de sentença) pela IA.
+  // Aplica a cadeia completa D5 (separarQuestoes + tirarConhecidas + semMarcas + sanitizarTextoD5).
+  async gerarPerguntaDiscursiva({ fonte, alvo, tipo, nivel = PADRAO_DISCURSIVA.nivel, formato = PADRAO_DISCURSIVA.formato, limiteLinhas = PADRAO_DISCURSIVA.limiteLinhas }) {
+    const nomesConc = (state.concursos || []).flatMap((c) => [c.nome, c.banca, c.orgao].filter(Boolean));
+    const qsProva = questoesDeProva();
+    const limparTeoria = (bruto) => {
+      const limpo = tirarConhecidas([{ texto: separarQuestoes(bruto).texto }], qsProva)[0].texto;
+      let t = limpo.includes(MARCA) ? semMarcas(limpo) : String(bruto || "");
+      if (!temTeoria(t)) return "";
+      const semInd = semSumario(t);
+      if (temTeoria(semInd)) t = semInd;
+      return sanitizarTextoD5(t, nomesConc);
+    };
+
     let contexto = "geral";
     let texto = "";
+    let qtdMateriais = 0;
+    let fonteResumo = "";
+
     if (fonte === "material") {
       await this.exigirConteudoDoc(alvo); // sem o texto, o "tema a partir do material" seria inventado
       const d = state.documentos.find((x) => x.id === alvo);
       if (d) {
-        texto = d.texto;
+        texto = limparTeoria(d.texto);
+        if (!texto) throw erroSemTeoria();
+        if (texto.length > 12000) {
+          const partes = dividir(texto, 6000);
+          const foco = nomeContexto(state, d.topicoId);
+          const idxs = escolhaPorTopico(partes, termosDoFoco(foco), new Set(), 2);
+          texto = (idxs.length ? idxs : [0, 1].filter((i) => i < partes.length)).map((i) => partes[i].texto).join("\n\n");
+        }
         contexto = nomeContexto(state, d.topicoId);
+        qtdMateriais = 1;
+        fonteResumo = sanitizarTextoD5(rotuloParaIA(state, rotuloDocumento(state, d)), nomesConc) || "Material";
       }
     } else if (fonte === "topico") {
       contexto = nomeContexto(state, alvo);
+      const mat = this.materiaisDoTopicoParaDiscursiva(alvo);
+      texto = mat.texto;
+      qtdMateriais = mat.qtdFontes;
+      fonteResumo = mat.qtdFontes
+        ? `${mat.qtdFontes} ${mat.qtdFontes === 1 ? "material vinculado" : "materiais vinculados"}`
+        : "sem material vinculado";
     } else if (fonte === "escrito") {
-      // O texto do campo é o BRIEFING: a IA parte dele em vez de descartá-lo. Vai como
-      // `texto` (o conteúdo em que se basear), não como `contexto` (o assunto), porque
-      // pode ser uma instrução inteira e não só um tema.
-      texto = String(alvo || "");
+      // Briefing curto legítimo: NÃO exige temTeoria(); apenas remove questões reais conhecidas e aplica D5.
+      const bruto = String(alvo || "");
+      const limpo = tirarConhecidas([{ texto: separarQuestoes(bruto).texto }], qsProva)[0].texto;
+      const semM = limpo.includes(MARCA) ? semMarcas(limpo) : bruto;
+      texto = sanitizarTextoD5(semM, nomesConc);
+      if (!texto) throw erroSemTeoria();
       contexto = "a instrução do candidato abaixo";
+      fonteResumo = "instrução digitada";
     } else if (fonte === "aleatorio") {
-      // ALEATÓRIO DE VERDADE: sorteio UNIFORME sobre tudo que você tem — tópicos do
-      // edital E materiais importados, no mesmo bolo. Sem peso por relevância, por
-      // lacuna ou por incidência.
-      //
-      // Optei por união proporcional em vez de "50% tópico / 50% material": com 1.700
-      // tópicos e 3 materiais, o meio a meio faria os 3 materiais aparecerem em metade
-      // dos sorteios — um viés forte, silencioso e não pedido. Quem quiser que material
-      // apareça mais escolhe "Material" na origem; aí é preferência, não sorteio.
-      //
-      // Sortear dentro do SEU acervo é melhor que pedir "qualquer coisa" à IA, que
-      // devolveria o assunto mais óbvio da matéria toda vez. Sem acervo, cai no geral.
       const cands = [
         ...state.topicos.map((t) => ({ tipo: "topico", id: t.id })),
         ...state.documentos.map((d) => ({ tipo: "doc", id: d.id })),
@@ -8702,39 +8774,70 @@ export const store = {
         const escolhido = cands[Math.floor(Math.random() * cands.length)];
         if (escolhido.tipo === "doc") {
           const d = state.documentos.find((x) => x.id === escolhido.id);
-          // material sorteado entra como CONTEÚDO, igual à origem "Material" — o caso
-          // sai ancorado no que você importou, não só no nome do arquivo.
-          if (d) { texto = d.texto; contexto = nomeContexto(state, d.topicoId); }
+          if (d && !this.conteudoPendente(d)) {
+            texto = limparTeoria(d.texto);
+            contexto = nomeContexto(state, d.topicoId);
+            if (texto) { qtdMateriais = 1; fonteResumo = sanitizarTextoD5(rotuloParaIA(state, rotuloDocumento(state, d)), nomesConc) || "Material"; }
+          }
         } else {
           contexto = nomeContexto(state, escolhido.id);
+          const mat = this.materiaisDoTopicoParaDiscursiva(escolhido.id);
+          texto = mat.texto;
+          qtdMateriais = mat.qtdFontes;
         }
       }
     } else {
       contexto = (alvo || "").trim() || "geral"; // tema/matéria digitado
     }
-    const r = await iaProv.gerarPerguntaDiscursiva(state.config, { contexto, texto, tipo });
-    return r.enunciado;
+
+    const contextoLimpo = sanitizarTextoD5(rotuloParaIA(state, contexto), nomesConc) || "geral";
+    const r = await iaProv.gerarPerguntaDiscursiva(state.config, {
+      contexto: contextoLimpo,
+      texto,
+      tipo,
+      ehBriefing: fonte === "escrito",
+      nivel: normalizarDificuldade(nivel || PADRAO_DISCURSIVA.nivel),
+      formato: normalizarFormatoDiscursiva(formato),
+      limiteLinhas: normalizarLimiteLinhas(limiteLinhas),
+    });
+    return {
+      enunciado: r.enunciado,
+      espelho: r.espelho || null,
+      nivel: r.nivel || null,
+      formato: r.formato || null,
+      limiteLinhas: r.limiteLinhas != null ? r.limiteLinhas : null,
+      comMaterial: Boolean(texto && fonte !== "escrito"),
+      qtdMateriais,
+      fonteResumo,
+      checagem: r.checagem || null,
+      geracao: r.geracao || null,
+    };
   },
 
   // Correção híbrida: métricas estruturais offline SEMPRE; correção de MÉRITO pela IA
-  // quando conectada (feedback: o que deveria constar / faltou / errou / como melhorar),
-  // com busca na web opcional (web=true). Sem IA, devolve só as métricas.
-  async corrigirRedacao({ tipo, enunciado, texto, web }) {
+  // quando conectada (guiada pelo espelho prévio quando houver), com busca na web opcional.
+  async corrigirRedacao({ tipo, enunciado, texto, web, espelhoPrevio = null, nivel = null, formato = null, limiteLinhas = 0, geracao = null }) {
     const correcao = ia.corrigirTexto(texto, tipo); // estrutura/coesão/clareza/repetição (offline)
     if (this.iaDisponivel()) {
       try {
-        const m = await iaProv.corrigirDiscursiva(state.config, { enunciado, texto, tipo, web, palavras: correcao.palavras });
+        const m = await iaProv.corrigirDiscursiva(state.config, {
+          enunciado, texto, tipo, web, palavras: correcao.palavras,
+          espelhoPrevio, limiteLinhas, nivel,
+        });
         correcao.feedbackIA = { texto: m.texto, fontesWeb: m.fontesWeb || [] };
         correcao.comIA = true;
-        // Espelho estruturado (só sentença, e só quando o JSON veio íntegro): guarda os
-        // itens e a fração enfrentada, que é o número comparável entre provas.
+        // Espelho estruturado (sentença ou discursiva com espelho prévio, quando o JSON veio íntegro):
+        // guarda os itens e a fração enfrentada não ponderada (itensEnfrentadosPct).
+        // Se caiu no fallback para texto livre ou busca web, itensPct permanece ausente/null.
         if (m.espelho) {
           correcao.espelho = m.espelho;
           correcao.itensPct = iaProv.itensEnfrentadosPct(m.espelho);
+        } else {
+          correcao.itensPct = null;
         }
         correcao.nota = web
-          ? "Correção da IA com busca na web (, confira a fonte oficial)."
-          : "Correção de mérito pela IA (, confira) + métricas estruturais.";
+          ? "Correção da IA com busca na web (confira a fonte oficial)."
+          : "Correção de mérito pela IA (confira) + métricas estruturais.";
       } catch (e) {
         correcao.nota = "Métricas estruturais offline. Falha ao consultar a IA: " + e.message;
       }
@@ -8747,6 +8850,13 @@ export const store = {
       correcao,
       data: nowISO(),
     };
+    if (espelhoPrevio && Array.isArray(espelhoPrevio.itens) && espelhoPrevio.itens.length) {
+      r.espelhoPrevio = espelhoPrevio;
+    }
+    if (nivel) r.nivel = normalizarDificuldade(nivel);
+    if (formato) r.formato = normalizarFormatoDiscursiva(formato);
+    if (typeof limiteLinhas === "number" && limiteLinhas > 0) r.limiteLinhas = limiteLinhas;
+    if (geracao) r.geracao = geracao;
     state.redacoes.push(r);
     commit();
     return r;
