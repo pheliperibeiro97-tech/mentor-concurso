@@ -9,6 +9,13 @@ import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { icone } from "../icones.js";
 import { situacaoLote, detalheLote } from "../questoes-conferencia.js";
+
+function avisoRevisaoCegaHTML(q) {
+  const rc = q && q.geracao && q.geracao.revisaoCega;
+  if (!rc || rc.status !== "sinalizada") return "";
+  const mot = rc.motivo ? ` ${esc(rc.motivo)}` : "";
+  return `<div class="q-revcega-aviso">${icone("alert-triangle")} <span><b>Conferir (revisão cruzada heurística):</b>${mot}</span></div>`;
+}
 import { NIVEIS_DIFICULDADE, normalizarDificuldade, rotuloDificuldade } from "../niveis.js";
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
@@ -688,7 +695,7 @@ function questaoHTML(st, q, formato, s) {
   let feedback = "";
   let cardAcoes = "";
   if (respondida) {
-    const justif = q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "";
+    const justif = (q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "") + avisoRevisaoCegaHTML(q);
     if (ultima.acertou) {
       feedback = `<div class="feedback ok">${icone("check")} Você acertou.</div>${justif}
         <div class="duvida-row">
@@ -883,7 +890,7 @@ function focoQuestaoHTML(st, q, formato, s) {
 
   let feedback = "";
   if (respondida) {
-    const justif = q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "";
+    const justif = (q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "") + avisoRevisaoCegaHTML(q);
     feedback = `
       <div class="fq-qfeedback">
         <div class="feedback ${ultima.acertou ? "ok" : "erro"}">${icone(ultima.acertou ? "check" : "x")} ${ultima.acertou ? "Você acertou." : "Resposta incorreta. Salva no Caderno de Erros."}</div>

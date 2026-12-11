@@ -22,6 +22,7 @@ import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, di
 import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
+import { limparTransitoriosRevisao } from "./revisao-cega.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
@@ -872,7 +873,7 @@ async function gerarPorPartes(nome, pedido, espera) {
     const texto = partes[idxParte].trim(), lAtual = doLote();
     // À IA só vão os pontos das questões que o próprio app gerou desta parte (regra D5).
     const daParte = [...state.questoes.filter((q) => q.geracao), ...lAtual].filter((q) => q.trecho && usosPorParte([texto], [q])[0]);
-    return iaProv[nome](state.config, {
+    const r = await iaProv[nome](state.config, {
       ...pedido, texto, n: nAlvo,
       modalidades: modsEfetivas,
       estilo: estiloEfetivo,
@@ -880,6 +881,10 @@ async function gerarPorPartes(nome, pedido, espera) {
       feitas: daParte.slice(-12).map((q) => (q.formato === "ce" ? q.enunciado : `${q.enunciado} → ${(q.alternativas || [])[q.gabarito] || ""}`)),
       ...opts,
     });
+    // _parteIdx é enumerável para sobreviver a { ...q } em dedup/consolidarLote e removido antes de persistir.
+    const marcados = [...r].map((q) => ({ ...q, _parteIdx: idxParte }));
+    marcados.descartados = r.descartados;
+    return marcados;
   };
 
   // Fase 1: coleta em todas as partes, sem reposição isolada nem alteração de lote.certos/errados.
@@ -975,10 +980,25 @@ async function gerarPorPartes(nome, pedido, espera) {
     }
   }
 
-  // Fase 4: consolidação final e atualização única dos contadores C/E do lote.
+  // Fase 4: consolidação final, revisão cruzada heurística (1 chamada/lote) e atualização única dos contadores C/E.
   cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: true, planoAlvoModalidades: planoAlvo });
   if (cons.descartados.length && lote.conferencias.length) {
     lote.conferencias[lote.conferencias.length - 1].descartados.push(...cons.descartados);
+  }
+  if (cons.aceitos.length > 0 && !espera.falhaParte && typeof iaProv.revisarLoteCego === "function") {
+    const rev = await iaProv.revisarLoteCego(state.config, {
+      titulares: cons.aceitos,
+      extras: cons.extras,
+      partes,
+      formato,
+    });
+    cons = { ...cons, aceitos: rev.titulares, extras: rev.extras };
+  } else {
+    cons = {
+      ...cons,
+      aceitos: cons.aceitos.map(limparTransitoriosRevisao),
+      extras: cons.extras.map(limparTransitoriosRevisao),
+    };
   }
   if (ce) {
     const ehCerto = (q) => (typeof q.certo === "boolean" ? q.certo : q.gabarito === 0);

@@ -544,6 +544,7 @@ export function resumoDescartesQ(descartados) {
   if (k("modalidade")) p.push(pl(k("modalidade"), "fora da modalidade pedida", "fora da modalidade pedida"));
   if (k("copia")) p.push(pl(k("copia"), "copiada de questão que já está no material", "copiadas de questão que já está no material"));
   if (k("numero")) p.push(pl(k("numero"), "que dependia de número de artigo, prazo ou percentual", "que dependiam de número de artigo, prazo ou percentual"));
+  if (k("revisao_cega")) p.push(pl(k("revisao_cega"), "substituída após revisão cruzada heurística", "substituídas após revisão cruzada heurística"));
   return p.join("; ");
 }
 
@@ -564,11 +565,13 @@ export function registroDoLote(conferencias) {
   const soma = (k) => ch.reduce((s, c) => s + (c[k] || 0), 0);
   const modelos = [...new Set(ch.map((c) => c.modelo).filter(Boolean))];
   const pedido = (conferencias.find((c) => c.modeloPedido) || {}).modeloPedido || "";
+  const revCega = [...conferencias].reverse().find((c) => c && c.revisaoCega)?.revisaoCega || null;
   return {
     checagem: checagemFeita(conferencias.length > 0 && conferencias.every((c) => c.comFonte)),
     modeloPedido: pedido, modelos, trocou: !!pedido && modelos.some((m) => m !== pedido),
     pedidosIA: ch.length, correcoes: conferencias.filter((c) => c.corrigiu).length,
     ms: soma("ms"), entrada: soma("entrada"), saida: soma("saida"), usd: Math.round(soma("usd") * 1e6) / 1e6,
+    ...(revCega ? { revisaoCega: revCega } : {}),
   };
 }
 
@@ -623,11 +626,27 @@ export function partesLidas(partes) {
   const um = lidas === 1, porque = p.some((x) => x.porTopico) ? (um ? "a que mais fala do tópico" : "as que mais falam do tópico") : (um ? "entre as menos usadas" : "espalhadas");
   return `As questões saíram de ${lidas} das ${total} partes do conteúdo (${porque}); as outras ficam para os próximos lotes.`;
 }
+export function resumoRevisaoCegaLote(rc) {
+  if (!rc) return "";
+  const executada = rc.chamadaExecutada !== undefined ? Boolean(rc.chamadaExecutada) : Boolean(rc.executada);
+  if (!executada) return "Revisão cruzada heurística não foi executada nesta geração.";
+  const validos = rc.pareceresValidos !== undefined ? rc.pareceresValidos : rc.revisadas;
+  if (!validos) {
+    return "Revisão cruzada heurística executada sem pareceres válidos aproveitáveis (questões mantidas como não revisadas; concordância entre IAs não comprova correção jurídica).";
+  }
+  const partes = [];
+  if (rc.substituidas > 0) partes.push(pl(rc.substituidas, "substituída por reserva", "substituídas por reservas"));
+  if (rc.sinalizadas > 0) partes.push(pl(rc.sinalizadas, "sinalizada para conferência", "sinalizadas para conferência"));
+  if (rc.naoRevisadas > 0) partes.push(pl(rc.naoRevisadas, "não revisada", "não revisadas"));
+  const detalhe = partes.length ? `: ${partes.join(", ")}` : " concluída";
+  return `Revisão cruzada heurística${detalhe} (concordância entre IAs não comprova correção jurídica).`;
+}
 export function detalheLote(r) {
   if (!r) return "";
   const s = Math.max(1, Math.round(r.ms / 1000));
   const custo = r.usd ? `custo estimado de US$ ${r.usd.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} (sem cobrança na chave gratuita)` : "sem custo por uso";
-  return `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}.${r.questoesRetiradas ? " As questões de prova reconhecidas no material não foram enviadas à IA." : ""} Em caso de dúvida, confira o gabarito na fonte.`;
+  const rev = resumoRevisaoCegaLote(r.revisaoCega);
+  return `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}.${r.questoesRetiradas ? " As questões de prova reconhecidas no material não foram enviadas à IA." : ""}${rev ? " " + rev : ""} Em caso de dúvida, confira o gabarito na fonte.`;
 }
 // Tema digitado pela pessoa, sem a banca. "" quando, tirada a banca, não sobra matéria («questões da
 // FGV»): quem chama pede o assunto, e NUNCA volta ao texto original, que levaria a banca à IA.
