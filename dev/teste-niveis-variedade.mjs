@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 const aqui = dirname(fileURLToPath(import.meta.url));
 const mod = (x) => import(pathToFileURL(resolve(aqui, "..", "src", x)).href);
 const P = await mod("partes-material.js"), Q = await mod("questoes-conferencia.js"), IA = await mod("ia-provider.js"), REL = await mod("relevancia.js");
-const erros = []; const ok = (c, m) => { if (!c) erros.push(m); };
+const erros = []; const ok = (c, m, d) => { if (!c) erros.push(m + (d ? " → " + d : "")); };
 
 // ---------- partes pelo tópico ----------
 const parte = (assunto, i) => `${i}. ${assunto}\n` + Array.from({ length: 6 }, (_, j) => `Regra ${i}.${j}: o instituto da ${assunto} exige requisito próprio e prazo contado do fato.`).join("\n");
@@ -54,11 +54,51 @@ const questao = (regras) => ({
 const conf = (q, dificuldade) => Q.conferirItens([q], { formato: "mc", fonte: FONTE, dificuldade });
 ok(conf(questao([R1, R2]), "dificil").aceitos.length === 1, "difícil com duas regras do conteúdo: aceita");
 const so1 = conf(questao([R2]), "dificil");
-ok(!so1.aceitos.length && so1.descartados[0].tipo === "nivel" && /combina 2 pontos/.test(so1.descartados[0].motivo), "difícil com uma regra só: abaixo do nível");
-ok(conf(questao([R2, R2]), "dificil").descartados[0]?.tipo === "nivel", "difícil com a mesma regra duas vezes: abaixo do nível");
+ok(!so1.aceitos.length && so1.descartados[0].tipo === "nivel" && /combina 2 pontos/.test(so1.descartados[0].motivo), "difícil com uma regra só: barrada pelo nível pedido");
+ok(conf(questao([R2, R2]), "dificil").descartados[0]?.tipo === "nivel", "difícil com a mesma regra duas vezes: barrada pelo nível pedido");
 ok(conf(questao([R2]), "medio").aceitos.length === 1 && conf(questao([]), "facil").aceitos.length === 1, "fácil e médio não exigem combinação");
 ok(conf(questao([R1, R2]), "muito_dificil").descartados[0]?.tipo === "nivel" && conf(questao([R1, R2, R3]), "muito_dificil").aceitos.length === 1, "muito difícil exige três");
-ok(/1 abaixo do nível pedido/.test(Q.resumoDescartesQ(so1.descartados)), "o descarte por nível aparece no resumo");
+ok(/1 sem as regras que o nível pede/.test(Q.resumoDescartesQ(so1.descartados)), "o descarte por nível aparece no resumo, sem afirmar que julgou o nível");
+ok(!/abaixo do nível/.test(Q.resumoDescartesQ(so1.descartados)), "o resumo não diz que a questão está «abaixo do nível»");
+ok(/nem que a questão tenha o nível pedido/.test(Q.limiteChecagem(true)) && /nem o nível/.test(Q.limiteChecagem(false)), "o limite da checagem diz que o nível não é confirmado");
+
+// ---------- regressão: teste real com IA (etapa 3, lote L2 difícil, Q1) ----------
+// A IA declarou duas regras do art. 26 do CDC, mas a segunda (início da contagem) já vinha no enunciado:
+// a questão só exigia saber «trinta dias». Tem de ser barrada; as duas boas do mesmo teste, não.
+const CDC26 = "Art. 26. O direito de reclamar pelos vícios aparentes ou de fácil constatação caduca em:\n" +
+  "I - trinta dias, tratando-se de fornecimento de serviço e de produtos não duráveis;\n" +
+  "II - noventa dias, tratando-se de fornecimento de serviço e de produtos duráveis.\n" +
+  "§ 1º Inicia-se a contagem do prazo decadencial a partir da entrega efetiva do produto ou do término da execução dos serviços.\n" +
+  "§ 2º Obstam a decadência:\n" +
+  "§ 3º Tratando-se de vício oculto, o prazo decadencial inicia-se no momento em que ficar evidenciado o defeito.";
+const real = (enunciado, regras, alts) => ({
+  regras, trecho: regras.join(" "), enunciado,
+  alternativas: alts.map((t, i) => ({ texto: t, certa: i === 0 })),
+  justificativa: "Conforme o art. 26 do CDC.",
+});
+const FRACA = real(
+  "Um consumidor adquiriu um produto não durável que apresentou um vício aparente logo no primeiro uso. Sabendo que a contagem do prazo decadencial inicia-se a partir da entrega efetiva do bem, qual é o prazo correto para o consumidor reclamar desse vício aparente?",
+  ["O direito de reclamar pelos vícios aparentes ou de fácil constatação caduca em trinta dias, tratando-se de fornecimento de serviço e de produtos não duráveis",
+   "Inicia-se a contagem do prazo decadencial a partir da entrega efetiva do produto ou do término da execução dos serviços."],
+  ["Trinta dias a partir da entrega efetiva do produto", "Noventa dias a partir da entrega efetiva do produto", "Trinta dias a partir do momento em que o vício se tornou evidente", "Noventa dias a partir da data da compra"]);
+const BOA1 = real(
+  "Qual é o prazo decadencial aplicável ao fornecimento de produtos duráveis com vício oculto e qual é o marco inicial de sua contagem?",
+  ["O direito de reclamar pelos vícios aparentes ou de fácil constatação caduca em: II - noventa dias, tratando-se de fornecimento de serviço e de produtos duráveis.",
+   "Tratando-se de vício oculto, o prazo decadencial inicia-se no momento em que ficar evidenciado o defeito."],
+  ["Noventa dias, contados do momento em que ficar evidenciado o defeito", "Noventa dias, contados da entrega efetiva do produto", "Trinta dias, contados do momento em que ficar evidenciado o defeito", "Trinta dias, contados da entrega efetiva do produto"]);
+const BOA2 = { ...BOA1, enunciado: "Um consumidor adquiriu um produto durável que apresentou um vício que só se manifestou meses após a compra. Qual é o prazo para reclamar e quando ele começa a correr?" };
+ok(Q.regraNoEnunciado(FRACA.regras[1], FRACA.enunciado), "regressão: a regra do início da contagem já está no enunciado da questão fraca");
+ok(!Q.regraNoEnunciado(FRACA.regras[0], FRACA.enunciado), "regressão: a regra dos trinta dias não está (é o que a questão cobra)");
+const rf = Q.conferirItens([FRACA], { formato: "mc", fonte: CDC26, dificuldade: "dificil" });
+ok(!rf.aceitos.length && rf.descartados[0]?.tipo === "nivel" && /declara 1 que a pessoa precise saber/.test(rf.descartados[0].motivo), "regressão: a questão fraca do teste real é barrada no difícil", JSON.stringify(rf.descartados));
+ok(Q.conferirItens([FRACA], { formato: "mc", fonte: CDC26, dificuldade: "medio" }).aceitos.length === 1, "a mesma questão passa no médio (uma regra basta)");
+for (const [nome, q] of [["vício oculto (enunciado direto)", BOA1], ["vício oculto (caso)", BOA2]]) {
+  const r = Q.conferirItens([q], { formato: "mc", fonte: CDC26, dificuldade: "dificil" });
+  ok(r.aceitos.length === 1, "controle: a boa do teste real passa no difícil — " + nome, JSON.stringify(r.descartados));
+}
+// C/E: a afirmação repete a regra por natureza; a regra entregue no enunciado não se aplica.
+const ce = { afirmacao: "Tratando-se de vício oculto, o prazo decadencial inicia-se no momento em que ficar evidenciado o defeito, e o prazo para produto durável é de noventa dias.", gabarito: "certo", trecho: BOA1.regras[1], justificativa: "Art. 26, II e § 3º.", regras: BOA1.regras };
+{ const r = Q.conferirItens([ce], { formato: "ce", fonte: CDC26, dificuldade: "dificil" }); ok(r.aceitos.length === 1, "C/E difícil não é barrado por a afirmação repetir a regra", JSON.stringify(r.descartados)); }
 
 // ---------- cópia de questão do material ----------
 const PROVA = FONTE + "\n\nQuestão 3. Sobre o prazo para reclamar de vício aparente em produto não durável, assinale a alternativa correta.\n" +

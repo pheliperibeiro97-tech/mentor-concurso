@@ -174,13 +174,28 @@ export function defeitoCE(x) {
 // `brutos`: itens como vieram da IA. `fonte` null = geração sem material (só formato e repetição).
 // `jaAceitos`: os da primeira tentativa. `cotas` (C/E): { certo, errado }, o que falta de cada um.
 // ---------- nível ----------
-// Quantas frases DIFERENTES do conteúdo cada nível combina (proposta do gerador, seção 6). Só o código
-// confere: que existem na fonte, literalmente, e que não são a mesma frase repetida.
+// Quantas frases DIFERENTES do conteúdo cada nível PEDE (proposta do gerador, seção 6). O código só
+// confere o que a IA declarou: que as regras existem na fonte, literalmente, que não são a mesma frase
+// repetida e (múltipla escolha) que nenhuma já vem entregue no enunciado. NÃO confere que a pessoa
+// precise mesmo de cada regra para acertar: o nível é pedido, não garantido (teste real, L2 Q1).
 export const MIN_REGRAS = { facil: 1, medio: 1, dificil: 2, muito_dificil: 3, avancada: 3 };
-export function regrasDistintas(regras, fonte) {
+// Regra «entregue»: o enunciado já diz o que ela diz, e a pessoa não precisa sabê-la. Exige as duas
+// coisas: 60% das palavras da regra no enunciado E uma oração dela (4 palavras ou mais) inteira lá.
+// Só a fração barraria caso que descreve os fatos da regra («vício aparente»); só a oração, frases curtas.
+// Caso real: «Sabendo que a contagem do prazo decadencial inicia-se a partir da entrega efetiva do bem».
+export function regraNoEnunciado(regra, enunciado) {
+  const E = new Set(radicais(enunciado));
+  const R = [...new Set(radicais(regra))];
+  if (!E.size || R.length < 4 || R.filter((x) => E.has(x)).length / R.length < 0.6) return false;
+  return String(regra).split(/[;:,]|\bou\b|\s[-–]\s/)
+    .map((c) => [...new Set(radicais(c))]).filter((c) => c.length >= 4)
+    .some((c) => c.every((x) => E.has(x)));
+}
+export function regrasDistintas(regras, fonte, enunciado = "") {
   const ok = [];
   for (const r of regras || []) {
     if (!trechoLiteral(r, fonte)) continue;
+    if (enunciado && regraNoEnunciado(r, enunciado)) continue;
     const c = compacto(r);
     if (ok.some((o) => o.includes(c) || c.includes(o))) continue;
     ok.push(c);
@@ -220,8 +235,9 @@ export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infini
       if (s) { fora("fonte", s); continue; }
       if (!ce && copiaDoMaterial(q, fonte)) { fora("copia", "copia uma questão que já está no material"); continue; }
       if (precisa > 1) {
-        const tem = regrasDistintas(q.regras, fonte);
-        if (tem < precisa) { fora("nivel", `o nível pedido combina ${precisa} pontos do conteúdo e a questão usa ${tem}`); continue; }
+        // No C/E a afirmação É a regra, por natureza: lá não se aplica a regra entregue no enunciado.
+        const tem = regrasDistintas(q.regras, fonte, ce ? "" : q.enunciado);
+        if (tem < precisa) { fora("nivel", `o nível pedido combina ${precisa} pontos do conteúdo e a questão declara ${tem} que a pessoa precise saber`); continue; }
       }
     }
     const igual = [...jaAceitos, ...aceitos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
@@ -286,7 +302,7 @@ export function resumoDescartesQ(descartados) {
   if (k("fonte")) p.push(`${k("fonte")} com citação ou norma que não está na fonte`);
   if (k("repeticao")) p.push(pl(k("repeticao"), "repetida", "repetidas"));
   if (k("equilibrio")) p.push(`${k("equilibrio")} para manter o equilíbrio entre certos e errados`);
-  if (k("nivel")) p.push(pl(k("nivel"), "abaixo do nível pedido", "abaixo do nível pedido"));
+  if (k("nivel")) p.push(pl(k("nivel"), "sem as regras que o nível pede", "sem as regras que o nível pede"));
   if (k("copia")) p.push(pl(k("copia"), "copiada de questão que já está no material", "copiadas de questão que já está no material"));
   if (k("numero")) p.push(pl(k("numero"), "que dependia de número de artigo, prazo ou percentual", "que dependiam de número de artigo, prazo ou percentual"));
   return p.join("; ");
@@ -299,8 +315,8 @@ export const checagemFeita = (comFonte) => ({
   citacaoSustentaGabarito: "não verificado", merito: "não verificado",
 });
 export const limiteChecagem = (comFonte = true) => (comFonte
-  ? "A checagem automática vê só o formato e se a citação existe na fonte. Ela não confirma que a citação sustente o gabarito."
-  : "A checagem automática vê só o formato. Ela não confirma o gabarito.");
+  ? "A checagem automática vê só o formato e se a citação existe na fonte. Ela não confirma que a citação sustente o gabarito, nem que a questão tenha o nível pedido."
+  : "A checagem automática vê só o formato. Ela não confirma o gabarito nem o nível.");
 
 // Totais do lote (registro técnico): modelo(s) que responderam, o configurado, tempo, tokens e custo estimado.
 export function registroDoLote(conferencias) {
