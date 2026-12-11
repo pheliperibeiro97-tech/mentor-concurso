@@ -444,7 +444,7 @@ function focoTopico(topico) {
 }
 
 // Calibragem da dificuldade. Aceita "facil" | "medio" | "dificil" | "muito_dificil" |
-// "avancada" (default medio).
+// (default medio).
 function nivelDiretriz(dificuldade) {
   const d = String(dificuldade || "medio").toLowerCase();
   if (d === "facil") {
@@ -459,11 +459,6 @@ function nivelDiretriz(dificuldade) {
     return ` Nível de dificuldade: MUITO DIFÍCIL. Combine duas ou mais exceções/institutos no mesmo ` +
       `item, explore divergência entre correntes doutrinárias ou entre tribunais (STJ×STF, turmas), ` +
       `e redija alternativas com distratores plausíveis que exigem discriminação fina.`;
-  }
-  if (d === "avancada") {
-    return ` Nível de dificuldade: AVANÇADA (banca pesada/prova discursiva). Cobre entendimento ` +
-      `minoritário ou recentíssimo, situações-limite não pacificadas, articulação entre vários ramos ` +
-      `do direito no mesmo item, e argumentação que só quem domina o tema a fundo resolve com segurança.`;
   }
   return ` Nível de dificuldade: MÉDIO. Exija APLICAÇÃO do conceito a situações ` +
     `simples, indo além da mera literalidade.`;
@@ -481,7 +476,7 @@ function nivelQuestao(dificuldade) {
     "sua exceção, ou um prazo e o seu termo inicial); quem souber só um deles erra. Texto mais longo ou linguagem rebuscada NÃO é " +
     "dificuldade, nem detalhe que o conteúdo não traz." + regras("as DUAS (ou mais) frases DIFERENTES") +
     " Não invente combinação que o conteúdo não sustenta.";
-  if (d === "muito_dificil" || d === "avancada") return " NÍVEL MUITO DIFÍCIL: a pessoa precisa ENCADEAR TRÊS pontos DIFERENTES do " +
+  if (d === "muito_dificil") return " NÍVEL MUITO DIFÍCIL: a pessoa precisa ENCADEAR TRÊS pontos DIFERENTES do " +
     "conteúdo, em que o resultado de um muda o seguinte. Detalhe obscuro, jurisprudência ou doutrina fora do conteúdo NÃO é dificuldade." +
     regras("as TRÊS (ou mais) frases DIFERENTES") + " Não invente combinação que o conteúdo não sustenta.";
   return " NÍVEL MÉDIO: a pessoa precisa DESCOBRIR qual regra do conteúdo se aplica e APLICÁ-LA a uma situação em que a regra não é " +
@@ -505,7 +500,7 @@ const SEQUENCIA_FORMAS = {
 let giroFormas = 0;
 export function formasDoPedido(n, dificuldade, inicio = giroFormas++) {
   const d = String(dificuldade || "medio").toLowerCase();
-  const seq = SEQUENCIA_FORMAS[d === "avancada" ? "muito_dificil" : d] || SEQUENCIA_FORMAS.medio;
+  const seq = SEQUENCIA_FORMAS[d] || SEQUENCIA_FORMAS.medio;
   return Array.from({ length: n }, (_, i) => seq[(inicio + i) % seq.length]);
 }
 const planoDeFormas = (formas) => (formas.length > 1
@@ -992,7 +987,7 @@ export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade
     "(aplicar a exceção a um caso concreto). Lembrança direta não é difícil: só é difícil aplicar uma regra " +
     "a um caso concreto ou contrastar conceitos; enumerar hipóteses, requisitos ou circunstâncias, ou enunciar a " +
     "regra em abstrato, é \"lembranca\"." +
-    (["dificil", "muito_dificil", "avancada"].includes(String(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
+    (["dificil", "muito_dificil"].includes(String(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
     "o máximo de aplicação a casos concretos e de contraste que o conteúdo sustentar; se não der para todos, complete " +
     "com lembrança marcada como \"lembranca\" e diga em \"motivo\" quantos difíceis o conteúdo sustenta." : "");
   const user =
@@ -3136,7 +3131,7 @@ export async function interpretarComando(cfg, { pergunta, conversa = "", topicos
     "então É UM COMANDO — escolha a ação correspondente e NUNCA responda como se fosse pergunta. Exemplos: " +
     '"resuma o tópico X" → criar_resumo; "gere 5 questões de Y" → criar_questoes; "faça flashcards de Z" → criar_flashcards.\n' +
     "Se for COMANDO, escolha UMA ação e extraia os parâmetros. AÇÕES:\n" +
-    "- criar_flashcards {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome do tópico/material/resumo OU a referência do dispositivo, ex.: 'art. 37 CF' | 'Súmula 473 STF'>, n:<1-20>, dificuldade:'facil'|'medio'|'dificil'}\n" +
+    "- criar_flashcards {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome do tópico/material/resumo OU a referência do dispositivo, ex.: 'art. 37 CF' | 'Súmula 473 STF'>, n:<1-20>, dificuldade:'facil'|'medio'|'dificil'|'muito_dificil'}\n" +
     "- criar_questoes {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome ou referência do dispositivo>, n:<1-20>, dificuldade, formato:'mc'|'ce'}\n" +
     "- criar_resumo {origem:'material'|'flashcards'|'erros'|'lei'|'juris'|'anexos', alvo:<nome do tópico ou 'todos'>}\n" +
     "- criar_meta_leitura {tipo:'lei'|'juris', referencia:<texto, ex.: 'ler art. 1º a 20 da CF' | 'ler os informativos 810-815 do STJ'>} (cria uma meta de leitura na aba Metas, que vira tarefa no Planejamento)\n" +

@@ -15,6 +15,7 @@
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
 import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar, ehRecusa, notaRecusaHTML } from "../ui.js";
+import { NIVEIS_DIFICULDADE, normalizarDificuldade as nivelLegado } from "../niveis.js";
 import { planoDoResumo } from "../ia-provider.js";
 import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, organizarSemIA } from "../fontes-multi.js";
 import { lerArquivoFonte } from "../leitura-fontes.js";
@@ -36,7 +37,7 @@ const TIPOS = {
 // fora até terem onde guardar a página do trecho — não se anuncia o que não funciona.
 const TRECHO_ACEITA = ["questoes", "ce", "flashcards"];
 const SAIDAS = [["resumo", "Resumo", "file-text", "para revisar"], ["questoes", "Questões", "notebook-pen", "para treinar"], ["flashcards", "Flashcards", "layers", "para memorizar"], ["mapa", "Mapa mental", "network", "visão do todo"]];
-const NIVEIS = [["facil", "Fácil"], ["medio", "Médio"], ["dificil", "Difícil"], ["muito_dificil", "Muito difícil"], ["avancada", "Avançada"]];
+const NIVEIS = NIVEIS_DIFICULDADE.map(({ v, rot }) => [v, rot]);
 
 // Tela que mostra o resultado de cada tipo (para onde navegar depois de gerar).
 const DESTINO = { flashcards: "flashcards", questoes: "pratica", ce: "pratica-ce", mapa: "mapas", resumo: "resumos" };
@@ -110,7 +111,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   const estado = {
     modo: modoInicial, // "material" | "varias" | "trecho"
     docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
-    n: o.n || prefDe(tipo).n || cfg.padrao, dificuldade: o.dificuldade || prefDe(tipo).dificuldade || "medio",
+    n: o.n || prefDe(tipo).n || cfg.padrao, dificuldade: nivelLegado(o.dificuldade || prefDe(tipo).dificuldade || "medio"),
     // v0.24 (G10): como o resumo sai. Sempre visível no resumo (nada escondido em «Ajustar»).
     profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
     estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
@@ -139,7 +140,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (estado.modo === "trecho" && !TRECHO_ACEITA.includes(t)) return;
     tipo = t; cfg = TIPOS[t];
     estado.n = prefDe(t).n || cfg.padrao;
-    estado.dificuldade = prefDe(t).dificuldade || "medio";
+    estado.dificuldade = nivelLegado(prefDe(t).dificuldade || "medio");
   };
   const lembrar = () => {
     const p = lerPrefs();

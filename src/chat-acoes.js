@@ -10,6 +10,7 @@ import { montarEscopoMulti, ORCAMENTO_RESUMO, trechosDaFonte, termosDoFoco, pont
 import { toast } from "./ui.js";
 import { avaliarGeracao } from "./flashcards-fonte.js";
 import { textoGravado } from "./fc-decisao.js";
+import { NIVEIS_DIFICULDADE, normalizarDificuldade } from "./niveis.js";
 
 // Telas que o chat sabe abrir. Tem de bater com o `ROTAS` do `main.js`: faltavam cinco telas
 // que existem (Simulados, Mapas mentais, Revisões, o Guia e o "Por onde começar"), então pedir
@@ -33,10 +34,8 @@ function clampInt(v, min, max, pad) {
   if (isNaN(n)) return pad;
   return Math.max(min, Math.min(max, n));
 }
-const NIVEL = { facil: "fácil", medio: "médio", dificil: "difícil" };
-function dif(v) {
-  return ["facil", "medio", "dificil"].includes(v) ? v : "medio";
-}
+const NIVEL = Object.fromEntries(NIVEIS_DIFICULDADE.map(({ v, rot }) => [v, rot]));
+const dif = normalizarDificuldade;
 function topicoId(store, nome) {
   if (!nome) return null;
   const t = store.acharTopicoPorNome(nome);

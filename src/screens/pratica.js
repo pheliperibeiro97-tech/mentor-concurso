@@ -9,6 +9,7 @@ import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { icone } from "../icones.js";
 import { situacaoLote, detalheLote } from "../questoes-conferencia.js";
+import { NIVEIS_DIFICULDADE } from "../niveis.js";
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
@@ -594,7 +595,7 @@ function editFormHTML(st, q, opcoesVincular, formato) {
       <h3>${icone("square-pen")} Editar questão</h3>
       <div class="form-row">
         <label>Tópico (opcional) <select id="qe-top">${opTop}</select></label>
-        <label>Nível <select id="qe-nivel"><option value="">Sem nível</option>${["Fácil", "Média", "Difícil", "Muito difícil", "Avançada"].map((n) => `<option ${q.nivel === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>Nível <select id="qe-nivel"><option value="">Sem nível</option>${NIVEIS_DIFICULDADE.map(({ rot: n }) => `<option ${q.nivel === n || (n === "Muito difícil" && q.nivel === "Avançada") ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       </div>
       <label>Enunciado <textarea id="qe-enun" rows="2">${esc(q.enunciado)}</textarea></label>
       <label>Alternativas (uma por linha)

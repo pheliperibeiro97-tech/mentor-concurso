@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, resolve } from "node:path";
 const aqui = dirname(fileURLToPath(import.meta.url));
 const mod = (x) => import(pathToFileURL(resolve(aqui, "..", "src", x)).href);
-const P = await mod("partes-material.js"), Q = await mod("questoes-conferencia.js"), IA = await mod("ia-provider.js"), REL = await mod("relevancia.js");
+const P = await mod("partes-material.js"), Q = await mod("questoes-conferencia.js"), IA = await mod("ia-provider.js"), REL = await mod("relevancia.js"), NIVEL = await mod("niveis.js");
 const erros = []; const ok = (c, m, d) => { if (!c) erros.push(m + (d ? " → " + d : "")); };
 
 // ---------- partes pelo tópico ----------
@@ -117,7 +117,10 @@ const nova = { ...copiada, enunciado: "Um consumidor percebe, no ato da entrega,
 ok(Q.conferirItens([{ ...nova, alternativas: [{ texto: "Trinta dias.", certa: true }, { texto: "Noventa dias.", certa: false }, { texto: "Cinco anos.", certa: false }, { texto: "Um ano.", certa: false }] }], { formato: "mc", fonte: PROVA, dificuldade: "facil" }).aceitos.length === 1, "questão nova sobre a mesma teoria: aceita");
 ok(!Q.copiaDoMaterial({ enunciado: "Assinale a correta sobre o prazo.", alternativas: ["a", "b", "c", "d"] }, PROVA), "enunciado curto não é tratado como cópia");
 
-// ---------- variedade de formas ----------
+// ---------- normalização e variedade ----------
+ok(NIVEL.normalizarDificuldade("muito_dificil") === "muito_dificil", "chat mantém o nível muito difícil");
+ok(NIVEL.normalizarDificuldade("muito difícil") === "muito_dificil", "chat normaliza o rótulo muito difícil");
+ok(NIVEL.normalizarDificuldade("avancada") === "muito_dificil", "chat mapeia preferência Avançada antiga para muito difícil");
 const f1 = IA.formasDoPedido(5, "medio", 0), f2 = IA.formasDoPedido(5, "medio", 1);
 ok(f1.length === 5 && new Set(f1).size >= 3, "um lote médio mistura formas: " + f1);
 ok(f1.join() !== f2.join(), "pedidos seguidos começam em formas diferentes");
