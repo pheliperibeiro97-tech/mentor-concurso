@@ -1289,6 +1289,16 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .sim-setup-head h3 { margin-bottom: 4px; }
 .sim-setup-head > div { min-width: 0; }
 .sim-setup-head .btn-add { flex: none; }
+.sim-setup-acoes { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
+.sim-vazio-acoes { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .sim-setup-card .empty { padding: 20px 14px; }
+  .sim-setup-card .empty-icon { width: 48px; height: 48px; margin-bottom: 10px; }
+  .sim-setup-card .empty-titulo { margin-bottom: 4px; }
+  .sim-setup-card .empty-sub { margin-bottom: 12px; }
+  .sim-setup-card .empty-acao { margin-top: 4px; }
+  .sim-vazio-acoes .btn { padding: 8px 11px; font-size: var(--fs-xs); }
+}
 
 /* Atalhos de preenchimento (chips) + limpar */
 .sim-atalhos { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }

@@ -386,9 +386,9 @@ export function ligarAddQuestoesArquivo(root, app, formato) {
 
 // Handler do botão: abre a JANELA modal de adicionar (substitui o painel inline).
 // `estado` = objeto de estado do widget mantido pela tela-pai. `formato` = 'mc' | 'ce'.
-export function addQuestoesHandlers(root, app, estado, formato) {
+export function addQuestoesHandlers(root, app, estado, formato, opcoes = {}) {
   return {
-    "toggle-addq": () => abrirAddQuestoes(app, estado, formato),
+    "toggle-addq": () => abrirAddQuestoes(app, estado, formato, opcoes),
   };
 }
 
@@ -430,7 +430,7 @@ function ligarDeteccaoProva(corpo) {
   if (ta.value.trim()) aplicar();
 }
 
-export function abrirAddQuestoes(app, estado, formato) {
+export function abrirAddQuestoes(app, estado, formato, opcoes = {}) {
   const { store } = app;
   const ce = ehCE(formato);
   estado.aberto = true; // addQuestoesPanelHTML só renderiza com aberto=true
@@ -601,6 +601,7 @@ export function abrirAddQuestoes(app, estado, formato) {
         // painel de adição: o seletor é uma janela própria e grava direto + app.refresh().
         "gerar-escopo": () => {
           cerrar();
+          if (opcoes && typeof opcoes.aoGerarIA === "function") return opcoes.aoGerarIA();
           abrirSeletorEscopo(app, { tipo: ce ? "ce" : "questoes", titulo: ce ? "Gerar itens Certo/Errado" : "Gerar questões" });
         },
 

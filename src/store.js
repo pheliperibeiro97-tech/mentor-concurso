@@ -13,6 +13,7 @@ import { termosDoFoco } from "./relevancia.js";
 import { abrirLote, loteAtual, cotasCE, consolidarLote, escolherParteReposicao, fatiasDeChamada, MAX_CHAMADAS_POR_LOTE, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
 import { normalizarDificuldade, rotuloDificuldade } from "./niveis.js";
 import { temJurisprudencia, resolverModalidadesParaFonte, normalizarEstilo, planejarModalidades, modalidadesFaltantes } from "./modalidades-banca.js";
+import { prepararQuestoesRevisadas } from "./simulado-inclusao.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -1538,6 +1539,7 @@ let decisorFlashcards = null;
 let qAdiadas = null; // questões geradas à espera da decisão (gerarQuestoesDecidindo)
 const extrasPorLote = new Map(); // extras válidas em memória da sessão por geracaoId (nunca persistidas antes do clique)
 let incluindoExtras = false;
+let confirmandoRevisao = false;
 let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync automática)
 
 // `info.soMeta`: todas as gravações desde o último aviso só mexeram nos metadados da sincronização
@@ -4788,7 +4790,8 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco, true);
+      const { texto, topicoId: topDoc, fonte } = ctxDeDoc(doc, bloco, true);
+      const topicoId = (opcoes && opcoes.topicoId) || topDoc;
       if (!texto.trim()) return [];
       const qs = await gerarDaTeoria("gerarQuestoes", {
         texto,
@@ -4935,7 +4938,8 @@ export const store = {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
       if (!doc) return [];
-      const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco, true);
+      const { texto, topicoId: topDoc, fonte } = ctxDeDoc(doc, bloco, true);
+      const topicoId = (opcoes && opcoes.topicoId) || topDoc;
       if (!texto.trim()) return [];
       const itens = await gerarDaTeoria("gerarQuestoesCE", {
         texto,
@@ -5351,7 +5355,7 @@ export const store = {
   // O mesmo para QUESTÕES (múltipla escolha e C/E): gera em espera e só grava direto se saiu a
   // quantidade pedida e tudo passou na conferência do código. Senão, pergunta. Erro no meio (cota,
   // rede) com questões prontas não as perde nem as grava calado: entra na pergunta.
-  async gerarQuestoesDecidindo({ pedidos, formato = "mc", dificuldade = "medio", origem = {} }, fn) {
+  async gerarQuestoesDecidindo({ pedidos, formato = "mc", dificuldade = "medio", origem = {}, adiarGravacao = false }, fn) {
     if (qAdiadas) {
       // Outro lote aberto por outra tela: não é parte desta geração. Misturar as duas perderia questões.
       if (loteGeracao && loteGeracao.id !== qAdiadas.lote) throw Object.assign(new Error("Já há questões sendo geradas. Espere terminar e gere de novo."), { code: "GERACAO_EM_CURSO" });
@@ -5400,6 +5404,21 @@ export const store = {
     const gerId = loteGeracao ? loteGeracao.id : null;
     const gerRot = loteGeracao ? loteGeracao.rotulo : null;
     const loteMeta = { ...plano.registro, questoes: plano.paraCriar.length, pedidas: pedidos };
+    const extrasUnicas = (plano.ok && Array.isArray(espera.extras) && espera.extras.length)
+      ? tirarRepetidos([...plano.paraCriar, ...espera.extras]).aceitos.slice(plano.paraCriar.length)
+      : [];
+    if (adiarGravacao) {
+      return {
+        adiado: true,
+        formato,
+        itens: plano.paraCriar,
+        extras: extrasUnicas,
+        loteMeta,
+        geracaoId: gerId,
+        geracaoRotulo: gerRot,
+        comFonte: !loteMeta.checagem || loteMeta.checagem.citacaoNaFonte === "verificado",
+      };
+    }
     for (const q of plano.paraCriar) {
       q.criadoEm = nowISO();
       q.geracaoId = gerId;
@@ -5410,19 +5429,58 @@ export const store = {
     }
     if (plano.paraCriar.length) commit();
     // Extras válidas ficam apenas em memória da sessão, disponíveis na faixa do lote até a inclusão explícita.
-    if (plano.ok && gerId && Array.isArray(espera.extras) && espera.extras.length) {
-      const jaNoLote = [...plano.paraCriar];
-      const extrasUnicas = tirarRepetidos([...jaNoLote, ...espera.extras]).aceitos.slice(jaNoLote.length);
-      if (extrasUnicas.length) {
-        for (const q of extrasUnicas) {
-          q.geracaoId = gerId;
-          q.geracaoRotulo = gerRot;
-          q.geracao.lote = loteMeta;
-        }
-        extrasPorLote.set(gerId, extrasUnicas);
+    if (gerId && extrasUnicas.length) {
+      for (const q of extrasUnicas) {
+        q.geracaoId = gerId;
+        q.geracaoRotulo = gerRot;
+        q.geracao.lote = loteMeta;
       }
+      extrasPorLote.set(gerId, extrasUnicas);
     }
     return plano.paraCriar;
+  },
+  // Grava apenas as questões aprovadas na revisão (ex.: Simulado). Valida formato e gabarito,
+  // deduplica por ID, deriva disciplinaId do tópico final, atualiza loteMeta.questoes para a
+  // contagem efetivamente gravada (mantendo pedidas original), aguarda gravarAgora() e faz
+  // rollback completo em falha assíncrona. Idempotente contra cliques repetidos.
+  async confirmarQuestoesRevisadas(itens, { formato = "mc", loteMeta = null, geracaoId = null, geracaoRotulo = null } = {}) {
+    if (confirmandoRevisao) return { ok: false, ocupado: true, gravadas: [] };
+    const { validas, loteFinal } = prepararQuestoesRevisadas(itens, {
+      formato,
+      topicos: state.topicos,
+      idsExistentes: state.questoes.map((x) => x.id),
+      loteMeta,
+      geracaoId,
+      geracaoRotulo,
+      novoId: () => uid("ques"),
+      agora: nowISO,
+    });
+    if (!validas.length) return { ok: true, gravadas: [], loteMeta: loteFinal };
+
+    confirmandoRevisao = true;
+    const lenAntes = state.questoes.length;
+    const modAntes = state.modificadoEm;
+    try {
+      for (const q of validas) {
+        registrarClassificacao(q, q.topicoId, q.criadoEm);
+        state.questoes.push(q);
+      }
+      state.modificadoEm = nowISO();
+      const salvou = await this.gravarAgora();
+      if (!salvou) {
+        state.questoes.length = lenAntes;
+        state.modificadoEm = modAntes;
+        return { ok: false, gravadas: [] };
+      }
+      agendarEmit();
+      return { ok: true, gravadas: validas, loteMeta: loteFinal };
+    } catch (_) {
+      state.questoes.length = lenAntes;
+      state.modificadoEm = modAntes;
+      return { ok: false, gravadas: [] };
+    } finally {
+      confirmandoRevisao = false;
+    }
   },
   // Extras válidas em memória para o lote indicado (nunca persistidas antes do clique da pessoa).
   extrasDoLote(geracaoId) {
@@ -9237,9 +9295,9 @@ export const store = {
     });
   },
   async gerarQuestoesDeEscopo(escopo, n = 5, dificuldade = "medio", opcoes = {}) {
-    return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
+    return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, adiarGravacao: !!(opcoes && opcoes.adiarGravacao), origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
-      if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, opcoes);
+      if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, { ...opcoes, ...(escopo.topicoId ? { topicoId: escopo.topicoId } : {}) });
       if (escopo.modo === "material-multi") {
         const blocos = this._blocosComTeoria(escopo);
         const fatias = this.distribuirN(n, blocos.length);
@@ -9257,9 +9315,9 @@ export const store = {
     });
   },
   async gerarQuestoesCEDeEscopo(escopo, n = 6, dificuldade = "medio", opcoes = {}) {
-    return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
+    return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, adiarGravacao: !!(opcoes && opcoes.adiarGravacao), origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
-      if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, opcoes);
+      if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, { ...opcoes, ...(escopo.topicoId ? { topicoId: escopo.topicoId } : {}) });
       if (escopo.modo === "material-multi") {
         const blocos = this._blocosComTeoria(escopo);
         const fatias = this.distribuirN(n, blocos.length);
