@@ -9,6 +9,7 @@ import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { icone } from "../icones.js";
 import { situacaoLote, detalheLote } from "../questoes-conferencia.js";
+import { NIVEIS_DIFICULDADE, normalizarDificuldade, rotuloDificuldade } from "../niveis.js";
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
@@ -594,7 +595,7 @@ function editFormHTML(st, q, opcoesVincular, formato) {
       <h3>${icone("square-pen")} Editar questão</h3>
       <div class="form-row">
         <label>Tópico (opcional) <select id="qe-top">${opTop}</select></label>
-        <label>Nível <select id="qe-nivel"><option value="">Sem nível</option>${["Fácil", "Média", "Difícil", "Muito difícil", "Avançada"].map((n) => `<option ${q.nivel === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>Nível <select id="qe-nivel"><option value="">Sem nível</option>${NIVEIS_DIFICULDADE.map(({ v, rot: n }) => `<option ${q.nivel && normalizarDificuldade(q.nivel) === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       </div>
       <label>Enunciado <textarea id="qe-enun" rows="2">${esc(q.enunciado)}</textarea></label>
       <label>Alternativas (uma por linha)
@@ -625,6 +626,14 @@ function vinculoQuestao(st, q) {
 // Id da tentativa que ainda dá para desfazer nesta sessão (a última registrada). Módulo, e não
 // parâmetro, porque `questaoHTML` é chamada de vários pontos e só um card por vez a exibe.
 let idDesfazivel = null;
+
+function rotuloBadgeNivel(q) {
+  if (!q || !q.nivel) return "";
+  if (q.geracao && q.geracao.nivelPedido && rotuloDificuldade(q.geracao.nivelPedido) === q.nivel) {
+    return `Pedido à IA: ${q.nivel}`;
+  }
+  return q.nivel;
+}
 
 function questaoHTML(st, q, formato, s) {
   const ce = formato === "ce";
@@ -713,7 +722,7 @@ function questaoHTML(st, q, formato, s) {
       <div class="questao-meta">
         ${(() => { const v = vinculoQuestao(st, q); return v ? `<span class="tag-topico">${esc(v)}</span>` : ""; })()}
         ${ce ? `<span class="mini-tag">Certo/Errado</span>` : ""}
-        ${q.nivel ? `<span class="nivel-badge nivel-${esc(q.nivel.toLowerCase().replace(/\s+/g, "-"))}">${esc(q.nivel)}</span>` : ""}
+        ${q.nivel ? `<span class="nivel-badge nivel-${esc(q.nivel.toLowerCase().replace(/\s+/g, "-"))}">${esc(rotuloBadgeNivel(q))}</span>` : ""}
         ${seloBadge(q.selo, q.fonte)}
         <div class="questao-acoes-meta">
           ${q.referencia ? `<span class="questao-ref-chip" data-tip-pos="cima-dir" data-tip="Referência / numeração de origem.">${icone("paperclip")} ${esc(q.referencia)}</span>` : ""}
@@ -882,7 +891,8 @@ function focoQuestaoHTML(st, q, formato, s) {
   const tagsHTML = `<div class="fq-tags-bar">
       <div class="fq-tags"${tagsOcultas ? " hidden" : ""}>
         ${vinc ? `<button type="button" class="fq-tag fq-tag-topico" data-action="foco-tag-expandir" data-tip="Clique para expandir/recolher.">${esc(vinc)}</button>` : ""}
-        ${ce ? `<span class="fq-tag fq-tag-ce">Certo ou errado?</span>` : q.nivel ? `<span class="fq-tag">${esc(q.nivel)}</span>` : ""}
+        ${ce ? `<span class="fq-tag fq-tag-ce">Certo ou errado?</span>` : ""}
+        ${q.nivel ? `<span class="fq-tag">${esc(rotuloBadgeNivel(q))}</span>` : ""}
         ${histChip}
       </div>
       ${vinc || histChip ? `<button type="button" class="fq-tags-toggle" data-action="foco-tags-toggle" data-tip="${tagsOcultas ? "Mostrar tópico/tags" : "Ocultar tópico/tags"}" aria-label="${tagsOcultas ? "Mostrar tags" : "Ocultar tags"}">${icone(tagsOcultas ? "eye" : "eye-off")}</button>` : ""}

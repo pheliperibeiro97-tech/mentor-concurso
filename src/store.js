@@ -11,6 +11,7 @@ import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDe
 import { MAX_PARTES, semSumario, dividir, escolherPartes, escolhaPorTopico, usosPorParte } from "./partes-material.js";
 import { termosDoFoco } from "./relevancia.js";
 import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
+import { normalizarDificuldade, rotuloDificuldade } from "./niveis.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -4201,7 +4202,7 @@ export const store = {
       banca: (banca || "").trim() || null, // ex.: "IVIN", "COPERVE-UFSC", "UERJ"
       ano: (ano || "").toString().trim() || null, // ex.: "2026"
       orgao: (orgao || "").trim() || null, // ex.: "Prefeitura de Simões" / prova
-      nivel: nivel || null, // "Fácil" | "Média" | "Difícil"
+      nivel: nivel || (geracao && geracao.nivelPedido ? rotuloDificuldade(geracao.nivelPedido) : null), // "Fácil" | "Médio" | "Difícil" | "Muito difícil"
       formato: formato === "ce" ? "ce" : "mc", // 'mc' = múltipla escolha | 'ce' = Certo/Errado
       justificativa: (justificativa || "").trim() || null, // mostrada depois da resposta
       provaId: provaId || null, // vínculo à prova anterior importada (quando houver)
@@ -4648,12 +4649,13 @@ export const store = {
   // Devolve { questoes, pedidas, geradas, descartadas } — os contadores sobem para a tela
   // poder dizer a verdade quando o filtro de números derrubar parte do lote.
   async gerarQuestoesSemFonte(assunto, n = 5, dificuldade = "medio", web = false, formato = "mc") {
+    const nivel = normalizarDificuldade(dificuldade);
     const tema = temaSemBanca(assunto, [(state.concurso || {}).banca]);
     if (!tema) throw Object.assign(new Error("Diga o assunto das questões, por exemplo «Prescrição». O nome da banca não é enviado à IA."), { code: "SEM_TEXTO" });
     const t = this.acharTopicoPorNome(tema) || this.acharTopicoPorNome(assunto);
     const topicoId = t ? t.id : null;
     let r = null;
-    const salvas = await this.gerarQuestoesDecidindo({ pedidos: n, formato, dificuldade, origem: { semFonte: true } }, async () => {
+    const salvas = await this.gerarQuestoesDecidindo({ pedidos: n, formato, dificuldade: nivel, origem: { semFonte: true } }, async () => {
       if (qAdiadas && qAdiadas.ensaio) return []; // sem material: não há texto a conferir
       r = await iaProv.gerarQuestoesSemFonte(state.config, {
         assunto: tema,
@@ -4661,7 +4663,7 @@ export const store = {
         web,
         formato,
         existentes: [...fatosGuardados(formato), ...(qAdiadas || []).map(fatoGuardado)],
-        ...iaExtras(state, { topicoId, dificuldade }),
+        ...iaExtras(state, { topicoId, dificuldade: nivel }),
       });
       // Com busca, a fonte deixa de ser "nenhuma" e vira a lista de páginas — guardada junto da
       // questão para você poder conferir de onde saiu, que é o ponto de ligar a web.

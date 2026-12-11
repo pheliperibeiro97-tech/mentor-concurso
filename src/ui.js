@@ -3,6 +3,7 @@ import { SELO } from "./ia.js";
 import { esc , humanizarErroIA } from "./util.js";
 import { icone } from "./icones.js";
 import { disciplinaDoDocumento, tituloCurtoDoc, ordenarDocumentos, rotuloDocumento, GRUPO_AVULSOS } from "./estrutura.js";
+import { NIVEIS_DIFICULDADE, normalizarDificuldade } from "./niveis.js";
 
 // Ícone de impressora — Lucide único (Fase 0: fim do SVG desenhado à mão em paralelo).
 export const iconImprimir = icone("printer", "ico-print");
@@ -764,10 +765,11 @@ export function abrirJanelaFluxo({ titulo = "", telaCheia = false, render, handl
 // Atalhos rápidos (1 clique) + campo para um valor personalizado. Resolve com o número
 // (entre min e max) ou null se cancelar/fechar fora.
 //
-// Opção `nivel`: quando true, mostra também um seletor de NÍVEL (Fácil…Avançada)
+// Opção `nivel`: quando true, mostra também um seletor de nível (Fácil…Muito difícil)
 // e a Promise resolve com { n, dificuldade } em vez de só o número (ou null se cancelar).
 // Default `nivel:false` mantém o comportamento antigo (resolve só o número) — chamadas
 // existentes NÃO mudam. `nivelPadrao` define o nível pré-selecionado ("medio").
+
 export function pedirNumero(
   msg,
   { min = 1, max = 50, padrao = 5, presets = [3, 5, 10], rotuloOk = "Gerar", nivel = false, nivelPadrao = "medio", formato = false } = {}
@@ -776,20 +778,14 @@ export function pedirNumero(
   // formato: "mc"|"ce" }. Sem valor fixo, usa a última escolha da pessoa (fica no aparelho).
   const CHAVE_FMT = "mentor_formato_questao";
   let formatoSel = formato === "mc" || formato === "ce" ? formato : (() => { try { return localStorage.getItem(CHAVE_FMT) || "mc"; } catch { return "mc"; } })();
+  const nivelInicial = normalizarDificuldade(nivelPadrao);
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
-    const NIVEIS = [
-      { v: "facil", rot: "Fácil" },
-      { v: "medio", rot: "Médio" },
-      { v: "dificil", rot: "Difícil" },
-      { v: "muito_dificil", rot: "Muito difícil" },
-      { v: "avancada", rot: "Avançada" },
-    ];
     const blocoNivel = nivel
       ? `<div class="num-linha">Nível
           <div class="nivel-chips" role="group" aria-label="Nível de dificuldade">
-            ${NIVEIS.map((nv) => `<button type="button" class="chip${nv.v === nivelPadrao ? " on" : ""}" data-nivel="${nv.v}" aria-pressed="${nv.v === nivelPadrao}">${nv.rot}</button>`).join("")}
+            ${NIVEIS_DIFICULDADE.map((nv) => `<button type="button" class="chip${nv.v === nivelInicial ? " on" : ""}" data-nivel="${nv.v}" aria-pressed="${nv.v === nivelInicial}">${nv.rot}</button>`).join("")}
           </div>
         </div>`
       : "";
@@ -818,7 +814,7 @@ export function pedirNumero(
     const input = ov.querySelector(".num-input");
     input.focus();
     input.select();
-    let nivelSel = nivelPadrao;
+    let nivelSel = nivelInicial;
     const clamp = (v) => Math.max(min, Math.min(max, v));
     const ler = () => {
       const v = parseInt(input.value, 10);
