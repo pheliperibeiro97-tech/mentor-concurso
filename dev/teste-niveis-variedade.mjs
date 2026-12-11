@@ -60,7 +60,7 @@ ok(conf(questao([R2]), "medio").aceitos.length === 1 && conf(questao([]), "facil
 ok(conf(questao([R1, R2]), "muito_dificil").descartados[0]?.tipo === "nivel" && conf(questao([R1, R2, R3]), "muito_dificil").aceitos.length === 1, "muito difícil exige três");
 ok(/1 sem as regras que o nível pede/.test(Q.resumoDescartesQ(so1.descartados)), "o descarte por nível aparece no resumo, sem afirmar que julgou o nível");
 ok(!/abaixo do nível/.test(Q.resumoDescartesQ(so1.descartados)), "o resumo não diz que a questão está «abaixo do nível»");
-ok(/nem que a questão tenha o nível pedido/.test(Q.limiteChecagem(true)) && /nem o nível/.test(Q.limiteChecagem(false)), "o limite da checagem diz que o nível não é confirmado");
+ok(/filtros de formato, repetição e extensão das alternativas/.test(Q.limiteChecagem(true)) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(Q.limiteChecagem(true)) && /filtros de formato, repetição e extensão das alternativas/.test(Q.limiteChecagem(false)) && /não confirma o mérito, o gabarito, a correção jurídica nem o nível pedido/.test(Q.limiteChecagem(false)), "o limite da checagem descreve filtros aplicados e que mérito, gabarito, correção jurídica e nível não são confirmados");
 
 // ---------- regressão: teste real com IA (etapa 3, lote L2 difícil, Q1) ----------
 // A IA declarou duas regras do art. 26 do CDC, mas a segunda (início da contagem) já vinha no enunciado:
@@ -144,7 +144,7 @@ const out = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor", 
 fechar();
 ok(out.length === 1, "difícil com duas regras passa pelo motor inteiro");
 ok(out[0].geracao && out[0].geracao.nivelPedido === "dificil", "questão gerada preserva geracao.nivelPedido");
-ok(/COMBINAR DOIS pontos/.test(corpo) && /Forma da questão/.test(corpo) && /NÃO os copie/.test(corpo) && /"regras"/.test(corpo), "o pedido leva nível, forma, proibição de cópia e o campo regras");
+ok(/COMBINAR DOIS pontos/.test(corpo) && /Varie a forma das questões|Forma da questão/.test(corpo) && /NÃO os copie/.test(corpo) && /"regras"/.test(corpo), "o pedido leva nível, forma, proibição de cópia e o campo regras");
 ok(!/NÍVEL DE DIFICULDADE: DIFÍCIL\. Explore pegadinhas/.test(corpo), "o texto antigo de nível (pegadinhas) saiu das questões");
 
 // Avançada legada não cai em médio no prompt: vai como MUITO DIFÍCIL e exige 3 regras

@@ -156,6 +156,7 @@ function renderTreino(root, app, formato) {
     .filter((q) => !q.treino && ehDoFormato(q, formato) && (!s.filtroLote || q.geracaoId === s.filtroLote) && questaoNoFiltro(q, s.filtroTop.sel) && (s.filtroStatus === "todas" || statusQuestao(st, q) === s.filtroStatus))
     .sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || "")); // recém-criadas primeiro (padrão)
   const loteReg = s.filtroLote ? store.registroGeracao(s.filtroLote) : null; // situação, tempo e custo do lote
+  const nExtras = s.filtroLote ? store.extrasDoLote(s.filtroLote).length : 0;
   const nErradas = st.questoes.filter((q) => !q.treino && ehDoFormato(q, formato) && statusQuestao(st, q) === "errei").length;
   // Fila inteligente do herói "Praticar agora": dentro do FILTRO atual, erradas primeiro,
   // depois pendentes, e por fim as já acertadas (revisão). O herói só aparece se houver
@@ -199,7 +200,7 @@ function renderTreino(root, app, formato) {
     </div>
     ${filtroTopicosPainelHTML(st, s.filtroTop.sel, s.filtroTop.aberto)}
 
-    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? `<br>${esc(situacaoLote(loteReg))} ${dicaInfo(detalheLote(loteReg), { assunto: "como foram geradas" })}` : ""}</span><button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div>` : ""}
+    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? `<br>${esc(situacaoLote(loteReg))} ${dicaInfo(detalheLote(loteReg), { assunto: "como foram geradas" })}` : ""}</span><div class="lote-acoes">${nExtras ? `<button class="lnk" data-action="lote-incluir-extras" data-tip="Incluir ${nExtras === 1 ? "1 item extra válido" : `${nExtras} itens extras válidos`} desta geração neste lote.">Incluir +${nExtras} ${nExtras === 1 ? "extra" : "extras"}</button>` : ""}<button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div></div>` : ""}
 
     ${nPraticar ? `
     <section class="card foco-hero pratica-hero">
@@ -295,6 +296,12 @@ function renderTreino(root, app, formato) {
       s.focoAtivo = false;
       app.refresh();
       abrirRegistroSessao(store, app, { modo: temTempo ? "crono" : "manual", fasePadrao: "A" });
+    },
+    "lote-incluir-extras": async () => {
+      try {
+        const incl = await store.incluirExtrasDoLote(s.filtroLote);
+        if (incl.length) { toast(incl.length === 1 ? "1 extra incluído no lote." : `${incl.length} extras incluídos no lote.`); app.refresh(); }
+      } catch (_) { toast("Não foi possível incluir os extras agora. Tente novamente.", "erro"); }
     },
     "lote-ver-todos": () => { s.filtroLote = null; s.filtroLoteRotulo = ""; app.refresh(); },
     // Vazio-de-filtro: zera os filtros da tela (tópicos selecionados + situação) num clique.

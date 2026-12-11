@@ -20,7 +20,7 @@ const T = {
 };
 const alt = (certa, ...erradas) => [{ texto: certa, certa: true }, ...erradas.map((texto) => ({ texto, certa: false }))];
 const mc = {
-  oculto: { trecho: T.oculto, enunciado: "Quando começa o prazo decadencial no vício oculto?", alternativas: alt("No momento em que ficar evidenciado o defeito", "Na entrega do produto", "Na assinatura do contrato", "Na emissão da nota fiscal"), justificativa: "O prazo inicia-se quando o defeito fica evidenciado." },
+  oculto: { trecho: T.oculto, enunciado: "Quando começa o prazo decadencial no vício oculto?", alternativas: alt("No momento em que ficar evidenciado o defeito", "Na data da entrega efetiva do produto", "Na data da assinatura do contrato", "Na data da emissão da nota fiscal"), justificativa: "O prazo inicia-se quando o defeito fica evidenciado." },
   garantia: { trecho: T.garantia, enunciado: "Como se relacionam a garantia contratual e a legal?", alternativas: alt("A contratual é complementar à legal", "A contratual substitui a legal", "A legal depende da contratual", "Uma exclui a outra"), justificativa: "A garantia contratual é complementar." },
   recusa: { trecho: T.recusa, enunciado: "O que é vedado ao fornecedor diante da demanda do consumidor?", alternativas: alt("Recusar atendimento à demanda", "Cobrar pelo produto", "Emitir nota fiscal", "Anunciar o produto"), justificativa: "O fornecedor não pode recusar atendimento." },
 };
@@ -111,7 +111,7 @@ ok(/responseSchema/.test(pedidos[0].corpo), "pede a estrutura à API");
 
 r = await rodar([{ questoes: [mc.oculto, ruim] }, { questoes: [mc.garantia] }], gera(2));
 ok(r.itens?.length === 2 && r.n === 2 && r.lote.correcoes === 1, "uma correção completa o lote");
-ok(/CORREÇÃO/.test(pedidos[1].corpo) && /Gere 1 questão/.test(pedidos[1].corpo) && /não está na fonte/.test(pedidos[1].corpo), "a correção pede só o que falta e diz o defeito");
+ok(/CORREÇÃO/.test(pedidos[1].corpo) && /Gere 3 questões/.test(pedidos[1].corpo) && /não está na fonte/.test(pedidos[1].corpo), "a correção pede com sobra para o que falta e diz o defeito");
 
 r = await rodar([{ questoes: [mc.oculto, ruim] }, { questoes: [ruim] }, { questoes: [mc.garantia] }], gera(2));
 ok(r.itens?.length === 1 && r.n === 2, "nunca mais de uma correção, e não completa com o que foi barrado");
@@ -131,7 +131,7 @@ r = await rodar([429, { questoes: [mc.oculto] }], gera(1));
 reg = Q.registroDoLote(r.lote.conferencias);
 ok(r.itens?.length === 1 && reg.trocou && /troca automática/.test(Q.avisoTroca(reg)), "a troca fica registrada e é dita");
 const MODELO = /gemini|flash|gpt|claude|\bmodelo/i;
-for (const x of [{ ...reg, questoes: 1, pedidas: 1 }, { ...reg, questoes: 1, pedidas: 3 }]) ok(!MODELO.test(Q.situacaoLote(x) + Q.detalheLote(x)) && /não confirma que a citação sustente o gabarito/.test(Q.situacaoLote(x)), "tela sem nome de modelo e com o limite da checagem: " + Q.situacaoLote(x) + Q.detalheLote(x));
+for (const x of [{ ...reg, questoes: 1, pedidas: 1 }, { ...reg, questoes: 1, pedidas: 3 }]) ok(!MODELO.test(Q.situacaoLote(x) + Q.detalheLote(x)) && /filtros de formato, repetição e extensão das alternativas/.test(Q.situacaoLote(x)) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(Q.situacaoLote(x)), "tela sem nome de modelo e com o limite da checagem: " + Q.situacaoLote(x) + Q.detalheLote(x));
 ok(/em parte: 1 de 3/.test(Q.situacaoLote({ ...reg, questoes: 1, pedidas: 3 })), "lote menor que o pedido é dito");
 for (const c of [reg.checagem, r.itens[0].geracao.checagem]) ok(c.formato === "verificado" && c.citacaoNaFonte === "verificado" && c.citacaoSustentaGabarito === "não verificado" && c.merito === "não verificado", "o registro diz o que não foi verificado: " + JSON.stringify(c));
 for (const e of [{ status: 429 }, { status: 503 }, { status: 404 }, { status: 401 }, { status: 400, message: "API key not valid" }, { code: "TIMEOUT" }, { code: "NETWORK" }, { code: "TETO_IA" }, { code: "FORMATO_IA" }, { status: 418 }]) {
@@ -149,7 +149,7 @@ ok(r.erro && r.n === 2, "ilegível duas vezes: erro");
 
 r = await rodar([{ itens: [ce.c1, ce.c2, ce.e1] }, { itens: [ce.e2] }], () => IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "x", n: 4 }));
 ok(r.itens?.filter((x) => x.certo).length === 2 && r.itens?.filter((x) => !x.certo).length === 2, "C/E sai equilibrado: " + JSON.stringify(r.itens?.map((x) => x.certo)));
-ok(/0 com gabarito certo e 1 com gabarito errado/.test(pedidos[1].corpo), "a correção do C/E pede o lado que falta");
+ok(/0 com gabarito certo e 3 com gabarito errado/.test(pedidos[1].corpo), "a correção do C/E pede 100% da sobra no lado que falta");
 
 // D5 no pedido inteiro: mesmo que alguém passe banca e cargo, nada sai para a IA.
 const PROIBIDO = /FGV|Cebraspe|VUNESP|\bFCC\b|TJXX|Juiz do/i;
@@ -163,6 +163,138 @@ for (const [nome, f, resp] of [
   await rodar([resp, resp, resp], () => f({ texto: FONTE, contexto: "Direito do Consumidor", topico: "Vícios", n: 1, dificuldade, banca: "FGV", cargo: "Juiz do TJXX", orgao: "TJXX" }));
   ok(pedidos.length && !pedidos.some((p) => PROIBIDO.test(p.corpo)), `D5 (${nome}, ${dificuldade}): ${(pedidos.map((p) => p.corpo).join(" ").match(PROIBIDO) || ["sem pedido"])[0]}`);
 }
+
+// 8) Alternativa correta visivelmente mais longa (§4.3): MC sim, C/E não.
+const longa = com(mc.oculto, {
+  alternativas: alt(
+    "No momento em que ficar evidenciado o defeito oculto no produto durável ou não durável, independentemente da data de entrega efetiva",
+    "Na data da entrega efetiva do produto ao consumidor",
+    "Na data da assinatura do contrato de compra e venda",
+    "Na data da emissão da nota fiscal pelo fornecedor"
+  ),
+});
+cai(longa, "tamanho", /muito mais longa/, "MC com correta muito mais longa é descartada");
+ok(/1 com a alternativa correta muito mais longa que as erradas/.test(Q.resumoDescartesQ([{ tipo: "tamanho", motivo: "x" }])), "resumoDescartesQ inclui descarte por tamanho");
+// Fronteira calibrada nos 106 itens da auditoria: >= 25% E >= 20 chars.
+ok(!Q.corretaMaisLonga({ alternativas: ["trinta dias, contados da entrega efetiva ou do término da execução.", "trinta dias, contados da evidência do defeito oculto.", "noventa dias da entrega.", "cinco anos do dano."], gabarito: 0 }), "diff=14 e rel=26% (falso positivo curto da auditoria) passa");
+ok(Q.corretaMaisLonga({ alternativas: ["cinco anos, contados a partir do conhecimento do dano e de sua autoria.", "noventa dias, contados do término da execução.", "trinta dias da compra.", "um ano da entrega."], gabarito: 0 }), "diff=25 e rel=54% (caso real da auditoria) é barrada");
+ok(!Q.corretaMaisLonga({ alternativas: ["Noventa dias.", "Um ano.", "Três dias.", "Cinco dias."], gabarito: 0 }), "alternativas curtas protegidas pela folga mínima de 20 chars");
+ok(!Q.corretaMaisLonga({ alternativas: ["A".repeat(120), "B".repeat(115), "C".repeat(60), "D".repeat(55)], gabarito: 0 }), "correta acompanhada de ao menos uma errada longa passa");
+ok(!Q.corretaMaisLonga({ alternativas: ["A".repeat(60), "B".repeat(120), "C".repeat(55), "D".repeat(50)], gabarito: 0 }), "correta mais curta que errada passa");
+ok(!Q.corretaMaisLonga({ alternativas: ["A)   " + "a ".repeat(25) + "   ", "B) " + "b ".repeat(24), "C) " + "c ".repeat(20), "D) " + "d ".repeat(20)], gabarito: 0 }), "prefixo A) e espaços extras não distorcem medição");
+
+// Motor MC: descarte por tamanho aciona a única correção do lote com dica de equilíbrio.
+r = await rodar([{ questoes: [longa] }, { questoes: [mc.oculto] }], gera(1));
+ok(r.itens?.length === 1 && r.n === 2, "correta longa aciona 1 correção e aceita questão equilibrada: " + JSON.stringify({ n: r.n, len: r.itens?.length }));
+ok(/extensão e detalhamento equivalentes/.test(pedidos[1].corpo), "pedido de correção traz orientação para equilibrar distratores");
+// Se a correção também falhar por tamanho, não faz 3ª chamada.
+r = await rodar([{ questoes: [longa] }, { questoes: [longa] }, { questoes: [mc.oculto] }], gera(1));
+ok(r.itens?.length === 0 && r.n === 2 && r.lote.conferencias[0].descartados.every((d) => d.tipo === "tamanho"), "respeita teto de 1 correção mesmo se continuar falhando por tamanho");
+
+// gerarQuestoesSemFonte: sobra n+3 absorve até 3 descartes; com 4+ descartes retorna < n e avaliarQuestoes marca ok:false.
+const sfOk1 = { enunciado: "Qual distinção conceitual separa responsabilidade objetiva e subjetiva?", alternativas: ["A responsabilidade objetiva dispensa culpa do agente", "A responsabilidade subjetiva dispensa nexo causal", "A responsabilidade objetiva exige dolo direto", "Ambas dispensam a ocorrência de dano efetivo"], correta: 0 };
+const sfOk2 = { enunciado: "Em que consiste a excludente de responsabilidade por caso fortuito externo?", alternativas: ["Evento imprevisível e alheio ao risco da atividade", "Fato interno previsível ligado à organização empresarial", "Culpa concorrente leve atribuída ao próprio fornecedor", "Descumprimento voluntário de dever contratual acessório"], correta: 0 };
+const sfLonga = (i) => ({ enunciado: `Questão conceitual longa ${i} sobre responsabilidade civil.`, alternativas: [`A responsabilidade objetiva dispensa a demonstração de culpa do agente causador do dano, bastando a conduta, o resultado lesivo e o nexo de causalidade (${i})`, `Exige dolo específico (${i})`, `Dispensa nexo causal (${i})`, `Dispensa dano (${i})`], correta: 0 });
+r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfOk1, sfOk2] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
+ok(r.itens?.questoes?.length === 2 && r.n === 1, "sem fonte: sobra n+3 absorve 3 descartes por tamanho sem chamada extra");
+r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, { questoes: [sfLonga(5), sfLonga(6)] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
+const avSF = Q.avaliarQuestoes({ itens: r.itens?.questoes || [], conferencias: r.lote.conferencias }, 2, "mc", "medio");
+ok(r.itens?.questoes?.length === 1 && r.n === 2 && r.lote.correcoes === 1 && !avSF.ok && /6 com a alternativa correta muito mais longa/.test(avSF.descartes), "sem fonte: faz 1 reposição e, se ainda faltar, retorna < n e avaliarQuestoes marca ok:false: " + JSON.stringify({ len: r.itens?.questoes?.length, n: r.n, ok: avSF.ok, d: avSF.descartes }));
+
+// C/E nunca é descartado por tamanho, mesmo com afirmação/justificativa longas.
+const ceLongo = { trecho: T.oculto, afirmacao: "Tratando-se de vício oculto em produto ou serviço, o prazo decadencial inicia-se somente no momento em que ficar evidenciado o defeito, e não na data da entrega efetiva.", gabarito: "certo", justificativa: "Conforme a fonte, tratando-se de vício oculto, o prazo decadencial inicia-se no momento em que ficar evidenciado o defeito." };
+ok(confCE([ceLongo]).aceitos.length === 1, "C/E com afirmação longa nunca cai por tamanho");
+
+// 9) Buffer (fatiasDeChamada), cotas C/E, escolha de parte, pedido de 50 e sem fonte web/CE.
+ok(Q.fatiasDeChamada(1).join() === "3" && Q.fatiasDeChamada(5).join() === "7" && Q.fatiasDeChamada(10).join() === "14" && Q.fatiasDeChamada(20).join() === "25" && Q.fatiasDeChamada(25).join() === "25", "fatiasDeChamada (minFolga=2) respeita teto de 25");
+ok(Q.fatiasDeChamada(1, { minFolga: 3 }).join() === "4" && Q.fatiasDeChamada(5, { minFolga: 3 }).join() === "8" && Q.fatiasDeChamada(22, { minFolga: 3 }).join() === "25" && Q.fatiasDeChamada(24, { minFolga: 3 }).join() === "25", "fatiasDeChamada (minFolga=3) preserva >= n+3 até 22 e respeita teto de 25");
+const f30 = Q.fatiasDeChamada(30, { minFolga: 3 }), f50 = Q.fatiasDeChamada(50, { minFolga: 3 });
+ok(f30.join() === "21,21" && f30.every((x) => x <= 25) && f30.reduce((a, b) => a + b, 0) >= 30, "alvo 30 divide em blocos <= 25 com soma >= 30: " + f30);
+ok(f50.join() === "25,25" && f50.every((x) => x <= 25) && f50.reduce((a, b) => a + b, 0) >= 50, "alvo 50 divide em blocos <= 25 com soma >= 50: " + f50);
+
+// cotasReposicaoCE: 1 lado só e 2 lados com sobra par/ímpar (desempate determinístico).
+ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 0, errado: 2 }, 4)) === '{"certo":0,"errado":4}', "reposição C/E com 1 lado faltando manda 100% da sobra para ele");
+ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 2, errado: 0 }, 5)) === '{"certo":5,"errado":0}', "reposição C/E só certos manda 100% para certos");
+ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 1, errado: 2 }, 5)) === '{"certo":2,"errado":3}', "reposição C/E 2 lados sobra par");
+ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 1, errado: 2 }, 6)) === '{"certo":2,"errado":4}', "reposição C/E 2 lados sobra ímpar desempata pela maior falta");
+ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 1, errado: 1 }, 5, { certos: 0, errados: 0 })) === '{"certo":3,"errado":2}', "reposição C/E empate de falta desempata por baseCE (certos<=errados → certo)");
+ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 1, errado: 1 }, 5, { certos: 2, errados: 1 })) === '{"certo":2,"errado":3}', "reposição C/E empate de falta desempata por baseCE (errados<certos → errado)");
+
+// Consolidação C/E entre partes: parte 1 (3C+1E) + parte 2 (0C+2E) fecha 2C+2E + 1C+1E extras sem equilibrio.
+const ceC = (i) => ({ afirmacao: `Afirmação certa sintética ${i}`, certo: true, trecho: T.oculto, justificativa: "ok" });
+const ceE = (i) => ({ afirmacao: `Afirmação errada sintética ${i}`, certo: false, trecho: T.garantia, justificativa: "ok" });
+const consEntre = Q.consolidarLote([ceC(1), ceC(2), ceC(3), ceE(1), ceE(2), ceE(3)], { formato: "ce", n: 4, cotas: { certo: 2, errado: 2 }, registrarEquilibrio: true });
+ok(consEntre.aceitos.length === 4 && consEntre.extras.length === 2 && consEntre.descartados.length === 0, "C/E entre partes (3C+1E + 0C+2E) fecha 2C+2E + 1C+1E extras sem defeito equilibrio");
+const consOrd = Q.consolidarLote([ceE(1), ceE(2), ceE(3), ceC(1), ceC(2), ceC(3)], { formato: "ce", n: 4, cotas: { certo: 2, errado: 2 }, registrarEquilibrio: true });
+ok(consOrd.aceitos.length === 4 && consOrd.extras.length === 2 && consOrd.descartados.length === 0, "C/E ordem inversa (3E+3C) também fecha sem defeito equilibrio");
+
+// Snapshot baseCE: candidatos excedentes (4C+2E para n=2) NÃO inflam lote.certos/lote.errados.
+const ceExtraC3 = { trecho: T.oculto, afirmacao: "No vício oculto em bens duráveis, o prazo decadencial inicia-se quando o defeito se evidencia.", gabarito: "certo", justificativa: "O prazo inicia-se com a evidência do defeito." };
+const ceExtraC4 = { trecho: T.recusa, afirmacao: "O fornecedor não pode recusar o atendimento às demandas apresentadas pelos consumidores.", gabarito: "certo", justificativa: "O fornecedor não pode recusar atendimento." };
+r = await rodar([{ itens: [ce.c1, ce.c2, ceExtraC3, ceExtraC4, ce.e1, ce.e2] }], () => IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "x", n: 2 }));
+ok(r.itens?.length === 2 && r.lote.certos === 1 && r.lote.errados === 1 && r.itens.extras?.length === 2, "C/E atualiza lote.certos/errados apenas com o alvo (1 e 1), não com 4C+2E: " + JSON.stringify({ c: r.lote.certos, e: r.lote.errados, ex: r.itens?.extras?.length }));
+
+// escolherParteReposicao: 4 caminhos determinísticos.
+const partesMock = ["p0", "p1", "p2", "p3"];
+ok(Q.escolherParteReposicao(partesMock, [2], new Map()) === 2, "escolherParteReposicao: 1 parte usa ela mesma");
+ok(Q.escolherParteReposicao(partesMock, [0, 1], new Map([[0, { aceitos: 1, descartados: [{ tipo: "tamanho" }] }], [1, { aceitos: 0, descartados: [{ tipo: "nivel" }, { tipo: "formato" }] }]])) === 1, "escolherParteReposicao: mais descartes recuperáveis vence");
+ok(Q.escolherParteReposicao(partesMock, [0, 1], new Map([[0, { aceitos: 1, descartados: [{ tipo: "repeticao" }] }], [1, { aceitos: 1, descartados: [{ tipo: "fonte" }, { tipo: "copia" }] }]]), (nl) => nl[1]) === 3, "escolherParteReposicao: só fonte/repeticao/copia escolhe parte não lida");
+ok(Q.escolherParteReposicao(["p0", "p1"], [0, 1], new Map([[0, { aceitos: 2, descartados: [{ tipo: "repeticao" }] }], [1, { aceitos: 1, descartados: [{ tipo: "fonte" }] }]])) === 1, "escolherParteReposicao: todas lidas sem recuperáveis escolhe menor aceitos");
+
+// Insuficiência com pedido de 50: 2 blocos iniciais (<=25) + 2 blocos de reposição (<=25) = 4 chamadas, sem 3ª rodada.
+r = await rodar([{ questoes: [] }, { questoes: [] }, { questoes: [] }, { questoes: [] }, { questoes: [] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Direito administrativo", n: 50, formato: "mc" }));
+const pedNums = pedidos.map((p) => Number((p.corpo.match(/Gere (\d+)/) || [0, 0])[1]));
+ok(r.n === 4 && r.lote.correcoes === 1 && pedNums.length === 4 && pedNums.every((x) => x > 0 && x <= 25), "pedido de 50 insuficiente: 2 blocos iniciais + 2 de reposição (todos <=25), sem 3ª rodada: " + JSON.stringify({ n: r.n, pedNums }));
+
+// gerarQuestoesSemFonte C/E (sem web): cotas explícitas na 1ª chamada, reposição só do lado faltante e extras equilibradas.
+const sfCE_C1 = { afirmacao: "A responsabilidade objetiva prescinde da prova de culpa do agente causador.", gabarito: "certo", justificativa: "Dispensa culpa." };
+const sfCE_C2 = { afirmacao: "O caso fortuito externo rompe o nexo de causalidade na atividade empresarial.", gabarito: "certo", justificativa: "Rompe o nexo." };
+const sfCE_E1 = { afirmacao: "A responsabilidade objetiva exige comprovação de dolo específico do causador.", gabarito: "errado", justificativa: "Não exige dolo." };
+const sfCE_E2 = { afirmacao: "O dano moral por inscrição indevida exige prova documental de prejuízo financeiro.", gabarito: "errado", justificativa: "É presumido." };
+r = await rodar([{ itens: [sfCE_C1, sfCE_C2] }, { itens: [sfCE_E1, sfCE_E2] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "ce" }));
+ok(r.itens?.questoes?.length === 2 && r.n === 2 && /com gabarito certo e \d+ com gabarito errado/.test(pedidos[0].corpo) && /0 com gabarito certo e 4 com gabarito errado/.test(pedidos[1].corpo) && r.itens?.extras?.length === 2, "sem fonte C/E: cotas explícitas na 1ª, reposição só do lado faltante e extras equilibradas");
+
+// gerarQuestoesSemFonte com web: true (MC e C/E): 2ª chamada preserva responderChatWebGemini (google_search), reúne fontes/custos e preserva selo por chamada.
+const respWeb = (payload, urls) => ({
+  candidates: [{
+    content: { parts: [{ text: JSON.stringify(payload) }] },
+    groundingMetadata: urls.length ? { groundingChunks: urls.map((u, i) => ({ web: { uri: u, title: `Fonte ${i}` } })) } : {},
+  }],
+  usageMetadata: { promptTokenCount: 800, candidatesTokenCount: 400 },
+});
+const fetchAnt = globalThis.fetch;
+pedidos = [];
+const filaWeb = [
+  respWeb({ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, ["https://exemplo.gov.br/a"]),
+  respWeb({ questoes: [sfOk2] }, ["https://exemplo.gov.br/a", "https://exemplo.gov.br/b"]),
+];
+globalThis.fetch = async (url, o) => {
+  pedidos.push({ url: String(url), corpo: String(o && o.body) });
+  return new Response(JSON.stringify(filaWeb.shift()), { status: 200 });
+};
+const loteWeb = Q.abrirLote();
+const resWeb = await IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc", web: true });
+loteWeb.fechar();
+ok(pedidos.length === 2 && pedidos.every((p) => /google_search/.test(p.corpo)), "sem fonte web: reposição preserva google_search (não cai para sem busca)");
+ok(resWeb.questoes.length === 2 && resWeb.questoes.every((q) => q.selo === "web") && resWeb.fontesWeb.length === 2 && loteWeb.lote.conferencias[0].chamadas.length === 2, "sem fonte web: reúne fontes deduplicadas, custos das 2 chamadas e mantém selo web");
+ok(resWeb.questoes[0].fontesWeb.length === 1 && resWeb.questoes[1].fontesWeb.length === 2, "sem fonte web: cada questão carrega apenas as fontes da chamada que a gerou");
+
+// Web C/E: 1ª chamada com fonte (web) + 2ª chamada sem groundingChunks (semfonte) — preserva selo e fontes por questão.
+pedidos = [];
+const filaWebCE = [
+  respWeb({ itens: [sfCE_C1] }, ["https://exemplo.gov.br/ce"]),
+  respWeb({ itens: [sfCE_E1] }, []),
+];
+globalThis.fetch = async (url, o) => {
+  pedidos.push({ url: String(url), corpo: String(o && o.body) });
+  return new Response(JSON.stringify(filaWebCE.shift()), { status: 200 });
+};
+const loteWebCE = Q.abrirLote();
+const resWebCE = await IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "ce", web: true });
+loteWebCE.fechar();
+globalThis.fetch = fetchAnt;
+const qWebCE = resWebCE.questoes.find((q) => q.selo === "web"), qSemCE = resWebCE.questoes.find((q) => q.selo === "semfonte");
+ok(pedidos.length === 2 && pedidos.every((p) => /google_search/.test(p.corpo)) && resWebCE.questoes.length === 2 && qWebCE && qWebCE.fontesWeb.length === 1 && qSemCE && qSemCE.fontesWeb.length === 0, "sem fonte web C/E: preserva selo e fontes por chamada (web na 1ª, semfonte sem links na 2ª)");
 
 if (erros.length) { console.error("FALHAS:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("questoes-conferencia: tudo certo.");

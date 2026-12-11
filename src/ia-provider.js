@@ -1,7 +1,7 @@
 import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
 import { chaveRecusada } from "./util.js";
 import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
-import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita } from "./questoes-conferencia.js";
+import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita, fatiasDeChamada, cotasReposicaoCE, distribuirCotasReposicaoCE, consolidarLote, MAX_CHAMADAS_POR_LOTE } from "./questoes-conferencia.js";
 import { extrairCitacoes } from "./citacoes.js";
 import { montarConversa } from "./chat-contexto.js";
 import { normalizarDificuldade } from "./niveis.js";
@@ -538,51 +538,119 @@ export function falhaDaIA(e) {
 }
 export const FALHA_GENERICA = { motivo: "houve um erro que não consegui identificar", acao: "Tente de novo ou ajuste o pedido.", config: false };
 // `existentes`: questões já guardadas, comparadas aqui no aparelho (não vão à IA).
-async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, lista, existentes = [] }) {
+// `modoColeta`: usado por gerarPorPartes na Fase 1 (não altera lote.certos/errados nem faz correção isolada).
+// `reposicao`: usado por gerarPorPartes na Fase 3 (rodada única de reposição no nível do lote).
+async function gerarConferindo(cfg, {
+  formato, n, fonte, dificuldade, montar, lista, existentes = [],
+  permitirCorrecao = true, modoColeta = false, reposicao = false,
+  cotasPedido = null, aceitosAnteriores = [], descartadosAnteriores = [],
+} = {}) {
   const nivel = normalizarDificuldade(dificuldade);
   const lote = loteAtual();
   const ce = formato === "ce";
   const modeloPedido = (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "";
   const chamadas = [], descartados = [];
-  let aceitos = [], falha = null, motivo = "", corrigiu = false;
-  const cotas = ce ? cotasCE(n, lote) : null;
-  const resta = () => (ce ? { certo: cotas.certo - aceitos.filter((x) => x.certo).length, errado: cotas.errado - aceitos.filter((x) => !x.certo).length } : null);
-  const tentar = async () => {
-    const falta = n - aceitos.length;
-    const { system, user, esquema } = montar({ n: falta, cotas: resta(), aceitos, descartados });
+  let validos = [], falha = null, motivo = "", corrigiu = !!reposicao;
+  const baseCE = { certos: lote.certos, errados: lote.errados };
+  const cotasAlvo = ce && !modoColeta && !reposicao ? (cotasPedido || cotasCE(n, baseCE)) : null;
+
+  const executarBloco = async (pedir, cotasBloco, aceitosRef, descsRef) => {
+    if (lote.chamadasTotal >= MAX_CHAMADAS_POR_LOTE) return false;
+    lote.chamadasTotal++;
+    const { system, user, esquema } = montar({ n: pedir, cotas: cotasBloco, aceitos: aceitosRef, descartados: descsRef });
     const out = await chamar(cfg, { system, user, json: true, temperature: 0.5, esquema, registro: chamadas });
-    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta(), dificuldade: nivel });
-    aceitos = [...aceitos, ...r.aceitos];
+    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], {
+      formato, fonte, n: Infinity, jaAceitos: [...aceitosAnteriores, ...validos], existentes, cotas: null, dificuldade: nivel,
+    });
+    validos = [...validos, ...r.aceitos];
     descartados.push(...r.descartados);
     motivo = (!Array.isArray(out) && out && String(out.motivo || "").trim()) || motivo;
+    return true;
   };
+
   let erro = null;
-  // Resposta ilegível conta como tentativa falha (a correção pode salvar); cota, rede e teto sobem.
-  try { await tentar(); } catch (e) { if (!e || e.code !== "FORMATO_IA") throw e; erro = e; descartados.push({ tipo: "formato", motivo: "a resposta veio ilegível" }); }
-  if (aceitos.length < n && lote.correcoes < 1) {
-    lote.correcoes++; corrigiu = true;
-    try { await tentar(); erro = null; } catch (e) {
-      if (e && e.cancelado) throw e;
-      falha = falhaDaIA(e) || FALHA_GENERICA;
-      erro = erro || e;
+  const blocosIni = fatiasDeChamada(n, { minFolga: 2 });
+  const saldoIni = { certos: baseCE.certos, errados: baseCE.errados };
+  const cotasBlocosIni = ce
+    ? (reposicao && cotasPedido
+      ? distribuirCotasReposicaoCE(cotasPedido, blocosIni, baseCE)
+      : blocosIni.map((b, i) => {
+          if (cotasPedido && blocosIni.length === 1) return cotasPedido;
+          const c = cotasCE(b, saldoIni);
+          saldoIni.certos += c.certo; saldoIni.errados += c.errado;
+          return c;
+        }))
+    : blocosIni.map(() => null);
+
+  for (let i = 0; i < blocosIni.length; i++) {
+    try {
+      await executarBloco(blocosIni[i], cotasBlocosIni[i], reposicao ? aceitosAnteriores : [], reposicao ? descartadosAnteriores : []);
+    } catch (e) {
+      if (!e || e.code !== "FORMATO_IA") {
+        if (!validos.length && !lote.conferencias.length) throw e;
+        if (e && e.cancelado) throw e;
+        falha = falhaDaIA(e) || FALHA_GENERICA;
+        erro = erro || e;
+        break;
+      }
+      erro = e;
+      descartados.push({ tipo: "formato", motivo: "a resposta veio ilegível" });
     }
   }
-  if (erro && !aceitos.length && !lote.conferencias.length) throw erro; // nada a decidir: é erro, não falta
-  if (ce) { lote.certos += aceitos.filter((x) => x.certo).length; lote.errados += aceitos.filter((x) => !x.certo).length; }
-  lote.conferencias.push({ pedidos: n, aceitos: aceitos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido, comFonte: fonte !== null });
-  // `geracao` marca o que nasceu da IA; o store completa com modelo, tempo e custo do lote.
-  const geracao = { nivelPedido: nivel, checagem: checagemFeita(fonte !== null) };
-  return aceitos.map((q) => (ce
-    ? { afirmacao: q.afirmacao, certo: q.certo, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }
-    : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }))(embaralhar(q))));
+
+  const formatar = (itens) => {
+    const geracao = { nivelPedido: nivel, checagem: checagemFeita(fonte !== null) };
+    return itens.map((q) => (ce
+      ? { afirmacao: q.afirmacao, certo: q.certo, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }
+      : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }))(embaralhar(q))));
+  };
+
+  if (modoColeta || reposicao) {
+    if (erro && !validos.length && !lote.conferencias.length && !reposicao) throw erro;
+    lote.conferencias.push({ pedidos: n, aceitos: validos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido, comFonte: fonte !== null });
+    const out = formatar(validos);
+    out.descartados = descartados;
+    return out;
+  }
+
+  let cons = consolidarLote(validos, { formato, n, cotas: cotasAlvo, registrarEquilibrio: false });
+  if (cons.aceitos.length < n && permitirCorrecao && lote.correcoes < 1 && lote.chamadasTotal < MAX_CHAMADAS_POR_LOTE) {
+    lote.correcoes++; corrigiu = true;
+    const falta = n - cons.aceitos.length;
+    const blocosRep = fatiasDeChamada(falta, { minFolga: 2 });
+    const cotasRep = ce ? distribuirCotasReposicaoCE(cons.faltam, blocosRep, baseCE) : blocosRep.map(() => null);
+    for (let i = 0; i < blocosRep.length; i++) {
+      try {
+        const rodou = await executarBloco(blocosRep[i], cotasRep[i], cons.aceitos, descartados);
+        if (!rodou) break;
+        erro = null;
+      } catch (e) {
+        if (e && e.cancelado) throw e;
+        falha = falhaDaIA(e) || FALHA_GENERICA;
+        erro = erro || e;
+        break;
+      }
+    }
+  }
+  cons = consolidarLote(validos, { formato, n, cotas: cotasAlvo, registrarEquilibrio: true });
+  descartados.push(...cons.descartados);
+  if (erro && !cons.aceitos.length && !lote.conferencias.length) throw erro;
+  if (ce) { lote.certos += cons.aceitos.filter((x) => x.certo).length; lote.errados += cons.aceitos.filter((x) => !x.certo).length; }
+  lote.conferencias.push({ pedidos: n, aceitos: cons.aceitos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido, comFonte: fonte !== null });
+  const res = formatar(cons.aceitos);
+  res.extras = formatar(cons.extras);
+  return res;
 }
 // O que dizer na correção: quantas faltam, o que já foi aceito e por que as outras caíram.
 function pedidoDeCorrecao({ aceitos, descartados }, ce) {
   if (!aceitos.length && !descartados.length) return "";
   const feitos = aceitos.map((q) => "- " + String(ce ? q.afirmacao : `${q.enunciado} → ${q.alternativas[q.gabarito]}`).slice(0, 300)).join("\n");
+  const dicaTamanho = !ce && descartados.some((d) => d.tipo === "tamanho")
+    ? "\nNas questões recusadas por diferença de tamanho, mantenha as 4 alternativas com extensão e detalhamento equivalentes: torne os distratores mais concretos e plausíveis, sem encurtar a correta a ponto de deixá-la imprecisa nem encher erradas com palavras vazias."
+    : "";
   return "\n\nEsta é a CORREÇÃO de uma tentativa anterior." +
     (feitos ? ` Já foram aceitos os itens abaixo; não repita o ponto que cobram:\n"""\n${feitos}\n"""` : "") +
-    (descartados.length ? `\nOutros foram recusados porque: ${[...new Set(descartados.map((d) => d.motivo))].slice(0, 6).join("; ")}. Não repita esses defeitos.` : "");
+    (descartados.length ? `\nOutros foram recusados porque: ${[...new Set(descartados.map((d) => d.motivo))].slice(0, 6).join("; ")}. Não repita esses defeitos.${dicaTamanho}` : "");
 }
 // Pontos já cobrados desta parte do material, só de questões que o próprio app gerou (regra D5).
 const pontosFeitos = (feitas) => ((feitas || []).length ? `\n\nJá existem questões sobre os pontos abaixo. Cobre OUTROS pontos do conteúdo:\n"""\n${feitas.map((x) => "- " + String(x).slice(0, 240)).join("\n")}\n"""` : "");
@@ -606,14 +674,19 @@ const ESQUEMA_CE = (n) => ({
 });
 
 // Gera questões de múltipla escolha FIÉIS ao conteúdo fornecido.
-export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade = "medio", topico, existentes, feitas }) {
+export async function gerarQuestoes(cfg, {
+  texto, contexto, n = 5, dificuldade = "medio", topico, existentes, feitas,
+  permitirCorrecao = true, modoColeta = false, reposicao = false, aceitosAnteriores = [], descartadosAnteriores = [],
+}) {
   const system =
     "Você é um elaborador de questões para concursos públicos brasileiros. Elabore questões de múltipla escolha " +
     "que cobrem CONCEITOS examináveis do conteúdo fornecido. Regras rígidas: (1) baseie-se " +
     "SOMENTE no conteúdo dado, sem inventar fatos nem citar artigo, súmula ou lei que ele não traga; (2) NUNCA pergunte sobre nome de professor, " +
     "número de página, título do arquivo, data da aula ou qualquer metadado — apenas o mérito " +
     "do assunto; (3) cada questão tem 4 alternativas plausíveis e diferentes entre si, e só UMA é correta: cada uma das outras " +
-    "três tem um erro que o conteúdo demonstra; (4) cada enunciado deve ser " +
+    "três tem um erro que o conteúdo demonstra; mantenha as 4 alternativas com extensão e estrutura parecidas (não deixe a correta " +
+    "visivelmente mais longa), construindo distratores concretos e plausíveis (trocando prazo, requisito, sujeito, exceção ou consequência) " +
+    "sem truncar informação essencial da correta nem encher erradas com palavras vazias ou absolutos artificiais; (4) cada enunciado deve ser " +
     "AUTOSSUFICIENTE: NÃO use referências como 'o texto acima', 'segundo o trecho', 'conforme a figura/tabela' ou " +
     "'de acordo com o autor' a menos que o próprio enunciado já traga o trecho necessário — o candidato NÃO verá o " +
     "material de origem, então tudo que for preciso para responder deve estar no enunciado; (5) em \"trecho\", copie " +
@@ -624,14 +697,14 @@ export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade =
     "exclusivamente em JSON válido, sem comentários." +
     focoTopico(topico) + nivelQuestao(dificuldade);
   const fonte = corta(texto, LIMITE_TEXTO_GERAR);
-  const formas = formasDoPedido(n, dificuldade);
   return gerarConferindo(cfg, {
     formato: "mc", n, fonte, dificuldade, lista: "questoes", existentes,
+    permitirCorrecao, modoColeta, reposicao, aceitosAnteriores, descartadosAnteriores,
     montar: (p) => ({
       system, esquema: ESQUEMA_MC(p.n),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Gere ${p.n} ${p.n === 1 ? "questão" : "questões"} de múltipla escolha (4 alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
-        `CONTEÚDO:\n"""\n${fonte}\n"""${planoDeFormas(formas.slice(n - p.n))}${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false)}\n\n` +
+        `CONTEÚDO:\n"""\n${fonte}\n"""${planoDeFormas(formasDoPedido(p.n, dificuldade))}${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false)}\n\n` +
         `Formato EXATO: {"questoes":[{"regras":["..."],"trecho":"...","enunciado":"...","alternativas":[{"texto":"...","certa":true},{"texto":"...","certa":false},{"texto":"...","certa":false},{"texto":"...","certa":false}],"justificativa":"..."}]}`,
     }),
   });
@@ -666,10 +739,9 @@ export function citaNumeroNormativo(...textos) {
 export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", existentes = [] }) {
   const nivel = normalizarDificuldade(dificuldade);
   const ehCE = formato === "ce";
-  // Não há regra mandando "evitar matéria de reforma recente": ela existiu aqui e foi removida.
-  // Era inverificável e, pior, SILENCIOSA — se você pede a nova lei de licitações, o modelo
-  // desviaria do que você pediu sem lhe contar. A proibição de NÚMERO fica, porque é objetiva
-  // e conferida no código logo abaixo; o resto quem avisa é o selo.
+  const lote = loteAtual();
+  const baseCE = { certos: lote.certos, errados: lote.errados };
+  const cotasGlobais = ehCE ? cotasCE(n, baseCE) : null;
   const system =
     "Você é um elaborador de questões para concursos públicos brasileiros. Você NÃO recebeu " +
     "material de apoio: vai elaborar a partir de conhecimento consolidado do tema. Regras rígidas:\n" +
@@ -683,63 +755,111 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
       ? "cada item é uma AFIRMAÇÃO claramente verdadeira (certo) ou falsa (errado), AUTOSSUFICIENTE " +
         "(o candidato não verá texto de apoio), com uma justificativa breve"
       : "enunciado AUTOSSUFICIENTE (o candidato não verá nenhum texto de apoio), 4 alternativas " +
-        "plausíveis, só uma correta; não escreva letras nas alternativas nem cite alternativas por letra ou posição") +
+        "plausíveis com extensão e estrutura parecidas (sem deixar a correta visivelmente mais longa, nem encher erradas com palavras vazias), " +
+        "só uma correta; não escreva letras nas alternativas nem cite alternativas por letra ou posição") +
     ";\n" +
     "(4) responda exclusivamente em JSON válido, sem comentários." +
     diretrizesIA({ topico: assunto, dificuldade: nivel });
-  const user = ehCE
+
+  const montarUser = (pedir, cotasBloco, corr) => (ehCE
     ? `Tema: ${assunto}\n\n` +
-      `Gere ${n + 3} itens CERTO/ERRADO sobre esse tema, seguindo as regras, metade com gabarito certo e metade errado.\n` +
+      `Gere ${pedir} ${pedir === 1 ? "item" : "itens"} CERTO/ERRADO sobre esse tema, seguindo as regras: ${cotasBloco.certo} com gabarito certo e ${cotasBloco.errado} com gabarito errado.${corr}\n` +
       `Formato EXATO: {"itens":[{"afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`
     : `Tema: ${assunto}\n\n` +
-      `Gere ${n + 3} questões de múltipla escolha (4 alternativas cada) sobre esse tema, seguindo as regras.\n` +
+      `Gere ${pedir} ${pedir === 1 ? "questão" : "questões"} de múltipla escolha (4 alternativas cada) sobre esse tema, seguindo as regras.${corr}\n` +
       `Formato EXATO: {"questoes":[{"enunciado":"...","alternativas":["...","...","...","..."],"correta":0}]}\n` +
-      `("correta" = índice 0..3 da alternativa certa).`;
-  // Com a BUSCA ligada (só Gemini tem a ferramenta), a geração passa a ser ancorada em páginas
-  // reais e as fontes voltam junto — você julga de onde veio. Sem ela, é conhecimento do
-  // modelo, e o selo diz isso. Nunca ligamos sozinho: quem decide é o interruptor do chat,
-  // porque busca genérica também traz blog e post vencido, e afirmação errada COM citação
-  // engana mais que sem.
+      `("correta" = índice 0..3 da alternativa certa).`);
+
   const usaWeb = !!web && (cfg.iaProvider || "") === "gemini";
-  const chamadas = [];
-  let out;
-  let fontesWeb = [];
-  if (usaWeb) {
-    // A resposta com grounding vem em texto (às vezes com prosa em volta), não em JSON estrito:
-    // por isso o parser tolerante.
-    const t0 = Date.now();
-    const r = await responderChatWebGemini(cfg, { system, user });
-    const entrada = (r.uso || {}).promptTokenCount || 0, saida = ((r.uso || {}).candidatesTokenCount || 0) + ((r.uso || {}).thoughtsTokenCount || 0);
-    chamadas.push({ modelo: r.modelo, ms: Date.now() - t0, entrada, saida, usd: custoUSD(r.modelo, entrada, saida) });
-    out = parseJSON(r.texto);
-    fontesWeb = r.fontesWeb || [];
-  } else {
-    out = await chamar(cfg, { system, user, json: true, temperature: 0.5, registro: chamadas });
+  const chamadas = [], descartados = [], validos = [], fontesWeb = [];
+  const urlsVistas = new Set();
+  let totalBase = 0, totalLimpas = 0, corrigiu = false, falha = null;
+
+  const executarBloco = async (pedir, cotasBloco, aceitosRef, descsRef) => {
+    if (lote.chamadasTotal >= MAX_CHAMADAS_POR_LOTE) return false;
+    lote.chamadasTotal++;
+    const corr = (aceitosRef.length || descsRef.length) ? pedidoDeCorrecao({ aceitos: aceitosRef, descartados: descsRef }, ehCE) : "";
+    const user = montarUser(pedir, cotasBloco, corr);
+    let out, fontesBloco = [];
+    if (usaWeb) {
+      const t0 = Date.now();
+      const r = await responderChatWebGemini(cfg, { system, user });
+      const entrada = (r.uso || {}).promptTokenCount || 0, saida = ((r.uso || {}).candidatesTokenCount || 0) + ((r.uso || {}).thoughtsTokenCount || 0);
+      chamadas.push({ modelo: r.modelo, ms: Date.now() - t0, entrada, saida, usd: custoUSD(r.modelo, entrada, saida) });
+      out = parseJSON(r.texto);
+      fontesBloco = r.fontesWeb || [];
+      for (const f of fontesBloco) {
+        const key = (f && (f.url || f.uri)) || JSON.stringify(f);
+        if (!urlsVistas.has(key)) { urlsVistas.add(key); fontesWeb.push(f); }
+      }
+    } else {
+      out = await chamar(cfg, { system, user, json: true, temperature: 0.5, registro: chamadas });
+    }
+    const seloBloco = usaWeb && fontesBloco.length > 0 ? "web" : "semfonte";
+    const lista = Array.isArray(out) ? out : (out && (ehCE ? out.itens : out.questoes)) || [];
+    const { aceitos: base, descartados: dConf } = conferirItens(lista, {
+      formato: ehCE ? "ce" : "mc", fonte: null, n: Infinity, jaAceitos: validos, existentes, cotas: null, dificuldade: nivel,
+    });
+    descartados.push(...dConf);
+    totalBase += base.length;
+    // O filtro de número vale TAMBÉM com busca ligada: página achada pode estar desatualizada.
+    const limpas = base.filter((q) =>
+      ehCE ? !citaNumeroNormativo(q.afirmacao, q.justificativa) : !citaNumeroNormativo(q.enunciado, ...q.alternativas)
+    );
+    totalLimpas += limpas.length;
+    for (let i = limpas.length; i < base.length; i++) descartados.push({ tipo: "numero", motivo: "depende de número" });
+    for (const q of limpas) validos.push({ ...q, _selo: seloBloco, _fontesWeb: seloBloco === "web" ? fontesBloco.slice(0, 6) : [] });
+    return true;
+  };
+
+  const blocosIni = fatiasDeChamada(n, { minFolga: 3 });
+  const saldoIni = { certos: baseCE.certos, errados: baseCE.errados };
+  for (const b of blocosIni) {
+    const cotasB = ehCE ? (() => { const c = cotasCE(b, saldoIni); saldoIni.certos += c.certo; saldoIni.errados += c.errado; return c; })() : null;
+    try {
+      await executarBloco(b, cotasB, [], []);
+    } catch (e) {
+      if (!validos.length && !lote.conferencias.length) throw e;
+      if (e && e.cancelado) throw e;
+      falha = falhaDaIA(e) || FALHA_GENERICA;
+      break;
+    }
   }
-  // Sem fonte não há apoio a conferir: só formato, gabarito e repetição. O selo diz que não há fonte.
-  const lista = Array.isArray(out) ? out : (out && (ehCE ? out.itens : out.questoes)) || [];
-  const { aceitos: base, descartados } = conferirItens(lista, { formato: ehCE ? "ce" : "mc", fonte: null, existentes });
-  // O filtro de número vale TAMBÉM com busca ligada: página achada pode estar desatualizada, e
-  // um número errado com fonte ao lado é ainda mais convincente.
-  const limpas = base.filter((q) =>
-    ehCE ? !citaNumeroNormativo(q.afirmacao, q.justificativa) : !citaNumeroNormativo(q.enunciado, ...q.alternativas)
-  );
-  for (let i = limpas.length; i < base.length; i++) descartados.push({ tipo: "numero", motivo: "depende de número" });
-  // C/E: metade certa, metade errada, como na geração com fonte. O excedente de um lado não completa o outro.
-  const resta = ehCE ? cotasCE(n) : null;
-  const finais = (ehCE ? limpas.filter((q) => resta[q.certo ? "certo" : "errado"]-- > 0) : limpas).slice(0, n);
-  if (finais.length < n) for (let i = finais.length; i < limpas.length; i++) descartados.push({ tipo: "equilibrio", motivo: "passou da cota" });
-  loteAtual().conferencias.push({ pedidos: n, aceitos: finais.length, descartados, falha: null, motivo: "", corrigiu: false, chamadas, comFonte: false, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
+
+  let cons = consolidarLote(validos, { formato: ehCE ? "ce" : "mc", n, cotas: cotasGlobais, registrarEquilibrio: false });
+  if (cons.aceitos.length < n && lote.correcoes < 1 && lote.chamadasTotal < MAX_CHAMADAS_POR_LOTE) {
+    lote.correcoes++; corrigiu = true;
+    const falta = n - cons.aceitos.length;
+    const blocosRep = fatiasDeChamada(falta, { minFolga: 3 });
+    const cotasRep = ehCE ? distribuirCotasReposicaoCE(cons.faltam, blocosRep, baseCE) : blocosRep.map(() => null);
+    for (let i = 0; i < blocosRep.length; i++) {
+      try {
+        const rodou = await executarBloco(blocosRep[i], cotasRep[i], cons.aceitos, descartados);
+        if (!rodou) break;
+      } catch (e) {
+        if (e && e.cancelado) throw e;
+        falha = falhaDaIA(e) || FALHA_GENERICA;
+        break;
+      }
+    }
+  }
+
+  cons = consolidarLote(validos, { formato: ehCE ? "ce" : "mc", n, cotas: cotasGlobais, registrarEquilibrio: true });
+  descartados.push(...cons.descartados);
+  if (ehCE) { lote.certos += cons.aceitos.filter((x) => x.certo).length; lote.errados += cons.aceitos.filter((x) => !x.certo).length; }
+  lote.conferencias.push({ pedidos: n, aceitos: cons.aceitos.length, descartados, falha, motivo: "", corrigiu, chamadas, comFonte: false, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
+
   const geracao = { nivelPedido: nivel, checagem: checagemFeita(false) };
+  const formatarSF = (arr) => arr.map((q) => ({
+    ...(ehCE ? { afirmacao: q.afirmacao, certo: q.certo } : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito }))(embaralhar(q))),
+    justificativa: q.justificativa, geracao, selo: q._selo || "semfonte",
+    fontesWeb: q._selo === "web" ? (q._fontesWeb || []) : [],
+  }));
   const temFontes = usaWeb && fontesWeb.length > 0;
   return {
-    // O selo sai daqui decidido: "web" só quando a busca REALMENTE trouxe links; "semfonte"
-    // caso contrário. O Gemini às vezes responde sem acionar a ferramenta mesmo com ela
-    // ligada — e aí carimbar "Fonte na web" seria pior que não carimbar nada: prometeria uma
-    // procedência que não existe. "amarelo" também não serve: ele significa "a IA transformou
-    // o SEU material", que não é o caso em nenhum dos dois.
-    questoes: finais.map((q) => ({ ...(ehCE ? { afirmacao: q.afirmacao, certo: q.certo } : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito }))(embaralhar(q))), justificativa: q.justificativa, geracao, selo: temFontes ? "web" : "semfonte" })),
-    pedidas: n, geradas: base.length, descartadas: base.length - limpas.length,
+    questoes: formatarSF(cons.aceitos),
+    extras: formatarSF(cons.extras),
+    pedidas: n, geradas: totalBase, descartadas: totalBase - totalLimpas,
     fontesWeb, comWeb: temFontes, buscaPedida: usaWeb,
   };
 }
@@ -785,7 +905,10 @@ function normalizaCE(arr, seloFn) {
 }
 
 // GERA itens CERTO/ERRADO a partir do conteúdo: mesmo motor da múltipla escolha, regras próprias.
-export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico, existentes, feitas }) {
+export async function gerarQuestoesCE(cfg, {
+  texto, contexto, n = 6, dificuldade = "medio", topico, existentes, feitas,
+  permitirCorrecao = true, modoColeta = false, reposicao = false, cotasPedido = null, aceitosAnteriores = [], descartadosAnteriores = [],
+}) {
   const system =
     "Você elabora itens CERTO/ERRADO para concursos. Cada item é UMA AFIRMAÇÃO " +
     "claramente verdadeira (certo) ou falsa (errado) sobre um conceito examinável, com uma breve " +
@@ -798,6 +921,7 @@ export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade
   const fonte = corta(texto, LIMITE_TEXTO_GERAR);
   return gerarConferindo(cfg, {
     formato: "ce", n, fonte, dificuldade, lista: "itens", existentes,
+    permitirCorrecao, modoColeta, reposicao, cotasPedido, aceitosAnteriores, descartadosAnteriores,
     montar: (p) => ({
       system, esquema: ESQUEMA_CE(p.n),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
