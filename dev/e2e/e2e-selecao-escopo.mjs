@@ -157,10 +157,14 @@ await p.click(".modal-overlay [data-v='criar']");
 const r1 = await p.evaluate(() => window.__pR1);
 await p.evaluate((l) => window.app.navigate("pratica", { lote: l, loteRotulo: "de «Apostila FGV 2024 — Lei 8.078/1990»" }), r1.lote);
 await p.waitForSelector(".lote-banner");
-const banner1Info = await p.evaluate(() => ({
+const banner1Antes = await p.evaluate(() => ({
   visivel: document.querySelector(".lote-banner")?.innerText || "",
-  tipInfo: document.querySelector(".lote-banner .info-tip, .lote-banner [data-tip]")?.getAttribute("data-tip") || "",
+  tipCurto: document.querySelector(".lote-banner .lote-info-btn")?.getAttribute("data-tip") || "",
+  temPainelAntes: Boolean(document.querySelector(".lote-banner .lote-detalhe")),
 }));
+await p.click(".lote-banner .lote-info-btn");
+await p.waitForSelector(".lote-banner .lote-detalhe");
+const banner1Detalhe = await p.evaluate(() => document.querySelector(".lote-banner .lote-detalhe")?.innerText || "");
 const sentinelaEmAlgumPayload = chamadas.some((c) => /QUESTAO_REAL_SENTINELA_NAO_ENVIAR/.test(c.corpo));
 const vazouCabD5C1 = chamadas.some((c) => /FGV 2024|TJSP/.test(c.corpo));
 const preservouLeiC1 = /Lei 8\.078\/1990/.test(chamadas[0]?.corpo || "");
@@ -168,9 +172,11 @@ ok("Escopo <= 24k (16k) com n=5 faz exatamente 2 chamadas, bloqueia sentinela e 
   chamadas.length === 2 && chamadas[0].papel === "geradora" && chamadas[1].papel === "revisora"
   && !sentinelaEmAlgumPayload && !vazouCabD5C1 && preservouLeiC1 && r1.qtd === 5 && r1.tituloSalvo === "Apostila FGV 2024 — Lei 8.078/1990",
   JSON.stringify({ nChamadas: chamadas.length, sentinela: sentinelaEmAlgumPayload, vazouCabD5C1, preservouLeiC1, qtd: r1.qtd }));
-ok("Faixa do lote fica enxuta sem spoiler e recolhe cobertura + retirada de questões no botão ⓘ",
-  !/Foi usada toda a teoria/.test(banner1Info.visivel) && /Foi usada toda a teoria aproveitável deste escopo \(sem as questões de prova reconhecidas\)/.test(banner1Info.tipInfo),
-  JSON.stringify(banner1Info));
+ok("Faixa do lote fica enxuta sem spoiler, tooltip do ⓘ é curto e painel recolhível exibe cobertura + retirada",
+  !/Foi usada toda a teoria/.test(banner1Antes.visivel) && !banner1Antes.temPainelAntes
+  && banner1Antes.tipCurto.length > 0 && banner1Antes.tipCurto.length <= 120
+  && /Foi usada toda a teoria aproveitável deste escopo \(sem as questões de prova reconhecidas\)/.test(banner1Detalhe),
+  JSON.stringify({ ...banner1Antes, detalhe: banner1Detalhe.slice(0, 140) }));
 
 // Limpa questões gravadas antes dos próximos cenários para evitar descarte por repetição entre cenários independentes
 await p.evaluate(() => { window.app.store.get().questoes = []; });
@@ -187,11 +193,15 @@ const r2 = await p.evaluate(async (docId) => {
 }, docs.d2);
 await p.evaluate((l) => window.app.navigate("pratica", { lote: l, loteRotulo: "de «Manual Completo»" }), r2.lote);
 await p.waitForSelector(".lote-banner");
-const tip2 = await p.evaluate(() => document.querySelector(".lote-banner .info-tip, .lote-banner [data-tip]")?.getAttribute("data-tip") || "");
+const det2 = await p.evaluate(() => {
+  const btn = document.querySelector(".lote-banner .lote-info-btn");
+  if (btn && btn.getAttribute("aria-expanded") !== "true") btn.click();
+  return document.querySelector(".lote-banner .lote-detalhe")?.innerText || "";
+});
 const vazouBancaC2 = chamadas.some((c) => /FGV 2024|TJSP 2023/.test(c.corpo));
 ok("Material longo (~36k) com capítulos faz 2 chamadas, usa [Seção: ...] sanitizado por D5 e expõe capítulos no ⓘ",
   chamadas.length === 2 && r2.reg?.cobertura?.modoCobertura === "capitulos" && !vazouBancaC2
-  && /\[Seção:/.test(chamadas[0].corpo) && /capítulos:/.test(tip2),
+  && /\[Seção:/.test(chamadas[0].corpo) && /capítulos:/.test(det2),
   JSON.stringify({ nChamadas: chamadas.length, cob: r2.reg?.cobertura, vazouBancaC2 }));
 
 await p.evaluate(() => { window.app.store.get().questoes = []; });
@@ -208,9 +218,13 @@ const r3 = await p.evaluate(async (docId) => {
 }, docs.d3);
 await p.evaluate((l) => window.app.navigate("pratica", { lote: l, loteRotulo: "de «Texto Contínuo»" }), r3.lote);
 await p.waitForSelector(".lote-banner");
-const tip3 = await p.evaluate(() => document.querySelector(".lote-banner .info-tip, .lote-banner [data-tip]")?.getAttribute("data-tip") || "");
+const det3 = await p.evaluate(() => {
+  const btn = document.querySelector(".lote-banner .lote-info-btn");
+  if (btn && btn.getAttribute("aria-expanded") !== "true") btn.click();
+  return document.querySelector(".lote-banner .lote-detalhe")?.innerText || "";
+});
 ok("Material longo sem títulos cai no fallback de amostra (2 chamadas) e informa 'amostra, não o material inteiro' no ⓘ",
-  chamadas.length === 2 && r3.reg?.cobertura?.modoCobertura === "amostra" && /amostra, não o material inteiro/.test(tip3),
+  chamadas.length === 2 && r3.reg?.cobertura?.modoCobertura === "amostra" && /amostra, não o material inteiro/.test(det3),
   JSON.stringify({ nChamadas: chamadas.length, cob: r3.reg?.cobertura }));
 
 await p.evaluate(() => { window.app.store.get().questoes = []; });
@@ -389,8 +403,12 @@ const r8 = await p.evaluate(async (frases) => {
   s.encerrarLoteGeracao();
   window.app.navigate("pratica", { lote, loteRotulo: "de «Manual 60 Capítulos»" });
   await new Promise((res) => setTimeout(res, 150));
-  const tipInfo = document.querySelector(".lote-banner .info-tip, .lote-banner [data-tip]")?.getAttribute("data-tip") || "";
-  return { lote, reg: s.registroGeracao(lote), tipInfo };
+  const btn = document.querySelector(".lote-banner .lote-info-btn");
+  const tipCurto = btn?.getAttribute("data-tip") || "";
+  if (btn && btn.getAttribute("aria-expanded") !== "true") btn.click();
+  await new Promise((res) => setTimeout(res, 100));
+  const detalhe = document.querySelector(".lote-banner .lote-detalhe")?.innerText || "";
+  return { lote, reg: s.registroGeracao(lote), tipCurto, detalhe };
 }, FRASES_5.map((f) => f[0]));
 const gen8Parsed = chamadas[0]?.corpo ? JSON.parse(chamadas[0].corpo) : null;
 const gen8User = ((gen8Parsed && gen8Parsed.contents) || []).map((c) => (c.parts || []).map((x) => x.text || "").join("")).join("");
@@ -403,13 +421,14 @@ const todosUsadosGen8 = (cob8.nomesSecoes || []).every((n) => gen8User.includes(
 const todosUsadosRev8 = (cob8.nomesSecoes || []).every((n) => rev8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
 const nenhumForaGen8 = (cob8.nomesSecoesFora || []).every((n) => !gen8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
 const nenhumForaRev8 = (cob8.nomesSecoesFora || []).every((n) => !rev8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
-const tipTemAmbos8 = /trechos principais dos capítulos incluídos/i.test(r8.tipInfo) && /fora deste lote por limite de tamanho/i.test(r8.tipInfo);
-ok("Sobrecarga (60 blocos) respeita <= 24k, separa incluídos/fora nos 2 payloads e ⓘ informa ambas as situações",
+const tipCurtoOk8 = /incluídos reduzidos/i.test(r8.tipCurto) && /fora por limite/i.test(r8.tipCurto) && r8.tipCurto.length <= 120;
+const detalheTemAmbos8 = /trechos principais dos capítulos incluídos/i.test(r8.detalhe) && /fora deste lote por limite de tamanho/i.test(r8.detalhe);
+ok("Sobrecarga (60 blocos) respeita <= 24k, separa incluídos/fora nos 2 payloads e painel ⓘ informa ambas as situações",
   chamadas.length === 2 && fonteLen8 > 0 && fonteLen8 <= 24000
   && cob8.cortouCapitulo === true && (cob8.secoesFora || 0) > 0
   && (cob8.secoesUsadas || 0) + (cob8.secoesFora || 0) === 60
-  && todosUsadosGen8 && todosUsadosRev8 && nenhumForaGen8 && nenhumForaRev8 && tipTemAmbos8,
-  JSON.stringify({ nChamadas: chamadas.length, fonteLen8, usadas: cob8.secoesUsadas, fora: cob8.secoesFora, tipTemAmbos8, tipInfo: r8.tipInfo.slice(0, 220) }));
+  && todosUsadosGen8 && todosUsadosRev8 && nenhumForaGen8 && nenhumForaRev8 && tipCurtoOk8 && detalheTemAmbos8,
+  JSON.stringify({ nChamadas: chamadas.length, fonteLen8, usadas: cob8.secoesUsadas, fora: cob8.secoesFora, tipCurto: r8.tipCurto, detalheTemAmbos8 }));
 
 ok("sem erro de JavaScript", erros.length === 0, erros.join(" | "));
 await ctx.close();

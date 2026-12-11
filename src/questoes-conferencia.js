@@ -682,6 +682,31 @@ export function resumoRevisaoCegaLote(rc) {
   const detalhe = partes.length ? `: ${partes.join(", ")}` : " concluída";
   return `Revisão cruzada heurística${detalhe} (concordância entre IAs não comprova correção jurídica).`;
 }
+export function resumoTooltipLote(r) {
+  if (!r) return "Ver detalhes desta geração.";
+  const cob = r.cobertura;
+  if (!cob) return "Ver detalhes desta geração.";
+  if (cob.modoCobertura === "capitulos") {
+    const u = cob.secoesUsadas || 0;
+    const t = cob.totalSecoes || u;
+    const fora = cob.secoesFora || (Array.isArray(cob.nomesSecoesFora) ? cob.nomesSecoesFora.length : 0);
+    const notas = [];
+    if (cob.cortouCapitulo) notas.push(u === 1 ? "trecho reduzido" : "incluídos reduzidos");
+    if (fora > 0) notas.push(`${fora} fora por limite`);
+    const det = notas.length ? ` (${notas.join("; ")})` : "";
+    return `${u} de ${t} capítulos${det}. Clique para detalhes.`;
+  }
+  if (cob.modoCobertura === "multi") {
+    const u = cob.fontesUsadas || 0;
+    const t = cob.fontesTotal || u;
+    return `Fontes usadas: ${u} de ${t}. Clique para detalhes.`;
+  }
+  if (cob.modoCobertura === "amostra") {
+    return `Amostra de ${cob.secoesUsadas || 0} trechos do material. Clique para detalhes.`;
+  }
+  const retirouQ = Boolean(cob.retirouQuestoes || r.questoesRetiradas);
+  return `Teoria aproveitável do escopo${retirouQ ? " (sem questões de prova)" : ""}. Clique para detalhes.`;
+}
 export function detalheLote(r) {
   if (!r) return "";
   const s = Math.max(1, Math.round(r.ms / 1000));

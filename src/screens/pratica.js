@@ -8,7 +8,7 @@ import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, 
 import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { icone } from "../icones.js";
-import { situacaoLote, detalheLote } from "../questoes-conferencia.js";
+import { situacaoLote, detalheLote, resumoTooltipLote } from "../questoes-conferencia.js";
 
 function avisoRevisaoCegaHTML(q) {
   const rc = q && q.geracao && q.geracao.revisaoCega;
@@ -25,7 +25,7 @@ import * as crono from "../cronometro.js";
 
 // Estado independente por formato (Questões e Questões C/E não se misturam).
 function novoEstado() {
-  return { subModo: "treino", filtroTop: { sel: [], aberto: false }, filtroStatus: "todas", addState: { aberto: false }, editandoId: null, refazer: new Set(),
+  return { subModo: "treino", filtroTop: { sel: [], aberto: false }, filtroStatus: "todas", addState: { aberto: false }, editandoId: null, refazer: new Set(), loteDetalheAberto: false,
     focoAtivo: false, focoFila: [], focoIdx: 0, focoPlacar: {}, focoAnimEntrada: false,
     focoStreak: 0, focoMelhorSeq: 0, // Modo Foco: quiz imersivo (+ sequência de acertos da sessão)
     focoSelecao: null, focoRiscadas: new Set(), focoTagsOcultas: false }; // seleção pendente de confirmação, alternativas riscadas (não contam como resposta) e tags do cabeçalho ocultáveis
@@ -207,7 +207,7 @@ function renderTreino(root, app, formato) {
     </div>
     ${filtroTopicosPainelHTML(st, s.filtroTop.sel, s.filtroTop.aberto)}
 
-    ${s.filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? ` ${dicaInfo(detalheLote(loteReg), { assunto: "como foram geradas" })}${loteReg.questoes < loteReg.pedidas ? `<br>${esc(`Geração concluída em parte: ${loteReg.questoes} de ${loteReg.pedidas}.`)}` : ""}` : ""}</span><div class="lote-acoes">${nExtras ? `<button class="lnk" data-action="lote-incluir-extras" data-tip="Incluir ${nExtras === 1 ? "1 item extra válido" : `${nExtras} itens extras válidos`} desta geração neste lote.">Incluir +${nExtras} ${nExtras === 1 ? "extra" : "extras"}</button>` : ""}<button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div></div>` : ""}
+    ${s.filtroLote ? `<div class="lote-banner${s.loteDetalheAberto && loteReg ? " com-detalhe" : ""}">${icone("sparkles")}<span>Praticando só ${formato === "ce" ? "os" : "as"} <b>${questoes.length}</b> ${formato === "ce" ? "itens C/E recém-gerados" : "questões recém-geradas"} ${esc(s.filtroLoteRotulo)}.${loteReg ? ` <button type="button" class="lote-info-btn" data-action="lote-toggle-detalhe" aria-expanded="${s.loteDetalheAberto ? "true" : "false"}" aria-label="Detalhes de como foram geradas" data-tip="${esc(resumoTooltipLote(loteReg))}">${icone("info")}</button>${loteReg.questoes < loteReg.pedidas ? `<br>${esc(`Geração concluída em parte: ${loteReg.questoes} de ${loteReg.pedidas}.`)}` : ""}` : ""}</span><div class="lote-acoes">${nExtras ? `<button class="lnk" data-action="lote-incluir-extras" data-tip="Incluir ${nExtras === 1 ? "1 item extra válido" : `${nExtras} itens extras válidos`} desta geração neste lote.">Incluir +${nExtras} ${nExtras === 1 ? "extra" : "extras"}</button>` : ""}<button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para ${formato === "ce" ? "todos os seus itens C/E" : "todas as suas questões"}.">${formato === "ce" ? "Ver todos" : "Ver todas"}</button></div>${s.loteDetalheAberto && loteReg ? `<div class="lote-detalhe" role="region" aria-label="Detalhes da geração">${esc(detalheLote(loteReg))}</div>` : ""}</div>` : ""}
 
     ${nPraticar ? `
     <section class="card foco-hero pratica-hero">
@@ -310,7 +310,8 @@ function renderTreino(root, app, formato) {
         if (incl.length) { toast(incl.length === 1 ? "1 extra incluído no lote." : `${incl.length} extras incluídos no lote.`); app.refresh(); }
       } catch (_) { toast("Não foi possível incluir os extras agora. Tente novamente.", "erro"); }
     },
-    "lote-ver-todos": () => { s.filtroLote = null; s.filtroLoteRotulo = ""; app.refresh(); },
+    "lote-toggle-detalhe": () => { s.loteDetalheAberto = !s.loteDetalheAberto; app.refresh(); },
+    "lote-ver-todos": () => { s.filtroLote = null; s.filtroLoteRotulo = ""; s.loteDetalheAberto = false; app.refresh(); },
     // Vazio-de-filtro: zera os filtros da tela (tópicos selecionados + situação) num clique.
     "limpar-filtros": () => { s.filtroTop.sel = []; s.filtroTop.aberto = false; s.filtroStatus = "todas"; app.refresh(); },
     "abrir-artigo-lei": (el) => { app.navigate("leiseca", { focoIndicacaoId: el.getAttribute("data-id") }); }, // #11: abre o artigo na Lei Seca
