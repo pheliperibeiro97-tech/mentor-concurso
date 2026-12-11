@@ -1,11 +1,11 @@
 {
-  "version": "0.33.1",
-  "notes": "Modo foco completo no celular e telas alinhadas.",
-  "pub_date": "2026-12-10T01:53:17Z",
+  "version": "0.34.0",
+  "notes": "Geração de questões conferida e com o material inteiro. Os níveis são o que o app solicita à IA, sem garantia de nível nem de correção jurídica.",
+  "pub_date": "2026-12-11T02:15:04Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm5rdU5LTnR3QjZuRG5XWjVFS1VFOUIwTWF5QUV6MkNvQmpyNUZYWSs5UDdwMnhuQS9sRzkrNTVaUlg4MjFTencxeWdudHJXQUxCb1ZlUDhpSi90L3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODY3NTgyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzMuMV94NjQtc2V0dXAuZXhlCjZJOFUxVnRScXQwbXVjSHJsamtHc3p1Q3p3TEprUnBoUzNNWHdaYkwrQ3F3aUtDNmVYYXAzUmJGRzlZckx2ZzNrUXgyUTBXdUQ5OHZqQkRhYWhYSUNRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.33.1/Mentor.Concurso_0.33.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmp4dk1FNzVMdjhpaHp0d1RqWk9TLzdEc2xXME9nUlBzWDJ0ODcyNjNIT1dBMGZXRlF1RzU1VDZhU21jbkVONUNHSDZlOTM2aE1SS0hZMEwrZ0pwUHdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTU1Mjk3CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzQuMF94NjQtc2V0dXAuZXhlClh3dGxzWmpBZGlHYWRsTEQ4TEFRN0kzUUM5aVNWL2hSM0V2ZTkvUkV3dXFhY2cxZmVseDl1TzRKTDlKRFdaamxyVzlCTkdER0dXVC9wN0ZsQ0VHTERBPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.34.0/Mentor.Concurso_0.34.0_x64-setup.exe"
     }
   }
 }
