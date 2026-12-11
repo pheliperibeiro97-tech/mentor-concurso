@@ -23,6 +23,8 @@ import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
 import { limparTransitoriosRevisao } from "./revisao-cega.js";
+import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
+import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
 
 // Modelo do classificador (src/classificador.js), por sessão e por concurso. Treinado na 1ª
 // classificação (~0,5 s com a biblioteca inteira) com os nomes do edital e as seções de
@@ -629,20 +631,40 @@ const contextoDeEscopo = (st, e) => rotuloParaIA(st, e.modo === "multi" ? e.foco
 // reconhece no material (limpa de novo aqui, como última defesa) e avisa antes do primeiro pedido.
 // `corte`: várias fontes, já limpas, de onde algo saiu. `ref`: { completo, teoria } do material de onde
 // o trecho veio; trecho da parte retirada é recusado.
+// Resolve `doc.estrutura.blocos` (que guardam título e pIni/pFim) para `{ titulo, caminho, nivel, texto }`
+// usando as páginas reais do documento (limpas por bloco), permitindo ao seletor P45 usar o índice
+// estruturado mesmo quando o corpo do texto não tem cabeçalhos reconhecíveis.
+function resolverBlocosEstruturaDoc(doc, nomesBanca = []) {
+  const blocos = doc && doc.estrutura && Array.isArray(doc.estrutura.blocos) ? doc.estrutura.blocos : [];
+  if (blocos.length < 2) return null;
+  const conhecidas = questoesDeProva();
+  const resolvidos = [];
+  for (let i = 0; i < blocos.length; i++) {
+    const b = blocos[i];
+    const bruto = ctxDeDoc(doc, b, true).texto;
+    const limpo = limparFonteParaSelecao(bruto, conhecidas, { nomesBanca });
+    if (!limpo.texto || limpo.texto.length < 60) continue;
+    const tit = `${b.numero || ""} ${b.titulo || ""}`.trim() || `Capítulo ${i + 1}`;
+    resolvidos.push({ idx: resolvidos.length, titulo: tit, caminho: tit, nivel: b.nivel || 1, texto: limpo.texto });
+  }
+  return resolvidos.length >= 2 ? resolvidos : null;
+}
+
 async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
   const espera = (nome === "gerarFlashcards" ? fcAdiados : qAdiadas) || {};
   if (espera.cancelada) throw nadaCriado(espera.cancelada); // há laço de tela que engole erro e seguiria
   if (espera.falhaParte) throw espera.falhaParte; // uma parte já falhou: não insiste nas seguintes
-  const limpo = tirarConhecidas([{ texto: separarQuestoes(pedido.texto).texto }], questoesDeProva())[0].texto;
-  const r = { retirou: limpo.includes(MARCA) };
-  let texto = r.retirou ? semMarcas(limpo) : pedido.texto;
-  if (r.retirou && !temTeoria(texto)) { espera.semTeoria = true; return []; }
+  // Defesa final: limpa questões de prova reconhecidas, sumário e cabeçalhos D5 ANTES de qualquer seleção.
+  // Filtro heurístico: pode não reconhecer todas as questões reais ou identificadores em formatos atípicos.
+  const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+  const limpoRes = limparFonteParaSelecao(pedido.texto, questoesDeProva(), { nomesBanca });
+  const texto = limpoRes.texto;
+  if (limpoRes.retirouQuestoes && !limpoRes.temTeoria) { espera.semTeoria = true; return []; }
   if (ref && trechoEmQuestao(texto, ref.completo, ref.teoria)) throw erroTrecho();
-  if (corte || r.retirou) { espera.retirou = true; espera.tipo = { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[nome] || "questoes"; }
+  if (corte || limpoRes.retirouQuestoes) { espera.retirou = true; espera.tipo = { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[nome] || "questoes"; }
+  if (limpoRes.retirouSumario) espera.retirouSumario = true;
   if (espera.ensaio) { espera.chamadas = (espera.chamadas || 0) + 1; return []; }
   await avisarRetirada(espera);
-  const semIndice = semSumario(texto);
-  if (temTeoria(semIndice)) texto = semIndice;
   if (nome === "gerarFlashcards") return flashcardsPorPartes({ ...pedido, texto }, espera);
   return gerarPorPartes(nome, { ...pedido, texto }, espera);
 }
@@ -860,7 +882,57 @@ async function gerarPorPartes(nome, pedido, espera) {
   const planoAlvo = planejarModalidades(pedido.n, modsEfetivas, {
     dificuldade: pedido.dificuldade, temJuris: temJurisTotal, comFonte: true, formato, estilo: estiloEfetivo, inicio: 0,
   });
-  const { partes, usadas, fatias } = planoDePartes(pedido, espera, [...state.questoes, ...(Array.isArray(espera) ? espera : [])], { somenteJuris });
+  // Seleção P45 (24.000 chars): 1 bloco inteiro (ou capítulos inteiros selecionados por relevância /
+  // várias fontes consolidadas), reduzindo lotes padrão para 1 chamada geradora + 1 revisora = 2 chamadas.
+  const usadosExist = [...state.questoes, ...(Array.isArray(espera) ? espera : [])];
+  const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+  let partes, usadas, fatias;
+  if (pedido.multiMeta) {
+    partes = [pedido.texto];
+    usadas = [0];
+    fatias = [pedido.n];
+    espera.cobertura = {
+      modoCobertura: "multi",
+      fontesTotal: pedido.multiMeta.fontesTotal,
+      fontesUsadas: pedido.multiMeta.fontesUsadas,
+      fontesFora: pedido.multiMeta.fontesFora || [],
+      retirouQuestoes: !!espera.retirou,
+      retirouSumario: !!espera.retirouSumario,
+    };
+  } else if (pedido.coberturaPrevia) {
+    partes = [pedido.texto];
+    usadas = [0];
+    fatias = [pedido.n];
+    espera.cobertura = {
+      ...pedido.coberturaPrevia,
+      retirouQuestoes: Boolean(pedido.coberturaPrevia.retirouQuestoes || espera.retirou),
+      retirouSumario: Boolean(pedido.coberturaPrevia.retirouSumario || espera.retirouSumario),
+    };
+  } else {
+    const sel = selecionarEscopoQuestoes(pedido.texto, {
+      limite: LIMITE_ESCOPO_INTEIRO_QUESTOES,
+      topico: pedido.topico || "",
+      usados: usadosExist,
+      somenteJuris,
+      blocos: pedido.blocosEstrutura || null,
+      nomesBanca,
+      retirouQuestoes: !!espera.retirou,
+      retirouSumario: !!espera.retirouSumario,
+    });
+    partes = sel.partes.length ? sel.partes : [pedido.texto];
+    usadas = [0];
+    fatias = [pedido.n];
+    espera.cobertura = {
+      modoCobertura: sel.modoCobertura,
+      totalSecoes: sel.totalSecoes,
+      secoesUsadas: sel.secoesUsadas,
+      nomesSecoes: sel.nomesSecoes,
+      porTopico: sel.porTopico,
+      cortouCapitulo: !!sel.cortouCapitulo,
+      retirouQuestoes: sel.retirouQuestoes,
+      retirouSumario: sel.retirouSumario,
+    };
+  }
   const termos = termosDoFoco(pedido.topico || "");
   espera.fatos = espera.fatos || fatosGuardados(formato);
   const porParte = [];
@@ -4980,10 +5052,13 @@ export const store = {
       const { texto, topicoId: topDoc, fonte } = ctxDeDoc(doc, bloco, true);
       const topicoId = (opcoes && opcoes.topicoId) || topDoc;
       if (!texto.trim()) return [];
+      const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+      const blocosEstrutura = !bloco ? resolverBlocosEstruturaDoc(doc, nomesBanca) : null;
       const qs = await gerarDaTeoria("gerarQuestoes", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
+        ...(blocosEstrutura ? { blocosEstrutura } : {}),
         ...iaExtras(state, { topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
       });
       return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
@@ -5128,10 +5203,13 @@ export const store = {
       const { texto, topicoId: topDoc, fonte } = ctxDeDoc(doc, bloco, true);
       const topicoId = (opcoes && opcoes.topicoId) || topDoc;
       if (!texto.trim()) return [];
+      const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+      const blocosEstrutura = !bloco ? resolverBlocosEstruturaDoc(doc, nomesBanca) : null;
       const itens = await gerarDaTeoria("gerarQuestoesCE", {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
+        ...(blocosEstrutura ? { blocosEstrutura } : {}),
         ...iaExtras(state, { topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
       });
       return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte }));
@@ -5632,6 +5710,13 @@ export const store = {
       plano = avaliarQuestoes({ itens: aceitos, conferencias, ultimas, descartadosEntrePartes: descartados, falha, rodadas }, pedidos, formato, dificuldade);
       plano.registro.questoesRetiradas = !!espera.retirou;
       if (espera.partes) plano.registro.partes = espera.partes; // que partes do material foram lidas
+      if (espera.cobertura) {
+        plano.registro.cobertura = {
+          ...espera.cobertura,
+          retirouQuestoes: Boolean(espera.cobertura.retirouQuestoes || espera.retirou),
+          retirouSumario: Boolean(espera.cobertura.retirouSumario || espera.retirouSumario),
+        };
+      }
       plano.parteSemTeoria = !!espera.semTeoria;
       if (plano.ok) break;
       if (!decisorFlashcards) { if (erro && !plano.paraCriar.length) throw erro; break; }
@@ -9713,19 +9798,43 @@ export const store = {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, { ...opcoes, ...(escopo.topicoId ? { topicoId: escopo.topicoId } : {}) });
       if (escopo.modo === "material-multi") {
+        await this.exigirConteudoDoc(escopo.docIds[0]);
+        const doc = state.documentos.find((d) => d.id === escopo.docIds[0]);
+        if (!doc) return [];
         const blocos = this._blocosComTeoria(escopo);
-        const fatias = this.distribuirN(n, blocos.length);
-        const resultados = [];
-        for (let i = 0; i < blocos.length; i++) {
-          if (!fatias[i]) continue;
-          resultados.push(...await this.gerarQuestoesDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i], opcoes));
-        }
-        return resultados;
+        if (!blocos.length) return [];
+        const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+        const blocosTxt = blocos.map((b) => ({
+          titulo: `${b.numero || ""} ${b.titulo || ""}`.trim(),
+          texto: ctxDeDoc(doc, b, true).texto,
+        }));
+        const totalBlocosDoc = (doc.estrutura && Array.isArray(doc.estrutura.blocos) ? doc.estrutura.blocos.length : blocos.length) || blocos.length;
+        const cons = consolidarBlocosDocParaQuestoes(blocosTxt, {
+          limite: LIMITE_ESCOPO_INTEIRO_QUESTOES,
+          nomesBanca,
+          questoesConhecidas: questoesDeProva(),
+          totalBlocosDoc,
+        });
+        if (!cons.texto) return [];
+        const topicoId = (opcoes && opcoes.topicoId) || escopo.topicoId || topicoDoDoc(doc);
+        const qs = await gerarDaTeoria("gerarQuestoes", {
+          texto: cons.texto,
+          contexto: contextoDeEscopo(state, escopo),
+          n,
+          coberturaPrevia: cons.cobertura,
+          ...iaExtras(state, { topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
+        }, { corte: cons.retirouQuestoes });
+        return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte: escopo.fonte })).filter(Boolean);
       }
       const fonte = await this._teoriaDoEscopo(escopo);
-      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoes", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }) }, fonte.meta))
+      const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+      const gerar = async (texto, k, multiMeta = null) => (await gerarDaTeoria("gerarQuestoes", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...(multiMeta ? { multiMeta } : {}), ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }) }, fonte.meta))
         .map((q) => this.addQuestao({ ...q, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean); // a cada parte: se a próxima falhar, estas não se perdem
-      return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(fonte.texto, n);
+      if (escopo.modo === "multi") {
+        const cons = consolidarMultiParaQuestoes(escopo, { limite: LIMITE_ESCOPO_INTEIRO_QUESTOES, nomesBanca });
+        return gerar(cons.texto, n, { fontesTotal: cons.fontesTotal, fontesUsadas: cons.fontesUsadas, fontesFora: cons.fontesFora });
+      }
+      return gerar(fonte.texto, n);
     });
   },
   async gerarQuestoesCEDeEscopo(escopo, n = 6, dificuldade = "medio", opcoes = {}) {
@@ -9733,19 +9842,43 @@ export const store = {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, { ...opcoes, ...(escopo.topicoId ? { topicoId: escopo.topicoId } : {}) });
       if (escopo.modo === "material-multi") {
+        await this.exigirConteudoDoc(escopo.docIds[0]);
+        const doc = state.documentos.find((d) => d.id === escopo.docIds[0]);
+        if (!doc) return [];
         const blocos = this._blocosComTeoria(escopo);
-        const fatias = this.distribuirN(n, blocos.length);
-        const resultados = [];
-        for (let i = 0; i < blocos.length; i++) {
-          if (!fatias[i]) continue;
-          resultados.push(...await this.gerarQuestoesCEDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i], opcoes));
-        }
-        return resultados;
+        if (!blocos.length) return [];
+        const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+        const blocosTxt = blocos.map((b) => ({
+          titulo: `${b.numero || ""} ${b.titulo || ""}`.trim(),
+          texto: ctxDeDoc(doc, b, true).texto,
+        }));
+        const totalBlocosDoc = (doc.estrutura && Array.isArray(doc.estrutura.blocos) ? doc.estrutura.blocos.length : blocos.length) || blocos.length;
+        const cons = consolidarBlocosDocParaQuestoes(blocosTxt, {
+          limite: LIMITE_ESCOPO_INTEIRO_QUESTOES,
+          nomesBanca,
+          questoesConhecidas: questoesDeProva(),
+          totalBlocosDoc,
+        });
+        if (!cons.texto) return [];
+        const topicoId = (opcoes && opcoes.topicoId) || escopo.topicoId || topicoDoDoc(doc);
+        const itens = await gerarDaTeoria("gerarQuestoesCE", {
+          texto: cons.texto,
+          contexto: contextoDeEscopo(state, escopo),
+          n,
+          coberturaPrevia: cons.cobertura,
+          ...iaExtras(state, { topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
+        }, { corte: cons.retirouQuestoes });
+        return itens.map((q) => this.addQuestaoCE({ ...q, enunciado: q.afirmacao, topicoId, fonte: escopo.fonte })).filter(Boolean);
       }
       const fonte = await this._teoriaDoEscopo(escopo);
-      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoesCE", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }) }, fonte.meta))
+      const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
+      const gerar = async (texto, k, multiMeta = null) => (await gerarDaTeoria("gerarQuestoesCE", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...(multiMeta ? { multiMeta } : {}), ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }) }, fonte.meta))
         .map((q) => this.addQuestaoCE({ ...q, enunciado: q.afirmacao, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean); // a cada parte: se a próxima falhar, estas não se perdem
-      return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(fonte.texto, n);
+      if (escopo.modo === "multi") {
+        const cons = consolidarMultiParaQuestoes(escopo, { limite: LIMITE_ESCOPO_INTEIRO_QUESTOES, nomesBanca });
+        return gerar(cons.texto, n, { fontesTotal: cons.fontesTotal, fontesUsadas: cons.fontesUsadas, fontesFora: cons.fontesFora });
+      }
+      return gerar(fonte.texto, n);
     });
   },
   // Mapa mental é UMA árvore só (não tem "quantidade" pra dividir) — o texto combinado de

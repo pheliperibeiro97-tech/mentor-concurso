@@ -17,6 +17,8 @@ import {
 import {
   TETO_PAYLOAD_REVISAO_CEGA, montarPayloadRevisaoCega, classificarRevisaoCega, aplicarRevisaoCega,
 } from "./revisao-cega.js";
+import { LIMITE_ESCOPO_INTEIRO_QUESTOES } from "./selecao-escopo.js";
+export { LIMITE_ESCOPO_INTEIRO_QUESTOES };
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -737,6 +739,14 @@ const REGRA_NEGACAO_RESSALVA =
   "(como «sem prejuízo de...»), faça a negação de forma INEQUÍVOCA (ex.: «excluindo perdas e danos», «vedada a cumulação com...»), " +
   "nunca usando expressões ambíguas como «independentemente de».";
 
+// Regressão real P45 (Rodada 3): evitar absolutos indevidos («sempre», «nunca», «em qualquer hipótese»)
+// na alternativa correta ou afirmação verdadeira quando a fonte condiciona ou limita a regra.
+const REGRA_SEM_ABSOLUTOS =
+  " NÃO use termos absolutos ou generalizações indevidas (como «sempre», «nunca», «em qualquer hipótese», " +
+  "«em todos os casos» ou «incondicionalmente») na alternativa correta nem em afirmação verdadeira quando a fonte " +
+  "estabelecer condições, hipóteses específicas, limites ou exceções (por exemplo, danos por defeitos ou excludentes): " +
+  "preserve o alcance exato da regra.";
+
 export async function gerarQuestoes(cfg, {
   texto, contexto, n = 5, dificuldade = "medio", topico, existentes, feitas,
   permitirCorrecao = true, modoColeta = false, reposicao = false, aceitosAnteriores = [], descartadosAnteriores = [],
@@ -754,23 +764,28 @@ export async function gerarQuestoes(cfg, {
     `do assunto; (3) cada questão tem ${nAlt} alternativas plausíveis e diferentes entre si, e só UMA é correta: cada uma das outras ` +
     `${nErr} tem um erro que o conteúdo demonstra; mantenha as ${nAlt} alternativas com extensão e estrutura parecidas (não deixe a correta ` +
     "visivelmente mais longa), construindo distratores concretos e plausíveis (trocando prazo, requisito, sujeito, exceção ou consequência) " +
-    "sem truncar informação essencial da correta nem encher erradas com palavras vazias ou absolutos artificiais;" + REGRA_NEGACAO_RESSALVA + " (4) cada enunciado deve ser " +
+    "sem truncar informação essencial da correta nem encher erradas com palavras vazias ou absolutos artificiais;" + REGRA_NEGACAO_RESSALVA + REGRA_SEM_ABSOLUTOS + " (4) cada enunciado deve ser " +
     "AUTOSSUFICIENTE: NÃO use referências como 'o texto acima', 'segundo o trecho', 'conforme a figura/tabela' ou " +
     "'de acordo com o autor' a menos que o próprio enunciado já traga o trecho necessário — o candidato NÃO verá o " +
     "material de origem, então tudo que for preciso para responder deve estar no enunciado; (5) em \"trecho\", copie " +
-    "LITERALMENTE a frase do conteúdo que sustenta a alternativa correta; (6) cada questão cobra um ponto DIFERENTE do conteúdo; " +
+    "LITERALMENTE a frase do conteúdo que sustenta a alternativa correta — quando a questão comparar ou combinar regras " +
+    "distintas (ex.: questão comparativa ou duas regras em trechos diferentes), copie TODAS as frases literais necessárias " +
+    "separadas por \" [...] \"; (6) cada questão cobra um ponto DIFERENTE do conteúdo; " +
     "(7) não escreva letras nas alternativas nem cite alternativas por letra ou posição («todas as anteriores»), porque a ordem " +
     "será sorteada; (8) em \"justificativa\", explique em até duas frases por que a correta está certa; (9) se o CONTEÚDO " +
     "trouxer questões de prova ou exercícios, NÃO os copie nem os adapte: escreva questões NOVAS sobre a teoria; (10) responda " +
     "exclusivamente em JSON válido, sem comentários." +
     focoTopico(topico) + nivelQuestao(dificuldade) + instrucoesEstiloPrompt(est.v, "mc");
-  const fonte = corta(texto, LIMITE_TEXTO_GERAR);
+  const fonte = corta(texto, LIMITE_ESCOPO_INTEIRO_QUESTOES);
+  const avisoDistribuicao = (fonte.length > 8000 || /\[(?:Seção|Fonte):/.test(fonte))
+    ? " Distribua as questões por toda a extensão e pelas diferentes seções do conteúdo, sem concentrar tudo nos primeiros parágrafos."
+    : "";
   return gerarConferindo(cfg, {
     formato: "mc", n, fonte, dificuldade, lista: "questoes", existentes,
     permitirCorrecao, modoColeta, reposicao, aceitosAnteriores, descartadosAnteriores,
     modalidades, estilo: est.v, faltantesModalidades, inicioModalidade,
     montar: (p) => ({
-      system, esquema: ESQUEMA_MC(p.n, nAlt),
+      system: system + avisoDistribuicao, esquema: ESQUEMA_MC(p.n, nAlt),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Gere ${p.n} ${p.n === 1 ? "questão" : "questões"} de múltipla escolha (${nAlt} alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
         `CONTEÚDO:\n"""\n${fonte}\n"""${instrucoesPlanoModalidades(p.planoModalidades, "mc")}${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false, nAlt)}\n\n` +
@@ -845,6 +860,7 @@ export async function gerarQuestoesSemFonte(cfg, {
     ";\n" +
     "(4) responda exclusivamente em JSON válido, sem comentários." +
     REGRA_NEGACAO_RESSALVA +
+    REGRA_SEM_ABSOLUTOS +
     diretrizesIA({ topico: assunto, dificuldade: nivel }) +
     instrucoesEstiloPrompt(est.v, ehCE ? "ce" : "mc");
 
@@ -1024,18 +1040,22 @@ export async function gerarQuestoesCE(cfg, {
     "Você elabora itens CERTO/ERRADO para concursos. Cada item é UMA AFIRMAÇÃO " +
     "claramente verdadeira (certo) ou falsa (errado) sobre um conceito examinável, com uma breve " +
     "JUSTIFICATIVA. Regras: (1) baseie-se SOMENTE no conteúdo dado, sem citar artigo, súmula ou lei que ele não traga; (2) não pergunte sobre metadados " +
-    "(autor, página, nome de professor); (3) o item errado tem UM erro objetivo, que a justificativa aponta;" + REGRA_NEGACAO_RESSALVA + " (4) respeite a quantidade pedida de itens certos e de errados; " +
+    "(autor, página, nome de professor); (3) o item errado tem UM erro objetivo, que a justificativa aponta;" + REGRA_NEGACAO_RESSALVA + REGRA_SEM_ABSOLUTOS + " (4) respeite a quantidade pedida de itens certos e de errados; " +
     "(5) a afirmação é AUTOSSUFICIENTE: o candidato não verá o conteúdo; (6) em \"trecho\", copie LITERALMENTE a frase do conteúdo que prova " +
-    "que o item está certo ou errado; (7) cada item cobra um ponto DIFERENTE: não faça a versão certa e a errada da mesma afirmação; " +
+    "que o item está certo ou errado — quando o item comparar ou combinar regras distintas em trechos diferentes, copie TODAS as frases literais " +
+    "necessárias separadas por \" [...] \"; (7) cada item cobra um ponto DIFERENTE: não faça a versão certa e a errada da mesma afirmação; " +
     "(8) se o CONTEÚDO trouxer questões de prova ou exercícios, NÃO os copie: escreva itens NOVOS sobre a teoria; (9) responda só em JSON válido." +
     focoTopico(topico) + nivelQuestao(dificuldade) + instrucoesEstiloPrompt(est.v, "ce");
-  const fonte = corta(texto, LIMITE_TEXTO_GERAR);
+  const fonte = corta(texto, LIMITE_ESCOPO_INTEIRO_QUESTOES);
+  const avisoDistribuicao = (fonte.length > 8000 || /\[(?:Seção|Fonte):/.test(fonte))
+    ? " Distribua os itens por toda a extensão e pelas diferentes seções do conteúdo, sem concentrar tudo nos primeiros parágrafos."
+    : "";
   return gerarConferindo(cfg, {
     formato: "ce", n, fonte, dificuldade, lista: "itens", existentes,
     permitirCorrecao, modoColeta, reposicao, cotasPedido, aceitosAnteriores, descartadosAnteriores,
     modalidades, estilo: est.v, faltantesModalidades, inicioModalidade,
     montar: (p) => ({
-      system, esquema: ESQUEMA_CE(p.n),
+      system: system + avisoDistribuicao, esquema: ESQUEMA_CE(p.n),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Crie ${p.n} ${p.n === 1 ? "item" : "itens"} Certo/Errado a partir do CONTEÚDO abaixo: ${p.cotas.certo} com gabarito certo e ${p.cotas.errado} com gabarito errado.\n\n` +
         `CONTEÚDO:\n"""\n${fonte}\n"""${instrucoesPlanoModalidades(p.planoModalidades, "ce")}${pontosFeitos(feitas)}${pedidoDeCorrecao(p, true)}\n\n` +
