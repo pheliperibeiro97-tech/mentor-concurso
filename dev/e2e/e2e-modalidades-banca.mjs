@@ -60,8 +60,11 @@ const corpos = [];
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (u.includes("generativelanguage.googleapis.com")) {
-    corpos.push(r.request().postData() || "");
-    const payload = { questoes: [q5_1, q5_2, q5_3] };
+    const corpo = r.request().postData() || "";
+    corpos.push(corpo);
+    const pede4 = /"alternativas":\{"type":"ARRAY","minItems":4,"maxItems":4/.test(corpo);
+    const ajustar = (q) => (pede4 ? { ...q, alternativas: q.alternativas.slice(0, 4) } : q);
+    const payload = { questoes: [ajustar(q5_1), ajustar(q5_2), ajustar(q5_3)] };
     return r.fulfill({
       status: 200,
       contentType: "application/json",
@@ -80,7 +83,7 @@ await popular(p);
 await p.evaluate(({ T_LEI, T_JURIS }) => {
   const s = window.app.store;
   const st = s.get();
-  st.concurso = { ...(st.concurso || {}), cargo: "Juiz Estadual", banca: "FGV" };
+  st.concurso = { ...(st.concurso || {}), cargo: "Juiz Estadual", banca: "VUNESP" };
   st.config = { ...(st.config || {}), iaProvider: "gemini", iaKey: "chave-sintetica", iaModelo: "gemini-3.1-flash-lite" };
   const top = st.topicos[0];
   s.addDocumento({ titulo: "Apostila Lei Pura", texto: T_LEI, topicoId: top ? top.id : null });
@@ -101,7 +104,7 @@ const estadoRecolhido = await p.evaluate(() => {
   const painel = document.querySelector(".est-aj-painel");
   return { pills, oculto: painel ? painel.hidden : null };
 });
-ok("Estúdio abre recolhido no padrão sem poluir linha resumo", estadoRecolhido.oculto === true && estadoRecolhido.pills.length === 3 && !estadoRecolhido.pills.some((x) => /Mista|Geral/.test(x)), JSON.stringify(estadoRecolhido));
+ok("Estúdio abre recolhido no padrão (Mista + Narrativo 5 opções) sem pílula redundante", estadoRecolhido.oculto === true && estadoRecolhido.pills.length === 3 && !estadoRecolhido.pills.some((x) => /Mista|Narrativo|Geral/.test(x)), JSON.stringify(estadoRecolhido));
 
 // Helper para escolher um material pelo campo real do Estúdio (#escopo-mat-btn -> escolherMaterial).
 const escolherDoc = async (titulo) => {
@@ -125,9 +128,24 @@ const uiAjustar = await p.evaluate(() => {
 ok("Modalidade Mista ativa por padrão e Jurisprudencial desabilitada sem jurisprudência",
   uiAjustar.mods.find((m) => m.v === "mista")?.on === true && uiAjustar.mods.find((m) => m.v === "jurisprudencial")?.dis === true,
   JSON.stringify(uiAjustar.mods));
-ok("Estilos usam rótulos genéricos (Preferência B) sem nome de banca nos botões",
-  uiAjustar.ests.length === 5 && uiAjustar.ests.every((e) => !/FGV|VUNESP|Cebraspe|FCC/i.test(e.txt)) && /Sugestão para o seu concurso: Narrativo \(5 opções\)/.test(uiAjustar.nota) && !/FGV/.test(uiAjustar.nota),
-  uiAjustar.nota);
+ok("Sem preferência salva, Narrativo (5 opções) vem ativo por padrão e sugestão local (Direto) não substitui automaticamente",
+  uiAjustar.ests.length === 5
+  && uiAjustar.ests.find((e) => e.v === "narrativo_5")?.on === true
+  && uiAjustar.ests.every((e) => !/FGV|VUNESP|Cebraspe|FCC/i.test(e.txt))
+  && /Sugestão para o seu concurso: Direto \(4 opções\)/.test(uiAjustar.nota) && !/VUNESP/.test(uiAjustar.nota),
+  JSON.stringify({ ativo: uiAjustar.ests.find((e) => e.on)?.v, nota: uiAjustar.nota }));
+
+// Clicar em Aplicar na sugestão local aplica Direto (4 opções) e exibe pílula; voltar a Narrativo oculta a pílula
+await p.click('[data-se="estilo-sug"]');
+const aposSug = await p.evaluate(() => ({
+  ativo: document.querySelector('[data-se="estilo-q"].on')?.dataset.v,
+  pills: [...document.querySelectorAll(".est-aj-pill")].map((x) => x.textContent.trim()),
+}));
+ok("Sugestão local é aplicável via clique e exibe pílula por diferir do padrão",
+  aposSug.ativo === "direto_4" && aposSug.pills.includes("Direto (4 opções)"), JSON.stringify(aposSug));
+await p.click('[data-se="estilo-q"][data-v="narrativo_5"]');
+const voltouPadrao = await p.evaluate(() => [...document.querySelectorAll(".est-aj-pill")].map((x) => x.textContent.trim()));
+ok("Voltar para Narrativo (5 opções) oculta a pílula de estilo", !voltouPadrao.some((x) => /Narrativo|Direto/.test(x)), JSON.stringify(voltouPadrao));
 
 // 2. Trocar para "Apostila Com Súmula" -> Jurisprudencial habilita; marcar Jurisprudencial e voltar para "Apostila Lei Pura" -> bloqueia sem troca silenciosa!
 await escolherDoc("Apostila Com Súmula");
@@ -154,10 +172,9 @@ ok("Seleção múltipla com Jurisprudencial indisponível libera Gerar e avisa r
   !multJuris.gerarDis && /foi retirada/.test(multJuris.aviso) && /Caso prático/.test(multJuris.aviso),
   JSON.stringify(multJuris));
 
-// 3. Aplicar sugestão local Narrativo (5 alt.), escolher n=2, modalidade Caso prático + Conceitual e gerar!
+// 3. Gerar com padrão Narrativo (5 opções), n=2, modalidade Caso prático + Conceitual
 await p.click('[data-se="modalidade"][data-v="jurisprudencial"]'); // desmarca jurisprudencial
 await p.click('[data-se="modalidade"][data-v="conceitual"]');
-await p.click('[data-se="estilo-sug"]');
 await p.fill('[data-se="n"]', "2");
 await p.dispatchEvent('[data-se="n"]', "input");
 await p.click('[data-se="gerar"]');
@@ -221,6 +238,45 @@ ok("Após recarregar, questão preserva 5 alternativas, gabarito=4 (E), estilo e
   persistido && persistido.nAlts === 5 && persistido.gab === 4 && persistido.estilo === "narrativo_5" && !!persistido.mod && !persistido.banca,
   JSON.stringify(persistido));
 
+// 3b. Escolher Geral (4 opções): exibe pílula, envia esquema de 4 alternativas e preserva preferência salva ao reabrir
+await p.evaluate(() => {
+  // Limpa questões geradas para não cair em repetição no teste de 4 alternativas
+  const s = window.app.store;
+  const st = s.get();
+  st.questoes = st.questoes.filter((q) => !q.geracao);
+  return s.gravarAgora();
+});
+await p.evaluate(() => window.app.navigate("pratica"));
+await p.waitForSelector('button:has-text("Gerar com IA")');
+await p.click('button:has-text("Gerar com IA")');
+await p.waitForSelector(".est-ajustes");
+await escolherDoc("Apostila Lei Pura");
+await p.click('[data-se="ajustar"]');
+await p.click('[data-se="estilo-q"][data-v="geral"]');
+const pillsGeral = await p.evaluate(() => [...document.querySelectorAll(".est-aj-pill")].map((x) => x.textContent.trim()));
+ok("Escolher Geral (4 opções) exibe a pílula na linha resumo", pillsGeral.includes("Geral (4 opções)"), JSON.stringify(pillsGeral));
+await p.fill('[data-se="n"]', "1");
+await p.dispatchEvent('[data-se="n"]', "input");
+const nCorposAntes = corpos.length;
+await p.click('[data-se="gerar"]');
+await p.waitForSelector(".lote-banner");
+const corpo4 = corpos[nCorposAntes] || "";
+ok("Escolher Geral envia esquema de 4 alternativas (sem nome de banca)",
+  /"alternativas":\{"type":"ARRAY","minItems":4,"maxItems":4/.test(corpo4) && !/VUNESP|FGV|Cebraspe|\bFCC\b/i.test(corpo4),
+  `chamadas=${corpos.length}`);
+
+// Reabrir Estúdio e confirmar que a preferência salva "geral" é preservada (não volta para narrativo_5)
+await p.click('button:has-text("Gerar com IA")');
+await p.waitForSelector(".est-ajustes");
+const prefPreservada = await p.evaluate(() => ({
+  pills: [...document.querySelectorAll(".est-aj-pill")].map((x) => x.textContent.trim()),
+  salvo: JSON.parse(localStorage.getItem("mentor_estudio_prefs_v1") || "{}")?.questoes?.estilo,
+}));
+ok("Preferência salva (geral) é preservada ao reabrir o Estúdio",
+  prefPreservada.salvo === "geral" && prefPreservada.pills.includes("Geral (4 opções)"), JSON.stringify(prefPreservada));
+await p.keyboard.press("Escape");
+await p.waitForTimeout(100);
+
 // 4. Mobile 390x844: abrir Ajustar, rolar até Estilo e Gerar e confirmar que são visíveis e clicáveis sem sobreposição
 await p.setViewportSize({ width: 390, height: 844 });
 await p.evaluate(() => window.app.navigate("pratica"));
@@ -232,6 +288,8 @@ await p.click('[data-se="ajustar"]');
 await p.waitForSelector('[data-se="estilo-q"]');
 
 const mobScroll = await p.evaluate(() => {
+  const t = document.querySelector("#toasts");
+  if (t) t.innerHTML = "";
   const estBtn = document.querySelector('[data-se="estilo-q"][data-v="conciso_5"]');
   const gerBtn = document.querySelector('[data-se="gerar"]');
   if (gerBtn) gerBtn.scrollIntoView({ block: "end" });

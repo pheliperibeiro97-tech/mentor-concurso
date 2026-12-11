@@ -50,6 +50,7 @@ const ONDE_FICA = { flashcards: "os flashcards estão em Flashcards", questoes: 
 
 // Preferências da pessoa (no aparelho): quantidade/nível por tipo, formato da questão e a origem.
 const CHAVE_PREFS = "mentor_estudio_prefs_v1";
+const ESTILO_PADRAO_ESTUDIO = "narrativo_5";
 const lerPrefs = () => { try { return JSON.parse(localStorage.getItem(CHAVE_PREFS) || "{}") || {}; } catch { return {}; } };
 const gravarPrefs = (p) => { try { localStorage.setItem(CHAVE_PREFS, JSON.stringify(p)); } catch { /* sem espaço */ } };
 
@@ -117,7 +118,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     docId: docId || (trecho ? trecho.fonteId : ""), matBlocos: Array.isArray(bis) ? [...bis] : [], partesAbertas: Array.isArray(bis) && bis.length > 0,
     n: o.n || prefDe(tipo).n || cfg.padrao, dificuldade: nivelLegado(o.dificuldade || prefDe(tipo).dificuldade || "medio"),
     modalidades: normalizarModalidades(o.modalidades || prefDe(tipo).modalidades || ["mista"]),
-    estiloQuestao: normalizarEstilo(o.estilo || prefDe(tipo).estilo || "geral"),
+    estiloQuestao: normalizarEstilo(o.estilo || prefDe(tipo).estilo || ESTILO_PADRAO_ESTUDIO),
     // v0.24 (G10): como o resumo sai. Sempre visível no resumo (nada escondido em «Ajustar»).
     profundidade: (prefs.resumo && prefs.resumo.profundidade) || "equilibrado",
     estilo: (prefs.resumo && prefs.resumo.estilo) || "topicos",
@@ -149,7 +150,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     estado.dificuldade = nivelLegado(prefDe(t).dificuldade || "medio");
     if (t === "questoes" || t === "ce") {
       estado.modalidades = normalizarModalidades(prefDe(t).modalidades || ["mista"]);
-      estado.estiloQuestao = normalizarEstilo(prefDe(t).estilo || "geral");
+      estado.estiloQuestao = normalizarEstilo(prefDe(t).estilo || ESTILO_PADRAO_ESTUDIO);
     }
   };
   const lembrar = () => {
@@ -582,8 +583,9 @@ export function abrirSeletorEscopo(app, o = {}) {
       if (modsVis.length && !(modsVis.length === 1 && modsVis[0] === "mista")) {
         partes.push(modsVis.length === 1 ? rotuloModalidade(modsVis[0]) : `${modsVis.length} modalidades`);
       }
-      if (estado.estiloQuestao && estado.estiloQuestao !== "geral") {
-        partes.push(perfilEstilo(estado.estiloQuestao).rotCurto);
+      if (estado.estiloQuestao && estado.estiloQuestao !== ESTILO_PADRAO_ESTUDIO) {
+        const rotEst = perfilEstilo(estado.estiloQuestao).rot;
+        partes.push(tipo === "ce" ? rotEst.replace(/\s*\(\d+\s*opções\)/, "") : rotEst);
       }
     }
     const cads = st.cadernos || [];
@@ -624,7 +626,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       const rotSug = sugPerf ? (tipo === "ce" ? sugPerf.rot.replace(/\s*\(\d+\s*opções\)/, "") : sugPerf.rot) : "";
       const notaEstilo = sugPerf
         ? (estado.estiloQuestao === sug
-          ? `<p class="est-desc est-estilo-nota">Sugestão aplicada para o seu concurso (você pode voltar a <b>Geral</b> acima).</p>`
+          ? `<p class="est-desc est-estilo-nota">Sugestão aplicada para o seu concurso (você pode escolher outro estilo acima).</p>`
           : `<p class="est-desc est-estilo-nota">Sugestão para o seu concurso: <b>${esc(rotSug)}</b>. <button type="button" class="lnk" data-se="estilo-sug" data-v="${sug}">Aplicar</button></p>`)
         : `<p class="est-desc est-estilo-nota">${esc(perfilEstilo(estado.estiloQuestao).desc)}</p>`;
       estHTML = linha("Estilo", `<div class="nivel-chips est-chips" role="group" aria-label="Estilo da questão">${chipsEst}</div>${notaEstilo}`);
