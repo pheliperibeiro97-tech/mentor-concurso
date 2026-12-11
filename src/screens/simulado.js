@@ -9,7 +9,7 @@ import { icone } from "../icones.js";
 import { comentarSimulado } from "../ia-provider.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../revisao-lote.js";
-import { limiteChecagem } from "../questoes-conferencia.js";
+import { limiteChecagem, resumoRevisaoCegaLote } from "../questoes-conferencia.js";
 import { aplicarInclusaoNoSimulado } from "../simulado-inclusao.js";
 
 // Count-up da nota-herói só na 1ª pintura do resultado por sessão (não re-anima a cada
@@ -170,6 +170,10 @@ function abrirRevisaoSimulado(app, formato, ss, lote) {
         : "";
       const tagExtra = q._extra ? `<span class="pv-chip">extra</span>` : "";
       const tagNivel = q.nivel ? `<span class="pv-chip">${esc(q.nivel)}</span>` : "";
+      const rc = q.geracao && q.geracao.revisaoCega;
+      const tagRev = rc && rc.status === "sinalizada"
+        ? `<span class="pv-chip pv-chip-aviso" data-tip="${esc(rc.motivo || "Ponto sinalizado pela revisão cruzada heurística")}">${icone("alert-triangle")} Conferir (revisão heurística)</span>`
+        : "";
       let resposta = "";
       if (!ce) {
         const lista = (comCerta) => `<ol class="pv-alts">${alts.map((a, ai) => `<li class="${comCerta && ai === q.gabarito ? "is-certa" : ""}"><b>${LETRA_REV(ai)}</b> <span>${esc(a || "")}</span>${comCerta && ai === q.gabarito ? ` ${icone("check")}` : ""}</li>`).join("")}</ol>`;
@@ -182,7 +186,7 @@ function abrirRevisaoSimulado(app, formato, ss, lote) {
           : ver;
       }
       return `${pvTexto(enun ? esc(enun) : `<span class="pv-muted">(${ce ? "sem afirmação" : "sem enunciado"})</span>`, i, modo)}
-        ${topico || tagExtra || tagNivel ? `<div class="pv-meta">${topico}${tagExtra}${tagNivel}</div>` : ""}
+        ${topico || tagExtra || tagNivel || tagRev ? `<div class="pv-meta">${topico}${tagExtra}${tagNivel}${tagRev}</div>` : ""}
         ${resposta}`;
     };
     const editor = (q) => {
@@ -218,7 +222,10 @@ function abrirRevisaoSimulado(app, formato, ss, lote) {
       plural: ce ? "itens" : "questões",
       masc: ce,
       verbo: "Incluir no simulado",
-      legenda: () => `${limiteChecagem(lote.comFonte !== false)}${extras.length ? ` Extras válidas (${extras.length}) vêm desmarcadas; marque se quiser incluí-las.` : ""}`,
+      legenda: () => {
+        const rev = resumoRevisaoCegaLote(lote.loteMeta && lote.loteMeta.revisaoCega);
+        return `${limiteChecagem(lote.comFonte !== false)}${rev ? ` ${rev}` : ""}${extras.length ? ` Extras válidas (${extras.length}) vêm desmarcadas; marque se quiser incluí-las.` : ""}`;
+      },
       foraInicial: (q) => !!q._extra,
       titulo: (q) => q.enunciado,
       atencao: (q) => {

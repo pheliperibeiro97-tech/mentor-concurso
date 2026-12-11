@@ -1976,6 +1976,11 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .cor-espelho-corpo { margin-top: 8px; font-size: var(--fs-sm); }
 .cor-espelho-lista { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .cor-espelho-trecho { margin-top: 2px; font-style: italic; }
+/* Revisão cruzada heurística: aviso discreto pós-resposta e na revisão do Simulado */
+.q-revcega-aviso { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--warning, #d97706); background: var(--surface-2); font-size: var(--fs-xs); color: var(--text); line-height: 1.45; }
+.q-revcega-aviso .ico { flex-shrink: 0; color: var(--warning, #d97706); margin-top: 2px; }
+.pv-chip-aviso { border-color: var(--warning, #d97706); color: var(--warning-d, #b45309); }
+[data-tema="escuro"] .pv-chip-aviso { color: #fbbf24; }
 .cel-acoes { white-space: nowrap; }
 .cel-acoes button { margin-left: 10px; }
 .cel-acoes button:first-child { margin-left: 0; }

@@ -14,6 +14,9 @@ import {
   normalizarFormatoDiscursiva, normalizarLimiteLinhas, rotuloFormatoDiscursiva,
   conferirDiscursiva, espelhoPrevioParaPrompt, sanitizarTextoD5, estimarLinhas,
 } from "./discursiva-espelho.js";
+import {
+  TETO_PAYLOAD_REVISAO_CEGA, montarPayloadRevisaoCega, classificarRevisaoCega, aplicarRevisaoCega,
+} from "./revisao-cega.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -1039,6 +1042,83 @@ export async function gerarQuestoesCE(cfg, {
         `Formato EXATO: {"itens":[{"regras":["..."],"trecho":"...","afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`,
     }),
   });
+}
+
+// SEGUNDA CHAMADA REVISORA POR LOTE (Resolução às Cegas — heurística):
+// Resolve titulares + extras sem ver gabarito/justificativa/nível, usando as partes exatas da fonte
+// que originaram cada questão. Conta no teto global MAX_CHAMADAS_POR_LOTE e degrada graciosamente.
+export async function revisarLoteCego(cfg, {
+  titulares = [], extras = [], partes = [], formato = "mc", tetoChars = TETO_PAYLOAD_REVISAO_CEGA,
+}) {
+  const lote = loteAtual();
+  const modeloPedido = (cfg && cfg.iaModelo) || MODELO_PADRAO[cfg && cfg.iaProvider] || "";
+  if (!titulares.length) {
+    return { titulares: [], extras: [], descartados: [], resumo: { executada: false, parcial: false, revisadas: 0, substituidas: 0, sinalizadas: 0, naoRevisadas: 0, motivo: "" } };
+  }
+  if (lote.chamadasTotal >= MAX_CHAMADAS_POR_LOTE) {
+    const out = aplicarRevisaoCega(titulares, extras, {
+      formato, executada: false, motivoFalha: "limite de chamadas por lote atingido",
+    });
+    lote.conferencias.push({ formato, comFonte: true, modeloPedido, chamadas: [], descartados: [], corrigiu: false, revisaoCega: out.resumo });
+    return out;
+  }
+
+  const payload = montarPayloadRevisaoCega(titulares, extras, partes, { formato, tetoChars });
+  if (!payload.enviadas.length) {
+    const out = aplicarRevisaoCega(titulares, extras, {
+      enviadas: [], omitidas: payload.omitidas, formato, executada: false,
+      motivoFalha: "nenhuma questão coube no limite determinístico do pedido",
+    });
+    lote.conferencias.push({ formato, comFonte: true, modeloPedido, chamadas: [], descartados: [], corrigiu: false, revisaoCega: out.resumo });
+    return out;
+  }
+
+  lote.chamadasTotal++;
+  const chamadas = [];
+  try {
+    const bruto = await chamar(cfg, {
+      system: payload.system,
+      user: payload.user,
+      json: true,
+      esquema: payload.esquema,
+      temperature: 0.2,
+      registro: chamadas,
+    });
+    const parsed = typeof bruto === "string" ? (() => { try { return JSON.parse(bruto); } catch { return null; } })() : bruto;
+    const pareceres = parsed && Array.isArray(parsed.pareceres) ? parsed.pareceres : null;
+    const classificacoes = classificarRevisaoCega(payload.enviadas, pareceres, formato);
+    const motivoSemPareceres = !pareceres
+      ? "chamada revisora executada, mas resposta sem campo pareceres válido"
+      : (!pareceres.length ? "chamada revisora executada, mas retornou lista vazia de pareceres" : "");
+    const out = aplicarRevisaoCega(titulares, extras, {
+      enviadas: payload.enviadas,
+      omitidas: payload.omitidas,
+      classificacoes,
+      formato,
+      executada: true,
+      motivoFalha: motivoSemPareceres,
+    });
+    lote.conferencias.push({
+      formato, comFonte: true, modeloPedido, chamadas,
+      descartados: out.descartados, corrigiu: false, revisaoCega: out.resumo,
+    });
+    return out;
+  } catch (e) {
+    if (e && e.cancelado) throw e;
+    const out = aplicarRevisaoCega(titulares, extras, {
+      enviadas: payload.enviadas,
+      omitidas: payload.omitidas,
+      classificacoes: new Map(),
+      formato,
+      executada: false,
+      motivoFalha: "falha técnica na chamada da revisão cruzada",
+    });
+    lote.conferencias.push({
+      formato, comFonte: true, modeloPedido, chamadas,
+      descartados: [], corrigiu: false, revisaoCega: out.resumo,
+    });
+    return out;
+  }
 }
 
 // DRILL "letra da lei": gera itens CERTO/ERRADO a partir do TEXTO OFICIAL de um dispositivo

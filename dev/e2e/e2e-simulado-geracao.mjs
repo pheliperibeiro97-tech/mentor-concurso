@@ -45,6 +45,13 @@ await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (u.includes("generativelanguage.googleapis.com")) {
     const corpo = r.request().postData() || "";
+    if (/QUESTÕES PARA RESOLUÇÃO ÀS CEGAS/.test(corpo)) {
+      return r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }], usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 40 } }),
+      });
+    }
     corpos.push(corpo);
     seq++;
     const ehCE = /CERTO\/ERRADO/.test(corpo);
