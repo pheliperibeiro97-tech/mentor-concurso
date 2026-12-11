@@ -304,12 +304,15 @@ const blocos60 = Array.from({ length: 60 }, (_, i) => ({
   texto: `MARCA60_${String(i + 1).padStart(2, "0")}. ` + "A obrigação de dar coisa certa abrange os acessórios dela embora não mencionados. ".repeat(12),
 }));
 const cons60 = S.consolidarBlocosDocParaQuestoes(blocos60, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES, totalBlocosDoc: 60 });
+const txtCob60 = Q.coberturaLote(cons60.cobertura);
 ok(cons60.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES && cons60.cobertura.secoesFora > 0
+  && cons60.cobertura.cortouCapitulo === true
   && cons60.cobertura.secoesUsadas + cons60.cobertura.secoesFora === 60
   && cons60.cobertura.nomesSecoes.every((n) => cons60.texto.includes(`MARCA60_${n.match(/\d{2}/)[0]}`))
   && cons60.cobertura.nomesSecoesFora.every((n) => !cons60.texto.includes(`MARCA60_${n.match(/\d{2}/)[0]}`))
-  && /fora deste lote por limite de tamanho/i.test(Q.coberturaLote(cons60.cobertura)),
-  `60 blocos: <= 24k (${cons60.texto.length}), fora=${cons60.cobertura.secoesFora}, cobertura e texto transparentes`);
+  && /trechos principais dos capítulos incluídos/i.test(txtCob60)
+  && /fora deste lote por limite de tamanho/i.test(txtCob60),
+  `60 blocos: <= 24k (${cons60.texto.length}), fora=${cons60.cobertura.secoesFora}, informa redução e exclusão juntas: ${txtCob60}`);
 
 if (falhas.length) {
   console.error("FALHAS:\n" + falhas.map((f) => "  - " + f).join("\n"));

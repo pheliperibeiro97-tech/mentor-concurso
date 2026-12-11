@@ -643,11 +643,15 @@ export function coberturaLote(cob, questoesRetiradasFallback = false) {
       ? `: ${nomes.slice(0, 3).join(", ")}${nomes.length > 3 ? ` e mais ${nomes.length - 3}` : ""}`
       : "";
     const foraNomes = Array.isArray(cob.nomesSecoesFora) ? cob.nomesSecoesFora.filter(Boolean) : [];
-    const foraTxt = foraNomes.length
-      ? ` (fora deste lote por limite de tamanho: ${foraNomes.slice(0, 3).join(", ")}${foraNomes.length > 3 ? ` e mais ${foraNomes.length - 3}` : ""})`
-      : "";
-    const corteCap = !foraTxt && cob.cortouCapitulo ? " (trecho principal do capítulo)" : "";
-    return `As questões saíram de ${cob.secoesUsadas} de ${cob.totalSecoes} capítulos${lista}${foraTxt}${corteCap}${sufixo}.`;
+    const notas = [];
+    if (cob.cortouCapitulo) {
+      notas.push(cob.secoesUsadas === 1 ? "trecho principal do capítulo" : "trechos principais dos capítulos incluídos");
+    }
+    if (foraNomes.length) {
+      notas.push(`fora deste lote por limite de tamanho: ${foraNomes.slice(0, 3).join(", ")}${foraNomes.length > 3 ? ` e mais ${foraNomes.length - 3}` : ""}`);
+    }
+    const detalheCap = notas.length ? ` (${notas.join("; ")})` : "";
+    return `As questões saíram de ${cob.secoesUsadas} de ${cob.totalSecoes} capítulos${lista}${detalheCap}${sufixo}.`;
   }
   if (cob.modoCobertura === "amostra") {
     return `As questões saíram de ${cob.secoesUsadas} trechos espalhados do material (amostra, não o material inteiro)${sufixo}.`;

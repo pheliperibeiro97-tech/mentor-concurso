@@ -454,7 +454,6 @@ export function consolidarBlocosDocParaQuestoes(blocosComTexto = [], {
   if (somaTotal <= limite) {
     pedacos = blocosFmt;
   } else {
-    cortouCapitulo = true;
     // 1. Seleciona o maior conjunto de blocos que cabe garantindo corpo mínimo útil + cabeçalho + separadores
     incluidos = [];
     fora = [];
@@ -493,9 +492,13 @@ export function consolidarBlocosDocParaQuestoes(blocosComTexto = [], {
 
     pedacos = incluidos.map((x, idx) => {
       const disp = cotasCorpo[idx];
-      if (disp <= 0) return x.cab.slice(0, Math.max(0, limite));
+      if (disp <= 0) {
+        cortouCapitulo = true;
+        return x.cab.slice(0, Math.max(0, limite));
+      }
       let corpo = x.texto;
       if (corpo.length > disp) {
+        cortouCapitulo = true;
         const d0 = dividir(corpo, disp)[0] || "";
         corpo = (d0 && d0.length <= disp ? d0 : corpo.slice(0, disp)).trim();
         if (corpo.length > disp) corpo = corpo.slice(0, disp).trim();

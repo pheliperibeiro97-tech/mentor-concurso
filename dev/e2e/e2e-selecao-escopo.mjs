@@ -349,6 +349,68 @@ ok("material-multi com 40 blocos respeita <= 24.000 chars e cobertura casa exata
   && todosUsadosGen7 && todosUsadosRev7 && nenhumForaGen7 && nenhumForaRev7,
   JSON.stringify({ nChamadas: chamadas.length, fonteLen7, usadas: cob7.secoesUsadas, fora: cob7.secoesFora, todosUsadosGen7, todosUsadosRev7, nenhumForaGen7, nenhumForaRev7 }));
 
+// 8. Sobrecarga (60 blocos em material-multi): encurta incluídos E deixa excedentes fora;
+// detalhe ⓘ exibe ambas as informações com transparência
+await p.evaluate(() => { window.app.store.get().questoes = []; });
+chamadas = [];
+const r8 = await p.evaluate(async (frases) => {
+  const s = window.app.store;
+  const blocoFull = frases.join(" ");
+  const paginas = Array.from({ length: 60 }, (_, i) => {
+    const nn = String(i + 1).padStart(2, "0");
+    return {
+      n: i + 1,
+      texto: `BLOCO60_MARCA_${nn}. ${frases[i % frases.length]} ${blocoFull} ${blocoFull}`,
+    };
+  });
+  const blocos = paginas.map((pg, i) => ({
+    titulo: `Capítulo ${String(i + 1).padStart(2, "0")} — Obrigações`,
+    pIni: pg.n,
+    pFim: pg.n,
+  }));
+  const d60 = s.addDocumento({
+    titulo: "Manual 60 Capítulos",
+    texto: paginas.map((pg) => pg.texto).join("\n\n"),
+    paginas,
+    estrutura: { blocos },
+    topicoId: null,
+  });
+  const esc = {
+    modo: "material-multi",
+    texto: d60.texto,
+    docIds: [d60.id],
+    blocos,
+    topicoId: null,
+    contexto: "Direito Civil",
+    fonte: { tipo: "documento", id: d60.id, titulo: d60.titulo },
+  };
+  const lote = s.iniciarLoteGeracao("p45-c8-60blocos");
+  await s.gerarQuestoesDeEscopo(esc, 5, "medio", { modalidades: ["lei_seca"], estilo: "geral" });
+  s.encerrarLoteGeracao();
+  window.app.navigate("pratica", { lote, loteRotulo: "de «Manual 60 Capítulos»" });
+  await new Promise((res) => setTimeout(res, 150));
+  const tipInfo = document.querySelector(".lote-banner .info-tip, .lote-banner [data-tip]")?.getAttribute("data-tip") || "";
+  return { lote, reg: s.registroGeracao(lote), tipInfo };
+}, FRASES_5.map((f) => f[0]));
+const gen8Parsed = chamadas[0]?.corpo ? JSON.parse(chamadas[0].corpo) : null;
+const gen8User = ((gen8Parsed && gen8Parsed.contents) || []).map((c) => (c.parts || []).map((x) => x.text || "").join("")).join("");
+const rev8Parsed = chamadas[1]?.corpo ? JSON.parse(chamadas[1].corpo) : null;
+const rev8User = ((rev8Parsed && rev8Parsed.contents) || []).map((c) => (c.parts || []).map((x) => x.text || "").join("")).join("");
+const cob8 = r8.reg?.cobertura || {};
+const fonteMatch8 = gen8User.match(/CONTEÚDO:\n"""\n([\s\S]*?)\n"""/);
+const fonteLen8 = fonteMatch8 ? fonteMatch8[1].length : 0;
+const todosUsadosGen8 = (cob8.nomesSecoes || []).every((n) => gen8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
+const todosUsadosRev8 = (cob8.nomesSecoes || []).every((n) => rev8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
+const nenhumForaGen8 = (cob8.nomesSecoesFora || []).every((n) => !gen8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
+const nenhumForaRev8 = (cob8.nomesSecoesFora || []).every((n) => !rev8User.includes(`BLOCO60_MARCA_${n.match(/\d{2}/)[0]}`));
+const tipTemAmbos8 = /trechos principais dos capítulos incluídos/i.test(r8.tipInfo) && /fora deste lote por limite de tamanho/i.test(r8.tipInfo);
+ok("Sobrecarga (60 blocos) respeita <= 24k, separa incluídos/fora nos 2 payloads e ⓘ informa ambas as situações",
+  chamadas.length === 2 && fonteLen8 > 0 && fonteLen8 <= 24000
+  && cob8.cortouCapitulo === true && (cob8.secoesFora || 0) > 0
+  && (cob8.secoesUsadas || 0) + (cob8.secoesFora || 0) === 60
+  && todosUsadosGen8 && todosUsadosRev8 && nenhumForaGen8 && nenhumForaRev8 && tipTemAmbos8,
+  JSON.stringify({ nChamadas: chamadas.length, fonteLen8, usadas: cob8.secoesUsadas, fora: cob8.secoesFora, tipTemAmbos8, tipInfo: r8.tipInfo.slice(0, 220) }));
+
 ok("sem erro de JavaScript", erros.length === 0, erros.join(" | "));
 await ctx.close();
 const falhas = res.filter((x) => x.startsWith("FALHA"));
