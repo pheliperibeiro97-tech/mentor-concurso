@@ -8,6 +8,17 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.35.0",
+    data: "dezembro/2026",
+    titulo: "Geração por IA mais completa, enxuta e revisada em lote",
+    itens: [
+      "Questões com leitura ampliada e menos chamadas: materiais de até 24 mil caracteres vão inteiros em um único lote (2 chamadas: geração e revisão cruzada), e materiais maiores selecionam capítulos inteiros por relevância. A faixa do lote fica enxuta em uma linha, com os detalhes de cobertura e revisão recolhidos no botão «i».",
+      "Revisão cruzada heurística e mais controle sobre extras: uma segunda chamada às cegas confere o lote sem ver o gabarito, sinalizando divergências ou substituindo por uma reserva compatível quando houver. As questões também verificam extensão relativa das alternativas, e excedentes válidos ficam disponíveis na faixa para incluir quando quiser.",
+      "Novos padrões no Estúdio e nos 4 níveis: os quatro níveis (Fácil, Médio, Difícil e Muito difícil) foram unificados em todo o app, inclusive no chat. O Estúdio agora traz modalidades («Mista» por padrão) e estilos genéricos de 4 ou 5 alternativas («Narrativo · 5 opções» por padrão), sem enviar nome de banca, órgão ou questões reais à IA.",
+      "Simulados, Flashcards e Discursivas aprimorados: você pode gerar questões direto do simulado com revisão antes de incluir; flashcards seguem 4 faixas com checagem de qualidade e extras; e discursivas geram o tema com espelho oculto, revelado só após a correção. A checagem automática e a revisão cruzada são heurísticas: não garantem o nível pedido nem a correção jurídica.",
+    ],
+  },
+  {
     v: "0.34.0",
     data: "dezembro/2026",
     titulo: "Geração de questões conferida e com o material inteiro",
