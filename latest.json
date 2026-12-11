@@ -1,11 +1,11 @@
 {
-  "version": "0.34.0",
-  "notes": "Geração de questões conferida e com o material inteiro. Os níveis são o que o app solicita à IA, sem garantia de nível nem de correção jurídica.",
-  "pub_date": "2026-12-11T02:15:04Z",
+  "version": "0.35.0",
+  "notes": "Geração por IA mais completa, enxuta e revisada em lote (leitura até 24k/capítulos em 2 chamadas, revisão cruzada heurística, 4 níveis unificados, modalidades/estilos D5, simulado com revisão, flashcards em 4 faixas e discursivas com espelho oculto). A checagem automática e a revisão cruzada são heurísticas e não garantem nível nem correção jurídica.",
+  "pub_date": "2026-12-11T23:04:56Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmp4dk1FNzVMdjhpaHp0d1RqWk9TLzdEc2xXME9nUlBzWDJ0ODcyNjNIT1dBMGZXRlF1RzU1VDZhU21jbkVONUNHSDZlOTM2aE1SS0hZMEwrZ0pwUHdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTU1Mjk3CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzQuMF94NjQtc2V0dXAuZXhlClh3dGxzWmpBZGlHYWRsTEQ4TEFRN0kzUUM5aVNWL2hSM0V2ZTkvUkV3dXFhY2cxZmVseDl1TzRKTDlKRFdaamxyVzlCTkdER0dXVC9wN0ZsQ0VHTERBPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.34.0/Mentor.Concurso_0.34.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITm1ucFk0K1IvbWNYaFVjL3BWMkw3S1dDY3M1c1czZnRPNHUrN1EzMlpIcGF2STI3elkwQVNoSVZqSkhCcVVHcEVuRWJnZXEyRVBSN2xCQXVkUXFOblFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDMwMjk1CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzUuMF94NjQtc2V0dXAuZXhlCk9NN3g5b0owNFRqWDlzZytGRGp1aDBnR3lHdlFyNFhVNTc3SndVTVdhWjNhRHI4Q1dFcy9XRDhUd1FQYXIrWjdrdXhrR1M5SjNVSGlMdlAvc1h1SkNBPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.35.0/Mentor.Concurso_0.35.0_x64-setup.exe"
     }
   }
 }
