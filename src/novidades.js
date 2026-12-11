@@ -8,6 +8,17 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.34.0",
+    data: "dezembro/2026",
+    titulo: "Geração de questões conferida e com o material inteiro",
+    itens: [
+      "As questões geradas pela IA (múltipla escolha e Certo/Errado) passam por uma checagem automática antes de serem gravadas: formato, gabarito, se a citação existe no material e repetição. Se sair menos do que o pedido, o app pergunta antes de gravar. A checagem vê só isso: não confirma que a citação sustente o gabarito nem a correção jurídica da questão.",
+      "Material grande deixa de ser cortado sem aviso: o app divide o conteúdo em partes e, quando há tópico, usa as que falam dele. O aviso do lote diz quantas partes foram lidas; as outras ficam para os próximos lotes. O app evita repetir questões que você já tem, e as questões de prova que o app reconhece no material não são enviadas à IA.",
+      "Cada nível pede à IA uma coisa diferente: no fácil, reconhecer uma regra; no médio, aplicá-la a um caso; no difícil e no muito difícil, combinar duas ou três regras do conteúdo. As questões também variam de forma, e a IA não deve copiar questões que já estão no material. É o que o app solicita: ele não garante que a questão atinja o nível pedido.",
+      "Os flashcards de material grande também saem das partes, sem corte. Os flashcards por partes e o modelo padrão de IA ainda não foram testados com IA real.",
+    ],
+  },
+  {
     v: "0.33.1",
     data: "dezembro/2026",
     titulo: "Modo foco completo no celular e telas alinhadas",
