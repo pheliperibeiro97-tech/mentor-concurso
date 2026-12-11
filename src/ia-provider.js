@@ -469,6 +469,49 @@ function nivelDiretriz(dificuldade) {
     `simples, indo além da mera literalidade.`;
 }
 
+// NÍVEL DAS QUESTÕES (múltipla escolha e C/E): nível é o raciocínio exigido, não o tamanho do texto
+// (RECONSTRUCAO/45_PROPOSTA_GERADOR, seção 6). Cada questão declara em "regras" as frases do conteúdo de
+// que a pessoa precisa; o código confere que existem e que são quantas o nível pede (MIN_REGRAS).
+function nivelQuestao(dificuldade) {
+  const d = String(dificuldade || "medio").toLowerCase();
+  const regras = (k) => ` Em "regras", copie LITERALMENTE ${k} do conteúdo de que a pessoa precisa para responder.`;
+  if (d === "facil") return " NÍVEL FÁCIL: a pessoa só precisa RECONHECER uma regra que o conteúdo diz de forma explícita " +
+    "(definição, regra geral, prazo). Enunciado direto e curto; as opções erradas trocam um elemento da regra por outro do mesmo assunto." + regras("a frase");
+  if (d === "dificil") return " NÍVEL DIFÍCIL: a pessoa precisa COMBINAR DOIS pontos DIFERENTES do conteúdo (por exemplo, a regra e a " +
+    "sua exceção, ou um prazo e o seu termo inicial); quem souber só um deles erra. Texto mais longo ou linguagem rebuscada NÃO é " +
+    "dificuldade, nem detalhe que o conteúdo não traz." + regras("as DUAS (ou mais) frases DIFERENTES") +
+    " Não invente combinação que o conteúdo não sustenta.";
+  if (d === "muito_dificil" || d === "avancada") return " NÍVEL MUITO DIFÍCIL: a pessoa precisa ENCADEAR TRÊS pontos DIFERENTES do " +
+    "conteúdo, em que o resultado de um muda o seguinte. Detalhe obscuro, jurisprudência ou doutrina fora do conteúdo NÃO é dificuldade." +
+    regras("as TRÊS (ou mais) frases DIFERENTES") + " Não invente combinação que o conteúdo não sustenta.";
+  return " NÍVEL MÉDIO: a pessoa precisa DESCOBRIR qual regra do conteúdo se aplica e APLICÁ-LA a uma situação em que a regra não é " +
+    "nomeada; a resposta não pode estar escrita no enunciado. Caso narrado que só enfeita a regra literal NÃO é médio." + regras("a frase (ou as frases)");
+}
+// VARIEDADE: um plano de formas por lote, para não sair tudo «assinale a correta». O começo roda a cada
+// pedido, então partes e lotes seguidos não repetem a mesma sequência.
+const FORMAS = {
+  direta: "pergunta direta sobre a regra",
+  caso: "situação concreta curta, com pessoas ou fatos, em que a regra não é nomeada",
+  consequencia: "qual é o efeito, prazo ou resultado que o conteúdo prevê",
+  comparacao: "distinguir duas regras ou institutos próximos do conteúdo",
+  incorreta: "assinale a alternativa INCORRETA (a palavra INCORRETA no enunciado; a opção marcada como certa é a afirmação falsa, e as outras três são verdadeiras)",
+};
+const SEQUENCIA_FORMAS = {
+  facil: ["direta", "consequencia", "incorreta", "direta", "consequencia"],
+  medio: ["caso", "consequencia", "comparacao", "caso", "direta"],
+  dificil: ["caso", "comparacao", "caso", "consequencia", "caso"],
+  muito_dificil: ["caso", "caso", "comparacao", "caso", "caso"],
+};
+let giroFormas = 0;
+export function formasDoPedido(n, dificuldade, inicio = giroFormas++) {
+  const d = String(dificuldade || "medio").toLowerCase();
+  const seq = SEQUENCIA_FORMAS[d === "avancada" ? "muito_dificil" : d] || SEQUENCIA_FORMAS.medio;
+  return Array.from({ length: n }, (_, i) => seq[(inicio + i) % seq.length]);
+}
+const planoDeFormas = (formas) => (formas.length > 1
+  ? `\n\nVarie a forma das questões, nesta ordem:\n${formas.map((f, i) => `${i + 1}) ${FORMAS[f]}`).join("\n")}`
+  : `\n\nForma da questão: ${FORMAS[formas[0]]}.`);
+
 // Monta o bloco de diretrizes (foco no tópico + nível) a anexar ao system prompt.
 function diretrizesIA({ topico, dificuldade } = {}) {
   return focoTopico(topico) + nivelDiretriz(dificuldade);
@@ -511,7 +554,7 @@ async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, li
     const falta = n - aceitos.length;
     const { system, user, esquema } = montar({ n: falta, cotas: resta(), aceitos, descartados });
     const out = await chamar(cfg, { system, user, json: true, temperature: 0.5, esquema, registro: chamadas });
-    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta() });
+    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta(), dificuldade });
     aceitos = [...aceitos, ...r.aceitos];
     descartados.push(...r.descartados);
     motivo = (!Array.isArray(out) && out && String(out.motivo || "").trim()) || motivo;
@@ -547,19 +590,20 @@ function pedidoDeCorrecao({ aceitos, descartados }, ce) {
 // Pontos já cobrados desta parte do material, só de questões que o próprio app gerou (regra D5).
 const pontosFeitos = (feitas) => ((feitas || []).length ? `\n\nJá existem questões sobre os pontos abaixo. Cobre OUTROS pontos do conteúdo:\n"""\n${feitas.map((x) => "- " + String(x).slice(0, 240)).join("\n")}\n"""` : "");
 const TXT = { type: "STRING" };
+const REGRAS = { type: "ARRAY", minItems: 1, maxItems: 4, items: TXT };
 const ESQUEMA_MC = (n) => ({
   type: "OBJECT", required: ["questoes"], properties: {
     questoes: { type: "ARRAY", minItems: n, maxItems: n, items: {
-      type: "OBJECT", required: ["trecho", "enunciado", "alternativas", "justificativa"], propertyOrdering: ["trecho", "enunciado", "alternativas", "justificativa"],
-      properties: { trecho: TXT, enunciado: TXT, justificativa: TXT, alternativas: { type: "ARRAY", minItems: ALTERNATIVAS_MC, maxItems: ALTERNATIVAS_MC, items: { type: "OBJECT", required: ["texto", "certa"], properties: { texto: TXT, certa: { type: "BOOLEAN" } } } } },
+      type: "OBJECT", required: ["regras", "trecho", "enunciado", "alternativas", "justificativa"], propertyOrdering: ["regras", "trecho", "enunciado", "alternativas", "justificativa"],
+      properties: { regras: REGRAS, trecho: TXT, enunciado: TXT, justificativa: TXT, alternativas: { type: "ARRAY", minItems: ALTERNATIVAS_MC, maxItems: ALTERNATIVAS_MC, items: { type: "OBJECT", required: ["texto", "certa"], properties: { texto: TXT, certa: { type: "BOOLEAN" } } } } },
     } },
   },
 });
 const ESQUEMA_CE = (n) => ({
   type: "OBJECT", required: ["itens"], properties: {
     itens: { type: "ARRAY", minItems: n, maxItems: n, items: {
-      type: "OBJECT", required: ["trecho", "afirmacao", "gabarito", "justificativa"], propertyOrdering: ["trecho", "afirmacao", "gabarito", "justificativa"],
-      properties: { trecho: TXT, afirmacao: TXT, gabarito: { type: "STRING", enum: ["certo", "errado"] }, justificativa: TXT },
+      type: "OBJECT", required: ["regras", "trecho", "afirmacao", "gabarito", "justificativa"], propertyOrdering: ["regras", "trecho", "afirmacao", "gabarito", "justificativa"],
+      properties: { regras: REGRAS, trecho: TXT, afirmacao: TXT, gabarito: { type: "STRING", enum: ["certo", "errado"] }, justificativa: TXT },
     } },
   },
 });
@@ -578,18 +622,20 @@ export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade =
     "material de origem, então tudo que for preciso para responder deve estar no enunciado; (5) em \"trecho\", copie " +
     "LITERALMENTE a frase do conteúdo que sustenta a alternativa correta; (6) cada questão cobra um ponto DIFERENTE do conteúdo; " +
     "(7) não escreva letras nas alternativas nem cite alternativas por letra ou posição («todas as anteriores»), porque a ordem " +
-    "será sorteada; (8) em \"justificativa\", explique em até duas frases por que a correta está certa; (9) responda " +
+    "será sorteada; (8) em \"justificativa\", explique em até duas frases por que a correta está certa; (9) se o CONTEÚDO " +
+    "trouxer questões de prova ou exercícios, NÃO os copie nem os adapte: escreva questões NOVAS sobre a teoria; (10) responda " +
     "exclusivamente em JSON válido, sem comentários." +
-    diretrizesIA({ topico, dificuldade });
+    focoTopico(topico) + nivelQuestao(dificuldade);
   const fonte = corta(texto, LIMITE_TEXTO_GERAR);
+  const formas = formasDoPedido(n, dificuldade);
   return gerarConferindo(cfg, {
     formato: "mc", n, fonte, dificuldade, lista: "questoes", existentes,
     montar: (p) => ({
       system, esquema: ESQUEMA_MC(p.n),
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Gere ${p.n} ${p.n === 1 ? "questão" : "questões"} de múltipla escolha (4 alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
-        `CONTEÚDO:\n"""\n${fonte}\n"""${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false)}\n\n` +
-        `Formato EXATO: {"questoes":[{"trecho":"...","enunciado":"...","alternativas":[{"texto":"...","certa":true},{"texto":"...","certa":false},{"texto":"...","certa":false},{"texto":"...","certa":false}],"justificativa":"..."}]}`,
+        `CONTEÚDO:\n"""\n${fonte}\n"""${planoDeFormas(formas.slice(n - p.n))}${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false)}\n\n` +
+        `Formato EXATO: {"questoes":[{"regras":["..."],"trecho":"...","enunciado":"...","alternativas":[{"texto":"...","certa":true},{"texto":"...","certa":false},{"texto":"...","certa":false},{"texto":"...","certa":false}],"justificativa":"..."}]}`,
     }),
   });
 }
@@ -748,8 +794,9 @@ export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade
     "JUSTIFICATIVA. Regras: (1) baseie-se SOMENTE no conteúdo dado, sem citar artigo, súmula ou lei que ele não traga; (2) não pergunte sobre metadados " +
     "(autor, página, nome de professor); (3) o item errado tem UM erro objetivo, que a justificativa aponta; (4) respeite a quantidade pedida de itens certos e de errados; " +
     "(5) a afirmação é AUTOSSUFICIENTE: o candidato não verá o conteúdo; (6) em \"trecho\", copie LITERALMENTE a frase do conteúdo que prova " +
-    "que o item está certo ou errado; (7) cada item cobra um ponto DIFERENTE: não faça a versão certa e a errada da mesma afirmação; (8) responda só em JSON válido." +
-    diretrizesIA({ topico, dificuldade });
+    "que o item está certo ou errado; (7) cada item cobra um ponto DIFERENTE: não faça a versão certa e a errada da mesma afirmação; " +
+    "(8) se o CONTEÚDO trouxer questões de prova ou exercícios, NÃO os copie: escreva itens NOVOS sobre a teoria; (9) responda só em JSON válido." +
+    focoTopico(topico) + nivelQuestao(dificuldade);
   const fonte = corta(texto, LIMITE_TEXTO_GERAR);
   return gerarConferindo(cfg, {
     formato: "ce", n, fonte, dificuldade, lista: "itens", existentes,
@@ -758,7 +805,7 @@ export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade
       user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
         `Crie ${p.n} ${p.n === 1 ? "item" : "itens"} Certo/Errado a partir do CONTEÚDO abaixo: ${p.cotas.certo} com gabarito certo e ${p.cotas.errado} com gabarito errado.\n\n` +
         `CONTEÚDO:\n"""\n${fonte}\n"""${pontosFeitos(feitas)}${pedidoDeCorrecao(p, true)}\n\n` +
-        `Formato EXATO: {"itens":[{"trecho":"...","afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`,
+        `Formato EXATO: {"itens":[{"regras":["..."],"trecho":"...","afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`,
     }),
   });
 }

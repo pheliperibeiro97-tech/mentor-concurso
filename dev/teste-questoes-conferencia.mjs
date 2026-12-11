@@ -99,12 +99,12 @@ const rodar = async (respostas, fn) => {
   try { itens = await fn(); } catch (e) { erro = e; } finally { fechar(); }
   return { itens, erro, lote, n: pedidos.length };
 };
-const gera = (n, extra = {}) => () => IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Direito do Consumidor", n, dificuldade: "dificil", ...extra });
+const gera = (n, extra = {}) => () => IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Direito do Consumidor", n, dificuldade: "medio", ...extra }); // nível: testes próprios em teste-niveis-variedade
 const ruim = com(mc.recusa, { trecho: "frase que a fonte não traz em lugar nenhum do seu texto" });
 
 let r = await rodar([{ questoes: [mc.oculto, mc.garantia] }], gera(2));
 ok(r.itens?.length === 2 && r.n === 1, "lote completo: um pedido só");
-ok(r.itens?.every((q) => q.geracao.nivelPedido === "dificil" && q.trecho && q.justificativa && q.gabarito >= 0), "leva nível pedido, trecho e justificativa");
+ok(r.itens?.every((q) => q.geracao.nivelPedido === "medio" && q.trecho && q.justificativa && q.gabarito >= 0), "leva nível pedido, trecho e justificativa");
 let reg = Q.registroDoLote(r.lote.conferencias);
 ok(reg.entrada === 1000 && reg.saida === 500 && reg.usd > 0 && !reg.trocou && reg.modelos[0] === IA.MODELO_PADRAO.gemini, "registro de modelo, tokens e custo: " + JSON.stringify(reg));
 ok(/responseSchema/.test(pedidos[0].corpo), "pede a estrutura à API");

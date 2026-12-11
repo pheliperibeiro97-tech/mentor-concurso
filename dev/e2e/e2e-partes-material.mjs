@@ -50,7 +50,11 @@ const ids = await p.evaluate(([mat, corpo, temas]) => {
   const secoes = corpo.split("\n\n"), dd = s.get().documentos.find((x) => x.id === d[2]);
   dd.paginas = secoes.map((texto, i) => ({ n: i + 1, texto }));
   dd.estrutura = { blocos: [{ numero: "1", titulo: "Primeira metade", pIni: 1, pFim: temas / 2 }, { numero: "2", titulo: "Segunda metade", pIni: temas / 2 + 1, pFim: temas }] };
-  return { d, tops };
+  // Um tópico que só três seções (61 a 63) mencionam: as questões têm de sair delas.
+  const usu = id(s.addTopico(st.disciplinas[0].id, "Usucapião"));
+  const comUsu = corpo.split("\n\n").map((sec, i) => (i >= 60 && i <= 62 ? sec + "\nA usucapião aparece nesta seção." : sec)).join("\n\n");
+  s.addDocumento({ titulo: "Apostila sintética com usucapião", texto: comUsu, topicoId: usu });
+  return { d, tops, usu };
 }, [MATERIAL, CORPO, TEMAS]);
 
 const limpar = () => p.evaluate(() => { const st = window.app.store.get(); st.questoes = st.questoes.filter((q) => !q.geracao); });
@@ -89,7 +93,21 @@ ok("20 questões: continuam 5 pedidos, 4 questões em cada", r.qs.length === 20 
 ok("o lote registra as partes lidas (só no registro técnico)", r.qs[0].lote.partes[0].usadas.length === 5 && r.qs[0].lote.partes[0].total > 20, JSON.stringify(r.qs[0].lote.partes));
 await limpar();
 r = await gerar("s.gerarFlashcardsDeDoc(ids.d[0], 3)");
-ok("flashcards: o sumário também não vai", pedidos.length === 1 && semSum());
+ok("flashcards: o sumário também não vai, e o material não é cortado nos primeiros 6.000 caracteres: 3 partes", pedidos.length === 3 && semSum() && pedidos.every((x) => x.conteudo.length <= 6100) && new Set(pedidos.map((x) => x.conteudo.slice(0, 80))).size === 3, `${pedidos.length} pedido(s)`);
+
+// 1b. Com tópico: as partes que falam dele, e a tela diz quantas partes foram lidas e por quê.
+await limpar();
+await p.evaluate(() => { window.__lote = window.app.store.iniciarLoteGeracao("do tópico Usucapião"); });
+r = await gerar("s.gerarQuestoesDeEscopo(s.resolverEscopo({ topicoIds: [ids.usu] }), 3)");
+await p.evaluate(() => window.app.store.encerrarLoteGeracao());
+const posU = (r.qs || []).map((q) => onde(q.t));
+ok("tópico: as 3 questões saem das seções que falam dele (61 a 63 de 100)", posU.length === 3 && posU.every((x) => x >= 58 && x <= 64), `posições: ${posU.map((x) => x + "%").join(", ")} · ${pedidos.length} pedido(s)`);
+await p.evaluate(() => window.app.navigate("pratica", { lote: window.__lote, loteRotulo: "do tópico Usucapião" }));
+await p.waitForSelector(".lote-banner"); await p.waitForTimeout(400);
+const faixa = await p.evaluate(() => document.querySelector(".lote-banner").innerText.replace(/\s+/g, " "));
+ok("a faixa do lote diz quantas partes foram lidas e por quê", /saíram de \d+ das \d+ partes do conteúdo \(as? que mais fal(a|am) do tópico\)/.test(faixa) && /próximos lotes/.test(faixa), faixa);
+for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((x) => window.app.store.setConfig({ tema: x }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/faixa-partes-${w}-${tema}.png` }); }
+await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
 
 // 2. Lotes seguidos: partes novas, nenhuma questão repetida.
 await limpar();

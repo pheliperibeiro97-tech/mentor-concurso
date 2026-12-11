@@ -8,7 +8,8 @@ import { treinarClassificador, classificar as classificarTexto } from "./classif
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
 import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
-import { MAX_PARTES, semSumario, dividir, escolherPartes, usosPorParte } from "./partes-material.js";
+import { MAX_PARTES, semSumario, dividir, escolherPartes, escolhaPorTopico, usosPorParte } from "./partes-material.js";
+import { termosDoFoco } from "./relevancia.js";
 import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
@@ -632,8 +633,25 @@ async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
   await avisarRetirada(espera);
   const semIndice = semSumario(texto);
   if (temTeoria(semIndice)) texto = semIndice;
-  if (nome === "gerarFlashcards") return iaProv[nome](state.config, { ...pedido, texto });
+  if (nome === "gerarFlashcards") return flashcardsPorPartes({ ...pedido, texto }, espera);
   return gerarPorPartes(nome, { ...pedido, texto }, espera);
+}
+// Que partes ler e por quê. Com tópico, as que mais falam dele; o que fica de fora não é cortado em
+// silêncio: vai para a tela («saíram de 3 das 12 partes») e vem antes no próximo lote.
+function planoDePartes(pedido, espera, usados) {
+  const partes = [dividir(pedido.texto, iaProv.LIMITE_TEXTO_GERAR), [pedido.texto]].find((x) => x.length);
+  const termos = termosDoFoco(pedido.topico || "");
+  const k = Math.max(1, Math.min(pedido.n, partes.length, Math.floor(MAX_PARTES / (espera.chamadas || 1))));
+  const usadas = escolherPartes(partes, k, usados, termos);
+  if (partes.length > 1) (espera.partes = espera.partes || []).push({ total: partes.length, usadas: usadas.map((i) => i + 1), porTopico: escolhaPorTopico(partes, termos) });
+  return { partes, usadas, fatias: store.distribuirN(pedido.n, usadas.length) };
+}
+// Flashcards: antes, só os primeiros 6.000 caracteres eram lidos. Agora as mesmas partes das questões.
+async function flashcardsPorPartes(pedido, espera) {
+  const { partes, usadas, fatias } = planoDePartes(pedido, espera, []);
+  const out = [];
+  for (let i = 0; i < usadas.length; i++) if (fatias[i]) out.push(...((await iaProv.gerarFlashcards(state.config, { ...pedido, texto: partes[usadas[i]].trim(), n: fatias[i] })) || []));
+  return out;
 }
 // Questões: o texto que não cabe num pedido é dividido, e as questões saem de partes diferentes
 // (partes-material.js). Quem chama já pode ter dividido (blocos do índice, várias fontes): o lote inteiro
@@ -642,12 +660,8 @@ async function gerarPorPartes(nome, pedido, espera) {
   const formato = nome === "gerarQuestoesCE" ? "ce" : "mc";
   const doLote = () => [...(Array.isArray(espera) ? espera : []), ...out.map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))];
   const out = [];
-  const partes = [dividir(pedido.texto, iaProv.LIMITE_TEXTO_GERAR), [pedido.texto]].find((x) => x.length);
-  const k = Math.max(1, Math.min(pedido.n, partes.length, Math.floor(MAX_PARTES / (espera.chamadas || 1))));
-  const usadas = escolherPartes(partes, k, [...state.questoes, ...doLote()]);
-  const fatias = store.distribuirN(pedido.n, usadas.length);
+  const { partes, usadas, fatias } = planoDePartes(pedido, espera, [...state.questoes, ...doLote()]);
   espera.fatos = espera.fatos || fatosGuardados(formato);
-  if (partes.length > 1) (espera.partes = espera.partes || []).push({ total: partes.length, usadas: usadas.map((i) => i + 1) });
   for (let i = 0; i < usadas.length; i++) {
     const texto = partes[usadas[i]].trim(), lote = doLote();
     // À IA só vão os pontos das questões que o próprio app gerou desta parte (regra D5).

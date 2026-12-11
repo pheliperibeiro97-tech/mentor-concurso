@@ -34,16 +34,17 @@ export function lerQuestao(q) {
   return {
     enunciado: String(q.enunciado || "").trim(), alternativas, corretas,
     gabarito: corretas.length === 1 ? corretas[0] : null,
-    trecho: String(q.trecho || "").trim(), justificativa: String(q.justificativa || "").trim(),
+    trecho: String(q.trecho || "").trim(), justificativa: String(q.justificativa || "").trim(), regras: lerRegras(q.regras),
   };
 }
+const lerRegras = (r) => (Array.isArray(r) ? r : []).map((x) => String(x ?? "").trim()).filter(Boolean);
 export function lerItemCE(x) {
   if (!x || typeof x !== "object") return null;
   const g = normalizar(x.gabarito);
   return {
     afirmacao: String(x.afirmacao || "").trim(),
     certo: g === "certo" ? true : g === "errado" ? false : null,
-    trecho: String(x.trecho || "").trim(), justificativa: String(x.justificativa || "").trim(),
+    trecho: String(x.trecho || "").trim(), justificativa: String(x.justificativa || "").trim(), regras: lerRegras(x.regras),
   };
 }
 
@@ -172,8 +173,37 @@ export function defeitoCE(x) {
 
 // `brutos`: itens como vieram da IA. `fonte` null = geração sem material (só formato e repetição).
 // `jaAceitos`: os da primeira tentativa. `cotas` (C/E): { certo, errado }, o que falta de cada um.
+// ---------- nível ----------
+// Quantas frases DIFERENTES do conteúdo cada nível combina (proposta do gerador, seção 6). Só o código
+// confere: que existem na fonte, literalmente, e que não são a mesma frase repetida.
+export const MIN_REGRAS = { facil: 1, medio: 1, dificil: 2, muito_dificil: 3, avancada: 3 };
+export function regrasDistintas(regras, fonte) {
+  const ok = [];
+  for (const r of regras || []) {
+    if (!trechoLiteral(r, fonte)) continue;
+    const c = compacto(r);
+    if (ok.some((o) => o.includes(c) || c.includes(o))) continue;
+    ok.push(c);
+  }
+  return ok.length;
+}
+// ---------- cópia de questão do material ----------
+// Gerar é escrever questão NOVA. Se o enunciado repete o material (70% dos trechos de 6 palavras) E duas
+// ou mais alternativas também estão lá, é uma questão de prova copiada, não gerada.
+const palavrasDe = (t) => normalizar(t).split(" ").filter(Boolean);
+export function copiaDoMaterial(q, fonte) {
+  const E = palavrasDe(q.enunciado);
+  if (E.length < 10) return false;
+  const F = " " + palavrasDe(fonte).join(" ") + " ";
+  let tem = 0, tot = 0;
+  for (let i = 0; i + 6 <= E.length; i++) { tot++; if (F.includes(" " + E.slice(i, i + 6).join(" ") + " ")) tem++; }
+  if (tem / tot < 0.7) return false;
+  return q.alternativas.filter((a) => { const w = palavrasDe(a); return w.length >= 4 && F.includes(" " + w.join(" ") + " "); }).length >= 2;
+}
+
 // Devolve { aceitos, descartados: [{ tipo, motivo }] }.
-export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null } = {}) {
+export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null, dificuldade = "medio" } = {}) {
+  const precisa = MIN_REGRAS[String(dificuldade || "medio").toLowerCase()] || 1;
   const ce = formato === "ce";
   const aceitos = [], descartados = [];
   const fora = (tipo, motivo) => descartados.push({ tipo, motivo });
@@ -188,6 +218,11 @@ export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infini
       const afirma = ce ? (q.certo ? q.afirmacao + " " + q.justificativa : q.justificativa) : q.enunciado + " " + q.alternativas[q.gabarito] + " " + q.justificativa;
       const s = semApoio(q.trecho, afirma, fonte);
       if (s) { fora("fonte", s); continue; }
+      if (!ce && copiaDoMaterial(q, fonte)) { fora("copia", "copia uma questão que já está no material"); continue; }
+      if (precisa > 1) {
+        const tem = regrasDistintas(q.regras, fonte);
+        if (tem < precisa) { fora("nivel", `o nível pedido combina ${precisa} pontos do conteúdo e a questão usa ${tem}`); continue; }
+      }
     }
     const igual = [...jaAceitos, ...aceitos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
     if (igual) { fora("repeticao", igual); continue; }
@@ -251,6 +286,8 @@ export function resumoDescartesQ(descartados) {
   if (k("fonte")) p.push(`${k("fonte")} com citação ou norma que não está na fonte`);
   if (k("repeticao")) p.push(pl(k("repeticao"), "repetida", "repetidas"));
   if (k("equilibrio")) p.push(`${k("equilibrio")} para manter o equilíbrio entre certos e errados`);
+  if (k("nivel")) p.push(pl(k("nivel"), "abaixo do nível pedido", "abaixo do nível pedido"));
+  if (k("copia")) p.push(pl(k("copia"), "copiada de questão que já está no material", "copiadas de questão que já está no material"));
   if (k("numero")) p.push(pl(k("numero"), "que dependia de número de artigo, prazo ou percentual", "que dependiam de número de artigo, prazo ou percentual"));
   return p.join("; ");
 }
@@ -318,7 +355,16 @@ const comFonteNoLote = (r) => !r.checagem || r.checagem.citacaoNaFonte === "veri
 export function situacaoLote(r) {
   if (!r) return "";
   const fim = r.questoes < r.pedidas ? `Geração concluída em parte: ${r.questoes} de ${r.pedidas}.` : "Geração concluída.";
-  return [fim, avisoTroca(r), limiteChecagem(comFonteNoLote(r))].filter(Boolean).join(" ");
+  return [fim, partesLidas(r.partes), avisoTroca(r), limiteChecagem(comFonteNoLote(r))].filter(Boolean).join(" ");
+}
+// Conteúdo maior que um pedido: quantas partes foram lidas e por quê. Nada some sem aviso.
+export function partesLidas(partes) {
+  const p = (Array.isArray(partes) ? partes : []).filter((x) => x && x.total > 1);
+  if (!p.length) return "";
+  const total = p.reduce((a, x) => a + x.total, 0), lidas = p.reduce((a, x) => a + x.usadas.length, 0);
+  if (lidas >= total) return `O conteúdo foi lido inteiro (${total} partes).`;
+  const um = lidas === 1, porque = p.some((x) => x.porTopico) ? (um ? "a que mais fala do tópico" : "as que mais falam do tópico") : (um ? "entre as menos usadas" : "espalhadas");
+  return `As questões saíram de ${lidas} das ${total} partes do conteúdo (${porque}); as outras ficam para os próximos lotes.`;
 }
 export function detalheLote(r) {
   if (!r) return "";

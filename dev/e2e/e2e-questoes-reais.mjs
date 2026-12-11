@@ -24,8 +24,8 @@ const PAGS = [
 ];
 const SO_QUESTOES = "Questão 1\nSEGREDOENUNCIADO único.\nA) SEGREDOALTERNATIVA\nB) SEGREDOALTERNATIVA\nGabarito: A";
 const alts = (certa) => [{ texto: certa, certa: true }, { texto: "Distrator um", certa: false }, { texto: "Distrator dois", certa: false }, { texto: "Distrator três", certa: false }];
-const qA = { trecho: A, enunciado: "Qual é o prazo da pretensão de reparação civil?", alternativas: alts("Prescreve em três anos"), justificativa: "A reparação civil prescreve em três anos." };
-const qB = { trecho: B, enunciado: "A inscrição indevida exige prova do prejuízo?", alternativas: alts("Não, o dano moral dispensa prova do prejuízo"), justificativa: "O dano moral dispensa prova do prejuízo." };
+const qA = { regras: [A, B], trecho: A, enunciado: "Qual é o prazo da pretensão de reparação civil?", alternativas: alts("Prescreve em três anos"), justificativa: "A reparação civil prescreve em três anos." };
+const qB = { regras: [B, A], trecho: B, enunciado: "A inscrição indevida exige prova do prejuízo?", alternativas: alts("Não, o dano moral dispensa prova do prejuízo"), justificativa: "O dano moral dispensa prova do prejuízo." };
 const ceA = { trecho: A, afirmacao: "A pretensão de reparação civil prescreve em cinco anos.", gabarito: "errado", justificativa: "Prescreve em três anos." };
 const ceB = { trecho: B, afirmacao: "Na inscrição indevida em cadastro de inadimplentes, o dano moral dispensa prova do prejuízo.", gabarito: "certo", justificativa: "O dano moral dispensa prova do prejuízo." };
 

@@ -4,6 +4,7 @@
 // O que já foi usado sai das próprias questões guardadas (o `trecho` de apoio): nada novo é gravado.
 // Puro: usado pelo store, por fontes-multi e pelos testes.
 import { temTeoria } from "./questoes-reais.js";
+import { pontuar } from "./relevancia.js";
 
 // Partes por lote (um pedido à IA para cada): espalha as 5 questões do padrão e cabe na chave gratuita.
 export const MAX_PARTES = 5;
@@ -97,23 +98,33 @@ const FRACO = /\b(assinale|marque a|julgue)\b|\b(in)?corret[ao]s?( o que se afir
 export const pareceQuestao = (t) => FRACO.test(String(t || ""));
 
 // ---------- escolha ----------
-// `k` índices em ordem. Primeiro as partes menos usadas; dentro do mesmo uso, espalhadas do começo ao
-// fim. Sinal fraco vale um uso. Parte sem teoria (capa, links) só se não houver outra.
-export function escolherPartes(partes, k, questoes = []) {
+// `k` índices em ordem. Critério, nesta ordem:
+//  1. parte sem teoria (capa, links) só se não houver outra;
+//  2. com `termos` (do tópico pedido) que casam com alguma parte: SÓ as partes que falam dele (pode voltar
+//     menos que `k`: quem chama divide as questões entre elas); sem casamento, todas as partes;
+//  3. as menos usadas (sinal fraco de questão vale um uso);
+//  4. no mesmo uso: com termos, as que mais falam do tópico; sem termos, espalhadas do começo ao fim.
+// Partes que não entram neste lote não são descartadas: ficam menos usadas e vêm antes no próximo.
+export function escolherPartes(partes, k, questoes = [], termos = []) {
   const usos = usosPorParte(partes, questoes);
+  const nota = partes.map((p) => (termos.length ? pontuar(p, termos) : 0));
+  const relevancia = nota.some((x) => x > 0);
   const niveis = new Map();
   partes.forEach((p, i) => {
-    const v = temTeoria(p) ? usos[i] + (pareceQuestao(p) ? 1 : 0) : Infinity;
+    const v = temTeoria(p) ? usos[i] + (pareceQuestao(p) ? 1 : 0) + (relevancia && !nota[i] ? 1000 : 0) : Infinity;
     if (!niveis.has(v)) niveis.set(v, []);
     niveis.get(v).push(i);
   });
   const sel = [];
   for (const v of [...niveis.keys()].sort((a, b) => a - b)) {
-    if (v === Infinity && sel.length) break;
+    if ((v === Infinity || (relevancia && v >= 1000)) && sel.length) break;
     const g = niveis.get(v), falta = k - sel.length;
     if (falta <= 0) break;
     if (g.length <= falta) sel.push(...g);
+    else if (relevancia) sel.push(...[...g].sort((a, b) => nota[b] - nota[a] || a - b).slice(0, falta));
     else for (let i = 0; i < falta; i++) sel.push(g[Math.floor(((i + 0.5) * g.length) / falta)]);
   }
   return sel.sort((a, b) => a - b);
 }
+// Houve tópico que casou com alguma parte? (diz à tela por que estas partes e não outras)
+export const escolhaPorTopico = (partes, termos) => !!termos.length && partes.some((p) => pontuar(p, termos) > 0);

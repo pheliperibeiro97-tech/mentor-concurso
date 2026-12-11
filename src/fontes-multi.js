@@ -12,6 +12,7 @@
 // `partes` (cada uma cabe num pedido à IA) — os geradores dividem a quantidade entre as partes.
 import { MARCA, tirarConhecidas, separarPaginas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, erroSemTeoria } from "./questoes-reais.js";
 import { semSumario, usosPorParte, pareceQuestao } from "./partes-material.js";
+import { termosDoFoco, pontuar } from "./relevancia.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { carregarTranscricao, transcricaoEmMemoria, trechosParaBusca, fmtTempo } from "./transcricao.js";
 
@@ -244,24 +245,8 @@ export function fatiarSecoes(secoes) {
 }
 
 // ---------------------------------------------------------------- relevância pelo foco
-const VAZIAS = new Set("a o e é de da do das dos em no na nos nas um uma uns umas por para com sem que se ao aos à às ou como mais menos sobre entre seu sua seus suas pelo pela pelos pelas art lei".split(" "));
-const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-export function termosDoFoco(foco) {
-  return [...new Set(norm(foco).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !VAZIAS.has(w)))];
-}
-// Pontuação de um trecho: ocorrências de cada termo (raiz de 5 letras, para pegar plurais e
-// flexões: «prescricao» casa «prescricional»), com bônus quando vários termos aparecem juntos.
-export function pontuar(texto, termos) {
-  if (!termos.length) return 0;
-  const t = norm(texto);
-  let soma = 0, distintos = 0;
-  for (const w of termos) {
-    const raiz = w.length > 6 ? w.slice(0, Math.max(5, w.length - 3)) : w;
-    const n = t.split(raiz).length - 1;
-    if (n) { distintos++; soma += Math.min(n, 8); }
-  }
-  return soma * (1 + distintos / termos.length);
-}
+// Em relevancia.js (as partes do material usam a mesma regra); reexportado para quem já importava daqui.
+export { termosDoFoco, pontuar } from "./relevancia.js";
 
 // Escolhe os trechos dentro do orçamento. Com foco: os mais relevantes, mas cada fonte que tem
 // algo relevante garante ao menos uma parte do orçamento. Sem foco: amostra proporcional

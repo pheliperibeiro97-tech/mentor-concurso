@@ -20,9 +20,9 @@ const C = "A responsabilidade objetiva dispensa a demonstração de culpa do age
 const CURTA = `FONTE CURTA SINTÉTICA. ${A}. ${B}.`;
 const COMPLETA = `FONTE COMPLETA SINTÉTICA. ${A}. ${B}. ${C}.`;
 const alts = (certa) => [{ texto: certa, certa: true }, { texto: "Distrator um", certa: false }, { texto: "Distrator dois", certa: false }, { texto: "Distrator três", certa: false }];
-const qA = { trecho: A, enunciado: "Qual é o prazo da pretensão de reparação civil?", alternativas: alts("Prescreve em três anos"), justificativa: "A reparação civil prescreve em três anos." };
-const qB = { trecho: B, enunciado: "João foi inscrito indevidamente em cadastro de inadimplentes. Precisa provar o prejuízo?", alternativas: alts("Não, o dano moral dispensa prova do prejuízo"), justificativa: "Na inscrição indevida, o dano moral dispensa prova do prejuízo." };
-const qC = { trecho: C, enunciado: "O que caracteriza a responsabilidade objetiva?", alternativas: alts("A dispensa da demonstração de culpa"), justificativa: "A responsabilidade objetiva dispensa a culpa." };
+const qA = { regras: [A, B], trecho: A, enunciado: "Qual é o prazo da pretensão de reparação civil?", alternativas: alts("Prescreve em três anos"), justificativa: "A reparação civil prescreve em três anos." };
+const qB = { regras: [B, A], trecho: B, enunciado: "João foi inscrito indevidamente em cadastro de inadimplentes. Precisa provar o prejuízo?", alternativas: alts("Não, o dano moral dispensa prova do prejuízo"), justificativa: "Na inscrição indevida, o dano moral dispensa prova do prejuízo." };
+const qC = { regras: [C, A], trecho: C, enunciado: "O que caracteriza a responsabilidade objetiva?", alternativas: alts("A dispensa da demonstração de culpa"), justificativa: "A responsabilidade objetiva dispensa a culpa." };
 // As que a conferência tem de barrar: sem gabarito, trecho inventado, artigo fora da fonte, repetida.
 const RUINS = [
   { ...qC, enunciado: "RUIM sem gabarito?", alternativas: alts("x").map((a) => ({ texto: a.texto, certa: false })) },
@@ -30,7 +30,7 @@ const RUINS = [
   { ...qA, enunciado: "RUIM artigo fora da fonte?", justificativa: "Conforme o art. 944." },
   { ...qA, enunciado: "RUIM repetida?" },
 ];
-const item = (trecho, afirmacao, gabarito, justificativa) => ({ trecho, afirmacao, gabarito, justificativa });
+const item = (trecho, afirmacao, gabarito, justificativa) => ({ regras: [trecho, trecho === A ? B : A], trecho, afirmacao, gabarito, justificativa }); // regras: o nível difícil combina duas frases
 const ceA = item(A, "A pretensão de reparação civil prescreve em cinco anos.", "errado", "Prescreve em três anos.");
 const ceB = item(B, "Na inscrição indevida em cadastro de inadimplentes, o dano moral dispensa prova do prejuízo.", "certo", "O dano moral dispensa prova do prejuízo.");
 const ceRuim = item(C, "RUIM sem gabarito", "", "x");
