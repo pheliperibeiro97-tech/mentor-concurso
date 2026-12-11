@@ -707,6 +707,20 @@ export function resumoTooltipLote(r) {
   const retirouQ = Boolean(cob.retirouQuestoes || r.questoesRetiradas);
   return `Teoria aproveitável do escopo${retirouQ ? " (sem questões de prova)" : ""}. Clique para detalhes.`;
 }
+export function blocosDetalheLote(r) {
+  if (!r) return [];
+  const s = Math.max(1, Math.round(r.ms / 1000));
+  const custo = r.usd ? `custo estimado de US$ ${r.usd.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} (sem cobrança na chave gratuita)` : "sem custo por uso";
+  const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
+  const cobTxt = [cob, !r.cobertura && r.questoesRetiradas ? "As questões de prova reconhecidas no material não foram enviadas à IA." : ""].filter(Boolean).join(" ");
+  const revTxt = [resumoRevisaoCegaLote(r.revisaoCega), limiteChecagem(comFonteNoLote(r)), "Em caso de dúvida, confira o gabarito na fonte."].filter(Boolean).join(" ");
+  const gerTxt = [avisoTroca(r), `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}.`].filter(Boolean).join(" ");
+  return [
+    cobTxt ? { rotulo: "Cobertura", texto: cobTxt } : null,
+    revTxt ? { rotulo: "Revisão", texto: revTxt } : null,
+    gerTxt ? { rotulo: "Geração", texto: gerTxt } : null,
+  ].filter(Boolean);
+}
 export function detalheLote(r) {
   if (!r) return "";
   const s = Math.max(1, Math.round(r.ms / 1000));

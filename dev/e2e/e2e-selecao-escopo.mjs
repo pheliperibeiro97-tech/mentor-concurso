@@ -430,6 +430,28 @@ ok("Sobrecarga (60 blocos) respeita <= 24k, separa incluídos/fora nos 2 payload
   && todosUsadosGen8 && todosUsadosRev8 && nenhumForaGen8 && nenhumForaRev8 && tipCurtoOk8 && detalheTemAmbos8,
   JSON.stringify({ nChamadas: chamadas.length, fonteLen8, usadas: cob8.secoesUsadas, fora: cob8.secoesFora, tipCurto: r8.tipCurto, detalheTemAmbos8 }));
 
+// 9. Celular 390x844: painel estruturado em 3 blocos curtos, rolagem até o fim acima da barra inferior e fechamento funcional
+await p.setViewportSize({ width: 390, height: 844 });
+await p.waitForTimeout(150);
+const mob9 = await p.evaluate(() => {
+  const itens = document.querySelectorAll(".lote-banner .lote-detalhe-item").length;
+  const fechar = document.querySelector(".lote-banner .lote-detalhe-fechar");
+  if (fechar) fechar.scrollIntoView({ block: "center" });
+  const fr = fechar ? fechar.getBoundingClientRect() : null;
+  const nav = document.querySelector(".bottom-nav, nav.mobile-nav, .mob-nav, [data-mobile-nav]");
+  const nr = nav ? nav.getBoundingClientRect() : { top: 844 };
+  return { itens, fecharVisivel: Boolean(fr && fr.top >= 0 && fr.bottom <= nr.top), frBottom: fr ? Math.round(fr.bottom) : null, navTop: Math.round(nr.top) };
+});
+await p.click(".lote-banner .lote-detalhe-fechar");
+await p.waitForTimeout(100);
+const fechou9 = await p.evaluate(() => ({
+  semPainel: !document.querySelector(".lote-banner .lote-detalhe"),
+  expanded: document.querySelector(".lote-banner .lote-info-btn")?.getAttribute("aria-expanded") || "",
+}));
+ok("Celular 390px: painel em 3 blocos rola até o fim acima da barra inferior e fecha pelo botão Ocultar detalhes",
+  mob9.itens === 3 && mob9.fecharVisivel && fechou9.semPainel && fechou9.expanded === "false",
+  JSON.stringify({ ...mob9, ...fechou9 }));
+
 ok("sem erro de JavaScript", erros.length === 0, erros.join(" | "));
 await ctx.close();
 const falhas = res.filter((x) => x.startsWith("FALHA"));
