@@ -3,7 +3,7 @@ import { SELO } from "./ia.js";
 import { esc , humanizarErroIA } from "./util.js";
 import { icone } from "./icones.js";
 import { disciplinaDoDocumento, tituloCurtoDoc, ordenarDocumentos, rotuloDocumento, GRUPO_AVULSOS } from "./estrutura.js";
-import { NIVEIS_DIFICULDADE } from "./niveis.js";
+import { NIVEIS_DIFICULDADE, normalizarDificuldade } from "./niveis.js";
 
 // Ícone de impressora — Lucide único (Fase 0: fim do SVG desenhado à mão em paralelo).
 export const iconImprimir = icone("printer", "ico-print");
@@ -778,13 +778,14 @@ export function pedirNumero(
   // formato: "mc"|"ce" }. Sem valor fixo, usa a última escolha da pessoa (fica no aparelho).
   const CHAVE_FMT = "mentor_formato_questao";
   let formatoSel = formato === "mc" || formato === "ce" ? formato : (() => { try { return localStorage.getItem(CHAVE_FMT) || "mc"; } catch { return "mc"; } })();
+  const nivelInicial = normalizarDificuldade(nivelPadrao);
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
     const blocoNivel = nivel
       ? `<div class="num-linha">Nível
           <div class="nivel-chips" role="group" aria-label="Nível de dificuldade">
-            ${NIVEIS_DIFICULDADE.map((nv) => `<button type="button" class="chip${nv.v === nivelPadrao ? " on" : ""}" data-nivel="${nv.v}" aria-pressed="${nv.v === nivelPadrao}">${nv.rot}</button>`).join("")}
+            ${NIVEIS_DIFICULDADE.map((nv) => `<button type="button" class="chip${nv.v === nivelInicial ? " on" : ""}" data-nivel="${nv.v}" aria-pressed="${nv.v === nivelInicial}">${nv.rot}</button>`).join("")}
           </div>
         </div>`
       : "";
@@ -813,7 +814,7 @@ export function pedirNumero(
     const input = ov.querySelector(".num-input");
     input.focus();
     input.select();
-    let nivelSel = nivelPadrao;
+    let nivelSel = nivelInicial;
     const clamp = (v) => Math.max(min, Math.min(max, v));
     const ler = () => {
       const v = parseInt(input.value, 10);

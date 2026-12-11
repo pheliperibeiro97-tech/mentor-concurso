@@ -4,6 +4,7 @@ import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js"
 import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita } from "./questoes-conferencia.js";
 import { extrairCitacoes } from "./citacoes.js";
 import { montarConversa } from "./chat-contexto.js";
+import { normalizarDificuldade } from "./niveis.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
 //
 // Filosofia (igual ao resto do app): IA é orquestrador, não oráculo. Todo conteúdo
@@ -446,7 +447,7 @@ function focoTopico(topico) {
 // Calibragem da dificuldade. Aceita "facil" | "medio" | "dificil" | "muito_dificil" |
 // (default medio).
 function nivelDiretriz(dificuldade) {
-  const d = String(dificuldade || "medio").toLowerCase();
+  const d = normalizarDificuldade(dificuldade);
   if (d === "facil") {
     return ` Nível de dificuldade: FÁCIL. Cobre literalidade e conceitos diretos ` +
       `(definições, regra geral), sem pegadinhas.`;
@@ -468,7 +469,7 @@ function nivelDiretriz(dificuldade) {
 // (RECONSTRUCAO/45_PROPOSTA_GERADOR, seção 6). Cada questão declara em "regras" as frases do conteúdo de
 // que a pessoa precisa; o código confere que existem e que são quantas o nível pede (MIN_REGRAS).
 function nivelQuestao(dificuldade) {
-  const d = String(dificuldade || "medio").toLowerCase();
+  const d = normalizarDificuldade(dificuldade);
   const regras = (k) => ` Em "regras", copie LITERALMENTE ${k} do conteúdo de que a pessoa precisa para responder.`;
   if (d === "facil") return " NÍVEL FÁCIL: a pessoa só precisa RECONHECER uma regra que o conteúdo diz de forma explícita " +
     "(definição, regra geral, prazo). Enunciado direto e curto; as opções erradas trocam um elemento da regra por outro do mesmo assunto." + regras("a frase");
@@ -499,7 +500,7 @@ const SEQUENCIA_FORMAS = {
 };
 let giroFormas = 0;
 export function formasDoPedido(n, dificuldade, inicio = giroFormas++) {
-  const d = String(dificuldade || "medio").toLowerCase();
+  const d = normalizarDificuldade(dificuldade);
   const seq = SEQUENCIA_FORMAS[d] || SEQUENCIA_FORMAS.medio;
   return Array.from({ length: n }, (_, i) => seq[(inicio + i) % seq.length]);
 }
@@ -538,6 +539,7 @@ export function falhaDaIA(e) {
 export const FALHA_GENERICA = { motivo: "houve um erro que não consegui identificar", acao: "Tente de novo ou ajuste o pedido.", config: false };
 // `existentes`: questões já guardadas, comparadas aqui no aparelho (não vão à IA).
 async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, lista, existentes = [] }) {
+  const nivel = normalizarDificuldade(dificuldade);
   const lote = loteAtual();
   const ce = formato === "ce";
   const modeloPedido = (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "";
@@ -549,7 +551,7 @@ async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, li
     const falta = n - aceitos.length;
     const { system, user, esquema } = montar({ n: falta, cotas: resta(), aceitos, descartados });
     const out = await chamar(cfg, { system, user, json: true, temperature: 0.5, esquema, registro: chamadas });
-    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta(), dificuldade });
+    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta(), dificuldade: nivel });
     aceitos = [...aceitos, ...r.aceitos];
     descartados.push(...r.descartados);
     motivo = (!Array.isArray(out) && out && String(out.motivo || "").trim()) || motivo;
@@ -569,7 +571,7 @@ async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, li
   if (ce) { lote.certos += aceitos.filter((x) => x.certo).length; lote.errados += aceitos.filter((x) => !x.certo).length; }
   lote.conferencias.push({ pedidos: n, aceitos: aceitos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido, comFonte: fonte !== null });
   // `geracao` marca o que nasceu da IA; o store completa com modelo, tempo e custo do lote.
-  const geracao = { nivelPedido: dificuldade, checagem: checagemFeita(fonte !== null) };
+  const geracao = { nivelPedido: nivel, checagem: checagemFeita(fonte !== null) };
   return aceitos.map((q) => (ce
     ? { afirmacao: q.afirmacao, certo: q.certo, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }
     : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }))(embaralhar(q))));
@@ -662,6 +664,7 @@ export function citaNumeroNormativo(...textos) {
 // Devolve { questoes, pedidas, geradas, descartadas } — os contadores servem para a tela dizer
 // a verdade quando sobrou menos do que foi pedido, em vez de completar com o que foi barrado.
 export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", existentes = [] }) {
+  const nivel = normalizarDificuldade(dificuldade);
   const ehCE = formato === "ce";
   // Não há regra mandando "evitar matéria de reforma recente": ela existiu aqui e foi removida.
   // Era inverificável e, pior, SILENCIOSA — se você pede a nova lei de licitações, o modelo
@@ -683,7 +686,7 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
         "plausíveis, só uma correta; não escreva letras nas alternativas nem cite alternativas por letra ou posição") +
     ";\n" +
     "(4) responda exclusivamente em JSON válido, sem comentários." +
-    diretrizesIA({ topico: assunto, dificuldade });
+    diretrizesIA({ topico: assunto, dificuldade: nivel });
   const user = ehCE
     ? `Tema: ${assunto}\n\n` +
       `Gere ${n + 3} itens CERTO/ERRADO sobre esse tema, seguindo as regras, metade com gabarito certo e metade errado.\n` +
@@ -727,7 +730,7 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
   const finais = (ehCE ? limpas.filter((q) => resta[q.certo ? "certo" : "errado"]-- > 0) : limpas).slice(0, n);
   if (finais.length < n) for (let i = finais.length; i < limpas.length; i++) descartados.push({ tipo: "equilibrio", motivo: "passou da cota" });
   loteAtual().conferencias.push({ pedidos: n, aceitos: finais.length, descartados, falha: null, motivo: "", corrigiu: false, chamadas, comFonte: false, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
-  const geracao = { nivelPedido: dificuldade, checagem: checagemFeita(false) };
+  const geracao = { nivelPedido: nivel, checagem: checagemFeita(false) };
   const temFontes = usaWeb && fontesWeb.length > 0;
   return {
     // O selo sai daqui decidido: "web" só quando a busca REALMENTE trouxe links; "semfonte"
@@ -987,7 +990,7 @@ export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade
     "(aplicar a exceção a um caso concreto). Lembrança direta não é difícil: só é difícil aplicar uma regra " +
     "a um caso concreto ou contrastar conceitos; enumerar hipóteses, requisitos ou circunstâncias, ou enunciar a " +
     "regra em abstrato, é \"lembranca\"." +
-    (["dificil", "muito_dificil"].includes(String(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
+    (["dificil", "muito_dificil"].includes(normalizarDificuldade(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
     "o máximo de aplicação a casos concretos e de contraste que o conteúdo sustentar; se não der para todos, complete " +
     "com lembrança marcada como \"lembranca\" e diga em \"motivo\" quantos difíceis o conteúdo sustenta." : "");
   const user =
@@ -3132,7 +3135,7 @@ export async function interpretarComando(cfg, { pergunta, conversa = "", topicos
     '"resuma o tópico X" → criar_resumo; "gere 5 questões de Y" → criar_questoes; "faça flashcards de Z" → criar_flashcards.\n' +
     "Se for COMANDO, escolha UMA ação e extraia os parâmetros. AÇÕES:\n" +
     "- criar_flashcards {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome do tópico/material/resumo OU a referência do dispositivo, ex.: 'art. 37 CF' | 'Súmula 473 STF'>, n:<1-20>, dificuldade:'facil'|'medio'|'dificil'|'muito_dificil'}\n" +
-    "- criar_questoes {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome ou referência do dispositivo>, n:<1-20>, dificuldade, formato:'mc'|'ce'}\n" +
+    "- criar_questoes {origem:'topico'|'material'|'resumo'|'lei'|'juris'|'anexos', alvo:<nome ou referência do dispositivo>, n:<1-20>, dificuldade:'facil'|'medio'|'dificil'|'muito_dificil', formato:'mc'|'ce'}\n" +
     "- criar_resumo {origem:'material'|'flashcards'|'erros'|'lei'|'juris'|'anexos', alvo:<nome do tópico ou 'todos'>}\n" +
     "- criar_meta_leitura {tipo:'lei'|'juris', referencia:<texto, ex.: 'ler art. 1º a 20 da CF' | 'ler os informativos 810-815 do STJ'>} (cria uma meta de leitura na aba Metas, que vira tarefa no Planejamento)\n" +
     "- criar_mapa_mental {alvo:<nome do tópico>, origem:'topico'|'anexos'}\n" +

@@ -274,7 +274,7 @@ export async function executarComando(store, app, acao, params = {}) {
       const lote = store.iniciarLoteGeracao(rot);
       let r;
       try {
-        r = await store.gerarQuestoesSemFonte(assunto, clampInt(p.n, 1, 20, 5), p.dificuldade, !!p.web, p.formato === "ce" ? "ce" : "mc");
+        r = await store.gerarQuestoesSemFonte(assunto, clampInt(p.n, 1, 20, 5), dif(p.dificuldade), !!p.web, p.formato === "ce" ? "ce" : "mc");
       } finally {
         store.encerrarLoteGeracao();
       }

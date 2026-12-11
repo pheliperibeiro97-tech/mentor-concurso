@@ -8,6 +8,7 @@
 // defensável, nem que o nível pedido tenha sido atingido. Por isso nada aqui se chama «conferida».
 // Puro: usado pelo ia-provider, pelo store e pelos testes.
 import { normalizar, radicais, jaccard, contido } from "./flashcards-fonte.js";
+import { normalizarDificuldade } from "./niveis.js";
 
 export const ALTERNATIVAS_MC = 4;
 
@@ -218,7 +219,7 @@ export function copiaDoMaterial(q, fonte) {
 
 // Devolve { aceitos, descartados: [{ tipo, motivo }] }.
 export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null, dificuldade = "medio" } = {}) {
-  const precisa = MIN_REGRAS[String(dificuldade || "medio").toLowerCase()] || 1;
+  const precisa = MIN_REGRAS[normalizarDificuldade(dificuldade)] || 1;
   const ce = formato === "ce";
   const aceitos = [], descartados = [];
   const fora = (tipo, motivo) => descartados.push({ tipo, motivo });

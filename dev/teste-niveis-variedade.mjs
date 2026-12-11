@@ -118,14 +118,19 @@ ok(Q.conferirItens([{ ...nova, alternativas: [{ texto: "Trinta dias.", certa: tr
 ok(!Q.copiaDoMaterial({ enunciado: "Assinale a correta sobre o prazo.", alternativas: ["a", "b", "c", "d"] }, PROVA), "enunciado curto não é tratado como cópia");
 
 // ---------- normalização e variedade ----------
+ok(NIVEL.normalizarDificuldade("facil") === "facil" && NIVEL.normalizarDificuldade("Fácil") === "facil", "normaliza fácil (código e rótulo)");
+ok(NIVEL.normalizarDificuldade("medio") === "medio" && NIVEL.normalizarDificuldade("Médio") === "medio" && NIVEL.normalizarDificuldade("Média") === "medio", "normaliza médio e legado Média");
+ok(NIVEL.normalizarDificuldade("dificil") === "dificil" && NIVEL.normalizarDificuldade("Difícil") === "dificil", "normaliza difícil (código e rótulo)");
 ok(NIVEL.normalizarDificuldade("muito_dificil") === "muito_dificil", "chat mantém o nível muito difícil");
-ok(NIVEL.normalizarDificuldade("muito difícil") === "muito_dificil", "chat normaliza o rótulo muito difícil");
-ok(NIVEL.normalizarDificuldade("avancada") === "muito_dificil", "chat mapeia preferência Avançada antiga para muito difícil");
+ok(NIVEL.normalizarDificuldade("  Muito difícil  ") === "muito_dificil" && NIVEL.normalizarDificuldade("muito-difícil") === "muito_dificil", "normaliza rótulo muito difícil com espaços e hífen");
+ok(NIVEL.normalizarDificuldade("avancada") === "muito_dificil" && NIVEL.normalizarDificuldade("Avançada") === "muito_dificil", "mapeia preferência Avançada antiga para muito difícil");
+ok(NIVEL.rotuloDificuldade("avancada") === "Muito difícil" && NIVEL.rotuloDificuldade("Média") === "Médio" && NIVEL.rotuloDificuldade("dificil") === "Difícil", "rotuloDificuldade devolve o rótulo canônico");
 const f1 = IA.formasDoPedido(5, "medio", 0), f2 = IA.formasDoPedido(5, "medio", 1);
 ok(f1.length === 5 && new Set(f1).size >= 3, "um lote médio mistura formas: " + f1);
 ok(f1.join() !== f2.join(), "pedidos seguidos começam em formas diferentes");
 ok(IA.formasDoPedido(5, "facil", 0).includes("incorreta") && !["medio", "dificil", "muito_dificil"].some((d) => IA.formasDoPedido(5, d, 0).includes("incorreta")), "«assinale a incorreta» só no fácil");
 ok(IA.formasDoPedido(5, "dificil", 0).filter((f) => f === "caso").length >= 3, "difícil puxa para caso concreto");
+ok(IA.formasDoPedido(5, "avancada", 0).join() === IA.formasDoPedido(5, "muito_dificil", 0).join(), "avancada usa as mesmas formas de muito_dificil");
 
 // ---------- o pedido à IA ----------
 const cfg = { iaProvider: "gemini", iaKey: "chave-falsa", iaModelo: "" };
@@ -138,8 +143,41 @@ const { fechar } = Q.abrirLote();
 const out = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor", n: 1, dificuldade: "dificil", topico: "Vícios" });
 fechar();
 ok(out.length === 1, "difícil com duas regras passa pelo motor inteiro");
+ok(out[0].geracao && out[0].geracao.nivelPedido === "dificil", "questão gerada preserva geracao.nivelPedido");
 ok(/COMBINAR DOIS pontos/.test(corpo) && /Forma da questão/.test(corpo) && /NÃO os copie/.test(corpo) && /"regras"/.test(corpo), "o pedido leva nível, forma, proibição de cópia e o campo regras");
 ok(!/NÍVEL DE DIFICULDADE: DIFÍCIL\. Explore pegadinhas/.test(corpo), "o texto antigo de nível (pegadinhas) saiu das questões");
+
+// Avançada legada não cai em médio no prompt: vai como MUITO DIFÍCIL e exige 3 regras
+globalThis.fetch = async (url, o) => {
+  corpo = String(o && o.body);
+  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questoes: [questao([R1, R2, R3])] }) }] } }] }), { status: 200 });
+};
+const loteAv = Q.abrirLote();
+const outAv = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor", n: 1, dificuldade: "avancada", topico: "Vícios" });
+loteAv.fechar();
+ok(outAv.length === 1 && outAv[0].geracao?.nivelPedido === "muito_dificil", "avancada legada normaliza para muito_dificil na geração");
+ok(/ENCADEAR TRÊS pontos/.test(corpo) && !/NÍVEL MÉDIO/.test(corpo), "avancada legada pede MUITO DIFÍCIL no prompt (não cai em médio)");
+
+// C/E preserva geracao.nivelPedido
+globalThis.fetch = async (url, o) => {
+  corpo = String(o && o.body);
+  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ itens: [{ regras: [R1, R2], trecho: R2, afirmacao: "Em produto durável com vício oculto, o prazo decadencial de noventa dias inicia-se no momento em que ficar evidenciado o defeito.", gabarito: "certo", justificativa: "Vício oculto em produto durável: noventa dias contados de quando ficar evidenciado o defeito." }] }) }] } }] }), { status: 200 });
+};
+const loteCE = Q.abrirLote();
+const outCE = await IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "Consumidor", n: 1, dificuldade: "Difícil", topico: "Vícios" });
+loteCE.fechar();
+ok(outCE.length === 1 && outCE[0].geracao?.nivelPedido === "dificil", "C/E normaliza e preserva geracao.nivelPedido");
+
+// gerarQuestoesSemFonte normaliza dificuldade legada ("avancada") no prompt e nos metadados
+globalThis.fetch = async (url, o) => {
+  corpo = String(o && o.body);
+  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questoes: [{ enunciado: "Qual distinção conceitual separa responsabilidade objetiva e subjetiva no direito civil?", alternativas: ["A objetiva dispensa culpa", "A objetiva exige dolo", "A subjetiva dispensa nexo", "Ambas dispensam dano"], correta: 0 }] }) }] } }] }), { status: 200 });
+};
+const loteSF = Q.abrirLote();
+const outSF = await IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 1, dificuldade: "avancada", formato: "mc" });
+loteSF.fechar();
+ok(outSF.questoes.length === 1 && outSF.questoes[0].geracao?.nivelPedido === "muito_dificil", "sem fonte normaliza avancada para muito_dificil nos metadados");
+ok(/MUITO DIFÍCIL/.test(corpo) && !/Nível de dificuldade: MÉDIO/.test(corpo), "sem fonte com avancada pede MUITO DIFÍCIL no prompt (não cai em médio)");
 
 if (erros.length) { console.error("FALHAS:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("niveis-variedade: tudo certo.");

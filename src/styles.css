@@ -1985,7 +1985,7 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .questao-ref { margin-top: 8px; }
 .nivel-badge { font-size: var(--fs-2xs); padding: 1px 8px; border-radius: 20px; font-weight: var(--fw-medium); }
 .nivel-fácil, .nivel-facil { background: var(--tint-green-bg); color: var(--ink-verde); }
-.nivel-média, .nivel-media { background: #fef9c3; color: #a16207; }
+.nivel-média, .nivel-media, .nivel-médio, .nivel-medio { background: #fef9c3; color: #a16207; }
 .nivel-difícil, .nivel-dificil { background: #fee2e2; color: var(--ink-vermelho); }
 .nivel-muito-difícil, .nivel-muito-dificil { background: #fecaca; color: #991b1b; }
 .nivel-avançada, .nivel-avancada { background: #ede9fe; color: #6d28d9; }
@@ -4826,8 +4826,10 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 [data-tema="escuro"] .atalho-r { border-color: rgba(251,191,36,0.35); }
 [data-tema="escuro"] .atalho-r:hover { background: var(--surface-3); border-color: var(--warn); }
 [data-tema="escuro"] .alt-btn:hover .alt-letra { background: var(--surface-3); border-color: var(--primary); color: var(--primary-l); }
-[data-tema="escuro"] .nivel-média, [data-tema="escuro"] .nivel-media { background: var(--warn-soft); color: var(--warn); }
+[data-tema="escuro"] .nivel-média, [data-tema="escuro"] .nivel-media, [data-tema="escuro"] .nivel-médio, [data-tema="escuro"] .nivel-medio { background: var(--warn-soft); color: var(--warn); }
 [data-tema="escuro"] .nivel-difícil, [data-tema="escuro"] .nivel-dificil { background: var(--danger-soft); }
+[data-tema="escuro"] .nivel-muito-difícil, [data-tema="escuro"] .nivel-muito-dificil { background: var(--danger-soft); color: var(--danger); }
+[data-tema="escuro"] .nivel-avançada, [data-tema="escuro"] .nivel-avancada { background: var(--tint-violet-bg, rgba(139, 92, 246, 0.18)); color: var(--tint-violet-ink, #c4b5fd); }
 [data-tema="escuro"] .ia-comentario { border-color: rgba(251,191,36,0.35); }
 /* Telas de estudo/prática */
 [data-tema="escuro"] .ls-item.ls-memoria { background: linear-gradient(90deg, rgba(139,92,246,0.12), var(--surface) 70%); border-left-color: #a78bfa; }
