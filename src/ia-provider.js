@@ -1182,20 +1182,63 @@ export async function extrairQuestoesPDF(cfg, { texto, formato = "mc", n = 60, l
 // TRECHO da fonte que o sustenta; o app confere (flashcards-fonte.js) e descarta repetição e
 // acréscimo. Fonte curta demais NÃO é completada: a IA devolve menos e diz quantos cabem.
 // Devolve o array dos aceitos, com .pedidos, .descartados e .limite (o que a IA declarou).
-export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico }) {
+function nivelFlashcard(dificuldade) {
+  const d = normalizarDificuldade(dificuldade);
+  if (d === "facil") {
+    return " Nível pedido: FÁCIL (Lembrar). Uma única ideia examinável por cartão: conceito, prazo, requisito ou regra direta do conteúdo, com frente objetiva e verso curto.";
+  }
+  if (d === "medio") {
+    return " Nível pedido: MÉDIO (Explicar ou aplicar). Prefira perguntas que peçam o porquê, o efeito jurídico, a consequência prática ou a aplicação direta de uma regra do conteúdo, com resposta direta e fundamento curto.";
+  }
+  if (d === "dificil") {
+    return " Nível pedido: DIFÍCIL (Distinguir ou aplicar a caso concreto). Faça o máximo de casos concretos (com sujeito e fato narrado antes da pergunta) ou contrastes explícitos entre dois pontos/exceções do conteúdo. Enumeração ou definição em abstrato é \"lembranca\", não difícil; se o conteúdo não sustentar todos nesse nível, complete com \"lembranca\" marcada honestamente e explique em \"motivo\".";
+  }
+  return " Nível pedido: MUITO DIFÍCIL (Encadear 2 ou mais regras/exceções). Cada cartão desse nível deve ser um caso concreto ou contraste com UMA pergunta focada (evite juntar duas indagações separadas que deixem a resposta incompleta) que combine AO MENOS 2 regras ou trechos distintos do conteúdo (por exemplo, regra + exceção, prazo + causa obstativa/impeditiva/termo inicial, ou duas normas conjugadas). Regra crítica de completude: todo fato relevante narrado na frente que acione ressalva, exceção ou causa obstativa/interruptiva prevista no texto (ex.: reclamação ao fornecedor, inquérito civil, produto essencial) DEVE ser contemplado no verso; não introduza na frente um fato que altere a conclusão se o verso não o tratar. Copie em \"regras\" os 2 ou mais trechos literais distintos do conteúdo efetivamente combinados. Se o conteúdo não sustentar todos nesse nível, marque o tipo real dos demais e explique em \"motivo\".";
+}
+
+const ESQUEMA_FC = {
+  type: "OBJECT",
+  required: ["cards", "suportados", "motivo"],
+  properties: {
+    cards: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        required: ["conceito", "tipo", "regras", "frente", "verso", "trecho"],
+        propertyOrdering: ["conceito", "tipo", "regras", "frente", "verso", "trecho"],
+        properties: {
+          conceito: TXT,
+          tipo: { type: "STRING", enum: ["lembranca", "aplicacao", "contraste", "excecao"] },
+          regras: { type: "ARRAY", items: TXT },
+          frente: TXT,
+          verso: TXT,
+          trecho: TXT,
+        },
+      },
+    },
+    suportados: { type: "INTEGER" },
+    motivo: TXT,
+  },
+};
+
+export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico, feitas = [], existentes = [], motivoAnterior = "", limiteAceitos = n }) {
+  const dif = normalizarDificuldade(dificuldade);
+  const foco = topico ? ` Foque especificamente no tópico "${topico}".` : "";
   const system =
     "Você cria flashcards de estudo para concursos. Cada flashcard tem uma FRENTE (pergunta " +
-    "objetiva sobre um conceito examinável) e um VERSO (resposta correta e concisa). Baseie-se " +
+    "objetiva sobre um conceito examinável) e um VERSO (resposta correta, direta e concisa, em até 2 a 3 frases, com fundamento curto). Baseie-se " +
     "SOMENTE no conteúdo fornecido; não invente; não pergunte sobre metadados (autor, página, " +
     "nome de professor). Responda exclusivamente em JSON válido." +
-    diretrizesIA({ topico, dificuldade }) +
-    " REGRAS DA FONTE, que valem acima do nível de dificuldade: (1) cada cartão cobre um conceito " +
+    foco +
+    nivelFlashcard(dif) +
+    " REGRAS DA FONTE E QUALIDADE, que valem acima do nível de dificuldade: (1) cada cartão cobre um conceito " +
     "ou fato DIFERENTE; dois cartões sobre a mesma ideia, ainda que com perguntas diferentes, " +
     "são proibidos; (2) o verso só afirma o que o conteúdo diz: nada de artigo, prazo, " +
     "jurisprudência, definição legal ou generalização («em todos os casos», «sem distinção») que " +
     "o conteúdo não traga; a dificuldade muda a FORMA da pergunta (aplicação a um caso, exceção, " +
-    "contraste entre dois pontos do texto), nunca acrescenta conteúdo; (3) em cada cartão, copie " +
-    "em \"trecho\" a frase do conteúdo que sustenta o verso, literalmente; (4) se o conteúdo não " +
+    "contraste ou encadeamento de regras do texto), nunca acrescenta conteúdo; (3) em cada cartão, copie " +
+    "em \"trecho\" a frase do conteúdo que sustenta o verso, literalmente, e em \"regras\" as regras literais " +
+    "do conteúdo usadas (ao menos 2 distintas no nível muito difícil); (4) se o conteúdo não " +
     "sustenta a quantidade pedida sem repetir nem acrescentar, crie SÓ os que ele sustenta e diga " +
     "por quê em \"motivo\". Menos cartões é o resultado certo nesse caso. (5) Antes de reduzir, conte " +
     "os fatos distintos do conteúdo: cada prazo, regra, exceção, requisito ou efeito é um fato próprio, " +
@@ -1204,30 +1247,49 @@ export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade
     "(6) Não infira exclusividade nem generalidade: se o conteúdo diz que X produz um efeito, não " +
     "pergunte «qual é o ato (meio, causa) que» produz o efeito nem use «só», «somente», «apenas», " +
     "«único», «sempre», «nunca», «todos» ou «qualquer», a menos que o próprio conteúdo use; pergunte " +
-    "o que ele afirma (por exemplo, «Que efeito tem X sobre Y?»). (7) Marque em \"tipo\" o que o " +
+    "o que ele afirma (por exemplo, «Que efeito tem X sobre Y?»). (7) QUALIDADE: a frente NUNCA entrega " +
+    "a resposta; prefira uma pergunta focada (não empilhe duas perguntas cuja resposta omita condição relevante da fonte); " +
+    "se a frente narrar um fato que aciona exceção ou causa obstativa/interruptiva prevista no conteúdo, o verso obrigatoriamente " +
+    "contempla essa ressalva (ou formule o cenário de forma mais restrita); só faça pergunta de sim/não se o verso trouxer " +
+    "o motivo/fundamento (nunca responda apenas «Sim.» ou «Não.»); nunca comece o verso com «Incorreto.» ou «Correto.» em pergunta aberta. (8) Marque em \"tipo\" o que o " +
     "cartão exige, com honestidade: \"lembranca\" (recordar prazo, definição, regra), \"aplicacao\" " +
     "(resolver um caso concreto), \"contraste\" (distinguir dois pontos do conteúdo) ou \"excecao\" " +
     "(aplicar a exceção a um caso concreto). Lembrança direta não é difícil: só é difícil aplicar uma regra " +
     "a um caso concreto ou contrastar conceitos; enumerar hipóteses, requisitos ou circunstâncias, ou enunciar a " +
-    "regra em abstrato, é \"lembranca\"." +
-    (["dificil", "muito_dificil"].includes(normalizarDificuldade(dificuldade)) ? " Como o pedido é de cartões difíceis, faça " +
-    "o máximo de aplicação a casos concretos e de contraste que o conteúdo sustentar; se não der para todos, complete " +
-    "com lembrança marcada como \"lembranca\" e diga em \"motivo\" quantos difíceis o conteúdo sustenta." : "");
+    "regra em abstrato, é \"lembranca\".";
+  const blocoFeitas = Array.isArray(feitas) && feitas.length
+    ? `\n\nCARTÕES JÁ CRIADOS DESTE TRECHO (não repita estas ideias):\n- ${feitas.slice(0, 12).join("\n- ")}`
+    : "";
+  const blocoCorrecao = motivoAnterior
+    ? `\n\nAJUSTE DE REPOSIÇÃO: na tentativa anterior alguns cartões foram descartados (${motivoAnterior}). Gere novos cartões distintos corrigindo esses pontos.`
+    : "";
   const user =
     `Disciplina/contexto: ${contexto || "geral"}\n\n` +
     `Crie ${n} flashcards a partir do CONTEÚDO abaixo (menos, só se ele não tiver ${n} fatos distintos).\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
-    `Formato EXATO: {"cards":[{"conceito":"...","tipo":"lembranca|aplicacao|contraste|excecao","frente":"...","verso":"...","trecho":"..."}],"suportados":0,"motivo":""}`;
-  const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
+    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""${blocoFeitas}${blocoCorrecao}\n\n` +
+    `Formato EXATO: {"cards":[{"conceito":"...","tipo":"lembranca|aplicacao|contraste|excecao","regras":["..."],"frente":"...","verso":"...","trecho":"..."}],"suportados":0,"motivo":""}`;
+  const out = await chamar(cfg, { system, user, json: true, esquema: ESQUEMA_FC, temperature: 0.5 });
   const arr = Array.isArray(out) ? out : out.cards || [];
   const brutos = arr
     .filter((c) => c && c.frente && c.verso)
-    .map((c) => ({ frente: String(c.frente).trim(), verso: String(c.verso).trim(), conceito: c.conceito ? String(c.conceito) : "", trecho: c.trecho != null ? String(c.trecho) : null, nivel: c.tipo ? String(c.tipo) : "" }));
+    .map((c) => ({
+      frente: String(c.frente).trim(),
+      verso: String(c.verso).trim(),
+      conceito: c.conceito ? String(c.conceito) : "",
+      trecho: c.trecho != null ? String(c.trecho) : null,
+      regras: Array.isArray(c.regras) ? c.regras.map((x) => String(x || "").trim()).filter(Boolean) : [],
+      nivel: c.tipo ? String(c.tipo) : "",
+    }));
   const fonte = String(texto || "").slice(0, LIMITE_TEXTO_GERAR);
-  const { aceitos, descartados } = conferirFlashcards(brutos, fonte, n);
+  const { aceitos, descartados } = conferirFlashcards(brutos, fonte, limiteAceitos, { existentes });
   const limite = !Array.isArray(out) && out ? { suportados: Number(out.suportados) || null, motivo: String(out.motivo || "").trim() } : { suportados: null, motivo: "" };
   registrarConferencia({ pedidos: n, aceitos: aceitos.length, descartados, limite });
-  const res = aceitos.map((c) => ({ frente: c.frente, verso: c.verso, selo: "amarelo", nivel: c.nivel }));
+  const res = aceitos.map((c) => {
+    const item = { frente: c.frente, verso: c.verso, selo: "amarelo", nivel: c.nivel, trecho: c.trecho || null, conceito: c.conceito || "" };
+    if (typeof c._regrasValidas === "number") Object.defineProperty(item, "_regrasValidas", { value: c._regrasValidas, enumerable: false, configurable: true });
+    if (typeof c._faixa === "number") Object.defineProperty(item, "_faixa", { value: c._faixa, enumerable: false, configurable: true });
+    return item;
+  });
   res.pedidos = n; res.descartados = descartados; res.limite = limite;
   return res;
 }

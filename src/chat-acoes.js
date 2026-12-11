@@ -216,7 +216,7 @@ function concluirFlashcards(store, app, adiado, n, rot, sufixo, extra = "", difi
     if (lista.length) app.navigate("flashcards", { lote, loteRotulo: rot });
     return lista.length;
   };
-  const usouIA = adiado.conferencias.length > 0;
+  const usouIA = adiado.conferencias.length > 0 || !!adiado.falha;
   if (!usouIA) {
     const k = gravarLista(adiado.cards.slice(0, n));
     return `Criei ${k} ${k === 1 ? "flashcard" : "flashcards"} ${sufixo}.${extra}`;
@@ -230,7 +230,7 @@ function concluirFlashcards(store, app, adiado, n, rot, sufixo, extra = "", difi
     const k = gravarLista(escolha === "misto" ? plano.misto : plano.paraCriar);
     return textoGravado(plano, escolha, k) + extra;
   };
-  throw Object.assign(new Error("FONTE_CURTA"), { code: "FONTE_CURTA", fonteCurta: { plano, origem, gravar } });
+  throw Object.assign(new Error("FONTE_CURTA"), { code: "FONTE_CURTA", fonteCurta: { plano, origem: { ...origem, semRepetir: true }, gravar } });
 }
 
 // De onde saíram os flashcards de um pedido do chat (para «Acrescentar fontes» somar a ela).
