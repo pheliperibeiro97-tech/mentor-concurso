@@ -3,10 +3,14 @@
 // final e é COMPOSTO POR MATÉRIA (cotas: X questões de cada disciplina), como uma prova
 // real. Tem modos rápidos, tempo sugerido, embaralho das alternativas e resultado por
 // matéria. Cada resposta vira tentativa (Caderno de Erros + Diagnóstico).
-import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md } from "../ui.js";
+import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md, abrirJanelaFluxo, escolherTopico } from "../ui.js";
 import { esc, fmtMMSS, fmtTempo, pct } from "../util.js";
 import { icone } from "../icones.js";
 import { comentarSimulado } from "../ia-provider.js";
+import { abrirSeletorEscopo } from "./seletor-escopo.js";
+import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../revisao-lote.js";
+import { limiteChecagem } from "../questoes-conferencia.js";
+import { aplicarInclusaoNoSimulado } from "../simulado-inclusao.js";
 
 // Count-up da nota-herói só na 1ª pintura do resultado por sessão (não re-anima a cada
 // re-render, ex.: ao ligar/desligar a correção Cebraspe).
@@ -139,6 +143,165 @@ function totalCotas(ss) {
   return Object.values(ss.cfg.cotas || {}).reduce((a, n) => a + (Math.max(0, n) || 0), 0);
 }
 
+// Revisão das questões geradas pela IA antes de gravar e incluir no simulado (reusa src/revisao-lote.js).
+const LETRA_REV = (i) => String.fromCharCode(65 + i);
+function nomeTopicoSim(st, t) {
+  const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
+  return d ? `${d.nome} · ${t.nome}` : t.nome;
+}
+function abrirRevisaoSimulado(app, formato, ss, lote) {
+  const { store } = app;
+  const ce = formato === "ce";
+  const principais = (lote.itens || []).map((q) => ({ ...q, ...(ce ? { certo: q.gabarito === 0 } : {}), _extra: false }));
+  const extras = (lote.extras || []).map((q) => ({ ...q, ...(ce ? { certo: q.gabarito === 0 } : {}), _extra: true }));
+  const itens = [...principais, ...extras];
+  if (!itens.length) return;
+  const pv = novoPv();
+  let confirmando = false;
+
+  const ad = (st) => {
+    const nomeTop = (id) => { const t = id && st.topicos.find((x) => x.id === id); return t ? nomeTopicoSim(st, t) : ""; };
+    const linha = (q, i, { modo, espiado }) => {
+      const enun = (q.enunciado || "").trim();
+      const alts = q.alternativas || [];
+      const nome = nomeTop(q.topicoId);
+      const topico = st.topicos.length
+        ? `<button type="button" class="pv-chip pv-chip-acao${nome ? "" : " is-vazio"}" data-action="sim-rev-top" data-i="${i}" data-tip="Trocar o tópico">${icone("tag")} ${nome ? esc(nome) : "Sem tópico"}</button>`
+        : "";
+      const tagExtra = q._extra ? `<span class="pv-chip">extra</span>` : "";
+      const tagNivel = q.nivel ? `<span class="pv-chip">${esc(q.nivel)}</span>` : "";
+      let resposta = "";
+      if (!ce) {
+        const lista = (comCerta) => `<ol class="pv-alts">${alts.map((a, ai) => `<li class="${comCerta && ai === q.gabarito ? "is-certa" : ""}"><b>${LETRA_REV(ai)}</b> <span>${esc(a || "")}</span>${comCerta && ai === q.gabarito ? ` ${icone("check")}` : ""}</li>`).join("")}</ol>`;
+        const ver = `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar gabarito" : modo === "uma" ? "Ver gabarito" : "Ver alternativas e gabarito"}</button>`;
+        resposta = modo === "uma" || espiado ? `${lista(espiado)}${ver}` : ver;
+      } else {
+        const ver = `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${espiado}">${icone(espiado ? "eye-off" : "eye")} ${espiado ? "Ocultar gabarito" : "Ver gabarito"}</button>`;
+        resposta = espiado
+          ? `<div class="pv-gab-ce"><span class="pv-chip ${q.certo ? "is-certo" : "is-errado"}">${q.certo ? "Certo" : "Errado"}</span>${q.justificativa ? `<span class="pv-just">${esc(q.justificativa)}</span>` : ""}</div>${ver}`
+          : ver;
+      }
+      return `${pvTexto(enun ? esc(enun) : `<span class="pv-muted">(${ce ? "sem afirmação" : "sem enunciado"})</span>`, i, modo)}
+        ${topico || tagExtra || tagNivel ? `<div class="pv-meta">${topico}${tagExtra}${tagNivel}</div>` : ""}
+        ${resposta}`;
+    };
+    const editor = (q) => {
+      if (ce) {
+        return `<label class="pv-campo"><span>Afirmação</span><textarea class="pv-inp" data-k="enunciado" rows="3">${esc(q.enunciado || "")}</textarea></label>
+          <div class="pv-campo"><span>Gabarito</span><div class="seg pv-seg" role="group" aria-label="Gabarito">
+            <button type="button" class="${q.certo ? "on" : ""}" data-ce="C" aria-pressed="${!!q.certo}">Certo</button>
+            <button type="button" class="${!q.certo ? "on" : ""}" data-ce="E" aria-pressed="${!q.certo}">Errado</button></div></div>
+          <label class="pv-campo"><span>Justificativa (opcional)</span><textarea class="pv-inp" data-k="justificativa" rows="2">${esc(q.justificativa || "")}</textarea></label>`;
+      }
+      const alts = (q.alternativas || []).length ? q.alternativas : ["", ""];
+      return `<label class="pv-campo"><span>Enunciado</span><textarea class="pv-inp" data-k="enunciado" rows="4">${esc(q.enunciado || "")}</textarea></label>
+        <div class="pv-campo"><span>Alternativas <em class="pv-muted">: toque na letra da correta</em></span>
+          <ul class="pv-alts-ed">${alts.map((a, ai) => `<li><button type="button" class="pv-letra${ai === q.gabarito ? " on" : ""}" data-gab="${ai}" aria-pressed="${ai === q.gabarito}" aria-label="Marcar ${LETRA_REV(ai)} como correta">${LETRA_REV(ai)}</button><input class="pv-inp" data-k="alt" value="${esc(a || "")}" /></li>`).join("")}</ul>
+        </div>
+        <label class="pv-campo"><span>Justificativa (opcional)</span><textarea class="pv-inp" data-k="justificativa" rows="2">${esc(q.justificativa || "")}</textarea></label>`;
+    };
+    const lerEditor = (el, q) => {
+      const v = (k) => el.querySelector(`[data-k="${k}"]`)?.value ?? "";
+      q.enunciado = v("enunciado");
+      q.justificativa = v("justificativa");
+      if (ce) {
+        q.certo = (el.querySelector("[data-ce].on")?.dataset.ce || (q.certo ? "C" : "E")) === "C";
+        q.gabarito = q.certo ? 0 : 1;
+      } else {
+        q.alternativas = [...el.querySelectorAll('[data-k="alt"]')].map((x) => x.value);
+        const on = el.querySelector("[data-gab].on");
+        q.gabarito = on ? +on.dataset.gab : null;
+      }
+    };
+    return {
+      singular: ce ? "item" : "questão",
+      plural: ce ? "itens" : "questões",
+      masc: ce,
+      verbo: "Incluir no simulado",
+      legenda: () => `${limiteChecagem(lote.comFonte !== false)}${extras.length ? ` Extras válidas (${extras.length}) vêm desmarcadas; marque se quiser incluí-las.` : ""}`,
+      foraInicial: (q) => !!q._extra,
+      titulo: (q) => q.enunciado,
+      atencao: (q) => {
+        if (!(q.enunciado || "").trim()) return ce ? "Sem afirmação" : "Sem enunciado";
+        if (ce) return "";
+        if ((q.alternativas || []).filter((a) => (a || "").trim()).length < 2) return "Menos de 2 alternativas";
+        if (q.gabarito == null) return "Sem gabarito";
+        return "";
+      },
+      linha,
+      editor,
+      lerEditor,
+      rotuloPe: (n) => (confirmando ? "Incluindo…" : `Incluir ${plural(n, ce ? "item" : "questão", ce ? "itens" : "questões")} no simulado`),
+      podeAceitar: (inc) => !confirmando && inc.length > 0,
+      ferramentas: () => st.topicos.length ? `<button type="button" class="lnk pv-lnk" data-action="sim-rev-top-todas">${icone("tag")} Tópico para ${ce ? "todos" : "todas"}</button>` : "",
+    };
+  };
+
+  abrirJanelaFluxo({
+    titulo: ce ? "Revisar itens antes de incluir no simulado" : "Revisar questões antes de incluir no simulado",
+    tamanho: "lg",
+    render: (corpo) => {
+      const st = store.get();
+      const adapt = ad(st);
+      corpo.innerHTML = pvHTML(itens, pv, adapt, {
+        descartar: "sim-rev-cancelar", aceitar: "sim-rev-confirmar",
+      });
+      corpo.querySelectorAll(".pv-editor").forEach((ed) => {
+        ed.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-gab], [data-ce]");
+          if (!b) return;
+          const sel = b.dataset.gab !== undefined ? "[data-gab]" : "[data-ce]";
+          ed.querySelectorAll(sel).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+        });
+      });
+    },
+    handlers: ({ rerender, fechar, corpo }) => ({
+      ...pvAcoes({ get: () => ({ itens, pv, ad: ad(store.get()) }), rerender, corpo }),
+      "sim-rev-top": async (el) => {
+        const idx = +el.dataset.i;
+        const q = itens[idx];
+        if (!q) return;
+        const t = await escolherTopico(store.get(), "Vincular a qual tópico?", { atual: q.topicoId || "", semTopico: true });
+        if (t === null) return;
+        q.topicoId = t || null;
+        rerender();
+      },
+      "sim-rev-top-todas": async () => {
+        const t = await escolherTopico(store.get(), `Tópico para ${ce ? "todos os itens" : "todas as questões"} desta revisão`, { semTopico: true });
+        if (t === null) return;
+        itens.forEach((q) => { q.topicoId = t || null; });
+        rerender();
+      },
+      "sim-rev-cancelar": () => fechar(),
+      "sim-rev-confirmar": async () => {
+        if (confirmando) return;
+        const adapt = ad(store.get());
+        pvSalvarEdicao(corpo, itens, pv, adapt);
+        const escolhidas = pvIncluidos(itens, pv);
+        if (!escolhidas.length) return toast("Marque ao menos uma questão para incluir.", "erro");
+        confirmando = true;
+        rerender();
+        const res = await store.confirmarQuestoesRevisadas(escolhidas, {
+          formato,
+          loteMeta: lote.loteMeta,
+          geracaoId: lote.geracaoId,
+          geracaoRotulo: lote.geracaoRotulo,
+        });
+        if (!res || !res.ok) {
+          confirmando = false;
+          rerender();
+          return toast("Não consegui salvar as questões agora. Tente de novo.", "erro");
+        }
+        const { avisos, adicionadas } = aplicarInclusaoNoSimulado(ss.cfg, res.gravadas, store.get(), formato, { composicaoFn: composicaoDisponivel, discKeyFn: discKey });
+        fechar();
+        app.refresh();
+        const sufixo = avisos.length ? ` (${avisos.join("; ")}).` : ".";
+        toast(`${plural(adicionadas, ce ? "item incluído" : "questão incluída", ce ? "itens incluídos" : "questões incluídas")} no simulado${sufixo}`, "ok");
+      },
+    }),
+  });
+}
+
 // Tempo decorrido da prova por RELÓGIO DE PAREDE (segundos). Antes o timer somava ticks
 // de setInterval (1s): aba em segundo plano é "throttled" pelo navegador e subcontava,
 // e sair da tela "pausava" a prova sem querer. Agora: agora − iniciadoEm − pausas.
@@ -240,6 +403,20 @@ function renderSetup(root, app, st, formato) {
   const minRapido = tempoSugerido(nRapido, formato);
   const temPesoEdital = comp.some((c) => c.peso > 0);
 
+  const totalFormato = st.questoes.filter((q) => ehDoFormato(q, formato)).length;
+  const abrirEstudioDoSimulado = () => {
+    abrirSeletorEscopo(app, {
+      tipo: formato === "ce" ? "ce" : "questoes",
+      titulo: formato === "ce" ? "Gerar itens Certo/Errado para o simulado" : "Gerar questões para o simulado",
+      fixarFormato: true,
+      docId: cfg.material || "",
+      focoTopicoId: cfg.material ? (cfg.topico || null) : null,
+      topicoId: cfg.material ? null : (cfg.topico || null),
+      revisarAntesDeGravar: true,
+      aoConcluirRevisao: (lote) => abrirRevisaoSimulado(app, formato, ss, lote),
+    });
+  };
+
   root.innerHTML = `
     ${
       nRapido
@@ -258,7 +435,7 @@ function renderSetup(root, app, st, formato) {
           <h3>${nRapido ? "Personalizar a prova" : "Monte sua prova"}</h3>
           <p class="muted small">Escolha <b>quantas questões de cada disciplina</b>, como numa prova real. É cronometrado e o gabarito só aparece ao finalizar.</p>
         </div>
-        ${addQuestoesBotaoHTML(ss.addState.aberto, formato)}
+        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-add btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA</button></div>` : ""}
       </header>
 
       ${
@@ -334,12 +511,12 @@ function renderSetup(root, app, st, formato) {
             </div>`
           : (function () {
               // Tem questões do formato, mas nenhuma nessa situação? Vazio de filtro.
-              const totalFormato = st.questoes.filter((q) => ehDoFormato(q, formato)).length;
               if (totalFormato) {
                 return vazio("Nada nessa situação\nNenhuma das suas questões se enquadra no filtro acima. Troque em \"Considerar\" para montar a prova.", "", icone("dices"));
               }
-              // Não tem nada: CTA reusa o data-action real de adicionar (toggle-addq).
-              const cta = `<button class="btn btn-add" data-action="toggle-addq">Adicionar questões</button>`;
+              // Estado vazio sem duplicar CTAs com o cabeçalho: os dois botões ficam apenas aqui, com mesmo peso.
+              const rotAdd = formato === "ce" ? "Adicionar itens C/E" : "Adicionar questões";
+              const cta = `<div class="sim-vazio-acoes"><button class="btn btn-add" data-action="toggle-addq">${rotAdd}</button><button class="btn btn-add" data-action="sim-gerar-ia">${icone("sparkles")} Gerar com IA</button></div>`;
               return vazio("Cadastre questões para montar o simulado\nO simulado é montado a partir das suas questões. Adicione, importe de uma prova, ou gere com a IA.", cta, icone("notebook-pen"));
             })()
       }
@@ -400,7 +577,8 @@ function renderSetup(root, app, st, formato) {
   ligarAddQuestoesArquivo(root, app, formato);
 
   bindActions(root, {
-    ...addQuestoesHandlers(root, app, ss.addState, formato),
+    ...addQuestoesHandlers(root, app, ss.addState, formato, { aoGerarIA: abrirEstudioDoSimulado }),
+    "sim-gerar-ia": abrirEstudioDoSimulado,
     "cota-max": (el) => {
       const k = el.getAttribute("data-disc");
       const c = comp.find((x) => x.key === k);

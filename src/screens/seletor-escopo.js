@@ -97,7 +97,7 @@ const LIMIAR_AVISO_PEDIDOS = 8;
 
 export function abrirSeletorEscopo(app, o = {}) {
   let { tipo = "flashcards" } = o;
-  const { titulo = "Gerar com IA", permiteExtrair = true, escolherTipo = false, docId = "", bis = null, topicoId = null, preSel = null, cadernoId = "", aoAbrirResultado = null } = o;
+  const { titulo = "Gerar com IA", permiteExtrair = true, escolherTipo = false, docId = "", bis = null, topicoId = null, focoTopicoId = null, fixarFormato = false, revisarAntesDeGravar = false, aoConcluirRevisao = null, preSel = null, cadernoId = "", aoAbrirResultado = null } = o;
   // Contrato do trecho: texto E origem. Sem os dois, ignora (não gera de texto solto).
   const trecho = o.trecho && String(o.trecho.texto || "").trim() && o.trecho.fonteId ? { ...o.trecho, texto: String(o.trecho.texto).trim() } : null;
   if (trecho && !TRECHO_ACEITA.includes(tipo)) tipo = "questoes";
@@ -111,7 +111,9 @@ export function abrirSeletorEscopo(app, o = {}) {
   if (tipo === "questoes" && prefs.formatoQuestao === "ce" && escolherTipo) tipo = "ce";
   let cfg = TIPOS[tipo] || TIPOS.flashcards;
   const prefDe = (t) => (prefs[t] || {});
-  const pre = new Set([...(preSel || []), ...(topicoId ? fontesDoTopico(store, topicoId) : [])]);
+  // Quando docId vem do contexto (ex.: simulado filtrado por material + tópico), mantém «Um material»
+  // sem puxar outras fontes ligadas ao tópico via fontesDoTopico.
+  const pre = new Set([...(preSel || []), ...(topicoId && !docId ? fontesDoTopico(store, topicoId) : [])]);
   const modoInicial = trecho ? "trecho" : o.varias || pre.size ? "varias" : docId ? "material" : prefs.modo === "varias" ? "varias" : "material";
   const estado = {
     modo: modoInicial, // "material" | "varias" | "trecho"
@@ -226,7 +228,9 @@ export function abrirSeletorEscopo(app, o = {}) {
     if (!estado.docId) return { texto: "", modo: "material" };
     const b = estado.matBlocos.length ? estado.matBlocos : null;
     const bi = b && b.length === 1 ? b[0] : null;
-    return store.resolverEscopo({ docId: estado.docId, bi, bis: b });
+    const e = store.resolverEscopo({ docId: estado.docId, bi, bis: b });
+    if (focoTopicoId && estado.docId === docId) e.topicoId = focoTopicoId;
+    return e;
   }
 
   async function executar(fnEscopo, msgFeita) {
@@ -260,12 +264,14 @@ export function abrirSeletorEscopo(app, o = {}) {
         rerender();
       }
       const opGerar = (tipo === "questoes" || tipo === "ce")
-        ? { modalidades: estado.modalidades, estilo: estado.estiloQuestao }
+        ? { modalidades: estado.modalidades, estilo: estado.estiloQuestao, ...(revisarAntesDeGravar ? { adiarGravacao: true } : {}) }
         : undefined;
       res = await cfg.gerar(store, escopo, estado.n, estado.dificuldade, opGerar);
-      qtd = Array.isArray(res) ? res.length : res ? 1 : 0;
+      const ehAdiado = !!(res && res.adiado);
+      qtd = ehAdiado ? (Array.isArray(res.itens) ? res.itens.length : 0) : (Array.isArray(res) ? res.length : res ? 1 : 0);
       const inc = tipo === "resumo" && res && res.origem && res.origem.incompleto;
       if (!qtd) toast("A IA não retornou nada.", "erro");
+      else if (ehAdiado) { /* nada foi gravado ainda: a revisão assume o fluxo */ }
       // v0.24d: resumo com parte que falhou NUNCA sai como «pronto», venha de onde vier.
       else if (inc) toast(`Resumo INCOMPLETO: a parte ${inc.parte} de ${inc.de} falhou (${inc.motivo}). Salvei só o que ficou pronto, marcado como incompleto; gere de novo para completar.`, "erro", { duracao: 12000 });
       else msgFeita(res, qtd, escopo);
@@ -279,7 +285,11 @@ export function abrirSeletorEscopo(app, o = {}) {
       store.encerrarLoteGeracao();
       ocupado = false;
       cancelamento = null;
-      if (qtd) abrirResultado(lote, rot, res);
+      if (qtd && res && res.adiado && typeof aoConcluirRevisao === "function") {
+        fecharJanela();
+        document.querySelectorAll('#toasts .toast[data-grupo="gerando"]').forEach((x) => x.remove());
+        aoConcluirRevisao({ ...res, escopo });
+      } else if (qtd) abrirResultado(lote, rot, res);
       else if (recusa) mostrarRecusa();
       else rerender();
     }
@@ -635,7 +645,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     return `<div class="cfg-resumo est-ajustes"><span class="est-aj-resumo">${partes.map((p) => `<span class="est-aj-pill">${esc(p)}</span>`).join("")}</span>${irComo}${ajustar}</div>
       ${!estado.ajustes && avisoModHTML ? avisoModHTML : ""}
       <div class="cfg-painel est-aj-painel" ${estado.ajustes ? "" : "hidden"}>
-        ${ehQ ? linha("Tipo", seg("Tipo de questão", "tipoq", [["questoes", "Múltipla escolha"], ["ce", "Certo/Errado"]], tipo)) : ""}
+        ${ehQ && !fixarFormato ? linha("Tipo", seg("Tipo de questão", "tipoq", [["questoes", "Múltipla escolha"], ["ce", "Certo/Errado"]], tipo)) : ""}
         ${cfg.pedeQuantidade ? linha("Quantidade", `${seg("Quantidade", "nq", [3, 5, 10, 15].map((q) => [q, q]), [3, 5, 10, 15].includes(estado.n) ? estado.n : "")}
           <div class="est-qtd" role="group" aria-label="Outra quantidade"><button type="button" data-se="n-passo" data-v="-1" aria-label="Uma a menos" ${estado.n <= 1 ? "disabled" : ""}>${icone("minus")}</button><input type="number" data-se="n" min="1" max="30" value="${estado.n}" aria-label="Quantidade" /><button type="button" data-se="n-passo" data-v="1" aria-label="Uma a mais" ${estado.n >= 30 ? "disabled" : ""}>${icone("plus")}</button></div>`) : ""}
         ${!cfg.semNivel ? linha("Nível", seg("Nível", "nivel", NIVEIS, estado.dificuldade)) : ""}
