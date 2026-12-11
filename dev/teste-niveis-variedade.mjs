@@ -158,15 +158,28 @@ loteAv.fechar();
 ok(outAv.length === 1 && outAv[0].geracao?.nivelPedido === "muito_dificil", "avancada legada normaliza para muito_dificil na geração");
 ok(/ENCADEAR TRÊS pontos/.test(corpo) && !/NÍVEL MÉDIO/.test(corpo), "avancada legada pede MUITO DIFÍCIL no prompt (não cai em médio)");
 
-// C/E preserva geracao.nivelPedido
+// C/E preserva geracao.nivelPedido (n: 2 garante 1 certo + 1 errado, sem depender do sorteio de cotasCE(1))
 globalThis.fetch = async (url, o) => {
   corpo = String(o && o.body);
-  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ itens: [{ regras: [R1, R2], trecho: R2, afirmacao: "Em produto durável com vício oculto, o prazo decadencial de noventa dias inicia-se no momento em que ficar evidenciado o defeito.", gabarito: "certo", justificativa: "Vício oculto em produto durável: noventa dias contados de quando ficar evidenciado o defeito." }] }) }] } }] }), { status: 200 });
+  return new Response(JSON.stringify({
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            itens: [
+              { regras: [R1, R2], trecho: R2, afirmacao: "Em produto durável com vício oculto, o prazo decadencial de noventa dias inicia-se no momento em que ficar evidenciado o defeito.", gabarito: "certo", justificativa: "Vício oculto em produto durável: noventa dias contados de quando ficar evidenciado o defeito." },
+              { regras: [R1, R3], trecho: R3, afirmacao: "A garantia contratual substitui integralmente a garantia legal e dispensa termo escrito nos produtos duráveis.", gabarito: "errado", justificativa: "A garantia contratual é complementar à legal e será conferida mediante termo escrito." },
+            ],
+          }),
+        }],
+      },
+    }],
+  }), { status: 200 });
 };
 const loteCE = Q.abrirLote();
-const outCE = await IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "Consumidor", n: 1, dificuldade: "Difícil", topico: "Vícios" });
+const outCE = await IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "Consumidor", n: 2, dificuldade: "Difícil", topico: "Vícios" });
 loteCE.fechar();
-ok(outCE.length === 1 && outCE[0].geracao?.nivelPedido === "dificil", "C/E normaliza e preserva geracao.nivelPedido");
+ok(outCE.length === 2 && outCE.filter((x) => x.certo).length === 1 && outCE.filter((x) => !x.certo).length === 1 && outCE.every((x) => x.geracao?.nivelPedido === "dificil"), "C/E normaliza e preserva geracao.nivelPedido em certo e errado");
 
 // gerarQuestoesSemFonte normaliza dificuldade legada ("avancada") no prompt e nos metadados
 globalThis.fetch = async (url, o) => {
