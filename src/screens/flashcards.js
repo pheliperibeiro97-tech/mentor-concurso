@@ -178,7 +178,27 @@ export default function renderFlashcards(root, app) {
 
     ${editandoId ? editFormHTML(st) : ""}
 
-    ${filtroLote ? `<div class="lote-banner">${icone("sparkles")}<span>Estudando só os <b>${vencidos.length}</b> flashcards recém-gerados ${esc(filtroLoteRotulo)}.</span><button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para todos os seus flashcards (fila normal de revisão).">Ver todos</button></div>` : ""}
+    ${(() => {
+      const pendentes = store.todosExtrasFlashcardsPendentes();
+      const exAtivo = filtroLote ? pendentes.find((x) => x.geracaoId === filtroLote) : null;
+      const outrosEx = pendentes.filter((x) => !exAtivo || x.geracaoId !== exAtivo.geracaoId);
+      const blocos = [];
+      if (filtroLote) {
+        const nEx = exAtivo ? exAtivo.count : 0;
+        const acoesEx = nEx
+          ? `<button class="lnk" data-action="fc-incluir-extras" data-lote="${esc(filtroLote)}" data-tip="Incluir ${nEx === 1 ? "1 flashcard extra válido" : `${nEx} flashcards extras válidos`} desta geração neste lote.">Incluir +${nEx} ${nEx === 1 ? "extra" : "extras"}</button><button class="lnk" data-action="fc-descartar-extras" data-lote="${esc(filtroLote)}" data-tip="Descartar os flashcards extras pendentes desta geração.">Descartar extras</button>`
+          : "";
+        blocos.push(`<div class="lote-banner">${icone("sparkles")}<span>Estudando só os <b>${vencidos.length}</b> flashcards recém-gerados ${esc(filtroLoteRotulo)}.</span><div class="lote-acoes">${acoesEx}<button class="lnk" data-action="lote-ver-todos" data-tip="Voltar para todos os seus flashcards (fila normal de revisão).">Ver todos</button></div></div>`);
+      }
+      // Extras pendentes permanecem acessíveis mesmo ao sair do filtro («Ver todos»), concluir o lote ou iniciar outro lote.
+      if (outrosEx.length) {
+        const reg = outrosEx[outrosEx.length - 1];
+        const sufixo = reg.rotulo ? ` ${esc(reg.rotulo)}` : "";
+        const mais = outrosEx.length > 1 ? ` (+${outrosEx.length - 1} ${outrosEx.length - 1 === 1 ? "outro lote" : "outros lotes"})` : "";
+        blocos.push(`<div class="lote-banner">${icone("sparkles")}<span>Há <b>${reg.count}</b> ${reg.count === 1 ? "flashcard extra válido pendente" : "flashcards extras válidos pendentes"}${sufixo}${mais}.</span><div class="lote-acoes"><button class="lnk" data-action="fc-incluir-extras" data-lote="${esc(reg.geracaoId)}" data-tip="Incluir ${reg.count === 1 ? "1 flashcard extra válido" : `${reg.count} flashcards extras válidos`} no baralho.">Incluir +${reg.count} ${reg.count === 1 ? "extra" : "extras"}</button><button class="lnk" data-action="fc-descartar-extras" data-lote="${esc(reg.geracaoId)}" data-tip="Descartar os flashcards extras pendentes.">Descartar extras</button></div></div>`);
+      }
+      return blocos.join("");
+    })()}
 
     ${
       mostrarExport
@@ -288,6 +308,19 @@ export default function renderFlashcards(root, app) {
       imprimir("Flashcards: Mentor Concurso", printFlashcards(st, cards, op.lados));
     },
     "toggle-criar": () => abrirCriarFlashcards(app),
+    "fc-incluir-extras": async (el) => {
+      const loteId = (el && el.getAttribute("data-lote")) || filtroLote;
+      if (!loteId) return;
+      try {
+        const incl = await store.incluirExtrasFlashcardsDoLote(loteId);
+        if (incl.length) { toast(incl.length === 1 ? "1 flashcard extra incluído no lote." : `${incl.length} flashcards extras incluídos no lote.`); app.refresh(); }
+      } catch (_) { toast("Não foi possível incluir os extras agora. Tente novamente.", "erro"); }
+    },
+    "fc-descartar-extras": (el) => {
+      const loteId = (el && el.getAttribute("data-lote")) || filtroLote;
+      if (!loteId) return;
+      if (store.descartarExtrasFlashcardsDoLote(loteId)) { toast("Extras descartados."); app.refresh(); }
+    },
     "lote-ver-todos": () => { filtroLote = null; filtroLoteRotulo = ""; app.refresh(); },
     "fc-abrir-artigo": (el) => { // #13: abre o artigo de origem do flashcard (lei/juris)
       const ref = el.getAttribute("data-ref"), t = el.getAttribute("data-tipo");

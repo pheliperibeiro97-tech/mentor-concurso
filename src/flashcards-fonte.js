@@ -3,7 +3,8 @@
 //  - repetição: mesmo conceito declarado, mesmo trecho de apoio ou resposta quase igual;
 //  - apoio: o trecho citado tem de estar na fonte, e o verso não pode trazer artigo, número ou
 //    vocabulário que a fonte não tem (a régua é lexical: pega acréscimo, não prova a verdade).
-// Puro: usado pelo ia-provider (antes de devolver) e pelos testes.
+// Puro: usado pelo ia-provider (antes de devolver), pelo store e pelos testes.
+import { normalizarDificuldade } from "./niveis.js";
 
 const STOP = new Set(("a o e de da do das dos em no na nos nas um uma uns umas para por com sem que se " +
   "ao aos à às ou como mais menos sua seu suas seus qual quais quando onde porque pelo pela pelos pelas " +
@@ -101,13 +102,89 @@ const FAMILIAS = [
 const PEDE_UNICO = /\bqual\s+(e\s+)?((o|a)\s+)?(ato|meio|causa|forma|fato|evento|hipotese|situacao|instrumento|modo)\b/;
 export function exclusividade(card, apoio) {
   const ap = normalizar(apoio);
-  // Num caso concreto, o fato narrado é a hipótese, não uma afirmação («João só descobriu a autoria
-  // seis meses depois»): confere a exclusividade só na pergunta e na resposta (teste real r4).
-  const frases = String(card.frente || "").split(/[.!;]\s+/);
-  const frente = normalizar(frases.length > 1 && fatoNarrado(card.frente) ? frases[frases.length - 1] : card.frente), verso = normalizar(card.verso);
+  // Num caso concreto (duas frases ou oração condicional «Se <sujeito>..., <pergunta>?»), o fato
+  // narrado é a hipótese, não uma afirmação («João só descobriu...», «Se João apenas...»): confere
+  // a exclusividade só na pergunta e na resposta (teste real r4 + calibração Etapa 6).
+  const bruta = String(card.frente || "").trim();
+  const frases = bruta.split(/[.!;]\s+/);
+  let partePergunta = bruta;
+  if (frases.length > 1 && fatoNarrado(bruta)) {
+    partePergunta = frases[frases.length - 1];
+  } else if (/^se\s/i.test(semAcento(bruta)) && bruta.includes(",")) {
+    const idxV = bruta.indexOf(",");
+    if (SUJEITO.test(semAcento(bruta.slice(0, idxV)))) partePergunta = bruta.slice(idxV + 1);
+  }
+  const frente = normalizar(partePergunta), verso = normalizar(card.verso);
   if (PEDE_UNICO.test(frente) && !FAMILIAS[1][1].test(ap)) return "a pergunta pede o único meio ou ato, e a fonte não diz que é o único";
   for (const [nome, re] of FAMILIAS) {
     if ((re.test(frente) || re.test(verso)) && !re.test(ap)) return `diz «${nome}», e a fonte não afirma isso`;
+  }
+  return "";
+}
+
+// QUALIDADE OBJETIVA (Etapa 6): descarta apenas defeitos inequívocos (sem limiar não calibrado
+// que penalize perguntas técnicas ou respostas explicativas legítimas).
+const VERSO_CE_EM_QA = /^\s*(?:incorret[oa]|corret[oa]|fals[oa]|verdadeir[oa])\s*(?:[.:,;\-—!]|$)/i;
+export const MAX_VERSO_CHARS = 900;
+export function defeitoQualidade(card) {
+  if (!card) return "";
+  const frente = String(card.frente || "").trim();
+  const verso = String(card.verso || "").trim();
+  if (!frente || !verso) return "frente ou verso vazio";
+  if (card.tipo !== "afirmacao" && VERSO_CE_EM_QA.test(verso)) {
+    return "qualidade: verso começa como certo/errado em pergunta aberta";
+  }
+  const vNorm = normalizar(verso);
+  if (/^(sim|nao)\b/.test(vNorm)) {
+    const resto = vNorm.replace(/^(sim|nao)\b/, "").trim();
+    if (radicais(resto).length < 2) return "qualidade: resposta de sim/não sem motivo";
+  }
+  const fNorm = normalizar(frente);
+  if (vNorm.length >= 25 && vNorm.split(" ").length >= 4 && fNorm.includes(vNorm)) {
+    return "qualidade: a frente entrega literalmente a resposta";
+  }
+  if (verso.length > MAX_VERSO_CHARS) {
+    return "qualidade: verso longo demais para um flashcard";
+  }
+  return "";
+}
+
+// Confirma que ao menos uma frase do verso afirma positivamente o efeito obstativo/suspensivo
+// relacionando a causa (ex.: reclamação ou inquérito civil) à decadência/prazo, sem negá-lo
+// («não obsta», «não impede», «não é obstada», «sem obstar») nem usar o verbo em outro contexto.
+const VERBO_OBSTATIVO = /\b(obsta\w*|imped\w*|suspend\w*|interromp\w*|pausa\w*|para a contagem)\b/g;
+const NEGACAO_PROXIMA = /\b(nao|nunca|jamais|nem|sem)\b|\bdeix\w*\s+de\b/;
+function afirmaEfeitoObstativo(versoBruto, causaRe) {
+  const frases = String(versoBruto || "").split(/[.;!?\n]+/);
+  for (const fr of frases) {
+    const o = normalizar(fr);
+    if (!o || !causaRe.test(o) || !/\b(decadenc\w*|prazo|contagem)\b/.test(o)) continue;
+    if (/\b(decadenc\w*|prazo|contagem)\b(?:\s+\w+){0,5}\s+nao\s+corre\b/.test(o)) return true;
+    VERBO_OBSTATIVO.lastIndex = 0;
+    let m;
+    while ((m = VERBO_OBSTATIVO.exec(o))) {
+      const antes = o.slice(0, m.index).trim().split(/\s+/).slice(-3).join(" ");
+      if (!NEGACAO_PROXIMA.test(antes)) return true;
+    }
+  }
+  return false;
+}
+
+// Verifica se a frente narra fato que aciona causa obstativa prevista na fonte sobre prazo/decadência,
+// mas o verso responde sobre o prazo omitindo ou negando essa ressalva (regressão real de L4_muito_dificil_CDC).
+export function omiteRessalvaDaFonte(card, fonte) {
+  if (!card || !fonte) return "";
+  const f = normalizar(card.frente);
+  const src = normalizar(fonte);
+  const perguntaPrazo = /\b(prazo|decadenc\w*|prescric\w*|dias|meses|anos)\b/.test(f);
+  if (!perguntaPrazo) return "";
+  if (/\bobsta\w*\b/.test(src) && /\breclamac\w*\b/.test(src) && /\breclam\w*\b/.test(f)
+    && !afirmaEfeitoObstativo(card.verso, /\breclam\w*\b/)) {
+    return "qualidade: resposta omite ressalva da fonte (reclamação obsta a decadência)";
+  }
+  if (/\bobsta\w*\b/.test(src) && /\binquerito civil\b/.test(src) && /\binquerito civil\b/.test(f)
+    && !afirmaEfeitoObstativo(card.verso, /\binquerito civil\b/)) {
+    return "qualidade: resposta omite ressalva da fonte (inquérito civil obsta a decadência)";
   }
   return "";
 }
@@ -152,24 +229,132 @@ export function ehLembranca(card) {
 }
 // Mantida para quem a usa nos testes: a forma de lembrança mais comum.
 export const formaDeLembranca = (frente) => FORMA_LEMBRANCA.test(normalizar(frente));
-export const NIVEIS_DIFICEIS = new Set(["dificil", "muito_dificil", "avancada"]);
+export const NIVEIS_DIFICEIS = new Set(["dificil", "muito_dificil"]);
+export const MAX_TENTATIVAS_FC = 3; // 1 rodada inicial + até 2 tentativas manuais («Tentar de novo»)
+
+// Hash determinístico de 64 bits (dois FNV-1a 32-bit) sobre o texto COMPLETO: evita colisões
+// entre blocos que compartilham tamanho, prefixo e sufixo mas diferem no miolo.
+function hashTextoCompleto(t) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + (i & 255)), 0x85ebca6b) >>> 0;
+  }
+  return `${t.length}:${h1.toString(16)}:${h2.toString(16)}`;
+}
+
+// Chave determinística por fonte/tópico/bloco usando o texto completo.
+export function chaveSubpedidoFC(pedido) {
+  const f = pedido && pedido.fonte;
+  const base = f && f.tipo && f.id
+    ? `${f.tipo}:${f.id}:${pedido.topicoId || ""}`
+    : (pedido && pedido.topicoId ? `top:${pedido.topicoId}` : "sem");
+  const t = String((pedido && pedido.texto) || "").trim();
+  return `${base}|${hashTextoCompleto(t)}`;
+}
+
+// Regras literais distintas verificáveis na fonte (Etapa 6 — critério heurístico para muito_dificil).
+// A declaração da IA sozinha não prova dificuldade: cada regra precisa estar na fonte e ser distinta.
+export function regrasValidasNaFonte(card, fonte) {
+  if (!card || !Array.isArray(card.regras) || !fonte) return [];
+  const validas = [];
+  for (const r of card.regras) {
+    const txt = String(r || "").trim();
+    if (!txt || !trechoNaFonte(txt, fonte)) continue;
+    const rs = radicais(txt);
+    if (!rs.length) continue;
+    const dup = validas.some((v) => {
+      const rv = radicais(v);
+      return jaccard(rs, rv) >= 0.6 || contido(rs, rv) >= 0.8;
+    });
+    if (!dup) validas.push(txt);
+  }
+  return validas;
+}
+
+const FORMA_MEDIO = /\b(por que|porque|qual o efeito|que efeito|qual a consequencia|consequencia|como se aplica|qual o fundamento|o que acontece|efeito juridico)\b/;
+// Classificação heurística em 4 faixas (lexical/estrutural; não comprova mérito jurídico):
+//  1 = lembrança direta (fácil)
+//  2 = explicação / efeito / aplicação simples (médio)
+//  3 = caso concreto ou contraste explícito (difícil)
+//  4 = faixa 3 + >= 2 regras literais distintas verificáveis na fonte (muito difícil)
+export function faixaNivelFlashcard(card, fonte = "") {
+  if (!card) return 1;
+  if (!ehLembranca(card)) {
+    const nRegras = typeof card._regrasValidas === "number"
+      ? card._regrasValidas
+      : (fonte ? regrasValidasNaFonte(card, fonte).length : 0);
+    return nRegras >= 2 ? 4 : 3;
+  }
+  const f = normalizar(card.frente);
+  const v = normalizar(card.verso).replace(/[.!]+$/, "").trim();
+  if (FORMA_MEDIO.test(f) && !VERSO_SO_PRAZO.test(v) && radicais(v).length >= 3) return 2;
+  return 1;
+}
 
 // Avalia o resultado de uma geração (já conferida) contra o pedido. `cards` são os aceitos.
-// Devolve o que criar em cada escolha e se dá para gravar direto.
-export function avaliarGeracao({ cards, conferencias = [], descartadosEntrePartes = [] }, pedidos, dificuldade = "medio") {
-  const exigeNivel = NIVEIS_DIFICEIS.has(dificuldade);
-  const todos = cards.slice(0, Math.max(pedidos, 0) || cards.length);
-  const dificeis = cards.filter((c) => !ehLembranca(c)).slice(0, pedidos);
-  const lembranca = todos.filter((c) => ehLembranca(c));
-  const paraCriar = exigeNivel ? dificeis : todos;
-  // Nível misto: os difíceis primeiro, completados com os de lembrança (sem passar do pedido).
-  const misto = exigeNivel ? [...dificeis, ...cards.filter((c) => ehLembranca(c))].slice(0, pedidos) : todos;
+// Devolve o que criar em cada escolha, se dá para gravar direto e a composição real do misto.
+export function avaliarGeracao({ cards = [], conferencias = [], descartadosEntrePartes = [], falha = null, rodadas = 1, maxRodadas = MAX_TENTATIVAS_FC }, pedidos, dificuldade = "medio") {
+  const dif = normalizarDificuldade(dificuldade);
+  const exigeNivel = NIVEIS_DIFICEIS.has(dif);
+  const limite = Math.max(pedidos, 0) || cards.length;
+  const faixaDe = (c) => (typeof c._faixa === "number" ? c._faixa : faixaNivelFlashcard(c));
+  const fMap = new Map(cards.map((c) => [c, faixaDe(c)]));
+
+  // Prioriza titulares de cada parte/fonte (!c._sobraSub) antes de sobras (!!c._sobraSub)
+  // dentro de cada faixa, preservando a distribuição entre fontes e expondo sobras em `extras`.
+  const titularesAntes = (arr) => [...arr.filter((c) => !c._sobraSub), ...arr.filter((c) => !!c._sobraSub)];
+
+  let paraCriar, misto, extras = [];
+  if (dif === "muito_dificil") {
+    const f4 = titularesAntes(cards.filter((c) => fMap.get(c) >= 4));
+    const f3 = titularesAntes(cards.filter((c) => fMap.get(c) === 3));
+    const f2 = titularesAntes(cards.filter((c) => fMap.get(c) === 2));
+    const f1 = titularesAntes(cards.filter((c) => fMap.get(c) <= 1));
+    paraCriar = f4.slice(0, limite);
+    extras = f4.slice(limite);
+    misto = [...paraCriar, ...f3, ...f2, ...f1].slice(0, limite);
+  } else if (dif === "dificil") {
+    const f34 = titularesAntes([...cards.filter((c) => fMap.get(c) >= 4), ...cards.filter((c) => fMap.get(c) === 3)]);
+    const f2 = titularesAntes(cards.filter((c) => fMap.get(c) === 2));
+    const f1 = titularesAntes(cards.filter((c) => fMap.get(c) <= 1));
+    paraCriar = f34.slice(0, limite);
+    extras = f34.slice(limite);
+    misto = [...paraCriar, ...f2, ...f1].slice(0, limite);
+  } else if (dif === "medio") {
+    const ord = [...titularesAntes(cards.filter((c) => fMap.get(c) >= 2)), ...titularesAntes(cards.filter((c) => fMap.get(c) <= 1))];
+    paraCriar = ord.slice(0, limite);
+    extras = ord.slice(limite);
+    misto = paraCriar;
+  } else {
+    const ord = [...titularesAntes(cards.filter((c) => fMap.get(c) <= 1)), ...titularesAntes(cards.filter((c) => fMap.get(c) >= 2))];
+    paraCriar = ord.slice(0, limite);
+    extras = ord.slice(limite);
+    misto = paraCriar;
+  }
+
+  const extrasMisto = exigeNivel ? misto.slice(paraCriar.length) : [];
+  const faixasExtras = {
+    f3: extrasMisto.filter((c) => fMap.get(c) === 3).length,
+    f2: extrasMisto.filter((c) => fMap.get(c) === 2).length,
+    f1: extrasMisto.filter((c) => fMap.get(c) <= 1).length,
+  };
+  const dificeis = cards.filter((c) => fMap.get(c) >= 3);
   const descartados = [...conferencias.flatMap((c) => c.descartados || []), ...descartadosEntrePartes];
   const motivo = conferencias.map((c) => c.limite && c.limite.motivo).find(Boolean) || "";
   return {
-    pedidos, dificuldade, exigeNivel, paraCriar, misto,
-    nDificeis: dificeis.length, nLembranca: exigeNivel ? misto.length - dificeis.length : lembranca.length,
-    ok: paraCriar.length >= pedidos,
+    pedidos, dificuldade: dif, exigeNivel, paraCriar, misto,
+    extras: !falha && paraCriar.length >= pedidos ? extras : [],
+    falha: falha || null,
+    rodadas, maxRodadas, podeRepetir: rodadas < maxRodadas,
+    nNoNivel: paraCriar.length,
+    nNivelMenor: extrasMisto.length,
+    faixasExtras,
+    nDificeis: dif === "muito_dificil" ? paraCriar.length : Math.min(dificeis.length, limite),
+    nLembranca: exigeNivel ? extrasMisto.length : paraCriar.filter((c) => ehLembranca(c)).length,
+    ok: !falha && paraCriar.length >= pedidos,
     descartes: resumoDescartes(descartados), motivo,
   };
 }
@@ -187,16 +372,30 @@ export function repete(a, b) {
 }
 
 // Devolve { aceitos, descartados: [{ card, motivo }] }. `fonte` vazia = sem conferência de apoio
-// (só a de repetição). `n` corta o excesso (a IA às vezes devolve mais do que o pedido).
-export function conferirFlashcards(cards, fonte, n = Infinity) {
+// (só repetição e qualidade). `n` corta o excesso (a IA às vezes devolve mais do que o pedido).
+// `opts.existentes`: cartões já salvos no mesmo escopo (impede repetição entre lotes).
+export function conferirFlashcards(cards, fonte, n = Infinity, opts = {}) {
   const aceitos = [], descartados = [];
+  const existentes = Array.isArray(opts.existentes) ? opts.existentes : [];
+  const checarQualidade = opts.qualidade !== false;
   for (const c of cards || []) {
     if (!c || !c.frente || !c.verso) continue;
+    if (checarQualidade) {
+      const q = defeitoQualidade(c) || (fonte ? omiteRessalvaDaFonte(c, fonte) : "");
+      if (q) { descartados.push({ card: c, motivo: q }); continue; }
+    }
     const s = fonte ? semApoio(c, fonte) : "";
     if (s) { descartados.push({ card: c, motivo: "sem apoio na fonte: " + s }); continue; }
+    const igualExist = existentes.map((x) => [x, repete(c, x)]).find(([, m]) => m);
+    if (igualExist) { descartados.push({ card: c, motivo: `repete outro cartão (${igualExist[1]})` }); continue; }
     const igual = aceitos.map((x) => [x, repete(c, x)]).find(([, m]) => m);
     if (igual) { descartados.push({ card: c, motivo: `repete outro cartão (${igual[1]})` }); continue; }
     if (aceitos.length >= n) continue;
+    if (fonte) {
+      const nReg = regrasValidasNaFonte(c, fonte).length;
+      Object.defineProperty(c, "_regrasValidas", { value: nReg, enumerable: false, configurable: true });
+      Object.defineProperty(c, "_faixa", { value: faixaNivelFlashcard(c, fonte), enumerable: false, configurable: true });
+    }
     aceitos.push(c);
   }
   return { aceitos, descartados };
@@ -211,10 +410,12 @@ export function registrarConferencia(info) { if (coletor) coletor.push(info); }
 // Texto curto para o aviso: «2 repetiam outro cartão; 1 trazia o que a fonte não diz».
 export function resumoDescartes(descartados) {
   const rep = descartados.filter((d) => d.motivo.startsWith("repete")).length;
+  const qual = descartados.filter((d) => d.motivo.startsWith("qualidade:")).length;
   const excl = descartados.filter((d) => /único|não afirma isso/.test(d.motivo)).length;
-  const apoio = descartados.length - rep - excl;
+  const apoio = descartados.length - rep - qual - excl;
   const p = [];
   if (rep) p.push(`${rep} ${rep === 1 ? "repetia outro cartão" : "repetiam outros cartões"}`);
+  if (qual) p.push(`${qual} ${qual === 1 ? "não passou na checagem de qualidade (resposta entregue, sim/não sem motivo ou formato incompatível)" : "não passaram na checagem de qualidade (resposta entregue, sim/não sem motivo ou formato incompatível)"}`);
   if (apoio) p.push(`${apoio} ${apoio === 1 ? "trazia o que a fonte não diz" : "traziam o que a fonte não diz"}`);
   if (excl) p.push(`${excl} ${excl === 1 ? "dava a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)" : "davam a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)"}`);
   return p.join("; ");

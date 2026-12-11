@@ -6,7 +6,7 @@ import { textoResumoSemana, validarExplicacaoSemana } from "./resumo-semana.js";
 import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
-import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flashcards-fonte.js";
+import { conferirFlashcards, coletarConferencias, avaliarGeracao, faixaNivelFlashcard, resumoDescartes, NIVEIS_DIFICEIS, MAX_TENTATIVAS_FC, chaveSubpedidoFC } from "./flashcards-fonte.js";
 import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
 import { MAX_PARTES, semSumario, dividir, escolherPartes, escolhaPorTopico, usosPorParte } from "./partes-material.js";
 import { termosDoFoco } from "./relevancia.js";
@@ -666,12 +666,172 @@ function planoDePartes(pedido, espera, usados, { somenteJuris = false } = {}) {
   if (partes.length > 1) (espera.partes = espera.partes || []).push({ total: partes.length, usadas: usadas.map((i) => i + 1), porTopico: escolhaPorTopico(partes, termos) });
   return { partes, usadas, fatias: store.distribuirN(pedido.n, usadas.length) };
 }
-// Flashcards: antes, só os primeiros 6.000 caracteres eram lidos. Agora as mesmas partes das questões.
+// Cartões salvos no MESMO escopo para rastrear partes já usadas e evitar repetição entre lotes.
+// Sem fonte.tipo/id nem topicoId: não usa cartões salvos de outros materiais (evita interferência alheia).
+function flashcardsDoEscopo(fonte, topicoId) {
+  if (fonte && fonte.tipo && fonte.id) {
+    return state.flashcards.filter((f) =>
+      f.fonte && f.fonte.tipo === fonte.tipo && f.fonte.id === fonte.id && (!topicoId || f.topicoId === topicoId)
+    );
+  }
+  if (topicoId) return state.flashcards.filter((f) => f.topicoId === topicoId);
+  return [];
+}
+
+// Flashcards por partes (Etapa 6 + ressalvas da 2B):
+// - rastreia partes já usadas somente pelos cartões salvos do mesmo escopo + acumulados na geração;
+// - vincula partes concluídas e cotas por subpedido (chave baseada no texto completo);
+// - preserva distribuição entre fontes/partes: sobras de uma fonte não fazem outra fonte ser pulada;
+// - usa folga mínima coerente com fatiasDeChamada (minFolga: 2), teto global MAX_CHAMADAS_POR_LOTE
+//   e no máximo 1 reposição automática na geração inteira (mesmo após «Tentar de novo»);
+// - protege cada parte contra falha técnica sem perder os cartões já prontos.
 async function flashcardsPorPartes(pedido, espera) {
-  const { partes, usadas, fatias } = planoDePartes(pedido, espera, []);
+  const dif = normalizarDificuldade(pedido.dificuldade);
+  const exigeNivel = NIVEIS_DIFICEIS.has(dif);
+  const faixaMin = dif === "muito_dificil" ? 4 : dif === "dificil" ? 3 : 1;
+  const atendeNivel = (c) => (typeof c._faixa === "number" ? c._faixa : faixaNivelFlashcard(c)) >= faixaMin;
+
+  const controle = espera.controle || (espera.controle = { chamadasFeitas: 0, maxChamadas: MAX_CHAMADAS_POR_LOTE, reposicaoFeita: false });
+  if (controle.chamadasFeitas >= controle.maxChamadas) return [];
+
+  espera.partesConcluidas = espera.partesConcluidas instanceof Map ? espera.partesConcluidas : new Map();
+  espera.prontosPorSub = espera.prontosPorSub instanceof Map ? espera.prontosPorSub : new Map();
+  const chave = chaveSubpedidoFC(pedido);
+  if (!espera.partesConcluidas.has(chave)) espera.partesConcluidas.set(chave, new Set());
+  const concluidasSub = espera.partesConcluidas.get(chave);
+
+  const salvos = flashcardsDoEscopo(pedido.fonte, pedido.topicoId);
+  const prontosAnt = Array.isArray(espera.itens) ? espera.itens : [];
+  // Conta apenas TITULARES (!c._sobraSub) para o restante global: sobras do buffer de outra fonte
+  // não impedem que as demais fontes/partes planejadas sejam coletadas.
+  const titularesGlobalAnt = prontosAnt.filter((c) => !c._sobraSub && (!exigeNivel || atendeNivel(c))).length;
+  const prontosNoNivelSub = espera.prontosPorSub.get(chave) || 0;
+  const restanteGlobal = Math.max(0, (espera.pedidos || pedido.n) - titularesGlobalAnt);
+  const restanteSub = Math.max(0, pedido.n - prontosNoNivelSub);
+  if (restanteGlobal <= 0 || restanteSub <= 0) return [];
+  const alvo = Math.min(restanteSub, restanteGlobal);
+  const jaUsados = [...salvos, ...prontosAnt];
+
+  const { partes, usadas: usadasBase, fatias: fatiasBase } = planoDePartes({ ...pedido, n: alvo }, espera, jaUsados);
+  let usadas = usadasBase;
+  let fatias = fatiasBase;
+  if (concluidasSub.size && espera.rodada > 1) {
+    const pendentes = partes.map((_, idx) => idx).filter((idx) => !concluidasSub.has(idx));
+    if (pendentes.length) {
+      const k = Math.max(1, Math.min(alvo, pendentes.length, MAX_PARTES));
+      const termos = termosDoFoco(pedido.topico || "");
+      const sub = pendentes.map((idx) => partes[idx]);
+      const esc = escolherPartes(sub, k, jaUsados, termos);
+      usadas = esc.map((j) => pendentes[j]);
+      fatias = store.distribuirN(alvo, usadas.length);
+    }
+  }
+
   const out = [];
-  for (let i = 0; i < usadas.length; i++) if (fatias[i]) out.push(...((await iaProv.gerarFlashcards(state.config, { ...pedido, texto: partes[usadas[i]].trim(), n: fatias[i] })) || []));
-  return out;
+  const porParte = new Map(); // idxParte -> { fatia, titulares: number }
+  const stats = new Map();
+  const ehRecuperavel = (d) => d && d.motivo && (d.motivo.startsWith("repete") || d.motivo.startsWith("qualidade:"));
+  const feitasDaParte = (texto) => {
+    const daParte = [...salvos.filter((f) => f.geracao || f.selo === "amarelo"), ...prontosAnt, ...out]
+      .filter((f) => f.trecho && usosPorParte([texto], [f])[0]);
+    return daParte.slice(-12).map((f) => f.frente);
+  };
+  const registrarItensParte = (idxParte, fatiaParte, itens) => {
+    const reg = porParte.get(idxParte) || { fatia: fatiaParte, titulares: 0 };
+    for (const c of itens) {
+      const conta = !exigeNivel || atendeNivel(c);
+      const ehSobra = conta && reg.titulares >= reg.fatia;
+      if (conta && !ehSobra) reg.titulares++;
+      Object.defineProperty(c, "_sobraSub", { value: ehSobra, enumerable: false, configurable: true });
+      out.push(c);
+    }
+    porParte.set(idxParte, reg);
+  };
+
+  for (let i = 0; i < usadas.length; i++) {
+    const fatia = fatias[i];
+    if (!fatia) continue;
+    if (controle.chamadasFeitas >= controle.maxChamadas) break;
+    const idxParte = usadas[i];
+    const texto = partes[idxParte].trim();
+    // Folga mínima coerente com fatiasDeChamada do gerador de questões (minFolga: 2).
+    const blocos = fatiasDeChamada(fatia, { minFolga: 2, maxPorChamada: 15 });
+    let falhouBloco = false;
+    for (const nPedir of blocos) {
+      if (controle.chamadasFeitas >= controle.maxChamadas) break;
+      controle.chamadasFeitas++;
+      try {
+        const res = (await iaProv.gerarFlashcards(state.config, {
+          ...pedido,
+          texto,
+          n: nPedir,
+          limiteAceitos: nPedir,
+          feitas: feitasDaParte(texto),
+          existentes: [...salvos, ...prontosAnt, ...out],
+        })) || [];
+        registrarItensParte(idxParte, fatia, res);
+        const descsRec = (res.descartados || []).filter(ehRecuperavel);
+        const abaixoNivel = exigeNivel ? res.filter((c) => !atendeNivel(c)).length : 0;
+        const prev = stats.get(idxParte) || { rec: 0, descs: [], abaixoNivel: 0 };
+        stats.set(idxParte, { rec: prev.rec + descsRec.length + abaixoNivel, descs: [...prev.descs, ...descsRec], abaixoNivel: prev.abaixoNivel + abaixoNivel });
+      } catch (e) {
+        if (e && (e.cancelado || e.code === "CANCELADO")) throw e;
+        espera.falhaParte = e;
+        falhouBloco = true;
+        break;
+      }
+    }
+    if (falhouBloco) break;
+    concluidasSub.add(idxParte);
+  }
+
+  // Fase 3: no máximo 1 reposição automática na GERAÇÃO INTEIRA (mesmo após «Tentar de novo»),
+  // respeitando o teto global de chamadas, a fatia do subpedido e o restante global.
+  const novosNoNivelSub = () => {
+    const consSub = conferirFlashcards(out, "", Infinity, { qualidade: false }).aceitos;
+    return exigeNivel ? consSub.filter(atendeNivel).length : consSub.length;
+  };
+  if (!espera.falhaParte && !controle.reposicaoFeita && controle.chamadasFeitas < controle.maxChamadas) {
+    const novosSub = novosNoNivelSub();
+    const faltaSub = Math.max(0, alvo - novosSub);
+    const faltaGlobal = Math.max(0, (espera.pedidos || pedido.n) - (titularesGlobalAnt + Math.min(alvo, novosSub)));
+    const falta = Math.min(faltaSub, faltaGlobal);
+    const candidatasParte = [...stats.entries()].filter(([, s]) => s.rec > 0);
+    if (falta > 0 && candidatasParte.length) {
+      controle.reposicaoFeita = true;
+      const usosAtuais = usosPorParte(partes, [...jaUsados, ...out]);
+      candidatasParte.sort((a, b) => (b[1].rec - a[1].rec) || (usosAtuais[a[0]] - usosAtuais[b[0]]) || (a[0] - b[0]));
+      const [idxRep, infoRep] = candidatasParte[0];
+      const textoRep = partes[idxRep].trim();
+      const motivos = [
+        resumoDescartes(infoRep.descs),
+        infoRep.abaixoNivel ? `${infoRep.abaixoNivel} ficaram abaixo do nível pedido` : "",
+      ].filter(Boolean).join("; ");
+      const nRep = fatiasDeChamada(falta, { minFolga: 2, maxPorChamada: 15 })[0];
+      controle.chamadasFeitas++;
+      try {
+        const resRep = (await iaProv.gerarFlashcards(state.config, {
+          ...pedido,
+          texto: textoRep,
+          n: nRep,
+          limiteAceitos: nRep,
+          feitas: feitasDaParte(textoRep),
+          existentes: [...salvos, ...prontosAnt, ...out],
+          motivoAnterior: motivos,
+        })) || [];
+        const regRep = porParte.get(idxRep) || { fatia: falta, titulares: 0 };
+        registrarItensParte(idxRep, Math.max(regRep.fatia, regRep.titulares + falta), resRep);
+      } catch (e) {
+        if (e && (e.cancelado || e.code === "CANCELADO")) throw e;
+        espera.falhaParte = e;
+      }
+    }
+  }
+  // Consolida titulares de todas as partes antes das sobras excedentes.
+  const ordenados = [...out.filter((c) => !c._sobraSub), ...out.filter((c) => !!c._sobraSub)];
+  const titularesObtidos = ordenados.filter((c) => !c._sobraSub && (!exigeNivel || atendeNivel(c))).length;
+  espera.prontosPorSub.set(chave, Math.min(pedido.n, prontosNoNivelSub + titularesObtidos));
+  return ordenados;
 }
 // Questões: o texto que não cabe num pedido é dividido, e as questões saem de partes diferentes
 // (partes-material.js). Fase 1 coleta candidatos com sobra em todas as partes (sem descartar por
@@ -1538,7 +1698,9 @@ let fcAdiados = null; // { lote, itens }: flashcards gerados à espera da decis�
 let decisorFlashcards = null;
 let qAdiadas = null; // questões geradas à espera da decisão (gerarQuestoesDecidindo)
 const extrasPorLote = new Map(); // extras válidas em memória da sessão por geracaoId (nunca persistidas antes do clique)
+const extrasFlashcardsPorLote = new Map(); // flashcards extras válidos em memória por geracaoId (nunca persistidos antes do clique)
 let incluindoExtras = false;
+let incluindoExtrasFC = false;
 let confirmandoRevisao = false;
 let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync automática)
 
@@ -2076,6 +2238,7 @@ export const store = {
     if (!(state.perfis || []).some((p) => p.id === id)) return false;
     if (geracoesEmVoo > 0) return "gerando";
     extrasPorLote.clear();
+    extrasFlashcardsPorLote.clear();
     state.perfilAtivo = id;
     // Obrigatório: os perfis não têm as mesmas chaves (um pode ter chatHistorico e o
     // outro não), então os acessores precisam ser refeitos para o perfil que entra.
@@ -2094,6 +2257,7 @@ export const store = {
   criarPerfil(nome) {
     if (geracoesEmVoo > 0) return "gerando";
     extrasPorLote.clear();
+    extrasFlashcardsPorLote.clear();
     const base = migrarParaPerfis(defaultState());
     const novo = base.perfis[0];
     novo.id = uid("perf");
@@ -4116,13 +4280,15 @@ export const store = {
   async gerarFlashcardsDeTrecho({ texto, contexto, fonteId, tipo, pagina = null, n = 5, dificuldade = "medio" }) {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: fonteId && tipo ? [(tipo === "resumo" ? "res:" : tipo === "aula" ? "aula:" : "doc:") + fonteId] : [] } }, async () => {
       const topicoId = this._topicoDaFonte(fonteId, tipo);
+      const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
       const cards = await gerarDaTeoria("gerarFlashcards", {
         texto, contexto: contextoIA(state, topicoId), n, // o título do material não vai (D5)
+        fonte, topicoId,
         ...iaExtras(state, { topicoId, dificuldade }),
       }, { ref: await refDaFonte(this, fonteId, tipo) });
       // Origem com material e PÁGINA (Onda 2): o card gerado de um trecho tem de levar de volta a ele.
-      const fonte = { tipo: "busca", id: fonteId || null, titulo: contexto || "Busca semântica", ...(pagina ? { paginas: [pagina, pagina] } : {}) };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   // Gera e salva questões a partir de UM trecho da busca semântica (online, ).
@@ -5276,7 +5442,7 @@ export const store = {
   },
 
   // ---------- flashcards ----------
-  addFlashcard({ topicoId, disciplinaId, frente, verso, selo, fonte, tipo, gabaritoCerto, nivel }) {
+  addFlashcard({ topicoId, disciplinaId, frente, verso, selo, fonte, tipo, gabaritoCerto, nivel, trecho, geracao, _regrasValidas, _faixa, _sobraSub }) {
     // Garante a disciplina coerente: se veio um tópico, herda a disciplina dele.
     let discId = disciplinaId || null;
     if (topicoId) {
@@ -5298,13 +5464,19 @@ export const store = {
       geracaoId: loteGeracao ? loteGeracao.id : null, // lote de geração (filtro "só os recém-gerados")
       geracaoRotulo: loteGeracao ? loteGeracao.rotulo : null,
     };
+    // Metadados de geração só são persistidos quando passados explicitamente (cartões manuais/antigos ficam intactos).
+    if (typeof trecho === "string" && trecho.trim()) f.trecho = trecho.trim();
+    if (geracao && typeof geracao === "object") f.geracao = { ...geracao };
     // Geração do chat em espera (adiarFlashcards): o cartão fica guardado, sem gravar, até a
     // pessoa decidir (fonte curta: criar menos ou acrescentar fontes).
     // Sem lote (telas), só o que a IA gerou (selo amarelo) entra na espera: um cartão escrito à mão
     // no meio da geração é gravado na hora.
     if (fcAdiados && (fcAdiados.lote ? loteGeracao && loteGeracao.id === fcAdiados.lote : f.selo === "amarelo")) {
-      // O nível que a IA declarou fica só na memória (não enumerável: não vai para o banco).
+      // O nível que a IA declarou e a faixa verificada contra a fonte ficam só na memória (não vão para o banco).
       if (nivel) Object.defineProperty(f, "nivel", { value: String(nivel), enumerable: false, configurable: true });
+      if (typeof _regrasValidas === "number") Object.defineProperty(f, "_regrasValidas", { value: _regrasValidas, enumerable: false, configurable: true });
+      if (typeof _faixa === "number") Object.defineProperty(f, "_faixa", { value: _faixa, enumerable: false, configurable: true });
+      if (typeof _sobraSub === "boolean") Object.defineProperty(f, "_sobraSub", { value: _sobraSub, enumerable: false, configurable: true });
       fcAdiados.itens.push(f);
       return f;
     }
@@ -5314,43 +5486,89 @@ export const store = {
     return f;
   },
   // Roda `fn` (uma geração de flashcards dentro do lote `loteId`) sem gravar nada: devolve os
-  // cartões montados e a conferência de cada chamada à IA (pedidos, aceitos, descartados).
+  // cartões montados, a conferência de cada chamada à IA e eventual falha técnica (preservando prontos).
   async adiarFlashcards(loteId, fn, pedido = { origem: { chat: true } }) {
     const antes = fcAdiados;
     const conf = [];
     const colAntes = coletarConferencias(conf);
-    fcAdiados = { ...pedido, lote: loteId, itens: [] };
+    const espera = {
+      ...pedido,
+      lote: loteId,
+      itens: Array.isArray(pedido.itens) ? pedido.itens : [],
+      rodada: pedido.rodada || 1,
+      partesConcluidas: pedido.partesConcluidas instanceof Map ? pedido.partesConcluidas : new Map(),
+      prontosPorSub: pedido.prontosPorSub instanceof Map ? pedido.prontosPorSub : new Map(),
+      controle: pedido.controle || { chamadasFeitas: 0, maxChamadas: MAX_CHAMADAS_POR_LOTE, reposicaoFeita: false },
+    };
+    fcAdiados = espera;
+    let falha = null, erro = null;
     try {
-      await ensaiarFonte(fcAdiados, fn);
+      if (espera.rodada === 1) await ensaiarFonte(espera, fn);
+      espera.falhaParte = null;
       await fn();
-      if (fcAdiados.cancelada) throw nadaCriado(fcAdiados.cancelada);
-      if (fcAdiados.semTeoria && !conf.length) throw erroSemTeoria();
-      // Repetição ENTRE partes (documento em blocos, vários anexos): a conferência de cada
-      // chamada não vê as outras.
-      const { aceitos, descartados } = conferirFlashcards(fcAdiados.itens, "");
-      return { cards: aceitos, conferencias: conf, descartadosEntrePartes: descartados };
+      if (espera.falhaParte) throw espera.falhaParte;
+      if (espera.cancelada) throw nadaCriado(espera.cancelada);
+      if (espera.semTeoria && !conf.length) throw erroSemTeoria();
+    } catch (e) {
+      if (e && (e.cancelado || e.code === "CANCELADO" || e.code === "FC_NADA_GRAVADO")) throw e;
+      falha = iaProv.falhaDaIA(e);
+      if (!falha && !espera.itens.length) throw e;
+      console.error(e);
+      erro = e;
+      falha = falha || iaProv.FALHA_GENERICA;
     } finally {
       fcAdiados = antes;
       coletarConferencias(colAntes);
     }
+    // Repetição ENTRE partes (documento em blocos, vários anexos, rodadas): consolida sem duplicar.
+    const { aceitos, descartados } = conferirFlashcards(espera.itens, "", Infinity, { qualidade: false });
+    espera.itens = aceitos;
+    return { cards: aceitos, conferencias: conf, descartadosEntrePartes: descartados, falha, erro, partesConcluidas: espera.partesConcluidas, prontosPorSub: espera.prontosPorSub, controle: espera.controle };
   },
   questoesDeProva,
   setDecisorFlashcards(fn) { decisorFlashcards = typeof fn === "function" ? fn : null; },
-  // UMA decisão por geração, em qualquer tela: gera em espera, confere contra o pedido (quantidade e
-  // nível) e, se rendeu menos, pergunta antes de gravar. Aninhada (o chat, ou uma geração em partes
-  // que chama outra), quem está fora decide. `origem.preSel`: fontes para «Acrescentar fontes».
-  // Devolve os cartões gravados; se a pessoa não quis gravar nada, lança FC_NADA_GRAVADO (as telas
-  // tratam em silêncio: a janela de decisão já disse o que aconteceu).
+  // UMA decisão por geração, em qualquer tela: gera em espera, confere contra o pedido (quantidade,
+  // qualidade e nível) e, se rendeu menos ou houve falha parcial, pergunta antes de gravar.
+  // Suporta «Tentar de novo» (limitado a MAX_TENTATIVAS_FC rodadas e teto global de chamadas/reposição)
+  // preservando os cartões já prontos sem duplicação, e guarda excedentes válidos em memória.
   async gerarFlashcardsDecidindo({ pedidos, dificuldade = "medio", origem = {} }, fn) {
     if (fcAdiados) return fn();
-    const r = await this.adiarFlashcards(loteGeracao ? loteGeracao.id : null, fn, { pedidos, dificuldade, origem });
-    if (!r.conferencias.length) return this.gravarFlashcardsAdiados(r.cards); // sem IA: nada a conferir
-    const plano = avaliarGeracao(r, pedidos, dificuldade);
-    if (plano.ok || !decisorFlashcards) return this.gravarFlashcardsAdiados(plano.paraCriar);
-    const escolha = await decisorFlashcards({ ...plano, origem });
-    const lista = escolha === "criar" ? plano.paraCriar : escolha === "misto" ? plano.misto : [];
-    if (!lista.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
-    return this.gravarFlashcardsAdiados(lista);
+    const loteId = loteGeracao ? loteGeracao.id : null;
+    const conferencias = [];
+    const descartadosEntrePartes = [];
+    let itensAcumulados = [];
+    let partesConcluidas = new Map();
+    let prontosPorSub = new Map();
+    const controle = { chamadasFeitas: 0, maxChamadas: MAX_CHAMADAS_POR_LOTE, reposicaoFeita: false };
+    const gravarComExtras = (lista, extras = []) => {
+      const gravados = this.gravarFlashcardsAdiados(lista);
+      if (loteId && extras && extras.length) {
+        extrasFlashcardsPorLote.set(loteId, { cards: extras, rotulo: loteGeracao ? loteGeracao.rotulo : "" });
+      }
+      return gravados;
+    };
+    for (let rodada = 1; rodada <= MAX_TENTATIVAS_FC; rodada++) {
+      const r = await this.adiarFlashcards(loteId, fn, { pedidos, dificuldade, origem, itens: itensAcumulados, rodada, partesConcluidas, prontosPorSub, controle });
+      itensAcumulados = r.cards;
+      partesConcluidas = r.partesConcluidas || partesConcluidas;
+      prontosPorSub = r.prontosPorSub || prontosPorSub;
+      conferencias.push(...r.conferencias);
+      descartadosEntrePartes.push(...r.descartadosEntrePartes);
+      if (!conferencias.length && !r.falha) return this.gravarFlashcardsAdiados(r.cards); // sem IA: nada a conferir
+      const esgotouChamadas = controle.chamadasFeitas >= controle.maxChamadas;
+      const plano = avaliarGeracao({ cards: itensAcumulados, conferencias, descartadosEntrePartes, falha: r.falha, rodadas: esgotouChamadas ? MAX_TENTATIVAS_FC : rodada, maxRodadas: MAX_TENTATIVAS_FC }, pedidos, dificuldade);
+      if (plano.ok) return gravarComExtras(plano.paraCriar, plano.extras);
+      if (!decisorFlashcards) {
+        if (r.erro && !plano.paraCriar.length) throw r.erro;
+        return this.gravarFlashcardsAdiados(plano.paraCriar);
+      }
+      const escolha = await decisorFlashcards({ ...plano, origem });
+      if (escolha === "repetir" && rodada < MAX_TENTATIVAS_FC && !esgotouChamadas) continue;
+      const lista = escolha === "criar" ? plano.paraCriar : escolha === "misto" ? plano.misto : [];
+      if (!lista.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
+      return this.gravarFlashcardsAdiados(lista);
+    }
+    throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha: "cancelar" });
   },
   // O mesmo para QUESTÕES (múltipla escolha e C/E): gera em espera e só grava direto se saiu a
   // quantidade pedida e tudo passou na conferência do código. Senão, pergunta. Erro no meio (cota,
@@ -5548,6 +5766,55 @@ export const store = {
   // ganha o mesmo geracaoId (a tela mostra "só os recém-gerados de X" até o usuário ver todos).
   // `geracoesEmVoo` é um CONTADOR (não um booleano): fluxos podem aninhar lotes, e um
   // `encerrar` de dentro não pode declarar que o de fora acabou. Ver geracaoEmAndamento().
+  // Flashcards extras válidos pendentes em memória (não somem ao sair do filtro, concluir lote ou iniciar outro lote).
+  extrasFlashcardsDoLote(geracaoId) {
+    const reg = geracaoId ? extrasFlashcardsPorLote.get(geracaoId) : null;
+    return reg ? reg.cards.slice() : [];
+  },
+  todosExtrasFlashcardsPendentes() {
+    return [...extrasFlashcardsPorLote.entries()]
+      .filter(([, reg]) => reg && reg.cards && reg.cards.length)
+      .map(([geracaoId, reg]) => ({ geracaoId, rotulo: reg.rotulo || "", count: reg.cards.length }));
+  },
+  descartarExtrasFlashcardsDoLote(geracaoId) {
+    if (!geracaoId || !extrasFlashcardsPorLote.has(geracaoId)) return false;
+    extrasFlashcardsPorLote.delete(geracaoId);
+    agendarEmit();
+    return true;
+  },
+  async incluirExtrasFlashcardsDoLote(geracaoId) {
+    if (incluindoExtrasFC) return [];
+    const reg = geracaoId ? extrasFlashcardsPorLote.get(geracaoId) : null;
+    if (!reg || !reg.cards.length) return [];
+    incluindoExtrasFC = true;
+    const lenAntes = state.flashcards.length;
+    const modAntes = state.modificadoEm;
+    try {
+      const novos = [];
+      for (const f of reg.cards) {
+        if (state.flashcards.some((x) => x.id === f.id)) continue;
+        f.criadoEm = nowISO();
+        f.geracaoId = geracaoId;
+        f.geracaoRotulo = reg.rotulo || "";
+        registrarClassificacao(f, f.topicoId, f.criadoEm);
+        state.flashcards.push(f);
+        novos.push(f);
+      }
+      if (!novos.length) { extrasFlashcardsPorLote.delete(geracaoId); agendarEmit(); return []; }
+      state.modificadoEm = nowISO();
+      const gravou = await this.gravarAgora();
+      if (!gravou) throw new Error("Falha ao gravar os flashcards extras.");
+      extrasFlashcardsPorLote.delete(geracaoId);
+      agendarEmit();
+      return novos;
+    } catch (e) {
+      state.flashcards.length = lenAntes;
+      state.modificadoEm = modAntes;
+      throw e;
+    } finally {
+      incluindoExtrasFC = false;
+    }
+  },
   iniciarLoteGeracao(rotulo) { extrasPorLote.clear(); geracoesEmVoo++; loteGeracao = { id: uid("ger"), rotulo: (rotulo || "").trim(), em: nowISO() }; return loteGeracao.id; },
   encerrarLoteGeracao() { geracoesEmVoo = Math.max(0, geracoesEmVoo - 1); const id = loteGeracao ? loteGeracao.id : null; loteGeracao = null; return id; },
   // Há geração de IA em curso? A sincronização automática consulta isto antes de BAIXAR:
@@ -5555,7 +5822,7 @@ export const store = {
   // itens recém-criados somem. No celular isso é frequente — a aba esconde/volta a cada vez
   // que a tela apaga, e cada volta dispara uma sync.
   geracaoEmAndamento() { return geracoesEmVoo > 0; },
-  limparFlashcards() { const n = state.flashcards.length; state.flashcards = []; commit(); return n; },
+  limparFlashcards() { extrasFlashcardsPorLote.clear(); const n = state.flashcards.length; state.flashcards = []; commit(); return n; },
   contarGeracao(geracaoId, tipo) {
     if (!geracaoId) return 0;
     if (tipo === "flashcards") return state.flashcards.filter((f) => f.geracaoId === geracaoId).length;
@@ -5574,9 +5841,12 @@ export const store = {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
+        fonte,
+        topicoId,
         ...iaExtras(state, { topicoId, dificuldade }),
       });
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   // Gera afirmações Certo/Errado a partir das questões (gabarito = Certo; 1 distrator = Errado).
@@ -6945,12 +7215,14 @@ export const store = {
   async gerarFlashcardsDeTopico(topicoId, texto, n = 5, dificuldade = "medio", contexto = null) {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { topicoId } }, async () => {
       const t = state.topicos.find((x) => x.id === topicoId);
+      const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
       const cards = await gerarDaTeoria("gerarFlashcards", {
         texto, contexto: rotuloParaIA(state, contexto || (t ? t.nome : "")) || "geral", n,
+        fonte, topicoId,
         ...iaExtras(state, { topicoId, dificuldade }),
       }, { ref: refDeTopico(topicoId) });
-      const fonte = { tipo: "revisao", titulo: t ? t.nome : "Revisão de tópico" };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo" }));
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   async gerarQuestoesDeTopico(topicoId, texto, n = 3, dificuldade = "medio", contexto = null, formato = "mc") {
@@ -7687,12 +7959,14 @@ export const store = {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: {} }, async () => {
       const i = state.indicacoes.find((x) => x.id === id);
       if (!i || !(i.texto || "").trim()) return [];
+      const fonte = { tipo: i.tipo === "juris" ? "juris" : "lei", id: i.id, titulo: i.referencia };
       const cards = await gerarDaTeoria("gerarFlashcards", {
         texto: i.texto, contexto: i.referencia, n,
+        fonte, topicoId: i.topicoId,
         ...iaExtras(state, { topicoId: i.topicoId, topico: i.referencia, dificuldade }),
       });
-      const fonte = { tipo: i.tipo === "juris" ? "juris" : "lei", titulo: i.referencia };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId: i.topicoId, disciplinaId: i.disciplinaId, fonte, selo: "amarelo" }));
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: i.topicoId, disciplinaId: i.disciplinaId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   // F1 — CLOZE ("complete a lei"): gera cards de LACUNA a partir do texto da indicação,
@@ -8920,9 +9194,12 @@ export const store = {
         texto: mapaParaTexto(m.arvore),
         contexto: rotuloParaIA(state, m.titulo) || contextoIA(state, m.topicoId),
         n,
+        fonte,
+        topicoId: m.topicoId,
         ...iaExtras(state, { topicoId: m.topicoId, dificuldade }),
       });
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId: m.topicoId, fonte, selo: "amarelo" }));
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: m.topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   async gerarQuestoesDeMapa(mapaId, n = 5, dificuldade = "medio") {
@@ -9096,15 +9373,18 @@ export const store = {
       if (!r) return [];
       const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
       if (!texto) return [];
-      const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
+      const fonte = { tipo: "resumo", id: r.id, titulo: "Resumo: " + r.titulo };
       const cards = await gerarDaTeoria("gerarFlashcards", {
         texto,
         contexto: contextoIA(state, r.topicoId),
         n,
+        fonte,
+        topicoId: r.topicoId,
         ...iaExtras(state, { topicoId: r.topicoId, dificuldade }),
       });
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
       return cards.map((c) =>
-        this.addFlashcard({ ...c, topicoId: r.topicoId, disciplinaId: r.disciplinaId, fonte, selo: "amarelo" })
+        this.addFlashcard({ ...c, topicoId: r.topicoId, disciplinaId: r.disciplinaId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub })
       );
     });
   },
@@ -9283,15 +9563,19 @@ export const store = {
         return resultados;
       }
       const fonte = await this._teoriaDoEscopo(escopo);
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
       if (escopo.modo === "multi") {
-        const cards = await this._gerarEmPartes(escopo, n, (texto, k) => gerarDaTeoria("gerarFlashcards", { texto: semRotulos(texto), contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta));
-        return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
+        return this._gerarEmPartes(escopo, n, async (texto, k) =>
+          (await gerarDaTeoria("gerarFlashcards", { texto: semRotulos(texto), contexto: contextoDeEscopo(state, escopo), n: k, fonte: escopo.fonte, topicoId: escopo.topicoId, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta))
+            .map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }))
+        );
       }
       const cards = await gerarDaTeoria("gerarFlashcards", {
         texto: fonte.texto, contexto: contextoDeEscopo(state, escopo), n,
+        fonte: escopo.fonte, topicoId: escopo.topicoId,
         ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
       }, fonte.meta);
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   async gerarQuestoesDeEscopo(escopo, n = 5, dificuldade = "medio", opcoes = {}) {
