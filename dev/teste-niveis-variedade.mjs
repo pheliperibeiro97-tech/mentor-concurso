@@ -144,7 +144,7 @@ const out = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor", 
 fechar();
 ok(out.length === 1, "difícil com duas regras passa pelo motor inteiro");
 ok(out[0].geracao && out[0].geracao.nivelPedido === "dificil", "questão gerada preserva geracao.nivelPedido");
-ok(/COMBINAR DOIS pontos/.test(corpo) && /Varie a forma das questões|Forma da questão/.test(corpo) && /NÃO os copie/.test(corpo) && /"regras"/.test(corpo), "o pedido leva nível, forma, proibição de cópia e o campo regras");
+ok(/COMBINAR DOIS pontos/.test(corpo) && /Varie a forma das questões|Forma da questão|Siga EXATAMENTE esta modalidade|Modalidade da questão/.test(corpo) && /NÃO os copie/.test(corpo) && /"regras"/.test(corpo), "o pedido leva nível, forma/modalidade, proibição de cópia e o campo regras");
 ok(!/NÍVEL DE DIFICULDADE: DIFÍCIL\. Explore pegadinhas/.test(corpo), "o texto antigo de nível (pegadinhas) saiu das questões");
 
 // Avançada legada não cai em médio no prompt: vai como MUITO DIFÍCIL e exige 3 regras

@@ -12,6 +12,7 @@ import { MAX_PARTES, semSumario, dividir, escolherPartes, escolhaPorTopico, usos
 import { termosDoFoco } from "./relevancia.js";
 import { abrirLote, loteAtual, cotasCE, consolidarLote, escolherParteReposicao, fatiasDeChamada, MAX_CHAMADAS_POR_LOTE, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
 import { normalizarDificuldade, rotuloDificuldade } from "./niveis.js";
+import { temJurisprudencia, resolverModalidadesParaFonte, normalizarEstilo, planejarModalidades, modalidadesFaltantes } from "./modalidades-banca.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
@@ -603,13 +604,18 @@ function nomeContexto(st, topicoId) {
 
 // Campos de enriquecimento das gerações por IA: tópico (foco) e nível. Regra D5: banca, cargo,
 // órgão e ano NÃO vão para quem gera, nem por dentro do nome do tópico ou do contexto.
-function iaExtras(st, { topicoId, topico, dificuldade } = {}) {
+function iaExtras(st, { topicoId, topico, dificuldade, modalidades, estilo } = {}) {
   let nomeTopico = topico;
   if (!nomeTopico && topicoId) {
     const t = st.topicos.find((x) => x.id === topicoId);
     if (t) nomeTopico = t.nome;
   }
-  return { topico: rotuloParaIA(st, nomeTopico), dificuldade: dificuldade || "medio" };
+  return {
+    topico: rotuloParaIA(st, nomeTopico),
+    dificuldade: dificuldade || "medio",
+    ...(modalidades ? { modalidades } : {}),
+    ...(estilo ? { estilo: normalizarEstilo(estilo) } : {}),
+  };
 }
 const rotuloParaIA = (st, t) => semBanca(t, [(st.concurso || {}).banca]);
 const contextoIA = (st, topicoId) => rotuloParaIA(st, nomeContexto(st, topicoId)) || "geral";
@@ -639,11 +645,23 @@ async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
 }
 // Que partes ler e por quê. Com tópico, as que mais falam dele; o que fica de fora não é cortado em
 // silêncio: vai para a tela («saíram de 3 das 12 partes») e vem antes no próximo lote.
-function planoDePartes(pedido, espera, usados) {
+function planoDePartes(pedido, espera, usados, { somenteJuris = false } = {}) {
   const partes = [dividir(pedido.texto, iaProv.LIMITE_TEXTO_GERAR), [pedido.texto]].find((x) => x.length);
   const termos = termosDoFoco(pedido.topico || "");
   const k = Math.max(1, Math.min(pedido.n, partes.length, Math.floor(MAX_PARTES / (espera.chamadas || 1))));
-  const usadas = escolherPartes(partes, k, usados, termos);
+  let usadas;
+  if (somenteJuris) {
+    const comJuris = partes.map((p, i) => (temJurisprudencia(p) ? i : -1)).filter((i) => i >= 0);
+    if (comJuris.length) {
+      const sub = comJuris.map((i) => partes[i]);
+      const esc = escolherPartes(sub, Math.min(k, sub.length), usados, termos);
+      usadas = esc.map((j) => comJuris[j]);
+    } else {
+      usadas = escolherPartes(partes, k, usados, termos);
+    }
+  } else {
+    usadas = escolherPartes(partes, k, usados, termos);
+  }
   if (partes.length > 1) (espera.partes = espera.partes || []).push({ total: partes.length, usadas: usadas.map((i) => i + 1), porTopico: escolhaPorTopico(partes, termos) });
   return { partes, usadas, fatias: store.distribuirN(pedido.n, usadas.length) };
 }
@@ -662,9 +680,24 @@ async function gerarPorPartes(nome, pedido, espera) {
   const formato = nome === "gerarQuestoesCE" ? "ce" : "mc";
   const ce = formato === "ce";
   const lote = loteAtual();
+  const temJurisTotal = temJurisprudencia(pedido.texto);
+  const resMod = resolverModalidadesParaFonte(pedido.modalidades, { comFonte: true, temJuris: temJurisTotal });
+  if (resMod.bloqueada) {
+    throw Object.assign(
+      new Error("A modalidade Jurisprudencial não está disponível porque não detectamos referência a tribunal ou súmula nesta fonte. Escolha outra modalidade (ou Mista) para gerar."),
+      { code: "MODALIDADE_INDISPONIVEL", modalidade: "jurisprudencial" }
+    );
+  }
+  const modsEfetivas = resMod.modalidades;
+  if (resMod.removidas.length) lote.modalidadesRemovidas = [...new Set([...(lote.modalidadesRemovidas || []), ...resMod.removidas])];
+  const estiloEfetivo = normalizarEstilo(pedido.estilo);
+  const somenteJuris = modsEfetivas.length === 1 && modsEfetivas[0] === "jurisprudencial";
   const baseCE = { certos: lote.certos, errados: lote.errados };
   const cotasGlobais = ce ? cotasCE(pedido.n, baseCE) : null;
-  const { partes, usadas, fatias } = planoDePartes(pedido, espera, [...state.questoes, ...(Array.isArray(espera) ? espera : [])]);
+  const planoAlvo = planejarModalidades(pedido.n, modsEfetivas, {
+    dificuldade: pedido.dificuldade, temJuris: temJurisTotal, comFonte: true, formato, estilo: estiloEfetivo, inicio: 0,
+  });
+  const { partes, usadas, fatias } = planoDePartes(pedido, espera, [...state.questoes, ...(Array.isArray(espera) ? espera : [])], { somenteJuris });
   const termos = termosDoFoco(pedido.topico || "");
   espera.fatos = espera.fatos || fatosGuardados(formato);
   const porParte = [];
@@ -679,6 +712,8 @@ async function gerarPorPartes(nome, pedido, espera) {
     const daParte = [...state.questoes.filter((q) => q.geracao), ...lAtual].filter((q) => q.trecho && usosPorParte([texto], [q])[0]);
     return iaProv[nome](state.config, {
       ...pedido, texto, n: nAlvo,
+      modalidades: modsEfetivas,
+      estilo: estiloEfetivo,
       existentes: [...espera.fatos, ...lAtual.map(fatoGuardado)],
       feitas: daParte.slice(-12).map((q) => (q.formato === "ce" ? q.enunciado : `${q.enunciado} → ${(q.alternativas || [])[q.gabarito] || ""}`)),
       ...opts,
@@ -686,6 +721,7 @@ async function gerarPorPartes(nome, pedido, espera) {
   };
 
   // Fase 1: coleta em todas as partes, sem reposição isolada nem alteração de lote.certos/errados.
+  let cursorModPartes = 0;
   for (let i = 0; i < usadas.length; i++) {
     if (!fatias[i]) continue;
     let cotasPedido = null;
@@ -696,8 +732,10 @@ async function gerarPorPartes(nome, pedido, espera) {
         saldoPedido.certos += cotasPedido.certo; saldoPedido.errados += cotasPedido.errado;
       }
     }
+    const inicioParte = cursorModPartes;
+    cursorModPartes += fatias[i];
     try {
-      const r = await chamarParte(usadas[i], fatias[i], { modoColeta: true, permitirCorrecao: false, cotasPedido });
+      const r = await chamarParte(usadas[i], fatias[i], { modoColeta: true, permitirCorrecao: false, cotasPedido, inicioModalidade: inicioParte });
       porParte.push({ fatia: fatias[i], itens: [...r] });
       const descs = r.descartados || [];
       statsPorParte.set(usadas[i], { aceitos: r.length, descartados: descs });
@@ -746,7 +784,7 @@ async function gerarPorPartes(nome, pedido, espera) {
   };
   const dedup = (arr) => tirarRepetidos(arr.map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))).aceitos;
   let unicos = dedup(ordenarPorPartes());
-  let cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: false });
+  let cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: false, planoAlvoModalidades: planoAlvo });
 
   // Fase 3: no máximo 1 reposição no nível do lote, se ainda faltar.
   if (cons.aceitos.length < pedido.n && lote.correcoes < 1 && lote.chamadasTotal < MAX_CHAMADAS_POR_LOTE && !espera.falhaParte) {
@@ -761,6 +799,8 @@ async function gerarPorPartes(nome, pedido, espera) {
       const rep = await chamarParte(parteRep, falta, {
         reposicao: true,
         cotasPedido: ce ? cons.faltam : null,
+        faltantesModalidades: modalidadesFaltantes(cons.aceitos, planoAlvo),
+        inicioModalidade: cursorModPartes,
         aceitosAnteriores: cons.aceitos,
         descartadosAnteriores: descsColeta,
       });
@@ -774,7 +814,7 @@ async function gerarPorPartes(nome, pedido, espera) {
   }
 
   // Fase 4: consolidação final e atualização única dos contadores C/E do lote.
-  cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: true });
+  cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: true, planoAlvoModalidades: planoAlvo });
   if (cons.descartados.length && lote.conferencias.length) {
     lote.conferencias[lote.conferencias.length - 1].descartados.push(...cons.descartados);
   }
@@ -4743,7 +4783,7 @@ export const store = {
     return { criadas: n, semGabarito };
   },
   // Geração de questões pela IA (online). Requer iaDisponivel() — a UI bloqueia antes.
-  async gerarQuestoesDeDoc(docId, n = 5, dificuldade = "medio", bloco = null) {
+  async gerarQuestoesDeDoc(docId, n = 5, dificuldade = "medio", bloco = null, opcoes = {}) {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, origem: { preSel: ["doc:" + docId] } }, async () => {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
@@ -4754,7 +4794,7 @@ export const store = {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
-        ...iaExtras(state, { topicoId, dificuldade }),
+        ...iaExtras(state, { topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
       });
       return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte })).filter(Boolean);
     });
@@ -4765,7 +4805,7 @@ export const store = {
   // lugar certo); senão ficam soltas, sem inventar tópico.
   // Devolve { questoes, pedidas, geradas, descartadas } — os contadores sobem para a tela
   // poder dizer a verdade quando o filtro de números derrubar parte do lote.
-  async gerarQuestoesSemFonte(assunto, n = 5, dificuldade = "medio", web = false, formato = "mc") {
+  async gerarQuestoesSemFonte(assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", opcoes = {}) {
     const nivel = normalizarDificuldade(dificuldade);
     const tema = temaSemBanca(assunto, [(state.concurso || {}).banca]);
     if (!tema) throw Object.assign(new Error("Diga o assunto das questões, por exemplo «Prescrição». O nome da banca não é enviado à IA."), { code: "SEM_TEXTO" });
@@ -4780,7 +4820,7 @@ export const store = {
         web,
         formato,
         existentes: [...fatosGuardados(formato), ...(qAdiadas || []).map(fatoGuardado)],
-        ...iaExtras(state, { topicoId, dificuldade: nivel }),
+        ...iaExtras(state, { topicoId, dificuldade: nivel, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
       });
       // Com busca, selo e links da web pertencem a cada questão conforme a chamada que a gerou
       // (em rodadas mistas, questão de chamada sem grounding nunca herda links da outra chamada).
@@ -4890,7 +4930,7 @@ export const store = {
     }
     return n;
   },
-  async gerarQuestoesCEDeDoc(docId, n = 6, dificuldade = "medio", bloco = null) {
+  async gerarQuestoesCEDeDoc(docId, n = 6, dificuldade = "medio", bloco = null, opcoes = {}) {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { preSel: ["doc:" + docId] } }, async () => {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
       const doc = state.documentos.find((d) => d.id === docId);
@@ -4901,7 +4941,7 @@ export const store = {
         texto,
         contexto: contextoIA(state, topicoId),
         n,
-        ...iaExtras(state, { topicoId, dificuldade }),
+        ...iaExtras(state, { topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }),
       });
       return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte }));
     });
@@ -9196,42 +9236,42 @@ export const store = {
       return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo" }));
     });
   },
-  async gerarQuestoesDeEscopo(escopo, n = 5, dificuldade = "medio") {
+  async gerarQuestoesDeEscopo(escopo, n = 5, dificuldade = "medio", opcoes = {}) {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
-      if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
+      if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, opcoes);
       if (escopo.modo === "material-multi") {
         const blocos = this._blocosComTeoria(escopo);
         const fatias = this.distribuirN(n, blocos.length);
         const resultados = [];
         for (let i = 0; i < blocos.length; i++) {
           if (!fatias[i]) continue;
-          resultados.push(...await this.gerarQuestoesDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i]));
+          resultados.push(...await this.gerarQuestoesDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i], opcoes));
         }
         return resultados;
       }
       const fonte = await this._teoriaDoEscopo(escopo);
-      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoes", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta))
+      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoes", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }) }, fonte.meta))
         .map((q) => this.addQuestao({ ...q, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean); // a cada parte: se a próxima falhar, estas não se perdem
       return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(fonte.texto, n);
     });
   },
-  async gerarQuestoesCEDeEscopo(escopo, n = 6, dificuldade = "medio") {
+  async gerarQuestoesCEDeEscopo(escopo, n = 6, dificuldade = "medio", opcoes = {}) {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
-      if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
+      if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, opcoes);
       if (escopo.modo === "material-multi") {
         const blocos = this._blocosComTeoria(escopo);
         const fatias = this.distribuirN(n, blocos.length);
         const resultados = [];
         for (let i = 0; i < blocos.length; i++) {
           if (!fatias[i]) continue;
-          resultados.push(...await this.gerarQuestoesCEDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i]));
+          resultados.push(...await this.gerarQuestoesCEDeDoc(escopo.docIds[0], fatias[i], dificuldade, blocos[i], opcoes));
         }
         return resultados;
       }
       const fonte = await this._teoriaDoEscopo(escopo);
-      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoesCE", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta))
+      const gerar = async (texto, k) => (await gerarDaTeoria("gerarQuestoesCE", { texto, contexto: contextoDeEscopo(state, escopo), n: k, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade, modalidades: opcoes && opcoes.modalidades, estilo: opcoes && opcoes.estilo }) }, fonte.meta))
         .map((q) => this.addQuestaoCE({ ...q, enunciado: q.afirmacao, topicoId: escopo.topicoId, fonte: escopo.fonte })).filter(Boolean); // a cada parte: se a próxima falhar, estas não se perdem
       return escopo.modo === "multi" ? this._gerarEmPartes(escopo, n, (texto, k) => gerar(semRotulos(texto), k)) : gerar(fonte.texto, n);
     });
