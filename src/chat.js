@@ -431,7 +431,7 @@ export function montarChat(store, app) {
         const msg = await executarComando(store, app, "criar_questoes_sem_fonte", { ...cmd.params, web: webOn });
         btns.outerHTML = `<p class="chat-nota chat-acao-feito">${icone("check")} ${esc(msg)}</p>`;
       } catch (e) {
-        btns.outerHTML = `<p class="chat-nota">${esc(humanizarErroIA(e))}</p>`;
+        btns.outerHTML = `<p class="chat-nota">${e && e.code === "FC_NADA_GRAVADO" ? "Nada foi criado." : esc(humanizarErroIA(e))}</p>`;
       }
     });
   }
@@ -529,6 +529,12 @@ export function montarChat(store, app) {
         else toast(msg, "ok");
       } catch (e) {
         if (e && e.code === "FONTE_CURTA") { oferecerFonteCurta(d, cmd, e.fonteCurta, epP); return; }
+        // A pessoa decidiu, na janela, não gravar as questões: não é erro.
+        if (e && e.code === "FC_NADA_GRAVADO") {
+          btns.innerHTML = `<span class="chat-nota">Nada foi criado.</span>`;
+          if (epP === epoca) store.chatRegistrar("bot", "Nada foi criado.", { tipo: "acao" });
+          return;
+        }
         // Erro de ação (ex.: «Não encontrei o tópico») já vem em linguagem de gente; erro da IA
         // (HTTP, cota) passa pelo humanizador, como no resto do chat.
         const txt = e && (e.status || (e.code && e.code !== "TETO_IA")) ? humanizarErroIA(e) : (e && e.message) || humanizarErroIA(e);

@@ -1,15 +1,55 @@
-// DECISÃO ANTES DE GRAVAR FLASHCARDS (revisão 2 do #163). Quando a geração rende menos que o
+// DECISÃO ANTES DE GRAVAR FLASHCARDS (revisão 2 do #163) E QUESTÕES (motor de geração, etapa 1). Quando a geração rende menos que o
 // pedido (a conferência tirou repetição ou acréscimo, ou não há cartões difíceis para todos),
 // nada é gravado até a pessoa escolher. O chat mostra as mesmas opções dentro da conversa; as
 // demais telas, nesta janela. Textos num lugar só (textosDecisao), para os dois dizerem o mesmo.
 import { prenderFoco } from "./ui.js";
 import { esc } from "./util.js";
 import { icone } from "./icones.js";
+import { avisoTroca, limiteChecagem } from "./questoes-conferencia.js";
 
 const pl = (k, um, varios) => `${k} ${k === 1 ? um : varios}`;
 
 // O que dizer e que botões oferecer, a partir do plano (flashcards-fonte.js › avaliarGeracao).
-export function textosDecisao(plano, { emEstudio = false, comAnexos = false } = {}) {
+// QUESTÕES (questoes-conferencia.js › avaliarQuestoes): quantas passaram, o que caiu e por que parou.
+function textosQuestoes(plano, { emEstudio = false, semFontes = false, semMaterial = false } = {}) {
+  const n = plano.pedidos, k = plano.paraCriar.length, ce = plano.formato === "ce";
+  const un = (x) => pl(x, ce ? "item" : "questão", ce ? "itens" : "questões");
+  const titulo = !k ? `${ce ? "Nenhum item" : "Nenhuma questão"} ficou ${ce ? "pronto" : "pronta"}, e você pediu ${n}`
+    : `${un(k)} ${ce ? (k === 1 ? "ficou pronto" : "ficaram prontos") : k === 1 ? "ficou pronta" : "ficaram prontas"}, e você pediu ${n}`;
+  const f = plano.falha;
+  const explicacao = f ? `A geração falhou${k ? " antes de terminar" : ""}: ${f.motivo}. ${f.acao}` : `Não completei a quantidade com ${ce ? "item repetido ou com defeito" : "questão repetida ou com defeito"}${semMaterial ? "" : ", nem com citação que não está na fonte"}.`;
+  const nada = "Nada foi gravado ainda.";
+  const det = [plano.descartes && `Descartei: ${plano.descartes}.`, plano.parteSemTeoria && "Uma parte ficou de fora: só tinha questões de prova.", avisoTroca(plano.registro), k && limiteChecagem(!semMaterial)].filter(Boolean).join(" ");
+  const fontes = emEstudio ? "Marque mais fontes nesta janela e gere de novo: as que você marcar somam-se às atuais." : "Abre «Várias fontes» com esta fonte já marcada: as que você marcar somam-se a ela.";
+  const botoes = [];
+  const principal = () => (botoes.length ? "btn-ghost" : "btn-primary");
+  if (k) botoes.push({ v: "criar", rot: `Criar ${un(k)}`, cls: "btn-primary" });
+  if (f && f.config) botoes.push({ v: "config", rot: "Abrir Configurações", cls: principal() });
+  else botoes.push({ v: "repetir", rot: "Tentar de novo", desc: k ? `Faz um novo pedido à IA e soma o resultado ${ce ? "aos que já estão prontos" : "às que já estão prontas"}.` : "Faz o mesmo pedido à IA outra vez.", cls: principal() });
+  // Parada por cota ou rede: mais fontes não resolvem; mudar o pedido pode resolver.
+  if (!semFontes && !semMaterial && !(f && f.config)) botoes.push(f
+    ? { v: "ajustar", rot: "Ajustar o pedido…", desc: emEstudio ? "Volta à janela anterior para mudar a quantidade, o nível ou a fonte." : "Abre a geração para mudar a quantidade, o nível ou a fonte.", cls: "btn-ghost" }
+    : { v: "fontes", rot: "Acrescentar fontes…", desc: fontes, cls: "btn-ghost" });
+  botoes.push({ v: "cancelar", rot: k ? "Cancelar" : "Fechar", cls: "btn-ghost" });
+  return { titulo, texto: `${explicacao} ${nada}`, explicacao, nada, det, botoes, fontes, fontesCurto: fontes };
+}
+
+// ANTES de enviar à IA (store.js › avisarRetirada): o app retirou questões de prova da fonte. Só diz o
+// que fez e o que pode ter saído junto; não promete que a fonte ficou livre de questões.
+function textosFonte({ emEstudio = false, semFontes = false } = {}) {
+  const explicacao = "Excluí as que reconheci. Parte da teoria pode ter saído junto.";
+  const botoes = [
+    { v: "criar", rot: "Gerar com o restante", cls: "btn-primary" },
+    { v: "outra", rot: "Escolher outra fonte", desc: semFontes ? "Encerra este pedido. Indique ou anexe outra fonte na conversa." : emEstudio ? "Volta à janela anterior." : "Abre «Várias fontes».", cls: "btn-ghost" },
+    { v: "cancelar", rot: "Cancelar", cls: "btn-ghost" },
+  ];
+  return { titulo: "Retirei questões de prova desta fonte", texto: explicacao, explicacao, nada: "", det: "", botoes, fontes: "", fontesCurto: "" };
+}
+
+export function textosDecisao(plano, opts = {}) {
+  if (plano.fonte) return textosFonte(opts);
+  if (plano.questoes) return textosQuestoes(plano, opts);
+  const { emEstudio = false, comAnexos = false } = opts;
   const n = plano.pedidos, k = plano.paraCriar.length;
   const titulo = plano.exigeNivel
     ? `A fonte sustenta ${pl(k, "flashcard difícil", "flashcards difíceis")}, e você pediu ${n}`
@@ -66,6 +106,7 @@ export function janelaDecisaoFlashcards(plano, opts = {}) {
         </div>
       </div>`;
     document.body.appendChild(ov);
+    document.querySelectorAll('#toasts .toast[data-grupo="decisao"]').forEach((x) => x.remove()); // o aviso da decisão anterior já não vale
     const soltar = prenderFoco(ov);
     const fim = (v) => { soltar(); ov.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
     const onKey = (e) => { if (e.key === "Escape") fim("cancelar"); };
@@ -83,14 +124,16 @@ export function janelaDecisaoFlashcards(plano, opts = {}) {
 export function registrarDecisorFlashcards(store, app, toast) {
   store.setDecisorFlashcards(async (plano) => {
     const origem = plano.origem || {};
-    const escolha = await janelaDecisaoFlashcards(plano, { emEstudio: !!origem.estudio });
-    if (escolha === "cancelar") toast("Nada foi criado.");
-    if (escolha === "fontes") {
-      if (origem.estudio) toast("Nada foi criado. Marque mais fontes e gere de novo.");
-      else {
-        toast("Nada foi criado. Marque mais fontes e gere de novo.");
+    const escolha = await janelaDecisaoFlashcards(plano, { emEstudio: !!origem.estudio, semFontes: !!origem.chat, semMaterial: !!origem.semFonte });
+    if (escolha === "cancelar") toast("Nada foi criado.", "ok", { grupo: "decisao" });
+    if (escolha === "config") app.navigate("config");
+    const pedir = { fontes: "Marque mais fontes e gere de novo.", ajustar: "Mude o pedido e gere de novo.", outra: "Escolha outra fonte e gere de novo." }[escolha];
+    if (pedir) {
+      toast(`Nada foi criado. ${pedir}`, "ok", { grupo: "decisao" });
+      if (!origem.estudio && !origem.chat) {
         const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
-        abrirSeletorEscopo(app, { tipo: "flashcards", varias: true, preSel: origem.preSel || [], topicoId: origem.topicoId || null, n: plano.pedidos, dificuldade: plano.dificuldade });
+        const tipo = plano.tipo || (plano.questoes ? (plano.formato === "ce" ? "ce" : "questoes") : "flashcards");
+        abrirSeletorEscopo(app, { tipo, varias: true, preSel: escolha === "outra" ? [] : origem.preSel || [], topicoId: origem.topicoId || null, n: plano.pedidos, dificuldade: plano.dificuldade });
       }
     }
     // «Criar k» / «nível misto»: a tela que pediu já diz quantos foram criados.

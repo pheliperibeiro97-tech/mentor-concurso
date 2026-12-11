@@ -1,5 +1,7 @@
-import { medidor, estimarTokens, tetoDaConfig } from "./ia-uso.js";
+import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
+import { chaveRecusada } from "./util.js";
 import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
+import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita } from "./questoes-conferencia.js";
 import { extrairCitacoes } from "./citacoes.js";
 import { montarConversa } from "./chat-contexto.js";
 // Camada de IA REAL (online) — adaptador "pluggable" de provedores.
@@ -99,15 +101,22 @@ export function provedorRotulo(cfg) {
 // Chamada de baixo nível: despacha para o provedor certo.
 // Retorna texto, ou objeto já parseado quando { json: true }.
 // ---------------------------------------------------------------------------
-async function chamar(cfg, { system, user, json = false, temperature = 0.4 }) {
+// `esquema` (só Gemini): estrutura da resposta imposta pela API. `registro` (array opcional): recebe
+// { modelo, ms, entrada, saida, usd } de cada resposta, para quem gera dizer o que usou.
+async function chamar(cfg, { system, user, json = false, temperature = 0.4, esquema = null, registro = null }) {
   if (!iaDisponivel(cfg)) {
     const e = new Error("IA não conectada. Configure um provedor em Configurações.");
     e.code = "IA_OFFLINE";
     throw e;
   }
   const provider = cfg.iaProvider;
-  if (provider === "gemini") return chamarGemini(cfg, { system, user, json, temperature });
-  if (provider === "claude-cli") return chamarClaude(cfg, { system, user, json });
+  if (provider === "gemini") return chamarGemini(cfg, { system, user, json, temperature, esquema, registro });
+  if (provider === "claude-cli") {
+    const t0 = Date.now();
+    const r = await chamarClaude(cfg, { system, user, json });
+    if (registro) registro.push({ modelo: (cfg.iaModelo || "").trim() || MODELO_PADRAO["claude-cli"], ms: Date.now() - t0, entrada: 0, saida: 0, usd: 0 });
+    return r;
+  }
   throw new Error("Provedor de IA não suportado: " + provider);
 }
 
@@ -323,7 +332,15 @@ function chamarGemini(cfg, opts) {
   return geminiResiliente(cfg, (c) => chamarGeminiRaw(c, opts));
 }
 
-async function chamarGeminiRaw(cfg, { system, user, json, temperature }) {
+async function chamarGeminiRaw(cfg, opts) {
+  try { return await pedirGemini(cfg, opts); } catch (e) {
+    // Modelo que não aceita a estrutura imposta: o mesmo pedido sem ela (o prompt também a descreve,
+    // e a conferência é a mesma). Chave inválida também é 400, e essa não se repete.
+    if (opts.esquema && e && e.status === 400 && /schema|response_mime|responseMimeType/i.test(e.message || "")) return pedirGemini(cfg, { ...opts, esquema: null });
+    throw e;
+  }
+}
+async function pedirGemini(cfg, { system, user, json, temperature, esquema = null, registro = null }) {
   conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
@@ -333,11 +350,13 @@ async function chamarGeminiRaw(cfg, { system, user, json, temperature }) {
     generationConfig: {
       temperature,
       ...(json ? { responseMimeType: "application/json" } : {}),
+      ...(json && esquema ? { responseSchema: esquema } : {}),
     },
   };
   // Sem `if`: a chamada que não traz prompt de sistema é justamente a que fica sem defesa.
   body.systemInstruction = { parts: [{ text: comRegraDeSeguranca(system) }] };
 
+  const t0 = Date.now();
   const resp = await fetchIA(url, {
     method: "POST",
     headers: cabecalhosGemini(cfg),
@@ -345,6 +364,11 @@ async function chamarGeminiRaw(cfg, { system, user, json, temperature }) {
   }, "Gemini");
   const data = await resp.json();
   registrarUso(modelo, data && data.usageMetadata, "geracao", (system || "") + user);
+  if (registro) {
+    const u = (data && data.usageMetadata) || {};
+    const entrada = u.promptTokenCount || estimarTokens((system || "") + user), saida = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
+    registro.push({ modelo, ms: Date.now() - t0, entrada, saida, usd: custoUSD(modelo, entrada, saida) });
+  }
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts
     ? cand.content.parts.map((p) => p.text || "").join("")
@@ -393,7 +417,7 @@ function parseJSON(texto) {
         return JSON.parse(s.slice(ini, fim + 1));
       } catch (_) {}
     }
-    throw new Error("A IA respondeu em formato inesperado (não-JSON).");
+    throw Object.assign(new Error("A IA respondeu em formato inesperado (não-JSON)."), { code: "FORMATO_IA" });
   }
 }
 
@@ -406,108 +430,214 @@ function corta(texto, max) {
 }
 
 // ---------------------------------------------------------------------------
-// Enriquecimento de prompt: banca + cargo + tópico + nível de dificuldade.
-// Tudo OPCIONAL — quando não informado, devolve string vazia e o prompt segue
-// como antes (compatibilidade com chamadas existentes).
+// Enriquecimento de prompt: tópico + nível de dificuldade. Tudo OPCIONAL.
+//
+// REGRA D5 (do usuário, reafirmada em 10/12/2026): quem GERA nunca recebe nome de banca, ano, órgão
+// nem questão real. O cargo também fica de fora: é texto livre e costuma trazer o órgão («Juiz do
+// TJ…»). Com o nome, o modelo inventava «o que a banca cobra» — até de uma banca que não existe.
 // ---------------------------------------------------------------------------
 
-// Frase de alvo (banca/cargo) para o system prompt. Ex.:
-//   "Elabore no estilo da banca FGV, para o cargo de Analista Judiciário."
-function alvoBancaCargo(banca, cargo) {
-  const b = (banca || "").trim();
-  const c = (cargo || "").trim();
-  if (!b && !c) return "";
-  const partes = [];
-  if (b) partes.push(`no estilo da banca ${b}`);
-  if (c) partes.push(`para o cargo de ${c}`);
-  return ` Elabore ${partes.join(", ")}, reproduzindo o padrão de cobrança típico ` +
-    `desse alvo (formato, profundidade e armadilhas características).`;
-}
-
-// Diretriz de FOCO no tópico: explora o que a banca mais cobra e as peculiaridades.
-function focoTopico(topico, banca) {
+// Diretriz de FOCO no tópico.
+function focoTopico(topico) {
   const t = (topico || "").trim();
-  if (!t) return "";
-  const b = (banca || "").trim();
-  const refBanca = b ? `a banca ${b}` : "a banca do concurso";
-  return ` Foque ESPECIFICAMENTE no tópico "${t}": priorize os pontos que ${refBanca} ` +
-    `MAIS COBRA nesse tema (o que ela já cobrou ou costuma cobrar) e suas peculiaridades, ` +
-    `no nível de profundidade típico dela.`;
+  return t ? ` Foque ESPECIFICAMENTE no tópico "${t}", naquilo que o conteúdo fornecido diz sobre ele.` : "";
 }
 
 // Calibragem da dificuldade. Aceita "facil" | "medio" | "dificil" | "muito_dificil" |
 // "avancada" (default medio).
-function nivelDiretriz(dificuldade, banca) {
+function nivelDiretriz(dificuldade) {
   const d = String(dificuldade || "medio").toLowerCase();
-  const b = (banca || "").trim();
-  const estilo = b ? `, sempre no estilo da banca ${b}` : "";
   if (d === "facil") {
     return ` Nível de dificuldade: FÁCIL. Cobre literalidade e conceitos diretos ` +
-      `(definições, regra geral), sem pegadinhas${estilo}.`;
+      `(definições, regra geral), sem pegadinhas.`;
   }
   if (d === "dificil") {
     return ` Nível de dificuldade: DIFÍCIL. Explore pegadinhas, exceções à regra, ` +
-      `casos concretos/aplicação a situações, jurisprudência e interpretação fina${estilo}.`;
+      `casos concretos/aplicação a situações, jurisprudência e interpretação fina.`;
   }
   if (d === "muito_dificil") {
     return ` Nível de dificuldade: MUITO DIFÍCIL. Combine duas ou mais exceções/institutos no mesmo ` +
       `item, explore divergência entre correntes doutrinárias ou entre tribunais (STJ×STF, turmas), ` +
-      `e redija alternativas com distratores plausíveis que exigem discriminação fina${estilo}.`;
+      `e redija alternativas com distratores plausíveis que exigem discriminação fina.`;
   }
   if (d === "avancada") {
     return ` Nível de dificuldade: AVANÇADA (banca pesada/prova discursiva). Cobre entendimento ` +
       `minoritário ou recentíssimo, situações-limite não pacificadas, articulação entre vários ramos ` +
-      `do direito no mesmo item, e argumentação que só quem domina o tema a fundo resolve com segurança${estilo}.`;
+      `do direito no mesmo item, e argumentação que só quem domina o tema a fundo resolve com segurança.`;
   }
   return ` Nível de dificuldade: MÉDIO. Exija APLICAÇÃO do conceito a situações ` +
-    `simples, indo além da mera literalidade${estilo}.`;
+    `simples, indo além da mera literalidade.`;
 }
 
-// Monta o bloco de diretrizes (banca/cargo + foco no tópico + nível) a anexar ao
-// system prompt. Devolve "" quando nada foi informado (default = nível médio).
-function diretrizesIA({ banca, cargo, topico, dificuldade } = {}) {
-  return (
-    alvoBancaCargo(banca, cargo) +
-    focoTopico(topico, banca) +
-    nivelDiretriz(dificuldade, banca)
-  );
+// NÍVEL DAS QUESTÕES (múltipla escolha e C/E): nível é o raciocínio exigido, não o tamanho do texto
+// (RECONSTRUCAO/45_PROPOSTA_GERADOR, seção 6). Cada questão declara em "regras" as frases do conteúdo de
+// que a pessoa precisa; o código confere que existem e que são quantas o nível pede (MIN_REGRAS).
+function nivelQuestao(dificuldade) {
+  const d = String(dificuldade || "medio").toLowerCase();
+  const regras = (k) => ` Em "regras", copie LITERALMENTE ${k} do conteúdo de que a pessoa precisa para responder.`;
+  if (d === "facil") return " NÍVEL FÁCIL: a pessoa só precisa RECONHECER uma regra que o conteúdo diz de forma explícita " +
+    "(definição, regra geral, prazo). Enunciado direto e curto; as opções erradas trocam um elemento da regra por outro do mesmo assunto." + regras("a frase");
+  if (d === "dificil") return " NÍVEL DIFÍCIL: a pessoa precisa COMBINAR DOIS pontos DIFERENTES do conteúdo (por exemplo, a regra e a " +
+    "sua exceção, ou um prazo e o seu termo inicial); quem souber só um deles erra. Texto mais longo ou linguagem rebuscada NÃO é " +
+    "dificuldade, nem detalhe que o conteúdo não traz." + regras("as DUAS (ou mais) frases DIFERENTES") +
+    " Não invente combinação que o conteúdo não sustenta.";
+  if (d === "muito_dificil" || d === "avancada") return " NÍVEL MUITO DIFÍCIL: a pessoa precisa ENCADEAR TRÊS pontos DIFERENTES do " +
+    "conteúdo, em que o resultado de um muda o seguinte. Detalhe obscuro, jurisprudência ou doutrina fora do conteúdo NÃO é dificuldade." +
+    regras("as TRÊS (ou mais) frases DIFERENTES") + " Não invente combinação que o conteúdo não sustenta.";
+  return " NÍVEL MÉDIO: a pessoa precisa DESCOBRIR qual regra do conteúdo se aplica e APLICÁ-LA a uma situação em que a regra não é " +
+    "nomeada; a resposta não pode estar escrita no enunciado. Caso narrado que só enfeita a regra literal NÃO é médio." + regras("a frase (ou as frases)");
+}
+// VARIEDADE: um plano de formas por lote, para não sair tudo «assinale a correta». O começo roda a cada
+// pedido, então partes e lotes seguidos não repetem a mesma sequência.
+const FORMAS = {
+  direta: "pergunta direta sobre a regra",
+  caso: "situação concreta curta, com pessoas ou fatos, em que a regra não é nomeada",
+  consequencia: "qual é o efeito, prazo ou resultado que o conteúdo prevê",
+  comparacao: "distinguir duas regras ou institutos próximos do conteúdo",
+  incorreta: "assinale a alternativa INCORRETA (a palavra INCORRETA no enunciado; a opção marcada como certa é a afirmação falsa, e as outras três são verdadeiras)",
+};
+const SEQUENCIA_FORMAS = {
+  facil: ["direta", "consequencia", "incorreta", "direta", "consequencia"],
+  medio: ["caso", "consequencia", "comparacao", "caso", "direta"],
+  dificil: ["caso", "comparacao", "caso", "consequencia", "caso"],
+  muito_dificil: ["caso", "caso", "comparacao", "caso", "caso"],
+};
+let giroFormas = 0;
+export function formasDoPedido(n, dificuldade, inicio = giroFormas++) {
+  const d = String(dificuldade || "medio").toLowerCase();
+  const seq = SEQUENCIA_FORMAS[d === "avancada" ? "muito_dificil" : d] || SEQUENCIA_FORMAS.medio;
+  return Array.from({ length: n }, (_, i) => seq[(inicio + i) % seq.length]);
+}
+const planoDeFormas = (formas) => (formas.length > 1
+  ? `\n\nVarie a forma das questões, nesta ordem:\n${formas.map((f, i) => `${i + 1}) ${FORMAS[f]}`).join("\n")}`
+  : `\n\nForma da questão: ${FORMAS[formas[0]]}.`);
+
+// Monta o bloco de diretrizes (foco no tópico + nível) a anexar ao system prompt.
+function diretrizesIA({ topico, dificuldade } = {}) {
+  return focoTopico(topico) + nivelDiretriz(dificuldade);
 }
 
 // ---------------------------------------------------------------------------
 // Tarefas de alto nível — cada uma devolve dados prontos para o store.
 // ---------------------------------------------------------------------------
 
+// MOTOR das questões geradas (múltipla escolha e C/E): pede, confere no código
+// (questoes-conferencia.js) e, se faltou, tenta completar UMA vez por lote. Nunca completa com o que
+// foi barrado. Devolve só os aceitos; o que faltou e por quê vai para o lote, e o store pergunta
+// antes de gravar. `montar({ n, cotas, aceitos, descartados })` devolve { system, user, esquema }.
+// Falha em palavras simples: { motivo, acao, config }. null = não é falha da IA.
+export function falhaDaIA(e) {
+  const s = e && e.status, c = e && e.code;
+  const f = (motivo, acao, config = false) => ({ motivo, acao, config });
+  if (c === "FORMATO_IA") return f("a resposta da IA veio ilegível", "Tente de novo. Se repetir, peça uma quantidade menor.");
+  if (c === "TETO_IA") return f("o seu teto de gasto com IA foi atingido", "Para continuar, ajuste o teto em Configurações.", true);
+  if (s === 429) return f("o limite de uso da IA foi atingido", "Espere cerca de um minuto e tente de novo. Se for o limite do dia, só no dia seguinte.");
+  if (s === 401 || s === 403 || chaveRecusada(e)) return f("a chave da IA não foi aceita", "Confira a chave em Configurações.", true);
+  if (s === 404) return f("a IA escolhida não está disponível para a sua chave", "Escolha outra em Configurações.", true);
+  if (s >= 500) return f("o serviço da IA está sobrecarregado ou fora do ar", "Espere um pouco e tente de novo.");
+  if (c === "TIMEOUT") return f("a IA demorou demais para responder", "Tente de novo. Se repetir, peça uma quantidade menor.");
+  if (c === "NETWORK") return f("não houve conexão com a IA", "Confira a internet e tente de novo.");
+  if (s || (e && e.transiente)) return f("a IA não respondeu", "Tente de novo ou ajuste o pedido.");
+  return null;
+}
+export const FALHA_GENERICA = { motivo: "houve um erro que não consegui identificar", acao: "Tente de novo ou ajuste o pedido.", config: false };
+// `existentes`: questões já guardadas, comparadas aqui no aparelho (não vão à IA).
+async function gerarConferindo(cfg, { formato, n, fonte, dificuldade, montar, lista, existentes = [] }) {
+  const lote = loteAtual();
+  const ce = formato === "ce";
+  const modeloPedido = (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "";
+  const chamadas = [], descartados = [];
+  let aceitos = [], falha = null, motivo = "", corrigiu = false;
+  const cotas = ce ? cotasCE(n, lote) : null;
+  const resta = () => (ce ? { certo: cotas.certo - aceitos.filter((x) => x.certo).length, errado: cotas.errado - aceitos.filter((x) => !x.certo).length } : null);
+  const tentar = async () => {
+    const falta = n - aceitos.length;
+    const { system, user, esquema } = montar({ n: falta, cotas: resta(), aceitos, descartados });
+    const out = await chamar(cfg, { system, user, json: true, temperature: 0.5, esquema, registro: chamadas });
+    const r = conferirItens(Array.isArray(out) ? out : out && out[lista], { formato, fonte, n: falta, jaAceitos: aceitos, existentes, cotas: resta(), dificuldade });
+    aceitos = [...aceitos, ...r.aceitos];
+    descartados.push(...r.descartados);
+    motivo = (!Array.isArray(out) && out && String(out.motivo || "").trim()) || motivo;
+  };
+  let erro = null;
+  // Resposta ilegível conta como tentativa falha (a correção pode salvar); cota, rede e teto sobem.
+  try { await tentar(); } catch (e) { if (!e || e.code !== "FORMATO_IA") throw e; erro = e; descartados.push({ tipo: "formato", motivo: "a resposta veio ilegível" }); }
+  if (aceitos.length < n && lote.correcoes < 1) {
+    lote.correcoes++; corrigiu = true;
+    try { await tentar(); erro = null; } catch (e) {
+      if (e && e.cancelado) throw e;
+      falha = falhaDaIA(e) || FALHA_GENERICA;
+      erro = erro || e;
+    }
+  }
+  if (erro && !aceitos.length && !lote.conferencias.length) throw erro; // nada a decidir: é erro, não falta
+  if (ce) { lote.certos += aceitos.filter((x) => x.certo).length; lote.errados += aceitos.filter((x) => !x.certo).length; }
+  lote.conferencias.push({ pedidos: n, aceitos: aceitos.length, descartados, falha, motivo, corrigiu, chamadas, modeloPedido, comFonte: fonte !== null });
+  // `geracao` marca o que nasceu da IA; o store completa com modelo, tempo e custo do lote.
+  const geracao = { nivelPedido: dificuldade, checagem: checagemFeita(fonte !== null) };
+  return aceitos.map((q) => (ce
+    ? { afirmacao: q.afirmacao, certo: q.certo, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }
+    : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito, justificativa: q.justificativa, trecho: q.trecho, selo: "amarelo", geracao }))(embaralhar(q))));
+}
+// O que dizer na correção: quantas faltam, o que já foi aceito e por que as outras caíram.
+function pedidoDeCorrecao({ aceitos, descartados }, ce) {
+  if (!aceitos.length && !descartados.length) return "";
+  const feitos = aceitos.map((q) => "- " + String(ce ? q.afirmacao : `${q.enunciado} → ${q.alternativas[q.gabarito]}`).slice(0, 300)).join("\n");
+  return "\n\nEsta é a CORREÇÃO de uma tentativa anterior." +
+    (feitos ? ` Já foram aceitos os itens abaixo; não repita o ponto que cobram:\n"""\n${feitos}\n"""` : "") +
+    (descartados.length ? `\nOutros foram recusados porque: ${[...new Set(descartados.map((d) => d.motivo))].slice(0, 6).join("; ")}. Não repita esses defeitos.` : "");
+}
+// Pontos já cobrados desta parte do material, só de questões que o próprio app gerou (regra D5).
+const pontosFeitos = (feitas) => ((feitas || []).length ? `\n\nJá existem questões sobre os pontos abaixo. Cobre OUTROS pontos do conteúdo:\n"""\n${feitas.map((x) => "- " + String(x).slice(0, 240)).join("\n")}\n"""` : "");
+const TXT = { type: "STRING" };
+const REGRAS = { type: "ARRAY", minItems: 1, maxItems: 4, items: TXT };
+const ESQUEMA_MC = (n) => ({
+  type: "OBJECT", required: ["questoes"], properties: {
+    questoes: { type: "ARRAY", minItems: n, maxItems: n, items: {
+      type: "OBJECT", required: ["regras", "trecho", "enunciado", "alternativas", "justificativa"], propertyOrdering: ["regras", "trecho", "enunciado", "alternativas", "justificativa"],
+      properties: { regras: REGRAS, trecho: TXT, enunciado: TXT, justificativa: TXT, alternativas: { type: "ARRAY", minItems: ALTERNATIVAS_MC, maxItems: ALTERNATIVAS_MC, items: { type: "OBJECT", required: ["texto", "certa"], properties: { texto: TXT, certa: { type: "BOOLEAN" } } } } },
+    } },
+  },
+});
+const ESQUEMA_CE = (n) => ({
+  type: "OBJECT", required: ["itens"], properties: {
+    itens: { type: "ARRAY", minItems: n, maxItems: n, items: {
+      type: "OBJECT", required: ["regras", "trecho", "afirmacao", "gabarito", "justificativa"], propertyOrdering: ["regras", "trecho", "afirmacao", "gabarito", "justificativa"],
+      properties: { regras: REGRAS, trecho: TXT, afirmacao: TXT, gabarito: { type: "STRING", enum: ["certo", "errado"] }, justificativa: TXT },
+    } },
+  },
+});
+
 // Gera questões de múltipla escolha FIÉIS ao conteúdo fornecido.
-export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade = "medio", banca, cargo, topico }) {
+export async function gerarQuestoes(cfg, { texto, contexto, n = 5, dificuldade = "medio", topico, existentes, feitas }) {
   const system =
-    "Você é um elaborador de questões para concursos públicos brasileiros, no estilo das " +
-    "principais bancas (FGV, Cebraspe, VUNESP, FCC). Elabore questões de múltipla escolha " +
+    "Você é um elaborador de questões para concursos públicos brasileiros. Elabore questões de múltipla escolha " +
     "que cobrem CONCEITOS examináveis do conteúdo fornecido. Regras rígidas: (1) baseie-se " +
-    "SOMENTE no conteúdo dado, sem inventar fatos; (2) NUNCA pergunte sobre nome de professor, " +
+    "SOMENTE no conteúdo dado, sem inventar fatos nem citar artigo, súmula ou lei que ele não traga; (2) NUNCA pergunte sobre nome de professor, " +
     "número de página, título do arquivo, data da aula ou qualquer metadado — apenas o mérito " +
-    "do assunto; (3) cada questão tem 4 alternativas plausíveis, só uma correta; (4) cada enunciado deve ser " +
+    "do assunto; (3) cada questão tem 4 alternativas plausíveis e diferentes entre si, e só UMA é correta: cada uma das outras " +
+    "três tem um erro que o conteúdo demonstra; (4) cada enunciado deve ser " +
     "AUTOSSUFICIENTE: NÃO use referências como 'o texto acima', 'segundo o trecho', 'conforme a figura/tabela' ou " +
     "'de acordo com o autor' a menos que o próprio enunciado já traga o trecho necessário — o candidato NÃO verá o " +
-    "material de origem, então tudo que for preciso para responder deve estar no enunciado; (5) responda " +
+    "material de origem, então tudo que for preciso para responder deve estar no enunciado; (5) em \"trecho\", copie " +
+    "LITERALMENTE a frase do conteúdo que sustenta a alternativa correta; (6) cada questão cobra um ponto DIFERENTE do conteúdo; " +
+    "(7) não escreva letras nas alternativas nem cite alternativas por letra ou posição («todas as anteriores»), porque a ordem " +
+    "será sorteada; (8) em \"justificativa\", explique em até duas frases por que a correta está certa; (9) se o CONTEÚDO " +
+    "trouxer questões de prova ou exercícios, NÃO os copie nem os adapte: escreva questões NOVAS sobre a teoria; (10) responda " +
     "exclusivamente em JSON válido, sem comentários." +
-    diretrizesIA({ banca, cargo, topico, dificuldade });
-  const user =
-    `Disciplina/contexto: ${contexto || "geral"}\n\n` +
-    `Gere ${n} questão(ões) de múltipla escolha (4 alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
-    `Formato EXATO: {"questoes":[{"enunciado":"...","alternativas":["...","...","...","..."],"correta":0}]}\n` +
-    `("correta" = índice 0..3 da alternativa certa).`;
-  const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
-  const arr = Array.isArray(out) ? out : out.questoes || [];
-  return arr
-    .filter((q) => q && q.enunciado && Array.isArray(q.alternativas) && q.alternativas.length >= 2)
-    .map((q) => ({
-      enunciado: String(q.enunciado).trim(),
-      alternativas: q.alternativas.map((a) => String(a).trim()).filter(Boolean),
-      gabarito: Math.max(0, Math.min(q.alternativas.length - 1, parseInt(q.correta, 10) || 0)),
-      selo: "amarelo",
-    }))
-    .filter((q) => q.alternativas.length >= 2);
+    focoTopico(topico) + nivelQuestao(dificuldade);
+  const fonte = corta(texto, LIMITE_TEXTO_GERAR);
+  const formas = formasDoPedido(n, dificuldade);
+  return gerarConferindo(cfg, {
+    formato: "mc", n, fonte, dificuldade, lista: "questoes", existentes,
+    montar: (p) => ({
+      system, esquema: ESQUEMA_MC(p.n),
+      user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
+        `Gere ${p.n} ${p.n === 1 ? "questão" : "questões"} de múltipla escolha (4 alternativas cada) a partir do CONTEÚDO abaixo.\n\n` +
+        `CONTEÚDO:\n"""\n${fonte}\n"""${planoDeFormas(formas.slice(n - p.n))}${pontosFeitos(feitas)}${pedidoDeCorrecao(p, false)}\n\n` +
+        `Formato EXATO: {"questoes":[{"regras":["..."],"trecho":"...","enunciado":"...","alternativas":[{"texto":"...","certa":true},{"texto":"...","certa":false},{"texto":"...","certa":false},{"texto":"...","certa":false}],"justificativa":"..."}]}`,
+    }),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -536,7 +666,7 @@ export function citaNumeroNormativo(...textos) {
 
 // Devolve { questoes, pedidas, geradas, descartadas } — os contadores servem para a tela dizer
 // a verdade quando sobrou menos do que foi pedido, em vez de completar com o que foi barrado.
-export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade = "medio", banca, cargo, web = false, formato = "mc" }) {
+export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", existentes = [] }) {
   const ehCE = formato === "ce";
   // Não há regra mandando "evitar matéria de reforma recente": ela existiu aqui e foi removida.
   // Era inverificável e, pior, SILENCIOSA — se você pede a nova lei de licitações, o modelo
@@ -555,13 +685,13 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
       ? "cada item é uma AFIRMAÇÃO claramente verdadeira (certo) ou falsa (errado), AUTOSSUFICIENTE " +
         "(o candidato não verá texto de apoio), com uma justificativa breve"
       : "enunciado AUTOSSUFICIENTE (o candidato não verá nenhum texto de apoio), 4 alternativas " +
-        "plausíveis, só uma correta") +
+        "plausíveis, só uma correta; não escreva letras nas alternativas nem cite alternativas por letra ou posição") +
     ";\n" +
     "(4) responda exclusivamente em JSON válido, sem comentários." +
-    diretrizesIA({ banca, cargo, topico: assunto, dificuldade });
+    diretrizesIA({ topico: assunto, dificuldade });
   const user = ehCE
     ? `Tema: ${assunto}\n\n` +
-      `Gere ${n + 3} itens CERTO/ERRADO sobre esse tema, seguindo as regras.\n` +
+      `Gere ${n + 3} itens CERTO/ERRADO sobre esse tema, seguindo as regras, metade com gabarito certo e metade errado.\n` +
       `Formato EXATO: {"itens":[{"afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`
     : `Tema: ${assunto}\n\n` +
       `Gere ${n + 3} questões de múltipla escolha (4 alternativas cada) sobre esse tema, seguindo as regras.\n` +
@@ -573,32 +703,36 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
   // porque busca genérica também traz blog e post vencido, e afirmação errada COM citação
   // engana mais que sem.
   const usaWeb = !!web && (cfg.iaProvider || "") === "gemini";
+  const chamadas = [];
   let out;
   let fontesWeb = [];
   if (usaWeb) {
     // A resposta com grounding vem em texto (às vezes com prosa em volta), não em JSON estrito:
     // por isso o parser tolerante.
+    const t0 = Date.now();
     const r = await responderChatWebGemini(cfg, { system, user });
+    const entrada = (r.uso || {}).promptTokenCount || 0, saida = ((r.uso || {}).candidatesTokenCount || 0) + ((r.uso || {}).thoughtsTokenCount || 0);
+    chamadas.push({ modelo: r.modelo, ms: Date.now() - t0, entrada, saida, usd: custoUSD(r.modelo, entrada, saida) });
     out = parseJSON(r.texto);
     fontesWeb = r.fontesWeb || [];
   } else {
-    out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
+    out = await chamar(cfg, { system, user, json: true, temperature: 0.5, registro: chamadas });
   }
-  const base = ehCE
-    ? normalizaCE(Array.isArray(out) ? out : out.itens, () => "amarelo")
-    : (Array.isArray(out) ? out : out.questoes || [])
-        .filter((q) => q && q.enunciado && Array.isArray(q.alternativas) && q.alternativas.length >= 2)
-        .map((q) => ({
-          enunciado: String(q.enunciado).trim(),
-          alternativas: q.alternativas.map((a) => String(a).trim()).filter(Boolean),
-          gabarito: Math.max(0, Math.min(q.alternativas.length - 1, parseInt(q.correta, 10) || 0)),
-        }))
-        .filter((q) => q.alternativas.length >= 2);
+  // Sem fonte não há apoio a conferir: só formato, gabarito e repetição. O selo diz que não há fonte.
+  const lista = Array.isArray(out) ? out : (out && (ehCE ? out.itens : out.questoes)) || [];
+  const { aceitos: base, descartados } = conferirItens(lista, { formato: ehCE ? "ce" : "mc", fonte: null, existentes });
   // O filtro de número vale TAMBÉM com busca ligada: página achada pode estar desatualizada, e
   // um número errado com fonte ao lado é ainda mais convincente.
   const limpas = base.filter((q) =>
     ehCE ? !citaNumeroNormativo(q.afirmacao, q.justificativa) : !citaNumeroNormativo(q.enunciado, ...q.alternativas)
   );
+  for (let i = limpas.length; i < base.length; i++) descartados.push({ tipo: "numero", motivo: "depende de número" });
+  // C/E: metade certa, metade errada, como na geração com fonte. O excedente de um lado não completa o outro.
+  const resta = ehCE ? cotasCE(n) : null;
+  const finais = (ehCE ? limpas.filter((q) => resta[q.certo ? "certo" : "errado"]-- > 0) : limpas).slice(0, n);
+  if (finais.length < n) for (let i = finais.length; i < limpas.length; i++) descartados.push({ tipo: "equilibrio", motivo: "passou da cota" });
+  loteAtual().conferencias.push({ pedidos: n, aceitos: finais.length, descartados, falha: null, motivo: "", corrigiu: false, chamadas, comFonte: false, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
+  const geracao = { nivelPedido: dificuldade, checagem: checagemFeita(false) };
   const temFontes = usaWeb && fontesWeb.length > 0;
   return {
     // O selo sai daqui decidido: "web" só quando a busca REALMENTE trouxe links; "semfonte"
@@ -606,7 +740,7 @@ export async function gerarQuestoesSemFonte(cfg, { assunto, n = 5, dificuldade =
     // ligada — e aí carimbar "Fonte na web" seria pior que não carimbar nada: prometeria uma
     // procedência que não existe. "amarelo" também não serve: ele significa "a IA transformou
     // o SEU material", que não é o caso em nenhum dos dois.
-    questoes: limpas.slice(0, n).map((q) => ({ ...q, selo: temFontes ? "web" : "semfonte" })),
+    questoes: finais.map((q) => ({ ...(ehCE ? { afirmacao: q.afirmacao, certo: q.certo } : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito }))(embaralhar(q))), justificativa: q.justificativa, geracao, selo: temFontes ? "web" : "semfonte" })),
     pedidas: n, geradas: base.length, descartadas: base.length - limpas.length,
     fontesWeb, comWeb: temFontes, buscaPedida: usaWeb,
   };
@@ -634,7 +768,7 @@ export async function extrairQuestoes(cfg, { texto, contexto, n = 30 }) {
     .map((q) => ({
       enunciado: String(q.enunciado).trim(),
       alternativas: q.alternativas.map((a) => String(a).trim()).filter(Boolean),
-      gabarito: Math.max(0, Math.min(q.alternativas.length - 1, parseInt(q.correta, 10) || 0)),
+      gabarito: lerIndice(q.correta, q.alternativas.length), // ausente = null: o store recusa, nunca vira «A»
       selo: q.gabaritoNoTexto ? "verde" : "amarelo",
     }))
     .filter((q) => q.alternativas.length >= 2);
@@ -652,28 +786,35 @@ function normalizaCE(arr, seloFn) {
     }));
 }
 
-// GERA itens CERTO/ERRADO (estilo Cebraspe) a partir do conteúdo.
-export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade = "medio", banca, cargo, topico }) {
+// GERA itens CERTO/ERRADO a partir do conteúdo: mesmo motor da múltipla escolha, regras próprias.
+export async function gerarQuestoesCE(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico, existentes, feitas }) {
   const system =
-    "Você elabora itens CERTO/ERRADO para concursos (estilo Cebraspe). Cada item é uma AFIRMAÇÃO " +
+    "Você elabora itens CERTO/ERRADO para concursos. Cada item é UMA AFIRMAÇÃO " +
     "claramente verdadeira (certo) ou falsa (errado) sobre um conceito examinável, com uma breve " +
-    "JUSTIFICATIVA. Regras: (1) baseie-se SOMENTE no conteúdo dado; (2) não pergunte sobre metadados " +
-    "(autor, página, nome de professor); (3) misture itens certos e errados; (4) responda só em JSON válido." +
-    diretrizesIA({ banca, cargo, topico, dificuldade });
-  const user =
-    `Disciplina/contexto: ${contexto || "geral"}\n\n` +
-    `Crie ${n} itens Certo/Errado a partir do CONTEÚDO abaixo.\n\n` +
-    `CONTEÚDO:\n"""\n${corta(texto, LIMITE_TEXTO_GERAR)}\n"""\n\n` +
-    `Formato EXATO: {"itens":[{"afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`;
-  const out = await chamar(cfg, { system, user, json: true, temperature: 0.5 });
-  return normalizaCE(Array.isArray(out) ? out : out.itens, () => "amarelo");
+    "JUSTIFICATIVA. Regras: (1) baseie-se SOMENTE no conteúdo dado, sem citar artigo, súmula ou lei que ele não traga; (2) não pergunte sobre metadados " +
+    "(autor, página, nome de professor); (3) o item errado tem UM erro objetivo, que a justificativa aponta; (4) respeite a quantidade pedida de itens certos e de errados; " +
+    "(5) a afirmação é AUTOSSUFICIENTE: o candidato não verá o conteúdo; (6) em \"trecho\", copie LITERALMENTE a frase do conteúdo que prova " +
+    "que o item está certo ou errado; (7) cada item cobra um ponto DIFERENTE: não faça a versão certa e a errada da mesma afirmação; " +
+    "(8) se o CONTEÚDO trouxer questões de prova ou exercícios, NÃO os copie: escreva itens NOVOS sobre a teoria; (9) responda só em JSON válido." +
+    focoTopico(topico) + nivelQuestao(dificuldade);
+  const fonte = corta(texto, LIMITE_TEXTO_GERAR);
+  return gerarConferindo(cfg, {
+    formato: "ce", n, fonte, dificuldade, lista: "itens", existentes,
+    montar: (p) => ({
+      system, esquema: ESQUEMA_CE(p.n),
+      user: `Disciplina/contexto: ${contexto || "geral"}\n\n` +
+        `Crie ${p.n} ${p.n === 1 ? "item" : "itens"} Certo/Errado a partir do CONTEÚDO abaixo: ${p.cotas.certo} com gabarito certo e ${p.cotas.errado} com gabarito errado.\n\n` +
+        `CONTEÚDO:\n"""\n${fonte}\n"""${pontosFeitos(feitas)}${pedidoDeCorrecao(p, true)}\n\n` +
+        `Formato EXATO: {"itens":[{"regras":["..."],"trecho":"...","afirmacao":"...","gabarito":"certo|errado","justificativa":"..."}]}`,
+    }),
+  });
 }
 
 // DRILL "letra da lei": gera itens CERTO/ERRADO a partir do TEXTO OFICIAL de um dispositivo
 // (artigo/súmula/tese), à moda das bancas: nos ERRADOS, altera UM ponto e devolve o trecho
 // original (copiado literal) e o alterado — para o app pintar o diff (verde=correto, vermelho=trocado).
 // Para jurisprudência não-literal (informativo/paráfrase), altera o TERMO/RESULTADO-chave.
-export async function gerarLeiSecaCE(cfg, { texto, referencia, tipo = "lei", literal = true, n = 6, dificuldade = "medio", banca, cargo, topico }) {
+export async function gerarLeiSecaCE(cfg, { texto, referencia, tipo = "lei", literal = true, n = 6, dificuldade = "medio", topico }) {
   const ehJuris = tipo === "juris";
   const rotulo = ehJuris ? "súmula/tese de jurisprudência" : "dispositivo de lei";
   const comoErrar = literal
@@ -687,11 +828,11 @@ export async function gerarLeiSecaCE(cfg, { texto, referencia, tipo = "lei", lit
     : "(4) como o texto é PARÁFRASE (não é a letra oficial), NÃO force diff de palavra: deixe trechoOriginal e " +
       "trechoAlterado VAZIOS e faça uma afirmação CONCEITUAL sobre a tese (verdadeira ou falsa quanto ao sentido);";
   const system =
-    `Você elabora itens CERTO/ERRADO de decoreba da ${rotulo}, no estilo Cebraspe, a partir do TEXTO OFICIAL fornecido. ` +
+    `Você elabora itens CERTO/ERRADO de decoreba da ${rotulo}, a partir do TEXTO OFICIAL fornecido. ` +
     "Regras: (1) use SOMENTE o texto dado; (2) metade CERTO (afirmação FIEL ao texto, no máximo uma leve reformulação " +
     "que preserve o sentido) e metade ERRADO; (3) no ERRADO, " + comoErrar + " — e NÃO altere mais de um ponto; " +
     regraTrecho + " (5) justificativa curta apontando o certo. Responda só em JSON válido." +
-    diretrizesIA({ banca, cargo, topico, dificuldade });
+    diretrizesIA({ topico, dificuldade });
   const user =
     `Referência: ${referencia || "(sem referência)"}\n\n` +
     `Crie ${n} itens Certo/Errado a partir do TEXTO OFICIAL abaixo.\n\n` +
@@ -702,6 +843,7 @@ export async function gerarLeiSecaCE(cfg, { texto, referencia, tipo = "lei", lit
   return arr
     .map((x) => {
       const certo = /^\s*certo\s*$/i.test(String(x.gabarito || "")) || x.gabarito === true;
+      if (!certo && !(/^\s*errado\s*$/i.test(String(x.gabarito || "")) || x.gabarito === false)) return null; // sem gabarito não vira «errado»
       return {
         afirmacao: String(x.afirmacao || "").trim(),
         certo,
@@ -710,7 +852,7 @@ export async function gerarLeiSecaCE(cfg, { texto, referencia, tipo = "lei", lit
         justificativa: String(x.justificativa || "").trim(),
       };
     })
-    .filter((x) => x.afirmacao);
+    .filter((x) => x && x.afirmacao);
 }
 
 // EXTRAI itens CERTO/ERRADO que JÁ EXISTEM no material (não inventa).
@@ -822,13 +964,13 @@ export async function extrairQuestoesPDF(cfg, { texto, formato = "mc", n = 60, l
 // TRECHO da fonte que o sustenta; o app confere (flashcards-fonte.js) e descarta repetição e
 // acréscimo. Fonte curta demais NÃO é completada: a IA devolve menos e diz quantos cabem.
 // Devolve o array dos aceitos, com .pedidos, .descartados e .limite (o que a IA declarou).
-export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade = "medio", banca, cargo, topico }) {
+export async function gerarFlashcards(cfg, { texto, contexto, n = 6, dificuldade = "medio", topico }) {
   const system =
     "Você cria flashcards de estudo para concursos. Cada flashcard tem uma FRENTE (pergunta " +
     "objetiva sobre um conceito examinável) e um VERSO (resposta correta e concisa). Baseie-se " +
     "SOMENTE no conteúdo fornecido; não invente; não pergunte sobre metadados (autor, página, " +
     "nome de professor). Responda exclusivamente em JSON válido." +
-    diretrizesIA({ banca, cargo, topico, dificuldade }) +
+    diretrizesIA({ topico, dificuldade }) +
     " REGRAS DA FONTE, que valem acima do nível de dificuldade: (1) cada cartão cobre um conceito " +
     "ou fato DIFERENTE; dois cartões sobre a mesma ideia, ainda que com perguntas diferentes, " +
     "são proibidos; (2) o verso só afirma o que o conteúdo diz: nada de artigo, prazo, " +
@@ -1293,7 +1435,7 @@ async function responderChatWebGeminiRaw(cfg, { system, user }) {
     err.code = "WEB_INDISPONIVEL";
     throw err;
   }
-  return { texto: texto.trim(), selo: "amarelo", fontesWeb };
+  return { texto: texto.trim(), selo: "amarelo", fontesWeb, modelo, uso: (data && data.usageMetadata) || {} };
 }
 
 // DISCURSIVA — gera UMA pergunta discursiva (ou tema de redação) a partir de um

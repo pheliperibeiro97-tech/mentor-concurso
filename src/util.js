@@ -15,9 +15,9 @@ export function humanizarErroIA(e) {
   const msg = (e && e.message) || "";
   // Teto de gasto definido pelo próprio usuário: a mensagem já diz o que fazer, e "tente de novo"
   // seria falso (de novo bate no mesmo teto).
-  if (code === "TETO_IA") return msg;
+  if (code === "TETO_IA" || code === "GERACAO_EM_CURSO" || code === "SEM_TEXTO") return msg;
   if (status === 429 || /quota|resource.?exhausted/i.test(msg))
-    return "Minha cota grátis deste modelo esgotou por agora. Já tentei os modelos reserva: aguarde ~1 minuto ou troque o modelo em Configurações → IA.";
+    return "O limite de uso da IA foi atingido, e a troca automática também não resolveu. Espere cerca de um minuto e tente de novo.";
   if (status === 401 || status === 403)
     return "A chave de IA foi recusada. Confira a chave em Configurações → IA (use o botão Testar conexão).";
   // O Gemini responde chave inválida com 400 e mensagem em inglês («API key not valid»).
@@ -25,13 +25,15 @@ export function humanizarErroIA(e) {
     return "A chave do Gemini não foi aceita (inválida ou expirada). Confira a chave em Configurações → IA (use o botão Testar conexão).";
   if (status === 404)
     return "O modelo configurado não existe para a sua chave. Troque o modelo em Configurações → IA.";
+  if (status >= 500)
+    return "O serviço da IA está sobrecarregado ou fora do ar. Espere um pouco e tente de novo.";
   if (code === "TIMEOUT" || /demorou demais|timeout|abort/i.test(msg))
     return "O servidor da IA demorou demais desta vez. Tente de novo: costuma resolver em instantes.";
   if (code === "NETWORK" || /falha de conexão|failed to fetch|network/i.test(msg))
     return "Não consegui falar com a IA: parece problema de conexão. Confira a internet e tente de novo.";
   if (code === "IA_OFFLINE" || /nenhuma ia|ia não configurada/i.test(msg))
     return "Nenhuma IA conectada ainda. Conecte uma chave grátis do Gemini em Configurações → IA (leva ~2 minutos).";
-  return "Não consegui concluir agora" + (msg ? ` (${String(msg).slice(0, 140)})` : "") + ". Tente de novo em instantes.";
+  return "Não consegui concluir agora" + (msg && !/gemini-|gpt-|claude-|models\//i.test(msg) ? ` (${String(msg).slice(0, 140)})` : "") + ". Tente de novo em instantes.";
 }
 
 let _idCounter = 0;

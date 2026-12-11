@@ -2036,6 +2036,8 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .lote-banner span { flex: 1; min-width: 0; }
 .lote-banner b { color: var(--text); font-weight: var(--fw-bold); }
 .lote-banner .lnk { font-weight: var(--fw-medium); white-space: nowrap; flex: 0 0 auto; }
+/* Celular: o texto usa a largura toda e o link vai para baixo. */
+@media (max-width: 600px) { .lote-banner { flex-wrap: wrap; align-items: flex-start; } .lote-banner span { flex-basis: calc(100% - 26px); } .lote-banner .lnk { margin-left: 26px; } }
 @keyframes lote-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* #12 — tempo estimado do conjunto de questões (chip discreto no cabeçalho). */
 .tempo-est { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); margin-left: 8px; font-weight: var(--fw-regular); white-space: nowrap; }
@@ -4557,12 +4559,15 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-fonte-curta-t { color: var(--text); font-weight: var(--fw-medium); }
 /* Janela de decisão das telas (fc-decisao.js): opções em coluna, cada uma com o que faz */
 .fc-decisao { max-width: 520px; }
+/* Janela aberta: nenhum aviso sobre ela. O «Gerando…» some (a geração espera a escolha) e os demais vão para o topo. */
+body:has(.modal-overlay > .fc-decisao) #toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .fc-decisao .modal-msg { display: flex; gap: 8px; align-items: flex-start; font-weight: var(--fw-semibold); }
 .fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
 .fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 .fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
 .fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.fc-decisao-opcoes .btn { justify-content: flex-start; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
+.fc-decisao-opcoes .btn { justify-content: center; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
 .fc-decisao-opcoes .btn small { font-weight: var(--fw-regular); font-size: var(--fs-xs); opacity: 0.85; }
 .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); background: var(--surface); padding: 12px; gap: 8px; align-items: flex-end; }
 .chat-input textarea { flex: 1; margin: 0; resize: none; border-radius: 12px; max-height: 90px; border-radius: 10px; min-height: 42px; padding: 10px 12px; line-height: 1.4; }
@@ -4644,6 +4649,12 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .toast.show { opacity: 1; transform: translateY(0) scale(1); }
 .toast-erro { background: var(--toast-danger); border-color: rgba(255,255,255,0.12); }
 .toast-ok { background: var(--toast-bg); }
+/* Fonte recusada antes de chamar a IA (ui.js › mostrarRecusa): informa, não alarma. */
+.nota-recusa { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn-line); border-radius: var(--radius-sm); }
+.nota-recusa:empty { display: none; }
+.nota-recusa b { color: var(--text); font-weight: var(--fw-medium); }
+.nota-recusa .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn-ink); }
+.est-trecho .nota-recusa { margin: 0; }
 .toast:has(.toast-acao) { display: flex; align-items: center; gap: 12px; }
 .toast-acao { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.24);
   border-radius: 8px; padding: 4px 12px; font-weight: 600; font-size: .82rem; line-height: 1.2; font-family: inherit; cursor: pointer; flex: none; }

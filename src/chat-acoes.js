@@ -2,6 +2,7 @@
 // (ver interpretarComando em ia-provider.js) e executa a ação no store — SEMPRE após
 // o usuário CONFIRMAR no chat (princípio: o assistente propõe, não executa sozinho).
 // Cada função devolve uma frase de resultado (ou lança Error com mensagem amigável).
+import { avisoTroca, limiteChecagem } from "./questoes-conferencia.js";
 import * as crono from "./cronometro.js";
 import { abrirMapaCompleto } from "./mapa-mental.js";
 import { rotuloDocumento } from "./estrutura.js";
@@ -106,13 +107,14 @@ function indicacaoDe(store, alvo, tipo) {
   return inds.find((i) => { const r = normRef(i.referencia); return r.includes(alvoN) || alvoN.includes(r); }) || null;
 }
 
-// Envolve `gerar` num LOTE de geração e devolve { n, lote, rot } — assim a tela de destino
-// abre mostrando só o que acabou de sair, como nos demais fluxos do app.
-async function gerarComLote(store, p, tipo) {
-  const rot = `do pedido «${String(p.alvo || "Mentor").slice(0, 40)}»`;
+// Gera QUESTÕES num lote, com UMA decisão (se sair menos que o pedido, a janela pergunta antes de
+// gravar). `fn` gera; devolve { n, lote, nota }: nota diz a falta, a troca automática da IA e o limite da checagem.
+async function questoesComLote(store, { n, ce, dificuldade, rot }, fn) {
   const lote = store.iniciarLoteGeracao(rot);
   try {
-    return { n: await gerar(store, p, tipo), lote, rot };
+    const itens = await store.gerarQuestoesDecidindo({ pedidos: n, formato: ce ? "ce" : "mc", dificuldade, origem: { chat: true } }, fn);
+    const troca = avisoTroca(store.registroGeracao(lote));
+    return { n: itens.length, lote, nota: `${itens.length < n ? ` Você pediu ${n}.` : ""}${troca ? " " + troca : ""}${itens.length ? " " + limiteChecagem() : ""}` };
   } finally {
     store.encerrarLoteGeracao();
   }
@@ -260,9 +262,11 @@ export async function executarComando(store, app, acao, params = {}) {
     }
     case "criar_questoes": {
       const fmt = p.formato === "ce" ? "ce" : "mc";
-      const { n: q, lote, rot } = await gerarComLote(store, p, fmt);
-      if (q) app.navigate(fmt === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
-      return `Criei ${q} ${q === 1 ? "questão" : "questões"} ${fmt === "ce" ? "Certo/Errado" : "de múltipla escolha"} (nível ${NIVEL[dif(p.dificuldade)]}).`;
+      const rot = `do pedido «${String(p.alvo || "Mentor").slice(0, 40)}»`;
+      const { n: q, lote, nota } = await questoesComLote(store, { n: clampInt(p.n, 1, 20, 5), ce: fmt === "ce", dificuldade: dif(p.dificuldade), rot }, () => gerar(store, p, fmt));
+      if (!q) throw new Error("O material não tem texto para gerar questões.");
+      app.navigate(fmt === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
+      return `Criei ${q} ${q === 1 ? "questão" : "questões"} ${fmt === "ce" ? "Certo/Errado" : "de múltipla escolha"} (nível ${NIVEL[dif(p.dificuldade)]}).${nota}`;
     }
     // Gerar SEM material — só quando o usuário pediu de propósito, ciente de que não há fonte.
     case "criar_questoes_sem_fonte": {
@@ -281,9 +285,10 @@ export async function executarComando(store, app, acao, params = {}) {
       if (!feitas) return `Não consegui montar questão nenhuma sobre "${assunto}" sem depender de número de artigo, prazo ou percentual. Com o material importado eu faço direito.`;
       // A conta aparece quando o filtro derrubou algo: melhor entregar menos e dizer, do que
       // completar o lote com o que foi barrado justamente por ser arriscado.
-      const sobra = r.descartadas
+      const troca = avisoTroca(store.registroGeracao(lote));
+      const sobra = (r.descartadas
         ? ` Descartei ${r.descartadas} que dependiam de número de artigo, prazo ou percentual.`
-        : "";
+        : "") + (troca ? " " + troca : "") + " " + limiteChecagem(false);
       if (r.comWeb) {
         const nf = (r.fontesWeb || []).length;
         return `Criei ${feitas} ${feitas === 1 ? "questão" : "questões"} sobre "${assunto}" com busca na web${nf ? ` (${nf} ${nf === 1 ? "fonte consultada" : "fontes consultadas"})` : ""}.${sobra} Estão marcadas com «Fonte na web · confira». Página de internet não é texto oficial, vale conferir.`;
@@ -482,7 +487,7 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
   const nomes = Object.values(arquivos).map((a) => a.nome);
   const foco = focoDoPedido(p, arquivos);
   const resumo = acao === "criar_resumo";
-  const escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo });
+  const escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo, semQuestoes: acao === "criar_questoes" || acao === "criar_flashcards" });
   const semFoco = "";
   // Rede de segurança (a checagem principal é antes da proposta): assunto que nenhum anexo
   // menciona não vira itens de outro assunto.
@@ -527,11 +532,10 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
       return concluirFlashcards(store, app, adiado, n, rot, `a partir de ${deQuem} (nível ${NIVEL[d]})`, `${semFoco}${usado}${naoLido}`, d, { anexos: true });
     }
     const ce = p.formato === "ce";
-    const itens = ce ? await store.gerarQuestoesCEDeEscopo(escopo, n, d) : await store.gerarQuestoesDeEscopo(escopo, n, d);
-    const q = Array.isArray(itens) ? itens.length : 0;
+    const { n: q, lote: loteQ, nota } = await questoesComLote(store, { n, ce, dificuldade: d, rot }, () => (ce ? store.gerarQuestoesCEDeEscopo(escopo, n, d) : store.gerarQuestoesDeEscopo(escopo, n, d)));
     if (!q) throw new Error("A IA não devolveu nenhuma questão válida a partir dos anexos. Tente de novo.");
-    app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
-    return `Criei ${q} ${ce ? (q === 1 ? "item Certo/Errado" : "itens Certo/Errado") : q === 1 ? "questão" : "questões"} a partir de ${deQuem} (nível ${NIVEL[d]}).${semFoco}${usado}${naoLido}`;
+    app.navigate(ce ? "pratica-ce" : "pratica", { lote: loteQ, loteRotulo: rot });
+    return `Criei ${q} ${ce ? (q === 1 ? "item Certo/Errado" : "itens Certo/Errado") : q === 1 ? "questão" : "questões"} a partir de ${deQuem} (nível ${NIVEL[d]}).${nota}${semFoco}${usado}${naoLido}`;
   } finally {
     store.encerrarLoteGeracao();
   }
