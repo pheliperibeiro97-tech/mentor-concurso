@@ -15,6 +15,7 @@ import { semSumario, usosPorParte, pareceQuestao } from "./partes-material.js";
 import { termosDoFoco, pontuar } from "./relevancia.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { carregarTranscricao, transcricaoEmMemoria, trechosParaBusca, fmtTempo } from "./transcricao.js";
+import { LIMITE_ESCOPO_INTEIRO_QUESTOES, sanitizarRotuloD5, MARCADOR_OMISSAO_TRECHO } from "./selecao-escopo.js";
 
 // Lei seca e jurisprudência viram FONTES agrupadas (02/12/2026): a lei pela norma («CDC», «CF»),
 // a jurisprudência pela edição (Informativo 911 do STJ, Jurisprudência em Teses 285) ou, sem
@@ -307,6 +308,81 @@ export function montarPartes(escolhidos, tam = TAM_PARTE) {
   return partes;
 }
 
+// Consolida várias fontes em 1 bloco <= limite (24.000 chars) para geração de questões (MC/C-E),
+// sanitizando os rótulos [Fonte: ...] por D5 apenas no payload enviado à IA (sem alterar nomes
+// salvos na interface) e informando quais fontes entraram e quais ficaram fora.
+export function consolidarMultiParaQuestoes(escopo, {
+  limite = LIMITE_ESCOPO_INTEIRO_QUESTOES,
+  nomesBanca = [],
+} = {}) {
+  const escolhidos = Array.isArray(escopo && escopo._escolhidos) ? escopo._escolhidos : [];
+  const nomesOriginais = Array.isArray(escopo && escopo.fonte && escopo.fonte.fontes) ? escopo.fonte.fontes : [];
+  if (!escolhidos.length) {
+    const fallbackTxt = String((escopo && escopo.texto) || "").slice(0, limite);
+    return {
+      texto: fallbackTxt,
+      fontesTotal: nomesOriginais.length || 1,
+      fontesUsadas: nomesOriginais.length || 1,
+      fontesFora: [],
+    };
+  }
+  // Agrupa trechos por fonte (preservando ordem interna) para distribuir em round-robin se exceder limite
+  const porF = new Map();
+  for (const t of escolhidos) {
+    const k = (t.fonte && (t.fonte.id || t.fonte.titulo)) || t.rotulo || "fonte";
+    if (!porF.has(k)) porF.set(k, { titulo: (t.fonte && t.fonte.titulo) || t.rotulo || "Fonte", trechos: [] });
+    porF.get(k).trechos.push(t);
+  }
+  const grupos = [...porF.values()];
+  const selecionados = [];
+  const idxPorGrupo = grupos.map(() => 0);
+  let usado = 0;
+  let progrediu = true;
+  while (progrediu) {
+    progrediu = false;
+    for (let g = 0; g < grupos.length; g++) {
+      const i = idxPorGrupo[g];
+      if (i >= grupos[g].trechos.length) continue;
+      const t = grupos[g].trechos[i];
+      const rotLimpo = sanitizarRotuloD5(grupos[g].titulo, nomesBanca, `Fonte ${g + 1}`);
+      const bloco = `[Fonte: ${rotLimpo}]\n${String(t.texto || "").trim()}`;
+      const extra = selecionados.length ? MARCADOR_OMISSAO_TRECHO.length + 4 : 0;
+      if (usado + extra + bloco.length <= limite) {
+        selecionados.push({ g, ordem: i, tituloOrig: grupos[g].titulo, bloco });
+        usado += extra + bloco.length;
+        idxPorGrupo[g]++;
+        progrediu = true;
+      } else {
+        idxPorGrupo[g] = grupos[g].trechos.length; // esta fonte não cabe mais neste bloco
+      }
+    }
+  }
+  if (!selecionados.length) {
+    const g0 = grupos[0];
+    const rotLimpo = sanitizarRotuloD5(g0.titulo, nomesBanca, "Fonte 1");
+    const cab = `[Fonte: ${rotLimpo}]\n`;
+    selecionados.push({ g: 0, ordem: 0, tituloOrig: g0.titulo, bloco: cab + String(g0.trechos[0].texto || "").slice(0, Math.max(500, limite - cab.length)).trim() });
+  }
+  // Reordena por fonte e ordem interna original
+  selecionados.sort((a, b) => (a.g - b.g) || (a.ordem - b.ordem));
+  const usadosTitulos = new Set(selecionados.map((s) => s.tituloOrig));
+  const todasFontes = nomesOriginais.length ? nomesOriginais : grupos.map((g) => g.titulo);
+  const fontesFora = todasFontes.filter((n) => !usadosTitulos.has(n));
+  const pedacos = [];
+  for (let i = 0; i < selecionados.length; i++) {
+    if (i > 0 && selecionados[i].g === selecionados[i - 1].g && selecionados[i].ordem > selecionados[i - 1].ordem + 1) {
+      pedacos.push(MARCADOR_OMISSAO_TRECHO);
+    }
+    pedacos.push(selecionados[i].bloco);
+  }
+  return {
+    texto: pedacos.join("\n\n"),
+    fontesTotal: todasFontes.length,
+    fontesUsadas: todasFontes.length - fontesFora.length,
+    fontesFora,
+  };
+}
+
 // ORGANIZAR SEM IA (v0.24). Junta TODOS os trechos de TODAS as fontes marcadas, na ordem das
 // fontes e, dentro de cada uma, na ordem original, cada trecho com a sua localização. Não há
 // amostragem nem seleção por relevância (o foco só vale para a síntese com IA). Não reescreve: o
@@ -428,6 +504,7 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
     corte,
     texto,
     partes: montarPartes(escolhidos),
+    _escolhidos: escolhidos,
     foco: focoLimpo || null,
     integral: !!integral,
     contexto: focoLimpo ? `${focoLimpo} (a partir de: ${nomes.join("; ").slice(0, 300)})` : `Conteúdo combinado de: ${nomes.join("; ").slice(0, 300)}`,

@@ -9,6 +9,8 @@
 import { trechoLiteral } from "./questoes-conferencia.js";
 
 export const TETO_PAYLOAD_REVISAO_CEGA = 36000;
+// Reserva determinística para instruções de segurança/anti-injeção acrescentadas pelo provedor em chamar().
+export const OVERHEAD_PROVEDOR_REVISAO = 1200;
 
 const PROBLEMAS_VALIDOS = new Set(["nenhum", "dupla_correta", "ambigua", "sem_apoio", "repetida"]);
 
@@ -22,7 +24,9 @@ export function systemRevisaoCega(formato = "mc") {
       ? "(2) para cada item, informe gabaritoCE ('certo' ou 'errado') segundo a parte indicada; "
       : "(2) para cada questão, informe em 'resposta' o índice numérico (0..N-1) da única alternativa correta segundo a parte indicada; ") +
     "(3) copie em 'trechoProva' a frase LITERAL da parte indicada que fundamenta sua escolha; " +
-    "(4) se identificar problema objetivo, marque 'problema' como 'dupla_correta', 'ambigua', 'sem_apoio' ou 'repetida' (caso contrário, 'nenhum') e explique brevemente em 'motivo'; " +
+    "(4) se identificar problema objetivo — inclusive alternativa correta ou afirmação que use absolutos indevidos " +
+    "('sempre', 'nunca', 'em qualquer hipótese', 'em todos os casos') extrapolando condições, limites ou exceções da parte indicada — " +
+    "marque 'problema' como 'dupla_correta', 'ambigua', 'sem_apoio' ou 'repetida' (caso contrário, 'nenhum') e explique brevemente em 'motivo'; " +
     "(5) avalie TODOS os índices recebidos exatamente uma vez e responda somente em JSON válido."
   );
 }
@@ -84,7 +88,7 @@ export function montarPayloadRevisaoCega(titulares = [], extras = [], partes = [
   const cabecalho = "FONTES (cada questão deve ser avaliada SOMENTE pela sua [PARTE k]):\n\n";
   const separador = "\n\nQUESTÕES PARA RESOLUÇÃO ÀS CEGAS (JSON):\n";
 
-  const overheadBase = system.length + esquemaStr.length + cabecalho.length + separador.length + 16;
+  const overheadBase = system.length + esquemaStr.length + cabecalho.length + separador.length + OVERHEAD_PROVEDOR_REVISAO + 16;
   let usado = overheadBase;
 
   const textosPartes = (partes || []).map((p) => (typeof p === "string" ? p : String((p && p.texto) || "")));
@@ -142,7 +146,7 @@ export function montarPayloadRevisaoCega(titulares = [], extras = [], partes = [
     enviadas,
     omitidas,
     partesIncluidas: [...partesIncluidas.keys()],
-    totalChars: enviadas.length ? system.length + esquemaStr.length + user.length : 0,
+    totalChars: enviadas.length ? system.length + esquemaStr.length + user.length + OVERHEAD_PROVEDOR_REVISAO : 0,
   };
 }
 

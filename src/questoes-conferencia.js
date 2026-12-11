@@ -615,7 +615,48 @@ const comFonteNoLote = (r) => !r.checagem || r.checagem.citacaoNaFonte === "veri
 export function situacaoLote(r) {
   if (!r) return "";
   const fim = r.questoes < r.pedidas ? `Geração concluída em parte: ${r.questoes} de ${r.pedidas}.` : "Geração concluída.";
-  return [fim, partesLidas(r.partes), avisoTroca(r), limiteChecagem(comFonteNoLote(r))].filter(Boolean).join(" ");
+  const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
+  return [fim, cob, avisoTroca(r), limiteChecagem(comFonteNoLote(r))].filter(Boolean).join(" ");
+}
+// Texto transparente sobre o que a IA recebeu (P45): nunca afirma "texto inteiro" ou "material inteiro"
+// quando houve remoção de sumário, retirada de questões de prova reconhecidas ou corte por seleção.
+export function coberturaLote(cob, questoesRetiradasFallback = false) {
+  if (!cob) return "";
+  const retirouQ = Boolean(cob.retirouQuestoes || questoesRetiradasFallback);
+  const retirouS = Boolean(cob.retirouSumario);
+  const ressalvas = [];
+  if (retirouS) ressalvas.push("sem o sumário");
+  if (retirouQ) ressalvas.push("sem as questões de prova reconhecidas");
+  const sufixo = ressalvas.length ? ` (${ressalvas.join(" e ")})` : "";
+  if (cob.modoCobertura === "multi") {
+    const usadas = cob.fontesUsadas || 0;
+    const total = cob.fontesTotal || usadas;
+    if (total > usadas && Array.isArray(cob.fontesFora) && cob.fontesFora.length) {
+      const fora = cob.fontesFora.slice(0, 3).join(", ") + (cob.fontesFora.length > 3 ? ` e mais ${cob.fontesFora.length - 3}` : "");
+      return `Fontes usadas: ${usadas} de ${total} (fora deste lote: ${fora})${sufixo}.`;
+    }
+    return `Foi usada toda a teoria aproveitável das ${total} fontes selecionadas${sufixo}.`;
+  }
+  if (cob.modoCobertura === "capitulos") {
+    const nomes = Array.isArray(cob.nomesSecoes) ? cob.nomesSecoes.filter(Boolean) : [];
+    const lista = nomes.length
+      ? `: ${nomes.slice(0, 3).join(", ")}${nomes.length > 3 ? ` e mais ${nomes.length - 3}` : ""}`
+      : "";
+    const foraNomes = Array.isArray(cob.nomesSecoesFora) ? cob.nomesSecoesFora.filter(Boolean) : [];
+    const notas = [];
+    if (cob.cortouCapitulo) {
+      notas.push(cob.secoesUsadas === 1 ? "trecho principal do capítulo" : "trechos principais dos capítulos incluídos");
+    }
+    if (foraNomes.length) {
+      notas.push(`fora deste lote por limite de tamanho: ${foraNomes.slice(0, 3).join(", ")}${foraNomes.length > 3 ? ` e mais ${foraNomes.length - 3}` : ""}`);
+    }
+    const detalheCap = notas.length ? ` (${notas.join("; ")})` : "";
+    return `As questões saíram de ${cob.secoesUsadas} de ${cob.totalSecoes} capítulos${lista}${detalheCap}${sufixo}.`;
+  }
+  if (cob.modoCobertura === "amostra") {
+    return `As questões saíram de ${cob.secoesUsadas} trechos espalhados do material (amostra, não o material inteiro)${sufixo}.`;
+  }
+  return `Foi usada toda a teoria aproveitável deste escopo${sufixo}.`;
 }
 // Conteúdo maior que um pedido: quantas partes foram lidas e por quê. Nada some sem aviso.
 export function partesLidas(partes) {
@@ -641,12 +682,60 @@ export function resumoRevisaoCegaLote(rc) {
   const detalhe = partes.length ? `: ${partes.join(", ")}` : " concluída";
   return `Revisão cruzada heurística${detalhe} (concordância entre IAs não comprova correção jurídica).`;
 }
+export function resumoTooltipLote(r) {
+  if (!r) return "Ver detalhes desta geração.";
+  const cob = r.cobertura;
+  if (!cob) return "Ver detalhes desta geração.";
+  if (cob.modoCobertura === "capitulos") {
+    const u = cob.secoesUsadas || 0;
+    const t = cob.totalSecoes || u;
+    const fora = cob.secoesFora || (Array.isArray(cob.nomesSecoesFora) ? cob.nomesSecoesFora.length : 0);
+    const notas = [];
+    if (cob.cortouCapitulo) notas.push(u === 1 ? "trecho reduzido" : "incluídos reduzidos");
+    if (fora > 0) notas.push(`${fora} fora por limite`);
+    const det = notas.length ? ` (${notas.join("; ")})` : "";
+    return `${u} de ${t} capítulos${det}. Clique para detalhes.`;
+  }
+  if (cob.modoCobertura === "multi") {
+    const u = cob.fontesUsadas || 0;
+    const t = cob.fontesTotal || u;
+    return `Fontes usadas: ${u} de ${t}. Clique para detalhes.`;
+  }
+  if (cob.modoCobertura === "amostra") {
+    return `Amostra de ${cob.secoesUsadas || 0} trechos do material. Clique para detalhes.`;
+  }
+  const retirouQ = Boolean(cob.retirouQuestoes || r.questoesRetiradas);
+  return `Teoria aproveitável do escopo${retirouQ ? " (sem questões de prova)" : ""}. Clique para detalhes.`;
+}
+export function blocosDetalheLote(r) {
+  if (!r) return [];
+  const s = Math.max(1, Math.round(r.ms / 1000));
+  const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
+  const cobTxt = [cob, !r.cobertura && r.questoesRetiradas ? "As questões de prova reconhecidas no material não foram enviadas à IA." : ""].filter(Boolean).join(" ");
+  const revTxt = [resumoRevisaoCegaLote(r.revisaoCega), limiteChecagem(comFonteNoLote(r)), "Em caso de dúvida, confira o gabarito na fonte."].filter(Boolean).join(" ");
+  const gerTxt = [avisoTroca(r), `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s.`].filter(Boolean).join(" ");
+  return [
+    cobTxt ? { rotulo: "Cobertura", texto: cobTxt } : null,
+    revTxt ? { rotulo: "Revisão", texto: revTxt } : null,
+    gerTxt ? { rotulo: "Geração", texto: gerTxt } : null,
+  ].filter(Boolean);
+}
 export function detalheLote(r) {
   if (!r) return "";
   const s = Math.max(1, Math.round(r.ms / 1000));
-  const custo = r.usd ? `custo estimado de US$ ${r.usd.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} (sem cobrança na chave gratuita)` : "sem custo por uso";
+  const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
+  const troca = avisoTroca(r);
+  const lim = limiteChecagem(comFonteNoLote(r));
   const rev = resumoRevisaoCegaLote(r.revisaoCega);
-  return `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s, ${custo}.${r.questoesRetiradas ? " As questões de prova reconhecidas no material não foram enviadas à IA." : ""}${rev ? " " + rev : ""} Em caso de dúvida, confira o gabarito na fonte.`;
+  return [
+    cob,
+    troca,
+    `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s.`,
+    !r.cobertura && r.questoesRetiradas ? "As questões de prova reconhecidas no material não foram enviadas à IA." : "",
+    rev,
+    lim,
+    "Em caso de dúvida, confira o gabarito na fonte.",
+  ].filter(Boolean).join(" ");
 }
 // Tema digitado pela pessoa, sem a banca. "" quando, tirada a banca, não sobra matéria («questões da
 // FGV»): quem chama pede o assunto, e NUNCA volta ao texto original, que levaria a banca à IA.

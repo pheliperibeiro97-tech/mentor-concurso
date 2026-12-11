@@ -13,7 +13,7 @@
 //  - o resto fica RECOLHIDO numa linha («5 questões · Múltipla escolha · Médio · Ajustar») que
 //    lembra as escolhas da pessoa (no aparelho). Partes do índice também começam recolhidas;
 //  - ao terminar, abre o resultado: o lote novo filtrado, ou o resumo como página do Caderno.
-import { LIMITE_TEXTO_GERAR, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
+import { LIMITE_TEXTO_GERAR, LIMITE_ESCOPO_INTEIRO_QUESTOES, PROFUNDIDADES_RESUMO, FORMAS_RESUMO } from "../ia-provider.js";
 import { abrirJanelaFluxo, toast, avisoIA, campoMaterialHTML, ligarCampoMaterial, imprimir, escolherTopico, plural, confirmar, ehRecusa, notaRecusaHTML } from "../ui.js";
 import { NIVEIS_DIFICULDADE, normalizarDificuldade as nivelLegado } from "../niveis.js";
 import {
@@ -322,7 +322,8 @@ export function abrirSeletorEscopo(app, o = {}) {
     const pag = trecho.pagina ? `, pág. ${trecho.pagina}` : "";
     // O texto que a IA LÊ (os geradores cortam no limite): é ele que vai no escopo e é dele que sai
     // a citação gravada — nada de citar um pedaço que a geração nem viu.
-    const usado = trecho.texto.slice(0, LIMITE_TEXTO_GERAR);
+    const limTrecho = (estado.tipo === "questoes" || estado.tipo === "ce") ? LIMITE_ESCOPO_INTEIRO_QUESTOES : LIMITE_TEXTO_GERAR;
+    const usado = trecho.texto.slice(0, limTrecho);
     return {
       texto: usado,
       topicoId: trecho.topicoId || null,
@@ -463,7 +464,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         <div class="est-trecho-cab">${icone("quote")} <b>Trecho de ${esc(trecho.titulo || "material")}${esc(pag)}</b>${t ? ` <span class="muted small">· ${esc(t.nome)}</span>` : ""}</div>
         <blockquote class="est-trecho-txt" tabindex="0" aria-label="Trecho selecionado">${esc(trecho.texto.length > 600 ? trecho.texto.slice(0, 598) + "…" : trecho.texto)}</blockquote>
         ${recusaHTML()}
-        ${trecho.texto.length > LIMITE_TEXTO_GERAR ? `<p class="pv-alerta-tag est-trecho-longo" role="note">${icone("triangle-alert")} Trecho longo (${trecho.texto.length.toLocaleString("pt-BR")} caracteres): a IA lê os primeiros ${LIMITE_TEXTO_GERAR.toLocaleString("pt-BR")}. Para usar outra parte, selecione menos.</p>` : ""}
+        ${(() => { const limT = (estado.tipo === "questoes" || estado.tipo === "ce") ? LIMITE_ESCOPO_INTEIRO_QUESTOES : LIMITE_TEXTO_GERAR; return trecho.texto.length > limT ? `<p class="pv-alerta-tag est-trecho-longo" role="note">${icone("triangle-alert")} Trecho longo (${trecho.texto.length.toLocaleString("pt-BR")} caracteres): a IA lê os primeiros ${limT.toLocaleString("pt-BR")}. Para usar outra parte, selecione menos.</p>` : ""; })()}
         ${!trecho.topicoId ? `<p class="muted small u-m-0">Esta página não está ligada a um tópico: o que for criado fica sem tópico (dá para vincular depois).</p>` : ""}
         <p class="muted small u-m-0">Gera só deste trecho; o que for criado guarda o material e a página. <button type="button" class="lnk" data-se="trecho-material">Usar o material inteiro</button></p>
       </div>`;
@@ -490,6 +491,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       ${ctx ? `<p class="muted small est-ctx">${icone("list-checks")} ${esc(ctx)}</p>` : ""}
       ${semMontagemIA() && blocos.length ? `<p class="muted small">${icone("list-tree")} Organizar sem IA usa o material <b>inteiro</b>, página a página; a escolha de partes do índice vale só para a IA.</p>` : ""}
       ${blocos.length && !semMontagemIA() ? `<div class="cfg-resumo est-partes">${icone("list-tree")} <b>${esc(resumoPartes)}</b> · <button type="button" class="lnk" data-se="partes">${estado.partesAbertas ? "Fechar partes" : `Escolher partes do índice (${blocos.length})`}</button></div>
+        ${(tipo === "questoes" || tipo === "ce") && !estado.matBlocos.length && doc && (((Array.isArray(doc.paginas) && doc.paginas.length ? doc.paginas.reduce((a, p) => a + (p.texto || "").length, 0) : (doc.texto || "").length) > LIMITE_ESCOPO_INTEIRO_QUESTOES)) ? `<p class="muted small est-aviso-cap">Material longo: as questões vão sair dos capítulos mais relevantes. Para focar, escolha partes do índice acima.</p>` : ""}
         ${estado.partesAbertas ? `<div class="escopo-blocos" data-rolagem="escopo-blocos">
           ${blocos.map((b, bi) => `<label class="escolha-item escolha-check escopo-bloco-item"><input type="checkbox" data-se="matbloco" value="${bi}" ${estado.matBlocos.includes(bi) ? "checked" : ""} /> <span class="escolha-item-txt">${esc(`${b.numero || ""} ${b.titulo}`.trim())}</span></label>`).join("")}
         </div><p class="muted small">Nenhuma marcada = o material inteiro.</p>` : ""}` : ""}

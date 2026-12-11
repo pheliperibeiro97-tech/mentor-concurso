@@ -2062,13 +2062,21 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 :where(.ia-comentario, .chat-msg, .ia-resp, .cor-feedback-txt, .revtop-feedback-corpo, .mentor-analise-txt, .ddx-analise-txt) hr { border: 0; border-top: 1px solid var(--border); margin: 10px 0; }
 /* #4 — banner "estudando só os recém-gerados" (flashcards/questões/CE). Sutil, com sotaque de IA. */
 .lote-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 4px 0 16px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border)); font-size: var(--fs-sm); color: var(--text-2); animation: lote-in .28s ease both; }
+.lote-banner.com-detalhe { flex-wrap: wrap; }
 .lote-banner > svg { width: 16px; height: 16px; color: var(--primary); flex: 0 0 auto; }
 .lote-banner span { flex: 1; min-width: 0; }
 .lote-banner b { color: var(--text); font-weight: var(--fw-bold); }
 .lote-banner .lote-acoes { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; flex-wrap: wrap; }
 .lote-banner .lnk { font-weight: var(--fw-medium); white-space: nowrap; flex: 0 0 auto; }
+.lote-info-btn { display: inline-flex; align-items: center; justify-content: center; vertical-align: -2px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: color var(--dur-1), background var(--dur-1); }
+.lote-info-btn:hover, .lote-info-btn[aria-expanded="true"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.lote-info-btn svg { width: 14px; height: 14px; }
+.lote-detalhe { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); font-size: var(--fs-xs); line-height: 1.5; color: var(--text-2); }
+.lote-detalhe-item b { color: var(--text); font-weight: var(--fw-semibold, 600); }
+.lote-detalhe-rodape { margin-top: 2px; }
+.lote-detalhe .lote-detalhe-fechar { font-size: var(--fs-xs); margin-left: 0; }
 /* Celular: o texto usa a largura toda e os links vão para baixo alinhados ao texto. */
-@media (max-width: 600px) { .lote-banner { flex-wrap: wrap; align-items: flex-start; } .lote-banner span { flex-basis: calc(100% - 26px); } .lote-banner .lote-acoes { margin-left: 26px; } .lote-banner .lnk { margin-left: 26px; } .lote-banner .lote-acoes .lnk { margin-left: 0; } }
+@media (max-width: 600px) { .lote-banner { flex-wrap: wrap; align-items: flex-start; } .lote-banner span { flex-basis: calc(100% - 26px); } .lote-banner .lote-acoes { margin-left: 26px; } .lote-banner .lnk { margin-left: 26px; } .lote-banner .lote-acoes .lnk { margin-left: 0; } .lote-detalhe { margin-left: 0; } }
 @keyframes lote-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* #12 — tempo estimado do conjunto de questões (chip discreto no cabeçalho). */
 .tempo-est { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); margin-left: 8px; font-weight: var(--fw-regular); white-space: nowrap; }

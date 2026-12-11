@@ -108,17 +108,13 @@ await ctx.route("**/*", async (r) => {
       });
     }
 
-    // Chamada geradora
-    const naP2 = /PARTE_DOIS_CC/.test(corpo) && !/PARTE_UM_CDC/.test(corpo);
-    const questoes = naP2
-      ? [
-          { regras: ["A pretensão de reparação civil prescreve em três anos contados da ciência do dano."], trecho: "A pretensão de reparação civil prescreve em três anos contados da ciência do dano.", enunciado: "Titular_P2_Sinalizar: qual o prazo prescricional da reparação civil?", alternativas: alts("Correta_P2_1: Prescreve em três anos da ciência do dano.", "p2a"), justificativa: "O prazo prescricional é de três anos." },
-          { regras: ["A interrupção da prescrição somente poderá ocorrer uma vez pelo despacho que ordenar a citação."], trecho: "A interrupção da prescrição somente poderá ocorrer uma vez pelo despacho que ordenar a citação.", enunciado: "Extra_P2_Limpa: quantas vezes a prescrição pode ser interrompida?", alternativas: alts("Correta_P2_2: Somente uma vez pelo despacho de citação.", "p2b"), justificativa: "A interrupção ocorre somente uma vez." },
-        ]
-      : [
-          { regras: ["O direito de reclamar pelos vícios aparentes caduca em noventa dias para produtos duráveis."], trecho: "O direito de reclamar pelos vícios aparentes caduca em noventa dias para produtos duráveis.", enunciado: "Titular_P1_Divergente: qual o prazo decadencial para vício aparente em produto durável?", alternativas: alts("Correta_P1_1: Caduca em noventa dias para produtos duráveis.", "p1a"), justificativa: "O prazo decadencial é de noventa dias." },
-          { regras: ["A reclamação comprovadamente formulada ao fornecedor obsta a decadência até resposta negativa inequívoca."], trecho: "A reclamação comprovadamente formulada ao fornecedor obsta a decadência até resposta negativa inequívoca.", enunciado: "Extra_P1_Limpa: qual o efeito da reclamação comprovada ao fornecedor?", alternativas: alts("Correta_P1_2: A reclamação obsta a decadência até resposta negativa.", "p1b"), justificativa: "A reclamação obsta a decadência." },
-        ];
+    // Chamada geradora (com P45 <= 24k, recebe o documento inteiro em 1 bloco e retorna 2 titulares + 2 extras)
+    const questoes = [
+      { regras: ["O direito de reclamar pelos vícios aparentes caduca em noventa dias para produtos duráveis."], trecho: "O direito de reclamar pelos vícios aparentes caduca em noventa dias para produtos duráveis.", enunciado: "Titular_P1_Divergente: qual o prazo decadencial para vício aparente em produto durável?", alternativas: alts("Correta_P1_1: Caduca em noventa dias para produtos duráveis.", "p1a"), justificativa: "O prazo decadencial é de noventa dias." },
+      { regras: ["A pretensão de reparação civil prescreve em três anos contados da ciência do dano."], trecho: "A pretensão de reparação civil prescreve em três anos contados da ciência do dano.", enunciado: "Titular_P2_Sinalizar: qual o prazo prescricional da reparação civil?", alternativas: alts("Correta_P2_1: Prescreve em três anos da ciência do dano.", "p2a"), justificativa: "O prazo prescricional é de três anos." },
+      { regras: ["A reclamação comprovadamente formulada ao fornecedor obsta a decadência até resposta negativa inequívoca."], trecho: "A reclamação comprovadamente formulada ao fornecedor obsta a decadência até resposta negativa inequívoca.", enunciado: "Extra_P1_Limpa: qual o efeito da reclamação comprovada ao fornecedor?", alternativas: alts("Correta_P1_2: A reclamação obsta a decadência até resposta negativa.", "p1b"), justificativa: "A reclamação obsta a decadência." },
+      { regras: ["A interrupção da prescrição somente poderá ocorrer uma vez pelo despacho que ordenar a citação."], trecho: "A interrupção da prescrição somente poderá ocorrer uma vez pelo despacho que ordenar a citação.", enunciado: "Extra_P2_Limpa: quantas vezes a prescrição pode ser interrompida?", alternativas: alts("Correta_P2_2: Somente uma vez pelo despacho de citação.", "p2b"), justificativa: "A interrupção ocorre somente uma vez." },
+    ];
     return r.fulfill({
       status: 200,
       contentType: "application/json",
@@ -173,8 +169,8 @@ const userTxt1 = (() => {
   } catch { return payRev1; }
 })();
 const partesNoPayload = userTxt1.match(/\[PARTE \d+\]/g) || [];
-ok("Payload da revisora recebe exatamente as 2 partes de origem (CDC e CC), sem gabarito nem justificativa",
-  partesNoPayload.length === 2 && userTxt1.includes("PARTE_UM_CDC") && userTxt1.includes("PARTE_DOIS_CC") && !/\"gabarito\"|\"justificativa\"/.test(userTxt1),
+ok("Payload da revisora recebe o bloco exato de origem (CDC e CC), sem gabarito nem justificativa",
+  partesNoPayload.length >= 1 && userTxt1.includes("PARTE_UM_CDC") && userTxt1.includes("PARTE_DOIS_CC") && !/\"gabarito\"|\"justificativa\"/.test(userTxt1),
   JSON.stringify({ partesNoPayload, temGab: /\"gabarito\"/.test(userTxt1), temJust: /\"justificativa\"/.test(userTxt1), len: userTxt1.length }));
 ok("Substituição automática troca titular divergente por extra limpa da mesma modalidade e remove _parteIdx antes de gravar",
   r1.qtd === 2 && !r1.enunciados.some((e) => /Titular_P1_Divergente/.test(e)) && r1.enunciados.some((e) => /Extra_P1_Limpa/.test(e))
