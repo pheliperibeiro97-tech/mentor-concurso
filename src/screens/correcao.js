@@ -6,13 +6,38 @@ import { bindActions, toast, header, seloBadge, vazio, confirmar, avisoIA, ligar
 import { esc, fmtData, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { setModo as setModoCrono, setTarget as setTargetCrono, iniciar as iniciarCrono } from "../cronometro.js";
+import { NIVEIS_DIFICULDADE, rotuloDificuldade, normalizarDificuldade } from "../niveis.js";
+import {
+  PADRAO_DISCURSIVA, FORMATOS_DISCURSIVA, LIMITES_LINHAS_DISCURSIVA,
+  rotuloFormatoDiscursiva, estimarLinhas, enunciadoDiverge,
+  normalizarFormatoDiscursiva, normalizarLimiteLinhas,
+} from "../discursiva-espelho.js";
+
+const CHAVE_PREFS_DISC = "mentor_disc_prefs_v1";
+const lerPrefsDisc = () => {
+  try {
+    const p = JSON.parse(localStorage.getItem(CHAVE_PREFS_DISC) || "{}") || {};
+    return {
+      nivel: p.nivel ? normalizarDificuldade(p.nivel) : PADRAO_DISCURSIVA.nivel,
+      formato: p.formato ? normalizarFormatoDiscursiva(p.formato) : PADRAO_DISCURSIVA.formato,
+      limiteLinhas: p.limiteLinhas != null ? normalizarLimiteLinhas(p.limiteLinhas) : PADRAO_DISCURSIVA.limiteLinhas,
+    };
+  } catch {
+    return { ...PADRAO_DISCURSIVA };
+  }
+};
+const gravarPrefsDisc = (p) => { try { localStorage.setItem(CHAVE_PREFS_DISC, JSON.stringify(p)); } catch {} };
 
 let tipo = "discursiva";
 let genFonte = null; // null = automático pelo contexto (ver fonteEfetiva)
-// Rascunho persistente: tema e resposta sobrevivem a qualquer app.refresh() (sync,
-// ação em outra tela) — antes as textareas voltavam VAZIAS e apagavam a dissertação
-// em progresso. Limpo após correção bem-sucedida.
-let rascunho = { enun: "", texto: "" };
+const novoRascunho = () => ({
+  enun: "", enunOriginal: "", texto: "",
+  espelho: null, nivel: null, formato: null, limiteLinhas: 0,
+  comMaterial: false, fonteResumo: "", geracao: null,
+});
+// Rascunho persistente: tema, resposta e espelho oculto sobrevivem a qualquer app.refresh().
+// Limpo após correção bem-sucedida.
+let rascunho = novoRascunho();
 // Stream ("digitando") do feedback do Mentor só na 1ª pintura por sessão (não re-anima a cada refresh).
 let feedbackRevelou = false;
 
@@ -30,11 +55,47 @@ export default function renderCorrecao(root, app) {
   const iaOn = store.iaDisponivel();
   const contaPalavras = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0);
   const ehSentenca = tipo === "sentenca-civel" || tipo === "sentenca-criminal";
+  const ehDiscursiva = tipo === "discursiva";
+  const prefsDisc = lerPrefsDisc();
+  const limiteAtivo = ehDiscursiva ? (rascunho.espelho ? (rascunho.limiteLinhas || 0) : prefsDisc.limiteLinhas) : 0;
+  const textoContador = (s) => {
+    const p = contaPalavras(s);
+    if (ehDiscursiva && limiteAtivo > 0) {
+      return `${p} palavras (~${estimarLinhas(p)} / ${limiteAtivo} linhas estimadas)`;
+    }
+    return `${p} palavras`;
+  };
+  const infoMateriaisTopico = (topicoId) => {
+    if (!topicoId || !store.materiaisDoTopicoParaDiscursiva) return "";
+    const m = store.materiaisDoTopicoParaDiscursiva(topicoId);
+    return m.qtdFontes
+      ? `${plural(m.qtdFontes, "material vinculado", "materiais vinculados")} ao tópico (limpeza D5 aplicada antes do envio).`
+      : "Sem material local vinculado a este tópico: gera pelo nome do tópico, sem texto de apoio.";
+  };
+  const faixaEspelhoHTML = () => {
+    if (!ehDiscursiva || !rascunho.espelho || !Array.isArray(rascunho.espelho.itens) || !rascunho.espelho.itens.length) return "";
+    const nItens = rascunho.espelho.itens.length;
+    const partes = [
+      `Espelho oculto pronto para a correção (${plural(nItens, "item", "itens")})`,
+      rascunho.nivel ? rotuloDificuldade(rascunho.nivel) : "",
+      rascunho.formato ? rotuloFormatoDiscursiva(rascunho.formato) : "",
+      rascunho.limiteLinhas > 0 ? `até ~${rascunho.limiteLinhas} linhas (estim.)` : "",
+      rascunho.comMaterial ? (rascunho.fonteResumo || "com material de apoio") : "sem material de apoio",
+    ].filter(Boolean);
+    const divergiu = enunciadoDiverge(rascunho.enun, rascunho.enunOriginal);
+    return `<div class="cor-espelho-faixa${divergiu ? " is-aviso" : ""}" id="cor-espelho-faixa">
+      <span class="cor-espelho-resumo">${icone("eye-off")} ${esc(partes.join(" · "))}</span>
+      ${divergiu
+        ? `<div class="cor-espelho-aviso"><span>Enunciado editado: o espelho original pode não cobrir as alterações.</span> <button type="button" class="lnk" data-action="desvincular-espelho">Desvincular espelho</button></div>`
+        : ""}
+    </div>`;
+  };
   // `genFonte === null` = usuário ainda não escolheu; o app decide pelo contexto. Havendo
   // texto no campo, o padrão é partir DELE (foi o que a pessoa escreveu). Assim que ela
   // escolhe outra origem, a escolha manda e o automático não volta a interferir.
   const temBrief = Boolean(rascunho.enun.trim());
   const fonteEfetiva = genFonte || (temBrief ? "escrito" : "topico");
+  const primeiroTopicoId = st.topicos && st.topicos[0] ? st.topicos[0].id : "";
 
   root.innerHTML = `
     ${header("Escrita", "Discursiva, redação e sentença: com correção no nível de um examinador de banca.", botaoImprimir())}
@@ -74,7 +135,8 @@ export default function renderCorrecao(root, app) {
             : `${icone("sparkles")} ${ehSentenca ? "Criar caso com IA" : "Criar tema com IA"}`
         }</button>
       </div>
-      <textarea id="cor-enun" rows="${ehSentenca ? 8 : 3}" placeholder="${ehSentenca ? "Cole aqui o caso da prova (ou peça à IA para criar um)…" : "Escreva aqui o tema/enunciado…"}" class="u-mb-16">${esc(rascunho.enun)}</textarea>
+      <textarea id="cor-enun" rows="${ehSentenca ? 8 : 3}" placeholder="${ehSentenca ? "Cole aqui o caso da prova (ou peça à IA para criar um)…" : "Escreva aqui o tema/enunciado…"}" class="u-mb-8">${esc(rascunho.enun)}</textarea>
+      <div id="cor-espelho-wrap">${faixaEspelhoHTML()}</div>
       <div id="ia-gen-box" class="ia-gen-box" hidden>
         <div class="form-row u-items-end">
           <label>De onde
@@ -93,7 +155,28 @@ export default function renderCorrecao(root, app) {
             </select>
           </label>
           <label class="u-grow">${ehSentenca ? "Matéria" : "Assunto"} <span id="gen-alvo-wrap">${alvoControl(fonteEfetiva, st, ehSentenca)}</span></label>
-          <button class="btn btn-ia u-mb-12" data-action="gerar-pergunta">${ehSentenca ? "Gerar caso" : "Gerar tema"}</button>
+        </div>
+        ${ehDiscursiva ? `
+        <div class="form-row cor-gen-opcoes u-wrap">
+          <label>Nível
+            <select id="gen-nivel">
+              ${NIVEIS_DIFICULDADE.map((n) => `<option value="${n.v}" ${prefsDisc.nivel === n.v ? "selected" : ""}>${esc(n.rot)}</option>`).join("")}
+            </select>
+          </label>
+          <label>Formato
+            <select id="gen-formato">
+              ${FORMATOS_DISCURSIVA.map((f) => `<option value="${f.v}" ${prefsDisc.formato === f.v ? "selected" : ""}>${esc(f.rot)}</option>`).join("")}
+            </select>
+          </label>
+          <label>Limite (estim.)
+            <select id="gen-linhas">
+              ${LIMITES_LINHAS_DISCURSIVA.map((l) => `<option value="${l.v}" ${prefsDisc.limiteLinhas === l.v ? "selected" : ""}>${esc(l.rot)}</option>`).join("")}
+            </select>
+          </label>
+        </div>` : ""}
+        <div class="cor-gen-rodape">
+          <span class="muted small cor-gen-mat-info" id="cor-gen-mat-info">${fonteEfetiva === "topico" ? esc(infoMateriaisTopico(primeiroTopicoId)) : ""}</span>
+          <button class="btn btn-ghost btn-sm cor-gen-btn" data-action="gerar-pergunta">${icone("sparkles")} ${ehSentenca ? "Gerar caso" : "Gerar tema"}</button>
         </div>
       </div>
 
@@ -108,7 +191,7 @@ export default function renderCorrecao(root, app) {
           : ""
       }
       <div class="form-acoes u-wrap">
-        <span class="muted" id="cor-contador">${contaPalavras(rascunho.texto)} palavras</span>
+        <span class="muted" id="cor-contador">${textoContador(rascunho.texto)}</span>
         ${iaOn ? `<label class="inline small" data-tip="A IA pesquisa na web para conferir fatos e atualidade"><input type="checkbox" id="cor-web" /> pesquisar na web</label>` : ""}
         <span class="spacer"></span>
         <button class="btn btn-ia" data-action="corrigir">${icone("sparkles")} Corrigir resposta</button>
@@ -140,14 +223,64 @@ export default function renderCorrecao(root, app) {
   const textoEl = root.querySelector("#cor-texto");
   const enunEl = root.querySelector("#cor-enun");
   const contador = root.querySelector("#cor-contador");
+  const espWrap = root.querySelector("#cor-espelho-wrap");
+  const atualizarFaixaEspelho = () => { if (espWrap) espWrap.innerHTML = faixaEspelhoHTML(); };
   // Atribuição direta (sem debounce): cada tecla atualiza o rascunho de módulo.
   textoEl.addEventListener("input", () => {
     rascunho.texto = textoEl.value;
-    contador.textContent = `${contaPalavras(textoEl.value)} palavras`;
+    contador.textContent = textoContador(textoEl.value);
   });
   enunEl.addEventListener("input", () => {
     rascunho.enun = enunEl.value;
+    const tem = Boolean(enunEl.value.trim());
+    const selF = root.querySelector("#gen-fonte");
+    if (selF) {
+      const optEsc = selF.querySelector('option[value="escrito"]');
+      if (tem && !optEsc) {
+        const o = document.createElement("option");
+        o.value = "escrito";
+        o.textContent = "O que eu escrevi acima";
+        selF.insertBefore(o, selF.firstChild);
+      } else if (!tem && optEsc) {
+        optEsc.remove();
+      }
+    }
+    if (!tem && rascunho.espelho) {
+      rascunho.espelho = null;
+      rascunho.enunOriginal = "";
+      rascunho.geracao = null;
+    }
+    atualizarFaixaEspelho();
   });
+  const atualizarInfoTopico = () => {
+    const infoEl = root.querySelector("#cor-gen-mat-info");
+    if (!infoEl) return;
+    const f = root.querySelector("#gen-fonte")?.value;
+    const a = root.querySelector("#gen-alvo")?.value;
+    infoEl.textContent = f === "topico" ? infoMateriaisTopico(a) : "";
+  };
+  const ligarAlvoTopico = () => {
+    const alvoEl = root.querySelector("#gen-alvo");
+    if (alvoEl && alvoEl.tagName === "SELECT") alvoEl.addEventListener("change", atualizarInfoTopico);
+  };
+  ligarAlvoTopico();
+  for (const idSel of ["#gen-nivel", "#gen-formato", "#gen-linhas"]) {
+    const sel = root.querySelector(idSel);
+    if (sel) sel.addEventListener("change", () => {
+      const novo = {
+        nivel: root.querySelector("#gen-nivel")?.value || PADRAO_DISCURSIVA.nivel,
+        formato: root.querySelector("#gen-formato")?.value || PADRAO_DISCURSIVA.formato,
+        limiteLinhas: Number(root.querySelector("#gen-linhas")?.value ?? PADRAO_DISCURSIVA.limiteLinhas),
+      };
+      gravarPrefsDisc(novo);
+      if (!rascunho.espelho) {
+        const p = contaPalavras(textoEl.value);
+        contador.textContent = ehDiscursiva && novo.limiteLinhas > 0
+          ? `${p} palavras (~${estimarLinhas(p)} / ${novo.limiteLinhas} linhas estimadas)`
+          : `${p} palavras`;
+      }
+    });
+  }
   const fotoEl = root.querySelector("#cor-foto");
   if (fotoEl) {
     ligarDropZone(fotoEl, { zona: root.querySelector(".correcao-form") });
@@ -208,6 +341,8 @@ export default function renderCorrecao(root, app) {
     genFonte = e.target.value; // escolha explícita: o automático para de interferir
     root.querySelector("#gen-alvo-wrap").innerHTML = alvoControl(genFonte, st, ehSentenca);
     ligarCampoMaterial(root, st, { id: "gen-alvo", msg: "Gerar a partir de qual material?", incluirVazio: false });
+    ligarAlvoTopico();
+    atualizarInfoTopico();
   });
   ligarCampoMaterial(root, st, { id: "gen-alvo", msg: "Gerar a partir de qual material?", incluirVazio: false });
 
@@ -262,6 +397,13 @@ export default function renderCorrecao(root, app) {
       iniciarCrono();
       toast("Cronômetro em 4 h: o tempo real de uma sentença no TJSP.");
     },
+    "desvincular-espelho": () => {
+      rascunho.espelho = null;
+      rascunho.enunOriginal = "";
+      rascunho.geracao = null;
+      atualizarFaixaEspelho();
+      toast("Espelho desvinculado. A correção avaliará apenas o enunciado atual.");
+    },
     "gerar-pergunta": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, ehSentenca ? "Gerar caso de sentença" : "Gerar pergunta discursiva");
       // A caixa nasce ABERTA com o campo vazio (é quando se gera). Se o usuário chegou
@@ -284,28 +426,69 @@ export default function renderCorrecao(root, app) {
       if (fonte === "livre" && !alvo.trim())
         return toast(ehSentenca ? "Digite a matéria do caso." : "Digite um tema livre.", "erro");
       if (fonte === "escrito" && !alvo) return toast("Escreva uma instrução no campo acima.", "erro");
-      const enun = await comOcupado(() => store.gerarPerguntaDiscursiva({ fonte, alvo, tipo }), {
+      const nivel = ehDiscursiva ? (root.querySelector("#gen-nivel")?.value || PADRAO_DISCURSIVA.nivel) : undefined;
+      const formato = ehDiscursiva ? (root.querySelector("#gen-formato")?.value || PADRAO_DISCURSIVA.formato) : undefined;
+      const limiteLinhas = ehDiscursiva ? Number(root.querySelector("#gen-linhas")?.value ?? PADRAO_DISCURSIVA.limiteLinhas) : undefined;
+      if (ehDiscursiva) gravarPrefsDisc({ nivel, formato, limiteLinhas });
+
+      const res = await comOcupado(() => store.gerarPerguntaDiscursiva({ fonte, alvo, tipo, nivel, formato, limiteLinhas }), {
         botao: el,
-        msg: ehSentenca ? "Montando o caso com a IA…" : "Gerando pergunta com a IA…",
+        msg: ehSentenca ? "Montando o caso com a IA…" : ehDiscursiva ? "Gerando discursiva e espelho oculto…" : "Gerando tema com a IA…",
       });
-      if (enun == null) return;
+      if (res == null) return;
+      const enun = typeof res === "string" ? res : res.enunciado;
+      if (!enun) return;
       root.querySelector("#cor-enun").value = enun;
       rascunho.enun = enun;
+      rascunho.enunOriginal = enun;
+      rascunho.espelho = typeof res === "object" ? (res.espelho || null) : null;
+      rascunho.nivel = typeof res === "object" ? (res.nivel || null) : null;
+      rascunho.formato = typeof res === "object" ? (res.formato || null) : null;
+      rascunho.limiteLinhas = typeof res === "object" ? (res.limiteLinhas || 0) : 0;
+      rascunho.comMaterial = typeof res === "object" ? Boolean(res.comMaterial) : false;
+      rascunho.fonteResumo = typeof res === "object" ? (res.fonteResumo || "") : "";
+      rascunho.geracao = typeof res === "object" ? (res.geracao || null) : null;
+      atualizarFaixaEspelho();
+      contador.textContent = textoContador(textoEl.value);
       textoEl.focus();
-      toast(ehSentenca ? "Caso montado. Agora escreva a sentença." : "Pergunta gerada. Agora escreva sua resposta.");
+      toast(
+        ehSentenca
+          ? "Caso montado. Agora escreva a sentença."
+          : rascunho.espelho
+          ? "Discursiva gerada com espelho oculto. Agora escreva sua resposta."
+          : "Pergunta gerada. Agora escreva sua resposta."
+      );
     },
     corrigir: async (el) => {
       const texto = textoEl.value.trim();
       const enun = root.querySelector("#cor-enun").value;
       if (texto.split(/\s+/).filter(Boolean).length < 10) return toast("Escreva uma resposta com ao menos 10 palavras.", "erro");
+      let espelhoParaCorrecao = ehDiscursiva ? rascunho.espelho : null;
+      if (espelhoParaCorrecao && enunciadoDiverge(enun, rascunho.enunOriginal)) {
+        const usar = await confirmar(
+          "O enunciado foi editado após a geração. Deseja corrigir usando o espelho original mesmo assim? Para corrigir sem o espelho anterior, cancele e toque em «Desvincular espelho».",
+          { perigo: false, ok: "Usar espelho original" }
+        );
+        if (!usar) return;
+      }
       // Nova correção disparada → o "digitando" do feedback volta a rodar na próxima pintura
       // (o guard é por correção, não por sessão do app).
       feedbackRevelou = false;
       const web = root.querySelector("#cor-web")?.checked || false;
-      const r = await comOcupado(() => store.corrigirRedacao({ tipo, enunciado: enun, texto, web }), { botao: el, msg: store.iaDisponivel() ? (web ? "Corrigindo com IA + busca web…" : "Corrigindo com a IA…") : "Analisando estrutura (offline)…" });
+      const r = await comOcupado(
+        () => store.corrigirRedacao({
+          tipo, enunciado: enun, texto, web,
+          espelhoPrevio: espelhoParaCorrecao,
+          nivel: espelhoParaCorrecao ? rascunho.nivel : null,
+          formato: espelhoParaCorrecao ? rascunho.formato : null,
+          limiteLinhas: espelhoParaCorrecao ? rascunho.limiteLinhas : 0,
+          geracao: espelhoParaCorrecao ? rascunho.geracao : null,
+        }),
+        { botao: el, msg: store.iaDisponivel() ? (web ? "Corrigindo com IA + busca web…" : "Corrigindo com a IA…") : "Analisando estrutura (offline)…" }
+      );
       if (r === null) return;
       // Correção bem-sucedida → o rascunho cumpriu o papel; limpa e re-pinta os campos vazios.
-      rascunho = { enun: "", texto: "" };
+      rascunho = novoRascunho();
       app.refresh();
       toast("Resposta corrigida. Veja a análise abaixo.");
     },
@@ -416,11 +599,13 @@ function correcaoHTML(r) {
     <div class="card correcao-item">
       <div class="cor-head">
         <span class="mini-tag">${ROTULO_TIPO[r.tipo] || "Discursiva"}</span>
+        ${r.nivel ? `<span class="mini-tag">${esc(rotuloDificuldade(r.nivel))}</span>` : ""}
+        ${r.formato ? `<span class="mini-tag">${esc(rotuloFormatoDiscursiva(r.formato))}</span>` : ""}
+        ${r.limiteLinhas > 0 ? `<span class="mini-tag">~${r.limiteLinhas} linhas</span>` : ""}
         ${
-          // Único número comparável entre provas de sentença: a fração dos itens
-          // esperados que você enfrentou. A nota 0–10 depende do caso; esta não.
+          // Único número comparável entre provas: fração não ponderada dos itens esperados enfrentados.
           c.itensPct != null
-            ? `<span class="cor-itens-tag" data-tip="Dos itens que o espelho cobraria neste caso, você enfrentou ${c.itensPct}% (PARCIAL conta meio). É o número que dá para comparar entre provas: a nota depende de cada caso.">${icone("list-checks")} ${c.itensPct}% dos itens</span>`
+            ? `<span class="cor-itens-tag" data-tip="Dos itens que o espelho cobraria neste caso, você enfrentou ${c.itensPct}% (PARCIAL conta meio).">${icone("list-checks")} ${c.itensPct}% dos itens</span>`
             : ""
         }
         ${c.nota ? `<span class="cor-nota-tag" data-tip="Nota geral atribuída à resposta.">${seloBadge(c.selo)} ${esc(c.nota)}</span>` : ""}
@@ -452,6 +637,21 @@ function correcaoHTML(r) {
           : ""
       }
       </div>
+      ${
+        r.espelhoPrevio && Array.isArray(r.espelhoPrevio.itens) && r.espelhoPrevio.itens.length
+          ? `<details class="cor-espelho">
+              <summary>${icone("list-checks")} Ver espelho esperado (${plural(r.espelhoPrevio.itens.length, "item", "itens")})</summary>
+              <div class="cor-espelho-corpo">
+                <ol class="cor-espelho-lista">
+                  ${r.espelhoPrevio.itens.map((it) => `<li><b>${esc(it.titulo || "")}:</b> ${esc(it.esperado || "")}${it.trecho ? `<div class="muted small cor-espelho-trecho">Trecho de apoio: “${esc(it.trecho)}”</div>` : ""}</li>`).join("")}
+                </ol>
+                ${Array.isArray(r.espelhoPrevio.criteriosGerais) && r.espelhoPrevio.criteriosGerais.length ? `<p class="small"><b>Critérios gerais:</b> ${esc(r.espelhoPrevio.criteriosGerais.join("; "))}</p>` : ""}
+                ${r.espelhoPrevio.observacoes ? `<p class="small"><b>Observações:</b> ${esc(r.espelhoPrevio.observacoes)}</p>` : ""}
+                <p class="muted small">Checagem automática estrutural/lexical: não substitui conferência jurídica do mérito.</p>
+              </div>
+            </details>`
+          : ""
+      }
       ${!temMetricas && !criterios.length ? "" : `<details class="cor-metricas">
         <summary>${temMetricas ? `${c.palavras || 0} palavras · ${plural(c.paragrafos || 0, "parágrafo", "parágrafos")} · ${plural(c.frases || 0, "frase", "frases")} · ` : ""}ver métricas</summary>
         <div class="cor-criterios">
