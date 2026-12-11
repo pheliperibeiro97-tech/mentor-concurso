@@ -398,8 +398,13 @@ export function selecionarEscopoQuestoes(textoLimpo, {
 }
 
 // Consolida múltiplos blocos/capítulos escolhidos do MESMO documento (modo `material-multi`) em
-// um único payload <= limite (24.000 chars), aplicando limpeza D5/questões por bloco e garantindo
-// representação de todos os blocos escolhidos (reduzindo de 2*K chamadas para 2 chamadas no lote).
+// um único payload estritamente <= limite (24.000 chars), aplicando limpeza D5/questões por bloco.
+// Calcula o orçamento descontando todos os cabeçalhos e separadores; quando há muitos blocos para
+// caber com corpo mínimo útil (400 chars), inclui o máximo que cabe e reporta explicitamente em
+// `nomesSecoesFora` os capítulos que ficaram fora, sem nunca omitir silenciosamente ou reportar
+// como usado um capítulo cortado pelo limite.
+const MIN_CORPO_BLOCO_CONSOLIDADO = 400;
+
 export function consolidarBlocosDocParaQuestoes(blocosComTexto = [], {
   limite = LIMITE_ESCOPO_INTEIRO_QUESTOES,
   nomesBanca = [],
@@ -417,7 +422,8 @@ export function consolidarBlocosDocParaQuestoes(blocosComTexto = [], {
     if (!l.texto) continue;
     const tituloOrig = String((b && b.titulo) || `Capítulo ${i + 1}`).trim();
     const rotLimpo = sanitizarRotuloD5(tituloOrig, nomesBanca, `Seção ${i + 1}`);
-    limpos.push({ idx: i, tituloOrig, rotLimpo, texto: l.texto });
+    const cab = `[Seção: ${rotLimpo}]\n`;
+    limpos.push({ idx: i, tituloOrig, rotLimpo, cab, texto: l.texto });
   }
   if (!limpos.length) {
     return {
@@ -427,6 +433,8 @@ export function consolidarBlocosDocParaQuestoes(blocosComTexto = [], {
         totalSecoes: totalBlocosDoc || (blocosComTexto || []).length,
         secoesUsadas: 0,
         nomesSecoes: [],
+        secoesFora: 0,
+        nomesSecoesFora: [],
         retirouQuestoes,
         retirouSumario,
       },
@@ -434,32 +442,79 @@ export function consolidarBlocosDocParaQuestoes(blocosComTexto = [], {
       retirouSumario,
     };
   }
-  const sepLen = MARCADOR_OMISSAO_SECAO.length + 4;
-  const blocosFmt = limpos.map((x) => `[Seção: ${x.rotLimpo}]\n${x.texto}`);
+  const separador = `\n\n${MARCADOR_OMISSAO_SECAO}\n\n`;
+  const sepLen = separador.length;
+  const blocosFmt = limpos.map((x) => `${x.cab}${x.texto}`);
   const somaTotal = blocosFmt.reduce((a, s) => a + s.length, 0) + Math.max(0, limpos.length - 1) * sepLen;
   let cortouCapitulo = false;
+  let incluidos = limpos;
+  let fora = [];
   let pedacos;
+
   if (somaTotal <= limite) {
     pedacos = blocosFmt;
   } else {
-    // Distribui orçamento igualmente entre todos os blocos escolhidos para que nenhum fique de fora
     cortouCapitulo = true;
-    const cotaPorBloco = Math.max(800, Math.floor((limite - Math.max(0, limpos.length - 1) * sepLen) / limpos.length));
-    pedacos = limpos.map((x) => {
-      const cab = `[Seção: ${x.rotLimpo}]\n`;
-      const disp = Math.max(400, cotaPorBloco - cab.length);
-      const corpo = x.texto.length <= disp ? x.texto : (dividir(x.texto, disp)[0] || x.texto.slice(0, disp)).trim();
-      return cab + corpo;
+    // 1. Seleciona o maior conjunto de blocos que cabe garantindo corpo mínimo útil + cabeçalho + separadores
+    incluidos = [];
+    fora = [];
+    let somaMin = 0;
+    for (const x of limpos) {
+      const minCorpo = Math.min(x.texto.length, MIN_CORPO_BLOCO_CONSOLIDADO);
+      const custoMin = (incluidos.length ? sepLen : 0) + x.cab.length + minCorpo;
+      if (somaMin + custoMin <= limite) {
+        incluidos.push(x);
+        somaMin += custoMin;
+      } else {
+        fora.push(x);
+      }
+    }
+    // Caso extremo: se nem 1 bloco couber com MIN_CORPO_BLOCO_CONSOLIDADO, inclui apenas o 1º truncado ao limite
+    if (!incluidos.length) {
+      incluidos = [limpos[0]];
+      fora = limpos.slice(1);
+    }
+
+    // 2. Distribui o orçamento líquido de corpo entre os blocos incluídos (water-filling: blocos curtos cedem sobra)
+    const totalSeps = Math.max(0, incluidos.length - 1) * sepLen;
+    const totalCabs = incluidos.reduce((a, x) => a + x.cab.length, 0);
+    const orcamentoCorpo = Math.max(0, limite - totalSeps - totalCabs);
+    const ordemPorTam = incluidos.map((x, idx) => ({ idx, tam: x.texto.length })).sort((a, b) => a.tam - b.tam);
+    const cotasCorpo = new Array(incluidos.length).fill(0);
+    let restante = orcamentoCorpo;
+    for (let k = 0; k < ordemPorTam.length; k++) {
+      const faltam = ordemPorTam.length - k;
+      const cota = Math.floor(restante / faltam);
+      const item = ordemPorTam[k];
+      const aloc = Math.min(item.tam, cota);
+      cotasCorpo[item.idx] = aloc;
+      restante -= aloc;
+    }
+
+    pedacos = incluidos.map((x, idx) => {
+      const disp = cotasCorpo[idx];
+      if (disp <= 0) return x.cab.slice(0, Math.max(0, limite));
+      let corpo = x.texto;
+      if (corpo.length > disp) {
+        const d0 = dividir(corpo, disp)[0] || "";
+        corpo = (d0 && d0.length <= disp ? d0 : corpo.slice(0, disp)).trim();
+        if (corpo.length > disp) corpo = corpo.slice(0, disp).trim();
+      }
+      return x.cab + corpo;
     });
   }
-  const texto = pedacos.join(`\n\n${MARCADOR_OMISSAO_SECAO}\n\n`);
+
+  let texto = pedacos.join(separador);
+  if (texto.length > limite) texto = texto.slice(0, limite).trim();
   return {
     texto,
     cobertura: {
       modoCobertura: "capitulos",
       totalSecoes: Math.max(totalBlocosDoc || 0, limpos.length),
-      secoesUsadas: limpos.length,
-      nomesSecoes: limpos.map((x) => x.tituloOrig),
+      secoesUsadas: incluidos.length,
+      nomesSecoes: incluidos.map((x) => x.tituloOrig),
+      secoesFora: fora.length,
+      nomesSecoesFora: fora.map((x) => x.tituloOrig),
       cortouCapitulo,
       retirouQuestoes,
       retirouSumario,

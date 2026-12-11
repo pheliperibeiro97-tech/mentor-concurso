@@ -293,6 +293,62 @@ ok("Documento com doc.estrutura.blocos (pIni/pFim) e sem títulos no corpo usa c
   chamadas.length === 2 && r6.reg?.cobertura?.modoCobertura === "capitulos" && r6.reg?.cobertura?.totalSecoes === 3,
   JSON.stringify({ nChamadas: chamadas.length, cob: r6.reg?.cobertura }));
 
+// 7. material-multi com 40 blocos (~48k chars) -> respeita teto de 24k sem truncamento silencioso;
+// cobertura (nomesSecoes / nomesSecoesFora) corresponde exatamente ao enviado à geradora e à revisora
+await p.evaluate(() => { window.app.store.get().questoes = []; });
+chamadas = [];
+const r7 = await p.evaluate(async (bloco5) => {
+  const s = window.app.store;
+  const paginas = Array.from({ length: 40 }, (_, i) => {
+    const nn = String(i + 1).padStart(2, "0");
+    return {
+      n: i + 1,
+      texto: `BLOCO40_MARCA_${nn}. ${bloco5} ${bloco5} ${bloco5}`,
+    };
+  });
+  const blocos = paginas.map((pg, i) => ({
+    titulo: `Capítulo ${String(i + 1).padStart(2, "0")} — Tema Civil`,
+    pIni: pg.n,
+    pFim: pg.n,
+  }));
+  const d40 = s.addDocumento({
+    titulo: "Manual 40 Capítulos",
+    texto: paginas.map((pg) => pg.texto).join("\n\n"),
+    paginas,
+    estrutura: { blocos },
+    topicoId: null,
+  });
+  const esc = {
+    modo: "material-multi",
+    texto: d40.texto,
+    docIds: [d40.id],
+    blocos,
+    topicoId: null,
+    contexto: "Direito Civil",
+    fonte: { tipo: "documento", id: d40.id, titulo: d40.titulo },
+  };
+  const lote = s.iniciarLoteGeracao("p45-c7-40blocos");
+  await s.gerarQuestoesDeEscopo(esc, 5, "medio", { modalidades: ["lei_seca"], estilo: "geral" });
+  s.encerrarLoteGeracao();
+  return { lote, reg: s.registroGeracao(lote), qtd: s.get().questoes.filter((q) => q.geracaoId === lote).length };
+}, BLOCO_5);
+const gen7Parsed = chamadas[0]?.corpo ? JSON.parse(chamadas[0].corpo) : null;
+const gen7User = ((gen7Parsed && gen7Parsed.contents) || []).map((c) => (c.parts || []).map((x) => x.text || "").join("")).join("");
+const rev7Parsed = chamadas[1]?.corpo ? JSON.parse(chamadas[1].corpo) : null;
+const rev7User = ((rev7Parsed && rev7Parsed.contents) || []).map((c) => (c.parts || []).map((x) => x.text || "").join("")).join("");
+const cob7 = r7.reg?.cobertura || {};
+const fonteMatch7 = gen7User.match(/CONTEÚDO:\n"""\n([\s\S]*?)\n"""/);
+const fonteLen7 = fonteMatch7 ? fonteMatch7[1].length : 0;
+const todosUsadosGen7 = (cob7.nomesSecoes || []).every((n) => gen7User.includes(`BLOCO40_MARCA_${n.match(/\d{2}/)[0]}`));
+const todosUsadosRev7 = (cob7.nomesSecoes || []).every((n) => rev7User.includes(`BLOCO40_MARCA_${n.match(/\d{2}/)[0]}`));
+const nenhumForaGen7 = (cob7.nomesSecoesFora || []).every((n) => !gen7User.includes(`BLOCO40_MARCA_${n.match(/\d{2}/)[0]}`));
+const nenhumForaRev7 = (cob7.nomesSecoesFora || []).every((n) => !rev7User.includes(`BLOCO40_MARCA_${n.match(/\d{2}/)[0]}`));
+ok("material-multi com 40 blocos respeita <= 24.000 chars e cobertura casa exatamente com geradora e revisora",
+  chamadas.length === 2 && fonteLen7 > 0 && fonteLen7 <= 24000
+  && (cob7.secoesUsadas || 0) + (cob7.secoesFora || 0) === 40
+  && todosUsadosGen7 && todosUsadosRev7 && nenhumForaGen7 && nenhumForaRev7,
+  JSON.stringify({ nChamadas: chamadas.length, fonteLen7, usadas: cob7.secoesUsadas, fora: cob7.secoesFora, todosUsadosGen7, todosUsadosRev7, nenhumForaGen7, nenhumForaRev7 }));
+
 ok("sem erro de JavaScript", erros.length === 0, erros.join(" | "));
 await ctx.close();
 const falhas = res.filter((x) => x.startsWith("FALHA"));

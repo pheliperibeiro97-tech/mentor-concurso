@@ -272,6 +272,45 @@ ok(clAbs.get(0)?.status === "sinal_atencao"
   && apAbs.resumo.sinalizadas === 1 && apAbs.resumo.revisadas === 1,
   "parecer da revisora marcando 'sem_apoio' por absoluto indevido ('sempre') gera sinal_atencao/sinalizada e nunca concordou");
 
+// 15. Regressão de 40 blocos (e 60 blocos) em consolidarBlocosDocParaQuestoes:
+// garante texto.length <= 24.000 (descontando cabeçalhos e separadores) e cobertura exata sem omissão silenciosa.
+const blocos40 = Array.from({ length: 40 }, (_, i) => ({
+  titulo: `Capítulo ${String(i + 1).padStart(2, "0")} — Regra Civil`,
+  texto: `MARCA_BLOCO_${String(i + 1).padStart(2, "0")}. `.repeat(1) +
+    `O devedor responde pelos prejuízos a que sua mora der causa, mais juros e atualização monetária. `.repeat(14),
+}));
+const cons40 = S.consolidarBlocosDocParaQuestoes(blocos40, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES, totalBlocosDoc: 40 });
+ok(cons40.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES,
+  `40 blocos respeitam limite <= 24.000 (veio ${cons40.texto.length})`);
+ok(cons40.cobertura.secoesUsadas + cons40.cobertura.secoesFora === 40,
+  `40 blocos: usadas (${cons40.cobertura.secoesUsadas}) + fora (${cons40.cobertura.secoesFora}) === 40`);
+ok(cons40.cobertura.nomesSecoes.length === cons40.cobertura.secoesUsadas
+  && cons40.cobertura.nomesSecoesFora.length === cons40.cobertura.secoesFora,
+  "40 blocos: nomesSecoes e nomesSecoesFora batem com as contagens");
+const todosUsadosNoTexto40 = cons40.cobertura.nomesSecoes.every((nome) => {
+  const num = nome.match(/\d{2}/)[0];
+  return cons40.texto.includes(`MARCA_BLOCO_${num}`);
+});
+const nenhumForaNoTexto40 = cons40.cobertura.nomesSecoesFora.every((nome) => {
+  const num = nome.match(/\d{2}/)[0];
+  return !cons40.texto.includes(`MARCA_BLOCO_${num}`);
+});
+ok(todosUsadosNoTexto40 && nenhumForaNoTexto40,
+  "40 blocos: exatamente os capítulos listados em nomesSecoes estão no payload, e nenhum de nomesSecoesFora");
+
+// Com 60 blocos longos, necessariamente parte fica fora por causa do corpo mínimo útil (400 chars) + separadores
+const blocos60 = Array.from({ length: 60 }, (_, i) => ({
+  titulo: `Capítulo ${String(i + 1).padStart(2, "0")} — Obrigações`,
+  texto: `MARCA60_${String(i + 1).padStart(2, "0")}. ` + "A obrigação de dar coisa certa abrange os acessórios dela embora não mencionados. ".repeat(12),
+}));
+const cons60 = S.consolidarBlocosDocParaQuestoes(blocos60, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES, totalBlocosDoc: 60 });
+ok(cons60.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES && cons60.cobertura.secoesFora > 0
+  && cons60.cobertura.secoesUsadas + cons60.cobertura.secoesFora === 60
+  && cons60.cobertura.nomesSecoes.every((n) => cons60.texto.includes(`MARCA60_${n.match(/\d{2}/)[0]}`))
+  && cons60.cobertura.nomesSecoesFora.every((n) => !cons60.texto.includes(`MARCA60_${n.match(/\d{2}/)[0]}`))
+  && /fora deste lote por limite de tamanho/i.test(Q.coberturaLote(cons60.cobertura)),
+  `60 blocos: <= 24k (${cons60.texto.length}), fora=${cons60.cobertura.secoesFora}, cobertura e texto transparentes`);
+
 if (falhas.length) {
   console.error("FALHAS:\n" + falhas.map((f) => "  - " + f).join("\n"));
   process.exit(1);

@@ -642,8 +642,12 @@ export function coberturaLote(cob, questoesRetiradasFallback = false) {
     const lista = nomes.length
       ? `: ${nomes.slice(0, 3).join(", ")}${nomes.length > 3 ? ` e mais ${nomes.length - 3}` : ""}`
       : "";
-    const corteCap = cob.cortouCapitulo ? " (trecho principal do capítulo)" : "";
-    return `As questões saíram de ${cob.secoesUsadas} de ${cob.totalSecoes} capítulos${lista}${corteCap}${sufixo}.`;
+    const foraNomes = Array.isArray(cob.nomesSecoesFora) ? cob.nomesSecoesFora.filter(Boolean) : [];
+    const foraTxt = foraNomes.length
+      ? ` (fora deste lote por limite de tamanho: ${foraNomes.slice(0, 3).join(", ")}${foraNomes.length > 3 ? ` e mais ${foraNomes.length - 3}` : ""})`
+      : "";
+    const corteCap = !foraTxt && cob.cortouCapitulo ? " (trecho principal do capítulo)" : "";
+    return `As questões saíram de ${cob.secoesUsadas} de ${cob.totalSecoes} capítulos${lista}${foraTxt}${corteCap}${sufixo}.`;
   }
   if (cob.modoCobertura === "amostra") {
     return `As questões saíram de ${cob.secoesUsadas} trechos espalhados do material (amostra, não o material inteiro)${sufixo}.`;
