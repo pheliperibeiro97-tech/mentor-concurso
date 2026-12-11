@@ -201,8 +201,10 @@ const detCob = Q.detalheLote({
   pedidosIA: 2, ms: 3000, usd: 0.002,
   cobertura: { modoCobertura: "capitulos", secoesUsadas: 2, totalSecoes: 3, nomesSecoes: ["Cap 1", "Cap 2"], retirouQuestoes: true },
 });
-ok(/2 de 3 capítulos: Cap 1, Cap 2/.test(detCob) && /sem as questões de prova reconhecidas/.test(detCob),
-  "detalheLote leva cobertura e retirada de questões para o botão ⓘ: " + detCob);
+ok(/2 de 3 capítulos: Cap 1, Cap 2/.test(detCob) && /sem as questões de prova reconhecidas/.test(detCob)
+  && !/custo estimado|US\$/i.test(detCob)
+  && Q.blocosDetalheLote({ pedidosIA: 2, ms: 3000, usd: 0.0085 }).every((b) => !/custo estimado|US\$/i.test(b.texto)),
+  "detalheLote e blocosDetalheLote levam cobertura para o botão ⓘ sem exibir custo estimado ao usuário: " + detCob);
 
 // 13. Regressão de trecho composto em questão comparativa (regras distintas separadas por " [...] ")
 const fonteComp = [
