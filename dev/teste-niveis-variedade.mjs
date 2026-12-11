@@ -157,6 +157,7 @@ const outAv = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor"
 loteAv.fechar();
 ok(outAv.length === 1 && outAv[0].geracao?.nivelPedido === "muito_dificil", "avancada legada normaliza para muito_dificil na geração");
 ok(/ENCADEAR TRÊS pontos/.test(corpo) && !/NÍVEL MÉDIO/.test(corpo), "avancada legada pede MUITO DIFÍCIL no prompt (não cai em médio)");
+ok(/ressalva cumulativa/.test(corpo) && /INEQUÍVOCA/.test(corpo) && /independentemente de/.test(corpo), "MC instrui negação inequívoca de ressalva cumulativa em alternativas e assertivas");
 
 // C/E preserva geracao.nivelPedido (n: 2 garante 1 certo + 1 errado, sem depender do sorteio de cotasCE(1))
 globalThis.fetch = async (url, o) => {
@@ -180,6 +181,7 @@ const loteCE = Q.abrirLote();
 const outCE = await IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "Consumidor", n: 2, dificuldade: "Difícil", topico: "Vícios" });
 loteCE.fechar();
 ok(outCE.length === 2 && outCE.filter((x) => x.certo).length === 1 && outCE.filter((x) => !x.certo).length === 1 && outCE.every((x) => x.geracao?.nivelPedido === "dificil"), "C/E normaliza e preserva geracao.nivelPedido em certo e errado");
+ok(/ressalva cumulativa/.test(corpo) && /INEQUÍVOCA/.test(corpo), "C/E instrui negação inequívoca de ressalva cumulativa");
 
 // gerarQuestoesSemFonte normaliza dificuldade legada ("avancada") no prompt e nos metadados
 globalThis.fetch = async (url, o) => {
@@ -191,6 +193,7 @@ const outSF = await IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade c
 loteSF.fechar();
 ok(outSF.questoes.length === 1 && outSF.questoes[0].geracao?.nivelPedido === "muito_dificil", "sem fonte normaliza avancada para muito_dificil nos metadados");
 ok(/MUITO DIFÍCIL/.test(corpo) && !/Nível de dificuldade: MÉDIO/.test(corpo), "sem fonte com avancada pede MUITO DIFÍCIL no prompt (não cai em médio)");
+ok(/ressalva cumulativa/.test(corpo) && /INEQUÍVOCA/.test(corpo), "sem fonte instrui negação inequívoca de ressalva cumulativa");
 
 if (erros.length) { console.error("FALHAS:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("niveis-variedade: tudo certo.");

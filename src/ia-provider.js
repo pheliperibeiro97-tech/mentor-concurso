@@ -722,6 +722,13 @@ const ESQUEMA_CE = (n) => ({
 });
 
 // Gera questões de múltipla escolha FIÉIS ao conteúdo fornecido.
+// Regressão real C5 (#181): ao negar ressalva cumulativa («sem prejuízo de...»),
+// usar negação inequívoca (nunca expressões ambíguas como «independentemente de»).
+const REGRA_NEGACAO_RESSALVA =
+  " Quando uma alternativa, assertiva (inclusive em itens I/II/III) ou afirmação falsa negar uma ressalva cumulativa da fonte " +
+  "(como «sem prejuízo de...»), faça a negação de forma INEQUÍVOCA (ex.: «excluindo perdas e danos», «vedada a cumulação com...»), " +
+  "nunca usando expressões ambíguas como «independentemente de».";
+
 export async function gerarQuestoes(cfg, {
   texto, contexto, n = 5, dificuldade = "medio", topico, existentes, feitas,
   permitirCorrecao = true, modoColeta = false, reposicao = false, aceitosAnteriores = [], descartadosAnteriores = [],
@@ -739,7 +746,7 @@ export async function gerarQuestoes(cfg, {
     `do assunto; (3) cada questão tem ${nAlt} alternativas plausíveis e diferentes entre si, e só UMA é correta: cada uma das outras ` +
     `${nErr} tem um erro que o conteúdo demonstra; mantenha as ${nAlt} alternativas com extensão e estrutura parecidas (não deixe a correta ` +
     "visivelmente mais longa), construindo distratores concretos e plausíveis (trocando prazo, requisito, sujeito, exceção ou consequência) " +
-    "sem truncar informação essencial da correta nem encher erradas com palavras vazias ou absolutos artificiais; (4) cada enunciado deve ser " +
+    "sem truncar informação essencial da correta nem encher erradas com palavras vazias ou absolutos artificiais;" + REGRA_NEGACAO_RESSALVA + " (4) cada enunciado deve ser " +
     "AUTOSSUFICIENTE: NÃO use referências como 'o texto acima', 'segundo o trecho', 'conforme a figura/tabela' ou " +
     "'de acordo com o autor' a menos que o próprio enunciado já traga o trecho necessário — o candidato NÃO verá o " +
     "material de origem, então tudo que for preciso para responder deve estar no enunciado; (5) em \"trecho\", copie " +
@@ -829,6 +836,7 @@ export async function gerarQuestoesSemFonte(cfg, {
         "só uma correta; não escreva letras nas alternativas nem cite alternativas por letra ou posição") +
     ";\n" +
     "(4) responda exclusivamente em JSON válido, sem comentários." +
+    REGRA_NEGACAO_RESSALVA +
     diretrizesIA({ topico: assunto, dificuldade: nivel }) +
     instrucoesEstiloPrompt(est.v, ehCE ? "ce" : "mc");
 
@@ -1008,7 +1016,7 @@ export async function gerarQuestoesCE(cfg, {
     "Você elabora itens CERTO/ERRADO para concursos. Cada item é UMA AFIRMAÇÃO " +
     "claramente verdadeira (certo) ou falsa (errado) sobre um conceito examinável, com uma breve " +
     "JUSTIFICATIVA. Regras: (1) baseie-se SOMENTE no conteúdo dado, sem citar artigo, súmula ou lei que ele não traga; (2) não pergunte sobre metadados " +
-    "(autor, página, nome de professor); (3) o item errado tem UM erro objetivo, que a justificativa aponta; (4) respeite a quantidade pedida de itens certos e de errados; " +
+    "(autor, página, nome de professor); (3) o item errado tem UM erro objetivo, que a justificativa aponta;" + REGRA_NEGACAO_RESSALVA + " (4) respeite a quantidade pedida de itens certos e de errados; " +
     "(5) a afirmação é AUTOSSUFICIENTE: o candidato não verá o conteúdo; (6) em \"trecho\", copie LITERALMENTE a frase do conteúdo que prova " +
     "que o item está certo ou errado; (7) cada item cobra um ponto DIFERENTE: não faça a versão certa e a errada da mesma afirmação; " +
     "(8) se o CONTEÚDO trouxer questões de prova ou exercícios, NÃO os copie: escreva itens NOVOS sobre a teoria; (9) responda só em JSON válido." +
