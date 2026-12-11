@@ -3,14 +3,141 @@
 //
 // O que ela garante: formato, uma só alternativa marcada como correta, alternativas distintas,
 // trecho de apoio presente na fonte, nenhum artigo/súmula/lei que a fonte não traga, nenhuma
-// repetição no lote, quantidade e (no C/E) equilíbrio entre certos e errados.
-// O que ela NÃO garante: que o gabarito esteja certo no mérito, que nenhuma outra alternativa seja
-// defensável, nem que o nível pedido tenha sido atingido. Por isso nada aqui se chama «conferida».
+// repetição no lote, quantidade e (no C/E) equilíbrio entre certos e errados; também filtra
+// casos de desequilíbrio de extensão acima dos limiares (múltipla escolha).
+// O que ela NÃO garante: o mérito, que a citação sustente o gabarito, que nenhuma outra alternativa
+// seja defensável, a correção jurídica nem que o nível pedido tenha sido atingido. Por isso nada aqui se chama «conferida».
 // Puro: usado pelo ia-provider, pelo store e pelos testes.
 import { normalizar, radicais, jaccard, contido } from "./flashcards-fonte.js";
 import { normalizarDificuldade } from "./niveis.js";
 
 export const ALTERNATIVAS_MC = 4;
+export const MAX_ITENS_POR_CHAMADA = 25;
+export const MAX_CHAMADAS_POR_LOTE = 10;
+
+// Divisor puro (evita dependência circular com store.js).
+const dividirAlvo = (total, partes) => {
+  const k = Math.max(1, partes), base = Math.floor(total / k), resto = total % k;
+  return Array.from({ length: k }, (_, i) => base + (i < resto ? 1 : 0));
+};
+
+// Quantidade de candidatas a pedir por chamada (buffer), nunca ultrapassando maxPorChamada e
+// garantindo soma >= alvo (pedidos > maxPorChamada são divididos em múltiplos blocos).
+export function fatiasDeChamada(alvo, { minFolga = 2, maxPorChamada = MAX_ITENS_POR_CHAMADA } = {}) {
+  const a = Math.max(1, Math.floor(Number(alvo) || 1));
+  const lim = Math.max(1, Math.floor(Number(maxPorChamada) || MAX_ITENS_POR_CHAMADA));
+  const folga = (x) => Math.max(minFolga, Math.ceil(x * 0.4));
+  const sub = a <= lim ? [a] : dividirAlvo(a, Math.ceil(a / lim));
+  return sub.map((x) => Math.min(x + folga(x), lim));
+}
+
+// Cotas C/E para uma chamada de reposição: se falta só um lado, 100% da sobra vai para esse lado;
+// se faltam ambos e a sobra é ímpar, desempate determinístico por maior falta e depois por baseCE.
+export function cotasReposicaoCE(faltam, pedir, baseCE = { certos: 0, errados: 0 }) {
+  const fc = Math.max(0, (faltam && faltam.certo) || 0);
+  const fe = Math.max(0, (faltam && faltam.errado) || 0);
+  const p = Math.max(1, Math.floor(Number(pedir) || 1));
+  if (fc > 0 && fe === 0) return { certo: p, errado: 0 };
+  if (fe > 0 && fc === 0) return { certo: 0, errado: p };
+  if (fc === 0 && fe === 0) return cotasCE(p, baseCE, () => 0);
+  if (p <= fc + fe) {
+    const c = Math.min(fc, Math.round((p * fc) / (fc + fe)));
+    return { certo: c, errado: p - c };
+  }
+  const sobra = p - (fc + fe);
+  const meio = Math.floor(sobra / 2);
+  let c = fc + meio, e = fe + meio;
+  if (sobra % 2) {
+    if (fc > fe) c++;
+    else if (fe > fc) e++;
+    else if ((baseCE.certos || 0) <= (baseCE.errados || 0)) c++;
+    else e++;
+  }
+  return { certo: c, errado: e };
+}
+
+// Distribui cotas C/E faltantes entre todos os blocos de uma rodada de reposição.
+export function distribuirCotasReposicaoCE(faltam, blocos, baseCE = { certos: 0, errados: 0 }) {
+  if (!blocos.length) return [];
+  if (blocos.length === 1) return [cotasReposicaoCE(faltam, blocos[0], baseCE)];
+  const fc = Math.max(0, (faltam && faltam.certo) || 0);
+  const fe = Math.max(0, (faltam && faltam.errado) || 0);
+  if (fc > 0 && fe === 0) return blocos.map((b) => ({ certo: b, errado: 0 }));
+  if (fe > 0 && fc === 0) return blocos.map((b) => ({ certo: 0, errado: b }));
+  const fatC = dividirAlvo(fc, blocos.length), fatE = dividirAlvo(fe, blocos.length);
+  const saldo = { certos: baseCE.certos || 0, errados: baseCE.errados || 0 };
+  return blocos.map((b, i) => {
+    const c = cotasReposicaoCE({ certo: fatC[i], errado: fatE[i] }, b, saldo);
+    saldo.certos += c.certo; saldo.errados += c.errado;
+    return c;
+  });
+}
+
+// Consolida candidatos válidos de um lote (ou chamada): seleciona até n (ou cotasGlobais no C/E)
+// e separa excedentes válidos como extras (no C/E, em pares equilibrados). Só marca descarte de
+// equilíbrio quando falta um lado e sobra do outro (se registrarEquilibrio=true).
+export function consolidarLote(candidatos, { formato = "mc", n = Infinity, cotas = null, registrarEquilibrio = false } = {}) {
+  const lista = Array.isArray(candidatos) ? candidatos : [];
+  if (formato !== "ce" || !cotas) {
+    return { aceitos: lista.slice(0, n), extras: lista.slice(n), descartados: [], faltam: null };
+  }
+  const ehCerto = (q) => (typeof q.certo === "boolean" ? q.certo : q.gabarito === 0);
+  const cAlvo = Math.max(0, cotas.certo || 0), eAlvo = Math.max(0, cotas.errado || 0);
+  let rC = cAlvo, rE = eAlvo;
+  const aceitos = [], sobraC = [], sobraE = [];
+  for (const q of lista) {
+    if (ehCerto(q)) { if (rC > 0) { aceitos.push(q); rC--; } else sobraC.push(q); }
+    else { if (rE > 0) { aceitos.push(q); rE--; } else sobraE.push(q); }
+  }
+  const faltam = { certo: rC, errado: rE };
+  const descartados = [];
+  const extras = [];
+  if (rC === 0 && rE === 0) {
+    const pares = Math.min(sobraC.length, sobraE.length);
+    for (let i = 0; i < pares; i++) extras.push(sobraC[i], sobraE[i]);
+  } else if (registrarEquilibrio) {
+    for (let i = 0; i < sobraC.length; i++) descartados.push({ tipo: "equilibrio", motivo: "passou da quantidade de itens certos" });
+    for (let i = 0; i < sobraE.length; i++) descartados.push({ tipo: "equilibrio", motivo: "passou da quantidade de itens errados" });
+  }
+  return { aceitos, extras, descartados, faltam };
+}
+
+// Classificação de descartes para escolha determinística da parte na reposição única do lote:
+// - recuperáveis (formato, tamanho, nivel): orientam repetir na mesma parte;
+// - não recuperáveis na mesma parte (fonte, repeticao, copia): orientam buscar parte ainda não lida.
+// (`numero` só ocorre em geração sem fonte; `equilibrio` só ocorre após consolidação global.)
+const DESCARTES_RECUPERAVEIS = new Set(["formato", "tamanho", "nivel"]);
+export function escolherParteReposicao(partes, usadas, statsPorParte = new Map(), escolherNaoLida = null) {
+  if (!Array.isArray(usadas) || !usadas.length) return 0;
+  if (usadas.length === 1) return usadas[0];
+  const info = (idx) => {
+    const st = statsPorParte instanceof Map ? statsPorParte.get(idx) : statsPorParte[idx];
+    const descs = (st && st.descartados) || [];
+    return {
+      idx,
+      rec: descs.filter((d) => DESCARTES_RECUPERAVEIS.has(d.tipo)).length,
+      aceitos: (st && st.aceitos) || 0,
+    };
+  };
+  const metricas = usadas.map(info);
+  const comRec = metricas.filter((m) => m.rec > 0);
+  if (comRec.length) {
+    comRec.sort((a, b) => (b.rec - a.rec) || (a.aceitos - b.aceitos) || (a.idx - b.idx));
+    return comRec[0].idx;
+  }
+  const usadasSet = new Set(usadas);
+  const naoLidas = [];
+  for (let i = 0; i < (partes || []).length; i++) if (!usadasSet.has(i)) naoLidas.push(i);
+  if (naoLidas.length) {
+    if (typeof escolherNaoLida === "function") {
+      const esc = escolherNaoLida(naoLidas);
+      if (Number.isInteger(esc) && !usadasSet.has(esc)) return esc;
+    }
+    return naoLidas[0];
+  }
+  metricas.sort((a, b) => (a.aceitos - b.aceitos) || (b.idx - a.idx));
+  return metricas[0].idx;
+}
 
 // ---------- leitura estrita do que a IA devolveu ----------
 // «A) texto», «b. texto», «(C) texto»: a letra é da tela, não do texto (e o embaralhamento a tornaria
@@ -99,7 +226,11 @@ function normas(t) {
   for (const m of n.matchAll(/\bleis?\s*(?:complementar(?:es)?\s*)?(?:n[ºo°.]*\s*)?(\d+)/g)) s.add("lei " + m[1]);
   return s;
 }
-// A fonte costuma trazer o número solto («Art. 26» vira «26.» no PDF): basta o número constar nela.
+// Regra de referências com material: verifica apenas se o número de artigo, súmula ou lei citado
+// no enunciado, alternativa correta ou justificativa (não nos distratores) aparece em algum ponto
+// do texto enviado — não confirma que a norma esteja correta nem que sustente a resposta.
+// (Na geração sem fonte, aplica-se regra separada: citaNumeroNormativo proíbe números normativos
+// no enunciado e em todas as alternativas.)
 export function normasForaDaFonte(texto, fonte) {
   const nums = new Set((String(fonte || "").replace(/(\d)\.(?=\d{3}\b)/g, "$1").match(/\d+/g) || []));
   return [...normas(texto)].filter((x) => !nums.has(x.replace(/\D/g, "")));
@@ -172,6 +303,22 @@ export function defeitoCE(x) {
   return "";
 }
 
+// Alternativa correta visivelmente mais longa que as erradas (auditoria §4.3).
+// Calibrado nos 106 itens da auditoria: >= 25% acima da maior errada E >= 20 caracteres de diferença
+// (sinaliza 21/106 e evita falsos positivos em alternativas curtas). Só se aplica a múltipla escolha.
+export const LIMIAR_RELATIVO_CORRETA = 0.25;
+export const MIN_DIFERENCA_CORRETA = 20;
+const tamanhoLimpo = (t) => limparAlternativa(t).replace(/\s+/g, " ").trim().length;
+export function corretaMaisLonga(q) {
+  if (!q || !Array.isArray(q.alternativas) || !Number.isInteger(q.gabarito)) return false;
+  const c = tamanhoLimpo(q.alternativas[q.gabarito]);
+  const erradas = q.alternativas.filter((_, i) => i !== q.gabarito).map(tamanhoLimpo);
+  if (!erradas.length) return false;
+  const m = Math.max(...erradas);
+  if (m <= 0) return false;
+  return c >= m * (1 + LIMIAR_RELATIVO_CORRETA) && c - m >= MIN_DIFERENCA_CORRETA;
+}
+
 // `brutos`: itens como vieram da IA. `fonte` null = geração sem material (só formato e repetição).
 // `jaAceitos`: os da primeira tentativa. `cotas` (C/E): { certo, errado }, o que falta de cada um.
 // ---------- nível ----------
@@ -217,18 +364,18 @@ export function copiaDoMaterial(q, fonte) {
   return q.alternativas.filter((a) => { const w = palavrasDe(a); return w.length >= 4 && F.includes(" " + w.join(" ") + " "); }).length >= 2;
 }
 
-// Devolve { aceitos, descartados: [{ tipo, motivo }] }.
+// Devolve { aceitos, extras, descartados: [{ tipo, motivo }] }.
 export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infinity, jaAceitos = [], existentes = [], cotas = null, dificuldade = "medio" } = {}) {
   const precisa = MIN_REGRAS[normalizarDificuldade(dificuldade)] || 1;
   const ce = formato === "ce";
-  const aceitos = [], descartados = [];
+  const validos = [], descartados = [];
   const fora = (tipo, motivo) => descartados.push({ tipo, motivo });
   const fato = ce ? fatoCE : fatoMC;
-  const resta = cotas ? { ...cotas } : null;
   for (const b of Array.isArray(brutos) ? brutos : []) {
     const q = ce ? lerItemCE(b) : lerQuestao(b);
     const d = ce ? defeitoCE(q) : defeitoMC(q);
     if (d) { fora("formato", d); continue; }
+    if (!ce && corretaMaisLonga(q)) { fora("tamanho", "a alternativa correta ficou muito mais longa que as erradas"); continue; }
     if (fonte !== null) {
       // No item errado, a afirmação traz o erro de propósito: o apoio é da justificativa.
       const afirma = ce ? (q.certo ? q.afirmacao + " " + q.justificativa : q.justificativa) : q.enunciado + " " + q.alternativas[q.gabarito] + " " + q.justificativa;
@@ -241,20 +388,15 @@ export function conferirItens(brutos, { formato = "mc", fonte = null, n = Infini
         if (tem < precisa) { fora("nivel", `o nível pedido combina ${precisa} pontos do conteúdo e a questão declara ${tem} que a pessoa precise saber`); continue; }
       }
     }
-    const igual = [...jaAceitos, ...aceitos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
+    const igual = [...jaAceitos, ...validos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
     if (igual) { fora("repeticao", igual); continue; }
     if (jaExiste(fato(q), existentes)) { fora("repeticao", "repete uma questão que já existe"); continue; }
-    if (aceitos.length >= n) continue; // veio a mais: não é defeito
-    if (resta) {
-      const lado = q.certo ? "certo" : "errado";
-      if (!resta[lado]) { fora("equilibrio", `passou da quantidade de itens ${q.certo ? "certos" : "errados"}`); continue; }
-      resta[lado]--;
-    }
     // Justificativa que cita letra ficaria falsa depois de embaralhar.
     if (!ce && LETRA.test(q.justificativa)) q.justificativa = "";
-    aceitos.push(q);
+    validos.push(q);
   }
-  return { aceitos, descartados };
+  const cons = consolidarLote(validos, { formato, n, cotas, registrarEquilibrio: true });
+  return { aceitos: cons.aceitos, extras: cons.extras, descartados: [...descartados, ...cons.descartados] };
 }
 
 // Embaralha as alternativas e acompanha a correta. `sorteio` injetável para teste.
@@ -269,7 +411,7 @@ export function embaralhar(q, sorteio = Math.random) {
 // Reúne o que cada chamada pediu e descartou, limita a UMA correção no lote inteiro e equilibra
 // certos e errados entre as partes.
 let lote = null;
-const novoLote = () => ({ conferencias: [], correcoes: 0, certos: 0, errados: 0 });
+const novoLote = () => ({ conferencias: [], correcoes: 0, chamadasTotal: 0, certos: 0, errados: 0 });
 export function abrirLote() {
   const antes = lote, meu = novoLote();
   lote = meu;
@@ -300,6 +442,7 @@ export function resumoDescartesQ(descartados) {
   const k = (t) => descartados.filter((d) => d.tipo === t).length;
   const p = [];
   if (k("formato")) p.push(pl(k("formato"), "com defeito de formato ou de gabarito", "com defeito de formato ou de gabarito"));
+  if (k("tamanho")) p.push(pl(k("tamanho"), "com a alternativa correta muito mais longa que as erradas", "com a alternativa correta muito mais longa que as erradas"));
   if (k("fonte")) p.push(`${k("fonte")} com citação ou norma que não está na fonte`);
   if (k("repeticao")) p.push(pl(k("repeticao"), "repetida", "repetidas"));
   if (k("equilibrio")) p.push(`${k("equilibrio")} para manter o equilíbrio entre certos e errados`);
@@ -316,8 +459,8 @@ export const checagemFeita = (comFonte) => ({
   citacaoSustentaGabarito: "não verificado", merito: "não verificado",
 });
 export const limiteChecagem = (comFonte = true) => (comFonte
-  ? "A checagem automática vê só o formato e se a citação existe na fonte. Ela não confirma que a citação sustente o gabarito, nem que a questão tenha o nível pedido."
-  : "A checagem automática vê só o formato. Ela não confirma o gabarito nem o nível.");
+  ? "A checagem automática aplica filtros de formato, repetição e extensão das alternativas e verifica a presença da citação na fonte. Ela não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido."
+  : "A checagem automática aplica filtros de formato, repetição e extensão das alternativas. Ela não confirma o mérito, o gabarito, a correção jurídica nem o nível pedido.");
 
 // Totais do lote (registro técnico): modelo(s) que responderam, o configurado, tempo, tokens e custo estimado.
 export function registroDoLote(conferencias) {
@@ -343,11 +486,12 @@ export function avaliarQuestoes({ itens, conferencias = [], ultimas = conferenci
     prontas = itens.filter((q) => resta[q.gabarito ? 1 : 0]-- > 0);
   }
   const paraCriar = prontas.slice(0, pedidos);
+  const falhaEfetiva = falha || ultimas.map((c) => c.falha).find(Boolean) || null;
   return {
     questoes: true, formato, pedidos, dificuldade, paraCriar,
-    ok: paraCriar.length >= pedidos,
+    ok: paraCriar.length >= pedidos && !falhaEfetiva,
     descartes: resumoDescartesQ(descartados),
-    falha: falha || ultimas.map((c) => c.falha).find(Boolean) || null,
+    falha: falhaEfetiva,
     motivo: conferencias.map((c) => c.motivo).find(Boolean) || "",
     registro: registroDoLote(conferencias),
   };

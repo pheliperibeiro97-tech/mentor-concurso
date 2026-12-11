@@ -67,7 +67,7 @@ s = R.tirarConhecidas([{ texto: lei }], [{ enunciado: `Maria e José são herdei
 ok(s[0].texto === lei, "artigo de lei transcrito numa questão não sai do material");
 
 // ---- repetição contra as guardadas ----
-const q = (trecho, enunciado, certa, outras = ["Distrator um", "Distrator dois", "Distrator três"]) => ({ trecho, enunciado, alternativas: [{ texto: certa, certa: true }, ...outras.map((texto) => ({ texto, certa: false }))], justificativa: "Consta da fonte." });
+const q = (trecho, enunciado, certa, outras = ["Distrator sintético um com extensão equivalente", "Distrator sintético dois com extensão equivalente", "Distrator sintético três com extensão equivalente"]) => ({ trecho, enunciado, alternativas: [{ texto: certa, certa: true }, ...outras.map((texto) => ({ texto, certa: false }))], justificativa: "Consta da fonte." });
 const T1 = "A pretensão de reparação civil prescreve em três anos, contados do conhecimento do dano e da autoria.", T2 = "A pretensão relativa à tutela prescreve em quatro anos, contados da aprovação das contas do tutor.";
 const exist = [C.fatoGuardado({ formato: "mc", enunciado: "Em quanto tempo prescreve a pretensão de reparação civil por dano?", alternativas: ["x", "Em três anos, contados do conhecimento do dano"], gabarito: 1, trecho: T1 })];
 const conf = (x, e = exist, formato = "mc") => C.conferirItens([x], { formato, fonte: T1 + "\n" + T2, existentes: e });

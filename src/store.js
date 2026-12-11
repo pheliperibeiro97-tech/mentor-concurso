@@ -10,7 +10,7 @@ import { conferirFlashcards, coletarConferencias, avaliarGeracao } from "./flash
 import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
 import { MAX_PARTES, semSumario, dividir, escolherPartes, escolhaPorTopico, usosPorParte } from "./partes-material.js";
 import { termosDoFoco } from "./relevancia.js";
-import { abrirLote, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
+import { abrirLote, loteAtual, cotasCE, consolidarLote, escolherParteReposicao, fatiasDeChamada, MAX_CHAMADAS_POR_LOTE, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
 import { normalizarDificuldade, rotuloDificuldade } from "./niveis.js";
 import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendacoes.js";
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
@@ -655,31 +655,135 @@ async function flashcardsPorPartes(pedido, espera) {
   return out;
 }
 // Questões: o texto que não cabe num pedido é dividido, e as questões saem de partes diferentes
-// (partes-material.js). Quem chama já pode ter dividido (blocos do índice, várias fontes): o lote inteiro
-// fica em MAX_PARTES pedidos, ou em um por chamada, se elas já passarem disso.
+// (partes-material.js). Fase 1 coleta candidatos com sobra em todas as partes (sem descartar por
+// cota C/E nem queimar reposição); Fase 2 reúne o lote inteiro; Fase 3 faz no máximo 1 reposição
+// para o que faltar; Fase 4 fecha as cotas C/E uma única vez e separa extras válidas.
 async function gerarPorPartes(nome, pedido, espera) {
   const formato = nome === "gerarQuestoesCE" ? "ce" : "mc";
-  const doLote = () => [...(Array.isArray(espera) ? espera : []), ...out.map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))];
-  const out = [];
-  const { partes, usadas, fatias } = planoDePartes(pedido, espera, [...state.questoes, ...doLote()]);
+  const ce = formato === "ce";
+  const lote = loteAtual();
+  const baseCE = { certos: lote.certos, errados: lote.errados };
+  const cotasGlobais = ce ? cotasCE(pedido.n, baseCE) : null;
+  const { partes, usadas, fatias } = planoDePartes(pedido, espera, [...state.questoes, ...(Array.isArray(espera) ? espera : [])]);
+  const termos = termosDoFoco(pedido.topico || "");
   espera.fatos = espera.fatos || fatosGuardados(formato);
-  for (let i = 0; i < usadas.length; i++) {
-    const texto = partes[usadas[i]].trim(), lote = doLote();
+  const porParte = [];
+  const statsPorParte = new Map();
+  const descsColeta = [];
+  const saldoPedido = { certos: baseCE.certos, errados: baseCE.errados };
+  const coletadosTodos = () => porParte.flatMap((x) => x.itens);
+  const doLote = () => [...(Array.isArray(espera) ? espera : []), ...coletadosTodos().map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))];
+  const chamarParte = async (idxParte, nAlvo, opts = {}) => {
+    const texto = partes[idxParte].trim(), lAtual = doLote();
     // À IA só vão os pontos das questões que o próprio app gerou desta parte (regra D5).
-    const daParte = [...state.questoes.filter((q) => q.geracao), ...lote].filter((q) => q.trecho && usosPorParte([texto], [q])[0]);
+    const daParte = [...state.questoes.filter((q) => q.geracao), ...lAtual].filter((q) => q.trecho && usosPorParte([texto], [q])[0]);
+    return iaProv[nome](state.config, {
+      ...pedido, texto, n: nAlvo,
+      existentes: [...espera.fatos, ...lAtual.map(fatoGuardado)],
+      feitas: daParte.slice(-12).map((q) => (q.formato === "ce" ? q.enunciado : `${q.enunciado} → ${(q.alternativas || [])[q.gabarito] || ""}`)),
+      ...opts,
+    });
+  };
+
+  // Fase 1: coleta em todas as partes, sem reposição isolada nem alteração de lote.certos/errados.
+  for (let i = 0; i < usadas.length; i++) {
+    if (!fatias[i]) continue;
+    let cotasPedido = null;
+    if (ce) {
+      const blocos = fatiasDeChamada(fatias[i], { minFolga: 2 });
+      if (blocos.length === 1) {
+        cotasPedido = cotasCE(blocos[0], saldoPedido);
+        saldoPedido.certos += cotasPedido.certo; saldoPedido.errados += cotasPedido.errado;
+      }
+    }
     try {
-      out.push(...await iaProv[nome](state.config, {
-        ...pedido, texto, n: fatias[i], existentes: [...espera.fatos, ...lote.map(fatoGuardado)],
-        feitas: daParte.slice(-12).map((q) => (q.formato === "ce" ? q.enunciado : `${q.enunciado} → ${(q.alternativas || [])[q.gabarito] || ""}`)),
-      }));
+      const r = await chamarParte(usadas[i], fatias[i], { modoColeta: true, permitirCorrecao: false, cotasPedido });
+      porParte.push({ fatia: fatias[i], itens: [...r] });
+      const descs = r.descartados || [];
+      statsPorParte.set(usadas[i], { aceitos: r.length, descartados: descs });
+      descsColeta.push(...descs);
     } catch (e) {
-      // As das partes anteriores não se perdem: voltam a quem chamou, e o lote para (gerarQuestoesDecidindo).
-      if (!out.length || !Array.isArray(espera) || (e && (e.cancelado || e.code === "CANCELADO"))) throw e;
+      if (!coletadosTodos().length || !Array.isArray(espera) || (e && (e.cancelado || e.code === "CANCELADO"))) throw e;
       espera.falhaParte = e;
       break;
     }
   }
-  return out;
+
+  // Fase 2: reunião global preservando a distribuição entre partes — titulares de cada parte entram
+  // primeiro (em C/E, alternando certos/errados entre partes), depois sobras em rodízio (round-robin).
+  const ordenarPorPartes = () => {
+    const titulares = [], filasSobras = [];
+    const restGlob = ce && cotasGlobais ? { certo: cotasGlobais.certo, errado: cotasGlobais.errado } : null;
+    const ehCerto = (q) => (typeof q.certo === "boolean" ? q.certo : q.gabarito === 0);
+    for (const p of porParte) {
+      if (ce && restGlob) {
+        let rC = 0, rE = 0;
+        for (let k = 0; k < p.fatia && (restGlob.certo > 0 || restGlob.errado > 0); k++) {
+          if (restGlob.certo >= restGlob.errado) { rC++; restGlob.certo--; }
+          else { rE++; restGlob.errado--; }
+        }
+        const sobraP = [];
+        for (const it of p.itens) {
+          if (ehCerto(it) && rC > 0) { titulares.push(it); rC--; }
+          else if (!ehCerto(it) && rE > 0) { titulares.push(it); rE--; }
+          else sobraP.push(it);
+        }
+        restGlob.certo += rC;
+        restGlob.errado += rE;
+        if (sobraP.length) filasSobras.push(sobraP);
+      } else {
+        titulares.push(...p.itens.slice(0, p.fatia));
+        if (p.itens.length > p.fatia) filasSobras.push(p.itens.slice(p.fatia));
+      }
+    }
+    const sobras = [];
+    let tem = true;
+    for (let k = 0; tem; k++) {
+      tem = false;
+      for (const f of filasSobras) if (k < f.length) { sobras.push(f[k]); tem = true; }
+    }
+    return [...titulares, ...sobras];
+  };
+  const dedup = (arr) => tirarRepetidos(arr.map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))).aceitos;
+  let unicos = dedup(ordenarPorPartes());
+  let cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: false });
+
+  // Fase 3: no máximo 1 reposição no nível do lote, se ainda faltar.
+  if (cons.aceitos.length < pedido.n && lote.correcoes < 1 && lote.chamadasTotal < MAX_CHAMADAS_POR_LOTE && !espera.falhaParte) {
+    lote.correcoes++;
+    const parteRep = escolherParteReposicao(partes, usadas, statsPorParte, (naoLidas) => {
+      const sub = naoLidas.map((idx) => partes[idx]);
+      const esc = escolherPartes(sub, 1, [...state.questoes, ...doLote()], termos);
+      return esc.length ? naoLidas[esc[0]] : naoLidas[0];
+    });
+    const falta = pedido.n - cons.aceitos.length;
+    try {
+      const rep = await chamarParte(parteRep, falta, {
+        reposicao: true,
+        cotasPedido: ce ? cons.faltam : null,
+        aceitosAnteriores: cons.aceitos,
+        descartadosAnteriores: descsColeta,
+      });
+      porParte.push({ fatia: falta, itens: [...rep] });
+      unicos = dedup(ordenarPorPartes());
+    } catch (e) {
+      if (e && (e.cancelado || e.code === "CANCELADO")) throw e;
+      if (!unicos.length) throw e;
+      espera.falhaParte = e;
+    }
+  }
+
+  // Fase 4: consolidação final e atualização única dos contadores C/E do lote.
+  cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: true });
+  if (cons.descartados.length && lote.conferencias.length) {
+    lote.conferencias[lote.conferencias.length - 1].descartados.push(...cons.descartados);
+  }
+  if (ce) {
+    const ehCerto = (q) => (typeof q.certo === "boolean" ? q.certo : q.gabarito === 0);
+    lote.certos += cons.aceitos.filter(ehCerto).length;
+    lote.errados += cons.aceitos.filter((x) => !ehCerto(x)).length;
+  }
+  return [...cons.aceitos, ...cons.extras.map((q) => ({ ...q, _extraLote: true }))];
 }
 // O que as questões guardadas cobram, para não gravar outra igual. A comparação é só no aparelho.
 const fatosGuardados = (formato) => state.questoes.filter((q) => (q.formato === "ce" ? "ce" : "mc") === formato && !q.treino).map(fatoGuardado);
@@ -1392,6 +1496,8 @@ let fcAdiados = null; // { lote, itens }: flashcards gerados à espera da decis�
 // Quem decide quando a geração rende menos que o pedido (a UI registra; sem ele, grava o que passou).
 let decisorFlashcards = null;
 let qAdiadas = null; // questões geradas à espera da decisão (gerarQuestoesDecidindo)
+const extrasPorLote = new Map(); // extras válidas em memória da sessão por geracaoId (nunca persistidas antes do clique)
+let incluindoExtras = false;
 let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync automática)
 
 // `info.soMeta`: todas as gravações desde o último aviso só mexeram nos metadados da sincronização
@@ -1927,6 +2033,7 @@ export const store = {
     if (!id || id === state.perfilAtivo) return false;
     if (!(state.perfis || []).some((p) => p.id === id)) return false;
     if (geracoesEmVoo > 0) return "gerando";
+    extrasPorLote.clear();
     state.perfilAtivo = id;
     // Obrigatório: os perfis não têm as mesmas chaves (um pode ter chatHistorico e o
     // outro não), então os acessores precisam ser refeitos para o perfil que entra.
@@ -1944,6 +2051,7 @@ export const store = {
   // no concurso recém-criado, vazio.
   criarPerfil(nome) {
     if (geracoesEmVoo > 0) return "gerando";
+    extrasPorLote.clear();
     const base = migrarParaPerfis(defaultState());
     const novo = base.perfis[0];
     novo.id = uid("perf");
@@ -1973,6 +2081,7 @@ export const store = {
     const ps = state.perfis || [];
     if (ps.length < 2) return false;
     if (geracoesEmVoo > 0) return "gerando";
+    extrasPorLote.clear();
     const i = ps.findIndex((p) => p.id === id);
     if (i < 0) return false;
     const alvo = ps[i];
@@ -4171,7 +4280,7 @@ export const store = {
   },
 
   // ---------- questões ----------
-  addQuestao({ topicoId, disciplinaId, enunciado, alternativas, gabarito, selo, fonte, referencia, nivel, formato, justificativa, provaId, anulada, assunto, banca, ano, orgao, treino, diff, indicacaoId, duelo, trecho, geracao }) {
+  addQuestao({ topicoId, disciplinaId, enunciado, alternativas, gabarito, selo, fonte, referencia, nivel, formato, justificativa, provaId, anulada, assunto, banca, ano, orgao, treino, diff, indicacaoId, duelo, trecho, geracao, _extraLote }) {
     let discId = disciplinaId || null;
     if (topicoId) {
       const t = state.topicos.find((x) => x.id === topicoId);
@@ -4219,14 +4328,21 @@ export const store = {
     // Só nas GERADAS pela IA: o trecho da fonte que a sustenta e como foi feita (nível PEDIDO,
     // conferência e, ao gravar, modelo, tempo e custo do lote).
     if (trecho) q.trecho = trecho;
-    if (geracao) { q.geracao = { ...geracao }; if (qAdiadas) { qAdiadas.push(q); return q; } }
+    if (geracao) {
+      q.geracao = { ...geracao };
+      if (qAdiadas) {
+        if (_extraLote) { (qAdiadas.extras = qAdiadas.extras || []).push(q); return null; }
+        qAdiadas.push(q);
+        return q;
+      }
+    }
     registrarClassificacao(q, q.topicoId, q.criadoEm);
     state.questoes.push(q);
     commit();
     return q;
   },
   // Atalho para CERTO/ERRADO: vira questão de 2 alternativas ["Certo","Errado"].
-  addQuestaoCE({ topicoId, disciplinaId, enunciado, certo, justificativa, selo, fonte, referencia, assunto, banca, ano, orgao, nivel, trecho, geracao }) {
+  addQuestaoCE({ topicoId, disciplinaId, enunciado, certo, justificativa, selo, fonte, referencia, assunto, banca, ano, orgao, nivel, trecho, geracao, _extraLote }) {
     return this.addQuestao({
       topicoId,
       disciplinaId,
@@ -4245,6 +4361,7 @@ export const store = {
       nivel,
       trecho,
       geracao,
+      _extraLote,
     });
   },
   // Importa questões: uma por linha, campos separados por "|":
@@ -4665,15 +4782,22 @@ export const store = {
         existentes: [...fatosGuardados(formato), ...(qAdiadas || []).map(fatoGuardado)],
         ...iaExtras(state, { topicoId, dificuldade: nivel }),
       });
-      // Com busca, a fonte deixa de ser "nenhuma" e vira a lista de páginas — guardada junto da
-      // questão para você poder conferir de onde saiu, que é o ponto de ligar a web.
-      const titulo = r.comWeb ? `Fonte na web · ${assunto}` : `Sem fonte · ${assunto}`;
-      const meta = { topicoId, fonte: { titulo, web: r.comWeb ? (r.fontesWeb || []).slice(0, 6) : undefined } };
-      return (r.questoes || []).map((q) =>
-        formato === "ce"
-          ? this.addQuestaoCE({ ...q, enunciado: q.enunciado || q.afirmacao, selo: q.selo, ...meta })
-          : this.addQuestao({ ...q, selo: q.selo, ...meta })
-      ).filter(Boolean); // addQuestao recusa item sem gabarito válido
+      // Com busca, selo e links da web pertencem a cada questão conforme a chamada que a gerou
+      // (em rodadas mistas, questão de chamada sem grounding nunca herda links da outra chamada).
+      const fonteDe = (q) => {
+        const temWebQ = q.selo === "web" && Array.isArray(q.fontesWeb) && q.fontesWeb.length > 0;
+        return {
+          titulo: temWebQ ? `Fonte na web · ${assunto}` : `Sem fonte · ${assunto}`,
+          web: temWebQ ? q.fontesWeb.slice(0, 6) : undefined,
+        };
+      };
+      const todasSF = [...(r.questoes || []), ...(r.extras || []).map((q) => ({ ...q, _extraLote: true }))];
+      return todasSF.map((q) => {
+        const metaQ = { topicoId, fonte: fonteDe(q), selo: q.selo === "web" && Array.isArray(q.fontesWeb) && q.fontesWeb.length > 0 ? "web" : "semfonte" };
+        return formato === "ce"
+          ? this.addQuestaoCE({ ...q, enunciado: q.enunciado || q.afirmacao, ...metaQ })
+          : this.addQuestao({ ...q, ...metaQ });
+      }).filter(Boolean); // addQuestao recusa item sem gabarito válido e desvia _extraLote para qAdiadas.extras
     });
     return { questoes: salvas, pedidas: r.pedidas, geradas: r.geradas, descartadas: r.descartadas,
       comWeb: r.comWeb, fontesWeb: r.fontesWeb || [] };
@@ -5233,16 +5357,77 @@ export const store = {
       if (escolha !== "criar" || !plano.paraCriar.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
       break;
     }
+    const gerId = loteGeracao ? loteGeracao.id : null;
+    const gerRot = loteGeracao ? loteGeracao.rotulo : null;
+    const loteMeta = { ...plano.registro, questoes: plano.paraCriar.length, pedidas: pedidos };
     for (const q of plano.paraCriar) {
       q.criadoEm = nowISO();
-      q.geracaoId = loteGeracao ? loteGeracao.id : null;
-      q.geracaoRotulo = loteGeracao ? loteGeracao.rotulo : null;
-      q.geracao.lote = { ...plano.registro, questoes: plano.paraCriar.length, pedidas: pedidos };
+      q.geracaoId = gerId;
+      q.geracaoRotulo = gerRot;
+      q.geracao.lote = loteMeta;
       registrarClassificacao(q, q.topicoId, q.criadoEm);
       state.questoes.push(q);
     }
     if (plano.paraCriar.length) commit();
+    // Extras válidas ficam apenas em memória da sessão, disponíveis na faixa do lote até a inclusão explícita.
+    if (plano.ok && gerId && Array.isArray(espera.extras) && espera.extras.length) {
+      const jaNoLote = [...plano.paraCriar];
+      const extrasUnicas = tirarRepetidos([...jaNoLote, ...espera.extras]).aceitos.slice(jaNoLote.length);
+      if (extrasUnicas.length) {
+        for (const q of extrasUnicas) {
+          q.geracaoId = gerId;
+          q.geracaoRotulo = gerRot;
+          q.geracao.lote = loteMeta;
+        }
+        extrasPorLote.set(gerId, extrasUnicas);
+      }
+    }
     return plano.paraCriar;
+  },
+  // Extras válidas em memória para o lote indicado (nunca persistidas antes do clique da pessoa).
+  extrasDoLote(geracaoId) {
+    return geracaoId ? (extrasPorLote.get(geracaoId) || []) : [];
+  },
+  // Inclui as extras válidas do lote no banco. Idempotente em cliques repetidos; aguarda a
+  // confirmação real de persistência (gravarAgora) antes de limpar os pendentes. Se a gravação
+  // falhar, faz rollback em memória e preserva as extras para nova tentativa.
+  async incluirExtrasDoLote(geracaoId) {
+    if (!geracaoId || incluindoExtras) return [];
+    const extras = extrasPorLote.get(geracaoId);
+    if (!extras || !extras.length) return [];
+    incluindoExtras = true;
+    const lenAntes = state.questoes.length;
+    const qtdLoteAntes = new Map();
+    for (const q of state.questoes) {
+      if (q.geracaoId === geracaoId && q.geracao && q.geracao.lote) qtdLoteAntes.set(q, q.geracao.lote.questoes);
+    }
+    const modAntes = state.modificadoEm;
+    try {
+      const idsExistentes = new Set(state.questoes.map((x) => x.id));
+      const novas = extras.filter((q) => q && !idsExistentes.has(q.id));
+      if (!novas.length) { extrasPorLote.delete(geracaoId); return []; }
+      for (const q of novas) {
+        q.criadoEm = nowISO();
+        registrarClassificacao(q, q.topicoId, q.criadoEm);
+        state.questoes.push(q);
+      }
+      const totalLote = state.questoes.filter((x) => x.geracaoId === geracaoId).length;
+      for (const q of state.questoes) if (q.geracaoId === geracaoId && q.geracao && q.geracao.lote) q.geracao.lote.questoes = totalLote;
+      state.modificadoEm = new Date().toISOString();
+      recolherOrfas();
+      const gravou = await this.gravarAgora();
+      if (!gravou) throw new Error("Falha ao gravar as questões extras.");
+      extrasPorLote.delete(geracaoId);
+      agendarEmit();
+      return novas;
+    } catch (e) {
+      state.questoes.length = lenAntes;
+      state.modificadoEm = modAntes;
+      for (const [q, val] of qtdLoteAntes) if (q.geracao && q.geracao.lote) q.geracao.lote.questoes = val;
+      throw e;
+    } finally {
+      incluindoExtras = false;
+    }
   },
   // Como foi feito um lote de questões (modelo, tempo, custo), para o aviso da tela.
   registroGeracao(geracaoId) {
@@ -5265,7 +5450,7 @@ export const store = {
   // ganha o mesmo geracaoId (a tela mostra "só os recém-gerados de X" até o usuário ver todos).
   // `geracoesEmVoo` é um CONTADOR (não um booleano): fluxos podem aninhar lotes, e um
   // `encerrar` de dentro não pode declarar que o de fora acabou. Ver geracaoEmAndamento().
-  iniciarLoteGeracao(rotulo) { geracoesEmVoo++; loteGeracao = { id: uid("ger"), rotulo: (rotulo || "").trim(), em: nowISO() }; return loteGeracao.id; },
+  iniciarLoteGeracao(rotulo) { extrasPorLote.clear(); geracoesEmVoo++; loteGeracao = { id: uid("ger"), rotulo: (rotulo || "").trim(), em: nowISO() }; return loteGeracao.id; },
   encerrarLoteGeracao() { geracoesEmVoo = Math.max(0, geracoesEmVoo - 1); const id = loteGeracao ? loteGeracao.id : null; loteGeracao = null; return id; },
   // Há geração de IA em curso? A sincronização automática consulta isto antes de BAIXAR:
   // um merge "o mais recente vence" no meio de uma geração substitui o estado inteiro e os

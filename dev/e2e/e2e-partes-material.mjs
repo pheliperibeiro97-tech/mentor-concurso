@@ -89,7 +89,7 @@ for (const [n, expr, minimo] of [
 }
 await limpar();
 let r = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 20)");
-ok("20 questões: continuam 5 pedidos, 4 questões em cada", r.qs.length === 20 && pedidos.length === 5 && pedidos.every((x) => x.n === 4), `${r.qs.length} em ${pedidos.length}`);
+ok("20 questões: continuam 5 pedidos (com sobra por parte, 6 candidatas em cada)", r.qs.length === 20 && pedidos.length === 5 && pedidos.every((x) => x.n === 6), `${r.qs.length} em ${pedidos.length}`);
 ok("o lote registra as partes lidas (só no registro técnico)", r.qs[0].lote.partes[0].usadas.length === 5 && r.qs[0].lote.partes[0].total > 20, JSON.stringify(r.qs[0].lote.partes));
 await limpar();
 r = await gerar("s.gerarFlashcardsDeDoc(ids.d[0], 3)");
@@ -118,9 +118,9 @@ ok(`${LOTES} lotes de 5: 25 questões, nenhuma repetida`, todas.length === 25 &&
 const decis = Array.from({ length: 10 }, (_, d) => pos.filter((x) => Math.min(9, Math.floor(x / 10)) === d).length);
 ok("as 25 cobrem os dez décimos do material", decis.every((x) => x >= 1) && Math.max(...decis) <= 5, `questões por décimo: ${decis.join(" ")}`);
 
-// Esgotadas as 28 partes, o app volta às usadas. Esta IA insiste na mesma frase: a repetida é recusada.
+// Esgotadas as 28 partes, o app volta às usadas; com o buffer, as candidatas extras cobrem novas frases sem repetir as anteriores.
 const sexto = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 5)");
-ok("sexto lote, com as partes esgotadas: o que repete é recusado e dito, e o resto é novo", sexto.qs.length === 3 && /repetida/.test(sexto.janela) && new Set([...todas, ...sexto.qs].map((q) => q.t)).size === 28, `${sexto.qs.length} novas · ${sexto.janela.slice(0, 120)}`);
+ok("sexto lote, com as partes esgotadas: nenhuma repetida e completa com novas frases", sexto.qs.length === 5 && new Set([...todas, ...sexto.qs].map((q) => q.t)).size === 30, `${sexto.qs.length} novas · ${sexto.janela.slice(0, 120)}`);
 
 // 3. A IA insiste numa questão que já existe.
 const doc2 = await p.evaluate(([c, t]) => { const s = window.app.store, d = s.addDocumento({ titulo: "Curto", texto: c, topicoId: t }); return (d && d.id) || d; }, [CORPO.slice(0, 5000), ids.tops[4]]);
@@ -141,7 +141,7 @@ ok("prova guardada, sem marcas no material: não vai à IA, e o aviso curto apar
 // 5. A IA cai no meio: as prontas não se perdem, e o app não insiste nas outras partes.
 await limpar(); falharNo = 3;
 r = await gerar("s.gerarQuestoesDeDoc(ids.d[1], 5)");
-ok("falha na terceira parte: as duas prontas são oferecidas e gravadas", (r.qs || []).length === 2 && /sobrecarregad/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);
+ok("falha na terceira parte: janela informa a falha e oferece as prontas das duas primeiras partes", (r.qs || []).length >= 2 && /sobrecarregad/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);
 falharNo = 0;
 ok("sem erro de JavaScript", !erros.length, erros.join(" | "));
 await ctx.close();
