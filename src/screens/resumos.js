@@ -91,6 +91,9 @@ export default function renderResumos(root, app) {
   const trocarVisao = (v) => { visao = v; try { localStorage.setItem(CHAVE_VISAO, v); } catch { /* sem espaço */ } app.refresh(); };
   if (visao === "caderno") {
     root.innerHTML = `${header("Caderno", "Seus resumos e anotações, organizados em cadernos. Todo resumo que você gera (pela IA ou organizado sem IA) vira uma página aqui.", segVisaoHTML())}<div class="cad-host"></div>`;
+    // Etapa 1B (auditoria): no celular, a explicação longa dividia uma coluna de ~100 px com as abas
+    // e empurrava a folha ~270 px para baixo. A classe deixa o CSS tratar só este cabeçalho.
+    root.querySelector(".page-head").classList.add("cad-head");
     renderCaderno(root.querySelector(".cad-host"), app);
     bindActions(root.querySelector(".page-head"), { "res-visao": (el) => trocarVisao(el.dataset.v) });
     return;
