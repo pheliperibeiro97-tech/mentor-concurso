@@ -4,9 +4,9 @@
 //    marca-texto e cor do texto, listas (tópicos, numerada, TAREFAS), citação, destaque,
 //    divisória, bloco recolhível, tabela, código, link, recuo, desfazer/refazer, limpar;
 //  - menu «/» no começo de um bloco (filtra enquanto digita; Enter aplica);
-//  - atalhos de digitação: «# », «## », «### », «* », «1. », «[] », «> », «! », «---»;
-//    «- » NÃO é atalho (v0.27c): é o sinal de menos de quem escreve conta («- 3 + 5»). Lista com
-//    tópicos: «* », a barra ou o menu «/».
+//  - atalhos de digitação: «# », «## », «### », «* », «1. », «[] », «> », «---»;
+//    «- » NÃO é atalho (v0.27c): é o sinal de menos de quem escreve conta («- 3 + 5»). «! » também
+//    não é atalho (colidia com exclamação normal); Destaque entra por «/destaque» ou pela barra.
 //  - Ctrl+B/I/U (nativos), Ctrl+K (link), Tab/Shift+Tab (recuo);
 //  - lista de tarefas: clicar no quadradinho marca/desmarca;
 //  - EXPRESSÃO MATEMÁTICA (v0.27): expoente (x²), índice (x₂) e símbolos (− × ÷ √ π ≤ ≥…), pela
@@ -73,8 +73,8 @@ export function toolbarHTML({ arquivo = false } = {}) {
       ${CORES_TEXTO.map(([n, c]) => `<button type="button" class="rt-swatch" data-rt="cor" data-val="${n}" data-tip="Texto ${n}" aria-label="Texto ${n}" style="background:${c}"></button>`).join("")}
     </span>
     <span class="rt-sep"></span>
-    ${btn("ul", "list", "Lista com tópicos  ( - )")}${btn("ol", "list-ordered", "Lista numerada  ( 1. )")}${btn("check", "list-todo", "Lista de tarefas  ( [] )")}
-    ${btn("callout", "message-square-quote", "Destaque  ( ! )")}${btn("toggle", "list-collapse", "Bloco recolhível")}${btn("hr", "separator-horizontal", "Divisória  ( --- )")}${btn("table", "table", "Tabela")}
+    ${btn("ul", "list", "Lista com tópicos  ( * )")}${btn("ol", "list-ordered", "Lista numerada  ( 1. )")}${btn("check", "list-todo", "Lista de tarefas  ( [] )")}
+    ${btn("callout", "message-square-quote", "Destaque")}${btn("toggle", "list-collapse", "Bloco recolhível")}${btn("hr", "separator-horizontal", "Divisória  ( --- )")}${btn("table", "table", "Tabela")}
     ${btn("link", "link", "Link (Ctrl+K). Clique num link do texto para abrir no navegador; com o cursor nele, Ctrl+K edita.")}${btn("math", "sigma", "Expressão matemática: expoente (x²), índice (x₂) e símbolos como − × ÷ √ π ≤ ≥. Atalhos: Ctrl + . (expoente) e Ctrl + , (índice).", 'aria-haspopup="dialog"')}
     <span class="rt-sep"></span>
     ${btn("al-esq", "align-left", "Alinhar à esquerda")}${btn("al-centro", "align-center", "Centralizar")}${btn("al-direita", "align-right", "Alinhar à direita")}${btn("al-just", "align-justify", "Justificar")}
@@ -136,9 +136,19 @@ export function aplicarBloco(ed, id) {
     colocarCursorNoFim(p);
     return;
   }
+  const CLASSES_LAYOUT = ["rt-ind-1", "rt-ind-2", "rt-ind-3", "rt-ind-4", "rt-recuo1", "rt-al-centro", "rt-al-direita", "rt-al-just"];
+  const bqAnt = atual && atual.closest && atual.closest("blockquote");
+  const fontesCls = [atual, bqAnt && ed.contains(bqAnt) ? bqAnt : null].filter(Boolean);
+  const classesSalvas = CLASSES_LAYOUT.filter((c) => fontesCls.some((el) => el.classList && el.classList.contains(c)));
+  const restaurarClassesBloco = () => {
+    if (!classesSalvas.length) return;
+    const nb = blocoAtual(ed);
+    const alvo = nb && (id === "quote" || id === "callout" ? (nb.tagName === "BLOCKQUOTE" ? nb : nb.closest("blockquote")) : nb);
+    if (alvo && ed.contains(alvo)) alvo.classList.add(...classesSalvas);
+  };
   switch (id) {
-    case "p": case "h1": case "h2": case "h3": document.execCommand("formatBlock", false, id); break;
-    case "quote": document.execCommand("formatBlock", false, "blockquote"); limparClasse(ed, "blockquote", "rt-callout", false); break;
+    case "p": case "h1": case "h2": case "h3": document.execCommand("formatBlock", false, id); restaurarClassesBloco(); break;
+    case "quote": document.execCommand("formatBlock", false, "blockquote"); limparClasse(ed, "blockquote", "rt-callout", false); restaurarClassesBloco(); break;
     case "code": document.execCommand("formatBlock", false, "pre"); break;
     case "ul": case "ol": case "check": {
       const b = blocoAtual(ed);
@@ -149,7 +159,7 @@ export function aplicarBloco(ed, id) {
       else criarLista(ed, b, id);
       break;
     }
-    case "callout": document.execCommand("formatBlock", false, "blockquote"); limparClasse(ed, "blockquote", "rt-callout", true); break;
+    case "callout": document.execCommand("formatBlock", false, "blockquote"); limparClasse(ed, "blockquote", "rt-callout", true); restaurarClassesBloco(); break;
     case "hr": document.execCommand("insertHTML", false, "<hr><p><br></p>"); break;
     case "toggle": document.execCommand("insertHTML", false, `<details class="rt-toggle" open><summary>Título do bloco</summary><p>Conteúdo (fica escondido ao recolher)</p></details><p><br></p>`); break;
     case "table": document.execCommand("insertHTML", false, `<table class="rt-tabela"><tbody><tr><th>Coluna 1</th><th>Coluna 2</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>`); break;
@@ -327,11 +337,22 @@ function abrirMenuSlash(ed, aoMudar, antes) {
     menu.innerHTML = l.length
       ? l.map((b, i) => `<button type="button" class="rt-slash-item${i === idx ? " on" : ""}" role="option" aria-selected="${i === idx}" data-bloco="${b.id}">${icone(b.ico)}<span>${esc(b.rot)}</span></button>`).join("")
       : `<div class="rt-slash-vazio muted small">Nenhum bloco com «${esc(filtro)}»</div>`;
+    const ativo = menu.querySelector(".rt-slash-item.on");
+    if (idx === 0) menu.scrollTop = 0;
+    else if (idx === l.length - 1) menu.scrollTop = menu.scrollHeight;
+    else if (ativo && ativo.scrollIntoView) ativo.scrollIntoView({ block: "nearest" });
   };
-  const top = Math.min(rect.bottom + 6, innerHeight - 320);
-  menu.style.left = Math.max(8, Math.min(rect.left, innerWidth - 260)) + "px";
-  menu.style.top = Math.max(8, top) + "px";
+  const nav = document.querySelector(".mobile-bottombar");
+  const rn = nav && nav.getClientRects().length ? nav.getBoundingClientRect() : null;
+  const pe = Math.min(innerHeight, rn && rn.height ? rn.top : innerHeight) - 8;
+  if (pe - 16 < 310) menu.style.maxHeight = Math.max(140, pe - 16) + "px";
   desenhar();
+  const h = menu.offsetHeight || 310;
+  const w = menu.offsetWidth || 250;
+  const abaixo = rect.bottom + 6 + h <= pe;
+  const top = abaixo ? rect.bottom + 6 : rect.top >= h + 14 ? rect.top - h - 6 : pe - h;
+  menu.style.left = Math.max(8, Math.min(rect.left, innerWidth - w - 8)) + "px";
+  menu.style.top = Math.max(8, top) + "px";
   const aplicar = (id) => { antes && antes(); apagarAntes(filtro.length + 1); aplicarBloco(ed, id); fecharMenuSlash(); aoMudar && aoMudar(); };
   menu.addEventListener("mousedown", (e) => { const b = e.target.closest("[data-bloco]"); if (b) { e.preventDefault(); aplicar(b.dataset.bloco); } });
   estadoSlash = {
@@ -364,8 +385,59 @@ function fecharMenuSlash() {
 // ---------------------------------------------------------------- atalhos de digitação
 const ATALHOS = [
   [/^###$/, "h3"], [/^##$/, "h2"], [/^#$/, "h1"], [/^\*$/, "ul"], [/^1[.)]$/, "ol"],
-  [/^\[\s?\]$/, "check"], [/^>$/, "quote"], [/^!$/, "callout"],
+  [/^\[\s?\]$/, "check"], [/^>$/, "quote"],
 ];
+
+function celulaAtual(ed) {
+  const sel = getSelection();
+  if (!sel.rangeCount) return null;
+  let n = sel.anchorNode;
+  if (n && n.nodeType === 3) n = n.parentElement;
+  const cel = n && n.closest ? n.closest("td, th") : null;
+  return cel && ed.contains(cel) ? cel : null;
+}
+function focarCelula(cel) {
+  const r = document.createRange();
+  const w = document.createTreeWalker(cel, NodeFilter.SHOW_TEXT);
+  let ultTexto = null, n;
+  while ((n = w.nextNode())) if (n.nodeValue.length) ultTexto = n;
+  // Cursor sempre colapsado (nunca seleciona o texto existente para não apagá-lo ao digitar):
+  // em célula preenchida fica no fim do texto; em célula vazia (<td><br></td>), no início.
+  if (ultTexto && (cel.textContent || "").trim()) {
+    r.setStart(ultTexto, ultTexto.nodeValue.length);
+    r.collapse(true);
+  } else {
+    r.selectNodeContents(cel);
+    r.collapse(true);
+  }
+  const s = getSelection();
+  s.removeAllRanges();
+  s.addRange(r);
+}
+function navegarTabela(ed, cel, delta, op) {
+  const tab = cel.closest("table");
+  if (!tab || !ed.contains(tab)) return;
+  const cels = [...tab.querySelectorAll("th, td")].filter((c) => c.closest("table") === tab);
+  const i = cels.indexOf(cel);
+  if (i < 0) return;
+  const prox = cels[i + delta];
+  if (prox) { focarCelula(prox); return; }
+  if (delta > 0 && i === cels.length - 1) {
+    const trAtual = cel.parentElement;
+    const nCols = trAtual ? trAtual.children.length : 2;
+    const corpo = tab.tBodies[0] || tab;
+    op(() => {
+      const tr = document.createElement("tr");
+      for (let k = 0; k < nCols; k++) {
+        const td = document.createElement("td");
+        td.appendChild(document.createElement("br"));
+        tr.appendChild(td);
+      }
+      corpo.appendChild(tr);
+      focarCelula(tr.children[0]);
+    });
+  }
+}
 
 // ---------------------------------------------------------------- parágrafo
 // Blocos tocados pela seleção (os mais internos). Texto solto direto no editor vira <p> antes.
@@ -491,10 +563,17 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       tamSel.value = comTam && ed.contains(comTam) ? (comTam.className.match(/rt-fs-(gg|g|p)/) || ["", ""])[1] : "";
     }
   }
+  let ultimaSel = null;
+  const guardarUltimaSel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) ultimaSel = s.getRangeAt(0).cloneRange(); };
   if (barra) {
-    barra.querySelectorAll("[data-rt]").forEach((b) => b.addEventListener("mousedown", (ev) => {
-      ev.preventDefault();
+    barra.addEventListener("focusin", (ev) => { ev.target?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); });
+    const acionarBotaoBarra = (b) => {
       ed.focus();
+      const s = getSelection();
+      if (ultimaSel && !(s.rangeCount && ed.contains(s.anchorNode)) && ed.contains(ultimaSel.commonAncestorContainer)) {
+        s.removeAllRanges();
+        s.addRange(ultimaSel);
+      }
       const cmd = b.dataset.rt;
       const val = b.dataset.val;
       if (cmd === "math") return abrirMat(b);
@@ -512,7 +591,11 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
         else if (cmd === "removeFormat") limparFormatacao(ed);
         else document.execCommand(cmd, false, null);
       });
-    }));
+    };
+    barra.querySelectorAll("[data-rt]").forEach((b) => {
+      b.addEventListener("mousedown", (ev) => { ev.preventDefault(); acionarBotaoBarra(b); });
+      b.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); acionarBotaoBarra(b); } });
+    });
     sel && sel.addEventListener("change", () => op(() => aplicarBloco(ed, sel.value)));
     // Tamanho: o <select> rouba a seleção do editor; guardamos o intervalo ao abrir e devolvemos.
     const tam = barra.querySelector("[data-rt-tam]");
@@ -697,8 +780,12 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     // Desfazer/refazer pelo histórico do editor (Ctrl+Z; Ctrl+Y ou Ctrl+Shift+Z).
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) hist.refazer(); else hist.desfazer(); return; }
     if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); hist.refazer(); return; }
-    if (e.key === "Tab") { e.preventDefault(); op(() => recuarParagrafo(ed, e.shiftKey ? -1 : 1)); return; }
-    if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); pedirLink(); return; }
+    if (e.key === "Tab") {
+      const cel = celulaAtual(ed);
+      if (cel) { e.preventDefault(); navegarTabela(ed, cel, e.shiftKey ? -1 : 1, op); return; }
+      e.preventDefault(); op(() => recuarParagrafo(ed, e.shiftKey ? -1 : 1)); return;
+    }
+    if (mod && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); pedirLink(); return; }
     // Negrito/itálico/sublinhado pelo teclado também entram no histórico.
     if (mod && ["b", "i", "u"].includes(e.key.toLowerCase())) { e.preventDefault(); op(() => document.execCommand({ b: "bold", i: "italic", u: "underline" }[e.key.toLowerCase()], false, null)); return; }
     if (e.key === " ") {
@@ -731,7 +818,15 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     }
     if (e.key === "Enter" && !e.shiftKey) {
       const b = blocoAtual(ed);
-      if (b && /^-{3,}$/.test((b.textContent || "").trim()) && b.tagName === "P") { e.preventDefault(); op(() => { b.textContent = ""; aplicarBloco(ed, "hr"); }); }
+      if (b && /^-{3,}$/.test((b.textContent || "").trim()) && b.tagName === "P") {
+        e.preventDefault();
+        op(() => {
+          const hr = document.createElement("hr"), p = document.createElement("p");
+          p.appendChild(document.createElement("br"));
+          b.replaceWith(hr, p);
+          colocarCursorNoFim(p);
+        });
+      }
     }
   });
   ed.addEventListener("input", (e) => {
@@ -834,8 +929,9 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     const r = li.getBoundingClientRect();
     if (e.clientX - r.left <= 26) { e.preventDefault(); op(() => li.classList.toggle("rt-ok")); }
   });
-  ed.addEventListener("keyup", atualizarSeletorBloco);
-  ed.addEventListener("mouseup", atualizarSeletorBloco);
+  ed.addEventListener("keyup", () => { guardarUltimaSel(); atualizarSeletorBloco(); });
+  ed.addEventListener("mouseup", () => { guardarUltimaSel(); atualizarSeletorBloco(); });
+  ed.addEventListener("focusout", guardarUltimaSel);
   // Painel de expressão aberto: acompanha o cursor (onde os símbolos entram e o estado do x²).
   const seguirMat = () => { if (painelMat) { guardarSelMat(); atualizarEstadoMat(); } };
   ed.addEventListener("keyup", seguirMat);
