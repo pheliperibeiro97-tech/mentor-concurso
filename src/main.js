@@ -962,7 +962,7 @@ async function bootstrap() {
   // Paleta de comando ⌘K (launcher): de qualquer tela, navega rápido (offline) e repassa
   // pergunta/ação ao chat. Só liga depois do app pronto (não no onboarding/crono).
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
+    if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
       e.preventDefault();
       abrirPaleta(app);
     }
