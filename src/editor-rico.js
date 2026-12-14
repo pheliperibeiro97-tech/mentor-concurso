@@ -67,9 +67,11 @@ export function toolbarHTML({ arquivo = false } = {}) {
     ${btn("bold", "bold", "Negrito (Ctrl+B)")}${btn("italic", "italic", "Itálico (Ctrl+I)")}${btn("underline", "underline", "Sublinhado (Ctrl+U)")}${btn("strikeThrough", "strikethrough", "Tachado")}
     <span class="rt-sep"></span>
     <span class="rt-grupo" aria-label="Marca-texto">${icone("highlighter")}
+      <button type="button" class="rt-swatch rt-swatch-nenhum" data-rt="marca" data-val="" data-tip="Sem grifo" aria-label="Sem grifo"></button>
       ${CORES_MARCA.map(([n, c]) => `<button type="button" class="rt-swatch" data-rt="marca" data-val="${n}" data-tip="Marca-texto ${n}" aria-label="Marca-texto ${n}" style="background:${c}"></button>`).join("")}
     </span>
-    <span class="rt-grupo" aria-label="Cor do texto">${icone("baseline")}
+    <span class="rt-grupo" aria-label="Cor do texto">${icone("palette")}
+      <button type="button" class="rt-swatch rt-swatch-nenhum" data-rt="cor" data-val="" data-tip="Cor padrão do texto" aria-label="Cor padrão do texto"></button>
       ${CORES_TEXTO.map(([n, c]) => `<button type="button" class="rt-swatch" data-rt="cor" data-val="${n}" data-tip="Texto ${n}" aria-label="Texto ${n}" style="background:${c}"></button>`).join("")}
     </span>
     <span class="rt-sep"></span>
@@ -275,45 +277,254 @@ function limparClasse(ed, tag, cls, por) {
 }
 
 // ---------------------------------------------------------------- cores → classes
+// v0.36 (Etapa 1B): o casamento é por MATIZ, não pela cor mais próxima. Pela distância RGB, um
+// laranja virava vermelho e o #FF0000 do Word caía fora. Agora a cor só ganha a classe se o matiz
+// ficar a até 15° do matiz da cor da paleta (distância circular, por causa do vermelho em 0°/360°),
+// com saturação e luminosidade mínimas; fora disso perde só a formatação (texto na cor padrão).
+// O canal alfa é ignorado: o grifo exibido no tema escuro (rgba(250,204,21,.32)) é amarelo.
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-function corMaisProxima(css, tabela) {
-  const m = String(css || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/) || String(css || "").match(/#([0-9a-f]{6})/i);
-  if (!m) return null;
-  const rgb = m.length === 4 ? [+m[1], +m[2], +m[3]] : hexRgb("#" + m[1]);
+export function rgbDeCor(css) {
+  const s = String(css || "").trim().toLowerCase();
+  let m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/);
+  if (m) {
+    const a = m[4] == null ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : +m[4];
+    return a === 0 ? null : [+m[1], +m[2], +m[3]].map((v) => Math.round(Math.min(255, v)));
+  }
+  m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  if (m) return hexRgb("#" + (m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]));
+  // Nome de cor («yellow» do Word) ou outro formato CSS: o navegador resolve (fora dele, não há como).
+  if (!/^[a-z]+$/.test(s) || s === "transparent" || typeof document === "undefined") return null;
+  const ctx = (rgbDeCor._c ||= document.createElement("canvas").getContext("2d"));
+  if (!ctx) return null;
+  ctx.fillStyle = "#010203"; ctx.fillStyle = s;
+  const r = ctx.fillStyle;
+  return r === "#010203" ? null : rgbDeCor(r);
+}
+export function hslDeRgb([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const M = Math.max(r, g, b), m = Math.min(r, g, b), l = (M + m) / 2, d = M - m;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = M === r ? 60 * (((g - b) / d) % 6) : M === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  return [h, s, l];
+}
+export const distMatiz = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+const REGRA_COR = { texto: { tabela: CORES_TEXTO, sMin: 0.4, lMin: 0.2, lMax: 0.88 }, marca: { tabela: CORES_MARCA, sMin: 0.4, lMin: 0.3, lMax: 0.95 } };
+export function classeDeCor(css, tipo) {
+  const rgb = rgbDeCor(css);
+  if (!rgb) return null;
+  const [h, s, l] = hslDeRgb(rgb);
+  const { tabela, sMin, lMin, lMax } = REGRA_COR[tipo];
+  if (s < sMin || l < lMin || l > lMax) return null;
   let melhor = null, dist = Infinity;
   for (const [nome, hex] of tabela) {
-    const c = hexRgb(hex);
-    const d = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2;
+    const d = distMatiz(h, hslDeRgb(hexRgb(hex))[0]);
     if (d < dist) { dist = d; melhor = nome; }
   }
-  return dist < 9000 ? melhor : null;
+  return dist <= 15 ? melhor : null;
 }
-// Converte o que o navegador produz (span style / font color) nas classes que sobrevivem.
+// Fundo e cor que ficam no BLOCO (parágrafo, Destaque, item de lista…) são do tema, não do usuário:
+// o Chrome copia o estilo computado, e era assim que o Destaque virava grifo rosa e a tarefa
+// concluída ficava verde ao colar (D17, D18).
+const BLOCO_COR = /^(P|DIV|BLOCKQUOTE|LI|H[1-6]|TD|TH|UL|OL|TABLE|THEAD|TBODY|TFOOT|TR|PRE|SUMMARY|DETAILS|DL|DT|DD|CAPTION|BODY|HTML)$/;
+const classeRt = (el, pref) => [...el.classList].find((c) => c.startsWith(pref)) || null;
+// Classe rt-tx-*/rt-mk-* mais próxima (o próprio elemento ou um ancestral, dentro da raiz).
+function classeVigente(el, pref, raiz) {
+  for (let n = el; n && n !== raiz && n.nodeType === 1; n = n.parentElement) { const c = classeRt(n, pref); if (c) return c; }
+  return null;
+}
+function envolverFilhos(el, tag, cls) {
+  const w = document.createElement(tag);
+  w.className = cls;
+  w.append(...el.childNodes);
+  el.append(w);
+  return w;
+}
+// Converte o que o navegador produz (span style / font color / mark) nas classes que sobrevivem.
+// NENHUM elemento é trocado: cor e grifo entram como elementos novos DENTRO dele, então <b>, <a href>,
+// <code>, <sub>, <sup> e os blocos ficam como estão (D7: o <font color> com fundo perdia a cor).
+// Cor e grifo são decididos separadamente; só não se repete a classe que já vale ali (D19).
 export function normalizarCores(raiz) {
-  raiz.querySelectorAll("[style]").forEach((el) => {
-    const bg = el.style.backgroundColor;
-    const fg = el.style.color;
-    const mk = bg && corMaisProxima(bg, CORES_MARCA);
-    const tx = fg && corMaisProxima(fg, CORES_TEXTO);
-    if (mk || tx) {
-      let alvo = el;
-      if (mk) { const m = document.createElement("mark"); m.className = "rt-mk-" + mk; m.append(...el.childNodes); el.replaceWith(m); alvo = m; }
-      if (tx) { const s = document.createElement("span"); s.className = "rt-tx-" + tx; s.append(...alvo.childNodes); alvo.append(s); }
+  const els = [...raiz.querySelectorAll("[style], font[color], mark:not([class*='rt-mk-'])")];
+  for (const el of els.reverse()) { // de dentro para fora
+    const tag = el.tagName.toUpperCase();
+    const bloco = BLOCO_COR.test(tag);
+    const bg = el.style ? el.style.backgroundColor : "";
+    const fg = (el.style && el.style.color) || (tag === "FONT" ? el.getAttribute("color") : "");
+    if (el.style) { el.style.removeProperty("background-color"); el.style.removeProperty("background"); el.style.removeProperty("color"); }
+    if (tag === "FONT") el.removeAttribute("color");
+    if (el.getAttribute("style") === "") el.removeAttribute("style");
+    if (bloco) continue;
+    let mk = bg ? classeDeCor(bg, "marca") : null;
+    if (tag === "MARK" && !mk && !bg) mk = classeDeCor("#fff3a0", "marca"); // <mark> puro = amarelo
+    const tx = fg ? classeDeCor(fg, "texto") : null;
+    const cMk = mk && "rt-mk-" + mk, cTx = tx && "rt-tx-" + tx;
+    if (cTx && classeVigente(el, "rt-tx-", raiz) !== cTx) envolverFilhos(el, "span", cTx);
+    if (cMk && classeVigente(el, "rt-mk-", raiz) !== cMk) {
+      if (tag === "MARK" && !classeRt(el, "rt-mk-")) el.classList.add(cMk);
+      else envolverFilhos(el, "mark", cMk);
     }
-  });
+    if (tag === "MARK" && !classeRt(el, "rt-mk-")) { el.replaceWith(...el.childNodes); continue; }
+    // span/font que só existiam para carregar a cor saem; com outra coisa (classe, tamanho) ficam
+    if ((tag === "SPAN" || tag === "FONT") && !el.attributes.length) el.replaceWith(...el.childNodes);
+  }
   raiz.querySelectorAll("font[size]:not([color])").forEach((f) => f.replaceWith(...f.childNodes));
-  raiz.querySelectorAll("font[color]").forEach((f) => {
-    const tx = corMaisProxima(f.getAttribute("color"), CORES_TEXTO);
-    const s = document.createElement("span");
-    if (tx) s.className = "rt-tx-" + tx;
-    s.append(...f.childNodes);
-    f.replaceWith(s);
-  });
+  // O que ainda for <font> (sem cor reconhecida) vira texto comum.
+  raiz.querySelectorAll("font").forEach((f) => f.replaceWith(...f.childNodes));
+}
+// Espaço de largura zero que o editor usa para pôr o cursor FORA de um trecho colorido/grifado
+// (botões «Padrão» e «Sem grifo»). Não pode sair do editor: some ao salvar, colar e copiar.
+export const ZWSP = "\u200B";
+export function semZwsp(raiz) {
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  const vazios = [];
+  while (w.nextNode()) {
+    const t = w.currentNode;
+    if (t.nodeValue.includes(ZWSP)) { t.nodeValue = t.nodeValue.replaceAll(ZWSP, ""); if (!t.nodeValue) vazios.push(t); }
+  }
+  for (const t of vazios) {
+    let pai = t.parentElement;
+    t.remove();
+    while (pai && pai !== raiz && /^(SPAN|MARK|B|STRONG|I|EM|U|S)$/.test(pai.tagName) && !pai.textContent.length && !pai.querySelector("br, img")) { const prox = pai.parentElement; pai.remove(); pai = prox; }
+  }
+}
+// ---------------------------------------------------------------- cor/grifo na seleção (Etapa 1B)
+// Ponto (nó de texto, deslocamento) que sobrevive a desembrulhar elementos: o nó de texto muda de
+// pai, não de identidade. Um ponto dentro de elemento desce ao texto mais próximo.
+function pontoDeTexto(no, off) {
+  if (no.nodeType === 3) return { no, off };
+  const filho = no.childNodes[off];
+  const w = (raiz) => document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  if (filho) { const t = filho.nodeType === 3 ? filho : w(filho).nextNode(); if (t) return { no: t, off: 0 }; }
+  const antes = no.childNodes[off - 1];
+  if (antes) {
+    if (antes.nodeType === 3) return { no: antes, off: antes.length };
+    const tw = w(antes); let t = null; while (tw.nextNode()) t = tw.currentNode;
+    if (t) return { no: t, off: t.length };
+  }
+  return { no, off };
+}
+// D10: o grifo e a cor recém-aplicados viram classe NA HORA (antes só ao salvar). Com a classe vale
+// o CSS do tema; no escuro o grifo deixava de ser amarelo claro com letra clara (1,04:1).
+function normalizarAoVivo(ed, blocos) {
+  const s = getSelection();
+  const r = s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer) ? s.getRangeAt(0) : null;
+  const a = r && pontoDeTexto(r.startContainer, r.startOffset), b = r && pontoDeTexto(r.endContainer, r.endOffset);
+  const alvos = (blocos && blocos.length ? blocos : blocosDaSelecao(ed)).filter((x) => x && ed.contains(x));
+  for (const bl of alvos.length ? alvos : [ed]) normalizarCores(bl);
+  if (a && a.no.isConnected && b.no.isConnected && ed.contains(a.no) && ed.contains(b.no)) {
+    const nr = document.createRange();
+    nr.setStart(a.no, Math.min(a.off, a.no.length ?? a.off)); nr.setEnd(b.no, Math.min(b.off, b.no.length ?? b.off));
+    s.removeAllRanges(); s.addRange(nr);
+  }
+}
+const SEL_TIPO = { cor: '[class*="rt-tx-"]', marca: '[class*="rt-mk-"]' };
+const PREF_TIPO = { cor: "rt-tx-", marca: "rt-mk-" };
+// Divide `anc` no marcador: o que vem depois do marcador vai para um clone logo após `anc`, e o
+// marcador sai para ENTRE as duas metades (fora de `anc`).
+function dividirNoMarcador(anc, marcador) {
+  const r = document.createRange();
+  r.setStartAfter(marcador); r.setEnd(anc, anc.childNodes.length);
+  const resto = r.extractContents();
+  const clone = anc.cloneNode(false);
+  clone.append(resto);
+  anc.after(marcador, clone);
+}
+function ancestraisDoTipo(no, ed, tipo) {
+  const out = [];
+  for (let n = no.parentElement; n && n !== ed; n = n.parentElement) if (classeRt(n, PREF_TIPO[tipo])) out.push(n);
+  return out; // do mais interno ao mais externo
+}
+const semTexto = (el) => !el.textContent.length && !el.querySelector("br, img, hr, table");
+// Tira a cor (tipo "cor") ou o grifo (tipo "marca") da seleção, sem mexer no resto (negrito,
+// itálico, tamanho, link, recuo, alinhamento). Cursor colapsado: o cursor sai do trecho e o texto
+// digitado em seguida vem sem a cor/o grifo (D8). Devolve false se não havia seleção no editor.
+function removerCorOuGrifo(ed, tipo) {
+  const s = getSelection();
+  if (!s.rangeCount || !ed.contains(s.getRangeAt(0).commonAncestorContainer)) return false;
+  let r = s.getRangeAt(0);
+  // Cursor logo DEPOIS de um trecho colorido/grifado: a seleção aponta para o início do texto
+  // seguinte, mas o navegador digita DENTRO do trecho (era o D8). Conta como fim do trecho.
+  if (r.collapsed) {
+    const pt = pontoDeTexto(r.startContainer, r.startOffset);
+    if (pt.no.nodeType === 3 && pt.off === 0 && !ancestraisDoTipo(pt.no, ed, tipo).length) {
+      const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      w.currentNode = pt.no;
+      let ant = w.previousNode();
+      while (ant && !ant.nodeValue.length) ant = w.previousNode(); // a barra deixa nós de texto vazios no caminho
+      const bloco = (n) => n.parentElement && n.parentElement.closest("p, h1, h2, h3, h4, li, blockquote, pre, summary, td, th");
+      if (ant && ancestraisDoTipo(ant, ed, tipo).length && bloco(ant) === bloco(pt.no)) {
+        r = document.createRange(); r.setStart(ant, ant.length); r.collapse(true);
+      }
+    }
+  }
+  const mk = () => { const m = document.createElement("span"); m.setAttribute("data-rt-marcador", ""); return m; };
+  // cursor colapsado fora de qualquer trecho do tipo: nada a fazer
+  if (r.collapsed && !ancestraisDoTipo(pontoDeTexto(r.startContainer, r.startOffset).no, ed, tipo).length) return true;
+  const ini = mk(), fim = r.collapsed ? null : mk();
+  if (fim) { const rf = r.cloneRange(); rf.collapse(false); rf.insertNode(fim); }
+  const ri = r.cloneRange(); ri.collapse(true); ri.insertNode(ini);
+  // Cursor colapsado: a formatação que está DENTRO do trecho removido e não é do tipo (o grifo
+  // dentro da cor, o negrito…) continua valendo para o texto novo: guarda a cadeia para refazer.
+  const manter = [];
+  if (!fim) {
+    const tipos = ancestraisDoTipo(ini, ed, tipo), ext = tipos[tipos.length - 1];
+    for (let n = ini.parentElement; n && n !== ext; n = n.parentElement) if (!classeRt(n, PREF_TIPO[tipo])) manter.unshift(n.cloneNode(false));
+  }
+  for (const m of [ini, fim].filter(Boolean)) {
+    // divide do mais interno para o mais externo: o marcador vai subindo até ficar fora de todos
+    for (const anc of ancestraisDoTipo(m, ed, tipo)) dividirNoMarcador(anc, m);
+  }
+  if (fim) {
+    // agora todo trecho do tipo que toca a seleção está inteiro entre os marcadores: desembrulha
+    const entre = (el) => (ini.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && (el.compareDocumentPosition(fim) & Node.DOCUMENT_POSITION_FOLLOWING) && !el.contains(ini) && !el.contains(fim);
+    for (const el of [...ed.querySelectorAll(SEL_TIPO[tipo])].filter(entre)) {
+      const c = classeRt(el, PREF_TIPO[tipo]);
+      el.classList.remove(c);
+      if (!el.classList.length) el.removeAttribute("class");
+      if (!el.attributes.length && /^(SPAN|MARK|FONT)$/.test(el.tagName)) el.replaceWith(...el.childNodes);
+    }
+  }
+  // metades vazias que a divisão deixou (cursor no início ou no fim do trecho)
+  for (const el of [...ed.querySelectorAll(SEL_TIPO[tipo])]) if (semTexto(el)) el.remove();
+  const nr = document.createRange();
+  if (fim) {
+    nr.setStartAfter(ini); nr.setEndBefore(fim);
+    s.removeAllRanges(); s.addRange(nr);
+    const a = pontoDeTexto(nr.startContainer, nr.startOffset), b = pontoDeTexto(nr.endContainer, nr.endOffset);
+    ini.remove(); fim.remove();
+    try { nr.setStart(a.no, a.off); nr.setEnd(b.no, b.off); s.removeAllRanges(); s.addRange(nr); } catch (_) { /* seleção some, o conteúdo fica certo */ }
+  } else {
+    // cursor colapsado: um espaço de largura zero fora do trecho recebe o texto digitado
+    const t = document.createTextNode(ZWSP);
+    let dentro = t;
+    for (const c of manter.reverse()) { c.append(dentro); dentro = c; } // de dentro para fora
+    ini.replaceWith(dentro);
+    nr.setStart(t, 1); nr.collapse(true);
+    s.removeAllRanges(); s.addRange(nr);
+  }
+  return true;
+}
+// Aplica uma cor/grifo da paleta: primeiro tira a anterior do trecho (não aninha span em span) e
+// converte para classe na hora (D10).
+function aplicarCorOuGrifo(ed, tipo, nome) {
+  const tabela = tipo === "cor" ? CORES_TEXTO : CORES_MARCA;
+  const hex = (tabela.find((c) => c[0] === nome) || [])[1];
+  if (!hex) return;
+  const blocos = blocosDaSelecao(ed);
+  normalizarAoVivo(ed, blocos);
+  const s = getSelection();
+  if (s.rangeCount && !s.isCollapsed) removerCorOuGrifo(ed, tipo);
+  document.execCommand("styleWithCSS", false, false);
+  document.execCommand(tipo === "cor" ? "foreColor" : "hiliteColor", false, hex);
+  normalizarAoVivo(ed, blocosDaSelecao(ed));
 }
 // HTML pronto para salvar (antes do sanitize).
 export function htmlDoEditor(ed) {
   const c = ed.cloneNode(true);
   normalizarCores(c);
+  semZwsp(c);
   c.querySelectorAll(".rt-slash").forEach((x) => x.remove());
   return c.innerHTML;
 }
@@ -582,8 +793,11 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       if (cmd === "link") return pedirLink();
       op(() => {
         document.execCommand("styleWithCSS", false, false);
-        if (cmd === "marca") document.execCommand("hiliteColor", false, (CORES_MARCA.find((c) => c[0] === val) || [])[1]);
-        else if (cmd === "cor") document.execCommand("foreColor", false, (CORES_TEXTO.find((c) => c[0] === val) || [])[1]);
+        if (cmd === "marca" || cmd === "cor") {
+          // «Padrão» e «Sem grifo» têm valor vazio: tiram a cor/o grifo; os outros aplicam
+          if (val) aplicarCorOuGrifo(ed, cmd, val);
+          else { normalizarAoVivo(ed); removerCorOuGrifo(ed, cmd); }
+        }
         else if (cmd in ALINHAMENTOS) alinhar(ed, cmd);
         else if (cmd === "recuo1") recuoPrimeiraLinha(ed);
         else if (cmd === "indent" || cmd === "outdent") recuarParagrafo(ed, cmd === "indent" ? 1 : -1);
@@ -835,8 +1049,33 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       const t = textoAteCursor(b);
       if (/(^|\s)\/$/.test(t)) abrirMenuSlash(ed, () => { hist.marco(); mudou(); }, () => hist.marco());
     } else if (estadoSlash) estadoSlash.texto();
+    // Etapa 1B: o espaço de largura zero do «Padrão»/«Sem grifo» sai assim que há texto de verdade
+    // ao lado dele; e cor/grifo que o navegador aplicou ao digitar viram classe na hora (D10).
+    const sx = getSelection();
+    const tn = sx.rangeCount && sx.anchorNode && sx.anchorNode.nodeType === 3 ? sx.anchorNode : null;
+    if (tn && ed.contains(tn) && tn.nodeValue.includes(ZWSP) && tn.nodeValue.length > 1) {
+      const off = sx.anchorOffset - (tn.nodeValue.slice(0, sx.anchorOffset).split(ZWSP).length - 1);
+      tn.nodeValue = tn.nodeValue.replaceAll(ZWSP, "");
+      sx.collapse(tn, Math.max(0, Math.min(off, tn.length)));
+    }
+    const bl = blocoAtual(ed);
+    if (bl && bl.querySelector("font, [style*='color'], [style*='background']")) normalizarAoVivo(ed, [bl]);
     if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") hist.digitou();
     mudou();
+  });
+  // Copiar um trecho com o espaço de largura zero do «Padrão»/«Sem grifo»: o editor monta o que vai
+  // para a área de transferência, sem ele. Sem esse caractere na seleção, a cópia é a do navegador.
+  ed.addEventListener("copy", (e) => {
+    const s = getSelection();
+    if (!s.rangeCount || !e.clipboardData) return;
+    const frag = s.getRangeAt(0).cloneContents();
+    const d = document.createElement("div");
+    d.append(frag);
+    if (!d.textContent.includes(ZWSP)) return;
+    semZwsp(d);
+    e.preventDefault();
+    e.clipboardData.setData("text/html", d.innerHTML);
+    e.clipboardData.setData("text/plain", s.toString().replaceAll(ZWSP, ""));
   });
   // Desfazer pelo menu do botão direito / menu Editar também usa o histórico do editor.
   ed.addEventListener("beforeinput", (e) => {
@@ -971,6 +1210,7 @@ export function limparColagem(html) {
   while (textos.nextNode()) { const t = textos.currentNode; if (/[\u{1D400}-\u{1D7FF}]/u.test(t.nodeValue)) t.nodeValue = normalizarLetrasMat(t.nodeValue); }
   tpl.content.querySelectorAll("style, script, meta, link, title, xml, o\\:p").forEach((n) => n.remove());
   normalizarCores(tpl.content);
+  semZwsp(tpl.content);
   for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
     const tag = n.tagName.toUpperCase();
     if (!COLAR_TAGS.test(tag)) { n.replaceWith(...n.childNodes); continue; }

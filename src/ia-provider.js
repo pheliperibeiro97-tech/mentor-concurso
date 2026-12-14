@@ -2360,12 +2360,13 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
 
 // Normaliza a saída da IA para o HTML simples esperado pelo editor de resumos: remove
 // cercas de código, converte **negrito** residual em <b>, e garante ao menos um <p>.
-function limparHTMLResumo(texto) {
+export function limparHTMLResumo(texto) {
   let s = String(texto || "").trim();
   s = s.replace(/^```(?:html)?\s*/i, "").replace(/\s*```$/i, "").trim();
   s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); // markdown residual → <b>
   // v0.24j: destaques da IA viram os do editor (marca-texto amarelo e bloco «Destaque»).
-  s = s.replace(/<mark\b[^>]*>/gi, '<span class="rt-mk-amarelo">').replace(/<\/mark>/gi, "</span>");
+  // Etapa 1B: <mark> (não <span>), como o grifo feito no editor — mesma regra de contraste nos dois temas.
+  s = s.replace(/<mark\b[^>]*>/gi, '<mark class="rt-mk-amarelo">');
   s = s.replace(/<blockquote\b[^>]*>/gi, '<blockquote class="rt-callout">');
   if (!/<(p|ul|ol|h\d|li)\b/i.test(s)) {
     s = s.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${p}</p>`).join("") || `<p>${s}</p>`;

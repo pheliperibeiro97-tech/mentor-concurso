@@ -4517,6 +4517,8 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .rt-grupo { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--muted); padding: 0 4px; }
 .rt-swatch { width: 17px; height: 17px; border: 1px solid rgba(0,0,0,0.15); border-radius: 5px; cursor: pointer; padding: 0; transition: transform var(--dur-1); }
 .rt-swatch:hover { transform: scale(1.18); }
+/* «Sem grifo» / «Cor padrão»: amostra neutra cortada por uma diagonal, como o «sem cor» dos editores de texto. */
+.rt-swatch-nenhum { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--danger, rgb(220 38 38)) calc(50% - 1px), var(--danger, rgb(220 38 38)) calc(50% + 1px), transparent calc(50% + 1px)), var(--surface); border-color: var(--border-strong); }
 .rt-editor { min-height: 200px; max-height: 420px; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: 0 0 12px 12px;
   padding: 14px 16px; background: var(--surface); line-height: 1.65; font-size: var(--fs-base); outline: none; transition: border-color var(--dur-1), box-shadow var(--dur-1); }
 .rt-editor:focus { border-color: var(--primary); box-shadow: var(--ring); }
@@ -7103,6 +7105,20 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
   .page-head:has(.page-head-extra > *):not(:has(.page-head-extra > :not([hidden]) ~ :not([hidden]))) > .page-head-extra { grid-column: 2; padding-bottom: 2px; }
 }
 
+/* Etapa 1B (auditoria do Portão 3): cabeçalho do CADERNO no celular. A regra geral de «ação única»
+   (acima) põe o subtítulo ao lado da ação; aqui a ação são as duas abas Cadernos/Resumos, e a
+   explicação longa virava uma coluna de ~100 px com 9 linhas, empurrando a folha ~270 px para
+   baixo. Só neste cabeçalho: a explicação sai no celular (título e abas já dizem o que é) e as abas
+   ganham uma faixa própria, de largura inteira, como nos cabeçalhos com mais de uma ação. O seletor
+   repete o da regra geral para vencê-la sem mexer nela nem nas outras telas. */
+@media (max-width: 560px) {
+  .page-head.cad-head:has(.page-head-extra > *):not(:has(.page-head-extra > :not([hidden]) ~ :not([hidden]))) { display: flex; flex-direction: column; align-items: stretch; row-gap: 12px; }
+  .page-head.cad-head:has(.page-head-extra > *):not(:has(.page-head-extra > :not([hidden]) ~ :not([hidden]))) > div:first-child { display: block; }
+  .page-head.cad-head .sub { display: none; }
+  .page-head.cad-head .page-head-extra > .seg { flex: 1 0 100%; }
+  .page-head.cad-head .page-head-extra > .seg > button { flex: 1 1 0; justify-content: center; }
+}
+
 /* ----- 41. Materiais: busca recolhida sem padding duplo -----
    ".buscas-recolhida { padding: 0 }" existe desde sempre, mas o bloco movel ".card
    { padding: 16px }" (mesma especificidade, mais abaixo no arquivo) vencia. Resultado:
@@ -7959,7 +7975,7 @@ body:not(:has(.fc-foco)):has(#chat-panel:not(.oculto)) #crono-fab { display: fle
 :is(.rt-editor, .resumo-corpo, .cad-editor) h2 { font-size: 1.3em; font-weight: 650; margin: .65em 0 .3em; }
 :is(.rt-editor, .resumo-corpo, .cad-editor) h3 { font-size: 1.1em; font-weight: 650; margin: .6em 0 .25em; }
 :is(.rt-editor, .resumo-corpo, .cad-editor) blockquote { margin: .6em 0; padding: 4px 0 4px 14px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
-:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout { border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-left-width: 1px; background: var(--primary-soft); color: var(--text); border-radius: 10px; padding: 10px 14px; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout { border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-left: 3px solid var(--primary); background: var(--primary-soft); color: var(--text); border-radius: 10px; padding: 10px 14px; }
 :is(.rt-editor, .resumo-corpo, .cad-editor) hr { border: 0; border-top: 1px solid var(--border-strong); margin: 1em 0; }
 :is(.rt-editor, .resumo-corpo, .cad-editor) pre { font-family: var(--font-mono); font-size: .88em; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
 :is(.rt-editor, .resumo-corpo, .cad-editor) a { color: var(--link, var(--primary-d)); text-decoration: underline; }
@@ -7980,7 +7996,36 @@ body:not(:has(.fc-foco)):has(#chat-panel:not(.oculto)) #crono-fab { display: fle
    em rgb(): são as mesmas das amostras da barra (src/editor-rico.js). */
 mark[class^="rt-mk-"] { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rt-mk-amarelo { background: rgb(255 243 160); } .rt-mk-verde { background: rgb(187 247 208); } .rt-mk-azul { background: rgb(191 219 254); } .rt-mk-rosa { background: rgb(251 207 232); }
-:root:not([data-tema="escuro"]) mark[class^="rt-mk-"] { color: rgb(31 41 55); }
+:root:not([data-tema="escuro"]) :is(mark, span)[class^="rt-mk-"] { color: rgb(31 41 55); }
+span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (resumos antigos da IA) */
+/* Grifo dentro de texto colorido (cor por fora, grifo por dentro): a cor do texto vale. Sem isso o
+   tom escuro do grifo no tema claro apagava o vermelho/azul/verde/roxo (Etapa 1B). */
+:root [class*="rt-tx-"] :is(mark, span)[class^="rt-mk-"] { color: inherit; }
+/* D20 (Etapa 1B): texto colorido COM grifo. Com a cor normal, 21 das 32 combinações (16 por tema) ficavam abaixo
+   de 4,5:1. Cada combinação usa a MESMA cor (mesmo matiz OKLCH, o máximo de croma possível), só com a
+   luminosidade ajustada até 4,6:1 sobre aquele grifo; as que já passavam ficam com a cor normal. No
+   escuro, o grifo amarelo sob texto colorido fica um pouco mais denso no tom (22% em vez de 32%):
+   sem isso o vermelho precisava ficar quase rosa. Valores calculados e conferidos no pacote da 1B. */
+:root[data-tema="escuro"] :is([class*="rt-tx-"] .rt-mk-amarelo, .rt-mk-amarelo:has([class*="rt-tx-"])) { background: rgb(250 204 21 / .22); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-amarelo .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-amarelo) { color: rgb(213 27 31); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-verde .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-verde) { color: rgb(207 16 25); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-azul .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-azul) { color: rgb(190 0 17); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-rosa .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-rosa) { color: rgb(194 0 17); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-amarelo .rt-tx-azul, .rt-tx-azul .rt-mk-amarelo) { color: rgb(36 98 234); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-verde .rt-tx-azul, .rt-tx-azul .rt-mk-verde) { color: rgb(32 93 229); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-azul .rt-tx-azul, .rt-tx-azul .rt-mk-azul) { color: rgb(20 81 216); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-rosa .rt-tx-azul, .rt-tx-azul .rt-mk-rosa) { color: rgb(22 83 218); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-amarelo .rt-tx-verde, .rt-tx-verde .rt-mk-amarelo) { color: rgb(15 125 58); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-verde .rt-tx-verde, .rt-tx-verde .rt-mk-verde) { color: rgb(3 120 54); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-azul .rt-tx-verde, .rt-tx-verde .rt-mk-azul) { color: rgb(0 108 47); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-rosa .rt-tx-verde, .rt-tx-verde .rt-mk-rosa) { color: rgb(0 110 48); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-verde .rt-tx-roxo, .rt-tx-roxo .rt-mk-verde) { color: rgb(144 47 230); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-azul .rt-tx-roxo, .rt-tx-roxo .rt-mk-azul) { color: rgb(134 29 218); }
+:root:not([data-tema="escuro"]) :is(.rt-mk-rosa .rt-tx-roxo, .rt-tx-roxo .rt-mk-rosa) { color: rgb(135 32 220); }
+:root[data-tema="escuro"] :is(.rt-mk-amarelo .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-amarelo) { color: rgb(255 152 149); }
+:root[data-tema="escuro"] :is(.rt-mk-verde .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-verde) { color: rgb(255 160 156); }
+:root[data-tema="escuro"] :is(.rt-mk-azul .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-azul) { color: rgb(255 144 141); }
+:root[data-tema="escuro"] :is(.rt-mk-rosa .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-rosa) { color: rgb(255 127 126); }
 [data-tema="escuro"] .rt-mk-amarelo { background: rgb(250 204 21 / .32); } [data-tema="escuro"] .rt-mk-verde { background: rgb(34 197 94 / .3); }
 [data-tema="escuro"] .rt-mk-azul { background: rgb(59 130 246 / .34); } [data-tema="escuro"] .rt-mk-rosa { background: rgb(236 72 153 / .3); }
 .rt-tx-vermelho { color: rgb(220 38 38); } .rt-tx-azul { color: rgb(37 99 235); } .rt-tx-verde { color: rgb(21 128 61); } .rt-tx-roxo { color: rgb(147 51 234); }
