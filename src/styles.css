@@ -10611,3 +10611,58 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .mt-confere-m { color: var(--warn-ink); font-weight: var(--fw-semibold); }
 .mt-confere s { color: var(--muted); }
 
+/* Etapa 2 — Caderno: navegação e apresentação.
+   «⋯» por página na árvore (botão irmão do que abre a página): aparece no hover/foco com mouse e
+   fica sempre visível no toque e no celular, como os «+»/«⋯» dos cadernos. */
+.cad-no-linha { padding-left: 0; }
+.cad-no-linha > .cad-no-pag { flex: 1; min-width: 0; min-height: 0; }
+.cad-no-linha:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.cad-no-linha > .cad-no-pag:hover, .cad-no-linha > .cad-no-pag.on { background: transparent; }
+.cad-no-linha:has(> .cad-no-pag.on) { background: var(--primary-soft); }
+.cad-no-linha:hover .cad-mini { opacity: 1; }
+/* Com mouse no desktop, o «⋯» invisível não pode ocupar largura: os títulos voltariam a ser
+   cortados. Ele fica SOBRE o fim da linha e aparece no hover/foco, com o fundo da própria linha. */
+@media (hover: hover) and (min-width: 901px) {
+  .cad-no-linha { position: relative; }
+  .cad-no-linha > .cad-mini { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: color-mix(in srgb, var(--text) 5%, var(--surface-2)); }
+  .cad-no-linha:has(> .cad-no-pag.on) > .cad-mini { background: var(--primary-soft); }
+  .cad-no-linha > .cad-mini:hover { background: color-mix(in srgb, var(--text) 10%, var(--surface-2)); }
+}
+/* «Sem caderno»: grupo discreto, para não parecer mais um caderno (P1c). */
+.cad-no-sem .cad-no-nome { font-weight: 500; color: var(--muted); }
+/* «Vincular a um tópico» sem tópico: discreto, sem borda (P2b); o anel de foco continua. */
+.cad-chip-vinc.vazio { border-color: transparent; color: var(--muted); padding-left: 4px; }
+.cad-chip-vinc.vazio:hover { border-color: var(--border); color: var(--text-2); padding-left: 10px; }
+/* Barra lateral recolhível (desktop, só com página aberta). A coluna do texto não passa da
+   largura que tem com a lateral aberta (~820 px), para a linha não ficar longa demais. */
+.cad-lado-topo:has(.cad-lado-btn) { display: flex; align-items: center; gap: 6px; }
+.cad-lado-topo .cad-busca { flex: 1; min-width: 0; }
+.cad-lado-btn { flex: none; width: 34px; height: 34px; padding: 0; justify-content: center; }
+.cad-lado-btn .ico { width: 17px; height: 17px; }
+.cad-app:not(.lado-recolhido) .cad-lado-mostrar { display: none; }
+.cad-app.lado-recolhido { grid-template-columns: minmax(0, 1fr); }
+.cad-app.lado-recolhido .cad-lado { display: none; }
+.cad-app.lado-recolhido .cad-pagina { padding-inline: max(clamp(18px, 4vw, 56px), calc((100% - 820px) / 2)); }
+.cad-imprimir { gap: 6px; }
+@media (max-width: 900px) {
+  .cad-lado-btn { display: none !important; }
+  .cad-app.lado-recolhido .cad-pagina { padding-inline: 14px; }
+}
+/* Toque e celular: alvos de 44 × 44 px (ícones continuam pequenos) e linhas de 44 px (D13/D21). */
+@media (max-width: 900px), (hover: none) {
+  .cad-mini { opacity: 1; }
+  .cad-seta, .cad-mini { width: 44px; height: 44px; }
+  .cad-no { min-height: 44px; }
+  .cad-no-nome, .cad-no-pag { height: 44px; }
+  .cad-pag-topo .cad-voltar, .cad-pag-topo > .btn { min-height: 44px; }
+  .cad-pag-topo .cad-mais, .cad-pag-topo .cad-imprimir { min-width: 44px; justify-content: center; }
+}
+/* Tablet com toque: lateral mais larga, para os botões sempre visíveis não cortarem os nomes. */
+@media (hover: none) and (min-width: 901px) {
+  .cad-app { grid-template-columns: 320px minmax(0, 1fr); }
+}
+/* Celular: impressão só com o ícone (o nome acessível continua «Imprimir ou salvar em PDF»). */
+@media (max-width: 560px) {
+  .cad-pag-topo .cad-imprimir-txt { display: none; }
+  .cad-pag-topo .cad-mais, .cad-pag-topo .cad-imprimir { width: 44px; padding: 0; }
+}
