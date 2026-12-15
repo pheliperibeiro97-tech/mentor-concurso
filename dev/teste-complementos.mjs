@@ -121,6 +121,10 @@ const ESPERADO = {
   "explicativo-ruim": { prof: "explicativo", achados: ["a:ordem pública", "d"], complementos: 0 },
   // Frente 60 (P5): Destaque «Atenção» (camada do material) com artigo que a fonte não traz → achado (c) que já existe
   "pegadinha-ruim": { prof: "equilibrado", achados: ["c:art. 233"], complementos: 0 },
+  // Frente 61 (R2): complemento que afirma ausência no material → achado (e)
+  "ausencia-ruim": { prof: "equilibrado", achados: ["e:material não detalha"], complementos: 1 },
+  // Frente 61 (R3): artigo da fonte citado só no complemento → achado (f)
+  "artigo-so-no-complemento": { prof: "equilibrado", achados: ["f:art. 412"], complementos: 1 },
 };
 const tabela = [];
 for (const [nome, esp] of Object.entries(ESPERADO)) {
