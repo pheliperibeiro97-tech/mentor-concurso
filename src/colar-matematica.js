@@ -459,23 +459,45 @@ export function temLatex(texto) {
   }
   return false;
 }
-export function textoComFormulasParaHTML(texto) {
+// Etapa 3: nó leve de fórmula desenhada (span em linha, div em destaque), com o fallback linear.
+// O limite vale ANTES de interpretar: acima dele a fórmula fica em linha, como antes.
+export const MAX_TEX = 2000;
+export const texValido = (t) => typeof t === "string" && t.trim().length > 0 && t.length <= MAX_TEX;
+export function noMatHTML(tex, bloco = false) {
+  const t = String(tex).trim();
+  return bloco ? `<div class="rt-math-block" data-tex="${escH(t)}">${latexParaHTML(t)}</div>` : `<span class="rt-math" data-tex="${escH(t)}">${latexParaHTML(t)}</span>`;
+}
+// Fórmulas do texto que ficariam em linha por serem longas demais (para o aviso ao colar).
+export function formulasLongas(texto) {
+  let n = 0;
+  String(texto || "").replace(RE_TEX, (todo, a, b, c, d) => { const corpo = a ?? b ?? c ?? d; if ((d == null || /[\\^_{}=]/.test(corpo)) && corpo.trim().length > MAX_TEX) n++; return todo; });
+  return n;
+}
+// O texto colado SEM as fórmulas que viraram nó desenhado: é sobre ele que o aviso de «ficou em
+// linha» é calculado (o que foi desenhado não mudou de forma).
+export function semFormulasDesenhadas(texto) {
+  return String(texto || "").replace(RE_TEX, (todo, a, b, c, d) => { const corpo = a ?? b ?? c ?? d; if (d != null && !/[\\^_{}=]/.test(corpo)) return todo; return texValido(corpo.trim()) ? " " : todo; });
+}
+export function textoComFormulasParaHTML(texto, { desenhar = false } = {}) {
   const t = String(texto || "").replace(/\r\n?/g, "\n");
   const letras = /[\u{1D400}-\u{1D7FF}]/u.test(t);
   if (!temLatex(t) && !letras) return null;
   const conv = t.replace(RE_TEX, (todo, a, b, c, d) => {
     const corpo = a ?? b ?? c ?? d;
     if (d != null && !/[\\^_{}=]/.test(corpo)) return todo;
-    const h = latexParaHTML(corpo);
-    return a != null || b != null ? `\n\u0000${h}\u0000\n` : `\u0000${h}\u0000`;
+    const destaque = a != null || b != null;
+    const h = desenhar && texValido(corpo.trim()) ? noMatHTML(corpo, destaque) : latexParaHTML(corpo);
+    return destaque ? `\n\u0000${h}\u0000\n` : `\u0000${h}\u0000`;
   });
   // Fora das fórmulas, o texto é escapado; dentro, já é HTML. A pontuação logo depois de uma
   // fórmula em destaque fica com ela (não abre um parágrafo só com «.»).
   const partes = conv.replace(/\u0000\n\s*([.,;:])/g, "$1\u0000\n").split("\u0000");
   const html = partes.map((p, k) => (k % 2 ? p : escH(normalizarLetrasMat(p)))).join("");
   const linhas = html.split("\n").map((l) => l.trim()).filter(Boolean);
+  // A fórmula em destaque já é um bloco (div): não vai dentro de <p>.
+  const bloco = (l) => /^<div class="rt-math-block"[^>]*>[\s\S]*<\/div>$/.test(l);
   if (linhas.length <= 1) return linhas[0] || "";
-  return linhas.map((l) => `<p>${l || "<br>"}</p>`).join("");
+  return linhas.map((l) => (bloco(l) ? l : `<p>${l || "<br>"}</p>`)).join("");
 }
 
 // v0.27c (auditoria do PR #138): o caderno escreve a fórmula EM LINHA. Expoente, índice, raiz,

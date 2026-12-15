@@ -10,7 +10,7 @@
 // termos, todas as fontes representadas); sem foco, uma amostra proporcional de cada fonte.
 // O resultado é um ESCOPO no mesmo formato de store.resolverEscopo, com `modo: "multi"` e
 // `partes` (cada uma cabe num pedido à IA) — os geradores dividem a quantidade entre as partes.
-import { MARCA, tirarConhecidas, separarPaginas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, erroSemTeoria } from "./questoes-reais.js";
+import { MARCA, tirarConhecidas, separarPaginas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, erroSemTeoria, comFormulasTex } from "./questoes-reais.js";
 import { semSumario, usosPorParte, pareceQuestao } from "./partes-material.js";
 import { termosDoFoco, pontuar } from "./relevancia.js";
 import { rotuloDocumento } from "./estrutura.js";
@@ -143,7 +143,8 @@ function fatiar(texto, rotuloBase, { numerar = true } = {}) {
 // Trechos de UMA fonte: [{ rotulo, texto }]. Baixa o material do cofre / a transcrição se preciso.
 // `semQuestoes` (gerar questões e flashcards, regra D5): as questões de prova saem, com a MARCA no
 // lugar; a limpeza é da fonte inteira, antes de fatiar.
-export async function trechosDaFonte(store, fonte, arquivos = {}, { semQuestoes = false } = {}) {
+// Etapa 3: `paraIA` (só quem monta prompt) leva as fórmulas desenhadas de um resumo em LaTeX.
+export async function trechosDaFonte(store, fonte, arquivos = {}, { semQuestoes = false, paraIA = false } = {}) {
   const st = store.get();
   const [tipo, id] = [fonte.id.slice(0, fonte.id.indexOf(":")), fonte.id.slice(fonte.id.indexOf(":") + 1)];
   if (tipo === "doc") {
@@ -162,7 +163,9 @@ export async function trechosDaFonte(store, fonte, arquivos = {}, { semQuestoes 
   }
   if (tipo === "res") {
     const r = (st.resumos || []).find((x) => x.id === id);
-    return r ? fatiar(semQuestoes ? separarQuestoes(linhasDeHTML(r.conteudoHTML)).texto : stripHTML(r.conteudoHTML), r.titulo || "Resumo") : [];
+    if (!r) return [];
+    const ext = semQuestoes ? (h) => separarQuestoes(linhasDeHTML(h)).texto : stripHTML;
+    return fatiar(paraIA ? comFormulasTex(r.conteudoHTML, ext) : ext(r.conteudoHTML), r.titulo || "Resumo");
   }
   if (tipo === "aula") {
     const g = (st.gravacoes || []).find((x) => x.id === id);
@@ -477,7 +480,7 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
   const porFonte = [];
   let corte = false; // houve questões de prova retiradas
   for (const f of fontes) {
-    let trechos = await trechosDaFonte(store, f, arquivos, { semQuestoes });
+    let trechos = await trechosDaFonte(store, f, arquivos, { semQuestoes, paraIA: true }); // montarEscopoMulti só serve a prompts
     if (semQuestoes && store.questoesDeProva) trechos = tirarConhecidas(trechos, store.questoesDeProva());
     if (semQuestoes && trechos.some((t) => t.texto.includes(MARCA))) {
       trechos = trechos.map((t) => ({ ...t, texto: semMarcas(t.texto) })).filter((t) => /\p{L}{3}/u.test(t.texto));

@@ -16,7 +16,8 @@
 // marca-texto e a cor do texto sumiam ao salvar (defeito antigo, achado em 01/12/2026).
 import { icone } from "./icones.js";
 import { esc } from "./util.js";
-import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML, formulasEmLinha, AVISO_FORMATOS_MAT } from "./colar-matematica.js";
+import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML, formulasEmLinha, texValido, noMatHTML, semFormulasDesenhadas, formulasLongas, MAX_TEX } from "./colar-matematica.js";
+import { matParaLeve, hidratarMat, carregarKatex, OPCOES_KATEX, avisarCompatibilidade, SELETOR_MAT } from "./matematica.js";
 
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
@@ -44,6 +45,19 @@ export const BLOCOS = [
 
 // Símbolos do painel de expressão matemática (v0.27): contas, comparação, conjuntos e lógica
 // (Raciocínio Lógico e Matemática de concurso). O «−» é o sinal de menos de verdade (U+2212).
+// Etapa 3: modelos da aba «Fórmula». `sel`: o trecho selecionado depois de inserir (o primeiro espaço).
+export const MODELOS_MAT = [
+  { rot: "a/b", nome: "Fração", tex: "\\frac{a}{b}", sel: [6, 1] },
+  { rot: "√x", nome: "Raiz quadrada", tex: "\\sqrt{x}", sel: [6, 1] },
+  { rot: "ⁿ√x", nome: "Raiz de índice n", tex: "\\sqrt[n]{x}", sel: [6, 1] },
+  { rot: "xⁿ", nome: "Potência", tex: "x^{n}", sel: [0, 1] },
+  { rot: "xᵢ", nome: "Índice", tex: "x_{i}", sel: [0, 1] },
+  { rot: "∑", nome: "Somatório", tex: "\\sum_{i=1}^{n} a_i", sel: [6, 3] },
+  { rot: "∫", nome: "Integral", tex: "\\int_{a}^{b} f(x)\\,dx", sel: [6, 1] },
+  { rot: "lim", nome: "Limite", tex: "\\lim_{x \\to 0} f(x)", sel: [6, 1] },
+  { rot: "[ ]", nome: "Matriz 2 × 2", tex: "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}", sel: [16, 1] },
+  { rot: "{", nome: "Sistema", tex: "\\begin{cases} x + y = 1 \\\\ x - y = 0 \\end{cases}", sel: [14, 9] },
+];
 export const SIMBOLOS_MAT = [
   ["−", "Menos"], ["+", "Mais"], ["×", "Vezes"], ["÷", "Dividido por"], ["±", "Mais ou menos"], ["·", "Ponto (multiplicação)"], ["=", "Igual"], ["≠", "Diferente"],
   ["≈", "Aproximadamente"], ["<", "Menor que"], [">", "Maior que"], ["≤", "Menor ou igual"], ["≥", "Maior ou igual"], ["√", "Raiz quadrada"], ["∛", "Raiz cúbica"], ["π", "Pi"],
@@ -520,9 +534,21 @@ function aplicarCorOuGrifo(ed, tipo, nome) {
   document.execCommand(tipo === "cor" ? "foreColor" : "hiliteColor", false, hex);
   normalizarAoVivo(ed, blocosDaSelecao(ed));
 }
+// Etapa 3: o insertHTML do navegador funde o 1º e o último bloco colados ao parágrafo do cursor; se
+// esse bloco é uma fórmula em destaque, ela perde o nó (vira texto). Um espaço de largura zero antes
+// e um parágrafo depois deixam a fórmula como bloco próprio; o espaço sai ao salvar (semZwsp).
+function protegerBlocoMat(html) {
+  const t = String(html || "").trim();
+  let r = t;
+  if (/^<div class="rt-math-block"/.test(t)) r = ZWSP + r;
+  if (/<div class="rt-math-block"[^>]*>(?:(?!<div)[\s\S])*<\/div>$/.test(t)) r += `<p>${ZWSP}</p>`;
+  return r;
+}
+
 // HTML pronto para salvar (antes do sanitize).
 export function htmlDoEditor(ed) {
   const c = ed.cloneNode(true);
+  matParaLeve(c); // Etapa 3: sem o DOM do KaTeX; fallback recalculado a partir de data-tex
   normalizarCores(c);
   semZwsp(c);
   c.querySelectorAll(".rt-slash").forEach((x) => x.remove());
@@ -875,7 +901,9 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   function voltarAoEditor() {
     ed.focus();
     const s = getSelection();
-    if (selMat && !(s.rangeCount && ed.contains(s.anchorNode))) { s.removeAllRanges(); s.addRange(selMat); }
+    // Etapa 3: com o foco no campo LaTeX, ed.focus() põe o cursor no início do editor; por isso a
+    // posição guardada ao abrir o painel vale sempre que ainda estiver no editor.
+    if (selMat && ed.contains(selMat.startContainer)) { s.removeAllRanges(); s.addRange(selMat); }
   }
   function atualizarEstadoMat() {
     if (!painelMat) return;
@@ -892,51 +920,158 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   }
   function fecharMat(devolver) {
     if (!painelMat) return;
+    painelMat._rtSair && painelMat._rtSair();
     painelMat.remove();
+    alvoMat = null;
     painelMat = null;
     document.removeEventListener("pointerdown", foraDoMat, true);
     barra && barra.querySelector('[data-rt="math"]')?.setAttribute("aria-expanded", "false");
     if (devolver) voltarAoEditor();
   }
-  function abrirMat(ancora, { focarPainel = false } = {}) {
-    if (painelMat) return fecharMat(true);
+  // Etapa 3: o painel Σ tem duas abas. «Fórmula» escreve LaTeX com prévia ao vivo (KaTeX) e modelos;
+  // «Símbolos» é o painel de antes (expoente, índice e símbolos). `alvoMat`: a fórmula em edição.
+  let alvoMat = null;
+  const CHAVE_ABA_MAT = "mentor_rt_mat_aba_v1";
+  function abrirMat(ancora, { focarPainel = false, alvo = null } = {}) {
+    if (painelMat) { fecharMat(!alvo); if (!alvo) return; }
     guardarSelMat();
+    alvoMat = alvo;
+    let aba = alvo ? "formula" : (() => { try { return localStorage.getItem(CHAVE_ABA_MAT) || "formula"; } catch (_) { return "formula"; } })();
+    const texInicial = alvo ? alvo.getAttribute("data-tex") || "" : "";
+    const blocoInicial = alvo ? alvo.classList.contains("rt-math-block") : false;
     const p = document.createElement("div");
     p.className = "rt-mat";
     p.setAttribute("role", "dialog");
     p.setAttribute("aria-label", "Expressão matemática");
     p.innerHTML = `<div class="rt-mat-cab"><b>Expressão matemática</b><button type="button" class="rt-mat-x" data-mat-fechar aria-label="Fechar" title="Fechar (Esc)">${icone("x")}</button></div>
-      <div class="rt-mat-modos" role="group" aria-label="Posição do número">
-        <button type="button" class="rt-mat-modo" data-mat="sup" aria-pressed="false" title="Expoente: liga e desliga (Ctrl + .)"><span class="rt-mat-ex" aria-hidden="true">x<sup>2</sup></span>Expoente</button>
-        <button type="button" class="rt-mat-modo" data-mat="sub" aria-pressed="false" title="Índice: liga e desliga (Ctrl + ,)"><span class="rt-mat-ex" aria-hidden="true">x<sub>2</sub></span>Índice</button>
+      <div class="rt-mat-abas" role="tablist" aria-label="Modo">
+        <button type="button" role="tab" class="rt-mat-aba" data-aba="formula" id="rt-mat-aba-f" aria-controls="rt-mat-pf">Fórmula</button>
+        <button type="button" role="tab" class="rt-mat-aba" data-aba="simbolos" id="rt-mat-aba-s" aria-controls="rt-mat-ps">Símbolos</button>
       </div>
-      <div class="rt-mat-grade" role="group" aria-label="Símbolos">${SIMBOLOS_MAT.map(([c, nome]) => `<button type="button" class="rt-mat-sim" data-sim="${esc(c)}" title="${esc(nome)}" aria-label="${esc(nome)}">${esc(c)}</button>`).join("")}</div>
-      <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>
-      <details class="rt-mat-dica rt-mat-limite"><summary>Fração, matriz e sistema ficam em linha.<span class="rt-mat-limite-ver">Ver limites</span></summary>
-        <p>${esc(AVISO_FORMATOS_MAT)} Fração fica em linha, como (a + b)/c; matriz, sistema e equações alinhadas ficam numa linha só, com ponto e vírgula entre as linhas. Fração em dois andares, matriz em grade, chave de sistema, chave sobre o termo e o que fica acima ou abaixo de um símbolo ainda não são desenhados. A chave sobre ou sob o termo é simplificada, e o rótulo dela fica entre colchetes: (a + b) [n].</p></details>`;
+      <div class="rt-mat-painel" data-painel="formula" role="tabpanel" id="rt-mat-pf" aria-labelledby="rt-mat-aba-f">
+        <div class="rt-mat-modelos" role="group" aria-label="Modelos">${MODELOS_MAT.map((m, i) => `<button type="button" class="rt-mat-modelo" data-modelo="${i}" title="${esc(m.nome)}" aria-label="${esc(m.nome)}">${esc(m.rot)}</button>`).join("")}</div>
+        <label class="rt-mat-rot" for="rt-mat-tex">LaTeX</label>
+        <textarea id="rt-mat-tex" class="rt-mat-tex" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Ex.: \\frac{a+b}{c}">${esc(texInicial)}</textarea>
+        <div class="rt-mat-previa" aria-live="polite" aria-label="Prévia"></div>
+        <p class="rt-mat-msg" aria-live="polite"></p>
+        <div class="rt-mat-linha">
+          <div class="rt-mat-onde" role="radiogroup" aria-label="Posição">
+            <button type="button" role="radio" class="rt-mat-onde-b" data-onde="linha">Em linha</button>
+            <button type="button" role="radio" class="rt-mat-onde-b" data-onde="bloco">Em destaque</button>
+          </div>
+          <div class="rt-mat-acoes">
+            ${alvo ? `<button type="button" class="btn ghost sm" data-mat-remover>Remover</button>` : ""}
+            <button type="button" class="btn sm" data-mat-inserir>${alvo ? "Atualizar" : "Inserir"}</button>
+          </div>
+        </div>
+      </div>
+      <div class="rt-mat-painel" data-painel="simbolos" role="tabpanel" id="rt-mat-ps" aria-labelledby="rt-mat-aba-s">
+        <div class="rt-mat-modos" role="group" aria-label="Posição do número">
+          <button type="button" class="rt-mat-modo" data-mat="sup" aria-pressed="false" title="Expoente: liga e desliga (Ctrl + .)"><span class="rt-mat-ex" aria-hidden="true">x<sup>2</sup></span>Expoente</button>
+          <button type="button" class="rt-mat-modo" data-mat="sub" aria-pressed="false" title="Índice: liga e desliga (Ctrl + ,)"><span class="rt-mat-ex" aria-hidden="true">x<sub>2</sub></span>Índice</button>
+        </div>
+        <div class="rt-mat-grade" role="group" aria-label="Símbolos">${SIMBOLOS_MAT.map(([c, nome]) => `<button type="button" class="rt-mat-sim" data-sim="${esc(c)}" title="${esc(nome)}" aria-label="${esc(nome)}">${esc(c)}</button>`).join("")}</div>
+        <p class="rt-mat-dica">Expoente: digite a base, ligue <b>x²</b>, digite o número e desligue. Também vale com o trecho selecionado. <kbd>Ctrl</kbd> + <kbd>.</kbd> expoente · <kbd>Ctrl</kbd> + <kbd>,</kbd> índice</p>
+      </div>`;
     document.body.appendChild(p);
     painelMat = p;
     ancora && ancora.setAttribute && ancora.setAttribute("aria-expanded", "true");
-    // Junto do botão ou do cursor; nunca fora da janela.
-    const r = (ancora && ancora.getBoundingClientRect()) || (selMat && selMat.getBoundingClientRect()) || ed.getBoundingClientRect();
-    const w = p.offsetWidth || 320, h = p.offsetHeight || 300;
-    // O pé útil da tela: acima da barra de navegação do celular, quando ela aparece.
-    const pe = () => { const nav = document.querySelector(".mobile-bottombar"); const rn = nav && nav.getClientRects().length ? nav.getBoundingClientRect() : null; const t = rn && rn.height ? rn.top : innerHeight; return Math.min(innerHeight, t) - 8; };
-    const abaixo = r.bottom + 6 + h <= pe();
-    p.style.top = Math.max(8, abaixo ? r.bottom + 6 : r.top - h - 6) + "px";
-    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+    const ta = p.querySelector(".rt-mat-tex");
+    const previa = p.querySelector(".rt-mat-previa");
+    const msg = p.querySelector(".rt-mat-msg");
+    const btIns = p.querySelector("[data-mat-inserir]");
+    let onde = blocoInicial ? "bloco" : "linha";
+    const pintarOnde = () => p.querySelectorAll("[data-onde]").forEach((b) => { const on = b.dataset.onde === onde; b.setAttribute("aria-checked", String(on)); b.classList.toggle("on", on); });
+    const pintarAba = () => {
+      p.querySelectorAll("[data-aba]").forEach((b) => { const on = b.dataset.aba === aba; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; b.classList.toggle("on", on); });
+      p.querySelectorAll("[data-painel]").forEach((x) => { x.hidden = x.dataset.painel !== aba; });
+    };
+    let tmPrev = null, vezPrev = 0;
+    const atualizarPrevia = () => {
+      const tex = ta.value;
+      const minha = ++vezPrev;
+      if (!tex.trim()) { previa.innerHTML = ""; msg.textContent = ""; btIns.disabled = true; return; }
+      if (tex.length > MAX_TEX) { previa.innerHTML = ""; msg.textContent = `Até ${MAX_TEX} caracteres (agora: ${tex.length}).`; btIns.disabled = true; return; }
+      carregarKatex().then((k) => {
+        if (minha !== vezPrev || !painelMat) return;
+        let html = "";
+        try { html = k.renderToString(tex, { ...OPCOES_KATEX, displayMode: onde === "bloco" }); } catch (_) { html = ""; }
+        const erro = !html || /class="katex-error"/.test(html);
+        previa.innerHTML = erro ? "" : html;
+        msg.textContent = erro ? "Fórmula com erro: confira o LaTeX." : "";
+        btIns.disabled = erro;
+      }).catch(() => { if (minha !== vezPrev) return; previa.textContent = ""; msg.textContent = "Prévia indisponível agora; a fórmula fica em linha até o desenho carregar."; btIns.disabled = false; });
+    };
+    pintarOnde(); pintarAba(); atualizarPrevia();
+    // Junto do botão ou do cursor; nunca fora da janela (nem atrás do teclado do celular).
+    const r = (ancora && ancora.getBoundingClientRect()) || (alvo && alvo.getBoundingClientRect()) || (selMat && selMat.getBoundingClientRect()) || ed.getBoundingClientRect();
+    const pe = () => {
+      const vv = window.visualViewport;
+      const baseV = vv ? vv.offsetTop + vv.height : innerHeight;
+      const nav = document.querySelector(".mobile-bottombar");
+      const rn = nav && nav.getClientRects().length ? nav.getBoundingClientRect() : null;
+      return Math.min(baseV, rn && rn.height ? rn.top : baseV) - 8;
+    };
+    const topoV = () => (window.visualViewport ? window.visualViewport.offsetTop : 0) + 8;
+    const posicionar = () => {
+      if (!painelMat) return;
+      p.style.maxHeight = Math.max(160, pe() - topoV()) + "px";
+      const w = p.offsetWidth || 320, h = p.offsetHeight || 300;
+      const abaixo = r.bottom + 6 + h <= pe();
+      let top = abaixo ? r.bottom + 6 : r.top - h - 6;
+      top = Math.max(topoV(), Math.min(top, pe() - h));
+      p.style.top = top + "px";
+      p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+    };
+    posicionar();
+    const aoVV = () => posicionar();
+    window.visualViewport && window.visualViewport.addEventListener("resize", aoVV);
+    p._rtSair = () => { window.visualViewport && window.visualViewport.removeEventListener("resize", aoVV); };
     atualizarEstadoMat();
-    // v0.27f: ao abrir «Ver limites» o painel cresce; sobe o que precisar para continuar na tela.
-    p.querySelector(".rt-mat-limite")?.addEventListener("toggle", () => {
-      const alto = p.offsetHeight, topo = parseFloat(p.style.top) || 8;
-      if (topo + alto > pe()) p.style.top = Math.max(8, pe() - alto) + "px";
+    ta.addEventListener("input", () => { clearTimeout(tmPrev); tmPrev = setTimeout(atualizarPrevia, 120); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!btIns.disabled) btIns.click(); }
     });
     // Clique no painel não tira o cursor do editor (mouse); no teclado o foco anda no painel.
-    p.addEventListener("mousedown", (e) => { if (e.target.closest("button, summary")) e.preventDefault(); });
+    p.addEventListener("mousedown", (e) => { if (e.target.closest("button, summary") && !e.target.closest("[data-painel='formula']")) e.preventDefault(); });
     p.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.hasAttribute("data-mat-fechar")) return fecharMat(true);
+      if (b.dataset.aba) { aba = b.dataset.aba; try { localStorage.setItem(CHAVE_ABA_MAT, aba); } catch (_) { /* sem armazenamento */ } pintarAba(); posicionar(); if (aba === "formula") ta.focus(); return; }
+      if (b.dataset.onde) { onde = b.dataset.onde; pintarOnde(); atualizarPrevia(); return; }
+      if (b.dataset.modelo != null) {
+        const m = MODELOS_MAT[+b.dataset.modelo];
+        const ini = ta.selectionStart ?? ta.value.length, fim = ta.selectionEnd ?? ini;
+        ta.value = ta.value.slice(0, ini) + m.tex + ta.value.slice(fim);
+        ta.focus();
+        ta.setSelectionRange(ini + m.sel[0], ini + m.sel[0] + m.sel[1]); // o primeiro espaço do modelo, selecionado
+        atualizarPrevia();
+        return;
+      }
+      if (b.hasAttribute("data-mat-remover")) {
+        const alvoX = alvoMat;
+        fecharMat(false);
+        if (alvoX && alvoX.isConnected) op(() => alvoX.remove());
+        ed.focus();
+        return;
+      }
+      if (b.hasAttribute("data-mat-inserir")) {
+        const tex = ta.value.trim();
+        if (!texValido(tex)) return;
+        const html = noMatHTML(tex, onde === "bloco");
+        const alvoX = alvoMat;
+        fecharMat(false);
+        if (alvoX && alvoX.isConnected) {
+          op(() => { const t = document.createElement("template"); t.innerHTML = html; const novoNo = t.content.firstElementChild; alvoX.replaceWith(novoNo); });
+        } else {
+          voltarAoEditor();
+          op(() => document.execCommand("insertHTML", false, onde === "bloco" ? protegerBlocoMat(html) : html + "​"));
+          aoInserirFormula();
+        }
+        hidratarMat(ed);
+        return;
+      }
       const doTeclado = p.contains(document.activeElement);
       voltarAoEditor();
       if (b.dataset.mat) op(() => document.execCommand(b.dataset.mat === "sup" ? "superscript" : "subscript", false, null));
@@ -947,7 +1082,15 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     });
     p.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return fecharMat(true); }
-      const bs = [...p.querySelectorAll("button:not([data-mat-fechar])")];
+      if (e.target === ta) return;
+      if (e.target.closest("[role='tablist']") && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+        e.preventDefault();
+        aba = aba === "formula" ? "simbolos" : "formula";
+        pintarAba();
+        p.querySelector(`[data-aba="${aba}"]`).focus();
+        return;
+      }
+      const bs = [...p.querySelectorAll("[data-painel='simbolos'] button")];
       const i = bs.indexOf(document.activeElement);
       if (i < 0) return;
       const passo = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 8, ArrowUp: -8 }[e.key];
@@ -956,8 +1099,75 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       bs[Math.max(0, Math.min(bs.length - 1, i + passo))].focus();
     });
     document.addEventListener("pointerdown", foraDoMat, true);
-    if (focarPainel) p.querySelector("[data-mat]")?.focus();
+    if (focarPainel || alvo) {
+      if (aba === "formula") { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      else p.querySelector("[data-mat]")?.focus();
+    }
   }
+  // ---- Etapa 3: a fórmula desenhada é um objeto só no editor.
+  // Clique (ou Enter com ela focada) abre o painel na aba «Fórmula» com o LaTeX dela.
+  const noMatDe = (n) => (n && n.nodeType === 1 && n.matches && n.matches(SELETOR_MAT) ? n : n && n.closest ? n.closest(SELETOR_MAT) : null);
+  ed.addEventListener("click", (e) => {
+    const m = e.target.closest && e.target.closest(SELETOR_MAT);
+    if (!m || !ed.contains(m)) return;
+    e.preventDefault();
+    abrirMat(null, { alvo: m });
+  });
+  // Backspace logo depois da fórmula (ou Delete logo antes) apaga a fórmula inteira em UM passo do
+  // histórico; Ctrl+Z a traz de volta.
+  function vizinhoMat(paraTras) {
+    const s = getSelection();
+    if (!s.rangeCount || !s.isCollapsed) return null;
+    let n = s.anchorNode, o = s.anchorOffset;
+    if (!ed.contains(n)) return null;
+    const pularVazios = (x, tras) => { while (x && x.nodeType === 3 && !x.nodeValue.replace(/\u200B/g, "").length) x = tras ? x.previousSibling : x.nextSibling; return x; };
+    let cand = null;
+    if (n.nodeType === 3) {
+      const antes = n.nodeValue.slice(0, o).replace(/\u200B/g, ""), depois = n.nodeValue.slice(o).replace(/\u200B/g, "");
+      if (paraTras && !antes.length) cand = pularVazios(n.previousSibling, true);
+      if (!paraTras && !depois.length) cand = pularVazios(n.nextSibling, false);
+    } else {
+      cand = pularVazios(paraTras ? n.childNodes[o - 1] : n.childNodes[o], paraTras);
+    }
+    return noMatDe(cand);
+  }
+  ed.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Enter") { const m = noMatDe(document.activeElement); if (m && ed.contains(m)) { e.preventDefault(); abrirMat(null, { alvo: m }); } return; }
+    if (e.key !== "Backspace" && e.key !== "Delete") return;
+    const m = vizinhoMat(e.key === "Backspace");
+    if (!m) return;
+    e.preventDefault();
+    op(() => {
+      const pai = m.parentNode, prox = m.nextSibling;
+      m.remove();
+      const s = getSelection(), rg = document.createRange();
+      if (prox && pai.contains(prox)) rg.setStartBefore(prox); else rg.setStart(pai, pai.childNodes.length);
+      rg.collapse(true); s.removeAllRanges(); s.addRange(rg);
+    });
+  });
+  // Copiar e recortar: o HTML vai leve (a fórmula colada em outra página do app continua desenhada)
+  // e o texto puro leva o fallback linear (D-3c), legível em qualquer lugar.
+  function aoCopiar(e, recortar) {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode)) return;
+    const frag = s.getRangeAt(0).cloneContents();
+    const d = document.createElement("div");
+    d.appendChild(frag);
+    // A seleção dentro de um desenho (parte do KaTeX) leva a fórmula inteira.
+    const dentro = noMatDe(s.getRangeAt(0).commonAncestorContainer.nodeType === 1 ? s.getRangeAt(0).commonAncestorContainer : s.getRangeAt(0).commonAncestorContainer.parentElement);
+    if (dentro) { d.innerHTML = ""; d.appendChild(dentro.cloneNode(true)); }
+    if (!d.querySelector(".rt-math, .rt-math-block")) return; // sem fórmula: o navegador copia sozinho
+    matParaLeve(d);
+    semZwsp(d); // o espaço invisível do «Padrão»/«Sem grifo» e o que segue a fórmula em linha não vão junto
+    e.preventDefault();
+    e.clipboardData.setData("text/html", d.innerHTML);
+    e.clipboardData.setData("text/plain", (d.innerText || d.textContent || "").replace(/\u200B/g, ""));
+    if (recortar) op(() => document.execCommand("delete"));
+  }
+  ed.addEventListener("copy", (e) => aoCopiar(e, false));
+  ed.addEventListener("cut", (e) => aoCopiar(e, true));
+
   // Pelo menu «/» (teclado): o painel abre junto do cursor, já com o foco nele.
   ed._rtAbrirMat = () => setTimeout(() => abrirMat(null, { focarPainel: true }), 0);
 
@@ -1067,7 +1277,7 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   // para a área de transferência, sem ele. Sem esse caractere na seleção, a cópia é a do navegador.
   ed.addEventListener("copy", (e) => {
     const s = getSelection();
-    if (!s.rangeCount || !e.clipboardData) return;
+    if (e.defaultPrevented || !s.rangeCount || !e.clipboardData) return; // a cópia com fórmula já foi montada (aoCopiar)
     const frag = s.getRangeAt(0).cloneContents();
     const d = document.createElement("div");
     d.append(frag);
@@ -1091,19 +1301,40 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     const dt = e.clipboardData;
     const htmlColado = dt && dt.getData("text/html");
     if (!htmlColado) {
-      const comFormula = textoComFormulasParaHTML(dt && dt.getData("text/plain"));
+      const txt = dt && dt.getData("text/plain");
+      const comFormula = textoComFormulasParaHTML(txt, { desenhar: true });
       if (comFormula == null) return;
       e.preventDefault();
-      op(() => document.execCommand("insertHTML", false, comFormula));
-      avisarFormaEmLinha(dt.getData("text/plain"));
+      op(() => document.execCommand("insertHTML", false, protegerBlocoMat(comFormula)));
+      if (/rt-math/.test(comFormula)) aoInserirFormula();
+      avisarFormaEmLinha(semFormulasDesenhadas(txt), formulasLongas(txt));
       return;
     }
     e.preventDefault();
-    op(() => document.execCommand("insertHTML", false, limparColagem(htmlColado)));
-    avisarFormaEmLinha(htmlColado);
+    const limpo = limparColagem(htmlColado);
+    op(() => document.execCommand("insertHTML", false, protegerBlocoMat(limpo)));
+    if (/rt-math/.test(limpo)) aoInserirFormula();
+    // O aviso considera só o que ficou em linha: MathML com anotação LaTeX válida e nós do app
+    // viraram fórmula desenhada e saem da conta.
+    let longas = 0;
+    const restoHTML = htmlColado
+      .replace(/<math\b[\s\S]*?<\/math>/gi, (m) => {
+        const an = m.match(/<annotation[^>]*encoding=["']application\/x-tex["'][^>]*>([\s\S]*?)<\/annotation>/i);
+        if (!an) return m;
+        const tex = an[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+        if (tex.length > MAX_TEX) { longas++; return m; }
+        return texValido(tex) ? " " : m;
+      })
+      .replace(/\sdata-tex="[^"]*"/g, "");
+    avisarFormaEmLinha(restoHTML, longas);
   });
+  // Etapa 3 (D-3f): a 1ª fórmula desenhada com a sync ligada mostra o aviso de compatibilidade.
+  function aoInserirFormula() {
+    import("./store.js").then((m) => avisarCompatibilidade(m.store && m.store.get ? m.store.get().config : null)).catch(() => avisarCompatibilidade(null));
+  }
   // Fração, matriz ou sistema colados: diz o que mudou de forma (o resto da fórmula fica fiel).
-  function avisarFormaEmLinha(fonte) {
+  function avisarFormaEmLinha(fonte, longas = 0) {
+    if (longas) import("./ui.js").then(({ toast }) => toast(longas > 1 ? `${longas} fórmulas longas demais (mais de ${MAX_TEX} caracteres) ficaram em linha.` : `Fórmula longa demais (mais de ${MAX_TEX} caracteres): ficou em linha.`, "ok", { duracao: 6000, grupo: "editor" }));
     const em = formulasEmLinha(fonte);
     if (!em.length) return;
     const partes = [];
@@ -1195,6 +1426,23 @@ export function limparColagem(html) {
   const lixo = [];
   while (comentarios.nextNode()) lixo.push(comentarios.currentNode);
   lixo.forEach((n) => n.remove());
+  // Etapa 3: fórmula do próprio app (copiada de outra página) volta a ser o nó leve, com o fallback
+  // recalculado; e MathML com a anotação LaTeX (Wikipédia, páginas com KaTeX ou MathJax) vira
+  // fórmula desenhada. Acima do limite, ou sem anotação, segue o caminho linear de antes.
+  const noDe = (tex, bloco) => { const t = document.createElement("template"); t.innerHTML = noMatHTML(tex, bloco); return t.content; };
+  tpl.content.querySelectorAll(".rt-math[data-tex], .rt-math-block[data-tex]").forEach((n) => {
+    const tex = n.getAttribute("data-tex") || "";
+    n.replaceWith(texValido(tex) ? noDe(tex, n.classList.contains("rt-math-block")) : document.createTextNode(n.textContent));
+  });
+  tpl.content.querySelectorAll("math").forEach((m) => {
+    if (!m.isConnected && !tpl.content.contains(m)) return;
+    const an = [...m.getElementsByTagName("annotation")].find((a) => (a.getAttribute("encoding") || "").toLowerCase() === "application/x-tex");
+    const tex = an ? an.textContent.trim() : "";
+    if (!texValido(tex)) return;
+    const bloco = m.getAttribute("display") === "block" || !!m.closest(".katex-display, mjx-container[display='true']");
+    const alvo = m.closest(".katex-display") || m.closest(".katex") || m.closest("mjx-container") || m;
+    alvo.replaceWith(noDe(tex, bloco));
+  });
   // KaTeX e MathJax trazem a fórmula duas vezes (MathML escondido + camada visual): fica a MathML,
   // convertida. Sem MathML (raro), a camada visual fica como está.
   tpl.content.querySelectorAll(".katex").forEach((k) => { if (k.querySelector("math")) k.querySelectorAll(".katex-html").forEach((n) => n.remove()); });
@@ -1213,10 +1461,11 @@ export function limparColagem(html) {
   semZwsp(tpl.content);
   for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
     const tag = n.tagName.toUpperCase();
-    if (!COLAR_TAGS.test(tag)) { n.replaceWith(...n.childNodes); continue; }
+    const noMat = n.hasAttribute("data-tex") && ((tag === "SPAN" && n.classList.contains("rt-math")) || (tag === "DIV" && n.classList.contains("rt-math-block")));
+    if (!COLAR_TAGS.test(tag) && !noMat) { n.replaceWith(...n.childNodes); continue; }
     for (const at of [...n.attributes]) {
       const nome = at.name.toLowerCase();
-      const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value));
+      const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value)) || (nome === "data-tex" && noMat);
       if (!fica) n.removeAttribute(at.name);
     }
     if (tag === "SPAN" && !n.attributes.length) n.replaceWith(...n.childNodes);
