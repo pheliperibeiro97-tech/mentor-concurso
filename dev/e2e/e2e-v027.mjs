@@ -703,7 +703,13 @@ for (const [w, h] of [[1366, 768], [390, 844], [360, 780]]) {
   ok(`compositor ${w}: área de toque de ${toque} × ${toque} px, sem sobreposição e dentro do painel`, m.toque.every(([x, y]) => x >= toque && y >= toque) && !m.sobrepoe && m.dentro, JSON.stringify({ toque: m.toque, sobrepoe: m.sobrepoe }));
   if (w <= 560) ok(`compositor ${w}: o campo de mensagem continua largo (≥ 190 px)`, m.campo >= 190, `${m.campo} px`);
   await p.locator(".chat-clip").focus();
-  const [esc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), p.keyboard.press("Enter")]);
+  // Frente 60 (P4): a espera do seletor é registrada ANTES do Enter, com uma ida e volta à página no meio.
+  // O Playwright liga a interceptação do seletor de forma assíncrona; no mesmo Promise.all do Enter,
+  // às vezes o seletor abria antes dela (a sonda viu o app chamar click() no campo e o evento não chegar).
+  const esperaSeletor = p.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null);
+  await p.evaluate(() => 0);
+  await p.keyboard.press("Enter");
+  const esc = await esperaSeletor;
   ok(`compositor ${w}: anexar abre pelo teclado`, !!esc);
   await p.screenshot({ path: `${OUT}/v027-compositor-${w}.png` });
   ok(`compositor ${w}: sem erro de página`, !erros.length, erros[0] || "");

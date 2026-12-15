@@ -35,7 +35,7 @@ igual(rgbDeCor("transparent"), null, "transparent não é cor");
 // Cor do texto (decisão da auditoria, revisão 2: laranja não vira vermelho; #FF0000 é vermelho).
 const TEXTO = [
   ["#ef4444", "vermelho"], ["#3b82f6", "azul"], ["#16a34a", "verde"], ["#a855f7", "roxo"], // paleta
-  ["rgb(220, 38, 38)", "vermelho"], ["rgb(37, 99, 235)", "azul"], ["rgb(21, 128, 61)", "verde"], ["rgb(147, 51, 234)", "roxo"], // CSS do claro
+  ["rgb(220, 38, 38)", "vermelho"], ["rgb(211, 36, 36)", "vermelho"] /* frente 60 (P3) */, ["rgb(37, 99, 235)", "azul"], ["rgb(21, 128, 61)", "verde"], ["rgb(147, 51, 234)", "roxo"], // CSS do claro
   ["rgb(248, 113, 113)", "vermelho"], ["rgb(147, 197, 253)", "azul"], ["rgb(74, 222, 128)", "verde"], ["rgb(216, 180, 254)", "roxo"], // CSS do escuro
   ["#FF0000", "vermelho"], ["#0070C0", "azul"], // Word
   ["rgb(255, 0, 40)", "vermelho"], // matiz 351°: só casa com distância circular
