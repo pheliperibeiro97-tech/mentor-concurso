@@ -1,6 +1,7 @@
 // Helpers de UI (vanilla JS): seleção, eventos, toast, modal de confirmação, selos.
 import { SELO } from "./ia.js";
 import { esc , humanizarErroIA } from "./util.js";
+import { md } from "./md.js";
 import { icone } from "./icones.js";
 import { disciplinaDoDocumento, tituloCurtoDoc, ordenarDocumentos, rotuloDocumento, GRUPO_AVULSOS } from "./estrutura.js";
 import { NIVEIS_DIFICULDADE, normalizarDificuldade } from "./niveis.js";
@@ -985,28 +986,8 @@ export function ligarDropZone(inputEl, opts = {}) {
 // crua ("###", "**", "- ", "1.", "`código`", "---") na cara do usuário. Escapa antes (seguro).
 // Inline: **negrito**, *itálico*, `código`. Bloco: # títulos, listas - • * e 1./1), régua ---.
 // É o renderizador ÚNICO de resposta de IA no app (chat, explicações, correção, recall, mentor…).
-export function md(t) {
-  const inline = (s) => s
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+?)\*\*/g, "<b>$1</b>")
-    .replace(/(?<![*\w])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![*\w])/g, "<i>$1</i>");
-  const linhas = esc(t || "").split(/\n/);
-  let out = "", emUl = false, emOl = false;
-  const fecha = () => { if (emUl) { out += "</ul>"; emUl = false; } if (emOl) { out += "</ol>"; emOl = false; } };
-  for (const ln of linhas) {
-    const h = ln.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*$/);
-    if (h) { fecha(); out += `<div class="md-h md-h${h[1].length}">${inline(h[2])}</div>`; continue; }
-    if (/^\s*(?:[-•*])\s+/.test(ln)) { if (!emUl) { fecha(); out += "<ul>"; emUl = true; } out += "<li>" + inline(ln.replace(/^\s*(?:[-•*])\s+/, "")) + "</li>"; continue; }
-    const ol = ln.match(/^\s*(\d+)[.)]\s+(.+)$/);
-    if (ol) { if (!emOl) { fecha(); out += "<ol>"; emOl = true; } out += "<li>" + inline(ol[2]) + "</li>"; continue; }
-    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(ln)) { fecha(); out += "<hr>"; continue; }
-    fecha();
-    if (!ln.trim()) continue;
-    out += inline(ln) + "<br>";
-  }
-  fecha();
-  return out;
-}
+// md() mora em src/md.js (puro, testável no Node); reexportado aqui para quem já o importa de ui.js.
+export { md };
 
 // objeto { resumido, detalhado }: mostra o resumido e oferece o detalhado (item a item)
 // em "ver explicação detalhada". O usuário lê o nível que quiser. Passa por md() → sem markdown cru.

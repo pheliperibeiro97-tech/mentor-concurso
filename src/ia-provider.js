@@ -1619,6 +1619,23 @@ export async function corrigirTexto(cfg, { texto, tipo, enunciado }) {
   return { criterios, comentario: String(out.comentario || "").trim(), selo: "amarelo" };
 }
 
+// Frente 62: as duas camadas da resposta do chat (sem busca na web). Com trechos: a camada principal só
+// com o que eles sustentam, e o que a IA acrescenta em parágrafo próprio começando com [complemento]
+// (src/chat-complemento.js desenha o bloco «Complemento da IA · confira»). Sem trechos: como antes, a
+// resposta inteira é de conhecimento geral, com aviso (o rodapé do app também diz isso).
+export function regraCamadasChat(temTrechos) {
+  return temTrechos
+    ? " Responda à pergunta APOIANDO-SE nos trechos do material do aluno (fornecidos abaixo). A resposta tem duas " +
+      "camadas. (1) Camada principal: só o que os trechos sustentam, citando a fonte entre colchetes, ex.: [1]. " +
+      "(2) Complemento: tudo o que você acrescentar além dos trechos (porquê, exemplo, entendimento de tribunal, " +
+      "doutrina, contexto) vai em parágrafo próprio que começa exatamente com [complemento]; o app mostra esse " +
+      "parágrafo como «Complemento da IA». Não misture conhecimento próprio na camada principal. Se os trechos não " +
+      "tratarem da pergunta, diga isso dentro de um parágrafo [complemento] e responda nele. Nas suas respostas " +
+      "anteriores desta conversa, parágrafo que começa com [complemento] foi complemento seu, não material do aluno."
+    : " Não há trechos do material do aluno sobre esta pergunta: responda com seu conhecimento geral, mas AVISE que é " +
+      "conhecimento geral (não do material dele) e sugira o que estudar.";
+}
+
 // Resposta do mentor (chat), ancorada nos trechos do material do usuário.
 // Com web=true e provedor Gemini, usa BUSCA NA WEB ao vivo (Google Search grounding)
 // e devolve as fontes web (fontesWeb). Em outros provedores, o web é ignorado.
@@ -1648,12 +1665,8 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
   }
 
   const system =
-    PERSONA_MENTOR + " Responda à pergunta APOIANDO-SE nos trechos do " +
-    "material dele (fornecidos abaixo). Adapte a resposta ao PERFIL do aluno (concurso, prova, " +
-    "pontos fracos) quando fizer sentido. Se os trechos bastarem, responda com base neles e cite " +
-    "a fonte entre colchetes, ex.: [1]. Se não bastarem, responda com seu conhecimento geral, mas " +
-    "AVISE explicitamente que é conhecimento geral (não do material dele, e não é busca na web) e " +
-    "sugira o que estudar. Seja direto e didático. Texto corrido.";
+    PERSONA_MENTOR + regraCamadasChat(!!contexto) + " Adapte a resposta ao PERFIL do aluno (concurso, prova, " +
+    "pontos fracos) quando fizer sentido. Não é busca na web. Seja direto e didático. Texto corrido.";
   const user = `${perfilLinha}PERGUNTA: ${pergunta}\n\n${ancora}`;
   const texto = await chamar(cfg, { system, user, json: false, temperature: 0.4 });
   return { texto: String(texto).trim(), selo: "amarelo", fontesWeb: [] };
@@ -1765,11 +1778,8 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
       " Responda à pergunta usando BUSCA NA WEB quando ajudar, e também os trechos do material do aluno. " +
       "Cite as fontes. IMPORTANTE: para concursos, leis e prazos mudam — avise que a resposta pode estar " +
       "desatualizada e oriente conferir a fonte oficial. Seja direto e didático. Texto corrido."
-    : PERSONA_MENTOR +
-      " Responda à pergunta APOIANDO-SE nos trechos do material do aluno (fornecidos abaixo). Se os trechos " +
-      "bastarem, responda com base neles e cite a fonte entre colchetes, ex.: [1]. Se não bastarem, responda " +
-      "com seu conhecimento geral, mas AVISE que é conhecimento geral (não do material dele) e sugira o que " +
-      "estudar. Considere a CONVERSA anterior ao interpretar a pergunta. Seja direto e didático. Texto corrido." +
+    : PERSONA_MENTOR + regraCamadasChat(!!contexto) +
+      " Considere a CONVERSA anterior ao interpretar a pergunta. Seja direto e didático. Texto corrido." +
       " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
       "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
       "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.") + naoCria;

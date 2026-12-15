@@ -10752,9 +10752,9 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
    um tom mais suave), para não parecer mais importante que o material; o Destaque continua sendo o
    bloco mais visível. Rótulo desenhado pelo CSS, um por bloco, só na tela. Na impressão o rótulo sai
    dos blocos e uma legenda única aparece no topo, só quando a página tem complemento. */
-:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-complemento { font-style: normal; font-size: inherit; line-height: inherit; margin: 8px 0; padding: 2px 0 2px 12px; border: 0; border-left: 2px dotted color-mix(in srgb, var(--muted) 60%, transparent); background: none; border-radius: 0; color: var(--text-2); }
-:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-complemento::before { content: "Complemento da IA · confira"; display: block; font-size: .75em; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
-:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-complemento > p { margin: 4px 0; }
+:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg) blockquote.rt-complemento { font-style: normal; font-size: inherit; line-height: inherit; margin: 8px 0; padding: 2px 0 2px 12px; border: 0; border-left: 2px dotted color-mix(in srgb, var(--muted) 60%, transparent); background: none; border-radius: 0; color: var(--text-2); }
+:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg) blockquote.rt-complemento::before { content: "Complemento da IA · confira"; display: block; font-size: .75em; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
+:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg) blockquote.rt-complemento > p { margin: 4px 0; }
 @media print {
   #print-area blockquote.rt-complemento { border-left: 2px dotted #6b7280 !important; color: #1f2937 !important; }
   #print-area blockquote.rt-complemento::before { content: none !important; display: none !important; }
