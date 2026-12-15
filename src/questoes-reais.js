@@ -1,3 +1,4 @@
+import { marcarComplementos } from "./complementos.js";
 // QUESTÕES DE PROVA DENTRO DO MATERIAL (regra D5): quem GERA não recebe questão real como fonte, nem
 // enunciado, nem alternativas, nem gabarito, nem comentário. Só a teoria segue para a IA.
 //
@@ -235,6 +236,8 @@ function trocarFormulas(html, troca) {
 }
 export function comFormulasTex(html, extrair) {
   const tokens = [];
+  // Etapa 5 (§13.4): complemento da IA vai para a IA entre marcadores (não é material).
+  html = marcarComplementos(html);
   const h = trocarFormulas(html, (tex, bloco) => {
     tokens.push(bloco ? `\\[${tex}\\]` : `\\(${tex}\\)`);
     const k = `\uE000${tokens.length - 1}\uE001`;

@@ -19,6 +19,7 @@ import { esc } from "./util.js";
 import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML, formulasEmLinha, texValido, noMatHTML, semFormulasDesenhadas, formulasLongas, MAX_TEX } from "./colar-matematica.js";
 import { matParaLeve, hidratarMat, carregarKatex, OPCOES_KATEX, avisarCompatibilidade, SELETOR_MAT } from "./matematica.js";
 import { SELETOR_DOC, desenharChips, chipParaLeve, normalizarChips, docIdValido } from "./doc-link.js";
+import { complementoDaSelecao, rotularComplementos, textoSimplesDaCopia, tirarRotulosCopiados } from "./complementos.js";
 
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
@@ -1330,12 +1331,17 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
     // A seleção dentro de um desenho (parte do KaTeX) leva a fórmula inteira.
     const dentro = noMatDe(s.getRangeAt(0).commonAncestorContainer.nodeType === 1 ? s.getRangeAt(0).commonAncestorContainer : s.getRangeAt(0).commonAncestorContainer.parentElement);
     if (dentro) { d.innerHTML = ""; d.appendChild(dentro.cloneNode(true)); }
-    if (!d.querySelector(".rt-math, .rt-math-block")) return; // sem fórmula: o navegador copia sozinho
+    // Etapa 5 (§13.3): seleção dentro de um complemento volta embrulhada nele (para levar o rótulo).
+    const compl = !dentro && complementoDaSelecao(s.getRangeAt(0));
+    if (compl && !d.querySelector("blockquote.rt-complemento")) { const b = document.createElement("blockquote"); b.className = "rt-complemento"; b.append(...d.childNodes); d.appendChild(b); }
+    const temCompl = !!d.querySelector("blockquote.rt-complemento");
+    if (!d.querySelector(".rt-math, .rt-math-block") && !temCompl) return; // sem fórmula nem complemento: o navegador copia sozinho
     matParaLeve(d);
     semZwsp(d); // o espaço invisível do «Padrão»/«Sem grifo» e o que segue a fórmula em linha não vão junto
+    if (temCompl) rotularComplementos(d);
     e.preventDefault();
     e.clipboardData.setData("text/html", d.innerHTML);
-    e.clipboardData.setData("text/plain", (d.innerText || d.textContent || "").replace(/\u200B/g, ""));
+    e.clipboardData.setData("text/plain", temCompl ? textoSimplesDaCopia(d) : (d.innerText || d.textContent || "").replace(/\u200B/g, ""));
     if (recortar) op(() => document.execCommand("delete"));
   }
   ed.addEventListener("copy", (e) => aoCopiar(e, false));
@@ -1643,6 +1649,7 @@ export function limparColagem(html) {
   normalizarCores(tpl.content);
   semZwsp(tpl.content);
   normalizarChips(tpl.content); // Etapa 4: o chip copiado de uma página do app volta como chip
+  tirarRotulosCopiados(tpl.content); // Etapa 5 (§13.3): o rótulo copiado sai; a tela já o desenha
   for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
     const tag = n.tagName.toUpperCase();
     const noMat = n.hasAttribute("data-tex") && ((tag === "SPAN" && n.classList.contains("rt-math")) || (tag === "DIV" && n.classList.contains("rt-math-block")));

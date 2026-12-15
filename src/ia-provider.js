@@ -1,4 +1,5 @@
 import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
+import { comRegraComplemento } from "./complementos.js";
 import { chaveRecusada } from "./util.js";
 import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
 import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita, fatiasDeChamada, cotasReposicaoCE, distribuirCotasReposicaoCE, consolidarLote, MAX_CHAMADAS_POR_LOTE } from "./questoes-conferencia.js";
@@ -125,6 +126,8 @@ async function chamar(cfg, { system, user, json = false, temperature = 0.4, esqu
     throw e;
   }
   const provider = cfg.iaProvider;
+  // Etapa 5 (§13.4): página com complemento da IA usada como fonte — a regra vai junto do pedido.
+  system = comRegraComplemento(system, user);
   if (provider === "gemini") return chamarGemini(cfg, { system, user, json, temperature, esquema, registro });
   if (provider === "claude-cli") {
     const t0 = Date.now();
@@ -1770,6 +1773,7 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
       " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
       "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
       "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.") + naoCria;
+  const systemComRegra = comRegraComplemento(system, contexto); // Etapa 5 (§13.4)
   // Conversa: só o recente (até 8 falas e 6.000 caracteres, com as ações como nota curta) e um
   // resumo curto dos pedidos antigos. O histórico inteiro fica no app (src/chat-contexto.js).
   const { turnos, resumo } = montarConversa(historico || []);
@@ -1785,7 +1789,7 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
     return { texto: r.texto, fontesWeb: [] };
   }
   const tools = web ? [{ google_search: {} }] : undefined;
-  return geminiResiliente(cfg, (c) => geminiStreamRaw(c, { system, contents, temperature: 0.4, tools, onChunk, signal }));
+  return geminiResiliente(cfg, (c) => geminiStreamRaw(c, { system: systemComRegra, contents, temperature: 0.4, tools, onChunk, signal }));
 }
 
 // Chamada Gemini com a ferramenta de Busca Google (grounding). Devolve texto + fontes web.
@@ -2188,17 +2192,17 @@ export async function corrigirDiscursiva(cfg0, {
 // material de 300 páginas virava o resumo das primeiras 8. Agora a pessoa escolhe a profundidade
 // e a forma, e material grande é resumido em PARTES (todas, em ordem), com o aviso de cobertura.
 export const PROFUNDIDADES_RESUMO = {
-  rapida: { nome: "Revisão rápida", desc: "só o essencial para relembrar", regra: "Produza uma REVISÃO RÁPIDA: só o essencial cobrável (conceitos-chave, requisitos, prazos, exceções mais cobradas), em frases curtas. Corte exemplos e explicações longas, mas não omita nenhum tema do conteúdo." },
-  equilibrado: { nome: "Equilibrado", desc: "conceitos, requisitos e exceções", regra: "Produza um resumo EQUILIBRADO: cubra TODOS os temas do conteúdo com definições, requisitos, classificações, prazos, exceções e pegadinhas, sem repetição nem enrolação." },
-  explicativo: { nome: "Explicativo", desc: "explica o porquê, com exemplos", regra: "Produza um resumo EXPLICATIVO: cubra TODOS os temas e explique o porquê de cada regra em linguagem simples, como um bom professor. Para CADA instituto ou regra principal, escreva uma linha que comece com <b>Por quê:</b> (a razão da regra) e, quando ajudar, outra que comece com <b>Exemplo:</b> (um caso concreto curto)." },
-  completo: { nome: "Completo", desc: "não deixa nada de fora", regra: "Produza um resumo COMPLETO e APROFUNDADO: preserve TODA informação examinável do conteúdo (cada definição, requisito, exceção, prazo, número, artigo citado, posição de tribunal, divergência). Reorganize e elimine só repetição; NUNCA corte conteúdo para encurtar." },
+  rapida: { nome: "Revisão rápida", desc: "só o essencial para relembrar", regra: "Produza uma REVISÃO RÁPIDA: só o essencial (conceitos-chave, requisitos, prazos, exceções principais), em frases curtas. Corte exemplos e explicações longas, mas não omita nenhum tema do conteúdo. COMPLEMENTOS: nenhum <aside>, salvo os pedidos em FORMA." },
+  equilibrado: { nome: "Equilibrado", desc: "conceitos, requisitos e exceções", regra: "Produza um resumo EQUILIBRADO: cubra TODOS os temas do conteúdo com definições, requisitos, classificações, prazos, exceções e pegadinhas, sem repetição nem enrolação. COMPLEMENTOS: opcionais, no máximo um <aside> por seção, só para o ponto mais difícil." },
+  explicativo: { nome: "Explicativo", desc: "explica o porquê, com exemplos", regra: "Produza um resumo EXPLICATIVO: cubra TODOS os temas e explique o porquê de cada regra em linguagem simples, como um bom professor. COMPLEMENTOS: para CADA instituto ou regra principal, um <aside> com <b>Por quê:</b> (a razão da regra) e, quando ajudar, <b>Exemplo:</b> (um caso hipotético curto que aplica a regra do conteúdo)." },
+  completo: { nome: "Completo", desc: "não deixa nada de fora", regra: "Produza um resumo COMPLETO e APROFUNDADO: preserve TODA informação examinável do conteúdo (cada definição, requisito, exceção, prazo, número, artigo citado, posição de tribunal, divergência). Reorganize e elimine só repetição; NUNCA corte conteúdo para encurtar. COMPLEMENTOS: curtos, só nos pontos difíceis; o material inteiro fica fora deles." },
 };
 export const FORMAS_RESUMO = {
   quadros: { nome: "Quadros comparativos", regra: "Quando houver institutos parecidos ou classificações, monte QUADROS COMPARATIVOS em <table> (com <tr>, <th> e <td>)." },
-  exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos concretos): em CADA seção principal, ao menos um, numa linha que comece com <b>Exemplo:</b>." },
-  pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS e o que as bancas costumam trocar (marque com <b>Atenção:</b>)." },
+  exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos hipotéticos): em CADA seção principal, ao menos um, dentro de <aside>, começando com <b>Exemplo:</b>." },
+  pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS: pontos do conteúdo fáceis de confundir, cada uma em <blockquote> começando com <b>Atenção:</b> (nunca em <aside>), dizendo qual é a confusão possível (ex.: \"é fácil trocar X por Y\"). Não afirme frequência (\"as bancas adoram\", \"cai muito\", \"é o mais cobrado\") nem atribua o ponto a uma banca, salvo se o conteúdo trouxer esse dado." },
   perguntas: { nome: "Perguntas de revisão", regra: "Feche com uma seção <h3>Perguntas para se testar</h3> com 5 a 10 perguntas de recuperação ativa, e as respostas curtas logo depois, numa lista própria." },
-  mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto (marque com <b>Para lembrar:</b>)." },
+  mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto, dentro de <aside>, começando com <b>Mnemônico:</b>." },
 };
 const PARTE_RESUMO = 60000; // caracteres por chamada (cabe com folga no contexto e na resposta)
 // v0.24c: o NÍVEL decide o tamanho do pedaço lido por chamada. Medido com a IA real (flash-lite,
@@ -2268,16 +2272,25 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     "Você é um mentor de estudos para concursos públicos brasileiros. Recebe o material de " +
     "estudo do aluno (trechos de apostila, flashcards, erros, lei e jurisprudência) e produz " +
     "um RESUMO DIDÁTICO desse conteúdo, feito para entender e fixar. Regras rígidas:\n" +
-    "(1) Seja FIEL ao conteúdo fornecido: NÃO invente fatos, leis, números ou jurisprudência " +
-    "que não estejam no material; se algo estiver incompleto, não preencha lacunas com suposições.\n" +
+    // Etapa 5 (§12, R1): duas camadas — o material, fiel; os complementos da IA, identificados.
+    "(1) DUAS CAMADAS. O CONTEÚDO DO MATERIAL é a base: regras, requisitos, prazos e dispositivos saem do " +
+    "conteúdo fornecido, fiéis a ele, com o dispositivo que ele indicar; não invente nem preencha lacunas com " +
+    "suposições nessa camada. Você PODE acrescentar COMPLEMENTOS que ajudem a entender (o porquê, exemplos " +
+    "hipotéticos, analogias, contexto, inclusive conhecimento jurídico que o material não traz), mas TODO " +
+    "complemento vai dentro de <aside>, começando com <b>Por quê:</b>, <b>Exemplo:</b>, <b>Contexto:</b> ou " +
+    "<b>Mnemônico:</b> (só esses rótulos; nunca <b>Atenção:</b> nem <b>Importante:</b> em <aside>). Nenhuma regra, " +
+    "requisito, exceção, prazo ou artigo do material fica dentro de <aside>: o que vem do material fica sempre " +
+    "na camada principal, e o <aside> só explica ou exemplifica. Nunca escreva um complemento fora de <aside> nem o " +
+    "apresente como se estivesse no material. Contexto jurídico além do material diz que não está nele " +
+    "(ex.: \"o material não trata disso\"). Nenhum complemento alega ter sido conferido.\n" +
     "(2) COBERTURA: todo tema presente no conteúdo aparece no resumo, na proporção pedida.\n" +
     "(3) ORGANIZE de forma didática: agrupe por tema, vá do geral ao específico, destaque " +
     "definições, classificações, requisitos, exceções e pegadinhas.\n" +
     "(4) Linguagem clara, frases diretas, sem travessões como pontuação.\n" +
-    "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <h3>, <h4>, <p>, <ul>, <ol>, <li>, <b>, <i>, <mark>, <blockquote>, <table>, <tr>, <th>, <td>. " +
+    "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <h3>, <h4>, <p>, <ul>, <ol>, <li>, <b>, <i>, <mark>, <blockquote>, <aside>, <table>, <tr>, <th>, <td>. " +
     "Use <h3> para cada grande tema e <h4> para subtemas; <b> nos termos-chave. " +
-    "DESTAQUE VISUAL, com parcimônia: <mark> só no que é essencial para a prova (a regra central, o prazo, a exceção que mais cai), no máximo um ou dois por seção; " +
-    "<blockquote> para caixas de ATENÇÃO (pegadinha, divergência, erro comum), começando com <b>Atenção:</b> ou <b>Importante:</b>. " +
+    "DESTAQUE VISUAL, com parcimônia: <mark> só no que é essencial para a prova (a regra central, o prazo, a exceção principal), no máximo um ou dois por seção, e só na camada do material; " +
+    "<blockquote> para caixas de ATENÇÃO (pegadinha, divergência, erro comum), começando com <b>Atenção:</b> ou <b>Importante:</b>; a caixa segue a regra (1): é conteúdo do material, nunca vai em <aside> (complemento vai em <aside>, só com os rótulos da regra (1)). " +
     "NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
   const formaTxt =
     (estilo === "texto"
@@ -2347,6 +2360,8 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   // A lista dos citados e não mencionados é PARTE do resumo (sai na impressão, por escolha do
   // usuário); só o «Como foi feito» fica fora do texto.
   const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
+  // Etapa 5 (§12.4): a diferença entre material e complemento, só quando há complemento.
+  if (html.some((h) => /rt-complemento/.test(h))) linhas.push("Os blocos «Complemento da IA · confira» trazem explicações e contexto escritos pela IA além do material; confira antes de usar como regra.");
   const relatorio = { titulo: "Como este resumo foi feito", linhas };
   return {
     html: html.join("") + rodape,
@@ -2358,7 +2373,62 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   };
 }
 
+// Etapa 5: hierarquia sóbria na saída da IA. Uma cor de grifo só (amarelo) e no máximo
+// MAX_GRIFOS_SECAO grifos por seção <h3> (antes do 1º <h3>, conta como uma seção). Valem só para o
+// que a IA devolve; o HTML que a pessoa escreve no editor não passa por aqui.
+export const MAX_GRIFOS_SECAO = 2;
+const CLASSE_DE_COR = /^rt-(tx|mk)-[a-z0-9-]+$/i;
+// M2: tira as classes de cor (rt-tx-*, rt-mk-*) de toda tag que não seja <mark>; um <span> que fica
+// sem atributo nenhum é desfeito (o conteúdo, inclusive <b>, fica).
+export function umaCorSo(html) {
+  const pilha = [];
+  return String(html || "").replace(/<(\/?)([a-z][a-z0-9]*)\b([^>]*)>/gi, (tag, fecha, nome, attrs) => {
+    const n = nome.toLowerCase();
+    if (n === "mark") return tag;
+    if (fecha) {
+      if (n !== "span") return tag;
+      return pilha.pop() === false ? "" : tag;
+    }
+    let novo = attrs.replace(/\sclass\s*=\s*(["'])(.*?)\1/i, (m, q, v) => {
+      const resto = v.split(/\s+/).filter((c) => c && !CLASSE_DE_COR.test(c));
+      return resto.length ? ` class="${resto.join(" ")}"` : "";
+    });
+    if (n === "span") {
+      const auto = /\/\s*$/.test(attrs);
+      const vazio = !novo.replace(/\/\s*$/, "").trim();
+      if (!auto) pilha.push(!vazio);
+      if (vazio) return "";
+    }
+    return `<${nome}${novo}>`;
+  });
+}
+// M1: do (max+1)º <mark> de cada seção <h3> em diante, o grifo é desfeito e o texto fica.
+export function limitarGrifos(html, max = MAX_GRIFOS_SECAO) {
+  let naSecao = 0;
+  const pilha = [];
+  return String(html || "").replace(/<(\/?)(h3|mark)\b[^>]*>/gi, (tag, fecha, nome) => {
+    if (nome.toLowerCase() === "h3") { if (!fecha) naSecao = 0; return tag; }
+    if (fecha) return pilha.pop() === false ? "" : tag;
+    naSecao++;
+    const fica = naSecao <= max;
+    pilha.push(fica);
+    return fica ? tag : "";
+  });
+}
+
 // Normaliza a saída da IA para o HTML simples esperado pelo editor de resumos: remove
+// Etapa 5 (§12.2): cada <aside> da IA vira o bloco de complemento do editor. Grifo é só na camada
+// do material (R5): dentro do complemento, o <mark> sai e o texto fica. <aside> vazio some.
+export function complementosDaIA(html) {
+  let s = String(html || "");
+  if (!/<aside\b/i.test(s)) return s;
+  s = s.replace(/<aside\b[^>]*>([\s\S]*?)<\/aside>/gi, (m, dentro) => {
+    const limpo = dentro.replace(/<\/?mark\b[^>]*>/gi, "").trim();
+    if (!limpo.replace(/<[^>]+>/g, "").trim()) return "";
+    return `<blockquote class="rt-complemento">${/^<(p|ul|ol|table)\b/i.test(limpo) ? limpo : `<p>${limpo}</p>`}</blockquote>`;
+  });
+  return s.replace(/<\/?aside\b[^>]*>/gi, "");
+}
 // cercas de código, converte **negrito** residual em <b>, e garante ao menos um <p>.
 export function limparHTMLResumo(texto) {
   let s = String(texto || "").trim();
@@ -2368,6 +2438,11 @@ export function limparHTMLResumo(texto) {
   // Etapa 1B: <mark> (não <span>), como o grifo feito no editor — mesma regra de contraste nos dois temas.
   s = s.replace(/<mark\b[^>]*>/gi, '<mark class="rt-mk-amarelo">');
   s = s.replace(/<blockquote\b[^>]*>/gi, '<blockquote class="rt-callout">');
+  s = complementosDaIA(s); // Etapa 5 (§12.2): <aside> → bloco de complemento
+  // Etapa 5 (M3): tabela da IA igual à do editor (bordas, cabeçalho e impressão).
+  s = s.replace(/<table\b[^>]*>/gi, '<table class="rt-tabela">');
+  s = umaCorSo(s); // M2
+  s = limitarGrifos(s, MAX_GRIFOS_SECAO); // M1
   if (!/<(p|ul|ol|h\d|li)\b/i.test(s)) {
     s = s.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${p}</p>`).join("") || `<p>${s}</p>`;
   }

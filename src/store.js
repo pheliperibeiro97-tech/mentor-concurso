@@ -1,5 +1,6 @@
 // Store central: estado do app + todas as operações de domínio.
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
+import { marcarComplementos, fecharMarcas } from "./complementos.js";
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { validarRefinoAvulsas } from "./refino-avulsas.js";
 import { textoResumoSemana, validarExplicacaoSemana } from "./resumo-semana.js";
@@ -469,7 +470,9 @@ function fontesIndexaveis(state) {
     out.push({ id: d.id, tipo: "material", titulo: rotuloDocumento(state, d), texto: d.texto || "", paginas: d.paginas, sig: sigTexto(d.texto) });
   }
   for (const r of state.resumos || []) {
-    const t = stripHTML(r.conteudoHTML);
+    // Etapa 5 (§13.4): o complemento da IA entra no índice do chat marcado (não é material). Página
+    // sem complemento: texto idêntico ao de antes (a assinatura não muda e nada é reindexado).
+    const t = stripHTML(marcarComplementos(r.conteudoHTML));
     out.push({ id: r.id, tipo: "resumo", titulo: r.titulo, texto: t, paginas: null, sig: sigTexto(t) });
   }
   // Lei Seca / Jurisprudência: o texto de cada artigo/súmula/tese vira fonte pesquisável no chat.
@@ -525,7 +528,7 @@ function paginasParaBusca(st) {
     } else if (d.texto) out.push({ docId: d.id, tipo: "material", titulo, n: null, texto: d.texto });
   }
   for (const r of st.resumos || []) {
-    if (r.conteudoHTML) out.push({ docId: r.id, tipo: "resumo", titulo: r.titulo, n: null, texto: String(r.conteudoHTML).replace(/<[^>]+>/g, " ") });
+    if (r.conteudoHTML) out.push({ docId: r.id, tipo: "resumo", titulo: r.titulo, n: null, texto: String(marcarComplementos(r.conteudoHTML)).replace(/<[^>]+>/g, " ") });
   }
   for (const g of st.gravacoes || []) {
     const dados = transc.transcricaoEmMemoria(g.id);
@@ -651,6 +654,7 @@ function resolverBlocosEstruturaDoc(doc, nomesBanca = []) {
 }
 
 async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
+  pedido = { ...pedido, texto: fecharMarcas(pedido.texto) }; // Etapa 5 (parecer §15): trecho cortado no meio de um complemento
   const espera = (nome === "gerarFlashcards" ? fcAdiados : qAdiadas) || {};
   if (espera.cancelada) throw nadaCriado(espera.cancelada); // há laço de tela que engole erro e seguiria
   if (espera.falhaParte) throw espera.falhaParte; // uma parte já falhou: não insiste nas seguintes
@@ -1110,7 +1114,7 @@ function refDeTopico(topicoId) {
 }
 async function refDaFonte(store, id, tipo) {
   if (tipo === "resumo") {
-    const r = state.resumos.find((x) => x.id === id), h = r ? linhasDeHTML(r.conteudoHTML) : "";
+    const r = state.resumos.find((x) => x.id === id), h = r ? resumoParaIA(r.conteudoHTML) : ""; // Etapa 5 (parecer §15): o mesmo texto marcado que refDeTopico usa
     return { completo: h, teoria: separarQuestoes(h).texto };
   }
   if (tipo === "aula" || !state.documentos.some((x) => x.id === id)) return null;
