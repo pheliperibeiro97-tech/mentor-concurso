@@ -2201,9 +2201,76 @@ export const FORMAS_RESUMO = {
   quadros: { nome: "Quadros comparativos", regra: "Quando houver institutos parecidos ou classificações, monte QUADROS COMPARATIVOS em <table> (com <tr>, <th> e <td>)." },
   exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos hipotéticos): em CADA seção principal, ao menos um, dentro de <aside>, começando com <b>Exemplo:</b>." },
   pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS: pontos do conteúdo fáceis de confundir, cada uma em <blockquote> começando com <b>Atenção:</b> (nunca em <aside>), dizendo qual é a confusão possível (ex.: \"é fácil trocar X por Y\"). Cada pegadinha compara pontos que ESTÃO no conteúdo (regra com regra, prazo com prazo, regra com exceção); pode usar o nome técnico consagrado do que o conteúdo diz (ex.: mora ex re, arras confirmatórias). Regra, instituto ou dispositivo que o conteúdo não traz não entra no <blockquote> de Atenção; se ajudar, vai num complemento <aside> com <b>Contexto:</b>. Não afirme frequência (\"as bancas adoram\", \"cai muito\", \"é o mais cobrado\") nem atribua o ponto a uma banca, salvo se o conteúdo trouxer esse dado." },
-  perguntas: { nome: "Perguntas de revisão", regra: "Feche com uma seção <h3>Perguntas para se testar</h3> com 5 a 10 perguntas de recuperação ativa, e as respostas curtas logo depois, numa lista própria." },
+  perguntas: { nome: "Perguntas de revisão", regra: "Feche com uma seção <h3>Perguntas para se testar</h3> com 5 a 10 perguntas de recuperação ativa, numa única <ol>, cada item com a pergunta em negrito e a resposta curta logo depois, no mesmo item: <li><b>Pergunta?</b> Resposta.</li>." },
   mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto, dentro de <aside>, começando com <b>Mnemônico:</b>." },
 };
+// Frente 61 (R1): regra da forma «Perguntas» para cada parte de um resumo de várias partes.
+const PERGUNTAS_POR_PARTE = "Feche esta parte com uma seção <h3>Perguntas para se testar</h3> com 2 a 4 perguntas de recuperação ativa sobre ESTA parte, numa única <ol>, cada item com a pergunta em negrito e a resposta curta logo depois, no mesmo item: <li><b>Pergunta?</b> Resposta.</li> (o app junta as perguntas de todas as partes numa seção só, no fim).";
+const ehTituloPerguntas = (h) => /perguntas\s+para\s+se\s+testar/i.test(String(h).replace(/<[^>]+>/g, " "));
+// Separa os <li> do primeiro nível de uma lista (respeita listas aninhadas).
+function itensDoNivel(ol) {
+  const itens = []; let prof = 0, ini = -1;
+  const re = /<(\/?)(ol|ul|li)\b[^>]*>/gi; let m;
+  while ((m = re.exec(ol))) {
+    const fecha = m[1] === "/", tag = m[2].toLowerCase();
+    if (tag === "li") { if (!fecha && prof === 0) ini = m.index; else if (fecha && prof === 0 && ini >= 0) { itens.push(ol.slice(ini, re.lastIndex)); ini = -1; } }
+    else prof += fecha ? -1 : 1;
+  }
+  return itens;
+}
+// A lista inteira (com aninhadas) que começa em `i`, ou null.
+function listaInteira(s, i) {
+  const re = /<(\/?)(ol|ul)\b[^>]*>/gi; re.lastIndex = i; let prof = 0, m;
+  while ((m = re.exec(s))) { prof += m[1] === "/" ? -1 : 1; if (prof === 0) return s.slice(i, re.lastIndex); }
+  return null;
+}
+// Frente 61 (R1, D-61a): tira a seção «Perguntas para se testar» de cada parte (do título até o próximo
+// <h3> ou o fim da parte) e põe UMA seção no fim, na ordem das partes. Seção no formato pedido (uma <ol>
+// e nada mais) entra item a item; seção fora do formato entra inteira (reserva), sob o mesmo título.
+// O resto de cada parte fica como estava.
+export function juntarPerguntas(partes) {
+  const fora = [], blocos = [];
+  for (const parte of partes) {
+    let s = String(parte || ""), saida = "", pos = 0;
+    const re = /<h3\b[^>]*>[\s\S]*?<\/h3>/gi; let m;
+    const tits = []; while ((m = re.exec(s))) tits.push({ ini: m.index, fim: re.lastIndex, txt: m[0] });
+    for (let k = 0; k < tits.length; k++) {
+      if (!ehTituloPerguntas(tits[k].txt)) continue;
+      const fimBloco = k + 1 < tits.length ? tits[k + 1].ini : s.length;
+      saida += s.slice(pos, tits[k].ini);
+      blocos.push(s.slice(tits[k].fim, fimBloco));
+      pos = fimBloco;
+    }
+    fora.push(saida + s.slice(pos));
+  }
+  if (!blocos.length) return partes.join("");
+  const segs = []; let itens = [];
+  const fechar = () => { if (itens.length) { segs.push(`<ol>${itens.join("")}</ol>`); itens = []; } };
+  for (const b of blocos) {
+    const i = b.search(/<ol\b/i), ol = i >= 0 ? listaInteira(b, i) : null;
+    const resto = ol ? (b.slice(0, i) + b.slice(i + ol.length)).replace(/<[^>]+>/g, "").trim() : "x";
+    if (ol && !resto) itens.push(...itensDoNivel(ol.replace(/^<ol\b[^>]*>/i, "").replace(/<\/ol>\s*$/i, "")));
+    else if (b.trim()) { fechar(); segs.push(b.trim()); }
+  }
+  fechar();
+  return fora.join("") + `<h3>Perguntas para se testar</h3>${segs.join("")}`;
+}
+// Frente 61 (R4): formas pedidas que não aparecem no HTML final (já pós-processado). Reconhece pela
+// marcação, não pela qualidade: um quadro ruim conta como entregue.
+export function formasNaoEntregues(html, formas) {
+  const s = String(html || ""), txt = (x) => String(x).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  const compl = [...s.matchAll(/<blockquote class="rt-complemento">([\s\S]*?)<\/blockquote>/gi)].map((m) => txt(m[1]));
+  const caixas = [...s.matchAll(/<blockquote(?![^>]*rt-complemento)[^>]*>([\s\S]*?)<\/blockquote>/gi)].map((m) => txt(m[1]));
+  const titulos = [...s.matchAll(/<h3\b[^>]*>([\s\S]*?)<\/h3>/gi)].map((m) => m[1]);
+  const ok = {
+    quadros: () => /<table\b/i.test(s),
+    exemplos: () => compl.some((c) => /^Exemplo\s*:/i.test(c)),
+    pegadinhas: () => caixas.some((c) => /^(Atenção|Importante)\s*:/i.test(c)),
+    perguntas: () => titulos.some(ehTituloPerguntas),
+    mnemonicos: () => compl.some((c) => /^Mnemônico\s*:/i.test(c)),
+  };
+  return (formas || []).filter((k) => ok[k] && !ok[k]());
+}
 const PARTE_RESUMO = 60000; // caracteres por chamada (cabe com folga no contexto e na resposta)
 // v0.24c: o NÍVEL decide o tamanho do pedaço lido por chamada. Medido com a IA real (flash-lite,
 // 4 materiais públicos × 4 níveis): o modelo devolve ~700 a 1.400 palavras por chamada qualquer
@@ -2297,8 +2364,9 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     "<b>Mnemônico:</b> (só esses rótulos; nunca <b>Atenção:</b> nem <b>Importante:</b> em <aside>). Nenhuma regra, " +
     "requisito, exceção, prazo ou artigo do material fica dentro de <aside>: o que vem do material fica sempre " +
     "na camada principal, e o <aside> só explica ou exemplifica. Nunca escreva um complemento fora de <aside> nem o " +
-    "apresente como se estivesse no material. Contexto jurídico além do material diz que não está nele " +
-    "(ex.: \"o material não trata disso\"). Nenhum complemento alega ter sido conferido.\n" +
+    "apresente como se estivesse no material. O rótulo do complemento já mostra que ele vem da IA: não afirme que o " +
+    "material não trata, não detalha ou não menciona algo. Se um complemento citar um artigo do material, a regra desse " +
+    "artigo aparece também na camada principal. Nenhum complemento alega ter sido conferido.\n" +
     "(2) COBERTURA: todo tema presente no conteúdo aparece no resumo, na proporção pedida.\n" +
     "(3) ORGANIZE de forma didática: agrupe por tema, vá do geral ao específico, destaque " +
     "definições, classificações, requisitos, exceções e pegadinhas.\n" +
@@ -2308,11 +2376,16 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     "DESTAQUE VISUAL, com parcimônia: <mark> só no que é essencial para a prova (a regra central, o prazo, a exceção principal), no máximo um ou dois por seção, e só na camada do material; " +
     "<blockquote> para caixas de ATENÇÃO (pegadinha, divergência, erro comum), começando com <b>Atenção:</b> ou <b>Importante:</b>; a caixa segue a regra (1): é conteúdo do material, nunca vai em <aside> (complemento vai em <aside>, só com os rótulos da regra (1)); ela compara só o que ESTÁ no conteúdo (pode usar o nome técnico consagrado do que ele diz), e regra, instituto ou dispositivo que o conteúdo não traz não entra nela (se ajudar, vai num <aside> com <b>Contexto:</b>). " +
     "NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
-  const formaTxt =
+  // Frente 61 (R1): em resumo de várias partes, cada parte faz 2 a 4 perguntas sobre ela, e o app junta
+  // tudo numa seção única no fim (juntarPerguntas). Antes, as partes do meio recebiam ao mesmo tempo
+  // «feche com uma seção de perguntas» e «não inclua perguntas nesta parte».
+  // R4: com 3 formas ou mais, o pedido termina mandando conferir todas.
+  const formaTxtDe = (multi) =>
     (estilo === "texto"
       ? "FORMA: texto corrido e guiado, em parágrafos curtos que conduzem o raciocínio; listas só para enumerações.\n"
       : "FORMA: tópicos hierárquicos (títulos e listas), fáceis de bater o olho.\n") +
-    extras.map((k) => "- " + FORMAS_RESUMO[k].regra + "\n").join("");
+    extras.map((k) => "- " + (k === "perguntas" && multi ? PERGUNTAS_POR_PARTE : FORMAS_RESUMO[k].regra) + "\n").join("") +
+    (extras.length >= 3 ? "Inclua TODAS as formas acima; confira antes de terminar.\n" : "");
   const leitura = LEITURA_POR_NIVEL[profundidade] || LEITURA_POR_NIVEL.equilibrado;
   const partes = dividirEmPartes(texto, leitura.parte);
   const usadas = partes; // tudo, sempre
@@ -2325,17 +2398,16 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   for (let i = 0; i < usadas.length; i++) {
     if (onProgresso) onProgresso(i + 1, usadas.length);
     const multi = usadas.length > 1;
-    const ultima = i === usadas.length - 1;
     const user =
       `Disciplina/contexto: ${contexto || "geral"}\n\n` +
       `PROFUNDIDADE: ${prof.regra}\n` +
       (profundidade === "rapida"
         ? `TAMANHO: NO MÁXIMO ${Math.round(metaPalavras(usadas[i]) * 1.2)} palavras. Só o essencial, em itens curtos; corte explicações. Cite o dispositivo (art., súmula) junto da regra quando o conteúdo o indicar.\n`
         : `TAMANHO: escreva cerca de ${metaPalavras(usadas[i])} palavras para este conteúdo, e não menos de ${Math.round(metaPalavras(usadas[i]) * 0.8)} (é proporcional ao tamanho dele; não resuma em poucas linhas o que tem muitas regras). Cite o dispositivo (art., §, inciso, súmula) de cada regra sempre que o conteúdo o indicar.\n`) +
-      formaTxt +
+      formaTxtDe(multi) +
       (foco ? instrucaoFocoResumo(foco) : "") +
       (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3, 14:05)).\n" : "") +
-      (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas). Você vê só esta parte do material: não afirme que o material não trata de um assunto, porque ele pode estar em outra parte.${extras.includes("perguntas") && !ultima ? " NÃO inclua perguntas de revisão nesta parte." : ""}\n` : "") +
+      (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas). Você vê só esta parte do material: não afirme que o material não trata de um assunto, porque ele pode estar em outra parte.\n` : "") +
       `\nCONTEÚDO:\n"""\n${usadas[i]}\n"""`;
     // v0.24d: falha, tempo esgotado ou cancelamento NO MEIO. Cancelar descarta tudo (nada é salvo).
     // Falha depois de ao menos uma parte pronta: devolve o que ficou pronto, marcado como
@@ -2378,9 +2450,13 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
   // Etapa 5 (§12.4): a diferença entre material e complemento, só quando há complemento.
   if (html.some((h) => /rt-complemento/.test(h))) linhas.push("Os blocos «Complemento da IA · confira» trazem explicações e contexto escritos pela IA além do material; confira antes de usar como regra.");
+  const corpo = usadas.length > 1 && extras.includes("perguntas") ? juntarPerguntas(html) : html.join("");
+  // Frente 61 (R4): forma pedida e não entregue vira uma linha do relatório (fora do texto e da impressão).
+  const faltaForma = formasNaoEntregues(corpo, extras);
+  if (faltaForma.length) linhas.push(`Formas pedidas que a IA não entregou: ${faltaForma.map((k) => FORMAS_RESUMO[k].nome).join(", ")}. Gere de novo ou acrescente à mão, se precisar.`);
   const relatorio = { titulo: "Como este resumo foi feito", linhas };
   return {
-    html: html.join("") + rodape,
+    html: corpo + rodape,
     relatorio,
     partes: { lidas: usadas.length, sintetizadas: html.length, total: partes.length },
     caracteres: { total, lidos: lido, sintetizados: sintetizado },
