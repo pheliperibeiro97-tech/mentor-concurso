@@ -18,6 +18,7 @@ import { icone } from "./icones.js";
 import { esc } from "./util.js";
 import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML, formulasEmLinha, texValido, noMatHTML, semFormulasDesenhadas, formulasLongas, MAX_TEX } from "./colar-matematica.js";
 import { matParaLeve, hidratarMat, carregarKatex, OPCOES_KATEX, avisarCompatibilidade, SELETOR_MAT } from "./matematica.js";
+import { SELETOR_DOC, desenharChips, chipParaLeve, normalizarChips, docIdValido } from "./doc-link.js";
 
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
@@ -97,7 +98,7 @@ export function toolbarHTML({ arquivo = false } = {}) {
     ${btn("recuo1", "pilcrow-right", "Recuo da primeira linha (liga/desliga)")}
     ${btn("outdent", "indent-decrease", "Menos recuo do parágrafo (Shift+Tab)")}${btn("indent", "indent-increase", "Mais recuo do parágrafo (Tab)")}
     ${btn("undo", "undo-2", "Desfazer (Ctrl+Z)")}${btn("redo", "redo-2", "Refazer (Ctrl+Y)")}${btn("removeFormat", "eraser", "Limpar formatação do trecho selecionado (ou do parágrafo): negrito, cores, marca-texto, tamanho, alinhamento e recuo")}
-    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" data-tip="Trazer o conteúdo de um Word (.docx, com tabelas), PDF ou .txt para a página.">${icone("paperclip")} Importar arquivo<input data-rt-arquivo type="file" accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" hidden /></label>` : ""}
+    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" tabindex="0" role="button" data-rt-arquivo-btn data-tip="Trazer o conteúdo de um Word (.docx, com tabelas), PDF ou .txt para a página.">${icone("paperclip")} Importar arquivo<input data-rt-arquivo type="file" accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" hidden /></label>` : ""}
     <span class="rt-dica muted small">Digite <kbd>/</kbd> para inserir blocos</span>
   </div>`;
 }
@@ -549,6 +550,7 @@ function protegerBlocoMat(html) {
 export function htmlDoEditor(ed) {
   const c = ed.cloneNode(true);
   matParaLeve(c); // Etapa 3: sem o DOM do KaTeX; fallback recalculado a partir de data-tex
+  chipParaLeve(c); // Etapa 4: o chip volta a <span class="rt-doc-link" data-doc-id>título</span>
   normalizarCores(c);
   semZwsp(c);
   c.querySelectorAll(".rt-slash").forEach((x) => x.remove());
@@ -761,6 +763,120 @@ function criarHistorico(ed, aoRestaurar) {
 }
 
 // ---------------------------------------------------------------- ligar
+// ---------------------------------------------------------------- Etapa 4: chip na colagem
+const MARCA_CHIP = /\uE000(\d+)\uE001/g;
+function chipsParaMarcas(html) {
+  if (!/rt-doc-link/.test(html)) return { html, chips: [] };
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const chips = [];
+  tpl.content.querySelectorAll(SELETOR_DOC).forEach((c) => {
+    chips.push({ id: c.getAttribute("data-doc-id"), titulo: c.textContent });
+    c.replaceWith(document.createTextNode(`\uE000${chips.length - 1}\uE001`));
+  });
+  const d = document.createElement("div");
+  d.appendChild(tpl.content.cloneNode(true));
+  return { html: d.innerHTML, chips };
+}
+function restaurarChips(ed, chips) {
+  const s = getSelection();
+  const cur = s.rangeCount ? { n: s.anchorNode, o: s.anchorOffset } : null;
+  const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+  const alvos = [];
+  while (w.nextNode()) if (w.currentNode.nodeValue.includes("\uE000")) alvos.push(w.currentNode);
+  let caretEm = null;
+  for (const t of alvos) {
+    const v = t.nodeValue;
+    const frag = document.createDocumentFragment();
+    let i = 0, pos = 0;
+    for (const m of v.matchAll(MARCA_CHIP)) {
+      if (m.index > i) frag.append(document.createTextNode(v.slice(i, m.index)));
+      const c = chips[Number(m[1])];
+      if (c && docIdValido(c.id)) {
+        const sp = document.createElement("span");
+        sp.className = "rt-doc-link";
+        sp.setAttribute("data-doc-id", c.id);
+        sp.textContent = c.titulo || "Material";
+        frag.append(sp);
+      } else if (c) frag.append(document.createTextNode(c.titulo || ""));
+      i = m.index + m[0].length;
+      pos = i;
+    }
+    const resto = document.createTextNode(v.slice(i));
+    frag.append(resto);
+    // O cursor estava neste texto: fica no mesmo ponto, contado a partir do fim do texto.
+    if (cur && cur.n === t) caretEm = { n: resto, o: Math.max(0, cur.o - pos) };
+    t.replaceWith(frag);
+  }
+  if (caretEm) { const rg = document.createRange(); rg.setStart(caretEm.n, Math.min(caretEm.o, caretEm.n.length)); rg.collapse(true); s.removeAllRanges(); s.addRange(rg); }
+}
+
+// ---------------------------------------------------------------- Etapa 4: inserir no ponto
+// Bloco do 1º nível do editor que contém o ponto (o parágrafo, a lista, a tabela…); null se o ponto
+// não está no editor.
+function blocoDoTopo(ed, rg) {
+  if (!rg || !ed.contains(rg.startContainer)) return null;
+  let n = rg.startContainer;
+  if (n === ed) return ed.childNodes[Math.max(0, rg.startOffset - 1)] || null;
+  while (n && n.parentNode !== ed) n = n.parentNode;
+  return n || null;
+}
+function cursorNoFimDe(no) {
+  const s = getSelection(), rg = document.createRange();
+  rg.selectNodeContents(no.nodeType === 1 && !/^(TABLE|UL|OL|HR)$/.test(no.tagName) ? no : no.parentNode);
+  if (!(no.nodeType === 1 && !/^(TABLE|UL|OL|HR)$/.test(no.tagName))) { rg.setStartAfter(no); rg.setEndAfter(no); }
+  rg.collapse(false);
+  s.removeAllRanges(); s.addRange(rg);
+}
+// Conteúdo importado (parágrafos, listas, tabelas): entra DEPOIS do bloco do cursor; sem ponto
+// válido, no fim. Devolve { noPonto, indice } (índice do 1º bloco inserido entre os filhos do editor).
+export function inserirBlocosNoPonto(ed, html, rg) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const nos = [...tpl.content.childNodes];
+  if (!nos.length) return { noPonto: false, indice: -1 };
+  const bloco = blocoDoTopo(ed, rg);
+  // Página vazia (só um <p><br></p>): o conteúdo ocupa o lugar dele.
+  const vazio = (b) => b && b.nodeType === 1 && b.tagName === "P" && !b.textContent.replace(/\u200B/g, "").trim() && !b.querySelector("img, .rt-math, .rt-math-block, .rt-doc-link");
+  if (bloco) bloco.after(...nos); else ed.append(...nos);
+  if (!bloco && ed.childNodes.length === nos.length + 1 && vazio(ed.firstChild)) ed.firstChild.remove();
+  cursorNoFimDe(nos[nos.length - 1]);
+  return { noPonto: !!bloco, indice: [...ed.childNodes].indexOf(nos[0]) };
+}
+// Chip (em linha): entra NO cursor (seleção estendida: logo depois dela), seguido de um espaço para o
+// cursor ter onde ficar; sem ponto válido, num parágrafo novo no fim.
+export function inserirChipNoPonto(ed, id, titulo, rg) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<span class="rt-doc-link" data-doc-id=""></span>`;
+  const chip = tpl.content.firstChild;
+  chip.setAttribute("data-doc-id", id);
+  chip.textContent = titulo || "Material";
+  const esp = document.createTextNode("\u00a0");
+  const noPonto = !!(rg && ed.contains(rg.startContainer));
+  if (noPonto) {
+    const r = rg.cloneRange();
+    r.collapse(false);
+    // Dentro de outra fórmula ou chip: logo depois dele.
+    const dentro = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    const obj = dentro && dentro.closest && dentro.closest(".rt-math, .rt-math-block, .rt-doc-link");
+    if (obj && ed.contains(obj)) { r.setStartAfter(obj); r.collapse(true); }
+    r.insertNode(esp);
+    r.insertNode(chip);
+    // Colado a uma palavra ou pontuação («cursor.[chip]»): um espaço antes, para o chip não encostar.
+    const ant = chip.previousSibling;
+    const txtAnt = ant && ant.nodeType === 3 ? ant.nodeValue : ant && ant.nodeType === 1 ? ant.textContent : "";
+    if (txtAnt && !/[\s\u00a0\u200B]$/.test(txtAnt)) chip.before(document.createTextNode(" "));
+  } else {
+    const p = document.createElement("p");
+    p.append(chip, esp);
+    ed.append(p);
+  }
+  const s = getSelection(), c = document.createRange();
+  c.setStart(esp, 1); c.collapse(true);
+  s.removeAllRanges(); s.addRange(c);
+  return { noPonto, chip };
+}
+
 // v0.27e: o aviso inicial da fórmula colada cabe numa linha ao lado de «Detalhes» até em 360 px
 // (o e2e mede cada um); o texto completo fica no aviso que «Detalhes» abre.
 export const AVISO_CURTO = {
@@ -772,10 +888,14 @@ export const AVISO_CURTO = {
   varios: "Fórmula colada com ajustes.",
 };
 
-export function ligarEditor(ed, barra, { aoMudar } = {}) {
+export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
   // Enter cria <p> (o padrão do navegador é <div>, que embrulhava listas e quebrava os atalhos).
   ed.addEventListener("focus", () => { try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (_) { /* navegador antigo */ } });
-  const mudou = () => { atualizarSeletorBloco(); aoMudar && aoMudar(); };
+  // Etapa 4 (M5): o chip do material vinculado ganha contenteditable=false, papel de link e o título
+  // atual a cada mudança (colagem, importação, desfazer). `docs`: { titulo(id), abrir(id) }.
+  const desenharDocs = () => { if (ed.querySelector(".rt-doc-link")) desenharChips(ed, docs && docs.titulo); };
+  const mudou = () => { desenharDocs(); atualizarSeletorBloco(); aoMudar && aoMudar(); };
+  desenharDocs();
   const hist = criarHistorico(ed, () => mudou());
   // Operação estrutural: estado de antes no histórico, operação, estado de depois.
   const op = (fn) => { hist.marco(); fn(); hist.marco(); mudou(); };
@@ -800,6 +920,18 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       tamSel.value = comTam && ed.contains(comTam) ? (comTam.className.match(/rt-fs-(gg|g|p)/) || ["", ""])[1] : "";
     }
   }
+  // Etapa 4 (M2): ponto do cursor para a importação. Vale o do momento do clique no botão (pointerdown)
+  // ou o da saída do editor pelo teclado; foco em outro campo da página (título, busca) o descarta.
+  let selImport = null;
+  const selNoEditor = () => { const s = getSelection(); return s.rangeCount && ed.contains(s.anchorNode) && ed.contains(s.focusNode) ? s.getRangeAt(0).cloneRange() : null; };
+  ed.addEventListener("focusout", () => { selImport = selNoEditor(); });
+  const aoFocoFora = (ev) => {
+    if (!ed.isConnected) { document.removeEventListener("focusin", aoFocoFora, true); return; }
+    const t = ev.target;
+    if (ed.contains(t) || (barra && barra.contains(t))) return;
+    selImport = null;
+  };
+  document.addEventListener("focusin", aoFocoFora, true);
   let ultimaSel = null;
   const guardarUltimaSel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) ultimaSel = s.getRangeAt(0).cloneRange(); };
   if (barra) {
@@ -837,6 +969,18 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
       b.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); acionarBotaoBarra(b); } });
     });
     sel && sel.addEventListener("change", () => op(() => aplicarBloco(ed, sel.value)));
+    // Etapa 4 (M8): «Importar arquivo» pelo teclado (Enter e Espaço abrem o seletor, como no clipe do chat).
+    const arqBtn = barra.querySelector("[data-rt-arquivo-btn]");
+    if (arqBtn) {
+      const inp = arqBtn.querySelector("input[type=file]");
+      arqBtn.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        if (inp) inp.click();
+      });
+      // M2: guarda o ponto do cursor ANTES de o clique ou o toque tirarem a seleção do editor.
+      arqBtn.addEventListener("pointerdown", () => { const r = selNoEditor(); if (r) selImport = r; });
+    }
     // Tamanho: o <select> rouba a seleção do editor; guardamos o intervalo ao abrir e devolvemos.
     const tam = barra.querySelector("[data-rt-tam]");
     let guardado = null;
@@ -1107,15 +1251,44 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
   // ---- Etapa 3: a fórmula desenhada é um objeto só no editor.
   // Clique (ou Enter com ela focada) abre o painel na aba «Fórmula» com o LaTeX dela.
   const noMatDe = (n) => (n && n.nodeType === 1 && n.matches && n.matches(SELETOR_MAT) ? n : n && n.closest ? n.closest(SELETOR_MAT) : null);
+  // Etapa 4: objeto inteiro do editor (fórmula ou chip de material) — apaga em um passo.
+  const SELETOR_OBJ = `${SELETOR_MAT}, ${SELETOR_DOC}`;
+  const noObjDe = (n) => (n && n.nodeType === 1 && n.matches && n.matches(SELETOR_OBJ) ? n : n && n.closest ? n.closest(SELETOR_OBJ) : null);
+  const noDocDe = (n) => { const o = noObjDe(n); return o && o.matches(SELETOR_DOC) ? o : null; };
   ed.addEventListener("click", (e) => {
+    const c = e.target.closest && e.target.closest(SELETOR_DOC);
+    if (c && ed.contains(c)) { e.preventDefault(); if (docs && docs.abrir) docs.abrir(c.getAttribute("data-doc-id")); return; }
     const m = e.target.closest && e.target.closest(SELETOR_MAT);
     if (!m || !ed.contains(m)) return;
     e.preventDefault();
     abrirMat(null, { alvo: m });
   });
+  // Chip junto do cursor (logo antes ou logo depois) ou selecionado: Alt+Enter o abre (M5).
+  function chipNoCursor() {
+    const s = getSelection();
+    if (!s.rangeCount || !ed.contains(s.anchorNode)) return null;
+    if (!s.isCollapsed) {
+      const rg = s.getRangeAt(0);
+      const c0 = noDocDe(rg.commonAncestorContainer.nodeType === 1 ? rg.commonAncestorContainer : rg.commonAncestorContainer.parentElement);
+      if (c0) return c0;
+      const frag = rg.cloneContents();
+      const so = frag.querySelectorAll ? frag.querySelectorAll(SELETOR_DOC) : [];
+      if (so.length === 1) return [...ed.querySelectorAll(SELETOR_DOC)].find((x) => rg.intersectsNode(x)) || null;
+      return null;
+    }
+    return noDocDe(vizinhoObj(true)) || noDocDe(vizinhoObj(false)) || noDocDe(s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+  }
+  ed.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.altKey || e.ctrlKey || e.metaKey) return;
+    const c = chipNoCursor();
+    if (!c) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (docs && docs.abrir) docs.abrir(c.getAttribute("data-doc-id"));
+  });
   // Backspace logo depois da fórmula (ou Delete logo antes) apaga a fórmula inteira em UM passo do
   // histórico; Ctrl+Z a traz de volta.
-  function vizinhoMat(paraTras) {
+  function vizinhoObj(paraTras) {
     const s = getSelection();
     if (!s.rangeCount || !s.isCollapsed) return null;
     let n = s.anchorNode, o = s.anchorOffset;
@@ -1129,13 +1302,13 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     } else {
       cand = pularVazios(paraTras ? n.childNodes[o - 1] : n.childNodes[o], paraTras);
     }
-    return noMatDe(cand);
+    return noObjDe(cand);
   }
   ed.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Enter") { const m = noMatDe(document.activeElement); if (m && ed.contains(m)) { e.preventDefault(); abrirMat(null, { alvo: m }); } return; }
     if (e.key !== "Backspace" && e.key !== "Delete") return;
-    const m = vizinhoMat(e.key === "Backspace");
+    const m = vizinhoObj(e.key === "Backspace");
     if (!m) return;
     e.preventDefault();
     op(() => {
@@ -1170,6 +1343,13 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
 
   // Pelo menu «/» (teclado): o painel abre junto do cursor, já com o foco nele.
   ed._rtAbrirMat = () => setTimeout(() => abrirMat(null, { focarPainel: true }), 0);
+  // Etapa 4: a importação (caderno) insere pelo histórico do editor e usa o ponto guardado (M2).
+  ed._rtImport = {
+    selecao: () => (selImport && ed.contains(selImport.startContainer) ? selImport : null),
+    esquecer: () => { selImport = null; },
+    inserirBlocos: (html, rg) => { let res = null; op(() => { res = inserirBlocosNoPonto(ed, html, rg); }); return res; },
+    inserirChip: (id, titulo, rg) => { let res = null; op(() => { res = inserirChipNoPonto(ed, id, titulo, rg); }); return res; },
+  };
 
   // Atalho de digitação recém-aplicado («* » virou lista): Backspace logo em seguida volta ao texto.
   let atalhoRecente = false;
@@ -1312,7 +1492,10 @@ export function ligarEditor(ed, barra, { aoMudar } = {}) {
     }
     e.preventDefault();
     const limpo = limparColagem(htmlColado);
-    op(() => document.execCommand("insertHTML", false, protegerBlocoMat(limpo)));
+    // Etapa 4: o insertHTML do Chromium desfaz o <span> do chip (tira a classe e o data-doc-id e põe
+    // estilo em linha). O chip passa como marca de texto e volta a ser chip no mesmo passo.
+    const { html: semChips, chips } = chipsParaMarcas(limpo);
+    op(() => { document.execCommand("insertHTML", false, protegerBlocoMat(semChips)); if (chips.length) restaurarChips(ed, chips); });
     if (/rt-math/.test(limpo)) aoInserirFormula();
     // O aviso considera só o que ficou em linha: MathML com anotação LaTeX válida e nós do app
     // viraram fórmula desenhada e saem da conta.
@@ -1459,13 +1642,15 @@ export function limparColagem(html) {
   tpl.content.querySelectorAll("style, script, meta, link, title, xml, o\\:p").forEach((n) => n.remove());
   normalizarCores(tpl.content);
   semZwsp(tpl.content);
+  normalizarChips(tpl.content); // Etapa 4: o chip copiado de uma página do app volta como chip
   for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
     const tag = n.tagName.toUpperCase();
     const noMat = n.hasAttribute("data-tex") && ((tag === "SPAN" && n.classList.contains("rt-math")) || (tag === "DIV" && n.classList.contains("rt-math-block")));
     if (!COLAR_TAGS.test(tag) && !noMat) { n.replaceWith(...n.childNodes); continue; }
     for (const at of [...n.attributes]) {
       const nome = at.name.toLowerCase();
-      const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value)) || (nome === "data-tex" && noMat);
+      const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value)) || (nome === "data-tex" && noMat)
+        || (nome === "data-doc-id" && tag === "SPAN" && n.classList.contains("rt-doc-link") && docIdValido(at.value));
       if (!fica) n.removeAttribute(at.name);
     }
     if (tag === "SPAN" && !n.attributes.length) n.replaceWith(...n.childNodes);

@@ -153,17 +153,26 @@ export function matParaLeve(raiz) {
   });
 }
 
-// Aviso único de compatibilidade (D-3f): na 1ª fórmula desenhada inserida com a sync ligada.
+// Aviso único de compatibilidade (D-3f; Etapa 4, M6): na 1ª fórmula desenhada OU no 1º material
+// vinculado inserido com a sync ligada. Um texto só, para os dois tipos de dado. Quem já tinha visto
+// o aviso antigo (só de fórmulas, chave v1) vê o novo uma vez, no 1º chip.
 const CHAVE_AVISO = "mentor_mat_aviso_sync_v1";
+const CHAVE_AVISO_2 = "mentor_compat_aviso_sync_v2";
+export const TEXTO_AVISO_COMPAT = "Fórmulas desenhadas e materiais vinculados: atualize todos os seus aparelhos para esta versão antes de sincronizar. Uma versão anterior que editar a página os transforma em texto comum.";
 export function syncLigado(config) {
   if (typeof window !== "undefined" && window.__MAT_TESTE_SYNC != null) return !!window.__MAT_TESTE_SYNC;
   return !!(config && config.syncNuvem && config.syncNuvem.conectado);
 }
-export function avisarCompatibilidade(config) {
-  if (!syncLigado(config)) return;
-  try { if (localStorage.getItem(CHAVE_AVISO)) return; } catch (_) { return; }
-  import("./ui.js").then(({ toast }) => toast("Fórmulas desenhadas: atualize todos os seus aparelhos para esta versão antes de sincronizar.", "ok", {
+let avisoAberto = false;
+export function avisarCompatibilidade(config, tipo = "formula") {
+  if (!syncLigado(config) || avisoAberto) return;
+  try {
+    if (localStorage.getItem(CHAVE_AVISO_2)) return;
+    if (tipo === "formula" && localStorage.getItem(CHAVE_AVISO)) return;
+  } catch (_) { return; }
+  avisoAberto = true;
+  import("./ui.js").then(({ toast }) => toast(TEXTO_AVISO_COMPAT, "ok", {
     duracao: 15000, grupo: "editor", acaoLabel: "Entendi",
-    onAcao: () => { try { localStorage.setItem(CHAVE_AVISO, "1"); } catch (_) { /* sem armazenamento */ } },
-  }));
+    onAcao: () => { try { localStorage.setItem(CHAVE_AVISO, "1"); localStorage.setItem(CHAVE_AVISO_2, "1"); } catch (_) { /* sem armazenamento */ } },
+  })).finally(() => { setTimeout(() => { avisoAberto = false; }, 500); });
 }

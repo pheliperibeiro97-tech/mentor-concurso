@@ -40,22 +40,53 @@ function guardarUltimaPagina(docId, n) {
 }
 let aberto = null;
 
+// Etapa 4 (M9): as quatro situações do leitor.
+export const MSG_LEITOR = {
+  pendente: "O conteúdo deste material ainda não foi baixado neste aparelho. Conecte a sincronização e tente de novo.",
+  excluido: "Este material foi excluído.",
+  semTexto: "Este material não tem texto por página para ler aqui (PDF escaneado sem transcrição?).",
+  pdfOutroAparelho: "O PDF original fica no aparelho onde foi importado.",
+};
+const CHAVE_AVISO_PDF = "mentor_leitor_aviso_pdf_v1";
+function avisarPdfNoOutroAparelho(docId) {
+  let vistos = [];
+  try { vistos = JSON.parse(localStorage.getItem(CHAVE_AVISO_PDF) || "[]") || []; } catch (_) { vistos = []; }
+  if (!Array.isArray(vistos)) vistos = [];
+  if (vistos.includes(docId)) return;
+  vistos.push(docId);
+  try { localStorage.setItem(CHAVE_AVISO_PDF, JSON.stringify(vistos.slice(-500))); } catch (_) { /* sem armazenamento */ }
+  setTimeout(() => toast(MSG_LEITOR.pdfOutroAparelho, "ok", { duracao: 5000 }), 300);
+}
+
 // `pagina` omitida (botão «Ler» dos Materiais): abre na última página lida neste aparelho.
 export async function abrirLeitor(app, docId, pagina = null) {
   const { store } = app;
   // Outro material por cima do atual (Dossiê, gravação, Materiais): a nota não guardada do
   // leitor aberto passa pela mesma pergunta; «Continuar escrevendo» mantém o atual e não abre o novo.
   if (aberto && !(await aberto.fechar())) return null;
-  try { await store.garantirConteudoDoc(docId); } catch (_) {}
+  // Etapa 4 (M9): uma mensagem por situação, uma de cada vez.
+  const d0 = store.get().documentos.find((x) => x.id === docId);
+  if (!d0) return toast(MSG_LEITOR.excluido, "erro");
+  if (store.conteudoPendente(d0)) {
+    let r = null;
+    try { r = await store.garantirConteudoDoc(docId, { silencioso: true }); } catch (_) { r = null; }
+    if (!r || !r.ok) return toast(MSG_LEITOR.pendente, "erro");
+  } else {
+    try { await store.garantirConteudoDoc(docId); } catch (_) {} // desatualizado: lê o que há e tenta atualizar
+  }
   const d = store.get().documentos.find((x) => x.id === docId);
+  if (!d) return toast(MSG_LEITOR.excluido, "erro");
   const paginas = d && Array.isArray(d.paginas) ? d.paginas.filter((p) => p && p.n) : [];
-  if (!paginas.length) return toast("Este material ainda não tem texto por página para ler aqui.", "erro");
+  if (!paginas.length) return toast(MSG_LEITOR.semTexto, "erro");
   const retomada = pagina == null ? ultimaPaginaLida(docId) : null;
   let idx = Math.max(0, paginas.findIndex((p) => p.n === (pagina == null ? retomada || paginas[0].n : pagina)));
   if (retomada && idx > 0) setTimeout(() => toast(`Abri na pág. ${paginas[idx].n}, onde você parou.`, "ok"), 300);
   let aba = "texto"; // celular: "texto" (a página, em qualquer vista) | "notas"
   let reancorandoId = null;
   const temPdf = store.podeTerPdf(d);
+  // Etapa 4 (M9): material vindo do sync com as páginas, mas sem o PDF neste aparelho: lê em texto e
+  // avisa uma vez por material. O PDF que não foi guardado por tamanho (M4) tem a dica própria.
+  if (!temPdf && d.origem === "pdf" && d.conteudo && !d.pdfNaoGuardado) avisarPdfNoOutroAparelho(docId);
   let modo = "texto";
   try { if (temPdf && localStorage.getItem(CHAVE_MODO) === "pdf") modo = "pdf"; } catch (_) { /* sem armazenamento */ }
   let rascunho = ""; // nota da página em edição (sobrevive aos redesenhos)
@@ -123,7 +154,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
         <b class="leitor-titulo" title="${esc(d.titulo)}">${esc(d.titulo)}</b>
         <span class="seg leitor-modo" role="group" aria-label="Ver a página como">
           <button type="button" data-modo="texto" class="${!vistaPdf ? "on" : ""}" aria-pressed="${!vistaPdf}">${icone("file-text")} Texto</button>
-          <button type="button" data-modo="pdf" class="${vistaPdf ? "on" : ""}" aria-pressed="${vistaPdf}" ${temPdf ? "" : `disabled data-tip="Este material não tem o PDF neste aparelho (só o texto). Vincule o arquivo original no menu do material." data-tip-pos="bottom"`}>${icone("book-open")} PDF</button>
+          <button type="button" data-modo="pdf" class="${vistaPdf ? "on" : ""}" aria-pressed="${vistaPdf}" ${temPdf ? "" : `disabled data-tip="${esc(d.pdfNaoGuardado ? "O PDF original não foi guardado (arquivo grande demais)" : "Este material não tem o PDF neste aparelho (só o texto). Vincule o arquivo original no menu do material.")}" data-tip-pos="bottom"`}>${icone("book-open")} PDF</button>
         </span>
         ${vistaPdf ? `<span class="leitor-zoom" role="group" aria-label="Zoom e impressão do PDF">
           <button type="button" data-zoom="-" title="Diminuir (Ctrl −)" aria-label="Diminuir">${icone("zoom-out")}</button>

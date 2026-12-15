@@ -1218,7 +1218,8 @@ async function bootstrap() {
       fecharAvisoConteudo = toastCarregando(`Baixando «${String(d.titulo || "material").slice(0, 46)}»…`);
     } else if (d.fase === "fim") {
       if (fecharAvisoConteudo) { fecharAvisoConteudo(); fecharAvisoConteudo = null; }
-      if (!d.ok) toast("Não consegui baixar o conteúdo deste material agora.", "erro");
+      // `silencioso`: quem pediu já mostra a própria mensagem (o leitor, Etapa 4 M9) — uma só.
+      if (!d.ok && !d.silencioso) toast("Não consegui baixar o conteúdo deste material agora.", "erro");
     }
   });
 }

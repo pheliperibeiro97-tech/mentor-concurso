@@ -7,8 +7,10 @@
 // [data-sem-rerender]); o redesenho pendente acontece quando o foco sai da página.
 import { ehDocx, docxParaHTML } from "../docx.js";
 import { indiceHTML, ligarIndice } from "../indice-resumo.js";
-import { lerArquivoTexto } from "../pdf.js";
-import { bindActions, toast, escolher, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
+import { lerArquivoTexto, extrairPdfPaginas } from "../pdf.js";
+import { anexarPdf, tetosEfetivos, tamanhoTexto } from "../importar-material.js";
+import { avisarCompatibilidade } from "../matematica.js";
+import { bindActions, toast, toastCarregando, escolher, escolherMaterial, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
 import { esc } from "../util.js";
 import { icone } from "../icones.js";
 import { toolbarHTML, ligarEditor, htmlDoEditor } from "../editor-rico.js";
@@ -199,22 +201,98 @@ export function renderCaderno(cont, app) {
       }, 600);
       if (salvoEl) salvoEl.innerHTML = `<span class="cad-salvando">Salvando…</span>`;
     };
-    ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar });
+    // Etapa 4 (M5): o chip abre o leitor do material; excluído, avisa e a página continua aberta.
+    const abrirMaterial = (docId) => {
+      if (!store.get().documentos.some((d) => d.id === docId)) return toast("Este material foi excluído.", "erro");
+      pendentePagina.descarregar();
+      import("../leitor.js").then(({ abrirLeitor }) => abrirLeitor(app, docId));
+    };
+    const tituloDoc = (docId) => { const d = store.get().documentos.find((x) => x.id === docId); return d ? d.titulo : null; };
+    ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar, docs: { titulo: tituloDoc, abrir: abrirMaterial } });
     indice = ligarIndice(cont.querySelector(".cad-pagina .cad-indice"), ed);
-    // v0.24 (G12): importar Word (.docx, com títulos, listas e tabelas), PDF ou .txt para a página.
+    // v0.24 (G12) + Etapa 4: importar Word (.docx, com títulos, listas e tabelas), PDF ou .txt para a
+    // página, NO PONTO DO CURSOR (M2) ou onde o arquivo foi solto (M1); sem ponto válido, no fim.
+    const onde = (noPonto) => (noPonto ? "Inserido no ponto do cursor" : "Adicionado ao fim da página");
+    const ehPdf = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
+    const inserirChip = (doc, rg, msg) => {
+      const res = ed._rtImport.inserirChip(doc.id, doc.titulo, rg);
+      avisarCompatibilidade(store.get().config, "material");
+      toast(`${msg} ${onde(res && res.noPonto)}.`, "ok", { duracao: 6000 });
+    };
+    const anexar = async (f, rg) => {
+      const fechar = toastCarregando(`Anexando «${f.name}» aos Materiais…`);
+      let res;
+      try {
+        res = await anexarPdf({
+          file: f, store, topicoId: r.topicoId || null, tetos: tetosEfetivos(),
+          confirmarSugestao: (d) => { fechar(); return confirmar(`Já existe «${d.titulo}» nos Materiais (sem como conferir se é o mesmo arquivo neste aparelho). Vincular a ele?`, { perigo: false, ok: "Vincular a ele" }); },
+          extrair: async (bytes) => { const { paginas, numPaginas } = await extrairPdfPaginas(bytes); return { paginas, numPaginas }; },
+        });
+      } finally { fechar(); }
+      let msg;
+      if (res.acao === "vinculou") msg = res.motivo === "sugestao" ? `Vinculado a «${res.doc.titulo}».` : `Esse PDF já está nos Materiais: vinculei «${res.doc.titulo}».`;
+      else msg = res.semCopia ? `Material criado só com o texto (o PDF original não foi guardado neste aparelho): «${res.doc.titulo}».` : `Material «${res.doc.titulo}» criado nos Materiais e vinculado.`;
+      if (res.semHash) msg += " Sem verificação de duplicado (arquivo grande demais).";
+      inserirChip(res.doc, rg, msg);
+    };
+    const escolherAcaoPdf = (f) => {
+      const tetos = tetosEfetivos();
+      const grande = f.size > tetos.copia;
+      return escolher(`O que fazer com «${f.name}»?`, [
+        { value: "extrair", label: "Extrair o texto para a página", desc: "O texto do PDF entra na página.", ico: "file-text" },
+        { value: "anexar", label: "Anexar aos Materiais e vincular", desc: grande ? `Este PDF tem ${tamanhoTexto(f.size)}: neste aparelho o Mentor guarda só o texto, não o arquivo original.` : "Cria o material (ou usa o que já existe) e põe um link para ele na página.", ico: "paperclip" },
+        { value: "vincular", label: "Vincular material já existente", desc: "Escolha um material da sua lista.", ico: "link" },
+      ], { lista: true, semBusca: true });
+    };
+    const importar = async (f, rg) => {
+      try {
+        if (ehPdf(f)) {
+          const acao = await escolherAcaoPdf(f);
+          if (!acao) return;
+          if (acao === "anexar") return await anexar(f, rg);
+          if (acao === "vincular") {
+            const id = await escolherMaterial(store.get(), "Vincular qual material a esta página?");
+            const doc = id && store.get().documentos.find((d) => d.id === id);
+            if (doc) inserirChip(doc, rg, `Material «${doc.titulo}» vinculado.`);
+            return;
+          }
+        }
+        const texto = ehDocx(f) ? null : await lerArquivoTexto(f, store.get().config, "um material de estudo: extraia o conteúdo na íntegra, na ordem de leitura");
+        const html = ehDocx(f) ? await docxParaHTML(f) : String(texto || "").trim() ? String(texto).trim().split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("") : "";
+        // D26: PDF sem texto (escaneado, sem IA ou com a IA falhando) não vira «sucesso» com a página vazia.
+        if (!html.trim()) return toast(ehPdf(f) ? `Não achei texto em «${f.name}». Se for escaneado, anexe aos Materiais.` : `Não achei texto em «${f.name}».`, "erro");
+        const res = ed._rtImport.inserirBlocos(sanitize(html), rg);
+        toast(`${onde(res && res.noPonto)}: conteúdo de «${f.name}».`, "ok");
+      } catch (err) { toast(`Não consegui ler «${f.name}»: ${err && err.message ? err.message : err}`, "erro"); }
+    };
     cont.querySelector(".cad-pagina [data-rt-arquivo]")?.addEventListener("change", async (e) => {
       const f = e.target.files && e.target.files[0];
       e.target.value = "";
+      if (!f) return; // seletor cancelado: a página não muda
+      const rg = ed._rtImport.selecao();
+      await importar(f, rg);
+    });
+    // M1: soltar ARQUIVO na página entra no ponto do soltar. Arrastar texto dentro da página segue o
+    // comportamento do navegador (só `Files` é interceptado).
+    const temArquivo = (e) => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"));
+    const pontoDoSoltar = (x, y) => {
+      if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+      const p = document.caretPositionFromPoint && document.caretPositionFromPoint(x, y);
+      if (!p) return null;
+      const rg = document.createRange(); rg.setStart(p.offsetNode, p.offset); rg.collapse(true); return rg;
+    };
+    const sairSoltar = () => ed.classList.remove("rt-soltar");
+    ed.addEventListener("dragenter", (e) => { if (temArquivo(e)) { e.preventDefault(); ed.classList.add("rt-soltar"); } });
+    ed.addEventListener("dragover", (e) => { if (!temArquivo(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; ed.classList.add("rt-soltar"); });
+    ed.addEventListener("dragleave", (e) => { if (!ed.contains(e.relatedTarget)) sairSoltar(); });
+    ed.addEventListener("drop", (e) => {
+      if (!temArquivo(e)) return;
+      e.preventDefault();
+      sairSoltar();
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
       if (!f) return;
-      try {
-        const html = ehDocx(f)
-          ? await docxParaHTML(f)
-          : (await lerArquivoTexto(f, store.get().config, "um material de estudo: extraia o conteúdo na íntegra, na ordem de leitura")).split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-        if (!html.trim()) return toast("Não achei texto nesse arquivo.", "erro");
-        ed.insertAdjacentHTML("beforeend", sanitize(html));
-        salvar();
-        toast(`Conteúdo de «${f.name}» trazido para a página.`, "ok");
-      } catch (err) { toast(`Não consegui ler «${f.name}»: ${err && err.message ? err.message : err}`, "erro"); }
+      const rg = pontoDoSoltar(e.clientX, e.clientY);
+      importar(f, rg && ed.contains(rg.startContainer) ? rg : null);
     });
     tit.addEventListener("input", () => {
       cont.querySelectorAll(`[data-tit-pag="${CSS.escape(r.id)}"]`).forEach((x) => { x.textContent = tit.value.trim() || "Sem título"; });
