@@ -51,6 +51,7 @@ const semear = (p) => p.evaluate(() => {
   for (const r of [...st.get().resumos]) st.removerResumo(r.id);
   for (const c of [...(st.get().cadernos || [])]) if (!c.entrada) st.removerCaderno(c.id);
   localStorage.removeItem("mentor_mat_aviso_sync_v1");
+  localStorage.removeItem("mentor_compat_aviso_sync_v2"); // Etapa 4 (M6): o aviso passou a ter a chave nova
   const c = st.addCaderno("Matemática (sintético)", null);
   const ids = { c: c.id };
   ids.p = st.addResumo({ titulo: "Fórmulas coladas", cadernoId: c.id, conteudoHTML: "<p>Anotações de fórmulas.</p>" }).id;

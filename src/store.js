@@ -3696,7 +3696,7 @@ export const store = {
   },
 
   // ---------- documentos ----------
-  addDocumento({ topicoId, topicoIds, titulo, texto, origem, pdfData, paginas, imgData, estrutura, disciplinaId, cursoNome, semDisciplina }) {
+  addDocumento({ topicoId, topicoIds, titulo, texto, origem, pdfData, paginas, imgData, estrutura, disciplinaId, cursoNome, semDisciplina, sha256, pdfNaoGuardado }) {
     const tops = Array.isArray(topicoIds) ? topicoIds.filter(Boolean) : topicoId ? [topicoId] : [];
     const doc = {
       id: uid("doc"),
@@ -3726,6 +3726,9 @@ export const store = {
       selo: "verde",
       criadoEm: nowISO(),
     };
+    // Etapa 4 (M4): SHA-256 do arquivo (deduplicação) e o motivo de o PDF não ter sido guardado.
+    if (sha256 && /^[0-9a-f]{64}$/.test(sha256)) doc.sha256 = sha256;
+    if (pdfNaoGuardado) doc.pdfNaoGuardado = String(pdfNaoGuardado);
     recomputarTextoDoc(doc);
     state.documentos.push(doc);
     guardarBinarioDoc(doc, pdfData, imgData); // assíncrono: o estado não espera o binário
@@ -3883,6 +3886,14 @@ export const store = {
     return d;
   },
   // Renomear o material sem trocar o arquivo (o "Atualizar" só renomeia junto com a reimportação).
+  // Etapa 4 (M4, caso b): o material antigo ganha o SHA-256 quando o hash do PDF guardado casa.
+  marcarHashDocumento(id, sha256) {
+    const d = state.documentos.find((x) => x.id === id);
+    if (!d || !/^[0-9a-f]{64}$/.test(String(sha256 || "")) || d.sha256 === sha256) return d || null;
+    d.sha256 = sha256;
+    commit();
+    return d;
+  },
   renomearDocumento(id, titulo) {
     const d = state.documentos.find((x) => x.id === id);
     const t = String(titulo || "").trim();
@@ -4065,7 +4076,7 @@ export const store = {
     e.code = "CONTEUDO_INDISPONIVEL";
     throw e;
   },
-  async garantirConteudoDoc(docId) {
+  async garantirConteudoDoc(docId, { silencioso = false } = {}) {
     const d = state.documentos.find((x) => x.id === docId);
     if (!d) return { ok: false, motivo: "sem-doc" };
     if (!this.conteudoPendente(d) && !this.conteudoDesatualizado(d)) return { ok: true, jaTinha: true };
@@ -4075,7 +4086,7 @@ export const store = {
     // caminhos de uma vez: chat, telas, atalhos.
     const avisar = (fase, extra) => {
       try {
-        window.dispatchEvent(new CustomEvent("mentor:conteudo", { detail: { fase, titulo: d.titulo, ...extra } }));
+        window.dispatchEvent(new CustomEvent("mentor:conteudo", { detail: { fase, titulo: d.titulo, silencioso, ...extra } }));
       } catch (_) {}
     };
     avisar("baixando");

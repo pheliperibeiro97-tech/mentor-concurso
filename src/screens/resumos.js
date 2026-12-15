@@ -8,6 +8,7 @@ import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { lerArquivoTexto } from "../pdf.js";
+import { normalizarChips } from "../doc-link.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { montarMarcacao } from "../marcacao.js";
@@ -646,6 +647,9 @@ export function sanitize(html) {
     n.removeAttribute("data-tex");
     n.classList.remove("rt-math", "rt-math-block");
   });
+  // Etapa 4 (M5): material vinculado. data-doc-id só em span.rt-doc-link e com id válido
+  // (/^[a-z0-9_-]{4,64}$/i); o conteúdo vira só o texto (o título). Fora disso, texto comum.
+  normalizarChips(tpl.content);
   // Some com conteúdo e tudo: o que está aqui dentro não é texto de resumo.
   tpl.content.querySelectorAll([...TAGS_APAGAR].join(",")).forEach((n) => n.remove());
   // Varre de dentro para fora: desembrulhar um pai antes moveria os filhos e a lista viva
@@ -661,6 +665,8 @@ export function sanitize(html) {
       if (nome === "open" && tag === "details") continue;
       // data-tex: só no nó de fórmula (já validado acima); em qualquer outra tag, some.
       if (nome === "data-tex" && ((tag === "span" && n.classList.contains("rt-math")) || (tag === "div" && n.classList.contains("rt-math-block")))) continue;
+      // data-doc-id: só no chip (já validado por normalizarChips). contenteditable nunca passa.
+      if (nome === "data-doc-id" && tag === "span" && n.classList.contains("rt-doc-link")) continue;
       if (!ATTRS_OK.has(nome)) { n.removeAttribute(a.name); continue; }
       if (nome === "class") {
         const ok = a.value.split(/\s+/).filter((c) => CLASSE_OK.test(c));
