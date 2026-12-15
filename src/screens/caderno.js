@@ -138,7 +138,7 @@ function paginaHTML(st, r) {
       <button type="button" class="btn btn-ghost btn-sm cad-imprimir" data-action="cad-pdf" aria-label="Imprimir ou salvar em PDF" data-tip="Imprimir ou salvar em PDF">${icone("printer")}<span class="cad-imprimir-txt">Imprimir</span></button>
       <button type="button" class="btn btn-ghost btn-sm cad-mais" data-action="cad-pag-menu" aria-label="Mais ações da página">${icone("ellipsis")}</button>
     </div>
-    <input class="cad-titulo" data-cad-titulo value="${esc(/^(Resumo sem título|Sem título)$/.test(r.titulo || "") ? "" : r.titulo || "")}" placeholder="Sem título" aria-label="Título da página" />
+    <textarea class="cad-titulo" data-cad-titulo rows="1" placeholder="Sem título" aria-label="Título da página">${esc(/^(Resumo sem título|Sem título)$/.test(r.titulo || "") ? "" : r.titulo || "")}</textarea>
     <div class="cad-meta small">
       <button type="button" class="cad-chip-vinc${top || disc ? "" : " vazio"}" data-action="cad-vincular" ${top ? `data-tip="${esc((disc ? disc.nome + " · " : "") + top.nome)}"` : ""}>${icone("tag")} <span class="cad-chip-txt">${top ? esc((disc ? disc.nome + " · " : "") + nomeTopicoCurto(top.nome)) : disc ? esc(disc.nome) : "Vincular a um tópico"}</span></button>
       ${selo}
@@ -294,7 +294,33 @@ export function renderCaderno(cont, app) {
       const rg = pontoDoSoltar(e.clientX, e.clientY);
       importar(f, rg && ed.contains(rg.startContainer) ? rg : null);
     });
+    // Frente 60 (P1): o título é um <textarea> de várias linhas que cresce com o texto (o título
+    // inteiro fica visível), mas continua sendo uma linha só: quebra colada vira espaço na hora.
+    const ajustarTitulo = () => { tit.style.height = "auto"; tit.style.height = tit.scrollHeight + "px"; };
+    let larguraTitulo = 0;
+    // A largura muda com a janela E ao recolher/mostrar a lateral (cad-lado, que não dispara resize).
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => { const w = tit.clientWidth; if (w && w !== larguraTitulo) { larguraTitulo = w; ajustarTitulo(); } }).observe(tit);
+    ajustarTitulo();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (tit.isConnected) ajustarTitulo(); });
+    // Colar ou inserir texto com quebra: entra já limpo, ANTES da inserção (o cursor fica logo depois
+    // do texto e o desfazer continua funcionando). Medido: depois da inserção, o Chromium conta o
+    // «\r\n» colado como 2 posições no cursor e 1 no valor, e o cursor ficaria um caractere adiante.
+    tit.addEventListener("beforeinput", (e) => {
+      const txt = e.data ?? (e.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
+      if (txt == null || !/[\r\n]/.test(txt)) return;
+      e.preventDefault();
+      const limpo = txt.replace(/[\r\n]+/g, " ");
+      if (!document.execCommand("insertText", false, limpo)) { tit.setRangeText(limpo, tit.selectionStart, tit.selectionEnd, "end"); tit.dispatchEvent(new Event("input", { bubbles: true })); }
+    });
     tit.addEventListener("input", () => {
+      // Reserva (caminhos sem beforeinput, como arrastar texto): limpa o valor e põe o cursor no fim do trecho.
+      if (/[\r\n]/.test(tit.value)) {
+        const resto = tit.value.length - tit.selectionEnd;
+        tit.value = tit.value.replace(/[\r\n]+/g, " ");
+        const fim = Math.max(0, Math.min(tit.value.length, tit.value.length - resto));
+        tit.setSelectionRange(fim, fim);
+      }
+      ajustarTitulo();
       cont.querySelectorAll(`[data-tit-pag="${CSS.escape(r.id)}"]`).forEach((x) => { x.textContent = tit.value.trim() || "Sem título"; });
       salvar();
     });

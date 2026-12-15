@@ -8028,7 +8028,8 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 :root[data-tema="escuro"] :is(.rt-mk-rosa .rt-tx-vermelho, .rt-tx-vermelho .rt-mk-rosa) { color: rgb(255 127 126); }
 [data-tema="escuro"] .rt-mk-amarelo { background: rgb(250 204 21 / .32); } [data-tema="escuro"] .rt-mk-verde { background: rgb(34 197 94 / .3); }
 [data-tema="escuro"] .rt-mk-azul { background: rgb(59 130 246 / .34); } [data-tema="escuro"] .rt-mk-rosa { background: rgb(236 72 153 / .3); }
-.rt-tx-vermelho { color: rgb(220 38 38); } .rt-tx-azul { color: rgb(37 99 235); } .rt-tx-verde { color: rgb(21 128 61); } .rt-tx-roxo { color: rgb(147 51 234); }
+/* Frente 60 (P3): vermelho do tema claro 4% mais escuro, mesmo matiz: ≥ 4,5:1 também na lista (4,66) e no Caderno (4,96). */
+.rt-tx-vermelho { color: rgb(211 36 36); } .rt-tx-azul { color: rgb(37 99 235); } .rt-tx-verde { color: rgb(21 128 61); } .rt-tx-roxo { color: rgb(147 51 234); }
 [data-tema="escuro"] .rt-tx-vermelho { color: rgb(248 113 113); } [data-tema="escuro"] .rt-tx-azul { color: rgb(147 197 253); } [data-tema="escuro"] .rt-tx-verde { color: rgb(74 222 128); } [data-tema="escuro"] .rt-tx-roxo { color: rgb(216 180 254); }
 /* Menu «/». */
 .rt-slash-menu { position: fixed; z-index: var(--z-tooltip); width: 250px; max-height: 310px; overflow-y: auto; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); }
@@ -8037,6 +8038,16 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 .rt-slash-item.on, .rt-slash-item:hover { background: var(--surface-2); }
 .rt-slash-vazio { padding: 8px 10px; }
 @media (max-width: 700px) { .rt-dica { display: none; } .rt-toolbar { flex-wrap: nowrap; overflow-x: auto; } }
+/* Frente 60 (P2): no celular com toque, alvos de 44 × 44 px. Os botões crescem; as amostras de cor ficam
+   desenhadas em 24 × 24 px, e a área de toque é o ::after (não pintado, então o background inline
+   das amostras não interfere). Com 20 px entre amostras, os alvos vizinhos se encostam sem se sobrepor. */
+@media (max-width: 700px) and (pointer: coarse) {
+  .rt-btn { min-width: 44px; height: 44px; }
+  .rt-grupo { gap: 20px; padding: 0 10px; }
+  .rt-swatch { position: relative; width: 24px; height: 24px; border-radius: 6px; }
+  .rt-swatch::after { content: ""; position: absolute; inset: -11px; }
+  .rt-swatch:hover { transform: none; }
+}
 /* Expressão matemática (v0.27): painel com expoente, índice e símbolos. Os símbolos em fonte de
    texto (Inter tem − × ÷ ≤ ≥ √ π); a grade é de 8 colunas, que é também o passo das setas ↑ ↓. */
 .rt-mat { position: fixed; z-index: var(--z-tooltip); width: min(344px, calc(100vw - 16px)); padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); display: grid; gap: 10px; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; }
@@ -8098,7 +8109,9 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 .cad-pag-topo { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .cad-caminho { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cad-voltar { display: none; align-items: center; gap: 4px; }
-.cad-titulo { width: 100%; border: 0; background: transparent; color: var(--text); font-weight: 700; font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; font-family: inherit; letter-spacing: -0.02em; padding: 6px 0; outline: none; }
+.cad-titulo { width: 100%; border: 0; background: transparent; color: var(--text); font-weight: 700; font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; font-family: inherit; letter-spacing: -0.02em; padding: 6px 0; outline: none; display: block; resize: none; overflow: hidden; }
+/* Frente 60 (P1): no celular, 20 px explícitos (a regra geral de campos do celular, de 16 px, não vale aqui; continua ≥ 16 px, então o iOS não amplia ao focar). */
+@media (max-width: 700px) { .cad-titulo { font-size: 1.25rem; } }
 .cad-titulo::placeholder { color: var(--muted); opacity: .6; }
 .cad-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 14px; }
 .cad-chip-vinc { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent; color: var(--text-2); font-weight: 500; font-size: var(--fs-2xs); line-height: 1; font-family: inherit; cursor: pointer; }
