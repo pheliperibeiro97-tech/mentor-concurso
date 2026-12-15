@@ -12,6 +12,7 @@
 // `partes` (cada uma cabe num pedido à IA) — os geradores dividem a quantidade entre as partes.
 import { MARCA, tirarConhecidas, separarPaginas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, erroSemTeoria, comFormulasTex } from "./questoes-reais.js";
 import { semSumario, usosPorParte, pareceQuestao } from "./partes-material.js";
+import { marcarComplementos } from "./complementos.js";
 import { termosDoFoco, pontuar } from "./relevancia.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { carregarTranscricao, transcricaoEmMemoria, trechosParaBusca, fmtTempo } from "./transcricao.js";
@@ -165,7 +166,9 @@ export async function trechosDaFonte(store, fonte, arquivos = {}, { semQuestoes 
     const r = (st.resumos || []).find((x) => x.id === id);
     if (!r) return [];
     const ext = semQuestoes ? (h) => separarQuestoes(linhasDeHTML(h)).texto : stripHTML;
-    return fatiar(paraIA ? comFormulasTex(r.conteudoHTML, ext) : ext(r.conteudoHTML), r.titulo || "Resumo");
+    // Etapa 5 (§13.4): fora dos prompts, o único leitor deste ramo com resumo é «Organizar sem IA»
+    // (compila sem IA): o complemento segue marcado como texto, para não virar material.
+    return fatiar(paraIA ? comFormulasTex(r.conteudoHTML, ext) : ext(marcarComplementos(r.conteudoHTML)), r.titulo || "Resumo");
   }
   if (tipo === "aula") {
     const g = (st.gravacoes || []).find((x) => x.id === id);

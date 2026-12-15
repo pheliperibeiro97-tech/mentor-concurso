@@ -10,6 +10,7 @@
 // Puro: usado pelo ia-provider, pelo store e pelos testes.
 import { normalizar, radicais, jaccard, contido } from "./flashcards-fonte.js";
 import { normalizarDificuldade } from "./niveis.js";
+import { semComplementos } from "./complementos.js";
 import { temJurisprudencia, jurisprudenciaForaDaFonte, temTrechoInterpretavel, MODALIDADES_VERIFICAVEIS } from "./modalidades-banca.js";
 
 export const ALTERNATIVAS_MC = 4;
@@ -299,6 +300,7 @@ export function normasForaDaFonte(texto, fonte) {
 
 // Motivo de falta de apoio, ou "". `texto` é o que a questão afirma como verdadeiro.
 function semApoio(trecho, texto, fonte) {
+  fonte = semComplementos(fonte); // Etapa 5 (§13.4): complemento da IA não é apoio
   if (!trecho) return "não indicou o trecho de apoio";
   if (!trechoLiteral(trecho, fonte)) return "o trecho de apoio não está na fonte";
   const fora = normasForaDaFonte(texto, fonte);

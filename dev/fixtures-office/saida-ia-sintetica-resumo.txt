@@ -1,0 +1,12 @@
+```html
+<h3>Cláusula penal</h3>
+<p>A <b>cláusula penal</b> é a pena convencionada para o caso de o devedor, culposamente, deixar de cumprir a obrigação ou se constituir em mora (art. 408).</p>
+<p>Pode referir-se à <b>inexecução completa</b>, a alguma cláusula especial ou simplesmente à <b>mora</b> (art. 409). <mark>O valor da cominação não pode exceder o da obrigação principal (art. 412).</mark></p>
+<blockquote><b>Atenção:</b> o juiz deve reduzir a penalidade equitativamente se a obrigação foi cumprida em parte ou se o montante for manifestamente excessivo (art. 413).</blockquote>
+<h3>Compensatória e moratória</h3>
+<p><mark>Na compensatória, o credor escolhe</mark> entre exigir a pena ou o cumprimento (art. 410). <mark style="background:#f88">Na moratória, pode exigir a pena junto com a obrigação principal</mark> (art. 411). <mark>Para exigir a pena, não é preciso alegar prejuízo</mark> (art. 416).</p>
+<h4>Indenização suplementar</h4>
+<p>Ainda que o prejuízo exceda a pena, o credor <span class="rt-tx-vermelho">não pode exigir indenização suplementar</span> se isso não foi convencionado; se foi, a pena vale como <span class="rt-mk-verde">mínimo da indenização</span> (art. 416, parágrafo único).</p>
+<table><tr><th>Espécie</th><th>O que o credor pode exigir</th></tr><tr><td>Compensatória</td><td>a pena <b>ou</b> o cumprimento</td></tr><tr><td>Moratória</td><td>a pena <b>e</b> o cumprimento</td></tr></table>
+<p>**Para lembrar:** a cláusula penal não exige prova de prejuízo.</p>
+```

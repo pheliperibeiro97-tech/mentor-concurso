@@ -5,6 +5,7 @@
 //    vocabulário que a fonte não tem (a régua é lexical: pega acréscimo, não prova a verdade).
 // Puro: usado pelo ia-provider (antes de devolver), pelo store e pelos testes.
 import { normalizarDificuldade } from "./niveis.js";
+import { semComplementos } from "./complementos.js";
 
 const STOP = new Set(("a o e de da do das dos em no na nos nas um uma uns umas para por com sem que se " +
   "ao aos à às ou como mais menos sua seu suas seus qual quais quando onde porque pelo pela pelos pelas " +
@@ -76,6 +77,7 @@ export const LIMIAR_REPETIDO = 0.7;
 export const LIMIAR_REPETIDO_PAR = 0.6;
 
 export function semApoio(card, fonte) {
+  fonte = semComplementos(fonte); // Etapa 5 (§13.4): complemento da IA não é apoio
   if (card.trecho != null && !trechoNaFonte(card.trecho, fonte)) return "o trecho citado não está na fonte";
   const a = acrescimos(card, fonte);
   if (a.arts.length) return `cita ${a.arts.join(", ").replace(/art /g, "art. ")}, que a fonte não traz`;

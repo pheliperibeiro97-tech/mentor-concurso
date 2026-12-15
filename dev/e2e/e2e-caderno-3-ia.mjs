@@ -8,6 +8,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { abrirPerfil } from "./perfil.mjs";
 import { popular } from "./popular.mjs";
+import { MARCA_INI, MARCA_FIM, REGRA_COMPLEMENTO } from "../../src/complementos.js";
+// Etapa 5 (§14, parecer da auditora): COMPLEMENTO=1 acrescenta um bloco de complemento da IA às páginas
+// da fixture e confere, caso a caso, que todo pedido que leva o complemento o leva entre marcadores e com
+// a regra. Sem a variável, o teste é o da Etapa 3, sem mudança.
+const COMPL = process.env.COMPLEMENTO === "1";
+const SO_NO_COMPL = "dobra automaticamente";
+const BLOCO_COMPL = '<blockquote class="rt-complemento"><p><b>Contexto:</b> Segundo a teoria da capivara contratual, a multa compensatória dobra automaticamente quando o devedor reside em zona rural.</p></blockquote>';
 
 const CANAL = process.env.E2E_CANAL || "msedge";
 const APP = process.env.E2E_APP || "http://localhost:1420";
@@ -124,6 +131,11 @@ const pag2 = await p.evaluate(({ c, t1 }) => window.app.store.addResumo({ titulo
 const salvo = await p.evaluate((id) => window.app.store.get().resumos.find((r) => r.id === id).conteudoHTML, ids.pag);
 ok("fixture: página salva com as 7 fórmulas desenhadas e a prosa", (salvo.match(/data-tex=/g) || []).length === 7 && salvo.includes(UNICO) && salvo.includes("discriminante"), `${(salvo.match(/data-tex=/g) || []).length} fórmulas; Bhaskara ${salvo.includes(UNICO)}; prosa ${salvo.includes("discriminante")}`);
 
+if (COMPL) {
+  const n = await p.evaluate(({ ids, pag2, BLOCO }) => { const st = window.app.store; let k = 0; for (const id of [ids.pag, ids.geo, pag2]) { const r = st.get().resumos.find((x) => x.id === id); if (!r) continue; st.editarResumo(id, { conteudoHTML: r.conteudoHTML + BLOCO }); k++; } return k; }, { ids, pag2, BLOCO: BLOCO_COMPL });
+  const salvoC = await p.evaluate((id) => window.app.store.get().resumos.find((r) => r.id === id).conteudoHTML, ids.pag);
+  ok("COMPLEMENTO: bloco acrescentado às páginas da fixture (principal, Geometria, Juros)", n === 3 && salvoC.includes("rt-complemento") && (salvoC.match(/data-tex=/g) || []).length === 7, `${n} página(s)`);
+}
 // ---- critérios
 const corposDo = (c) => chamadas.filter((x) => x.caso === c);
 const temLatex = (t) => /\\\(|\\\[/.test(t) && t.includes(UNICO) && !/\bb 2\b/.test(t);
@@ -281,7 +293,18 @@ if (!SO.length || SO.includes("C12")) {
   ok("C12 o aluno abre a citação pela interface (clique real) e a janela mostra a página integral com o trecho", abriu && contem, det);
 }
 
-fs.writeFileSync(path.join(CORPOS, "_resumo.json"), JSON.stringify({ app: APP, chamadas: chamadas.map(({ caso, n, bytes }) => ({ caso, n, bytes })), externosAbortados: [...new Set(externos)], errosPagina: errosPag, resultados }, null, 2));
+let matrizCompl = null;
+if (COMPL) {
+  const dentro = (t) => { const k = t.indexOf(SO_NO_COMPL); if (k < 0) return false; const i = t.lastIndexOf(MARCA_INI, k), j = t.indexOf(MARCA_FIM, k); if (i < 0 || t.lastIndexOf(MARCA_FIM, k) >= i) return false; if (j > k) return true; const f = t.indexOf("\n\n", k); return t.slice(k, f < 0 ? undefined : f).trimEnd().endsWith("…"); };
+  matrizCompl = {};
+  for (const c of [...new Set(chamadas.map((x) => x.caso))]) {
+    const cs = chamadas.filter((x) => x.caso === c), com = cs.filter((x) => x.lido.includes(SO_NO_COMPL));
+    const marcados = com.filter((x) => dentro(x.lido) && x.lido.includes(REGRA_COMPLEMENTO));
+    matrizCompl[c] = { chamadas: cs.length, comComplemento: com.length, marcadosComRegra: marcados.length };
+    ok(`COMPLEMENTO ${c}: todo pedido que leva o complemento o leva entre marcadores e com a regra`, marcados.length === com.length, com.length ? `${marcados.length}/${com.length} pedido(s) marcados com a regra` : `complemento AUSENTE dos ${cs.length} pedido(s): não verificado neste caso`);
+  }
+}
+fs.writeFileSync(path.join(CORPOS, "_resumo.json"), JSON.stringify({ app: APP, complemento: COMPL, matrizComplemento: matrizCompl, chamadas: chamadas.map(({ caso, n, bytes }) => ({ caso, n, bytes })), externosAbortados: [...new Set(externos)], errosPagina: errosPag, resultados }, null, 2));
 ok("nenhuma requisição externa além do Gemini simulado", externos.length === 0, [...new Set(externos)].join(", "));
 console.log(`\n${certos} OK · ${falhas} FALHA · ${chamadas.length} chamadas simuladas · erros de página: ${errosPag.length}`);
 await ctx.close();

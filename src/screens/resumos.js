@@ -6,6 +6,8 @@ import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir
 import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
+import { selecaoComComplementos, textoSimplesDaCopia, tirarRotulosCopiados } from "../complementos.js";
+import { matParaLeve } from "../matematica.js";
 import { icone } from "../icones.js";
 import { lerArquivoTexto } from "../pdf.js";
 import { normalizarChips } from "../doc-link.js";
@@ -55,6 +57,23 @@ function nomeTopicoCurtoLista(nome) {
 }
 
 export default function renderResumos(root, app) {
+  // Etapa 5 (§13.3): copiar da leitura da lista leva a identificação dos complementos da IA.
+  if (!root._copiaComplemento) {
+    root._copiaComplemento = true;
+    root.addEventListener("copy", (e) => {
+      const s = getSelection();
+      if (!s.rangeCount || s.isCollapsed) return;
+      const n = s.getRangeAt(0).commonAncestorContainer;
+      const el = n.nodeType === 1 ? n : n.parentElement;
+      if (!el || !(el.closest(".resumo-corpo") || el.querySelector(".resumo-corpo blockquote.rt-complemento"))) return;
+      const d = selecaoComComplementos(s.getRangeAt(0));
+      if (!d) return;
+      matParaLeve(d);
+      e.preventDefault();
+      e.clipboardData.setData("text/html", d.innerHTML);
+      e.clipboardData.setData("text/plain", textoSimplesDaCopia(d));
+    });
+  }
   const { store } = app;
   const st = store.get();
   // Foco num resumo específico (Dossiê): limpa busca/filtro e rola até ele.
@@ -419,7 +438,7 @@ function resumoHTML(st, r) {
   const topico = r.topicoId ? st.topicos.find((t) => t.id === r.topicoId) : null;
   const vinc = topico
     ? `<button class="tag-topico lnk" data-action="ir-dossie" data-top="${topico.id}" data-tip="${esc(nomeTopico(st, topico))}">${esc(nomeTopicoCurtoLista(nomeTopico(st, topico)))}</button>`
-    : `<span class="tag-topico">${esc(vinculoNome(st, r))}</span>`;
+    : disciplinaDe(st, r) ? `<span class="tag-topico">${esc(disciplinaDe(st, r).nome)}</span>` : ""; // Etapa 5 (M7): sem vínculo (pelo id), sem selo
   // (Onda 6) o caderno aparece junto, quando o resumo está num.
   const cadR = r.cadernoId ? (st.cadernos || []).find((c) => c.id === r.cadernoId) : null;
   const vencida = !!(r.revisao && r.revisao.proxima <= todayISO());
@@ -428,7 +447,7 @@ function resumoHTML(st, r) {
   const ocultar = vencida && modo === "recordar" && !revelado; // active recall: esconde até revelar
   const temTexto = !!textoPuro(r.conteudoHTML).trim();
   // Prévia compacta do conteúdo (2-3 linhas via line-clamp); o texto completo abre num <details>.
-  const previa = temTexto ? esc(previaTexto(r.conteudoHTML)) : "";
+  const previa = temTexto ? esc(previaTexto(r.conteudoHTML, { separarTitulos: true })) : "";
   return `
     <div class="card resumo-item ${vencida ? "resumo-revisar" : ""}" data-foco-id="${r.id}">
       <div class="resumo-head">
@@ -437,7 +456,6 @@ function resumoHTML(st, r) {
         ${vinc}${cadR ? ` <span class="tag-caderno small" data-tip="Caderno">${icone("folder-open")} ${esc(cadR.nome)}</span>` : ""}
         <span class="spacer"></span>
         ${r.revisao && r.revisao.proxima && !vencida ? `<span class="muted small" data-tip="Próxima revisão espaçada desta página">${icone("alarm-clock")} Revisar em ${fmtData(r.revisao.proxima)}</span>` : `<span class="muted small" data-tip="Criada em">${fmtData(r.data)}</span>`}
-      </div>
       <div class="resumo-acoes">
         <details class="resumo-menu">
           <summary class="lnk" data-tip="Mais ações">${icone("ellipsis")}</summary>
@@ -459,6 +477,7 @@ function resumoHTML(st, r) {
             <button class="lnk lnk-danger" data-action="remover" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Remover este resumo.">${icone("x")} Remover</button>
           </div>
         </details>
+      </div>
       </div>
       ${ligacoesHTML(st, r)}
       ${revisaoResumoHTML(r, vencida, modo, revelado)}
@@ -583,6 +602,10 @@ function nomeTopico(st, t) {
   const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
   return `${d ? d.nome + " · " : ""}${t.nome}`;
 }
+// Etapa 5 (M7): a disciplina vinculada pelo id (existe o registro); null se não houver vínculo.
+function disciplinaDe(st, r) {
+  return r.disciplinaId ? (st.disciplinas || []).find((x) => x.id === r.disciplinaId) || null : null;
+}
 function vinculoNome(st, r) {
   const t = r.topicoId ? st.topicos.find((x) => x.id === r.topicoId) : null;
   if (t) return nomeTopico(st, t);
@@ -593,10 +616,13 @@ function vinculoNome(st, r) {
 // não disparam durante a extração — um div solto executaria onerror de conteúdo hostil.
 // Prévia do cartão: separa os blocos (título, parágrafo, item) com espaço — sem isso
 // «<h3>Conceito</h3><p>A prescrição…» virava «ConceitoA prescrição…».
-export function previaTexto(html) {
+// Etapa 5 (M5): `separarTitulos` põe « · » depois de cada título (só no cartão da lista). Sem a opção,
+// a saída é a de sempre: a busca da árvore do Caderno procura o termo neste texto.
+export function previaTexto(html, { separarTitulos = false } = {}) {
   const tpl = document.createElement("template");
-  tpl.innerHTML = String(html || "").replace(/<\/(p|h[1-6]|li|div|blockquote|summary|tr|td|th|pre)>|<br\s*\/?>/gi, (m) => m + " ");
-  return (tpl.content.textContent || "").replace(/\s+/g, " ").trim();
+  tpl.innerHTML = String(html || "").replace(/<\/(p|h[1-6]|li|div|blockquote|summary|tr|td|th|pre)>|<br\s*\/?>/gi, (m) => m + (separarTitulos && /^<\/h[1-6]/i.test(m) ? " · " : " "));
+  const t = (tpl.content.textContent || "").replace(/\s+/g, " ").trim();
+  return separarTitulos ? t.replace(/^(?:·\s*)+/, "").replace(/(?:\s*·)+\s*$/, "").replace(/(\s·)(?:\s·)+/g, "$1") : t;
 }
 function textoPuro(html) {
   const tpl = document.createElement("template");
@@ -637,6 +663,7 @@ const hrefSeguro = urlSegura;
 export function sanitize(html) {
   const tpl = document.createElement("template");
   tpl.innerHTML = html || "";
+  tirarRotulosCopiados(tpl.content); // Etapa 5 (§13.3): o rótulo vem do CSS, nunca do HTML guardado
   // Etapa 3: fórmula desenhada. O conteúdo de .rt-math / .rt-math-block é SEMPRE recalculado a
   // partir de data-tex (um fallback forjado, que diga outra coisa, não sobrevive; o DOM do KaTeX
   // não é gravado). Acima de 2.000 caracteres, ou sem LaTeX, o nó vira texto comum.
