@@ -1403,8 +1403,12 @@ export function imprimir(titulo, htmlInterno, opts = {}) {
     window.removeEventListener("afterprint", limpar);
   };
   window.addEventListener("afterprint", limpar);
-  window.print();
-  setTimeout(limpar, 1500); // fallback caso afterprint não dispare
+  // Etapa 3: as fórmulas do que vai ser impresso são desenhadas ANTES de abrir a impressão
+  // (sem fórmula, nada do KaTeX é carregado e a impressão sai na hora, como antes).
+  const imprimirJa = () => { window.print(); setTimeout(limpar, 1500); }; // fallback caso afterprint não dispare
+  if (area.querySelector(".rt-math[data-tex], .rt-math-block[data-tex]")) {
+    import("./matematica.js").then((m) => m.hidratarMat(area)).catch(() => {}).then(imprimirJa);
+  } else imprimirJa();
 }
 
 // Modal de OPÇÕES DE IMPRESSÃO (reusado pelos botões "Imprimir" de cabeçalho): cada grupo

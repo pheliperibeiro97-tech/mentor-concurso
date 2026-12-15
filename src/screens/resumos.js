@@ -12,6 +12,7 @@ import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, it
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { montarMarcacao } from "../marcacao.js";
 import { toolbarHTML, ligarEditor, htmlDoEditor } from "../editor-rico.js";
+import { latexParaHTML, texValido } from "../colar-matematica.js";
 import { renderCaderno, abrirPaginaNoCaderno } from "./caderno.js";
 
 let marcarAberto = new Set(); // ids de resumos com a marcação tricromática aberta
@@ -635,6 +636,16 @@ const hrefSeguro = urlSegura;
 export function sanitize(html) {
   const tpl = document.createElement("template");
   tpl.innerHTML = html || "";
+  // Etapa 3: fórmula desenhada. O conteúdo de .rt-math / .rt-math-block é SEMPRE recalculado a
+  // partir de data-tex (um fallback forjado, que diga outra coisa, não sobrevive; o DOM do KaTeX
+  // não é gravado). Acima de 2.000 caracteres, ou sem LaTeX, o nó vira texto comum.
+  tpl.content.querySelectorAll(".rt-math, .rt-math-block").forEach((n) => {
+    const tex = n.getAttribute("data-tex");
+    const ok = tex != null && texValido(tex) && ((n.tagName === "SPAN" && n.classList.contains("rt-math")) || (n.tagName === "DIV" && n.classList.contains("rt-math-block")));
+    if (ok) { n.innerHTML = latexParaHTML(tex); return; }
+    n.removeAttribute("data-tex");
+    n.classList.remove("rt-math", "rt-math-block");
+  });
   // Some com conteúdo e tudo: o que está aqui dentro não é texto de resumo.
   tpl.content.querySelectorAll([...TAGS_APAGAR].join(",")).forEach((n) => n.remove());
   // Varre de dentro para fora: desembrulhar um pai antes moveria os filhos e a lista viva
@@ -648,6 +659,8 @@ export function sanitize(html) {
     for (const a of [...n.attributes]) {
       const nome = a.name.toLowerCase();
       if (nome === "open" && tag === "details") continue;
+      // data-tex: só no nó de fórmula (já validado acima); em qualquer outra tag, some.
+      if (nome === "data-tex" && ((tag === "span" && n.classList.contains("rt-math")) || (tag === "div" && n.classList.contains("rt-math-block")))) continue;
       if (!ATTRS_OK.has(nome)) { n.removeAttribute(a.name); continue; }
       if (nome === "class") {
         const ok = a.value.split(/\s+/).filter((c) => CLASSE_OK.test(c));

@@ -108,13 +108,11 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   await p.keyboard.press("Enter"); await p.keyboard.type("10 ", { delay: 12 });
   await p.locator('.rt-toolbar [data-rt="math"]').dispatchEvent("mousedown"); await p.waitForTimeout(250);
   ok("botão Σ abre o painel de expressão", (await p.locator(".rt-mat").count()) === 1);
-  // v0.27f: o limite vem num resumo de uma linha; a lista completa fica num expansível fechado.
-  const resumoLim = await p.evaluate(() => { const d = document.querySelector(".rt-mat-limite"); return { tag: d.tagName, aberto: d.open, resumo: d.querySelector("summary").textContent.replace(/\s+/g, " ").trim() }; });
-  ok("painel Σ: limite em resumo curto, expansível fechado por padrão", resumoLim.tag === "DETAILS" && !resumoLim.aberto && /Fração, matriz e sistema ficam em linha\./.test(resumoLim.resumo) && /Ver limites$/.test(resumoLim.resumo), JSON.stringify(resumoLim));
-  await p.locator(".rt-mat-limite summary").click(); await p.waitForTimeout(150);
-  const limite = (await p.locator(".rt-mat-limite").innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("painel Σ diz o que o caderno desenha e o que ainda não (fração em linha, matriz e sistema não)", /em linha/.test(limite) && /Fração fica em linha/.test(limite) && /matriz em grade, chave de sistema[^.]*ainda não são desenhados/.test(limite) && /rótulo dela fica entre colchetes: \(a \+ b\) \[n\]/.test(limite), limite);
-  await p.locator(".rt-mat-limite summary").click(); await p.waitForTimeout(150);
+  // Etapa 3: o painel tem as abas «Fórmula» (LaTeX com prévia) e «Símbolos» (o painel de antes); a
+  // lista de limites («fração, matriz e sistema ficam em linha») saiu, porque agora são desenhados.
+  const abas = await p.evaluate(() => ({ sel: document.querySelector(".rt-mat [aria-selected='true']")?.dataset.aba, limite: !!document.querySelector(".rt-mat-limite"), campo: !!document.querySelector(".rt-mat .rt-mat-tex") }));
+  ok("painel Σ: abre na aba «Fórmula», com o campo LaTeX, e sem a lista de limites antiga", abas.sel === "formula" && abas.campo && !abas.limite, JSON.stringify(abas));
+  await p.locator('.rt-mat [data-aba="simbolos"]').click(); await p.waitForTimeout(150);
   await p.locator('.rt-mat [data-sim="÷"]').click(); await p.keyboard.type(" 2", { delay: 12 });
   ok("o símbolo do painel entra no ponto do cursor", /10 ÷ 2/.test((await ed.textContent()).replace(/\u00a0/g, " ")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(1500);
@@ -130,7 +128,8 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   // editor; o novo substitui o anterior, e «Entendi» fecha na hora.
   const avisosEditor = () => p.evaluate(() => [...document.querySelectorAll('.toast[data-grupo="editor"]')].map((t) => t.textContent));
   const antesCola = await avisosEditor();
-  await ed.evaluate((el) => { const dt = new DataTransfer(); dt.setData("text/plain", "Bhaskara: $$x = \\frac{-b}{2a}$$"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  // Etapa 3: LaTeX agora é desenhado (sem aviso); o que continua em linha é MathML sem anotação.
+  await ed.evaluate((el, h) => { const dt = new DataTransfer(); dt.setData("text/html", h); dt.setData("text/plain", "a/b"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, `<p>Sem anotação: <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math></p>`);
   await p.waitForTimeout(400);
   const depoisCola = await avisosEditor();
   ok("avisos do editor: o da fórmula substitui o da lista (um só na tela)", antesCola.length === 1 && /Virou lista/.test(antesCola[0]) && depoisCola.length === 1 && /colada (em|numa) linha|com ajustes/.test(depoisCola[0]), JSON.stringify({ antesCola, depoisCola }).slice(0, 220));
@@ -193,6 +192,8 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     simples: { html: "", txt: "Juros: $M = C(1+i)^n$ e soma $\\sum_{i=1}^{n} x_i$." },
     matriz: { html: "", txt: "Identidade: $$\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$$" },
     smallmatrix: { html: "", txt: "Pequena: $\\begin{smallmatrix} a & b \\\\ c & d \\end{smallmatrix}$ e alinhadas $$\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}$$" },
+    // Etapa 3: MathML sem anotação LaTeX continua em linha, com o aviso.
+    semanotacao: { html: `<p>Sem anotação: <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math> e <math><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></p>`, txt: "a/b e (1 0; 0 1)" },
   };
   // v0.27e: o aviso de fórmula é curto, com «Detalhes»; detalhes() abre o texto completo e o lê.
   const detalhes = async () => { const b = p.locator('.toast[data-grupo="editor"] .toast-acao', { hasText: "Detalhes" }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(350); } return avisos(); };
@@ -211,6 +212,8 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     await p.waitForTimeout(400);
     return ed.evaluate((e) => e.innerHTML.replace(/\u00a0/g, " "));
   };
+  // Etapa 3: o HTML que o editor salva (sem o desenho do KaTeX), para conferir as fórmulas guardadas.
+  const leve = () => p.evaluate(async () => (await import("/src/editor-rico.js")).htmlDoEditor(document.querySelector("[data-cad-editor]")).replace(/\u00a0/g, " "));
   const w = await colar("word");
   ok("colar do Word: a equação vem (antes sumia)", /M = C\(1 \+ i\)<sup>n<\/sup>/.test(w) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)/.test(w) && /∑<sub>i=1<\/sub><sup>n<\/sup> x<sub>i<\/sub>/.test(w), w.slice(0, 160));
   ok("colar do Word: sem imagem de reserva nem parágrafo vazio de quebras", !/<img/.test(w) && !/<p>\s*<\/p>/.test(w) && !/msEquation/.test(w));
@@ -219,21 +222,27 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   ok("colar de página com KaTeX: uma vez só, com expoente e índice (antes vinha duplicada e achatada)", /O montante é M = C\(1 \+ i\)<sup>n<\/sup>, e as raízes/.test(k) && !/katex/.test(k) && (k.match(/M = C/g) || []).length === 1, k.slice(0, 160));
   ok("colar de página com KaTeX: frações, raiz, limite e combinação legíveis", /C\(n, p\) = n!\/\(p!\(n − p\)!\)/.test(k) && /lim<sub>x→0<\/sub>/.test(k) && /∛27 = 3/.test(k));
   await avisos();
-  const l = await colar("latex");
+  await colar("latex"); await p.waitForTimeout(300);
+  const l = await leve();
   const avL = await avisos();
-  ok("colar com fração: avisa que a fração ficou em linha (v0.27c; curto desde a v0.27e)", /^Fração colada em linha\./i.test(avL), avL.slice(0, 160));
+  ok("colar LaTeX com fração (Etapa 3): a fração é desenhada, sem aviso de «em linha»", !/em linha|com ajustes/i.test(avL) && /<div class="rt-math-block" data-tex="x = \\frac\{-b \\pm \\sqrt\{b\^2-4ac\}\}\{2a\}">/.test(l), `${avL.slice(0, 100)} · ${l.slice(0, 160)}`);
   await colar("simples");
   const avS = await avisos();
   ok("colar só com expoente e índice: nenhum aviso (nada mudou de forma)", !/colada|Fórmula|Detalhes/.test(avS), avS.slice(0, 120));
-  const mz = await colar("matriz");
-  const avM = await detalhes();
-  ok("colar matriz: avisa que ficou numa linha só e que o caderno ainda não desenha", /a matriz ficou numa linha só[\s\S]*ainda não desenha/.test(avM), `${avM.slice(0, 160)} · ${mz.slice(0, 80)}`);
+  await colar("matriz"); await p.waitForTimeout(300);
+  const mz = await leve();
+  const avM = await avisos();
+  ok("colar matriz (Etapa 3): desenhada em grade, sem aviso", !/numa linha|com ajustes/.test(avM) && /rt-math-block" data-tex="\\begin\{pmatrix\}/.test(mz), `${avM.slice(0, 120)} · ${mz.slice(0, 120)}`);
   // v0.27d (auditoria do #139): smallmatrix era achatada sem aviso; alinhadas também avisam.
-  const sm = await colar("smallmatrix");
+  await colar("smallmatrix"); await p.waitForTimeout(300);
+  const sm = await leve();
+  const avSm0 = await avisos();
+  ok("colar smallmatrix e aligned (Etapa 3): desenhadas, sem aviso", !/numa linha|com ajustes/.test(avSm0) && /data-tex="\\begin\{smallmatrix\}/.test(sm) && /data-tex="\\begin\{aligned\}/.test(sm), `${avSm0.slice(0, 120)} · ${sm.slice(0, 160)}`);
+  const sa = await colar("semanotacao");
   const curtoSm = (await p.locator('.toast[data-grupo="editor"]').allTextContents()).join(" | ");
   const avSm = await detalhes();
   ok("aviso de fórmula: começa curto (uma frase + «Detalhes»)", /^Fórmula colada com ajustes\.Detalhes$/.test(curtoSm.trim()), curtoSm);
-  ok("colar smallmatrix e aligned: um aviso só, citando matriz e equações alinhadas", /a matriz e o sistema \(ou as equações alinhadas\) ficaram numa linha só/.test(avSm) && (avSm.match(/Fórmula colada/g) || []).length === 1 && /a b; c d/.test(sm) && /x = 1; y = 2/.test(sm), `${avSm.slice(0, 200)} · ${sm.slice(0, 120)}`);
+  ok("colar MathML sem anotação (fração e matriz): um aviso só, citando fração e matriz; continua em linha", /a fração ficou em linha/.test(avSm) && /a matriz ficou numa linha só/.test(avSm) && (avSm.match(/Fórmula colada/g) || []).length === 1 && /\(1 0; 0 1\)/.test(sa) && !/rt-math/.test(sa), `${avSm.slice(0, 200)} · ${sa.slice(0, 120)}`);
   // v0.27e (auditoria do #140): o rótulo da chave horizontal é do termo INTEIRO. Nos três caminhos
   // (LaTeX, MathML do KaTeX/MathJax, OMML do Word) sai «(termo) [rótulo]», nunca índice do último símbolo.
   const chave = await p.evaluate(async () => {
@@ -247,7 +256,8 @@ async function sessao({ w = 1366, h = 768 } = {}) {
     const limpo = (h) => limparColagem(h).replace(/<\/?p>/g, "").replace(/\u00a0/g, " ").trim();
     return { katexSob: limpo(katexSob), katexSobre: limpo(katexSobre), semRotulo: limpo(mathjaxSemRotulo), wordSob: limpo(word("limLow")), wordSobre: limpo(word("limUpp")) };
   });
-  ok("chave com rótulo, MathML (KaTeX, chave embaixo): «(a + b) [n]»", chave.katexSob === "(a + b) [n]", chave.katexSob);
+  // Etapa 3: com a anotação LaTeX, vira fórmula desenhada; o fallback linear guarda «(a + b) [n]».
+  ok("chave com rótulo, MathML do KaTeX (com anotação LaTeX): vira fórmula, e o fallback é «(a + b) [n]»", chave.katexSob === '<span class="rt-math" data-tex="\\underbrace{a+b}_{n}">(a + b) [n]</span>', chave.katexSob);
   ok("chave com rótulo, MathML (chave em cima): «(x + y) [2 termos]»", chave.katexSobre === "(x + y) [2 termos]", chave.katexSobre);
   ok("chave sem rótulo, MathML: só o termo, sem símbolo solto", chave.semRotulo === "a + b", chave.semRotulo);
   ok("chave com rótulo, Word (limLow e limUpp): «(a + b) [n]», nada em índice ou expoente", /Soma: \(a \+ b\) \[n\]$/.test(chave.wordSob) && /Soma: \(a \+ b\) \[n\]$/.test(chave.wordSobre) && !/<su[pb]>/.test(chave.wordSob + chave.wordSobre), JSON.stringify([chave.wordSob, chave.wordSobre]));
@@ -265,7 +275,7 @@ async function sessao({ w = 1366, h = 768 } = {}) {
   }, office);
   for (const [k, esp] of Object.entries(office.esperado)) ok(`chave, OMML do conversor do Office (${k}): «${esp}», sem índice nem expoente`, chaveReal[k] === esp && !/<su[pb]>/.test(chaveReal[k]), chaveReal[k]);
   ok("chave, MathML no formato do MathJax (<mrow> de um filho só em volta): «(a + b) [n]»", chaveReal.mathjaxOP === "(a + b) [n]", chaveReal.mathjaxOP);
-  ok("colar LaTeX em texto: vira expressão; «R$ 10,00» fica como dinheiro", /M = C\(1 \+ i\)<sup>n<\/sup>/.test(l) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)\./.test(l) && /R\$ 10,00 e R\$ 20,00/.test(l), l.slice(0, 200));
+  ok("colar LaTeX em texto: vira fórmula (nó com o LaTeX e o fallback linear); «R$ 10,00» fica como dinheiro", /<span class="rt-math" data-tex="M = C\(1\+i\)\^n">M = C\(1 \+ i\)<sup>n<\/sup><\/span>/.test(l) && /x = \(−b ± √\(b<sup>2<\/sup> − 4ac\)\)\/\(2a\)/.test(l) && /R\$ 10,00 e R\$ 20,00/.test(l), l.slice(0, 260));
   await p.evaluate(() => window.app.navigate("hoje")); await p.waitForTimeout(1200);
   const salvo = await p.evaluate(() => window.app.store.get().resumos.find((r) => r.titulo === "Colar word").conteudoHTML);
   ok("colar: a expressão colada fica salva", /<sup>n<\/sup>/.test(salvo) && /√/.test(salvo));
@@ -285,12 +295,13 @@ for (const [w, h, tema] of [[390, 844, "claro"], [360, 780, "claro"], [390, 844,
   const ed = p.locator("[data-cad-editor]");
   await ed.evaluate((e) => { e.focus(); const r = document.createRange(); r.selectNodeContents(e.lastElementChild); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.lastElementChild.scrollIntoView({ block: "end" }); });
   await p.keyboard.press("Enter");
-  await ed.evaluate((el) => { const dt = new DataTransfer(); dt.setData("text/plain", "Bhaskara: $$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$ e $$\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$$"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  // Etapa 3: o que continua em linha (e avisa) é MathML sem anotação LaTeX.
+  await ed.evaluate((el, h) => { const dt = new DataTransfer(); dt.setData("text/html", h); dt.setData("text/plain", "a/b e (1 0; 0 1)"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, `<p>Sem anotação: <math><mfrac><mi>a</mi><mi>b</mi></mfrac></math> e <math><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>1</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></p>`);
   await p.waitForTimeout(700);
   const m = await p.evaluate(() => {
     const t = document.querySelector('.toast[data-grupo="editor"]'); if (!t) return null;
     const rt = t.getBoundingClientRect();
-    const blocos = [...document.querySelectorAll("[data-cad-editor] p")].filter((x) => /Bhaskara|\(−b|\(1 0; 0 1\)/.test(x.textContent));
+    const blocos = [...document.querySelectorAll("[data-cad-editor] p")].filter((x) => /Sem anotação|\(1 0; 0 1\)/.test(x.textContent));
     const ult = blocos[blocos.length - 1]; const rf = ult ? ult.getBoundingClientRect() : null;
     return { alt: Math.round(rt.height), topo: Math.round(rt.top), formula: rf ? Math.round(rf.bottom) : null, txt: t.textContent };
   });
@@ -299,7 +310,7 @@ for (const [w, h, tema] of [[390, 844, "claro"], [360, 780, "claro"], [390, 844,
   await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(700);
   const d = await p.evaluate(() => { const t = document.querySelector('.toast[data-grupo="editor"]'); if (!t) return null; const blocos = [...document.querySelectorAll("[data-cad-editor] p")].filter((x) => /\(1 0; 0 1\)/.test(x.textContent)); const rf = blocos.length ? blocos[blocos.length - 1].getBoundingClientRect() : null; return { txt: t.textContent, alt: Math.round(t.getBoundingClientRect().height), topo: Math.round(t.getBoundingClientRect().top), formula: rf ? Math.round(rf.bottom) : null }; });
   ok(`aviso ${w} ${tema}: o detalhado também não cobre a fórmula colada`, d && d.formula != null && d.formula <= d.topo, JSON.stringify({ ...d, txt: undefined }));
-  ok(`aviso ${w} ${tema}: «Detalhes» abre o texto completo, que fecha com «Entendi»`, d && /a fração ficou em linha, como \(a \+ b\)\/c/.test(d.txt) && /a matriz ficou numa linha só/.test(d.txt) && /Entendi$/.test(d.txt), JSON.stringify(d).slice(0, 200));
+  ok(`aviso ${w} ${tema}: «Detalhes» abre o texto completo, que fecha com «Entendi»`, d && /a fração ficou em linha/.test(d.txt) && /a matriz ficou numa linha só/.test(d.txt) && /Entendi$/.test(d.txt), JSON.stringify(d).slice(0, 200));
   await p.locator('.toast[data-grupo="editor"] .toast-acao').click(); await p.waitForTimeout(400);
   ok(`aviso ${w} ${tema}: «Entendi» fecha`, (await p.locator('.toast[data-grupo="editor"]').count()) === 0);
   ok(`aviso ${w} ${tema}: sem erro de página`, !erros.length, erros[0] || "");
@@ -322,7 +333,7 @@ for (const [w, h] of [[390, 844], [360, 780]]) {
   await ctx.close();
 }
 
-// v0.27f: o painel Σ no celular não fica alto demais; os limites abrem sob demanda.
+// v0.27f: o painel Σ no celular não fica alto demais. Etapa 3: abas «Fórmula» e «Símbolos» no lugar da lista de limites.
 for (const [w, h, tema] of [[390, 844, "claro"], [390, 844, "escuro"], [360, 780, "claro"], [360, 780, "escuro"]]) {
   const { ctx, p, erros } = await sessao({ w, h });
   await p.evaluate((tm) => window.app.store.setConfig({ tema: tm }), tema);
@@ -332,12 +343,12 @@ for (const [w, h, tema] of [[390, 844, "claro"], [390, 844, "escuro"], [360, 780
   await p.locator(".cad-no-pag", { hasText: "Painel Σ" }).click(); await p.waitForTimeout(700);
   await p.locator("[data-cad-editor]").click();
   await p.locator('[data-rt="math"]').first().click(); await p.waitForTimeout(400);
-  const med = () => p.evaluate(() => { const r = document.querySelector(".rt-mat").getBoundingClientRect(); const s = document.querySelector(".rt-mat-limite summary").getBoundingClientRect(); const nav = document.querySelector(".mobile-bottombar"); const pe = nav && nav.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight; return { alt: Math.round(r.height), base: Math.round(r.bottom), janela: Math.round(pe), resumo: Math.round(s.height) }; });
+  const med = () => p.evaluate(() => { const r = document.querySelector(".rt-mat").getBoundingClientRect(); const nav = document.querySelector(".mobile-bottombar"); const pe = nav && nav.getClientRects().length ? nav.getBoundingClientRect().top : innerHeight; return { alt: Math.round(r.height), base: Math.round(r.bottom), topo: Math.round(r.top), janela: Math.round(pe) }; });
   const m = await med();
-  ok(`painel Σ ${w} ${tema}: fechado, no máximo 480 px (antes 572) e com o resumo tocável (≥ 44 px)`, m.alt <= 480 && m.base <= m.janela && m.resumo >= 44, JSON.stringify(m));
-  await p.locator(".rt-mat-limite summary").click(); await p.waitForTimeout(250);
+  ok(`painel Σ ${w} ${tema}: aba «Fórmula» no máximo 480 px e acima da barra de navegação`, m.alt <= 480 && m.topo >= 0 && m.base <= m.janela, JSON.stringify(m));
+  await p.locator('.rt-mat [data-aba="simbolos"]').click(); await p.waitForTimeout(250);
   const a2 = await med();
-  ok(`painel Σ ${w} ${tema}: «Ver limites» abre a lista e o painel continua acima da barra de navegação`, a2.alt > m.alt && a2.base <= a2.janela, JSON.stringify(a2));
+  ok(`painel Σ ${w} ${tema}: aba «Símbolos» também cabe acima da barra de navegação`, a2.alt <= 480 && a2.topo >= 0 && a2.base <= a2.janela, JSON.stringify(a2));
   ok(`painel Σ ${w} ${tema}: sem erro de página`, !erros.length, erros[0] || "");
   await ctx.close();
 }

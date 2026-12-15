@@ -7,7 +7,7 @@ import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao, faixaNivelFlashcard, resumoDescartes, NIVEIS_DIFICEIS, MAX_TENTATIVAS_FC, chaveSubpedidoFC } from "./flashcards-fonte.js";
-import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho } from "./questoes-reais.js";
+import { MARCA, tirarConhecidas, separarQuestoes, semMarcas, temTeoria, linhasDeHTML, teoriaDoDoc, trechoEmQuestao, erroSemTeoria, erroTrecho, resumoParaIA, comFormulasTex } from "./questoes-reais.js";
 import { MAX_PARTES, semSumario, dividir, escolherPartes, escolhaPorTopico, usosPorParte } from "./partes-material.js";
 import { termosDoFoco } from "./relevancia.js";
 import { abrirLote, loteAtual, cotasCE, consolidarLote, escolherParteReposicao, fatiasDeChamada, MAX_CHAMADAS_POR_LOTE, tirarRepetidos, avaliarQuestoes, semBanca, temaSemBanca, fatoGuardado } from "./questoes-conferencia.js";
@@ -1105,7 +1105,7 @@ const refDeDocs = (docs) => ({
 // Do tópico: os materiais que o cobrem e as páginas do Caderno.
 function refDeTopico(topicoId) {
   const d = refDeDocs(state.documentos.filter((x) => docCobre(x, topicoId)));
-  const h = state.resumos.filter((r) => r.topicoId === topicoId).map((r) => linhasDeHTML(r.conteudoHTML));
+  const h = state.resumos.filter((r) => r.topicoId === topicoId).map((r) => resumoParaIA(r.conteudoHTML)); // Etapa 3: o mesmo texto (com LaTeX) que o gerador do tópico recebe
   return { completo: [d.completo, ...h].join("\n"), teoria: [d.teoria, ...h.map((x) => separarQuestoes(x).texto)].join("\n") };
 }
 async function refDaFonte(store, id, tipo) {
@@ -7313,7 +7313,7 @@ export const store = {
   // Requer iaDisponivel(). Devolve {texto, selo}.
   async avaliarRecallTopico(topicoId, texto) {
     const t = state.topicos.find((x) => x.id === topicoId);
-    const ref = this.palavrasParaReler(topicoId);
+    const ref = this.palavrasParaReler(topicoId, { paraIA: true });
     return iaProv.avaliarRecall(state.config, { topico: t ? t.nome : "", referencia: ref ? ref.texto : "", texto });
   },
   // Exportações a partir da revisão de tópico (brain-dump + feedback da IA), vinculadas ao tópico.
@@ -7431,12 +7431,17 @@ export const store = {
     const s = sess[0];
     return s ? { ini: s.paginaInicial, fim: s.paginaFinal, sessaoId: s.id } : null;
   },
-  palavrasParaReler(topicoId, { soTeoria = false } = {}) {
+  palavrasParaReler(topicoId, { soTeoria = false, paraIA = false } = {}) {
     // 1ª escolha: palavras-chave 🟡 marcadas (tricromático, dir.4) nos itens do tópico.
     const chaves = this.palavrasChaveDoTopico(topicoId);
     if (chaves.length) return { fonte: "Palavras-chave marcadas (em amarelo)", texto: chaves.map((t) => "• " + t).join("\n") };
     const resumo = state.resumos.find((r) => r.topicoId === topicoId && stripHTML(r.conteudoHTML).trim());
-    if (resumo) return { fonte: "Resumo: " + (resumo.titulo || "sem título"), texto: soTeoria ? separarQuestoes(linhasDeHTML(resumo.conteudoHTML)).texto : stripHTML(resumo.conteudoHTML).trim() };
+    // Etapa 3: `paraIA` (geração na revisão do tópico e avaliação da recordação) leva as fórmulas em
+    // LaTeX; a tela e o erro manual seguem com o texto linear de sempre.
+    if (resumo) {
+      const ext = soTeoria ? (h) => separarQuestoes(linhasDeHTML(h)).texto : (h) => stripHTML(h).trim();
+      return { fonte: "Resumo: " + (resumo.titulo || "sem título"), texto: paraIA ? comFormulasTex(resumo.conteudoHTML, ext) : ext(resumo.conteudoHTML) };
+    }
     const docs = state.documentos.filter((d) => docCobre(d, topicoId) && (d.texto || "").trim());
     // Materiais que cobrem o tópico mas cujo conteúdo ainda está no cofre: sem isto a tela
     // afirmaria que não há o que reler, quando na verdade há — só não neste aparelho.
@@ -8792,7 +8797,7 @@ export const store = {
     }
     for (const r of state.resumos || []) {
       if (r.topicoId !== topicoId || !(r.conteudoHTML || "").trim()) continue;
-      const t = limparFonte(linhasDeHTML(r.conteudoHTML), true);
+      const t = limparFonte(resumoParaIA(r.conteudoHTML), true);
       if (t) {
         blocos.push(t);
         titulos.push(sanitizarTextoD5(rotuloParaIA(state, r.titulo), nomesConc) || "Resumo");
@@ -8997,7 +9002,7 @@ export const store = {
   // ---- RELAÇÕES TIPADAS entre notas (Onda 6; regras em src/relacoes.js) ----
   // Registro à parte: as notas não mudam. Sugerida pela IA → confirmada pelo aluno.
   _notaParaRelacao(r) {
-    const txt = String(r.conteudoHTML || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const txt = comFormulasTex(String(r.conteudoHTML || ""), (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).trim();
     return { id: r.id, titulo: r.titulo, texto: txt, topicoId: r.topicoId || null };
   },
   async sugerirRelacoesDe(resumoId) {
@@ -9458,7 +9463,7 @@ export const store = {
     const doTopico = state.documentos.filter((d) => docCobre(d, topicoId));
     await this.garantirConteudoDocs(doTopico.map((d) => d.id));
     const mats = doTopico.map((d) => (soTeoria ? teoriaDoDoc(d).texto : d.texto)).filter(Boolean);
-    const res = state.resumos.filter((r) => r.topicoId === topicoId).map((r) => (soTeoria ? separarQuestoes(linhasDeHTML(r.conteudoHTML)).texto : (r.conteudoHTML || "").replace(/<[^>]+>/g, " "))).filter(Boolean);
+    const res = state.resumos.filter((r) => r.topicoId === topicoId).map((r) => (soTeoria ? separarQuestoes(resumoParaIA(r.conteudoHTML)).texto : comFormulasTex(r.conteudoHTML || "", (h) => h.replace(/<[^>]+>/g, " ")))).filter(Boolean);
     // Cair no NOME do tópico é legítimo quando não há material nem resumo — é o modo sem fonte,
     // e o app rotula o resultado como tal. Deixa de ser legítimo quando o material EXISTE e só
     // não pôde ser baixado: aí o usuário pediu "a partir do meu material" e receberia o
@@ -9519,7 +9524,7 @@ export const store = {
   async gerarMapaMentalDeResumo(resumoId) {
     const r = state.resumos.find((x) => x.id === resumoId);
     if (!r) return null;
-    const texto = (r.conteudoHTML || "").replace(/<[^>]+>/g, " ").trim();
+    const texto = comFormulasTex(r.conteudoHTML || "", (h) => h.replace(/<[^>]+>/g, " ")).trim();
     if (!texto) return null;
     const arv = await iaProv.gerarMapaMental(state.config, { texto, contexto: r.titulo || nomeContexto(state, r.topicoId) });
     return this.addMapaMental({ titulo: arv.titulo || r.titulo, arvore: arv, topicoId: r.topicoId || null, origem: "resumo" });
@@ -9586,7 +9591,7 @@ export const store = {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
       const r = state.resumos.find((x) => x.id === id);
       if (!r) return [];
-      const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
+      const texto = resumoParaIA(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem (Etapa 3: fórmulas em LaTeX)
       if (!texto) return [];
       const fonte = { tipo: "resumo", id: r.id, titulo: "Resumo: " + r.titulo };
       const cards = await gerarDaTeoria("gerarFlashcards", {
@@ -9607,7 +9612,7 @@ export const store = {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
       const r = state.resumos.find((x) => x.id === id);
       if (!r) return [];
-      const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
+      const texto = resumoParaIA(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem (Etapa 3: fórmulas em LaTeX)
       if (!texto) return [];
       const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
       const qs = await gerarDaTeoria("gerarQuestoes", {
@@ -9623,7 +9628,7 @@ export const store = {
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { preSel: ["res:" + id] } }, async () => {
       const r = state.resumos.find((x) => x.id === id);
       if (!r) return [];
-      const texto = linhasDeHTML(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem
+      const texto = resumoParaIA(r.conteudoHTML); // com as quebras: sem elas, as questões não se reconhecem (Etapa 3: fórmulas em LaTeX)
       if (!texto) return [];
       const fonte = { tipo: "resumo", titulo: "Resumo: " + r.titulo };
       const itens = await gerarDaTeoria("gerarQuestoesCE", {
@@ -9724,7 +9729,7 @@ export const store = {
         return (soTeoria ? teoriaDoDoc(d).texto : d.texto || "").trim();
       })
       .filter(Boolean);
-    const partesRes = state.resumos.filter((r) => set.has(r.topicoId)).map((r) => (soTeoria ? separarQuestoes(linhasDeHTML(r.conteudoHTML)).texto : stripHTML(r.conteudoHTML))).filter(Boolean);
+    const partesRes = state.resumos.filter((r) => set.has(r.topicoId)).map((r) => (soTeoria ? separarQuestoes(resumoParaIA(r.conteudoHTML)).texto : comFormulasTex(r.conteudoHTML, stripHTML))).filter(Boolean);
     const texto = [...partesMat, ...partesRes].join("\n\n").trim();
     const topicoId = ids.length === 1 ? ids[0] : null;
     const aula = aulaId ? (state.aulas || []).find((a) => a.id === aulaId) : null;

@@ -51,6 +51,7 @@ import renderMapas from "./screens/mapas.js";
 import renderConfig from "./screens/config.js";
 import renderAjuda from "./screens/ajuda.js";
 import renderComecar from "./screens/comecar.js";
+import { iniciarMatematica } from "./matematica.js";
 
 // Botões agrupados por função, cada grupo com uma família de cor (menos poluição):
 // Rotina (azul) → Estudo (roxo) → Prática (verde) → Revisão (âmbar) → Sistema (neutro).
@@ -958,6 +959,9 @@ async function bootstrap() {
     setTimeout(() => toast(`Lei Seca corrigida (${porLei}): saiu um texto técnico do site do Planalto que tinha grudado no fim do artigo. Treino, respostas e anotações ficaram intactos.`, "ok"), 600);
   }
   montarChat(store, app); // widget flutuante persistente (fora do #app)
+  // Etapa 3: um observador único desenha as fórmulas (KaTeX sob demanda) onde elas aparecerem.
+  // Observa o <body>, e não só o #app: janelas e o Leitor vivem fora dele.
+  iniciarMatematica(document.body);
   registrarDecisorFlashcards(store, app, toast); // fonte curta: perguntar antes de gravar flashcards
   // Paleta de comando ⌘K (launcher): de qualquer tela, navega rápido (offline) e repassa
   // pergunta/ação ao chat. Só liga depois do app pronto (não no onboarding/crono).

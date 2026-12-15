@@ -202,6 +202,50 @@ export function trechoEmQuestao(trecho, completo, teoria) {
   return false;
 }
 // Página do Caderno: as quebras dos blocos viram linhas (sem elas, as marcas não abrem linha).
+// Etapa 3 (D-3d): texto de resumo para os PROMPTS de IA. As fórmulas desenhadas (nós .rt-math /
+// .rt-math-block com data-tex) viram LaTeX entre \( … \) e \[ … \] em vez do fallback linear
+// («b 2»). O extrator de sempre (linhasDeHTML, stripHTML, regex) roda sobre o HTML com a fórmula
+// trocada por um marcador; o marcador volta como LaTeX no fim, intacto (sem passar pela limpeza
+// de tags e entidades, que comeria «<», «&» das matrizes etc.). Sem nó de fórmula, a saída é a de
+// hoje, byte a byte. Os auxiliares globais NÃO mudam: só quem monta prompt chama isto.
+const RE_ABRE_MAT = /<(span|div)\b([^>]*?\bclass\s*=\s*"[^"]*\brt-math(?:-block)?\b[^"]*"[^>]*)>/gi;
+const desescA = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+function trocarFormulas(html, troca) {
+  const h = String(html || "");
+  if (!/rt-math/.test(h)) return h;
+  let out = "", i = 0, m;
+  RE_ABRE_MAT.lastIndex = 0;
+  while ((m = RE_ABRE_MAT.exec(h))) {
+    const tag = m[1].toLowerCase(), attrs = m[2];
+    const cls = ((/\bclass\s*=\s*"([^"]*)"/i.exec(attrs) || [])[1] || "").split(/\s+/);
+    const bloco = tag === "div" && cls.includes("rt-math-block");
+    if (!(bloco || (tag === "span" && cls.includes("rt-math")))) continue;
+    const dt = /\bdata-tex\s*=\s*"([^"]*)"/i.exec(attrs);
+    if (!dt) continue;
+    const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+    re.lastIndex = RE_ABRE_MAT.lastIndex;
+    let prof = 1, t, fim = -1;
+    while ((t = re.exec(h))) { if (t[1]) { if (!--prof) { fim = re.lastIndex; break; } } else prof++; }
+    if (fim < 0) break;
+    out += h.slice(i, m.index) + troca(desescA(dt[1]).trim(), bloco);
+    i = fim;
+    RE_ABRE_MAT.lastIndex = fim;
+  }
+  return out + h.slice(i);
+}
+export function comFormulasTex(html, extrair) {
+  const tokens = [];
+  const h = trocarFormulas(html, (tex, bloco) => {
+    tokens.push(bloco ? `\\[${tex}\\]` : `\\(${tex}\\)`);
+    const k = `\uE000${tokens.length - 1}\uE001`;
+    return bloco ? `<p>${k}</p>` : ` ${k} `;
+  });
+  if (!tokens.length) return extrair(String(html || ""));
+  return String(extrair(h)).replace(/\uE000(\d+)\uE001/g, (_, k) => tokens[+k]);
+}
+// HTML com as fórmulas já em LaTeX (para quem só precisa da troca; não serve para exibir).
+export const formulasComoTex = (html) => comFormulasTex(html, (x) => x);
+export const resumoParaIA = (html) => comFormulasTex(html, linhasDeHTML);
 export const linhasDeHTML = (h) => String(h || "").replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr|\/blockquote)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 
 // Teoria de um material guardado, limpo INTEIRO antes de virar bloco, página ou parte (a fatia pode
