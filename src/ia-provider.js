@@ -2200,7 +2200,7 @@ export const PROFUNDIDADES_RESUMO = {
 export const FORMAS_RESUMO = {
   quadros: { nome: "Quadros comparativos", regra: "Quando houver institutos parecidos ou classificações, monte QUADROS COMPARATIVOS em <table> (com <tr>, <th> e <td>)." },
   exemplos: { nome: "Exemplos", regra: "Inclua EXEMPLOS práticos curtos (casos hipotéticos): em CADA seção principal, ao menos um, dentro de <aside>, começando com <b>Exemplo:</b>." },
-  pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS: pontos do conteúdo fáceis de confundir, cada uma em <blockquote> começando com <b>Atenção:</b> (nunca em <aside>), dizendo qual é a confusão possível (ex.: \"é fácil trocar X por Y\"). Não afirme frequência (\"as bancas adoram\", \"cai muito\", \"é o mais cobrado\") nem atribua o ponto a uma banca, salvo se o conteúdo trouxer esse dado." },
+  pegadinhas: { nome: "Pegadinhas de prova", regra: "Destaque, em cada seção, as PEGADINHAS: pontos do conteúdo fáceis de confundir, cada uma em <blockquote> começando com <b>Atenção:</b> (nunca em <aside>), dizendo qual é a confusão possível (ex.: \"é fácil trocar X por Y\"). Cada pegadinha compara pontos que ESTÃO no conteúdo (regra com regra, prazo com prazo, regra com exceção); pode usar o nome técnico consagrado do que o conteúdo diz (ex.: mora ex re, arras confirmatórias). Regra, instituto ou dispositivo que o conteúdo não traz não entra no <blockquote> de Atenção; se ajudar, vai num complemento <aside> com <b>Contexto:</b>. Não afirme frequência (\"as bancas adoram\", \"cai muito\", \"é o mais cobrado\") nem atribua o ponto a uma banca, salvo se o conteúdo trouxer esse dado." },
   perguntas: { nome: "Perguntas de revisão", regra: "Feche com uma seção <h3>Perguntas para se testar</h3> com 5 a 10 perguntas de recuperação ativa, e as respostas curtas logo depois, numa lista própria." },
   mnemonicos: { nome: "Mnemônicos", regra: "Quando ajudar a fixar listas ou requisitos, proponha um MNEMÔNICO curto, dentro de <aside>, começando com <b>Mnemônico:</b>." },
 };
@@ -2230,22 +2230,38 @@ export function instrucaoFocoResumo(foco) {
   return `FOCO PEDIDO PELO ALUNO: «${foco}». O material vem INTEIRO e deve ser resumido INTEIRO, sem omitir assuntos: dê mais ênfase, detalhe e exemplos ao que trata de «${foco}», e trate o restante de forma mais breve.\n`;
 }
 
+// Frente 60 (P6): partes EQUILIBRADAS. n = ceil(resto/tam) pedidos e alvo = resto/n; cada corte procura a
+// quebra mais perto do alvo numa faixa preferencial [piso, limite], com piso = max(60% do alvo,
+// fim − (n−1)·tam): cortar antes disso deixaria resto demais e criaria uma parte extra. Ordem: parágrafo
+// na faixa; fim de frase na faixa; só então abaixo do piso; sem quebra nenhuma, corte no limite.
+// Antes, cada parte ia até o limite e a última ficava com a sobra (ex.: 334 caracteres, só o art. 420,
+// com a meta mínima de 250 palavras).
 export function dividirEmPartes(texto, tam = PARTE_RESUMO) {
   const t = String(texto || "");
   if (t.length <= tam) return [t];
   const partes = [];
+  const perto = (re, de, ate, alvo) => {
+    re.lastIndex = de;
+    let m, melhor = -1;
+    while ((m = re.exec(t)) && m.index <= ate) {
+      const p = m.index + (m[0] === ". " ? 1 : 0);
+      if (p >= de && p <= ate && (melhor < 0 || Math.abs(p - alvo) < Math.abs(melhor - alvo))) melhor = p;
+    }
+    return melhor;
+  };
   let ini = 0;
   while (ini < t.length) {
-    let fim = Math.min(t.length, ini + tam);
-    if (fim < t.length) {
-      // corta num fim de parágrafo (ou de frase) perto do limite, nunca no meio de uma palavra
-      const quebra = Math.max(t.lastIndexOf("\n\n", fim), t.lastIndexOf("\n", fim));
-      if (quebra > ini + tam * 0.6) fim = quebra;
-      else {
-        const ponto = t.lastIndexOf(". ", fim);
-        if (ponto > ini + tam * 0.6) fim = ponto + 1;
-      }
-    }
+    const resta = t.length - ini;
+    if (resta <= tam) { partes.push(t.slice(ini)); break; }
+    const n = Math.ceil(resta / tam), alvo = ini + Math.round(resta / n);
+    const lim = Math.min(t.length, ini + tam);
+    const pisoMin = ini + Math.round((alvo - ini) * 0.6);
+    const piso = Math.max(pisoMin, t.length - (n - 1) * tam);
+    let fim = perto(/\n/g, piso, lim, alvo);
+    if (fim < 0) fim = perto(/\. /g, piso, lim, alvo);
+    if (fim < 0) fim = perto(/\n/g, pisoMin, lim, alvo);
+    if (fim < 0) fim = perto(/\. /g, pisoMin, lim, alvo);
+    if (fim <= ini) fim = lim;
     partes.push(t.slice(ini, fim));
     ini = fim;
   }
@@ -2290,7 +2306,7 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
     "(5) Formato de saída: HTML SIMPLES apenas com estas tags: <h3>, <h4>, <p>, <ul>, <ol>, <li>, <b>, <i>, <mark>, <blockquote>, <aside>, <table>, <tr>, <th>, <td>. " +
     "Use <h3> para cada grande tema e <h4> para subtemas; <b> nos termos-chave. " +
     "DESTAQUE VISUAL, com parcimônia: <mark> só no que é essencial para a prova (a regra central, o prazo, a exceção principal), no máximo um ou dois por seção, e só na camada do material; " +
-    "<blockquote> para caixas de ATENÇÃO (pegadinha, divergência, erro comum), começando com <b>Atenção:</b> ou <b>Importante:</b>; a caixa segue a regra (1): é conteúdo do material, nunca vai em <aside> (complemento vai em <aside>, só com os rótulos da regra (1)). " +
+    "<blockquote> para caixas de ATENÇÃO (pegadinha, divergência, erro comum), começando com <b>Atenção:</b> ou <b>Importante:</b>; a caixa segue a regra (1): é conteúdo do material, nunca vai em <aside> (complemento vai em <aside>, só com os rótulos da regra (1)); ela compara só o que ESTÁ no conteúdo (pode usar o nome técnico consagrado do que ele diz), e regra, instituto ou dispositivo que o conteúdo não traz não entra nela (se ajudar, vai num <aside> com <b>Contexto:</b>). " +
     "NÃO use markdown, NÃO use cercas de código; responda só o HTML do resumo.";
   const formaTxt =
     (estilo === "texto"
@@ -2319,7 +2335,7 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
       formaTxt +
       (foco ? instrucaoFocoResumo(foco) : "") +
       (varias ? "O conteúdo vem de VÁRIAS FONTES do aluno (apostilas, resumos, notas, fala do professor em aula), cada trecho com o rótulo da fonte entre colchetes. INTEGRE as fontes num texto único organizado por assunto (não fonte por fonte); quando as fontes DIVERGIREM, diga isso; ao fim de cada seção, cite entre parênteses as fontes usadas (ex.: (Apostila X, p. 12; Aula 3, 14:05)).\n" : "") +
-      (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas).${extras.includes("perguntas") && !ultima ? " NÃO inclua perguntas de revisão nesta parte." : ""}\n` : "") +
+      (multi ? `Esta é a PARTE ${i + 1} de ${usadas.length} do material, em ordem. Resuma SÓ esta parte, sem introdução nem conclusão geral (as partes são resumidas separadamente e depois juntadas). Você vê só esta parte do material: não afirme que o material não trata de um assunto, porque ele pode estar em outra parte.${extras.includes("perguntas") && !ultima ? " NÃO inclua perguntas de revisão nesta parte." : ""}\n` : "") +
       `\nCONTEÚDO:\n"""\n${usadas[i]}\n"""`;
     // v0.24d: falha, tempo esgotado ou cancelamento NO MEIO. Cancelar descarta tudo (nada é salvo).
     // Falha depois de ao menos uma parte pronta: devolve o que ficou pronto, marcado como

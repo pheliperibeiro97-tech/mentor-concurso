@@ -19,6 +19,22 @@ const t74 = "x".repeat(74000);
 const partes = ordem.map((k) => M.dividirEmPartes(t74, N[k].parte).length);
 ok(partes.every((n, i) => i === 0 || n > partes[i - 1]), `74 mil caracteres: partes crescem com o nível (${partes})`);
 
+// Frente 60 (P6): partes equilibradas. Fontes sintéticas com parágrafos de tamanhos variados (determinísticas).
+const paragrafos = (total, semente) => { let x = semente, out = ""; while (out.length < total) { x = (x * 1103515245 + 12345) % 2147483648; const n = 120 + (x % 900); out += "a".repeat(n - 2) + ".\n"; } return out.slice(0, total); };
+const fontes = { "20 mil": paragrafos(20240, 7), "40 mil": paragrafos(40482, 11), "22,7 mil": paragrafos(22671, 13), "1.3 mil": paragrafos(1300, 17) };
+for (const [nome, t] of Object.entries(fontes)) for (const k of ordem) {
+  const tam = N[k].parte, ps = M.dividirEmPartes(t, tam);
+  ok(ps.join("") === t, `P6 ${nome}/${k}: as partes reconstroem o texto`);
+  ok(ps.every((p) => p.length <= tam), `P6 ${nome}/${k}: nenhuma parte passa do limite`);
+  ok(ps.length === Math.max(1, Math.ceil(t.length / tam)), `P6 ${nome}/${k}: ${ps.length} partes = ceil(tamanho/limite)`);
+  if (ps.length > 1) { const media = t.length / ps.length; ok(ps.every((p) => p.length >= 0.6 * media), `P6 ${nome}/${k}: nenhuma parte abaixo de 60% da média (${ps.map((p) => p.length)})`); }
+  ok(M.planoDoResumo(t, k).partes === ps.length, `P6 ${nome}/${k}: o plano mostra o número real de partes`);
+}
+// Caso de borda da auditora: 19.800 caracteres, limite 10.000, parágrafo em 9.750 e fim de frase em 9.900.
+const borda = (() => { const a = Array(19800).fill("x"); a[9750] = "\n"; a[9900] = "."; a[9901] = " "; return a.join(""); })();
+const pb = M.dividirEmPartes(borda, 10000);
+ok(pb.length === 2 && pb[0].length === 9901 && pb[1].length === 9899 && pb.join("") === borda, `P6 caso de borda: 2 partes [9901, 9899] (veio ${pb.map((p) => p.length)})`);
+
 const fora = M.referenciasForaDoResumo(
   "O art. 186 do Código Civil e a Súmula 7 do STJ. O HC 100.000 (sem tribunal). Lei 12.016/2009. Art. 5º sem lei.",
   "<p>Ato ilícito (<b>art. 186, CC</b>).</p>",

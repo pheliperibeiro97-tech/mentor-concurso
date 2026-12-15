@@ -52,6 +52,13 @@ for (const prof of ["rapida", "equilibrado", "explicativo", "completo"]) {
   ok(sys.includes("Nenhuma regra, requisito, exceção, prazo ou artigo do material fica dentro de <aside>"), prof + ": D-5m material fora do <aside>");
   ok(sys.includes("nunca <b>Atenção:</b> nem <b>Importante:</b> em <aside>") && sys.includes("nunca vai em <aside>"), prof + ": D-5m Atenção nunca em <aside>");
   ok(us.includes("cada uma em <blockquote> começando com <b>Atenção:</b> (nunca em <aside>)"), prof + ": D-5m pegadinhas em <blockquote>");
+  // Frente 60 (P5, D-5o): pegadinha compara só o que está no conteúdo; termo consagrado pode; o de fora vai para «Contexto»
+  ok(us.includes("Cada pegadinha compara pontos que ESTÃO no conteúdo") && us.includes("pode usar o nome técnico consagrado") && us.includes("não entra no <blockquote> de Atenção; se ajudar, vai num complemento <aside> com <b>Contexto:</b>"), prof + ": P5 regra nova da forma «Pegadinhas»");
+  ok(sys.includes("ela compara só o que ESTÁ no conteúdo") && sys.includes("não entra nela (se ajudar, vai num <aside> com <b>Contexto:</b>)"), prof + ": P5 restrição na regra (5), a caixa Atenção");
+  // Frente 60 (P6): com mais de uma parte, cada pedido avisa que a IA vê só aquela parte
+  const aviso = "Você vê só esta parte do material: não afirme que o material não trata de um assunto";
+  if (pedidos.length > 1) ok(pedidos.every((p) => p.user.includes(aviso)), prof + ": P6 aviso de visão parcial em todas as " + pedidos.length + " partes");
+  else ok(!us.includes(aviso), prof + ": P6 sem aviso de visão parcial quando há uma parte só");
   // meta configurada pelo app: soma das metas dos pedidos (o tamanho do pedaço lido varia por nível)
   metas[prof] = pedidos.reduce((a, p) => a + +(((p.user.match(/(?:cerca de|NO MÁXIMO) (\d+) palavras/) || [])[1]) || 0), 0);
 }
@@ -112,6 +119,8 @@ const ESPERADO = {
   "completo-bom": { prof: "completo", achados: [], complementos: 1 },
   "equilibrado-ruim": { prof: "equilibrado", achados: ["b:bancas costumam", "c:art. 420"], complementos: 0 },
   "explicativo-ruim": { prof: "explicativo", achados: ["a:ordem pública", "d"], complementos: 0 },
+  // Frente 60 (P5): Destaque «Atenção» (camada do material) com artigo que a fonte não traz → achado (c) que já existe
+  "pegadinha-ruim": { prof: "equilibrado", achados: ["c:art. 233"], complementos: 0 },
 };
 const tabela = [];
 for (const [nome, esp] of Object.entries(ESPERADO)) {
