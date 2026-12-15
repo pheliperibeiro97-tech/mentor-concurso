@@ -14,10 +14,11 @@ const ACEITA_ANEXO = ".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*";
 const ORCAMENTO_ANEXO_PERGUNTA = 12000; // caracteres dos anexos que acompanham uma PERGUNTA
 import { esc, humanizarErroIA, urlSegura } from "./util.js";
 import { icone } from "./icones.js";
-import { skeletonDoc, plural, md, abrirJanela, toast, confirmar } from "./ui.js";
+import { skeletonDoc, plural, abrirJanela, toast, confirmar } from "./ui.js";
 import { registrarAtividade } from "./atividade.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { botaoDitadoHTML, faixaDitadoHTML, ligarDitado } from "./chat-ditado.js";
+import { mdChat, semMarcaIncompleta, respostaSoDeConhecimentoGeral } from "./chat-complemento.js";
 
 export function montarChat(store, app) {
   if (document.getElementById("chat-fab")) return;
@@ -118,7 +119,7 @@ export function montarChat(store, app) {
       return;
     }
     msgs.innerHTML = hist
-      .map((m) => `<div class="chat-msg ${m.who}">${m.who === "user" ? esc(m.texto) : `<p>${md(m.texto)}</p>`}</div>`)
+      .map((m) => `<div class="chat-msg ${m.who}">${m.who === "user" ? esc(m.texto) : mdChat(m.texto)}</div>`)
       .join("");
     msgs.scrollTop = msgs.scrollHeight;
   }
@@ -597,11 +598,12 @@ export function montarChat(store, app) {
         if (comecou) return;
         comecou = true;
         pensando.remove();
-        d.innerHTML = `<p class="chat-stream-md"></p><p class="chat-nota chat-parar-linha"><button class="lnk chat-parar">${icone("circle-stop")} Parar</button></p>`;
+        d.innerHTML = `<div class="chat-stream-md"></div><p class="chat-nota chat-parar-linha"><button class="lnk chat-parar">${icone("circle-stop")} Parar</button></p>`;
         msgs.appendChild(d);
         d.querySelector(".chat-parar").addEventListener("click", () => ctrl && ctrl.abort());
       };
       const pertoDoFim = () => msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80;
+      let bruto = ""; // texto recebido até agora, COM os marcadores (é o que «Parar» grava)
       try {
         const r = await responderChatStream(cfg, {
           pergunta: q,
@@ -616,8 +618,10 @@ export function montarChat(store, app) {
             if (!vivo()) return;
             comecar();
             const rolarJunto = pertoDoFim();
+            bruto = parcial;
             const alvo = d.querySelector(".chat-stream-md");
-            if (alvo) alvo.innerHTML = md(semMarcaEsclarecimento(parcial));
+            // Frente 62: o complemento já sai como bloco rotulado; marcador incompleto no fim não aparece.
+            if (alvo) alvo.innerHTML = mdChat(semMarcaIncompleta(semMarcaEsclarecimento(parcial)));
             if (rolarJunto) msgs.scrollTop = msgs.scrollHeight;
           },
         });
@@ -646,6 +650,12 @@ export function montarChat(store, app) {
             webHTML +
             `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
             (fontesHTML ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>` : "");
+        } else if (res.length && respostaSoDeConhecimentoGeral(textoFinal, res.length)) {
+          // Frente 62: só complemento e nenhuma citação [n] válida — a busca achou trechos, mas a resposta
+          // não veio deles. O rodapé diz isso, e os trechos continuam ali para conferir.
+          rodape =
+            `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
+            `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${res.length})</summary>${fontesHTML}</details>`;
         } else if (res.length) {
           rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descApoio}: toque para conferir</summary>${fontesHTML}</details>`;
         } else {
@@ -654,7 +664,7 @@ export function montarChat(store, app) {
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
         if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn, assuntoEnviado });
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
-        d.innerHTML = `<p>${md(textoFinal)}</p>` + rodape;
+        d.innerHTML = mdChat(textoFinal) + rodape;
         msgs.scrollTop = msgs.scrollHeight;
         store.chatRegistrar("bot", textoFinal);
       } catch (e) {
@@ -665,7 +675,9 @@ export function montarChat(store, app) {
           const parcial = d.querySelector(".chat-stream-md");
           const linha = d.querySelector(".chat-parar-linha");
           if (linha) linha.outerHTML = `<p class="chat-nota">${icone("circle-stop")} Geração interrompida por você.</p>`;
-          if (parcial && parcial.textContent.trim()) store.chatRegistrar("bot", parcial.textContent);
+          // Frente 62: grava o texto RECEBIDO (com os [complemento] completos), não o desenhado.
+          const guardar = semMarcaIncompleta(semMarcaEsclarecimento(bruto)).trim();
+          if (parcial && guardar) store.chatRegistrar("bot", guardar);
           else d.remove();
           return;
         }
@@ -981,7 +993,7 @@ function comoUsaAnexos(acao, params, arquivos) {
     : `Os anexos têm ${total.toLocaleString("pt-BR")} caracteres: uso uma amostra de até 48 mil, espalhada pelos arquivos.`;
 }
 
-// md() (renderizador de markdown leve) agora vive em ui.js e é importado acima — um só no app.
+// md() (renderizador de markdown leve) vive em src/md.js; o balão usa mdChat (src/chat-complemento.js), que o chama.
 
 // Gerar de VÁRIAS fontes (inclusive arquivos do computador) não cabe no chat, que não recebe
 // anexos: abre o Estúdio de geração em «Várias fontes». O chat fecha para não ficar por cima
