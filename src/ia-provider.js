@@ -1,5 +1,5 @@
 import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
-import { comRegraComplemento, artigosSoNoComplemento } from "./complementos.js";
+import { comRegraComplemento, artigosSoNoComplemento, marcarArtigosDaFonte } from "./complementos.js";
 import { regraCamadasExplicacao, FORMATO_JSON_CAMADAS } from "./explicacao-ia.js";
 import { chaveRecusada } from "./util.js";
 import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
@@ -14,7 +14,7 @@ import {
 import {
   PADRAO_DISCURSIVA, MIN_ITENS_ESPELHO, ESQUEMA_DISCURSIVA, ESQUEMA_CORRECAO_DISCURSIVA,
   normalizarFormatoDiscursiva, normalizarLimiteLinhas, rotuloFormatoDiscursiva,
-  conferirDiscursiva, espelhoPrevioParaPrompt, sanitizarTextoD5, estimarLinhas,
+  conferirDiscursiva, espelhoPrevioParaPrompt, espelhoBancaParaPrompt, sanitizarTextoD5, estimarLinhas,
 } from "./discursiva-espelho.js";
 import {
   TETO_PAYLOAD_REVISAO_CEGA, montarPayloadRevisaoCega, classificarRevisaoCega, aplicarRevisaoCega,
@@ -2050,7 +2050,7 @@ export async function gerarPerguntaDiscursiva(cfg, {
 // o que faltou, o que errou, pontos fortes e como melhorar. Com web=true (Gemini),
 // pesquisa na internet para checar fatos/atualidade e devolve as fontes.
 export async function corrigirDiscursiva(cfg0, {
-  enunciado, texto, tipo, web, palavras, espelhoPrevio = null, limiteLinhas = 0, nivel = null,
+  enunciado, texto, tipo, web, palavras, espelhoPrevio = null, limiteLinhas = 0, nivel = null, espelhoUsuario = "",
 }) {
   const cfg = cfgParaTarefa(cfg0, "correcao-redacao");
   const usaWeb = web && cfg.iaProvider === "gemini";
@@ -2119,8 +2119,14 @@ export async function corrigirDiscursiva(cfg0, {
     return { texto: String(ts).trim(), fontesWeb: [], selo: "amarelo" };
   }
 
-  const temEspelhoPrevio = !ehRedacao && espelhoPrevio && Array.isArray(espelhoPrevio.itens) && espelhoPrevio.itens.length > 0;
-  const blocoEspelho = temEspelhoPrevio ? `\n${espelhoPrevioParaPrompt(espelhoPrevio)}\n` : "";
+  // Frente 67 (D-66f b, D-67a): com o espelho da BANCA, ele SUBSTITUI o espelho prévio (gerado pela IA) no
+  // pedido; dois critérios no mesmo pedido arriscariam misturar os itens. O prévio continua salvo e visível.
+  const blocoBanca = ehRedacao ? "" : espelhoBancaParaPrompt(espelhoUsuario);
+  const temEspelhoBanca = Boolean(blocoBanca);
+  const temEspelhoPrevio = !temEspelhoBanca && !ehRedacao && espelhoPrevio && Array.isArray(espelhoPrevio.itens) && espelhoPrevio.itens.length > 0;
+  const nomeEspelho = temEspelhoBanca ? "ESPELHO DA BANCA" : "ESPELHO PRÉVIO";
+  const espelhoBase = temEspelhoBanca ? "banca" : temEspelhoPrevio ? "previo" : null;
+  const blocoEspelho = temEspelhoBanca ? `\n${blocoBanca}\n` : temEspelhoPrevio ? `\n${espelhoPrevioParaPrompt(espelhoPrevio)}\n` : "";
   const infoLinhas = palavras
     ? `Extensão: ${palavras} palavras (~${linhasEstim} linhas estimadas${limiteLinhas > 0 ? `; limite de referência: ~${limiteLinhas} linhas estimadas` : ""}).\n`
     : "";
@@ -2133,7 +2139,9 @@ export async function corrigirDiscursiva(cfg0, {
     "margem, justificação, translineação, recuo de parágrafo nem caligrafia, e cite os erros pelo TRECHO " +
     "(entre aspas), NUNCA por número de linha. A contagem de linhas é apenas estimativa aproximada. " +
     "Baseie-se SOMENTE no que o candidato escreveu; não presuma o que ele não disse. " +
-    (temEspelhoPrevio
+    (temEspelhoBanca
+      ? "Avalie a resposta ITEM A ITEM contra o ESPELHO DA BANCA fornecido: decomponha-o nos itens que ele cobra (na ordem e com a pontuação dele, se houver) e não invente critérios fora dele nem ignore itens dele. "
+      : temEspelhoPrevio
       ? "Avalie a resposta ITEM A ITEM contra o ESPELHO PRÉVIO fornecido, sem inventar critérios novos fora dele nem ignorar itens do espelho. "
       : "") +
     "Organize a correção EXATAMENTE nestas seções, com **negrito** nos títulos:\n\n" +
@@ -2173,17 +2181,17 @@ export async function corrigirDiscursiva(cfg0, {
 
   if (usaWeb) {
     const r = await responderChatWebGemini(cfg, { system, user });
-    return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo" };
+    return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo", espelhoBase };
   }
 
-  // Discursiva com espelho prévio: pede avaliação estruturada item a item contra o espelho prévio.
+  // Discursiva com espelho (da banca ou prévio): pede avaliação estruturada item a item contra o espelho prévio.
   // Se o JSON vier quebrado, cai no fallback para texto livre sem inventar percentual (itensPct = null).
-  if (temEspelhoPrevio) {
+  if (espelhoBase) {
     try {
       const bruto = await chamar(cfg, {
         system:
           system +
-          "\n\nRESPONDA EM JSON, sem cercas de código, avaliando CADA item do ESPELHO PRÉVIO neste formato exato:\n" +
+          `\n\nRESPONDA EM JSON, sem cercas de código, avaliando CADA item do ${nomeEspelho} neste formato exato:\n` +
           '{"itens":[{"titulo":"...","situacao":"ENFRENTADO|PARCIAL|AUSENTE|EQUIVOCADO","observacao":"..."}],' +
           '"mesoestrutura":"...","microestrutura":"...",' +
           '"nota":0,"veredito":"Insuficiente|Regular|Bom|Excelente","memoriaCalculo":"...",' +
@@ -2195,7 +2203,7 @@ export async function corrigirDiscursiva(cfg0, {
       });
       const esp = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
       if (esp && Array.isArray(esp.itens) && esp.itens.length) {
-        return { texto: espelhoDiscursivaParaTexto(esp), espelho: esp, fontesWeb: [], selo: "amarelo" };
+        return { texto: espelhoDiscursivaParaTexto(esp), espelho: esp, fontesWeb: [], selo: "amarelo", espelhoBase };
       }
     } catch (_) {
       /* JSON falhou — cai no texto livre sem percentual */
@@ -2203,7 +2211,7 @@ export async function corrigirDiscursiva(cfg0, {
   }
 
   const t = await chamar(cfg, { system, user, json: false, temperature: 0.4 });
-  return { texto: String(t).trim(), fontesWeb: [], selo: "amarelo" };
+  return { texto: String(t).trim(), fontesWeb: [], selo: "amarelo", espelhoBase };
 }
 
 // SINTETIZAR RESUMO (🤖): recebe o MESMO conteúdo bruto que a compilação offline reúne
@@ -2474,7 +2482,8 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   const rodape = faltam.length ? `<p><i>Citados no material e não mencionados neste resumo (${faltam.length}): ${faltam.slice(0, 40).map(e).join("; ")}${faltam.length > 40 ? "…" : ""}. Confira-os no material.</i></p>` : "";
   // Etapa 5 (§12.4): a diferença entre material e complemento, só quando há complemento.
   if (html.some((h) => /rt-complemento/.test(h))) linhas.push("Os blocos «Complemento da IA · confira» trazem explicações e contexto escritos pela IA além do material; confira antes de usar como regra.");
-  const corpo = usadas.length > 1 && extras.includes("perguntas") ? juntarPerguntas(html) : html.join("");
+  // Frente 67 (D-67g): o complemento que cita artigo da fonte ausente da camada do material ganha a nota visível.
+  const corpo = marcarArtigosDaFonte(usadas.length > 1 && extras.includes("perguntas") ? juntarPerguntas(html) : html.join(""), base);
   // Frente 61 (R4): forma pedida e não entregue vira uma linha do relatório (fora do texto e da impressão).
   const faltaForma = formasNaoEntregues(corpo, extras);
   if (faltaForma.length) linhas.push(`Formas pedidas que a IA não entregou: ${faltaForma.map((k) => FORMAS_RESUMO[k].nome).join(", ")}. Gere de novo ou acrescente à mão, se precisar.`);

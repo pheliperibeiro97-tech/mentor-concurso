@@ -1483,6 +1483,47 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
   // links e TABELAS, já com o estilo do editor). Texto puro segue o caminho normal.
   // v0.27b: texto puro com fórmula em LaTeX ($…$, \[…\]; é o que o «Copiar» do ChatGPT e do Gemini
   // dá) também é convertido; sem fórmula, o navegador cola sozinho.
+  // Frente 67 (D-67i, junção O1 registrada desde a frente 59): colar MAIS DE UM BLOCO com o cursor no FIM de um
+  // parágrafo não vazio juntava o 1º bloco colado ao parágrafo («Anotações.Bhaskara:»), num <span> sem classe.
+  // Agora a colagem começa num parágrafo novo (e o <span> deixa de ser criado: medido no E2E da frente 67).
+  // Uma linha só, ou colar no meio do texto, continua juntando (como em qualquer editor). Tudo dentro do mesmo
+  // op(): um passo só de desfazer.
+  function abrirParagrafoParaColagem(nBlocos) {
+    if (nBlocos < 2) return;
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return;
+    const r = sel.getRangeAt(0);
+    let b = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+    while (b && b.parentElement !== ed) b = b.parentElement;
+    if (!b || b.tagName !== "P" || !b.textContent.replace(/\u200b/g, "").trim()) return;
+    const resto = document.createRange();
+    resto.setStart(r.endContainer, r.endOffset);
+    resto.setEnd(b, b.childNodes.length);
+    if (resto.toString().replace(/\u200b/g, "").trim()) return; // cursor no meio: junta, como sempre
+    const novo = document.createElement("p");
+    novo.appendChild(document.createElement("br"));
+    b.after(novo);
+    const nr = document.createRange();
+    nr.setStart(novo, 0);
+    nr.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(nr);
+  }
+  // A colagem com fórmula deixava o cursor DENTRO da última fórmula (no texto-fonte, antes de ela ser desenhada);
+  // ele passa para logo depois dela, que é o fim do trecho colado.
+  function cursorAposFormula() {
+    const sel = getSelection();
+    const f = sel.focusNode;
+    const el = f && (f.nodeType === 1 ? f : f.parentElement);
+    const m = el && el.closest(".rt-math, .rt-math-block");
+    if (!m || !ed.contains(m)) return;
+    const r = document.createRange();
+    r.setStartAfter(m);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  const contarBlocosHTML = (h) => (String(h || "").match(/<(p|div|h[1-6]|ul|ol|blockquote|table|pre|hr)\b/gi) || []).length;
   ed.addEventListener("paste", (e) => {
     const dt = e.clipboardData;
     const htmlColado = dt && dt.getData("text/html");
@@ -1491,7 +1532,8 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
       const comFormula = textoComFormulasParaHTML(txt, { desenhar: true });
       if (comFormula == null) return;
       e.preventDefault();
-      op(() => document.execCommand("insertHTML", false, protegerBlocoMat(comFormula)));
+      const linhas = String(txt || "").split(/\r?\n/).filter((l) => l.trim()).length;
+      op(() => { abrirParagrafoParaColagem(linhas); document.execCommand("insertHTML", false, protegerBlocoMat(comFormula)); cursorAposFormula(); });
       if (/rt-math/.test(comFormula)) aoInserirFormula();
       avisarFormaEmLinha(semFormulasDesenhadas(txt), formulasLongas(txt));
       return;
@@ -1501,7 +1543,7 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
     // Etapa 4: o insertHTML do Chromium desfaz o <span> do chip (tira a classe e o data-doc-id e põe
     // estilo em linha). O chip passa como marca de texto e volta a ser chip no mesmo passo.
     const { html: semChips, chips } = chipsParaMarcas(limpo);
-    op(() => { document.execCommand("insertHTML", false, protegerBlocoMat(semChips)); if (chips.length) restaurarChips(ed, chips); });
+    op(() => { abrirParagrafoParaColagem(contarBlocosHTML(semChips)); document.execCommand("insertHTML", false, protegerBlocoMat(semChips)); if (chips.length) restaurarChips(ed, chips); cursorAposFormula(); });
     if (/rt-math/.test(limpo)) aoInserirFormula();
     // O aviso considera só o que ficou em linha: MathML com anotação LaTeX válida e nós do app
     // viraram fórmula desenhada e saem da conta.

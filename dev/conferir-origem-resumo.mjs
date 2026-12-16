@@ -21,7 +21,7 @@ import { artigosCitados as arts, artigosDaFonte as artsDaFonte } from "../src/co
 
 export function conferirOrigem(html, fonte) {
   const complementos = [];
-  const material = String(html || "").replace(/<blockquote class="rt-complemento">([\s\S]*?)<\/blockquote>/g, (_, d) => { complementos.push(d); return " "; });
+  const material = String(html || "").replace(/<blockquote class="rt-complemento(?: [^"]*)?"[^>]*>([\s\S]*?)<\/blockquote>/g, (_, d) => { complementos.push(d); return " "; });
   const f = sem(fonte), achados = [];
   const tMat = sem(texto(material));
   for (const t of TERMOS_JURIDICOS) if (tMat.includes(sem(t)) && !f.includes(sem(t))) achados.push({ tipo: "a", termo: t });

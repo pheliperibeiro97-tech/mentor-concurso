@@ -131,3 +131,24 @@ export function artigosSoNoComplemento(html, fonte) {
   const fa = artigosDaFonte(fonte), am = artigosCitados(textoPlano(material));
   return [...artigosCitados(textoPlano(complementos.join(" ")))].filter((a) => fa.has(a) && !am.has(a)).sort((a, b) => a - b);
 }
+
+// Frente 67 (D-67g, resíduo i): marca CADA complemento que cita artigo da fonte que a camada do material não
+// cita. O bloco ganha data-artigos-fonte="399 e 413" (e a classe rt-compl-fonte-varios quando são vários), e o
+// CSS mostra, abaixo do texto, «O art. 413 também está no seu material.» (no plural: «Os arts. … também estão…»).
+// Não muda o texto do resumo e não sai na impressão. HEURÍSTICO, como artigosSoNoComplemento (números de
+// artigo). Só em resumos novos (sem migração). No máximo 6 artigos por bloco.
+export const RE_ARTIGOS_FONTE = /^\d{1,4}(?:(?:, | e )\d{1,4}){0,5}$/;
+export const listaArtigos = (ns) => (ns.length <= 1 ? ns.join("") : ns.slice(0, -1).join(", ") + " e " + ns[ns.length - 1]);
+export function marcarArtigosDaFonte(html, fonte) {
+  const h = String(html || "");
+  const fa = artigosDaFonte(fonte);
+  if (!fa.size) return h;
+  const am = artigosCitados(textoPlano(h.replace(RE_COMPL_BLOCO, " ")));
+  return h.replace(RE_COMPL_BLOCO, (bloco, dentro) => {
+    const ns = [...artigosCitados(textoPlano(dentro))].filter((a) => fa.has(a) && !am.has(a)).sort((a, b) => a - b).slice(0, 6);
+    if (!ns.length || /\bdata-artigos-fonte=/.test(bloco.slice(0, bloco.indexOf(">")))) return bloco;
+    const abre = bloco.slice(0, bloco.indexOf(">"));
+    const comClasse = ns.length > 1 ? abre.replace(/\bclass="([^"]*)"/, (_, c) => `class="${c} rt-compl-fonte-varios"`) : abre;
+    return `${comClasse} data-artigos-fonte="${listaArtigos(ns)}"` + bloco.slice(bloco.indexOf(">"));
+  });
+}

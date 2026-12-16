@@ -27,6 +27,8 @@ import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
 import { esc, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
+// Frente 67 (D-67h): a partir de quantas formas marcadas o seletor avisa (ver modoResumoHTML).
+export const LIMIAR_AVISO_FORMAS = 4;
 
 // Cada tipo sabe seu rótulo, padrão de quantidade e como gerar/extrair pelo store.
 const TIPOS = {
@@ -570,6 +572,8 @@ export function abrirSeletorEscopo(app, o = {}) {
       ${semIA ? `<p class="est-desc est-sem-ia">${icone("plug")}<span>Sem IA conectada: só «Organizar sem IA» funciona; sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</span></p>` : ""}
     </div></div>`;
   }
+  // Frente 67 (D-67h, P5/D-5o): com 4 formas ou mais no mesmo pedido, a amostra real da frente 60 (caso C6)
+  // deixou uma forma de fora e trouxe Destaque com termo de fora da fonte. Só avisa; não bloqueia.
   function modoResumoHTML() {
     if (tipo !== "resumo" || semMontagemIA()) return "";
     const p = PROFUNDIDADES_RESUMO[estado.profundidade] || PROFUNDIDADES_RESUMO.equilibrado;
@@ -579,7 +583,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       <div class="est-linha"><span class="est-rot" id="est-r-forma">Forma</span><div class="est-linha-ops">
         <div class="seg est-seg" role="group" aria-labelledby="est-r-forma"><button type="button" data-se="estilo" data-v="topicos" class="${estado.estilo === "topicos" ? "on" : ""}" aria-pressed="${estado.estilo === "topicos"}">Tópicos</button><button type="button" data-se="estilo" data-v="texto" class="${estado.estilo === "texto" ? "on" : ""}" aria-pressed="${estado.estilo === "texto"}">Texto guiado</button></div></div></div>
       <div class="est-linha"><span class="est-rot" id="est-r-inc">Incluir</span><div class="est-linha-ops">
-        <div class="nivel-chips est-chips" role="group" aria-labelledby="est-r-inc">${Object.entries(FORMAS_RESUMO).map(([v, x]) => `<button type="button" class="chip${estado.forma.has(v) ? " on" : ""}" data-se="forma" data-v="${v}" aria-pressed="${estado.forma.has(v)}">${esc(x.nome)}</button>`).join("")}</div></div></div>`;
+        <div class="nivel-chips est-chips" role="group" aria-labelledby="est-r-inc">${Object.entries(FORMAS_RESUMO).map(([v, x]) => `<button type="button" class="chip${estado.forma.has(v) ? " on" : ""}" data-se="forma" data-v="${v}" aria-pressed="${estado.forma.has(v)}">${esc(x.nome)}</button>`).join("")}</div>${estado.forma.size >= LIMIAR_AVISO_FORMAS ? `<p class="est-desc est-aviso-formas" role="status">Com muitas formas juntas, a IA tende a esquecer alguma e a sair do material nos destaques. Se puder, gere em duas vezes.</p>` : ""}</div></div>`;
   }
 
   // Linha recolhida dos ajustes + painel. v0.26: controles segmentados de mesma altura (antes,

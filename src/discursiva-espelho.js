@@ -313,6 +313,38 @@ export function enunciadoDiverge(atual, original) {
   return a !== o;
 }
 
+// Frente 67 (D-66f b; D-67a/b/c): o espelho da BANCA, colado pelo candidato, vira o critério da correção.
+// Passa pela mesma limpeza da D5 (nome de banca, prova e ano não entram no prompt) e é cortado em 6.000
+// caracteres. Vazio depois da limpeza (só espaços ou só o nome da banca) = sem espelho da banca.
+// Frente 67 (P-67c): a IA repete, dentro dos campos do JSON da correção (mesoestrutura, microestrutura,
+// memoriaCalculo), os títulos de seção do pedido em markdown («**2. Mesoestrutura (arquitetura textual)**») e às
+// vezes escreve «\\n» literal no lugar da quebra. Só na EXIBIÇÃO (cartão e impressão): tira o título repetido
+// (numerado, com ou sem ** e «:»), os ** e troca o \\n literal por quebra; linhas vazias somem. O texto salvo não muda.
+const SECOES_IA = "(?:Macroestrutura|Mesoestrutura|Microestrutura|Nota e mem[óo]ria de c[áa]lculo)(?:[ \\t]*\\([^)\\n]*\\))?";
+// Em negrito, em qualquer ponto («…**3. Microestrutura (rigor gramatical)**…»); sem negrito, só no início da linha
+// e seguido de «:» ou do fim da linha (no meio de uma frase, «art. 2. Mesoestrutura…» fica).
+const TITULO_NEGRITO_IA = new RegExp(`\\*\\*[ \\t]*[1-4][ \\t]*[.)][ \\t]*${SECOES_IA}[ \\t]*\\*\\*[ \\t]*:?[ \\t]*`, "gi");
+const TITULO_LINHA_IA = new RegExp(`^[ \\t]*[1-4][ \\t]*[.)][ \\t]*${SECOES_IA}[ \\t]*(?::[ \\t]*|$)`, "gim");
+export function limparCampoIA(s) {
+  return String(s == null ? "" : s)
+    .replace(/\\r\\n|\\n|\\r/g, "\n")
+    .replace(TITULO_NEGRITO_IA, "")
+    .replace(TITULO_LINHA_IA, "")
+    .replace(/\*\*/g, "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+export const MAX_ESPELHO_BANCA = 6000;
+export function espelhoBancaParaPrompt(texto) {
+  const limpo = sanitizarTextoD5(String(texto || "")).trim();
+  if (!limpo) return "";
+  const corpo = limpo.length > MAX_ESPELHO_BANCA ? limpo.slice(0, MAX_ESPELHO_BANCA) + "\n[...]" : limpo;
+  return "ESPELHO DA BANCA (fornecido pelo candidato; é o critério desta correção):\n" + corpo;
+}
+
 // Serializa o espelho prévio para enviar ao corretor da IA na etapa de correção.
 export function espelhoPrevioParaPrompt(espelho) {
   if (!espelho || !Array.isArray(espelho.itens) || !espelho.itens.length) return "";

@@ -9099,6 +9099,8 @@ details.abre-cima > :not(summary) { top: auto !important; bottom: calc(100% + 4p
 .est-linha-ops { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 .est-desc { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
 .est-desc.est-sem-ia { display: flex; gap: 6px; align-items: baseline; color: var(--text-2); }
+/* Frente 67 (D-67h): aviso com 4 formas ou mais. */
+.est-desc.est-aviso-formas { margin-top: 8px; color: var(--text-2); }
 .est-desc.est-sem-ia .ico { width: 13px; height: 13px; flex: none; transform: translateY(2px); }
 .est-seg { flex-wrap: wrap; max-width: 100%; }
 .est-seg > button { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
@@ -10778,9 +10780,13 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 :is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg, .ia-comentario) blockquote.rt-complemento { font-style: normal; font-size: inherit; line-height: inherit; margin: 8px 0; padding: 2px 0 2px 12px; border: 0; border-left: 2px dotted color-mix(in srgb, var(--muted) 60%, transparent); background: none; border-radius: 0; color: var(--text-2); }
 :is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg, .ia-comentario) blockquote.rt-complemento::before { content: "Complemento da IA · confira"; display: block; font-size: .75em; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
 :is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg, .ia-comentario) blockquote.rt-complemento > p { margin: 4px 0; }
+/* Frente 67 (D-67g): artigo da fonte citado só no complemento. O ::before é o rótulo; a nota vem no ::after. */
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-complemento[data-artigos-fonte]::after { content: "O art. " attr(data-artigos-fonte) " também está no seu material."; display: block; font-size: .75em; font-weight: 500; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-complemento.rt-compl-fonte-varios[data-artigos-fonte]::after { content: "Os arts. " attr(data-artigos-fonte) " também estão no seu material."; }
 @media print {
   #print-area blockquote.rt-complemento { border-left: 2px dotted #6b7280 !important; color: #1f2937 !important; }
   #print-area blockquote.rt-complemento::before { content: none !important; display: none !important; }
+  #print-area blockquote.rt-complemento::after { content: none !important; display: none !important; }
   #print-area:has(blockquote.rt-complemento) .print-cabec::after { content: "Blocos com borda pontilhada são complementos da IA e não fazem parte do material."; display: block; margin-top: 4px; font-style: italic; }
 }
 
@@ -10858,6 +10864,10 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .cor-esp-usuario-campo[open] > summary { border-style: solid; border-color: var(--primary); color: var(--primary); }
 .cor-esp-usuario-campo textarea { display: block; width: 100%; margin-top: 8px; }
 .cor-esp-usuario-campo p { margin: 6px 0 0; }
+/* Frente 67 (D-66f b): etiqueta da correção feita pelo espelho da banca. */
+.mini-tag.cor-tag-banca { display: inline-flex; align-items: center; gap: 4px; color: var(--primary-d, var(--primary)); border-color: color-mix(in srgb, var(--primary) 35%, transparent); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.mini-tag.cor-tag-banca svg { width: 12px; height: 12px; }
+[data-tema="escuro"] .mini-tag.cor-tag-banca { color: var(--primary-l); }
 @media (max-width: 700px) {
   .cor-kpi { flex-basis: 50%; padding: 10px 14px; }
   .correcao-item .cor-criterios { grid-template-columns: repeat(2, minmax(0, 1fr)); }

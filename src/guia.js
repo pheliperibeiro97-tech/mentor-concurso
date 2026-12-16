@@ -28,7 +28,7 @@ export const GUIA = [
       <ul>
         <li><b>Revisões de hoje</b>: hub com flashcards vencidos, lei/jurisprudência, tópicos, mapas e resumos a revisar; cada item abre a tela certa.</li>
         <li><b>Registrar sessão</b>: pelo cronômetro ou lançamento manual, num fluxo de <b>4 etapas</b> (Essenciais, Tempo, Materiais, Finalização). A faixa <b>"Detectei hoje no app"</b> preenche com um toque as questões e flashcards que você já fez aqui; na Finalização dá para marcar o tópico como concluído e programar a revisão (escada editável).</li>
-        <li><b>Cronômetro</b>: a pílula no canto superior direito, presente em todas as telas (no Modo Foco ela flutua sobre a leitura); com a sessão rodando, mostra o tempo. Abre com os modos Cronômetro, Timer e Pomodoro (durações configuráveis).</li>
+        <li><b>Cronômetro</b>: a pílula no canto superior direito, presente em todas as telas (no Modo Foco ela flutua sobre a leitura); com a sessão rodando, mostra o tempo. Abre com os modos Cronômetro, Timer e Pomodoro (durações configuráveis). Para <b>pausar</b> ou <b>zerar</b>, abra a pílula: os botões de iniciar/pausar e de zerar ficam no painel.</li>
         <li><b>Lembretes</b>: recados rápidos (texto e, se quiser, uma data), no card do Hoje e no item «Lembretes» do menu lateral (ou em «Mais», no celular); marque como concluído quando resolver.</li>
         <li>Aviso da prova (dias restantes) e o resumo do dia.</li>
       </ul>` },
@@ -81,6 +81,7 @@ export const GUIA = [
         <li><b>Busca no material</b>: palavra exata, offline, conforme você digita.</li>
         <li><b>Busca por significado</b> (IA): acha pelo sentido; é preciso indexar ("separar") os materiais antes.</li>
         <li>Cada material pode ser <b>grifado</b> (selecione o texto) e ter os <b>tópicos detectados</b> pela IA para agendar revisão.</li>
+        <li><b>Aulas gravadas</b>: a aba ao lado de «Materiais». Grave o áudio da aula pelo botão «Gravar aula» ou importe um arquivo de áudio, transcreva e anote no minuto certo. O áudio fica neste aparelho.</li>
         <li><b>Gerar com IA</b> (botão no topo de Materiais), modo <b>Várias fontes</b>: junte materiais, resumos, notas, aulas transcritas e até arquivos do computador, diga o <b>foco</b> (ex.: «prescrição e decadência») e gere um <b>resumo</b> (com «Salvar em PDF»), questões, itens C/E, flashcards ou um mapa. A IA recebe os trechos que mais falam do foco, de todas as fontes marcadas, e o resumo cita de onde veio cada parte. O mesmo modo aparece em «Gerar com IA» de Resumos, Questões, Flashcards e Mapas.</li>
       </ul>` },
 
@@ -218,14 +219,25 @@ export const GUIA = [
         <li><b>Lei Seca / Jurisprudência</b>: o modo atual ou metas + memória, com ou sem o trecho.</li>
         <li><b>Dossiê e Acompanhamento</b>: você escolhe quais seções/quadros entram.</li>
       </ul>
-      <p>Os realces coloridos saem como <b>negrito + sublinhado</b>, para não sumirem em preto e branco.</p>` },
+      <p>Os realces coloridos saem como <b>negrito + sublinhado</b>, para não sumirem em preto e branco.</p>
+      <p><b>PDF</b>: para exportar o caderno, um resumo ou uma lista em PDF, use <b>Imprimir</b> e escolha «Salvar como PDF» no diálogo. No Caderno, o botão Imprimir fica no topo da página.</p>` },
+
+  { id: "aparencia", grupo: "Recursos que atravessam as telas", titulo: "Aparência e leitura (tema, letra e cor do grifo)", html: `
+      <ul>
+        <li><b>Tema claro ou escuro</b>: para mudar o tema, use o botão de tema na barra do topo, que alterna entre os dois; a escolha fica lembrada.</li>
+        <li><b>Tamanho da letra</b>: no modo foco de Questões, Certo/Errado, Simulado, Flashcards e Revisões, use «A−» e «A+» (ou as teclas − e +); a leitura em foco da Lei Seca tem o próprio «Aa»; no Caderno, o seletor de tamanho da barra muda a letra do trecho selecionado.</li>
+        <li><b>Cor do grifo</b>: selecione o texto e escolha a cor no menu flutuante (Lei Seca, Jurisprudência, Resumos e Material) ou nas amostras de cor da barra do Caderno. Para mudar as cores da marcação, vá em Configurações → «Cores da marcação», que tem também uma paleta para daltonismo.</li>
+      </ul>` },
+
+  { id: "novidades", grupo: "Recursos que atravessam as telas", titulo: "Novidades da versão", html: `
+      <p>O item <b>Novidades</b>, no menu lateral, mostra o que mudou em cada versão do aplicativo; um ponto avisa quando há novidade que você ainda não viu.</p>` },
 
   { id: "assistente", grupo: "Recursos que atravessam as telas", titulo: "Mentor em conversa", html: `
       <p>A <b>conversa com o Mentor</b> abre pelo botão do robô na barra do topo (ao lado do cronômetro), em qualquer tela; na tela Mentor IA, no computador, ela fica fixa ao lado do plano. A paleta (Ctrl+K, ou a busca no topo do celular) também tem «Continuar conversa com o Mentor». É a <b>mesma persona</b> da tela Mentor IA, com <b>memória entre sessões</b> (a conversa continua de onde parou; «Limpar conversa» apaga).</p>
       <ul>
         <li><b>De onde vem a resposta</b>: primeiro do <b>seu conteúdo</b> (materiais, resumos, Lei Seca, Jurisprudência, aulas transcritas, questões e flashcards) e deste guia; cada trecho usado aparece com a origem e um botão para abrir a página. Se não houver nada sobre o assunto, a resposta vem do <b>conhecimento geral da IA</b>, e o Mentor avisa. A <b>web</b> só entra com o botão «Buscar na web» ligado (desligado por padrão).</li>
         <li><b>Gerar</b>: questões de múltipla escolha, itens Certo/Errado, flashcards (inclusive de um artigo ou súmula), resumo e mapa mental. O Mentor procura a fonte no seu conteúdo (pelo nome do material, pelo tópico vinculado ou por palavras dentro do texto). Sem fonte, ele diz o que existe para você apontar; questões sem fonte só saem se você pedir, marcadas «Sem fonte · confira».</li>
-        <li><b>Arquivos anexados</b>: o clipe ao lado do campo (ou arrastar para o painel) aceita PDF, Word, Excel, CSV, PowerPoint, texto e imagem, vários de uma vez, com a mesma leitura do Estúdio de geração. Os anexos valem para as perguntas e para gerar questões, itens C/E, flashcards, resumo ou mapa («crie 10 questões deste arquivo»). Ficam só nesta conversa: não são salvos no app nem enviados à nuvem, e à IA vão só os trechos usados em cada pedido.</li>
+        <li><b>Arquivos anexados no chat</b>: o clipe ao lado do campo (ou arrastar para o painel) aceita PDF, Word, Excel, CSV, PowerPoint, texto e imagem, vários de uma vez, com a mesma leitura do Estúdio de geração. Os anexos valem para as perguntas e para gerar questões, itens C/E, flashcards, resumo ou mapa («crie 10 questões deste arquivo»). Ficam só nesta conversa: não são salvos no app nem enviados à nuvem, e à IA vão só os trechos usados em cada pedido.</li>
         <li><b>Vários materiais já salvos de uma vez</b>: o pedido abre o <b>Estúdio de geração</b> em «Várias fontes», onde você marca as fontes e ajusta quantidade, nível e forma.</li>
         <li><b>Organizar e registrar</b>: tarefa no Planejamento, revisão de tópico, lembrete, meta de leitura de lei ou jurisprudência, metas de horas, data da prova, tópico concluído, sessão de estudo, cronômetro, erro no Caderno de Erros, análise do progresso e abrir qualquer tela.</li>
         <li><b>Nada acontece sozinho</b>: toda ação é proposta e só roda depois do seu «Confirmar».</li>
@@ -259,7 +271,7 @@ export const GUIA = [
       <ul>
         <li><b>Usam IA conectada</b>: gerar/comentar/corrigir (questões, flashcards, redação), Visão/OCR, leitura de edital e do plano do cursinho em PDF, busca por significado, sugestões de palavras-chave/incidência e a análise/cronograma do Mentor.</li>
         <li>Provedor instável? O app tenta <b>outro modelo</b> e a <b>chave reserva</b> automaticamente.</li>
-        <li>Você conecta a IA em <b>Configurações → IA</b>, com a sua própria chave.</li>
+        <li>Você conecta a IA em <b>Configurações → IA</b>, com a sua própria chave: a chave de API do Gemini (gratuita no Google AI Studio) vai no campo «Sua chave do Gemini».</li>
         <li>Ao gerar questões ou flashcards, escolha <b>quantidade</b> e <b>nível</b>; a banca e o cargo não são enviados à IA.</li>
         <li>Ao gerar questões e flashcards, o app retira do material as <b>questões de prova que reconhece</b>. Isso reduz o envio de questões reais à IA, mas não o impede em todos os casos. Teoria misturada às questões pode sair junto, e um trecho selecionado nessa parte não é usado. O treino «letra da lei», na Lei Seca, usa outro gerador e não passa por esse filtro nem pela checagem automática das questões.</li>
       </ul>` },

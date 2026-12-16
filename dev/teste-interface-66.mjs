@@ -65,7 +65,8 @@ const iniCorr = store.indexOf("async corrigirRedacao(");
 const corpoCorr = store.slice(iniCorr, store.indexOf("removerRedacao(", iniCorr));
 const chamadaIA = (corpoCorr.match(/iaProv\.corrigirDiscursiva\([\s\S]*?\}\)/) || [""])[0];
 t("espelho da banca: store recebe espelhoUsuario e grava só se não vazio (aparado)", /espelhoUsuario = ""/.test(corpoCorr) && /const eu = typeof espelhoUsuario === "string" \? espelhoUsuario\.trim\(\) : "";\s*if \(eu\) r\.espelhoUsuario = eu;/.test(corpoCorr));
-t("espelho da banca: NÃO vai para a IA (prompt inalterado)", chamadaIA && !/espelhoUsuario/.test(chamadaIA) && !/espelhoUsuario/.test(ler("ia-provider.js")) && !/espelhoUsuario/.test(ler("discursiva-espelho.js")));
+// Frente 67 (D-67a): o espelho da banca passou a ir para a IA, no lugar do prévio (substitui a regra da 66).
+t("espelho da banca: vai para a IA (D-67a)", chamadaIA && /espelhoUsuario/.test(chamadaIA) && /espelhoUsuario/.test(ler("ia-provider.js")));
 t("espelho da banca: campo recolhido só na discursiva, ligado ao rascunho e ao corrigir", /ehDiscursiva\s*\? `<details class="cor-esp-usuario-campo"/.test(cor) && /Espelho da banca \(opcional\)/.test(cor) && /rascunho\.espelhoUsuario = e\.target\.value/.test(cor) && /espelhoUsuario: ehDiscursiva \? rascunho\.espelhoUsuario : ""/.test(cor));
 t("espelho da banca: pílula no cartão só quando há texto, com a troca de aspas", /const eu = typeof r\.espelhoUsuario === "string" && r\.espelhoUsuario\.trim\(\) \? r\.espelhoUsuario : "";/.test(cor) && /\$\{eu \? `<details class="cor-esp-banca cor-det">[^`]*Espelho da banca<\/summary><div class="cor-resposta-txt">\$\{ax\(eu\)\}/.test(cor));
 t("espelho da banca: na impressão, com a troca de aspas", /r\.espelhoUsuario \? `[^`]*<b>Espelho da banca:<\/b> \$\{esc\(aspasDeExibicao\(r\.espelhoUsuario\)\)\}/.test(cor));
