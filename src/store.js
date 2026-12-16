@@ -1,5 +1,6 @@
 // Store central: estado do app + todas as operações de domínio.
 // Núcleo 100% offline. A UI assina mudanças e re-renderiza.
+import { trechosDoChat } from "./chat-orcamento.js";
 import { marcarComplementos, fecharMarcas } from "./complementos.js";
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { validarRefinoAvulsas } from "./refino-avulsas.js";
@@ -521,8 +522,9 @@ function cosseno(a, b) {
 // (58.764 páginas): ~3,5 s para montar, em fatias, e 2–19 ms por busca. A assinatura muda quando
 // muda o conteúdo (páginas, tamanho do texto, resumos) ou o concurso ativo, e aí ele é refeito.
 let buscaLex = { sig: "", idx: null, construindo: null, sigConstruindo: "" };
-// Frente 63: teto, em caracteres, dos trechos de conteúdo que o chat manda (o guia, até 2 × 600, vai à parte).
-export const ORCAMENTO_TRECHOS_CHAT = 8000;
+// Frente 63: teto, em caracteres, dos trechos que o chat manda. Frente 64 (D-64c): orçamento único com anexos
+// e guia, em chat-orcamento.js (reexportado aqui para quem já importava daqui).
+export { ORCAMENTO_TRECHOS_CHAT } from "./chat-orcamento.js";
 function paginasParaBusca(st) {
   const out = [];
   for (const d of st.documentos || []) {
@@ -4578,16 +4580,10 @@ export const store = {
       fonteId: x.fonteId || null,
       pagina: x.pagina || null,
     }));
-    // Frente 63 (C6, ponto 3 da auditora): os subtrechos são maiores que a janela antiga; o que vai à IA tem de
-    // caber inteiro, senão o rodapé listaria trecho que a IA não recebeu. Orçamento por trechos INTEIROS.
-    const caber = [];
-    let usado = 0;
-    for (const x of conteudo) {
-      const custo = x.trecho.length + x.origem.length + 10;
-      if (caber.length && usado + custo > ORCAMENTO_TRECHOS_CHAT) break;
-      caber.push(x); usado += custo;
-    }
-    return guiaNaFrente ? [...guia, ...caber] : [...caber, ...guia];
+    // Frente 63 (C6, ponto 3 da auditora): o que vai à IA tem de caber inteiro, senão o rodapé listaria trecho
+    // que a IA não recebeu. Orçamento por trechos INTEIROS. Frente 64 (D-64c): o guia também conta nele (antes
+    // ia à parte); fora de pergunta sobre o app ele vem por último e só entra se sobrar espaço.
+    return trechosDoChat(conteudo, guia, guiaNaFrente);
   },
   buscarDocumentos(query) {
     const q = (query || "").trim().toLowerCase();

@@ -8,10 +8,10 @@ import { textosDecisao } from "./fc-decisao.js";
 import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS, focoDoPedido, anexosFalamDe, resumoPropostaAnexos } from "./chat-acoes.js";
 import { lerArquivoFonte } from "./leitura-fontes.js";
 import { trechosDaFonte, selecionarTrechos } from "./fontes-multi.js";
+import { tetoDosAnexos, juntarAnexosEMaterial } from "./chat-orcamento.js";
 
 // v0.25: os MESMOS formatos do Estúdio de geração (seletor-escopo.js), lidos pelo mesmo leitor.
 const ACEITA_ANEXO = ".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*";
-const ORCAMENTO_ANEXO_PERGUNTA = 12000; // caracteres dos anexos que acompanham uma PERGUNTA
 import { esc, humanizarErroIA, urlSegura } from "./util.js";
 import { icone } from "./icones.js";
 import { skeletonDoc, plural, abrirJanela, toast, confirmar } from "./ui.js";
@@ -271,15 +271,15 @@ export function montarChat(store, app) {
   const temAnexos = () => Object.keys(anexos).length > 0;
   const nomesAnexos = () => Object.values(anexos).map((a) => a.nome);
   // Trechos dos anexos que acompanham uma PERGUNTA: os que mais falam dela; se nenhum fala
-  // (ex.: «do que trata este arquivo?»), uma amostra do arquivo inteiro.
-  async function trechosDosAnexos(q) {
+  // (ex.: «do que trata este arquivo?»), uma amostra do arquivo inteiro. `teto`: tetoDosAnexos (D-64c).
+  async function trechosDosAnexos(q, teto) {
     const porFonte = [];
     for (const [id, a] of Object.entries(anexos)) {
       const fonte = { id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null };
       porFonte.push({ fonte, trechos: await trechosDaFonte(store, fonte, anexos) });
     }
-    let { escolhidos } = selecionarTrechos(porFonte, q, ORCAMENTO_ANEXO_PERGUNTA);
-    if (!escolhidos.length) ({ escolhidos } = selecionarTrechos(porFonte, "", ORCAMENTO_ANEXO_PERGUNTA));
+    let { escolhidos } = selecionarTrechos(porFonte, q, teto);
+    if (!escolhidos.length) ({ escolhidos } = selecionarTrechos(porFonte, "", teto));
     return escolhidos.map((t) => ({ tipo: "anexo", trecho: t.texto, origem: t.rotulo || t.fonte.titulo }));
   }
   // Expandir / recolher o painel (tamanho padrão menor, opção de ampliar).
@@ -555,7 +555,10 @@ export function montarChat(store, app) {
     const historico = store.chatHistorico().slice(0, -1);
     // «e o prazo disso?» sozinho não acha nada: a busca leva junto a fala anterior do aluno.
     const consulta = consultaDeBusca(q, historico);
-    const res = [...(temAnexos() ? await trechosDosAnexos(consulta) : []), ...(await store.recuperarTrechos(consulta))];
+    // Frente 64 (D-64c): o material é consultado PRIMEIRO (o teto dos anexos depende de ele ter resultado);
+    // anexos, material e guia dividem um orçamento só, por trechos inteiros (chat-orcamento.js).
+    const material = await store.recuperarTrechos(consulta);
+    const res = temAnexos() ? juntarAnexosEMaterial(await trechosDosAnexos(consulta, tetoDosAnexos(material)), material) : material;
     if (!vivo()) return; // limpa durante a busca
     // Cada trecho de material/resumo leva um botão que ABRE a página citada (Onda 2): conferir a
     // fonte tem de ser um toque, não uma busca manual pela apostila.

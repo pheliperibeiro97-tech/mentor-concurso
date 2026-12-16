@@ -8050,6 +8050,18 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
   .rt-swatch::after { content: ""; position: absolute; inset: -11px; }
   .rt-swatch:hover { transform: none; }
 }
+/* Frente 64 (D-64e): tablet com toque (acima de 700 px). Alvos de 40 × 40 px e a barra continua quebrando em
+   linhas, com tudo à vista (44 px com quebra ocupava até 1/3 da tela em paisagem; com rolagem, só 4 dos 23
+   botões ficavam à vista). As amostras ficam desenhadas em 22 × 22 px e o ::after leva o toque a 40 × 40;
+   com 18 px entre elas, os alvos vizinhos se encostam sem se sobrepor. O grupo tem 40 px de altura: dois grupos
+   de cor em linhas seguidas da barra ficavam a 35 px um do outro, e os alvos se sobrepunham na vertical. */
+@media (min-width: 701px) and (pointer: coarse) {
+  .rt-btn { min-width: 40px; height: 40px; }
+  .rt-grupo { gap: 18px; padding: 0 9px; min-height: 40px; }
+  .rt-swatch { position: relative; width: 22px; height: 22px; border-radius: 6px; }
+  .rt-swatch::after { content: ""; position: absolute; inset: -9px; }
+  .rt-swatch:hover { transform: none; }
+}
 /* Expressão matemática (v0.27): painel com expoente, índice e símbolos. Os símbolos em fonte de
    texto (Inter tem − × ÷ ≤ ≥ √ π); a grade é de 8 colunas, que é também o passo das setas ↑ ↓. */
 .rt-mat { position: fixed; z-index: var(--z-tooltip); width: min(344px, calc(100vw - 16px)); padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); display: grid; gap: 10px; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; }
@@ -8119,6 +8131,9 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 .cad-chip-vinc { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent; color: var(--text-2); font-weight: 500; font-size: var(--fs-2xs); line-height: 1; font-family: inherit; cursor: pointer; }
 .cad-chip-vinc .ico { width: 13px; height: 13px; }
 .cad-pagina .rt-toolbar { position: sticky; top: 0; z-index: 2; border-radius: 10px; margin-bottom: 8px; background: var(--surface-2); }
+/* Frente 64 (D-64e, pedido da auditora): no tablet com toque, a barra de alvos de 40 px quebra em 4 a 6 linhas
+   (até 34% da altura em 1024 × 768). Fixa, roubaria essa faixa da leitura o tempo todo; ali ela rola com a página. */
+@media (min-width: 701px) and (pointer: coarse) { .cad-pagina .rt-toolbar { position: static; } }
 .cad-editor.rt-editor { min-height: 50vh; max-height: none; overflow: visible; border: 0; border-radius: 0; padding: 4px 0; font-size: 1.02rem; line-height: 1.7; box-shadow: none; }
 .cad-editor.rt-editor:focus { box-shadow: none; }
 .cad-editor:empty::before { content: "Escreva aqui… ou digite / para inserir um bloco"; color: var(--muted); opacity: .7; }
