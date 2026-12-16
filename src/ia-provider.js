@@ -1,5 +1,6 @@
 import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
-import { comRegraComplemento } from "./complementos.js";
+import { comRegraComplemento, artigosSoNoComplemento } from "./complementos.js";
+import { regraCamadasExplicacao, FORMATO_JSON_CAMADAS } from "./explicacao-ia.js";
 import { chaveRecusada } from "./util.js";
 import { conferirFlashcards, registrarConferencia } from "./flashcards-fonte.js";
 import { conferirItens, embaralhar, loteAtual, cotasCE, lerIndice, ALTERNATIVAS_MC, checagemFeita, fatiasDeChamada, cotasReposicaoCE, distribuirCotasReposicaoCE, consolidarLote, MAX_CHAMADAS_POR_LOTE } from "./questoes-conferencia.js";
@@ -1499,16 +1500,23 @@ export async function extrairIndicacoes(cfg, { texto, contexto, tipo }) {
 }
 
 // Explica UM flashcard (frente + verso) para tirar a dúvida do aluno na revisão.
-export async function explicarFlashcard(cfg, { frente, verso, contexto }) {
+// Frente 63 (C1): com o trecho do material, a explicação vem em duas camadas (`complemento` à parte).
+// Sem trecho (cartão manual, questão importada), o pedido é o de antes e tudo é conhecimento geral.
+const trechoDoPedido = (trecho) => (String(trecho || "").trim() ? `\nTRECHO DO MATERIAL (a fonte do aluno): """${corta(String(trecho).trim(), 1500)}"""` : "");
+const camadas = (trecho, duvida) => (String(trecho || "").trim() ? regraCamadasExplicacao({ duvida: !!duvida }) : "");
+const formatoJSON = (trecho) => (String(trecho || "").trim() ? FORMATO_JSON_CAMADAS : '{"resumido":"...","detalhado":"..."}');
+const respostaExplicacao = (r) => ({ resumido: String(r.resumido || "").trim(), detalhado: String(r.detalhado || "").trim(), complemento: String(r.complemento || "").trim(), selo: "amarelo" });
+
+export async function explicarFlashcard(cfg, { frente, verso, contexto, trecho = "" }) {
   const system =
     "Você é um tutor de concursos. Explique o conteúdo deste flashcard de forma didática e tecnicamente correta. " +
-    'Devolva DOIS níveis em JSON: {"resumido":"...","detalhado":"..."}. ' +
+    `Devolva em JSON: ${formatoJSON(trecho)}. ` +
     "RESUMIDO: 1 a 2 frases esclarecendo a resposta. " +
     "DETALHADO: aprofunde o conceito por trás da resposta, com o porquê e, quando útil, um exemplo ou ponto de atenção. " +
-    "Não invente lei ou jurisprudência; se precisar citar, use termos genéricos. Responda SÓ JSON.";
-  const user = `Contexto: ${contexto || "geral"}\nFRENTE (pergunta): ${frente}\nVERSO (resposta): ${verso}`;
+    "Não invente lei ou jurisprudência; se precisar citar, use termos genéricos." + camadas(trecho) + " Responda SÓ JSON.";
+  const user = `Contexto: ${contexto || "geral"}\nFRENTE (pergunta): ${frente}\nVERSO (resposta): ${verso}` + trechoDoPedido(trecho);
   const r = (await chamar(cfg, { system, user, json: true, temperature: 0.4 })) || {};
-  return { resumido: String(r.resumido || "").trim(), detalhado: String(r.detalhado || "").trim(), selo: "amarelo" };
+  return respostaExplicacao(r);
 }
 
 // Comenta UMA questão objetiva (sob demanda, 🤖): explica por que a alternativa correta
@@ -1526,26 +1534,28 @@ export async function sugerirRelacoes(cfg, { nota, candidatas }) {
   return chamar(cfg, { system, user, json: true, temperature: 0.2 });
 }
 
-export async function comentarQuestao(cfg, { enunciado, alternativas, correta, formato, duvida }) {
+export async function comentarQuestao(cfg, { enunciado, alternativas, correta, formato, duvida, trecho = "" }) {
   const ce = formato === "ce";
   const system =
     "Você é um professor de cursinho. Explique o gabarito" +
     (ce ? " de um item CERTO/ERRADO" : " de uma questão de múltipla escolha") +
     " de forma didática e tecnicamente correta. " +
-    'Devolva DOIS níveis de explicação em JSON: {"resumido":"...","detalhado":"..."}. ' +
+    `Devolva em JSON: ${formatoJSON(trecho)}. ` +
     "RESUMIDO: 1 a 2 frases com a razão central do gabarito. " +
     (ce
       ? "DETALHADO: explique POR QUE a afirmação está certa ou errada, apontando o conceito/regra que a sustenta ou a contradiz."
       : "DETALHADO: comente CADA alternativa, uma a uma, dizendo se está correta ou incorreta e POR QUÊ " +
         "(ex.: 'A) ... — incorreta porque ...'; 'B) ... — correta porque ...'). Deixe claro por que a correta é a melhor.") +
-    (duvida ? " IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar no DETALHADO, sem fugir do que ele perguntou." : "") +
-    " Não invente lei ou jurisprudência; se precisar citar, use termos genéricos. Responda SÓ JSON.";
+    (duvida ? (String(trecho || "").trim()
+      ? " IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar, sem fugir do que ele perguntou (veja onde, nas DUAS CAMADAS)."
+      : " IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar no DETALHADO, sem fugir do que ele perguntou.") : "") +
+    " Não invente lei ou jurisprudência; se precisar citar, use termos genéricos." + camadas(trecho, duvida) + " Responda SÓ JSON.";
   const alts = ce
     ? `Gabarito: ${correta}`
     : (alternativas || []).map((a, i) => `${String.fromCharCode(65 + i)}) ${a}${i === correta ? " [CORRETA]" : ""}`).join("\n");
-  const user = `ENUNCIADO: ${enunciado}\n${alts}` + (duvida ? `\nDÚVIDA do aluno (responda diretamente): ${duvida}` : "");
+  const user = `ENUNCIADO: ${enunciado}\n${alts}` + (duvida ? `\nDÚVIDA do aluno (responda diretamente): ${duvida}` : "") + trechoDoPedido(trecho);
   const r = (await chamar(cfg, { system, user, json: true, temperature: 0.4 })) || {};
-  return { resumido: String(r.resumido || "").trim(), detalhado: String(r.detalhado || "").trim(), selo: "amarelo" };
+  return respostaExplicacao(r);
 }
 
 // Comenta uma PROVA inteira (sob demanda, 🤖): visão geral dos temas cobrados, nível e
@@ -1577,23 +1587,25 @@ export async function comentarProva(cfg, { titulo, questoes }) {
 }
 
 // Comenta um erro do caderno: explica o porquê e como não repetir.
-export async function comentarErro(cfg, { enunciado, escolhida, correta, motivo, duvida }) {
+export async function comentarErro(cfg, { enunciado, escolhida, correta, motivo, duvida, trecho = "" }) {
   const system =
     "Você é um mentor de concursos. Explique um erro do aluno. " +
-    'Devolva DOIS níveis em JSON: {"resumido":"...","detalhado":"..."}. ' +
+    `Devolva em JSON: ${formatoJSON(trecho)}. ` +
     "RESUMIDO: 1 a 2 frases com o ponto central (por que a correta é correta e a marcada é errada). " +
     "DETALHADO: explique por que a resposta correta é a correta e por que a escolhida está errada, " +
     "e dê uma dica prática para não repetir o erro. " +
-    (duvida ? "IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar no DETALHADO, sem fugir do que ele perguntou. " : "") +
-    "Não invente jurisprudência nem números de lei; se citar, use termos genéricos. Responda SÓ JSON.";
+    (duvida ? (String(trecho || "").trim()
+      ? "IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar, sem fugir do que ele perguntou (veja onde, nas DUAS CAMADAS). "
+      : "IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar no DETALHADO, sem fugir do que ele perguntou. ") : "") +
+    "Não invente jurisprudência nem números de lei; se citar, use termos genéricos." + camadas(trecho, duvida) + " Responda SÓ JSON.";
   const user =
     `Questão/erro: ${enunciado || "(sem enunciado)"}\n` +
     `Resposta marcada (errada): ${escolhida || "(não informada)"}\n` +
     `Resposta correta: ${correta || "(não informada)"}\n` +
     `Motivo declarado pelo aluno: ${motivo || "(não informado)"}` +
-    (duvida ? `\nDÚVIDA do aluno (responda diretamente): ${duvida}` : "");
+    (duvida ? `\nDÚVIDA do aluno (responda diretamente): ${duvida}` : "") + trechoDoPedido(trecho);
   const r = (await chamar(cfg, { system, user, json: true, temperature: 0.4 })) || {};
-  return { resumido: String(r.resumido || "").trim(), detalhado: String(r.detalhado || "").trim(), selo: "amarelo" };
+  return respostaExplicacao(r);
 }
 
 // Correção de mérito de discursiva/redação (complementa as métricas offline).
@@ -1644,7 +1656,7 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
     .map((f, i) => `[${i + 1}] (${f.origem})\n${f.trecho}`)
     .join("\n\n");
   const ancora = contexto
-    ? `TRECHOS DO MATERIAL DO USUÁRIO:\n${corta(contexto, 6000)}`
+    ? `TRECHOS DO MATERIAL DO USUÁRIO:\n${corta(contexto, 10000)}` // frente 63: igual ao responderChatStream
     : "(Sem trechos relevantes no material do usuário.)";
   // Perfil curto do aluno (concurso, dias p/ prova, cobertura, pontos fracos) para personalizar
   // a resposta — sem isso o chat responde "no vácuo", sem saber o contexto do aluno.
@@ -1757,7 +1769,9 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
 export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, historico, onChunk, signal }) {
   // Panorama em JSON (chat do Mentor, Onda 5) ou a linha curta (dossiê, lei seca).
   const contexto = (fontes || []).map((f, i) => `[${i + 1}] (${f.origem})\n${f.trecho}`).join("\n\n");
-  const ancora = contexto ? `TRECHOS DO MATERIAL DO USUÁRIO:\n${corta(contexto, 6000)}` : "(Sem trechos relevantes no material do usuário.)";
+  // Frente 63: 10.000 (era 6.000) — os trechos já chegam dentro do orçamento de store.recuperarTrechos (8.000 +
+  // guia); este corte é só a rede de segurança e não pode decepar trecho que o rodapé lista.
+  const ancora = contexto ? `TRECHOS DO MATERIAL DO USUÁRIO:\n${corta(contexto, 10000)}` : "(Sem trechos relevantes no material do usuário.)";
   const panorama = perfil && String(perfil).trim().startsWith("{");
   const perfilLinha = !perfil ? ""
     : panorama
@@ -2464,6 +2478,9 @@ export async function sintetizarResumo(cfg, { texto, contexto, foco = null, vari
   // Frente 61 (R4): forma pedida e não entregue vira uma linha do relatório (fora do texto e da impressão).
   const faltaForma = formasNaoEntregues(corpo, extras);
   if (faltaForma.length) linhas.push(`Formas pedidas que a IA não entregou: ${faltaForma.map((k) => FORMAS_RESUMO[k].nome).join(", ")}. Gere de novo ou acrescente à mão, se precisar.`);
+  // Frente 63 (C5, achado f): artigo do material citado só num complemento (heurística, só em resumos novos).
+  const soCompl = artigosSoNoComplemento(corpo, base);
+  if (soCompl.length) linhas.push(`Artigos do material que aparecem só nos complementos: ${soCompl.slice(0, 12).map((a) => "art. " + a).join(", ")}${soCompl.length > 12 ? "…" : ""}. Confira se a regra deles está no texto do resumo.`);
   const relatorio = { titulo: "Como este resumo foi feito", linhas };
   return {
     html: corpo + rodape,

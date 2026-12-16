@@ -113,10 +113,13 @@ export function contextoRoteador(historico, lim = LIMITES) {
 // Pergunta curta ou que aponta para trás («e o prazo disso?») não acha nada sozinha na busca do
 // material: junta a fala anterior do aluno à consulta. A pergunta completa e explícita vai só.
 const ANAFORA = /\b(diss[oa]|ness[ea]s?|dess[ea]s?|nest[ea]s?|dest[ea]s?|isso|isto|esse|essa|esses|essas|aquil[oa]|del[ea]s?|nel[ea]s?|o mesmo|a mesma|mais sobre|e (o|a|os|as|no|na|quanto)\b)/i;
+// Frente 63 (C7): pergunta que começa com «E», «Mas» ou «Então» continua a anterior, mesmo se for longa.
+// Só sinal de sintaxe (não lista assunto); a regra das até 6 palavras fica (D-63g).
+export const CONTINUACAO = /^\s*(e|mas|então)\b[\s,]/i;
 export function consultaDeBusca(pergunta, historico) {
   const q = String(pergunta || "").trim();
   const palavras = q.split(/\s+/).filter(Boolean).length;
-  if (palavras > 6 && !ANAFORA.test(q)) return q;
+  if (palavras > 6 && !ANAFORA.test(q) && !CONTINUACAO.test(q)) return q;
   const ant = [...(historico || [])].reverse().find((m) => m && m.who === "user" && !ehInterna(m) && String(m.texto || "").trim() && String(m.texto).trim() !== q);
   return ant ? `${q} ${corta(ant.texto, 200)}` : q;
 }

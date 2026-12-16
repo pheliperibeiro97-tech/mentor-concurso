@@ -37,7 +37,8 @@ export const TEXTO_LONGO = 200;
 
 // Objetos que só fazem sentido inteiros: misturar campos de dois lados produziria um estado
 // que nenhum aparelho teve (ex.: o intervalo de revisão de um lado com a data do outro).
-const ATOMICOS = new Set(["conteudo", "sm2", "fsrs", "estrutura", "topicoPaginas"]);
+// Frente 63 (C4): `comentarioIA` (explicação da IA, formato v2 com hash) só faz sentido inteiro.
+const ATOMICOS = new Set(["conteudo", "sm2", "fsrs", "estrutura", "topicoPaginas", "comentarioIA"]);
 // Chaves que a mesclagem não trata como dado: `_sync` é montado à parte e `modificadoEm` é o
 // carimbo do estado inteiro.
 const FORA = new Set(["_sync", "modificadoEm"]);

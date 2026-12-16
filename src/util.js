@@ -1,4 +1,5 @@
 // Utilitários puros (datas, ids, formatação).
+import { textoDaExplicacao } from "./explicacao-ia.js";
 
 // Fase 2 — traduz QUALQUER erro de IA para uma frase humana, em 1ª pessoa (voz do
 // Mentor), com a ação que resolve. Fim dos dois extremos: "Não deu certo agora"
@@ -188,8 +189,7 @@ export function esc(s) {
 // Normaliza um comentário/explicação da IA: aceita string (legado ou comentário manual)
 // OU objeto { resumido, detalhado }. Devolve TEXTO PLANO (impressão, verso de flashcard,
 // exportações). Para exibição rica com os dois modos, use explicacaoIAHTML (ui.js).
+// Frente 63 (C3): o complemento da IA (formato v2) continua identificado no texto corrido.
 export function textoComentario(c) {
-  if (!c) return "";
-  if (typeof c === "string") return c;
-  return c.detalhado || c.resumido || "";
+  return textoDaExplicacao(c);
 }

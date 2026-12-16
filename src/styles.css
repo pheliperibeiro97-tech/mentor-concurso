@@ -2043,7 +2043,8 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .duvida-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .duvida-row input { flex: 1; min-width: 180px; margin: 0; }
 .ia-comentario { margin-top: 10px; padding: 10px 10px 10px 12px; background: var(--bg-amarelo); border: 1px solid #fde68a; border-radius: 8px;
-  position: relative; overflow: hidden; }
+  position: relative; overflow: hidden; text-align: left; /* frente 63: o cartão do flashcard centraliza; a explicação não */ }
+.ia-coment-base { font-size: .8em; color: var(--muted); margin-top: 4px; }
 .ia-comentario::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ai-grad); }
 .ia-comentario p { margin: 6px 0 0; }
 .ia-coment-resumo { font-weight: var(--fw-regular); }
@@ -4583,6 +4584,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-msg.user { background: var(--primary); color: var(--on-primary); align-self: flex-end; border-bottom-right-radius: 5px; box-shadow: 0 4px 12px -4px rgba(29,78,216,0.5); box-shadow: none; border-radius: 14px; border-bottom-right-radius: 4px; }
 .chat-fonte { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 8px; margin: 6px 0; }
 .chat-trecho { font-size: var(--fs-xs); }
+.chat-trecho-indisp { color: var(--muted); font-style: italic; }
 .chat-origem { font-size: var(--fs-2xs); color: var(--ink-esmeralda); font-weight: var(--fw-medium); margin-top: 4px; }
 .chat-nota { font-size: var(--fs-2xs); color: var(--muted); border-top: 1px dashed var(--border); padding-top: 6px; margin-top: 8px; }
 /* Card de PROPOSTA de ação do assistente-executor (confirmar/cancelar) */
@@ -10752,9 +10754,10 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
    um tom mais suave), para não parecer mais importante que o material; o Destaque continua sendo o
    bloco mais visível. Rótulo desenhado pelo CSS, um por bloco, só na tela. Na impressão o rótulo sai
    dos blocos e uma legenda única aparece no topo, só quando a página tem complemento. */
-:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg) blockquote.rt-complemento { font-style: normal; font-size: inherit; line-height: inherit; margin: 8px 0; padding: 2px 0 2px 12px; border: 0; border-left: 2px dotted color-mix(in srgb, var(--muted) 60%, transparent); background: none; border-radius: 0; color: var(--text-2); }
-:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg) blockquote.rt-complemento::before { content: "Complemento da IA · confira"; display: block; font-size: .75em; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
-:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg) blockquote.rt-complemento > p { margin: 4px 0; }
+/* Frente 63 (C2): .ia-comentario (explicações sob demanda) usa o mesmo bloco discreto. */
+:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg, .ia-comentario) blockquote.rt-complemento { font-style: normal; font-size: inherit; line-height: inherit; margin: 8px 0; padding: 2px 0 2px 12px; border: 0; border-left: 2px dotted color-mix(in srgb, var(--muted) 60%, transparent); background: none; border-radius: 0; color: var(--text-2); }
+:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg, .ia-comentario) blockquote.rt-complemento::before { content: "Complemento da IA · confira"; display: block; font-size: .75em; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
+:is(.rt-editor, .resumo-corpo, .cad-editor, .chat-msg, .ia-comentario) blockquote.rt-complemento > p { margin: 4px 0; }
 @media print {
   #print-area blockquote.rt-complemento { border-left: 2px dotted #6b7280 !important; color: #1f2937 !important; }
   #print-area blockquote.rt-complemento::before { content: none !important; display: none !important; }

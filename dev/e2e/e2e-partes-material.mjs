@@ -74,53 +74,61 @@ const onde = (t) => Math.round((CORPO.indexOf(t) / CORPO.length) * 100); // posi
 const quintos = (l) => new Set(l.map((x) => Math.min(4, Math.floor(x / 20)))).size;
 const semSum = () => !pedidos.some((x) => /\.{10}|Sumário/.test(x.conteudo));
 
-// 1. Um lote de 5, em cada caminho.
+// Frente 63 (C11, D-63f opção a): desde o #186 (bb0b252) o contrato é outro. Escopo maior que 24 mil
+// caracteres: as seções entram em ordem até encher o limite, num pedido só à IA geradora, mais 1 chamada
+// revisora (#185). A distribuição pelo material num único lote NÃO é mais garantida (D-63f); o que se
+// confere é o contrato: limite, sumário fora, chamadas por lote, partes certas no capítulo e no tópico, e
+// lotes seguidos andando pelo material sem repetir.
+const LIMITE = 24000;
+const geradores = () => pedidos.filter((x) => x.conteudo);
+const revisoras = () => pedidos.filter((x) => !x.conteudo && /^FONTES/.test(x.user));
 const multi = (fn) => `(async () => { const f = await import('/src/fontes-multi.js'); return s.${fn}(await f.montarEscopoMulti(s, ['doc:' + ids.d[3]]), 5); })()`;
-for (const [n, expr, minimo] of [
-  ["material inteiro", "s.gerarQuestoesDeDoc(ids.d[0], 5)", 5], ["material inteiro, C/E", "s.gerarQuestoesCEDeDoc(ids.d[0], 5)", 5],
-  ["tópico", "s.gerarQuestoesDeEscopo(s.resolverEscopo({ topicoIds: [ids.tops[1]] }), 5)", 5], ["várias fontes", multi("gerarQuestoesDeEscopo"), 4],
-  ["um capítulo do índice", "s.gerarQuestoesDeEscopo(s.resolverEscopo({ docId: ids.d[2], bi: 1 }), 5)", 3], ["dois capítulos do índice", "s.gerarQuestoesDeEscopo(s.resolverEscopo({ docId: ids.d[2], bis: [0, 1] }), 5)", 4],
+for (const [n, expr, faixaPos] of [
+  ["material inteiro", "s.gerarQuestoesDeDoc(ids.d[0], 5)", null], ["material inteiro, C/E", "s.gerarQuestoesCEDeDoc(ids.d[0], 5)", null],
+  ["tópico", "s.gerarQuestoesDeEscopo(s.resolverEscopo({ topicoIds: [ids.tops[1]] }), 5)", null], ["várias fontes", multi("gerarQuestoesDeEscopo"), null],
+  ["um capítulo do índice", "s.gerarQuestoesDeEscopo(s.resolverEscopo({ docId: ids.d[2], bi: 1 }), 5)", [50, 100]], ["dois capítulos do índice", "s.gerarQuestoesDeEscopo(s.resolverEscopo({ docId: ids.d[2], bis: [0, 1] }), 5)", null],
 ]) {
   await limpar();
   const r = await gerar(expr), pos = (r.qs || []).map((q) => onde(q.t)).sort((a, b) => a - b);
-  ok(`${n}: 5 questões distribuídas pelo material`, pos.length === 5 && quintos(pos) >= minimo, `posições no material: ${pos.map((x) => x + "%").join(", ")} · ${pedidos.length} pedido(s)`);
-  ok(`${n}: o sumário não vai à IA, e nenhum pedido passa de 6.000 caracteres`, semSum() && pedidos.every((x) => x.conteudo.length <= 6100));
-  ok(`${n}: no máximo 5 pedidos à IA`, pedidos.length <= 5, String(pedidos.length));
+  ok(`${n}: 5 questões gravadas${faixaPos ? `, todas do capítulo pedido (${faixaPos[0]}–${faixaPos[1]}%)` : ""}`, pos.length === 5 && (!faixaPos || pos.every((x) => x >= faixaPos[0] && x <= faixaPos[1])), `posições no material: ${pos.map((x) => x + "%").join(", ")} · ${pedidos.length} pedido(s)`);
+  ok(`${n}: o sumário não vai à IA, e nenhum pedido passa de 24 mil caracteres`, semSum() && geradores().every((x) => x.conteudo.length <= LIMITE + 100), geradores().map((x) => x.conteudo.length).join(", "));
+  ok(`${n}: 1 pedido à IA geradora e no máximo 1 revisora`, geradores().length === 1 && revisoras().length <= 1 && pedidos.length <= 2, `${geradores().length} + ${revisoras().length}`);
 }
 await limpar();
 let r = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 20)");
-ok("20 questões: continuam 5 pedidos (com sobra por parte, 6 candidatas em cada)", r.qs.length === 20 && pedidos.length === 5 && pedidos.every((x) => x.n === 6), `${r.qs.length} em ${pedidos.length}`);
-ok("o lote registra as partes lidas (só no registro técnico)", r.qs[0].lote.partes[0].usadas.length === 5 && r.qs[0].lote.partes[0].total > 20, JSON.stringify(r.qs[0].lote.partes));
+ok("20 questões: gravadas as 20, num pedido gerador só (com folga) e no máximo 1 revisora", r.qs.length === 20 && geradores().length === 1 && geradores()[0].n >= 20 && revisoras().length <= 1, `${r.qs.length} em ${geradores().length} + ${revisoras().length} · pediu ${geradores()[0] && geradores()[0].n}`);
+ok("o lote registra a cobertura (só no registro técnico): por capítulos, com as seções usadas", !!(r.qs[0].lote && r.qs[0].lote.cobertura && r.qs[0].lote.cobertura.modoCobertura === "capitulos" && r.qs[0].lote.cobertura.secoesUsadas > 0 && r.qs[0].lote.cobertura.totalSecoes > r.qs[0].lote.cobertura.secoesUsadas), JSON.stringify(r.qs[0].lote && r.qs[0].lote.cobertura || null).slice(0, 300));
 await limpar();
 r = await gerar("s.gerarFlashcardsDeDoc(ids.d[0], 3)");
 ok("flashcards: o sumário também não vai, e o material não é cortado nos primeiros 6.000 caracteres: 3 partes", pedidos.length === 3 && semSum() && pedidos.every((x) => x.conteudo.length <= 6100) && new Set(pedidos.map((x) => x.conteudo.slice(0, 80))).size === 3, `${pedidos.length} pedido(s)`);
 
-// 1b. Com tópico: as partes que falam dele, e a tela diz quantas partes foram lidas e por quê.
+// 1b. Com tópico: as seções que falam dele; o detalhe do lote (botão «i», #186) diz a cobertura.
 await limpar();
 await p.evaluate(() => { window.__lote = window.app.store.iniciarLoteGeracao("do tópico Usucapião"); });
 r = await gerar("s.gerarQuestoesDeEscopo(s.resolverEscopo({ topicoIds: [ids.usu] }), 3)");
 await p.evaluate(() => window.app.store.encerrarLoteGeracao());
 const posU = (r.qs || []).map((q) => onde(q.t));
-ok("tópico: as 3 questões saem das seções que falam dele (61 a 63 de 100)", posU.length === 3 && posU.every((x) => x >= 58 && x <= 64), `posições: ${posU.map((x) => x + "%").join(", ")} · ${pedidos.length} pedido(s)`);
+// Contrato do #186: as seções que falam do tópico VÃO no pedido; o espaço que sobra até 24 mil é completado
+// com outras seções, em ordem do documento (achado registrado na frente 63: a IA pode cobrar fora do tópico).
+const genU = (geradores()[0] || { conteudo: "" }).conteudo;
+ok("tópico: as 3 seções que falam dele (61 a 63 de 100) vão no pedido à IA", (genU.match(/A usucapião aparece nesta seção/g) || []).length === 3 && posU.length === 3, `${(genU.match(/A usucapião aparece nesta seção/g) || []).length} seções · posições das questões: ${posU.map((x) => x + "%").join(", ")}`);
 await p.evaluate(() => window.app.navigate("pratica", { lote: window.__lote, loteRotulo: "do tópico Usucapião" }));
 await p.waitForSelector(".lote-banner"); await p.waitForTimeout(400);
+if (!(await p.locator(".lote-detalhe").count())) { await p.click('.lote-banner [data-action="lote-toggle-detalhe"]'); await p.waitForSelector(".lote-detalhe"); await p.waitForTimeout(200); }
 const faixa = await p.evaluate(() => document.querySelector(".lote-banner").innerText.replace(/\s+/g, " "));
-ok("a faixa do lote diz quantas partes foram lidas e por quê", /saíram de \d+ das \d+ partes do conteúdo \(as? que mais fal(a|am) do tópico\)/.test(faixa) && /próximos lotes/.test(faixa), faixa);
+ok("o detalhe do lote diz a cobertura (capítulos usados)", /Cobertura:/.test(faixa) && /Usucapi|Tema|seç|capítul/i.test(faixa), faixa);
 for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((x) => window.app.store.setConfig({ tema: x }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/faixa-partes-${w}-${tema}.png` }); }
 await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
 
-// 2. Lotes seguidos: partes novas, nenhuma questão repetida.
+// 2. Lotes seguidos: andam pelo material (seções ainda não usadas primeiro), sem questão repetida.
 await limpar();
-const todas = []; const LOTES = 5;
-for (let l = 0; l < LOTES; l++) { const x = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 5)"); todas.push(...(x.qs || [])); }
-const pos = todas.map((q) => onde(q.t));
+const todas = []; const LOTES = 5; const inicios = [];
+for (let l = 0; l < LOTES; l++) { const x = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 5)"); todas.push(...(x.qs || [])); const g = geradores()[0]; const f1 = g && (g.conteudo.match(/O instituto [^.]*\./) || [""])[0]; inicios.push(f1 ? onde(f1) : -1); }
 ok(`${LOTES} lotes de 5: 25 questões, nenhuma repetida`, todas.length === 25 && new Set(todas.map((q) => q.t)).size === 25, `${todas.length} questões, ${new Set(todas.map((q) => q.t)).size} pontos`);
-const decis = Array.from({ length: 10 }, (_, d) => pos.filter((x) => Math.min(9, Math.floor(x / 10)) === d).length);
-ok("as 25 cobrem os dez décimos do material", decis.every((x) => x >= 1) && Math.max(...decis) <= 5, `questões por décimo: ${decis.join(" ")}`);
+ok("cada lote seguinte começa mais adiante no material (seções ainda não usadas)", inicios.every((x, i) => i === 0 || x > inicios[i - 1]), `início de cada lote: ${inicios.map((x) => x + "%").join(", ")}`);
 
-// Esgotadas as 28 partes, o app volta às usadas; com o buffer, as candidatas extras cobrem novas frases sem repetir as anteriores.
 const sexto = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 5)");
-ok("sexto lote, com as partes esgotadas: nenhuma repetida e completa com novas frases", sexto.qs.length === 5 && new Set([...todas, ...sexto.qs].map((q) => q.t)).size === 30, `${sexto.qs.length} novas · ${sexto.janela.slice(0, 120)}`);
+ok("sexto lote: nenhuma repetida e completa com novas frases", sexto.qs.length === 5 && new Set([...todas, ...sexto.qs].map((q) => q.t)).size === 30, `${sexto.qs.length} novas · ${sexto.janela.slice(0, 120)}`);
 
 // 3. A IA insiste numa questão que já existe.
 const doc2 = await p.evaluate(([c, t]) => { const s = window.app.store, d = s.addDocumento({ titulo: "Curto", texto: c, topicoId: t }); return (d && d.id) || d; }, [CORPO.slice(0, 5000), ids.tops[4]]);
@@ -139,9 +147,13 @@ r = await gerar(`s.gerarQuestoesDeDoc("${doc3}", 2)`);
 ok("prova guardada, sem marcas no material: não vai à IA, e o aviso curto aparece", /Retirei questões de prova/.test(r.janela) && pedidos.length > 0 && !pedidos.some((x) => /Antônio|Beatriz|desde a origem/.test(x.user)) && pedidos[0].conteudo.length > 4000, `${pedidos.length} pedido(s)`);
 
 // 5. A IA cai no meio: as prontas não se perdem, e o app não insiste nas outras partes.
-await limpar(); falharNo = 3;
+// Desde o #186 são 2 chamadas por lote (geradora + revisora): não há «terceira parte».
+await limpar(); falharNo = 1;
 r = await gerar("s.gerarQuestoesDeDoc(ids.d[1], 5)");
-ok("falha na terceira parte: janela informa a falha e oferece as prontas das duas primeiras partes", (r.qs || []).length >= 2 && /sobrecarregad/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);
+ok("a IA geradora cai: a janela diz que o serviço está sobrecarregado e nada é gravado", !(r.qs || []).length && /sobrecarregad/.test(r.janela) && /Nada foi gravado ainda/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);
+await limpar(); falharNo = 2;
+r = await gerar("s.gerarQuestoesDeDoc(ids.d[1], 5)");
+ok("só a revisora cai: as questões geradas não se perdem", (r.qs || []).length === 5, `${(r.qs || []).length}`);
 falharNo = 0;
 ok("sem erro de JavaScript", !erros.length, erros.join(" | "));
 await ctx.close();

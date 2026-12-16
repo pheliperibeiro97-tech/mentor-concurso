@@ -195,12 +195,16 @@ for (const [m, nome] of [["normal", "modelo configurado"], ["troca", "outro mode
   const f = await desfecho();
   await p.evaluate(() => { const s = window.app.store; s.encerrarLoteGeracao(); window.app.navigate("pratica", { lote: window.__lote, loteRotulo: "do resumo sintético" }); });
   await p.waitForSelector(".lote-banner"); await p.waitForTimeout(400);
-  const b = await p.evaluate(() => { const x = document.querySelector(".lote-banner"); return { txt: x.innerText.replace(/\s+/g, " "), dica: (x.querySelector(".info-dica") || { getAttribute: () => "" }).getAttribute("data-tip") }; });
+  // Frente 63 (C11): desde o #186 (bb0b252) o banner traz só o resumo; o limite da checagem, a troca de
+  // IA e o tempo ficam no detalhe do «i» (`lote-toggle-detalhe`). O custo não aparece mais na tela.
+  const btI = p.locator('.lote-banner [data-action="lote-toggle-detalhe"]').first();
+  if ((await btI.count()) && !(await p.locator(".lote-detalhe").count())) { await btI.click(); await p.waitForSelector(".lote-detalhe"); await p.waitForTimeout(200); } // o aberto/fechado persiste entre as rodadas
+  const b = await p.evaluate(() => { const x = document.querySelector(".lote-banner"); const i = x.querySelector(".lote-info-btn"); return { txt: x.innerText.replace(/\s+/g, " "), dica: i ? i.getAttribute("data-tip") || "" : "", temI: !!i }; });
   const nov = await ultimas(n0);
   ok(`${nome}: lote completo grava direto, sem janela`, f.n === 3 && nov.length === 3 && !(await p.locator(".fc-decisao").count()), JSON.stringify(f));
   const badgesNivel = await p.evaluate(() => [...document.querySelectorAll(".nivel-badge")].map((el) => el.textContent.trim()));
   ok(`${nome}: registra nível pedido, tempo e custo, e exibe como Pedido à IA`, nov.every((q) => q.ger.nivelPedido === "dificil" && q.nivel === "Difícil" && q.ger.lote.usd > 0 && q.ger.lote.ms >= 0) && badgesNivel.length >= 3 && badgesNivel.every((t) => t === "Pedido à IA: Difícil"), JSON.stringify({ ger: nov[0] && nov[0].ger, nivel: nov[0] && nov[0].nivel, badgesNivel }));
-  ok(`${nome}: o aviso diz que concluiu e o limite da checagem; o «i», tempo e custo; nenhum nome de modelo`, /Geração concluída\./.test(b.txt) && /filtros de formato, repetição e extensão das alternativas/.test(b.txt) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(b.txt) && /custo estimado de US\$/.test(b.dica) && !MODELO.test(b.txt + b.dica) && !/conferid|com apoio/i.test(b.txt + b.dica), b.txt + " / " + b.dica);
+  ok(`${nome}: o detalhe do «i» traz o limite da checagem e o tempo; sem custo nem nome de modelo`, b.temI && /Praticando só as 3 questões/.test(b.txt) && /filtros de formato, repetição e extensão das alternativas/.test(b.txt) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(b.txt) && /respostas? da IA, \d+ s\./.test(b.txt) && !/US\$|custo/i.test(b.txt + b.dica) && !MODELO.test(b.txt + b.dica) && !/conferid|com apoio/i.test(b.txt + b.dica), b.txt + " / " + b.dica);
   for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/aviso-lote-${m}-${w}-${tema}.png` }); }
   await p.setViewportSize({ width: 1366, height: 860 }); await p.waitForTimeout(300);
   ok(`${nome}: ${m === "troca" ? "a troca aparece na tela" : "sem aviso de troca"}`, /troca automática da IA/.test(b.txt) === (m === "troca"), b.txt);

@@ -317,6 +317,11 @@ export function montarPartes(escolhidos, tam = TAM_PARTE) {
 // Consolida várias fontes em 1 bloco <= limite (24.000 chars) para geração de questões (MC/C-E),
 // sanitizando os rótulos [Fonte: ...] por D5 apenas no payload enviado à IA (sem alterar nomes
 // salvos na interface) e informando quais fontes entraram e quais ficaram fora.
+// Frente 63: o nome de um ARQUIVO anexado não vai à IA (regra D5 do chat com anexos; o #186
+// passou a mandar «[Fonte: nome.csv]»). Vai «Arquivo N»; a tela continua mostrando o nome real.
+function rotuloParaIA(grupo, g, nomesBanca) {
+  return grupo.arquivo ? `Arquivo ${g + 1}` : sanitizarRotuloD5(grupo.titulo, nomesBanca, `Fonte ${g + 1}`);
+}
 export function consolidarMultiParaQuestoes(escopo, {
   limite = LIMITE_ESCOPO_INTEIRO_QUESTOES,
   nomesBanca = [],
@@ -336,7 +341,7 @@ export function consolidarMultiParaQuestoes(escopo, {
   const porF = new Map();
   for (const t of escolhidos) {
     const k = (t.fonte && (t.fonte.id || t.fonte.titulo)) || t.rotulo || "fonte";
-    if (!porF.has(k)) porF.set(k, { titulo: (t.fonte && t.fonte.titulo) || t.rotulo || "Fonte", trechos: [] });
+    if (!porF.has(k)) porF.set(k, { titulo: (t.fonte && t.fonte.titulo) || t.rotulo || "Fonte", arquivo: !!(t.fonte && t.fonte.tipo === "arquivo"), trechos: [] });
     porF.get(k).trechos.push(t);
   }
   const grupos = [...porF.values()];
@@ -350,7 +355,7 @@ export function consolidarMultiParaQuestoes(escopo, {
       const i = idxPorGrupo[g];
       if (i >= grupos[g].trechos.length) continue;
       const t = grupos[g].trechos[i];
-      const rotLimpo = sanitizarRotuloD5(grupos[g].titulo, nomesBanca, `Fonte ${g + 1}`);
+      const rotLimpo = rotuloParaIA(grupos[g], g, nomesBanca);
       const bloco = `[Fonte: ${rotLimpo}]\n${String(t.texto || "").trim()}`;
       const extra = selecionados.length ? MARCADOR_OMISSAO_TRECHO.length + 4 : 0;
       if (usado + extra + bloco.length <= limite) {
@@ -365,7 +370,7 @@ export function consolidarMultiParaQuestoes(escopo, {
   }
   if (!selecionados.length) {
     const g0 = grupos[0];
-    const rotLimpo = sanitizarRotuloD5(g0.titulo, nomesBanca, "Fonte 1");
+    const rotLimpo = rotuloParaIA(g0, 0, nomesBanca);
     const cab = `[Fonte: ${rotLimpo}]\n`;
     selecionados.push({ g: 0, ordem: 0, tituloOrig: g0.titulo, bloco: cab + String(g0.trechos[0].texto || "").slice(0, Math.max(500, limite - cab.length)).trim() });
   }

@@ -19,6 +19,7 @@ import { registrarAtividade } from "./atividade.js";
 import { rotuloDocumento } from "./estrutura.js";
 import { botaoDitadoHTML, faixaDitadoHTML, ligarDitado } from "./chat-ditado.js";
 import { mdChat, semMarcaIncompleta, respostaSoDeConhecimentoGeral } from "./chat-complemento.js";
+import { origemDaResposta, origemValida, descricaoApoio } from "./chat-origem.js";
 
 export function montarChat(store, app) {
   if (document.getElementById("chat-fab")) return;
@@ -119,7 +120,7 @@ export function montarChat(store, app) {
       return;
     }
     msgs.innerHTML = hist
-      .map((m) => `<div class="chat-msg ${m.who}">${m.who === "user" ? esc(m.texto) : mdChat(m.texto)}</div>`)
+      .map((m) => `<div class="chat-msg ${m.who}">${m.who === "user" ? esc(m.texto) : mdChat(m.texto) + rodapeReaberto(store, m.origem)}</div>`)
       .join("");
     msgs.scrollTop = msgs.scrollHeight;
   }
@@ -573,18 +574,7 @@ export function montarChat(store, app) {
       : "";
     // O rodapé diz DE ONDE veio o apoio, sem chamar de "seu material" o que não é: o guia do app
     // e os itens curtos (questões, flashcards, lei seca) são fontes diferentes da apostila.
-    const nMaterial = res.filter((r) => r.tipo === "material" || r.tipo === "resumo").length;
-    const nAnexo = res.filter((r) => r.tipo === "anexo").length;
-    const nAula = res.filter((r) => r.tipo === "aula").length;
-    const nItens = res.filter((r) => r.tipo === "item").length;
-    const nGuia = res.filter((r) => r.tipo === "guia").length;
-    const descApoio = [
-      nAnexo ? `<b>${plural(nAnexo, "trecho", "trechos")} dos arquivos anexados</b>` : "",
-      nMaterial ? `<b>${plural(nMaterial, "trecho", "trechos")} do seu material</b>` : "",
-      nAula ? `<b>${plural(nAula, "trecho", "trechos")} de aula gravada</b> (fala do professor, transcrita por máquina)` : "",
-      nItens ? `<b>${plural(nItens, "item", "itens")} do seu estudo</b> (questões, flashcards, lei seca)` : "",
-      nGuia ? `<b>o guia do app</b>` : "",
-    ].filter(Boolean).join(", ");
+    const descApoio = descricaoApoio(res);
 
     if (iaDisponivel(cfg)) {
       const pensando = addPensando();
@@ -642,7 +632,7 @@ export function montarChat(store, app) {
         // então não leva rodapé de origem («Respondi com meu conhecimento geral…» era falso ali).
         const esclarecimento = MARCA_ESCLARECIMENTO.test(r.texto || "");
         const textoFinal = semMarcaEsclarecimento(r.texto || "");
-        let rodape;
+        let rodape, soGeral = false;
         if (esclarecimento) {
           rodape = "";
         } else if (webOn) {
@@ -650,7 +640,7 @@ export function montarChat(store, app) {
             webHTML +
             `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
             (fontesHTML ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>` : "");
-        } else if (res.length && respostaSoDeConhecimentoGeral(textoFinal, res.length)) {
+        } else if (res.length && (soGeral = respostaSoDeConhecimentoGeral(textoFinal, res.length))) {
           // Frente 62: só complemento e nenhuma citação [n] válida — a busca achou trechos, mas a resposta
           // não veio deles. O rodapé diz isso, e os trechos continuam ali para conferir.
           rodape =
@@ -666,7 +656,7 @@ export function montarChat(store, app) {
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = mdChat(textoFinal) + rodape;
         msgs.scrollTop = msgs.scrollHeight;
-        store.chatRegistrar("bot", textoFinal);
+        store.chatRegistrar("bot", textoFinal, { origem: origemDaResposta({ esclarecimento, soGeral, res }) });
       } catch (e) {
         pensando.remove();
         if (!vivo()) { d.remove(); return; } // cancelada pela limpeza: nada é gravado
@@ -1016,6 +1006,33 @@ function origemDoTrecho(r) {
   if (r.tipo === "guia") return ["guia", "Guia do app"];
   if (/^Anota/.test(r.origem || "")) return ["voce", "Você anotou"];
   return ["voce", "Seu estudo"];
+}
+
+// Frente 63 (C9): o rodapé da resposta, redesenhado na conversa reaberta a partir de `origem`. O texto dos
+// trechos não foi gravado: cada fonte mostra rótulo, título (a mesma «origem» do rodapé da resposta, que já traz
+// a página) e o botão «abrir» (que lê o material de novo).
+// Fonte apagada, ou com o conteúdo ainda no cofre: aviso «trecho indisponível neste aparelho»; o clique
+// continua dando os avisos de sempre (abrirFonteCitada / exigirConteudoDoc).
+function rodapeReaberto(store, bruta) {
+  const o = origemValida(bruta);
+  if (!o || o.modo === "esclarecimento") return "";
+  const fontesHTML = o.fontes
+    .map((f) => {
+      const [cls, rot] = origemDoTrecho({ tipo: f.tipo, origem: f.titulo });
+      const abrivel = f.fonteId && (f.tipo === "material" || f.tipo === "resumo");
+      const abrir = abrivel
+        ? ` <button class="lnk chat-abrir-fonte" data-fonte="${esc(f.fonteId)}" data-pag="${esc(String(f.pagina || ""))}">${icone("external-link")} ${f.pagina ? "abrir pág. " + esc(String(f.pagina)) : "abrir"}</button>`
+        : "";
+      const indisp = abrivel && !store.fonteDoChatDisponivel(f.fonteId) ? `<div class="chat-trecho chat-trecho-indisp">Trecho indisponível neste aparelho.</div>` : "";
+      return `<div class="chat-fonte">${indisp}<div class="chat-origem"><span class="origem-rotulo origem-${cls}">${rot}</span> ${esc(f.titulo)}${abrir}</div></div>`;
+    })
+    .join("");
+  if (o.modo === "material" && o.fontes.length)
+    return `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descricaoApoio(o.fontes)}: toque para conferir</summary>${fontesHTML}</details>`;
+  if (o.fontes.length)
+    return `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
+      `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${o.fontes.length})</summary>${fontesHTML}</details>`;
+  return `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
 }
 
 // Abre a página citada numa janela com o TEXTO daquela página (funciona mesmo sem o PDF, que a

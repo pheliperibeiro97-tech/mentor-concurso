@@ -4,7 +4,7 @@ import { marcarComplementos, fecharMarcas } from "./complementos.js";
 import { aplicarNoCaminho, versoesDoConflito } from "./mesclagem.js";
 import { validarRefinoAvulsas } from "./refino-avulsas.js";
 import { textoResumoSemana, validarExplicacaoSemana } from "./resumo-semana.js";
-import { construirIndiceAos, buscarLexico, fundirRRF } from "./busca.js";
+import { construirIndiceAos, buscarLexico, fundirRRF, fatiarPagina, comTetoPorDocumento, ALVO_FATIA } from "./busca.js";
 import { treinarClassificador, classificar as classificarTexto } from "./classificador.js";
 import { registrarClassificacao, estatisticaClassificacao } from "./classificacao-origem.js";
 import { conferirFlashcards, coletarConferencias, avaliarGeracao, faixaNivelFlashcard, resumoDescartes, NIVEIS_DIFICEIS, MAX_TENTATIVAS_FC, chaveSubpedidoFC } from "./flashcards-fonte.js";
@@ -24,6 +24,8 @@ import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
 import { limparTransitoriosRevisao } from "./revisao-cega.js";
+import { novaExplicacao } from "./explicacao-ia.js";
+import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
 import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
 
@@ -59,7 +61,7 @@ import * as provas from "./provas.js";
 import * as pdf from "./pdf.js";
 import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
 import { detectarEstrutura, montarEstruturaDeTopicos, acharPaginaSumario, paginasDeSumario, acharTopicoDoBloco, disciplinaDoMaterial, disciplinaDoDocumento, rotuloDocumento } from "./estrutura.js";
-import { buscarNoGuia } from "./guia.js";
+import { buscarNoGuia, perguntaSobreApp } from "./guia.js";
 import { consolidarCitadasEm } from "./citacoes.js";
 import { separarRelatorioLegado } from "./relatorio-resumo.js";
 
@@ -519,13 +521,21 @@ function cosseno(a, b) {
 // (58.764 páginas): ~3,5 s para montar, em fatias, e 2–19 ms por busca. A assinatura muda quando
 // muda o conteúdo (páginas, tamanho do texto, resumos) ou o concurso ativo, e aí ele é refeito.
 let buscaLex = { sig: "", idx: null, construindo: null, sigConstruindo: "" };
+// Frente 63: teto, em caracteres, dos trechos de conteúdo que o chat manda (o guia, até 2 × 600, vai à parte).
+export const ORCAMENTO_TRECHOS_CHAT = 8000;
 function paginasParaBusca(st) {
   const out = [];
   for (const d of st.documentos || []) {
     const titulo = rotuloDocumento(st, d);
+    // Frente 63 (C6): só MATERIAL é fatiado (resumos levam complementos marcados e ficam inteiros).
+    const pushMat = (n, texto) => {
+      const fs = fatiarPagina(texto);
+      if (fs.length === 1) out.push({ docId: d.id, tipo: "material", titulo, n, texto });
+      else fs.forEach((t, sub) => out.push({ docId: d.id, tipo: "material", titulo, n, sub, texto: t }));
+    };
     if (Array.isArray(d.paginas) && d.paginas.length) {
-      for (const p of d.paginas) if (p && p.texto) out.push({ docId: d.id, tipo: "material", titulo, n: p.n, texto: p.texto });
-    } else if (d.texto) out.push({ docId: d.id, tipo: "material", titulo, n: null, texto: d.texto });
+      for (const p of d.paginas) if (p && p.texto) pushMat(p.n, p.texto);
+    } else if (d.texto) pushMat(null, d.texto);
   }
   for (const r of st.resumos || []) {
     if (r.conteudoHTML) out.push({ docId: r.id, tipo: "resumo", titulo: r.titulo, n: null, texto: String(marcarComplementos(r.conteudoHTML)).replace(/<[^>]+>/g, " ") });
@@ -4433,7 +4443,7 @@ export const store = {
     const filtro = fonteIds ? ((id) => fonteIds.includes(id)) : null;
     return buscarLexico(idx, query, { k, filtroDoc: filtro }).map((r) => {
       const tipo = idx.paginas.find((p) => p.docId === r.docId)?.tipo || "material";
-      return { tipo, fonteId: r.docId, titulo: r.titulo, pagina: r.n, trecho: r.trecho, origem: origemPagina(tipo, r.titulo, r.n), citaRef: r.citaRef, score: r.score };
+      return { tipo, fonteId: r.docId, titulo: r.titulo, pagina: r.n, sub: r.sub, trecho: r.trecho, origem: origemPagina(tipo, r.titulo, r.n), citaRef: r.citaRef, score: r.score };
     });
   },
 
@@ -4543,7 +4553,9 @@ export const store = {
   // Devolve [{ origem, trecho, tipo, fonteId, pagina }]; `tipo` "guia" marca o manual do app.
   async recuperarTrechos(query, { k = 6 } = {}) {
     // O GUIA do sistema também é fonte do chat (perguntas de "como usar"): entra na frente.
+    // Frente 63 (C8): o guia vai na frente só quando a pergunta é sobre o app; senão entra depois do material.
     const guia = buscarNoGuia(query).map((g) => ({ ...g, tipo: "guia" }));
+    const guiaNaFrente = perguntaSobreApp(query);
     const listas = [];
     let lex = [];
     try { lex = await this.buscaLexica(query, { k: 12 }); } catch (e) { console.warn("[busca] lexical falhou:", e); }
@@ -4553,18 +4565,29 @@ export const store = {
     }
     // Itens curtos: a busca antiga, SEM materiais e resumos (que a lexical já cobre por página).
     listas.push(ia.buscarNoConteudo(state, query).filter((t) => !/^Material:|^Resumo:/.test(t.origem)).map((t) => ({ ...t, tipo: "item" })));
-    const chave = (x) => (x.fonteId ? `${x.fonteId}#${x.pagina || ""}` : x.origem + "|" + String(x.trecho).slice(0, 60));
+    // C6: o subtrecho entra na chave (senão dois subtrechos da mesma página virariam um só na fusão).
+    const chave = (x) => (x.fonteId ? `${x.fonteId}#${x.pagina || ""}${x.sub != null ? "#" + x.sub : ""}` : x.origem + "|" + String(x.trecho).slice(0, 60));
     const fundidos = fundirRRF(listas, chave);
     const citam = fundidos.filter((x) => x.citaRef);
     const ordem = [...citam, ...fundidos.filter((x) => !x.citaRef)];
-    const conteudo = ordem.slice(0, k + 2).map((x) => ({
+    const conteudo = comTetoPorDocumento(ordem, k + 2).map((x) => ({
       origem: x.origem,
-      trecho: String(x.trecho).slice(0, 700),
+      // C6: subtrecho do material vai inteiro (até 2× o alvo, ~1.800 caracteres; o normal é ≤ ~900).
+      trecho: String(x.trecho).slice(0, x.sub != null ? 2 * ALVO_FATIA : 700),
       tipo: x.tipo || "material",
       fonteId: x.fonteId || null,
       pagina: x.pagina || null,
     }));
-    return [...guia, ...conteudo];
+    // Frente 63 (C6, ponto 3 da auditora): os subtrechos são maiores que a janela antiga; o que vai à IA tem de
+    // caber inteiro, senão o rodapé listaria trecho que a IA não recebeu. Orçamento por trechos INTEIROS.
+    const caber = [];
+    let usado = 0;
+    for (const x of conteudo) {
+      const custo = x.trecho.length + x.origem.length + 10;
+      if (caber.length && usado + custo > ORCAMENTO_TRECHOS_CHAT) break;
+      caber.push(x); usado += custo;
+    }
+    return guiaNaFrente ? [...guia, ...caber] : [...caber, ...guia];
   },
   buscarDocumentos(query) {
     const q = (query || "").trim().toLowerCase();
@@ -5297,8 +5320,9 @@ export const store = {
       correta: q.formato === "ce" ? (q.gabarito === 0 ? "Certo" : "Errado") : q.gabarito,
       formato: q.formato,
       duvida: (duvida || "").trim() || undefined, // dúvida do aluno (opcional) considerada pela IA
+      trecho: q.trecho || "", // frente 63 (C1): o trecho do material separa as camadas
     });
-    q.comentarioIA = { resumido: r.resumido, detalhado: r.detalhado };
+    q.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
     commit();
     return r;
   },
@@ -5371,8 +5395,9 @@ export const store = {
       correta: q.alternativas[q.gabarito],
       motivo: t.motivoErro,
       duvida: t.duvida, // a dúvida escrita pelo aluno agora é considerada pela IA
+      trecho: q.trecho || "", // frente 63 (C1): a tentativa não guarda o trecho; vem da questão
     });
-    t.comentarioIA = { resumido: r.resumido, detalhado: r.detalhado };
+    t.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
     commit();
     return r;
   },
@@ -6039,8 +6064,9 @@ export const store = {
       frente: f.frente,
       verso: f.verso,
       contexto: nomeContexto(state, f.topicoId),
+      trecho: f.trecho || "", // frente 63 (C1)
     });
-    f.comentarioIA = { resumido: r.resumido, detalhado: r.detalhado };
+    f.comentarioIA = novaExplicacao(r, { temTrecho: !!String(f.trecho || "").trim() });
     commit();
     return f.comentarioIA;
   },
@@ -11677,12 +11703,20 @@ export const store = {
     if (!Array.isArray(state.chatHistorico)) state.chatHistorico = [];
     const reg = { who: who === "user" ? "user" : "bot", texto: String(texto).slice(0, 4000), data: nowISO() };
     if (extra && extra.tipo === "acao") reg.tipo = "acao";
+    // Frente 63 (C9): de onde veio a resposta (modo e até 5 fontes, sem o texto), para o rodapé voltar.
+    if (extra && extra.origem) { const og = origemValida(extra.origem); if (og) reg.origem = og; }
     if (extra && extra.cmd && extra.cmd.acao) {
       try { reg.cmd = JSON.parse(JSON.stringify({ acao: extra.cmd.acao, params: extra.cmd.params || {} }).slice(0, 600)); } catch (_) { reg.cmd = { acao: extra.cmd.acao }; }
     }
     state.chatHistorico.push(reg);
     if (state.chatHistorico.length > 200) state.chatHistorico = state.chatHistorico.slice(-200);
     commit();
+  },
+  // C9: a fonte citada ainda está neste aparelho, com o conteúdo baixado? (material ou resumo)
+  fonteDoChatDisponivel(id) {
+    const d = (state.documentos || []).find((x) => x.id === id);
+    if (d) return !this.conteudoPendente(d);
+    return !!(state.resumos || []).find((x) => x.id === id);
   },
   chatLimpar() {
     state.chatHistorico = [];
