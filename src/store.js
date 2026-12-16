@@ -8969,10 +8969,12 @@ export const store = {
       try {
         const m = await iaProv.corrigirDiscursiva(state.config, {
           enunciado, texto, tipo, web, palavras: correcao.palavras,
-          espelhoPrevio, limiteLinhas, nivel,
+          espelhoPrevio, limiteLinhas, nivel, espelhoUsuario,
         });
         correcao.feedbackIA = { texto: m.texto, fontesWeb: m.fontesWeb || [] };
         correcao.comIA = true;
+        // Frente 67 (D-66f b): em que espelho a correção se baseou («banca» ou «previo»).
+        if (m.espelhoBase) correcao.espelhoBase = m.espelhoBase;
         // Espelho estruturado (sentença ou discursiva com espelho prévio, quando o JSON veio íntegro):
         // guarda os itens e a fração enfrentada não ponderada (itensEnfrentadosPct).
         // Se caiu no fallback para texto livre ou busca web, itensPct permanece ausente/null.
@@ -9005,7 +9007,7 @@ export const store = {
     if (typeof limiteLinhas === "number" && limiteLinhas > 0) r.limiteLinhas = limiteLinhas;
     if (geracao) r.geracao = geracao;
     // Frente 66 (D-66f a): espelho da banca colado pelo usuário; campo opcional e aditivo (aparelho antigo
-    // ignora). Só guardado e mostrado: não vai para a IA (acima, corrigirDiscursiva não o recebe).
+    // ignora). Frente 67 (D-66f b): também vai à IA, que corrige por ele (correcao.espelhoBase = "banca").
     const eu = typeof espelhoUsuario === "string" ? espelhoUsuario.trim() : "";
     if (eu) r.espelhoUsuario = eu;
     state.redacoes.push(r);

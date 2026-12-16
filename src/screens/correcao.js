@@ -10,7 +10,7 @@ import { NIVEIS_DIFICULDADE, rotuloDificuldade, normalizarDificuldade } from "..
 import {
   PADRAO_DISCURSIVA, FORMATOS_DISCURSIVA, LIMITES_LINHAS_DISCURSIVA,
   rotuloFormatoDiscursiva, estimarLinhas, enunciadoDiverge,
-  normalizarFormatoDiscursiva, normalizarLimiteLinhas,
+  normalizarFormatoDiscursiva, normalizarLimiteLinhas, limparCampoIA,
 } from "../discursiva-espelho.js";
 
 const CHAVE_PREFS_DISC = "mentor_disc_prefs_v1";
@@ -183,12 +183,12 @@ export default function renderCorrecao(root, app) {
 
       ${
         // Frente 66 (D-66f a): o espelho da BANCA que o usuário tiver (oficial ou gabarito), recolhido por padrão.
-        // Só é guardado e mostrado no histórico: NÃO entra no pedido de correção à IA.
+        // Frente 67 (D-66f b): com IA, a correção é feita por ele, no lugar do espelho gerado.
         ehDiscursiva
           ? `<details class="cor-esp-usuario-campo"${(rascunho.espelhoUsuario || "").trim() ? " open" : ""}>
         <summary>${icone("landmark")} Espelho da banca (opcional)</summary>
         <textarea id="cor-esp-usuario" rows="5" placeholder="Cole aqui o espelho oficial ou o gabarito da banca, se tiver.">${esc(rascunho.espelhoUsuario || "")}</textarea>
-        <p class="muted small">Fica salvo com a correção para você consultar depois. Não muda a correção da IA.</p>
+        <p class="muted small">Se preenchido, a IA corrige por este espelho, no lugar do espelho gerado. Ela pode interpretá-lo de outro jeito: confira. Fica salvo com a correção.</p>
       </details>`
           : ""
       }
@@ -591,7 +591,7 @@ function printRedacoes(st, comTexto = true) {
         ${r.enunciado ? `<div><b>Tema:</b> ${esc(r.enunciado)}</div>` : ""}
         ${comTexto && r.texto ? `<div style="margin-top:4px"><b>Resposta:</b> ${esc(r.texto)}</div>` : ""}
         ${r.espelhoUsuario ? `<div style="margin-top:4px;white-space:pre-wrap"><b>Espelho da banca:</b> ${esc(aspasDeExibicao(r.espelhoUsuario))}</div>` : ""}
-        ${fb ? `<div style="margin-top:4px"><b>Correção:</b> ${esc(aspasDeExibicao(fb))}</div>` : ""}
+        ${fb ? `<div style="margin-top:4px;white-space:pre-line"><b>Correção:</b> ${esc(aspasDeExibicao(limparCampoIA(fb)))}</div>` : ""}
       </div>`;
     })
     .join("");
@@ -608,6 +608,8 @@ function printRedacoes(st, comTexto = true) {
 const SITUACAO = { ENFRENTADO: ["ok", "Enfrentado"], PARCIAL: ["parcial", "Parcial"], AUSENTE: ["falta", "Ausente"], EQUIVOCADO: ["falta", "Equivocado"] };
 const VEREDITO_CLS = { excelente: "ok", bom: "ok", regular: "parcial", insuficiente: "falta" };
 const ax = (s) => esc(aspasDeExibicao(s));
+// P-67c: campo do JSON da correção limpo (título repetido, **, \\n literal); uma linha por quebra.
+const axCampo = (s) => limparCampoIA(s).split("\n").map(ax).join("<br>");
 
 function espelhoEstruturadoHTML(e) {
   const lista = (arr, ico) => `<ul class="cor-lista">${arr.map((x) => `<li>${icone(ico)}<span>${ax(x)}</span></li>`).join("")}</ul>`;
@@ -623,9 +625,9 @@ function espelhoEstruturadoHTML(e) {
     ? `<div><h4>Base legal</h4><ul class="cor-lista cor-lista-simples">${e.baseLegal.map((b) => `<li><span><b>${ax(b.dispositivo)}:</b> ${ax(b.veredito)}${b.observacao ? `. ${ax(b.observacao)}` : ""}</span></li>`).join("")}</ul></div>` : "";
   return `
     <ol class="cor-itens">${itens}</ol>
-    ${duas([e.mesoestrutura ? `<div><h4>Arquitetura do texto</h4><p>${ax(e.mesoestrutura)}</p></div>` : "", e.microestrutura ? `<div><h4>Linguagem</h4><p>${ax(e.microestrutura)}</p></div>` : "", eixos, base])}
+    ${duas([e.mesoestrutura ? `<div><h4>Arquitetura do texto</h4><p>${axCampo(e.mesoestrutura)}</p></div>` : "", e.microestrutura ? `<div><h4>Linguagem</h4><p>${axCampo(e.microestrutura)}</p></div>` : "", eixos, base])}
     ${duas([Array.isArray(e.pontosFortes) && e.pontosFortes.length ? `<div><h4>Pontos fortes</h4>${lista(e.pontosFortes, "circle-check")}</div>` : "", Array.isArray(e.comoMelhorar) && e.comoMelhorar.length ? `<div><h4>${e.eixos ? "O que faria diferença" : "Como melhorar"}</h4>${lista(e.comoMelhorar, "arrow-right")}</div>` : ""])}
-    ${e.memoriaCalculo ? `<p class="cor-memoria">Cálculo da nota: ${ax(e.memoriaCalculo)}</p>` : ""}`;
+    ${e.memoriaCalculo ? `<p class="cor-memoria">Cálculo da nota: ${axCampo(e.memoriaCalculo)}</p>` : ""}`;
 }
 
 function correcaoHTML(r) {
@@ -682,6 +684,7 @@ function correcaoHTML(r) {
         ${r.nivel ? `<span class="mini-tag">${esc(rotuloDificuldade(r.nivel))}</span>` : ""}
         ${r.formato ? `<span class="mini-tag">${esc(rotuloFormatoDiscursiva(r.formato))}</span>` : ""}
         ${r.limiteLinhas > 0 ? `<span class="mini-tag">~${r.limiteLinhas} linhas</span>` : ""}
+        ${c.espelhoBase === "banca" ? `<span class="mini-tag cor-tag-banca" data-tip="A IA corrigiu pelo espelho da banca que você colou (no lugar do espelho gerado).">${icone("landmark")} Corrigida pelo espelho da banca</span>` : ""}
         <span class="spacer"></span>
         <span class="muted small">${fmtData(r.data)}</span>
         ${r.texto && fbTxt ? `<button class="lnk cor-comparar-btn" data-action="cor-comparar" data-tip-pos="cima-dir" data-tip="Ver sua resposta e a correção lado a lado (toque de novo para voltar).">${icone("arrow-left-right")} Comparar</button>` : ""}

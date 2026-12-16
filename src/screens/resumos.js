@@ -6,7 +6,7 @@ import { bindActions, toast, toastCarregando, header, vazio, confirmar, imprimir
 import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
-import { selecaoComComplementos, textoSimplesDaCopia, tirarRotulosCopiados } from "../complementos.js";
+import { selecaoComComplementos, textoSimplesDaCopia, tirarRotulosCopiados, RE_ARTIGOS_FONTE } from "../complementos.js";
 import { matParaLeve } from "../matematica.js";
 import { icone } from "../icones.js";
 import { lerArquivoTexto } from "../pdf.js";
@@ -694,6 +694,8 @@ export function sanitize(html) {
       if (nome === "data-tex" && ((tag === "span" && n.classList.contains("rt-math")) || (tag === "div" && n.classList.contains("rt-math-block")))) continue;
       // data-doc-id: só no chip (já validado por normalizarChips). contenteditable nunca passa.
       if (nome === "data-doc-id" && tag === "span" && n.classList.contains("rt-doc-link")) continue;
+      // Frente 67 (D-67g): a nota «também está no seu material», só no complemento e só com números de artigo.
+      if (nome === "data-artigos-fonte" && tag === "blockquote" && n.classList.contains("rt-complemento") && RE_ARTIGOS_FONTE.test(a.value)) continue;
       if (!ATTRS_OK.has(nome)) { n.removeAttribute(a.name); continue; }
       if (nome === "class") {
         const ok = a.value.split(/\s+/).filter((c) => CLASSE_OK.test(c));
