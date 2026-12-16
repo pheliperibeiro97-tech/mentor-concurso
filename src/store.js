@@ -8963,7 +8963,7 @@ export const store = {
 
   // Correção híbrida: métricas estruturais offline SEMPRE; correção de MÉRITO pela IA
   // quando conectada (guiada pelo espelho prévio quando houver), com busca na web opcional.
-  async corrigirRedacao({ tipo, enunciado, texto, web, espelhoPrevio = null, nivel = null, formato = null, limiteLinhas = 0, geracao = null }) {
+  async corrigirRedacao({ tipo, enunciado, texto, web, espelhoPrevio = null, nivel = null, formato = null, limiteLinhas = 0, geracao = null, espelhoUsuario = "" }) {
     const correcao = ia.corrigirTexto(texto, tipo); // estrutura/coesão/clareza/repetição (offline)
     if (this.iaDisponivel()) {
       try {
@@ -9004,6 +9004,10 @@ export const store = {
     if (formato) r.formato = normalizarFormatoDiscursiva(formato);
     if (typeof limiteLinhas === "number" && limiteLinhas > 0) r.limiteLinhas = limiteLinhas;
     if (geracao) r.geracao = geracao;
+    // Frente 66 (D-66f a): espelho da banca colado pelo usuário; campo opcional e aditivo (aparelho antigo
+    // ignora). Só guardado e mostrado: não vai para a IA (acima, corrigirDiscursiva não o recebe).
+    const eu = typeof espelhoUsuario === "string" ? espelhoUsuario.trim() : "";
+    if (eu) r.espelhoUsuario = eu;
     state.redacoes.push(r);
     commit();
     return r;

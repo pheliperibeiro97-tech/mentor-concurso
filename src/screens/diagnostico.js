@@ -822,7 +822,7 @@ function evolucaoHTML(store, st, hist, histPeriodo, m) {
           <h4 class="grafico-tit">Tempo em foco <span class="muted small">por dia</span></h4>
           <span class="grafico-tit-acoes no-print">
             ${segDias(histPeriodo)}
-            <button type="button" class="lnk" data-action="ampliar-hist">${icone("maximize-2")} Ampliar</button>
+            <button type="button" class="lnk" data-action="ampliar-hist">${icone("maximize")} Ampliar</button>
           </span>
         </div>
         ${graficoHistorico(hist.porDia, histPeriodo)}
@@ -830,14 +830,14 @@ function evolucaoHTML(store, st, hist, histPeriodo, m) {
       <div class="grafico-bloco" data-graf="horas">
         <div class="grafico-tit-linha">
           <h4 class="grafico-tit">Ritmo semanal <span class="muted small">horas por semana × meta</span></h4>
-          <span class="grafico-tit-acoes no-print"><button type="button" class="lnk" data-action="ampliar-horas">${icone("maximize-2")} Ampliar</button></span>
+          <span class="grafico-tit-acoes no-print"><button type="button" class="lnk" data-action="ampliar-horas">${icone("maximize")} Ampliar</button></span>
         </div>
         ${graficoHorasSemana(store.tempoPorSemana(8), m.metaSemanalMin)}
       </div>
       <div class="grafico-bloco" data-graf="pizza">
         <div class="grafico-tit-linha">
           <h4 class="grafico-tit">Para onde vai seu tempo <span class="muted small">por etapa, últimos ${histPeriodo} dias</span></h4>
-          <span class="grafico-tit-acoes no-print"><button type="button" class="lnk" data-action="ampliar-pizza">${icone("maximize-2")} Ampliar</button></span>
+          <span class="grafico-tit-acoes no-print"><button type="button" class="lnk" data-action="ampliar-pizza">${icone("maximize")} Ampliar</button></span>
         </div>
         <div class="grafico-centro">${graficoTempoPizza(hist.tempoFase)}</div>
       </div>
@@ -847,7 +847,7 @@ function evolucaoHTML(store, st, hist, histPeriodo, m) {
           <span class="grafico-tit-acoes no-print">
             ${st.disciplinas.length ? campoEscolhaHTML({ acao: "desemp-esc-disc", rotulo: "Disciplina do gráfico", texto: nomeD, vazio: "Todas as disciplinas" }) : ""}
             ${desempDisc ? campoEscolhaHTML({ acao: "desemp-esc-top", rotulo: "Tópico do gráfico", texto: nomeT, vazio: "Todos os tópicos" }) : ""}
-            <button type="button" class="lnk" data-action="ampliar-acuracia">${icone("maximize-2")} Ampliar</button>
+            <button type="button" class="lnk" data-action="ampliar-acuracia">${icone("maximize")} Ampliar</button>
           </span>
         </div>
         ${graficoAcuraciaSemanal(store.acuraciaPorSemana(12, desempTop ? { topicoId: desempTop } : desempDisc ? { disciplinaId: desempDisc } : null))}

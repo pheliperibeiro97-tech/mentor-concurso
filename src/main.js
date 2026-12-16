@@ -13,7 +13,7 @@ import { montarChat, atualizarChatVisibilidade } from "./chat.js";
 import { registrarDecisorFlashcards } from "./fc-decisao.js";
 import { abrirPaleta } from "./paleta.js";
 import { ligarFaixasIA, ativarReveal, ativarCountUp } from "./ui.js";
-import { montarCronometro, setEstiloAlarme, montarCronoMini, setAoPedirRegistro, snapshot as cronoSnapshot, setModoTela as cronoFoco, onTick as cronoOnTick } from "./cronometro.js";
+import { montarCronometro, encaixarCronoNoTopo, setEstiloAlarme, montarCronoMini, setAoPedirRegistro, snapshot as cronoSnapshot, setModoTela as cronoFoco, onTick as cronoOnTick } from "./cronometro.js";
 import { abrirRegistroSessao, abrirPropostaSessao } from "./registro-sessao.js";
 import { observarClassificacao } from "./classificacao-ui.js";
 import { iniciarCapturaErros, registrarErro } from "./erro-log.js";
@@ -68,7 +68,8 @@ const ROTAS = [
   // Fase 1: Resumos e Mapas são ARTEFATOS DE ESTUDO (criação); a revisão deles vive na Central.
   { id: "resumos", label: "Caderno", icone: "notebook-pen", cor: "#7c3aed", grupo: "Estudo", render: renderResumos },
   { id: "mapas", label: "Mapas mentais", icone: "network", cor: "#7c3aed", grupo: "Estudo", render: renderMapas },
-  { id: "gravacoes", label: "Aulas gravadas", icone: "mic", cor: "#7c3aed", grupo: "Estudo", render: renderGravacoes }, // Onda 8
+  // Frente 66 (D-66b): Aulas gravadas é aba de Materiais (materiais-abas.js); a rota fica (links, chat, comandos).
+  { id: "gravacoes", label: "Aulas gravadas", icone: "mic", cor: "#7c3aed", grupo: "Estudo", semNav: true, render: renderGravacoes }, // Onda 8
 
   { id: "pratica", label: "Questões", icone: "pencil-line", cor: "#059669", grupo: "Prática", render: renderPratica },
   // Fase 1: "Questões C/E" saiu da barra — vira modo dentro de Questões (rota preservada p/ deep-links).
@@ -93,6 +94,8 @@ const ROTAS = [
 export const NAV_ITENS = ROTAS.filter((r) => !r.semNav).map(({ id, label, grupo, icone }) => ({ id, label, grupo, icone }));
 // Telas que NUNCA podem ser ocultadas (a rotina e o próprio painel de ajustes).
 export const NAV_FIXOS = ["hoje", "config"];
+// Rota fora da barra que acende a entrada da tela-mãe (Frente 66: Aulas gravadas → Materiais).
+const ROTA_NA_BARRA = { gravacoes: "documentos" };
 
 // Ordem efetiva dos botões do MEIO (exclui hoje/config): respeita a ordem salva e
 // acrescenta no fim qualquer botão ainda não ordenado. Usada na barra e em Configurações.
@@ -264,7 +267,7 @@ function navHTML() {
   };
   const btn = (r, extraCls = "") =>
     r
-      ? `<button class="nav-item ${extraCls} ${r.id === rotaAtual ? "ativo" : ""}" data-rota="${r.id}" title="${esc(r.label)}" data-tip="${esc(r.label)}" data-tip-trilho>
+      ? `<button class="nav-item ${extraCls} ${r.id === (ROTA_NA_BARRA[rotaAtual] || rotaAtual) ? "ativo" : ""}" data-rota="${r.id}" title="${esc(r.label)}" data-tip="${esc(r.label)}" data-tip-trilho>
           <span class="nav-ico">${icone(r.icone)}</span><span>${esc(r.label)}</span>
           ${selos[r.id] ? `<span class="nav-selo" data-tip="${esc(selos[r.id])}" data-tip-pos="cima-dir"></span>` : ""}
         </button>`
@@ -464,7 +467,7 @@ function topbarHTML(store) {
         ${streakChip}
         <button class="cmdbar" data-cmdk type="button" data-tip="Paleta de comando: navegar ou perguntar ao Mentor" data-tip-pos="bottom">
           ${icone("sparkles")}
-          <span class="cmdbar-ph">Ir para… ou perguntar</span>
+          <span class="cmdbar-ph"><span class="cmdbar-ph-longo">Ir para… ou perguntar</span><span class="cmdbar-ph-curto">Ir para…</span></span>
           <kbd class="cmdbar-kbd">${EH_MAC ? "⌘K" : "Ctrl K"}</kbd>
         </button>
         <button class="tb-tema" data-toggle-tema type="button" data-tip="Alternar tema (claro/escuro)" aria-label="Alternar tema">
@@ -475,6 +478,10 @@ function topbarHTML(store) {
           }
         </button>
         <button class="tb-mentor" data-tb-mentor type="button" data-tip="Conversar com o Mentor" data-tip-pos="bottom" aria-label="Conversar com o Mentor">${icone("bot")}</button>
+        <!-- Frente 66 (D-66c, revisto pelo usuário): VAGA do cronômetro no fluxo do topo, logo depois do Mentor.
+             O cronômetro (#crono-fab, cronometro.js) mora fora do topo, que é redesenhado a cada tela, e se
+             encaixa exatamente sobre esta vaga (encaixarCronoNoTopo). -->
+        <span class="tb-crono-vaga" aria-hidden="true"></span>
       </div>
     </header>`;
 }
@@ -766,12 +773,14 @@ function render(preservarScroll = true) {
   });
   // Barra de comando no topo: abre a mesma paleta do atalho Ctrl/⌘+K.
   root.querySelector("[data-cmdk]")?.addEventListener("click", () => abrirPaleta(app));
-  // Mentor ao lado do cronômetro (computador): abre/fecha a conversa.
+  // Mentor ao lado do cronômetro (computador e celular): abre/fecha a conversa.
   root.querySelector("[data-tb-mentor]")?.addEventListener("click", () => {
     const painel = document.getElementById("chat-panel");
     if (painel && !painel.classList.contains("oculto")) document.getElementById("chat-fab")?.click();
     else if (typeof app.perguntarNoChat === "function") app.perguntarNoChat();
   });
+  // Frente 66: o cronômetro ocupa a vaga logo depois do Mentor.
+  encaixarCronoNoTopo();
   // Chips do topbar que navegam (ex.: ofensiva → constância).
   root.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => app.navigate(b.getAttribute("data-nav"))));
   // Toggle de tema no topbar (move a função que estava só em Configurações).

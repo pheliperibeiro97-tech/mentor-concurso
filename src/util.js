@@ -175,6 +175,14 @@ export function urlSegura(valor) {
   return /^(https?:|mailto:)/i.test(v) ? v : null;
 }
 
+// Frente 66 (D-66a-q): a correção da IA cita trechos entre «», e o usuário pediu aspas comuns. Troca SÓ na
+// exibição (o texto salvo não muda): « vira “ e » vira ”, sem o espaço de dentro. Vale para pares, aninhados
+// e sinais sem par.
+export function aspasDeExibicao(s) {
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/«\s*/g, "“").replace(/\s*»/g, "”");
+}
+
 // Escapa HTML para inserção segura em innerHTML.
 export function esc(s) {
   if (s === null || s === undefined) return "";

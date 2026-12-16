@@ -645,7 +645,7 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
       <div class="mm-head">
         <b class="mm-titulo">${esc(titulo)}</b>
         <span class="spacer"></span>
-        ${semTelaCheia ? "" : `<button class="lnk mm-full" data-tip="Expandir para tela cheia.">${icone("maximize-2")} Tela cheia</button>`}
+        ${semTelaCheia ? "" : `<button class="lnk mm-full" data-tip="Expandir para tela cheia.">${icone("maximize")} Tela cheia</button>`}
         ${botaoFechar("mm-close")}
       </div>
       <div class="mm-corpo">${corpoHTML}</div>
@@ -662,7 +662,7 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
     const modal = overlay.querySelector(".mm-modal");
     const full = modal.classList.toggle("mm-modal--full");
     overlay.classList.toggle("mm-overlay--full", full);
-    fullBtn.innerHTML = full ? `${icone("minimize-2")} Restaurar` : `${icone("maximize-2")} Tela cheia`;
+    fullBtn.innerHTML = full ? `${icone("minimize")} Restaurar` : `${icone("maximize")} Tela cheia`;
   });
   document.addEventListener("keydown", onKey);
   if (telaCheia && fullBtn) fullBtn.click();
@@ -1049,7 +1049,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
           ${temOriginal ? `<button class="mm-tab mm-v-orig" data-tip="Ver a imagem/PDF original importado.">${icone("image")} Original</button>` : ""}
         </div>
         ${lista.length ? `<button class="lnk mm-acoes-btn" data-tip="Ações do mapa: gerar flashcards, questões, agendar revisão.">${icone("ellipsis")} Ações</button>` : ""}
-        <button class="lnk mm-full" data-tip="Expandir para tela cheia.">${icone("maximize-2")} Tela cheia</button>
+        <button class="lnk mm-full" data-tip="Expandir para tela cheia.">${icone("maximize")} Tela cheia</button>
         <button class="lnk mm-print" data-tip="Imprimir ou salvar em PDF.">${icone("printer")} Imprimir</button>
         ${onRemover ? `<button class="lnk lnk-danger mm-del">${icone("x")} Remover</button>` : ""}
         ${botaoFechar("mm-close")}
@@ -1216,7 +1216,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
     const modal = overlay.querySelector(".mm-modal");
     const full = modal.classList.toggle("mm-modal--full");
     overlay.classList.toggle("mm-overlay--full", full);
-    fullBtn.innerHTML = full ? `${icone("minimize-2")} Restaurar` : `${icone("maximize-2")} Tela cheia`;
+    fullBtn.innerHTML = full ? `${icone("minimize")} Restaurar` : `${icone("maximize")} Tela cheia`;
     if (mmInstance) setTimeout(() => { try { mmInstance.fit(); } catch (_) {} }, 80); // re-ajusta o diagrama ao novo tamanho
   });
 

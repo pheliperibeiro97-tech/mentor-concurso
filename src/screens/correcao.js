@@ -3,7 +3,7 @@
 // rico (o que deveria constar, o que faltou, o que errou, como melhorar), com busca
 // na web opcional. Sem IA, ainda dá métricas estruturais offline.
 import { bindActions, toast, header, seloBadge, vazio, confirmar, avisoIA, ligarDropZone, imprimir, botaoImprimir, opcoesImpressao, plural, revelarTexto, comOcupado, md, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
-import { esc, fmtData, urlSegura } from "../util.js";
+import { esc, fmtData, urlSegura, aspasDeExibicao } from "../util.js";
 import { icone } from "../icones.js";
 import { setModo as setModoCrono, setTarget as setTargetCrono, iniciar as iniciarCrono } from "../cronometro.js";
 import { NIVEIS_DIFICULDADE, rotuloDificuldade, normalizarDificuldade } from "../niveis.js";
@@ -34,6 +34,7 @@ const novoRascunho = () => ({
   enun: "", enunOriginal: "", texto: "",
   espelho: null, nivel: null, formato: null, limiteLinhas: 0,
   comMaterial: false, fonteResumo: "", geracao: null,
+  espelhoUsuario: "",
 });
 // Rascunho persistente: tema, resposta e espelho oculto sobrevivem a qualquer app.refresh().
 // Limpo após correção bem-sucedida.
@@ -180,6 +181,17 @@ export default function renderCorrecao(root, app) {
         </div>
       </div>
 
+      ${
+        // Frente 66 (D-66f a): o espelho da BANCA que o usuário tiver (oficial ou gabarito), recolhido por padrão.
+        // Só é guardado e mostrado no histórico: NÃO entra no pedido de correção à IA.
+        ehDiscursiva
+          ? `<details class="cor-esp-usuario-campo"${(rascunho.espelhoUsuario || "").trim() ? " open" : ""}>
+        <summary>${icone("landmark")} Espelho da banca (opcional)</summary>
+        <textarea id="cor-esp-usuario" rows="5" placeholder="Cole aqui o espelho oficial ou o gabarito da banca, se tiver.">${esc(rascunho.espelhoUsuario || "")}</textarea>
+        <p class="muted small">Fica salvo com a correção para você consultar depois. Não muda a correção da IA.</p>
+      </details>`
+          : ""
+      }
       <label>Sua resposta
         <textarea id="cor-texto" rows="10" placeholder="Escreva aqui a sua resposta...">${esc(rascunho.texto)}</textarea>
       </label>
@@ -230,6 +242,7 @@ export default function renderCorrecao(root, app) {
     rascunho.texto = textoEl.value;
     contador.textContent = textoContador(textoEl.value);
   });
+  root.querySelector("#cor-esp-usuario")?.addEventListener("input", (e) => { rascunho.espelhoUsuario = e.target.value; });
   enunEl.addEventListener("input", () => {
     rascunho.enun = enunEl.value;
     const tem = Boolean(enunEl.value.trim());
@@ -350,7 +363,10 @@ export default function renderCorrecao(root, app) {
   // revela o texto puro e, ao fim, restaura o HTML formatado (negrito/quebras). Respeita
   // reduced-motion (ativarCountUp/revelarTexto já cuidam disso).
   if (!feedbackRevelou) {
-    const fbEl = root.querySelector(".cor-feedback-txt");
+    // Frente 66: só o cartão MAIS RECENTE anima; se ele vier com o espelho estruturado (sem texto corrido),
+    // nada anima (antes o seletor pegaria o texto de um cartão mais antigo).
+    const recente = root.querySelector(".correcao-item");
+    const fbEl = recente && recente.querySelector(".cor-feedback-txt");
     if (fbEl) {
       const html = fbEl.innerHTML;
       revelarTexto(fbEl, fbEl.textContent, { cps: 40, aoFim: () => { fbEl.innerHTML = html; } });
@@ -363,8 +379,8 @@ export default function renderCorrecao(root, app) {
     "cor-comparar": (el) => {
       const item = el.closest(".correcao-item");
       if (!item) return;
-      const on = item.classList.toggle("modo-comparar");
-      if (on) { const det = item.querySelector(".cor-resposta"); if (det) det.open = true; }
+      // Frente 66: no modo comparar, «Sua resposta» aparece ao lado da correção (.cor-resposta-lado).
+      item.classList.toggle("modo-comparar");
     },
     imprimir: async () => {
       if (!st.redacoes.length) return toast("Nenhuma correção para imprimir.", "erro");
@@ -483,6 +499,7 @@ export default function renderCorrecao(root, app) {
           formato: espelhoParaCorrecao ? rascunho.formato : null,
           limiteLinhas: espelhoParaCorrecao ? rascunho.limiteLinhas : 0,
           geracao: espelhoParaCorrecao ? rascunho.geracao : null,
+          espelhoUsuario: ehDiscursiva ? rascunho.espelhoUsuario : "",
         }),
         { botao: el, msg: store.iaDisponivel() ? (web ? "Corrigindo com IA + busca web…" : "Corrigindo com a IA…") : "Analisando estrutura (offline)…" }
       );
@@ -573,10 +590,42 @@ function printRedacoes(st, comTexto = true) {
         <div class="print-meta">${ROTULO_TIPO[r.tipo] || "Discursiva"} · ${fmtData(r.data)} · ${c.palavras} palavras${nota}${c.itensPct != null ? ` · ${c.itensPct}% dos itens esperados` : ""}</div>
         ${r.enunciado ? `<div><b>Tema:</b> ${esc(r.enunciado)}</div>` : ""}
         ${comTexto && r.texto ? `<div style="margin-top:4px"><b>Resposta:</b> ${esc(r.texto)}</div>` : ""}
-        ${fb ? `<div style="margin-top:4px"><b>Correção:</b> ${esc(fb)}</div>` : ""}
+        ${r.espelhoUsuario ? `<div style="margin-top:4px;white-space:pre-wrap"><b>Espelho da banca:</b> ${esc(aspasDeExibicao(r.espelhoUsuario))}</div>` : ""}
+        ${fb ? `<div style="margin-top:4px"><b>Correção:</b> ${esc(aspasDeExibicao(fb))}</div>` : ""}
       </div>`;
     })
     .join("");
+}
+
+// Frente 66 (D-66a): cartão do resultado com hierarquia editorial, na ordem aprovada:
+//   (a) cabeçalho (etiquetas, data, Comparar, ⋯) + enunciado + PLACAR (nota/veredito e % dos itens);
+//   (b) «Análise automática do texto» = os critérios OFFLINE de ia.corrigirTexto, à vista e rotulados heurística;
+//   (c) «Correção do Mentor»: com o espelho estruturado (correcao.espelho), item a item com selo de situação,
+//       arquitetura/linguagem (ou eixos/base legal na sentença), pontos fortes e como melhorar; sem ele (texto
+//       livre, busca na web, correção antiga), o texto em markdown numa área limpa (sem blockquote);
+//   (d) rodapé: «Sua resposta», «Espelho esperado», «Espelho da banca» (D-66f, se o usuário colou) e as métricas.
+// As citações «x» aparecem como “x” (aspasDeExibicao); o texto salvo não muda.
+const SITUACAO = { ENFRENTADO: ["ok", "Enfrentado"], PARCIAL: ["parcial", "Parcial"], AUSENTE: ["falta", "Ausente"], EQUIVOCADO: ["falta", "Equivocado"] };
+const VEREDITO_CLS = { excelente: "ok", bom: "ok", regular: "parcial", insuficiente: "falta" };
+const ax = (s) => esc(aspasDeExibicao(s));
+
+function espelhoEstruturadoHTML(e) {
+  const lista = (arr, ico) => `<ul class="cor-lista">${arr.map((x) => `<li>${icone(ico)}<span>${ax(x)}</span></li>`).join("")}</ul>`;
+  const itens = (e.itens || []).map((it) => {
+    const [k, rot] = SITUACAO[String(it.situacao || "").toUpperCase()] || ["parcial", it.situacao || "—"];
+    return `<li><span class="cor-sit cor-sit-${k}">${esc(rot)}</span><div><b>${ax(it.titulo || "")}</b>${it.observacao ? `<p>${ax(it.observacao)}</p>` : ""}</div></li>`;
+  }).join("");
+  const duas = (blocos) => { const b = blocos.filter(Boolean); return b.length ? `<div class="cor-duas">${b.join("")}</div>` : ""; };
+  // Sentença: eixos (Estrutura…) e base legal; discursiva: meso e microestrutura.
+  const eixos = Array.isArray(e.eixos) && e.eixos.length
+    ? `<div><h4>Estrutura da sentença</h4><ul class="cor-lista cor-lista-simples">${e.eixos.map((x) => `<li><span><b>${ax(x.nome)}:</b> ${ax(x.situacao)}${x.observacao ? `. ${ax(x.observacao)}` : ""}</span></li>`).join("")}</ul></div>` : "";
+  const base = Array.isArray(e.baseLegal) && e.baseLegal.length
+    ? `<div><h4>Base legal</h4><ul class="cor-lista cor-lista-simples">${e.baseLegal.map((b) => `<li><span><b>${ax(b.dispositivo)}:</b> ${ax(b.veredito)}${b.observacao ? `. ${ax(b.observacao)}` : ""}</span></li>`).join("")}</ul></div>` : "";
+  return `
+    <ol class="cor-itens">${itens}</ol>
+    ${duas([e.mesoestrutura ? `<div><h4>Arquitetura do texto</h4><p>${ax(e.mesoestrutura)}</p></div>` : "", e.microestrutura ? `<div><h4>Linguagem</h4><p>${ax(e.microestrutura)}</p></div>` : "", eixos, base])}
+    ${duas([Array.isArray(e.pontosFortes) && e.pontosFortes.length ? `<div><h4>Pontos fortes</h4>${lista(e.pontosFortes, "circle-check")}</div>` : "", Array.isArray(e.comoMelhorar) && e.comoMelhorar.length ? `<div><h4>${e.eixos ? "O que faria diferença" : "Como melhorar"}</h4>${lista(e.comoMelhorar, "arrow-right")}</div>` : ""])}
+    ${e.memoriaCalculo ? `<p class="cor-memoria">Cálculo da nota: ${ax(e.memoriaCalculo)}</p>` : ""}`;
 }
 
 function correcaoHTML(r) {
@@ -595,6 +644,37 @@ function correcaoHTML(r) {
           .join("")}</div>`
       : "";
   const fbTxt = fb && fb.texto ? fb.texto : c.comentarioIA;
+  const esp = c.espelho && Array.isArray(c.espelho.itens) && c.espelho.itens.length ? c.espelho : null;
+  const nota = esp && esp.nota != null && esp.nota !== "" && !isNaN(Number(esp.nota)) ? String(esp.nota).replace(".", ",") : null;
+  const veredito = esp && esp.veredito ? String(esp.veredito) : "";
+  const placar = nota != null || c.itensPct != null
+    ? `<div class="cor-placar">
+        ${nota != null ? `<div class="cor-kpi cor-kpi-nota"><small>Nota</small><div><b>${esc(nota)}</b><span class="cor-de">/10</span>${veredito ? `<span class="cor-veredito cor-sit-${VEREDITO_CLS[veredito.toLowerCase()] || "parcial"}">${esc(veredito)}</span>` : ""}</div></div>` : ""}
+        ${c.itensPct != null ? `<div class="cor-kpi cor-kpi-itens" data-tip="Dos itens que o espelho cobraria neste caso, você enfrentou ${c.itensPct}% (PARCIAL conta meio)."><small>Itens do espelho</small><div><b>${c.itensPct}%</b><span class="cor-de">enfrentados</span></div><span class="cor-barra"><i style="width:${Math.max(0, Math.min(100, c.itensPct))}%"></i></span></div>` : ""}
+      </div>`
+    : "";
+  const analise = criterios.length
+    ? `<div class="cor-bloco-tit">Análise automática do texto <span class="cor-heur" data-tip="Contagem feita pelo próprio app, sem IA: estrutura, conectivos, frases longas e repetições.">heurística</span></div>
+      <div class="cor-criterios">${criterios.map((cr) => `
+        <div class="criterio">
+          <div class="criterio-top"><span class="criterio-nome">${esc(cr.criterio)}</span><span class="criterio-nota ${NOTA_CLS[cr.nota] || ""}">${esc(cr.nota)}</span></div>
+          <div class="criterio-obs">${esc(cr.obs)}</div>
+        </div>`).join("")}
+      </div>`
+    : "";
+  // A frase de c.nota diz COMO a correção foi feita (IA, IA + web, só offline, falha da IA): fica à vista.
+  // Dentro da «Correção do Mentor» (que já diz «confira») vai só a frase; sozinho, com o selo.
+  const aviso = c.nota ? `<span class="cor-nota-tag">${fbTxt ? "" : `${seloBadge(c.selo)} `}${esc(c.nota)}</span>` : "";
+  const correcao = fbTxt
+    ? `<section class="cor-mentor">
+        <div class="cor-mentor-tit"><span class="orb orb-sm" aria-hidden="true"></span>Correção do Mentor<span class="cor-confira" data-tip="Correção feita pela IA, no nível de um examinador. Confira.">confira</span></div>
+        ${esp ? espelhoEstruturadoHTML(esp) : `<div class="cor-feedback-txt">${md(aspasDeExibicao(fbTxt))}</div>`}
+        ${fontes}
+        ${aviso ? `<div class="cor-aviso">${aviso}</div>` : ""}
+      </section>`
+    : aviso ? `<div class="cor-aviso cor-aviso-so">${aviso}</div>` : "";
+  const ep = r.espelhoPrevio && Array.isArray(r.espelhoPrevio.itens) && r.espelhoPrevio.itens.length ? r.espelhoPrevio : null;
+  const eu = typeof r.espelhoUsuario === "string" && r.espelhoUsuario.trim() ? r.espelhoUsuario : "";
   return `
     <div class="card correcao-item">
       <div class="cor-head">
@@ -602,16 +682,9 @@ function correcaoHTML(r) {
         ${r.nivel ? `<span class="mini-tag">${esc(rotuloDificuldade(r.nivel))}</span>` : ""}
         ${r.formato ? `<span class="mini-tag">${esc(rotuloFormatoDiscursiva(r.formato))}</span>` : ""}
         ${r.limiteLinhas > 0 ? `<span class="mini-tag">~${r.limiteLinhas} linhas</span>` : ""}
-        ${
-          // Único número comparável entre provas: fração não ponderada dos itens esperados enfrentados.
-          c.itensPct != null
-            ? `<span class="cor-itens-tag" data-tip="Dos itens que o espelho cobraria neste caso, você enfrentou ${c.itensPct}% (PARCIAL conta meio).">${icone("list-checks")} ${c.itensPct}% dos itens</span>`
-            : ""
-        }
-        ${c.nota ? `<span class="cor-nota-tag" data-tip="Nota geral atribuída à resposta.">${seloBadge(c.selo)} ${esc(c.nota)}</span>` : ""}
         <span class="spacer"></span>
         <span class="muted small">${fmtData(r.data)}</span>
-        ${r.texto && fbTxt ? `<button class="lnk cor-comparar-btn" data-action="cor-comparar" data-tip-pos="cima-dir" data-tip="Ver sua resposta e a correção lado a lado (toque de novo para empilhar).">${icone("arrow-left-right")} Comparar</button>` : ""}
+        ${r.texto && fbTxt ? `<button class="lnk cor-comparar-btn" data-action="cor-comparar" data-tip-pos="cima-dir" data-tip="Ver sua resposta e a correção lado a lado (toque de novo para voltar).">${icone("arrow-left-right")} Comparar</button>` : ""}
         <details class="doc-mais">
           <summary data-tip-pos="cima-dir" data-tip="Mais ações">${icone("ellipsis")}</summary>
           <div class="doc-mais-pop">
@@ -622,52 +695,27 @@ function correcaoHTML(r) {
         </details>
       </div>
       ${r.enunciado ? `<div class="cor-enun-txt">${esc(r.enunciado)}</div>` : ""}
+      ${placar}
+      ${analise}
       <div class="cor-corpo">
-      ${
-        r.texto
-          ? `<details class="cor-resposta"><summary>${icone("file-text")} Sua resposta${typeof c.palavras === "number" ? ` (${c.palavras} palavra${c.palavras === 1 ? "" : "s"})` : ""}</summary><div class="cor-resposta-txt">${esc(r.texto)}</div></details>`
-          : ""
-      }
-      ${
-        fbTxt
-          ? `<blockquote class="cor-feedback">
-              <span class="cor-feedback-selo" data-tip="Correção feita pela IA, no nível de um examinador."><span class="orb orb-sm" aria-hidden="true"></span></span>
-              <div class="cor-feedback-txt">${md(fbTxt)}</div>${fontes}
-            </blockquote>`
-          : ""
-      }
+        ${r.texto && fbTxt ? `<div class="cor-resposta-lado"><h4>Sua resposta</h4><div class="cor-resposta-txt">${esc(r.texto)}</div></div>` : ""}
+        ${correcao}
       </div>
-      ${
-        r.espelhoPrevio && Array.isArray(r.espelhoPrevio.itens) && r.espelhoPrevio.itens.length
-          ? `<details class="cor-espelho">
-              <summary>${icone("list-checks")} Ver espelho esperado (${plural(r.espelhoPrevio.itens.length, "item", "itens")})</summary>
-              <div class="cor-espelho-corpo">
-                <ol class="cor-espelho-lista">
-                  ${r.espelhoPrevio.itens.map((it) => `<li><b>${esc(it.titulo || "")}:</b> ${esc(it.esperado || "")}${it.trecho ? `<div class="muted small cor-espelho-trecho">Trecho de apoio: “${esc(it.trecho)}”</div>` : ""}</li>`).join("")}
-                </ol>
-                ${Array.isArray(r.espelhoPrevio.criteriosGerais) && r.espelhoPrevio.criteriosGerais.length ? `<p class="small"><b>Critérios gerais:</b> ${esc(r.espelhoPrevio.criteriosGerais.join("; "))}</p>` : ""}
-                ${r.espelhoPrevio.observacoes ? `<p class="small"><b>Observações:</b> ${esc(r.espelhoPrevio.observacoes)}</p>` : ""}
-                <p class="muted small">Checagem automática estrutural/lexical: não substitui conferência jurídica do mérito.</p>
-              </div>
-            </details>`
-          : ""
-      }
-      ${!temMetricas && !criterios.length ? "" : `<details class="cor-metricas">
-        <summary>${temMetricas ? `${c.palavras || 0} palavras · ${plural(c.paragrafos || 0, "parágrafo", "parágrafos")} · ${plural(c.frases || 0, "frase", "frases")} · ` : ""}ver métricas</summary>
-        <div class="cor-criterios">
-          ${criterios
-            .map(
-              (cr) => `
-            <div class="criterio">
-              <div class="criterio-top">
-                <span class="criterio-nome">${esc(cr.criterio)}</span>
-                <span class="criterio-nota ${NOTA_CLS[cr.nota] || ""}">${esc(cr.nota)}</span>
-              </div>
-              <div class="criterio-obs">${esc(cr.obs)}</div>
-            </div>`
-            )
-            .join("")}
-        </div>
-      </details>`}
+      ${r.texto || ep || eu || temMetricas ? `<div class="cor-rodape">
+        ${r.texto ? `<details class="cor-resposta cor-det"><summary>${icone("file-text")} Sua resposta</summary><div class="cor-resposta-txt">${esc(r.texto)}</div></details>` : ""}
+        ${ep ? `<details class="cor-espelho cor-det">
+            <summary>${icone("list-checks")} Espelho esperado (${plural(ep.itens.length, "item", "itens")})</summary>
+            <div class="cor-espelho-corpo">
+              <ol class="cor-espelho-lista">
+                ${ep.itens.map((it) => `<li><b>${esc(it.titulo || "")}:</b> ${esc(it.esperado || "")}${it.trecho ? `<div class="muted small cor-espelho-trecho">Trecho de apoio: “${esc(it.trecho)}”</div>` : ""}</li>`).join("")}
+              </ol>
+              ${Array.isArray(ep.criteriosGerais) && ep.criteriosGerais.length ? `<p class="small"><b>Critérios gerais:</b> ${esc(ep.criteriosGerais.join("; "))}</p>` : ""}
+              ${ep.observacoes ? `<p class="small"><b>Observações:</b> ${esc(ep.observacoes)}</p>` : ""}
+              <p class="muted small">Checagem automática estrutural/lexical: não substitui conferência jurídica do mérito.</p>
+            </div>
+          </details>` : ""}
+        ${eu ? `<details class="cor-esp-banca cor-det"><summary>${icone("landmark")} Espelho da banca</summary><div class="cor-resposta-txt">${ax(eu)}</div></details>` : ""}
+        ${temMetricas ? `<span class="cor-metricas">${plural(c.palavras || 0, "palavra", "palavras")} · ${plural(c.paragrafos || 0, "parágrafo", "parágrafos")} · ${plural(c.frases || 0, "frase", "frases")}</span>` : ""}
+      </div>` : ""}
     </div>`;
 }

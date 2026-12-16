@@ -203,11 +203,13 @@ const hist1 = await p.evaluate(() => {
   const item = document.querySelector(".correcao-item");
   const det = item?.querySelector(".cor-espelho");
   if (det) det.open = true;
-  const fbTxt = item?.querySelector(".cor-feedback-txt")?.textContent || "";
-  const fbLis = item?.querySelectorAll(".cor-feedback-txt li").length || 0;
+  // Frente 66 (D-66a): o espelho estruturado aparece item a item em .cor-mentor (.cor-itens), não mais como
+  // markdown em .cor-feedback-txt; e o % dos itens fica no placar (.cor-kpi-itens). Mesmo conteúdo exigido.
+  const fbTxt = item?.querySelector(".cor-mentor")?.textContent || "";
+  const fbLis = item?.querySelectorAll(".cor-mentor .cor-itens li").length || 0;
   const notaTxt = item?.querySelector(".cor-nota-tag")?.textContent || "";
   return {
-    pct: item?.querySelector(".cor-itens-tag")?.textContent.trim() || "",
+    pct: item?.querySelector(".cor-kpi-itens")?.textContent.trim() || "",
     espelhoVisivelAposAbrir: /SEGREDO_ESPELHO_ITEM1/.test(det?.textContent || ""),
     temNotaHeuristica: /não substitui conferência jurídica/.test(det?.textContent || ""),
     temTabelaCrua: /\| --- \||\| Item \|/.test(fbTxt),
@@ -238,7 +240,7 @@ await p.waitForTimeout(200);
 const histFall = await p.evaluate(() => {
   const item = document.querySelector(".correcao-item");
   return {
-    temPct: !!item?.querySelector(".cor-itens-tag"),
+    temPct: !!item?.querySelector(".cor-kpi-itens"),
     temEspelhoPrevio: !!item?.querySelector(".cor-espelho"),
     temTextoLivre: /Correção textual recebida/.test(item?.textContent || ""),
   };

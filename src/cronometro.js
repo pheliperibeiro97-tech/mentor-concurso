@@ -344,7 +344,7 @@ function montarWidget() {
              Início do iPad) onde não abre. Um botão só porque a decisão pode MUDAR depois da
              primeira tentativa: o iPad aceita o pedido e não abre nada, e isso só se descobre
              tentando; com dois botões, o widget precisaria ser remontado no meio. -->
-        <button class="cf-x" data-cf-tela-cheia aria-label="Tela cheia" title="Tela cheia, com o relógio centralizado.">${icone("maximize-2")}</button>
+        <button class="cf-x" data-cf-tela-cheia aria-label="Tela cheia" title="Tela cheia, com o relógio centralizado.">${icone("maximize")}</button>
         <button class="cf-x cf-pip" data-cf-flutuar aria-label="Flutuar por cima" data-tip="No aplicativo de computador, abre uma janelinha que fica acima de qualquer programa. No navegador, a janelinha só fica acima da própria aba.">${icone("picture-in-picture-2")}</button>
         <button class="cf-x" data-cf-fechar aria-label="Fechar">${icone("x")}</button>
       </div>
@@ -779,4 +779,40 @@ export function montarCronometro(application) {
   montarWidget();
   if (!intervalId) intervalId = setInterval(tick, 1000);
   atualizarWidget();
+  encaixarCronoNoTopo();
+}
+
+// Frente 66 (D-66c, revisto pelo usuário em 16/12/2026): o cronômetro se junta ao Mentor NO TOPO, logo depois
+// dele e do botão de tema. O topo é redesenhado a cada tela, e o widget (#crono-fab, com o painel e a tela
+// cheia) não pode morrer junto; por isso ele continua no <body> e se encaixa sobre a VAGA .tb-crono-vaga,
+// que ocupa no fluxo do topo exatamente a largura da pílula. Reencaixa ao redesenhar o topo, ao mudar a
+// janela de tamanho (recolher a barra lateral redesenha o topo) e quando a pílula alarga (tempo à vista). No modo foco o CSS ignora o encaixe.
+let roEncaixe = null;
+export function encaixarCronoNoTopo() {
+  if (typeof document === "undefined" || !widget) return;
+  const vaga = document.querySelector(".tb-crono-vaga");
+  const pilula = widget.querySelector(".cf-btn");
+  if (!vaga || !pilula) { widget.classList.remove("no-topo"); return; }
+  if (typeof ResizeObserver !== "undefined") {
+    if (!roEncaixe) {
+      roEncaixe = new ResizeObserver(() => requestAnimationFrame(posicionarNoTopo));
+      window.addEventListener("resize", () => requestAnimationFrame(posicionarNoTopo));
+    }
+    roEncaixe.disconnect();
+    roEncaixe.observe(pilula);
+  }
+  posicionarNoTopo();
+}
+function posicionarNoTopo() {
+  const vaga = document.querySelector(".tb-crono-vaga");
+  const pilula = widget && widget.querySelector(".cf-btn");
+  if (!vaga || !pilula) return;
+  // Sem arredondar: 1 px de diferença já desalinhava o centro e o vão (medido no Portão 3).
+  const larg = pilula.getBoundingClientRect().width;
+  if (larg && vaga.style.width !== larg + "px") vaga.style.width = larg + "px";
+  const r = vaga.getBoundingClientRect();
+  if (!r.width && !r.height) { widget.classList.remove("no-topo"); return; } // topo oculto (ex.: onboarding)
+  widget.style.setProperty("--cf-topo", r.top + "px");
+  widget.style.setProperty("--cf-direita", document.documentElement.clientWidth - r.right + "px");
+  widget.classList.add("no-topo");
 }
