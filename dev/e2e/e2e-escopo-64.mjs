@@ -176,7 +176,7 @@ const blocoTrechos = (u) => { const i = u.indexOf("TRECHOS DO MATERIAL DO USUÁR
 
 // ---- T: barra do editor --------------------------------------------------------------------------------
 const RESUMO = "<h2>Cláusula penal</h2>" + Array.from({ length: 30 }, (_, i) => `<p>Parágrafo ${i + 1} do resumo sintético: a cláusula penal prefixa as perdas e danos e pode ser reduzida pelo juiz (art. 413).</p>`).join("");
-for (const [w, h, toque, alvo] of [[820, 1180, true, 40], [1180, 820, true, 40], [1024, 768, true, 40], [1366, 860, false, 30], [390, 844, true, 44]]) {
+for (const [w, h, toque, alvo] of [[820, 1180, true, 40], [1180, 820, true, 40], [1024, 768, true, 40], [1366, 860, false, 30], [390, 844, true, 44], [360, 780, true, 44]]) {
   const s = await abrir({ viewport: { width: w, height: h }, ...(toque ? { hasTouch: true, isMobile: true } : {}) });
   await s.p.evaluate((html) => { const st = window.app.store; const pg = st.addResumo({ titulo: "Resumo sintético da barra", conteudoHTML: html }); window.app.navigate("resumos", { abrirPagina: pg.id }); }, RESUMO);
   await s.p.waitForSelector("[data-cad-editor]"); await s.p.waitForTimeout(500);
@@ -197,7 +197,11 @@ for (const [w, h, toque, alvo] of [[820, 1180, true, 40], [1180, 820, true, 40],
     ok(`T ${rot}: os 23 botões à vista, sem rolagem`, !m.rola && m.visiveis === m.total);
   }
   if (w === 1366) ok("T 1366 mouse: amostras de 17 px como antes", m.swatch === 17);
-  if (w === 390) ok("T 390 toque: celular sem mudança (amostras 24 px, rolagem)", m.swatch === 24 && m.rola);
+  if (w <= 700) {
+    ok(`T ${rot}: celular sem mudança no desenho (amostras 24 px, rolagem)`, m.swatch === 24 && m.rola);
+    // Frente 65 (D-65a): alvo das amostras de 44 × 44 exatos, sem sobreposição (com inset −11 eram 46 px e 2 px sobrepostos).
+    ok(`T ${rot}: alvo das amostras de 44 px, sem alvos sobrepostos`, m.alvoSwatch === 44 && m.sobrepoe === 0, `alvo ${m.alvoSwatch} · sobreposições ${m.sobrepoe}`);
+  }
   if (w > 700) await temas(s.p, `T-barra-${w}x${h}-${toque ? "toque" : "mouse"}`);
   // D-64e (pedido da auditora): no tablet com toque a barra não fica fixa; rola com a página. Com mouse e no
   // celular continua fixa (sticky), como antes.
