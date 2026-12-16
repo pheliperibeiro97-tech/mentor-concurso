@@ -315,12 +315,22 @@ export function guiaSecoesBusca() {
 const radical = (w) => w.slice(0, 5);
 // Frente 64: aceita o plural («backups», «telas», «botões»…). Com a D-64g, pergunta não reconhecida como sobre o
 // app exige 3 termos, e «Como faço backups dos dados?» perdia o guia que «backup» achava (teste-consistencia-63).
-const TERMOS_APP = /\b(ia|chaves?|api|gemini|sincroniz\w*|nuvem|backups?|telas?|bot[aã]o|bot[õo]es|configura\w*|aplicativos?|app|mentor|offline|importar|exportar|cofre|atalhos?|perfil|perfis)\b/i;
+// Frente 65 (D-65b, opção e): termos de tela sem uso jurídico comum (imprimir, caderno, flashcards, cronômetro,
+// novidades, letra); as palavras ambíguas («plano», «edital», «simulado», «revisão», «PDF», «restaurar») só
+// com contexto de uso pessoal («meu plano», «plano de estudos», «gerar PDF», «restaurar meus dados»); e
+// «importar/exportar» só com objeto do app («exportar mercadorias» é direito). Soltas, essas palavras faziam 8 de 20
+// perguntas de direito puxarem o guia (conjunto da frente 65). D-65g: «celular» saiu (vocabulário jurídico também:
+// «dados digitais extraídos do celular do investigado» virava pergunta sobre o app). Heurística.
+const TERMOS_APP = /\b(ia|chaves?|api|gemini|sincroniz\w*|nuvem|backups?|telas?|bot[aã]o|bot[õo]es|configura\w*|aplicativos?|app|mentor|offline|cofre|atalhos?|perfil|perfis|imprim\w*|caderno|flashcards?|cron[oô]metro|novidades|letra|(?:meus?|minhas?)\s+(?:\w+\s+)?(?:planos?|edital|simulados?|revis\w*|dados|provas?)|planos?\s+de\s+estudos?|(?:gerar|gero|exportar|exporto|salvar|baixar)\s+(?:um\s+|o\s+|em\s+)?pdf|restauro|restaurar\s+(?:meus|os)\s+dados|(?:importar|importo|exportar|exporto)\s+(?:(?:um|uma|o|a|os|as|meus?|minhas?)\s+)?(?:pdfs?|arquivos?|materia\w*|resum\w*|quest\w*|dados|backups?|flashcards?|aulas?|planilhas?|docs?|word))\b/i;
 export function perguntaSobreApp(q) { return TERMOS_APP.test(String(q || "")); }
 // Frente 64 (D-64f): palavras comuns de pergunta que casavam com o texto do guia em perguntas de direito
 // («onde» + «dívida» → seção «Lei Seca · Jurisprudência»). Saem da busca do guia, e só dela. Heurística:
 // lista fixa, sem acento (como `tokens` devolve), validada num conjunto de perguntas separado.
-const GENERICAS_GUIA = new Set(["onde", "quando", "quais", "qual", "caso", "casos", "meus", "minha", "minhas", "meu", "pode", "posso", "deve", "devo", "sobre", "partir", "funciona", "fazer", "faco", "vejo", "usar", "entre", "regra", "feito", "isso"]);
+// Frente 65 (D-65b): «banca», «concurso» e «questão» são vocabulário comum às perguntas de direito e às do app
+// («A banca pode anular questão de concurso?» casava 3 termos com «Vários concursos»): não contam como termo.
+// D-65e (b): «mesmo/mesma/mesmos/mesmas» também («documentos digitalizados… mesmo valor… originais» casava 3 termos
+// com «Sincronização»). Validada num terceiro conjunto cego, fixado antes desta mudança.
+const GENERICAS_GUIA = new Set(["onde", "quando", "quais", "qual", "caso", "casos", "meus", "minha", "minhas", "meu", "pode", "posso", "deve", "devo", "sobre", "partir", "funciona", "fazer", "faco", "vejo", "usar", "entre", "regra", "feito", "isso", "banca", "bancas", "concurso", "concursos", "questao", "questoes", "mesmo", "mesma", "mesmos", "mesmas"]);
 export function buscarNoGuia(query) {
   const termos = [...new Set(tokens(query).filter((w) => w.length >= 4 && !GENERICAS_GUIA.has(w)).map(radical))];
   if (!termos.length) return [];
@@ -335,7 +345,11 @@ export function buscarNoGuia(query) {
       for (const t of termos) if (alvo.has(t)) score++;
       return { s, score };
     })
-    .filter((x) => x.score >= min)
+    // D-65f (h) e D-65g (k): fora de pergunta sobre o app, a seção também precisa casar MAIS DA METADE dos termos da pergunta
+    // («A cópia digitalizada da procuração substitui o original…» casava 3 de 7 termos com «Sincronização» por
+    // coincidência de radical: cópia, digit…, origi…; «citação por edital…» casava 3 de 6 com «Caderno», um empate). Regra
+    // estrutural; o «mais da metade» foi ajustado depois de ver o quarto conjunto cego (não é validação cega).
+    .filter((x) => x.score >= min && (perguntaSobreApp(query) || x.score * 2 > termos.length))
     .sort((a, b) => b.score - a.score);
   return scored.slice(0, 2).map((x) => ({
     origem: "Guia do sistema · " + x.s.titulo.replace(/^[^A-Za-zÀ-ú]+/, ""),

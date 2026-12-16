@@ -8042,12 +8042,13 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 @media (max-width: 700px) { .rt-dica { display: none; } .rt-toolbar { flex-wrap: nowrap; overflow-x: auto; } }
 /* Frente 60 (P2): no celular com toque, alvos de 44 × 44 px. Os botões crescem; as amostras de cor ficam
    desenhadas em 24 × 24 px, e a área de toque é o ::after (não pintado, então o background inline
-   das amostras não interfere). Com 20 px entre amostras, os alvos vizinhos se encostam sem se sobrepor. */
+   das amostras não interfere). Com 20 px entre amostras, os alvos vizinhos se encostam sem se sobrepor.
+   Frente 65 (D-65a): inset de −10 px → alvo de 44 × 44 exatos (com −11 eram 46 px e os vizinhos se sobrepunham 2 px). */
 @media (max-width: 700px) and (pointer: coarse) {
   .rt-btn { min-width: 44px; height: 44px; }
   .rt-grupo { gap: 20px; padding: 0 10px; }
   .rt-swatch { position: relative; width: 24px; height: 24px; border-radius: 6px; }
-  .rt-swatch::after { content: ""; position: absolute; inset: -11px; }
+  .rt-swatch::after { content: ""; position: absolute; inset: -10px; }
   .rt-swatch:hover { transform: none; }
 }
 /* Frente 64 (D-64e): tablet com toque (acima de 700 px). Alvos de 40 × 40 px e a barra continua quebrando em
