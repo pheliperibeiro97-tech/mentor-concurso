@@ -256,6 +256,73 @@ function reduzirCapituloGrande(secao, limite, { termos = [], nomesBanca = [], so
   return cab + (pedacos[0] || secao.texto.slice(0, orcamento)).trim();
 }
 
+// Casos A (com tópico) e B: escolhe seções inteiras pela pontuação até o limite e as devolve na ordem do
+// documento, com o marcador de omissão entre as não contíguas.
+function escolherSecoes(secoes, { termos, doTopico, limite, usados, somenteJuris, nomesBanca, retirouQuestoes, retirouSumario }) {
+  const textosSec = secoes.map((s) => s.texto);
+  const usos = usosPorParte(textosSec, usados);
+  const pontuadas = secoes.map((s, i) => ({
+    secao: s,
+    score: pontuarSecao(s, { termos, usos: usos[i] || 0, somenteJuris }),
+  }));
+  const porTopico = secoes.some(doTopico);
+  pontuadas.sort((a, b) => (b.score - a.score) || (a.secao.idx - b.secao.idx));
+  // D-64a: com tópico reconhecido, só as seções que falam dele (como o Caso C já fazia em escolherPartes).
+  const candidatas = porTopico ? pontuadas.filter((x) => doTopico(x.secao)) : pontuadas;
+
+  const escolhidas = [];
+  let usado = 0;
+  const sepLen = MARCADOR_OMISSAO_SECAO.length + 4;
+  for (const item of candidatas) {
+    const blocoFmt = formatarBlocoSecao(item.secao, nomesBanca);
+    const extra = escolhidas.length ? sepLen : 0;
+    if (usado + extra + blocoFmt.length <= limite) {
+      escolhidas.push({ secao: item.secao, blocoFmt });
+      usado += extra + blocoFmt.length;
+    }
+  }
+
+  // Se nenhuma seção coube inteira (ex.: primeira seção relevante já > limite), reduz a melhor seção preservando subtítulos/abertura
+  if (!escolhidas.length) {
+    const melhor = candidatas[0].secao;
+    const reduzido = reduzirCapituloGrande(melhor, limite, { termos, nomesBanca, somenteJuris });
+    return {
+      texto: reduzido,
+      partes: [reduzido],
+      modoCobertura: "capitulos",
+      totalSecoes: secoes.length,
+      secoesUsadas: 1,
+      nomesSecoes: [melhor.titulo],
+      porTopico,
+      cortouCapitulo: true,
+      retirouQuestoes: Boolean(retirouQuestoes),
+      retirouSumario: Boolean(retirouSumario),
+    };
+  }
+
+  // Reordena na ordem original do documento e insere marcador de omissão entre não contíguas
+  escolhidas.sort((a, b) => a.secao.idx - b.secao.idx);
+  const pedacos = [];
+  for (let i = 0; i < escolhidas.length; i++) {
+    if (i > 0 && escolhidas[i].secao.idx > escolhidas[i - 1].secao.idx + 1) {
+      pedacos.push(MARCADOR_OMISSAO_SECAO);
+    }
+    pedacos.push(escolhidas[i].blocoFmt);
+  }
+  const consolidado = pedacos.join("\n\n");
+  return {
+    texto: consolidado,
+    partes: [consolidado],
+    modoCobertura: "capitulos",
+    totalSecoes: secoes.length,
+    secoesUsadas: escolhidas.length,
+    nomesSecoes: escolhidas.map((x) => x.secao.titulo),
+    porTopico,
+    retirouQuestoes: Boolean(retirouQuestoes),
+    retirouSumario: Boolean(retirouSumario),
+  };
+}
+
 // ---------- seleção principal de escopo para questões (MC e C/E) ----------
 export function selecionarEscopoQuestoes(textoLimpo, {
   limite = LIMITE_ESCOPO_INTEIRO_QUESTOES,
@@ -282,8 +349,19 @@ export function selecionarEscopoQuestoes(textoLimpo, {
     };
   }
 
-  // Caso A: escopo cabe inteiro dentro do limite operacional (1 bloco -> 1 geradora + 1 revisora = 2 chamadas)
+  const termos = termosDoFoco(topico || "");
+  // Frente 64 (D-64a/D-64b): com tópico, a seção «é do tópico» se tem algum termo dele no caminho ou no
+  // texto (heurística por termos, a mesma de `porTopico`). Só essas vão à IA; as demais ficam de fora.
+  const doTopico = (s) => termos.length > 0 && pontuar(`${s.caminho} ${s.texto}`, termos) > 0;
+
+  // Caso A: escopo cabe inteiro dentro do limite operacional (1 bloco -> 1 geradora + 1 revisora = 2 chamadas).
+  // D-64b: com tópico, material de 2+ seções em que só ALGUMAS falam dele leva só essas (como no Caso B).
   if (texto.length <= limite) {
+    if (termos.length) {
+      const secA = extrairSecoesDoTexto(texto, blocos);
+      const n = secA.filter(doTopico).length;
+      if (secA.length >= 2 && n > 0 && n < secA.length) return escolherSecoes(secA, { termos, doTopico, limite, usados, somenteJuris, nomesBanca, retirouQuestoes, retirouSumario });
+    }
     return {
       texto,
       partes: [texto],
@@ -297,72 +375,10 @@ export function selecionarEscopoQuestoes(textoLimpo, {
     };
   }
 
-  const termos = termosDoFoco(topico || "");
   const secoes = extrairSecoesDoTexto(texto, blocos);
 
   // Caso B: escopo > limite com capítulos/seções reconhecíveis
-  if (secoes.length >= 2) {
-    const textosSec = secoes.map((s) => s.texto);
-    const usos = usosPorParte(textosSec, usados);
-    const pontuadas = secoes.map((s, i) => ({
-      secao: s,
-      score: pontuarSecao(s, { termos, usos: usos[i] || 0, somenteJuris }),
-    }));
-    const porTopico = termos.length > 0 && secoes.some((s) => pontuar(`${s.caminho} ${s.texto}`, termos) > 0);
-    pontuadas.sort((a, b) => (b.score - a.score) || (a.secao.idx - b.secao.idx));
-
-    const escolhidas = [];
-    let usado = 0;
-    const sepLen = MARCADOR_OMISSAO_SECAO.length + 4;
-    for (const item of pontuadas) {
-      const blocoFmt = formatarBlocoSecao(item.secao, nomesBanca);
-      const extra = escolhidas.length ? sepLen : 0;
-      if (usado + extra + blocoFmt.length <= limite) {
-        escolhidas.push({ secao: item.secao, blocoFmt });
-        usado += extra + blocoFmt.length;
-      }
-    }
-
-    // Se nenhuma seção coube inteira (ex.: primeira seção relevante já > limite), reduz a melhor seção preservando subtítulos/abertura
-    if (!escolhidas.length) {
-      const melhor = pontuadas[0].secao;
-      const reduzido = reduzirCapituloGrande(melhor, limite, { termos, nomesBanca, somenteJuris });
-      return {
-        texto: reduzido,
-        partes: [reduzido],
-        modoCobertura: "capitulos",
-        totalSecoes: secoes.length,
-        secoesUsadas: 1,
-        nomesSecoes: [melhor.titulo],
-        porTopico,
-        cortouCapitulo: true,
-        retirouQuestoes: Boolean(retirouQuestoes),
-        retirouSumario: Boolean(retirouSumario),
-      };
-    }
-
-    // Reordena na ordem original do documento e insere marcador de omissão entre não contíguas
-    escolhidas.sort((a, b) => a.secao.idx - b.secao.idx);
-    const pedacos = [];
-    for (let i = 0; i < escolhidas.length; i++) {
-      if (i > 0 && escolhidas[i].secao.idx > escolhidas[i - 1].secao.idx + 1) {
-        pedacos.push(MARCADOR_OMISSAO_SECAO);
-      }
-      pedacos.push(escolhidas[i].blocoFmt);
-    }
-    const consolidado = pedacos.join("\n\n");
-    return {
-      texto: consolidado,
-      partes: [consolidado],
-      modoCobertura: "capitulos",
-      totalSecoes: secoes.length,
-      secoesUsadas: escolhidas.length,
-      nomesSecoes: escolhidas.map((x) => x.secao.titulo),
-      porTopico,
-      retirouQuestoes: Boolean(retirouQuestoes),
-      retirouSumario: Boolean(retirouSumario),
-    };
-  }
+  if (secoes.length >= 2) return escolherSecoes(secoes, { termos, doTopico, limite, usados, somenteJuris, nomesBanca, retirouQuestoes, retirouSumario });
 
   // Caso C: escopo > limite sem títulos reconhecíveis -> fallback para amostra espalhada (#174)
   const tamFat = 6000;

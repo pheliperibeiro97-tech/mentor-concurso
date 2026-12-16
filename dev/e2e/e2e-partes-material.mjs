@@ -108,10 +108,12 @@ await p.evaluate(() => { window.__lote = window.app.store.iniciarLoteGeracao("do
 r = await gerar("s.gerarQuestoesDeEscopo(s.resolverEscopo({ topicoIds: [ids.usu] }), 3)");
 await p.evaluate(() => window.app.store.encerrarLoteGeracao());
 const posU = (r.qs || []).map((q) => onde(q.t));
-// Contrato do #186: as seções que falam do tópico VÃO no pedido; o espaço que sobra até 24 mil é completado
-// com outras seções, em ordem do documento (achado registrado na frente 63: a IA pode cobrar fora do tópico).
+// Contrato da frente 64 (D-64a, substitui o do #186): SÓ as seções que falam do tópico vão no pedido. Antes,
+// o espaço que sobrava até 24 mil era completado com outras seções, e a IA simulada cobrava das seções 1.1–1.5.
 const genU = (geradores()[0] || { conteudo: "" }).conteudo;
 ok("tópico: as 3 seções que falam dele (61 a 63 de 100) vão no pedido à IA", (genU.match(/A usucapião aparece nesta seção/g) || []).length === 3 && posU.length === 3, `${(genU.match(/A usucapião aparece nesta seção/g) || []).length} seções · posições das questões: ${posU.map((x) => x + "%").join(", ")}`);
+const secU = [...new Set(genU.match(/\[Seção: [^\]]+\]/g) || [])];
+ok("tópico (D-64a): nenhuma seção de fora no pedido, e as questões saem de 60–63%", secU.length === 3 && posU.every((x) => x >= 60 && x <= 63), `${secU.length} seções: ${secU.join(" ")}`);
 await p.evaluate(() => window.app.navigate("pratica", { lote: window.__lote, loteRotulo: "do tópico Usucapião" }));
 await p.waitForSelector(".lote-banner"); await p.waitForTimeout(400);
 if (!(await p.locator(".lote-detalhe").count())) { await p.click('.lote-banner [data-action="lote-toggle-detalhe"]'); await p.waitForSelector(".lote-detalhe"); await p.waitForTimeout(200); }

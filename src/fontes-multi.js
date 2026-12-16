@@ -233,7 +233,13 @@ export function fatiarSecoes(secoes) {
     }
     const grupos = [];
     let atual = [], tam = 0;
-    for (const it of s.itens || []) {
+    // Frente 64 (D-64d): .txt, .md e .docx chegam como UM item com o texto inteiro. Item maior que 1,5 trecho
+    // é dividido como o material salvo (fatiar: parágrafos e frases), senão some de qualquer orçamento menor
+    // que o arquivo (no chat, acima de 12 mil; na geração, acima de 48 mil).
+    const itens = s.unidade === "texto"
+      ? (s.itens || []).flatMap((it) => (String(it.texto || "").length > TAM_TRECHO * 1.5 ? fatiar(it.texto, s.rotulo, { numerar: false }).map((t) => ({ ...it, texto: t.texto })) : [it]))
+      : s.itens || [];
+    for (const it of itens) {
       if (atual.length && tam + it.texto.length > TAM_TRECHO) { grupos.push(atual); atual = []; tam = 0; }
       atual.push(it); tam += it.texto.length + 1;
     }
