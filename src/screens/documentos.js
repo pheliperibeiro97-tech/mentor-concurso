@@ -10,6 +10,7 @@ import { ehDocx, docxParaTexto } from "../docx.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
 import { esc, fmtData } from "../util.js";
+import { abasMateriaisHTML, ligarAbasMateriais } from "../materiais-abas.js";
 import { icone } from "../icones.js";
 import { extrairPdfPaginas, rasterizarPaginas, rasterizarPaginasStream, arquivoParaBase64, ehExportQuestoes } from "../pdf.js";
 import { extrairTextoArquivo } from "../ia-provider.js";
@@ -407,7 +408,7 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `${abasMateriaisHTML("documentos")}<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
 
     ${
       docs.length
@@ -659,6 +660,7 @@ export default function renderDocumentos(root, app) {
     return fn(el, ...resto);
   };
 
+  ligarAbasMateriais(root, app, "documentos");
   bindActions(root, {
     // Várias fontes → resumo/questões/C-E/flashcards/mapa (src/fontes-multi.js).
     // Estúdio direto: o resultado (resumo, questões, flashcards, mapa) é escolhido dentro dele.

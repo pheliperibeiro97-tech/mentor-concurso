@@ -684,23 +684,24 @@ for (const [w, h] of [[1366, 768], [390, 844], [360, 780]]) {
   await p.evaluate(() => window.app.store.setConfig({ iaProvider: "gemini", iaKey: "chave-falsa" }));
   if (await p.locator("[data-tb-mentor]").isVisible()) await p.click("[data-tb-mentor]"); else await p.evaluate(() => window.app.perguntarNoChat());
   await p.waitForTimeout(600);
+  // Frente 66 (D-66e): o compositor virou uma PÍLULA (.chat-campo) com o clipe DENTRO, e o microfone e o
+  // enviar FORA, só o ícone. As asserções da v0.27b (três botões iguais de 38/36 px ao lado do campo e
+  // centros alinhados) foram reescritas para o desenho novo: ordem, alinhamento ao pé, alvos de toque
+  // (clipe 40, microfone e enviar 44), sem sobreposição e dentro do painel.
   const m = await p.evaluate(() => {
     const r = (s) => document.querySelector(s).getBoundingClientRect();
-    // Desenho = caixa menos a borda transparente (v0.27c: no celular a caixa de toque é maior).
-    const vis = (s) => { const b = r(s), cs = getComputedStyle(document.querySelector(s)), bw = parseFloat(cs.borderTopWidth) || 0; return { left: b.left + bw, right: b.right - bw, top: b.top + bw, bottom: b.bottom - bw, width: b.width - 2 * bw, height: b.height - 2 * bw }; };
-    const c = r("#chat-in"), a = r(".chat-clip"), mi = r(".chat-mic"), e = r("#chat-send");
-    const va = vis(".chat-clip"), vm = vis(".chat-mic"), ve = vis("#chat-send");
+    const campo = r("#chat-panel .chat-campo"), c = r("#chat-in"), a = r(".chat-clip"), mi = r(".chat-mic"), e = r("#chat-send");
     const cruza = (x, y) => x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5;
-    const caixas = [c, a, mi, e]; let sobrepoe = 0;
+    const caixas = [campo, mi, e]; let sobrepoe = 0;
     for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) if (cruza(caixas[i], caixas[j])) sobrepoe++;
+    if (cruza(c, a)) sobrepoe++;
     const painel = document.querySelector("#chat-panel").getBoundingClientRect();
-    return { ordem: a.left >= c.right - 1 && mi.left > a.left && e.left > mi.left, cy: [c, va, vm, ve].map((b) => Math.round(b.top + b.height / 2)), lado: [va, vm, ve].map((b) => [Math.round(b.width), Math.round(b.height)]), toque: [a, mi, e].map((b) => [Math.round(b.width), Math.round(b.height)]), sobrepoe, campo: Math.round(c.width), dentro: e.right <= painel.right + 0.5 };
+    const dentroDoCampo = a.left >= campo.left - 0.5 && a.right <= campo.right + 0.5;
+    return { ordem: dentroDoCampo && a.left >= c.right - 1 && mi.left >= campo.right - 0.5 && e.left > mi.left, pe: [campo, mi, e].map((b) => Math.round(b.bottom)), toque: [a, mi, e].map((b) => [Math.round(b.width), Math.round(b.height)]), sobrepoe, campo: Math.round(c.width), dentro: e.right <= painel.right + 0.5 };
   });
-  const alvo = w <= 560 ? 36 : 38, toque = w <= 560 ? 44 : 38;
-  ok(`compositor ${w}: anexar fica à direita do campo, junto do microfone e do enviar`, m.ordem);
-  ok(`compositor ${w}: campo e os três botões alinhados (centro ±1 px)`, Math.max(...m.cy) - Math.min(...m.cy) <= 1, JSON.stringify(m.cy));
-  ok(`compositor ${w}: desenho dos botões com ${alvo} px`, m.lado.every(([x, y]) => x === alvo && y === alvo), JSON.stringify(m.lado));
-  ok(`compositor ${w}: área de toque de ${toque} × ${toque} px, sem sobreposição e dentro do painel`, m.toque.every(([x, y]) => x >= toque && y >= toque) && !m.sobrepoe && m.dentro, JSON.stringify({ toque: m.toque, sobrepoe: m.sobrepoe }));
+  ok(`compositor ${w}: anexar fica dentro da pílula, à direita do texto; microfone e enviar fora, nessa ordem`, m.ordem);
+  ok(`compositor ${w}: pílula, microfone e enviar alinhados ao pé (±1 px)`, Math.max(...m.pe) - Math.min(...m.pe) <= 1, JSON.stringify(m.pe));
+  ok(`compositor ${w}: alvos de toque (anexar 40, microfone e enviar 44), sem sobreposição e dentro do painel`, m.toque[0][0] >= 40 && m.toque[0][1] >= 40 && m.toque.slice(1).every(([x, y]) => x >= 44 && y >= 44) && !m.sobrepoe && m.dentro, JSON.stringify({ toque: m.toque, sobrepoe: m.sobrepoe }));
   if (w <= 560) ok(`compositor ${w}: o campo de mensagem continua largo (≥ 190 px)`, m.campo >= 190, `${m.campo} px`);
   await p.locator(".chat-clip").focus();
   // Frente 60 (P4): a espera do seletor é registrada ANTES do Enter, com uma ida e volta à página no meio.

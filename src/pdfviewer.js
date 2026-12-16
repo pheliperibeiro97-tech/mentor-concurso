@@ -67,7 +67,7 @@ function abrirPdfNativo(dataUrl, titulo, paginaInicial) {
         <b class="pdf-titulo">${esc(titulo || "PDF")}</b>
         <span class="spacer"></span>
         <button class="pdf-btn" data-p="baixar" title="Baixar como “${esc(nome)}”">${icone("download")}</button>
-        <button class="pdf-btn" data-p="fullscreen" title="Tela cheia (F11)">${icone("maximize-2")}</button>
+        <button class="pdf-btn" data-p="fullscreen" title="Tela cheia (F11)">${icone("maximize")}</button>
         <button class="pdf-btn pdf-close" data-p="close" title="Fechar (Esc)">${icone("x")}</button>
       </div>
       <iframe class="pdf-quadro" title="${esc(titulo || "PDF")}" src="${url}#page=${Math.max(1, paginaInicial || 1)}"></iframe>
@@ -87,7 +87,7 @@ function abrirPdfNativo(dataUrl, titulo, paginaInicial) {
     setTimeout(() => {
       const cheio = document.fullscreenElement === overlay;
       if (btn) {
-        btn.innerHTML = icone(cheio ? "minimize-2" : "maximize-2");
+        btn.innerHTML = icone(cheio ? "minimize" : "maximize");
         btn.title = cheio ? "Sair da tela cheia (F11)" : "Tela cheia (F11)";
       }
     }, 120);
@@ -136,7 +136,7 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
         <span class="pdf-sep"></span>
         <button class="pdf-btn" data-p="imprimir" title="Imprimir">${icone("printer")}</button>
         <button class="pdf-btn" data-p="download" title="Baixar PDF">${icone("download")}</button>
-        <button class="pdf-btn" data-p="fullscreen" title="Tela cheia">${icone("maximize-2")}</button>
+        <button class="pdf-btn" data-p="fullscreen" title="Tela cheia">${icone("maximize")}</button>
         <button class="pdf-btn pdf-close" data-p="close" title="Fechar (Esc)">${icone("x")}</button>
       </div>
       <div class="pdf-achar oculto" id="pdf-achar">

@@ -352,7 +352,7 @@ export default function renderResumos(root, app) {
 
 // Janela modal "Novo resumo / Editar" — editor de texto rico (contenteditable + toolbar
 // execCommand + importar arquivo). Passo único (sem re-render), então o conteúdo do editor
-// fica preservado: uso abrirJanela. Abre em JANELA normal; o botão "⛶ Tela cheia" expande.
+// fica preservado: uso abrirJanela. Abre em JANELA normal; o botão «Tela cheia» expande.
 export function abrirEditarResumo(app, { resumo = null, prefill = null } = {}) {
   const { store } = app;
   const st = store.get();

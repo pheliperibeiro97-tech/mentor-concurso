@@ -106,7 +106,9 @@ import ban from "lucide-static/icons/ban.svg?raw";
 import circleX from "lucide-static/icons/circle-x.svg?raw";
 import circleCheck from "lucide-static/icons/circle-check.svg?raw";
 import bandage from "lucide-static/icons/bandage.svg?raw";
-import maximize2 from "lucide-static/icons/maximize-2.svg?raw";
+// Frente 66 (D-66d): tela cheia = os 4 cantos (maximize/minimize); «página inteira» do leitor = proportions.
+import maximize from "lucide-static/icons/maximize.svg?raw";
+import proportions from "lucide-static/icons/proportions.svg?raw";
 // Cross-cutting (chat, store, marcação, main)
 import send from "lucide-static/icons/send.svg?raw";
 import folderOpen from "lucide-static/icons/folder-open.svg?raw";
@@ -145,7 +147,7 @@ import barChart3 from "lucide-static/icons/bar-chart-3.svg?raw";
 import ellipsis from "lucide-static/icons/ellipsis.svg?raw";
 import externalLink from "lucide-static/icons/external-link.svg?raw";
 import upload from "lucide-static/icons/upload.svg?raw";
-import minimize2 from "lucide-static/icons/minimize-2.svg?raw";
+import minimize from "lucide-static/icons/minimize.svg?raw";
 import arrowLeftRight from "lucide-static/icons/arrow-left-right.svg?raw";
 import cloud from "lucide-static/icons/cloud.svg?raw";
 import table from "lucide-static/icons/table.svg?raw";
@@ -298,7 +300,8 @@ const MAPA = {
   "circle-x": circleX,
   "circle-check": circleCheck,
   bandage,
-  "maximize-2": maximize2,
+  maximize,
+  proportions,
   send,
   "folder-open": folderOpen,
   "trending-down": trendingDown,
@@ -335,7 +338,7 @@ const MAPA = {
   ellipsis,
   "external-link": externalLink,
   upload,
-  "minimize-2": minimize2,
+  minimize,
   "arrow-left-right": arrowLeftRight,
   cloud,
   table,

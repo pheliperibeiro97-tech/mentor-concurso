@@ -39,7 +39,7 @@ export function montarChat(store, app) {
     <div class="chat-head">
       <div class="chat-head-id"><span class="chat-titulo">Conversa com o Mentor</span><div class="chat-sub">Tira dúvidas e faz tarefas com o seu ok</div></div>
       <span class="spacer"></span>
-      <button class="chat-exp" title="Expandir / recolher o chat">${icone("maximize-2")}</button>
+      <button class="chat-exp" title="Expandir / recolher o chat" aria-pressed="false">${icone("maximize")}</button>
       <button class="chat-x" title="Fechar">${icone("x")}</button>
     </div>
     <div class="chat-assunto" hidden>
@@ -54,9 +54,12 @@ export function montarChat(store, app) {
     <div class="chat-msgs" id="chat-msgs"></div>
     <div class="chat-anexos" hidden></div>
     ${faixaDitadoHTML()}
-    <div class="chat-input">
+    <div class="chat-input vazio">
+      <!-- Frente 66 (D-66e): campo em pílula com o clipe DENTRO; microfone e enviar fora, só o ícone. -->
+      <div class="chat-campo">
       <textarea id="chat-in" rows="1" aria-label="Mensagem para o Mentor" placeholder="Pergunte ou peça uma ação"></textarea>
       <label class="chat-clip" tabindex="0" role="button" title="Anexar arquivos: PDF, Word (.docx), Excel (.xlsx, .xlsm), CSV, TSV, PowerPoint (.pptx), texto (.txt, .md) ou imagem. Vários de uma vez." aria-label="Anexar arquivos">${icone("paperclip")}<input type="file" multiple accept="${ACEITA_ANEXO}" hidden /></label>
+      </div>
       ${botaoDitadoHTML()}
       <button id="chat-send" title="Enviar">${icone("send")}</button>
     </div>`;
@@ -69,7 +72,8 @@ export function montarChat(store, app) {
   let ditado = null; // v0.27: microfone do compositor (chat-ditado.js), ligado mais abaixo
   // v0.25: em telas de até 380 px (ex.: 360×740) «Pergunte ou peça uma ação» quebrava em duas
   // linhas e a segunda ficava cortada pela altura do campo. Ali o texto encurta; no resto, igual.
-  const mqEstreito = window.matchMedia("(max-width: 380px)");
+  // Frente 66: com o clipe dentro da pílula, o texto longo quebrava também em 390 px → 440 px.
+  const mqEstreito = window.matchMedia("(max-width: 440px)");
   const ajustarPlaceholder = () => { input.placeholder = mqEstreito.matches ? "Pergunte ou peça algo" : "Pergunte ou peça uma ação"; };
   ajustarPlaceholder();
   mqEstreito.addEventListener("change", ajustarPlaceholder);
@@ -283,8 +287,11 @@ export function montarChat(store, app) {
     return escolhidos.map((t) => ({ tipo: "anexo", trecho: t.texto, origem: t.rotulo || t.fonte.titulo }));
   }
   // Expandir / recolher o painel (tamanho padrão menor, opção de ampliar).
-  panel.querySelector(".chat-exp").addEventListener("click", () => {
-    panel.classList.toggle("expandido");
+  panel.querySelector(".chat-exp").addEventListener("click", (e) => {
+    const exp = panel.classList.toggle("expandido");
+    // Frente 66: o ícone acompanha o estado (expandir ↔ recolher).
+    e.currentTarget.innerHTML = icone(exp ? "minimize" : "maximize");
+    e.currentTarget.setAttribute("aria-pressed", String(exp));
     input.focus();
   });
 
@@ -479,6 +486,7 @@ export function montarChat(store, app) {
       if (comAnexos) {
         const pedido = `crie ${n} flashcards${alvo ? ` de ${alvo}` : ""}`;
         input.value = pedido;
+        ajustarAltura();
         fim(`<span class="chat-nota">Nada foi criado. Anexe mais arquivos pelo clipe e envie «${esc(pedido)}»: os anexos desta conversa continuam e somam-se aos novos.</span>`, "Pediu para acrescentar fontes: não criei nada.");
         inputArq.click();
         return;
@@ -866,6 +874,8 @@ export function montarChat(store, app) {
   function ajustarAltura() {
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 96) + "px";
+    // Frente 66: com o campo vazio, o «enviar» fica num tom mais suave (CSS .chat-input.vazio).
+    input.closest(".chat-input")?.classList.toggle("vazio", !input.value.trim());
   }
   input.addEventListener("input", ajustarAltura);
   ditado = ligarDitado({ store, app, panel, input, ajustarAltura });

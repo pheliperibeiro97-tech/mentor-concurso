@@ -701,6 +701,7 @@ body.onboarding #lem-fab { display: none !important; }
 .tb-tema, .tb-mentor { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: var(--radius-sm);
   background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); cursor: pointer; flex: none; transition: color var(--dur-1), border-color var(--dur-1); }
 .tb-tema:hover, .tb-mentor:hover { color: var(--text); border-color: var(--border-hover); }
+.tb-mentor { color: var(--primary-d, var(--primary)); }
 .tb-tema svg, .tb-mentor svg { width: 17px; height: 17px; }
 .cmdbar { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 460px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
@@ -2203,9 +2204,6 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .cor-resposta > summary::-webkit-details-marker { display: none; }
 .cor-resposta-txt { white-space: pre-wrap; margin-top: 8px; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; font-size: var(--fs-sm); line-height: 1.55; }
 /* Modo comparativo (clicar "⇄ Comparar"): sua resposta × correção da IA lado a lado. */
-.modo-comparar .cor-corpo { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.modo-comparar .cor-corpo > .cor-resposta,
-.modo-comparar .cor-corpo > .cor-feedback { flex: 1 1 300px; min-width: 0; margin: 0; }
 .modo-comparar .cor-comparar-btn { color: var(--primary); font-weight: var(--fw-bold); }
 
 /* ===== Status de sincronização (Configurações) ===== */
@@ -4444,9 +4442,6 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .nota-media { background: var(--warn-bg); color: var(--warn-ink); }
 .nota-baixa { background: var(--danger-soft); color: var(--danger-ink); }
 .criterio-obs { font-size: var(--fs-xs); color: var(--muted); margin-top: 6px; line-height: 1.5; }
-.cor-feedback { display: flex; gap: 12px; margin: 12px 0 0; padding: 14px 16px;
-  background: var(--accent-soft); border: 1px solid var(--accent); border-left-width: 3px; border-radius: 12px; }
-.cor-feedback-selo { font-size: var(--fs-lg); line-height: 1.5; flex-shrink: 0; }
 .cor-feedback-txt { line-height: 1.65; font-size: var(--fs-base); }
 .cor-feedback-txt b { color: var(--text); }
 .correcao-form.is-protagonista { border-color: var(--primary-l); box-shadow: var(--shadow); }
@@ -4455,8 +4450,6 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .hist-count { font-size: var(--fs-xs); color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px 10px; font-weight: var(--fw-regular); }
 .correcao-item { box-shadow: var(--shadow-sm); }
 .cor-nota-tag { font-size: var(--fs-2xs); color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
-.cor-metricas { margin: 8px 0; }
-.cor-metricas summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); padding: 4px 0; }
 .cor-resumo { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 4px; }
 .cor-enun-txt { font-weight: var(--fw-medium); margin: 4px 0 8px; line-height: 1.5; color: var(--text); }
 .cor-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
@@ -7529,8 +7522,6 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
 
 /* Fração de itens esperados enfrentados (sentença). Fica ao lado da nota, com a mesma
    discrição — é métrica de acompanhamento, não veredito. */
-.cor-itens-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--primary-d); background: var(--primary-soft); border-radius: var(--radius-pill); padding: 2px 10px; }
-[data-tema="escuro"] .cor-itens-tag { color: var(--primary-l); }
 
 /* ---------- Campo de senha com o olho de mostrar/ocultar ----------
    Faltava em "Entrar com a sua senha": digitar uma frase longa sem poder conferir é erro na
@@ -7777,13 +7768,25 @@ body:not(:has(.fc-foco)) .cf .cf-btn-t { font-family: var(--font-mono); color: v
 /* O topo reserva o espaço da pílula (maior quando o cronômetro mostra o tempo). */
 /* A pílula fica no topo: o «esconder botões ao rolar/digitar» (fabs-ocultos/fabs-digitando) não vale para ela. */
 body:not(:has(.fc-foco)).fabs-ocultos #crono-fab, body:not(:has(.fc-foco)).fabs-digitando #crono-fab { transform: none; opacity: 1; pointer-events: auto; }
-body:not(.onboarding) .topbar-inner { padding-right: 76px; }
-body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 132px; }
+/* Frente 66 (D-66c, revisto pelo usuário): o cronômetro se encaixa na VAGA do topo, logo depois do Mentor
+   (encaixarCronoNoTopo, cronometro.js), com a mesma forma do tema e do Mentor; a vaga ocupa no fluxo a largura
+   da pílula, então o topo não precisa mais reservar espaço à direita. */
+.tb-crono-vaga { flex: none; width: 35px; height: 35px; }
+body.onboarding .tb-crono-vaga { display: none; }
+body:not(:has(.fc-foco)) .cf.no-topo { top: var(--cf-topo); right: var(--cf-direita); }
+body:not(:has(.fc-foco)) .cf.no-topo .cf-btn { height: 35px; min-width: 35px; padding: 0; gap: 6px; border-radius: var(--radius-sm); justify-content: center;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); box-shadow: none; }
+body:not(:has(.fc-foco)) .cf.no-topo:not(.ativo) .cf-btn { width: 35px; }
+body:not(:has(.fc-foco)) .cf.no-topo.ativo .cf-btn { min-width: 0; padding: 0 10px; }
+body:not(:has(.fc-foco)) .cf.no-topo .cf-btn:hover { color: var(--text); border-color: var(--border-hover); }
+body:not(:has(.fc-foco)) .cf.no-topo .cf-btn svg { width: 17px; height: 17px; }
+body:not(:has(.fc-foco)) .cf.no-topo.rodando .cf-btn { border-color: color-mix(in srgb, var(--crono-cor, var(--primary)) 55%, var(--border)); }
+body:not(:has(.fc-foco)) .cf.no-topo .cf-btn-t { font-size: var(--fs-sm); min-width: 0; }
+.cmdbar-ph-curto { display: none; }
+@media (max-width: 420px) { .cmdbar-ph-longo { display: none; } .cmdbar-ph-curto { display: inline; } }
 @media (max-width: 900px) {
   .mbb-lbl { white-space: nowrap; }
   body:not(:has(.fc-foco)) .cf { right: 10px; top: calc(8px + env(safe-area-inset-top)); }
-  body:not(.onboarding) .topbar-inner { padding-right: 72px; }
-  body:not(.onboarding):has(.cf.ativo) .topbar-inner { padding-right: 128px; }
   .cf-pop, .lf-pop { max-height: calc(100dvh - 140px); overflow-y: auto; }
   /* A pílula está no topo: o painel abre logo abaixo dela (antes herdava a âncora da barra inferior). */
   body:not(:has(.fc-foco)) .cf-pop { top: calc(60px + env(safe-area-inset-top)); bottom: auto; max-height: calc(100dvh - 140px - env(safe-area-inset-top)); }
@@ -8157,9 +8160,6 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 .rt-recuo1 { text-indent: 2em; }
 .rt-ind-1 { margin-left: 2em; } .rt-ind-2 { margin-left: 4em; } .rt-ind-3 { margin-left: 6em; } .rt-ind-4 { margin-left: 8em; }
 
-/* Mentor ao lado do cronômetro (computador). No celular a conversa fica na tela Mentor e na busca. */
-.tb-mentor { color: var(--primary-d, var(--primary)); }
-@media (max-width: 900px) { .tb-mentor { display: none; } }
 .cad-salvo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cad-salvo .ico { width: 13px; height: 13px; color: var(--primary); }
 .cad-salvando { color: var(--muted); }
@@ -9756,34 +9756,36 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 @media (max-width: 420px) { .chat-ditado-onda { display: none; } .chat-ditado { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { .chat-ditado-ponto, #chat-panel .chat-input textarea.ditado-novo { animation: none; } .chat-ditado-onda i { transition: none; } }
 
-/* ===== v0.27b — Compositor do chat: anexar, ditar e enviar juntos à direita =====
-   Pedido do usuário (06/12/2026): o clipe ficava sozinho à esquerda e 8 px acima dos outros (o
-   rótulo tinha altura própria), e no celular os botões eram 46 × 42 contra 42 × 42 do clipe. Agora
-   os três ficam juntos, do mesmo tamanho, alinhados ao pé do campo: 38 px no computador e 36 px no
-   celular. Anexar e ditar são ícones sem contorno; enviar continua cheio. */
-#chat-panel .chat-input { gap: 4px; align-items: flex-end; }
-#chat-panel .chat-input > textarea { min-height: 38px; padding: 9px 12px; margin-right: 4px; }
-#chat-panel .chat-input .chat-clip,
+/* ===== Frente 66 (D-66e) — Compositor do chat em pílula =====
+   Referência do usuário (WhatsApp, 09/12/2026): faixa clara, campo em pílula com o clipe DENTRO à direita,
+   microfone e enviar FORA, só o ícone na cor do app (sem caixa); o enviar fica mais suave com o campo vazio.
+   Substitui o bloco v0.27b (três botões iguais de 38/36 px ao lado do campo). Alvos de 44 px (mic/enviar)
+   e 40 px (clipe); 16 px de letra no celular (iOS não amplia ao focar). */
+#chat-panel .chat-input { gap: 2px; align-items: flex-end; padding: 10px 10px 10px 12px; border-top: 0; background: #eceef2; }
+[data-tema="escuro"] #chat-panel .chat-input { background: var(--surface-2); }
+#chat-panel .chat-campo { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; margin-right: 4px; padding: 0 2px 0 16px;
+  background: #fff; border: 1px solid transparent; border-radius: 22px; transition: border-color var(--dur-1), box-shadow var(--dur-1); }
+[data-tema="escuro"] #chat-panel .chat-campo { background: var(--surface); border-color: var(--border); }
+#chat-panel .chat-campo:focus-within { border-color: color-mix(in srgb, var(--primary) 45%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+#chat-panel .chat-campo > textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 96px; margin: 0; padding: 11px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
+#chat-panel .chat-campo > textarea:focus { border: 0; box-shadow: none; outline: none; }
+#chat-panel .chat-campo .chat-clip { flex: none; width: 40px; height: 40px; min-width: 40px; margin: 2px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8796a8; display: inline-flex; align-items: center; justify-content: center; }
+[data-tema="escuro"] #chat-panel .chat-campo .chat-clip { color: var(--muted); }
+#chat-panel .chat-campo .chat-clip:hover { background: var(--surface-2); color: var(--primary); }
+#chat-panel .chat-campo .chat-clip:focus-visible { outline: none; box-shadow: var(--ring); }
 #chat-panel .chat-input .chat-mic,
-#chat-panel .chat-input #chat-send { width: 38px; height: 38px; min-width: 38px; padding: 0; margin: 0; border-radius: 10px; flex: none; align-self: flex-end; display: inline-flex; align-items: center; justify-content: center; }
-#chat-panel .chat-input .chat-clip,
-#chat-panel .chat-input .chat-mic { border: 0; background: transparent; color: var(--muted); }
-#chat-panel .chat-input .chat-clip:hover,
-#chat-panel .chat-input .chat-mic:hover:not([aria-disabled="true"]) { background: var(--surface-2); color: var(--primary); }
-#chat-panel .chat-input .chat-clip svg,
-#chat-panel .chat-input .chat-mic svg,
-#chat-panel .chat-input #chat-send svg { width: 18px; height: 18px; }
-#chat-panel .chat-input .chat-clip:focus-visible { outline: none; box-shadow: var(--ring); }
-@media (max-width: 560px) {
-  #chat-panel .chat-input { gap: 2px; padding: 8px 10px; }
-  #chat-panel .chat-input > textarea { min-height: 36px; padding: 7px 12px; }
-  #chat-panel .chat-input .chat-clip,
-  #chat-panel .chat-input .chat-mic,
-  #chat-panel .chat-input #chat-send { width: 36px; height: 36px; min-width: 36px; }
-  #chat-panel .chat-input .chat-clip svg,
-  #chat-panel .chat-input .chat-mic svg,
-  #chat-panel .chat-input #chat-send svg { width: 17px; height: 17px; }
-}
+#chat-panel .chat-input #chat-send { flex: none; align-self: flex-end; width: 44px; height: 44px; min-width: 44px; padding: 0; margin: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--primary); display: inline-flex; align-items: center; justify-content: center; box-shadow: none; }
+[data-tema="escuro"] #chat-panel .chat-input .chat-mic, [data-tema="escuro"] #chat-panel .chat-input #chat-send { color: var(--primary-l, var(--primary)); }
+#chat-panel .chat-input .chat-mic:hover:not([aria-disabled="true"]),
+#chat-panel .chat-input #chat-send:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); }
+#chat-panel .chat-input .chat-mic.indisponivel { opacity: 1; color: color-mix(in srgb, var(--primary) 70%, transparent); }
+#chat-panel .chat-input.vazio #chat-send { color: color-mix(in srgb, var(--primary) 50%, transparent); }
+[data-tema="escuro"] #chat-panel .chat-input.vazio #chat-send { color: color-mix(in srgb, var(--primary-l, var(--primary)) 50%, transparent); }
+#chat-panel .chat-input #chat-send:focus-visible, #chat-panel .chat-input .chat-mic:focus-visible { outline: none; box-shadow: var(--ring); }
+#chat-panel .chat-clip svg { width: 21px; height: 21px; }
+#chat-panel .chat-input .chat-mic svg, #chat-panel .chat-input #chat-send svg { width: 23px; height: 23px; }
+#chat-panel .chat-input .chat-mic.gravando svg { width: 13px; height: 13px; }
 
 /* ===== v0.27b — Leitor: «Grifos e notas» =====
    Camada sobre o leitor com só o que o aluno marcou, página a página: trecho na cor do grifo,
@@ -9856,11 +9858,13 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
    pseudo-elemento desenha o visual dentro de uma caixa maior. Nada se sobrepõe: as caixas encostam
    umas nas outras em vez de usar `gap`. */
 @media (max-width: 560px) {
+  /* Frente 66: compositor em pílula — o clipe (dentro) e o microfone e o enviar (fora) já são ícones sem caixa,
+     com 44 px de alvo; a pílula tem 44 px por dentro, então tudo se alinha ao pé sem borda transparente. */
   #chat-panel .chat-input { gap: 0; padding: 8px 4px 8px 10px; }
-  #chat-panel .chat-input > textarea { margin-right: 2px; }
+  #chat-panel .chat-campo { padding-left: 12px; margin-right: 2px; }
   #chat-panel .chat-input .chat-clip,
   #chat-panel .chat-input .chat-mic,
-  #chat-panel .chat-input #chat-send { width: 44px; height: 44px; min-width: 44px; margin-bottom: -4px; border: 4px solid transparent; background-clip: padding-box; border-radius: 14px; }
+  #chat-panel .chat-input #chat-send { width: 44px; height: 44px; min-width: 44px; margin: 0; border: 0; border-radius: 50%; }
   #chat-panel .chat-input .chat-clip:focus-visible,
   #chat-panel .chat-input .chat-mic:focus-visible,
   #chat-panel .chat-input #chat-send:focus-visible { box-shadow: none; outline: 2px solid var(--primary); outline-offset: -3px; }
@@ -10778,4 +10782,98 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
   #print-area blockquote.rt-complemento { border-left: 2px dotted #6b7280 !important; color: #1f2937 !important; }
   #print-area blockquote.rt-complemento::before { content: none !important; display: none !important; }
   #print-area:has(blockquote.rt-complemento) .print-cabec::after { content: "Blocos com borda pontilhada são complementos da IA e não fazem parte do material."; display: block; margin-top: 4px; font-style: italic; }
+}
+
+/* ===== Frente 66 (D-66a) — Cartão do resultado da correção =====
+   Ordem: cabeçalho + enunciado + placar → «Análise automática do texto» (heurística) → «Correção do Mentor»
+   (sem blockquote; item a item com selo) → rodapé (sua resposta, espelho esperado, métricas). */
+.correcao-item { --cor-pad-x: 24px; --cor-pad-b: 22px; }
+@media (max-width: 900px) { .correcao-item { --cor-pad-x: 16px; --cor-pad-b: 16px; } }
+.correcao-item .cor-head { gap: 6px; }
+.correcao-item .cor-comparar-btn { display: inline-flex; align-items: center; gap: 4px; }
+.correcao-item .cor-enun-txt { margin: 10px 0 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 1.45; letter-spacing: -0.01em; }
+.cor-placar { display: flex; flex-wrap: wrap; margin: 16px 0 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.cor-kpi { flex: 1 1 180px; display: flex; flex-direction: column; gap: 4px; padding: 12px 18px; min-width: 0; }
+.cor-kpi + .cor-kpi { border-left: 1px solid var(--border); }
+.cor-kpi small { font-size: var(--fs-2xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: var(--fw-medium); }
+.cor-kpi > div { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.cor-kpi b { font-size: 1.75rem; line-height: 1.1; font-weight: var(--fw-bold); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--text); }
+.cor-de { color: var(--muted); font-size: var(--fs-sm); }
+.cor-veredito { margin-left: 6px; align-self: center; }
+.cor-barra { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; margin-top: 2px; }
+.cor-barra i { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+.cor-bloco-tit { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: var(--fs-2xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: var(--fw-semibold); }
+.cor-heur, .cor-confira { text-transform: none; letter-spacing: 0; font-size: var(--fs-2xs); font-weight: var(--fw-regular); color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0 8px; }
+.correcao-item .cor-criterios { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.correcao-item .criterio { border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.correcao-item .criterio-nome { font-size: var(--fs-sm); }
+/* Nos cartões estreitos, o justificado abria espaços largos e hifenizava: aqui fica à esquerda. */
+.correcao-item .criterio-obs { overflow-wrap: anywhere; text-align: left; hyphens: manual; }
+.cor-mentor { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--border); min-width: 0; }
+.cor-mentor-tit { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); margin-bottom: 10px; }
+.cor-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cor-itens li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.cor-itens li:last-child { border-bottom: 0; }
+.cor-itens b { font-weight: var(--fw-semibold); color: var(--text); }
+.cor-itens p { margin: 2px 0 0; line-height: 1.6; color: var(--text); }
+.cor-sit { align-self: start; justify-self: start; margin-top: 2px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); padding: 2px 10px; border-radius: var(--radius-pill); white-space: nowrap; }
+.cor-sit-ok { background: var(--success-soft); color: var(--success-ink); }
+.cor-sit-parcial { background: var(--warn-bg); color: var(--warn-ink); }
+.cor-sit-falta { background: var(--danger-soft); color: var(--danger-ink); }
+.cor-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; margin-top: 14px; }
+.cor-duas h4, .cor-resposta-lado h4 { margin: 0 0 4px; font-size: var(--fs-2xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: var(--fw-semibold); }
+.cor-duas p { margin: 0; line-height: 1.6; color: var(--text); }
+.cor-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cor-lista li { display: flex; gap: 8px; align-items: flex-start; line-height: 1.55; color: var(--text); }
+.cor-lista svg { width: 15px; height: 15px; flex: none; margin-top: 3px; color: var(--primary); }
+.cor-memoria { margin: 14px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+.cor-aviso { margin-top: 12px; }
+.cor-aviso-so { margin-top: 16px; }
+.cor-nota-tag { line-height: 1.5; }
+/* Comparar: «Sua resposta» à esquerda da correção (no celular, empilhado). */
+.cor-resposta-lado { display: none; }
+.modo-comparar .cor-corpo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.modo-comparar .cor-resposta-lado { display: block; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.modo-comparar .cor-corpo .cor-duas { grid-template-columns: 1fr; }
+.modo-comparar .cor-comparar-btn { color: var(--primary); font-weight: var(--fw-bold); }
+.cor-rodape { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin: 18px calc(-1 * var(--cor-pad-x)) calc(-1 * var(--cor-pad-b));
+  padding: 12px var(--cor-pad-x) 16px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); }
+.cor-det { margin: 0; }
+.cor-det > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text);
+  border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-pill); padding: 5px 12px; min-height: 32px; box-sizing: border-box; }
+.cor-det > summary::-webkit-details-marker { display: none; }
+.cor-det > summary svg { width: 14px; height: 14px; color: var(--muted); }
+.cor-det[open] { flex-basis: 100%; }
+.cor-det[open] > summary { border-color: var(--primary); color: var(--primary); }
+.cor-rodape .cor-espelho { border: 0; padding: 0; background: none; }
+.cor-rodape .cor-resposta-txt { background: var(--surface); }
+.cor-metricas { margin-left: auto; align-self: center; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Frente 66 (D-66f a): campo opcional «Espelho da banca», recolhido no formulário da discursiva. */
+.cor-esp-usuario-campo { margin: 0 0 12px; }
+.cor-esp-usuario-campo > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--fs-xs); font-weight: var(--fw-medium);
+  color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius-pill); padding: 5px 12px; min-height: 32px; box-sizing: border-box; }
+.cor-esp-usuario-campo > summary::-webkit-details-marker { display: none; }
+.cor-esp-usuario-campo > summary svg { width: 14px; height: 14px; }
+.cor-esp-usuario-campo > summary:hover { color: var(--text); border-color: var(--muted); }
+.cor-esp-usuario-campo[open] > summary { border-style: solid; border-color: var(--primary); color: var(--primary); }
+.cor-esp-usuario-campo textarea { display: block; width: 100%; margin-top: 8px; }
+.cor-esp-usuario-campo p { margin: 6px 0 0; }
+@media (max-width: 700px) {
+  .cor-kpi { flex-basis: 50%; padding: 10px 14px; }
+  .correcao-item .cor-criterios { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cor-itens li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .cor-duas, .modo-comparar .cor-corpo { grid-template-columns: minmax(0, 1fr); }
+  .cor-metricas { margin-left: 0; flex-basis: 100%; }
+}
+
+/* ===== Frente 66 (D-66b) — Abas «Materiais | Aulas gravadas» =====
+   No celular as abas ganham faixa própria, de largura inteira, nas duas telas (em Aulas gravadas elas são a
+   única ação e a regra geral de «ação única» as espremia ao lado do subtítulo). Mesmo padrão do Caderno. */
+@media (max-width: 560px) {
+  .page-head:has(.materiais-abas):not(:has(.page-head-extra > :not([hidden]) ~ :not([hidden]))) { display: flex; flex-direction: column; align-items: stretch; row-gap: 12px; }
+  .page-head:has(.materiais-abas):not(:has(.page-head-extra > :not([hidden]) ~ :not([hidden]))) > div:first-child { display: block; }
+}
+@media (max-width: 700px) {
+  .page-head-extra .materiais-abas { flex-basis: 100%; }
+  .page-head-extra .materiais-abas > button { flex: 1; }
 }

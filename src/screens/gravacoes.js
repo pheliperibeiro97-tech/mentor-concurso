@@ -9,6 +9,7 @@
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, confirmar, pedirTexto, escolherTopico, escolher, vazio } from "../ui.js";
 import { esc, humanizarErroIA } from "../util.js";
+import { abasMateriaisHTML, ligarAbasMateriais } from "../materiais-abas.js";
 import { icone } from "../icones.js";
 import { iniciarGravacao, guardarBloco, lerBloco, mimePreferido, partesDoArquivo } from "../gravacao.js";
 import { fmtTempo, iniciosDosBlocos, situacao, custoEstimadoUSD, carregarTranscricao, transcricaoEmMemoria, assinatura } from "../transcricao.js";
@@ -324,7 +325,7 @@ export default function renderGravacoes(root, app) {
     Promise.all(faltam.map((g) => carregarTranscricao(g.id, g.transcricao.hash || null))).then(() => { if (naTela(app)) app.refresh(); });
   }
   root.innerHTML = `
-    ${header("Aulas gravadas", "Grave a aula ou importe o áudio, transcreva e anote no minuto certo. O áudio fica neste aparelho.")}
+    ${header("Aulas gravadas", "Grave a aula ou importe o áudio, transcreva e anote no minuto certo. O áudio fica neste aparelho.", abasMateriaisHTML("gravacoes"))}
     <div class="barra-acoes">
       ${sessao ? `<button class="btn btn-primary btn-sm" data-action="grav-parar">${icone("circle-stop")} Parar a gravação</button>` : `<button class="btn btn-primary btn-sm" data-action="grav-comecar">${icone("mic")} Gravar aula</button>`}
       <label class="btn btn-ghost btn-sm btn-file" data-tip="MP3, M4A, WAV ou AAC; de um vídeo MP4, o app guarda só o áudio.">${icone("upload")} Importar áudio ou vídeo
@@ -338,6 +339,7 @@ export default function renderGravacoes(root, app) {
       ${lista.length ? lista.map((g) => itemHTML(store, st, g)).join("") : vazio("Nenhuma aula gravada\nGrave a próxima aula ou importe o áudio de uma que você já tem.", "", icone("mic"))}
     </div>`;
 
+  ligarAbasMateriais(root, app, "gravacoes");
   bindActions(root, {
     "grav-comecar": () => comecarGravacao(app),
     "grav-parar": () => pararGravacao(app),

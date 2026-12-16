@@ -21,6 +21,7 @@ export function abrirPaleta(app) {
     // Fase 1: telas que saíram da barra continuam alcançáveis pela paleta.
     { id: "revtopico", label: "Revisão de Tópicos", icone: "repeat-2", grupo: "Revisão" },
     { id: "pratica-ce", label: "Questões C/E", icone: "check-check", grupo: "Prática" },
+    { id: "gravacoes", label: "Aulas gravadas", icone: "mic", grupo: "Estudo" },
   ];
   // Ações (Onda 6): a nota rápida também tem que ser alcançável no celular, que não tem Alt+N.
   // (02/12/2026, auditorias) Criar de qualquer tela, inclusive no celular: «Gerar com IA» abre o

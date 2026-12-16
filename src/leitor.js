@@ -161,7 +161,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
           <button type="button" data-zoom="largura" class="leitor-zoom-pct" title="Tamanho do zoom. Clique para ajustar à largura (Ctrl 0)" aria-label="Zoom atual; ajustar à largura">${Math.round(zoomAtual * 100)}%</button>
           <button type="button" data-zoom="+" title="Aumentar (Ctrl +)" aria-label="Aumentar">${icone("zoom-in")}</button>
           <button type="button" data-zoom="largura" class="leitor-zoom-aj${zoomModo === "largura" ? " on" : ""}" title="Ajustar à largura da janela" aria-label="Ajustar à largura" aria-pressed="${zoomModo === "largura"}">${icone("move-horizontal")}</button>
-          <button type="button" data-zoom="pagina" class="leitor-zoom-aj${zoomModo === "pagina" ? " on" : ""}" title="Página inteira na janela" aria-label="Página inteira" aria-pressed="${zoomModo === "pagina"}">${icone("maximize-2")}</button>
+          <button type="button" data-zoom="pagina" class="leitor-zoom-aj${zoomModo === "pagina" ? " on" : ""}" title="Página inteira na janela" aria-label="Página inteira" aria-pressed="${zoomModo === "pagina"}">${icone("proportions")}</button>
           <button type="button" data-imprimir title="Imprimir o PDF inteiro (os grifos e notas se imprimem no painel ao lado)" aria-label="Imprimir o PDF inteiro">${icone("printer")}</button>
         </span>` : ""}
         <span class="leitor-pag">
