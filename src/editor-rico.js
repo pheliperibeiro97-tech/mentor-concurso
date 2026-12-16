@@ -22,6 +22,10 @@ import { SELETOR_DOC, desenharChips, chipParaLeve, normalizarChips, docIdValido 
 import { complementoDaSelecao, rotularComplementos, textoSimplesDaCopia, tirarRotulosCopiados } from "./complementos.js";
 
 export const CORES_MARCA = [["amarelo", "#fff3a0"], ["verde", "#bbf7d0"], ["azul", "#bfdbfe"], ["rosa", "#fbcfe8"]];
+// Frente 68 (A6, D-68e): cores da caixa de Destaque. «verde» é o padrão (sem classe; usa a cor do app);
+// as outras viram a classe rt-callout-<nome>. O hex só pinta a amostra e a borda; o fundo é misturado
+// com a superfície do tema no CSS, então o texto fica na cor normal do tema nos dois temas.
+export const CORES_DESTAQUE = [["verde", ""], ["azul", "#3b82f6"], ["amarelo", "#d4a106"], ["laranja", "#ea7a1a"], ["vermelho", "#e5484d"], ["roxo", "#9b5de5"], ["cinza", "#8a94a3"]];
 export const CORES_TEXTO = [["vermelho", "#ef4444"], ["azul", "#3b82f6"], ["verde", "#16a34a"], ["roxo", "#a855f7"]];
 
 // v0.24 (K6): tamanho da letra do trecho (classes rt-fs-*, que o sanitizador preserva).
@@ -92,15 +96,23 @@ export function toolbarHTML({ arquivo = false } = {}) {
     </span>
     <span class="rt-sep"></span>
     ${btn("ul", "list", "Lista com tópicos  ( * )")}${btn("ol", "list-ordered", "Lista numerada  ( 1. )")}${btn("check", "list-todo", "Lista de tarefas  ( [] )")}
-    ${btn("callout", "message-square-quote", "Destaque")}${btn("toggle", "list-collapse", "Bloco recolhível")}${btn("hr", "separator-horizontal", "Divisória  ( --- )")}${btn("table", "table", "Tabela")}
+    ${btn("callout", "message-square-quote", "Destaque")}
+    <span class="rt-grupo rt-ctx rt-ctx-destaque" data-rt-ctx="destaque" role="group" aria-label="Cor do destaque" hidden>
+      ${CORES_DESTAQUE.map(([n, c]) => `<button type="button" class="rt-swatch" data-rt="destaque-cor" data-val="${n}" data-tip="Destaque ${n}" aria-label="Destaque ${n}" aria-pressed="false" style="background:${c || "var(--primary)"}"></button>`).join("")}
+    </span>
+    ${btn("toggle", "list-collapse", "Bloco recolhível")}${btn("hr", "separator-horizontal", "Divisória  ( --- )")}${btn("table", "table", "Tabela. Com o cursor numa célula, aparecem os botões de linha e coluna; Tab na última célula cria uma linha.")}
+    <span class="rt-grupo rt-ctx rt-ctx-tabela" data-rt-ctx="tabela" role="group" aria-label="Linhas e colunas da tabela" hidden>
+      ${btn("tab-linha-acima", "between-horizontal-start", "Inserir linha acima")}${btn("tab-linha-abaixo", "between-horizontal-end", "Inserir linha abaixo")}${btn("tab-col-esq", "between-vertical-start", "Inserir coluna à esquerda")}${btn("tab-col-dir", "between-vertical-end", "Inserir coluna à direita")}
+      <button type="button" class="rt-btn rt-btn-txt" data-rt="tab-excl-linha" data-tip="Excluir a linha do cursor" aria-label="Excluir a linha do cursor">− linha</button><button type="button" class="rt-btn rt-btn-txt" data-rt="tab-excl-col" data-tip="Excluir a coluna do cursor" aria-label="Excluir a coluna do cursor">− coluna</button>${btn("tab-excl-tabela", "trash-2", "Excluir a tabela")}
+    </span>
     ${btn("link", "link", "Link (Ctrl+K). Clique num link do texto para abrir no navegador; com o cursor nele, Ctrl+K edita.")}${btn("math", "sigma", "Expressão matemática: expoente (x²), índice (x₂) e símbolos como − × ÷ √ π ≤ ≥. Atalhos: Ctrl + . (expoente) e Ctrl + , (índice).", 'aria-haspopup="dialog"')}
     <span class="rt-sep"></span>
     ${btn("al-esq", "align-left", "Alinhar à esquerda")}${btn("al-centro", "align-center", "Centralizar")}${btn("al-direita", "align-right", "Alinhar à direita")}${btn("al-just", "align-justify", "Justificar")}
     ${btn("recuo1", "pilcrow-right", "Recuo da primeira linha (liga/desliga)")}
     ${btn("outdent", "indent-decrease", "Menos recuo do parágrafo (Shift+Tab)")}${btn("indent", "indent-increase", "Mais recuo do parágrafo (Tab)")}
     ${btn("undo", "undo-2", "Desfazer (Ctrl+Z)")}${btn("redo", "redo-2", "Refazer (Ctrl+Y)")}${btn("removeFormat", "eraser", "Limpar formatação do trecho selecionado (ou do parágrafo): negrito, cores, marca-texto, tamanho, alinhamento e recuo")}
-    ${arquivo ? `<span class="spacer"></span><label class="btn btn-ghost btn-sm btn-file" tabindex="0" role="button" data-rt-arquivo-btn data-tip="Trazer o conteúdo de um Word (.docx, com tabelas), PDF ou .txt para a página.">${icone("paperclip")} Importar arquivo<input data-rt-arquivo type="file" accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" hidden /></label>` : ""}
-    <span class="rt-dica muted small">Digite <kbd>/</kbd> para inserir blocos</span>
+    <span class="rt-dica muted small" data-tip="Digite / no texto para inserir títulos, listas, tabela e outros blocos"><kbd>/</kbd> para blocos</span>
+    ${arquivo ? `<label class="btn btn-ghost btn-sm btn-file" tabindex="0" role="button" data-rt-arquivo-btn data-tip="Trazer o conteúdo de um Word (.docx, com tabelas), PDF ou .txt para a página.">${icone("paperclip")} Importar arquivo<input data-rt-arquivo type="file" accept=".docx,.pdf,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf,text/plain" hidden /></label>` : ""}
   </div>`;
 }
 
@@ -174,7 +186,7 @@ export function aplicarBloco(ed, id) {
       // Já numa lista: troca o tipo dela. Num parágrafo: cria uma lista NOVA no lugar dele —
       // o comando do navegador fundia com a lista vizinha (tarefas viravam tópicos e vice-versa).
       if (lista && ed.contains(lista)) trocarTipoLista(lista, id);
-      else criarLista(ed, b, id);
+      else criarLista(ed, b, id, true);
       break;
     }
     case "callout": document.execCommand("formatBlock", false, "blockquote"); limparClasse(ed, "blockquote", "rt-callout", true); restaurarClassesBloco(); break;
@@ -241,11 +253,94 @@ function aplicarTamanho(ed, v) {
     if (v) f.replaceWith(sp); else f.replaceWith(...sp.childNodes);
   });
 }
-function criarLista(ed, bloco, id) {
+// Frente 68 (A4, R4e): linhas de um bloco separadas por <br> do 1º nível. O texto importado (.txt, PDF
+// extraído) entra como UM parágrafo com <br> entre as linhas; a lista pegava o parágrafo inteiro e
+// transformava todas as linhas num único item. Um <br> final (que o navegador põe para manter a última
+// linha visível) não abre linha vazia.
+const BLOCO_TEXTO = /^(P|DIV|H1|H2|H3)$/;
+const CLASSES_ALINHAR = ["rt-al-centro", "rt-al-direita", "rt-al-just"];
+function linhasDoBloco(b) {
+  const linhas = []; let nos = [];
+  for (const ch of [...b.childNodes]) {
+    if (ch.nodeName === "BR") { linhas.push({ nos, br: ch }); nos = []; } else nos.push(ch);
+  }
+  linhas.push({ nos, br: null });
+  const ult = linhas[linhas.length - 1];
+  if (linhas.length > 1 && !ult.nos.some((n) => n.nodeType === 1 || n.textContent.length)) linhas.pop();
+  return linhas;
+}
+// Índice da linha onde está o ponto (container, offset) dentro do bloco `b`.
+function linhaDoPonto(b, linhas, container, offset) {
+  let no;
+  if (container === b) no = b.childNodes[offset] || null;
+  else { no = container; while (no && no.parentNode !== b) no = no.parentNode; }
+  if (!no) return linhas.length - 1;
+  const i = linhas.findIndex((l) => l.br === no || l.nos.includes(no));
+  return i < 0 ? linhas.length - 1 : i;
+}
+// Bloco de texto mais interno (P, DIV, H1–H3) que contém o nó; null fora deles ou dentro de lista/tabela.
+function blocoTextoDe(ed, n) {
+  if (n && n.nodeType === 3) n = n.parentNode;
+  while (n && n !== ed && !(n.nodeType === 1 && BLOCO_TEXTO.test(n.tagName))) {
+    if (n.nodeType === 1 && /^(LI|TD|TH|PRE|SUMMARY)$/.test(n.tagName)) return null;
+    n = n.parentNode;
+  }
+  if (!n || n === ed || (n.tagName === "DIV" && n.querySelector("p, div, h1, h2, h3, ul, ol, table, blockquote"))) return null;
+  return n;
+}
+// Cria a lista com cada LINHA selecionada virando um item (cursor sem seleção: só a linha dele). As linhas
+// de fora da seleção continuam parágrafos, com as classes que tinham (alinhamento, recuo). A seleção pode
+// cobrir vários parágrafos irmãos. Devolve false quando não se aplica (a lista segue o caminho antigo).
+function criarListaDeLinhas(ed, id) {
+  const sel = getSelection();
+  if (!sel.rangeCount) return false;
+  const r = sel.getRangeAt(0);
+  const b1 = blocoTextoDe(ed, r.startContainer), b2 = sel.isCollapsed ? b1 : blocoTextoDe(ed, r.endContainer);
+  if (!b1 || !b2 || b1.parentNode !== b2.parentNode) return false;
+  const blocos = [b1];
+  for (let x = b1; x !== b2; ) { x = x.nextElementSibling; if (!x || !BLOCO_TEXTO.test(x.tagName)) return false; blocos.push(x); }
+  if (blocos.length === 1 && linhasDoBloco(b1).length < 2) return false; // uma linha só: caminho antigo
+  const lista = document.createElement(id === "ol" ? "ol" : "ul");
+  if (id === "check") lista.className = "rt-check";
+  const antes = [], depois = [];
+  let liCursor = null;
+  blocos.forEach((b, k) => {
+    const linhas = linhasDoBloco(b);
+    const ini = k === 0 ? linhaDoPonto(b, linhas, r.startContainer, r.startOffset) : 0;
+    const fim = k === blocos.length - 1 ? (sel.isCollapsed ? ini : linhaDoPonto(b, linhas, r.endContainer, r.endOffset)) : linhas.length - 1;
+    const resto = (ls) => {
+      if (!ls.length) return null;
+      const p = document.createElement(b.tagName.toLowerCase());
+      if (b.className) p.className = b.className;
+      ls.forEach((l, j) => { if (j) p.appendChild(document.createElement("br")); p.append(...l.nos); });
+      if (!p.childNodes.length) p.appendChild(document.createElement("br"));
+      return p;
+    };
+    if (k === 0) { const p = resto(linhas.slice(0, ini)); if (p) antes.push(p); }
+    for (let i = ini; i <= fim; i++) {
+      const li = document.createElement("li");
+      const al = CLASSES_ALINHAR.filter((c) => b.classList.contains(c));
+      if (al.length) li.classList.add(...al); // R4b: o alinhamento do parágrafo passa para o item
+      li.append(...linhas[i].nos);
+      if (!li.textContent.length && !li.querySelector("br, img, .rt-mat")) li.appendChild(document.createElement("br"));
+      lista.appendChild(li);
+      liCursor = li;
+    }
+    if (k === blocos.length - 1) { const p = resto(linhas.slice(fim + 1)); if (p) depois.push(p); }
+  });
+  b1.before(...antes, lista, ...depois);
+  for (const b of blocos) b.remove();
+  if (liCursor) colocarCursorNoFim(liCursor);
+  return true;
+}
+function criarLista(ed, bloco, id, porLinhas = false) {
+  if (porLinhas && criarListaDeLinhas(ed, id)) return;
   const lista = document.createElement(id === "ol" ? "ol" : "ul");
   if (id === "check") lista.className = "rt-check";
   const li = document.createElement("li");
   if (bloco && bloco !== ed && /^(P|DIV|H1|H2|H3)$/.test(bloco.tagName)) {
+    const al = CLASSES_ALINHAR.filter((c) => bloco.classList.contains(c));
+    if (al.length) li.classList.add(...al); // R4b
     li.append(...bloco.childNodes);
     if (!li.textContent.length && !li.querySelector("br")) li.appendChild(document.createElement("br"));
     bloco.replaceWith(lista);
@@ -654,6 +749,79 @@ function focarCelula(cel) {
   s.removeAllRanges();
   s.addRange(r);
 }
+// Frente 68 (A7): linhas e colunas da tabela pela barra (antes só o Tab na última célula criava linha, e
+// não havia como criar coluna). Grade simples: a coluna é a posição da célula na linha; células mescladas
+// (colspan/rowspan, que só chegam por colagem do Word) fazem a coluna seguir a posição, sem quebrar nada.
+function celulaNova(tag) { const c = document.createElement(tag); c.appendChild(document.createElement("br")); return c; }
+export function operarTabela(ed, acao) {
+  const cel = celulaAtual(ed);
+  const tab = cel && cel.closest("table");
+  if (!tab || !ed.contains(tab)) return false;
+  const tr = cel.parentElement;
+  const linhas = [...tab.rows];
+  const col = [...tr.cells].indexOf(cel);
+  const sairDaTabela = () => {
+    let prox = tab.nextElementSibling;
+    if (!prox) { prox = document.createElement("p"); prox.appendChild(document.createElement("br")); tab.after(prox); }
+    tab.remove();
+    colocarCursorNoFim(prox);
+  };
+  if (acao === "tab-excl-tabela") { sairDaTabela(); return true; }
+  if (acao === "tab-linha-acima" || acao === "tab-linha-abaixo") {
+    const nova = document.createElement("tr");
+    const cabecalho = [...tr.cells].every((c) => c.tagName === "TH");
+    // Linha nova abaixo do cabeçalho é de dados (td); acima dele, também cabeçalho.
+    const tag = cabecalho && acao === "tab-linha-acima" ? "th" : "td";
+    const n = Math.max(...linhas.map((l) => l.cells.length), 1);
+    for (let k = 0; k < n; k++) nova.appendChild(celulaNova(tag));
+    if (acao === "tab-linha-acima") tr.before(nova); else tr.after(nova);
+    focarCelula(nova.cells[Math.min(col, n - 1)]);
+    return true;
+  }
+  if (acao === "tab-col-esq" || acao === "tab-col-dir") {
+    let alvo = null;
+    for (const l of linhas) {
+      const ref = l.cells[Math.min(col, l.cells.length - 1)];
+      const tag = ref && ref.tagName === "TH" ? "th" : "td";
+      const c = celulaNova(tag);
+      if (!ref) l.appendChild(c); else if (acao === "tab-col-esq") ref.before(c); else ref.after(c);
+      if (l === tr) alvo = c;
+    }
+    if (alvo) focarCelula(alvo);
+    return true;
+  }
+  if (acao === "tab-excl-linha") {
+    if (linhas.length <= 1) { sairDaTabela(); return true; }
+    const i = linhas.indexOf(tr);
+    const prox = linhas[i + 1] || linhas[i - 1];
+    tr.remove();
+    focarCelula(prox.cells[Math.min(col, prox.cells.length - 1)]);
+    return true;
+  }
+  if (acao === "tab-excl-col") {
+    if (Math.max(...linhas.map((l) => l.cells.length)) <= 1) { sairDaTabela(); return true; }
+    for (const l of linhas) { const c = l.cells[Math.min(col, l.cells.length - 1)]; if (c) c.remove(); }
+    for (const l of linhas) if (!l.cells.length) l.remove();
+    const dest = tr.isConnected && tr.cells.length ? tr.cells[Math.min(col, tr.cells.length - 1)] : tab.rows[0] && tab.rows[0].cells[0];
+    if (dest) focarCelula(dest);
+    return true;
+  }
+  return false;
+}
+// Frente 68 (A6): cor da caixa de Destaque onde está o cursor. «verde» (padrão) tira a classe.
+export function corDoDestaque(ed, nome) {
+  const b = blocoAtual(ed);
+  const q = b && (b.tagName === "BLOCKQUOTE" ? b : b.closest("blockquote"));
+  if (!q || !ed.contains(q) || !q.classList.contains("rt-callout")) return false;
+  for (const [n] of CORES_DESTAQUE) q.classList.remove("rt-callout-" + n);
+  if (nome && nome !== "verde" && CORES_DESTAQUE.some(([n]) => n === nome)) q.classList.add("rt-callout-" + nome);
+  return true;
+}
+function destaqueAtual(ed) {
+  const b = blocoAtual(ed);
+  const q = b && (b.tagName === "BLOCKQUOTE" ? b : b.closest("blockquote"));
+  return q && ed.contains(q) && q.classList.contains("rt-callout") ? q : null;
+}
 function navegarTabela(ed, cel, delta, op) {
   const tab = cel.closest("table");
   if (!tab || !ed.contains(tab)) return;
@@ -708,7 +876,20 @@ function recuoPrimeiraLinha(ed) {
 // sanitizador apaga, o parágrafo virava CITAÇÃO depois de salvar.)
 function recuarParagrafo(ed, delta) {
   const b = blocoAtual(ed);
-  if (b && b.closest("li")) { document.execCommand(delta > 0 ? "indent" : "outdent", false, null); return; }
+  if (b && b.closest("li")) {
+    document.execCommand(delta > 0 ? "indent" : "outdent", false, null);
+    // Frente 68 (A5): o recuo nativo cria a sublista SEM a classe; dentro de um checklist, o subnível
+    // também é checklist (antes virava lista com tópicos a partir do 2º nível).
+    if (delta > 0) {
+      const s = getSelection();
+      let n = s.rangeCount ? s.anchorNode : null;
+      if (n && n.nodeType === 3) n = n.parentNode;
+      const sub = n && n.closest && n.closest("ul");
+      const mae = sub && sub.parentElement && sub.parentElement.closest("ul, ol");
+      if (sub && ed.contains(sub) && mae && mae.classList.contains("rt-check")) sub.classList.add("rt-check");
+    }
+    return;
+  }
   for (const x of blocosDaSelecao(ed)) {
     const atual = Number((x.className.match(/rt-ind-(\d)/) || [0, 0])[1]);
     const novo = Math.max(0, Math.min(4, atual + delta));
@@ -906,6 +1087,34 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
     const b = blocoAtual(ed);
     const t = b ? b.tagName.toLowerCase() : "p";
     sel.value = t === "blockquote" ? "quote" : t === "pre" ? "code" : t === "summary" ? "toggle" : ["h1", "h2", "h3"].includes(t) ? t : "p";
+    // Frente 68 (A6/A7): grupos que só aparecem no contexto (cursor num Destaque; cursor numa tabela).
+    if (barra) {
+      // A barra é aderente (sticky): se os grupos de contexto mudarem a altura dela enquanto está presa no
+      // topo, o texto logo abaixo ficaria coberto (ou sobraria um vão). Compensa a rolagem pela diferença.
+      const h0 = barra.getBoundingClientRect().height, e0 = ed.getBoundingClientRect().top;
+      const compensar = () => {
+        const dh = barra.getBoundingClientRect().height - h0;
+        if (Math.abs(dh) < 1) return;
+        const falta = dh - (ed.getBoundingClientRect().top - e0);
+        if (Math.abs(falta) < 1) return;
+        for (let p = ed.parentElement; p && p !== document.body; p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 1) { const a = p.scrollTop; p.scrollTop -= falta; if (p.scrollTop !== a) return; }
+        }
+        window.scrollBy(0, -falta);
+      };
+      const q = destaqueAtual(ed);
+      const gD = barra.querySelector('[data-rt-ctx="destaque"]');
+      if (gD) {
+        const era = gD.hidden; gD.hidden = !q;
+        const cor = q ? ((CORES_DESTAQUE.find(([n]) => n && q.classList.contains("rt-callout-" + n)) || ["verde"])[0]) : "";
+        gD.querySelectorAll("[data-val]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.val === cor)));
+        if (era && q) gD.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      const gT = barra.querySelector('[data-rt-ctx="tabela"]');
+      if (gT) { const era = gT.hidden; gT.hidden = !celulaAtual(ed); if (era && !gT.hidden) gT.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+      compensar();
+    }
     // v0.24c: o seletor de tamanho mostra o tamanho ONDE está o cursor (antes voltava sempre a
     // «Letra normal», mesmo dentro de um trecho pequeno ou grande).
     const tamSel = barra && barra.querySelector("[data-rt-tam]");
@@ -962,6 +1171,8 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
         else if (cmd === "indent" || cmd === "outdent") recuarParagrafo(ed, cmd === "indent" ? 1 : -1);
         else if (BLOCOS.some((x) => x.id === cmd)) aplicarBloco(ed, cmd);
         else if (cmd === "removeFormat") limparFormatacao(ed);
+        else if (cmd === "destaque-cor") corDoDestaque(ed, val);
+        else if (cmd.startsWith("tab-")) operarTabela(ed, cmd);
         else document.execCommand(cmd, false, null);
       });
     };
@@ -1624,11 +1835,28 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
   }
   ed.addEventListener("blur", () => setTimeout(() => { if (!ed.contains(document.activeElement)) fecharMenuSlash(); }, 150));
   // Lista de tarefas: o quadradinho é o ::before do <li> (clique na margem esquerda).
+  // Frente 68 (A5): a caixa passou a 13 px. No mouse, vale a margem do item (até 22 px da borda). No toque,
+  // um alvo de 44 × 44 centrado na caixa; entre itens vizinhos, vale a caixa mais próxima do toque.
+  const caixaDoPonto = (e) => {
+    const toque = matchMedia("(pointer: coarse)").matches;
+    if (!toque) {
+      const li = e.target.closest && e.target.closest("ul.rt-check > li");
+      if (!li || e.target !== li) return null;
+      return e.clientX - li.getBoundingClientRect().left <= 22 ? li : null;
+    }
+    let melhor = null, dist = Infinity;
+    for (const li of ed.querySelectorAll("ul.rt-check > li")) {
+      const r = li.getBoundingClientRect();
+      const fs = parseFloat(getComputedStyle(li).fontSize) || 16;
+      const cx = r.left + 2 + 6.5, cy = r.top + 0.3 * fs + 6.5;
+      const dx = Math.abs(e.clientX - cx), dy = Math.abs(e.clientY - cy);
+      if (dx <= 22 && dy <= 22 && dx + dy < dist) { melhor = li; dist = dx + dy; }
+    }
+    return melhor;
+  };
   ed.addEventListener("mousedown", (e) => {
-    const li = e.target.closest && e.target.closest("ul.rt-check > li");
-    if (!li || e.target !== li) return;
-    const r = li.getBoundingClientRect();
-    if (e.clientX - r.left <= 26) { e.preventDefault(); op(() => li.classList.toggle("rt-ok")); }
+    const li = caixaDoPonto(e);
+    if (li) { e.preventDefault(); op(() => li.classList.toggle("rt-ok")); }
   });
   ed.addEventListener("keyup", () => { guardarUltimaSel(); atualizarSeletorBloco(); });
   ed.addEventListener("mouseup", () => { guardarUltimaSel(); atualizarSeletorBloco(); });

@@ -10887,3 +10887,56 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
   .page-head-extra .materiais-abas { flex-basis: 100%; }
   .page-head-extra .materiais-abas > button { flex: 1; }
 }
+
+/* ===== Frente 68, Etapa A: editor rico =====
+   A1: os seletores de bloco e de tamanho herdavam a altura de 40 px dos campos de formulário e deixavam a barra
+   com 2,5 linhas. No mouse ficam na altura dos botões (30 px); no celular com toque, 44 px (alvo de toque). */
+.rt-toolbar .rt-bloco { min-height: 0; height: 30px; margin-top: 0; max-width: 112px; }
+.rt-toolbar .rt-tam { max-width: none; } /* «Letra normal» inteira */
+@media (max-width: 700px) and (pointer: coarse) { .rt-toolbar .rt-bloco { height: 44px; } }
+@media (min-width: 701px) and (pointer: coarse) { .rt-toolbar .rt-bloco { height: 40px; } }
+/* A6/A7: grupos contextuais da barra (cores do Destaque; linhas e colunas da tabela). */
+.rt-ctx[hidden] { display: none; }
+.rt-ctx { border-left: 1px solid var(--border); margin-left: 2px; padding-left: 6px; }
+.rt-btn-txt { width: auto; padding: 0 6px; font-size: var(--fs-xs); font-weight: 500; font-family: inherit; color: var(--text-2); white-space: nowrap; }
+.rt-ctx-destaque .rt-swatch[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
+/* A2: recuo na citação e no Destaque. O blockquote zerava a margem e anulava .rt-ind-N (o Tab trocava a classe
+   e o texto não saía do lugar). A citação tem letra de .92em: o recuo é dividido por .92 para ficar no
+   mesmo ponto do parágrafo com o mesmo nível. */
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-ind-1 { margin-left: calc(2em / .92); } :is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-ind-1 { margin-left: 2em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-ind-2 { margin-left: calc(4em / .92); } :is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-ind-2 { margin-left: 4em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-ind-3 { margin-left: calc(6em / .92); } :is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-ind-3 { margin-left: 6em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-ind-4 { margin-left: calc(8em / .92); } :is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-ind-4 { margin-left: 8em; }
+/* A3/A4 (D-68d, D-68a): marcador por nível. Tópicos: • ◦ ▪ – ▹ · e repete; numerada: 1 → a → i e repete.
+   O nível é contado pelas listas ancestrais, então vale para a sublista dentro do item (<li><ul>) e para a
+   que o recuo nativo cria direto dentro da lista (<ul><ul>), que já existe nas páginas gravadas. O checklist
+   (ul.rt-check, mais específico) continua sem marcador. */
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) ul { list-style-type: circle; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) ol { list-style-type: lower-alpha; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) ul { list-style-type: square; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-roman; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: "– "; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: decimal; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: "▹ "; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-alpha; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: "· "; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-roman; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: disc; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: decimal; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: circle; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-alpha; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: square; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-roman; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: "– "; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: decimal; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: "▹ "; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-alpha; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ul { list-style-type: "· "; } :is(.rt-editor, .resumo-corpo, .cad-editor) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) :is(ul, ol) ol { list-style-type: lower-roman; }
+/* A5: caixa do checklist de 13 px (era 16). No celular com toque, o texto começa mais à direita e o clique na
+   caixa vale num alvo de 44 × 44 em volta dela (editor-rico.js, caixaDoPonto). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) ul.rt-check > li { padding-left: 22px; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) ul.rt-check > li::before { width: 13px; height: 13px; top: .3em; border-radius: 3px; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) ul.rt-check > li.rt-ok::before { background-size: 10px; }
+@media (max-width: 700px) and (pointer: coarse) { :is(.rt-editor, .resumo-corpo, .cad-editor) ul.rt-check > li { padding-left: 30px; } }
+/* A6 (D-68e): cores do Destaque. A cor pinta a borda; o fundo é a cor misturada com a superfície do tema, e o
+   texto fica na cor normal do tema (contraste medido no E2E da Etapa A, nos dois temas). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-callout-azul { --cor-destaque: #3b82f6; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-callout-amarelo { --cor-destaque: #d4a106; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-callout-laranja { --cor-destaque: #ea7a1a; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-callout-vermelho { --cor-destaque: #e5484d; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-callout-roxo { --cor-destaque: #9b5de5; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout.rt-callout-cinza { --cor-destaque: #8a94a3; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) blockquote.rt-callout[class*="rt-callout-"] { border-color: color-mix(in srgb, var(--cor-destaque) 40%, var(--border)); border-left-color: var(--cor-destaque); background: color-mix(in srgb, var(--cor-destaque) 13%, var(--surface)); }
+/* A5: tarefa marcada não risca nem apaga as subtarefas dentro dela (o tachado do item passava para tudo o que
+   estava dentro do <li>; num bloco inline-block ele não se propaga). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) ul.rt-check > li.rt-ok > :is(ul, ol) { display: inline-block; width: 100%; vertical-align: top; color: var(--text); }
