@@ -200,6 +200,11 @@ import ic_aArrowUp from "lucide-static/icons/a-arrow-up.svg?raw";
 import ic_aArrowDown from "lucide-static/icons/a-arrow-down.svg?raw";
 import ic_loaderCircle from "lucide-static/icons/loader-circle.svg?raw";
 import ic_square from "lucide-static/icons/square.svg?raw";
+// Frente 68 (A7): barra de tabela (inserir linha acima/abaixo, coluna à esquerda/direita).
+import ic_betweenHorizontalStart from "lucide-static/icons/between-horizontal-start.svg?raw";
+import ic_betweenHorizontalEnd from "lucide-static/icons/between-horizontal-end.svg?raw";
+import ic_betweenVerticalStart from "lucide-static/icons/between-vertical-start.svg?raw";
+import ic_betweenVerticalEnd from "lucide-static/icons/between-vertical-end.svg?raw";
 
 const MAPA = {
   "picture-in-picture-2": pictureInPicture2,
@@ -388,6 +393,10 @@ const MAPA = {
   "a-arrow-down": ic_aArrowDown,
   "loader-circle": ic_loaderCircle,
   square: ic_square,
+  "between-horizontal-start": ic_betweenHorizontalStart,
+  "between-horizontal-end": ic_betweenHorizontalEnd,
+  "between-vertical-start": ic_betweenVerticalStart,
+  "between-vertical-end": ic_betweenVerticalEnd,
 };
 
 // Retorna o SVG do ícone como string, pronto p/ injetar em innerHTML/template.
