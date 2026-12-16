@@ -275,16 +275,17 @@ await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x");
   // 8a. Pediu 6 difíceis; a fonte sustenta 1 difícil (+1 de lembrança): avisa, nada gravado; «Cancelar».
   const f0 = await nFlash();
   let cx = await caixas().count();
+  const k0 = pedidos.length; // Frente 63 (C11): desde a Etapa 6 há reposição; o pedido conferido é o 1º do lote
   await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
   const t1 = await oferta(cx);
-  const promptFc = pedidos.filter((x) => x.tipo === "flashcards").pop() || {};
-  ok("o pedido à IA proíbe repetir, acrescentar e inferir exclusividade, e pede trecho e tipo", /REGRAS DA FONTE/.test(promptFc.sys || "") && /DIFERENTE/.test(promptFc.sys || "") && /Não infira exclusividade/.test(promptFc.sys || "") && /Lembrança direta não é difícil/.test(promptFc.sys || "") && /"tipo"/.test(promptFc.usuario || "") && /Crie 6 flashcards/.test(promptFc.usuario || ""));
+  const promptFc = pedidos.slice(k0).find((x) => x.tipo === "flashcards") || {};
+  ok("o pedido à IA proíbe repetir, acrescentar e inferir exclusividade, e pede trecho e tipo", /REGRAS DA FONTE/.test(promptFc.sys || "") && /DIFERENTE/.test(promptFc.sys || "") && /Não infira exclusividade/.test(promptFc.sys || "") && /Lembrança direta não é difícil/.test(promptFc.sys || "") && /"tipo"/.test(promptFc.usuario || "") && Number(((promptFc.usuario || "").match(/Crie (\d+) flashcards/) || [0, 0])[1]) >= 6); // pede com folga (Etapa 6): 6 ou mais
   ok("fonte curta: «sustenta 1 flashcard difícil, e você pediu 6», com a de lembrança à parte, e nada criado", /sustenta 1 flashcard difícil, e você pediu 6/.test(t1) && /saiu 1 de lembrança direta/.test(t1) && /Nada foi gravado ainda/.test(t1), t1);
-  ok("o aviso diz o que foi descartado e por quê", /Descartei: 1 repetia outro cartão; 3 traziam o que a fonte não diz; 1 dava a entender exclusividade ou regra geral que a fonte não afirma/.test(t1) && /só dois fatos/.test(t1), t1);
+  ok("o aviso diz o que foi descartado e por quê", /Descartei: \d+ repetiam? outros? cart(ão|ões); \d+ traziam? o que a fonte não diz; \d+ davam? a entender exclusividade ou regra geral que a fonte não afirma/.test(t1) && /só dois fatos/.test(t1), t1);
   const rot = (await caixas().last().locator("[data-v]").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
-  ok("as escolhas: «Criar 1 difícil», «Criar 2 mistos» com a composição embaixo, «Acrescentar fontes…», «Cancelar»", JSON.stringify(rot) === JSON.stringify(["Criar 1 difícil", "Criar 2 mistos 1 difícil e 1 de lembrança", "Acrescentar fontes…", "Cancelar"]), JSON.stringify(rot));
+  ok("as escolhas: «Criar 1 difícil», «Criar 2 mistos» com a composição embaixo, «Acrescentar fontes…», «Cancelar»", JSON.stringify(rot) === JSON.stringify(["Criar 1 difícil", "Criar 2 mistos 1 difícil e 1 de lembrança direta", "Acrescentar fontes…", "Cancelar"]), JSON.stringify(rot));
   const misto = await caixas().last().locator(".chat-fc-misto").evaluate((b) => ({ rot: b.querySelector(".chat-fc-rot").textContent, comp: b.querySelector(".chat-fc-comp").textContent, aria: b.getAttribute("aria-label"), linhas: b.querySelector(".chat-fc-comp").getBoundingClientRect().top >= b.querySelector(".chat-fc-rot").getBoundingClientRect().bottom - 1 }));
-  ok("misto: composição em subtítulo na linha de baixo, sem «·» no início; o leitor de tela ouve as duas partes", misto.rot === "Criar 2 mistos" && misto.comp === "1 difícil e 1 de lembrança" && misto.linhas && misto.aria === "Criar 2 mistos: 1 difícil e 1 de lembrança", JSON.stringify(misto));
+  ok("misto: composição em subtítulo na linha de baixo, sem «·» no início; o leitor de tela ouve as duas partes", misto.rot === "Criar 2 mistos" && misto.comp === "1 difícil e 1 de lembrança direta" && misto.linhas && misto.aria === "Criar 2 mistos: 1 difícil e 1 de lembrança direta", JSON.stringify(misto));
   ok("antes de escolher, o chat explica que «Acrescentar fontes» soma à fonte atual", /Acrescentar fontes»: as fontes que você marcar somam-se a esta/.test(t1) && /Abre «Várias fontes» com esta fonte já marcada: as que você marcar somam-se a ela/.test(t1), t1);
   const vis = await caixas().last().evaluate((b) => ({ txt: b.innerText.replace(/\s+/g, " "), aberto: b.querySelector(".chat-fc-detalhes").open }));
   ok("à vista: o resumo, «Nada foi gravado ainda.» e as escolhas; descartes e explicação recolhidos em «Ver detalhes»", vis.aberto === false && /sustenta 1 flashcard difícil, e você pediu 6\. Nada foi gravado ainda\./.test(vis.txt) && /Ver detalhes/.test(vis.txt) && !/Descartei/.test(vis.txt) && !/A IA explicou/.test(vis.txt), vis.txt);
@@ -315,6 +316,9 @@ await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x");
   await p.evaluate(() => window.app.perguntarNoChat()); await p.waitForTimeout(400);
 
   // 8d. «Criar 2 em nível misto»: o difícil e o de lembrança, ditos como tal.
+  // Frente 63 (C11): sai o que a 8c gravou; senão ele é «existente» e (C10) barra a mesma fonte.
+  const do8c = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.id), f0);
+  await p.evaluate((ids) => ids.forEach((id) => window.app.store.removerFlashcard(id)), do8c);
   const fm = await nFlash(); cx = await caixas().count();
   await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
   await oferta(cx);

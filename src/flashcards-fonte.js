@@ -377,7 +377,7 @@ export function repete(a, b) {
 // (só repetição e qualidade). `n` corta o excesso (a IA às vezes devolve mais do que o pedido).
 // `opts.existentes`: cartões já salvos no mesmo escopo (impede repetição entre lotes).
 export function conferirFlashcards(cards, fonte, n = Infinity, opts = {}) {
-  const aceitos = [], descartados = [];
+  const aceitos = [], descartados = [], barreiras = [];
   const existentes = Array.isArray(opts.existentes) ? opts.existentes : [];
   const checarQualidade = opts.qualidade !== false;
   for (const c of cards || []) {
@@ -388,8 +388,13 @@ export function conferirFlashcards(cards, fonte, n = Infinity, opts = {}) {
     }
     const s = fonte ? semApoio(c, fonte) : "";
     if (s) { descartados.push({ card: c, motivo: "sem apoio na fonte: " + s }); continue; }
+    // Frente 63 (C10): o cartão descartado por repetir um já salvo continua barrando os irmãos do
+    // mesmo lote. Sem isto, ao regerar da mesma fonte, a quase-cópia do salvo (sem `conceito`
+    // gravado) passava, e o cartão bom era o descartado.
     const igualExist = existentes.map((x) => [x, repete(c, x)]).find(([, m]) => m);
-    if (igualExist) { descartados.push({ card: c, motivo: `repete outro cartão (${igualExist[1]})` }); continue; }
+    if (igualExist) { descartados.push({ card: c, motivo: `repete outro cartão (${igualExist[1]})` }); barreiras.push(c); continue; }
+    const igualBarr = barreiras.map((x) => [x, repete(c, x)]).find(([, m]) => m);
+    if (igualBarr) { descartados.push({ card: c, motivo: `repete outro cartão (${igualBarr[1]})` }); continue; }
     const igual = aceitos.map((x) => [x, repete(c, x)]).find(([, m]) => m);
     if (igual) { descartados.push({ card: c, motivo: `repete outro cartão (${igual[1]})` }); continue; }
     if (aceitos.length >= n) continue;

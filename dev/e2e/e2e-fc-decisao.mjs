@@ -96,7 +96,12 @@ const CAMINHOS = [
   ["resumo", "s.gerarFlashcardsDeResumo(ids.rc, 6, 'dificil')", "fontes", 0],
   ["várias fontes (estúdio)", "(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, ['res:' + ids.rc]); return s.gerarFlashcardsDeEscopo(e, 6, 'dificil'); })()", "criar", 1],
 ];
+// Frente 63 (C11): cada caminho começa sem os cartões que os caminhos anteriores gravaram. Desde a
+// Etapa 6 eles entram como «existentes» na conferência e, com a barreira do C10, barram a mesma fonte.
+const baseFc = await p.evaluate(() => window.app.store.get().flashcards.map((c) => c.id));
+const limparGerados = () => p.evaluate((base) => { const s = window.app.store; for (const c of [...s.get().flashcards]) if (!base.includes(c.id)) s.removerFlashcard(c.id); }, baseFc);
 for (const [nome, expr, escolha, esperado] of CAMINHOS) {
+  await limparGerados();
   const n0 = await nFc(); const ch0 = chamadasIA;
   await disparar(expr);
   const j = await janela();
@@ -104,7 +109,7 @@ for (const [nome, expr, escolha, esperado] of CAMINHOS) {
   ok(`${nome}: a janela aparece antes de gravar`, !!j && /sustenta 1 flashcard difícil, e você pediu (6|12)/.test(j.txt), j ? j.txt.slice(0, 160) : "(sem janela)");
   ok(`${nome}: nada gravado com a janela aberta`, durante === n0, `${n0} → ${durante}`);
   if (nome.startsWith("leitor")) {
-    ok("a janela explica os de lembrança e o que foi descartado", /1 de lembrança direta/.test(j.txt) && /Descartei: 1 repetia outro cartão; 3 traziam o que a fonte não diz; 1 dava a entender exclusividade ou regra geral que a fonte não afirma/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt), j.txt);
+    ok("a janela explica os de lembrança e o que foi descartado", /1 de lembrança direta/.test(j.txt) && /Descartei: \d+ repetiam? outros? cart(ão|ões); \d+ traziam? o que a fonte não diz; \d+ davam? a entender exclusividade ou regra geral que a fonte não afirma/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt), j.txt);
     ok("opções: criar 1 difícil, nível misto, acrescentar fontes, cancelar", JSON.stringify(j.botoes) === JSON.stringify(["criar", "misto", "fontes", "cancelar"]) && /Criar 1 difícil/.test(j.txt) && /Criar 2 mistos/.test(j.txt) && /1 difícil e 1 de lembrança direta/.test(j.txt) && /somam-se/.test(j.txt), JSON.stringify(j.botoes));
   }
   if (nome.includes("uma janela só")) ok(`${nome}: uma única janela para as várias partes`, (await p.locator(".fc-decisao").count()) === 1 && chamadasIA - ch0 >= 2);

@@ -157,8 +157,33 @@ export function buscarLexico(indice, pergunta, { k = 10, filtroDoc = null } = {}
   resultado.sort((a, b) => b.s - a.s);
   return resultado.slice(0, k).map(({ pg, s, citaRef }) => {
     const p = indice.paginas[pg];
-    return { docId: p.docId, titulo: p.titulo, n: p.n, score: s, citaRef, trecho: melhorJanela(p.texto, qt, refs) };
+    // Subtrecho (C6): já é curto e foi escolhido pelo conteúdo; vai inteiro, sem recortar outra janela.
+    const trecho = p.sub != null ? String(p.texto || "").replace(/\s+/g, " ").trim() : melhorJanela(p.texto, qt, refs);
+    return { docId: p.docId, titulo: p.titulo, n: p.n, sub: p.sub != null ? p.sub : null, score: s, citaRef, trecho };
   });
+}
+
+// Frente 63 (C6): página LONGA de material vira subtrechos de ~`alvo` caracteres, por parágrafo ou por
+// «Art.», para a busca achar o ponto certo (antes, um material sem paginação era UMA página e só a melhor
+// janela de 600 caracteres saía; a P1 da frente 62 perdeu o art. 413 assim). Página curta fica inteira.
+export const LIMIAR_FATIA = 1200, ALVO_FATIA = 900;
+export function fatiarPagina(texto, { alvo = ALVO_FATIA, limiar = LIMIAR_FATIA } = {}) {
+  const t = String(texto || "");
+  if (t.length <= limiar) return [t];
+  const partes = t.split(/\n\s*\n|\n(?=\s*Art\.\s*\d)/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  let buf = "";
+  const fecha = () => { if (buf) out.push(buf); buf = ""; };
+  for (const p of partes) {
+    if (buf && buf.length + p.length + 1 > alvo) fecha();
+    buf = buf ? buf + "\n" + p : p;
+    while (buf.length > alvo * 2) { // parágrafo enorme: corta num espaço perto do alvo
+      let c = buf.lastIndexOf(" ", alvo); if (c < alvo / 2) c = alvo;
+      out.push(buf.slice(0, c).trim()); buf = buf.slice(c).trim();
+    }
+  }
+  fecha();
+  return out.length ? out : [t];
 }
 
 // A janela de ~600 caracteres da página com mais termos da pergunta (e a referência, se houver).
@@ -207,4 +232,20 @@ export function fundirRRF(listas, chave, k = 60) {
     });
   }
   return [...acc.values()].sort((a, b) => b.s - a.s).map((x) => ({ ...x.item, rrf: x.s, emQuantas: x.fontes }));
+}
+
+// Frente 63 (C6, revisão da auditora): no máximo TETO_POR_DOC trechos do mesmo documento entre os que vão à
+// IA, para um material longo (agora fatiado) não expulsar outro material relevante. Sobrou vaga e não há mais
+// ninguém? Completa com os seguintes do mesmo documento, na ordem.
+export const TETO_POR_DOC = 3;
+export function comTetoPorDocumento(ordem, n, teto = TETO_POR_DOC) {
+  const cont = new Map(), dentro = [], fora = [];
+  for (const x of ordem) {
+    const id = x.fonteId || null;
+    const c = id ? cont.get(id) || 0 : 0;
+    if (id && c >= teto) { fora.push(x); continue; }
+    if (id) cont.set(id, c + 1);
+    dentro.push(x);
+  }
+  return [...dentro, ...fora].slice(0, n);
 }

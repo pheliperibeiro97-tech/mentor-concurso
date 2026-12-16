@@ -46,6 +46,13 @@ export function respostaSoDeConhecimentoGeral(texto, nTrechos) {
   const blocos = blocosDaResposta(texto);
   if (!blocos.some((b) => b.complemento)) return false;
   const principal = blocos.filter((b) => !b.complemento).map((b) => b.texto).join("\n");
-  const citaValida = [...principal.matchAll(/\[(\d+)\]/g)].some((m) => +m[1] >= 1 && +m[1] <= nTrechos);
+  const citaValida = numerosCitados(principal).some((n) => n >= 1 && n <= nTrechos);
   return !citaValida;
+}
+
+// Frente 63 (C13): citações [n] e também em lista — «[1, 2]», «[1,2]», «[1; 3]» — como a IA real escreveu.
+// Só colchetes com números separados por vírgula, ponto e vírgula ou espaço; «[art. 1]» e texto livre não contam.
+export const RE_CITACAO = /\[\s*(\d+(?:\s*[,;]?\s*\d+)*)\s*\]/g;
+export function numerosCitados(texto) {
+  return [...String(texto || "").matchAll(RE_CITACAO)].flatMap((m) => m[1].split(/[\s,;]+/).filter(Boolean).map(Number));
 }

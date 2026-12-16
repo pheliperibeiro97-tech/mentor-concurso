@@ -2,6 +2,7 @@
 import { SELO } from "./ia.js";
 import { esc , humanizarErroIA } from "./util.js";
 import { md } from "./md.js";
+import { explicacaoV2 } from "./explicacao-ia.js";
 import { icone } from "./icones.js";
 import { disciplinaDoDocumento, tituloCurtoDoc, ordenarDocumentos, rotuloDocumento, GRUPO_AVULSOS } from "./estrutura.js";
 import { NIVEIS_DIFICULDADE, normalizarDificuldade } from "./niveis.js";
@@ -996,10 +997,17 @@ export function explicacaoIAHTML(c, selo = "amarelo") {
   if (typeof c === "string") return c.trim() ? `<div class="ia-comentario">${seloBadge(selo)}<div class="ia-coment-resumo">${md(c)}</div></div>` : "";
   const resumido = (c.resumido || "").trim();
   const detalhado = (c.detalhado || "").trim();
-  if (!resumido && !detalhado) return "";
-  return `<div class="ia-comentario">${seloBadge(selo)}
+  // Frente 63 (C2/C3): só o formato v2 ÍNTEGRO ganha as camadas. String, objeto antigo e objeto misto (h não
+  // confere) desenham como antes: a explicação antiga não ganha uma origem que nunca foi conferida.
+  const v2 = explicacaoV2(c);
+  const complemento = v2 ? String(c.complemento || "").trim() : "";
+  if (!resumido && !detalhado && !complemento) return "";
+  const nota = v2 && c.base === "geral" ? `<div class="ia-coment-base">Sem trecho do material: explicação com o conhecimento geral da IA.</div>` : "";
+  const blocoCompl = complemento ? `<blockquote class="rt-complemento">${md(complemento)}</blockquote>` : "";
+  const detCorpo = `${detalhado && resumido ? md(detalhado) : ""}${blocoCompl}`;
+  return `<div class="ia-comentario">${seloBadge(selo)}${nota}
     <div class="ia-coment-resumo">${md(resumido || detalhado)}</div>
-    ${detalhado && resumido ? `<details class="ia-coment-det"><summary>Ver explicação detalhada</summary><div class="ia-coment-det-corpo">${md(detalhado)}</div></details>` : ""}
+    ${detCorpo ? `<details class="ia-coment-det"><summary>Ver explicação detalhada</summary><div class="ia-coment-det-corpo">${detCorpo}</div></details>` : ""}
   </div>`;
 }
 

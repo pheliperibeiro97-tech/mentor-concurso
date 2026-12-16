@@ -5,6 +5,8 @@
 // dependem de IA conectada são marcados com "(IA)" no texto.
 
 // Cada seção: { id, grupo (ou null = topo), titulo, html }.
+import { tokens } from "./busca.js";
+
 export const GUIA = [
   {
     id: "ciclo",
@@ -306,18 +308,23 @@ export function guiaSecoesBusca() {
   return GUIA.map((s) => ({ titulo: s.titulo, texto: textoPuro(s.html) }));
 }
 
-// Busca no guia: casa por palavras-chave da pergunta (>=4 letras). Devolve até 2 seções
-// no formato do chat ({origem, trecho}). Pensado para perguntas de "como usar o sistema".
+// Busca no guia (Frente 63, C8): mesmas palavras vazias de busca.js (tokens) e comparação por radical
+// (as 5 primeiras letras sem acento: «sincronizar» casa «sincronização»). Exige 2 termos relevantes da
+// pergunta na seção; pergunta com 1 termo só passa se ele for termo de app. Devolve até 2 seções no formato
+// do chat ({origem, trecho}). Heurística, não entende a frase.
+const radical = (w) => w.slice(0, 5);
+const TERMOS_APP = /\b(ia|chave|api|gemini|sincroniz\w*|nuvem|backup|tela|bot[aã]o|configura\w*|aplicativo|app|mentor|offline|importar|exportar|cofre|atalho|perfil)\b/i;
+export function perguntaSobreApp(q) { return TERMOS_APP.test(String(q || "")); }
 export function buscarNoGuia(query) {
-  const q = (query || "").toLowerCase();
-  const termos = [...new Set(q.split(/[^a-zà-ú0-9]+/i).filter((w) => w.length >= 4))];
+  const termos = [...new Set(tokens(query).filter((w) => w.length >= 4).map(radical))];
   if (!termos.length) return [];
-  const min = termos.length === 1 ? 1 : 2; // 1 termo: basta casar; vários: pelo menos 2
+  if (termos.length === 1 && !perguntaSobreApp(query)) return [];
+  const min = termos.length === 1 ? 1 : 2;
   const scored = guiaSecoesBusca()
     .map((s) => {
-      const alvo = (s.titulo + " " + s.texto).toLowerCase();
+      const alvo = new Set(tokens(s.titulo + " " + s.texto).map(radical));
       let score = 0;
-      for (const t of termos) if (alvo.includes(t)) score++;
+      for (const t of termos) if (alvo.has(t)) score++;
       return { s, score };
     })
     .filter((x) => x.score >= min)

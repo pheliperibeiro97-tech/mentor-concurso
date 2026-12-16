@@ -16,8 +16,8 @@ const ROTULO = /^(Por quê|Exemplo|Contexto|Mnemônico)\s*:/i; // D-5m: «Para e
 const sem = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const texto = (h) => String(h || "").replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr|\/blockquote)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/[ \t]+/g, " ");
 const linhas = (h) => texto(h).split("\n").map((x) => x.trim()).filter(Boolean);
-const arts = (s) => new Set([...String(s || "").matchAll(/\bart(?:igo)?s?\.?\s*(\d+)/gi)].map((m) => m[1]));
-const artsDaFonte = (s) => { const r = arts(s); for (const m of String(s || "").matchAll(/\barts?\.?\s*(\d+)\s*(?:a|até)\s*(\d+)/gi)) for (let n = +m[1]; n <= +m[2] && n - m[1] < 200; n++) r.add(String(n)); return r; };
+// Frente 63 (C5): a heurística dos artigos é a mesma do app (src/complementos.js), uma só.
+import { artigosCitados as arts, artigosDaFonte as artsDaFonte } from "../src/complementos.js";
 
 export function conferirOrigem(html, fonte) {
   const complementos = [];

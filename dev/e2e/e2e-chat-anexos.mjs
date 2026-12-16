@@ -14,6 +14,9 @@ const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e"); fs.mkdirSyn
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 
 const corpos = { roteador: [], stream: [], questoes: [] };
+// Frente 63 (C11): distrator com tamanho parecido com o da correta; «b/c/d» caíam no filtro de
+// alternativa correta muito mais longa (2dde94d) e nenhuma questão ficava pronta.
+const errada = (k, n) => { let t = `Alternativa ${k} incorreta sobre o prazo e o tribunal da súmula`; while (t.length < n - 4) t += " sem apoio no enunciado"; return t; };
 const ctx = await abrirPerfil("ca-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();
@@ -35,7 +38,7 @@ await ctx.route("**/*", async (r) => {
       // A conferência exige trecho literal da fonte: cada questão cita uma linha do próprio pedido.
       const txt = (JSON.parse(corpo).contents || []).flatMap((c) => c.parts.map((x) => x.text)).join("");
       const linhas = ((txt.split('CONTEÚDO:\n"""\n')[1] || "").split('\n"""')[0]).split("\n").map((l) => l.trim()).filter((l) => l.length > 25);
-      return json({ questoes: linhas.slice(0, 12).map((l, i) => ({ trecho: l, enunciado: `Questão simulada ${i + 1} sobre súmulas`, alternativas: [{ texto: l, certa: true }, { texto: "b", certa: false }, { texto: "c", certa: false }, { texto: "d", certa: false }], justificativa: l })) });
+      return json({ questoes: linhas.slice(0, 12).map((l, i) => ({ trecho: l, enunciado: `Questão simulada ${i + 1} sobre súmulas`, alternativas: [{ texto: l, certa: true }, ...["primeira", "segunda", "terceira"].map((k) => ({ texto: errada(k, l.length), certa: false }))], justificativa: l })) });
     }
     return json({});
   }
@@ -87,6 +90,9 @@ const depois = await p.evaluate(() => window.app.store.get().questoes.length);
 const feito = await p.textContent(".chat-acao-feito");
 ok("Confirmar gera as questões a partir do anexo", depois - antes === 3 && /sumulas\.csv/.test(feito), `${depois - antes} novas · ${feito.trim()}`);
 ok("o gerador recebeu o conteúdo do anexo, sem o nome do arquivo (D5)", corpos.questoes.length > 0 && corpos.questoes[0].includes("Proposta a ação no prazo fixado") && !corpos.questoes[0].includes("sumulas.csv"));
+// Frente 63 (C12): no pedido o anexo vira «Arquivo N»; na tela, o nome real continua (proposta e «Criei…»).
+ok("C12: o pedido identifica o anexo como «Arquivo 1»", /\[Fonte: Arquivo 1\]/.test(corpos.questoes[0] || ""));
+ok("C12: a tela continua com o nome real do arquivo", /sumulas\.csv/.test(feito));
 ok("abriu a tela de Questões com o lote", await p.evaluate(() => window.app.rotaAtual === "pratica"));
 
 // 5) limpar conversa tira os anexos

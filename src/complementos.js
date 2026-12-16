@@ -113,3 +113,21 @@ export function selecaoComComplementos(range) {
   rotularComplementos(d);
   return d;
 }
+
+// Frente 63 (C5, achado (f) da frente 61): artigos que a FONTE tem e que o resumo cita só dentro de um
+// complemento, nunca na camada do material. HEURÍSTICO: procura números de artigo («art. 399», «arts. 327 a
+// 329»); não confere a regra. Usado na linha do relatório «Como este resumo foi feito» e no conferidor de teste.
+const RE_COMPL_BLOCO = /<blockquote\b[^>]*\bclass="[^"]*\brt-complemento\b[^"]*"[^>]*>([\s\S]*?)<\/blockquote>/gi;
+const textoPlano = (h) => String(h || "").replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr|\/blockquote)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/[ \t]+/g, " ");
+export const artigosCitados = (s) => new Set([...String(s || "").matchAll(/\bart(?:igo)?s?\.?\s*(\d+)/gi)].map((m) => m[1]));
+export const artigosDaFonte = (s) => {
+  const r = artigosCitados(s);
+  for (const m of String(s || "").matchAll(/\barts?\.?\s*(\d+)\s*(?:a|até)\s*(\d+)/gi)) for (let n = +m[1]; n <= +m[2] && n - m[1] < 200; n++) r.add(String(n));
+  return r;
+};
+export function artigosSoNoComplemento(html, fonte) {
+  const complementos = [];
+  const material = String(html || "").replace(RE_COMPL_BLOCO, (_, d) => { complementos.push(d); return " "; });
+  const fa = artigosDaFonte(fonte), am = artigosCitados(textoPlano(material));
+  return [...artigosCitados(textoPlano(complementos.join(" ")))].filter((a) => fa.has(a) && !am.has(a)).sort((a, b) => a - b);
+}
