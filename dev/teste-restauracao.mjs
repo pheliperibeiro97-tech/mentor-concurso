@@ -31,7 +31,7 @@ ok(rem.indicacoes && rem.indicacoes.quantidade === 1 && /927/.test(rem.indicacoe
 ok(rev.indicacoes && rev.indicacoes.quantidade === 1 && /186/.test(rev.indicacoes.exemplos[0]), "citada que VOLTA a uma versão com menos origens conta como revertida (dado aninhado)");
 ok(rem.flashcards && rem.flashcards.quantidade === 2, `flashcards removidos: o novo do TJSP e o do TRF3 (veio ${rem.flashcards && rem.flashcards.quantidade}); o espelho do topo não conta em dobro`);
 ok(rem.perfis && rem.perfis.quantidade === 1 && /TRF3/.test(rem.perfis.exemplos[0]), "concurso inteiro que falta no backup aparece");
-ok(an.semId.length === 1 && /concurso «TJSP» › ordemNav/.test(an.semId[0].caminho) && an.semId[0].quantidade === 1, `lista sem id que perde entrada, uma vez só (veio ${JSON.stringify(an.semId)})`);
+ok(an.semId.length === 1 && /concurso “TJSP” › ordemNav/.test(an.semId[0].caminho) && an.semId[0].quantidade === 1, `lista sem id que perde entrada, uma vez só (veio ${JSON.stringify(an.semId)})`);
 ok(an.campos.some((c) => /configurações/.test(c)), "configurações que mudam aparecem");
 ok(!an.campos.some((c) => /_sync|modificadoEm/.test(c)), "carimbos internos (_sync, modificadoEm) ficam de fora");
 ok(an.perda === true, "há perda");

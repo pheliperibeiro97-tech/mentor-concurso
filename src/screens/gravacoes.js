@@ -193,7 +193,7 @@ async function transcrever(app, id) {
       parar: () => !!(transcrevendo && transcrevendo.parar),
     });
     if (s.completa) { aberta = id; toast(s.duvidosos ? `Transcrição pronta. ${s.duvidosos} ${s.duvidosos === 1 ? "trecho marcado" : "trechos marcados"} para conferir.` : "Transcrição pronta.", "ok"); }
-    else toast(`Transcrição pausada em ${s.feitos} de ${s.total} trechos. «Continuar» segue de onde parou.`, "ok");
+    else toast(`Transcrição pausada em ${s.feitos} de ${s.total} trechos. Use Continuar para seguir de onde parou.`, "ok");
   } catch (e) {
     const msg = e && (e.code === "TETO_IA" || e.code === "GRANDE_DEMAIS" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
     toast(`A transcrição parou: ${msg} Os trechos já feitos ficam.`, "erro");
@@ -235,7 +235,7 @@ function painelTranscricao(store, st, g) {
     ${itens.length ? itens.map((x) => x.tipo === "nota"
       ? `<div class="grav-nota">${tempoBtn(x.t)} <span class="origem-rotulo origem-voce">Você anotou</span> <span class="grav-nota-txt">${esc(x.nt.texto)}</span> <button class="lnk lnk-danger small" data-action="grav-nota-apagar" data-id="${esc(g.id)}" data-nota="${esc(x.nt.id)}">apagar</button></div>`
       : `<div class="grav-seg${x.s.duvidoso ? " duvidoso" : ""}">${tempoBtn(x.t)} <span class="grav-seg-txt" contenteditable="true" spellcheck="true" data-grav="${esc(g.id)}" data-n="${x.n}" data-i="${x.i}"${x.s.duvidoso ? ` data-tip="A IA não ouviu este trecho com segurança: confira ouvindo."` : ""}>${esc(x.s.texto)}</span>${x.s.editado ? ` <span class="muted small">(corrigido)</span>` : ""}</div>`
-    ).join("") : `<p class="small muted">Nada ainda. Transcreva a aula ou toque «Ouvir» e anote no ponto em que estiver.</p>`}
+    ).join("") : `<p class="small muted">Nada ainda. Transcreva a aula ou toque <b>Ouvir</b> e anote no ponto em que estiver.</p>`}
   </div>`;
 }
 
@@ -350,12 +350,12 @@ export default function renderGravacoes(root, app) {
     "grav-tr-parar": () => { if (transcrevendo) { transcrevendo.parar = true; toast("Pausando: os trechos em andamento terminam e a transcrição para.", "ok"); } },
     "grav-gerar": (el) => {
       const g = (store.get().gravacoes || []).find((x) => x.id === el.dataset.id);
-      abrirSeletorEscopo(app, { tipo: "resumo", titulo: `Gerar da aula «${String((g && g.titulo) || "aula").slice(0, 50)}»`, escolherTipo: true, preSel: ["aula:" + el.dataset.id], varias: true });
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: `Gerar da aula “${String((g && g.titulo) || "aula").slice(0, 50)}”`, escolherTipo: true, preSel: ["aula:" + el.dataset.id], varias: true });
     },
     "grav-ver": (el) => { aberta = aberta === el.dataset.id ? null : el.dataset.id; app.refresh(); },
     "grav-anotar": async (el) => {
       const id = el.dataset.id;
-      if (!(tocando && tocando.id === id)) return toast("Toque «Ouvir» (ou o tempo de um trecho) e anote no ponto em que o áudio estiver.", "erro");
+      if (!(tocando && tocando.id === id)) return toast("Toque Ouvir (ou o tempo de um trecho) e anote no ponto em que o áudio estiver.", "erro");
       const t = tempoAtual();
       const txt = await pedirTexto(`Nota em ${fmtTempo(t)} da aula:`, { multilinha: true });
       if (txt && String(txt).trim()) { store.anotarNaAula(id, t, txt); app.refresh(); }

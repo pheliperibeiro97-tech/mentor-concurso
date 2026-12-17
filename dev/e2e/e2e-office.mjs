@@ -73,7 +73,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   if (w === 1366 && tema === "claro") {
     ok("mistos: entram xlsx, pptx, csv e txt, já marcados", ["prazos.xlsx", "aula-prescricao.pptx", "sumulas.csv", "texto.txt"].every((n) => itens.some((i) => i.t === n && i.marcado)) && itens.length === 4, itens.map((i) => i.t).join(", "));
     ok("mistos: resumo do que foi lido na linha (abas/linhas, slides, separador)", /4 abas · \d+ linhas/.test(itens.find((i) => i.t === "prazos.xlsx").sub) && /5 slides · notas em 1/.test(itens.find((i) => i.t === "aula-prescricao.pptx").sub) && /separador: ponto e vírgula/.test(itens.find((i) => i.t === "sumulas.csv").sub), itens.map((i) => i.sub).join(" | "));
-    ok("avisos na linha do arquivo: fórmulas, gráfico/imagem, slides", itens.find((i) => i.t === "prazos.xlsx").av.some((x) => /resultado salvo/.test(x)) && itens.find((i) => i.t === "prazos.xlsx").av.some((x) => /1 gráfico não lido/.test(x)) && itens.find((i) => i.t === "prazos.xlsx").av.some((x) => /1 imagem não lida \(aba «Gráfico»\)/.test(x)) && itens.find((i) => i.t === "aula-prescricao.pptx").av.some((x) => /1 imagem não lida \(slides 3 e 4\)/.test(x)), JSON.stringify(itens.map((i) => i.av)).slice(0, 300));
+    ok("avisos na linha do arquivo: fórmulas, gráfico/imagem, slides", itens.find((i) => i.t === "prazos.xlsx").av.some((x) => /resultado salvo/.test(x)) && itens.find((i) => i.t === "prazos.xlsx").av.some((x) => /1 gráfico não lido/.test(x)) && itens.find((i) => i.t === "prazos.xlsx").av.some((x) => /1 imagem não lida \(aba “Gráfico”\)/.test(x)) && itens.find((i) => i.t === "aula-prescricao.pptx").av.some((x) => /1 imagem não lida \(slides 3 e 4\)/.test(x)), JSON.stringify(itens.map((i) => i.av)).slice(0, 300));
     ok("arquivo-bomba recusado com mensagem clara; os outros entram; a janela segue usável", t.some((x) => /bomba\.xlsx: O arquivo se expande demais ao abrir/.test(x)) && !itens.some((i) => i.t === "bomba.xlsx") && itens.length === 4 && await p.locator('[data-se="gerar"]').isEnabled(), t.filter((x) => /bomba/.test(x)).join(" ¶ "));
     ok("problemas: corrompido, cortado, vazio e .xls antigo avisados (toast), sem travar", t.some((x) => /cortado\.xlsx: O arquivo não é/.test(x)) && t.some((x) => /corrompido\.pptx: O arquivo não é/.test(x)) && t.some((x) => /vazio\.xlsx: O arquivo chegou vazio \(0 bytes\)\. Se ele está no OneDrive/.test(x)) && t.some((x) => /antigo\.xls: formato antigo.*\.xlsx/i.test(x)), t.join(" ¶ ").slice(0, 500));
   }
@@ -89,7 +89,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   const pg = await p.evaluate(() => { const r = window.app.store.get().resumos.filter((x) => x.origem && x.origem.tipo === "organizado").pop(); return r ? { h: r.conteudoHTML, rel: (r.origem.relatorio || {}).linhas || [] } : null; });
   if (w === 1366 && tema === "claro") {
     ok("sem chave: «Organizar sem IA» cria a página", !!pg);
-    ok("proveniência: aba com intervalo de linhas, slide e arquivo", pg && /prazos\.xlsx · aba «Prazos» · linhas 1 a 6/.test(pg.h) && /aula-prescricao\.pptx · slide 2/.test(pg.h) && /sumulas\.csv · linhas 1 a \d/.test(pg.h) && /texto\.txt/.test(pg.h), pg && (pg.h.match(/<i>[^<]+<\/i>/g) || []).slice(0, 12).join(" | "));
+    ok("proveniência: aba com intervalo de linhas, slide e arquivo", pg && /prazos\.xlsx · aba “Prazos” · linhas 1 a 6/.test(pg.h) && /aula-prescricao\.pptx · slide 2/.test(pg.h) && /sumulas\.csv · linhas 1 a \d/.test(pg.h) && /texto\.txt/.test(pg.h), pg && (pg.h.match(/<i>[^<]+<\/i>/g) || []).slice(0, 12).join(" | "));
     ok("relatório da página diz o que não foi lido nos arquivos", pg && pg.rel.some((l) => /prazos\.xlsx:.*gráfico/.test(l)) && pg.rel.some((l) => /aula-prescricao\.pptx:.*1 imagem não lida \(slides 3 e 4\)/.test(l)), pg && pg.rel.slice(-3).join(" ¶ ").slice(0, 400));
   }
   await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((x) => x.remove()));
@@ -111,7 +111,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   await p.locator('[data-se="gerar"]').click();
   await p.waitForFunction(() => !document.querySelector(".is-generating"), null, { timeout: 60000 }); await p.waitForTimeout(2000);
   const enviado = corpoIA.join("\n");
-  ok("IA: o texto enviado leva a origem de cada trecho", /prazos\.xlsx · aba «Prazos» · linhas 1 a 6/.test(enviado) && /aula-prescricao\.pptx · slide 1/.test(enviado) && /sumulas\.csv · linhas/.test(enviado), `${corpoIA.length} pedidos`);
+  ok("IA: o texto enviado leva a origem de cada trecho", /prazos\.xlsx · aba “Prazos” · linhas 1 a 6/.test(enviado) && /aula-prescricao\.pptx · slide 1/.test(enviado) && /sumulas\.csv · linhas/.test(enviado), `${corpoIA.length} pedidos`);
   ok("IA: planilha chega como linhas com nome de coluna", /Linha 2 · Instituto: Prescrição geral/.test(enviado));
   const r = await p.evaluate(() => { const x = window.app.store.get().resumos.filter((y) => y.origem && y.origem.tipo === "ia-sintese").pop(); return x ? (x.origem.relatorio || {}).linhas || [] : null; });
   ok("IA: «Como foi feito» lista o que não foi lido nos arquivos", r && r.some((l) => /Leitura dos arquivos: prazos\.xlsx/.test(l)) && r.some((l) => /aula-prescricao\.pptx/.test(l)), r && r.slice(-2).join(" ¶ ").slice(0, 300));

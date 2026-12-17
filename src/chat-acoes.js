@@ -163,7 +163,7 @@ export function motivoParaNaoExecutar(store, acao, params = {}) {
   // v0.25: pedido sem assunto («crie questões») pede o assunto, em vez de «Não achei "?"».
   if (!String(p.alvo || "").trim()) {
     const ex = acao === "criar_questoes" ? "crie 5 questões de Prescrição" : "crie 5 flashcards de Prescrição";
-    return `De qual assunto? Diga o tópico, o material ou o artigo, por exemplo «${ex}». Ou anexe um arquivo pelo clipe e peça a partir dele.`;
+    return `De qual assunto? Diga o tópico, o material ou o artigo, por exemplo “${ex}”. Ou anexe um arquivo pelo clipe e peça a partir dele.`;
   }
   const temDoc = !!docDe(store, p.alvo, p.origem);
   const temResumo = !!resumoDe(store, p.alvo);
@@ -177,7 +177,7 @@ export function motivoParaNaoExecutar(store, acao, params = {}) {
       ...(store.get().resumos || []).map((r) => r.titulo),
     ].filter(Boolean).slice(0, 6);
     const lista = nomes.length
-      ? ` Se esse assunto estiver dentro de algum destes, é só me dizer qual: ${nomes.map((n) => `«${n}»`).join(", ")}.`
+      ? ` Se esse assunto estiver dentro de algum destes, é só me dizer qual: ${nomes.map((n) => `“${n}”`).join(", ")}.`
       : "";
     return `Não achei "${p.alvo || "?"}" pelo nome nos seus materiais, e eu só monto ${oQue} a partir do seu próprio conteúdo: é assim que evito inventar.${lista} Se ainda não tiver esse conteúdo, importe em Materiais e eu faço na hora.`;
   }
@@ -249,7 +249,7 @@ export async function executarComando(store, app, acao, params = {}) {
     case "criar_flashcards": {
       // Gera SEM gravar; grava só se a fonte sustentou o pedido inteiro (senão pergunta).
       const n = clampInt(p.n, 1, 20, 6);
-      const rot = `do pedido «${String(p.alvo || "Mentor").slice(0, 40)}»`;
+      const rot = `do pedido “${String(p.alvo || "Mentor").slice(0, 40)}”`;
       const lote = store.iniciarLoteGeracao(rot);
       let adiado;
       try {
@@ -261,7 +261,7 @@ export async function executarComando(store, app, acao, params = {}) {
     }
     case "criar_questoes": {
       const fmt = p.formato === "ce" ? "ce" : "mc";
-      const rot = `do pedido «${String(p.alvo || "Mentor").slice(0, 40)}»`;
+      const rot = `do pedido “${String(p.alvo || "Mentor").slice(0, 40)}”`;
       const { n: q, lote, nota } = await questoesComLote(store, { n: clampInt(p.n, 1, 20, 5), ce: fmt === "ce", dificuldade: dif(p.dificuldade), rot }, () => gerar(store, p, fmt));
       if (!q) throw new Error("O material não tem texto para gerar questões.");
       app.navigate(fmt === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
@@ -270,7 +270,7 @@ export async function executarComando(store, app, acao, params = {}) {
     // Gerar SEM material — só quando o usuário pediu de propósito, ciente de que não há fonte.
     case "criar_questoes_sem_fonte": {
       const assunto = String(p.alvo || p.assunto || "").trim();
-      const rot = `sem fonte «${assunto.slice(0, 40)}»`;
+      const rot = `sem fonte “${assunto.slice(0, 40)}”`;
       const lote = store.iniciarLoteGeracao(rot);
       let r;
       try {
@@ -290,10 +290,10 @@ export async function executarComando(store, app, acao, params = {}) {
         : "") + (troca ? " " + troca : "") + " " + limiteChecagem(false);
       if (r.comWeb) {
         const nf = (r.fontesWeb || []).length;
-        return `Criei ${feitas} ${feitas === 1 ? "questão" : "questões"} sobre "${assunto}" com busca na web${nf ? ` (${nf} ${nf === 1 ? "fonte consultada" : "fontes consultadas"})` : ""}.${sobra} Estão marcadas com «Fonte na web · confira». Página de internet não é texto oficial, vale conferir.`;
+        return `Criei ${feitas} ${feitas === 1 ? "questão" : "questões"} sobre "${assunto}" com busca na web${nf ? ` (${nf} ${nf === 1 ? "fonte consultada" : "fontes consultadas"})` : ""}.${sobra} Estão marcadas com o selo Fonte na web · confira. Página de internet não é texto oficial, vale conferir.`;
       }
       const oQue = ehCE ? (feitas === 1 ? "item Certo/Errado" : "itens Certo/Errado") : (feitas === 1 ? "questão" : "questões");
-      return `Criei ${feitas} ${oQue} sobre "${assunto}": sem fonte, direto do meu conhecimento.${sobra} Cada ${ehCE ? "item está marcado" : "uma está marcada"} com o selo «Sem fonte · confira»: vale checar antes de virar memória.`;
+      return `Criei ${feitas} ${oQue} sobre "${assunto}": sem fonte, direto do meu conhecimento.${sobra} Cada ${ehCE ? "item está marcado" : "uma está marcada"} com o selo Sem fonte · confira: vale checar antes de virar memória.`;
     }
     case "criar_resumo": {
       const fontesOk = ["material", "flashcards", "erros", "lei", "juris"];
@@ -301,7 +301,7 @@ export async function executarComando(store, app, acao, params = {}) {
       const tid = p.alvo && p.alvo !== "todos" ? topicoId(store, p.alvo) : null;
       const r = store.gerarResumoDe(fonte, tid || "todos");
       if (r && r.erro === "conteudo-pendente") {
-        throw new Error(`O material «${r.titulo}» ainda não foi baixado neste aparelho. Abra-o em Materiais (ou clique em «baixar conteúdo») e peça de novo.`);
+        throw new Error(`O material “${r.titulo}” ainda não foi baixado neste aparelho. Abra-o em Materiais (ou clique em baixar conteúdo) e peça de novo.`);
       }
       if (!r) throw new Error("Não consegui montar o resumo (sem conteúdo suficiente da fonte indicada).");
       app.navigate("resumos");
@@ -313,7 +313,7 @@ export async function executarComando(store, app, acao, params = {}) {
       const tipo = ["resumo", "questoes", "ce", "flashcards", "mapa"].includes(p.tipo) ? p.tipo : "resumo";
       const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
       abrirSeletorEscopo(app, { tipo, titulo: "Gerar com IA", varias: true, escolherTipo: true });
-      return "Abri o Estúdio de geração em «Várias fontes»: marque os materiais ou anexe arquivos do computador, diga o foco e gere.";
+      return "Abri o Estúdio de geração em Várias fontes: marque os materiais ou anexe arquivos do computador, diga o foco e gere.";
     }
     case "criar_mapa_mental": {
       const tid = p.alvo ? topicoId(store, p.alvo) : null;
@@ -470,10 +470,10 @@ export async function anexosFalamDe(store, foco, arquivos) {
 export function resumoPropostaAnexos(acao, params, arquivos) {
   const p = params || {};
   const foco = focoDoPedido(p, arquivos);
-  const sobre = foco ? ` sobre «${foco}»` : "";
+  const sobre = foco ? ` sobre “${foco}”` : "";
   const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
   const nivel = NIVEL[dif(p.dificuldade)];
-  if (acao === "criar_resumo") return `Criar um resumo dos anexos${foco ? `, com ênfase em «${foco}»` : ""}, salvo como página do Caderno.`;
+  if (acao === "criar_resumo") return `Criar um resumo dos anexos${foco ? `, com ênfase em “${foco}”` : ""}, salvo como página do Caderno.`;
   if (acao === "criar_mapa_mental") return `Criar um mapa mental dos anexos${sobre}.`;
   if (acao === "criar_flashcards") return `Criar ${n} ${n === 1 ? "flashcard" : "flashcards"} (nível ${nivel})${sobre} a partir dos anexos.`;
   const ce = p.formato === "ce";
@@ -491,7 +491,7 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
   // Rede de segurança (a checagem principal é antes da proposta): assunto que nenhum anexo
   // menciona não vira itens de outro assunto.
   if (!resumo && foco && (!escopo.texto || (escopo.avisos.semRelevancia || []).length === ids.length)) {
-    throw new Error(`Nenhum anexo fala de «${foco}». Não gerei nada: peça sem o assunto para usar o conteúdo dos anexos, ou anexe material desse assunto.`);
+    throw new Error(`Nenhum anexo fala de “${foco}”. Não gerei nada: peça sem o assunto para usar o conteúdo dos anexos, ou anexe material desse assunto.`);
   }
   if (!escopo.texto) throw new Error("Os arquivos anexados não têm texto que eu consiga usar.");
   // O que realmente seguiu para a IA — o resultado não pode dar a entender «o arquivo todo»
@@ -499,13 +499,13 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
   const av = escopo.avisos || {};
   const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
   const usado = !resumo && av.disponivel && av.caracteres < av.disponivel
-    ? ` Usei ${fmt(av.caracteres)} de ${fmt(av.disponivel)} caracteres dos anexos (${foco && !semFoco ? `os trechos mais ligados a «${foco}»` : "uma amostra espalhada pelo conteúdo"}).`
+    ? ` Usei ${fmt(av.caracteres)} de ${fmt(av.disponivel)} caracteres dos anexos (${foco && !semFoco ? `os trechos mais ligados a “${foco}”` : "uma amostra espalhada pelo conteúdo"}).`
     : "";
   // Só o que de fato FALTOU ler (os avisos também trazem informação, como «Lidas todas as 2 páginas»).
   const naoLido = (escopo.avisosArquivos || []).some((x) => /NÃO lid/i.test(x)) ? " Parte dos arquivos não foi lida (veja o aviso nos anexos)." : "";
-  const deQuem = nomes.length === 1 ? `«${nomes[0]}»` : `${nomes.length} arquivos anexados`;
+  const deQuem = nomes.length === 1 ? `“${nomes[0]}”` : `${nomes.length} arquivos anexados`;
   // Rótulo do lote («Praticando só as N questões recém-geradas <rot>»).
-  const rot = (nomes.length === 1 ? `do anexo «${nomes[0]}»` : `de ${nomes.length} arquivos anexados`).slice(0, 60);
+  const rot = (nomes.length === 1 ? `do anexo “${nomes[0]}”` : `de ${nomes.length} arquivos anexados`).slice(0, 60);
   const lote = store.iniciarLoteGeracao(rot);
   try {
     if (acao === "criar_resumo") {

@@ -22,7 +22,7 @@ const RE_FRACAO = /\b(?:um|dois)\s+terços?\b|\bmetade\b|\b\d+\/\d+\b|\b\d+%/gi;
 
 // Mesmo rótulo para a afirmação literal e para a alterada (o aviso de que PODE haver palavra
 // trocada fica, para ninguém tomar a afirmação como texto de lei).
-const rotuloJulgue = (ref, txt) => `Certo ou errado? (afirmação sobre o ${ref}; pode ter uma palavra trocada): «${txt}»`;
+const rotuloJulgue = (ref, txt) => `Certo ou errado? (afirmação sobre o ${ref}; pode ter uma palavra trocada): “${txt}”`;
 const limpa = (t) => String(t || "").replace(/\s+/g, " ").trim();
 const corta = (t, n) => (t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t);
 
@@ -56,25 +56,25 @@ export function gerarUnidades(disp, { max = 12 } = {}) {
     const frase = t.slice(janelaIni, janelaFim).trim();
     const lac = frase.replace(a.texto, "[ … ]");
     if (lac === frase) continue;
-    out.push({ tipo: "cloze", frente: `${ref}. Complete: «${corta(lac, 400)}»`, verso: `${a.texto}\n\nTexto literal: «${corta(frase, 600)}»`, origem: "literal" });
+    out.push({ tipo: "cloze", frente: `${ref}. Complete: “${corta(lac, 400)}”`, verso: `${a.texto}\n\nTexto literal: “${corta(frase, 600)}”`, origem: "literal" });
   }
   // 2. Ocultação progressiva: o começo à mostra, o resto para lembrar.
   const palavras = t.split(" ");
   if (palavras.length >= 12) {
     const corte = Math.max(4, Math.floor(palavras.length / 3));
-    out.push({ tipo: "ocultacao", frente: `${ref}. Continue de memória: «${palavras.slice(0, corte).join(" ")} …»`, verso: `«${corta(t, 900)}»`, origem: "literal" });
+    out.push({ tipo: "ocultacao", frente: `${ref}. Continue de memória: “${palavras.slice(0, corte).join(" ")} …”`, verso: `“${corta(t, 900)}”`, origem: "literal" });
   }
   // 3. Pergunta direta: prazo e exceção, com a resposta tirada do texto.
   const prazo = alvos.find((a) => a.tipo === "prazo");
-  if (prazo) out.push({ tipo: "pergunta", frente: `${ref}: qual é o prazo?`, verso: `${prazo.texto}\n\nTexto literal: «${corta(t, 600)}»`, origem: "literal" });
+  if (prazo) out.push({ tipo: "pergunta", frente: `${ref}: qual é o prazo?`, verso: `${prazo.texto}\n\nTexto literal: “${corta(t, 600)}”`, origem: "literal" });
   const exc = t.match(/\b(salvo|exceto|ressalvad[oa]s?)\b([^.;]{8,220})/i);
-  if (exc) out.push({ tipo: "pergunta", frente: `${ref}: qual é a exceção prevista?`, verso: `${exc[1]}${exc[2]}\n\nTexto literal: «${corta(t, 600)}»`, origem: "literal" });
+  if (exc) out.push({ tipo: "pergunta", frente: `${ref}: qual é a exceção prevista?`, verso: `${exc[1]}${exc[2]}\n\nTexto literal: “${corta(t, 600)}”`, origem: "literal" });
   // 4. Palavra que muda o sentido: afirmação ALTERADA, marcada como tal, para julgar.
   for (const a of alvos.filter((x) => x.tipo === "palavra").slice(0, 2)) {
     const par = DECISIVAS.find(([p]) => p === a.texto.toLowerCase());
     const alterado = par && par[1] === null ? t.slice(0, a.ini) + t.slice(a.fim).replace(/^\s+/, "") : par ? t.slice(0, a.ini) + par[1] + t.slice(a.fim) : null;
     if (!alterado || alterado === t) continue;
-    out.push({ tipo: "afirmacao", frente: rotuloJulgue(ref, corta(limpa(alterado), 500)), verso: `ERRADO: a palavra que muda o sentido é «${a.texto}».\n\nTexto literal: «${corta(t, 600)}»`, gabaritoCerto: false, origem: "alterada" });
+    out.push({ tipo: "afirmacao", frente: rotuloJulgue(ref, corta(limpa(alterado), 500)), verso: `ERRADO: a palavra que muda o sentido é “${a.texto}”.\n\nTexto literal: “${corta(t, 600)}”`, gabaritoCerto: false, origem: "alterada" });
   }
   // E uma afirmação literal (certa), para não ensinar que "toda afirmação é pegadinha".
   // O RÓTULO é o mesmo das alteradas: um rótulo diferente entregaria a resposta.

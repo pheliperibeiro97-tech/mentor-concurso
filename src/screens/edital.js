@@ -188,7 +188,7 @@ function adSugRel(store, r, estado) {
       const atual = x.atual || 0, novo = x.pesoSugerido;
       const t = topDe(x);
       const atualTxt = relNivelTxt(atual, atual > 0 ? null : t);
-      const decidiu = estadoRelevancia(t) === "naoCai" ? " Você marcou este tópico como «Não cai»." : "";
+      const decidiu = estadoRelevancia(t) === "naoCai" ? " Você marcou este tópico como Não cai." : "";
       const origem = x.tema ? `<span class="pv-chip">de “${esc(x.tema)}”${x.pct != null ? ` · ${String(x.pct).replace(".", ",")}%` : ""}</span>` : "";
       const nq = x.n != null ? `<span class="pv-chip">${plural(x.n, "questão", "questões")}</span>` : "";
       const conf = x.confianca && !/baixa/i.test(x.confianca) ? `<span class="pv-chip">confiança ${esc(x.confianca)}</span>` : ""; // baixa já vem no alerta
@@ -330,17 +330,17 @@ function adDiffOficial(store, d, itens) {
         const t = x.topicoId ? (store.get().topicos.find((y) => y.id === x.topicoId) || {}).nome : "";
         return `${pvTexto(`<s>${esc(x.de)}</s> → <b>${esc(x.para)}</b>`, i, modo)}
           <p class="pv-ju-efeito">${dentro
-            ? `É o mesmo item com nome novo: continua como estava no checklist${t ? `, e o seu tópico «${esc(t)}» ganha o nome novo como sinônimo (a cobertura continua)` : ""}.`
-            : `Desmarcado: o nome novo entra como item novo e o antigo sai do checklist${t ? ` (o tópico «${esc(t)}» passa a «extra»)` : ""}.`}</p>`;
+            ? `É o mesmo item com nome novo: continua como estava no checklist${t ? `, e o seu tópico “${esc(t)}” ganha o nome novo como sinônimo (a cobertura continua)` : ""}.`
+            : `Desmarcado: o nome novo entra como item novo e o antigo sai do checklist${t ? ` (o tópico “${esc(t)}” passa a extra)` : ""}.`}</p>`;
       }
       if (x.grp === "novo") {
         const t = topicoDe(x.ref);
         return `${pvTexto(`<b>${esc(x.ref)}</b>`, i, modo)}${disc}
-          <p class="pv-ju-efeito">${dentro ? (t ? `Entra no checklist, já coberto pelo seu tópico «${esc(t)}».` : "Entra no checklist como lacuna (ainda sem tópico seu).") : "Desmarcado: não entra no checklist."}</p>`;
+          <p class="pv-ju-efeito">${dentro ? (t ? `Entra no checklist, já coberto pelo seu tópico “${esc(t)}”.` : "Entra no checklist como lacuna (ainda sem tópico seu).") : "Desmarcado: não entra no checklist."}</p>`;
       }
       const t = topicoDe(x.ref);
       return `${pvTexto(`<s>${esc(x.ref)}</s>`, i, modo)}${disc}
-        <p class="pv-ju-efeito">${dentro ? `Sai do checklist${t ? `; o seu tópico «${esc(t)}» continua, como «extra»` : ""}.` : "Desmarcado: fica no checklist, mesmo fora do edital novo."}</p>`;
+        <p class="pv-ju-efeito">${dentro ? `Sai do checklist${t ? `; o seu tópico “${esc(t)}” continua, como extra` : ""}.` : "Desmarcado: fica no checklist, mesmo fora do edital novo."}</p>`;
     },
     editor: null,
   };
@@ -764,7 +764,7 @@ function abrirAddEdital(app) {
           try {
             const texto = await lerArquivoTexto(f, null, "");
             preencheCaixa(texto, { recortar: ehPdf });
-            if (texto && texto.trim()) toast("Texto extraído. Use «Revisar» para conferir.", "ok");
+            if (texto && texto.trim()) toast("Texto extraído. Use Revisar para conferir.", "ok");
             else toast("Não consegui ler o edital agora. Tente de novo em instantes ou cole o texto.", "erro");
           } catch (_) { toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
           finally { fim2(); }
@@ -774,7 +774,7 @@ function abrirAddEdital(app) {
         try {
           const texto = await lerArquivoTexto(f, cfg, "");
           preencheCaixa(texto, { recortar: ehPdf });
-          if (texto && texto.trim()) toast("Texto carregado. Use «Revisar» para conferir.");
+          if (texto && texto.trim()) toast("Texto carregado. Use Revisar para conferir.");
           else toast(ehPdf ? "PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente.", "erro");
         } catch (err) { try { console.error(err); } catch (_) {} toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim(); }
@@ -1230,7 +1230,7 @@ function aulasArvoreAcoes({ est, corpo, rerender, store }) {
       salvar();
       const ai = aa(el), ti = tt(el), st = store.get();
       const atual = auVinculo(ev(), info(), ai, ti).topicoId || "";
-      const v = await escolherTopico(st, `Ligar «${String(est.preview[ai].topicos[ti] || "").slice(0, 60)}» a qual tópico?`, { atual });
+      const v = await escolherTopico(st, `Ligar “${String(est.preview[ai].topicos[ti] || "").slice(0, 60)}” a qual tópico?`, { atual });
       if (v === null || v === undefined) return;
       ev().vinc.set(auChave(ai, ti), v || "");
       ev().foco = sel("au-vinc", ai, ti);
@@ -1461,7 +1461,7 @@ function abrirDestaques(app) {
         ligarImportArquivo(destFile, {
           getCfg: () => store.get().config,
           contexto: "uma lista de temas/assuntos que MAIS CAEM na prova, com o percentual de incidência de cada um quando houver",
-          onTexto: (texto) => { const ta = corpo.querySelector("#dest-texto"); if (ta) ta.value = texto; if (texto.trim()) toast("Texto carregado. Use «Marcar relevância»."); },
+          onTexto: (texto) => { const ta = corpo.querySelector("#dest-texto"); if (ta) ta.value = texto; if (texto.trim()) toast("Texto carregado. Use Marcar relevância."); },
         });
       }
       bindActions(corpo, {
@@ -1532,7 +1532,7 @@ function semClassHTML(store) {
   return `<p class="ed-semclass small" role="note">
     <span class="ed-semclass-txt">${icone("circle-dashed")} <b>${n}</b> ${n === 1 ? "tópico sem classificação" : "tópicos sem classificação"} de relevância.</span>
     <button class="lnk lnk-acao" data-action="toggle-sug-ia">Sugerir relevância</button>
-    <button class="lnk lnk-acao" data-action="semclass-revisar">Marcar «Não cai» por disciplina</button>
+    <button class="lnk lnk-acao" data-action="semclass-revisar">Marcar <b>Não cai</b> por disciplina</button>
   </p>`;
 }
 // Revisão em lote OPCIONAL: os sem classificação, por disciplina (grupos recolhidos), todos
@@ -1558,7 +1558,7 @@ function abrirRevisarSemClass(app) {
     rotuloDescartar: "Fechar",
     resumoGrupo: (incl, todos) => (incl.length ? `${incl.length} de ${todos.length}` : `${todos.length}`),
     legenda: () => "Marque só o que você sabe que não cai na sua prova. O que ficar desmarcado continua sem classificação, e você pode mudar qualquer tópico depois, na pílula de relevância.",
-    rotuloPe: (n) => (n ? `Marcar ${plural(n, "tópico", "tópicos")} como «Não cai»` : "Marcar como «Não cai»"),
+    rotuloPe: (n) => (n ? `Marcar ${plural(n, "tópico", "tópicos")} como Não cai` : "Marcar como Não cai"),
     linha: (x, i, { modo }) => pvTexto(esc(x.nome), i, modo),
     editor: null,
   };
@@ -1577,7 +1577,7 @@ function abrirRevisarSemClass(app) {
         const ids = itens.filter((_, i) => !pv.fora.has(i)).map((x) => x.id);
         if (!ids.length) return toast("Marque ao menos um tópico.", "erro");
         const n = store.marcarNaoCaiEmLote(ids);
-        toast(`${plural(n, "tópico marcado", "tópicos marcados")} como «Não cai».`);
+        toast(`${plural(n, "tópico marcado", "tópicos marcados")} como Não cai.`);
         fechar();
         app.refresh();
       },
@@ -1692,7 +1692,7 @@ function abrirOficial(app) {
         ligarImportArquivo(oficialFile, {
           getCfg: () => store.get().config,
           contexto: "o conteúdo programático OFICIAL do edital da banca: disciplinas e seus tópicos/assuntos, para conferência de cobertura (ignore partes administrativas)",
-          onTexto: (texto) => { const ta = corpo.querySelector("#oficial-texto"); if (ta) ta.value = texto; if (texto.trim()) toast("Texto carregado. Use «Validar cobertura» para conferir."); },
+          onTexto: (texto) => { const ta = corpo.querySelector("#oficial-texto"); if (ta) ta.value = texto; if (texto.trim()) toast("Texto carregado. Use Validar cobertura para conferir."); },
         });
       }
       corpo.querySelectorAll(".oficial-vinc").forEach((sel) =>
@@ -2259,7 +2259,7 @@ export default function renderEdital(root, app) {
         try {
           const texto = await lerArquivoTexto(f, null, "");
           preenche(texto);
-          toast(texto && texto.trim() ? "Texto extraído. Use «Montar plano»." : "Não consegui ler agora. Tente de novo ou cole o texto.", texto && texto.trim() ? "ok" : "erro");
+          toast(texto && texto.trim() ? "Texto extraído. Use Montar plano." : "Não consegui ler agora. Tente de novo ou cole o texto.", texto && texto.trim() ? "ok" : "erro");
         } catch (_) { toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim2(); }
         return;
@@ -2268,7 +2268,7 @@ export default function renderEdital(root, app) {
       try {
         const texto = await lerArquivoTexto(f, cfg, "");
         preenche(texto);
-        if (texto && texto.trim()) toast("Texto carregado. Use «Montar plano».");
+        if (texto && texto.trim()) toast("Texto carregado. Use Montar plano.");
         else toast(ehPdf ? "PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente.", "erro");
       } catch (err) { try { console.error(err); } catch (_) {} toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
       finally { fim(); }
@@ -2629,7 +2629,7 @@ function discHTML(store, st, d) {
       ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab">
         <thead><tr><th class="edc-chk"></th><th data-tip="Abre o dossiê: a pasta viva do assunto.">Tópico</th><th class="edc-rel" data-tip="O quanto o tema cai na sua banca (Não cai a Altíssima): use a pílula para definir.">Relevância</th><th class="edc-ap" data-tip="Seu percentual de acertos nas questões deste tópico.">Aproveitamento</th><th class="edc-est" data-tip="Quantas vezes e há quanto tempo você estudou o tópico.">Estudo</th><th class="edc-acts"></th></tr></thead>
         <tbody>${tops.map((t, i) => topHTML(store, st, t, i + 1)).join("")}</tbody>
-      </table></div>` : `<p class="muted small ed-semtop">Sem tópicos ainda. Use «Adicionar ao edital» acima.</p>`}
+      </table></div>` : `<p class="muted small ed-semtop">Sem tópicos ainda. Use <b>Adicionar ao edital</b> acima.</p>`}
     </details>
     <details class="doc-mais ed-top-mais ed-disc-mais">
       <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Ações da disciplina." aria-label="Ações da disciplina ${esc(d.nome)}">${icone("ellipsis")}</summary>

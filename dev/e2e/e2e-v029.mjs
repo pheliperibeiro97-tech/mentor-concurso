@@ -65,14 +65,14 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   ok("Modo de revisão com tópicos: «Um por vez»", (await modal.locator('.pv-modos [data-action="pv-modo"][data-m="uma"]').innerText()).trim() === "Um por vez");
   ok("Sem «Marcar todos» geral; só por disciplina", (await modal.locator('[data-action="pv-todas"]').count()) === 0 && (await modal.locator('[data-action="pv-grupo"]').count()) === 4);
   const pe0 = (await modal.locator(".pv-pe .btn-primary").innerText()).trim();
-  ok("Nada vem marcado: botão desligado", (await modal.locator(".pv-pe .btn-primary").isDisabled()) && /Marcar como «Não cai»/.test(pe0), pe0);
+  ok("Nada vem marcado: botão desligado", (await modal.locator(".pv-pe .btn-primary").isDisabled()) && /Marcar como Não cai/.test(pe0), pe0);
   await p.screenshot({ path: path.join(OUT, "v029-lote-recolhido-1366.png") });
   const g1 = modal.locator(".pv-grupo-rec").first();
   await g1.locator('[data-action="pv-grupo-abrir"]').click(); await p.waitForTimeout(300);
   ok("Abrir o grupo mostra os tópicos, desmarcados", (await modal.locator(".pv-item").count()) === 3 && (await g1.locator('[data-action="pv-grupo-abrir"]').getAttribute("aria-expanded")) === "true");
   await g1.locator('[data-action="pv-grupo"]').click(); await p.waitForTimeout(300);
   const pe1 = (await modal.locator(".pv-pe .btn-primary").innerText()).trim();
-  ok("«Marcar todos» do grupo: 3 tópicos", /Marcar 3 tópicos como «Não cai»/.test(pe1), pe1);
+  ok("«Marcar todos» do grupo: 3 tópicos", /Marcar 3 tópicos como Não cai/.test(pe1), pe1);
   await p.screenshot({ path: path.join(OUT, "v029-lote-aberto-1366.png") });
   // Decisão tomada no meio-tempo (outra tela) não é sobrescrita.
   const idsGrupo = await st(p, () => { const s = window.app.store; const d = s.get().disciplinas[0]; return s.get().topicos.filter((t) => t.disciplinaId === d.id).map((t) => t.id); });
@@ -97,7 +97,7 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   await p.locator('[data-action="sug-web"]').click(); await p.waitForTimeout(800);
   const m2 = p.locator(".mm-modal").last();
   const linhas = await m2.locator(".pv-item").evaluateAll((els) => els.map((e) => ({ txt: e.innerText.replace(/\s+/g, " "), dentro: !e.classList.contains("is-fora") && !!e.querySelector('.pv-check[aria-pressed="true"], .pv-check:checked, [aria-checked="true"]') })));
-  const naoCaiLinha = linhas.find((l) => /Você marcou este tópico como «Não cai»/.test(l.txt));
+  const naoCaiLinha = linhas.find((l) => /Você marcou este tópico como Não cai/.test(l.txt));
   const semLinha = linhas.find((l) => /Sobe de Sem classificação/.test(l.txt));
   ok("Sugestão: tópico «Não cai» começa de fora e a linha diz que foi escolha sua", !!naoCaiLinha && !naoCaiLinha.dentro, JSON.stringify(linhas).slice(0, 300));
   ok("Sugestão: tópico sem classificação vem marcado («Sobe de Sem classificação…»)", !!semLinha && semLinha.dentro);
@@ -280,7 +280,7 @@ for (const [w, h] of [[390, 844], [360, 740]]) {
   ok(`268 (${w}): grupo de 50 aberto rola dentro da janela, rodapé fixo e visível, sem vazar para o lado`, medida.itens === 50 && medida.rolavel && medida.peVisivel && medida.ultimoAcimaDoRodape && !medida.lado, JSON.stringify(medida));
   ok(`268 (${w}): com algo marcado, aparece «Desmarcar todos»`, (await m.locator('[data-action="pv-nenhuma"]').innerText()).includes("Desmarcar todos"));
   const peTxt = (await m.locator(".pv-pe .btn-primary").innerText()).trim();
-  ok(`268 (${w}): rodapé diz quantos serão marcados (50)`, /Marcar 50 tópicos como «Não cai»/.test(peTxt), peTxt);
+  ok(`268 (${w}): rodapé diz quantos serão marcados (50)`, /Marcar 50 tópicos como Não cai/.test(peTxt), peTxt);
   await p.screenshot({ path: path.join(OUT, `v029-268-aberto-fim-${w}.png`) });
   ok(`268 (${w}): sem erro de página`, erros.length === 0, erros.join(" | "));
   await ctx.close();

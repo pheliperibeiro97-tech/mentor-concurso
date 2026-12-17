@@ -124,14 +124,14 @@ async function analisar(p) {
   await p.click('[data-action="mt-ajustar"]'); await p.waitForTimeout(300);
   ok("ajustar: diz o que é salvo e o que entra", /os ajustes ficam salvos na proposta; nos destinos, só entra o que você aplicar/.test(await txt(p, ".page-head .sub")) && (await txt(p, ".page-head .mt-modo")) === "Modo Assistido: o Mentor não aplica nada sozinho.");
   const it = async (k) => txt(p, `.mt-it[data-k="${k}"]`);
-  ok("repete a de HOJE: tirada pelo app, com o motivo", /O app tirou: repete «Revisão — Recursos», já agendada para qua 09\/12/.test(await it("missoes:0")) && (await p.locator('.mt-it.fora[data-k="missoes:0"]').count()) === 1, await it("missoes:0"));
-  ok("repete a FUTURA de quinta: tirada, com o motivo", /repete «Questões — Controle de constitucionalidade», já agendada para qui 10\/12/.test(await it("missoes:1")), await it("missoes:1"));
-  ok("mesmo título no sábado: tirada", /repete «Simulado de Penal», já agendada para sáb 12\/12/.test(await it("missoes:4")), await it("missoes:4"));
+  ok("repete a de HOJE: tirada pelo app, com o motivo", /O app tirou: repete “Revisão — Recursos”, já agendada para qua 09\/12/.test(await it("missoes:0")) && (await p.locator('.mt-it.fora[data-k="missoes:0"]').count()) === 1, await it("missoes:0"));
+  ok("repete a FUTURA de quinta: tirada, com o motivo", /repete “Questões — Controle de constitucionalidade”, já agendada para qui 10\/12/.test(await it("missoes:1")), await it("missoes:1"));
+  ok("mesmo título no sábado: tirada", /repete “Simulado de Penal”, já agendada para sáb 12\/12/.test(await it("missoes:4")), await it("missoes:4"));
   ok("quinta passa do tempo: fica, com o aviso", (await p.locator('.mt-it.fora[data-k="missoes:2"]').count()) === 0 && /Passa do seu tempo do dia: qui 10\/12 fica com 2h20 de 2h/.test(await it("missoes:2")), await it("missoes:2"));
   ok("a que cabe e não repete: sem aviso", !/Passa|Repete|O app tirou/.test(await it("missoes:3")));
   // Desfazer a tirada pelo app: volta, e o aviso de repetição continua à vista.
   await p.click('.mt-it[data-k="missoes:1"] [data-action="mt-desfazer"]'); await p.waitForTimeout(250);
-  ok("desfazer devolve a tarefa, com o aviso de que repete", (await p.locator('.mt-it.fora[data-k="missoes:1"]').count()) === 0 && /Repete «Questões — Controle de constitucionalidade», já agendada para qui 10\/12/.test(await it("missoes:1")), await it("missoes:1"));
+  ok("desfazer devolve a tarefa, com o aviso de que repete", (await p.locator('.mt-it.fora[data-k="missoes:1"]').count()) === 0 && /Repete “Questões — Controle de constitucionalidade”, já agendada para qui 10\/12/.test(await it("missoes:1")), await it("missoes:1"));
   // Mudar a de quinta para sexta tira o excesso.
   await p.click('.mt-it[data-k="missoes:2"] [data-action="mt-menu"]'); await p.click('[data-action="mt-dia"]'); await p.waitForTimeout(150);
   await p.click('.mt-it[data-k="missoes:2"] [data-dia="2026-12-13"]'); await p.waitForTimeout(250);
@@ -140,7 +140,7 @@ async function analisar(p) {
   await p.click('.mt-it[data-k="missoes:2"] [data-dia="2026-12-10"]'); await p.waitForTimeout(250);
 
   await p.click('.mt-barra [data-action="mt-revisar"]'); await p.waitForTimeout(400);
-  ok("confirmação: só a proposta fica salva; nos destinos, ao aplicar", (await txt(p, ".mt-conf-s")) === "Ao tocar em «Aplicar», isto entra nos destinos abaixo. Até lá, só a proposta fica salva no app, com os seus ajustes.");
+  ok("confirmação: só a proposta fica salva; nos destinos, ao aplicar", (await txt(p, ".mt-conf-s")) === "Ao tocar em Aplicar, isto entra nos destinos abaixo. Até lá, só a proposta fica salva no app, com os seus ajustes.");
   ok("confirmação: o modo Assistido dito", (await txt(p, ".mt-conf .mt-modo")) === "Modo Assistido: o Mentor não aplica nada sozinho.");
   const plan = await txt(p, ".mt-conf-l li:first-child");
   ok("confirmação: Planejamento avisa a repetida e o dia que passa do tempo", /1 repete uma tarefa já agendada/.test(plan) && /qui 10\/12 passa do seu tempo do dia \(2h20 de 2h\)/.test(plan) && /Voltar e ajustar/.test(plan), plan);
@@ -163,7 +163,7 @@ async function analisar(p) {
   const d = await doMentor(p);
   ok("colaborativo: entrou só a tarefa que cabe e não repete", d.m.length === 1 && d.m[0].t === "Leitura de Teoria do crime" && d.m[0].d === "2026-12-11" && d.m[0].min === 50 && d.f === 0 && d.r === 0, JSON.stringify(d));
   const av = await txt(p, ".mt-avisos");
-  ok("cartão: diz o que entrou direto e o que ficou", /Modo Colaborativo: 1 tarefa já entrou direto nos destinos nesta análise \(desfazer em «Quanto o Mentor faz sozinho»\)\. 4 tarefas ficaram aqui porque repetem a agenda ou passam do tempo do dia\./.test(av), av);
+  ok("cartão: diz o que entrou direto e o que ficou", /Modo Colaborativo: 1 tarefa já entrou direto nos destinos nesta análise \(desfazer em Quanto o Mentor faz sozinho\)\. 4 tarefas ficaram aqui porque repetem a agenda ou passam do tempo do dia\./.test(av), av);
   const pl = await st(p, () => window.app.store.get().config.mentorPlano);
   ok("a proposta guarda as 4 tarefas que ficaram, com as tiradas ainda marcadas", pl.acoes.missoes.length === 4 && pl.ajustes.fora["missoes:0"] && pl.ajustes.fora["missoes:1"] && !pl.ajustes.fora["missoes:2"] && pl.ajustes.fora["missoes:3"] && pl.acoes.missoes[3].titulo === "Simulado de Penal", JSON.stringify(pl.ajustes));
   await p.click('[data-action="mt-revisar"]'); await p.waitForTimeout(400);

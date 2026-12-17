@@ -105,7 +105,7 @@ export async function lerArquivoFonte(file, cfg, opts = {}) {
   const nome = file.name || "arquivo";
   const antigo = formatoAntigo(file);
   if (antigo) throw erro("FORMATO_ANTIGO", `Formato antigo do Office: não lido. Abra e salve como ${antigo}.`);
-  if (!file.size) throw erro("ARQ_VAZIO", "O arquivo chegou vazio (0 bytes). Se ele está no OneDrive ou em outra nuvem só on-line, baixe-o antes (botão direito › «Sempre manter neste dispositivo») ou espere o download e tente de novo.");
+  if (!file.size) throw erro("ARQ_VAZIO", "O arquivo chegou vazio (0 bytes). Se ele está no OneDrive ou em outra nuvem só on-line, baixe-o antes (botão direito › “Sempre manter neste dispositivo”) ou espere o download e tente de novo.");
 
   if (ehImagem(file)) {
     if (!iaLeImagens(cfg)) throw erro("IMG_SEM_IA", "Imagens precisam de IA para ler o texto. Conecte o Google Gemini em Configurações (a chave é grátis).");
@@ -215,12 +215,12 @@ function comporPdf(nome, est, { ia, paradaPorCota, interrompido }) {
   if (vaziasIA.length) avisos.push(`Em branco (a IA não achou texto): p. ${faixas(vaziasIA)}.`);
   if (pendentes.length) {
     const motivo = !ia ? "são escaneadas e só a IA lê imagem; conecte o Google Gemini em Configurações"
-      : paradaPorCota ? "a cota da IA acabou no meio; use «Ler as que faltaram» daqui a pouco"
+      : paradaPorCota ? "a cota da IA acabou no meio; use Ler as que faltaram daqui a pouco"
       : interrompido ? "a leitura foi interrompida"
-      : "a IA não conseguiu ler; tente «Ler as que faltaram»";
+      : "a IA não conseguiu ler; tente Ler as que faltaram";
     avisos.push(`NÃO lidas: p. ${faixas(pendentes)} (${motivo}).`);
   }
-  if (figurasPend.length) avisos.push(`Páginas com figura: p. ${faixas(figurasPend)}. O texto delas entrou; o que estiver escrito DENTRO das figuras não foi lido${ia ? " (use «Ler as figuras»: a IA recebe a página inteira e transcreve só o que está nas figuras)" : ""}.`);
+  if (figurasPend.length) avisos.push(`Páginas com figura: p. ${faixas(figurasPend)}. O texto delas entrou; o que estiver escrito DENTRO das figuras não foi lido${ia ? " (use Ler as figuras: a IA recebe a página inteira e transcreve só o que está nas figuras)" : ""}.`);
   const figLidas = est.figurasLidas.filter((n) => est.figurasTexto[n]);
   if (figLidas.length) avisos.push(`Texto dentro das figuras lido pela IA: p. ${faixas(figLidas)} (guardado à parte; o texto do PDF ficou como estava).`);
   const figSem = est.figurasLidas.filter((n) => !est.figurasTexto[n]);
@@ -303,13 +303,13 @@ async function lerImagensEmbutidas(nome, base, cfg, { progresso, parar, transcre
   if (relevantes.length) {
     if (!ia) avisos.push(`${plural(relevantes.length, "imagem não lida", "imagens não lidas")} (${lista(relevantes)}): só a IA lê o texto de imagens; conecte o Google Gemini em Configurações.`);
     else {
-      if (nLidas) avisos.push(`${plural(nLidas, "imagem lida", "imagens lidas")} pela IA (${nLidas === 1 ? "marcada" : "marcadas"} como «texto lido pela IA»).`);
-      if (pend.length) avisos.push(`NÃO lidas: ${plural(pend.length, "imagem", "imagens")} (${lista(pend)})${paradaPorCota ? ": a cota da IA acabou no meio; use «Ler as que faltaram» daqui a pouco" : interrompido ? ": leitura interrompida" : ": a IA não conseguiu ler"}.`);
+      if (nLidas) avisos.push(`${plural(nLidas, "imagem lida", "imagens lidas")} pela IA (${nLidas === 1 ? "marcada" : "marcadas"} como texto lido pela IA).`);
+      if (pend.length) avisos.push(`NÃO lidas: ${plural(pend.length, "imagem", "imagens")} (${lista(pend)})${paradaPorCota ? ": a cota da IA acabou no meio; use Ler as que faltaram daqui a pouco" : interrompido ? ": leitura interrompida" : ": a IA não conseguiu ler"}.`);
       if (vazias.length) avisos.push(`Sem texto (a IA olhou e não achou): ${lista(vazias)}.`);
     }
   }
   const pequenasRel = todas.filter((x) => est.pequenas.includes(x.alvo));
-  if (pequenasRel.length) avisos.push(`${plural(pequenasRel.length, "imagem pequena pulada", "imagens pequenas puladas")} (${lista(pequenasRel)}): menos de 5 KB, em geral ícones. É uma estimativa pelo tamanho do arquivo${ia ? "; use «Ler também as pequenas» se alguma tiver texto" : ""}.`);
+  if (pequenasRel.length) avisos.push(`${plural(pequenasRel.length, "imagem pequena pulada", "imagens pequenas puladas")} (${lista(pequenasRel)}): menos de 5 KB, em geral ícones. É uma estimativa pelo tamanho do arquivo${ia ? "; use Ler também as pequenas se alguma tiver texto" : ""}.`);
   if (est.expansao) avisos.push(`Imagens não lidas: ${est.expansao}`);
   if (est.formato.length) avisos.push(`${plural(est.formato.length, "imagem em formato que o app não abre", "imagens em formato que o app não abre")} (EMF/WMF, por exemplo): não lida${est.formato.length > 1 ? "s" : ""}.`);
   if (decorativas.length) avisos.push(`${plural(decorativas.length, "imagem repetida", "imagens repetidas")} em ${REPETICAO_DECORATIVA} lugares ou mais (logotipo, fundo): não lida${decorativas.length > 1 ? "s" : ""}, para não gastar cota.`);

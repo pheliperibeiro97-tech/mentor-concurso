@@ -41,22 +41,22 @@ const ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 {
   const r = await lerOffice(arq("prazos.xlsx"));
   const rot = r.secoes.map((s) => s.rotulo);
-  ok(rot.includes("prazos.xlsx · aba «Prazos»") && rot.includes("prazos.xlsx · aba «Oculta» (oculta)") && rot.includes("prazos.xlsx · aba «Sem cabeçalho»"), `abas com origem (${rot.join(" | ")})`);
+  ok(rot.includes("prazos.xlsx · aba “Prazos”") && rot.includes("prazos.xlsx · aba “Oculta” (oculta)") && rot.includes("prazos.xlsx · aba “Sem cabeçalho”"), `abas com origem (${rot.join(" | ")})`);
   const pz = r.secoes.find((s) => /Prazos/.test(s.rotulo)).itens.map((i) => i.texto);
   ok(/^Colunas: Instituto \| Prazo \(anos\)/.test(pz[0]), "cabeçalho reconhecido");
   ok(/Linha 2 · Instituto: Prescrição geral; Prazo \(anos\): 10; Base legal: art\. 205, CC; Vigência desde: 11\/01\/2003; Meses: 120; Taxa: 10%/.test(pz[1]), `data, fórmula com resultado salvo e % (${pz[1]})`);
   ok(/Taxa: 3,5%/.test(pz[2]), "porcentagem com decimal");
   ok(pz.some((t) => /#DIV\/0!/.test(t)), "erro de célula copiado como está");
   ok(r.avisos.some((a) => /^5 fórmulas: usado o resultado salvo no arquivo \(o app não recalcula\); 1 sem resultado ficou em branco\.$/.test(a)), `aviso de fórmulas (${r.avisos[0]})`);
-  ok(r.avisos.some((a) => /Aba «Gráfico»: 1 gráfico não lido/.test(a)) && r.avisos.some((a) => /Aba «Vazia»: vazia/.test(a)) && r.avisos.some((a) => /#DIV\/0! ×1/.test(a)), "avisos de gráfico, aba vazia e erros");
-  ok(r.imagens.length === 1 && r.imagens[0].local === "aba «Gráfico»", "imagem da aba listada com o local (para a IA)");
+  ok(r.avisos.some((a) => /Aba “Gráfico”: 1 gráfico não lido/.test(a)) && r.avisos.some((a) => /Aba “Vazia”: vazia/.test(a)) && r.avisos.some((a) => /#DIV\/0! ×1/.test(a)), "avisos de gráfico, aba vazia e erros");
+  ok(r.imagens.length === 1 && r.imagens[0].local === "aba “Gráfico”", "imagem da aba listada com o local (para a IA)");
   ok(r.secoes.find((s) => /Sem cabeçalho/.test(s.rotulo)).itens[0].texto === "Linha 1: 1 | 2 | 3", "aba sem cabeçalho em «a | b | c»");
 }
 // ---------- XLSM: macros nunca executadas, só os dados
 {
   const r = await lerOffice(arq("prazos-macro.xlsm"));
   ok(r.avisos[0] === "Este arquivo tem macros: foram ignoradas. O app só lê os dados das células e nunca executa macros.", `aviso de macros em primeiro (${r.avisos[0]})`);
-  ok(r.secoes.some((s) => s.rotulo === "prazos-macro.xlsm · aba «Prazos»") && !JSON.stringify(r.secoes).includes("AutoOpen"), "lê os dados; o conteúdo da macro não entra");
+  ok(r.secoes.some((s) => s.rotulo === "prazos-macro.xlsm · aba “Prazos”") && !JSON.stringify(r.secoes).includes("AutoOpen"), "lê os dados; o conteúdo da macro não entra");
 }
 // ---------- PPTX: título, níveis, tabela, notas, slide oculto, gráfico, imagem
 {

@@ -456,14 +456,14 @@ export async function organizarSemIA(store, ids, { arquivos = {}, maxPagina = MA
   const comuns = [
     "Montado sem IA: os trechos foram copiados como estão nas fontes, na ordem, cada um com a sua localização. Nada foi resumido ou reescrito.",
     "Espaços e quebras de linha foram normalizados; a formatação de páginas do Caderno (negrito, tabelas) não foi mantida.",
-    "«p. N» aparece só quando o material guarda a paginação do PDF; nos outros casos a localização é o trecho dentro da fonte.",
+    "“p. N” aparece só quando o material guarda a paginação do PDF; nos outros casos a localização é o trecho dentro da fonte.",
   ];
   const relatorios = [];
   const paginas = partes.map((blks, k) => {
     const nT = blks.filter((b) => !b.cab).length;
     const itens = [...comuns];
     itens.push(`Cobertura: ${rel.fontesComTexto} de ${rel.fontesMarcadas} fontes marcadas e todos os ${rel.trechos} trechos delas${partes.length > 1 ? `, divididos em ${partes.length} partes (limite de ${maxPagina.toLocaleString("pt-BR")} caracteres por página). Esta é a parte ${k + 1} de ${partes.length}, com ${nT} trechos` : ""}.`);
-    if (rel.vazias.length) itens.push(`Sem texto disponível (ficaram de fora): ${rel.vazias.map(escH).join("; ")}. Abra a fonte para conferir; material «no cofre» precisa estar baixado.`);
+    if (rel.vazias.length) itens.push(`Sem texto disponível (ficaram de fora): ${rel.vazias.map(escH).join("; ")}. Abra a fonte para conferir; material no cofre precisa estar baixado.`);
     for (const l of avisosDosArquivos(ids, arquivos)) itens.push(escH(l));
     // v0.24j: o relatório é dado da página (expansível discreto no Caderno), não texto dela.
     relatorios.push({ titulo: "Como esta página foi montada", linhas: itens, faltam: [] });

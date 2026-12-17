@@ -46,7 +46,7 @@ export function renderJurisprudencia(root, app) {
 function rotuloDispositivo(store, id) {
   const ind = store.get().indicacoes.find((x) => x.id === id);
   const ref = String((ind && (ind.referencia || ind.artigo)) || "").split(",")[0].trim();
-  return ref ? `de «${ref.slice(0, 40)}»` : "do dispositivo";
+  return ref ? `de “${ref.slice(0, 40)}”` : "do dispositivo";
 }
 
 function renderIndicacoes(root, app, tipo) {
@@ -519,7 +519,7 @@ function renderIndicacoes(root, app, tipo) {
     },
     "cit-remover": async (el) => {
       const i = st.indicacoes.find((x) => x.id === el.dataset.id);
-      if (!i || !(await confirmar(`Remover a referência citada «${i.referencia}»? O material e o que já foi importado não mudam.`))) return;
+      if (!i || !(await confirmar(`Remover a referência citada “${i.referencia}”? O material e o que já foi importado não mudam.`))) return;
       store.removerIndicacao(i.id);
       citAberta = true;
       app.refresh();
@@ -550,7 +550,7 @@ function renderIndicacoes(root, app, tipo) {
       if (!us.length) return toast("Este dispositivo não tem texto suficiente para gerar cartões.", "erro");
       const NOME = { cloze: "Lacuna", ocultacao: "Continuar de memória", pergunta: "Pergunta direta", afirmacao: "Certo ou errado" };
       // Rótulo = tipo + o trecho (sem repetir a referência nem o comando do cartão).
-      const trecho = (u) => (u.frente.includes("«") ? u.frente.slice(u.frente.indexOf("«")) : u.frente.replace(u.referencia || "", "").replace(/^\s*[—:]\s*/, ""));
+      const trecho = (u) => { const k = u.frente.search(/[«“]/); return k >= 0 ? u.frente.slice(k) : u.frente.replace(u.referencia || "", "").replace(/^\s*[—:]\s*/, ""); }; // « nos cartões antigos, “ nos novos (Frente 68)
       const opcoes = us.map((u, k) => ({ value: String(k), label: `${NOME[u.tipo] || u.tipo}: ${trecho(u).slice(0, 120)}` }));
       const sel = await escolherVarios(`O Mentor propõe ${us.length} cartões a partir do texto literal. Desmarque o que não quiser:`, opcoes, { pre: opcoes.map((o) => o.value) });
       if (!sel || !sel.length) return;

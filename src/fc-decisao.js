@@ -20,7 +20,7 @@ function textosQuestoes(plano, { emEstudio = false, semFontes = false, semMateri
   const explicacao = f ? `A geração falhou${k ? " antes de terminar" : ""}: ${f.motivo}. ${f.acao}` : `Não completei a quantidade com ${ce ? "item repetido ou com defeito" : "questão repetida ou com defeito"}${semMaterial ? "" : ", nem com citação que não está na fonte"}.`;
   const nada = "Nada foi gravado ainda.";
   const det = [plano.descartes && `Descartei: ${plano.descartes}.`, plano.parteSemTeoria && "Uma parte ficou de fora: só tinha questões de prova.", avisoTroca(plano.registro), k && limiteChecagem(!semMaterial)].filter(Boolean).join(" ");
-  const fontes = emEstudio ? "Marque mais fontes nesta janela e gere de novo: as que você marcar somam-se às atuais." : "Abre «Várias fontes» com esta fonte já marcada: as que você marcar somam-se a ela.";
+  const fontes = emEstudio ? "Marque mais fontes nesta janela e gere de novo: as que você marcar somam-se às atuais." : "Abre Várias fontes com esta fonte já marcada: as que você marcar somam-se a ela.";
   const botoes = [];
   const principal = () => (botoes.length ? "btn-ghost" : "btn-primary");
   if (k) botoes.push({ v: "criar", rot: `Criar ${un(k)}`, cls: "btn-primary" });
@@ -40,7 +40,7 @@ function textosFonte({ emEstudio = false, semFontes = false } = {}) {
   const explicacao = "Excluí as que reconheci. Parte da teoria pode ter saído junto.";
   const botoes = [
     { v: "criar", rot: "Gerar com o restante", cls: "btn-primary" },
-    { v: "outra", rot: "Escolher outra fonte", desc: semFontes ? "Encerra este pedido. Indique ou anexe outra fonte na conversa." : emEstudio ? "Volta à janela anterior." : "Abre «Várias fontes».", cls: "btn-ghost" },
+    { v: "outra", rot: "Escolher outra fonte", desc: semFontes ? "Encerra este pedido. Indique ou anexe outra fonte na conversa." : emEstudio ? "Volta à janela anterior." : "Abre Várias fontes.", cls: "btn-ghost" },
     { v: "cancelar", rot: "Cancelar", cls: "btn-ghost" },
   ];
   return { titulo: "Retirei questões de prova desta fonte", texto: explicacao, explicacao, nada: "", det: "", botoes, fontes: "", fontesCurto: "" };
@@ -133,7 +133,7 @@ export function textosDecisao(plano, opts = {}) {
     ? "Anexe mais arquivos pelo clipe e peça de novo: os anexos desta conversa continuam e somam-se aos novos."
     : emEstudio
       ? "Marque mais fontes nesta janela e gere de novo: as que você marcar somam-se às atuais."
-      : "Abre «Várias fontes» com esta fonte já marcada: as que você marcar somam-se a ela.";
+      : "Abre Várias fontes com esta fonte já marcada: as que você marcar somam-se a ela.";
   const botoes = [];
   if (k) botoes.push({ v: "criar", rot: plano.exigeNivel ? `Criar ${pl(k, rotUm, rotPl)}` : `Criar ${pl(k, "flashcard", "flashcards")}`, cls: "btn-primary" });
   if (plano.exigeNivel && plano.misto.length > k) {

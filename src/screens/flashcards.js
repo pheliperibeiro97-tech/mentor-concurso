@@ -460,7 +460,7 @@ export default function renderFlashcards(root, app) {
       revelado = false;
       revisarId = null;
       perguntandoMotivoId = null;
-      toast(`Desfeito. «${(c.frente || "").slice(0, 40)}» voltou ao agendamento anterior.`, "ok");
+      toast(`Desfeito. “${(c.frente || "").slice(0, 40)}” voltou ao agendamento anterior.`, "ok");
       if (focoAtivo) atualizarFocoFlash(root, store); else app.refresh();
     },
     nota: (el) => {

@@ -193,7 +193,7 @@ export default function renderResumos(root, app) {
   async function concluirGeracao(el, cfg, r) {
     const id = el.getAttribute("data-id");
     const res = store.get().resumos.find((x) => x.id === id);
-    const rot = `do resumo «${String((res && res.titulo) || "resumo").slice(0, 40)}»`;
+    const rot = `do resumo “${String((res && res.titulo) || "resumo").slice(0, 40)}”`;
     const lote = store.iniciarLoteGeracao(rot);
     const itens = await comOcupado(() => cfg.fn(id, r.n, r.dificuldade), { botao: el, msg: cfg.msg });
     store.encerrarLoteGeracao();
@@ -254,7 +254,7 @@ export default function renderResumos(root, app) {
       const nome = await pedirTexto(pai ? "Nome do subcaderno:" : "Nome do caderno:", { placeholder: "Ex.: Processo Civil · Recursos" });
       if (!nome) return;
       const c = store.addCaderno(nome, pai);
-      if (c) { cadernoSel = c.id; toast(`Caderno «${c.nome}» criado.`, "ok"); }
+      if (c) { cadernoSel = c.id; toast(`Caderno “${c.nome}” criado.`, "ok"); }
       app.refresh();
     },
     "cad-renomear": async (el) => {
@@ -266,7 +266,7 @@ export default function renderResumos(root, app) {
     "cad-apagar": async (el) => {
       const c = store.cadernos().find((x) => x.id === el.dataset.cad);
       if (!c) return;
-      if (!(await confirmar(`Apagar o caderno «${c.nome}»? As notas NÃO são apagadas: vão para o caderno de cima (ou ficam sem caderno), e os subcadernos sobem um nível.`))) return;
+      if (!(await confirmar(`Apagar o caderno “${c.nome}”? As notas NÃO são apagadas: vão para o caderno de cima (ou ficam sem caderno), e os subcadernos sobem um nível.`))) return;
       store.removerCaderno(c.id);
       cadernoSel = "todos";
       app.refresh();
@@ -277,7 +277,7 @@ export default function renderResumos(root, app) {
       const cads = store.cadernos();
       const caminho = (c) => { const p = []; let x = c; while (x) { p.unshift(x.nome); x = cads.find((y) => y.id === x.paiId); } return p.join(" › "); };
       const opcoes = [{ value: "__sem", label: "Sem caderno" }, ...cads.map((c) => ({ value: c.id, label: caminho(c) })).sort((a, b) => a.label.localeCompare(b.label))];
-      const escolhido = await escolher(`Mover «${r.titulo}» para qual caderno?`, opcoes, { lista: true });
+      const escolhido = await escolher(`Mover “${r.titulo}” para qual caderno?`, opcoes, { lista: true });
       if (!escolhido) return;
       store.moverResumoParaCaderno(r.id, escolhido === "__sem" ? null : escolhido);
       toast("Movido.", "ok");
@@ -532,7 +532,7 @@ function ligacoesHTML(st, r) {
   const item = (rel) => {
     const outro = rel.de === r.id ? rel.para : rel.de;
     const rot = TIPOS_RELACAO[rel.tipo] || rel.tipo;
-    const frase = rel.de === r.id ? `esta ${esc(rot)} <b>«${esc(titulo(outro))}»</b>` : `<b>«${esc(titulo(outro))}»</b> ${esc(rot)} esta`;
+    const frase = rel.de === r.id ? `esta ${esc(rot)} <b>“${esc(titulo(outro))}”</b>` : `<b>“${esc(titulo(outro))}”</b> ${esc(rot)} esta`;
     return `<li class="rel-item rel-${rel.estado}">
       <button type="button" class="lnk" data-action="rel-abrir" data-id="${esc(outro)}">${icone("link")}</button> ${frase}
       ${rel.estado === "sugerida" ? `<span class="muted small">(sugestão da IA${rel.motivo ? `: ${esc(rel.motivo)}` : ""})</span>

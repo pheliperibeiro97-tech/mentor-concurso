@@ -48,11 +48,11 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
     }
     if (it.tipo === "questao") {
       const d = it.r.disciplinaId ? (store.get().disciplinas.find((x) => x.id === it.r.disciplinaId) || {}).nome : "";
-      return `<div class="fila-item"><div class="fila-txt"><b>Questão sem tópico</b>${d ? ` · ${esc(d)}` : ""} <span class="muted">«${esc(String(it.q.enunciado).slice(0, 90))}…» Em qual tópico?</span></div>
+      return `<div class="fila-item"><div class="fila-txt"><b>Questão sem tópico</b>${d ? ` · ${esc(d)}` : ""} <span class="muted">“${esc(String(it.q.enunciado).slice(0, 90))}…” Em qual tópico?</span></div>
         <div class="fila-acoes classif-opcoes">${it.r.alternativas.map((a) => `<button type="button" class="classif-chip" data-fila="questao" data-q="${esc(it.q.id)}" data-top="${esc(a.topicoId)}">${esc(it.nomeTop(a.topicoId).split(" · ").slice(1).join(" · ") || it.nomeTop(a.topicoId))}</button>`).join("")}</div></div>`;
     }
     const v = it.v;
-    return `<div class="fila-item"><div class="fila-txt"><b>Vínculo suspeito</b> · a seção «${esc(String(v.titulo).slice(0, 70))}» <span class="muted">(${esc(String(v.docTitulo).slice(0, 50))})</span> está em <span class="fila-atual">${esc(it.nomeTop(v.atual))}</span>; pelo conteúdo, sugiro <b>${esc(it.nomeTop(v.sugerido))}</b>.</div>
+    return `<div class="fila-item"><div class="fila-txt"><b>Vínculo suspeito</b> · a seção “${esc(String(v.titulo).slice(0, 70))}” <span class="muted">(${esc(String(v.docTitulo).slice(0, 50))})</span> está em <span class="fila-atual">${esc(it.nomeTop(v.atual))}</span>; pelo conteúdo, sugiro <b>${esc(it.nomeTop(v.sugerido))}</b>.</div>
       <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="trocar" data-doc="${esc(v.docId)}" data-idx="${v.idx}" data-top="${esc(v.sugerido)}">Trocar</button><button type="button" class="btn btn-ghost btn-sm" data-fila="manter" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Manter</button><button type="button" class="btn btn-ghost btn-sm" data-fila="outro" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Outro tópico</button></div></div>`;
   });
   // Redesign C14 (PR 9): a fila não empurra mais o foco para baixo. A sessão por registrar

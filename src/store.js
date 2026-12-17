@@ -1765,7 +1765,7 @@ function linhasDeCobertura(escopo) {
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
   if (escopo && escopo.integral && escopo.foco) {
     // foco no resumo: orientou a ênfase; nada foi tirado da entrada
-    const linhas = [`Foco «${esc(escopo.foco)}»: orientou a ênfase do resumo; o material marcado entrou inteiro (${((escopo.fonte && escopo.fonte.fontes) || []).length === 1 ? "a fonte marcada" : `as ${((escopo.fonte && escopo.fonte.fontes) || []).length} fontes marcadas`}, sem cortes).`];
+    const linhas = [`Foco “${esc(escopo.foco)}”: orientou a ênfase do resumo; o material marcado entrou inteiro (${((escopo.fonte && escopo.fonte.fontes) || []).length === 1 ? "a fonte marcada" : `as ${((escopo.fonte && escopo.fonte.fontes) || []).length} fontes marcadas`}, sem cortes).`];
     if ((av.semRelevancia || []).length) linhas.push(`Sem nada sobre o foco, mas resumidas mesmo assim: ${av.semRelevancia.map(esc).join("; ")}.`);
     return linhas;
   }
@@ -1773,7 +1773,7 @@ function linhasDeCobertura(escopo) {
   const pct = Math.max(1, Math.round((usados / disp) * 100));
   const fmt = (n) => n.toLocaleString("pt-BR");
   return [escopo.foco
-    ? `Fontes marcadas: ${fmt(disp)} caracteres. Separados para este resumo: ${fmt(usados)} (${pct}%), os trechos que mais falam de «${String(escopo.foco).replace(/</g, "&lt;")}»; o resto não foi enviado à IA. As linhas abaixo contam a partir do que foi separado.`
+    ? `Fontes marcadas: ${fmt(disp)} caracteres. Separados para este resumo: ${fmt(usados)} (${pct}%), os trechos que mais falam de “${String(escopo.foco).replace(/</g, "&lt;")}”; o resto não foi enviado à IA. As linhas abaixo contam a partir do que foi separado.`
     : `Fontes marcadas: ${fmt(disp)} caracteres. Separados para este resumo: ${fmt(usados)} (${pct}%), uma amostra de cada fonte na proporção do tamanho, porque passou do limite de um resumo; o resto não foi enviado à IA. Para cobrir tudo, gere por partes (menos fontes de cada vez) ou use um foco. As linhas abaixo contam a partir do que foi separado.`];
 }
 
@@ -4086,8 +4086,8 @@ export const store = {
     const nome = (d && d.titulo) || "material";
     const e = new Error(
       r && r.motivo === "sem-senha"
-        ? `O conteúdo de «${nome}» está no seu cofre e este aparelho não está conectado à sincronização. Conecte-a para baixar o material.`
-        : `Não consegui baixar o conteúdo de «${nome}» agora (sem conexão?). Sem o texto do material eu não gero: sairia conteúdo inventado com cara de extraído.`
+        ? `O conteúdo de “${nome}” está no seu cofre e este aparelho não está conectado à sincronização. Conecte-a para baixar o material.`
+        : `Não consegui baixar o conteúdo de “${nome}” agora (sem conexão?). Sem o texto do material eu não gero: sairia conteúdo inventado com cara de extraído.`
     );
     e.code = "CONTEUDO_INDISPONIVEL";
     throw e;
@@ -5107,7 +5107,7 @@ export const store = {
   async gerarQuestoesSemFonte(assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", opcoes = {}) {
     const nivel = normalizarDificuldade(dificuldade);
     const tema = temaSemBanca(assunto, [(state.concurso || {}).banca]);
-    if (!tema) throw Object.assign(new Error("Diga o assunto das questões, por exemplo «Prescrição». O nome da banca não é enviado à IA."), { code: "SEM_TEXTO" });
+    if (!tema) throw Object.assign(new Error("Diga o assunto das questões, por exemplo “Prescrição”. O nome da banca não é enviado à IA."), { code: "SEM_TEXTO" });
     const t = this.acharTopicoPorNome(tema) || this.acharTopicoPorNome(assunto);
     const topicoId = t ? t.id : null;
     let r = null;
@@ -8282,7 +8282,7 @@ export const store = {
       const i = state.indicacoes.find((x) => x.id === id);
       if (!i) return [];
       // Só com a referência, a IA escreveria o dispositivo de memória, e não haveria fonte a conferir.
-      if (!(i.texto || "").trim()) throw Object.assign(new Error(`«${i.referencia || "Este dispositivo"}» está sem o texto. Acrescente o texto na aba Ler e gere de novo.`), { code: "SEM_TEXTO" });
+      if (!(i.texto || "").trim()) throw Object.assign(new Error(`“${i.referencia || "Este dispositivo"}” está sem o texto. Acrescente o texto na aba Ler e gere de novo.`), { code: "SEM_TEXTO" });
       const ehJuris = i.tipo === "juris";
       const rotulo = ehJuris ? `Jurisprudência${i.tribunal ? " (" + i.tribunal + ")" : ""}` : "Lei seca";
       const texto = `${rotulo}: ${i.referencia}\n\n${i.texto || ""}`.trim();
@@ -12181,12 +12181,12 @@ export const store = {
           const dia = qs.length >= SIMULADO_MIN_QUESTOES ? escolherDiaSimulado(dias, livre, min, m.dataProva, addDays) : null;
           if (dia) simulado = { dia, n: qs.length, min, provaId: pnf.prova.id, formato, fora,
             titulo: tituloSim(qs.length, min),
-            detalhe: `Prova «${pnf.titulo}», ${NOME_FMT[formato]}` + (fora ? `. Atenção: as ${fora} de ${NOME_FMT[outro]} ficam de fora; faça-as em Simulados ▸ ${ABA_FMT[outro]}.` : ", a prova inteira."),
-            como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} filtrado pela prova, com as ${qs.length} questões.` };
-          else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = `A prova «${pnf.titulo}» (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
+            detalhe: `Prova “${pnf.titulo}”, ${NOME_FMT[formato]}` + (fora ? `. Atenção: as ${fora} de ${NOME_FMT[outro]} ficam de fora; faça-as em Simulados ▸ ${ABA_FMT[outro]}.` : ", a prova inteira."),
+            como: `O botão Abrir em Simulados já abre ${ABA_FMT[formato]} filtrado pela prova, com as ${qs.length} questões.` };
+          else if (qs.length >= SIMULADO_MIN_QUESTOES) provaFora = `A prova “${pnf.titulo}” (${qs.length} questões, ≈ ${fmtMin(min)}) não coube em nenhum dia desta semana.`;
           // provaNaoFeita() aceita 10 no total, mas o simulado usa um formato só: a parte maior
           // pode ficar abaixo de 10 (ex.: 8 de múltipla escolha + 4 de certo/errado).
-          else provaFora = `A prova «${pnf.titulo}» não entrou: tem ${mcQs.length} de múltipla escolha e ${ceQs.length} de certo/errado, e o simulado pede ${SIMULADO_MIN_QUESTOES} de um mesmo formato.`;
+          else provaFora = `A prova “${pnf.titulo}” não entrou: tem ${mcQs.length} de múltipla escolha e ${ceQs.length} de certo/errado, e o simulado pede ${SIMULADO_MIN_QUESTOES} de um mesmo formato.`;
         }
         if (!simulado) {
           const mc = state.questoes.filter((q) => !q.anulada && q.formato !== "ce");
@@ -12201,7 +12201,7 @@ export const store = {
             const formato = pool === ce ? "ce" : "mc";
             simulado = { dia, n, min, provaId: null, formato, fora: 0, titulo: tituloSim(n, min),
               detalhe: `Do seu banco, ${NOME_FMT[formato]}, distribuídas pela relevância do edital.${provaFora ? " " + provaFora : ""}`,
-              como: `«Abrir em Simulados» já abre ${ABA_FMT[formato]} com as ${n} questões distribuídas; dá para mudar antes de começar.` };
+              como: `O botão Abrir em Simulados já abre ${ABA_FMT[formato]} com as ${n} questões distribuídas; dá para mudar antes de começar.` };
           } else {
             // Sem simulado: diz o que houve com a prova importada (se houver) E por que o banco
             // também não serve.

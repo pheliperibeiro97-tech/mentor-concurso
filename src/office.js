@@ -39,7 +39,7 @@ export function formatoAntigo(f) { return { xls: ".xlsx", ppt: ".pptx", doc: ".d
 
 export async function lerOffice(file) {
   if (!file) throw erro("ARQ_INVALIDO", "Arquivo não informado.");
-  if (file.size === 0) throw erro("ARQ_VAZIO", "O arquivo chegou vazio (0 bytes). Se ele está no OneDrive ou em outra nuvem só on-line, baixe-o antes (botão direito › «Sempre manter neste dispositivo») ou espere o download e tente de novo.");
+  if (file.size === 0) throw erro("ARQ_VAZIO", "O arquivo chegou vazio (0 bytes). Se ele está no OneDrive ou em outra nuvem só on-line, baixe-o antes (botão direito › “Sempre manter neste dispositivo”) ou espere o download e tente de novo.");
   if (file.size > MAX_BYTES) throw erro("ARQ_GRANDE", `O arquivo tem ${(file.size / 1048576).toFixed(1).replace(".", ",")} MB; o limite é ${MAX_BYTES / 1048576} MB. Divida-o ou salve só as abas/slides de que precisa.`);
   if (ehCSV(file)) return lerCSV(file);
   const buf = await file.arrayBuffer();
@@ -129,7 +129,7 @@ async function lerCSV(file) {
   const sep = detectarSeparador(txt, file.name);
   const { linhas, aspasAbertas } = parseCSV(txt, sep);
   if (aspasAbertas) avisos.push("Há aspas abertas sem fechamento perto do fim: o restante foi lido como uma célula só. Confira o arquivo.");
-  if (cod !== "UTF-8") avisos.push(`Texto lido como ${cod} (o arquivo não estava em UTF-8). Se algum acento saiu trocado, salve como «CSV UTF-8».`);
+  if (cod !== "UTF-8") avisos.push(`Texto lido como ${cod} (o arquivo não estava em UTF-8). Se algum acento saiu trocado, salve como “CSV UTF-8”.`);
   const { itens, corte } = cortar(itensDaTabela(linhas).itens);
   if (corte) avisos.push(`Arquivo grande: li até a linha ${corte.ate} (limite de ${MAX_CARACTERES.toLocaleString("pt-BR")} caracteres por arquivo); ${plural(corte.fora, "linha ficou", "linhas ficaram")} de fora.`);
   const nomeSep = { ";": "ponto e vírgula", ",": "vírgula", "\t": "tabulação", "|": "barra vertical" }[sep];
@@ -205,10 +205,10 @@ async function lerXlsx(buf, nomeArq) {
     const nome = aba.getAttribute("name") || "Sem nome";
     const rel = relPorId.get(aba.getAttributeNS(NS.R, "id"));
     const oculta = /hidden/i.test(aba.getAttribute("state") || "");
-    if (!rel || rel.externo) { avisos.push(`Aba «${nome}»: não encontrada dentro do arquivo.`); continue; }
-    if (/chartsheet/i.test(rel.alvo) || rel.tipo === "chartsheet") { avisos.push(`Aba «${nome}» é só um gráfico: não lida (gráficos não são interpretados).`); continue; }
+    if (!rel || rel.externo) { avisos.push(`Aba “${nome}”: não encontrada dentro do arquivo.`); continue; }
+    if (/chartsheet/i.test(rel.alvo) || rel.tipo === "chartsheet") { avisos.push(`Aba “${nome}” é só um gráfico: não lida (gráficos não são interpretados).`); continue; }
     const xml = await zip.ler(rel.alvo);
-    if (!xml) { avisos.push(`Aba «${nome}»: conteúdo ausente no arquivo.`); continue; }
+    if (!xml) { avisos.push(`Aba “${nome}”: conteúdo ausente no arquivo.`); continue; }
     const doc = xmlDoc(xml);
     const linhas = [];
     for (const row of doc.getElementsByTagNameNS(NS.S, "row")) {
@@ -250,21 +250,21 @@ async function lerXlsx(buf, nomeArq) {
           const dd = xmlDoc(dx);
           graficos += [...dd.getElementsByTagNameNS(NS.A, "graphicData")].filter((g) => /\/chart$/.test(g.getAttribute("uri") || "")).length;
         }
-        for (const ri of await lerRels(zip, r.alvo)) if (ri.tipo === "image" && !ri.externo) imagensArq.push({ alvo: ri.alvo, local: `aba «${nome}»` });
+        for (const ri of await lerRels(zip, r.alvo)) if (ri.tipo === "image" && !ri.externo) imagensArq.push({ alvo: ri.alvo, local: `aba “${nome}”` });
       }
       if (r.tipo === "comments" || r.tipo === "threadedComment") comentarios = true;
     }
     const naoLidos = [];
     if (graficos) naoLidos.push(plural(graficos, "gráfico", "gráficos"));
     if (comentarios) naoLidos.push("comentários");
-    if (naoLidos.length) avisos.push(`Aba «${nome}»: ${listaPT(naoLidos)} não ${naoLidos.length > 1 || graficos > 1 || comentarios ? "lidos" : "lido"}.`);
+    if (naoLidos.length) avisos.push(`Aba “${nome}”: ${listaPT(naoLidos)} não ${naoLidos.length > 1 || graficos > 1 || comentarios ? "lidos" : "lido"}.`);
     const { itens: todos } = itensDaTabela(linhas);
-    if (!todos.length) { avisos.push(`Aba «${nome}»: vazia.`); continue; }
+    if (!todos.length) { avisos.push(`Aba “${nome}”: vazia.`); continue; }
     const { itens, corte } = cortar(todos, orc);
-    if (corte) avisos.push(`Aba «${nome}»: li até a linha ${corte.ate}; ${plural(corte.fora, "linha ficou", "linhas ficaram")} de fora (limite de ${MAX_CARACTERES.toLocaleString("pt-BR")} caracteres por arquivo).`);
+    if (corte) avisos.push(`Aba “${nome}”: li até a linha ${corte.ate}; ${plural(corte.fora, "linha ficou", "linhas ficaram")} de fora (limite de ${MAX_CARACTERES.toLocaleString("pt-BR")} caracteres por arquivo).`);
     if (!itens.length) continue;
     cont.abas++; cont.linhas += itens.filter((i) => /^Linha /.test(i.texto)).length;
-    secoes.push({ rotulo: `${nomeArq} · aba «${nome}»${oculta ? " (oculta)" : ""}`, itens, unidade: "linhas" });
+    secoes.push({ rotulo: `${nomeArq} · aba “${nome}”${oculta ? " (oculta)" : ""}`, itens, unidade: "linhas" });
   }
   if (cont.formulas) avisos.unshift(`${plural(cont.formulas, "fórmula", "fórmulas")}: usado o resultado salvo no arquivo (o app não recalcula)${cont.semResultado ? `; ${cont.semResultado} sem resultado ${cont.semResultado === 1 ? "ficou" : "ficaram"} em branco` : ""}.`);
   if (temMacros) avisos.unshift("Este arquivo tem macros: foram ignoradas. O app só lê os dados das células e nunca executa macros.");

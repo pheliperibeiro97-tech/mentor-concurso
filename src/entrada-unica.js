@@ -158,7 +158,7 @@ export function ligarEntradaUnica(raiz, app, abridores) {
     det.hidden = false;
     det.innerHTML = `<span class="muted small">Entendi como${escolhido ? "" : ` (${esc(deteccao.motivo)})`}:</span>
       ${opcoes.map((o) => `<button type="button" class="classif-chip${o === tipo ? " on" : ""}" data-eu-tipo="${o}">${icone(TIPOS[o].icone)} ${esc(TIPOS[o].nome)}</button>`).join("")}
-      ${parecida ? `<span class="eu-aviso small">${icone("triangle-alert")} Parecida com uma questão que você já tem: «${esc(String(parecida.enunciado).slice(0, 70))}…»</span>` : ""}`;
+      ${parecida ? `<span class="eu-aviso small">${icone("triangle-alert")} Parecida com uma questão que você já tem: “${esc(String(parecida.enunciado).slice(0, 70))}…”</span>` : ""}`;
   };
   let espera = null;
   ta.addEventListener("input", () => { rascunho = ta.value; escolhido = null; clearTimeout(espera); espera = setTimeout(desenhar, 250); });

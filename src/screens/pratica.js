@@ -732,7 +732,7 @@ function questaoHTML(st, q, formato, s) {
       cardAcoes = `
         <div class="questao-rodape">
           <button class="btn btn-ghost btn-sm" data-action="refazer" data-q="${q.id}" data-tip-pos="cima-dir" data-tip="Responder de novo. O erro continua registrado no Caderno de Erros.">${icone("refresh-cw")} Refazer</button>
-          ${ultima && ultima.id === idDesfazivel ? `<button class="btn btn-ghost btn-sm" data-action="desfazer-tentativa" data-tip-pos="cima-dir" data-tip="Apaga esta resposta como se não tivesse acontecido. É para o toque errado: «Refazer» acrescenta uma tentativa nova e mantém o erro no caderno; este apaga a última.">${icone("rotate-ccw")} Não era essa</button>` : ""}
+          ${ultima && ultima.id === idDesfazivel ? `<button class="btn btn-ghost btn-sm" data-action="desfazer-tentativa" data-tip-pos="cima-dir" data-tip="Apaga esta resposta como se não tivesse acontecido. É para o toque errado: Refazer acrescenta uma tentativa nova e mantém o erro no caderno; este apaga a última.">${icone("rotate-ccw")} Não era essa</button>` : ""}
         </div>`;
     }
   }

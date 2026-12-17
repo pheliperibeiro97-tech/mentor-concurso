@@ -482,7 +482,7 @@ export default function renderCorrecao(root, app) {
       let espelhoParaCorrecao = ehDiscursiva ? rascunho.espelho : null;
       if (espelhoParaCorrecao && enunciadoDiverge(enun, rascunho.enunOriginal)) {
         const usar = await confirmar(
-          "O enunciado foi editado após a geração. Deseja corrigir usando o espelho original mesmo assim? Para corrigir sem o espelho anterior, cancele e toque em «Desvincular espelho».",
+          "O enunciado foi editado após a geração. Deseja corrigir usando o espelho original mesmo assim? Para corrigir sem o espelho anterior, cancele e toque em Desvincular espelho.",
           { perigo: false, ok: "Usar espelho original" }
         );
         if (!usar) return;

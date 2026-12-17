@@ -179,7 +179,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   ok("com foco: o texto que NÃO fala do foco também vai para a IA", /interrupção da prescrição \(art\. 202, CC\)/.test(enviado) && /Prescrição e decadência/.test(enviado), `${corpos.length} pedido(s)`);
   ok("com foco: a IA recebe o foco como ênfase, com ordem de resumir tudo", /FOCO PEDIDO PELO ALUNO: «decadência»/.test(enviado) && /sem omitir assuntos/.test(enviado) && !/Resuma SÓ o que o conteúdo diz/.test(enviado));
   const rel = await p.evaluate(() => { const x = window.app.store.get().resumos.filter((y) => y.origem && y.origem.tipo === "ia-sintese").pop(); return x ? (x.origem.relatorio || {}).linhas || [] : []; });
-  ok("com foco: o relatório diz que o material entrou inteiro e aponta a fonte sem o assunto", rel.some((l) => /^Foco «decadência»: orientou a ênfase do resumo; o material marcado entrou inteiro/.test(l)) && rel.some((l) => /Sem nada sobre o foco, mas resumidas mesmo assim: texto\.txt/.test(l)), rel.slice(0, 3).join(" ¶ "));
+  ok("com foco: o relatório diz que o material entrou inteiro e aponta a fonte sem o assunto", rel.some((l) => /^Foco “decadência”: orientou a ênfase do resumo; o material marcado entrou inteiro/.test(l)) && rel.some((l) => /Sem nada sobre o foco, mas resumidas mesmo assim: texto\.txt/.test(l)), rel.slice(0, 3).join(" ¶ "));
   ok("com foco: a dica do campo diz que o resumo cobre tudo", /cobre sempre tudo o que você marcou/.test(desc || ""), desc);
   ok("com foco: sem erros de JavaScript", !a.erros.length, a.erros.join(" | "));
   await fechar(a);

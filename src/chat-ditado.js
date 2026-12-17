@@ -251,7 +251,7 @@ export function ligarDitado({ store, app, panel, input, ajustarAltura }) {
       }
       if (seg < MIN_SEG || !blob.size) {
         estado = "parado"; pintarBotao(); esconder();
-        toast("A gravação ficou curta demais. Toque no microfone, fale e depois toque em «Pronto».", "erro");
+        toast("A gravação ficou curta demais. Toque no microfone, fale e depois toque em Pronto.", "erro");
         return;
       }
       const meuPedido = pedido;

@@ -326,7 +326,7 @@ export default function renderConfig(root, app) {
           ${RETA_OPCOES.map((n) => `<button type="button" data-action="cfg-reta-dias" data-v="${n}" class="${retaDiasDe(cfg) === n ? "on" : ""}" aria-pressed="${retaDiasDe(cfg) === n}">${n} dias</button>`).join("")}
         </span>
         <span class="cfg-reta-depois">antes da prova</span>
-        <span class="muted small cfg-reta-ajuda">O mesmo início vale para o aviso, «Montar a semana», as sugestões de avulsas e o refino com IA.</span>
+        <span class="muted small cfg-reta-ajuda">O mesmo início vale para o aviso, <b>Montar a semana</b>, as sugestões de avulsas e o refino com IA.</span>
       </div>
       <div class="form-row">
         <label>Meta diária ${campoHM("cfg-meta-dia", cfg.metaDiariaMin, semMetas)}</label>
@@ -915,7 +915,7 @@ export default function renderConfig(root, app) {
           r = await conectarNuvem(frase, { endpoint, dica, codigo: codigo || undefined, criar: false });
         } catch (e) {
           if (e.code !== "NAO_ENCONTRADO") throw e;
-          const criar = await confirmar("Não encontrei um cofre com essa senha. Criar um cofre NOVO com os dados deste aparelho? Se você já tem um cofre em outro aparelho, cancele e preencha o «Código do cofre» (em Configurações › Sincronização, no aparelho conectado).");
+          const criar = await confirmar("Não encontrei um cofre com essa senha. Criar um cofre NOVO com os dados deste aparelho? Se você já tem um cofre em outro aparelho, cancele e preencha o Código do cofre (em Configurações › Sincronização, no aparelho conectado).");
           if (!criar) { app.refresh(); return; }
           r = await conectarNuvem(frase, { endpoint, dica, criar: true });
         }
@@ -944,7 +944,7 @@ export default function renderConfig(root, app) {
       const c = codigoDoCofre();
       if (!c) return;
       try { await navigator.clipboard.writeText(c); toast("Código copiado.", "ok"); }
-      catch (_) { toast("Não consegui copiar: use «Ver código» e copie manualmente.", "erro"); }
+      catch (_) { toast("Não consegui copiar: use Ver código e copie manualmente.", "erro"); }
     },
     "nuvem-fechar-antigo": async () => {
       const ok = await confirmar("Fechar o endereço antigo do cofre? Antes, confira que TODOS os seus aparelhos estão na versão 0.9.4 ou mais nova e sincronizaram uma vez. Depois disso, um aparelho novo só entra no cofre com a senha E o código do cofre (copie-o antes). Os aparelhos já conectados continuam funcionando normalmente.");
@@ -974,7 +974,7 @@ export default function renderConfig(root, app) {
       // do que dependa do conteúdo funciona. Dizer isso é o mínimo antes de desconectar.
       const semConteudo = store.materiaisSemConteudoLocal();
       const aviso = semConteudo.length
-        ? ` ATENÇÃO: ${semConteudo.length} ${semConteudo.length === 1 ? "material tem o texto" : "materiais têm o texto"} só no cofre e ${semConteudo.length === 1 ? "ficará inacessível" : "ficarão inacessíveis"} neste aparelho (gerar, buscar e reler a partir deles deixa de funcionar) até você reconectar. Se quiser, cancele e use «Baixar tudo» em Materiais antes.`
+        ? ` ATENÇÃO: ${semConteudo.length} ${semConteudo.length === 1 ? "material tem o texto" : "materiais têm o texto"} só no cofre e ${semConteudo.length === 1 ? "ficará inacessível" : "ficarão inacessíveis"} neste aparelho (gerar, buscar e reler a partir deles deixa de funcionar) até você reconectar. Se quiser, cancele e use Baixar tudo em Materiais antes.`
         : "";
       const ok = await confirmar("Desconectar a sincronização neste aparelho? A senha será esquecida aqui (os seus dados locais continuam intactos)." + aviso);
       if (!ok) return;

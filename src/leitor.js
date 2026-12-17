@@ -143,7 +143,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     // Lista enxuta: a citação (com a cor), o comentário discreto (cresce conforme se escreve) e
     // o «⋯», que abre o mesmo menu do clique no grifo.
     const item = (a) => `<li class="ann-item${a.estado === "revalidar" ? " ann-revalidar" : ""}" data-ann-item="${esc(a.id)}">
-        <div class="ann-cab"><span class="ann-cit cor-${esc(a.cor)}">«${esc(a.citacao.length > 160 ? a.citacao.slice(0, 158) + "…" : a.citacao)}»${a.soPdf ? ` <span class="small muted ann-so-pdf" data-tip="Grifado sobre o PDF: o texto extraído desta página não tem esse trecho (figura, tabela ou ordem diferente). Aparece pintado na vista PDF.">só no PDF</span>` : ""}</span><button type="button" class="ann-mais" data-menu-ann="${esc(a.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Ações deste grifo" title="Cor, comentar, ajustar, gerar, perguntar à IA ou apagar">${icone("ellipsis")}</button></div>
+        <div class="ann-cab"><span class="ann-cit cor-${esc(a.cor)}">“${esc(a.citacao.length > 160 ? a.citacao.slice(0, 158) + "…" : a.citacao)}”${a.soPdf ? ` <span class="small muted ann-so-pdf" data-tip="Grifado sobre o PDF: o texto extraído desta página não tem esse trecho (figura, tabela ou ordem diferente). Aparece pintado na vista PDF.">só no PDF</span>` : ""}</span><button type="button" class="ann-mais" data-menu-ann="${esc(a.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Ações deste grifo" title="Cor, comentar, ajustar, gerar, perguntar à IA ou apagar">${icone("ellipsis")}</button></div>
         ${a.estado === "revalidar" ? `<span class="small ann-aviso">${icone("triangle-alert")} O texto desta página mudou e o trecho não foi reencontrado com segurança. ${reancorandoId === a.id ? "<b>Selecione o trecho certo no texto.</b>" : `<button type="button" class="lnk" data-reancorar="${esc(a.id)}">escolher de novo</button>`}</span>` : ""}
         <textarea class="ann-nota" rows="1" data-nota="${esc(a.id)}" placeholder="Comentar…" aria-label="Comentário deste grifo">${esc(a.nota || "")}</textarea>
       </li>`;
@@ -197,10 +197,10 @@ export async function abrirLeitor(app, docId, pagina = null) {
             </dl>
           </details>
           <ul class="ann-lista">${daPagina.map(item).join("") || ""}</ul>
-          <label class="small u-mt-8 leitor-nota-rot"><b>Nota</b> sobre esta página <span class="muted">(fica no Caderno, em «Caixa de entrada», ligada ao tópico da página)</span>
+          <label class="small u-mt-8 leitor-nota-rot"><b>Nota</b> sobre esta página <span class="muted">(fica no Caderno, em <b>Caixa de entrada</b>, ligada ao tópico da página)</span>
             <textarea class="input leitor-nota-pag" rows="3" placeholder="Ex.: o prazo da apelação conta em dias úteis">${esc(rascunho)}</textarea></label>
           <button type="button" class="btn btn-soft btn-sm u-mt-4" data-nota-pagina>Guardar nota</button>
-          ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> «${esc(a.citacao.slice(0, 90))}»${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
+          ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> “${esc(a.citacao.slice(0, 90))}”${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
         </aside>
       </div>`;
     // O redesenho tira do DOM o que tinha o foco (o foco cai no <body>): devolve à página. Sem isso
@@ -229,7 +229,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
       })().catch((e) => {
         const m = String(e && e.message ? e.message : e).replace(/\.\s*$/, "");
         // Recusa explicada pelo app («Este PDF tem 120 MB…») vai como está; o resto é falha.
-        pdfErro = `${/^Este PDF /.test(m) ? m : `Não consegui abrir o PDF: ${m}`}. Leia pela vista Texto, ou use «Abrir no programa do computador» no menu do material.`;
+        pdfErro = `${/^Este PDF /.test(m) ? m : `Não consegui abrir o PDF: ${m}`}. Leia pela vista Texto, ou use Abrir no programa do computador no menu do material.`;
       });
     }
     await pdfCarregando;
@@ -372,7 +372,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
       feito = true;
       setTimeout(() => {
         try { f.contentWindow.focus(); f.contentWindow.print(); }
-        catch (_) { toast("Não consegui abrir a impressão aqui. Use «Abrir PDF» no menu do material e imprima por lá.", "erro", { duracao: 7000 }); }
+        catch (_) { toast("Não consegui abrir a impressão aqui. Use Abrir PDF no menu do material e imprima por lá.", "erro", { duracao: 7000 }); }
         limpar();
       }, 400);
     });
@@ -593,7 +593,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
       + it("menuitem", `class="leitor-gerar" data-g="gerar" title="Gerar questões ou flashcards deste trecho"`, `${icone("sparkles")} Gerar`)
       + it("menuitem", `class="leitor-gerar leitor-ia" data-g="perguntar" title="Perguntar à IA o que significa este trecho"`, `${icone("message-circle-question")} Perguntar à IA`)
       + it("menuitem", `class="leitor-menu-acao leitor-menu-apagar" data-g="apagar" title="Apagar este grifo"`, `${icone("trash-2")} Apagar`);
-    menuG.setAttribute("aria-label", `Grifo «${a.citacao.length > 60 ? a.citacao.slice(0, 58) + "…" : a.citacao}»`);
+    menuG.setAttribute("aria-label", `Grifo “${a.citacao.length > 60 ? a.citacao.slice(0, 58) + "…" : a.citacao}”`);
     menuG._id = id;
     menuG._opener = opener;
     if (opener) opener.setAttribute("aria-expanded", "true");
@@ -960,7 +960,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     rascunho = "";
     const ta = caixa.querySelector(".leitor-nota-pag");
     if (ta) ta.value = "";
-    toast("Nota guardada no Caderno, em «Caixa de entrada».", "ok");
+    toast("Nota guardada no Caderno, em Caixa de entrada.", "ok");
     return true;
   }
   // Antes de sair da página (ou fechar): nota escrita e não guardada → pergunta.

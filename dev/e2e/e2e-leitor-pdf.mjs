@@ -240,7 +240,7 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   // TECLADO no menu (padrão WAI-ARIA de menu): foco no item marcado, setas, Home/End, Esc
   const foco = () => p.evaluate(() => { const a = document.activeElement; return a ? (a.dataset.cor || a.dataset.g || a.className) : ""; });
   const roles = await p.evaluate(() => { const m = document.querySelector(".leitor-grifo-menu"); const it = [...m.querySelectorAll("button")]; return { menu: m.getAttribute("role"), todos: it.every((b) => /^menuitem/.test(b.getAttribute("role"))), tab0: it.filter((b) => b.tabIndex === 0).length, rot: m.getAttribute("aria-label") }; });
-  ok("menu: role=menu com itens menuitem/menuitemradio, um só na ordem do Tab, e rótulo com o trecho", roles.menu === "menu" && roles.todos && roles.tab0 === 1 && /^Grifo «/.test(roles.rot), JSON.stringify(roles));
+  ok("menu: role=menu com itens menuitem/menuitemradio, um só na ordem do Tab, e rótulo com o trecho", roles.menu === "menu" && roles.todos && roles.tab0 === 1 && /^Grifo “/.test(roles.rot), JSON.stringify(roles));
   const f0 = await foco();
   await p.keyboard.press("ArrowRight"); const f1 = await foco();
   await p.keyboard.press("End"); const f2 = await foco();
@@ -348,7 +348,7 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.click(".leitor-atalhos > summary"); await p.waitForTimeout(200);
   ok("abrir o expansível mostra os atalhos (inclusive Ctrl 0 e Ctrl P na vista PDF)", await p.evaluate(() => { const t = document.querySelector(".leitor-atalhos").innerText; return /F7/.test(t) && /Ctrl\s*0/.test(t) && /Ctrl\s*P/.test(t); }));
   // nota da página: «Nota» em negrito e o destino explicado
-  ok("nota da página: «Nota» em negrito e diz que fica no Caderno, em «Caixa de entrada»", await p.evaluate(() => { const l = document.querySelector(".leitor-nota-rot"); return l.querySelector("b")?.textContent === "Nota" && /Caderno, em «Caixa de entrada»/.test(l.textContent); }));
+  ok("nota da página: «Nota» em negrito e diz que fica no Caderno, em «Caixa de entrada»", await p.evaluate(() => { const l = document.querySelector(".leitor-nota-rot"); return l.querySelector("b")?.textContent === "Nota" && /Caderno, em Caixa de entrada/.test(l.textContent) && l.querySelectorAll("b")[1]?.textContent === "Caixa de entrada"; }));
   // vista Texto: clicar no grifo abre o mesmo menu; apagar por ele
   await p.click('.leitor-modo [data-modo="texto"]'); await p.waitForTimeout(400);
   await p.click(".leitor-texto mark.ann"); await p.waitForTimeout(300);

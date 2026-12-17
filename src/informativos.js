@@ -347,7 +347,7 @@ export async function baixarInformativo(trib, n) {
 export async function importarInformativoUI(app, trib, n) {
   const { toast, toastCarregando } = await import("./ui.js");
   const alvo = n || lerEstado()[trib]?.n;
-  if (!alvo) return toast(`Ainda não sei qual é a última edição (${rotuloFonte(trib)}). Toque em «Verificar».`, "erro");
+  if (!alvo) return toast(`Ainda não sei qual é a última edição (${rotuloFonte(trib)}). Toque em Verificar.`, "erro");
   const fecharCarregando = toastCarregando(`Baixando ${nomeEdicao(trib, alvo)}…`);
   let r;
   try { r = await baixarInformativo(trib, alvo); }

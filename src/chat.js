@@ -217,7 +217,7 @@ export function montarChat(store, app) {
           const av = [...a.avisos].sort((x, y) => ordem[tipo(x)] - ordem[tipo(y)]);
           return `<p><b>${esc(a.nome)}</b>: ${av.map((x) => (tipo(x) === "falta" ? `<span class="chat-aviso-falta">${esc(x)}</span>` : esc(x))).join(" ")}</p>`;
         }).join("");
-        const onde = faltou ? `<p>Para ler o que faltou, use o Estúdio de geração (Materiais › Gerar com IA › Arquivos), que tem «Ler as que faltaram». Aqui, o Mentor usa só o que foi lido.</p>` : "";
+        const onde = faltou ? `<p>Para ler o que faltou, use o Estúdio de geração (Materiais › Gerar com IA › Arquivos), que tem <b>Ler as que faltaram</b>. Aqui, o Mentor usa só o que foi lido.</p>` : "";
         return `<details class="chat-anexos-aviso${faltou ? " falta" : " leve"}"><summary>${icone(faltou ? "triangle-alert" : "info")}<span>${rot}</span></summary>${linhas}${onde}</details>`;
       })() +
       (lendoAnexos ? `<span class="chat-anexo lendo"><span class="orb orb-xs is-thinking" aria-hidden="true"></span><span class="chat-anexo-nome">${esc(lendoTxt || "Lendo o arquivo…")}</span></span>` : "");
@@ -340,7 +340,7 @@ export function montarChat(store, app) {
     // v0.25: sem IA, pedido de GERAR não pode virar uma lista de trechos (parecia resposta ao
     // pedido). Diz o que falta e o que dá para fazer sem IA.
     if (!iaDisponivel(cfg) && PEDE_GERAR.test(q)) {
-      add(`<p>Para <b>gerar</b> questões, flashcards, resumo ou mapa eu preciso de uma IA conectada. Conecte em Configurações (o Google Gemini tem chave grátis) e peça de novo.</p><p class="chat-nota">Sem IA, eu mostro trechos do seu material e dos anexos, e o «Resumo › Organizar sem IA» do Estúdio de geração junta fontes sem IA.</p>`, "bot");
+      add(`<p>Para <b>gerar</b> questões, flashcards, resumo ou mapa eu preciso de uma IA conectada. Conecte em Configurações (o Google Gemini tem chave grátis) e peça de novo.</p><p class="chat-nota">Sem IA, eu mostro trechos do seu material e dos anexos, e o <b>Resumo › Organizar sem IA</b> do Estúdio de geração junta fontes sem IA.</p>`, "bot");
       return;
     }
     if (iaDisponivel(cfg)) {
@@ -412,7 +412,7 @@ export function montarChat(store, app) {
     const falam = foco && cmd.acao !== "criar_resumo" ? await anexosFalamDe(store, foco, foto) : true;
     if (!vivo()) return;
     if (!falam) {
-      add(`<p>Nenhum dos arquivos anexados fala de <b>${esc(foco)}</b>, então não vou gerar sobre isso a partir deles.</p><p class="chat-nota">Para usar o conteúdo dos anexos, peça sem o assunto (por exemplo, «crie 5 questões destes arquivos»). Para outro assunto, anexe o material dele ou tire os anexos.</p>`, "bot");
+      add(`<p>Nenhum dos arquivos anexados fala de <b>${esc(foco)}</b>, então não vou gerar sobre isso a partir deles.</p><p class="chat-nota">Para usar o conteúdo dos anexos, peça sem o assunto (por exemplo, “crie 5 questões destes arquivos”). Para outro assunto, anexe o material dele ou tire os anexos.</p>`, "bot");
       return;
     }
     propor({ ...cmd, resumo: resumoPropostaAnexos(cmd.acao, cmd.params, foto) }, foto);
@@ -459,10 +459,10 @@ export function montarChat(store, app) {
       <div class="chat-acao-btns chat-fonte-curta-opcoes">
         ${t.botoes.map((b) => `<button class="btn btn-sm ${b.cls} chat-fc-${b.v}" data-v="${b.v}"${b.comp ? ` aria-label="${esc(`${b.rot}: ${b.comp}`)}"` : b.desc ? ` title="${esc(b.desc)}"` : ""}>${b.comp ? `<span class="chat-fc-rot">${esc(b.rot)}</span><small class="chat-fc-comp">${esc(b.comp)}</small>` : esc(b.rotCurto || b.rot)}</button>`).join("")}
       </div>
-      <p class="chat-nota chat-fonte-curta-det chat-fc-fontes-dica">«Acrescentar fontes»: ${esc(t.fontesCurto)}</p>
+      <p class="chat-nota chat-fonte-curta-det chat-fc-fontes-dica"><b>Acrescentar fontes</b>: ${esc(t.fontesCurto)}</p>
       <details class="chat-fc-detalhes"><summary>${icone("chevron-right")} Ver detalhes</summary>
         <p class="chat-nota chat-fonte-curta-det">${esc(t.explicacao)}</p>${t.det ? `<p class="chat-nota chat-fonte-curta-det">${esc(t.det)}</p>` : ""}
-        <p class="chat-nota chat-fonte-curta-det">«Acrescentar fontes»: ${esc(t.fontes)}</p>
+        <p class="chat-nota chat-fonte-curta-det"><b>Acrescentar fontes</b>: ${esc(t.fontes)}</p>
       </details>`;
     btns.replaceWith(box);
     msgs.scrollTop = msgs.scrollHeight;
@@ -487,11 +487,11 @@ export function montarChat(store, app) {
         const pedido = `crie ${n} flashcards${alvo ? ` de ${alvo}` : ""}`;
         input.value = pedido;
         ajustarAltura();
-        fim(`<span class="chat-nota">Nada foi criado. Anexe mais arquivos pelo clipe e envie «${esc(pedido)}»: os anexos desta conversa continuam e somam-se aos novos.</span>`, "Pediu para acrescentar fontes: não criei nada.");
+        fim(`<span class="chat-nota">Nada foi criado. Anexe mais arquivos pelo clipe e envie “${esc(pedido)}”: os anexos desta conversa continuam e somam-se aos novos.</span>`, "Pediu para acrescentar fontes: não criei nada.");
         inputArq.click();
         return;
       }
-      fim(`<span class="chat-nota">Nada foi criado. Abri «Várias fontes» com a fonte deste pedido já marcada: as que você marcar somam-se a ela.</span>`, "Pediu para acrescentar fontes: não criei nada.");
+      fim(`<span class="chat-nota">Nada foi criado. Abri <b>Várias fontes</b> com a fonte deste pedido já marcada: as que você marcar somam-se a ela.</span>`, "Pediu para acrescentar fontes: não criei nada.");
       const { abrirSeletorEscopo } = await import("./screens/seletor-escopo.js");
       fechar();
       abrirSeletorEscopo(app, { tipo: "flashcards", varias: true, preSel: (fc.origem && fc.origem.preSel) || [], n, dificuldade: fc.plano.dificuldade });
@@ -944,8 +944,8 @@ function itensEnvio(store, { nFalas = null, nAnt = 0, nTrechos = null, web = fal
       ? `<b>A conversa recente:</b> a sua mensagem e até ${L.mensagens} falas anteriores (no máximo ${milhar(L.charsConversa)} caracteres). Ações do app vão como nota curta.`
       : `<b>A conversa recente:</b> a sua mensagem e ${plural(nFalas, "fala anterior", "falas anteriores")} (no máximo ${L.mensagens} e ${milhar(L.charsConversa)} caracteres). Ações do app vão como nota curta.`,
     `<b>Do começo da conversa,</b> só os seus pedidos, encurtados (até ${L.charsResumo} caracteres)${nAnt ? `: ${plural(nAnt, "fala ficou", "falas ficaram")} de fora por inteiro` : ""}. A conversa completa fica salva no app (e na sua nuvem, se a sincronização estiver ligada).`,
-    `<b>Um panorama do seu estudo</b> (até ${milhar(6000)} caracteres): concurso e data da prova, metas e tempo feito, cobertura do edital, acerto, cobertura e tempo por disciplina, até 8 tópicos mais fracos, revisões e flashcards vencidos, simulados, quando você rende mais, tarefas de hoje e a memória do Mentor sobre você. A proposta da semana não vai, salvo com a etiqueta «Conversando sobre» ativa.`,
-    assunto ? `<b>${esc(assunto.rotulo.charAt(0).toUpperCase() + assunto.rotulo.slice(1))}</b> (${milhar(assunto.n)} caracteres), porque a etiqueta «Conversando sobre» estava ativa.` : "",
+    `<b>Um panorama do seu estudo</b> (até ${milhar(6000)} caracteres): concurso e data da prova, metas e tempo feito, cobertura do edital, acerto, cobertura e tempo por disciplina, até 8 tópicos mais fracos, revisões e flashcards vencidos, simulados, quando você rende mais, tarefas de hoje e a memória do Mentor sobre você. A proposta da semana não vai, salvo com a etiqueta <b>Conversando sobre</b> ativa.`,
+    assunto ? `<b>${esc(assunto.rotulo.charAt(0).toUpperCase() + assunto.rotulo.slice(1))}</b> (${milhar(assunto.n)} caracteres), porque a etiqueta <b>Conversando sobre</b> estava ativa.` : "",
     nTrechos == null
       ? `<b>Trechos</b> do seu material ou dos anexos ligados à pergunta (até 6), nunca o material inteiro.`
       : nTrechos
@@ -954,7 +954,7 @@ function itensEnvio(store, { nFalas = null, nAnt = 0, nTrechos = null, web = fal
     `<b>Antes, para saber se é um pedido de ação:</b> a mensagem, as últimas ${L.roteadorFalas} falas (até ${milhar(L.roteadorChars)} caracteres) e os nomes de até 60 tópicos, materiais e resumos, além dos nomes dos anexos.`,
     temIndice ? `<b>Busca por significado:</b> o texto da busca também vai ao Google para achar os trechos.` : "",
     web ? `<b>Buscar na web ligada:</b> o Gemini pesquisa a pergunta na Busca Google.` : "",
-    `Nada é criado nem alterado no app sem o seu «Confirmar».`,
+    `Nada é criado nem alterado no app sem o seu Confirmar.`,
   ].filter(Boolean);
 }
 function htmlEnvio(itens) {
@@ -989,7 +989,7 @@ function avisoTamanho(acao, arquivos) {
 function comoUsaAnexos(acao, params, arquivos) {
   if (acao === "criar_resumo") return "O resumo lê o texto inteiro dos anexos, em partes se for grande.";
   const foco = focoDoPedido(params, arquivos);
-  if (foco) return `Uso só os trechos dos anexos que falam de «${foco}».`;
+  if (foco) return `Uso só os trechos dos anexos que falam de “${foco}”.`;
   const total = Object.values(arquivos).reduce((n, a) => n + (a.texto || "").length, 0);
   return total <= 48000
     ? "Os anexos cabem inteiros no pedido à IA."
@@ -1142,7 +1142,7 @@ function msgInicial(store, rota) {
           cap(`Resuma ${t0}`, "Resumo de um tópico, dos seus erros ou dos flashcards"),
           cap(`Faça um mapa mental de ${t0}`, "Mapa mental de um tópico"),
           `<button class="chat-cap" data-anexar title="Escolher arquivos para anexar">De arquivos que você anexar <span class="chat-cap-nota">pelo clipe ao lado do campo, ou arrastando para cá</span></button>`,
-          `<button class="chat-cap" data-estudio title="Abre o Estúdio de geração em «Várias fontes»">De vários materiais já salvos de uma vez <span class="chat-cap-nota">abre o Estúdio de geração, com mais ajustes</span></button>`,
+          `<button class="chat-cap" data-estudio title="Abre o Estúdio de geração em Várias fontes">De vários materiais já salvos de uma vez <span class="chat-cap-nota">abre o Estúdio de geração, com mais ajustes</span></button>`,
         ], `<p class="chat-cap-rod">Anexos: PDF, Word, Excel, CSV, PowerPoint, texto e imagem (PDF escaneado e imagem precisam da IA). Valem só nesta conversa, não são salvos no app nem enviados à nuvem; à IA vão só os trechos usados.</p>`)}
         ${grupo("calendar", "Organizar", "Tarefas, revisões, lembretes, metas", [
           cap("Adicione a tarefa ", "Tarefa no Planejamento"),

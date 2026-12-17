@@ -183,6 +183,12 @@ export function aspasDeExibicao(s) {
   return String(s).replace(/«\s*/g, "“").replace(/\s*»/g, "”");
 }
 
+// Frente 68 (D-68b): nas Novidades, nome de item do app vai entre ** no texto do item e sai em negrito. Roda
+// DEPOIS do esc, então só vira <b> o que o próprio changelog marcou.
+export function negritoNovidade(s) {
+  return String(s).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+}
+
 // Escapa HTML para inserção segura em innerHTML.
 export function esc(s) {
   if (s === null || s === undefined) return "";

@@ -161,7 +161,7 @@ function umaHTML(itens, vis, pv, ad) {
         </button>
         <button type="button" class="btn btn-ghost" data-action="pv-prox" ${pos >= vis.length - 1 ? "disabled" : ""} aria-label="Próxima">Próxima ${icone("chevron-right")}</button>
       </div>
-      <p class="pv-dica">Setas <kbd>←</kbd> <kbd>→</kbd> para navegar. Clique em «${flex(ad, "Incluída", "Incluído")}» para deixar de fora e já ir para a próxima.</p>
+      <p class="pv-dica">Setas <kbd>←</kbd> <kbd>→</kbd> para navegar. Clique em “${flex(ad, "Incluída", "Incluído")}” para deixar de fora e já ir para a próxima.</p>
     </div>`;
 }
 
