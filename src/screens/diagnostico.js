@@ -367,7 +367,7 @@ function semanaHTML(r) {
       .join("")}</dl>
     <details class="cad-como-feito acp-semana-ia-recebe no-print" ${semanaIaInfoAberta ? "open" : ""}>
       <summary>${icone("info")} O que a IA recebe?</summary>
-      <p>Só quando você clica em «Explicar com IA», o app envia ao provedor de IA configurado <b>exatamente o que este cartão mostra</b>: o período do título (datas e dia da semana) e as linhas abaixo dele. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
+      <p>Só quando você clica em <b>Explicar com IA</b>, o app envia ao provedor de IA configurado <b>exatamente o que este cartão mostra</b>: o período do título (datas e dia da semana) e as linhas abaixo dele. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
       <p>A resposta volta como sugestão: um comentário e até 3 ajustes, cada um com um link para onde você faz a mudança. Nada é gravado nem muda no seu plano.</p>
     </details>
     ${ia}

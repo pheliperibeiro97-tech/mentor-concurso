@@ -142,7 +142,7 @@ function reviewHTML(store, topico) {
     : "";
   const conteudo = material && material.pendente
     ? `<div class="revtop-sem-fonte">
-        <p class="muted u-m-0 u-mb-12">O material deste tópico («${esc(material.titulo || "material")}») está no seu cofre e ainda não foi baixado neste aparelho. Baixe para reler o trecho aqui, ou avalie de memória pelos botões abaixo.</p>
+        <p class="muted u-m-0 u-mb-12">O material deste tópico (“${esc(material.titulo || "material")}”) está no seu cofre e ainda não foi baixado neste aparelho. Baixe para reler o trecho aqui, ou avalie de memória pelos botões abaixo.</p>
         <button class="btn btn-ghost btn-sm" data-action="baixar-material-topico" data-ids="${esc((material.docIds || []).join(","))}">${icone("cloud")} Baixar o material deste tópico</button>
       </div>`
     : material
@@ -307,7 +307,7 @@ function bindReview(root, app, store, topico) {
       const r = await pedirNumero("Quantos flashcards a IA deve gerar?", { padrao: 5, min: 1, max: 30, nivel: true });
       if (!r) return;
       const { n, dificuldade } = r;
-      const rot = extraTopicos.length ? `de «${(topico.nome || "tópico").slice(0, 30)}» + ${extraTopicos.length}` : `do tópico «${(topico.nome || "tópico").slice(0, 40)}»`;
+      const rot = extraTopicos.length ? `de “${(topico.nome || "tópico").slice(0, 30)}” + ${extraTopicos.length}` : `do tópico “${(topico.nome || "tópico").slice(0, 40)}”`;
       const lote = store.iniciarLoteGeracao(rot);
       const cs = await comOcupado(() => store.gerarFlashcardsDeTopicos(topico.id, fonteExport(store, topico), extraTopicos, n, dificuldade), { botao: el, msg: "Gerando flashcards (tópico + avaliação)…" });
       store.encerrarLoteGeracao();
@@ -321,7 +321,7 @@ function bindReview(root, app, store, topico) {
       if (!r) return;
       const { n, dificuldade } = r;
       const ce = r.formato === "ce";
-      const rot = extraTopicos.length ? `de «${(topico.nome || "tópico").slice(0, 30)}» + ${extraTopicos.length}` : `do tópico «${(topico.nome || "tópico").slice(0, 40)}»`;
+      const rot = extraTopicos.length ? `de “${(topico.nome || "tópico").slice(0, 30)}” + ${extraTopicos.length}` : `do tópico “${(topico.nome || "tópico").slice(0, 40)}”`;
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(() => store.gerarQuestoesDeTopicos(topico.id, fonteExport(store, topico), extraTopicos, n, dificuldade, r.formato), { botao: el, msg: ce ? "Gerando itens Certo/Errado…" : "Gerando questões (tópico + avaliação)…" });
       store.encerrarLoteGeracao();

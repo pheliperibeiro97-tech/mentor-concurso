@@ -264,8 +264,8 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     // Onda 6: anotações de leitura (grifos e comentários sobre o texto do material).
     anotacoes: { titulo: "Anotações de leitura", kpi: { val: (dos.anotacoes || []).length, label: "anotações", tip: "Ver as anotações de leitura deste tópico" }, print: "",
       corpo: (dos.anotacoes || []).length
-        ? dos.anotacoes.map((a) => { const doc = st.documentos.find((x) => x.id === a.docId); return `<button class="mini-item mini-link" data-action="abrir-anotacao" data-doc="${esc(a.docId)}" data-pag="${a.pagina}" data-tip-pos="cima-esq" data-tip="Abrir no leitor"><span class="mini-txt"><i class="ann-dot cor-${esc(a.cor)}"></i> «${esc(corta(a.citacao, 80))}»${a.nota ? `: ${esc(corta(a.nota, 60))}` : ""}</span><span class="mini-meta muted">${doc ? esc(corta(doc.titulo, 30)) + " · " : ""}pág. ${a.pagina}${a.estado === "revalidar" ? " · a revalidar" : ""}</span></button>`; }).join("")
-        : vazioMini("Nenhuma anotação de leitura. Em Materiais, use «Ler e anotar».") },
+        ? dos.anotacoes.map((a) => { const doc = st.documentos.find((x) => x.id === a.docId); return `<button class="mini-item mini-link" data-action="abrir-anotacao" data-doc="${esc(a.docId)}" data-pag="${a.pagina}" data-tip-pos="cima-esq" data-tip="Abrir no leitor"><span class="mini-txt"><i class="ann-dot cor-${esc(a.cor)}"></i> “${esc(corta(a.citacao, 80))}”${a.nota ? `: ${esc(corta(a.nota, 60))}` : ""}</span><span class="mini-meta muted">${doc ? esc(corta(doc.titulo, 30)) + " · " : ""}pág. ${a.pagina}${a.estado === "revalidar" ? " · a revalidar" : ""}</span></button>`; }).join("")
+        : vazioMini("Nenhuma anotação de leitura. Em Materiais, use Ler e anotar.") },
     // Onda 6: o resto do "conhecimento conectado" do tópico num lugar só.
     aulas: { titulo: "Aulas do cursinho", kpi: { val: (dos.aulas || []).length, label: "aulas", tip: "Ver as aulas que cobrem este tópico" }, print: "",
       corpo: (dos.aulas || []).length
@@ -378,7 +378,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     // Estúdio com as fontes do tópico já marcadas (e o resultado escolhido lá dentro).
     "dossie-gerar": () => {
       const tp = store.get().topicos.find((x) => x.id === topicoId);
-      abrirSeletorEscopo(app, { tipo: "resumo", titulo: `Gerar de «${String((tp && tp.nome) || "tópico").slice(0, 50)}»`, escolherTipo: true, topicoId, varias: true });
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: `Gerar de “${String((tp && tp.nome) || "tópico").slice(0, 50)}”`, escolherTipo: true, topicoId, varias: true });
     },
     "abrir-mapa": (el) => { const m = store.get().mapasMentais.find((x) => x.id === el.getAttribute("data-id")); if (m) abrirMapaCompleto(store, app, m); },
     imprimir: async () => {

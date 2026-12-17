@@ -1224,7 +1224,7 @@ async function bootstrap() {
     const d = (ev && ev.detail) || {};
     if (d.fase === "baixando") {
       if (fecharAvisoConteudo) fecharAvisoConteudo();
-      fecharAvisoConteudo = toastCarregando(`Baixando «${String(d.titulo || "material").slice(0, 46)}»…`);
+      fecharAvisoConteudo = toastCarregando(`Baixando “${String(d.titulo || "material").slice(0, 46)}”…`);
     } else if (d.fase === "fim") {
       if (fecharAvisoConteudo) { fecharAvisoConteudo(); fecharAvisoConteudo = null; }
       // `silencioso`: quem pediu já mostra a própria mensagem (o leitor, Etapa 4 M9) — uma só.

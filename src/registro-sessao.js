@@ -58,7 +58,7 @@ export async function perguntarConcluirFoco(store, missaoId) {
   const m = tarefaEmFocoPendente(store, missaoId);
   if (!m) return false;
   const nome = String(m.titulo || m.texto || "esta tarefa");
-  const r = await escolher(`Concluir a tarefa «${nome.length > 80 ? nome.slice(0, 78) + "…" : nome}»?`, [
+  const r = await escolher(`Concluir a tarefa “${nome.length > 80 ? nome.slice(0, 78) + "…" : nome}”?`, [
     { label: "Agora não", value: "nao" },
     { label: "Sim, concluir", value: "sim", cls: "btn-primary" },
   ]);
@@ -156,7 +156,7 @@ export function abrirPropostaSessao(store, app) {
         toast(`Sessão registrada: ${fmtTempo(p.tempoSeg)}${t ? ` em ${nomeCurto(t.nome)}` : ""}.`, "ok", {
           acaoLabel: "Desfazer",
           duracao: 7000,
-          onAcao: () => { store.removerSessao(s.id); toast("Registro desfeito. O tempo não volta ao cronômetro; registre de novo pelo botão «Registrar sessão» se quiser.", "ok"); },
+          onAcao: () => { store.removerSessao(s.id); toast("Registro desfeito. O tempo não volta ao cronômetro; registre de novo pelo botão Registrar sessão se quiser.", "ok"); },
         });
         celebrarMeta(store, metaAntes);
         if (missaoFoco) setTimeout(() => perguntarConcluirFoco(store, missaoFoco), 350);

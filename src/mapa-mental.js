@@ -26,7 +26,7 @@ export async function abrirMapaCompleto(store, app, mapa, opts = {}) {
           if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards do mapa");
           const r = await pedirNumero("Quantos flashcards a IA deve gerar deste mapa?", { padrao: 8, min: 1, max: 30, nivel: true });
           if (!r) return;
-          const rot = `do mapa «${(mapa.titulo || "mapa").slice(0, 40)}»`;
+          const rot = `do mapa “${(mapa.titulo || "mapa").slice(0, 40)}”`;
           const lote = store.iniciarLoteGeracao(rot);
           const fc = await comOcupado(() => store.gerarFlashcardsDeMapa(mapa.id, r.n, r.dificuldade), { msg: "Gerando flashcards com a IA…" });
           store.encerrarLoteGeracao();
@@ -42,7 +42,7 @@ export async function abrirMapaCompleto(store, app, mapa, opts = {}) {
           const r = await pedirNumero("Quantas questões a IA deve gerar deste mapa?", { padrao: 5, min: 1, max: 30, nivel: true, formato: true });
           if (!r) return;
           const ce = r.formato === "ce";
-          const rot = `do mapa «${(mapa.titulo || "mapa").slice(0, 40)}»`;
+          const rot = `do mapa “${(mapa.titulo || "mapa").slice(0, 40)}”`;
           const lote = store.iniciarLoteGeracao(rot);
           const qs = await comOcupado(() => (ce ? store.gerarQuestoesCEDeMapa(mapa.id, r.n, r.dificuldade) : store.gerarQuestoesDeMapa(mapa.id, r.n, r.dificuldade)), { msg: ce ? "Gerando itens Certo/Errado com a IA…" : "Gerando questões com a IA…" });
           store.encerrarLoteGeracao();

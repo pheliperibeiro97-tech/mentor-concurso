@@ -64,7 +64,7 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
     if (cadernoId && cadernoId !== st.config.notaRapidaCaderno) store.setConfig({ notaRapidaCaderno: cadernoId });
     fechar();
     const cad = store.cadernos().find((c) => c.id === (r && r.cadernoId));
-    toast(`Nota guardada${cad ? ` em «${cad.nome}»` : ""}.`, "ok");
+    toast(`Nota guardada${cad ? ` em “${cad.nome}”` : ""}.`, "ok");
     if (app.rotaAtual === "resumos") app.refresh();
   };
   document.addEventListener("keydown", teclas, true);

@@ -139,7 +139,7 @@ export default function renderMentor(root, app) {
       fecharMenus();
       focoDepois = `.mt-it[data-k="${k}"] [data-action="mt-desfazer"]`;
       app.refresh(); aplicarFoco(root);
-      toast("Item tirado da proposta. «Desfazer» o devolve.");
+      toast("Item tirado da proposta. Use Desfazer para devolvê-lo.");
     },
     "mt-desfazer": (el) => {
       const k = el.getAttribute("data-k");
@@ -358,7 +358,7 @@ function resultadoHTML() {
     <span class="mt-resultado-ico" aria-hidden="true">${icone(r.falhas.length ? "triangle-alert" : "circle-check")}</span>
     <div class="mt-resultado-tx">
       <p><b>${r.n ? `${plural(r.n, "item aplicado", "itens aplicados")}.` : "Nada foi aplicado."}</b>${r.partes.length ? ` ${esc(r.partes.join(" · "))}.` : ""}</p>
-      ${r.falhas.length ? `<p>${r.falhas.length === 1 ? "Não entrou" : `Não entraram ${r.falhas.length}`}: ${r.falhas.map((f) => `«${esc(f.titulo)}» (${esc(f.motivo)})`).join("; ")}.</p>` : ""}
+      ${r.falhas.length ? `<p>${r.falhas.length === 1 ? "Não entrou" : `Não entraram ${r.falhas.length}`}: ${r.falhas.map((f) => `“${esc(f.titulo)}” (${esc(f.motivo)})`).join("; ")}.</p>` : ""}
     </div>
     <button class="lnk" data-action="mt-resultado-ok">Ok</button>
   </div>`;
@@ -402,7 +402,7 @@ function propostaHTML(store, plano, hoje, iaOn) {
   const entram = todos.filter((x) => !x.fora);
   const pri = prioridades(plano);
   return `<div class="mt-prop-cab"><h2 class="mt-sec-t" id="mt-prop-t">Proposta para esta semana</h2><span class="muted small">${entram.length === todos.length ? plural(todos.length, "item", "itens") : `${entram.length} de ${todos.length} itens`}</span></div>
-    <p class="mt-cont">${entram.length ? esc(composicao(entram)) : todos.length ? "Você tirou todos os itens. Devolva algum em «Ver e ajustar os itens»." : "O Mentor não propôs ações desta vez."}</p>
+    <p class="mt-cont">${entram.length ? esc(composicao(entram)) : todos.length ? "Você tirou todos os itens. Devolva algum em Ver e ajustar os itens." : "O Mentor não propôs ações desta vez."}</p>
     ${pri.length ? `<ol class="mt-pri">${pri.map((p) => `<li><b>${esc(p.titulo)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ""}</li>`).join("")}</ol>` : ""}
     ${avisosPropostaHTML(store, plano, todos)}
     <div class="mt-acoes">
@@ -434,7 +434,7 @@ function ajustarHTML(store, plano, hoje, iaOn) {
     const c = conf[x.k];
     if (!c || x.fora) return "";
     const l = [];
-    if (c.repete) l.push(`Repete «${esc(c.repete.titulo)}», já agendada para ${c.repete.rotulo}`);
+    if (c.repete) l.push(`Repete “${esc(c.repete.titulo)}”, já agendada para ${c.repete.rotulo}`);
     if (c.excede) l.push(`Passa do seu tempo do dia: ${c.excede.rotulo} fica com ${fmtDur(c.excede.totalMin)} de ${fmtDur(c.excede.capacidadeMin)}`);
     return `<em class="mt-alerta">${icone("triangle-alert")} ${l.join(" · ")}</em>`;
   };
@@ -443,7 +443,7 @@ function ajustarHTML(store, plano, hoje, iaOn) {
       ${x.tipo !== "metas" ? `<button type="button" role="menuitem" data-action="mt-trocar" data-k="${x.k}"${iaOn ? "" : ` disabled title="Precisa de uma IA conectada"`}>${icone("refresh-cw")} Pedir outra${iaOn ? "" : " (precisa de IA)"}</button>` : ""}
       <button type="button" role="menuitem" class="perigo" data-action="mt-tirar" data-k="${x.k}">${icone("x")} Tirar da proposta</button>
     </div>`;
-  const dias = (x) => `<div class="mt-dias" role="radiogroup" aria-label="Dia da tarefa «${esc(x.titulo)}»">
+  const dias = (x) => `<div class="mt-dias" role="radiogroup" aria-label="Dia da tarefa “${esc(x.titulo)}”">
       ${[["", "Sem dia"], ...proximosDias(hoje).map((d) => [d, `${d === hoje ? "Hoje" : diaCurto(d)} ${dm(d)}`])].map(([d, rot]) => `<button type="button" role="radio" aria-checked="${(x.dia || "") === d}" data-action="mt-dia-set" data-k="${x.k}" data-dia="${d}">${rot}</button>`).join("")}
       <button type="button" class="lnk mt-dias-x" data-action="mt-dia-fechar" data-k="${x.k}">Fechar</button>
     </div>`;
@@ -453,7 +453,7 @@ function ajustarHTML(store, plano, hoje, iaOn) {
     return `<div class="mt-it${x.fora ? " fora" : ""}${esperando ? " trocando" : ""}" data-k="${x.k}">
       <div class="mt-it-tx"><b>${esc(tit)}</b><span>${esperando ? `<span class="orb orb-xs is-thinking" aria-hidden="true"></span> Pedindo outra opção à IA…` : x.fora ? (x.tiradoPeloApp ? `O app tirou: ${esc(x.tiradoPeloApp)}` : "Você tirou este item") : esc(x.motivo)}</span>${alerta(x)}</div>
       ${x.fora
-        ? `<button type="button" class="lnk mt-desfazer" data-action="mt-desfazer" data-k="${x.k}" aria-label="Desfazer: devolver «${esc(x.titulo)}» à proposta">Desfazer</button>`
+        ? `<button type="button" class="lnk mt-desfazer" data-action="mt-desfazer" data-k="${x.k}" aria-label="Desfazer: devolver “${esc(x.titulo)}” à proposta">Desfazer</button>`
         : `<button type="button" class="mt-it-m${menuAberto === x.k ? " on" : ""}" data-action="mt-menu" data-k="${x.k}" aria-label="Mais opções: ${esc(x.titulo)}" aria-haspopup="menu" aria-expanded="${menuAberto === x.k}"${esperando ? " disabled" : ""}>${icone("ellipsis")}</button>`}
       ${menuAberto === x.k && !x.fora ? menu(x) : ""}
       ${diaAberto === x.k && !x.fora ? dias(x) : ""}
@@ -489,7 +489,7 @@ function abrirConfirmacao(app) {
     if (!pl) { fechar(); return; }
     const d = destinos(pl, hoje, discDoTopico, st().disciplinas, store.agendaMentor());
     const linha = (l) => {
-      if (l.tipo !== "flashcards") return `<li>${icone(l.ico)}<b>${esc(l.titulo)}</b><em>${esc(l.qtd)}</em>${l.detalhe ? `<small>${esc(l.detalhe)}</small>` : ""}${l.alerta ? `<small class="mt-alerta">${icone("triangle-alert")} ${esc(l.alerta)}. Dá para mudar em «Voltar e ajustar».</small>` : ""}</li>`;
+      if (l.tipo !== "flashcards") return `<li>${icone(l.ico)}<b>${esc(l.titulo)}</b><em>${esc(l.qtd)}</em>${l.detalhe ? `<small>${esc(l.detalhe)}</small>` : ""}${l.alerta ? `<small class="mt-alerta">${icone("triangle-alert")} ${esc(l.alerta)}. Dá para mudar em <b>Voltar e ajustar</b>.</small>` : ""}</li>`;
       const b = l.baralho;
       if (b.modo === "auto") return `<li>${icone(l.ico)}<b>Flashcards · ${esc(b.disc.nome)}</b><em>${l.qtd}</em><small>baralho da disciplina ${esc(b.origem)}, de onde saem</small></li>`;
       const opc = b.opcoes.map((o) => `<button type="button" role="radio" aria-checked="${!!(b.disc && b.disc.id === o.id)}" class="${b.disc && b.disc.id === o.id ? "on" : ""}" data-baralho="${esc(o.id)}">${esc(o.nome)}</button>`).join("");
@@ -501,7 +501,7 @@ function abrirConfirmacao(app) {
     const google = st().config.iaProvider === "gemini" ? "ao Google" : "à IA";
     ov.innerHTML = `<div class="modal mt-conf-modal" role="dialog" aria-modal="true" aria-labelledby="mt-conf-t">
       <p class="mt-conf-t" id="mt-conf-t">Aplicar ${plural(d.n, "item", "itens")}?</p>
-      <p class="muted small mt-conf-s">Ao tocar em «Aplicar», isto entra nos destinos abaixo. Até lá, só a proposta fica salva no app, com os seus ajustes.</p>
+      <p class="muted small mt-conf-s">Ao tocar em <b>Aplicar</b>, isto entra nos destinos abaixo. Até lá, só a proposta fica salva no app, com os seus ajustes.</p>
       <p class="mt-modo">${esc(autoTexto(store, pl))}</p>
       <ul class="mt-conf-l">${d.linhas.map(linha).join("")}</ul>
       <p class="mt-conf-n">Os flashcards, as questões e os resumos já foram escritos pela IA na análise; aplicar não envia nada ${google}. Cada item entra com o selo de origem. Se algum não puder ser gravado, os outros entram, e o que falhou é dito pelo nome.</p>
@@ -590,10 +590,10 @@ function conversarSobreProposta(app) {
     limite: LIMITE_RESUMO_CHAT,
     saudacao: () => `<div class="chat-boas chat-ctx">
       <p class="chat-ctx-t">Sobre a proposta desta semana</p>
-      <p class="chat-ctx-p">Vejo a proposta que está na tela: ${plural(n, "item", "itens")}${p1 ? `, com «${esc(p1)}» em primeiro` : ""}. Posso explicar uma escolha ou sugerir mudanças; para mudar um item, use «Ver e ajustar os itens». Nada muda sem o seu ok.</p>
+      <p class="chat-ctx-p">Vejo a proposta que está na tela: ${plural(n, "item", "itens")}${p1 ? `, com “${esc(p1)}” em primeiro` : ""}. Posso explicar uma escolha ou sugerir mudanças; para mudar um item, use <b>Ver e ajustar os itens</b>. Nada muda sem o seu ok.</p>
       <p class="chat-ctx-s">Perguntas comuns</p>
       <div class="chat-sugestoes">
-        ${p1 ? chip(`Por que «${p1}» vem primeiro na proposta?`, `Por que ${p1} primeiro?`, "message-square") : ""}
+        ${p1 ? chip(`Por que “${p1}” vem primeiro na proposta?`, `Por que ${p1} primeiro?`, "message-square") : ""}
         ${chip("Pela proposta desta semana, o que faço primeiro amanhã?", "O que faço primeiro amanhã?", "calendar")}
         ${chip("Dá para cumprir a proposta desta semana com menos tempo? O que cortar primeiro?", "Dá para fazer com menos tempo?", "clock-3")}
       </div>
@@ -615,7 +615,7 @@ function autonomiaHTML(store) {
       ${Object.entries(NIVEIS).map(([k, v]) => `<button type="button" role="radio" aria-checked="${k === nivel}" class="aut-nivel${k === nivel ? " on" : ""}" data-action="aut-nivel" data-nivel="${k}"><b>${esc(v.nome)}</b><span class="small muted">${esc(v.desc)}</span></button>`).join("")}
     </div>
     ${nivel === "autonomo" ? `<div class="aut-tipos small"><span class="muted">Pode aplicar sozinho:</span> ${Object.entries(TIPOS_PLANO).map(([k, v]) => `<label class="inline"><input type="checkbox" data-action="aut-tipo" data-tipo="${k}" ${tipos.has(k) ? "checked" : ""}/> ${esc(v)}</label>`).join(" ")}</div>` : ""}
-    <label class="inline small aut-checkin"><input type="checkbox" data-action="aut-checkin" ${cfg.mentorCheckinDesligado ? "" : "checked"}/> Check-in no Hoje: uma faixa discreta por dia, com uma sugestão e «Dispensar»</label>
+    <label class="inline small aut-checkin"><input type="checkbox" data-action="aut-checkin" ${cfg.mentorCheckinDesligado ? "" : "checked"}/> Check-in no Hoje: uma faixa discreta por dia, com uma sugestão e <b>Dispensar</b></label>
     ${hist.length ? `<div class="aut-hist u-mt-8"><div class="small"><b>O que o Mentor aplicou sozinho</b></div><ul class="mem-lista">${hist.map((h) => `<li class="mem-item"><span class="small">${data(h.em)} · ${h.criados.length} ${h.criados.length === 1 ? "item" : "itens"} (${[...new Set(h.criados.map((c) => TIPOS_PLANO[c.tipo]))].map(esc).join(", ")})${h.resumo ? ` · <span class="muted">${esc(h.resumo)}</span>` : ""}</span>
         <span class="small">${h.desfeitaEm ? `<span class="muted">desfeito em ${data(h.desfeitaEm)}</span>` : `<button type="button" class="lnk" data-action="aut-desfazer" data-id="${esc(h.id)}">desfazer</button>`}</span></li>`).join("")}</ul></div>` : ""}
   </section>`;
@@ -700,7 +700,7 @@ function memoriaHTML(store) {
     ${antigos.length ? `<details class="mem-antigos"><summary class="muted small">Desatualizados (${antigos.length}): não vão mais para o Mentor</summary><ul class="mem-lista">${antigos.map(linha).join("")}</ul></details>` : ""}
     <div class="mem-novo u-mt-8">
       <label class="sr-only" for="mem-texto">Conte algo ao Mentor</label>
-      <input id="mem-texto" class="input" type="text" maxlength="300" placeholder="Conte algo ao Mentor: «trabalho até as 18 h», «estudo 2 h por dia», «viajo esta semana»…" />
+      <input id="mem-texto" class="input" type="text" maxlength="300" placeholder="Conte algo ao Mentor: “trabalho até as 18 h”, “estudo 2 h por dia”, “viajo esta semana”…" />
       <select id="mem-natureza" class="input mem-natureza" aria-label="Por quanto tempo vale">
         <option value="declarado">Vale sempre</option>
         <option value="temporario">Só por um tempo</option>
@@ -832,7 +832,7 @@ function autoTexto(store, plano) {
     const nome = (NIVEIS[aa.nivel] || NIVEIS.assistido).nome;
     if (reg && reg.desfeitaEm) return `O que o modo ${nome} aplicou sozinho nesta análise foi desfeito.`;
     const n = entrou.reduce((s, [, k]) => s + k, 0);
-    return `Modo ${nome}: ${listaNatural(entrou.map(([t, k]) => t === "metas" ? "as metas" : qtd(k, t)))} já ${n === 1 ? "entrou" : "entraram"} direto nos destinos nesta análise (desfazer em «Quanto o Mentor faz sozinho»).${retidos}`;
+    return `Modo ${nome}: ${listaNatural(entrou.map(([t, k]) => t === "metas" ? "as metas" : qtd(k, t)))} já ${n === 1 ? "entrou" : "entraram"} direto nos destinos nesta análise (desfazer em Quanto o Mentor faz sozinho).${retidos}`;
   }
   if (aa) return `Modo ${(NIVEIS[aa.nivel] || NIVEIS.assistido).nome}: nada entrou sozinho nesta análise.${retidos}`;
   if (nivel === "assistido") return "Modo Assistido: o Mentor não aplica nada sozinho.";
@@ -844,7 +844,7 @@ function avisosPropostaHTML(store, plano, todos) {
   const l = [];
   if (plano.autoAplicado) l.push(esc(autoTexto(store, plano)));
   const tirados = todos.filter((x) => x.fora && x.tiradoPeloApp).length;
-  if (tirados) l.push(`O app tirou ${tirados === 1 ? "1 tarefa que repetia" : `${tirados} tarefas que repetiam`} a sua agenda; veja em «Ver e ajustar os itens».`);
+  if (tirados) l.push(`O app tirou ${tirados === 1 ? "1 tarefa que repetia" : `${tirados} tarefas que repetiam`} a sua agenda; veja em Ver e ajustar os itens.`);
   return l.length ? `<div class="mt-avisos">${l.map((t) => `<p class="mt-modo">${t}</p>`).join("")}</div>` : "";
 }
 // Conferência da análise (src/mentor-conferencia.js): o que o app tirou e por quê.

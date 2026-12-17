@@ -119,7 +119,7 @@ export function exclusividade(card, apoio) {
   const frente = normalizar(partePergunta), verso = normalizar(card.verso);
   if (PEDE_UNICO.test(frente) && !FAMILIAS[1][1].test(ap)) return "a pergunta pede o único meio ou ato, e a fonte não diz que é o único";
   for (const [nome, re] of FAMILIAS) {
-    if ((re.test(frente) || re.test(verso)) && !re.test(ap)) return `diz «${nome}», e a fonte não afirma isso`;
+    if ((re.test(frente) || re.test(verso)) && !re.test(ap)) return `diz “${nome}”, e a fonte não afirma isso`;
   }
   return "";
 }
@@ -424,6 +424,6 @@ export function resumoDescartes(descartados) {
   if (rep) p.push(`${rep} ${rep === 1 ? "repetia outro cartão" : "repetiam outros cartões"}`);
   if (qual) p.push(`${qual} ${qual === 1 ? "não passou na checagem de qualidade (resposta entregue, sim/não sem motivo ou formato incompatível)" : "não passaram na checagem de qualidade (resposta entregue, sim/não sem motivo ou formato incompatível)"}`);
   if (apoio) p.push(`${apoio} ${apoio === 1 ? "trazia o que a fonte não diz" : "traziam o que a fonte não diz"}`);
-  if (excl) p.push(`${excl} ${excl === 1 ? "dava a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)" : "davam a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)"}`);
+  if (excl) p.push(`${excl} ${excl === 1 ? "dava a entender exclusividade ou regra geral que a fonte não afirma (“só”, “único”, “sempre”, “qual é o ato”)" : "davam a entender exclusividade ou regra geral que a fonte não afirma (“só”, “único”, “sempre”, “qual é o ato”)"}`);
   return p.join("; ");
 }

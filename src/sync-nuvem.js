@@ -936,7 +936,7 @@ async function cicloNuvem({ motivo = "manual", silencioso = false, _seguiu = fal
       // aparelho baixaria fichas apontando para objetos que ainda não estão lá.
       envio = await subirConteudosAlterados(id, frase, localSnap, remoto, state, c.mesclado);
       const tr = await subirTranscricoesAlteradas(id, frase, remoto, c.mesclado); // texto das aulas, também antes do esqueleto
-      envio.falhas.push(...tr.falhas.map((f) => ({ ...f, titulo: `transcrição de «${f.titulo}»` })));
+      envio.falhas.push(...tr.falhas.map((f) => ({ ...f, titulo: `transcrição de “${f.titulo}”` })));
       await subirEnvelope(id, await cifrar(frase, c.mesclado)); // 412 lança CONFLITO, e a base não se move
     }
     if (c.mudaLocal) {

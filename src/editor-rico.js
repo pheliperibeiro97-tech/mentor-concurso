@@ -671,7 +671,7 @@ function abrirMenuSlash(ed, aoMudar, antes) {
     if (idx >= l.length) idx = Math.max(0, l.length - 1);
     menu.innerHTML = l.length
       ? l.map((b, i) => `<button type="button" class="rt-slash-item${i === idx ? " on" : ""}" role="option" aria-selected="${i === idx}" data-bloco="${b.id}">${icone(b.ico)}<span>${esc(b.rot)}</span></button>`).join("")
-      : `<div class="rt-slash-vazio muted small">Nenhum bloco com «${esc(filtro)}»</div>`;
+      : `<div class="rt-slash-vazio muted small">Nenhum bloco com “${esc(filtro)}”</div>`;
     const ativo = menu.querySelector(".rt-slash-item.on");
     if (idx === 0) menu.scrollTop = 0;
     else if (idx === l.length - 1) menu.scrollTop = menu.scrollHeight;

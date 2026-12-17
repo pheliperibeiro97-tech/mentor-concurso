@@ -80,7 +80,7 @@ function juEnriquece(ex, it, opts) {
   const muda = [];
   for (const [de, para, rot] of CAMPOS_ENRIQ) if (it[de] && !ex[para]) muda.push(rot);
   const fonte = it.nInformativo ? `${String(it.tribunal || opts.tribunal || "").toUpperCase()} Inf. ${it.nInformativo}` : opts.fonteRotulo || "esta importação";
-  if (!(ex.fontes || []).includes(fonte)) muda.push(`fonte «${fonte}»`);
+  if (!(ex.fontes || []).includes(fonte)) muda.push(`fonte “${fonte}”`);
   if (it.observacao && !String(ex.observacao || "").includes(it.observacao)) muda.push("observação");
   if (it.status === "superado" && !ex.revogado) muda.push("marca como superado");
   return muda;
@@ -181,7 +181,7 @@ function adLeiOficial(st, norma, artigos) {
   // Pela referência COMPLETA (já traz a norma: «Art. 5º, CF» ≠ «Art. 5º, ADCT»). Filtrar pela norma
   // principal deixava o ADCT, já guardado, de fora — e reimportar a CF o duplicaria.
   const existentes = new Set(st.indicacoes.filter((i) => (i.tipo || "lei") === "lei" && !i.metaLeitura && !i.citada).map((i) => leiNorm(i.referencia)));
-  const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo: fica como está; para trazer mudanças, use «Conferir atualização»" : "");
+  const ja = (a) => (existentes.has(leiNorm(a.referencia)) ? "já está no seu acervo: fica como está; para trazer mudanças, use Conferir atualização" : "");
   const temEstrutura = artigos.some((a) => Array.isArray(a.estrutura) && a.estrutura.length);
   // Grupo exibido: a estrutura da lei; os artigos do ADCT (a página da CF traz os dois) formam o
   // grupo «ADCT — Ato das…», em vez de «Sem divisão». Só o RÓTULO: referência e estrutura ficam.
@@ -309,7 +309,7 @@ function adNovidades(store) {
           ${df.cortado || espiado ? `<button type="button" class="pv-espiar" data-action="pv-espiar" data-i="${i}" aria-expanded="${!!espiado}">${icone(espiado ? "chevron-up" : "chevron-down")} ${espiado ? "Mostrar só o trecho que mudou" : "Ver os textos inteiros"}</button>` : ""}
           <p class="pv-ju-efeito">Mantém as suas anotações, marcações e vínculos (é o mesmo artigo); a redação guardada vai para o histórico.${treino}</p>`;
       }
-      if (x.grp === "novos") return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}<p class="pv-art-txt" id="pv-tese-${i}">${esc(x.texto || "")}</p><p class="pv-ju-efeito">Entra no acervo com o selo «novidade».</p>`;
+      if (x.grp === "novos") return `${pvTexto(`<b>${esc(x.referencia)}</b>`, i, modo)}<p class="pv-art-txt" id="pv-tese-${i}">${esc(x.texto || "")}</p><p class="pv-ju-efeito">Entra no acervo com o selo <b>novidade</b>.</p>`;
       return `${pvTexto(`<s>${esc(x.referencia)}</s>`, i, modo)}<div class="pv-meta"><span class="pv-chip is-revogado">revogado na fonte</span></div><p class="pv-ju-efeito">Fica riscado no seu acervo, fora do estudo: com as suas anotações.</p>`;
     },
     editor: null,
@@ -749,7 +749,7 @@ function adPQ(estado) {
     foraInicial: (x) => foraPQ(x, estado.corte),
     grupo: (x) => (x.ids.length ? { chave: "c", rotulo: "Com correspondência no seu acervo", ordem: 0 } : { chave: "s", rotulo: "Sem correspondência (não dá para marcar)", ordem: 1 }),
     resumoGrupo: (incl, todos) => `${todos.length}`,
-    legenda: () => `Vem marcado o que tem incidência ≥ ${estado.corte} e ainda não está como «mais cai». Confira a correspondência antes de marcar.`,
+    legenda: () => `Vem marcado o que tem incidência ≥ ${estado.corte} e ainda não está como mais cai. Confira a correspondência antes de marcar.`,
     ferramentas: () => `<span class="pv-corte"><span class="pv-ferr-rot" id="pq-corte-rot">Marcar a partir de</span><span class="seg pv-seg" role="group" aria-labelledby="pq-corte-rot">${CORTES_PQ.map((c) => `<button type="button" class="${estado.corte === c ? "on" : ""}" data-action="pq-corte" data-v="${c}" aria-pressed="${estado.corte === c}">${c ? `≥ ${c}` : "todas"}</button>`).join("")}</span></span>`,
     rotuloPe: (n, total, incl) => {
       const itens = new Set(incl.flatMap((x) => x.ids)).size;
@@ -762,7 +762,7 @@ function adPQ(estado) {
       const ja = x.jaMarcados ? `<span class="pv-chip">${x.jaMarcados === x.ids.length ? "já marcado" : `${x.jaMarcados} já marcado${x.jaMarcados > 1 ? "s" : ""}`}</span>` : "";
       return `${pvTexto(`<b>${esc(x.ref)}</b>`, i, modo)}
         <div class="pv-meta"><span class="pv-chip pv-mono">incidência ${x.incidencia}</span>${ja}</div>
-        ${casou ? `<p class="pv-ju-efeito">${dentro ? "Marca como «mais cai»:" : "Não marca:"} ${x.nomes.map((nm) => `<b>${esc(nm)}</b>`).join(", ")}</p>` : `<p class="pv-ju-efeito">Nenhum item seu com essa referência. Cadastre o artigo/tese para poder marcar.</p>`}
+        ${casou ? `<p class="pv-ju-efeito">${dentro ? "Marca como mais cai:" : "Não marca:"} ${x.nomes.map((nm) => `<b>${esc(nm)}</b>`).join(", ")}</p>` : `<p class="pv-ju-efeito">Nenhum item seu com essa referência. Cadastre o artigo/tese para poder marcar.</p>`}
         ${motivo}`;
     },
     editor: null,

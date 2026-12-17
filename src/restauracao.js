@@ -73,7 +73,7 @@ function coletar(estado) {
   const perfis = estado && Array.isArray(estado.perfis) ? estado.perfis : [];
   if (perfis.length) {
     col.set("perfis", new Map(perfis.filter((p) => p && p.id).map((p) => [p.id, { id: p.id, nome: p.nome || p.id }])));
-    for (const p of perfis) visitar(p, `concurso «${p.nome || p.id}» › `);
+    for (const p of perfis) visitar(p, `concurso “${p.nome || p.id}” › `);
   }
   return { col, semId, campos };
 }

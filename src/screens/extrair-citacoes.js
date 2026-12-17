@@ -68,7 +68,7 @@ function adCitacoes(st, estado) {
       }
     },
     rotuloPe: (n) => `Adicionar ${n} ${n === 1 ? "referência citada" : "referências citadas"}`,
-    legenda: () => "Entram em «Referências citadas» da Lei Seca ou da Jurisprudência, sem o texto da norma ou do julgado. Só as explícitas começam marcadas; nada é gravado antes de você confirmar.",
+    legenda: () => "Entram em Referências citadas da Lei Seca ou da Jurisprudência, sem o texto da norma ou do julgado. Só as explícitas começam marcadas; nada é gravado antes de você confirmar.",
   };
 }
 

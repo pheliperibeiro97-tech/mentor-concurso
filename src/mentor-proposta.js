@@ -133,7 +133,7 @@ export function destinoFlashcards(plano, hojeISO, discDoTopico, disciplinas = []
   const base = { n: cards.length, envolvidas, semTopico };
   if (envolvidas.length === 1 && !semTopico) {
     const ts = [...topicos];
-    return { ...base, modo: "auto", disc: envolvidas[0], origem: ts.length === 1 ? `do tópico «${ts[0]}»` : `dos tópicos ${ts.map((t) => `«${t}»`).join(" e ")}` };
+    return { ...base, modo: "auto", disc: envolvidas[0], origem: ts.length === 1 ? `do tópico “${ts[0]}”` : `dos tópicos ${ts.map((t) => `“${t}”`).join(" e ")}` };
   }
   const opcoes = envolvidas.length ? envolvidas.map(({ id, nome }) => ({ id, nome })) : disciplinas.slice(0, 3).map(({ id, nome }) => ({ id, nome }));
   const motivo = envolvidas.length > 1
@@ -291,7 +291,7 @@ export function tirarRepetidas(plano, agenda, hojeISO) {
   const ks = Object.entries(c.porItem).filter(([, v]) => v.repete);
   if (!ks.length) return plano;
   return comAjuste(plano, (a) => {
-    for (const [k, v] of ks) { a.fora[k] = true; a.porque[k] = `repete «${v.repete.titulo}», já agendada para ${v.repete.rotulo}`; }
+    for (const [k, v] of ks) { a.fora[k] = true; a.porque[k] = `repete “${v.repete.titulo}”, já agendada para ${v.repete.rotulo}`; }
   });
 }
 // Tira do plano os itens i de um tipo (aplicados sozinhos pela autonomia) e reindexa os

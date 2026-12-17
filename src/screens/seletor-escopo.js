@@ -205,7 +205,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   }
 
   // Rótulo do lote: a tela de destino abre mostrando SÓ o que acabou de ser gerado.
-  const rotuloLote = (escopo) => `de «${String((escopo && escopo.contexto) || "material").slice(0, 40)}»`;
+  const rotuloLote = (escopo) => `de “${String((escopo && escopo.contexto) || "material").slice(0, 40)}”`;
 
   // Terminou: fecha a janela e ABRE o resultado (lote filtrado; resumo como página do Caderno).
   async function abrirResultado(lote, rot, res) {
@@ -361,7 +361,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo", semQuestoes: tipo !== "resumo" && tipo !== "mapa" });
       if (!e.texto) throw new Error("As fontes marcadas não têm texto para usar.");
       const av = e.avisos || {};
-      if (tipo !== "resumo" && estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de «${estado.foco.trim()}». Confira o foco ou as fontes.`);
+      if (tipo !== "resumo" && estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de “${estado.foco.trim()}”. Confira o foco ou as fontes.`);
       avisos = av;
       return e;
     }, (res, qtd, escopo) => {
@@ -374,7 +374,7 @@ export function abrirSeletorEscopo(app, o = {}) {
   }
 
   // Sem IA conectada, a opção que precisa dela não é aplicada: diz o porquê e onde conectar.
-  const precisaIA = (oQue) => toast(`${oQue} usa inteligência artificial. Conecte uma IA em Configurações (o Google Gemini tem chave grátis). Sem IA, use «Resumo» › «Organizar sem IA».`, "erro", { duracao: 9000 });
+  const precisaIA = (oQue) => toast(`${oQue} usa inteligência artificial. Conecte uma IA em Configurações (o Google Gemini tem chave grátis). Sem IA, use Resumo › Organizar sem IA.`, "erro", { duracao: 9000 });
 
   // v0.24: ORGANIZAR SEM IA. Tudo o que foi marcado entra, na ordem, com a localização de cada
   // trecho; volume grande vira várias páginas («parte N de M»). Ver fontes-multi.organizarSemIA.
@@ -569,7 +569,7 @@ export function abrirSeletorEscopo(app, o = {}) {
     return `<div class="est-linha"><span class="est-rot" id="est-r-mont">Montagem</span><div class="est-linha-ops">
       <div class="seg est-seg" role="group" aria-labelledby="est-r-mont">${op("ia", "sparkles", "Sintetizar com IA")}${op("sem-ia", "list-tree", "Organizar sem IA")}</div>
       <p class="est-desc">${desc}</p>
-      ${semIA ? `<p class="est-desc est-sem-ia">${icone("plug")}<span>Sem IA conectada: só «Organizar sem IA» funciona; sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</span></p>` : ""}
+      ${semIA ? `<p class="est-desc est-sem-ia">${icone("plug")}<span>Sem IA conectada: só <b>Organizar sem IA</b> funciona; sintetizar, questões, flashcards e mapas pedem uma IA (Configurações).</span></p>` : ""}
     </div></div>`;
   }
   // Frente 67 (D-67h, P5/D-5o): com 4 formas ou mais no mesmo pedido, a amostra real da frente 60 (caso C6)
@@ -605,7 +605,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       }
     }
     const cads = st.cadernos || [];
-    if (tipo === "resumo" && cads.length) { const c = cads.find((x) => x.id === estado.cadernoId); partes.push(c ? `no caderno «${c.nome}»` : "sem caderno"); }
+    if (tipo === "resumo" && cads.length) { const c = cads.find((x) => x.id === estado.cadernoId); partes.push(c ? `no caderno “${c.nome}”` : "sem caderno"); }
     if (tipo === "resumo") partes.unshift(...(semMontagemIA() ? ["Organizar sem IA"] : [(PROFUNDIDADES_RESUMO[estado.profundidade] || PROFUNDIDADES_RESUMO.equilibrado).nome, estado.estilo === "texto" ? "Texto guiado" : "Tópicos"]));
     if (!partes.length) return "";
     const irComo = tipo === "resumo" ? `<button type="button" class="est-aj-btn" data-se="ir-como">${icone("pencil-line")} Mudar</button>` : "";
@@ -743,7 +743,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         if (!t) return;
         const ids = fontesDoTopico(store, t);
         const nome = nomesTopicos(store.get(), [t]);
-        if (!ids.length) return toast(`Nenhuma fonte ligada a «${nome}» ainda.`, "erro");
+        if (!ids.length) return toast(`Nenhuma fonte ligada a “${nome}” ainda.`, "erro");
         const novas = ids.filter((id) => !estado.sel.has(id)).length;
         ids.forEach((id) => estado.sel.add(id));
         if (!estado.topicosMarcados.includes(t)) estado.topicosMarcados.push(t);

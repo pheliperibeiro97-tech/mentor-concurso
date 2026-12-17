@@ -197,7 +197,7 @@ export default function renderPlanejamento(root, app) {
       const t = planoPreview && planoPreview.itens[+el.dataset.i];
       if (!t) return;
       pvSalvarEdicao(root, planoPreview.itens, planoPv, adPlano(store));
-      const v = await escolher(`Mover «${(t.titulo || "tarefa").slice(0, 60)}» para`, [...store.semanaAtual().map((d) => ({ label: rotuloDia(d), value: d })), { label: "Sem dia", value: "" }]);
+      const v = await escolher(`Mover “${(t.titulo || "tarefa").slice(0, 60)}” para`, [...store.semanaAtual().map((d) => ({ label: rotuloDia(d), value: d })), { label: "Sem dia", value: "" }]);
       if (v === null || v === undefined) return;
       t.data = v || null;
       app.refresh();
@@ -353,7 +353,7 @@ export default function renderPlanejamento(root, app) {
       app.refresh();
     },
     "ir-folgas": () => {
-      toast("Marque a folga no próprio dia (botão «folga») ou defina todos os dias em Configurações ▸ Dias de estudo.", "ok", { acaoLabel: "Abrir Configurações", duracao: 7000, onAcao: () => app.navigate("config") });
+      toast("Marque a folga no próprio dia (botão folga) ou defina todos os dias em Configurações ▸ Dias de estudo.", "ok", { acaoLabel: "Abrir Configurações", duracao: 7000, onAcao: () => app.navigate("config") });
     },
     "corrigir-diag": () => {
       mostrarDiag = true;
@@ -529,7 +529,7 @@ export default function renderPlanejamento(root, app) {
       const t = importPreview && importPreview[+el.dataset.i];
       if (!t) return;
       pvSalvarEdicao(root, importPreview, importPv, adCronograma(store));
-      const v = await escolher(`Mover «${(t.titulo || "tarefa").slice(0, 60)}» para`, [...store.semanaAtual().map((d) => ({ label: rotuloDia(d), value: d })), { label: "Sem dia", value: "" }]);
+      const v = await escolher(`Mover “${(t.titulo || "tarefa").slice(0, 60)}” para`, [...store.semanaAtual().map((d) => ({ label: rotuloDia(d), value: d })), { label: "Sem dia", value: "" }]);
       if (v === null || v === undefined) return;
       t.data = v || null;
       app.refresh();
@@ -920,7 +920,7 @@ function replanHTML(store) {
   if (!replanItens) return "";
   const r = store.retaFinal();
   const reta = r.ativo && r.dias > 0
-    ? `<p class="replan-reta">${icone("flame")} <span><b>Reta final</b> · mesma regra de «Montar a semana», explicada no aviso acima.</span></p>`
+    ? `<p class="replan-reta">${icone("flame")} <span><b>Reta final</b> · mesma regra de <b>Montar a semana</b>, explicada no aviso acima.</span></p>`
     : "";
   if (!replanItens.length) {
     return `<section class="card replan-panel">
@@ -947,7 +947,7 @@ function replanHTML(store) {
 function iaRecebeHTML() {
   return `<details class="cad-como-feito replan-ia-recebe" ${replanIaInfoAberta ? "open" : ""}>
     <summary>${icone("info")} O que a IA recebe?</summary>
-    <p>Só quando você clica em «Refinar com IA», o app envia ao provedor de IA configurado:</p>
+    <p>Só quando você clica em <b>Refinar com IA</b>, o app envia ao provedor de IA configurado:</p>
     <ul>
       <li><b>A lista desta proposta</b>, numerada: o texto e a categoria de cada sugestão.</li>
       <li><b>Até 25 tópicos candidatos</b> do seu edital: o identificador técnico interno do tópico, o nome, a relevância, o aproveitamento nas questões, os erros pendentes e se já foi estudado.</li>
@@ -1153,8 +1153,8 @@ function retaFinalAvisoHTML(store) {
   const regra = r.dias === 0
     ? "Boa prova."
     : r.semanaFinal
-      ? "Semana da prova: «Montar a semana» e as sugestões de avulsas só propõem revisão e refazer erros, sem estudo novo e sem simulado. As tarefas que você já tem continuam onde estão."
-      : "Na reta final, «Montar a semana» prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. Um simulado por semana, no dia com mais tempo livre; o último até 8 dias antes da prova (na semana da prova, nenhum). As sugestões de avulsas começam pela revisão.";
+      ? "Semana da prova: Montar a semana e as sugestões de avulsas só propõem revisão e refazer erros, sem estudo novo e sem simulado. As tarefas que você já tem continuam onde estão."
+      : "Na reta final, Montar a semana prioriza o que você já estudou. Tópicos abaixo de Alta ou sem classificação não recebem leitura nem questões novas: só refazer erros pendentes ou treinar onde o aproveitamento está abaixo de 60%. Um simulado por semana, no dia com mais tempo livre; o último até 8 dias antes da prova (na semana da prova, nenhum). As sugestões de avulsas começam pela revisão.";
   // Quantos tópicos estão sem classificação: na reta eles só recebem prática direcionada.
   const semClass = r.dias === 0 ? 0 : store.topicosSemClassificacao().length;
   // role="status" só no texto: os atalhos não fazem parte do que é anunciado.
@@ -1428,7 +1428,7 @@ function semanaModalHTML(texto, iaOn, processando) {
     <label class="mb-campo">Ou digite/cole: o dia numa linha, as tarefas abaixo
       <textarea id="import-texto" rows="7" placeholder="Ex.:&#10;Segunda&#10;Direito Constitucional. Princípios (50 min)&#10;20 questões de Administrativo (40 min)&#10;Terça&#10;Ler súmulas do STJ (1h) // focar nas de 2024">${esc(texto)}</textarea></label>
     <details class="ed-ajuda"><summary>Formato e as duas formas de montar</summary><div class="ed-ajuda-corpo">
-      <p><b>Dia:</b> uma linha só com o dia («Segunda» ou «Segunda-feira»). <b>Tarefas:</b> uma por linha. <b>Tempo</b> opcional no fim: <code>(50 min)</code>, <code>(1h30)</code>. <b>Observação</b> opcional depois de <code>//</code>.</p>
+      <p><b>Dia:</b> uma linha só com o dia (“Segunda” ou “Segunda-feira”). <b>Tarefas:</b> uma por linha. <b>Tempo</b> opcional no fim: <code>(50 min)</code>, <code>(1h30)</code>. <b>Observação</b> opcional depois de <code>//</code>.</p>
       <p><b>Fiel:</b> vira tarefas exatamente como está.${iaOn ? "" : " Sem IA, cada linha vira uma tarefa."} <b>Adaptar à minha realidade:</b> a IA redistribui a carga ao seu tempo por dia, folgas, dias até a prova e lacunas.${iaOn ? "" : " <i>(Requer IA.)</i>"}</p>
     </div></details>
     <div class="form-acoes">
@@ -1579,7 +1579,7 @@ function adCronograma(store, { acaoDia = "imp-dia" } = {}) {
         <div class="pv-meta">
           <span class="pv-chip"><span class="pv-dot m-${cls}" aria-hidden="true"></span>${esc(t.categoria || "Não definida")}</span>
           ${t.estimMin ? `<span class="pv-chip pv-mono">${esc(fmtMin(t.estimMin))}</span>` : ""}
-          <button type="button" class="pv-chip pv-chip-acao" data-action="${acaoDia}" data-i="${i}" data-tip="Mover para outro dia" aria-label="${esc(rotuloDia(t.data))}: mover «${esc(t.titulo || "tarefa")}» para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
+          <button type="button" class="pv-chip pv-chip-acao" data-action="${acaoDia}" data-i="${i}" data-tip="Mover para outro dia" aria-label="${esc(rotuloDia(t.data))}: mover “${esc(t.titulo || "tarefa")}” para outro dia">${icone("calendar-days")} ${esc(rotuloDia(t.data))} ${icone("chevron-down")}</button>
         </div>`;
     },
     editor: (t) => {
@@ -1710,7 +1710,7 @@ function diagHTML(st) {
   }).join("");
   return `<section class="card diag2">
     <h3 class="diag2-h">Ajustar o plano</h3>
-    <p class="muted small diag2-intro">O plano usa o seu tempo por dia e o seu nível em cada disciplina. O que está como <b>estimado</b> saiu das suas questões e sessões: mude só o que não bater. Nada é gravado antes de «Salvar e gerar plano».</p>
+    <p class="muted small diag2-intro">O plano usa o seu tempo por dia e o seu nível em cada disciplina. O que está como <b>estimado</b> saiu das suas questões e sessões: mude só o que não bater. Nada é gravado antes de <b>Salvar e gerar plano</b>.</p>
     <div class="diag2-bloco">
       <div class="diag2-rot" id="dg-tempo">Tempo de estudo por dia ${origem}</div>
       <div class="diag2-tempo-linha">
@@ -1786,7 +1786,7 @@ function adPlano(store) {
   return {
     ...base,
     verbo: "Aceitar",
-    legenda: () => "Proposta do Mentor: desmarque o que não quiser, mova de dia pela etiqueta ou ajuste pelo ícone de editar. Nada entra na semana antes de «Aceitar».",
+    legenda: () => "Proposta do Mentor: desmarque o que não quiser, mova de dia pela etiqueta ou ajuste pelo ícone de editar. Nada entra na semana antes de Aceitar.",
     rotuloPe: (n, total, incl) => {
       const min = incl.reduce((s, t) => s + (Number(t.estimMin) || 0), 0);
       return n ? `Aceitar ${plural(n, "tarefa", "tarefas")}${min ? ` · ${fmtMin(min)}` : ""}` : "Aceitar";

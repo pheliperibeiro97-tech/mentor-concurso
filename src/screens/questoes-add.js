@@ -422,7 +422,7 @@ function ligarDeteccaoProva(corpo) {
       if (vazio || el.dataset.auto) { el.value = d[k]; el.dataset.auto = "1"; }
     }
     const r = resumoDadosProva(d);
-    aviso.textContent = r ? `Detectei no cabeçalho: ${r}. Confira em «Dados da prova e vínculo».` : "";
+    aviso.textContent = r ? `Detectei no cabeçalho: ${r}. Confira em Dados da prova e vínculo.` : "";
   };
   corpo.querySelector("#prova-formato")?.addEventListener("change", (e) => { e.target.dataset.mexido = "1"; delete e.target.dataset.auto; });
   let espera = null;

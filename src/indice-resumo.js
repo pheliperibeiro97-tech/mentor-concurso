@@ -92,7 +92,7 @@ function painelHTML(d) {
   const blocos = GRUPOS.filter(([k]) => d.grupos[k].length).map(([k, nome, um]) => {
     const itens = d.grupos[k];
     return `<div class="ind-grupo"><span class="ind-grupo-rot">${esc(nome)}</span>${itens.map((x, i) => {
-      const onde = x.secao ? `, em «${x.secao.slice(0, 80)}»` : "";
+      const onde = x.secao ? `, em “${x.secao.slice(0, 80)}”` : "";
       return `<button type="button" class="ind-num" data-ind="g:${k}:${i}" aria-label="${esc(`${um} ${i + 1}${onde}`)}" data-tip="${esc(`${um} ${i + 1}${onde}`)}">${i + 1}</button>`;
     }).join("")}</div>`;
   }).join("");
