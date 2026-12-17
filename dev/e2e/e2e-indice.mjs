@@ -29,7 +29,7 @@ for (const [w, tema] of [[1366, "claro"], [1366, "escuro"], [390, "claro"], [390
   await p.evaluate((id) => window.app.navigate("resumos", { abrirPagina: id }), ids.a); await p.waitForTimeout(1500);
   await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
   const est = await p.evaluate(() => { const d = document.querySelector(".cad-indice"); return { existe: !!d, visivel: d && !d.hidden, aberto: d && d.open, rot: d && d.querySelector("summary").textContent.trim() }; });
-  ok(`[${suf}] índice aparece recolhido, com a contagem`, est.visivel && !est.aberto && /^Neste resumo \d+$/.test(est.rot), JSON.stringify(est));
+  ok(`[${suf}] índice aparece recolhido, com a contagem`, est.visivel && !est.aberto && /^Índice da página \d+$/.test(est.rot), JSON.stringify(est));
   await p.mouse.move(2, 2); await p.screenshot({ path: `${OUT}/indice-fechado-${suf}.png` });
   // teclado: foco no resumo do índice, Enter abre, Tab chega ao primeiro título
   await p.locator(".cad-indice > summary").focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(250);

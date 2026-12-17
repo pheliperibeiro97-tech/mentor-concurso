@@ -10940,3 +10940,10 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 /* A5: tarefa marcada não risca nem apaga as subtarefas dentro dela (o tachado do item passava para tudo o que
    estava dentro do <li>; num bloco inline-block ele não se propaga). */
 :is(.rt-editor, .resumo-corpo, .cad-editor) ul.rt-check > li.rt-ok > :is(ul, ol) { display: inline-block; width: 100%; vertical-align: top; color: var(--text); }
+/* ===== Frente 68, Etapa B: Caderno e Materiais =====
+   B1: campo de busca da lateral mais baixo no mouse (herdava os 40 px dos campos de formulário). No toque, fica. */
+@media (pointer: fine) { .cad-lado-topo .cad-busca { min-height: 0; height: 32px; margin-top: 0; padding: 4px 10px; font-size: var(--fs-xs); } }
+.cad-res-grupo { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.cad-res-grupo > .cad-res:not(.cad-res-cad) { padding-left: 22px; }
+.cad-res-cad { flex-direction: row !important; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cad-res-cad .ico { width: 15px; height: 15px; color: var(--text-2); }
