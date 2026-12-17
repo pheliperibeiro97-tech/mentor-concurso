@@ -68,7 +68,7 @@ F.registrarConferencia({ pedidos: 3 });
 F.coletarConferencias(antes);
 F.registrarConferencia({ pedidos: 9 });
 ok(col.length === 1 && col[0].pedidos === 3, "coletor recebe só enquanto ativo");
-ok(F.resumoDescartes([{ motivo: "repete outro cartão (mesmo conceito)" }, { motivo: "sem apoio na fonte: art. 944 não está na fonte" }, { motivo: "sem apoio na fonte: diz «só», e a fonte não afirma isso" }, { motivo: "sem apoio na fonte: a pergunta pede o único meio ou ato, e a fonte não diz que é o único" }]) === "1 repetia outro cartão; 1 trazia o que a fonte não diz; 2 davam a entender exclusividade ou regra geral que a fonte não afirma («só», «único», «sempre», «qual é o ato»)", "resumo do descarte separa repetição, acréscimo e exclusividade");
+ok(F.resumoDescartes([{ motivo: "repete outro cartão (mesmo conceito)" }, { motivo: "sem apoio na fonte: art. 944 não está na fonte" }, { motivo: "sem apoio na fonte: diz «só», e a fonte não afirma isso" }, { motivo: "sem apoio na fonte: a pergunta pede o único meio ou ato, e a fonte não diz que é o único" }]) === "1 repetia outro cartão; 1 trazia o que a fonte não diz; 2 davam a entender exclusividade ou regra geral que a fonte não afirma (“só”, “único”, “sempre”, “qual é o ato”)", "resumo do descarte separa repetição, acréscimo e exclusividade");
 
 // 7) Exclusividade inferida (revisão 2): a fonte diz que o despacho INTERROMPE, não que é o único.
 const FONTE_C = "A interrupção da prescrição somente poderá ocorrer uma vez (art. 202), e o despacho do juiz que ordenar a citação a interrompe (art. 202, I). A renúncia da prescrição só vale depois que ela se consumar e sem prejuízo de terceiro (art. 191).";

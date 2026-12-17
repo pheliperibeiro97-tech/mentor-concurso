@@ -58,9 +58,9 @@ ok(P.diaDaTarefa(pl2b, 0, HOJE) === null, "«Sem dia» à mão vira null (não v
 
 // ---------- baralho ----------
 let b = P.destinoFlashcards(pl, HOJE, disc, TODAS);
-ok(b.modo === "auto" && b.disc.nome === "Direito Civil" && b.origem === "do tópico «Prescrição»", "uma disciplina: baralho dela, dito");
+ok(b.modo === "auto" && b.disc.nome === "Direito Civil" && b.origem === "do tópico “Prescrição”", "uma disciplina: baralho dela, dito");
 b = P.destinoFlashcards(plano(["Prescrição", "Contratos"]), HOJE, disc, TODAS);
-ok(b.modo === "auto" && /dos tópicos «Prescrição» e «Contratos»/.test(b.origem), "dois tópicos da mesma disciplina: automático");
+ok(b.modo === "auto" && /dos tópicos “Prescrição” e “Contratos”/.test(b.origem), "dois tópicos da mesma disciplina: automático");
 let plV = plano(["Prescrição", "Controle", "Controle"]);
 b = P.destinoFlashcards(plV, HOJE, disc, TODAS);
 ok(b.modo === "escolher" && b.opcoes.length === 2 && /2 disciplinas/.test(b.motivo), "várias disciplinas: escolher entre elas");
@@ -148,7 +148,7 @@ ok(t.tipo === "alta", "25/11 é da quinzena anterior; 26/11, da atual");
   const t = P.tirarRepetidas(pl, agenda, HOJE);
   const it = P.itensDaProposta(t, HOJE);
   ok(it.filter((x) => x.fora).map((x) => x.i).join() === "0,1,4", "saem as 3 repetidas");
-  ok(it[0].tiradoPeloApp === "repete «Revisão — Recursos», já agendada para qua 09/12", "motivo do app à vista: " + it[0].tiradoPeloApp);
+  ok(it[0].tiradoPeloApp === "repete “Revisão — Recursos”, já agendada para qua 09/12", "motivo do app à vista: " + it[0].tiradoPeloApp);
   ok(!it[2].fora, "a que passa do tempo fica, com aviso");
   // Destinos: o Planejamento avisa.
   const d = P.destinos(pl, HOJE, () => null, [], agenda);

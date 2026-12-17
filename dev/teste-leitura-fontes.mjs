@@ -103,7 +103,7 @@ const pag = (x) => +/P(\d+)$/.exec(x.dataUrl)[1];
   const f = new File([buf], "aula.pptx");
   const t = ia(() => "texto da imagem");
   const r = await lerArquivoFonte(f, IA, { transcrever: t.fn, dep: depPdf() });
-  ok(t.pedidos.length === 0 && r.avisos.some((a) => /1 imagem pequena pulada \(slides 3 e 4\): menos de 5 KB, em geral ícones\. É uma estimativa pelo tamanho do arquivo; use «Ler também as pequenas»/.test(a)) && r.pendentes.pequenas.length === 1, `pequena pulada e dita (${r.avisos.join(" ¶ ")})`);
+  ok(t.pedidos.length === 0 && r.avisos.some((a) => /1 imagem pequena pulada \(slides 3 e 4\): menos de 5 KB, em geral ícones\. É uma estimativa pelo tamanho do arquivo; use Ler também as pequenas se/.test(a)) && r.pendentes.pequenas.length === 1, `pequena pulada e dita (${r.avisos.join(" ¶ ")})`);
   const r2 = await lerArquivoFonte(f, IA, { transcrever: t.fn, dep: depPdf(), anterior: r, pedido: "pequenas" });
   ok(t.pedidos.length === 1 && r2.secoes.some((s) => /aula\.pptx · slides? 3.* · imagem 1 \(texto lido pela IA\)/.test(s.rotulo)) && !r2.pendentes.pequenas.length, `incluída a pedido (${r2.secoes.map((s) => s.rotulo).join(" | ")})`);
   // logotipo repetido em 3 slides não gasta cota

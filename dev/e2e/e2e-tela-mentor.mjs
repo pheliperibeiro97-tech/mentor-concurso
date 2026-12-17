@@ -102,7 +102,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   const conf = await p.locator(".mt-conf-l li").allInnerTexts();
   ok("confirmação: «Aplicar 13 itens?» com uma linha por destino", (await txt(p, ".mt-conf-t")) === "Aplicar 13 itens?" && conf.length === 6, conf.map((x) => x.split("\n")[0]).join(" | "));
   ok("Planejamento: 4 tarefas, dias e tempo", /Planejamento\n4 tarefas\nqui 10\/12 a sáb 12\/12 · 2h10 no total/.test(conf[0]), conf[0].replace(/\n/g, " | "));
-  ok("flashcards de uma disciplina: o baralho dela, dito", /^Flashcards · Direito Civil\n4\nbaralho da disciplina do tópico «Prescrição e decadência», de onde saem$/.test(conf[1]), conf[1].replace(/\n/g, " | "));
+  ok("flashcards de uma disciplina: o baralho dela, dito", /^Flashcards · Direito Civil\n4\nbaralho da disciplina do tópico “Prescrição e decadência”, de onde saem$/.test(conf[1]), conf[1].replace(/\n/g, " | "));
   ok("diz que aplicar não envia nada ao Google", /aplicar não envia nada ao Google/.test(await txt(p, ".mt-conf-n")));
   ok("foco preso na janela", await st(p, () => !!document.activeElement.closest(".mt-conf")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(300);
@@ -142,7 +142,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   const f = await st(p, () => { const s = window.app.store.get(); const con = s.disciplinas.find((d) => d.nome === "Direito Constitucional").id; return s.flashcards.slice(-4).map((x) => ({ con: x.disciplinaId === con, top: !!x.topicoId })); });
   ok("os 4 no baralho escolhido; os de Civil sem tópico, os de Constitucional com", f.every((x) => x.con) && f.filter((x) => x.top).length === 2, JSON.stringify(f));
   const r = await txt(p, ".mt-resultado");
-  ok("falha dita pelo nome, com o motivo", /Não entrou: «Questão sintética B sobre controle difuso\.» \(a IA não indicou a alternativa certa\)/.test(r) && /13 itens aplicados/.test(r), r);
+  ok("falha dita pelo nome, com o motivo", /Não entrou: “Questão sintética B sobre controle difuso\.” \(a IA não indicou a alternativa certa\)/.test(r) && /13 itens aplicados/.test(r), r);
   ok("sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
