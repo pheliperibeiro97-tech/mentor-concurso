@@ -8,6 +8,19 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.36.0",
+    data: "dezembro/2026",
+    titulo: "Caderno completo, IA com fonte e complemento separados",
+    itens: [
+      "**Atualize todos os aparelhos antes de sincronizar.** Uma versão anterior que sincronizar depois desta transforma fórmulas e materiais vinculados em texto comum e mostra o complemento da IA sem o rótulo.",
+      "Caderno: editor com cores de texto e grifo, navegação e apresentação novas, fórmulas desenhadas, importação no ponto do cursor e uma tela de Resumos nova. No editor, lista de tarefas com subtarefas, destaque com 7 cores, tabela com inserir e excluir linha e coluna, subníveis nas listas (1 → a → i) e citação com recuo.",
+      "Caderno e Materiais: a busca também acha o caderno pelo nome; **Importar arquivo** oferece **Dos Materiais** e **Do computador**; o atalho para um material abre **Ler e anotar** ou **Gerar a partir deste material**; e **Gerar** já vem com os materiais da página marcados.",
+      "IA com fonte e complemento separados: nos resumos, no chat e nas explicações de flashcards e questões, o que vem do seu material fica separado do **Complemento da IA · confira**. No chat, a busca no material usa trechos menores, o rodapé mostra exatamente o que foi enviado e anexos e material cabem num orçamento único, sem corte.",
+      "Geração por tópico: as questões de um tópico saem só das seções dele. Toque: alvos maiores no celular e no tablet. A interface deixa de usar aspas angulares: nomes do app em negrito e citações entre aspas.",
+      "A conferência automática e a separação entre fonte e complemento são heurísticas: não garantem a correção jurídica do conteúdo gerado.",
+    ],
+  },
+  {
     v: "0.35.0",
     data: "dezembro/2026",
     titulo: "Geração por IA mais completa, enxuta e revisada em lote",
