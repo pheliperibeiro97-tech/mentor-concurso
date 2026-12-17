@@ -96,7 +96,7 @@ function painelHTML(d) {
       return `<button type="button" class="ind-num" data-ind="g:${k}:${i}" aria-label="${esc(`${um} ${i + 1}${onde}`)}" data-tip="${esc(`${um} ${i + 1}${onde}`)}">${i + 1}</button>`;
     }).join("")}</div>`;
   }).join("");
-  return `<nav class="ind-nav" aria-label="Neste resumo">${tits}${blocos ? `<div class="ind-blocos">${blocos}</div>` : ""}</nav>`;
+  return `<nav class="ind-nav" aria-label="Índice da página">${tits}${blocos ? `<div class="ind-blocos">${blocos}</div>` : ""}</nav>`;
 }
 
 // Posiciona o destino abaixo do que estiver fixo/aderente sobre ele (barra do editor, topo do app).
@@ -146,7 +146,9 @@ export function ligarIndice(det, conteudo) {
     d = destinosDoResumo(conteudo);
     det.hidden = d.total < MIN_DESTINOS;
     if (det.hidden) { det.open = false; return; }
-    sumario.innerHTML = `${icone("list-tree")} Neste resumo <span class="ind-qtd">${d.total}</span>`;
+    // Frente 68 (B2): «Neste resumo» não dizia o que era; agora «Índice da página», com dica.
+    sumario.innerHTML = `${icone("list-tree")} Índice da página <span class="ind-qtd">${d.total}</span>`;
+    sumario.setAttribute("data-tip", "Atalhos para os títulos e quadros desta página");
     if (det.open) corpo.innerHTML = painelHTML(d);
   };
   det.addEventListener("toggle", () => { if (det.open) corpo.innerHTML = painelHTML(d); });

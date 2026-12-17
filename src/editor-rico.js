@@ -1070,7 +1070,11 @@ export const AVISO_CURTO = {
   varios: "Fórmula colada com ajustes.",
 };
 
-export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
+// Frente 68 (B3/B4): `aoImportar(abrirArquivo)`, se dado, decide o que o botão «Importar arquivo» faz (o Caderno
+// pergunta «Dos Materiais» ou «Do computador»; `abrirArquivo()` abre a janela de arquivos). `docs.menu(id)`, se
+// dado, é o que o CLIQUE no atalho de material faz (o Caderno mostra «Ler e anotar» e «Gerar»); o Alt+Enter
+// continua abrindo o material direto (`docs.abrir`).
+export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null } = {}) {
   // Enter cria <p> (o padrão do navegador é <div>, que embrulhava listas e quebrava os atalhos).
   ed.addEventListener("focus", () => { try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (_) { /* navegador antigo */ } });
   // Etapa 4 (M5): o chip do material vinculado ganha contenteditable=false, papel de link e o título
@@ -1185,11 +1189,15 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
     const arqBtn = barra.querySelector("[data-rt-arquivo-btn]");
     if (arqBtn) {
       const inp = arqBtn.querySelector("input[type=file]");
+      const abrirArquivo = () => { if (inp) inp.click(); };
       arqBtn.addEventListener("keydown", (ev) => {
         if (ev.key !== "Enter" && ev.key !== " ") return;
         ev.preventDefault();
-        if (inp) inp.click();
+        if (aoImportar) aoImportar(abrirArquivo); else abrirArquivo();
       });
+      // O clique no rótulo abriria a janela de arquivos direto; com `aoImportar`, ele decide antes. O clique
+      // que o próprio `abrirArquivo` dispara no <input> passa adiante.
+      if (aoImportar) arqBtn.addEventListener("click", (ev) => { if (ev.target === inp) return; ev.preventDefault(); aoImportar(abrirArquivo); });
       // M2: guarda o ponto do cursor ANTES de o clique ou o toque tirarem a seleção do editor.
       arqBtn.addEventListener("pointerdown", () => { const r = selNoEditor(); if (r) selImport = r; });
     }
@@ -1469,7 +1477,7 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null } = {}) {
   const noDocDe = (n) => { const o = noObjDe(n); return o && o.matches(SELETOR_DOC) ? o : null; };
   ed.addEventListener("click", (e) => {
     const c = e.target.closest && e.target.closest(SELETOR_DOC);
-    if (c && ed.contains(c)) { e.preventDefault(); if (docs && docs.abrir) docs.abrir(c.getAttribute("data-doc-id")); return; }
+    if (c && ed.contains(c)) { e.preventDefault(); const id = c.getAttribute("data-doc-id"); if (docs && docs.menu) docs.menu(id, c); else if (docs && docs.abrir) docs.abrir(id); return; }
     const m = e.target.closest && e.target.closest(SELETOR_MAT);
     if (!m || !ed.contains(m)) return;
     e.preventDefault();

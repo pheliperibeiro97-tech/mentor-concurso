@@ -74,6 +74,12 @@ function arvoreHTML(st) {
       </div>${semAberto ? soltas.map((r) => pag(r, 1)).join("") : ""}</div>` : ""}`;
 }
 
+// B5: materiais (ainda existentes) com atalho na página, na ordem em que aparecem, sem repetir.
+export function docsDaPagina(st, r) {
+  const ids = [...String((r && r.conteudoHTML) || "").matchAll(/data-doc-id="([^"]+)"/g)].map((m) => m[1]);
+  return [...new Set(ids)].filter((id) => (st.documentos || []).some((d) => d.id === id));
+}
+
 function resultadosHTML(st) {
   const q = busca.trim().toLowerCase();
   const achados = st.resumos.map((r) => {
@@ -84,9 +90,23 @@ function resultadosHTML(st) {
     const trecho = i >= 0 ? (i > 40 ? "…" : "") + t.slice(Math.max(0, i - 40), i + q.length + 70) + "…" : t.slice(0, 100);
     return { r, trecho, peso: noTitulo ? 0 : 1 };
   }).filter(Boolean).sort((a, b) => a.peso - b.peso);
-  if (!achados.length) return `<p class="cad-vazio muted small">Nada encontrado para «${esc(busca)}».</p>`;
+  // Frente 68 (B1): a busca também acha o CADERNO pelo nome; ele aparece com as páginas dele (e dos
+  // subcadernos). Clicar no nome abre o caderno na árvore. Página já listada no caderno não se repete.
+  const cads = st.cadernos || [];
+  const cadsAchados = cads.filter((c) => String(c.nome || "").toLowerCase().includes(q));
+  if (!achados.length && !cadsAchados.length) return `<p class="cad-vazio muted small">Nada encontrado para «${esc(busca)}».</p>`;
   const marca = (s) => esc(s).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
-  return achados.map(({ r, trecho }) => `<button type="button" class="cad-res${r.id === paginaSel ? " on" : ""}" data-action="cad-abrir" data-id="${esc(r.id)}"><b>${marca(titulo(r))}</b><span class="muted small">${marca(trecho)}</span></button>`).join("");
+  const res = (r, trecho) => `<button type="button" class="cad-res${r.id === paginaSel ? " on" : ""}" data-action="cad-abrir" data-id="${esc(r.id)}"><b>${marca(titulo(r))}</b><span class="muted small">${marca(trecho)}</span></button>`;
+  const jaListadas = new Set();
+  const blocosCad = cadsAchados.map((c) => {
+    const pags = st.resumos.filter((r) => r.cadernoId && caminhoCaderno(cads, r.cadernoId).some((x) => x.id === c.id)).sort((a, b) => titulo(a).localeCompare(titulo(b), "pt-BR"));
+    pags.forEach((r) => jaListadas.add(r.id));
+    return `<div class="cad-res-grupo">
+      <button type="button" class="cad-res cad-res-cad" data-action="cad-busca-cad" data-cad="${esc(c.id)}" data-tip="Abrir este caderno na lista">${icone(c.entrada ? "inbox" : "notebook")}<b>${marca(c.nome)}</b><span class="muted small">Caderno · ${pags.length === 1 ? "1 página" : `${pags.length} páginas`}</span></button>
+      ${pags.map((r) => res(r, previaTexto(r.conteudoHTML).slice(0, 100))).join("")}
+    </div>`;
+  }).join("");
+  return blocosCad + achados.filter(({ r }) => !jaListadas.has(r.id)).map(({ r, trecho }) => res(r, trecho)).join("");
 }
 
 // v0.24j: etiqueta do tópico curta (o nome do edital pode ter centenas de caracteres e
@@ -165,7 +185,7 @@ export function renderCaderno(cont, app) {
     <aside class="cad-lado" id="cad-lado" aria-label="Cadernos e páginas">
       <div class="cad-lado-topo">
         ${r ? `<button type="button" class="btn btn-ghost btn-sm cad-lado-btn cad-lado-ocultar" data-action="cad-lado" aria-controls="cad-lado" aria-expanded="true" aria-label="Ocultar cadernos" data-tip="Ocultar cadernos">${icone("panel-left")}</button>` : ""}
-        <input type="search" class="cad-busca" data-cad-busca data-manter-foco="cad-busca" value="${esc(busca)}" placeholder="Buscar nas páginas…" aria-label="Buscar nas páginas" />
+        <input type="search" class="cad-busca" data-cad-busca data-manter-foco="cad-busca" value="${esc(busca)}" placeholder="Buscar páginas e cadernos…" aria-label="Buscar nas páginas e nos nomes dos cadernos" />
       </div>
       <div class="cad-arvore">${busca.trim() ? resultadosHTML(st) : arvoreHTML(st) || `<p class="cad-vazio muted small">Nenhum caderno ainda.</p>`}</div>
       <div class="cad-lado-acoes">
@@ -208,7 +228,33 @@ export function renderCaderno(cont, app) {
       import("../leitor.js").then(({ abrirLeitor }) => abrirLeitor(app, docId));
     };
     const tituloDoc = (docId) => { const d = store.get().documentos.find((x) => x.id === docId); return d ? d.titulo : null; };
-    ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar, docs: { titulo: tituloDoc, abrir: abrirMaterial } });
+    // B4: clicar no atalho do material abre um menu: ler e anotar, ou gerar a partir dele (o seletor já vem com
+    // esse material escolhido). O Alt+Enter continua abrindo o leitor direto.
+    const menuMaterial = async (docId) => {
+      const d = store.get().documentos.find((x) => x.id === docId);
+      if (!d) return toast("Este material foi excluído.", "erro");
+      const op = await escolher(d.titulo, [
+        { value: "ler", label: "Ler e anotar", desc: "Abre o material no leitor, com os seus grifos e anotações.", ico: "book-open" },
+        { value: "gerar", label: "Gerar a partir deste material", desc: "Resumo, flashcards ou questões; o material já vem escolhido.", ico: "sparkles" },
+      ], { lista: true, semBusca: true });
+      if (op === "ler") return abrirMaterial(docId);
+      if (op === "gerar") { pendentePagina.descarregar(); const { abrirSeletorEscopo } = await import("./seletor-escopo.js"); abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, docId, cadernoId: cadAtual() || "" }); }
+    };
+    // B3 (D-68c): o botão «Importar arquivo» pergunta a origem: um material que já está no app (põe o atalho
+    // no ponto do cursor) ou um arquivo do computador (a janela de arquivos de sempre).
+    const aoImportar = async (abrirArquivo) => {
+      const rg = ed._rtImport.selecao();
+      const origem = await escolher("Importar para a página", [
+        { value: "materiais", label: "Dos Materiais", desc: "Põe na página um atalho para um material que já está no app.", ico: "book-marked" },
+        { value: "computador", label: "Do computador", desc: "Word (.docx), PDF ou .txt.", ico: "folder-open" },
+      ], { lista: true, semBusca: true });
+      if (origem === "computador") return abrirArquivo();
+      if (origem !== "materiais") return;
+      const id = await escolherMaterial(store.get(), "Qual material?");
+      const doc = id && store.get().documentos.find((x) => x.id === id);
+      if (doc) inserirChip(doc, rg, `Atalho para «${doc.titulo}» inserido.`);
+    };
+    ligarEditor(ed, cont.querySelector(".cad-pagina .rt-toolbar"), { aoMudar: salvar, docs: { titulo: tituloDoc, abrir: abrirMaterial, menu: menuMaterial }, aoImportar });
     indice = ligarIndice(cont.querySelector(".cad-pagina .cad-indice"), ed);
     // v0.24 (G12) + Etapa 4: importar Word (.docx, com títulos, listas e tabelas), PDF ou .txt para a
     // página, NO PONTO DO CURSOR (M2) ou onde o arquivo foi solto (M1); sem ponto válido, no fim.
@@ -225,13 +271,13 @@ export function renderCaderno(cont, app) {
       try {
         res = await anexarPdf({
           file: f, store, topicoId: r.topicoId || null, tetos: tetosEfetivos(),
-          confirmarSugestao: (d) => { fechar(); return confirmar(`Já existe «${d.titulo}» nos Materiais (sem como conferir se é o mesmo arquivo neste aparelho). Vincular a ele?`, { perigo: false, ok: "Vincular a ele" }); },
+          confirmarSugestao: (d) => { fechar(); return confirmar(`Já existe «${d.titulo}» nos Materiais (sem como conferir se é o mesmo arquivo neste aparelho). Usar esse material?`, { perigo: false, ok: "Usar esse" }); },
           extrair: async (bytes) => { const { paginas, numPaginas } = await extrairPdfPaginas(bytes); return { paginas, numPaginas }; },
         });
       } finally { fechar(); }
       let msg;
-      if (res.acao === "vinculou") msg = res.motivo === "sugestao" ? `Vinculado a «${res.doc.titulo}».` : `Esse PDF já está nos Materiais: vinculei «${res.doc.titulo}».`;
-      else msg = res.semCopia ? `Material criado só com o texto (o PDF original não foi guardado neste aparelho): «${res.doc.titulo}».` : `Material «${res.doc.titulo}» criado nos Materiais e vinculado.`;
+      if (res.acao === "vinculou") msg = res.motivo === "sugestao" ? `Atalho para «${res.doc.titulo}» inserido.` : `Esse PDF já está nos Materiais: inseri o atalho para «${res.doc.titulo}».`;
+      else msg = res.semCopia ? `Material criado só com o texto (o PDF original não foi guardado neste aparelho), com atalho na página: «${res.doc.titulo}».` : `Material «${res.doc.titulo}» criado nos Materiais, com atalho na página.`;
       if (res.semHash) msg += " Sem verificação de duplicado (arquivo grande demais).";
       inserirChip(res.doc, rg, msg);
     };
@@ -240,8 +286,7 @@ export function renderCaderno(cont, app) {
       const grande = f.size > tetos.copia;
       return escolher(`O que fazer com «${f.name}»?`, [
         { value: "extrair", label: "Extrair o texto para a página", desc: "O texto do PDF entra na página.", ico: "file-text" },
-        { value: "anexar", label: "Anexar aos Materiais e vincular", desc: grande ? `Este PDF tem ${tamanhoTexto(f.size)}: neste aparelho o Mentor guarda só o texto, não o arquivo original.` : "Cria o material (ou usa o que já existe) e põe um link para ele na página.", ico: "paperclip" },
-        { value: "vincular", label: "Vincular material já existente", desc: "Escolha um material da sua lista.", ico: "link" },
+        { value: "anexar", label: "Anexar aos Materiais", desc: grande ? `Este PDF tem ${tamanhoTexto(f.size)}: neste aparelho o Mentor guarda só o texto, não o arquivo original.` : "Cria o material (ou usa o que já existe) e põe na página um atalho para ler e anotar.", ico: "paperclip" },
       ], { lista: true, semBusca: true });
     };
     const importar = async (f, rg) => {
@@ -249,13 +294,9 @@ export function renderCaderno(cont, app) {
         if (ehPdf(f)) {
           const acao = await escolherAcaoPdf(f);
           if (!acao) return;
+          // Frente 68 (D-68c): «Vincular material já existente» saiu daqui; ele DESCARTAVA o PDF trazido. O
+          // atalho para um material que já está no app é a opção «Dos Materiais» do botão Importar.
           if (acao === "anexar") return await anexar(f, rg);
-          if (acao === "vincular") {
-            const id = await escolherMaterial(store.get(), "Vincular qual material a esta página?");
-            const doc = id && store.get().documentos.find((d) => d.id === id);
-            if (doc) inserirChip(doc, rg, `Material «${doc.titulo}» vinculado.`);
-            return;
-          }
         }
         const texto = ehDocx(f) ? null : await lerArquivoTexto(f, store.get().config, "um material de estudo: extraia o conteúdo na íntegra, na ordem de leitura");
         const html = ehDocx(f) ? await docxParaHTML(f) : String(texto || "").trim() ? String(texto).trim().split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("") : "";
@@ -389,11 +430,25 @@ export function renderCaderno(cont, app) {
 
   bindActions(cont, {
     "cad-abrir": (el) => { paginaSel = el.dataset.id; app.refresh(); },
+    // B1: caderno achado pela busca → limpa a busca e abre o caderno (e os de cima dele) na árvore.
+    "cad-busca-cad": (el) => {
+      const id = el.dataset.cad;
+      for (const c of caminhoCaderno(store.get().cadernos || [], id)) abertos.add(c.id);
+      abertos.add(id); salvarAbertos();
+      busca = "";
+      const inp = cont.querySelector("[data-cad-busca]"); if (inp) inp.value = "";
+      cont.querySelector(".cad-arvore").innerHTML = arvoreHTML(store.get());
+      const no = cont.querySelector(`.cad-no-nome[data-cad="${CSS.escape(id)}"]`); if (no) { no.scrollIntoView({ block: "nearest" }); no.focus(); }
+    },
     // Estúdio de geração com o resumo como padrão e este caderno como destino (dá para trocar a
     // saída — questões, flashcards, mapa — dentro dele).
     "cad-gerar": async () => {
       const { abrirSeletorEscopo } = await import("./seletor-escopo.js");
-      abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadAtual() || "" });
+      // B5 (D-68h): com uma página aberta, os materiais que têm atalho nela já vêm escolhidos (dá para
+      // desmarcar). O texto da própria página NÃO entra sozinho.
+      const docsPag = r ? docsDaPagina(store.get(), r) : [];
+      const pre = docsPag.length === 1 ? { docId: docsPag[0] } : docsPag.length > 1 ? { varias: true, preSel: docsPag.map((id) => "doc:" + id) } : {};
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadAtual() || "", ...pre });
     },
     "cad-fechar": () => { paginaSel = null; app.refresh(); },
     // Etapa 2: recolher/mostrar a lateral sem redesenhar (o editor e o cursor ficam como estão).
