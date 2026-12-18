@@ -8,6 +8,20 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.36.1",
+    data: "dezembro/2026",
+    titulo: "Grifar sem perder o lugar na página",
+    itens: [
+      "Correção: ao grifar um trecho no leitor (PDF ou texto), a página não volta mais ao topo. Vale também para o material aberto a partir do Caderno.",
+      "O que a 0.36.0 trouxe e o sino não dizia: no Caderno, a busca também acha o caderno pelo nome, o Índice da página ganhou dica e colar vários blocos no fim de um parágrafo não gruda mais no texto anterior; o título da página aparece inteiro.",
+      "Resumos: pegadinhas só com o que o material traz, partes equilibradas em material longo, seção de perguntas e respostas no formato certo, e a IA não afirma mais que o material não trata de algo. Aviso quando uma forma pedida não veio.",
+      "Chat: pergunta que começa com “E”, “Mas” ou “Então” continua a anterior; compositor novo, com o clipe dentro do campo. Explicações de flashcards, questões, Certo/Errado e erros também separam o material do **Complemento da IA · confira**.",
+      "Discursivas: correção reorganizada, com placar de nota e percentual, análise automática rotulada como heurística e correção do Mentor item a item. Há um campo para colar o **espelho da banca**, que vai à IA, aparece no histórico e na impressão.",
+      "Interface: **Aulas gravadas** viraram uma aba de **Materiais**; o **cronômetro** fica no topo, ao lado do Mentor; **tela cheia** em todo o app; vermelho do tema claro mais legível; o **guia do app** responde melhor sobre o app sem interferir nas perguntas de direito.",
+      "Lembrete da 0.36.0: atualize todos os aparelhos antes de sincronizar.",
+    ],
+  },
+  {
     v: "0.36.0",
     data: "dezembro/2026",
     titulo: "Caderno completo, IA com fonte e complemento separados",
