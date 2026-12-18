@@ -149,6 +149,9 @@ export async function abrirLeitor(app, docId, pagina = null) {
       </li>`;
     const ultima = paginas[paginas.length - 1].n;
     const vistaPdf = modo === "pdf";
+    // Grifar/comentar redesenha o painel inteiro: sem isto a rolagem voltava ao topo da página.
+    // Só se guarda quando é a MESMA página e a mesma vista; página nova começa no topo.
+    const rolAnt = rolagemDoPainel(p.n, vistaPdf);
     caixa.innerHTML = `
       <header class="leitor-topo">
         <b class="leitor-titulo" title="${esc(d.titulo)}">${esc(d.titulo)}</b>
@@ -209,7 +212,25 @@ export async function abrirLeitor(app, docId, pagina = null) {
     if (!document.activeElement || document.activeElement === document.body) caixa.querySelector(vistaPdf ? ".leitor-pdf" : ".leitor-texto")?.focus({ preventScroll: true });
     caixa.querySelectorAll("textarea.ann-nota").forEach(crescer);
     caixa.querySelector(".leitor-atalhos")?.addEventListener("toggle", (e) => { atalhosAbertos = e.target.open; });
+    if (!vistaPdf) restaurarRolagemDoPainel(rolAnt);
+    else { pdfRolPx = rolAnt && rolAnt.pdf; }
+    const notasEl = caixa.querySelector(".leitor-notas");
+    if (notasEl && rolAnt && rolAnt.notas) notasEl.scrollTop = rolAnt.notas;
     if (vistaPdf) montarPdf();
+  }
+  // Rolagem (px) da página em tela, para sobreviver ao redesenho do painel.
+  let pdfRolPx = null, ultimoDesenho = null;
+  function rolagemDoPainel(n, vistaPdf) {
+    const mesma = ultimoDesenho && ultimoDesenho.n === n && ultimoDesenho.pdf === vistaPdf && caixa.isConnected;
+    ultimoDesenho = { n, pdf: vistaPdf };
+    if (!mesma) return null;
+    const el = caixa.querySelector(vistaPdf ? ".leitor-pdf" : ".leitor-texto");
+    const nt = caixa.querySelector(".leitor-notas");
+    return { pdf: vistaPdf && el ? { top: el.scrollTop, left: el.scrollLeft } : null, texto: !vistaPdf && el ? el.scrollTop : 0, notas: nt ? nt.scrollTop : 0 };
+  }
+  function restaurarRolagemDoPainel(r) {
+    const el = caixa.querySelector(".leitor-texto");
+    if (el && r && r.texto) el.scrollTop = r.texto;
   }
   // Comentário do grifo: uma linha discreta que cresce conforme o texto.
   function crescer(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
@@ -331,6 +352,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     return Math.max(160, Math.min(real * 4, real * zoomFator));
   }
   function restaurarRolagem(cont) {
+    if (pdfRolPx) { const r = pdfRolPx; pdfRolPx = null; cont.scrollTop = r.top; cont.scrollLeft = r.left; return; }
     if (!rolagemRel) return;
     const r = rolagemRel; rolagemRel = null;
     cont.scrollTop = r.y * cont.scrollHeight - cont.clientHeight / 2;
