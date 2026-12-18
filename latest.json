@@ -1,11 +1,11 @@
 {
-  "version": "0.36.0",
-  "notes": "Atualize todos os aparelhos antes de sincronizar. Uma versão anterior que sincronizar depois desta transforma fórmulas e materiais vinculados em texto comum e mostra o complemento da IA sem o rótulo.\n\nTudo o que mudou desde a v0.35.0:\n- Caderno: editor com cores, fórmulas, tarefas com subtarefas, destaque em 7 cores, tabelas editáveis e subníveis de lista; navegação e tela de Resumos novas; importar dos Materiais ou do computador; atalhos para Ler e anotar e Gerar; busca pelo nome do caderno.\n- IA com fonte e complemento separados nos resumos, no chat e nas explicações; resumos mais fiéis à fonte; geração por tópico só com as seções do tópico.\n- Chat: busca em trechos menores, rodapé com o que foi enviado, anexos sem corte e compositor novo.\n- Discursivas: correção reorganizada e espelho da banca usado pela IA.\n- Interface: Aulas gravadas dentro de Materiais, cronômetro no topo, tela cheia, alvos de toque maiores no celular e no tablet, e nomes do app em negrito no lugar das aspas angulares.",
-  "pub_date": "2026-12-17T04:09:50Z",
+  "version": "0.36.1",
+  "notes": "Correção: ao grifar no leitor (PDF ou texto, inclusive vindo do Caderno), a página não volta mais ao topo. Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
+  "pub_date": "2026-12-18T00:36:26Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmowTTZGOFFnb043ZGd4RUcybnF4RkRBbjhCeGJIcHYvTzRicjY2dWRHbkk3d1R2YlNWeVMvL0xZZisrQTVXMWwzUDRpd0Q4Z2M5ZzdUWlZiZ1o4ZUFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDgwNTcwCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuMF94NjQtc2V0dXAuZXhlClA5TnpqeklJZWFaTjFtMXlxQTNTOUtTWHoyMlU0dnQrendBd2plMlcvTjZIbWErclhHWmF5c01PTWo3VFVwZVhrSHhXeTBJbGRZcWFJM0R1cWZmVUFRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.0/Mentor.Concurso_0.36.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnU3TkFTTU1yYjVXT2RiTEhiV3dZa2FjMDREdklHRFR0MWpSZW42cm9wUGtUcmw1NkZOcUcyNHBwM000WUdBYU5UU0lXZVRTb1BteXg1TlR1UEsvWEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTU0MTU5CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuMV94NjQtc2V0dXAuZXhlCnZKQWhaVDIvNDFPbUQyclNlV21vNUoyZ2tZVE5VUyt4cWtXYzZ2U3IwYmFNRmlVVzJzUnNyLzQzOFlweG93Nm1OamRmOVRmR3lORERKejdQT0ZBNURRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.1/Mentor.Concurso_0.36.1_x64-setup.exe"
     }
   }
 }
