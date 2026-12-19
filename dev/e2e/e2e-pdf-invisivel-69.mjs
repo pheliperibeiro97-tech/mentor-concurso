@@ -136,4 +136,4 @@ ok("reparo: descrição de figura da IA fica", seg.rf.reparado && seg.figura.inc
 
 ok("sem erro de página", erros.length === 0, erros.join(" | "));
 await ctx.close();
-const f = res.filter((l) => l.startsWith("FALHA")).length; console.log(`\n${res.length - f} OK, ${f} falhas`); process.exit(f ? 1 : 0);
+const f = res.filter((l) => l.startsWith("FALHA")).length; console.log(`\n${res.length - f} OK, ${f} FALHA`); process.exit(f ? 1 : 0);
