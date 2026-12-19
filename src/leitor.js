@@ -21,6 +21,7 @@ import { esc } from "./util.js";
 import { icone } from "./icones.js";
 import { toast, confirmar, escolher, prenderFoco, fecharAnimado } from "./ui.js";
 import { segmentos, compactar, selecaoPdfNaPagina, trechoNaCamada, ancoraPdfNaCamada } from "./ancoras.js";
+import { textoVisivelDaPagina } from "./pdf-invisivel.js";
 
 const CORES = { amarelo: "Importante", verde: "Entendi / revisar", vermelho: "Cai em prova" };
 const CHAVE_MODO = "mentor_leitor_modo_v1";
@@ -326,7 +327,15 @@ export async function abrirLeitor(app, docId, pagina = null) {
       const sx = bufW / vp.width, sy = bufH / vp.height;
       await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp, transform: sx !== 1 || sy !== 1 ? [sx, 0, 0, sy, 0, 0] : null }).promise;
       if (token !== renderToken) return;
-      const tc = await page.getTextContent();
+      // Sem o texto invisível (apostila com «lorem ipsum» escondido em toda página). Se havia, o
+      // texto guardado do material (importado antes da correção) também o tem: conserta uma vez.
+      const bruto = await page.getTextContent();
+      const tc = await textoVisivelDaPagina(page, pdfjs, bruto);
+      if (tc !== bruto) {
+        store.repararTextoInvisivel(docId, { forcar: true })
+          .then((r) => { if (r && r.reparado) toast("Removi do material um texto escondido que vinha no PDF.", "ok"); })
+          .catch(() => {});
+      }
       const tl = new pdfjs.TextLayer({ textContentSource: tc, container: camada, viewport: vp });
       await tl.render();
       ligarSelecaoDaCamada(camada);

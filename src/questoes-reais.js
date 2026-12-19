@@ -17,6 +17,7 @@ export const MARCA = "\uE000";
 const BANCAS = "CESPE|CEBRASPE|FGV|VUNESP|FCC|CESGRANRIO|IBFC|IDECAN|QUADRIX|IADES|CONSULPLAN|CONSULPAM|FUNDATEC|IBADE|AOCP|FUNRIO|FEPESE|NUCEPE|FUNDEP|FUMARC|ESAF|FAURGS|UFPR|LDI";
 const INICIO = [
   /^QUEST[ÃA]O\s*(N[º°o.]*\s*)?[\d#]/i,
+  /^QUEST[ÃA]O\s*[([][^)\]]{2,80}[)\]]\s*[:.–-]?$/i, // «Questão (T. Evidência - TJES/23):»
   /^Q\d{5,}\b/,
   new RegExp(`^[(\\[]?\\d{0,3}\\s*[.)–-]?\\s*[(\\[]?\\s*(?:(?:19|20)\\d{2}\\s*[-/–|]?\\s*)?(?:${BANCAS})\\b(?=.{0,110}(?:19|20)\\d{2}|\\s*[-/–|)\\]])`, "i"),
   new RegExp(`^[(\\[]?(?:19|20)\\d{2}\\s*[-/–|]?\\s*(?:banca\\s*:?\\s*)?(?:${BANCAS})\\b`, "i"),
@@ -24,10 +25,21 @@ const INICIO = [
   /^(hora de (responder|praticar)|vamos (praticar|treinar|às questões)|como (esse|este|o) (tema|assunto) (foi cobrado|caiu)|lista de (quest|exerc)|bateria de quest|quest(ões|oes) (comentadas|de (prova|concurso|fixa)|propostas|para (treinar|praticar))|exerc[íi]cios (comentados|de fixa|propostos)|gabaritos?$)/i,
   /\b(já caiu|caiu|foi cobrad[ao]|cobrou)\b.{0,50}\b(prova|concurso|banca|exame)\b.{0,60}:$/i,
   /\b(enunciado|quest[ãa]o|pergunta)\b[^|;\t]{0,40}[|;\t].{0,160}\b(gabarito|resposta)\b/i, // cabeçalho de planilha de questões
+  // Chamada para a questão no passado: «Veja como a Vunesp cobrou antes:», «extraído de questão da
+  // CESPE:». No presente («a banca cobra muito») é dica de estudo e fica. «Extraído» só com questão,
+  // prova ou banca: «O laudo extraído do exame de corpo de delito deve conter:» é teoria.
+  new RegExp(`^(?=.*\\b(?:quest[ãa]o|prova|concurso|banca|exame|${BANCAS})\\b).{0,90}\\b(?:cobrou|cobrad[ao]|caiu|explorou)\\b.{0,60}:$`, "i"),
+  new RegExp(`^(?=.*\\b(?:quest[ãa]o|prova|concurso|banca|${BANCAS})\\b).{0,90}\\bextra[íi]d[ao]\\b.{0,60}:$`, "i"),
+  /\b(?:trouxe|apresentou|propôs|cobrou)\s+(?:o seguinte|a seguinte|este|esta)\s+(?:enunciado|quest[ãa]o|assertiva|item|afirma[çc][ãa]o)\s*:$/i, // «…a prova do MPU trouxe o seguinte enunciado:»
 ];
+// Cabeçalho cargo + ano, sem banca: «Analista (TRE BA) 2017», «2023 - Escrevente Técnico Judiciário (TJ SP)».
+// Só na FORMA de cabeçalho: cargo logo no começo, ano no começo, no fim ou entre parênteses, e a linha
+// seguinte não continua a frase. «Com o Pacote Anticrime de 2019 o Juiz das garantias passou» é teoria.
+const CARGO = "Ju[íi]za?|Analista|T[ée]cnic[oa]|Escrevente|Promotor|Defensor|Procurador|Delegad[oa]|Auditor|Perit[oa]|Oficial|Agente|Assistente|Escriv[ãa]|Assessor|Magistratura";
+const CABECALHO_CARGO = new RegExp(`^(?=.{0,110}$)(?=[^.;:]*$)(?=[\\p{Lu}\\d])(?=.{0,40}(?<!\\p{L})(?:${CARGO})(?!\\p{L}))(?:(?:19|20)\\d{2}\\s*[-–/|]|.*(?:\\b(?:19|20)\\d{2}\\)?|\\([^)]*\\b(?:19|20)\\d{2}\\b[^)]*\\))\\s*$)`, "u");
 const CORPO = [
-  /^gabarito\b/i,
-  /^resposta(s)?(\s+(correta|oficial|comentada))?\s*[:–-]/i,
+  /^(gabarito\b|quem (errou|acertou|marcou|assinalou)\b.{0,60}\b(alternativa|letra|item|assertiva))/i, // «Quem errou assinalou a alternativa “e”…» é comentário de gabarito
+  /^resposta(s)?(\s+(correta|oficial|comentada))?\s*(\(?[A-Ea-e]\)\s*)?[:–-]/i, // «Resposta (B):»
   /^(solu[çc][ãa]o|resolu[çc][ãa]o)\s*:?$/i,
   /^coment[áa]rios?(\s+d[oa]\s+(professora?|autora?|quest[ãa]o))?\s*:/i,
   /^(certo|errado|corret[ao]|incorret[ao]|errad[ao])[.!]?$/i,
@@ -42,7 +54,7 @@ const CORPO = [
 // Linguagem de quem CORRIGE uma questão («a assertiva está errada porque…»), no comentário sem rótulo.
 // Lida na linha e na seguinte juntas (o PDF quebra a frase). Fora de propósito: «a questão foi tratada
 // no Tema…», «o Enunciado 412 exige…» e «obrigação alternativa», que são teoria.
-const ERRO = "(?:in)?corret[ao]s?|errad[ao]s?|fals[ao]s?|verdadeir[ao]s?";
+const ERRO = "(?:in)?corret[ao]s?|errad[ao]s?|equivocad[ao]s?|fals[ao]s?|verdadeir[ao]s?";
 const COMENTARIO = [
   new RegExp(`\\b(?:as?|os?|ess[ae]s?|est[ae]s?|n?as demais|as outras)\\s+(?:assertivas?|alternativas?|afirmativas?|letras?|itens|item|op[çc](?:ão|ões))\\b[^.;]{0,80}?\\b(?:est(?:á|ão)|é|são|ficam?|torna(?:m|-se)?)\\s+(?:${ERRO})\\b`, "i"),
   new RegExp(`^(?:${ERRO}|certo|errado)\\s*[.,:–-]\\s*(?:porque|pois|uma vez que|já que|de acordo com|conforme|nos termos|segundo|a |o |os |as )`, "i"),
@@ -64,6 +76,22 @@ function abrirLinhas(texto) {
 
 // Título confiável: numeração de dois ou mais níveis («11.6.3 Solidariedade»). Sem ponto final, curto.
 const TITULO = /^(\d{1,2}(?:\.\d{1,2})+)\.?\s+(\p{Lu}[^\n]{2,100})$/u;
+// MARCO de material de lei seca, que não numera títulos: «Art. 145» sozinho na linha, «CAPÍTULO II»,
+// «TÍTULO IV», «SEÇÃO I». Encerra o corte como o título (sem ele, uma questão no começo levava a
+// apostila inteira, até o fim) e limita o recuo da questão sem começo marcado.
+const MARCO = /^(?:Art\.?\s*\d{1,4}(?:\s*[º°o]|-[A-Z])?\.?|(?:T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|LIVRO)\s+[IVXLC\d]+\b.{0,100})$/u;
+// Depois do gabarito, o texto da lei que volta («§ 6º Reconhecido…», «Art. 203, § 4º Os atos…»).
+// «(Art. 452)» sozinho na linha é a referência do artigo que começa.
+const LEI = /^(?:(?:§\s*\d{1,3}\s*[º°o]?|Art\.?\s*\d{1,4}\s*[º°o]?[,.]?)\s+\S|\(Art\.?\s*\d{1,4}[^()]{0,30}\)$)/u;
+const REF_ART = /^\(Art\.?\s*\d{1,4}[^()]{0,30}\)$/u;
+// Inciso da lei («III - Declarar-se-á IMPEDIDO…»), também só depois do gabarito, sem linguagem de
+// correção e só se CONTINUA a numeração da lei vista antes da questão (II antes, III agora). Comentário
+// enumerado («I – Conforme o art. 144…») e assertivas («I – O juiz é impedido…») recomeçam do I.
+const INCISO = /^([IVXL]{1,6})\s*[-–]\s+\p{Lu}/u;
+const romano = (r) => { const v = { I: 1, V: 5, X: 10, L: 50 }; let t = 0; for (let k = 0; k < r.length; k++) { const a = v[r[k]], b = v[r[k + 1]] || 0; t += a < b ? -a : a; } return t; };
+// Emoji e símbolos no começo da linha («📝VUNESP…», «☑ Gabarito "C"») não escondem a marca.
+const SIMBOLOS = /^[\p{Extended_Pictographic}\u2022\u2023\u25A0-\u25FF\u2190-\u21FF\u2600-\u27BF\uFE0E\uFE0F\u200D\s]+/u; // e marcador «•»
+const RECUO = 80; // linhas: enunciado de questão sem começo marcado não passa disso
 const DE_QUESTOES = /quest(ões|oes)|exerc[íi]cio|simulado|gabarito/i;
 const SEQ = /^([IVX]{1,5}|\d{1,2})\.\s+(\p{Lu}[^.;:!?,]{2,70})$/u;
 const ROMANO = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 };
@@ -71,11 +99,12 @@ const ordem = (x) => (/^\d/.test(x) ? { tipo: "n", v: Number(x) } : { tipo: "r",
 
 // Para cada linha: fica (true) ou sai (false).
 function escolher(linhas) {
-  const L = linhas.map((l) => l.trim());
+  const L = linhas.map((l) => l.trim().replace(SIMBOLOS, ""));
   const vezes = new Map();
-  for (const l of L) if (TITULO.test(l)) vezes.set(l, (vezes.get(l) || 0) + 1);
+  for (const l of L) if (TITULO.test(l) || MARCO.test(l)) vezes.set(l, (vezes.get(l) || 0) + 1);
   // Repetido três vezes ou mais é cabeçalho de página, não título: não encerra o corte.
   const titulo = (l) => { const m = TITULO.exec(l); return m && vezes.get(l) < 3 && !/[.;:,]$/.test(l) ? m : null; };
+  const marco = (l) => MARCO.test(l) && vezes.get(l) < 3;
   const letra = (l, c) => new RegExp(`^\\(?${c}(\\)|\\.\\s|\\s?[-–]\\s)`).test(l);
   // Alternativas: A) e B) em linhas próximas. «A.», «A –» e minúsculas só com o comando da questão logo
   // antes: a teoria também enumera assim, e as alíneas da lei são a), b), c).
@@ -84,7 +113,13 @@ function escolher(linhas) {
     const maiuscula = letra(L[i], "A");
     if (maiuscula && /^\(?A\)/.test(L[i])) return perto("B");
     if (!(maiuscula ? perto("B") : /^\(?a\)/.test(L[i]) && perto("b"))) return false;
-    return /(corret[ao]|incorret[ao]|exceto|afirmar que|\?)\s*:?$|assinale|marque/i.test(L.slice(Math.max(0, i - 4), i).filter(Boolean).slice(-2).join(" "));
+    // «EXCETO:» antes de a), b) é o jeito da lei listar exceções (CPC, art. 152, IV): só vale nas maiúsculas.
+    const comando = maiuscula ? /(corret[ao]|incorret[ao]|exceto|afirmar que)\s*:?$|assinale|marque/i : /(corret[ao]|incorret[ao]|afirmar que)\s*:?$|assinale|marque/i;
+    const ultimas = L.slice(Math.max(0, i - 4), i).filter(Boolean).slice(-2);
+    const pergunta = ultimas[ultimas.length - 1] || "";
+    // Pergunta curta ou em caixa-alta («DE QUEM?» antes de a) JUIZ, b) CÔNJUGE) é esquema de
+    // memorização, não enunciado.
+    return comando.test(ultimas.join(" ")) || (/\?\s*:?$/.test(pergunta) && pergunta.length >= 20 && /\p{Ll}/u.test(pergunta));
   };
   const numerada = (i) => /^\d{1,3}\s*[.)–-]\s+\S/.test(L[i]) && !TITULO.test(L[i]) && L.slice(i + 1, i + 25).some((_, k) => alternativas(i + 1 + k));
 
@@ -92,6 +127,7 @@ function escolher(linhas) {
   let desde = 0;          // começo da teoria em curso: até onde recuar quando a questão não tem começo marcado
   let cortando = false, corteEm = 0, viuCorpo = false, secao = "";
   let seq = { r: 0, n: 0 }; // último título «II.» / «3.» visto na teoria
+  let inciso = 0;           // último inciso da lei visto na teoria (antes da questão)
   for (let i = 0; i < L.length; i++) {
     const l = L[i];
     if (l === MARCA) { desde = i + 1; continue; }
@@ -102,8 +138,14 @@ function escolher(linhas) {
       if (cortando) fica[i] = false; else desde = i + 1;
       continue;
     }
+    if (!secao && marco(l)) { cortando = false; desde = i + 1; inciso = 0; continue; }
     const s = SEQ.exec(l);
     if (cortando) {
+      // Passado o gabarito, a lei que volta encerra o corte (a linha fica).
+      const mi = INCISO.exec(l);
+      const continua = mi && inciso > 0 && romano(mi[1]) === inciso + 1 && !/corret|errad|cert[ao]|fals|verdadeir|equivocad/i.test(l)
+        && !L.slice(corteEm, i).some((x) => { const m = INCISO.exec(x); return m && romano(m[1]) < romano(mi[1]); }); // a questão enumerou («I –» das assertivas)
+      if (viuCorpo && !secao && (LEI.test(l) || continua)) { cortando = false; desde = i + 1; inciso = continua ? inciso + 1 : REF_ART.test(l) ? 0 : inciso; continue; }
       // Retoma em «II. Perspectiva interna» só se a teoria antes do corte tinha o «I.», a questão já
       // passou do gabarito e o comentário não traz a própria enumeração.
       if (s && viuCorpo && !secao && !/corret|errad|cert[ao]|fals|verdadeir/i.test(l)) {
@@ -111,19 +153,24 @@ function escolher(linhas) {
         const enumera = L.slice(corteEm, i).some((x) => { const m = /^([IVX]{1,5}|\d{1,2})\s*[.)–-]/.exec(x); return m && ordem(m[1]).tipo === o.tipo && ordem(m[1]).v < o.v; });
         if (o.v > 1 && seq[o.tipo] === o.v - 1 && !enumera && /^[\p{Lu}[]/u.test(prox)) { cortando = false; desde = i + 1; seq[o.tipo] = o.v; continue; }
       }
-      if (CORPO.slice(0, 4).some((r) => r.test(l))) viuCorpo = true;
+      // Gabarito ou frase de quem corrige: a questão já passou do enunciado.
+      if (CORPO.slice(0, 4).some((r) => r.test(l)) || COMENTARIO.some((r) => r.test(l && L[i + 1] ? `${l} ${L[i + 1]}` : l))) viuCorpo = true;
       fica[i] = false;
       continue;
     }
     if (INICIO.some((r) => r.test(l)) || numerada(i)) { cortando = true; corteEm = i; viuCorpo = false; fica[i] = false; continue; }
+    if (CABECALHO_CARGO.test(l) && !/^\p{Ll}/u.test(L.slice(i + 1).find(Boolean) || "")) { cortando = true; corteEm = i; viuCorpo = false; fica[i] = false; continue; }
     const par = l && L[i + 1] && !titulo(L[i + 1]) ? `${l} ${L[i + 1]}` : l;
     if (CORPO.some((r) => r.test(l)) || COMENTARIO.some((r) => r.test(par)) || alternativas(i)) {
       // Sem começo marcado: não dá para saber onde o enunciado começou. Sai tudo desde o último título.
-      for (let k = desde; k <= i; k++) fica[k] = false;
-      cortando = true; corteEm = desde; viuCorpo = CORPO.slice(0, 4).some((r) => r.test(l));
+      // Sem título nenhum (livro corrido), o recuo iria até a primeira página: no máximo RECUO linhas.
+      const de = Math.max(desde, i - RECUO);
+      for (let k = de; k <= i; k++) fica[k] = false;
+      cortando = true; corteEm = de; viuCorpo = CORPO.slice(0, 4).some((r) => r.test(l));
       continue;
     }
     if (s) { const o = ordem(s[1]); if (o.v) seq[o.tipo] = o.v; }
+    const mi = INCISO.exec(l); if (mi) inciso = romano(mi[1]); else if (REF_ART.test(l)) inciso = 0;
   }
   return fica;
 }

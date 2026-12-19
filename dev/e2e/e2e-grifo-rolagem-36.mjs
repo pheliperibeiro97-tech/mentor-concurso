@@ -63,4 +63,4 @@ await p.click('[data-pag="1"]'); await p.waitForTimeout(900);
 ok("página nova começa no topo", (await p.evaluate(() => document.querySelector(".leitor-pdf").scrollTop)) < 5);
 ok("sem erro de página", erros.length === 0, erros.join(" | "));
 await ctx.close();
-const f = res.filter((l) => l.startsWith("FALHA")).length; console.log(`\n${res.length - f} OK, ${f} falhas`); process.exit(f ? 1 : 0);
+const f = res.filter((l) => l.startsWith("FALHA")).length; console.log(`\n${res.length - f} OK, ${f} FALHA`); process.exit(f ? 1 : 0);

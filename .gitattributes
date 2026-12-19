@@ -1,0 +1,2 @@
+# PDF é binário: nunca converter fim de linha (o de teste escrito à mão é só ASCII e o git o trataria como texto).
+*.pdf binary

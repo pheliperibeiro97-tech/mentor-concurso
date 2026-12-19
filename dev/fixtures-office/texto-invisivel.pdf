@@ -1,0 +1,84 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /ExtGState /ca 0 /CA 0 >>
+endobj
+3 0 obj
+<< /Type /ExtGState /ca 1 /CA 1 >>
+endobj
+4 0 obj
+<< /Type /ExtGState /ca 0.5 /CA 0.5 >>
+endobj
+5 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Group << /S /Transparency >> /Resources << /Font << /F1 1 0 R >> /ExtGState << /GSum 3 0 R >> >> /Length 98 >>
+stream
+/GSum gs BT 0 Tr 0 g  /F1 12 Tf 72 720 Td (LOREMGRUPO escondido no grupo de transparencia.) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> /ExtGState << /GSum 3 0 R >> >> /Length 93 >>
+stream
+/GSum gs BT 0 Tr 0 g  /F1 12 Tf 72 640 Td (FORMSEMGRUPO aparece porque volta a ca um.) Tj ET
+
+endstream
+endobj
+7 0 obj
+<<  /Length 538 >>
+stream
+BT 0 Tr 0 g  /F1 12 Tf 72 760 Td (Texto visivel de teoria sobre prescri\347\343o.) Tj ET
+q /GSzero gs BT 0 Tr 0 g  /F1 12 Tf 72 740 Td (LOREMDIRETO invisivel por ca zero.) Tj ET
+Q
+q /GSzero gs /FmGrupo Do Q
+BT  0 g 3 Tr /F1 12 Tf 72 700 Td (Camada de OCR em modo tres fica.) Tj ET
+BT 0 Tr 1 1 1 rg /F1 12 Tf 72 680 Td (Titulo branco fica.) Tj ET
+q /GSmeia gs BT 0 Tr 0 g  /F1 12 Tf 72 660 Td (Texto meio transparente fica.) Tj ET
+Q
+q /GSzero gs /FmSemGrupo Do Q
+BT 0 Tr 0 g  /F1 12 Tf 72 620 Td (Ultima linha visivel da pagina um.) Tj ET
+
+endstream
+endobj
+8 0 obj
+<<  /Length 162 >>
+stream
+BT 0 Tr 0 g  /F1 12 Tf 72 760 Td (Pagina dois sem nada escondido.) Tj ET
+BT 0 Tr 0 g  /F1 12 Tf 72 740 Td (Texto visivel de teoria sobre prescri\347\343o.) Tj ET
+
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> /ExtGState << /GSzero 2 0 R /GSmeia 4 0 R >> /XObject << /FmGrupo 5 0 R /FmSemGrupo 6 0 R >> >> /Contents 7 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 11 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> /ExtGState << /GSzero 2 0 R /GSmeia 4 0 R >> /XObject << /FmGrupo 5 0 R /FmSemGrupo 6 0 R >> >> /Contents 8 0 R >>
+endobj
+11 0 obj
+<< /Type /Pages /Kids [9 0 R 10 0 R] /Count 2 >>
+endobj
+12 0 obj
+<< /Type /Catalog /Pages 11 0 R >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000162 00000 n 
+0000000212 00000 n 
+0000000266 00000 n 
+0000000562 00000 n 
+0000000823 00000 n 
+0000001413 00000 n 
+0000001627 00000 n 
+0000001847 00000 n 
+0000002068 00000 n 
+0000002133 00000 n 
+trailer
+<< /Size 13 /Root 12 0 R >>
+startxref
+2184
+%%EOF

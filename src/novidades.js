@@ -8,6 +8,16 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.36.2",
+    data: "dezembro/2026",
+    titulo: "PDF com texto escondido",
+    itens: [
+      "Correção: algumas apostilas trazem um texto de enchimento invisível em toda página. No leitor, selecionar um trecho pegava esse texto fantasma; agora só o que aparece na página é selecionável.",
+      "Correção: o mesmo texto escondido enchia o material e a geração de questões recusava por “falta de teoria”. O texto do material é corrigido sozinho na primeira vez que você o abre no leitor ou gera algo a partir dele. Se o PDF não ficou guardado no app (arquivo muito grande), importe-o de novo.",
+      "Questões do material: em apostila de lei seca com questões comentadas no meio dos artigos, o app passou a reconhecer onde cada questão termina e volta a usar a teoria seguinte, em vez de descartar o resto do material.",
+    ],
+  },
+  {
     v: "0.36.1",
     data: "dezembro/2026",
     titulo: "Grifar sem perder o lugar na página",
