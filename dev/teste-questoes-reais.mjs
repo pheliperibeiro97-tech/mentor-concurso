@@ -98,5 +98,65 @@ ok(R.trechoEmQuestao("O credor que remite a dívida  responde aos outros\npela p
 ok(!R.trechoEmQuestao("TEORIA2: o credor pode cobrar de qualquer devedor.", completo, teoria), "trecho de teoria passa");
 ok(!R.temTeoria(R.semMarcas("1.1 Tema\nhttps://exemplo.invalid/curso")) && R.temTeoria("palavra ".repeat(30)), "mínimo de teoria");
 
+// v0.36.2: apostila de LEI SECA, sem títulos numerados («11.6.3»): os marcos são «Art. 145» sozinho na
+// linha e CAPÍTULO/TÍTULO. Antes, a primeira questão cortava até o fim e não sobrava teoria nenhuma.
+const LS1 = "Art. 144\nTEORIA1 Há impedimento do juiz nas hipóteses da lei.";
+const LS2 = "Art. 145\nTEORIA2 Há suspeição do juiz amigo íntimo da parte.";
+const LS3 = "CAPÍTULO III: DOS AUXILIARES\nArt. 149\nTEORIA3 São auxiliares o escrivão e o perito.";
+for (const [nome, q] of Object.entries({
+  "emoji antes da banca e do gabarito": "📝VUNESP - Cargo Sintético (TJ XX) 2021\nSEGREDO caso.\nA) SEGREDO\nB) SEGREDO\n☑ Gabarito \"B\"\nSEGREDO comentário curto.",
+  "chamada no passado e cargo com ano": "Veja como a Vunesp cobrou antes:\n📝Analista (TRE XX) 2017\nSEGREDO caso.\nA) SEGREDO\nB) SEGREDO",
+  "chamada «extraído de questão»": "Veja exemplo extraído de questão da CESPE:\n📝Órgão Sintético - Cargo\nSEGREDO julgue o item a seguir.\nSEGREDO afirmação.\n❎ Gabarito errado.\nSEGREDO trata-se de outro caso.",
+  "sem chamada, só o gabarito": "SEGREDO afirmação solta sobre o tema.\n☑ Correto!\nSEGREDO comentário.",
+})) {
+  const s = R.semMarcas(R.separarQuestoes(`${LS1}\n${q}\n${LS2}\n${LS3}`).texto);
+  ok(!/SEGREDO/.test(s), `lei seca (${nome}): vazou ${s}`);
+  ok(/TEORIA2/.test(s) && /TEORIA3/.test(s), `lei seca (${nome}): o marco seguinte encerra o corte: ${s}`);
+  ok(nome.startsWith("sem chamada") || /TEORIA1/.test(s), `lei seca (${nome}): a teoria antes fica: ${s}`);
+}
+// Passado o gabarito, a lei que volta («§ 6º…», inciso) encerra o corte; antes do gabarito, não.
+s = R.semMarcas(R.separarQuestoes(`${LS1}\n📝2023 - Escrevente Sintético (TJ XX)\nSEGREDO caso.\nA) SEGREDO\nB) SEGREDO\n☑ Gabarito "C"\n§ 6º TEORIA2 Reconhecido o impedimento, o tribunal fixa o momento.`).texto);
+ok(!/SEGREDO/.test(s) && /TEORIA2/.test(s), "§ depois do gabarito retoma: " + s);
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nI - TEORIA1 Em que interveio como mandatário;\nQuestão 3\nSEGREDO caso.\nQuem errou assinalou a alternativa «e», mas SEGREDO.\nII - TEORIA2 Declarar-se-á impedido se souber dos fatos;`).texto);
+ok(!/SEGREDO/.test(s) && /TEORIA2/.test(s), "inciso que continua a lei, depois do comentário de gabarito, retoma: " + s);
+// Auditoria: inciso que NÃO continua a lei (comentário enumerado, assertivas) não retoma.
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nQUESTÃO 3 (VUNESP 2022)\nSEGREDO enunciado.\nA) SEGREDO\nB) SEGREDO\nGabarito: A\nComentário:\nI – Conforme o art. 144, SEGREDO.\nII – Amizade íntima gera suspeição SEGREDO.\nIII – Por isso a resposta é a letra A SEGREDO.`).texto);
+ok(!/SEGREDO/.test(s), "comentário enumerado em incisos não retoma: " + s);
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nI - TEORIA1 Em que interveio como mandatário;\nQuestão 4\nAssinale a alternativa em que as afirmativas estão corretas.\nI – O juiz é impedido quando parente SEGREDO.\nII – O juiz é suspeito quando amigo SEGREDO.\nA) SEGREDO\nB) SEGREDO`).texto);
+ok(!/SEGREDO/.test(s), "assertivas enumeradas não retomam, nem a que parece continuar a lei: " + s);
+// «(Art. 452)» sozinho, depois do comentário de gabarito, é a lei que volta; antes do gabarito, não.
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nQuestão 5\nSEGREDO caso.\nA) SEGREDO\nB) SEGREDO\nQuem errou assinalou a alternativa «e», mas SEGREDO.\n(Art. 452)\nQuando for arrolado como testemunha, TEORIA2 o juiz:`).texto);
+ok(!/SEGREDO/.test(s) && /TEORIA2/.test(s), "referência de artigo depois do gabarito retoma: " + s);
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nQuestão 5\nSEGREDO caso:\n(Art. 452)\nSEGREDO transcrito.\nA) SEGREDO\nB) SEGREDO`).texto);
+ok(!/SEGREDO/.test(s), "referência de artigo antes do gabarito não retoma: " + s);
+// Livro sem títulos: a questão sem começo marcado não leva o livro inteiro (recuo de no máximo 80 linhas).
+{
+  const antes = Array.from({ length: 200 }, (_, k) => `TEORIA${k} linha de texto corrido do livro.`).join("\n");
+  const r = R.semMarcas(R.separarQuestoes(`${antes}\nSEGREDO julgue os itens subsequentes.\nSEGREDO afirmação.`).texto);
+  ok(/TEORIA0 /.test(r) && /TEORIA100 /.test(r) && !/SEGREDO/.test(r) && !/TEORIA199 /.test(r), "recuo limitado sem título: " + r.slice(-200));
+  const c = R.semMarcas(R.separarQuestoes(`TEORIA Em 2013, a prova do MPU para Analista\nde Direito trouxe o seguinte enunciado:\nSEGREDO julgue os itens.\nSEGREDO afirmação.`).texto);
+  ok(/TEORIA/.test(c) && !/SEGREDO/.test(c), "chamada «trouxe o seguinte enunciado:»: " + c);
+}
+// Auditoria: frases de teoria que pareciam cabeçalho cargo + ano ou chamada no passado.
+for (const t of [
+  "Art. 3º-B\nCom o Pacote Anticrime de 2019 o Juiz das garantias passou\na controlar a legalidade da investigação.\nTEORIA",
+  "Agente público que em 2021 passou a responder por improbidade\nTEORIA continua aqui.",
+  "O Pacote Anticrime de 2019 criou o Juiz das garantias que\natua na fase de investigação.",
+  "O laudo extraído do exame de corpo de delito deve conter:\na descrição minuciosa das lesões.",
+]) { const r = R.separarQuestoes(t); ok(!r.retirou && r.texto === t, "teoria intacta: " + r.texto); }
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nQuestão 3\nSEGREDO enunciado:\n§ 1º SEGREDO transcrito no enunciado.\nA) SEGREDO\nB) SEGREDO`).texto);
+ok(!/SEGREDO/.test(s), "§ antes do gabarito não retoma: " + s);
+s = R.semMarcas(R.separarQuestoes(`${LS1}\nQuestão 3\nSEGREDO\nGabarito: B\nI - Correta, SEGREDO.\nII - Errada, SEGREDO.`).texto);
+ok(!/SEGREDO/.test(s), "inciso com linguagem de correção não retoma: " + s);
+// Lei e esquemas que NÃO são questão: alíneas depois de «EXCETO:» e «DE QUEM?» com a), b).
+for (const t of [
+  "Art. 152\nIV - manter os autos, não permitindo que saiam do cartório, EXCETO:\na) quando tenham de seguir à conclusão do juiz;\nb) com vista a procurador;",
+  "QUALQUER DAS PARTES É CREDORA\nDE QUEM?\na) PRÓPRIO JUIZ\nb) CÔNJUGE\nc) COMPANHEIRO",
+  "Lei nº 13.105/2015\nCódigo de Processo Civil de 2015\nO juiz e o perito estão sujeitos ao impedimento.",
+]) { const r = R.separarQuestoes(t); ok(!r.retirou && r.texto === t, "lei/esquema intacto: " + r.texto); }
+// Cabeçalho «Art. N» repetido em toda página não encerra o corte.
+s = R.semMarcas(R.separarQuestoes(`TEORIA\nArt. 9\nQuestão 3\nSEGREDO\nArt. 9\nSEGREDO\nArt. 9\nSEGREDO`).texto);
+ok(!/SEGREDO/.test(s), "marco repetido não retoma: " + s);
+
 if (erros.length) { console.error("FALHAS:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("questoes-reais: tudo certo.");

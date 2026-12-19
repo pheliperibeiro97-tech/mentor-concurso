@@ -61,7 +61,7 @@ import { parsearLeiHTML, buscarLeiPlanalto, selecionarArtigos, limparScriptColad
 import * as provas from "./provas.js";
 import * as pdf from "./pdf.js";
 import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
-import { detectarEstrutura, montarEstruturaDeTopicos, acharPaginaSumario, paginasDeSumario, acharTopicoDoBloco, disciplinaDoMaterial, disciplinaDoDocumento, rotuloDocumento } from "./estrutura.js";
+import { limparRuidoDePaginas, detectarEstrutura, montarEstruturaDeTopicos, acharPaginaSumario, paginasDeSumario, acharTopicoDoBloco, disciplinaDoMaterial, disciplinaDoDocumento, rotuloDocumento } from "./estrutura.js";
 import { buscarNoGuia, perguntaSobreApp } from "./guia.js";
 import { consolidarCitadasEm } from "./citacoes.js";
 import { separarRelatorioLegado } from "./relatorio-resumo.js";
@@ -360,6 +360,23 @@ function gravarFiguras(d, novas) {
   }
   recomputarTextoDoc(d);
   commit();
+}
+
+// Materiais já conferidos quanto ao texto invisível do PDF (v0.36.2), neste aparelho. «a:<id>» = só a
+// amostra de páginas foi olhada e não achou nada (o leitor, que vê a página de fato, pode pedir de novo).
+const CHAVE_INVISIVEL = "mentor_pdf_invisivel_v1";
+let _invisivelConferidos = null;
+function conferidosInvisivel() {
+  if (_invisivelConferidos) return _invisivelConferidos;
+  try { _invisivelConferidos = new Set(JSON.parse(localStorage.getItem(CHAVE_INVISIVEL) || "[]")); } catch (_) { _invisivelConferidos = new Set(); }
+  return _invisivelConferidos;
+}
+const _reparandoInvisivel = new Map(); // docId → promessa do reparo em andamento
+const _falhouInvisivel = new Set();    // docId cujo reparo deu erro nesta sessão: não tenta a cada página
+function marcarTextoInvisivelConferido(id) {
+  const s = conferidosInvisivel();
+  s.add(id);
+  try { localStorage.setItem(CHAVE_INVISIVEL, JSON.stringify([...s])); } catch (_) {}
 }
 
 function recomputarTextoDoc(doc) {
@@ -4081,7 +4098,10 @@ export const store = {
   // o resultado chegaria rotulado como se viesse do material — inventado, com selo de fonte.
   async exigirConteudoDoc(docId) {
     const r = await this.garantirConteudoDoc(docId);
-    if (r && r.ok) return r;
+    if (r && r.ok) {
+      try { await this.repararTextoInvisivel(docId); } catch (_) { /* o reparo nunca impede a geração */ }
+      return r;
+    }
     const d = state.documentos.find((x) => x.id === docId);
     const nome = (d && d.titulo) || "material";
     const e = new Error(
@@ -4167,6 +4187,61 @@ export const store = {
     // caso da que só tinha um quadro e foi descrita na leitura de figuras — ela não está mais
     // pendente, e continuar anunciando "página escaneada" é mentira na tela.
     return doc.paginas.filter((p) => p.vazia && !p.ocr && !(p.texto || "").trim());
+  },
+  // v0.36.2: PDF importado antes da correção do TEXTO INVISÍVEL (pdf-invisivel.js) guardou o texto
+  // escondido junto com o de verdade — numa apostila, 94% do material era «lorem ipsum» e a geração
+  // não achava teoria. Uma vez por material: olha algumas páginas do PDF guardado e, se houver texto
+  // invisível, relê o texto do PDF. Páginas transcritas pela Visão ficam como estão; sumário, grifos e
+  // vínculos não mudam. Conferido = anotado neste aparelho (localStorage), não no estado: nada sobe
+  // para o cofre só por ter sido conferido.
+  // `forcar`: o leitor acabou de VER texto invisível numa página; vale mesmo se a amostra não achou.
+  repararTextoInvisivel(docId, { forcar = false } = {}) {
+    // Leitor e geração podem pedir ao mesmo tempo: os dois esperam a mesma leitura.
+    if (!_reparandoInvisivel.has(docId)) {
+      _reparandoInvisivel.set(docId, this._repararTextoInvisivel(docId, forcar)
+        .catch((e) => { _falhouInvisivel.add(docId); throw e; })
+        .finally(() => _reparandoInvisivel.delete(docId)));
+    }
+    return _reparandoInvisivel.get(docId);
+  },
+  async _repararTextoInvisivel(docId, forcar) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const marcas = conferidosInvisivel();
+    if (!d || !this.temPdfDoc(d) || _falhouInvisivel.has(docId) || marcas.has(docId)) return { reparado: false };
+    if (marcas.has("a:" + docId) && !forcar) return { reparado: false };
+    // O PDF entra no cache de binários só se já estava lá: conferir dezenas de materiais antes de
+    // gerar não pode deixar todos eles na memória (tablet).
+    const tinhaCache = cacheBinario.has(docId);
+    const { pdfData } = await this.binarioDoc(docId);
+    if (!tinhaCache) cacheBinario.delete(docId);
+    if (!pdfData) return { reparado: false };
+    const pdf = await import("./pdf.js");
+    if (!forcar && !(await pdf.temTextoInvisivel(pdfData))) { marcarTextoInvisivelConferido("a:" + docId); return { reparado: false }; }
+    const { paginas: brutas, invisivel = {} } = await pdf.extrairPdfPaginas(pdfData);
+    // Mesma limpeza da importação (Materiais): sem ela, o texto reparado voltaria a ter cabeçalho,
+    // rodapé e a marca-d'água com nome/e-mail do assinante, que iriam para a IA.
+    const paginas = Array.isArray(brutas) && !pdf.ehExportQuestoes(brutas.map((p) => p.texto || "").join(" ")) ? limparRuidoDePaginas(brutas) : brutas;
+    marcarTextoInvisivelConferido(docId);
+    const atual = state.documentos.find((x) => x.id === docId);
+    if (!atual || !Array.isArray(paginas) || !paginas.length || !Array.isArray(atual.paginas)) return { reparado: false };
+    // Só REMOVE: a página guardada é trocada apenas se o texto dela traz o invisível que o PDF desenha
+    // nessa página. Texto colado depois, versão nova sem PDF, página corrigida com a Visão: ficam.
+    const compacto = (t) => String(t || "").replace(/\s+/g, "");
+    const novas = new Map(paginas.map((p) => [p.n, p]));
+    let trocou = 0;
+    atual.paginas = atual.paginas.map((a) => {
+      const p = novas.get(a.n), amostra = invisivel[a.n];
+      if (!p || a.ocr || !amostra || !compacto(a.texto).includes(amostra)) return a;
+      trocou++;
+      // A descrição de figura feita pela IA fica colada no fim da página, como em gravarFiguras.
+      const fig = (a.texto || "").indexOf("[Figura descrita pela IA]");
+      const texto = fig >= 0 ? `${p.texto || ""}\n\n${a.texto.slice(fig)}`.trim() : p.texto;
+      return { ...a, ...p, texto };
+    });
+    if (!trocou) return { reparado: false };
+    recomputarTextoDoc(atual);
+    commit();
+    return { reparado: true };
   },
   // (Re)processa a estrutura de páginas de um doc já salvo a partir do PDF/imagem
   // guardado — usado para detectar páginas-lacuna em material importado antes do OCR.

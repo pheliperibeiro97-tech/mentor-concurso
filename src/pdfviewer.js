@@ -14,6 +14,7 @@ import { esc } from "./util.js";
 import { baixarArquivo, toast, toastCarregando } from "./ui.js";
 import { icone } from "./icones.js";
 import { registrarAtividade } from "./atividade.js";
+import { textoVisivelDaPagina } from "./pdf-invisivel.js";
 
 function dataUrlToUint8(dataUrl) {
   const base64 = dataUrl.split(",")[1] || "";
@@ -256,7 +257,7 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
     // Camada de TEXTO por cima: é o que permite selecionar e copiar (o canvas é só pixels).
     try {
       camada.innerHTML = "";
-      const tl = new pdfjs.TextLayer({ textContentSource: await page.getTextContent(), container: camada, viewport });
+      const tl = new pdfjs.TextLayer({ textContentSource: await textoVisivelDaPagina(page, pdfjs), container: camada, viewport });
       await tl.render();
       if (consulta) realcarNaPagina(n);
     } catch (_) { /* sem camada de texto a página continua legível, só não selecionável */ }

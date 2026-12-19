@@ -4,6 +4,7 @@ import { ehDocx, docxParaTexto } from "./docx.js";
 import { extrairTextoArquivo, iaDisponivel } from "./ia-provider.js";
 import { icone } from "./icones.js";
 import { limparRuidoDePaginas, reordenarRotulosDeEdital } from "./estrutura.js";
+import { semInvisiveis } from "./pdf-invisivel.js";
 
 // File → base64 PURO (sem o prefixo "data:...;base64,").
 export function arquivoParaBase64(file) {
@@ -227,11 +228,23 @@ export async function extrairPdfPaginas(source, { ate, onProgresso } = {}) {
     fn === pdfjs.OPS.paintJpegXObject;
   const paginas = [];
   const linhasPorPagina = []; // transitório: {n, linhas:[{texto,fontSize,bold}]} p/ detecção por fonte
+  const invisivel = {}; // transitório: página → amostra do texto invisível que saiu (reparo de material antigo)
   const ultima = ate ? Math.min(ate, pdf.numPages) : pdf.numPages;
   for (let i = 1; i <= ultima; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    const { texto, linhas } = reconstruirLinhas(content.items);
+    // A lista de operadores serve a duas coisas: tirar o texto desenhado invisível (apostila com
+    // «lorem ipsum» escondido em toda página; ver pdf-invisivel.js) e medir as figuras, abaixo.
+    let ops = null;
+    try { ops = await page.getOperatorList(); } catch (_) {}
+    const itens = ops ? semInvisiveis(content.items, ops, pdfjs.OPS) : content.items;
+    // Amostra do que saiu (para o reparo do material antigo conferir que o texto guardado veio daqui).
+    if (itens !== content.items) {
+      const ficou = new Set(itens);
+      const saiu = content.items.filter((x) => !ficou.has(x)).map((x) => x.str || "").join("").replace(/\s+/g, "");
+      if (saiu.length >= 30) invisivel[i] = saiu.slice(Math.floor(saiu.length / 2) - 15, Math.floor(saiu.length / 2) + 15);
+    }
+    const { texto, linhas } = reconstruirLinhas(itens);
     linhasPorPagina.push({ n: i, linhas });
     // "tem figura" = existe alguma imagem que ocupa fração relevante da página.
     // Rastreia a matriz de transformação (apenas o determinante = área) pela lista
@@ -244,7 +257,7 @@ export async function extrairPdfPaginas(source, { ate, onProgresso } = {}) {
     try {
       const view = page.view; // [x0,y0,x1,y1] em unidades do PDF
       const areaPagina = Math.abs((view[2] - view[0]) * (view[3] - view[1])) || 1;
-      const ops = await page.getOperatorList();
+      if (!ops) throw new Error("sem lista de operadores");
       let det = 1;
       const pilha = [];
       for (let k = 0; k < ops.fnArray.length; k++) {
@@ -272,7 +285,7 @@ export async function extrairPdfPaginas(source, { ate, onProgresso } = {}) {
   decidirFiguras(paginas);
   const outline = await lerOutline(pdf);
   const numPaginas = pdf.numPages; // lido ANTES do destroy: depois dele o documento não responde
-  return { paginas, numPaginas, outline, linhasPorPagina };
+  return { paginas, numPaginas, outline, linhasPorPagina, invisivel };
   } finally {
     // Fecha em TODOS os caminhos. Um PDF corrompido no meio de uma fila de 17 apostilas lançava
     // daqui e deixava o worker preso, e a fila seguia para o arquivo seguinte abrindo outro.
@@ -325,6 +338,26 @@ const ESCALA_TOQUE = 1.4;
 function escalaEfetiva(escala) {
   const toque = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
   return toque ? Math.min(escala, ESCALA_TOQUE) : escala;
+}
+
+// O PDF desenha texto invisível? Olha só algumas páginas (as três primeiras e a do meio): serve para
+// decidir se vale reler um material importado antes da v0.36.2, sem pagar a leitura inteira.
+export async function temTextoInvisivel(source, amostra = 3) {
+  const pdfjs = await getPdfjs();
+  const pdf = await abrirPdf(source);
+  try {
+    const n = pdf.numPages;
+    const paginas = [...new Set([...Array.from({ length: Math.min(amostra, n) }, (_, i) => i + 1), Math.ceil(n / 2)])];
+    for (const k of paginas) {
+      const page = await pdf.getPage(k);
+      const tc = await page.getTextContent();
+      const ops = await page.getOperatorList();
+      if (semInvisiveis(tc.items, ops, pdfjs.OPS) !== tc.items) return true;
+    }
+    return false;
+  } finally {
+    await fecharPdf(pdf);
+  }
 }
 
 // Versão em FLUXO: rasteriza UMA página por vez e entrega ao chamador, liberando o canvas
