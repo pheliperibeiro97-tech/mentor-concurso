@@ -97,7 +97,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
   try { const z = JSON.parse(localStorage.getItem(CHAVE_ZOOM) || "null"); if (z && ["largura", "pagina", "livre"].includes(z.modo)) { zoomModo = z.modo; zoomFator = Math.min(4, Math.max(0.5, Number(z.fator) || 1)); } } catch (_) { /* sem armazenamento */ }
 
   // PDF: carregado uma vez, só quando a vista PDF é aberta.
-  let pdfjs = null, pdfDoc = null, pdfErro = "", pdfCarregando = null;
+  let pdfjs = null, pdfDoc = null, pdfErro = "", pdfCarregando = null, pdfFaltaNoPc = false;
   let cachePag = null; // { n, larg, el } da última página desenhada (evita redesenhar ao grifar)
   let renderToken = 0;
 
@@ -243,7 +243,14 @@ export async function abrirLeitor(app, docId, pagina = null) {
       pdfCarregando = (async () => {
         // Original grande (lido em pedaços): o aviso mostra quanto já veio.
         const r = await store.pdfParaLer(docId, { aoProgresso: (f) => { const el = caixa.querySelector(".leitor-pdf-prog"); if (el && f < 1) el.textContent = `Abrindo o PDF… ${Math.round(f * 100)}%`; } });
-        if (!r) { pdfErro = "O PDF deste material não está neste aparelho (só o texto). Vincule o arquivo original no menu do material, ou leia pela vista Texto."; return; }
+        if (!r) {
+          // Vinculado em outro computador: o arquivo existe, só não está onde este aparelho procurou.
+          pdfFaltaNoPc = !!(store.podeVincularArquivo() && d.caminhoOriginal);
+          pdfErro = pdfFaltaNoPc
+            ? "O PDF deste material não está neste computador (só o texto). Se os PDFs estão numa pasta daqui (OneDrive, por exemplo), indique essa pasta uma vez e o Mentor acha todos."
+            : "O PDF deste material não está neste aparelho (só o texto). Vincule o arquivo original no menu do material, ou leia pela vista Texto.";
+          return;
+        }
         pdfjs = await import("pdfjs-dist");
         const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -267,7 +274,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     // Celular na aba Notas: a página está escondida (largura 0) — medir agora daria um zoom
     // falso (35%). Desenha quando a aba Página voltar.
     if (!cont.clientWidth) return;
-    const msg = (t) => { cont.innerHTML = `<div class="leitor-pdf-msg">${icone("file-text")}<p>${esc(t)}</p><button type="button" class="btn btn-soft btn-sm" data-modo="texto">Ver o texto da página</button></div>`; };
+    const msg = (t) => { cont.innerHTML = `<div class="leitor-pdf-msg">${icone("file-text")}<p>${esc(t)}</p>${pdfFaltaNoPc && !pdfDoc ? `<button type="button" class="btn btn-primary btn-sm" data-indicar-pasta>${icone("folder-open")} Indicar a pasta dos materiais</button>` : ""}<button type="button" class="btn btn-soft btn-sm" data-modo="texto">Ver o texto da página</button></div>`; };
     if (!pdfDoc) return msg(pdfErro || "Não consegui abrir o PDF.");
     if (n > pdfDoc.numPages) return msg(`O PDF tem ${pdfDoc.numPages} páginas; esta é a página ${n} do texto.`);
     let page;
@@ -1052,6 +1059,16 @@ export async function abrirLeitor(app, docId, pagina = null) {
     if (!t || t.disabled) return;
     if (t.dataset.zoom) return mudarZoom(t.dataset.zoom);
     if (t.hasAttribute("data-imprimir")) return imprimirPdf();
+    if (t.hasAttribute("data-indicar-pasta")) {
+      return (async () => {
+        const pasta = await store.adicionarRaizMateriais();
+        if (!pasta) return;
+        // Tenta de novo com a pasta nova; se ainda não achar, a mensagem continua e explica.
+        pdfErro = ""; pdfFaltaNoPc = false; pdfCarregando = null;
+        await montarPdf();
+        if (pdfDoc) toast("Achei o PDF. Os outros materiais desta pasta também abrem.", "ok");
+      })();
+    }
     if (t.hasAttribute("data-ver-grifos")) return abrirGrifos(t);
     if (t.dataset.menuAnn) {
       if (!menuG.hidden && menuG._opener === t) return fecharMenuGrifo(true);

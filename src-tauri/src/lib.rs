@@ -161,6 +161,87 @@ async fn escolher_arquivo(app: tauri::AppHandle) -> Result<Option<String>, Strin
     }
 }
 
+// ===== PDFs dos materiais NESTE computador =====
+// O caminho do original é de cada máquina (E:\ numa, OneDrive noutra). O app guarda, por
+// aparelho, as pastas onde os materiais estão e procura o arquivo por elas; estes comandos só
+// escolhem a pasta, conferem quais arquivos existem e listam os PDFs de uma pasta.
+#[tauri::command]
+async fn escolher_pasta(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    match app.dialog().file().blocking_pick_folder() {
+        Some(fp) => {
+            let path = fp.into_path().map_err(|e| e.to_string())?;
+            Ok(Some(path.to_string_lossy().to_string()))
+        }
+        None => Ok(None),
+    }
+}
+
+// Para cada caminho: é um arquivo PDF que existe? (Só confere os metadados: não baixa nada do
+// OneDrive «só na nuvem».)
+#[tauri::command]
+async fn existem_pdfs(caminhos: Vec<String>) -> Result<Vec<bool>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        caminhos
+            .iter()
+            .map(|c| {
+                let p = std::path::Path::new(c);
+                let pdf = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
+                pdf && std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false)
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("Falha na leitura: {e}"))
+}
+
+#[derive(serde::Serialize)]
+struct PdfNaPasta {
+    caminho: String,
+    tamanho: u64,
+}
+
+/// Teto de PDFs listados por pasta e profundidade máxima: proteção contra apontar para o disco todo.
+const LIMITE_LISTA_PDFS: usize = 20_000;
+const PROFUNDIDADE_LISTA_PDFS: usize = 12;
+
+// Lista os PDFs de uma pasta, descendo nas subpastas (sem seguir atalhos/links).
+#[tauri::command]
+async fn listar_pdfs(pasta: String) -> Result<Vec<PdfNaPasta>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let raiz = std::path::PathBuf::from(&pasta);
+        if !raiz.is_dir() {
+            return Err("Pasta não encontrada neste computador.".to_string());
+        }
+        let mut saida: Vec<PdfNaPasta> = Vec::new();
+        let mut fila: Vec<(std::path::PathBuf, usize)> = vec![(raiz, 0)];
+        while let Some((dir, nivel)) = fila.pop() {
+            let Ok(itens) = std::fs::read_dir(&dir) else { continue };
+            for item in itens.flatten() {
+                let Ok(tipo) = item.file_type() else { continue };
+                let caminho = item.path();
+                if tipo.is_dir() {
+                    if nivel < PROFUNDIDADE_LISTA_PDFS {
+                        fila.push((caminho, nivel + 1));
+                    }
+                } else if tipo.is_file() {
+                    let pdf = caminho.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
+                    if pdf {
+                        let tamanho = item.metadata().map(|m| m.len()).unwrap_or(0);
+                        saida.push(PdfNaPasta { caminho: caminho.to_string_lossy().to_string(), tamanho });
+                        if saida.len() >= LIMITE_LISTA_PDFS {
+                            return Ok(saida);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(saida)
+    })
+    .await
+    .map_err(|e| format!("Falha na leitura: {e}"))?
+}
+
 // Busca uma FONTE OFICIAL (Planalto, STF, STJ) para os informativos e a letra da lei.
 // Não usa o plugin HTTP: ele sempre acrescenta o cabeçalho Origin (o endereço do app), e o
 // firewall do STJ responde a isso com uma página falsa de «não encontrada» — o STF passava, o STJ
@@ -584,6 +665,9 @@ pub fn run() {
             set_blob_bin,
             get_blob_bin,
             escolher_arquivo,
+            escolher_pasta,
+            existem_pdfs,
+            listar_pdfs,
             abrir_no_sistema,
             ler_pdf_original,
             tamanho_pdf_original,

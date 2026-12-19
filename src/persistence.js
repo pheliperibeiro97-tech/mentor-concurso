@@ -402,6 +402,16 @@ export async function escolherArquivo() {
     return null;
   }
 }
+// Pasta onde ficam os materiais NESTE computador (cada aparelho tem as suas; ver arquivos-locais.js).
+export async function escolherPasta() {
+  if (!isTauri()) return null;
+  try {
+    return (await tauriInvoke("escolher_pasta")) || null;
+  } catch (err) {
+    console.warn("[pasta] seletor indisponível:", err);
+    return null;
+  }
+}
 export async function abrirArquivoNoSistema(caminho) {
   if (!isTauri() || !caminho) return { ok: false, erro: "Disponível só no aplicativo de computador." };
   try {

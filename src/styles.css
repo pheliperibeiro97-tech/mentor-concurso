@@ -10947,3 +10947,11 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .cad-res-grupo > .cad-res:not(.cad-res-cad) { padding-left: 22px; }
 .cad-res-cad { flex-direction: row !important; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cad-res-cad .ico { width: 15px; height: 15px; color: var(--text-2); }
+
+/* PDFs dos materiais neste computador (Configurações › Dados & concurso) */
+.cfg-pastas { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cfg-pastas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2, transparent); min-width: 0; }
+.cfg-pasta-nome { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; font-size: var(--fs-sm); }
+.cfg-pasta-nome .ico { flex: none; color: var(--muted); }
+.cfg-pasta-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.cfg-pdfs-faltam { margin: 6px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }

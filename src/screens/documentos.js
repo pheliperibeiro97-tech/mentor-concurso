@@ -873,7 +873,7 @@ export default function renderDocumentos(root, app) {
     "vincular-original": async (el) => {
       const id = el.getAttribute("data-id");
       const caminho = await store.vincularArquivoOriginal(id);
-      if (caminho) { toast("Arquivo vinculado. O app guarda só o caminho.", "ok"); app.refresh(); }
+      if (caminho) { toast("Arquivo vinculado neste computador. O app guarda só o caminho, e só aqui: em outro computador o vínculo é feito lá.", "ok"); app.refresh(); }
     },
     "abrir-original": async (el) => {
       const r = await store.abrirArquivoOriginal(el.getAttribute("data-id"));
@@ -2280,7 +2280,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               <div class="menu-sep"></div>
               <div class="menu-rotulo">Arquivo</div>
               <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar material</button>
-              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia: dá para descartar o PDF interno sem perder o acesso." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
+              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia, e o vínculo vale só neste computador: em outro, indique a pasta dos materiais em Configurações." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
               ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído, o sumário e as anotações permanecem. A vista PDF do Ler some, a menos que você vincule o arquivo original." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
               <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover material</button>
             </div>`;
