@@ -56,15 +56,15 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", nome: "desktop-claro" }, { 
   await p.click('[data-action="adicionar-pasta-materiais"]'); await p.waitForTimeout(1200);
   ok(`[${cfg.nome}] a pasta aparece na lista`, (await p.locator("#cfg-pdfs-pc .cfg-pastas li").count()) === 1);
   status = await p.textContent("#cfg-pdfs-status");
-  ok(`[${cfg.nome}] só pelo caminho refeito, as 2 aulas existentes são achadas (2 de 3)`, /2 de 3/.test(status) && /1 ainda não foi achado/.test(status), status.trim().slice(0, 140));
+  ok(`[${cfg.nome}] só pelo caminho refeito, as 2 aulas existentes são achadas (2 de 3)`, /2 de 3/.test(status) && /1 ainda não foi encontrado/.test(status), status.trim().slice(0, 140));
   await p.locator("#cfg-pdfs-pc details summary").click();
-  ok(`[${cfg.nome}] «Ver quais faltam» lista a aula que não existe aqui`, /Aula 09/.test(await p.textContent("#cfg-pdfs-pc .cfg-pdfs-faltam")));
+  ok(`[${cfg.nome}] «Ver quais não foram encontrados» lista a aula que não existe aqui`, /Aula 09/.test(await p.textContent("#cfg-pdfs-pc .cfg-pdfs-faltam")));
   await cartao.scrollIntoViewIfNeeded();
   await cartao.screenshot({ path: path.join(SAIDA, `${cfg.nome}-2-com-pasta.png`) });
 
   await p.click('[data-action="reencontrar-pdfs"]'); await p.waitForTimeout(1200);
   const resu = await p.textContent("#cfg-pdfs-resultado");
-  ok(`[${cfg.nome}] «Reencontrar» diz o que achou e o que falta`, /Nenhum PDF novo/.test(resu) && /1 não está nestas pastas/.test(resu), resu.trim().slice(0, 160));
+  ok(`[${cfg.nome}] «Reencontrar» diz o que achou e o que falta`, /Nenhum PDF novo/.test(resu) && /1 não foi encontrado nestas pastas/.test(resu), resu.trim().slice(0, 160));
   await cartao.screenshot({ path: path.join(SAIDA, `${cfg.nome}-3-reencontrar.png`) });
 
   // Nada disso entra no estado que sincroniza: o caminho de referência continua o da máquina de origem.
@@ -91,7 +91,7 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", nome: "desktop-claro" }, { 
   await p.waitForSelector(".leitor"); await p.waitForTimeout(400);
   await p.click('.leitor-modo [data-modo="pdf"]'); await p.waitForTimeout(1200);
   const msg = await p.textContent(".leitor-pdf-msg");
-  ok("leitor: sem a pasta, explica que o PDF não está neste computador", /não está neste computador/.test(msg), msg.trim().slice(0, 120));
+  ok("leitor: sem a pasta, explica que o PDF não foi encontrado neste computador", /não foi encontrado neste computador/.test(msg), msg.trim().slice(0, 120));
   ok("leitor: oferece indicar a pasta dos materiais", (await p.locator("[data-indicar-pasta]").count()) === 1);
   ok("leitor: e continua oferecendo o texto", (await p.locator('.leitor-pdf-msg [data-modo="texto"]').count()) === 1);
   await p.screenshot({ path: path.join(SAIDA, "leitor-sem-pasta.png") });

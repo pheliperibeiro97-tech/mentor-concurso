@@ -892,8 +892,8 @@ export default function renderConfig(root, app) {
       if (!el) return;
       if (!r.faltam.length) { el.innerHTML = `${icone("check")} <b>${r.achados} de ${r.total}</b> PDFs encontrados neste computador.`; return; }
       const lista = r.faltam.slice(0, 40).map((x) => `<li>${esc(x.titulo)} <span class="muted">(${esc(x.arquivo)})</span></li>`).join("");
-      el.innerHTML = `<b>${r.achados} de ${r.total}</b> PDFs encontrados neste computador. ${r.faltam.length === 1 ? "1 ainda não foi achado" : `${r.faltam.length} ainda não foram achados`}${store.raizesMateriais().length ? "" : ": adicione a pasta onde estão"}.
-        <details class="ed-ajuda u-mt-4"><summary>Ver quais faltam</summary><ul class="cfg-pdfs-faltam">${lista}${r.faltam.length > 40 ? `<li class="muted">… e mais ${r.faltam.length - 40}</li>` : ""}</ul></details>`;
+      el.innerHTML = `<b>${r.achados} de ${r.total}</b> PDFs encontrados neste computador. ${r.faltam.length === 1 ? "1 ainda não foi encontrado" : `${r.faltam.length} ainda não foram encontrados`}${store.raizesMateriais().length ? "" : ": adicione a pasta onde estão"}.
+        <details class="ed-ajuda u-mt-4"><summary>Ver quais não foram encontrados</summary><ul class="cfg-pdfs-faltam">${lista}${r.faltam.length > 40 ? `<li class="muted">… e mais ${r.faltam.length - 40}</li>` : ""}</ul></details>`;
     }).catch(() => { const el = root.querySelector("#cfg-pdfs-status"); if (el) el.textContent = "Não consegui conferir os arquivos agora."; });
   };
   atualizarPdfsPc();
@@ -1127,7 +1127,7 @@ export default function renderConfig(root, app) {
       const partes = [];
       partes.push(r.achados ? `Achei <b>${r.achados}</b> ${r.achados === 1 ? "PDF" : "PDFs"} a mais.` : "Nenhum PDF novo foi achado.");
       if (r.ambiguos.length) partes.push(`${r.ambiguos.length} ${r.ambiguos.length === 1 ? "tem" : "têm"} mais de um arquivo com o mesmo nome e não escolhi sozinho: abra o material e use <b>Vincular arquivo original</b>.`);
-      if (r.faltam.length) partes.push(`${r.faltam.length} não ${r.faltam.length === 1 ? "está" : "estão"} nestas pastas. Se os arquivos estão em outra pasta, adicione-a.`);
+      if (r.faltam.length) partes.push(`${r.faltam.length} não ${r.faltam.length === 1 ? "foi encontrado" : "foram encontrados"} nestas pastas. Se os arquivos estão em outra pasta, ou com outro nome, adicione a pasta ou vincule o arquivo no menu do material.`);
       ultimoReencontro = partes.join(" ");
       app.refresh();
     },

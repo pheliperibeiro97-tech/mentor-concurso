@@ -4157,7 +4157,7 @@ export const store = {
   async abrirArquivoOriginal(docId) {
     const d = state.documentos.find((x) => x.id === docId);
     const r = d && (await arquivosLocais.resolver(d));
-    if (!r) return { ok: false, erro: "Não achei este arquivo neste computador. Indique a pasta dos materiais em Configurações ou vincule o arquivo no menu do material." };
+    if (!r) return { ok: false, erro: "Não encontrei este arquivo neste computador. Indique a pasta dos materiais em Configurações ou vincule o arquivo no menu do material." };
     return abrirArquivoNoSistema(r.caminho);
   },
   // ---- Pastas de materiais DESTE aparelho (não sincronizam) ----

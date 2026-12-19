@@ -247,7 +247,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
           // Vinculado em outro computador: o arquivo existe, só não está onde este aparelho procurou.
           pdfFaltaNoPc = !!(store.podeVincularArquivo() && d.caminhoOriginal);
           pdfErro = pdfFaltaNoPc
-            ? "O PDF deste material não está neste computador (só o texto). Se os PDFs estão numa pasta daqui (OneDrive, por exemplo), indique essa pasta uma vez e o Mentor acha todos."
+            ? "O PDF deste material não foi encontrado neste computador (só o texto). Se os PDFs estão numa pasta daqui (OneDrive, por exemplo), indique essa pasta uma vez e o Mentor procura todos. Se o arquivo tem outro nome, vincule-o no menu do material."
             : "O PDF deste material não está neste aparelho (só o texto). Vincule o arquivo original no menu do material, ou leia pela vista Texto.";
           return;
         }
