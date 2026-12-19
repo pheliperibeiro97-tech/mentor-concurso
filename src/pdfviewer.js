@@ -257,7 +257,10 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
     // Camada de TEXTO por cima: é o que permite selecionar e copiar (o canvas é só pixels).
     try {
       camada.innerHTML = "";
-      const tl = new pdfjs.TextLayer({ textContentSource: await textoVisivelDaPagina(page, pdfjs), container: camada, viewport });
+      const bruto = await page.getTextContent();
+      const tc = await textoVisivelDaPagina(page, pdfjs, bruto);
+      if (tc !== bruto && temInvisivel !== true) ligarFiltroDaBusca(); // a amostra não tinha visto: a busca passa a filtrar
+      const tl = new pdfjs.TextLayer({ textContentSource: tc, container: camada, viewport });
       await tl.render();
       if (consulta) realcarNaPagina(n);
     } catch (_) { /* sem camada de texto a página continua legível, só não selecionável */ }
@@ -306,12 +309,37 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
   // ---- BUSCA ------------------------------------------------------------------
   // Varre página a página, sob demanda, a partir da atual: pré-varrer 1.289 páginas levaria
   // minutos (é o mesmo custo da extração no import). O status mostra o progresso.
+  // PDF com texto INVISÍVEL (pdf-invisivel.js): a busca não pode achar o que não aparece na página.
+  // Filtrar custa uma leitura a mais por página; por isso só se o documento tem esse texto, conferido
+  // numa amostra (3 primeiras e a do meio) ou na página que a tela acabou de desenhar.
+  let temInvisivel = null;
+  let epoca = 0; // muda quando o filtro liga: texto lido antes disso não entra no cache
+  function ligarFiltroDaBusca() {
+    temInvisivel = true;
+    epoca++;
+    textoDaPagina.clear();
+    // Busca em andamento ou já feita sem o filtro: refaz, sem as ocorrências do texto escondido.
+    if (consulta) { const q = consulta; ocorrencias = []; atual = -1; limparRealce(); varrerTudo(q); }
+  }
+  async function documentoTemInvisivel() {
+    if (temInvisivel !== null) return temInvisivel;
+    const total = pdf.numPages;
+    for (const n of [...new Set([1, 2, 3, Math.ceil(total / 2)])].filter((x) => x <= total)) {
+      const page = await pdf.getPage(n);
+      const tc = await page.getTextContent();
+      if ((await textoVisivelDaPagina(page, pdfjs, tc)) !== tc) return (temInvisivel = true);
+    }
+    if (temInvisivel === null) temInvisivel = false;
+    return temInvisivel;
+  }
   async function textoDe(n) {
     if (textoDaPagina.has(n)) return textoDaPagina.get(n);
+    const filtrar = await documentoTemInvisivel(), epocaDaLeitura = epoca;
     const page = await pdf.getPage(n);
-    const tc = await page.getTextContent();
+    const bruto = await page.getTextContent();
+    const tc = filtrar ? await textoVisivelDaPagina(page, pdfjs, bruto) : bruto;
     const t = normalizar(tc.items.map((i) => i.str).join(" "));
-    textoDaPagina.set(n, t);
+    if (epocaDaLeitura === epoca) textoDaPagina.set(n, t);
     return t;
   }
 
@@ -321,15 +349,18 @@ async function abrirVisualizadorProprio(dataUrl, titulo, paginaInicial) {
   // para não travar a tela, e a navegação já funciona com o que foi achado até agora.
   let varrendo = false;
   let completa = false;
+  let varredura = 0; // a mais recente vale; uma refeita (filtro ligado) encerra a anterior
   async function varrerTudo(q) {
+    const minha = ++varredura;
     varrendo = true;
     completa = false;
     const total = pdf.numPages;
     const inicio = paginaAtual();
     for (let k = 0; k < total; k++) {
-      if (q !== consulta) { varrendo = false; return; } // a busca mudou no meio
+      if (q !== consulta || minha !== varredura) { if (minha === varredura) varrendo = false; return; } // a busca mudou no meio
       const n = ((inicio - 1 + k + total) % total) + 1;
       const t = await textoDe(n);
+      if (minha !== varredura) return; // refeita enquanto lia a página
       let i = t.indexOf(q);
       const antes = ocorrencias.length;
       while (i >= 0) { ocorrencias.push({ pagina: n, indice: i }); i = t.indexOf(q, i + q.length); }

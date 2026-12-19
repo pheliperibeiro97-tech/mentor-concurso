@@ -123,6 +123,28 @@ if (real) {
   const dec = p.locator('.fc-decisao [data-v="criar"]'); if (await dec.count()) { await dec.click(); await p.waitForTimeout(400); }
 }
 
+// ---------- 3. Busca do visualizador próprio (tablet/celular, sem leitor de PDF nativo) ----------
+for (let k = 0; k < 4 && await p.locator(".modal-overlay").count(); k++) { await p.keyboard.press("Escape"); await p.waitForTimeout(400); }
+await p.evaluate(() => Object.defineProperty(navigator, "pdfViewerEnabled", { value: false, configurable: true }));
+await p.evaluate(() => { try { Object.defineProperty(navigator, "mimeTypes", { value: {}, configurable: true }); } catch (_) {} });
+await p.evaluate(async () => { const m = await import("/src/pdfviewer.js"); const d = window.app.store.get().documentos.find((x) => /\(leitor\)/.test(x.titulo)); const { pdfData } = await window.app.store.binarioDoc(d.id); m.abrirVisualizadorPdf(pdfData, "Busca"); });
+await p.waitForSelector('.pdf-overlay [data-p="buscar"]', { timeout: 15000 }); await p.waitForTimeout(1500);
+await p.click('.pdf-overlay [data-p="buscar"]'); await p.waitForSelector("#pdf-q", { state: "visible" });
+const buscarNoPdf = async (termo) => {
+  await p.fill("#pdf-q", termo); await p.press("#pdf-q", "Enter");
+  await p.waitForFunction(() => /nada encontrado|ocorrência|de \d+$/.test(document.querySelector("#pdf-status").textContent) && !/procurando/.test(document.querySelector("#pdf-status").textContent), null, { timeout: 60000 }).catch(() => {});
+  return p.evaluate(() => document.querySelector("#pdf-status").textContent);
+};
+const escondida = real ? "voluptat" : "LOREMGRUPO";
+const visivel = real ? "impedimento" : "Texto visivel";
+const stEsc = await buscarNoPdf(escondida);
+ok("busca do visualizador: não acha o texto escondido", /nada encontrado/.test(stEsc), stEsc);
+const stVis = await buscarNoPdf(visivel);
+ok("busca do visualizador: acha o texto de verdade", /ocorrência|de \d+/.test(stVis), stVis);
+await p.screenshot({ path: path.join(OUT, "69-busca-visualizador.png") });
+await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+await p.evaluate(() => document.querySelectorAll(".pdf-overlay").forEach((x) => x.remove()));
+
 // ---------- 3. Reparo seguro ----------
 const seg = await p.evaluate(async ({ colado, figura }) => {
   const st = window.app.store;
