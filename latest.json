@@ -1,11 +1,11 @@
 {
-  "version": "0.36.1",
-  "notes": "Correção: ao grifar no leitor (PDF ou texto, inclusive vindo do Caderno), a página não volta mais ao topo. Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
-  "pub_date": "2026-12-18T00:36:26Z",
+  "version": "0.36.2",
+  "notes": "Correção: apostilas em PDF com texto escondido não mostram mais texto fantasma ao selecionar no leitor, e a geração de questões não recusa mais por falta de teoria (o material antigo é corrigido sozinho). Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
+  "pub_date": "2026-12-19T12:30:24Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnU3TkFTTU1yYjVXT2RiTEhiV3dZa2FjMDREdklHRFR0MWpSZW42cm9wUGtUcmw1NkZOcUcyNHBwM000WUdBYU5UU0lXZVRTb1BteXg1TlR1UEsvWEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NTU0MTU5CWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuMV94NjQtc2V0dXAuZXhlCnZKQWhaVDIvNDFPbUQyclNlV21vNUoyZ2tZVE5VUyt4cWtXYzZ2U3IwYmFNRmlVVzJzUnNyLzQzOFlweG93Nm1OamRmOVRmR3lORERKejdQT0ZBNURRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.1/Mentor.Concurso_0.36.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnBSZVNGT09SSjlZSmNmWEJVcDlMZUtMSEtheUx3Mm5YZytPc0dteFpXVkJ4N283bE53ZXRNcFZ6Wms4ZWtmaHZROU9NRUJRSlEvSDRwRmdXbU9KcGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjgzMzkzCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuMl94NjQtc2V0dXAuZXhlClZ4K1VwS1lsQVNkNkxwajVreUdiMU91WTVDTEUzbnNCSms5THQ4S0QyMFN1ZXJyWkhPVzZZWnNKYTFBbTd6UHAxbjIyQnZqTHAvMFdYK0szblJpZEJRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.2/Mentor.Concurso_0.36.2_x64-setup.exe"
     }
   }
 }
