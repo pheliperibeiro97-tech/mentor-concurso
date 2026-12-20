@@ -33,7 +33,7 @@ async function sessao({ w = 1366, h = 768, tema = "claro" } = {}) {
     const L = await import("/src/arquivos-locais.js");
     window.__L = L; localStorage.removeItem("mentor_raizes_materiais_v1"); localStorage.removeItem("mentor_pdfs_locais_v1");
     const existentes = new Set(ARQUIVOS.map((a) => a.toLowerCase()));
-    L.definirBackend({ existem: async (cs) => cs.map((c) => existentes.has(c.toLowerCase())), listar: async (pasta) => ARQUIVOS.filter((a) => a.toLowerCase().startsWith(pasta.toLowerCase())).map((caminho) => ({ caminho, tamanho: 1 })) });
+    L.definirBackend({ existem: async (cs) => cs.map((c) => existentes.has(c.toLowerCase())), listar: async (pasta) => ({ itens: ARQUIVOS.filter((a) => a.toLowerCase().startsWith(pasta.toLowerCase())).map((caminho) => ({ caminho, tamanho: 1 })), truncado: false }) });
     st.podeVincularArquivo = () => true;
     st.podeTerPdf = () => true;
     st.adicionarRaizMateriais = async () => { const pasta = "C:\\Users\\User\\OneDrive - TJSP\\CURSINHO_COMPLETO"; L.adicionarRaiz(pasta); return pasta; };

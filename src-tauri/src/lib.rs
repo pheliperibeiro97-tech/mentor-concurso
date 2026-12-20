@@ -177,18 +177,19 @@ async fn escolher_pasta(app: tauri::AppHandle) -> Result<Option<String>, String>
     }
 }
 
-// Para cada caminho: é um arquivo PDF que existe? (Só confere os metadados: não baixa nada do
-// OneDrive «só na nuvem».)
+// Para cada caminho: é um arquivo comum que existe? (Só confere os metadados: não baixa nada do
+// OneDrive «só na nuvem».) Não exige .pdf: o vínculo do material pode ser outro tipo de arquivo, e
+// só o leitor exige PDF.
+const MAX_CAMINHOS_CONFERIDOS: usize = 2_000;
 #[tauri::command]
-async fn existem_pdfs(caminhos: Vec<String>) -> Result<Vec<bool>, String> {
+async fn existem_arquivos(caminhos: Vec<String>) -> Result<Vec<bool>, String> {
+    if caminhos.len() > MAX_CAMINHOS_CONFERIDOS {
+        return Err("Pedido grande demais.".to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         caminhos
             .iter()
-            .map(|c| {
-                let p = std::path::Path::new(c);
-                let pdf = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
-                pdf && std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false)
-            })
+            .map(|c| std::fs::metadata(std::path::Path::new(c)).map(|m| m.is_file()).unwrap_or(false))
             .collect()
     })
     .await
@@ -201,42 +202,81 @@ struct PdfNaPasta {
     tamanho: u64,
 }
 
-/// Teto de PDFs listados por pasta e profundidade máxima: proteção contra apontar para o disco todo.
-const LIMITE_LISTA_PDFS: usize = 20_000;
-const PROFUNDIDADE_LISTA_PDFS: usize = 12;
+#[derive(serde::Serialize)]
+struct ListaPdfs {
+    itens: Vec<PdfNaPasta>,
+    /// A varredura parou num teto (PDFs, pastas visitadas ou tempo): a lista pode estar incompleta.
+    truncado: bool,
+}
+
+/// Tetos da varredura: PDFs listados, entradas visitadas, profundidade e tempo. Existem para não travar
+/// quando alguém aponta o disco inteiro; quando um deles corta a lista, `truncado` avisa a tela.
+const LIMITE_LISTA_PDFS: usize = 50_000;
+const LIMITE_ENTRADAS_VISITADAS: usize = 400_000;
+const PROFUNDIDADE_LISTA_PDFS: usize = 14;
+const TEMPO_MAX_VARREDURA: std::time::Duration = std::time::Duration::from_secs(25);
+
+// Pastas que nunca têm materiais do usuário: ocultas, de sistema, lixeira, dependências de programação.
+fn pasta_ignorada(nome: &str, _meta: &std::fs::Metadata) -> bool {
+    let n = nome.to_lowercase();
+    if n.starts_with('.') || n.starts_with('$') || n == "node_modules" || n == "system volume information" || n == "appdata" {
+        return true;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const OCULTO: u32 = 0x2;
+        const SISTEMA: u32 = 0x4;
+        if _meta.file_attributes() & (OCULTO | SISTEMA) != 0 {
+            return true;
+        }
+    }
+    false
+}
 
 // Lista os PDFs de uma pasta, descendo nas subpastas (sem seguir atalhos/links).
 #[tauri::command]
-async fn listar_pdfs(pasta: String) -> Result<Vec<PdfNaPasta>, String> {
+async fn listar_pdfs(pasta: String) -> Result<ListaPdfs, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let raiz = std::path::PathBuf::from(&pasta);
         if !raiz.is_dir() {
             return Err("Pasta não encontrada neste computador.".to_string());
         }
-        let mut saida: Vec<PdfNaPasta> = Vec::new();
+        let inicio = std::time::Instant::now();
+        let mut itens: Vec<PdfNaPasta> = Vec::new();
+        let mut visitadas: usize = 0;
+        let mut truncado = false;
         let mut fila: Vec<(std::path::PathBuf, usize)> = vec![(raiz, 0)];
-        while let Some((dir, nivel)) = fila.pop() {
-            let Ok(itens) = std::fs::read_dir(&dir) else { continue };
-            for item in itens.flatten() {
+        'varredura: while let Some((dir, nivel)) = fila.pop() {
+            let Ok(entradas) = std::fs::read_dir(&dir) else { continue };
+            for item in entradas.flatten() {
+                visitadas += 1;
+                if visitadas >= LIMITE_ENTRADAS_VISITADAS || inicio.elapsed() > TEMPO_MAX_VARREDURA {
+                    truncado = true;
+                    break 'varredura;
+                }
                 let Ok(tipo) = item.file_type() else { continue };
                 let caminho = item.path();
                 if tipo.is_dir() {
-                    if nivel < PROFUNDIDADE_LISTA_PDFS {
+                    let Ok(meta) = item.metadata() else { continue };
+                    let nome = item.file_name().to_string_lossy().to_string();
+                    if nivel < PROFUNDIDADE_LISTA_PDFS && !pasta_ignorada(&nome, &meta) {
                         fila.push((caminho, nivel + 1));
                     }
                 } else if tipo.is_file() {
                     let pdf = caminho.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
                     if pdf {
                         let tamanho = item.metadata().map(|m| m.len()).unwrap_or(0);
-                        saida.push(PdfNaPasta { caminho: caminho.to_string_lossy().to_string(), tamanho });
-                        if saida.len() >= LIMITE_LISTA_PDFS {
-                            return Ok(saida);
+                        itens.push(PdfNaPasta { caminho: caminho.to_string_lossy().to_string(), tamanho });
+                        if itens.len() >= LIMITE_LISTA_PDFS {
+                            truncado = true;
+                            break 'varredura;
                         }
                     }
                 }
             }
         }
-        Ok(saida)
+        Ok(ListaPdfs { itens, truncado })
     })
     .await
     .map_err(|e| format!("Falha na leitura: {e}"))?
@@ -666,7 +706,7 @@ pub fn run() {
             get_blob_bin,
             escolher_arquivo,
             escolher_pasta,
-            existem_pdfs,
+            existem_arquivos,
             listar_pdfs,
             abrir_no_sistema,
             ler_pdf_original,

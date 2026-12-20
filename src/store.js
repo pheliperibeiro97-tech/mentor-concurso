@@ -4143,7 +4143,7 @@ export const store = {
     if (!caminho) return null;
     // O arquivo escolhido vale SÓ neste aparelho. O caminho que viaja na sincronização é uma
     // referência (de quem vinculou primeiro): trocá-lo aqui quebraria o outro computador.
-    arquivosLocais.gravarAchado(docId, caminho);
+    arquivosLocais.gravarAchado(docId, caminho, "manual");
     if (!d.caminhoOriginal) { d.caminhoOriginal = caminho; commit(); }
     return caminho;
   },
@@ -4156,7 +4156,7 @@ export const store = {
   },
   async abrirArquivoOriginal(docId) {
     const d = state.documentos.find((x) => x.id === docId);
-    const r = d && (await arquivosLocais.resolver(d));
+    const r = d && (await arquivosLocais.resolver(d, state.documentos));
     if (!r) return { ok: false, erro: "Não encontrei este arquivo neste computador. Indique a pasta dos materiais em Configurações ou vincule o arquivo no menu do material." };
     return abrirArquivoNoSistema(r.caminho);
   },
@@ -4169,6 +4169,7 @@ export const store = {
     return pasta;
   },
   removerRaizMateriais: (pasta) => arquivosLocais.removerRaiz(pasta),
+  esquecerAchadoLocal: (docId) => arquivosLocais.esquecerAchadoAutomatico(docId),
   situacaoPdfsLocais: () => arquivosLocais.situacao(state.documentos),
   reencontrarPdfsLocais: (opts) => arquivosLocais.reencontrar(state.documentos, opts),
   // PDF do material para LER (v0.26, «Ler e anotar» › PDF): o guardado no app ou, no computador,
@@ -4188,10 +4189,10 @@ export const store = {
       }
     }
     if (d.caminhoOriginal && podeVincularArquivo()) {
-      const achado = await arquivosLocais.resolver(d);
+      const achado = await arquivosLocais.resolver(d, state.documentos);
       if (achado) {
         const bytes = await lerPdfOriginal(achado.caminho, { aoProgresso }); // lança o motivo se o app recusar
-        if (bytes && bytes.length) return { bytes, origem: "original" };
+        if (bytes && bytes.length) return { bytes, origem: "original", via: achado.via, manual: !!achado.manual };
       }
     }
     return null;

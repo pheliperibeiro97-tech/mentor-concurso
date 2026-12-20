@@ -79,9 +79,9 @@ function cartaoPdfsNoComputador(store) {
     ${pastas.length ? `<ul class="cfg-pastas">${pastas.map((x) => `<li><span class="cfg-pasta-nome" title="${esc(x)}">${icone("folder")}<span class="cfg-pasta-txt"><bdi>${esc(x)}</bdi></span></span><button type="button" class="btn btn-ghost btn-sm" data-action="remover-pasta-materiais" data-pasta="${esc(x)}" aria-label="Remover a pasta ${esc(x)}">${icone("x")}</button></li>`).join("")}</ul>` : ""}
     <div class="form-acoes u-mt-8">
       <button type="button" class="btn btn-soft btn-sm" data-action="adicionar-pasta-materiais">${icone("folder-plus")} Adicionar pasta de materiais</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-action="reencontrar-pdfs" ${pastas.length ? "" : "disabled"} data-tip="Procura nas pastas acima os PDFs que ainda não foram achados, pelo nome do arquivo.">${icone("search")} Reencontrar os PDFs</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="reencontrar-pdfs" ${pastas.length ? "" : "disabled"} data-tip="${pastas.length ? "Procura nas pastas acima os PDFs que ainda não foram encontrados, pelo nome do arquivo." : "Adicione uma pasta de materiais primeiro."}">${icone("search")} Reencontrar os PDFs</button>
     </div>
-    <div id="cfg-pdfs-resultado" class="small u-mt-8">${ultimoReencontro || ""}</div>
+    <div id="cfg-pdfs-resultado" class="small u-mt-8" role="status">${ultimoReencontro || ""}</div>
     <p class="muted small u-mt-8 u-m-0">Dica: se os arquivos estão no OneDrive, marque a pasta como <b>Sempre manter neste dispositivo</b> para abrirem na hora e sem internet.</p>
   </section>`;
 }
@@ -1128,6 +1128,8 @@ export default function renderConfig(root, app) {
       partes.push(r.achados ? `Achei <b>${r.achados}</b> ${r.achados === 1 ? "PDF" : "PDFs"} a mais.` : "Nenhum PDF novo foi achado.");
       if (r.ambiguos.length) partes.push(`${r.ambiguos.length} ${r.ambiguos.length === 1 ? "tem" : "têm"} mais de um arquivo com o mesmo nome e não escolhi sozinho: abra o material e use <b>Vincular arquivo original</b>.`);
       if (r.faltam.length) partes.push(`${r.faltam.length} não ${r.faltam.length === 1 ? "foi encontrado" : "foram encontrados"} nestas pastas. Se os arquivos estão em outra pasta, ou com outro nome, adicione a pasta ou vincule o arquivo no menu do material.`);
+      if (r.truncadas && r.truncadas.length) partes.push(`A pasta ${esc(r.truncadas[0])} é muito grande e a busca parou antes do fim: indique uma pasta mais específica.`);
+      if (r.pastasComErro && r.pastasComErro.length) partes.push(`${r.pastasComErro.length === 1 ? "A pasta" : "As pastas"} ${r.pastasComErro.map((x) => esc(x)).join(", ")} ${r.pastasComErro.length === 1 ? "não está acessível" : "não estão acessíveis"} agora (disco desligado ou pasta movida).`);
       ultimoReencontro = partes.join(" ");
       app.refresh();
     },

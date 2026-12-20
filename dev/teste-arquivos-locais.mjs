@@ -27,7 +27,8 @@ function disco(arquivos) {
   const set = new Set(arquivos.map((a) => a.toLowerCase()));
   return {
     existem: async (cs) => cs.map((c) => set.has(c.toLowerCase())),
-    listar: async (pasta) => arquivos.filter((a) => a.toLowerCase().startsWith(pasta.toLowerCase())).map((caminho) => ({ caminho, tamanho: 1 })),
+    listar: async (pasta) => ({ itens: arquivos.filter((a) => a.toLowerCase().startsWith(pasta.toLowerCase())).map((caminho) => ({ caminho, tamanho: 1 })), truncado: false }),
+    chamadas: 0,
   };
 }
 const OD = "C:\\Users\\User\\OneDrive - TJSP";
@@ -66,16 +67,24 @@ const OD = "C:\\Users\\User\\OneDrive - TJSP";
   ok(r && r.via === "referencia" && r.caminho === REF, "na máquina de origem a referência vale");
 }
 
-// 4. Arquivo escolhido à mão vale só aqui e é preferido; se sumir, cai para o resto e esquece.
+// 4. Achado das pastas que sumiu é esquecido; arquivo escolhido à mão NÃO (o disco pode só estar desligado).
 {
   aparelho();
   const manual = "C:\\Outro\\lugar\\x.pdf";
   L.definirBackend(disco([manual, REF]));
-  L.gravarAchado("d1", manual);
+  L.gravarAchado("d1", manual, "manual");
   ok((await L.resolver(doc)).caminho === manual, "o achado local vem antes da referência");
   L.definirBackend(disco([REF]));
   const r = await L.resolver(doc);
-  ok(r.caminho === REF && L.achadoLocal("d1") === null, "achado que sumiu é esquecido e a referência volta");
+  ok(r.caminho === REF && L.achadoLocal("d1") === manual, "vínculo manual que sumiu NÃO é esquecido (cai para a referência sem apagar)");
+  L.definirBackend(disco([]));
+  ok((await L.resolver(doc)) === null && L.achadoLocal("d1") === manual && L.achadoManual("d1"), "sem nenhum arquivo: manual continua guardado para quando o disco voltar");
+  aparelho();
+  L.definirBackend(disco([manual, REF]));
+  L.gravarAchado("d1", manual, "pasta");
+  L.definirBackend(disco([REF]));
+  await L.resolver(doc);
+  ok(L.achadoLocal("d1") === null, "achado vindo das pastas que sumiu é esquecido");
 }
 
 // 5. Situação em lote e «Reencontrar» (por nome, em outra estrutura de pastas).
@@ -120,6 +129,85 @@ const OD = "C:\\Users\\User\\OneDrive - TJSP";
   const d = { id: "d9", titulo: "FH", caminhoOriginal: "E:\\x\\formação humanística - aula 07.pdf".normalize("NFC") };
   const r = await L.reencontrar([d]);
   ok(r.achados === 1, "acento NFC/NFD e caixa não impedem o casamento");
+}
+
+// 8. Auditoria B1: nome igual, materiais diferentes. O PDF do Civil não pode ir para o Penal.
+{
+  aparelho();
+  const penal = { id: "p", titulo: "Penal", caminhoOriginal: "E:\\x\\Penal\\Aula 01.pdf" };
+  const civil = { id: "c", titulo: "Civil", caminhoOriginal: "E:\\x\\Civil\\Aula 01.pdf" };
+  L.definirBackend(disco(["C:\\Mat\\Civil\\Aula 01.pdf"]));
+  L.adicionarRaiz("C:\\Mat");
+  ok((await L.resolver(penal, [penal, civil])) === null, "B1: resolver não leva o PDF do Civil para o Penal");
+  const r = await L.reencontrar([penal, civil]);
+  ok(L.achadoLocal("c") && !L.achadoLocal("p"), "B1: o arquivo vai para o Civil (pasta final igual) e o Penal fica sem: " + JSON.stringify({ a: r.achados, p: L.achadoLocal("p"), c: L.achadoLocal("c") }));
+  ok(r.faltam.some((x) => x.id === "p") || r.ambiguos.some((x) => x.id === "p"), "B1: o Penal aparece como pendente");
+  // só o nome, SEM pasta em comum, e nome repetido entre materiais: não casa
+  aparelho();
+  const a1 = { id: "a1", titulo: "A", caminhoOriginal: "E:\\x\\Direito Penal\\Aula 01.pdf" };
+  const a2 = { id: "a2", titulo: "B", caminhoOriginal: "E:\\y\\Processo\\Aula 01.pdf" };
+  L.definirBackend(disco(["C:\\Mat\\Outros\\Aula 01.pdf"]));
+  L.adicionarRaiz("C:\\Mat");
+  const r2 = await L.reencontrar([a1, a2]);
+  ok(r2.achados === 0 && r2.ambiguos.length === 2, "B1: só o nome, repetido entre materiais, vira ambíguo: " + JSON.stringify({ a: r2.achados, amb: r2.ambiguos.length }));
+  // nome único no acervo, pasta plana: casa (uso comum: todos os PDFs numa pasta só)
+  aparelho();
+  const u = { id: "u", titulo: "U", caminhoOriginal: "E:\\antiga\\Aula única 77.pdf" };
+  L.definirBackend(disco(["C:\\Plana\\Aula única 77.pdf"]));
+  L.adicionarRaiz("C:\\Plana");
+  ok((await L.resolver(u)) === null, "sem a lista de materiais, o nome sozinho não vale");
+  ok((await L.resolver(u, [u]))?.caminho === "C:\\Plana\\Aula única 77.pdf", "pasta plana: o nome único acha pelo resolver");
+}
+
+// 9. Auditoria I1: pastas aninhadas (pasta-mãe e filha) listam o mesmo arquivo duas vezes; não é ambíguo.
+{
+  aparelho();
+  const arq = ["C:\\OD\\Curso\\Penal\\Teoria 07.pdf"];
+  const d1 = { id: "n1", titulo: "N", caminhoOriginal: "E:\\z\\Teoria 07.pdf" };
+  L.definirBackend(disco(arq));
+  L.adicionarRaiz("C:\\OD"); L.adicionarRaiz("C:\\OD\\Curso");
+  const r = await L.reencontrar([d1]);
+  ok(r.achados === 1 && r.ambiguos.length === 0, "I1: raízes aninhadas não geram falso ambíguo: " + JSON.stringify(r.ambiguos.length));
+}
+
+// 10. Auditoria I2: raiz de disco continua sendo o disco.
+{
+  aparelho();
+  L.adicionarRaiz("E:\\");
+  ok(L.raizes()[0] === "E:\\", "I2: «E:\\» não vira «E:»: " + L.raizes()[0]);
+  L.adicionarRaiz("D:/");
+  ok(L.raizes()[1] === "D:\\", "I2: «D:/» vira «D:\\»");
+  L.adicionarRaiz("C:\\Pasta\\");
+  ok(L.raizes()[2] === "C:\\Pasta", "barra final de pasta comum sai");
+}
+
+// 11. Auditoria I3/I7: pasta cortada pelo teto e pasta inacessível são avisadas.
+{
+  aparelho();
+  const base = disco(["C:\\P\\a.pdf"]);
+  L.definirBackend({ existem: base.existem, listar: async (pasta) => { if (pasta === "C:\\Cortada") return { itens: [], truncado: true }; if (pasta === "D:\\Sumiu") throw new Error("Pasta não encontrada"); return { itens: [], truncado: false }; } });
+  L.adicionarRaiz("C:\\Cortada"); L.adicionarRaiz("D:\\Sumiu");
+  const r = await L.reencontrar([doc]);
+  ok(r.truncadas.length === 1 && r.truncadas[0] === "C:\\Cortada", "I3: pasta cortada pelo teto é informada");
+  ok(r.pastasComErro.length === 1 && r.pastasComErro[0] === "D:\\Sumiu", "I7: pasta inacessível é informada");
+}
+
+// 12. Auditoria I8: 600 materiais e 5.000 PDFs. A conferência vai em lotes e a segunda consulta usa o cache.
+{
+  aparelho();
+  const muitos = []; const arq = [];
+  for (let i = 0; i < 600; i++) { const cam = `E:\\felip\\Docs\\Disc ${i % 17}\\Aula ${i}.pdf`; muitos.push({ id: "m" + i, titulo: "M" + i, caminhoOriginal: cam }); arq.push(`C:\\OD\\Disc ${i % 17}\\Aula ${i}.pdf`); }
+  for (let i = 0; i < 4400; i++) arq.push(`C:\\OD\\Outros\\Arquivo ${i}.pdf`);
+  const base = disco(arq); let maior = 0, chamadas = 0;
+  L.definirBackend({ existem: async (cs) => { chamadas++; maior = Math.max(maior, cs.length); return base.existem(cs); }, listar: base.listar });
+  L.adicionarRaiz("C:\\OD");
+  const t0 = Date.now();
+  const s1 = await L.situacao(muitos);
+  ok(s1.total === 600 && s1.achados === 600, "I8: 600 de 600 achados pelas pastas: " + JSON.stringify({ t: s1.total, a: s1.achados }));
+  ok(maior <= 300 && chamadas > 1, "I8: conferido em lotes de no máximo 300 (maior lote " + maior + ", " + chamadas + " chamadas)");
+  const c1 = chamadas; await L.situacao(muitos);
+  ok(chamadas === c1, "I8: a segunda consulta usa o cache");
+  ok(Date.now() - t0 < 3000, "I8: tempo razoável com disco falso: " + (Date.now() - t0) + " ms");
 }
 
 if (erros.length) { console.error("FALHAS:\n - " + erros.join("\n - ")); process.exit(1); }

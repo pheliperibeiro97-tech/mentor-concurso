@@ -254,7 +254,18 @@ export async function abrirLeitor(app, docId, pagina = null) {
         pdfjs = await import("pdfjs-dist");
         const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-        pdfDoc = await pdfjs.getDocument({ data: r.bytes }).promise;
+        const aberto = await pdfjs.getDocument({ data: r.bytes }).promise;
+        // Arquivo achado SOZINHO (pelas pastas ou pelo nome) com outro nº de páginas: provavelmente é outro
+        // arquivo. Não mostra (o grifo cairia sobre texto alheio) e esquece o achado, para não repetir o erro.
+        const nTexto = paginas.length ? Math.max(...paginas.map((x) => x.n)) : 0;
+        if (r.origem === "original" && !r.manual && nTexto && aberto.numPages !== nTexto) {
+          try { aberto.destroy(); } catch (_) { /* já solto */ }
+          store.esquecerAchadoLocal(docId);
+          pdfFaltaNoPc = true;
+          pdfErro = `O arquivo achado tem ${aberto.numPages} páginas e este material tem ${nTexto}: parece ser outro arquivo, e por segurança não foi aberto. Se for o arquivo certo, vincule-o à mão no menu do material.`;
+          return;
+        }
+        pdfDoc = aberto;
       })().catch((e) => {
         const m = String(e && e.message ? e.message : e).replace(/\.\s*$/, "");
         // Recusa explicada pelo app («Este PDF tem 120 MB…») vai como está; o resto é falha.
@@ -1067,6 +1078,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
         pdfErro = ""; pdfFaltaNoPc = false; pdfCarregando = null;
         await montarPdf();
         if (pdfDoc) toast("Achei o PDF. Os outros materiais desta pasta também abrem.", "ok");
+        else toast("Adicionei a pasta, mas este PDF não foi encontrado nela. Se o arquivo tem outro nome, vincule-o no menu do material.");
       })();
     }
     if (t.hasAttribute("data-ver-grifos")) return abrirGrifos(t);
