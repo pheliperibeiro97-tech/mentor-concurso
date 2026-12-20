@@ -10955,3 +10955,7 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .cfg-pasta-nome .ico { flex: none; color: var(--muted); }
 .cfg-pasta-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .cfg-pdfs-faltam { margin: 6px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }
+.cfg-ambiguos { display: flex; flex-direction: column; gap: 8px; }
+.cfg-amb { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.cfg-amb-tit { font-weight: var(--fw-bold, 600); font-size: var(--fs-sm); }
+.cfg-amb-ops { display: flex; flex-wrap: wrap; gap: 6px; }

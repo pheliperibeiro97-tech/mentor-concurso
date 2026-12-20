@@ -234,52 +234,99 @@ fn pasta_ignorada(nome: &str, _meta: &std::fs::Metadata) -> bool {
     false
 }
 
-// Lista os PDFs de uma pasta, descendo nas subpastas (sem seguir atalhos/links).
-#[tauri::command]
-async fn listar_pdfs(pasta: String) -> Result<ListaPdfs, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let raiz = std::path::PathBuf::from(&pasta);
-        if !raiz.is_dir() {
-            return Err("Pasta não encontrada neste computador.".to_string());
-        }
-        let inicio = std::time::Instant::now();
-        let mut itens: Vec<PdfNaPasta> = Vec::new();
-        let mut visitadas: usize = 0;
-        let mut truncado = false;
-        let mut fila: Vec<(std::path::PathBuf, usize)> = vec![(raiz, 0)];
-        'varredura: while let Some((dir, nivel)) = fila.pop() {
-            let Ok(entradas) = std::fs::read_dir(&dir) else { continue };
-            for item in entradas.flatten() {
-                visitadas += 1;
-                if visitadas >= LIMITE_ENTRADAS_VISITADAS || inicio.elapsed() > TEMPO_MAX_VARREDURA {
-                    truncado = true;
-                    break 'varredura;
+// Varredura de PDFs (função comum, para o comando e para o teste). `limite_pdfs` é parâmetro só para o
+// teste poder exercitar o corte sem criar 50 mil arquivos.
+fn varrer_pdfs(raiz: std::path::PathBuf, limite_pdfs: usize) -> Result<ListaPdfs, String> {
+    if !raiz.is_dir() {
+        return Err("Pasta não encontrada neste computador.".to_string());
+    }
+    let inicio = std::time::Instant::now();
+    let mut itens: Vec<PdfNaPasta> = Vec::new();
+    let mut visitadas: usize = 0;
+    let mut truncado = false;
+    let mut fila: Vec<(std::path::PathBuf, usize)> = vec![(raiz, 0)];
+    'varredura: while let Some((dir, nivel)) = fila.pop() {
+        let Ok(entradas) = std::fs::read_dir(&dir) else { continue };
+        for item in entradas.flatten() {
+            visitadas += 1;
+            if visitadas >= LIMITE_ENTRADAS_VISITADAS || inicio.elapsed() > TEMPO_MAX_VARREDURA {
+                truncado = true;
+                break 'varredura;
+            }
+            let Ok(tipo) = item.file_type() else { continue };
+            let caminho = item.path();
+            if tipo.is_dir() {
+                let Ok(meta) = item.metadata() else { continue };
+                let nome = item.file_name().to_string_lossy().to_string();
+                if nivel < PROFUNDIDADE_LISTA_PDFS && !pasta_ignorada(&nome, &meta) {
+                    fila.push((caminho, nivel + 1));
                 }
-                let Ok(tipo) = item.file_type() else { continue };
-                let caminho = item.path();
-                if tipo.is_dir() {
-                    let Ok(meta) = item.metadata() else { continue };
-                    let nome = item.file_name().to_string_lossy().to_string();
-                    if nivel < PROFUNDIDADE_LISTA_PDFS && !pasta_ignorada(&nome, &meta) {
-                        fila.push((caminho, nivel + 1));
-                    }
-                } else if tipo.is_file() {
-                    let pdf = caminho.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
-                    if pdf {
-                        let tamanho = item.metadata().map(|m| m.len()).unwrap_or(0);
-                        itens.push(PdfNaPasta { caminho: caminho.to_string_lossy().to_string(), tamanho });
-                        if itens.len() >= LIMITE_LISTA_PDFS {
-                            truncado = true;
-                            break 'varredura;
-                        }
+            } else if tipo.is_file() {
+                let pdf = caminho.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")).unwrap_or(false);
+                if pdf {
+                    let tamanho = item.metadata().map(|m| m.len()).unwrap_or(0);
+                    itens.push(PdfNaPasta { caminho: caminho.to_string_lossy().to_string(), tamanho });
+                    if itens.len() >= limite_pdfs {
+                        truncado = true;
+                        break 'varredura;
                     }
                 }
             }
         }
-        Ok(ListaPdfs { itens, truncado })
-    })
-    .await
-    .map_err(|e| format!("Falha na leitura: {e}"))?
+    }
+    Ok(ListaPdfs { itens, truncado })
+}
+
+// Lista os PDFs de uma pasta, descendo nas subpastas (sem seguir atalhos/links).
+#[tauri::command]
+async fn listar_pdfs(pasta: String) -> Result<ListaPdfs, String> {
+    tauri::async_runtime::spawn_blocking(move || varrer_pdfs(std::path::PathBuf::from(&pasta), LIMITE_LISTA_PDFS))
+        .await
+        .map_err(|e| format!("Falha na leitura: {e}"))?
+}
+
+#[cfg(test)]
+mod testes_varredura {
+    use super::*;
+    use std::fs;
+
+    fn arvore(nome: &str) -> std::path::PathBuf {
+        let base = std::env::temp_dir().join(format!("mentor_varredura_{}_{}", nome, std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        for d in ["curso/penal", "curso/civil/sub", ".oculta", "node_modules/x", "$Recycle.Bin"] {
+            fs::create_dir_all(base.join(d)).unwrap();
+        }
+        for f in ["curso/penal/a.pdf", "curso/penal/B.PDF", "curso/civil/sub/c.pdf", "curso/nota.txt", ".oculta/d.pdf", "node_modules/x/e.pdf", "$Recycle.Bin/f.pdf", "raiz.pdf"] {
+            fs::write(base.join(f), b"%PDF-1.4").unwrap();
+        }
+        base
+    }
+
+    #[test]
+    fn lista_so_pdfs_desce_nas_subpastas_e_pula_ocultas() {
+        let base = arvore("lista");
+        let r = varrer_pdfs(base.clone(), 1000).unwrap();
+        let mut nomes: Vec<String> = r.itens.iter().map(|i| std::path::Path::new(&i.caminho).file_name().unwrap().to_string_lossy().to_lowercase()).collect();
+        nomes.sort();
+        assert_eq!(nomes, vec!["a.pdf", "b.pdf", "c.pdf", "raiz.pdf"], "só os PDFs de pastas comuns (maiúsculas incluídas)");
+        assert!(!r.truncado);
+        assert!(r.itens.iter().all(|i| i.tamanho > 0));
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn corte_pelo_teto_avisa_truncado() {
+        let base = arvore("teto");
+        let r = varrer_pdfs(base.clone(), 2).unwrap();
+        assert_eq!(r.itens.len(), 2);
+        assert!(r.truncado, "o teto de PDFs tem de marcar a lista como incompleta");
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn pasta_inexistente_e_erro() {
+        assert!(varrer_pdfs(std::path::PathBuf::from("Z:\\nao\\existe\\mesmo"), 10).is_err());
+    }
 }
 
 // Busca uma FONTE OFICIAL (Planalto, STF, STJ) para os informativos e a letra da lei.

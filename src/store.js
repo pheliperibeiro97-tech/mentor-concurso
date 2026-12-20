@@ -3987,6 +3987,7 @@ export const store = {
   },
   removerDocumento(id) {
     state.documentos = state.documentos.filter((d) => d.id !== id);
+    arquivosLocais.esquecerMaterial(id);
     // Remove as marcações do material (texto inteiro e por página "id#N").
     state.marcacoes = state.marcacoes.filter(
       (m) => !(m.alvoTipo === "documento" && (m.alvoId === id || String(m.alvoId).startsWith(id + "#")))
@@ -4170,7 +4171,9 @@ export const store = {
   },
   removerRaizMateriais: (pasta) => arquivosLocais.removerRaiz(pasta),
   esquecerAchadoLocal: (docId) => arquivosLocais.esquecerAchadoAutomatico(docId),
-  situacaoPdfsLocais: () => arquivosLocais.situacao(state.documentos),
+  escolherOpcaoPdfLocal: (docId, caminho) => arquivosLocais.escolherOpcao(docId, caminho),
+  pdfConferidoAqui: (docId) => arquivosLocais.conferidoAqui(docId),
+  situacaoPdfsLocais: (opts) => arquivosLocais.situacao(state.documentos, opts),
   reencontrarPdfsLocais: (opts) => arquivosLocais.reencontrar(state.documentos, opts),
   // PDF do material para LER (v0.26, «Ler e anotar» › PDF): o guardado no app ou, no computador,
   // o arquivo original vinculado. Devolve { bytes: Uint8Array, origem: "interno" | "original" }
@@ -12834,6 +12837,7 @@ export const store = {
       delBlob(`emb:${p.id}`);
       embSalvos.delete(p.id);
     }
+    arquivosLocais.esquecerTudo(); // as pastas de materiais ficam (são do aparelho); os arquivos achados saem
     state = migrarParaPerfis(defaultState());
     instalarAcessores(); // `state` é outro objeto: sem isto, state.disciplinas some
     Object.assign(state.config, preservar);

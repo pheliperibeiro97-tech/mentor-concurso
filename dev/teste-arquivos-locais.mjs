@@ -128,7 +128,7 @@ const OD = "C:\\Users\\User\\OneDrive - TJSP";
   L.adicionarRaiz(OD + "\\M");
   const d = { id: "d9", titulo: "FH", caminhoOriginal: "E:\\x\\formação humanística - aula 07.pdf".normalize("NFC") };
   const r = await L.reencontrar([d]);
-  ok(r.achados === 1, "acento NFC/NFD e caixa não impedem o casamento");
+  ok(r.achados === 1 || !!L.achadoLocal("d9"), "acento NFC/NFD e caixa não impedem o casamento (agora já pelo caminho refeito: M1)");
 }
 
 // 8. Auditoria B1: nome igual, materiais diferentes. O PDF do Civil não pode ir para o Penal.
@@ -208,6 +208,45 @@ const OD = "C:\\Users\\User\\OneDrive - TJSP";
   const c1 = chamadas; await L.situacao(muitos);
   ok(chamadas === c1, "I8: a segunda consulta usa o cache");
   ok(Date.now() - t0 < 3000, "I8: tempo razoável com disco falso: " + (Date.now() - t0) + " ms");
+}
+
+// 13. M1: nome com acento em NFD no disco (macOS) e NFC na referência: o resolver acha pela pasta, sem Reencontrar.
+{
+  aparelho();
+  const nfd = ("C:\\OD\\Formação\\Aula 07 - Filosofia.pdf").normalize("NFD");
+  const d = { id: "f1", titulo: "F", caminhoOriginal: "E:\\x\\Formação\\Aula 07 - Filosofia.pdf".normalize("NFC") };
+  const set = new Set([nfd]);
+  L.definirBackend({ existem: async (cs) => cs.map((c) => set.has(c)), listar: async () => ({ itens: [], truncado: false }) });
+  L.adicionarRaiz("C:\\OD");
+  const r = await L.resolver(d, [d]);
+  ok(r && r.caminho === nfd, "M1: acha o arquivo gravado em NFD a partir da referência em NFC");
+}
+
+// 14. M2: prefixos do Windows e rede.
+{
+  ok(L.partes("\\\\?\\C:\\Users\\a\\x.pdf").join("/") === "Users/a/x.pdf", "M2: «\\\\?\\C:\\» sai: " + L.partes("\\\\?\\C:\\Users\\a\\x.pdf").join("/"));
+  ok(L.partes("\\\\?\\UNC\\srv\\share\\pasta\\x.pdf").join("/") === "srv/share/pasta/x.pdf", "M2: «\\\\?\\UNC\\» sai");
+  ok(L.partes("\\\\srv\\share\\x.pdf").join("/") === "srv/share/x.pdf", "M2: UNC comum");
+}
+
+// 15. M7/I9/M5: escolher entre opções ambíguas vale como vínculo manual; «conferido aqui»; esquecer.
+{
+  aparelho();
+  const d = { id: "z1", titulo: "Z", caminhoOriginal: "E:\\q\\Aula 5.pdf" };
+  L.definirBackend(disco(["C:\\M\\A\\Aula 5.pdf", "C:\\M\\B\\Aula 5.pdf"]));
+  L.adicionarRaiz("C:\\M");
+  const r = await L.reencontrar([d]);
+  ok(r.ambiguos.length === 1 && r.ambiguos[0].opcoes.length === 2, "M7: duas opções são devolvidas para o usuário escolher");
+  ok(L.conferidoAqui("z1") === false, "I9: material sem arquivo fica marcado como «não conferido aqui»");
+  L.escolherOpcao("z1", r.ambiguos[0].opcoes[1]);
+  ok(L.achadoLocal("z1") === r.ambiguos[0].opcoes[1] && L.achadoManual("z1") && L.conferidoAqui("z1") === true, "M7: a escolha vira vínculo manual");
+  L.definirBackend(disco([]));
+  await L.resolver(d);
+  ok(L.achadoManual("z1"), "M7: o vínculo escolhido não some se o disco sumir");
+  L.esquecerMaterial("z1");
+  ok(L.achadoLocal("z1") === null && L.conferidoAqui("z1") === undefined, "M5: apagar o material limpa a marca deste aparelho");
+  L.gravarAchado("z2", "C:\\x.pdf"); L.esquecerTudo();
+  ok(L.achadoLocal("z2") === null && L.raizes().length === 1, "M5: «apagar tudo» limpa os achados e mantém as pastas do aparelho");
 }
 
 if (erros.length) { console.error("FALHAS:\n - " + erros.join("\n - ")); process.exit(1); }

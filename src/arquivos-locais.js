@@ -85,12 +85,19 @@ export function gravarAchado(docId, caminho, origem = "pasta") {
   gravar(CHAVE_ACHADOS, a);
   cacheSituacao = null;
 }
+// Material apagado ou «apagar tudo»: some também a marca deste aparelho.
+export function esquecerMaterial(docId) { conferidos.delete(docId); gravarAchado(docId, null); }
+export function esquecerTudo() { conferidos.clear(); gravar(CHAVE_ACHADOS, {}); cacheSituacao = null; }
 // O leitor viu que o arquivo achado automaticamente não é deste material (nº de páginas diferente).
 export function esquecerAchadoAutomatico(docId) { if (!achadoManual(docId)) gravarAchado(docId, null); }
 
+// O usuário escolheu, entre as opções de um material ambíguo, o arquivo certo (vale como vínculo manual).
+export function escolherOpcao(docId, caminho) { gravarAchado(docId, caminho, "manual"); conferidos.set(docId, true); }
+
 // ---- caminhos
 const sepDe = (c) => (String(c).includes("\\") ? "\\" : "/");
-export const partes = (c) => String(c || "").split(/[\\/]+/).filter(Boolean).filter((s, i) => !(i === 0 && /^[A-Za-z]:$/.test(s)));
+// Segmentos do caminho, sem a letra do disco nem os prefixos do Windows (`\\?\C:\...`, `\\?\UNC\servidor\...`).
+export const partes = (c) => String(c || "").replace(/^[\\/]{2}\?[\\/](UNC[\\/])?/i, "").split(/[\\/]+/).filter(Boolean).filter((s, i) => !(i === 0 && /^[A-Za-z]:$/.test(s)));
 export const nomeDoArquivo = (c) => { const p = partes(c); return p.length ? p[p.length - 1] : ""; };
 const chaveNome = (n) => String(n || "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
 const chaveCaminho = (c) => String(c || "").normalize("NFC").toLowerCase().replace(/[\\/]+/g, "/");
@@ -113,7 +120,10 @@ export function candidatosPorRaiz(referencia, raiz, { comNome = true } = {}) {
   const base = String(raiz).replace(/[\\/]+$/, "");
   const lista = [];
   for (let k = seg.length; k >= (comNome ? 1 : 2); k--) lista.push(base + sep + seg.slice(-k).join(sep));
-  return lista;
+  // Nome com acento: o macOS grava decomposto (NFD) e o Windows compõe (NFC); o disco só aceita a forma certa.
+  const outras = [];
+  for (const c of lista) { const nfc = c.normalize("NFC"), nfd = c.normalize("NFD"); if (nfc !== nfd) outras.push(c === nfc ? nfd : nfc); }
+  return [...lista, ...outras];
 }
 
 function planoDoMaterial(doc, nomes) {
@@ -146,6 +156,7 @@ export async function resolver(doc, docs) {
   const existe = await existemEmLotes(d, plano.map((x) => x[0]));
   const i = existe.findIndex(Boolean);
   const antes = achadoCompleto(doc.id);
+  conferidos.set(doc.id, i >= 0);
   if (i < 0) {
     // Achado das pastas que sumiu: esquece. Escolhido à mão: fica (o disco pode só estar desligado).
     if (antes && antes.o !== "manual") gravarAchado(doc.id, null);
@@ -160,6 +171,10 @@ export async function resolver(doc, docs) {
 // Quantos materiais com PDF vinculado têm o arquivo neste aparelho? Confere em lotes e guarda o resultado por
 // alguns segundos (a tela de Configurações pergunta a cada vez que é aberta).
 let cacheSituacao = null;
+// O que a última conferência viu, por material (true = o arquivo existe neste computador). Só para a tela
+// decidir rótulos sem esperar o disco; desconhecido = undefined.
+const conferidos = new Map();
+export function conferidoAqui(docId) { return conferidos.get(docId); }
 export async function situacao(docs, { aoProgresso } = {}) {
   const com = (docs || []).filter((x) => x && x.caminhoOriginal && /\.pdf$/i.test(x.caminhoOriginal));
   const chave = JSON.stringify([raizes(), com.map((x) => [x.id, x.caminhoOriginal, achadoLocal(x.id)])]);
@@ -178,10 +193,10 @@ export async function situacao(docs, { aoProgresso } = {}) {
     const n = planos[i].length;
     const ix = existe.slice(p, p + n).findIndex(Boolean);
     if (ix >= 0) {
-      achadosN++;
+      achadosN++; conferidos.set(doc.id, true);
       const [c, via] = planos[i][ix]; const a = achadoCompleto(doc.id);
       if (via === "pasta" && !(a && a.c === c)) gravarAchado(doc.id, c, "pasta");
-    } else faltam.push({ id: doc.id, titulo: doc.titulo || nomeDoArquivo(doc.caminhoOriginal), arquivo: nomeDoArquivo(doc.caminhoOriginal) });
+    } else { conferidos.set(doc.id, false); faltam.push({ id: doc.id, titulo: doc.titulo || nomeDoArquivo(doc.caminhoOriginal), arquivo: nomeDoArquivo(doc.caminhoOriginal) }); }
     p += n;
   });
   const valor = { total: com.length, achados: achadosN, faltam };

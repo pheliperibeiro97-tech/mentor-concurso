@@ -31,7 +31,7 @@ async function sessao({ w = 1366, h = 768, tema = "claro" } = {}) {
     mk("Direito Penal · Aula 09 (não está nesta máquina)", "E:\\felip\\Documents\\CURSINHO_COMPLETO\\Direito Penal\\Aula 09.pdf");
     // Modo «computador» e disco falso: só existem as aulas 07 e 08, e só dentro do OneDrive desta máquina.
     const L = await import("/src/arquivos-locais.js");
-    window.__L = L; localStorage.removeItem("mentor_raizes_materiais_v1"); localStorage.removeItem("mentor_pdfs_locais_v1");
+    window.__L = L; window.__ARQ = ARQUIVOS; localStorage.removeItem("mentor_raizes_materiais_v1"); localStorage.removeItem("mentor_pdfs_locais_v1");
     const existentes = new Set(ARQUIVOS.map((a) => a.toLowerCase()));
     L.definirBackend({ existem: async (cs) => cs.map((c) => existentes.has(c.toLowerCase())), listar: async (pasta) => ({ itens: ARQUIVOS.filter((a) => a.toLowerCase().startsWith(pasta.toLowerCase())).map((caminho) => ({ caminho, tamanho: 1 })), truncado: false }) });
     st.podeVincularArquivo = () => true;
@@ -99,6 +99,51 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", nome: "desktop-claro" }, { 
   const guardada = await p.evaluate(() => JSON.parse(localStorage.getItem("mentor_raizes_materiais_v1") || "[]"));
   ok("leitor: indicar a pasta guarda a pasta neste aparelho", guardada.length === 1, JSON.stringify(guardada));
   ok("leitor: sem erros de script", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// Opções ambíguas (M7) e rótulos do menu do material (I9).
+{
+  const { ctx, p, erros } = await sessao({ w: 1366, h: 900, tema: "claro" });
+  await p.evaluate(async () => {
+    const st = window.app.store; const s = st.get(); const L = window.__L;
+    const disc = s.disciplinas.find((d) => d.nome === "Direito Penal"); const top = s.topicos.find((t) => t.nome === "Teoria do crime");
+    const novo = st.addDocumento({ titulo: "Direito Penal · Aula 55 (duas opções)", texto: "Texto. ".repeat(40), topicoId: top.id, topicoIds: [top.id], disciplinaId: disc.id, origem: "importado", paginas: [{ n: 1, texto: "Texto da página." }] });
+    st.get().documentos.find((d) => d.id === novo.id).caminhoOriginal = "E:\\felip\\Documents\\Aula 55.pdf";
+    const dois = ["C:\\Users\\User\\OneDrive - TJSP\\CURSINHO_COMPLETO\\Penal 2025\\Aula 55.pdf", "C:\\Users\\User\\OneDrive - TJSP\\CURSINHO_COMPLETO\\Penal 2026\\Aula 55.pdf"];
+    const todos = [...(window.__ARQ || []), ...dois];
+    const ex = new Set(todos.map((x) => x.toLowerCase()));
+    L.definirBackend({ existem: async (cs) => cs.map((c) => ex.has(c.toLowerCase())), listar: async (pasta) => ({ itens: todos.filter((a) => a.toLowerCase().startsWith(pasta.toLowerCase())).map((caminho) => ({ caminho, tamanho: 1 })), truncado: false }) });
+    L.adicionarRaiz("C:\\Users\\User\\OneDrive - TJSP\\CURSINHO_COMPLETO");
+  });
+  await p.evaluate(() => window.app.navigate("config", { aba: "conta" })); await p.waitForTimeout(1200);
+  await p.click('[data-action="reencontrar-pdfs"]'); await p.waitForTimeout(1500);
+  const resu = await p.textContent("#cfg-pdfs-resultado");
+  ok("ambíguos: o resultado pede para escolher o arquivo certo", /Escolha o arquivo certo/.test(resu) && /Aula 55/.test(resu), resu.trim().slice(0, 100));
+  ok("ambíguos: as duas opções aparecem com a pasta que as distingue", (await p.locator("#cfg-pdfs-resultado [data-action=usar-opcao-pdf]").count()) === 2 && /Penal 2025/.test(resu) && /Penal 2026/.test(resu));
+  await p.locator("#cfg-pdfs-pc").scrollIntoViewIfNeeded();
+  await p.locator("#cfg-pdfs-pc").screenshot({ path: path.join(SAIDA, "ambiguos.png") });
+  await p.locator('#cfg-pdfs-resultado [data-action=usar-opcao-pdf]').nth(1).click(); await p.waitForTimeout(1200);
+  ok("ambíguos: escolher uma opção tira o material da lista", (await p.locator("#cfg-pdfs-resultado [data-action=usar-opcao-pdf]").count()) === 0);
+  const guardado = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem("mentor_pdfs_locais_v1") || "{}")).map((v) => v.c || v));
+  ok("ambíguos: a escolha fica guardada como vínculo manual deste aparelho", guardado.some((c) => /Penal 2026/.test(c)) && (await p.evaluate(() => /"o":"manual"/.test(localStorage.getItem("mentor_pdfs_locais_v1")))));
+  // Menu do material: arquivo não encontrado aqui → rótulo de vincular, sem «Abrir no programa».
+  await p.evaluate(() => window.app.navigate("documentos")); await p.waitForTimeout(1500);
+  if (await p.locator('[data-action="doc-grupos-toggle"]', { hasText: "Expandir" }).count()) { await p.click('[data-action="doc-grupos-toggle"]'); await p.waitForTimeout(500); }
+  await p.waitForTimeout(800);
+  // O menu «⋯» é montado ao abrir: abre o de cada material e lê os itens.
+  const lerMenu = async (trecho) => {
+    const cartao = p.locator(".doc-item", { hasText: trecho }).first();
+    await cartao.scrollIntoViewIfNeeded();
+    await cartao.locator('summary[data-tip="Mais ações para este material."]').click(); await p.waitForTimeout(400);
+    const r = await cartao.evaluate((el) => ({ vincular: [...el.querySelectorAll('[data-action="vincular-original"]')].map((b) => b.textContent.trim()), abrir: el.querySelectorAll('[data-action="abrir-original"]').length }));
+    await cartao.locator('summary[data-tip="Mais ações para este material."]').click(); await p.waitForTimeout(200);
+    return r;
+  };
+  const aula09 = await lerMenu("Aula 09"); const aula07 = await lerMenu("Aula 07");
+  ok("menu: material cujo arquivo NÃO foi encontrado aqui oferece «Vincular o arquivo neste computador»", aula09 && aula09.vincular.some((v) => /Vincular o arquivo neste computador/.test(v)) && aula09.abrir === 0, JSON.stringify(aula09));
+  ok("menu: material cujo arquivo foi encontrado mantém «Trocar arquivo vinculado» e «Abrir no programa»", aula07 && aula07.vincular.some((v) => /Trocar arquivo vinculado/.test(v)) && aula07.abrir === 1, JSON.stringify(aula07 || "").slice(0, 160));
+  ok("ambíguos e menu: sem erros de script", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
 
