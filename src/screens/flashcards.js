@@ -10,7 +10,7 @@ import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, 
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../revisao-lote.js";
-import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono } from "./foco-quiz.js";
+import { focoShellHTML, bindFocoCrono, focoChromeKey, teclaDoControle, ligarTickCrono } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import * as crono from "../cronometro.js";
 
@@ -558,6 +558,9 @@ export default function renderFlashcards(root, app) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector(".mm-overlay, .modal-overlay")) return;
     }
+    // D5: Enter/Espaço num botão focado do cartão (Comentar, chips, links) é do próprio botão.
+    // A face escondida do cartão que gira não conta (o botão dela continua focado depois de girar).
+    if (teclaDoControle(e, focoAtivo ? root.querySelector(".fq-palco") : root) && !e.target.closest?.(revelado ? ".fq-front" : ".fq-back")) return;
     // Passo do motivo (após "Errei"): 1–4 classifica; Espaço/Enter pula.
     if (perguntandoMotivoId) {
       const chips = root.querySelectorAll('.fc-motivo-chips [data-action="motivo-fc"]');
