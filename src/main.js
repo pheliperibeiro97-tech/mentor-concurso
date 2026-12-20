@@ -1129,18 +1129,22 @@ async function bootstrap() {
   // conectada, houver atividade, ≥7 dias e o usuário não desligou em Config.
   // Fase 3: quando ela RODA, o aluno fica sabendo (toast + selo na barra) — antes o
   // resultado ficava mudo numa aba e o momento de maior mágica era desperdiçado.
-  store.autoAnalisarMentorSeDevido().then((rodou) => {
+  // Onda 6 (A17, decisão do usuário): a análise roda sozinha uma vez ao dia, na primeira entrada do dia (não só no boot
+  // semanal). Com o app aberto de um dia para o outro, a volta à janela no dia seguinte conta como entrada.
+  const analisarSeDevido = () => store.autoAnalisarMentorSeDevido().then((rodou) => {
     if (rodou) {
       // Se a autonomia aplicou algo sozinha, o aviso diz (o detalhe está na tela do Mentor).
       const aa = (store.get().config.mentorPlano || {}).autoAplicado;
       const n = aa ? Object.values(aa.porTipo || {}).reduce((s, k) => s + k, 0) : 0;
-      toast(n ? `Preparei a proposta da semana; ${n === 1 ? "1 item já entrou" : `${n} itens já entraram`} sozinho${n === 1 ? "" : "s"} pelo seu nível de autonomia.` : "Preparei a proposta da semana para você revisar.", "ok", {
+      toast(n ? `Preparei a proposta da semana; ${n === 1 ? "1 item já entrou" : `${n} itens já entraram`} sozinho${n === 1 ? "" : "s"} pelo seu nível de autonomia.` : "Analisei o seu estudo e atualizei a proposta da semana para você revisar.", "ok", {
         acaoLabel: "Ver plano",
         duracao: 9000,
         onAcao: () => app.navigate("mentor"),
       });
     }
   });
+  analisarSeDevido();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") analisarSeDevido(); });
   // Sincronização: ao ABRIR, puxa o mais recente da nuvem do usuário (se conectado).
   // Dois canais independentes: por arquivo (Drive/OneDrive, desktop) e por senha (celular + PC).
   // A nuvem por senha (celular + PCs) fica AUTOMÁTICA: abre, volta ao foco, alterou, saiu.
@@ -1150,6 +1154,9 @@ async function bootstrap() {
   // pergunta ao Mentor não espera por ele.
   // Onda 8: as transcrições das aulas (blob deste aparelho) entram na memória ANTES, para o chat achá-las.
   setTimeout(() => { try { store.carregarTranscricoes().catch(() => {}).then(() => store.garantirIndiceLexico()).catch(() => {}); } catch (_) {} }, 8000);
+  // Onda 3c (A2/C5): a busca por SIGNIFICADO se prepara sozinha, em segundo plano, no ritmo e no orçamento da cota
+  // de embeddings (store.iniciarIndiceAuto). Os testes automáticos desligam (dev/e2e/perfil.mjs).
+  try { if (localStorage.getItem("mentor_indice_auto") !== "desligado") store.iniciarIndiceAuto(); } catch (_) { store.iniciarIndiceAuto(); }
   // Onda 7: novidades oficiais. Quem estuda jurisprudência recebe o aviso «Saiu o Informativo N»
   // (consulta ao STF/STJ no máximo a cada 12 h; cada número é avisado uma vez só).
   setTimeout(async () => {
@@ -1174,9 +1181,12 @@ async function bootstrap() {
   let avisouEsperaEm = 0;
   window.addEventListener("mentor:ia-espera", (e) => {
     const s = Math.ceil(((e.detail && e.detail.ms) || 0) / 1000);
-    if (s < 5 || Date.now() - avisouEsperaEm < 120000) return;
+    const sobrecarga = e.detail && e.detail.motivo === "sobrecarga";
+    if (s < 5 || (!sobrecarga && Date.now() - avisouEsperaEm < 120000)) return;
     avisouEsperaEm = Date.now();
-    toast(`A IA chegou ao limite por minuto do Google. Continuo sozinho em ${s} s.`, "ok");
+    toast(sobrecarga
+      ? `O Google está sobrecarregado agora. Tento de novo sozinho em ${s} s; não precisa fazer nada.`
+      : `A IA chegou ao limite por minuto do Google. Continuo sozinho em ${s} s.`, "ok", { grupo: "ia-espera" });
   });
   // E garante a sincronização ao FECHAR o app.
   ligarSyncAoFechar();
@@ -1223,6 +1233,12 @@ async function bootstrap() {
     });
     document.body.appendChild(faixa);
     avisoGravacao = faixa;
+  });
+  // Fila de gerações (Onda 2): a segunda geração não é recusada; espera a vez e começa sozinha.
+  window.addEventListener("mentor:geracao-fila", (ev) => {
+    const d = (ev && ev.detail) || {};
+    const rot = String(d.rotulo || "").trim();
+    toast(`Na fila${rot ? ` (${rot.slice(0, 50)})` : ""}: começa sozinha quando a geração em andamento terminar.`, "ok", { grupo: "fila-geracao" });
   });
   window.addEventListener("mentor:conteudo", (ev) => {
     const d = (ev && ev.detail) || {};

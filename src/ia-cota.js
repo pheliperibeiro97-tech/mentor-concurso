@@ -21,9 +21,10 @@
 //      (404, por 7 dias). Guarda só uma impressão da chave, nunca a chave.
 
 // ---- Escadas de modelos por tarefa ---------------------------------------------------------
-// forte: gerar questões (múltipla escolha, Certo/Errado), corrigir discursiva, analisar o progresso.
+// forte: gerar questões (múltipla escolha, Certo/Errado) e flashcards, revisar o gerado, corrigir discursiva,
+//        analisar o progresso.
 //        3 Flash acertou 5/5 em 21 s (Onda 0); 3.8 Flash 5/5 em 54 s; 3.6 Flash 5/5 em 90 s.
-// leve:  todo o resto (flashcards, comentário, chat, figuras, extração). 3.1 Flash Lite fez 10/10.
+// leve:  todo o resto (comentário, chat, figuras, extração). 3.1 Flash Lite fez 10/10.
 // web:   pesquisa na web. O Gemini 3 tem cota ZERO de pesquisa no plano grátis; só o 2.5 Flash
 //        Lite pesquisa, e chaves novas já não têm acesso a ele (404). Sem ele, segue sem web.
 export const MODELO_FORTE = "gemini-3-flash-preview";

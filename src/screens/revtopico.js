@@ -2,14 +2,16 @@
 // Releitura/recordação das palavras-chave do tópico, com botões graduados (Esqueci/
 // Lembrei/Fácil) que movem a escada [1,7,15,30,60,120] — generaliza a "memória" de lei/juris.
 import { bindActions, toast, header, vazio, confirmar, avisoIA, pedirNumero, plural, revelarTexto, comOcupado, md, escolherTopicos } from "../ui.js";
-import { esc, fmtData, todayISO, daysBetween } from "../util.js";
+import { esc, fmtData, todayISO, daysBetween, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { abrirVisualizadorPdf } from "../pdfviewer.js";
+import { conferenciaMsgHTML } from "../pos-resposta.js";
 
 let ativo = null; // topicoId em revisão (fluxo aberto)
 let modo = null; // "escrever" (active recall) | "reler" (releitura rápida)
 let revelado = false; // no modo escrever, já revelou o conteúdo para autoconferência?
 let recallFeedback = null; // feedback da IA sobre o brain-dump
+let recallConf = null; // Onda 4: segunda leitura da avaliação
 let avaliando = false; // chamada de IA em andamento
 let braindumpTexto = ""; // preserva o texto digitado entre re-renders
 let feedbackFalou = false; // stream do feedback da IA só 1x quando ele chega (não re-digita a cada re-render)
@@ -31,7 +33,7 @@ export default function renderRevTopico(root, app) {
       ativo = tid;
       modo = null;
       revelado = false;
-      recallFeedback = null;
+      recallFeedback = null; recallConf = null;
       braindumpTexto = "";
       feedbackFalou = false;
       extraTopicos = [];
@@ -121,7 +123,7 @@ export default function renderRevTopico(root, app) {
       ativo = el.getAttribute("data-id");
       modo = null;
       revelado = false;
-      recallFeedback = null;
+      recallFeedback = null; recallConf = null;
       avaliando = false;
       braindumpTexto = "";
       app.refresh();
@@ -178,6 +180,7 @@ function reviewHTML(store, topico) {
           ? `<div class="revtop-feedback">
               <div class="revtop-feedback-titulo"><span class="orb orb-sm" aria-hidden="true"></span> <span class="txt-ia">Avaliação da IA</span> <span class="selo selo-amarelo">${icone("bot")} confira</span></div>
               <div class="revtop-feedback-corpo">${mdLeve(recallFeedback)}</div>
+              ${conferenciaMsgHTML(recallConf)}
               <div class="revtop-export" data-recusa-aqui="O pedido de geração não foi enviado à IA.">
                 <span class="muted small">Aproveitar esta revisão:</span>
                 <button class="lnk" data-action="exp-resumo" data-tip-pos="cima-esq" data-tip="Salvar um resumo com o que você escreveu + a avaliação.">${icone("file-text")} Resumo</button>
@@ -230,7 +233,7 @@ function bindReview(root, app, store, topico) {
       ativo = null;
       modo = null;
       revelado = false;
-      recallFeedback = null;
+      recallFeedback = null; recallConf = null;
       braindumpTexto = "";
       app.refresh();
     },
@@ -260,8 +263,16 @@ function bindReview(root, app, store, topico) {
         const res = await store.avaliarRecallTopico(topico.id, texto);
         recallFeedback = res.texto;
         feedbackFalou = false; // novo feedback chegou → libera o stream (1x)
+        // Onda 4 (princípio 3): a segunda leitura confere em segundo plano; a avaliação já aparece.
+        const aval = res.texto;
+        recallConf = { status: "conferindo" };
+        store.conferirAvaliacaoRecall(topico.id, texto, aval).then((conf) => {
+          if (recallFeedback !== aval) return; // outra avaliação chegou depois
+          recallConf = conf;
+          app.refresh();
+        });
       } catch (e) {
-        toast("Não consegui avaliar a sua recordação agora. Tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui avaliar a sua recordação agora. Tente de novo em instantes."), "erro");
       }
       avaliando = false;
       app.refresh();
@@ -308,6 +319,7 @@ function bindReview(root, app, store, topico) {
       if (!r) return;
       const { n, dificuldade } = r;
       const rot = extraTopicos.length ? `de “${(topico.nome || "tópico").slice(0, 30)}” + ${extraTopicos.length}` : `do tópico “${(topico.nome || "tópico").slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const cs = await comOcupado(() => store.gerarFlashcardsDeTopicos(topico.id, fonteExport(store, topico), extraTopicos, n, dificuldade), { botao: el, msg: "Gerando flashcards (tópico + avaliação)…" });
       store.encerrarLoteGeracao();
@@ -322,6 +334,7 @@ function bindReview(root, app, store, topico) {
       const { n, dificuldade } = r;
       const ce = r.formato === "ce";
       const rot = extraTopicos.length ? `de “${(topico.nome || "tópico").slice(0, 30)}” + ${extraTopicos.length}` : `do tópico “${(topico.nome || "tópico").slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(() => store.gerarQuestoesDeTopicos(topico.id, fonteExport(store, topico), extraTopicos, n, dificuldade, r.formato), { botao: el, msg: ce ? "Gerando itens Certo/Errado…" : "Gerando questões (tópico + avaliação)…" });
       store.encerrarLoteGeracao();
@@ -335,7 +348,7 @@ function bindReview(root, app, store, topico) {
       ativo = null;
       modo = null;
       revelado = false;
-      recallFeedback = null;
+      recallFeedback = null; recallConf = null;
       braindumpTexto = "";
       const quando = dias === 1 ? "amanhã" : `em ${dias} dias`;
       toast(r === "esqueci" ? `Curva reiniciada: revisa de novo ${quando}.` : `Boa! Próxima revisão ${quando}.`);

@@ -194,6 +194,7 @@ export default function renderResumos(root, app) {
     const id = el.getAttribute("data-id");
     const res = store.get().resumos.find((x) => x.id === id);
     const rot = `do resumo “${String((res && res.titulo) || "resumo").slice(0, 40)}”`;
+    await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
     const lote = store.iniciarLoteGeracao(rot);
     const itens = await comOcupado(() => cfg.fn(id, r.n, r.dificuldade), { botao: el, msg: cfg.msg });
     store.encerrarLoteGeracao();

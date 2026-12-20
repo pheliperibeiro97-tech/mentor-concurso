@@ -43,6 +43,13 @@ await ctx.route("**/*", async (r) => {
   const sys = ((b.systemInstruction || {}).parts || []).map((x) => x.text).join("");
   const txt = (b.contents || []).map((c) => (c.parts || []).map((x) => x.text).join("")).join("");
   const json = (o) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }) });
+  // Revisão da IA (Onda 2): o material é base, não teto. O que vai além dele (art. 944, art. 186) deixou de cair
+  // na conferência local e vai à revisora; a simulada recusa os juridicamente errados («sem exceção», «só na
+  // inscrição»), como a real faria, e confirma o resto.
+  if (/professor revisor/.test(sys)) {
+    let lista = []; try { lista = JSON.parse(txt.slice(txt.indexOf("A REVISAR (JSON):") + 17).trim()); } catch (_) {}
+    return json({ pareceres: lista.map((x) => (/sem exceção|Só na inscrição/.test(JSON.stringify(x)) ? { idx: x.idx, veredito: "descartar", motivo: "afirma exclusividade que a lei não traz (simulado)" } : { idx: x.idx, veredito: "ok", motivo: "confere (simulado)" })) });
+  }
   if (/Você cria flashcards de estudo/.test(sys)) {
     chamadasIA++;
     if (/FONTE CURTA SINTÉTICA/.test(txt)) return json({ cards: CARDS_CURTA, suportados: 2, motivo: "O texto tem só dois fatos; um sustenta caso concreto." });
@@ -86,11 +93,11 @@ const fecharEstudio = async () => { for (let k = 0; k < 3 && (await p.locator(".
 // Cada caminho: expressão que gera (difícil, 6 pedidos, fonte curta), a escolha e o esperado.
 const CAMINHOS = [
   ["leitor: «Gerar do trecho»", "s.gerarFlashcardsDeTrecho({ texto: " + JSON.stringify(CURTA) + ", contexto: 'Trecho', fonteId: ids.d, tipo: 'material', n: 6, dificuldade: 'dificil' })", "criar", 1],
-  ["material (um bloco)", "s.gerarFlashcardsDeDoc(ids.d, 6, 'dificil')", "misto", 2],
+  ["material (um bloco)", "s.gerarFlashcardsDeDoc(ids.d, 6, 'dificil')", "misto", 3],
   ["material em várias partes (laço da tela: uma janela só)", "s.gerarFlashcardsDecidindo({ pedidos: 6, dificuldade: 'dificil', origem: { preSel: ['doc:' + ids.d] } }, async () => [...await s.gerarFlashcardsDeDoc(ids.d, 3, 'dificil'), ...await s.gerarFlashcardsDeDoc(ids.d, 3, 'dificil')])", "criar", 1],
   ["tópico", "s.gerarFlashcardsDeTopico(ids.t1, " + JSON.stringify(CURTA) + ", 6, 'dificil')", "cancelar", 0],
   ["vários tópicos (uma janela só)", "s.gerarFlashcardsDeTopicos(ids.t1, " + JSON.stringify(CURTA) + ", [ids.t2], 6, 'dificil')", "criar", 1],
-  ["lei seca (um dispositivo)", "s.gerarFlashcardsIADeIndicacao(ids.i, 6, 'dificil')", "misto", 2],
+  ["lei seca (um dispositivo)", "s.gerarFlashcardsIADeIndicacao(ids.i, 6, 'dificil')", "misto", 3],
   ["lei seca (vários dispositivos: uma janela só)", "s.gerarFlashcardsDecidindo({ pedidos: 12, dificuldade: 'dificil', origem: {} }, async () => [...await s.gerarFlashcardsIADeIndicacao(ids.i, 6, 'dificil'), ...await s.gerarFlashcardsIADeIndicacao(ids.i, 6, 'dificil')])", "criar", 1],
   ["mapa mental", "s.gerarFlashcardsDeMapa(ids.m, 6, 'dificil')", "criar", 1],
   ["resumo", "s.gerarFlashcardsDeResumo(ids.rc, 6, 'dificil')", "fontes", 0],
@@ -109,8 +116,8 @@ for (const [nome, expr, escolha, esperado] of CAMINHOS) {
   ok(`${nome}: a janela aparece antes de gravar`, !!j && /sustenta 1 flashcard difícil, e você pediu (6|12)/.test(j.txt), j ? j.txt.slice(0, 160) : "(sem janela)");
   ok(`${nome}: nada gravado com a janela aberta`, durante === n0, `${n0} → ${durante}`);
   if (nome.startsWith("leitor")) {
-    ok("a janela explica os de lembrança e o que foi descartado", /1 de lembrança direta/.test(j.txt) && /Descartei: \d+ repetiam? outros? cart(ão|ões); \d+ traziam? o que a fonte não diz; \d+ davam? a entender exclusividade ou regra geral que a fonte não afirma/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt), j.txt);
-    ok("opções: criar 1 difícil, nível misto, acrescentar fontes, cancelar", JSON.stringify(j.botoes) === JSON.stringify(["criar", "misto", "fontes", "cancelar"]) && /Criar 1 difícil/.test(j.txt) && /Criar 2 mistos/.test(j.txt) && /1 difícil e 1 de lembrança direta/.test(j.txt) && /somam-se/.test(j.txt), JSON.stringify(j.botoes));
+    ok("a janela explica os de lembrança e o que foi descartado", /2 de lembrança direta/.test(j.txt) && /Descartei: \d+ repetiam? outros? cart(ão|ões)/.test(j.txt) && /Tentei completar sozinho/.test(j.txt) && !/o que a fonte não diz/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt), j.txt);
+    ok("opções: criar 1 difícil, nível misto, acrescentar fontes, cancelar", JSON.stringify(j.botoes) === JSON.stringify(["criar", "misto", "fontes", "cancelar"]) && /Criar 1 difícil/.test(j.txt) && /Criar 3 mistos/.test(j.txt) && /1 difícil e 2 de lembrança direta/.test(j.txt) && /somam-se/.test(j.txt), JSON.stringify(j.botoes));
   }
   if (nome.includes("uma janela só")) ok(`${nome}: uma única janela para as várias partes`, (await p.locator(".fc-decisao").count()) === 1 && chamadasIA - ch0 >= 2);
   await escolher(escolha);
@@ -129,14 +136,14 @@ for (const [nome, expr, escolha, esperado] of CAMINHOS) {
   await p.waitForTimeout(200);
 }
 
-// Pedido médio com fonte curta: conta todos os aceitos (2 de 6); sem «nível misto».
+// Pedido médio com fonte curta: conta todos os aceitos (3 de 6: o do art. 186 vai além do material e está certo); sem «nível misto».
 {
   const n0 = await nFc();
   await disparar("s.gerarFlashcardsDeResumo(ids.rc, 6, 'medio')");
   const j = await janela();
-  ok("nível médio: «A fonte sustenta 2 flashcards, e você pediu 6», sem a opção de nível misto", !!j && /sustenta 2 flashcards, e você pediu 6/.test(j.txt) && !j.botoes.includes("misto"), j ? j.txt.slice(0, 140) + " " + JSON.stringify(j.botoes) : "");
+  ok("nível médio: «A fonte sustenta 3 flashcards, e você pediu 6», sem a opção de nível misto", !!j && /sustenta 3 flashcards, e você pediu 6/.test(j.txt) && !j.botoes.includes("misto"), j ? j.txt.slice(0, 140) + " " + JSON.stringify(j.botoes) : "");
   await escolher("criar"); await desfecho();
-  ok("nível médio: «Criar 2 flashcards» grava os 2", (await nFc()) === n0 + 2);
+  ok("nível médio: «Criar 3 flashcards» grava os 3", (await nFc()) === n0 + 3);
 }
 // Fonte suficiente: grava direto, sem janela.
 {

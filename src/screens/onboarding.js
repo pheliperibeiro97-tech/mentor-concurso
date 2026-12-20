@@ -2,14 +2,17 @@
 // Mentor IA (opcional). Conclui abrindo direto no Edital. Tudo é editável depois
 // em Configurações — só o concurso é obrigatório; o núcleo funciona offline.
 import { bindActions, toast, confirmar, abrirAjudaSenha } from "../ui.js";
-import { esc, todayISO, daysBetween } from "../util.js";
+import { esc, todayISO, daysBetween, msgErro, chaveRecusada } from "../util.js";
 import { restaurarDaNuvem, suportaSyncNuvem } from "../sync-nuvem.js";
 import { icone } from "../icones.js";
 import { testarConexao, iaDisponivel } from "../ia-provider.js";
+import { abrirLinkExterno } from "../abrir-link.js";
 import { AREAS, resumoArea } from "../areas.js";
 import { arquivoParaBase64 } from "../pdf.js";
 
 let passo = 1; // 1..4 | "montando" | "pronto"
+// Onda 6 (A16): «Pular para o fim» passa pela IA antes (o Mentor é IA); daí volta ao fim, sem metas.
+let iaDepoisFim = false;
 // Concurso ADICIONAL: o roteador decide pelo isOnboarded(), que usa meta.onboarded — e esse
 // é global. Sem esta marca, gravar o concurso do perfil novo já fazia o app considerar tudo
 // pronto e sair do fluxo, pulando "prova e ritmo" e "montar plano".
@@ -342,7 +345,7 @@ export default function renderOnboarding(root, app) {
             <input id="ob-banca" type="text" value="${esc(st.concurso ? st.concurso.banca : "")}" placeholder="Ex.: VUNESP" />
           </label>
           <div class="ob-final" style="border:0; padding:0; margin-top:4px">
-            <button class="btn btn-ghost" data-action="pular-tudo" data-tip="Cria só o concurso e já abre o edital. Metas e IA ficam para depois, em Configurações.">Pular para o fim</button>
+            <button class="btn btn-ghost" data-action="pular-tudo" data-tip="Cria o concurso, conecta a IA e já abre o edital. As metas ficam para depois, em Configurações.">Pular para o fim</button>
             <button class="btn btn-primary btn-lg" data-action="criar">Continuar →</button>
           </div>
         </div>
@@ -399,6 +402,7 @@ export default function renderOnboarding(root, app) {
       "pular-tudo": () => {
         if (!salvarConcurso(root, store)) return;
         if (temaOb) store.setConfig({ tema: temaOb });
+        if (!outroPerfil && !iaDisponivel(store.get().config)) { iaDepoisFim = true; passo = 3; app.refresh(); return; }
         irComecar();
       },
       // Aparelho novo trazendo os dados pela senha (pula o cadastro do concurso).
@@ -474,38 +478,47 @@ export default function renderOnboarding(root, app) {
     return;
   }
 
-  // -------- PASSO 3: IA (opcional) --------
-  const prov = cfg.iaProvider || "offline";
-  // Offline desabilita o campo da chave. Espelha o config.js.
-  const inativa = prov === "offline";
+  // -------- PASSO 3: IA (Onda 6, A16: o Mentor é IA; o caminho fácil é conectar, sem IA é a exceção) --------
+  const conectada = iaDisponivel(cfg);
   root.innerHTML = `
     <div class="ob-card ob-wide">
       ${steps(3, !!outroPerfil)}
-      <h1>Mentor IA <span class="ob-tag-opt">opcional</span></h1>
-      <p class="ob-lead">Com a IA (chave grátis do Gemini), o Mentor gera questões, corrige redações e conversa com você. Conecte agora ou depois.</p>
-      <p class="small ob-ia-status">Status: ${iaDisponivel(cfg) ? '<b style="color:var(--success)">IA conectada</b> ' : '<b>Offline</b>: a IA é opcional; conecte agora ou depois em Configurações.'}</p>
-      <div class="ob-form">
-        <div class="form-row">
-          <label>Provedor
-            <select id="ob-ia">
-              <option value="offline" ${prov === "offline" ? "selected" : ""}>Offline (sem IA)</option>
-              <option value="gemini" ${prov === "gemini" ? "selected" : ""}>Google Gemini (chave grátis)</option>
-            </select>
-          </label>
-          <label>Chave de API
-            <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="cole a chave aqui" ${inativa ? "disabled" : ""} />
-          </label>
-        </div>
-        ${prov === "gemini" ? `<div class="form-acoes">
-          <button class="btn btn-ghost btn-sm" data-action="testar">${icone("plug-zap")} Testar conexão</button>
-          <span class="small" id="ob-ia-msg"></span>
-        </div>
-        <p class="muted small">Pegue a chave grátis em aistudio.google.com/apikey, cole acima e toque em Testar conexão (ele escolhe sozinho o melhor modelo grátis que sua chave aceita).</p>` : ""}
-      </div>
+      <h1>Conecte a IA do Mentor</h1>
+      <p class="ob-lead">O Mentor é um tutor com IA: cria questões e flashcards do seu material, corrige discursivas, explica cada erro e conversa com você. Para isso ele usa uma <b>chave grátis do Google</b>. Leva uns 2 minutos e não pede cartão.</p>
+      ${conectada ? `<p class="ob-ia-ok">${icone("circle-check")} <b>IA conectada.</b> Pode continuar.</p>` : ""}
+      <ol class="ob-chave-passos">
+        <li>
+          <span class="ob-chave-n">1</span>
+          <div class="ob-chave-tx">
+            <b>Abra o Google AI Studio</b>
+            <span class="muted small">Entre com a sua conta Google (a do Gmail serve).</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="abrir-aistudio">${icone("external-link")} Abrir o AI Studio</button>
+        </li>
+        <li>
+          <span class="ob-chave-n">2</span>
+          <div class="ob-chave-tx">
+            <b>Toque em “Create API key”</b>
+            <span class="muted small">(Criar chave de API) e copie a chave que aparece. Ela começa com <code>AIza</code>.</span>
+          </div>
+        </li>
+        <li>
+          <span class="ob-chave-n">3</span>
+          <div class="ob-chave-tx ob-chave-campo">
+            <b><label for="ob-key">Cole a chave aqui</label></b>
+            <div class="ob-chave-linha">
+              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+              <button type="button" class="btn btn-ghost btn-sm" data-action="testar">${icone("plug-zap")} Testar</button>
+            </div>
+            <span class="small" id="ob-ia-msg" role="status" aria-live="polite"></span>
+          </div>
+        </li>
+      </ol>
+      <p class="muted small ob-chave-pe">Depois, em Configurações, dá para acrescentar uma segunda chave (de outra conta Google), que dobra o limite diário.</p>
       <div class="ob-final">
         <button class="btn btn-ghost" data-action="voltar">← Voltar</button>
-        <div class="u-row u-wrap">
-          <button class="btn btn-ghost" data-action="offline" data-tip="Segue sem IA. Você pode conectar a qualquer momento em Configurações.">Seguir offline</button>
+        <div class="u-row u-wrap ob-final-ia">
+          <button type="button" class="lnk ob-sem-ia" data-action="offline">Continuar sem IA por enquanto</button>
           <button class="btn btn-primary btn-lg" data-action="concluir">Continuar →</button>
         </div>
       </div>
@@ -515,46 +528,62 @@ export default function renderOnboarding(root, app) {
     const m = root.querySelector("#ob-ia-msg");
     if (m) { m.innerHTML = html; m.style.color = cor || ""; }
   };
-  const lerIA = () => ({
-    iaProvider: root.querySelector("#ob-ia").value,
-    iaKey: root.querySelector("#ob-key")?.value || "",
-    iaModelo: cfg.iaModelo || "",
-  });
+  const chave = () => (root.querySelector("#ob-key")?.value || "").trim();
+  const avancar = () => {
+    passo = 4;
+    if (iaDepoisFim) { iaDepoisFim = false; irComecar(); return; }
+    app.refresh();
+  };
+  let testando = null;
+  // Testa e grava. Devolve true se conectou.
+  const testar = async () => {
+    const k = chave();
+    if (!k) { setMsg("Cole a chave antes de testar.", "var(--danger)"); return false; }
+    if (testando) return testando;
+    const botao = root.querySelector('[data-action="testar"]');
+    if (botao) { botao.disabled = true; botao.classList.add("carregando"); }
+    setMsg("Testando a chave…");
+    testando = (async () => {
+      const c = { iaProvider: "gemini", iaKey: k, iaModelo: "" };
+      try {
+        const { ok } = await testarConexao(c);
+        if (!ok) { setMsg("A chave respondeu de um jeito inesperado. Confira se copiou a chave inteira.", "var(--danger)"); return false; }
+        store.setConfig(c);
+        setMsg(`${icone("circle-check")} Chave aceita: a IA está conectada.`, "var(--success)");
+        return true;
+      } catch (e) {
+        setMsg(chaveRecusada(e)
+          ? "O Google não aceitou esta chave. Confira se copiou a chave inteira (começa com AIza) ou crie outra no AI Studio."
+          : esc(msgErro(e, "Não consegui testar a chave agora.")), "var(--danger)");
+        return false;
+      } finally {
+        testando = null;
+        if (botao) { botao.disabled = false; botao.classList.remove("carregando"); }
+      }
+    })();
+    return testando;
+  };
 
   bindActions(root, {
-    voltar: () => { passo = 2; app.refresh(); },
-    offline: () => { store.setConfig({ iaProvider: "offline" }); passo = 4; app.refresh(); },
-    concluir: () => { store.setConfig(lerIA()); passo = 4; app.refresh(); },
-    testar: async (el) => {
-      const c = lerIA();
-      if (!c.iaKey.trim()) { setMsg("Cole a chave antes de testar.", "var(--danger)"); return; }
-      el.disabled = true;
-      const txt = el.textContent;
-      el.textContent = "Testando…";
-      setMsg("Testando conexão (pode tentar alguns modelos)…");
-      try {
-        const { ok, modelo } = await testarConexao(c);
-        if (ok) {
-          c.iaModelo = modelo || "";
-          store.setConfig(c);
-          setMsg(`Conectado com o modelo <b>${modelo || "padrão"}</b>.`, "var(--success)");
-        } else {
-          setMsg("Conectou, mas a resposta foi inesperada.", "var(--danger)");
-        }
-      } catch (e) {
-        setMsg("Falha: " + esc(e.message), "var(--danger)");
-      } finally {
-        el.disabled = false;
-        el.textContent = txt;
+    voltar: () => { iaDepoisFim = false; passo = 2; app.refresh(); },
+    "abrir-aistudio": async () => {
+      const ok = await abrirLinkExterno("https://aistudio.google.com/apikey");
+      if (!ok) setMsg("Não consegui abrir o navegador. Abra este endereço: aistudio.google.com/apikey", "var(--danger)");
+    },
+    offline: () => { if (!conectada && !chave()) store.setConfig({ iaProvider: "offline" }); avancar(); },
+    testar: () => testar(),
+    concluir: async () => {
+      if (iaDisponivel(store.get().config) && (!chave() || chave() === (store.get().config.iaKey || "").trim())) return avancar();
+      if (!chave()) {
+        setMsg("Cole a chave para conectar a IA, ou use “Continuar sem IA por enquanto”.", "var(--danger)");
+        root.querySelector("#ob-key")?.focus();
+        return;
       }
+      if (await testar()) avancar();
     },
   });
-
-  // Trocar provedor habilita/desabilita a chave e mostra o "Testar conexão".
-  root.querySelector("#ob-ia")?.addEventListener("change", (e) => {
-    store.setConfig({ iaProvider: e.target.value, iaKey: root.querySelector("#ob-key")?.value || "" });
-    app.refresh();
-  });
+  // Colou a chave: testa sozinho.
+  root.querySelector("#ob-key")?.addEventListener("paste", () => setTimeout(() => { if (chave().length >= 30) testar(); }, 50));
 }
 
 // Valida e cria/atualiza o concurso a partir dos campos do passo 1.

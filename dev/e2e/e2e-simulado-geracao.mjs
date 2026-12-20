@@ -45,11 +45,14 @@ await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (u.includes("generativelanguage.googleapis.com")) {
     const corpo = r.request().postData() || "";
-    if (/QUESTÕES PARA RESOLUÇÃO ÀS CEGAS/.test(corpo)) {
+    // Onda 2: a revisão da IA que corrige (A REVISAR) substituiu a resolução às cegas; confirma tudo, fora da sequência.
+    if (/A REVISAR \(JSON\)/.test(corpo)) {
+      let lista = [];
+      try { const t = JSON.parse(corpo).contents.flatMap((c) => c.parts.map((x) => x.text || "")).join(""); lista = JSON.parse(t.slice(t.indexOf("A REVISAR (JSON):") + 17).trim()); } catch (_) {}
       return r.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }], usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 40 } }),
+        body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: lista.map((x) => ({ idx: x.idx, veredito: "ok", motivo: "confere (simulado)" })) }) }] } }], usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 40 } }),
       });
     }
     corpos.push(corpo);

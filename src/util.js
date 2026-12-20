@@ -27,14 +27,30 @@ export function humanizarErroIA(e) {
   if (status === 404)
     return "A IA não respondeu para a sua chave. Confira a chave em Configurações → IA (use o botão Testar conexão).";
   if (status >= 500)
-    return "O serviço da IA está fora do ar agora, mesmo nas outras opções. Espere alguns minutos e peça de novo.";
+    return "O serviço de IA do Google ficou fora do ar em todas as opções, mesmo depois de eu insistir por mais de um minuto. Espere alguns minutos e peça de novo.";
   if (code === "TIMEOUT" || /demorou demais|timeout|abort/i.test(msg))
-    return "A IA demorou demais desta vez, mesmo nas outras opções. Peça de novo; se repetir, peça menos de uma vez.";
+    return "A IA demorou demais em todas as opções, mesmo depois de eu insistir por mais de um minuto. Peça de novo daqui a alguns minutos.";
+  if (code === "FORMATO_IA")
+    return "A IA respondeu fora do formato mesmo depois de eu pedir de novo algumas vezes. Peça de novo daqui a pouco.";
   if (code === "NETWORK" || /falha de conexão|failed to fetch|network/i.test(msg))
     return "Não consegui falar com a IA: parece problema de conexão. Confira a internet e tente de novo.";
   if (code === "IA_OFFLINE" || /nenhuma ia|ia não configurada/i.test(msg))
     return "Nenhuma IA conectada ainda. Conecte uma chave grátis do Gemini em Configurações → IA (leva ~2 minutos).";
   return "Não consegui concluir agora" + (msg && !/gemini-|gpt-|claude-|models\//i.test(msg) ? ` (${String(msg).slice(0, 140)})` : "") + ". Tente de novo em instantes.";
+}
+
+// Onda 5 (§7, princípio 5): o erro veio da IA (rede, cota, chave, serviço)? Então a mensagem certa é a do motivo
+// real, com o que o aluno pode fazer, e não um «Não consegui agora. Tente de novo» fixo de cada tela.
+const CODIGOS_IA = new Set(["TIMEOUT", "NETWORK", "IA_OFFLINE", "COTA_DIA", "COTA_MINUTO", "WEB_INDISPONIVEL", "FORMATO_IA"]);
+export function ehErroDaIA(e) {
+  if (!e) return false;
+  if (typeof e.status === "number" && e.status >= 400) return true;
+  if (CODIGOS_IA.has(e.code)) return true;
+  return chaveRecusada(e) || /failed to fetch|falha de conexão|quota|resource.?exhausted/i.test(e.message || "");
+}
+// Texto do erro para a tela: o motivo real quando a falha é da IA; senão, o texto que a tela escreveu.
+export function msgErro(e, padrao) {
+  return ehErroDaIA(e) ? humanizarErroIA(e) : padrao;
 }
 
 let _idCounter = 0;

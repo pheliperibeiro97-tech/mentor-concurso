@@ -123,7 +123,7 @@ function comoFoiFeitoHTML(r) {
   </details>`;
 }
 
-function paginaHTML(st, r) {
+function paginaHTML(st, r, podeCompletar = false) {
   if (!r) {
     return `<div class="cad-pag-vazia">
       <div class="cad-pag-vazia-ico">${icone("notebook-pen")}</div>
@@ -141,7 +141,7 @@ function paginaHTML(st, r) {
   const nFontes = r.origem && Array.isArray(r.origem.fontes) ? r.origem.fontes.length : 0;
   const inc = r.origem && r.origem.incompleto;
   const selo = /^ia/.test(ot) && inc
-    ? `<span class="selo selo-vermelho">${icone("triangle-alert")} Resumo INCOMPLETO gerado pela IA · a parte ${inc.parte} de ${inc.de} não foi resumida</span>`
+    ? `<span class="selo selo-vermelho">${icone("triangle-alert")} Resumo INCOMPLETO gerado pela IA · ${(inc.partes || [inc.parte]).length > 1 ? `as partes ${inc.partes.join(", ")}` : `a parte ${inc.parte}`} de ${inc.de} não ${(inc.partes || []).length > 1 ? "foram resumidas" : "foi resumida"}</span>${podeCompletar ? ` <button type="button" class="btn btn-ia btn-sm cad-completar" data-action="cad-completar">${icone("sparkles")} Completar ${(inc.partes || []).length > 1 ? "as partes que faltaram" : "a parte que faltou"}</button>` : ""}`
     : /^ia/.test(ot)
     ? `<span class="selo selo-amarelo">${icone("bot")} Resumo gerado pela IA · revise e ajuste</span>`
     : ot === "organizado"
@@ -194,7 +194,7 @@ export function renderCaderno(cont, app) {
         <button type="button" class="btn btn-ia btn-sm cad-gerar" data-action="cad-gerar" data-tip="Criar um resumo: sintetizado pela IA ou organizado sem IA (trechos das fontes, com a localização). Ele vira uma página deste caderno.">${icone("sparkles")} Gerar com IA</button>
       </div>
     </aside>
-    <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r)}</section>
+    <section class="cad-pagina" ${r ? "data-sem-rerender" : ""}>${paginaHTML(st, r, !!(r && store.podeCompletarResumo && store.podeCompletarResumo(r.id)))}</section>
   </div>`;
 
   // ---- busca (sem redesenhar a página) ----
@@ -248,7 +248,9 @@ export function renderCaderno(cont, app) {
         { value: "materiais", label: "Dos Materiais", desc: "Põe na página um atalho para um material que já está no app.", ico: "book-marked" },
         { value: "computador", label: "Do computador", desc: "Word (.docx), PDF ou .txt.", ico: "folder-open" },
       ], { lista: true, semBusca: true });
-      if (origem === "computador") return abrirArquivo();
+      // O ponto do cursor volta ao editor: a janela de origem tirou o foco e ele tinha sido descartado (o arquivo
+      // entrava no fim da página).
+      if (origem === "computador") { ed._rtImport.guardar(rg); return abrirArquivo(); }
       if (origem !== "materiais") return;
       const id = await escolherMaterial(store.get(), "Qual material?");
       const doc = id && store.get().documentos.find((x) => x.id === id);
@@ -415,6 +417,7 @@ export function renderCaderno(cont, app) {
       if (!q) return;
       if (pg.id === paginaSel) pendentePagina.descarregar(); // gera do texto mais recente
       const rot = `da página “${titulo(pg).slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const itens = await comOcupado(() => (op === "flash" ? store.gerarFlashcardsDeResumo(pg.id, q.n, q.dificuldade) : ce ? store.gerarQuestoesCEDeResumo(pg.id, q.n, q.dificuldade) : store.gerarQuestoesDeResumo(pg.id, q.n, q.dificuldade)), { msg: "Gerando com a IA…" });
       store.encerrarLoteGeracao();
@@ -449,6 +452,19 @@ export function renderCaderno(cont, app) {
       const docsPag = r ? docsDaPagina(store.get(), r) : [];
       const pre = docsPag.length === 1 ? { docId: docsPag[0] } : docsPag.length > 1 ? { varias: true, preSel: docsPag.map((id) => "doc:" + id) } : {};
       abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadAtual() || "", ...pre });
+    },
+    // Onda 4 (A12): refaz só as partes que faltaram, no MESMO resumo (as prontas não são pedidas de novo).
+    "cad-completar": async (el) => {
+      if (!r) return;
+      pendentePagina.descarregar();
+      if (store.resumoEditadoDesdeGeracao(r.id) && !(await confirmar("Você editou esta página depois que ela foi gerada. Completar troca o texto pelo resumo completo (as partes já prontas mais as que faltaram). Continuar?", { ok: "Completar", perigo: false }))) return;
+      const faltavam = ((r.origem && r.origem.incompleto && r.origem.incompleto.partes) || [1]).length;
+      const out = await comOcupado(() => store.completarResumo(r.id, { onProgresso: (i, n) => toast(`Resumindo a parte ${i} de ${n}…`, "ok", { grupo: "gerando" }) }), { botao: el, msg: "Completando o resumo…" });
+      if (!out) return;
+      const inc2 = out.incompleto;
+      toast(out.completo ? (faltavam > 1 ? "Resumo completo: as partes que faltavam foram resumidas." : "Resumo completo: a parte que faltava foi resumida.") : `Ainda faltam ${(inc2.partes || [inc2.parte]).length > 1 ? `as partes ${inc2.partes.join(", ")}` : `a parte ${inc2.parte}`}: a IA não respondeu. As prontas continuam guardadas; dá para completar depois.`, out.completo ? "ok" : "erro", { grupo: "gerando", duracao: 9000 });
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      app.refresh();
     },
     "cad-fechar": () => { paginaSel = null; app.refresh(); },
     // Etapa 2: recolher/mostrar a lateral sem redesenhar (o editor e o cursor ficam como estão).

@@ -7,7 +7,7 @@ import { temTeoria } from "./questoes-reais.js";
 import { pontuar } from "./relevancia.js";
 
 // Partes por lote (um pedido à IA para cada): espalha as 5 questões do padrão e cabe na chave gratuita.
-export const MAX_PARTES = 5;
+export const MAX_PARTES = 10; // Onda 4 (5.3): eram 5 (com 6.000 cada, a IA via no máximo 30 mil do material)
 
 // ---------- sumário ----------
 const CABECALHO = /^(sum[áa]rio|[íi]ndice|conte[úu]do program[áa]tico)(\s+(geral|anal[íi]tico))?\s*:?$/i;

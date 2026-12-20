@@ -8,6 +8,20 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.37.0",
+    data: "dezembro/2026",
+    titulo: "IA de verdade, que resolve sozinha",
+    itens: [
+      "O material passou a ser a base e o foco da IA, não o limite. Questões, flashcards e resumos podem trazer o conhecimento jurídico ligado ao tema, como a pegadinha clássica ou a súmula que a apostila não cita. O que vai além do material aparece identificado, e uma segunda leitura da IA confere a correção jurídica.",
+      "Pediu 10, recebe 10: quando a conferência descarta uma questão ou um flashcard, o app pede mais sozinho, em rodadas, até completar o que você pediu.",
+      "Material grande: as questões leem até 60 mil caracteres de uma vez (eram 24 mil); flashcards e resumos leem o material todo, em partes; a discursiva lê até 60 mil e o mapa mental até 48 mil.",
+      "Material que só tem questões de prova: em vez de recusar, a IA elabora questões e flashcards pelo tema, sem enviar as questões da prova.",
+      "Resumo em partes: a parte que falha é refeita sozinha. Se ainda faltar alguma, o Caderno mostra o botão **Completar**, que refaz só o que faltou (enquanto o app estiver aberto).",
+      "Google sobrecarregado: o app espera e tenta de novo sozinho, avisando na tela. Só mostra erro se nem assim der, e então diz o motivo real e o que fazer.",
+      "Recordação livre: a avaliação da IA passa por uma segunda leitura, que corrige artigo, prazo ou regra errados antes de você decorar.",
+    ],
+  },
+  {
     v: "0.36.3",
     data: "dezembro/2026",
     titulo: "PDF dos materiais em cada computador",

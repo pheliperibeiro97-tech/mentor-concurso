@@ -39,6 +39,7 @@ export function conferirIsolamento(dir) {
 let vazou = false;
 process.on("exit", () => { if (vazou) process.exitCode = 1; });
 
+const semIndiceAuto = ({ indiceAuto, ...o }) => o;
 export async function abrirPerfil(prefixo, opcoes = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefixo));
   // O Edge ainda solta arquivos por alguns instantes depois de fechar: daí as novas tentativas.
@@ -48,7 +49,10 @@ export async function abrirPerfil(prefixo, opcoes = {}) {
     if (achados.length) { vazou = true; console.error(`FALHA de isolamento do perfil ${prefixo}: ${achados.join("; ")}`); }
   };
   let ctx;
-  try { semear(dir); ctx = await chromium.launchPersistentContext(dir, { ...opcoes, args: [...(opcoes.args || []), ...SEM_REDE, DESLIGADOS] }); } catch (e) { apagar(); throw e; }
+  try { semear(dir); ctx = await chromium.launchPersistentContext(dir, { ...semIndiceAuto(opcoes), args: [...(opcoes.args || []), ...SEM_REDE, DESLIGADOS] }); } catch (e) { apagar(); throw e; }
+  // Onda 3c: o índice por significado automático fica desligado nos testes (faria pedidos de embedding no meio
+  // das contagens); o teste dele liga com { indiceAuto: true }.
+  if (!opcoes.indiceAuto) await ctx.addInitScript(() => { try { localStorage.setItem("mentor_indice_auto", "desligado"); } catch (_) {} });
   // Registrado DEPOIS de abrir: na saída, o Playwright encerra o navegador antes de apagarmos.
   process.once("exit", apagar);
   const fechar = ctx.close.bind(ctx);

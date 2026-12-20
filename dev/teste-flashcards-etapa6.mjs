@@ -37,8 +37,8 @@ const FONTE = [
     frente: "A pretensão de reparação civil prescreve em três anos contados da ciência do dano; qual o prazo?",
     verso: "a pretensão de reparação civil prescreve em três anos contados da ciência do dano",
   })), "frente que entrega literalmente o verso longo é descartada");
-  ok(/longo demais/.test(defeitoQualidade({ frente: "Explique a prescrição.", verso: "x".repeat(905) })),
-    "teto extremo de sanidade (> 900 chars) é descartado");
+  ok(/longo demais/.test(defeitoQualidade({ frente: "Explique a prescrição.", verso: "x".repeat(1505) })),
+    "teto extremo de sanidade (> 1500 chars) é descartado");
 
   // Bons (NÃO podem sofrer falso positivo!)
   ok(defeitoQualidade({

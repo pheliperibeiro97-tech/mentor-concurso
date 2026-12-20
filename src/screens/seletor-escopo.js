@@ -25,7 +25,7 @@ import { listarFontes, montarEscopoMulti, fontesDoTopico, ORCAMENTO_RESUMO, orga
 import { lerArquivoFonte } from "../leitura-fontes.js";
 import { sanitize } from "./resumos.js";
 import { disciplinaDoDocumento } from "../estrutura.js";
-import { esc, humanizarErroIA } from "../util.js";
+import { esc, humanizarErroIA, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 // Frente 67 (D-67h): a partir de quantas formas marcadas o seletor avisa (ver modoResumoHTML).
 export const LIMIAR_AVISO_FORMAS = 4;
@@ -94,7 +94,7 @@ function contextoDoMaterial(st, doc) {
  *               item gerado guarda material, página e citação. Texto solto sem origem não entra.
  *  aoAbrirResultado  chamado antes de ir para o resultado (o leitor fecha para não cobrir a tela)
  */
-// Acima disto, o resumo pede confirmação antes (tempo e cota da IA).
+// Acima disto, o resumo pede confirmação antes, só pelo TEMPO (Onda 4, A13: a cota não é problema do aluno).
 const LIMIAR_AVISO_PEDIDOS = 8;
 
 export function abrirSeletorEscopo(app, o = {}) {
@@ -144,6 +144,15 @@ export function abrirSeletorEscopo(app, o = {}) {
   const mostrarRecusa = () => { rerender(); document.querySelectorAll('#toasts .toast[data-grupo="gerando"]').forEach((x) => x.remove()); // já não é verdade
     document.querySelector(".nota-recusa")?.scrollIntoView({ block: "nearest" }); };
   let cancelamento = null; // v0.24d: { cancelado } do resumo em curso (vale ao fim da parte atual)
+  // Onda 2 (pediu N, recebe N): enquanto o app completa sozinho o que falta, o botão diz quantas estão
+  // prontas e «Parar e guardar as prontas» encerra guardando o que já saiu.
+  let progressoGer = null, parando = false, naFila = false;
+  const aoProgressoGer = (ev) => {
+    const d = (ev && ev.detail) || {};
+    if (!ocupado || !d.pedidas || d.prontas >= d.pedidas) return;
+    progressoGer = { prontas: d.prontas, pedidas: d.pedidas };
+    try { rerender(); } catch (_) { /* a janela já fechou */ }
+  };
   let rerender = () => {};
   let fecharJanela = () => {};
 
@@ -243,18 +252,22 @@ export function abrirSeletorEscopo(app, o = {}) {
     let escopo;
     try { escopo = await fnEscopo(); } catch (e) { ocupado = false; if (ehRecusa(e)) { recusar(e); return mostrarRecusa(); } rerender(); return toast(e && e.message ? e.message : "Não consegui ler o conteúdo agora.", "erro"); }
     if (!escopo) { ocupado = false; return rerender(); }
-    // v0.24l: o material vai inteiro. Muitos pedidos? Avisa ANTES (tempo e cota) e deixa decidir.
+    // v0.24l: o material vai inteiro. Muitos pedidos? Avisa ANTES do tempo e deixa decidir.
     if (tipo === "resumo") {
       const pl = planoDoResumo(escopo.texto, estado.profundidade);
       if (pl.partes > LIMIAR_AVISO_PEDIDOS) {
         const min = Math.max(1, Math.round((pl.partes * 30) / 60));
-        const okGerar = await confirmar(`Resumo do material inteiro: ${pl.caracteres.toLocaleString("pt-BR")} caracteres, em ${pl.partes} pedidos à IA (cerca de ${min} min). Com a chave grátis, tantos pedidos podem esbarrar no limite por minuto ou do dia; se parar no meio, o resumo sai marcado como incompleto, dizendo até onde foi. Gerar agora?`, { ok: "Gerar o resumo completo", perigo: false });
+        const okGerar = await confirmar(`Resumo do material inteiro: ${pl.caracteres.toLocaleString("pt-BR")} caracteres, em ${pl.partes} pedidos à IA (cerca de ${min} min). Você pode continuar estudando enquanto ele fica pronto. Gerar agora?`, { ok: "Gerar o resumo completo", perigo: false });
         if (!okGerar) { ocupado = false; return rerender(); }
       }
     }
     toast(`Gerando ${cfg.rotulo} com IA…`, "ok", { grupo: "gerando" });
     const rot = rotuloLote(escopo);
+    if (store.geracaoEmAndamento()) { naFila = true; rerender(); } // fila: começa quando a geração em andamento terminar
+    await store.esperarVezDeGerar(rot);
+    if (naFila) { naFila = false; rerender(); }
     const lote = store.iniciarLoteGeracao(rot);
+    window.addEventListener("mentor:geracao-progresso", aoProgressoGer);
     let qtd = 0, res = null;
     try {
       if (tipo === "resumo") {
@@ -275,7 +288,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       if (!qtd) toast("A IA não retornou nada.", "erro");
       else if (ehAdiado) { /* nada foi gravado ainda: a revisão assume o fluxo */ }
       // v0.24d: resumo com parte que falhou NUNCA sai como «pronto», venha de onde vier.
-      else if (inc) toast(`Resumo INCOMPLETO: a parte ${inc.parte} de ${inc.de} falhou (${inc.motivo}). Salvei só o que ficou pronto, marcado como incompleto; gere de novo para completar.`, "erro", { duracao: 12000 });
+      else if (inc) toast(`Resumo salvo, mas INCOMPLETO: ${(inc.partes || [inc.parte]).length > 1 ? `as partes ${inc.partes.join(", ")}` : `a parte ${inc.parte}`} de ${inc.de} não ${(inc.partes || []).length > 1 ? "saíram" : "saiu"}: a IA não respondeu nem depois de várias tentativas, com pausas. O resto está pronto, na ordem.`, "erro", { duracao: 12000 });
       else msgFeita(res, qtd, escopo);
     } catch (e) {
       if (e && e.code === "CANCELADO") toast("Resumo cancelado: nada foi salvo.");
@@ -285,8 +298,10 @@ export function abrirSeletorEscopo(app, o = {}) {
       else toast(humanizarErroIA(e), "erro");
     } finally {
       store.encerrarLoteGeracao();
+      window.removeEventListener("mentor:geracao-progresso", aoProgressoGer);
       ocupado = false;
       cancelamento = null;
+      progressoGer = null; parando = false;
       if (qtd && res && res.adiado && typeof aoConcluirRevisao === "function") {
         fecharJanela();
         document.querySelectorAll('#toasts .toast[data-grupo="gerando"]').forEach((x) => x.remove());
@@ -297,7 +312,9 @@ export function abrirSeletorEscopo(app, o = {}) {
     }
   }
 
-  const msgPadrao = (res, qtd) => toast(tipo === "resumo" ? "Resumo pronto: abri como página do Caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`);
+  const msgPadrao = (res, qtd) => (res && res.geradasPeloTema
+    ? toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} sobre “${String(res.geradasPeloTema).slice(0, 80)}”. O material só tinha questões de prova; elas não são copiadas, então a IA elaborou pelo tema.`, "ok", { duracao: 9000, grupo: "gerando" })
+    : toast(tipo === "resumo" ? "Resumo pronto: abri como página do Caderno para você revisar e ajustar." : `Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA).`, "ok", { grupo: "gerando" }));
 
   async function gerarDeMaterial() {
     const doc = (store.get().documentos || []).find((d) => d.id === estado.docId);
@@ -358,7 +375,8 @@ export function abrirSeletorEscopo(app, o = {}) {
     let avisos = null;
     return executar(async () => {
       // Resumo: material inteiro (o foco só orienta a ênfase). Os outros geradores filtram pelo foco.
-      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo", semQuestoes: tipo !== "resumo" && tipo !== "mapa" });
+      const e = await montarEscopoMulti(store, [...estado.sel], { foco: estado.foco, arquivos: estado.arquivos, orcamento: tipo === "resumo" ? ORCAMENTO_RESUMO : undefined, integral: tipo === "resumo", temaSeSemTeoria: tipo === "questoes" || tipo === "ce" || tipo === "flashcards", semQuestoes: tipo !== "resumo" && tipo !== "mapa" });
+      if (e.semTeoria) { avisos = {}; return e; } // Onda 4: só questões de prova nas fontes; o store gera pelo tema
       if (!e.texto) throw new Error("As fontes marcadas não têm texto para usar.");
       const av = e.avisos || {};
       if (tipo !== "resumo" && estado.foco.trim() && av.semRelevancia && av.semRelevancia.length === estado.sel.size) throw new Error(`Nenhuma das fontes fala de “${estado.foco.trim()}”. Confira o foco ou as fontes.`);
@@ -369,7 +387,8 @@ export function abrirSeletorEscopo(app, o = {}) {
       if (tipo === "resumo" && res && res.id) {
         const fontesTxt = (escopo.fonte.fontes || []).join("; ");
         toast(`Resumo pronto${fora}: abri como página do Caderno para revisar.`, "ok", { acaoLabel: "Salvar em PDF", duracao: 12000, onAcao: () => { const r = store.get().resumos.find((x) => x.id === res.id) || res; imprimir(`Resumo · ${r.titulo}`, `<div class="print-meta">Fontes: ${esc(fontesTxt)}</div><div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>`); } });
-      } else toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA)${fora}.`);
+      } else if (res && res.geradasPeloTema) toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} sobre “${String(res.geradasPeloTema).slice(0, 80)}”. As fontes marcadas só tinham questões de prova; elas não são copiadas, então a IA elaborou pelo tema.`, "ok", { duracao: 9000, grupo: "gerando" });
+      else toast(`Gerei ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} (IA)${fora}.`, "ok", { grupo: "gerando" });
     });
   }
 
@@ -408,6 +427,9 @@ export function abrirSeletorEscopo(app, o = {}) {
     ocupado = true; rerender();
     toast(`Extraindo ${cfg.rotulo} do material…`);
     const rot = rotuloLote(escopo);
+    if (store.geracaoEmAndamento()) { naFila = true; rerender(); } // fila: começa quando a geração em andamento terminar
+    await store.esperarVezDeGerar(rot);
+    if (naFila) { naFila = false; rerender(); }
     const lote = store.iniciarLoteGeracao(rot);
     let qtd = 0;
     try {
@@ -415,7 +437,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       qtd = Array.isArray(res) ? res.length : 0;
       toast(qtd ? `Extraí ${plural(qtd, cfg.unidade[0], cfg.unidade[1])} do material.` : "Não encontrei itens prontos no material.", qtd ? "ok" : "erro");
     } catch (e) {
-      toast("A IA não conseguiu extrair agora. Tente de novo em instantes.", "erro");
+      toast(msgErro(e, "A IA não conseguiu extrair agora. Tente de novo em instantes."), "erro");
     } finally {
       store.encerrarLoteGeracao();
       ocupado = false;
@@ -616,15 +638,10 @@ export function abrirSeletorEscopo(app, o = {}) {
 
     let modHTML = "", estHTML = "", avisoModHTML = "";
     if (ehQ) {
-      const temJuris = statusMod ? statusMod.temJuris : null;
-      const jurisIndisp = temJuris === false;
+      // Onda 2: jurisprudencial sempre disponível (o material é base, não teto; a revisão da IA confere).
       const chipsMod = MODALIDADES.map((m) => {
         const ativa = estado.modalidades.includes(m.v);
-        const desab = m.v === "jurisprudencial" && jurisIndisp && !ativa;
-        const tip = m.v === "jurisprudencial" && jurisIndisp
-          ? "Indisponível: não detectamos referência a tribunal ou súmula nesta fonte."
-          : m.desc;
-        return `<button type="button" class="chip${ativa ? " on" : ""}${m.v === "jurisprudencial" && jurisIndisp ? " is-indisp" : ""}" data-se="modalidade" data-v="${m.v}" aria-pressed="${ativa}" ${desab ? 'disabled aria-disabled="true"' : ""} title="${esc(tip)}">${esc(m.rot)}</button>`;
+        return `<button type="button" class="chip${ativa ? " on" : ""}" data-se="modalidade" data-v="${m.v}" aria-pressed="${ativa}" title="${esc(m.desc)}">${esc(m.rot)}</button>`;
       }).join("");
       modHTML = linha("Modalidade", `<div class="nivel-chips est-chips" role="group" aria-label="Modalidade das questões">${chipsMod}</div>`);
 
@@ -653,7 +670,7 @@ export function abrirSeletorEscopo(app, o = {}) {
       <div class="cfg-painel est-aj-painel" ${estado.ajustes ? "" : "hidden"}>
         ${ehQ && !fixarFormato ? linha("Tipo", seg("Tipo de questão", "tipoq", [["questoes", "Múltipla escolha"], ["ce", "Certo/Errado"]], tipo)) : ""}
         ${cfg.pedeQuantidade ? linha("Quantidade", `${seg("Quantidade", "nq", [3, 5, 10, 15].map((q) => [q, q]), [3, 5, 10, 15].includes(estado.n) ? estado.n : "")}
-          <div class="est-qtd" role="group" aria-label="Outra quantidade"><button type="button" data-se="n-passo" data-v="-1" aria-label="Uma a menos" ${estado.n <= 1 ? "disabled" : ""}>${icone("minus")}</button><input type="number" data-se="n" min="1" max="30" value="${estado.n}" aria-label="Quantidade" /><button type="button" data-se="n-passo" data-v="1" aria-label="Uma a mais" ${estado.n >= 30 ? "disabled" : ""}>${icone("plus")}</button></div>`) : ""}
+          <div class="est-qtd" role="group" aria-label="Outra quantidade"><button type="button" data-se="n-passo" data-v="-1" aria-label="Uma a menos" ${estado.n <= 1 ? "disabled" : ""}>${icone("minus")}</button><input type="number" data-se="n" min="1" max="60" value="${estado.n}" aria-label="Quantidade" /><button type="button" data-se="n-passo" data-v="1" aria-label="Uma a mais" ${estado.n >= 60 ? "disabled" : ""}>${icone("plus")}</button></div>`) : ""}
         ${!cfg.semNivel ? linha("Nível", seg("Nível", "nivel", NIVEIS, estado.dificuldade)) : ""}
         ${modHTML}
         ${avisoModHTML}
@@ -691,7 +708,8 @@ export function abrirSeletorEscopo(app, o = {}) {
         <div class="est-rodape">
           ${ajustesHTML(st, statusMod)}
           ${ocupado && cancelamento ? `<button type="button" class="btn btn-ghost" data-se="cancelar" ${cancelamento.cancelado ? "disabled" : ""}>${cancelamento.cancelado ? "Cancelando…" : "Cancelar"}</button>` : ""}
-          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? "Processando…" : `${icone(semMontagemIA() ? "list-tree" : "sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
+          ${ocupado && progressoGer ? `<button type="button" class="btn btn-ghost" data-se="parar-ger" ${parando ? "disabled" : ""}>${parando ? "Parando…" : "Parar e guardar as prontas"}</button>` : ""}
+          <button class="btn btn-ia ${ocupado ? "is-generating" : ""}" data-se="gerar" ${!podeGerar || ocupado ? "disabled" : ""}>${ocupado ? (progressoGer ? `${progressoGer.prontas} de ${progressoGer.pedidas} prontas…` : naFila ? "Na fila…" : "Processando…") : `${icone(semMontagemIA() ? "list-tree" : "sparkles")} ${semMontagemIA() ? "Organizar" : "Gerar"}`}</button>
         </div>`;
 
       // ---- listeners (reatados a cada rerender) ----
@@ -732,7 +750,7 @@ export function abrirSeletorEscopo(app, o = {}) {
         rerender();
       }));
       qa("details[data-grupo-fonte]").forEach((d) => d.addEventListener("toggle", () => { if (estado.filtro.trim()) return; if (d.open) estado.gruposFechados.delete(d.dataset.grupoFonte); else estado.gruposFechados.add(d.dataset.grupoFonte); }));
-      q('[data-se="n-passo"]') && qa('[data-se="n-passo"]').forEach((b) => b.addEventListener("click", () => { estado.n = Math.max(1, Math.min(30, estado.n + Number(b.dataset.v))); rerender(); }));
+      q('[data-se="n-passo"]') && qa('[data-se="n-passo"]').forEach((b) => b.addEventListener("click", () => { estado.n = Math.max(1, Math.min(60, estado.n + Number(b.dataset.v))); rerender(); }));
       q('[data-se="foco"]')?.addEventListener("input", (e) => { estado.foco = e.target.value; });
       q('[data-se="filtro"]')?.addEventListener("input", (e) => {
         estado.filtro = e.target.value; const pos = e.target.selectionStart; rerender();
@@ -787,11 +805,12 @@ export function abrirSeletorEscopo(app, o = {}) {
         estado.lendo--; estado.lendoTxt = ""; estado.pararLeitura = false; rerender();
       }));
       q('[data-se="ajustar"]')?.addEventListener("click", () => { estado.ajustes = !estado.ajustes; rerender(); });
+      q('[data-se="parar-ger"]')?.addEventListener("click", () => { parando = true; window.dispatchEvent(new CustomEvent("mentor:geracao-parar")); rerender(); });
       q('[data-se="cancelar"]')?.addEventListener("click", () => { if (!cancelamento) return; cancelamento.cancelado = true; toast("Cancelando: paro ao fim da parte em curso e não salvo nada."); rerender(); });
       q('[data-se="ir-como"]')?.addEventListener("click", () => { const s = q(".est-sec-como"); if (s) { s.scrollIntoView({ block: "start", behavior: "smooth" }); s.querySelector("button.on, button")?.focus({ preventScroll: true }); } });
       qa('[data-se="tipoq"]').forEach((b) => b.addEventListener("click", () => { trocarTipo(b.dataset.v); rerender(); }));
       qa('[data-se="nq"]').forEach((b) => b.addEventListener("click", () => { estado.n = parseInt(b.dataset.v, 10); rerender(); }));
-      q('[data-se="n"]')?.addEventListener("input", (e) => { estado.n = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || cfg.padrao)); });
+      q('[data-se="n"]')?.addEventListener("input", (e) => { estado.n = Math.max(1, Math.min(60, parseInt(e.target.value, 10) || cfg.padrao)); });
       qa('[data-se="nivel"]').forEach((b) => b.addEventListener("click", () => { estado.dificuldade = b.dataset.v; rerender(); }));
       qa('[data-se="modalidade"]').forEach((b) => b.addEventListener("click", () => {
         const v = b.dataset.v;

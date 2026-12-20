@@ -47,6 +47,12 @@ await ctx.route("**/*", async (r) => {
     if (fc) return json({ acao: "criar_flashcards", params: { origem: "resumo", alvo: fc[2].trim(), n: Number(fc[1]), dificuldade: "dificil" }, resumo: `Criar ${fc[1]} flashcards (nível difícil) do resumo ${fc[2].trim()}.` });
     return json({ acao: null });
   }
+  // Revisão da IA (Onda 2): o material é base, não teto. O que vai além dele (art. 944, art. 186) deixou de cair
+  // na conferência local; a revisora simulada recusa os juridicamente errados («sem exceção», «só na inscrição»).
+  if (/professor revisor/.test(sys)) {
+    let lista = []; try { lista = JSON.parse(ultimo.slice(ultimo.indexOf("A REVISAR (JSON):") + 17).trim()); } catch (_) {}
+    return json({ pareceres: lista.map((x) => (/sem exceção|Só na inscrição/.test(JSON.stringify(x)) ? { idx: x.idx, veredito: "descartar", motivo: "afirma exclusividade que a lei não traz (simulado)" } : { idx: x.idx, veredito: "ok", motivo: "confere (simulado)" })) });
+  }
   // Geração de flashcards: a resposta depende da fonte que o app mandou.
   if (/Você cria flashcards de estudo/.test(sys)) {
     pedidos.push({ tipo: "flashcards", usuario: ultimo, sys });
@@ -162,7 +168,7 @@ const corpo3 = p3 ? JSON.stringify(p3.contents.slice(0, -1)) : "";
 ok("depois de 6 linhas internas, a fala do aluno ainda vai na conversa", /Minha banca é a FCC/.test(corpo3), p3 ? `${p3.contents.length} blocos` : "sem chamada");
 const textos3 = p3 ? p3.contents.slice(0, -1).map((c) => c.parts.map((x) => x.text).join("")) : [];
 const chars3 = textos3.reduce((a, t) => a + t.length, 0);
-ok("só o recente vai ao Gemini: no máximo 8 mensagens e 6.000 caracteres de conversa", p3 && textos3.length <= 8 && chars3 <= 6000, `${textos3.length} blocos · ${chars3} caracteres`);
+ok("só o recente vai ao Gemini: no máximo 20 mensagens e 30.000 caracteres de conversa (Onda 3c; eram 8 e 6.000)", p3 && textos3.length <= 20 && chars3 <= 30000, `${textos3.length} blocos · ${chars3} caracteres`);
 ok("as mensagens antigas não vão por inteiro", !/resposta antiga 3\b/.test(corpo3));
 ok("as ações vão como nota curta, não como falas", p3 && !textos3.some((t) => /^Propus:/.test(t)) && /\[no app:/i.test(corpo3), textos3.filter((t) => /Propus|no app/i.test(t)).map((t) => t.slice(0, 60)).join(" | "));
 const ult3 = p3 ? p3.usuario : "";
@@ -270,7 +276,7 @@ await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x");
   const caixas = () => p.locator("#chat-msgs .chat-fonte-curta");
   const oferta = async (n) => { await p.waitForFunction((k) => document.querySelectorAll("#chat-msgs .chat-fonte-curta").length > k, n, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(300); return p.evaluate(() => { const l = [...document.querySelectorAll("#chat-msgs .chat-fonte-curta")].pop(); return l ? l.textContent.replace(/\s+/g, " ") : ""; }); };
   const fecharJanelas = async () => { for (let k = 0; k < 4 && (await p.locator(".modal-overlay, .mm-overlay").count()); k++) { const x = p.locator(".mm-overlay .mm-close").last(); if (await x.count()) await x.click(); else await p.keyboard.press("Escape"); await p.waitForTimeout(300); } };
-  const ruins = /944|ação ou omissão|sem exceção|Maria foi negativada|Só na inscrição/;
+  const ruins = /sem exceção|Maria foi negativada|Só na inscrição/; // Onda 2: art. 944 e 186 vão além do material e estão certos
 
   // 8a. Pediu 6 difíceis; a fonte sustenta 1 difícil (+1 de lembrança): avisa, nada gravado; «Cancelar».
   const f0 = await nFlash();
@@ -279,13 +285,13 @@ await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x");
   await pedirEConfirmar("gere 6 flashcards do resumo Fonte curta sintética");
   const t1 = await oferta(cx);
   const promptFc = pedidos.slice(k0).find((x) => x.tipo === "flashcards") || {};
-  ok("o pedido à IA proíbe repetir, acrescentar e inferir exclusividade, e pede trecho e tipo", /REGRAS DA FONTE/.test(promptFc.sys || "") && /DIFERENTE/.test(promptFc.sys || "") && /Não infira exclusividade/.test(promptFc.sys || "") && /Lembrança direta não é difícil/.test(promptFc.sys || "") && /"tipo"/.test(promptFc.usuario || "") && Number(((promptFc.usuario || "").match(/Crie (\d+) flashcards/) || [0, 0])[1]) >= 6); // pede com folga (Etapa 6): 6 ou mais
-  ok("fonte curta: «sustenta 1 flashcard difícil, e você pediu 6», com a de lembrança à parte, e nada criado", /sustenta 1 flashcard difícil, e você pediu 6/.test(t1) && /saiu 1 de lembrança direta/.test(t1) && /Nada foi gravado ainda/.test(t1), t1);
-  ok("o aviso diz o que foi descartado e por quê", /Descartei: \d+ repetiam? outros? cart(ão|ões); \d+ traziam? o que a fonte não diz; \d+ davam? a entender exclusividade ou regra geral que a fonte não afirma/.test(t1) && /só dois fatos/.test(t1), t1);
+  ok("o pedido à IA proíbe repetir e exclusividade falsa, pede correção pelo direito vigente, trecho e tipo", /REGRAS DA FONTE/.test(promptFc.sys || "") && /DIFERENTE/.test(promptFc.sys || "") && /CORRETO pelo direito vigente/.test(promptFc.sys || "") && /não use .só./.test(promptFc.sys || "") && /Lembrança direta não é difícil/.test(promptFc.sys || "") && /"tipo"/.test(promptFc.usuario || "") && Number(((promptFc.usuario || "").match(/Crie (\d+) flashcards/) || [0, 0])[1]) >= 6); // pede com folga (Etapa 6): 6 ou mais
+  ok("fonte curta: «sustenta 1 flashcard difícil, e você pediu 6», com a de lembrança à parte, e nada criado", /sustenta 1 flashcard difícil, e você pediu 6/.test(t1) && /saíram 2 de lembrança direta/.test(t1) && /Nada foi gravado ainda/.test(t1), t1);
+  ok("o aviso diz o que foi descartado e por quê", /Descartei: \d+ repetiam? outros? cart(ão|ões)/.test(t1) && /Tentei completar sozinho/.test(t1) && !/o que a fonte não diz/.test(t1) && /só dois fatos/.test(t1), t1);
   const rot = (await caixas().last().locator("[data-v]").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
-  ok("as escolhas: «Criar 1 difícil», «Criar 2 mistos» com a composição embaixo, «Acrescentar fontes…», «Cancelar»", JSON.stringify(rot) === JSON.stringify(["Criar 1 difícil", "Criar 2 mistos 1 difícil e 1 de lembrança direta", "Acrescentar fontes…", "Cancelar"]), JSON.stringify(rot));
+  ok("as escolhas: «Criar 1 difícil», «Criar 2 mistos» com a composição embaixo, «Acrescentar fontes…», «Cancelar»", JSON.stringify(rot) === JSON.stringify(["Criar 1 difícil", "Criar 3 mistos 1 difícil e 2 de lembrança direta", "Acrescentar fontes…", "Cancelar"]), JSON.stringify(rot));
   const misto = await caixas().last().locator(".chat-fc-misto").evaluate((b) => ({ rot: b.querySelector(".chat-fc-rot").textContent, comp: b.querySelector(".chat-fc-comp").textContent, aria: b.getAttribute("aria-label"), linhas: b.querySelector(".chat-fc-comp").getBoundingClientRect().top >= b.querySelector(".chat-fc-rot").getBoundingClientRect().bottom - 1 }));
-  ok("misto: composição em subtítulo na linha de baixo, sem «·» no início; o leitor de tela ouve as duas partes", misto.rot === "Criar 2 mistos" && misto.comp === "1 difícil e 1 de lembrança direta" && misto.linhas && misto.aria === "Criar 2 mistos: 1 difícil e 1 de lembrança direta", JSON.stringify(misto));
+  ok("misto: composição em subtítulo na linha de baixo, sem «·» no início; o leitor de tela ouve as duas partes", misto.rot === "Criar 3 mistos" && misto.comp === "1 difícil e 2 de lembrança direta" && misto.linhas && misto.aria === "Criar 3 mistos: 1 difícil e 2 de lembrança direta", JSON.stringify(misto));
   ok("antes de escolher, o chat explica que «Acrescentar fontes» soma à fonte atual", /Acrescentar fontes: as fontes que você marcar somam-se a esta/.test(t1) && /Abre Várias fontes com esta fonte já marcada: as que você marcar somam-se a ela/.test(t1), t1);
   const vis = await caixas().last().evaluate((b) => ({ txt: b.innerText.replace(/\s+/g, " "), aberto: b.querySelector(".chat-fc-detalhes").open }));
   ok("à vista: o resumo, «Nada foi gravado ainda.» e as escolhas; descartes e explicação recolhidos em «Ver detalhes»", vis.aberto === false && /sustenta 1 flashcard difícil, e você pediu 6\. Nada foi gravado ainda\./.test(vis.txt) && /Ver detalhes/.test(vis.txt) && !/Descartei/.test(vis.txt) && !/A IA explicou/.test(vis.txt), vis.txt);
@@ -324,9 +330,9 @@ await p.evaluate(() => window.app.store.chatLimpar()); await p.click(".chat-x");
   await oferta(cx);
   await caixas().last().locator('[data-v="misto"]').click(); await p.waitForTimeout(800);
   criados = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.frente + " → " + c.verso), fm);
-  ok("«Criar 2 mistos» grava 2 (1 difícil + 1 de lembrança) e diz isso", criados.length === 2 && /nível misto: 1 difícil e 1 de lembrança direta/.test(await caixas().last().innerText()), criados.join(" | "));
+  ok("«Criar 3 mistos» grava 3 (1 difícil + 2 de lembrança) e diz isso", criados.length === 3 && /nível misto: 1 difícil e 2 de lembrança direta/.test(await caixas().last().innerText()), criados.join(" | "));
   const todos = await p.evaluate((n) => window.app.store.get().flashcards.slice(n).map((c) => c.frente + " → " + c.verso), f0);
-  ok("nenhum gravado repete conceito, acrescenta (art. 944, art. 186, «sem exceção») ou infere «só»", !todos.some((c) => ruins.test(c)), todos.join(" | "));
+  ok("nenhum gravado repete conceito nem traz exclusividade falsa («sem exceção», «só»)", !todos.some((c) => ruins.test(c)), todos.join(" | "));
   await p.evaluate(() => window.app.perguntarNoChat()); await p.waitForTimeout(400);
 
   // 8e. Fonte que sustenta o pedido: grava direto, sem oferta.

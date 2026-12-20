@@ -41,7 +41,7 @@ const ceB = item(B, "Na inscrição indevida em cadastro de inadimplentes, o dan
 const ceRuim = item(C, "RUIM sem gabarito", "", "x");
 
 const ctx = await abrirPerfil("qd-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
-const corpos = []; let modo = "normal";
+const corpos = [], corposRev = []; let modo = "normal";
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (!u.startsWith("https://generativelanguage.googleapis.com/")) return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort();
@@ -50,7 +50,14 @@ await ctx.route("**/*", async (r) => {
   const sys = ((b.systemInstruction || {}).parts || []).map((x) => x.text).join("");
   const txt = (b.contents || []).map((c) => (c.parts || []).map((x) => x.text).join("")).join("");
   const json = (o) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 600 } }) });
-  const mc = /elaborador de questões/.test(sys), ce = /itens CERTO\/ERRADO/.test(sys);
+  // Revisão da IA (Onda 2): a revisora simulada pega as RUINS (como a de verdade pegaria o trecho inventado e o
+  // artigo errado) e confirma as outras.
+  if (/professor revisor/.test(sys)) {
+    corposRev.push(corpo);
+    let lista = []; try { lista = JSON.parse(txt.slice(txt.indexOf("A REVISAR (JSON):") + 17).trim()); } catch (_) {}
+    return json({ pareceres: lista.map((x) => (/RUIM/.test(JSON.stringify(x)) ? { idx: x.idx, veredito: "descartar", motivo: "erro jurídico sem conserto (simulado)" } : { idx: x.idx, veredito: "ok", motivo: "confere (simulado)" })) });
+  }
+  const mc = /elaborador de questões|elabora questões de múltipla escolha/.test(sys), ce = /itens CERTO\/ERRADO/.test(sys);
   if (mc || ce) {
     corpos.push(corpo);
     const correcao = /Esta é a CORREÇÃO/.test(txt);
@@ -116,30 +123,31 @@ const fechar = async () => { for (let k = 0; k < 3 && (await p.locator(".modal-o
 const MODELO = /gemini|flash-lite|\bmodelo/i;
 const J = JSON.stringify(CURTA);
 const CAMINHOS = [ // nome, expressão, formato, escolha, gravadas, máximo de pedidos à IA
-  ["trecho", `s.gerarQuestoesDeTrecho({ texto: ${J}, contexto: 'Prova VUNESP 2023', fonteId: ids.d, tipo: 'material', n: 5, dificuldade: 'dificil' })`, "mc", "criar", 2, 2],
-  ["material", "s.gerarQuestoesDeDoc(ids.d, 5)", "mc", "cancelar", 0, 2],
-  ["material C/E", "s.gerarQuestoesCEDeDoc(ids.d, 5)", "ce", "criar", 2, 2],
-  ["material em partes (laço da tela)", "s.gerarQuestoesDecidindo({ pedidos: 10, origem: {} }, async () => { await s.gerarQuestoesDeDoc(ids.d, 5); await s.gerarQuestoesDeDoc(ids.d, 5); })", "mc", "criar", 2, 3],
-  ["tópico", `s.gerarQuestoesDeTopico(ids.t1, ${J}, 5)`, "mc", "criar", 2, 2],
-  ["tópico C/E", `s.gerarQuestoesDeTopico(ids.t1, ${J}, 5, 'medio', null, 'ce')`, "ce", "criar", 2, 2],
-  ["vários tópicos", `s.gerarQuestoesDeTopicos(ids.t1, ${J}, [ids.t2], 10)`, "mc", "criar", 2, 3],
-  ["lei seca", "s.gerarQuestoesDeIndicacao(ids.i, 5)", "mc", "criar", 2, 2],
-  ["lei seca C/E", "s.gerarQuestoesDeIndicacao(ids.i, 5, 'medio', 'ce')", "ce", "criar", 2, 2],
-  ["mapa mental", "s.gerarQuestoesDeMapa(ids.m, 5)", "mc", "criar", 2, 2],
-  ["mapa mental C/E", "s.gerarQuestoesCEDeMapa(ids.m, 5)", "ce", "criar", 2, 2],
-  ["resumo", "s.gerarQuestoesDeResumo(ids.rc, 5)", "mc", "fontes", 0, 2],
-  ["resumo C/E", "s.gerarQuestoesCEDeResumo(ids.rc, 5)", "ce", "criar", 2, 2],
-  ["várias fontes", "(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, ['res:' + ids.rc, 'doc:' + ids.d]); return s.gerarQuestoesDeEscopo(e, 5); })()", "mc", "criar", 2, 9],
+  ["trecho", `s.gerarQuestoesDeTrecho({ texto: ${J}, contexto: 'Prova VUNESP 2023', fonteId: ids.d, tipo: 'material', n: 5, dificuldade: 'dificil' })`, "mc", "criar", 2, 6],
+  ["material", "s.gerarQuestoesDeDoc(ids.d, 5)", "mc", "cancelar", 0, 6],
+  ["material C/E", "s.gerarQuestoesCEDeDoc(ids.d, 5)", "ce", "criar", 2, 6],
+  ["material em partes (laço da tela)", "s.gerarQuestoesDecidindo({ pedidos: 10, origem: {} }, async () => { await s.gerarQuestoesDeDoc(ids.d, 5); await s.gerarQuestoesDeDoc(ids.d, 5); })", "mc", "criar", 2, 12],
+  ["tópico", `s.gerarQuestoesDeTopico(ids.t1, ${J}, 5)`, "mc", "criar", 2, 6],
+  ["tópico C/E", `s.gerarQuestoesDeTopico(ids.t1, ${J}, 5, 'medio', null, 'ce')`, "ce", "criar", 2, 6],
+  ["vários tópicos", `s.gerarQuestoesDeTopicos(ids.t1, ${J}, [ids.t2], 10)`, "mc", "criar", 2, 12],
+  ["lei seca", "s.gerarQuestoesDeIndicacao(ids.i, 5)", "mc", "criar", 2, 6],
+  ["lei seca C/E", "s.gerarQuestoesDeIndicacao(ids.i, 5, 'medio', 'ce')", "ce", "criar", 2, 6],
+  ["mapa mental", "s.gerarQuestoesDeMapa(ids.m, 5)", "mc", "criar", 2, 6],
+  ["mapa mental C/E", "s.gerarQuestoesCEDeMapa(ids.m, 5)", "ce", "criar", 2, 6],
+  ["resumo", "s.gerarQuestoesDeResumo(ids.rc, 5)", "mc", "fontes", 0, 6],
+  ["resumo C/E", "s.gerarQuestoesCEDeResumo(ids.rc, 5)", "ce", "criar", 2, 6],
+  ["várias fontes", "(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, ['res:' + ids.rc, 'doc:' + ids.d]); return s.gerarQuestoesDeEscopo(e, 5); })()", "mc", "criar", 2, 18],
 ];
 for (const [nome, expr, formato, escolha, esperado, maxIA] of CAMINHOS) {
   const n0 = await nQ(), c0 = corpos.length;
   await disparar(expr);
   const j = await janela();
   ok(`${nome}: pergunta antes de gravar, e nada é gravado com a janela aberta`, !!j && /(2 questões ficaram prontas|2 itens ficaram prontos), e você pediu (5|10)/.test(j.txt) && /Nada foi gravado ainda/.test(j.txt) && (await nQ()) === n0, j ? j.txt.slice(0, 260) : "(sem janela)");
-  ok(`${nome}: no máximo uma correção no lote`, corpos.slice(c0).filter((c) => /Esta é a CORREÇÃO/.test(c)).length === 1 && corpos.length - c0 <= maxIA, String(corpos.length - c0));
+  // Onda 2 (pediu N, recebe N): repõe sozinho, em rodadas, e para quando nada novo aparece (teto contra laço).
+  ok(`${nome}: repõe sozinho e para quando nada novo aparece`, corpos.slice(c0).filter((c) => /Esta é a CORREÇÃO/.test(c)).length >= 2 && corpos.length - c0 <= maxIA, String(corpos.length - c0));
   if (nome === "trecho") {
-    ok("a janela diz o que descartou", /com defeito de formato ou de gabarito/.test(j.txt) && /com citação ou norma que não está na fonte/.test(j.txt) && /repetida/.test(j.txt), j.txt);
-    ok("a janela diz o limite da checagem, sem nome de modelo", /filtros de formato, repetição e extensão das alternativas/.test(j.txt) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(j.txt) && !MODELO.test(j.txt), j.txt);
+    ok("a janela diz o que descartou, inclusive o que a revisão da IA recusou", /com defeito de formato ou de gabarito/.test(j.txt) && /refeitas? porque a revisão da IA achou erro sem conserto/.test(j.txt) && /repetida/.test(j.txt) && !/citação que não está na fonte/.test(j.txt), j.txt);
+    ok("a janela diz o que a revisão da IA confere, sem nome de modelo", /filtros de formato, repetição e extensão das alternativas/.test(j.txt) && /a revisão da IA confere o gabarito e a correção jurídica/.test(j.txt) && !MODELO.test(j.txt), j.txt);
     await p.screenshot({ path: `${OUT}/questoes-decisao.png` });
   }
   if (!j) continue;
@@ -159,10 +167,12 @@ ok("D5: nenhum pedido leva banca, cargo, nome de arquivo ou ano de prova", corpo
 
 // Cota esgotada no meio: oferece as prontas, diz o motivo e não sugere mais fontes.
 {
+  // Onda 5 (§7): o sistema insiste sozinho no limite por minuto antes de desistir; aqui com esperas curtas.
+  await p.evaluate(() => { window.app.store.get().config._esperasInsistir = [200, 200]; });
   modo = "cota"; const n0 = await nQ();
   await disparar("s.gerarQuestoesDeResumo(ids.rc, 5)");
   const j = await janela();
-  ok("cota no meio: diz que falhou, por quê e o que fazer", !!j && /A geração falhou antes de terminar: o limite de uso da IA foi atingido/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "criar,repetir,ajustar,cancelar" && (await nQ()) === n0, JSON.stringify(j));
+  ok("cota no meio: diz que falhou, por quê e o que fazer", !!j && /A geração falhou antes de terminar: o limite por minuto da IA continuou atingido em todas as opções, mesmo depois de eu esperar e tentar de novo/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "criar,repetir,ajustar,cancelar" && (await nQ()) === n0, JSON.stringify(j));
   await p.screenshot({ path: `${OUT}/questoes-decisao-cota.png` });
   await escolher("criar"); await desfecho(); ok("cota no meio: «Criar» grava as 2 prontas", (await nQ()) === n0 + 2);
   modo = "normal";
@@ -172,7 +182,7 @@ ok("D5: nenhum pedido leva banca, cargo, nome de arquivo ou ano de prova", corpo
   modo = "fora"; const n0 = await nQ();
   await disparar("s.gerarQuestoesDeResumo(ids.rk, 3)");
   let j = await (async () => { await p.waitForSelector(".fc-decisao", { timeout: 60000 }).catch(() => {}); return janela(); })();
-  ok("falha total: motivo simples, «Tentar de novo» e «Ajustar o pedido»", !!j && /Nenhuma questão ficou pronta/.test(j.txt) && /A geração falhou: o serviço da IA está (sobrecarregado|fora do ar)/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "repetir,ajustar,cancelar", JSON.stringify(j));
+  ok("falha total: motivo simples, «Tentar de novo» e «Ajustar o pedido»", !!j && /Nenhuma questão ficou pronta/.test(j.txt) && /A geração falhou: o serviço (da IA está (sobrecarregado|fora do ar)|da IA do Google ficou fora do ar em todas as opções, mesmo depois de eu insistir)/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "repetir,ajustar,cancelar", JSON.stringify(j));
   for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/falha-total-${w}-${tema}.png` }); }
   await p.setViewportSize({ width: 1366, height: 860 });
   modo = "soA"; await escolher("repetir"); await p.waitForTimeout(300); j = await janela();
@@ -205,7 +215,7 @@ for (const [m, nome] of [["normal", "modelo configurado"], ["troca", "outro mode
   ok(`${nome}: lote completo grava direto, sem janela`, f.n === 3 && nov.length === 3 && !(await p.locator(".fc-decisao").count()), JSON.stringify(f));
   const badgesNivel = await p.evaluate(() => [...document.querySelectorAll(".nivel-badge")].map((el) => el.textContent.trim()));
   ok(`${nome}: registra nível pedido e tempo, sem custo (Onda 1), e exibe como Pedido à IA`, nov.every((q) => q.ger.nivelPedido === "dificil" && q.nivel === "Difícil" && q.ger.lote.usd === undefined && q.ger.lote.ms >= 0) && badgesNivel.length >= 3 && badgesNivel.every((t) => t === "Pedido à IA: Difícil"), JSON.stringify({ ger: nov[0] && nov[0].ger, nivel: nov[0] && nov[0].nivel, badgesNivel }));
-  ok(`${nome}: o detalhe do «i» traz o limite da checagem e o tempo; sem custo nem nome de modelo`, b.temI && /Praticando só as 3 questões/.test(b.txt) && /filtros de formato, repetição e extensão das alternativas/.test(b.txt) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(b.txt) && /respostas? da IA, \d+ s\./.test(b.txt) && !/US\$|custo/i.test(b.txt + b.dica) && !MODELO.test(b.txt + b.dica) && !/conferid|com apoio/i.test(b.txt + b.dica), b.txt + " / " + b.dica);
+  ok(`${nome}: o detalhe do «i» traz o limite da checagem e o tempo; sem custo nem nome de modelo`, b.temI && /Praticando só as 3 questões/.test(b.txt) && /filtros de formato, repetição e extensão das alternativas/.test(b.txt) && /a revisão da IA confere o gabarito e a correção jurídica/.test(b.txt) && /Revisão da IA \(gabarito e correção jurídica\): 3 confirmadas/.test(b.txt) && /respostas? da IA, \d+ s\./.test(b.txt) && !/US\$|custo/i.test(b.txt + b.dica) && !MODELO.test(b.txt + b.dica) && !/conferid|com apoio/i.test(b.txt + b.dica), b.txt + " / " + b.dica);
   for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/aviso-lote-${m}-${w}-${tema}.png` }); }
   await p.setViewportSize({ width: 1366, height: 860 }); await p.waitForTimeout(300);
   ok(`${nome}: ${m === "troca" ? "a troca aparece na tela" : "sem aviso de troca"}`, /troca automática da IA/.test(b.txt) === (m === "troca"), b.txt);
@@ -233,9 +243,9 @@ for (const tema of ["FGV", "questões da banca Banca Sintética", "estilo Cebras
   modo = "sfLonga"; const n0 = await nQ(); const c0 = corpos.length;
   await disparar("s.gerarQuestoesSemFonte('Responsabilidade civil', 3, 'medio', false, 'mc')");
   const j = await janela();
-  ok("sem material, < n itens por tamanho: faz 1 reposição e nada é gravado enquanto janela está aberta", (await nQ()) === n0 && corpos.length === c0 + 2, `${await nQ()} vs ${n0} (${corpos.length - c0} chamadas)`);
+  ok("sem material, < n itens por tamanho: repõe em rodadas, para sem progresso, e nada é gravado enquanto janela está aberta", (await nQ()) === n0 && corpos.length - c0 >= 3 && corpos.length - c0 <= 6, `${await nQ()} vs ${n0} (${corpos.length - c0} chamadas)`);
   ok("sem material, < n itens por tamanho: janela mostra quantidade, motivo de tamanho e opções",
-    !!j && /2 questões ficaram prontas, e você pediu 3/.test(j.txt) && /6 com a alternativa correta muito mais longa que as erradas/.test(j.txt) && /criar/.test(j.botoes) && /repetir/.test(j.botoes) && /cancelar/.test(j.botoes),
+    !!j && /2 questões ficaram prontas, e você pediu 3/.test(j.txt) && /\d+ com a alternativa correta muito mais longa que as erradas/.test(j.txt) && /criar/.test(j.botoes) && /repetir/.test(j.botoes) && /cancelar/.test(j.botoes),
     JSON.stringify(j));
   await escolher("criar"); await desfecho();
   ok("sem material, < n itens por tamanho: «Criar» grava só as 2 equilibradas", (await nQ()) === n0 + 2, `${await nQ()} vs ${n0 + 2}`);

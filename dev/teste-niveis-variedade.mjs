@@ -52,13 +52,12 @@ const questao = (regras) => ({
   justificativa: "Vício oculto em produto durável: noventa dias, contados de quando o defeito ficou evidenciado.",
 });
 const conf = (q, dificuldade) => Q.conferirItens([q], { formato: "mc", fonte: FONTE, dificuldade });
-ok(conf(questao([R1, R2]), "dificil").aceitos.length === 1, "difícil com duas regras do conteúdo: aceita");
-const so1 = conf(questao([R2]), "dificil");
-ok(!so1.aceitos.length && so1.descartados[0].tipo === "nivel" && /combina 2 pontos/.test(so1.descartados[0].motivo), "difícil com uma regra só: barrada pelo nível pedido");
-ok(conf(questao([R2, R2]), "dificil").descartados[0]?.tipo === "nivel", "difícil com a mesma regra duas vezes: barrada pelo nível pedido");
-ok(conf(questao([R2]), "medio").aceitos.length === 1 && conf(questao([]), "facil").aceitos.length === 1, "fácil e médio não exigem combinação");
-ok(conf(questao([R1, R2]), "muito_dificil").descartados[0]?.tipo === "nivel" && conf(questao([R1, R2, R3]), "muito_dificil").aceitos.length === 1, "muito difícil exige três");
-ok(/1 sem as regras que o nível pede/.test(Q.resumoDescartesQ(so1.descartados)), "o descarte por nível aparece no resumo, sem afirmar que julgou o nível");
+// Onda 2 (princípio 3): o código não julga o nível contando frases literais (isso derrubava boa questão que
+// cobra raciocínio ou conhecimento além do material). O nível vai no pedido e a revisão da IA o confere.
+for (const [regras, d] of [[[R1, R2], "dificil"], [[R2], "dificil"], [[R2, R2], "dificil"], [[R1, R2], "muito_dificil"], [[R2], "medio"], [[], "facil"]])
+  ok(conf(questao(regras), d).aceitos.length === 1, `nível ${d} com ${regras.length} regra(s): o código não descarta por nível`);
+ok(/1 sem as regras que o nível pede/.test(Q.resumoDescartesQ([{ tipo: "nivel", motivo: "x" }])), "resumo ainda sabe dizer descarte por nível (lotes antigos), sem afirmar que julgou o nível");
+const so1 = { descartados: [{ tipo: "nivel", motivo: "x" }] };
 ok(!/abaixo do nível/.test(Q.resumoDescartesQ(so1.descartados)), "o resumo não diz que a questão está «abaixo do nível»");
 ok(/filtros de formato, repetição e extensão das alternativas/.test(Q.limiteChecagem(true)) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(Q.limiteChecagem(true)) && /filtros de formato, repetição e extensão das alternativas/.test(Q.limiteChecagem(false)) && /não confirma o mérito, o gabarito, a correção jurídica nem o nível pedido/.test(Q.limiteChecagem(false)), "o limite da checagem descreve filtros aplicados e que mérito, gabarito, correção jurídica e nível não são confirmados");
 
@@ -90,7 +89,8 @@ const BOA2 = { ...BOA1, enunciado: "Um consumidor adquiriu um produto durável q
 ok(Q.regraNoEnunciado(FRACA.regras[1], FRACA.enunciado), "regressão: a regra do início da contagem já está no enunciado da questão fraca");
 ok(!Q.regraNoEnunciado(FRACA.regras[0], FRACA.enunciado), "regressão: a regra dos trinta dias não está (é o que a questão cobra)");
 const rf = Q.conferirItens([FRACA], { formato: "mc", fonte: CDC26, dificuldade: "dificil" });
-ok(!rf.aceitos.length && rf.descartados[0]?.tipo === "nivel" && /declara 1 que a pessoa precise saber/.test(rf.descartados[0].motivo), "regressão: a questão fraca do teste real é barrada no difícil", JSON.stringify(rf.descartados));
+// Onda 2: a questão fraca já não é barrada por contagem; quem pega «resposta no enunciado» é a revisão da IA.
+ok(rf.aceitos.length === 1, "a questão fraca do teste real passa a conferência mecânica (a revisão da IA julga o nível)", JSON.stringify(rf.descartados));
 ok(Q.conferirItens([FRACA], { formato: "mc", fonte: CDC26, dificuldade: "medio" }).aceitos.length === 1, "a mesma questão passa no médio (uma regra basta)");
 for (const [nome, q] of [["vício oculto (enunciado direto)", BOA1], ["vício oculto (caso)", BOA2]]) {
   const r = Q.conferirItens([q], { formato: "mc", fonte: CDC26, dificuldade: "dificil" });
@@ -144,7 +144,7 @@ const out = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor", 
 fechar();
 ok(out.length === 1, "difícil com duas regras passa pelo motor inteiro");
 ok(out[0].geracao && out[0].geracao.nivelPedido === "dificil", "questão gerada preserva geracao.nivelPedido");
-ok(/COMBINAR DOIS pontos/.test(corpo) && /Varie a forma das questões|Forma da questão|Siga EXATAMENTE esta modalidade|Modalidade da questão/.test(corpo) && /NÃO os copie/.test(corpo) && /"regras"/.test(corpo), "o pedido leva nível, forma/modalidade, proibição de cópia e o campo regras");
+ok(/COMBINAR pontos diferentes/.test(corpo) && /Varie a forma das questões|Forma da questão|Siga EXATAMENTE esta modalidade|Modalidade da questão/.test(corpo) && !/"regras"/.test(corpo) && /alemDoMaterial/.test(corpo) && /"porque"/.test(corpo), "o pedido leva nível, forma/modalidade, o porquê de cada alternativa e alemDoMaterial, sem o campo regras");
 ok(!/NÍVEL DE DIFICULDADE: DIFÍCIL\. Explore pegadinhas/.test(corpo), "o texto antigo de nível (pegadinhas) saiu das questões");
 
 // Avançada legada não cai em médio no prompt: vai como MUITO DIFÍCIL e exige 3 regras
@@ -156,7 +156,7 @@ const loteAv = Q.abrirLote();
 const outAv = await IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Consumidor", n: 1, dificuldade: "avancada", topico: "Vícios" });
 loteAv.fechar();
 ok(outAv.length === 1 && outAv[0].geracao?.nivelPedido === "muito_dificil", "avancada legada normaliza para muito_dificil na geração");
-ok(/ENCADEAR TRÊS pontos/.test(corpo) && !/NÍVEL MÉDIO/.test(corpo), "avancada legada pede MUITO DIFÍCIL no prompt (não cai em médio)");
+ok(/ENCADEAR três ou mais pontos/.test(corpo) && !/NÍVEL MÉDIO/.test(corpo), "avancada legada pede MUITO DIFÍCIL no prompt (não cai em médio)");
 ok(/ressalva cumulativa/.test(corpo) && /INEQUÍVOCA/.test(corpo) && /independentemente de/.test(corpo), "MC instrui negação inequívoca de ressalva cumulativa em alternativas e assertivas");
 
 // C/E preserva geracao.nivelPedido (n: 2 garante 1 certo + 1 errado, sem depender do sorteio de cotasCE(1))
@@ -185,6 +185,7 @@ ok(/ressalva cumulativa/.test(corpo) && /INEQUÍVOCA/.test(corpo), "C/E instrui 
 
 // gerarQuestoesSemFonte normaliza dificuldade legada ("avancada") no prompt e nos metadados
 globalThis.fetch = async (url, o) => {
+  if (/professor revisor/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }] }), { status: 200 }); // Onda 4: revisão da IA no fim
   corpo = String(o && o.body);
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questoes: [{ enunciado: "Qual distinção conceitual separa responsabilidade objetiva e subjetiva no direito civil?", alternativas: ["A objetiva dispensa culpa", "A objetiva exige dolo", "A subjetiva dispensa nexo", "Ambas dispensam dano"], correta: 0 }] }) }] } }] }), { status: 200 });
 };

@@ -59,7 +59,10 @@ await ctx.route("**/*", async (route) => {
   const lido = partes.join("\n\n");
   chamadas.push({ caso, n, lido, bytes: texto.length });
   fs.writeFileSync(path.join(CORPOS, `${caso}-${n}.json`), JSON.stringify({ caso, n, caminho: new URL(u).pathname.replace(/key=[^&]+/, "key=[omitida]"), textoEnviado: lido }, null, 2));
-  const body = fila.length ? fila.shift() : GENERICA;
+  // Onda 2: a revisão da IA não consome a fila do caso; confirma tudo (o que se confere aqui é o LaTeX enviado).
+  let lista = null;
+  if (/professor revisor/.test(lido)) { try { lista = JSON.parse(lido.slice(lido.indexOf("A REVISAR (JSON):") + 17).trim()); } catch (_) { lista = []; } }
+  const body = lista ? textoResp(JSON.stringify({ pareceres: lista.map((x) => ({ idx: x.idx, veredito: "ok", motivo: "confere (simulado)" })) })) : fila.length ? fila.shift() : GENERICA;
   // O chat de perguntas usa streamGenerateContent?alt=sse: a mesma resposta vai como um evento SSE.
   if (/:streamGenerateContent/.test(u)) return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: `data: ${body}\r\n\r\n` });
   return route.fulfill({ status: 200, headers: { "content-type": "application/json", "access-control-allow-origin": "*" }, body });
@@ -181,11 +184,12 @@ if (await rodar("C4a", [R.fc, R.mc, R.conf], async () => {
   while (corposDo("C4a").length < 1) await p.waitForTimeout(150);
   await p.waitForTimeout(600); await p.keyboard.press("Escape").catch(() => {});
   await disparar("await window.app.store.gerarQuestoesDeTopicos(arg.t3, 'Texto do tópico principal sintético sobre estatística básica.', [arg.t1], 3);", ids);
-}, { esperar: 4 })) {
+  // Onda 2: a revisão da IA dos flashcards também conta como chamada; por isso espera 6 (antes 4).
+}, { esperar: 6, timeout: 30000 })) {
   // O app manda o tópico principal e cada extra em chamadas separadas: a do extra (o tópico da
   // fixture) tem de levar o LaTeX, em flashcards e em questões; nenhuma pode levar «b 2».
   const cs = corposDo("C4a");
-  const fc = cs.filter((x) => /cria flashcards/.test(x.lido)), mc = cs.filter((x) => /elaborador de questões/.test(x.lido));
+  const fc = cs.filter((x) => /cria flashcards/.test(x.lido)), mc = cs.filter((x) => /elaborador de questões|elabora questões de múltipla escolha/.test(x.lido));
   const nenhumB2 = cs.every((x) => !/\bb 2\b/.test(x.lido));
   ok("C4a tópico extra (ramo soTeoria): flashcards e questões levam o LaTeX do extra", fc.some((x) => temLatex(x.lido)) && mc.some((x) => temLatex(x.lido)) && nenhumB2, `${cs.length} chamadas; flashcards ${fc.map((x) => temLatex(x.lido) ? "LaTeX" : x.lido.includes("estatística") ? "principal" : "?").join("+")}; questões ${mc.map((x) => temLatex(x.lido) ? "LaTeX" : x.lido.includes("estatística") ? "principal" : "?").join("+")}; «b 2» em nenhuma: ${nenhumB2}`);
 }
@@ -227,7 +231,7 @@ if (!SO.length || SO.includes("C13") || SO.includes("C4c")) {
     await p.waitForTimeout(300);
     await p.locator('[data-action="exp-questoes"]').first().click();
     await p.locator(".modal-overlay .num-input").fill("3"); await p.locator('.modal-overlay [data-c="ok"]').click();
-}, { esperar: 2 })) checar("C4c", "revisão do tópico → flashcards e questões (interface; fonte = resumo da fixture)", (cs) => cs.some((x) => /cria flashcards/.test(x.lido)) && cs.some((x) => /elaborador de questões/.test(x.lido)));
+}, { esperar: 2 })) checar("C4c", "revisão do tópico → flashcards e questões (interface; fonte = resumo da fixture)", (cs) => cs.some((x) => /cria flashcards/.test(x.lido)) && cs.some((x) => /elaborador de questões|elabora questões de múltipla escolha/.test(x.lido)));
 }
 
 if (await rodar("C5a", [R.fc], () => disparar("const st = window.app.store; await st.gerarFlashcardsDeEscopo(st.resolverEscopo({ topicoIds: [arg] }), 3);", ids.t1))) checar("C5a", "escopo por tópico, ramo soTeoria (flashcards)");

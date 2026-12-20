@@ -34,7 +34,7 @@ await ctx.route("**/*", async (r) => {
   const certos = Number((user.match(/(\d+) com gabarito certo/) || [0, 0])[1]);
   const o = /Certo\/Errado a partir/.test(user)
     ? { itens: frases.map((f, i) => ({ trecho: f, afirmacao: i < certos ? f : f.replace(" exige ", " nunca exige "), gabarito: i < certos ? "certo" : "errado", justificativa: `O instituto ${partes(f)[1]} exige ${partes(f)[2]}.` })) }
-    : /flashcards a partir/.test(user) ? { cards: frases.map((f) => ({ frente: `O que exige o instituto ${partes(f)[1]}?`, verso: `${partes(f)[2]} e ${partes(f)[3]}`, trecho: f, conceito: partes(f)[1], tipo: "lembranca" })) }
+    : /flashcards a partir|flashcards com base/.test(user) ? { cards: frases.map((f) => ({ frente: `O que exige o instituto ${partes(f)[1]}?`, verso: `${partes(f)[2]} e ${partes(f)[3]}`, trecho: f, conceito: partes(f)[1], tipo: "lembranca" })) }
     : { questoes: frases.map((f) => ({ trecho: f, enunciado: `O que se exige no instituto ${partes(f)[1]}?`, alternativas: [{ texto: `${partes(f)[2]} e ${partes(f)[3]}`, certa: true }, ...["Um", "Dois", "Três"].map((x) => ({ texto: `Distrator ${x} de ${partes(f)[1]}`, certa: false }))], justificativa: `Exige ${partes(f)[2]}.` })) };
   return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 } }) });
 });
@@ -79,9 +79,10 @@ const semSum = () => !pedidos.some((x) => /\.{10}|Sumário/.test(x.conteudo));
 // revisora (#185). A distribuição pelo material num único lote NÃO é mais garantida (D-63f); o que se
 // confere é o contrato: limite, sumário fora, chamadas por lote, partes certas no capítulo e no tópico, e
 // lotes seguidos andando pelo material sem repetir.
-const LIMITE = 24000;
+const LIMITE = 60000; // Onda 4 (princípio 2): o escopo inteiro vai num pedido até 60 mil (eram 24 mil)
 const geradores = () => pedidos.filter((x) => x.conteudo);
-const revisoras = () => pedidos.filter((x) => !x.conteudo && /^FONTES/.test(x.user));
+// Onda 2: a revisão da IA que corrige vai em pedidos de até 5 itens (5 titulares + 2 reservas = 2 pedidos).
+const revisoras = () => pedidos.filter((x) => !x.conteudo && /A REVISAR \(JSON\)/.test(x.user));
 const multi = (fn) => `(async () => { const f = await import('/src/fontes-multi.js'); return s.${fn}(await f.montarEscopoMulti(s, ['doc:' + ids.d[3]]), 5); })()`;
 for (const [n, expr, faixaPos] of [
   ["material inteiro", "s.gerarQuestoesDeDoc(ids.d[0], 5)", null], ["material inteiro, C/E", "s.gerarQuestoesCEDeDoc(ids.d[0], 5)", null],
@@ -91,16 +92,18 @@ for (const [n, expr, faixaPos] of [
   await limpar();
   const r = await gerar(expr), pos = (r.qs || []).map((q) => onde(q.t)).sort((a, b) => a - b);
   ok(`${n}: 5 questões gravadas${faixaPos ? `, todas do capítulo pedido (${faixaPos[0]}–${faixaPos[1]}%)` : ""}`, pos.length === 5 && (!faixaPos || pos.every((x) => x >= faixaPos[0] && x <= faixaPos[1])), `posições no material: ${pos.map((x) => x + "%").join(", ")} · ${pedidos.length} pedido(s)`);
-  ok(`${n}: o sumário não vai à IA, e nenhum pedido passa de 24 mil caracteres`, semSum() && geradores().every((x) => x.conteudo.length <= LIMITE + 100), geradores().map((x) => x.conteudo.length).join(", "));
-  ok(`${n}: 1 pedido à IA geradora e no máximo 1 revisora`, geradores().length === 1 && revisoras().length <= 1 && pedidos.length <= 2, `${geradores().length} + ${revisoras().length}`);
+  ok(`${n}: o sumário não vai à IA, e nenhum pedido passa de 60 mil caracteres`, semSum() && geradores().every((x) => x.conteudo.length <= LIMITE + 100), geradores().map((x) => x.conteudo.length).join(", "));
+  // Com 60 mil, dois capítulos vão inteiros e a revisão agrupa pela parte de origem: até 3 pedidos.
+  ok(`${n}: 1 pedido à IA geradora e a revisão em até 3 pedidos`, geradores().length === 1 && revisoras().length >= 1 && revisoras().length <= 3 && pedidos.length <= 4, `${geradores().length} + ${revisoras().length} · itens por revisão: ${revisoras().map((x) => (x.user.match(/"id"\s*:/g) || []).length).join(",")} · n gerador: ${geradores().map((x) => x.n).join(",")}`);
 }
 await limpar();
 let r = await gerar("s.gerarQuestoesDeDoc(ids.d[0], 20)");
-ok("20 questões: gravadas as 20, num pedido gerador só (com folga) e no máximo 1 revisora", r.qs.length === 20 && geradores().length === 1 && geradores()[0].n >= 20 && revisoras().length <= 1, `${r.qs.length} em ${geradores().length} + ${revisoras().length} · pediu ${geradores()[0] && geradores()[0].n}`);
+// Onda 2: até 8 itens por chamada (resposta menor não é cortada), e a revisão vai em pedidos de até 5 itens.
+ok("20 questões: gravadas as 20, em pedidos de até 8 itens (com folga) e revisadas", r.qs.length === 20 && geradores().length >= 3 && geradores().every((x) => x.n <= 8) && geradores().reduce((a, x) => a + x.n, 0) >= 20 && revisoras().length >= 4, `${r.qs.length} em ${geradores().length} + ${revisoras().length} · pediu ${geradores()[0] && geradores()[0].n}`);
 ok("o lote registra a cobertura (só no registro técnico): por capítulos, com as seções usadas", !!(r.qs[0].lote && r.qs[0].lote.cobertura && r.qs[0].lote.cobertura.modoCobertura === "capitulos" && r.qs[0].lote.cobertura.secoesUsadas > 0 && r.qs[0].lote.cobertura.totalSecoes > r.qs[0].lote.cobertura.secoesUsadas), JSON.stringify(r.qs[0].lote && r.qs[0].lote.cobertura || null).slice(0, 300));
 await limpar();
 r = await gerar("s.gerarFlashcardsDeDoc(ids.d[0], 3)");
-ok("flashcards: o sumário também não vai, e o material não é cortado nos primeiros 6.000 caracteres: 3 partes", pedidos.length === 3 && semSum() && pedidos.every((x) => x.conteudo.length <= 6100) && new Set(pedidos.map((x) => x.conteudo.slice(0, 80))).size === 3, `${pedidos.length} pedido(s)`);
+ok("flashcards: o sumário também não vai, e o material não é cortado no começo: 3 partes de até 24 mil (Onda 4; eram 6.000)", geradores().length === 3 && semSum() && geradores().every((x) => x.conteudo.length <= 24100) && new Set(geradores().map((x) => x.conteudo.slice(0, 80))).size === 3, `${geradores().length} pedido(s) geradores + ${pedidos.length - geradores().length} de revisão`);
 
 // 1b. Com tópico: as seções que falam dele; o detalhe do lote (botão «i», #186) diz a cobertura.
 await limpar();
@@ -150,6 +153,8 @@ ok("prova guardada, sem marcas no material: não vai à IA, e o aviso curto apar
 
 // 5. A IA cai no meio: as prontas não se perdem, e o app não insiste nas outras partes.
 // Desde o #186 são 2 chamadas por lote (geradora + revisora): não há «terceira parte».
+// Onda 5: o sistema insiste sozinho antes de desistir; aqui, com esperas curtas.
+await p.evaluate(() => { window.app.store.get().config._esperasInsistir = [100, 100]; });
 await limpar(); falharNo = 1;
 r = await gerar("s.gerarQuestoesDeDoc(ids.d[1], 5)");
 ok("a IA geradora cai: a janela diz que o serviço está fora do ar (ou sobrecarregado) e nada é gravado", !(r.qs || []).length && /sobrecarregad|fora do ar/.test(r.janela) && /Nada foi gravado ainda/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);

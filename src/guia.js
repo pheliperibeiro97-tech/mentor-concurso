@@ -58,7 +58,7 @@ export const GUIA = [
       <ul>
         <li><b>Pontos de atenção</b> (offline): cobertura baixa, aproveitamento abaixo da meta, flashcards/erros acumulados, revisões vencidas; cada ponto tem um botão que leva à tela certa.</li>
         <li><b>Análise com IA</b>: sugere um <b>mix</b> para aprovar: metas, flashcards, questões, resumos e leituras de lei/jurisprudência.</li>
-        <li><b>Análise automática semanal</b>: com a IA conectada, roda sozinha uma vez por semana; desligue em Configurações → IA.</li>
+        <li><b>Análise automática</b>: com a IA conectada, roda sozinha uma vez por dia, quando você entra no app, e explica o resumo da semana no Progresso; desligue em Configurações → IA.</li>
         <li><b>KPIs clicáveis</b> e a indicação de há quanto tempo você não analisa.</li>
       </ul>
       <p>Diferença para o Planejamento: o Cronograma monta tarefas <b>datadas</b>; a Análise lê o progresso e propõe um mix para aprovar.</p>` },
@@ -271,7 +271,8 @@ export const GUIA = [
       <p>O <b>essencial funciona offline</b>: registrar estudo, edital, materiais (texto), questões, flashcards, caderno de erros, resumos, marcação automática, busca por palavra exata e revisões espaçadas.</p>
       <ul>
         <li><b>Usam IA conectada</b>: gerar/comentar/corrigir (questões, flashcards, redação), Visão/OCR, leitura de edital e do plano do cursinho em PDF, busca por significado, sugestões de palavras-chave/incidência e a análise/cronograma do Mentor.</li>
-        <li>Provedor instável? O app tenta <b>outro modelo</b> e a <b>chave reserva</b> automaticamente.</li>
+        <li>Provedor instável? O app tenta <b>outro modelo</b> e a <b>chave reserva</b> automaticamente; se o Google estiver sobrecarregado, <b>espera e refaz o pedido sozinho</b>, avisando na tela.</li>
+        <li>O seu material é a <b>base e o foco</b> da IA, não o limite: ela pode trazer o conhecimento jurídico ligado ao tema, identificado, e uma <b>segunda leitura da IA</b> confere o que foi gerado. Material sem teoria, só com exercícios já resolvidos, vira questões e flashcards <b>elaborados pelo tema</b>.</li>
         <li>Você conecta a IA em <b>Configurações → IA</b>, com a sua própria chave: a chave de API do Gemini (gratuita no Google AI Studio) vai no campo <b>Sua chave do Gemini</b>.</li>
         <li>Ao gerar questões ou flashcards, escolha <b>quantidade</b> e <b>nível</b>; a banca e o cargo não são enviados à IA.</li>
         <li>Ao gerar questões e flashcards, o app retira do material as <b>questões de prova que reconhece</b>. Isso reduz o envio de questões reais à IA, mas não o impede em todos os casos. Teoria misturada às questões pode sair junto, e um trecho selecionado nessa parte não é usado. O treino “letra da lei”, na Lei Seca, usa outro gerador e não passa por esse filtro nem pela checagem automática das questões.</li>

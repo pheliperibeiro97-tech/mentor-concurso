@@ -31,16 +31,19 @@ r = C.montarConversa(h);
 ok(r.turnos.length === 2 && r.turnos[1].role === "model", "proposta vira fala do Mentor");
 ok(/criar_flashcards/.test(textos(r)[1]) && /"n":5/.test(textos(r)[1]), "a nota leva a ação e os parâmetros");
 
-// Teto: 8 falas, 6.000 caracteres, cada uma até 1.200; começa pelo aluno.
+// Teto (Onda 3c): 20 falas, 30.000 caracteres, cada uma até 6.000; começa pelo aluno.
+const L = C.LIMITES;
 h = [];
-for (let i = 0; i < 40; i++) { h.push(u(`pergunta ${i}`)); h.push(b(`resposta ${i} ` + "x".repeat(i === 39 ? 5000 : 10))); }
+for (let i = 0; i < 40; i++) { h.push(u(`pergunta ${i}`)); h.push(b(`resposta ${i} ` + "x".repeat(i === 39 ? 9000 : 10))); }
 r = C.montarConversa(h);
-ok(r.turnos.length <= 8, `no máximo 8 falas, veio ${r.turnos.length}`);
-ok(textos(r).every((t) => t.length <= 1200), "cada fala até 1.200 caracteres");
-ok(textos(r).join("").length <= 6000, "o conjunto até 6.000 caracteres");
+ok(L.mensagens === 20 && L.charsMsg === 6000 && L.charsConversa === 30000, "limites da Onda 3c");
+ok(r.turnos.length <= L.mensagens, `no máximo ${L.mensagens} falas, veio ${r.turnos.length}`);
+ok(textos(r).every((t) => t.length <= L.charsMsg), `cada fala até ${L.charsMsg} caracteres`);
+ok(textos(r).join("").length <= L.charsConversa, `o conjunto até ${L.charsConversa} caracteres`);
+ok(textos(r).some((t) => t.length > 1200), "a resposta longa do Mentor vai bem mais inteira (antes, 1.200)");
 ok(r.turnos[0].role === "user", "começa pelo aluno");
-ok(r.resumo.length > 0 && r.resumo.length <= 600, `resumo até 600 caracteres, veio ${r.resumo.length}`);
-ok(/pergunta 3[0-9]/.test(r.resumo) && !/resposta/.test(r.resumo), "o resumo traz só pedidos do aluno, os mais recentes");
+ok(r.resumo.length > 0 && r.resumo.length <= L.charsResumo, `resumo até ${L.charsResumo} caracteres, veio ${r.resumo.length}`);
+ok(/pergunta (2[0-9]|1[0-9])/.test(r.resumo) && !/resposta/.test(r.resumo), "o resumo traz só pedidos do aluno, os mais recentes");
 ok(r.nAnteriores > 0 && r.nFalas === r.turnos.length, "contagens coerentes");
 
 // Duas falas seguidas do mesmo lado viram uma (formato do Gemini).
@@ -50,13 +53,13 @@ r = C.montarConversa([b("Olá, sou o Mentor."), u("oi")]);
 ok(r.turnos.length === 1 && r.turnos[0].role === "user", "fala do Mentor solta no começo sai");
 ok(C.montarConversa([]).turnos.length === 0 && C.montarConversa([]).resumo === "", "conversa vazia");
 
-// Roteador: só as últimas 4 falas, curtas, com a proposta anterior.
-h = [u("um"), b("dois"), u("três"), b("quatro"), u("Crie 5 flashcards do resumo X"), b("Propus: Criar 5 flashcards do resumo X.", { tipo: "acao", cmd: { acao: "criar_flashcards", params: { n: 5 } } })];
+// Roteador: só as últimas falas (Onda 3c: 6), curtas, com a proposta anterior.
+h = [u("zero"), b("meio"), u("um"), b("dois"), u("três"), b("quatro"), u("Crie 5 flashcards do resumo X"), b("Propus: Criar 5 flashcards do resumo X.", { tipo: "acao", cmd: { acao: "criar_flashcards", params: { n: 5 } } })];
 let rot = C.contextoRoteador(h);
-ok(rot.split("\n").length === 4 && !/^Aluno: um$/m.test(rot), "roteador: só as 4 últimas falas");
+ok(rot.split("\n").length === L.roteadorFalas && !/^Aluno: zero$/m.test(rot) && /^Aluno: um$/m.test(rot), `roteador: só as ${L.roteadorFalas} últimas falas`);
 ok(/Mentor: \[no app: Propus: Criar 5 flashcards/.test(rot), "roteador vê a proposta anterior");
-rot = C.contextoRoteador([u("y".repeat(3000)), b("z".repeat(3000)), u("w".repeat(3000))]);
-ok(rot.length <= 1500, `roteador até 1.500 caracteres, veio ${rot.length}`);
+rot = C.contextoRoteador([u("y".repeat(3000)), b("z".repeat(3000)), u("w".repeat(3000)), b("v".repeat(3000)), u("q".repeat(3000)), b("k".repeat(3000))]);
+ok(rot.length <= L.roteadorChars, `roteador até ${L.roteadorChars} caracteres, veio ${rot.length}`);
 ok(C.contextoRoteador([]) === "", "roteador sem conversa: vazio");
 
 // Busca: pergunta curta ou que aponta para trás leva a fala anterior do aluno.

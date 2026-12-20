@@ -9,7 +9,7 @@
 import { ehDocx, docxParaTexto } from "../docx.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
-import { esc, fmtData } from "../util.js";
+import { esc, fmtData, msgErro } from "../util.js";
 import { abasMateriaisHTML, ligarAbasMateriais } from "../materiais-abas.js";
 import { icone } from "../icones.js";
 import { extrairPdfPaginas, rasterizarPaginas, rasterizarPaginasStream, arquivoParaBase64, ehExportQuestoes } from "../pdf.js";
@@ -519,6 +519,7 @@ export default function renderDocumentos(root, app) {
     if (tipo === "mapa") return gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeMaterial(id, bloco));
     if (tipo === "extrair") {
       const rotEx = `de “${rotulo}”`;
+      await store.esperarVezDeGerar(rotEx); // fila: começa quando a geração em andamento terminar
       const loteEx = store.iniciarLoteGeracao(rotEx); // extrair também abre só o recém-criado
       const qs = await comOcupado(() => store.extrairQuestoesDeDoc(id, bloco), { botao: el, msg: `Extraindo questões de "${rotulo}"…` });
       store.encerrarLoteGeracao();
@@ -536,6 +537,7 @@ export default function renderDocumentos(root, app) {
     if (!r) return;
     const { n, dificuldade } = r;
     const rotLote = `de “${rotulo}”`;
+    await store.esperarVezDeGerar(rotLote); // fila: começa quando a geração em andamento terminar
     const lote = store.iniciarLoteGeracao(rotLote);
     const res = await comOcupado(() => (
       tipo === "flashcards" ? store.gerarFlashcardsDeDoc(id, n, dificuldade, bloco)
@@ -544,7 +546,8 @@ export default function renderDocumentos(root, app) {
     ), { botao: el, msg: `Gerando de "${rotulo}"…` });
     store.encerrarLoteGeracao();
     if (res == null) return;
-    toast(res.length ? `${plural(res.length, "item criado", "itens criados")} de "${rotulo}".` : "Nada gerado.", res.length ? "ok" : "erro");
+    if (res.length && res.geradasPeloTema) toast(`${plural(res.length, "item criado", "itens criados")} sobre “${String(res.geradasPeloTema).slice(0, 80)}”. "${rotulo}" só tem questões de prova; elas não são copiadas, então a IA elaborou pelo tema.`, "ok", { duracao: 9000 });
+    else toast(res.length ? `${plural(res.length, "item criado", "itens criados")} de "${rotulo}".` : "Nada gerado.", res.length ? "ok" : "erro");
     if (res.length) app.navigate(tipo === "flashcards" ? "flashcards" : tipo === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rotLote }); // abre só os recém-gerados
   }
 
@@ -719,7 +722,7 @@ export default function renderDocumentos(root, app) {
         }
       } catch (e) {
         console.error(e);
-        toast("A IA não conseguiu refinar agora. Tente de novo em instantes.", "erro");
+        toast(msgErro(e, "A IA não conseguiu refinar agora. Tente de novo em instantes."), "erro");
         el.disabled = false;
         el.textContent = "Refinar vínculos (IA)";
       }
@@ -768,7 +771,7 @@ export default function renderDocumentos(root, app) {
         else { toast("Não encontrei um sumário legível neste material (ou a IA não retornou tópicos). Os tópicos atuais foram mantidos.", "erro"); el.disabled = false; el.textContent = rotulo; }
       } catch (e) {
         fim(); console.error(e);
-        toast("A IA não conseguiu refazer os tópicos agora. Tente de novo em instantes.", "erro");
+        toast(msgErro(e, "A IA não conseguiu refazer os tópicos agora. Tente de novo em instantes."), "erro");
         el.disabled = false; el.textContent = rotulo;
       }
     },
@@ -792,7 +795,7 @@ export default function renderDocumentos(root, app) {
         detectResultado = await store.detectarTopicosDoMaterial(id);
       } catch (e) {
         console.error(e);
-        toast("Não consegui detectar os tópicos agora. Tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui detectar os tópicos agora. Tente de novo em instantes."), "erro");
       }
       detectando = false;
       app.refresh();
@@ -1130,6 +1133,7 @@ export default function renderDocumentos(root, app) {
       if (!r) return;
       const { n, dificuldade } = r;
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const cards = await comOcupado(
         // Várias partes: UMA decisão para o conjunto (não uma janela por parte).
@@ -1153,6 +1157,7 @@ export default function renderDocumentos(root, app) {
       const ce = r.formato === "ce";
       const fn = ce ? store.gerarQuestoesCEDeDoc.bind(store) : store.gerarQuestoesDeDoc.bind(store);
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(
         () => escopo.blocos ? store.gerarQuestoesDecidindo({ pedidos: n, formato: ce ? "ce" : "mc", dificuldade, origem: { preSel: ["doc:" + id] } }, () => gerarPorBlocos(id, escopo.blocos, n, dificuldade, fn)) : fn(id, n, dificuldade, escopo.bloco),
@@ -1173,6 +1178,7 @@ export default function renderDocumentos(root, app) {
       if (!r) return;
       const { n, dificuldade } = r;
       const rot = rotuloDoc(id, escopo.bloco, escopo.blocos);
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const itens = await comOcupado(
         () => escopo.blocos ? store.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, origem: { preSel: ["doc:" + id] } }, () => gerarPorBlocos(id, escopo.blocos, n, dificuldade, store.gerarQuestoesCEDeDoc.bind(store))) : store.gerarQuestoesCEDeDoc(id, n, dificuldade, escopo.bloco),
@@ -1190,6 +1196,7 @@ export default function renderDocumentos(root, app) {
       const escopo = await escolherEscopoGeracao(id);
       if (!escopo) return;
       const rotEx = rotuloDoc(id, escopo.bloco, escopo.blocos);
+      await store.esperarVezDeGerar(rotEx); // fila: começa quando a geração em andamento terminar
       const loteEx = store.iniciarLoteGeracao(rotEx); // extrair também abre só o recém-criado
       // Extração não tem "quantidade" pra dividir — cada bloco marcado é varrido por inteiro.
       const qs = await comOcupado(
@@ -1265,7 +1272,7 @@ export default function renderDocumentos(root, app) {
         // gravado, então dizer isso evita a impressão de que o trabalho se perdeu.
         if (e && e.code === "COTA") toast(e.message, "erro");
         else if (e && e.code === "EMB_SEM_GEMINI") toast(e.message, "erro");
-        else toast("Não consegui atualizar o índice agora. Tente de novo em instantes.", "erro");
+        else toast(msgErro(e, "Não consegui atualizar o índice agora. Tente de novo em instantes."), "erro");
       }
       app.refresh();
     }),
@@ -1277,6 +1284,7 @@ export default function renderDocumentos(root, app) {
       if (!pg) return;
       const { n, dificuldade } = pg;
       const rot = `do trecho “${(r.titulo || "busca").slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const cards = await comOcupado(() => store.gerarFlashcardsDeTrecho({ texto: r.trecho, contexto: r.titulo, fonteId: r.fonteId, tipo: r.tipo, pagina: r.pagina, n, dificuldade }), { botao: el, msg: "Gerando flashcards…" });
       store.encerrarLoteGeracao();
@@ -1292,6 +1300,7 @@ export default function renderDocumentos(root, app) {
       if (!pg) return;
       const { n, dificuldade } = pg;
       const rot = `do trecho “${(r.titulo || "busca").slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       const qs = await comOcupado(() => store.gerarQuestoesDeTrecho({ texto: r.trecho, contexto: r.titulo, fonteId: r.fonteId, tipo: r.tipo, pagina: r.pagina, n, dificuldade }), { botao: el, msg: "Gerando questões…" });
       store.encerrarLoteGeracao();
@@ -1311,7 +1320,7 @@ export default function renderDocumentos(root, app) {
         semResultados = await store.buscaSemantica(q, { k: 8 });
       } catch (e) {
         console.error(e);
-        toast("A busca por significado falhou agora. Tente de novo em instantes.", "erro");
+        toast(msgErro(e, "A busca por significado falhou agora. Tente de novo em instantes."), "erro");
         semResultados = [];
       }
       semBuscando = false;
@@ -1429,11 +1438,19 @@ function buscaSemanticaHTML(store) {
       <span class="sem-status muted small">Conecte uma IA em Configurações para habilitar a busca por <b>significado</b>.</span>
     </div>`;
   }
+  // Onda 3c (A2/C5): o índice se prepara sozinho, em segundo plano (store.iniciarIndiceAuto). Aqui, só quanto já
+  // está pronto; nada de cota (o ritmo é problema do sistema, não do aluno).
+  const auto = store.indiceAutoInfo();
+  const deY = `${s.fontes} ${s.fontes === 1 ? "material" : "materiais"}`;
   const statusTxt = !s.fontes
-    ? "Busca inteligente: sem materiais ainda."
+    ? "Busca por significado: sem materiais ainda."
+    : !s.pendentes
+    ? `Busca por significado: pronta em <b>${s.indexadas}</b> de ${deY}.`
+    : auto.ligado && s.online
+    ? `Busca por significado: <b>${s.indexadas}</b> de ${deY} prontos; os demais se preparam sozinhos, aos poucos.`
     : s.temIndice
-    ? `Busca inteligente: ativa em <b>${s.indexadas}</b> de ${s.fontes} ${s.fontes === 1 ? "material" : "materiais"}.`
-    : `Busca inteligente: ainda não ativada. Toque em “Atualizar índice”.`;
+    ? `Busca por significado: pronta em <b>${s.indexadas}</b> de ${deY}.`
+    : `Busca por significado: ainda não preparada. Toque em “Atualizar índice”.`;
   const btnAtualizar = s.online && s.pendentes
     ? `<button class="btn btn-ghost btn-sm" data-action="atualizar-indice" data-tip="Prepara os materiais novos ou alterados para a busca por significado. Depois, novos materiais entram sozinhos.">${icone("refresh-cw")} Atualizar índice (${s.pendentes})</button>`
     : "";

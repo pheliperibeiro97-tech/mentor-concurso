@@ -10,6 +10,7 @@ import { comentarSimulado } from "../ia-provider.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from "../revisao-lote.js";
 import { limiteChecagem, resumoRevisaoCegaLote } from "../questoes-conferencia.js";
+import { resumoRevisaoIA } from "../revisao-ia.js";
 import { aplicarInclusaoNoSimulado } from "../simulado-inclusao.js";
 
 // Count-up da nota-herói só na 1ª pintura do resultado por sessão (não re-anima a cada
@@ -18,6 +19,7 @@ let notaAnimou = false;
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { focoShellHTML, focoChromeKey, teclaDoControle } from "./foco-quiz.js";
 import { letrasNaOrdem } from "../letras-ordem.js";
+import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 
 // Estado independente por formato.
 function novoSS() {
@@ -224,8 +226,9 @@ function abrirRevisaoSimulado(app, formato, ss, lote) {
       masc: ce,
       verbo: "Incluir no simulado",
       legenda: () => {
-        const rev = resumoRevisaoCegaLote(lote.loteMeta && lote.loteMeta.revisaoCega);
-        return `${limiteChecagem(lote.comFonte !== false)}${rev ? ` ${rev}` : ""}${extras.length ? ` Extras válidas (${extras.length}) vêm desmarcadas; marque se quiser incluí-las.` : ""}`;
+        const lm = lote.loteMeta || {};
+        const rev = lm.revisaoIA ? resumoRevisaoIA(lm.revisaoIA) : resumoRevisaoCegaLote(lm.revisaoCega);
+        return `${limiteChecagem(lote.comFonte !== false, !!(lm.revisaoIA && lm.revisaoIA.executada))}${rev ? ` ${rev}` : ""}${extras.length ? ` Extras válidas (${extras.length}) vêm desmarcadas; marque se quiser incluí-las.` : ""}`;
       },
       foraInicial: (q) => !!q._extra,
       titulo: (q) => q.enunciado,
@@ -757,8 +760,9 @@ function renderEmAndamento(root, app, st, formato) {
       const respondida = escolha !== undefined;
       const acertou = respondida && escolha === q.gabarito;
       if (acertou) acertos += 1;
-      if (respondida) store.registrarTentativa({ questaoId: qId, escolha, tempoSeg: (sim.tempos && sim.tempos[qId]) || 0 });
-      return { q, escolha, respondida, acertou };
+      const tent = respondida ? store.registrarTentativa({ questaoId: qId, escolha, tempoSeg: (sim.tempos && sim.tempos[qId]) || 0 }) : null;
+      // Onda 6: a tentativa registrada aqui identifica a resposta «de agora»: o erro ganha o comentário automático (em fila).
+      return { q, escolha, respondida, acertou, tentId: tent ? tent.id : null, tentData: tent ? tent.data : null };
     });
     sim.resultado = { itens, acertos, total: sim.questaoIds.length, respondidas: Object.keys(sim.respostas).length, tempoSeg: decorrido };
     salvarSim(formato);
@@ -962,6 +966,13 @@ function simOverlayHTML(sim, questoes, formato, temLimite, anim = "in") {
   });
 }
 
+// Onda 3a (A-5): a peça pós-resposta em cada questão da correção (comentar, perguntar, anotação, «está errada?»).
+// As letras seguem a ordem desta prova (C11). A resposta do simulado não é tentativa: sem chips de motivo.
+function pecaCorrecaoHTML(store, q, it, ordem) {
+  const ultima = it.respondida ? { escolha: it.escolha, acertou: it.acertou, ...(it.tentId ? { id: it.tentId, data: it.tentData } : {}) } : null;
+  return pecaPosResposta(store, q, ultima, { motivo: false, ordem: Array.isArray(ordem) ? ordem : null });
+}
+
 // Alternativas na correção (com gabarito). `ordem` = ordem de exibição (embaralho).
 function altsCorrecaoHTML(q, formato, it, ordem) {
   if (formato === "ce") {
@@ -983,6 +994,9 @@ function altsCorrecaoHTML(q, formato, it, ordem) {
       let tag = "";
       if (orig === q.gabarito) { cls = "alt correta"; tag = ` ${icone("check")}`; }
       else if (it.respondida && orig === it.escolha) { cls = "alt errada"; tag = ` ${icone("x")}`; }
+      // Onda 2: o porquê de cada alternativa, embaixo dela (com as letras na ordem desta prova).
+      const p = Array.isArray(q.porques) ? String(q.porques[orig] || "").trim() : "";
+      if (p) return `<div class="${cls} com-porque"><span class="alt-letra">${letra(pos)}</span><span class="alt-corpo"><span class="alt-txt">${esc(q.alternativas[orig])}</span><span class="alt-porque">${esc(letrasNaOrdem(p, ordemExib))}</span></span>${tag}</div>`;
       return `<div class="${cls}"><span class="alt-letra">${letra(pos)}</span> ${esc(q.alternativas[orig])}${tag}</div>`;
     })
     .join("") + justif;
@@ -1170,6 +1184,7 @@ function renderResultado(root, app, st, formato) {
             <div class="questao-meta">${formato === "ce" ? `<span class="mini-tag">Certo/Errado</span>` : ""}${seloBadge(q.selo, q.fonte)}${q.referencia ? `<span class="questao-ref-chip">${icone("paperclip")} ${esc(q.referencia)}</span>` : ""}</div>
             <div class="questao-enun"><b>${n + 1}.</b> ${esc(q.enunciado)} ${status}</div>
             <div class="questao-alts">${altsCorrecaoHTML(q, formato, it, ss.sim.ordens && ss.sim.ordens[q.id])}</div>
+            ${pecaCorrecaoHTML(store, q, it, ss.sim.ordens && ss.sim.ordens[q.id])}
           </div>`;
         })
         .join("")}
@@ -1181,7 +1196,9 @@ function renderResultado(root, app, st, formato) {
     notaAnimou = true;
   }
 
+  ligarPosResposta(root, store);
   bindActions(root, {
+    ...acoesPosResposta(store, app, { repintar: () => app.refresh() }),
     novo: () => {
       ss.sim = null;
       salvarSim(formato);
@@ -1306,6 +1323,7 @@ export function correcaoSimuladoHTML(app, registro) {
           <div class="questao-meta">${formato === "ce" ? `<span class="mini-tag">Certo/Errado</span>` : ""}${seloBadge(q.selo, q.fonte)}${q.referencia ? `<span class="questao-ref-chip">${icone("paperclip")} ${esc(q.referencia)}</span>` : ""}</div>
           <div class="questao-enun"><b>${n + 1}.</b> ${esc(q.enunciado)} ${status}</div>
           <div class="questao-alts">${altsCorrecaoHTML(q, formato, it, null)}</div>
+          ${pecaCorrecaoHTML(app.store, q, it, registro.ordens && registro.ordens[q.id])}
         </div>`;
     })
     .join("");

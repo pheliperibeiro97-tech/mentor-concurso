@@ -67,18 +67,14 @@ await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (u.includes("generativelanguage.googleapis.com")) {
     const corpo = r.request().postData() || "";
-    const ehRev = /QUESTÕES PARA RESOLUÇÃO ÀS CEGAS/.test(corpo);
+    // Onda 2: a revisão da IA que corrige (revisao-ia.js) substituiu a resolução às cegas; confirma tudo.
+    const ehRev = /A REVISAR \(JSON\)/.test(corpo);
     chamadas.push({ papel: ehRev ? "revisora" : "geradora", corpo });
     if (ehRev) {
       const parsed = JSON.parse(corpo);
       const userTxt = (parsed.contents || []).map((c) => (c.parts || []).map((x) => x.text || "").join("")).join("");
-      const idxJson = userTxt.indexOf("QUESTÕES PARA RESOLUÇÃO ÀS CEGAS (JSON):\n");
-      const qsEnv = JSON.parse(userTxt.slice(idxJson + "QUESTÕES PARA RESOLUÇÃO ÀS CEGAS (JSON):\n".length));
-      const pareceres = qsEnv.map((q) => {
-        const idxOrig = q.alternativas.findIndex((a) => /Correta_/.test(a));
-        const fMatch = FRASES_5.find((f) => q.enunciado.includes(f[1])) || FRASES_5[0];
-        return { idx: q.idx, resposta: idxOrig >= 0 ? idxOrig : 0, trechoProva: fMatch[0], problema: "nenhum", motivo: "" };
-      });
+      const lista = JSON.parse(userTxt.slice(userTxt.indexOf("A REVISAR (JSON):") + 17).trim());
+      const pareceres = lista.map((q) => ({ idx: q.idx, veredito: "ok", motivo: "confere (simulado)" }));
       return r.fulfill({
         status: 200,
         contentType: "application/json",

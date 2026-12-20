@@ -5,6 +5,7 @@
 // placar da sessão, cronômetro no chip com menu Progressivo/Regressivo/livre) e do
 // palco animado. As telas consumidoras precisam ligar os handlers de navegação
 // (`foco-anterior`/`foco-proximo`/`sair-foco`) e chamar `bindFocoCrono(map)`.
+import { esconderTooltip } from "../tooltip.js";
 import { icone } from "../icones.js";
 import { fmtMMSS } from "../util.js";
 import { cicloTab, ajustarAvisosFoco } from "../ui.js";
@@ -120,6 +121,7 @@ export function focoChromeKey(e, { root, bloquearNav = false } = {}) {
   if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable)) return "input";
   if (e.metaKey || e.ctrlKey || e.altKey) return "input"; // deixa atalhos do sistema passarem
   if (document.querySelector(".mm-overlay, .modal-overlay")) return "input";
+  if (e.key === "Escape" && document.querySelector(".fq-exib-pop:not([hidden])")) { e.preventDefault(); fecharExib(); return "stop"; }
   if (e.key === "Escape") {
     e.preventDefault();
     root.querySelector('[data-action="sair-foco"]')?.click();
@@ -170,7 +172,7 @@ function ligarDeslizarFoco() {
     const t = e.touches[0];
     const alvo = document.elementFromPoint(t.clientX, t.clientY);
     if (!alvo || !ov.contains(alvo)) return;
-    if (alvo.closest("input, textarea, select, button, a, [data-action], .fq-simmapa, .ler-art-corpo, .lf-corpo")) return;
+    if (alvo.closest("input, textarea, select, button, a, [data-action], .fq-simmapa, .ler-art-corpo, .lf-corpo, .pr-conversa, .pos-resp, .fq-exib-pop")) return;
     x0 = t.clientX; y0 = t.clientY; valido = true;
   }, { passive: true });
   document.addEventListener("touchend", (e) => {
@@ -253,6 +255,105 @@ function fonteHTML() {
     </div>`;
 }
 
+// ---- Exibição (Onda 3b): letra, largura e tela cheia num botão só ----
+// Largura: «Leitura» (o cartão estreito de sempre), «Ampla» (depois de responder, em tela de 1200 px ou mais, a
+// questão à esquerda e a correção, o comentário e a conversa à direita, cada coluna rolando sozinha) e «Tela
+// inteira» (ocupa a largura, com a linha de leitura limitada). Lembrada por aparelho, como a letra. Atalhos: L
+// troca a largura, T liga e desliga a tela cheia do sistema. Fica no <html> (data-fq-largura), como a escala.
+const CHAVE_LARGURA = "mentor_foco_largura_v1";
+export const LARGURAS_FOCO = [["leitura", "Leitura"], ["ampla", "Ampla"], ["inteira", "Tela inteira"]];
+let larguraFoco = "ampla";
+let exibLigada = false;
+function pintarLargura() {
+  document.documentElement.setAttribute("data-fq-largura", larguraFoco);
+  document.querySelectorAll("[data-foco-largura]").forEach((b) => { const on = b.dataset.focoLargura === larguraFoco; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); });
+}
+export function mudarLarguraFoco(v) {
+  const ids = LARGURAS_FOCO.map((x) => x[0]);
+  larguraFoco = ids.includes(v) ? v : ids[(ids.indexOf(larguraFoco) + 1) % ids.length];
+  try { localStorage.setItem(CHAVE_LARGURA, larguraFoco); } catch (_) { /* sem armazenamento */ }
+  pintarLargura();
+}
+const ehApp = () => typeof window !== "undefined" && !!(window.__TAURI_INTERNALS__ || window.__TAURI__);
+let telaCheiaApp = false;
+async function estaEmTelaCheia() {
+  if (ehApp()) { try { const { getCurrentWindow } = await import("@tauri-apps/api/window"); return await getCurrentWindow().isFullscreen(); } catch (_) { return telaCheiaApp; } }
+  return !!document.fullscreenElement;
+}
+async function pintarTelaCheia() {
+  const on = await estaEmTelaCheia();
+  document.querySelectorAll("[data-foco-telacheia]").forEach((b) => { b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); });
+}
+// Tela cheia do sistema (C16): no app de computador, a janela do Tauri; no navegador, a Fullscreen API. Sair do foco
+// devolve a janela ao tamanho de antes.
+export async function alternarTelaCheiaSistema(forcar = null) {
+  const on = forcar === null ? !(await estaEmTelaCheia()) : !!forcar;
+  try {
+    if (ehApp()) { const { getCurrentWindow } = await import("@tauri-apps/api/window"); await getCurrentWindow().setFullscreen(on); telaCheiaApp = on; }
+    else if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else if (!on && document.fullscreenElement) await document.exitFullscreen();
+  } catch (_) { /* o sistema recusou (ex.: sem gesto do usuário); o botão continua mostrando o estado real */ }
+  pintarTelaCheia();
+}
+// A dica do botão some enquanto o painel está aberto (ela cobria a linha «Letra»).
+function dicaDoBotao(btn, ligada) {
+  if (!btn) return;
+  if (!ligada && btn.hasAttribute("data-tip")) { btn.setAttribute("data-tip-guardada", btn.getAttribute("data-tip")); btn.removeAttribute("data-tip"); esconderTooltip(); }
+  if (ligada && btn.hasAttribute("data-tip-guardada")) { btn.setAttribute("data-tip", btn.getAttribute("data-tip-guardada")); btn.removeAttribute("data-tip-guardada"); }
+}
+function fecharExib() { document.querySelectorAll(".fq-exib-pop").forEach((pop) => { pop.hidden = true; const b = pop.closest(".fq-exib")?.querySelector(".fq-exib-btn"); b?.setAttribute("aria-expanded", "false"); dicaDoBotao(b, true); }); }
+function ligarExibicao() {
+  if (exibLigada || typeof document === "undefined") return;
+  exibLigada = true;
+  try { const v = localStorage.getItem(CHAVE_LARGURA); if (LARGURAS_FOCO.some((x) => x[0] === v)) larguraFoco = v; } catch (_) { /* sem armazenamento */ }
+  pintarLargura();
+  document.addEventListener("fullscreenchange", pintarTelaCheia);
+  // Sem data-action: os botões não passam pelo mapa de ações da tela (que redesenharia o cartão).
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest && e.target;
+    const abre = t && t.closest("[data-foco-exib]");
+    if (abre) {
+      e.preventDefault(); e.stopPropagation();
+      const pop = abre.closest(".fq-exib").querySelector(".fq-exib-pop");
+      const abrir = pop.hidden; fecharExib(); pop.hidden = !abrir; abre.setAttribute("aria-expanded", String(abrir)); dicaDoBotao(abre, !abrir);
+      if (abrir) { pintarLargura(); pintarTelaCheia(); }
+      return;
+    }
+    const lg = t && t.closest("[data-foco-largura]");
+    if (lg) { e.preventDefault(); e.stopPropagation(); mudarLarguraFoco(lg.dataset.focoLargura); return; }
+    const tc = t && t.closest("[data-foco-telacheia]");
+    if (tc) { e.preventDefault(); e.stopPropagation(); alternarTelaCheiaSistema(); return; }
+    if (t && !t.closest(".fq-exib")) fecharExib();
+    // Sair do foco devolve a janela ao tamanho de antes (a tela cheia do sistema é do foco).
+    if (t && t.closest('[data-action="sair-foco"]')) estaEmTelaCheia().then((on) => { if (on) alternarTelaCheiaSistema(false); });
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (!document.querySelector(".fc-foco") || e.ctrlKey || e.metaKey || e.altKey) return;
+    const el = e.target;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    if (document.querySelector(".mm-overlay, .modal-overlay")) return;
+    if (e.key === "Escape" && document.querySelector(".fq-exib-pop:not([hidden])")) { e.preventDefault(); e.stopImmediatePropagation(); fecharExib(); document.querySelector(".fq-exib-btn")?.focus(); return; }
+    const k = e.key.toLowerCase();
+    if (k === "l") { e.preventDefault(); e.stopPropagation(); mudarLarguraFoco(); return; }
+    if (k === "t") { e.preventDefault(); e.stopPropagation(); alternarTelaCheiaSistema(); }
+  }, true);
+}
+function exibicaoHTML({ fonte = true } = {}) {
+  return `<div class="fq-exib">
+      <button type="button" class="fq-chip fq-exib-btn" data-foco-exib aria-haspopup="true" aria-expanded="false" data-tip="Exibição: letra, largura e tela cheia (L troca a largura · T tela cheia)">${icone("monitor")}<span class="fq-exib-rot">Exibição</span></button>
+      <div class="fq-exib-pop" role="dialog" aria-label="Exibição" hidden>
+        ${fonte ? `<div class="fq-exib-linha"><span class="fq-exib-tit">Letra</span>${fonteHTML()}</div>` : ""}
+        <div class="fq-exib-linha"><span class="fq-exib-tit">Largura <kbd>L</kbd></span>
+          <div class="seg fq-exib-seg" role="radiogroup" aria-label="Largura">${LARGURAS_FOCO.map(([v, r]) => `<button type="button" role="radio" class="seg-btn${v === larguraFoco ? " is-on" : ""}" aria-checked="${v === larguraFoco}" data-foco-largura="${v}">${r}</button>`).join("")}</div>
+        </div>
+        <p class="fq-exib-dica">${fonte ? "Na Ampla e na Tela inteira, em tela grande, a correção e a conversa ficam ao lado da questão depois de responder." : "Na Tela inteira, o texto fica centrado numa linha confortável de ler."}</p>
+        <div class="fq-exib-linha"><span class="fq-exib-tit">Tela cheia do sistema <kbd>T</kbd></span>
+          <button type="button" class="fq-exib-switch" role="switch" aria-checked="false" data-foco-telacheia aria-label="Tela cheia do sistema"><span></span></button>
+        </div>
+      </div>
+    </div>`;
+}
+
 // ---- Markup do shell ----
 
 // Chip do cronômetro + menu de modo (Progressivo × Regressivo com presets 10/25 + livre).
@@ -323,6 +424,7 @@ function placarHTML(placar) {
 export function focoShellHTML({ idx, total, fim = false, mostrarNav = true, placar = null, placarExtra = "", centro, rodape, aria = "Modo foco", anim = "in", crono = true, acoesExtra = "", fonte = true }) {
   ligarTrapModoFoco(); // Fase 8: garante o focus-trap do overlay (idempotente)
   ligarFonteFoco(); // v0.27: tamanho da letra (idempotente; aplica a escala guardada)
+  ligarExibicao(); // Onda 3b: largura e tela cheia (idempotente; aplica a largura guardada)
   ligarDeslizarFoco(); // celular: deslizar ← → navega (idempotente)
   queueMicrotask(ajustarAvisosFoco); // aviso já na tela quando o palco é recriado
   const pctProg = total ? Math.round((Math.min(idx, total) / total) * 100) : 100;
@@ -342,7 +444,7 @@ export function focoShellHTML({ idx, total, fim = false, mostrarNav = true, plac
           ${nav ? `<button class="fq-nav" data-action="foco-proximo" data-tip="Próximo (→)">${icone("arrow-right")}</button>` : ""}
         </div>
         <div class="fq-top-acoes">
-          ${placarExtra}${placarHTML(placar)}${acoesExtra}${fonte ? fonteHTML() : ""}
+          ${placarExtra}${placarHTML(placar)}${acoesExtra}${exibicaoHTML({ fonte })}
           <button class="fq-chip fq-sair" data-action="sair-foco" data-tip="Sair (Esc)">${icone("x")}</button>
         </div>
       </header>

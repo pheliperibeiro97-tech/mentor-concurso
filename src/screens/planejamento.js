@@ -1,6 +1,6 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
 import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks, dicaInfo } from "../ui.js";
-import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO } from "../util.js";
+import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
@@ -309,7 +309,7 @@ export default function renderPlanejamento(root, app) {
           replanRefino = r;
         }
       } catch (e) {
-        toast("Não consegui refinar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui refinar agora. Verifique a conexão e tente de novo em instantes."), "erro");
       }
       refinandoAvulsas = false;
       app.refresh();
@@ -432,7 +432,7 @@ export default function renderPlanejamento(root, app) {
       try {
         planoRefino = await store.refinarPlanoIA(kept);
       } catch (e) {
-        toast("Não consegui refinar o plano agora. Verifique a conexão e tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui refinar o plano agora. Verifique a conexão e tente de novo em instantes."), "erro");
       }
       refinandoPlano = false;
       app.refresh();
@@ -490,7 +490,7 @@ export default function renderPlanejamento(root, app) {
         importDescartados = new Set();
         mostrarImport = false;
       } catch (e) {
-        toast("Não consegui estruturar o cronograma agora. Verifique a conexão e tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui estruturar o cronograma agora. Verifique a conexão e tente de novo em instantes."), "erro");
       }
       importando = false;
       app.refresh();
@@ -507,7 +507,7 @@ export default function renderPlanejamento(root, app) {
         importDescartados = new Set();
         mostrarImport = false;
       } catch (e) {
-        toast("Não consegui adaptar o cronograma agora. Verifique a conexão e tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui adaptar o cronograma agora. Verifique a conexão e tente de novo em instantes."), "erro");
       }
       importando = false;
       app.refresh();
@@ -1328,7 +1328,7 @@ export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
       app.navigate("planejamento");
     } catch (e) {
       estado.processandoSemana = false; rerender();
-      toast("Não consegui montar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+      toast(msgErro(e, "Não consegui montar agora. Verifique a conexão e tente de novo em instantes."), "erro");
     }
   };
   abrirJanelaFluxo({
@@ -1395,7 +1395,7 @@ export function abrirAdicionarTarefas(app, textoInicial = "", { aba } = {}) {
         } catch (e) {
           estado.extraindo = false;
           rerender();
-          return toast("Não consegui extrair as tarefas agora. Verifique a conexão e tente de novo em instantes.", "erro");
+          return toast(msgErro(e, "Não consegui extrair as tarefas agora. Verifique a conexão e tente de novo em instantes."), "erro");
         }
         estado.extraindo = false;
         rerender();

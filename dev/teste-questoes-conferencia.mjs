@@ -39,10 +39,13 @@ cai(com(mc.oculto, { enunciado: "Segundo o texto, quando começa o prazo?" }), "
 ok(Q.lerIndice(undefined, 4) === null && Q.lerIndice("", 4) === null && Q.lerIndice("2", 4) === 2 && Q.lerIndice(4, 4) === null, "lerIndice nunca presume a primeira");
 ok(Q.limparAlternativa("B) texto") === "texto" && Q.limparAlternativa("A posse direta") === "A posse direta", "tira a letra, não o artigo «A»");
 
-// 2) Apoio na fonte.
-cai(com(mc.oculto, { trecho: "" }), "fonte", /não indicou/, "sem trecho");
-cai(com(mc.oculto, { trecho: "O prazo do vício oculto é de cinco anos contados da compra" }), "fonte", /não está na fonte/, "trecho inventado");
-cai(com(mc.oculto, { justificativa: "É o que dispõe o art. 445 do Código Civil." }), "fonte", /art\. 445/, "artigo que a fonte não traz");
+// 2) Apoio na fonte: desde a Onda 2 (princípio 3, material é base e não teto) nada cai por não estar escrito
+// no material. Vira sinal para a revisão da IA, que confere a correção jurídica.
+const fica = (q, re, nome) => { const r = conf([q]); ok(r.aceitos.length === 1 && (r.aceitos[0].sinais || []).some((x) => re.test(x)), `${nome}: ${JSON.stringify(r.aceitos[0]?.sinais)} descartes ${JSON.stringify(r.descartados)}`); };
+ok(conf([com(mc.oculto, { trecho: "" })]).aceitos.length === 1, "sem trecho: a questão fica (o trecho é opcional)");
+fica(com(mc.oculto, { trecho: "O prazo do vício oculto é de cinco anos contados da compra" }), /não está escrito assim/, "trecho que o material não traz vira sinal");
+fica(com(mc.oculto, { justificativa: "É o que dispõe o art. 445 do Código Civil." }), /art\. 445/, "artigo que o material não traz vira sinal");
+ok(!(conf([mc.oculto]).aceitos[0].sinais || []).length, "questão apoiada no material não leva sinal");
 ok(Q.trechoLiteral("Art. 26 [...] § 3º Tratando-se de vício oculto, o prazo decadencial inicia-se", FONTE), "cabeçalho curto com reticências vale");
 ok(!Q.trechoLiteral("Art. 26 [...] § 3º", FONTE), "só cabeçalho não é apoio");
 ok(!Q.trechoLiteral("O fornecedor pode recusar atendimento às demandas dos consumidores.", FONTE), "trecho sem o «não» é recusado");
@@ -83,9 +86,11 @@ for (const x of ["FGV", "Vunesp 2023", "estilo da banca Cebraspe", "questões da
 ok(Q.temaSemBanca("Posse (FGV 2023)") === "Posse" && Q.temaSemBanca("Dolo") === "Dolo" && Q.temaSemBanca("Lei 8.112") === "Lei 8.112", "tema com matéria fica");
 
 // 7) O motor, com a IA simulada.
-const cfg = { iaProvider: "gemini", iaKey: "chave-falsa", iaModelo: "", banca: "FGV", cargo: "Juiz do TJXX" };
+const cfg = { iaProvider: "gemini", iaKey: "chave-falsa", iaModelo: "", _esperasInsistir: [10, 10], banca: "FGV", cargo: "Juiz do TJXX" };
 let pedidos = [], fila = [];
+let revisoesSF = 0; // Onda 4: a geração sem material termina com a revisão da IA que corrige; o simulador responde «sem parecer» e não a conta
 globalThis.fetch = async (url, o) => {
+  if (/professor revisor/.test(String(o && o.body))) { revisoesSF++; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }] }), { status: 200 }); }
   pedidos.push({ url: String(url), corpo: String(o && o.body) });
   const x = fila.shift();
   if (typeof x === "number") return new Response(JSON.stringify({ error: { message: "sem cota (simulado)" } }), { status: x });
@@ -100,7 +105,7 @@ const rodar = async (respostas, fn) => {
   return { itens, erro, lote, n: pedidos.length };
 };
 const gera = (n, extra = {}) => () => IA.gerarQuestoes(cfg, { texto: FONTE, contexto: "Direito do Consumidor", n, dificuldade: "medio", ...extra }); // nível: testes próprios em teste-niveis-variedade
-const ruim = com(mc.recusa, { trecho: "frase que a fonte não traz em lugar nenhum do seu texto" });
+const ruim = com(mc.recusa, { alternativas: mc.recusa.alternativas.slice(0, 3) }); // defeito mecânico (formato)
 
 let r = await rodar([{ questoes: [mc.oculto, mc.garantia] }], gera(2));
 ok(r.itens?.length === 2 && r.n === 1, "lote completo: um pedido só");
@@ -112,20 +117,19 @@ ok(/responseSchema/.test(pedidos[0].corpo), "pede a estrutura à API");
 
 r = await rodar([{ questoes: [mc.oculto, ruim] }, { questoes: [mc.garantia] }], gera(2));
 ok(r.itens?.length === 2 && r.n === 2 && r.lote.correcoes === 1, "uma correção completa o lote");
-ok(/CORREÇÃO/.test(pedidos[1].corpo) && /Gere 3 questões/.test(pedidos[1].corpo) && /não está na fonte/.test(pedidos[1].corpo), "a correção pede com sobra para o que falta e diz o defeito");
+ok(/CORREÇÃO/.test(pedidos[1]?.corpo) && /Gere 3 questões/.test(pedidos[1]?.corpo) && /3 alternativas/.test(pedidos[1]?.corpo), "a correção pede com sobra para o que falta e diz o defeito");
 
+// Pediu N, recebe N (princípio 4): a reposição continua enquanto progride, até o teto de rodadas.
 r = await rodar([{ questoes: [mc.oculto, ruim] }, { questoes: [ruim] }, { questoes: [mc.garantia] }], gera(2));
-ok(r.itens?.length === 1 && r.n === 2, "nunca mais de uma correção, e não completa com o que foi barrado");
+ok(r.itens?.length === 2 && r.n === 3, "a reposição não para na primeira correção: " + JSON.stringify({ n: r.n, len: r.itens?.length }));
+r = await rodar([{ questoes: [mc.oculto, ruim] }, ...Array(8).fill({ questoes: [ruim] })], gera(2));
 let plano = Q.avaliarQuestoes({ itens: r.itens, conferencias: r.lote.conferencias }, 2);
-ok(!plano.ok && /2 com citação ou norma que não está na fonte/.test(plano.descartes), "o plano pede decisão: " + plano.descartes);
+ok(r.itens?.length === 1 && r.n === 3 && !plano.ok && /formato/.test(plano.descartes), "duas rodadas seguidas sem nada novo param, e o plano diz o que faltou: " + JSON.stringify({ n: r.n, d: plano.descartes }));
 
-r = await rodar([{ questoes: [mc.oculto] }, { questoes: [] }, { questoes: [mc.garantia] }], async () => [...await gera(2)(), ...await gera(2)()]);
-ok(r.n === 3 && r.lote.correcoes === 1, "a correção é uma por LOTE, não por parte");
-
-r = await rodar([{ questoes: [mc.oculto] }, ...Array(12).fill(429)], gera(2));
+r = await rodar([{ questoes: [mc.oculto] }, ...Array(60).fill(429)], gera(2));
 plano = r.itens && Q.avaliarQuestoes({ itens: r.itens, conferencias: r.lote.conferencias }, 2);
-ok(r.itens?.length === 1 && plano && !plano.ok && /limite de uso/.test(plano.falha.motivo) && /peça de novo/.test(plano.falha.acao), "cota esgotada na correção: guarda a pronta e diz a falha");
-r = await rodar(Array(12).fill(429), gera(2));
+ok(r.itens?.length === 1 && plano && !plano.ok && /limite (de uso|por minuto)/.test(plano.falha.motivo) && /peça de novo/.test(plano.falha.acao), "cota esgotada na correção: guarda a pronta e diz a falha");
+r = await rodar(Array(60).fill(429), gera(2));
 ok(r.erro && r.erro.status === 429, "cota esgotada de início: erro, sem correção");
 
 r = await rodar([429, { questoes: [mc.oculto] }], gera(1));
@@ -145,6 +149,20 @@ ok(Q.avaliarQuestoes({ itens: [0, 0, 0, 1, 1].map((gabarito) => ({ gabarito })),
 
 r = await rodar(["isto não é JSON", { questoes: [mc.oculto] }], gera(1));
 ok(r.itens?.length === 1 && r.n === 2, "resposta ilegível conta como tentativa e é corrigida uma vez");
+// Resposta cortada pelo teto de saída (MAX_TOKENS): divide o pedido ao meio e repete, sem perguntar nada.
+{
+  const fAnt = globalThis.fetch; const corpos = []; let k = 0;
+  globalThis.fetch = async (url, o) => {
+    corpos.push(String(o.body)); k++;
+    if (k === 1) return new Response(JSON.stringify({ candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: '{"questoes":[{"trecho"' }] } }] }), { status: 200 });
+    const q = k === 2 ? [mc.oculto, mc.garantia] : [mc.recusa];
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questoes: q }) }] } }] }), { status: 200 });
+  };
+  const { fechar } = Q.abrirLote(); let rc = null;
+  try { rc = await gera(3)(); } finally { fechar(); globalThis.fetch = fAnt; }
+  const pedidosN = corpos.map((c) => Number((c.match(/Gere (\d+)/) || [0, 0])[1]));
+  ok(rc?.length === 3 && pedidosN[0] === 5 && pedidosN[1] === 3 && pedidosN[2] === 2, "resposta cortada: divide ao meio e completa: " + JSON.stringify({ len: rc?.length, pedidosN }));
+}
 r = await rodar(["nada", "nada"], gera(1));
 ok(r.erro && r.n === 2, "ilegível duas vezes: erro");
 
@@ -188,9 +206,9 @@ ok(!Q.corretaMaisLonga({ alternativas: ["A)   " + "a ".repeat(25) + "   ", "B) "
 r = await rodar([{ questoes: [longa] }, { questoes: [mc.oculto] }], gera(1));
 ok(r.itens?.length === 1 && r.n === 2, "correta longa aciona 1 correção e aceita questão equilibrada: " + JSON.stringify({ n: r.n, len: r.itens?.length }));
 ok(/extensão e detalhamento equivalentes/.test(pedidos[1].corpo), "pedido de correção traz orientação para equilibrar distratores");
-// Se a correção também falhar por tamanho, não faz 3ª chamada.
+// Se a correção também falhar por tamanho, tenta mais uma rodada (pediu N, recebe N).
 r = await rodar([{ questoes: [longa] }, { questoes: [longa] }, { questoes: [mc.oculto] }], gera(1));
-ok(r.itens?.length === 0 && r.n === 2 && r.lote.conferencias[0].descartados.every((d) => d.tipo === "tamanho"), "respeita teto de 1 correção mesmo se continuar falhando por tamanho");
+ok(r.itens?.length === 1 && r.n === 3, "segunda reposição completa o que a primeira não conseguiu: " + JSON.stringify({ n: r.n, len: r.itens?.length }));
 
 // gerarQuestoesSemFonte: sobra n+3 absorve até 3 descartes; com 4+ descartes retorna < n e avaliarQuestoes marca ok:false.
 const sfOk1 = { enunciado: "Qual distinção conceitual separa responsabilidade objetiva e subjetiva?", alternativas: ["A responsabilidade objetiva dispensa culpa do agente", "A responsabilidade subjetiva dispensa nexo causal", "A responsabilidade objetiva exige dolo direto", "Ambas dispensam a ocorrência de dano efetivo"], correta: 0 };
@@ -200,18 +218,21 @@ r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfOk1, sfOk2] 
 ok(r.itens?.questoes?.length === 2 && r.n === 1, "sem fonte: sobra n+3 absorve 3 descartes por tamanho sem chamada extra");
 r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, { questoes: [sfLonga(5), sfLonga(6)] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
 const avSF = Q.avaliarQuestoes({ itens: r.itens?.questoes || [], conferencias: r.lote.conferencias }, 2, "mc", "medio");
-ok(r.itens?.questoes?.length === 1 && r.n === 2 && r.lote.correcoes === 1 && !avSF.ok && /6 com a alternativa correta muito mais longa/.test(avSF.descartes), "sem fonte: faz 1 reposição e, se ainda faltar, retorna < n e avaliarQuestoes marca ok:false: " + JSON.stringify({ len: r.itens?.questoes?.length, n: r.n, ok: avSF.ok, d: avSF.descartes }));
+ok(r.itens?.questoes?.length === 1 && r.n === 3 && r.lote.correcoes === 2 && !avSF.ok && /muito mais longa/.test(avSF.descartes), "sem fonte (Onda 4): repõe em rodadas e para depois de duas sem nada novo; ainda faltando, retorna < n e avaliarQuestoes marca ok:false: " + JSON.stringify({ len: r.itens?.questoes?.length, n: r.n, ok: avSF.ok, d: avSF.descartes }));
+r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, { questoes: [sfLonga(5), sfLonga(6)] }, { questoes: [sfOk2] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
+ok(r.itens?.questoes?.length === 2 && r.n === 3 && revisoesSF > 0, "sem fonte (Onda 4, pediu N recebe N): a segunda rodada de reposição completa o que a primeira não conseguiu, e o lote passa pela revisão da IA: " + JSON.stringify({ len: r.itens?.questoes?.length, n: r.n }));
 
 // C/E nunca é descartado por tamanho, mesmo com afirmação/justificativa longas.
 const ceLongo = { trecho: T.oculto, afirmacao: "Tratando-se de vício oculto em produto ou serviço, o prazo decadencial inicia-se somente no momento em que ficar evidenciado o defeito, e não na data da entrega efetiva.", gabarito: "certo", justificativa: "Conforme a fonte, tratando-se de vício oculto, o prazo decadencial inicia-se no momento em que ficar evidenciado o defeito." };
 ok(confCE([ceLongo]).aceitos.length === 1, "C/E com afirmação longa nunca cai por tamanho");
 
-// 9) Buffer (fatiasDeChamada), cotas C/E, escolha de parte, pedido de 50 e sem fonte web/CE.
-ok(Q.fatiasDeChamada(1).join() === "3" && Q.fatiasDeChamada(5).join() === "7" && Q.fatiasDeChamada(10).join() === "14" && Q.fatiasDeChamada(20).join() === "25" && Q.fatiasDeChamada(25).join() === "25", "fatiasDeChamada (minFolga=2) respeita teto de 25");
-ok(Q.fatiasDeChamada(1, { minFolga: 3 }).join() === "4" && Q.fatiasDeChamada(5, { minFolga: 3 }).join() === "8" && Q.fatiasDeChamada(22, { minFolga: 3 }).join() === "25" && Q.fatiasDeChamada(24, { minFolga: 3 }).join() === "25", "fatiasDeChamada (minFolga=3) preserva >= n+3 até 22 e respeita teto de 25");
+// 9) Buffer (fatiasDeChamada): Onda 2, no máximo 8 itens por chamada (lote menor sai melhor e não corta).
+const F = (n, o) => Q.fatiasDeChamada(n, o).join();
+ok(F(1) === "3" && F(5) === "7" && F(6) === "8" && F(8) === "8", "fatiasDeChamada pequena: n + folga, teto 8: " + [F(1), F(5), F(6), F(8)]);
+ok(F(1, { minFolga: 3 }) === "4" && F(5, { minFolga: 3 }) === "8", "fatiasDeChamada com folga 3");
 const f30 = Q.fatiasDeChamada(30, { minFolga: 3 }), f50 = Q.fatiasDeChamada(50, { minFolga: 3 });
-ok(f30.join() === "21,21" && f30.every((x) => x <= 25) && f30.reduce((a, b) => a + b, 0) >= 30, "alvo 30 divide em blocos <= 25 com soma >= 30: " + f30);
-ok(f50.join() === "25,25" && f50.every((x) => x <= 25) && f50.reduce((a, b) => a + b, 0) >= 50, "alvo 50 divide em blocos <= 25 com soma >= 50: " + f50);
+ok(f30.every((x) => x <= 8) && f30.reduce((a, b) => a + b, 0) >= 30, "alvo 30 em blocos <= 8 com soma >= 30: " + f30);
+ok(f50.every((x) => x <= 8) && f50.reduce((a, b) => a + b, 0) >= 50, "alvo 50 em blocos <= 8 com soma >= 50: " + f50);
 
 // cotasReposicaoCE: 1 lado só e 2 lados com sobra par/ímpar (desempate determinístico).
 ok(JSON.stringify(Q.cotasReposicaoCE({ certo: 0, errado: 2 }, 4)) === '{"certo":0,"errado":4}', "reposição C/E com 1 lado faltando manda 100% da sobra para ele");
@@ -242,10 +263,10 @@ ok(Q.escolherParteReposicao(partesMock, [0, 1], new Map([[0, { aceitos: 1, desca
 ok(Q.escolherParteReposicao(partesMock, [0, 1], new Map([[0, { aceitos: 1, descartados: [{ tipo: "repeticao" }] }], [1, { aceitos: 1, descartados: [{ tipo: "fonte" }, { tipo: "copia" }] }]]), (nl) => nl[1]) === 3, "escolherParteReposicao: só fonte/repeticao/copia escolhe parte não lida");
 ok(Q.escolherParteReposicao(["p0", "p1"], [0, 1], new Map([[0, { aceitos: 2, descartados: [{ tipo: "repeticao" }] }], [1, { aceitos: 1, descartados: [{ tipo: "fonte" }] }]])) === 1, "escolherParteReposicao: todas lidas sem recuperáveis escolhe menor aceitos");
 
-// Insuficiência com pedido de 50: 2 blocos iniciais (<=25) + 2 blocos de reposição (<=25) = 4 chamadas, sem 3ª rodada.
-r = await rodar([{ questoes: [] }, { questoes: [] }, { questoes: [] }, { questoes: [] }, { questoes: [] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Direito administrativo", n: 50, formato: "mc" }));
+// Pedido de 50 que nada rende: blocos de até 8, e o laço para (duas rodadas seguidas sem nada novo).
+r = await rodar(Array(40).fill({ questoes: [] }), () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Direito administrativo", n: 50, formato: "mc" }));
 const pedNums = pedidos.map((p) => Number((p.corpo.match(/Gere (\d+)/) || [0, 0])[1]));
-ok(r.n === 4 && r.lote.correcoes === 1 && pedNums.length === 4 && pedNums.every((x) => x > 0 && x <= 25), "pedido de 50 insuficiente: 2 blocos iniciais + 2 de reposição (todos <=25), sem 3ª rodada: " + JSON.stringify({ n: r.n, pedNums }));
+ok(pedNums.length > 0 && pedNums.length < 40 && pedNums.every((x) => x > 0 && x <= 8), "pedido de 50 sem resultado: blocos <= 8 e para sozinho: " + JSON.stringify({ n: r.n, pedNums }));
 
 // gerarQuestoesSemFonte C/E (sem web): cotas explícitas na 1ª chamada, reposição só do lado faltante e extras equilibradas.
 const sfCE_C1 = { afirmacao: "A responsabilidade objetiva prescinde da prova de culpa do agente causador.", gabarito: "certo", justificativa: "Dispensa culpa." };
@@ -270,6 +291,7 @@ const filaWeb = [
   respWeb({ questoes: [sfOk2] }, ["https://exemplo.gov.br/a", "https://exemplo.gov.br/b"]),
 ];
 globalThis.fetch = async (url, o) => {
+  if (/professor revisor/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }] }), { status: 200 });
   pedidos.push({ url: String(url), corpo: String(o && o.body) });
   return new Response(JSON.stringify(filaWeb.shift()), { status: 200 });
 };
@@ -287,6 +309,7 @@ const filaWebCE = [
   respWeb({ itens: [sfCE_E1] }, []),
 ];
 globalThis.fetch = async (url, o) => {
+  if (/professor revisor/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }] }), { status: 200 });
   pedidos.push({ url: String(url), corpo: String(o && o.body) });
   return new Response(JSON.stringify(filaWebCE.shift()), { status: 200 });
 };

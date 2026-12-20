@@ -5,7 +5,6 @@
 // de transparência e orçamento da revisão cega no maior lote permitido pela interface (n = 30).
 import * as S from "../src/selecao-escopo.js";
 import * as Q from "../src/questoes-conferencia.js";
-import * as R from "../src/revisao-cega.js";
 import { consolidarMultiParaQuestoes } from "../src/fontes-multi.js";
 
 const falhas = [];
@@ -52,6 +51,10 @@ ok(limpo.retirouSumario === true && !/1\. Dos Vícios \.\.\.\.\.\./.test(limpo.t
   "limparFonteParaSelecao remove sumário e marca retirouSumario=true");
 ok(limpo.texto.includes("noventa dias para fornecimento de serviço e de produtos duráveis"), "teoria legítima preservada após limpeza");
 
+// Os casos abaixo testam o ALGORITMO de seleção numa régua fixa de 24 mil (passada como parâmetro). O valor do app
+// subiu para 60 mil na Onda 4 (5.1): o comportamento é o mesmo em qualquer régua.
+const LIM = 24000;
+ok(S.LIMITE_ESCOPO_INTEIRO_QUESTOES === 60000, "Onda 4 (5.1): o material vai inteiro até 60 mil");
 // 3. Escopo <= 24.000 chars vai inteiro em 1 bloco
 const escPeq = S.selecionarEscopoQuestoes(limpo.texto, {
   retirouQuestoes: limpo.retirouQuestoes,
@@ -68,10 +71,10 @@ const docCaps = [
   mkCap("3. Do Abatimento de Preço", "O consumidor pode optar pelo abatimento proporcional do preço quando não sanado o vício no prazo legal de trinta dias. ", 90),
   mkCap("4. Da Prescrição Civil TJSP 2023", "Prescreve em três anos a pretensão de reparação civil. A interrupção da prescrição somente poderá ocorrer uma vez. ", 90),
 ].join("\n\n");
-ok(docCaps.length > S.LIMITE_ESCOPO_INTEIRO_QUESTOES, "fixture de capítulos excede 24.000 chars");
+ok(docCaps.length > LIM, "fixture de capítulos excede 24.000 chars");
 
-const selCap = S.selecionarEscopoQuestoes(docCaps, { topico: "Prescrição civil", limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES });
-ok(selCap.modoCobertura === "capitulos" && selCap.partes.length === 1 && selCap.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES,
+const selCap = S.selecionarEscopoQuestoes(docCaps, { topico: "Prescrição civil", limite: LIM });
+ok(selCap.modoCobertura === "capitulos" && selCap.partes.length === 1 && selCap.texto.length <= LIM,
   `seleção por capítulos respeita 24.000 chars (${selCap.texto.length})`);
 ok(selCap.nomesSecoes.some((n) => /Prescrição/.test(n)), "capítulo mais relevante ao tópico foi selecionado");
 ok(!/FGV|2024|TJSP|2023/.test(selCap.texto), "rótulos [Seção: ...] sanitizados por D5 no payload enviado à IA");
@@ -98,14 +101,14 @@ const capGigante = [
   "CAPÍTULO II - Notas Finais",
   "Considerações breves de encerramento sobre a disciplina das obrigações no direito privado. ".repeat(5),
 ].join("\n\n");
-const selGig = S.selecionarEscopoQuestoes(capGigante, { topico: "Obrigações de fazer", limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES });
-ok(selGig.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES && selGig.texto.includes("Abertura essencial do capítulo"),
+const selGig = S.selecionarEscopoQuestoes(capGigante, { topico: "Obrigações de fazer", limite: LIM });
+ok(selGig.texto.length <= LIM && selGig.texto.includes("Abertura essencial do capítulo"),
   "capítulo único > 24.000 chars preserva abertura e respeita limite");
 
 // 6. Texto longo sem títulos reconhecíveis -> fallback amostra espalhada
 const textoSemTitulos = "A responsabilidade civil objetiva dispensa a demonstração de culpa do agente nos casos especificados em lei ou quando a atividade normalmente desenvolvida implicar risco para os direitos de outrem. ".repeat(180);
-const selAmostra = S.selecionarEscopoQuestoes(textoSemTitulos, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES });
-ok(selAmostra.modoCobertura === "amostra" && selAmostra.partes.length === 1 && selAmostra.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES,
+const selAmostra = S.selecionarEscopoQuestoes(textoSemTitulos, { limite: LIM });
+ok(selAmostra.modoCobertura === "amostra" && selAmostra.partes.length === 1 && selAmostra.texto.length <= LIM,
   "texto > 24.000 sem títulos cai em modoCobertura='amostra' dentro do limite");
 
 // 7. Consolidação multi-fontes sanitiza [Fonte: ...] por D5 sem alterar nomes salvos
@@ -117,8 +120,8 @@ const escMulti = {
     { fonte: { id: "doc:3", titulo: "Resumo Extra VUNESP 2022" }, texto: "A interrupção da prescrição ocorre uma única vez. ".repeat(220) },
   ],
 };
-const consMulti = consolidarMultiParaQuestoes(escMulti, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES });
-ok(consMulti.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES && consMulti.fontesTotal === 3 && consMulti.fontesUsadas === 2 && consMulti.fontesFora.length === 1,
+const consMulti = consolidarMultiParaQuestoes(escMulti, { limite: LIM });
+ok(consMulti.texto.length <= LIM && consMulti.fontesTotal === 3 && consMulti.fontesUsadas === 2 && consMulti.fontesFora.length === 1,
   "consolidarMultiParaQuestoes respeita 24.000 chars e informa fontes usadas e fora: " + JSON.stringify({ len: consMulti.texto.length, u: consMulti.fontesUsadas, fora: consMulti.fontesFora }));
 ok(!/FGV|CESPE|TJSP|VUNESP|2024|2023|2022/.test(consMulti.texto) && /Lei 8\.078\/1990/.test(consMulti.texto) && /Art\. 206 CC/.test(consMulti.texto),
   "rótulos [Fonte: ...] sanitizados por D5 preservando referências legais");
@@ -139,36 +142,7 @@ ok(/2 de 5 capítulos: Cap 1, Cap 2/.test(tCap) && /sem as questões de prova re
 ok(/amostra, não o material inteiro/.test(tAmo), "texto de amostra deixa explícito que não é o material inteiro: " + tAmo);
 ok(/Fontes usadas: 2 de 3 \(fora deste lote: Resumo Extra\)/.test(tMul), "texto multi informa fontes fora: " + tMul);
 
-// 9. Maior lote permitido pela interface (n = 30) com fonte de 24.000 chars na revisão cega:
-// contabiliza OVERHEAD_PROVEDOR_REVISAO, respeita TETO_PAYLOAD_REVISAO_CEGA, zero truncamento silencioso,
-// itens excedentes ficam nao_revisada e resumo.parcial === true.
-const fonte24k = "O direito de reclamar pelos vícios aparentes caduca em noventa dias para produtos duráveis. ".repeat(260).slice(0, S.LIMITE_ESCOPO_INTEIRO_QUESTOES);
-const tit30 = Array.from({ length: 30 }, (_, i) => ({
-  enunciado: `Questão ${i + 1} do maior lote da interface sobre o prazo decadencial para reclamação de vício aparente em produto durável no caso concreto.`,
-  alternativas: [
-    "Alternativa A descrevendo o prazo decadencial de noventa dias para produtos duráveis.",
-    "Alternativa B descrevendo o prazo decadencial de trinta dias para produtos duráveis.",
-    "Alternativa C descrevendo o prazo decadencial de cento e oitenta dias para produtos duráveis.",
-    "Alternativa D descrevendo o prazo decadencial de um ano para produtos duráveis.",
-  ],
-  gabarito: 0,
-  _parteIdx: 0,
-  geracao: { nivelPedido: "medio", modalidadePedido: "lei_seca", checagem: Q.checagemFeita(true) },
-}));
-const pay30 = R.montarPayloadRevisaoCega(tit30, [], [fonte24k], { formato: "mc" });
-ok(pay30.totalChars <= R.TETO_PAYLOAD_REVISAO_CEGA && pay30.enviadas.length > 0 && pay30.omitidas.length > 0,
-  `n=30 + fonte 24k respeita teto (${pay30.totalChars} <= ${R.TETO_PAYLOAD_REVISAO_CEGA}), enviadas=${pay30.enviadas.length}, omitidas=${pay30.omitidas.length}`);
-ok(pay30.user.includes(fonte24k), "fonte de 24.000 chars incluída inteira na revisora sem truncamento silencioso");
-const cls30 = R.classificarRevisaoCega(
-  pay30.enviadas,
-  pay30.enviadas.map((e) => ({ idx: e.idx, resposta: 0, trechoProva: "caduca em noventa dias para produtos duráveis", problema: "nenhum", motivo: "" })),
-  "mc",
-);
-const ap30 = R.aplicarRevisaoCega(tit30, [], { enviadas: pay30.enviadas, omitidas: pay30.omitidas, classificacoes: cls30, formato: "mc", executada: true });
-ok(ap30.resumo.parcial === true && ap30.resumo.naoRevisadas === pay30.omitidas.length && ap30.resumo.revisadas === pay30.enviadas.length,
-  "em n=30 com omitidas, resumo marca parcial=true e contabiliza exatamente as não revisadas: " + JSON.stringify(ap30.resumo));
-ok(/não revisada/.test(Q.resumoRevisaoCegaLote(ap30.resumo)),
-  "resumoRevisaoCegaLote informa explicitamente as questões não revisadas em lote parcial");
+// 9. (Onda 2) A revisão às cegas saiu; a revisão da IA que corrige é testada em teste-revisao-ia.mjs.
 
 // 10. D5 no caminho de material inteiro <= 24.000 chars: cabeçalho identificador no corpo é limpo preservando Lei 8.078/1990
 const textoComCabD5 = [
@@ -190,8 +164,8 @@ const consBlocos = S.consolidarBlocosDocParaQuestoes([
   { titulo: "1. Vícios FGV 2024", texto: "BLOCO_UM_CONTEUDO. Os fornecedores respondem solidariamente pelos vícios de qualidade. ".repeat(110) },
   { titulo: "2. Decadência na Lei 8.078/1990", texto: "BLOCO_DOIS_CONTEUDO. O direito de reclamar caduca em noventa dias para produtos duráveis. ".repeat(110) },
   { titulo: "3. Prescrição TJSP 2023", texto: "BLOCO_TRES_CONTEUDO. Prescreve em três anos a pretensão de reparação civil. ".repeat(110) },
-], { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES, totalBlocosDoc: 5 });
-ok(consBlocos.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES && consBlocos.cobertura.secoesUsadas === 3 && consBlocos.cobertura.totalSecoes === 5
+], { limite: LIM, totalBlocosDoc: 5 });
+ok(consBlocos.texto.length <= LIM && consBlocos.cobertura.secoesUsadas === 3 && consBlocos.cobertura.totalSecoes === 5
   && consBlocos.texto.includes("BLOCO_UM_CONTEUDO") && consBlocos.texto.includes("BLOCO_DOIS_CONTEUDO") && consBlocos.texto.includes("BLOCO_TRES_CONTEUDO")
   && !/FGV|2024|TJSP|2023/.test(consBlocos.texto) && /Lei 8\.078\/1990/.test(consBlocos.texto),
   "consolidarBlocosDocParaQuestoes reúne 3 blocos em 1 payload <= 24k preservando todos os blocos e D5");
@@ -235,44 +209,12 @@ const qCompInventada = {
   trecho: "O fabricante responde independentemente de culpa. [...] Frase completamente inventada que não existe na fonte.",
 };
 const confCompBarrada = Q.conferirItens([qCompInventada], { formato: "mc", fonte: fonteComp, n: 1, dificuldade: "medio" });
-ok(confCompBarrada.aceitos.length === 0, "trecho composto com uma das frases inventada é rejeitado por trechoLiteral");
+// Onda 2 (princípio 3): trecho que não está escrito igual no material não derruba a questão; vira sinal
+// para a revisão da IA, que confere a correção jurídica.
+ok(confCompBarrada.aceitos.length === 1 && (confCompBarrada.aceitos[0].sinais || []).some((x) => /não está escrito assim/.test(x)),
+  "trecho composto com uma frase que não está no material: a questão fica e leva o sinal à revisão da IA");
 
-// 14. Regressão anti-absolutos indevidos (Rodada 3: "O fabricante responde sempre")
-ok(/sempre.*extrapolando condi/i.test(R.systemRevisaoCega("mc")) && /sempre.*extrapolando condi/i.test(R.systemRevisaoCega("ce")),
-  "systemRevisaoCega (MC e C/E) orienta a sinalizar absolutos indevidos que extrapolem condições/exceções da fonte");
-
-const qAbsolutoIndevido = {
-  enunciado: "Quanto à responsabilidade pelo fato do produto, assinale a alternativa correta.",
-  alternativas: [
-    "O fabricante responde sempre pelos danos alegados pelo consumidor.",
-    "O fabricante responde apenas se provada sua negligência grave.",
-    "O profissional liberal responde independentemente da verificação de culpa.",
-    "O fabricante não responde por defeitos de fabricação em produtos importados.",
-  ],
-  gabarito: 0,
-  _parteIdx: 0,
-};
-const envAbs = R.montarPayloadRevisaoCega([qAbsolutoIndevido], [], [fonteComp], { formato: "mc" });
-const clAbs = R.classificarRevisaoCega(envAbs.enviadas, [
-  {
-    idx: 0,
-    resposta: 0,
-    trechoProva: "O fabricante, o produtor, o construtor e o importador respondem, independentemente da existência de culpa, pela reparação dos danos causados aos consumidores.",
-    problema: "sem_apoio",
-    motivo: "A alternativa usa 'sempre', extrapolando a regra da fonte que limita a responsabilidade aos danos causados por defeitos e admite excludentes.",
-  },
-], { formato: "mc" });
-const apAbs = R.aplicarRevisaoCega([qAbsolutoIndevido], [], {
-  enviadas: envAbs.enviadas,
-  omitidas: envAbs.omitidas,
-  classificacoes: clAbs,
-  formato: "mc",
-  executada: true,
-});
-ok(clAbs.get(0)?.status === "sinal_atencao"
-  && apAbs.titulares[0].geracao.revisaoCega.status === "sinalizada"
-  && apAbs.resumo.sinalizadas === 1 && apAbs.resumo.revisadas === 1,
-  "parecer da revisora marcando 'sem_apoio' por absoluto indevido ('sempre') gera sinal_atencao/sinalizada e nunca concordou");
+// 14. (Onda 2) O absoluto indevido («sempre») agora é conferido pela revisão da IA (teste-revisao-ia.mjs).
 
 // 15. Regressão de 40 blocos (e 60 blocos) em consolidarBlocosDocParaQuestoes:
 // garante texto.length <= 24.000 (descontando cabeçalhos e separadores) e cobertura exata sem omissão silenciosa.
@@ -281,8 +223,8 @@ const blocos40 = Array.from({ length: 40 }, (_, i) => ({
   texto: `MARCA_BLOCO_${String(i + 1).padStart(2, "0")}. `.repeat(1) +
     `O devedor responde pelos prejuízos a que sua mora der causa, mais juros e atualização monetária. `.repeat(14),
 }));
-const cons40 = S.consolidarBlocosDocParaQuestoes(blocos40, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES, totalBlocosDoc: 40 });
-ok(cons40.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES,
+const cons40 = S.consolidarBlocosDocParaQuestoes(blocos40, { limite: LIM, totalBlocosDoc: 40 });
+ok(cons40.texto.length <= LIM,
   `40 blocos respeitam limite <= 24.000 (veio ${cons40.texto.length})`);
 ok(cons40.cobertura.secoesUsadas + cons40.cobertura.secoesFora === 40,
   `40 blocos: usadas (${cons40.cobertura.secoesUsadas}) + fora (${cons40.cobertura.secoesFora}) === 40`);
@@ -305,9 +247,9 @@ const blocos60 = Array.from({ length: 60 }, (_, i) => ({
   titulo: `Capítulo ${String(i + 1).padStart(2, "0")} — Obrigações`,
   texto: `MARCA60_${String(i + 1).padStart(2, "0")}. ` + "A obrigação de dar coisa certa abrange os acessórios dela embora não mencionados. ".repeat(12),
 }));
-const cons60 = S.consolidarBlocosDocParaQuestoes(blocos60, { limite: S.LIMITE_ESCOPO_INTEIRO_QUESTOES, totalBlocosDoc: 60 });
+const cons60 = S.consolidarBlocosDocParaQuestoes(blocos60, { limite: LIM, totalBlocosDoc: 60 });
 const txtCob60 = Q.coberturaLote(cons60.cobertura);
-ok(cons60.texto.length <= S.LIMITE_ESCOPO_INTEIRO_QUESTOES && cons60.cobertura.secoesFora > 0
+ok(cons60.texto.length <= LIM && cons60.cobertura.secoesFora > 0
   && cons60.cobertura.cortouCapitulo === true
   && cons60.cobertura.secoesUsadas + cons60.cobertura.secoesFora === 60
   && cons60.cobertura.nomesSecoes.every((n) => cons60.texto.includes(`MARCA60_${n.match(/\d{2}/)[0]}`))

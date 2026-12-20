@@ -128,11 +128,15 @@ const rotuloPe = (p) => p.locator(".replan-panel .pv-pe .btn-primary").innerText
 
   // 3. Falha da IA: aviso, lista intacta, botão de volta.
   modo = "erro";
+  // Onda 5 (§7): o sistema insiste sozinho antes de desistir (aqui, com esperas curtas) e o aviso diz o motivo real.
+  await p.evaluate(() => { window.app.store.get().config._esperasInsistir = [100, 100]; });
   await abrirPainel(p);
   const nL = await pan.locator(".pv-item").count();
-  await pan.locator('[data-action="refinar-avulsas"]').click(); await p.waitForTimeout(1500);
-  const tErr = await p.locator(".toast").last().innerText().catch(() => "");
-  ok("Falha da IA: aviso, lista intacta e botão disponível de novo", /Não consegui refinar/.test(tErr) && (await pan.locator(".pv-item").count()) === nL && (await pan.locator('[data-action="refinar-avulsas"]').count()) === 1 && (await pan.locator(".replan-ia").count()) === 0, tErr);
+  await pan.locator('[data-action="refinar-avulsas"]').click();
+  await p.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => /insistir|Não consegui refinar|fora do ar|Confira/.test(t.textContent) && !/Tento de novo sozinho/.test(t.textContent)), null, { timeout: 90000 }).catch(() => {});
+  await p.waitForTimeout(400);
+  const tErr = [...(await p.locator(".toast").allInnerTexts())].filter((t) => !/Tento de novo sozinho/.test(t)).pop() || "";
+  ok("Falha da IA: aviso com o motivo real, lista intacta e botão disponível de novo", /insistir|Não consegui refinar|Confira/.test(tErr) && (await pan.locator(".pv-item").count()) === nL && (await pan.locator('[data-action="refinar-avulsas"]').count()) === 1 && (await pan.locator(".replan-ia").count()) === 0, tErr);
   modo = "ok";
   await p.evaluate(() => document.querySelector('[data-action="cancelar-replan"]')?.click()); await p.waitForTimeout(300);
 

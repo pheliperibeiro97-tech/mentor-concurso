@@ -3,7 +3,7 @@
 // Criar cards em abas (um cartão, vários/Anki, das minhas questões); gerar com IA pelo Estúdio
 // de geração (botão próprio na barra). Revisão filtrável por disciplina/tópicos.
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico } from "../ui.js";
-import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario } from "../util.js";
+import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import * as sm2 from "../sm2.js";
 import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, Onda 7)
@@ -13,6 +13,7 @@ import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from ".
 import { focoShellHTML, bindFocoCrono, focoChromeKey, teclaDoControle, ligarTickCrono } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import * as crono from "../cronometro.js";
+import { conversaHTML, acoesPosResposta, ligarPosResposta, comentarioAutomaticoLigado } from "../pos-resposta.js";
 
 let revelado = false;
 let focoAtivo = false; // modo Foco: quiz imersivo em tela cheia (usa a fila filtrada atual)
@@ -24,6 +25,19 @@ let editandoId = null;
 const filtroRev = { sel: [], aberto: false }; // multi-tópico da revisão
 let filtroTipo = "todos"; // todos | qa | afirmacao (C/E)
 let perguntandoMotivoId = null; // após "Errei": pergunta o motivo (1 toque) antes de avançar
+// Onda 6 (seção 8, decisão do usuário): esqueceu o cartão → a IA explica sozinha, no painel do motivo.
+// cardId → "comentando" | "feito" | { erro }. Uma vez por cartão na sessão.
+const fcAutoComent = new Map();
+function explicacaoNoMotivoHTML(c) {
+  if (c.comentarioIA) return `<div class="fc-motivo-expl">${explicacaoIAHTML(c.comentarioIA)}</div>`;
+  const a = fcAutoComent.get(c.id);
+  if (a === "comentando") return `<div class="fc-motivo-expl ia-comentario pr-coment-auto" role="status" aria-live="polite">
+      <div class="pr-coment-auto-topo">${icone("sparkles")} <span>A IA está explicando este cartão…</span></div>
+      <div class="skel-doc" aria-hidden="true"><span class="skel skel-ln" style="width:90%"></span><span class="skel skel-ln" style="width:70%"></span></div>
+    </div>`;
+  if (a && a.erro) return `<p class="small pr-coment-falhou">${icone("triangle-alert")} ${esc(a.erro)}</p>`;
+  return "";
+}
 let puladosSessao = new Set(); // ids pulados nesta sessão (voltam depois)
 let mostrarExport = false; // painel de exportação Anki (oculto até clicar)
 let podeDesfazer = false; // ha nota para desfazer nesta sessao (store.podeDesfazerRevisao)
@@ -296,7 +310,9 @@ export default function renderFlashcards(root, app) {
     if (alvo) requestAnimationFrame(() => requestAnimationFrame(() => alvo.scrollIntoView({ behavior: "smooth", block: "center" })));
   }
 
+  ligarPosResposta(root, store);
   bindActions(root, {
+    ...acoesPosResposta(store, app, { repintar: () => (focoAtivo ? atualizarFocoFlash(root, store) : app.refresh()) }),
     imprimir: async () => {
       // Respeita os filtros da tela (tópico + tipo); oferece "frente e verso" ou "só a frente".
       const cards = st.flashcards.filter((c) => questaoNoFiltro(c, filtroRev.sel) && tipoNoFiltro(c, filtroTipo));
@@ -405,13 +421,23 @@ export default function renderFlashcards(root, app) {
       // está no DOM). Fora do foco, re-renderiza normalmente.
       if (focoAtivo) {
         const card = root.querySelector(".fq-card");
-        if (card) { card.classList.add("is-flipped"); return; }
+        if (card) {
+          card.classList.add("is-flipped");
+          // Onda 3b: a conversa já começada deste cartão aparece embaixo dele (fora do cartão que gira).
+          const c = store.get().flashcards.find((x) => x.id === card.dataset.id);
+          if (c && !card.parentElement.querySelector(".fq-card-conversa")) {
+            const html = conversaHTML(store, { tipo: "flashcard", id: c.id }, { placeholder: "Pergunte sobre este cartão…" });
+            if (html) card.insertAdjacentHTML("afterend", `<div class="fq-card-conversa">${html}</div>`);
+          }
+          return;
+        }
       }
       app.refresh();
     },
     // Volta à pergunta (desvira o card) — no foco anima sem re-render.
     "voltar-pergunta": () => {
       revelado = false;
+      root.querySelector(".fq-card-conversa")?.remove();
       if (focoAtivo) {
         const card = root.querySelector(".fq-card");
         if (card) { card.classList.remove("is-flipped"); return; }
@@ -475,6 +501,17 @@ export default function renderFlashcards(root, app) {
         // "Errei": o card já entrou no Caderno; pergunta o motivo (1 toque) antes de avançar.
         if (q === 0) {
           perguntandoMotivoId = id;
+          const card0 = store.get().flashcards.find((x) => x.id === id);
+          if (card0 && !card0.comentarioIA && !fcAutoComent.has(id) && store.iaDisponivel() && comentarioAutomaticoLigado(store)) {
+            fcAutoComent.set(id, "comentando");
+            store.comentarFlashcardIA(id)
+              .then(() => fcAutoComent.set(id, "feito"))
+              .catch((e) => fcAutoComent.set(id, { erro: msgErro(e, "Não consegui explicar agora.") }))
+              .finally(() => {
+                if (perguntandoMotivoId !== id) return; // a pessoa já seguiu: a explicação fica guardada no cartão
+                if (focoAtivo) atualizarFocoFlash(root, store); else app.refresh();
+              });
+          }
           if (focoAtivo) atualizarFocoFlash(root, store); else app.refresh();
           return;
         }
@@ -915,6 +952,7 @@ function quizCardHTML(st, c) {
         <div class="fq-back-topo">
           <span class="fq-back-rot">${icone("corner-down-right")} Resposta</span>
           <button class="btn btn-ia btn-sm" data-action="comentar-fc" data-id="${c.id}" data-tip="A IA explica este cartão para tirar a sua dúvida. Atalho: C">${icone("sparkles")} Comentar com IA</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="pr-abrir-conversa" data-tipo="flashcard" data-id="${c.id}" data-tip="Converse com a IA sobre este cartão: tire dúvidas, peça exemplos, pergunte "e se…".">${icone("message-square")} Perguntar à IA${(() => { const n = (store.conversaDe("flashcard", c.id)?.mensagens || []).length; return n ? ` <span class="pr-badge">${n}</span>` : ""; })()}</button>
         </div>
         <div class="fq-back-corpo">
           <div class="fq-back-pergunta">${esc(c.frente)}</div>
@@ -924,7 +962,8 @@ function quizCardHTML(st, c) {
         </div>
         <div class="fq-notas">${notas}</div>
       </div>
-    </div>`;
+    </div>
+    ${revelado ? `<div class="fq-card-conversa">${conversaHTML(store, { tipo: "flashcard", id: c.id }, { placeholder: "Pergunte sobre este cartão…" })}</div>` : ""}`;
 }
 
 // O desfazer mora FORA do cartão, de propósito. Dentro da face de trás ele só existia enquanto
@@ -940,6 +979,7 @@ function quizMotivoHTML(st, c) {
     <div class="fq-panel fq-panel-motivo">
       <div class="fq-motivo-selo">${icone("flag")} Anotado no Caderno de Erros</div>
       <div class="fq-q fq-q-sm">${esc(c.frente)}</div>
+      ${explicacaoNoMotivoHTML(c)}
       <div class="fq-motivo-q">Por que você errou?</div>
       <div class="fc-motivo-chips fq-motivo-chips">
         ${MOTIVOS_ERRO.map((m, i) => `<button class="fc-motivo-chip" data-action="motivo-fc" data-id="${c.id}" data-motivo="${esc(m)}" data-tip="Atalho ${i + 1}">${esc(m)}</button>`).join("")}
@@ -974,6 +1014,7 @@ function motivoPanelHTML(st, c) {
     <div class="card fc-motivo">
       <div class="fc-motivo-head">${icone("flag")} Anotado no Caderno de Erros${vinc ? ` · <b>${esc(vinc)}</b>` : ""}</div>
       <div class="fc-motivo-frente">${esc(c.frente)}</div>
+      ${explicacaoNoMotivoHTML(c)}
       <div class="fc-motivo-q">Por que você errou?</div>
       <div class="fc-motivo-chips">
         ${MOTIVOS_ERRO.map((m, i) => `<button class="fc-motivo-chip" data-action="motivo-fc" data-id="${c.id}" data-motivo="${esc(m)}" data-tip="Atalho ${i + 1}"><span class="fc-motivo-num">${i + 1}</span> ${esc(m)}</button>`).join("")}
@@ -1011,8 +1052,10 @@ function cardRevisaoHTML(st, c) {
              <div class="fc-atalhos muted small">${icone("keyboard")} <b>1 a 4</b> nota · <b>Espaço</b> vira · <b>Z</b> desfaz</div>
              <div class="fc-extra">
                <button class="btn btn-ia btn-sm" data-action="comentar-fc" data-id="${c.id}" data-tip="A IA explica este cartão para tirar a sua dúvida.">${icone("sparkles")} Comentar com IA</button>
+               <button type="button" class="btn btn-ghost btn-sm" data-action="pr-abrir-conversa" data-tipo="flashcard" data-id="${c.id}" data-tip="Converse com a IA sobre este cartão: tire dúvidas, peça exemplos, pergunte "e se…".">${icone("message-square")} Perguntar à IA${(() => { const n = (store.conversaDe("flashcard", c.id)?.mensagens || []).length; return n ? ` <span class="pr-badge">${n}</span>` : ""; })()}</button>
                ${c.fonte && (c.fonte.tipo === "lei" || c.fonte.tipo === "juris") ? `<button class="btn btn-ghost btn-sm" data-action="fc-abrir-artigo" data-ref="${esc(c.fonte.titulo || "")}" data-tipo="${c.fonte.tipo}" data-tip="Abrir o artigo de origem na ${c.fonte.tipo === "juris" ? "Jurisprudência" : "Lei Seca"}.">${icone("book-open")} Abrir artigo</button>` : ""}
-             </div>`
+             </div>
+             ${conversaHTML(store, { tipo: "flashcard", id: c.id }, { placeholder: "Pergunte sobre este cartão…" })}`
           : `<button class="btn btn-primary btn-lg" data-action="revelar">Mostrar resposta</button>
              <div class="fc-atalhos muted small">${icone("keyboard")} <b>Espaço</b> para mostrar</div>`
       }

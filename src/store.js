@@ -24,8 +24,10 @@ import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, di
 import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
-import { limparTransitoriosRevisao } from "./revisao-cega.js";
-import { novaExplicacao } from "./explicacao-ia.js";
+import { limparTransitoriosRevisao } from "./revisao-ia.js";
+import { novaExplicacao, textoDaExplicacao } from "./explicacao-ia.js";
+import { contextoDaQuestao, migrarDuvidas, idConversa } from "./conversa-questao.js";
+import { INDICE_AUTO, quantizar, cossenoItem, ordenarPorPrioridade, pesoDaFonte, orcamentoRestante, somarUso, msAteAmanha } from "./indice-auto.js";
 import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
 import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
@@ -137,6 +139,9 @@ function defaultState() {
     redacoes: [],
     resumos: [],
     mapasMentais: [], // {id, titulo, arvore:{titulo,ramos[]}, topicoId, origem, criadoEm}
+    // Onda 3a: «Perguntar à IA» de cada questão, flashcard, dispositivo ou trecho. Cada mensagem tem id: dois
+    // aparelhos que conversam sobre a mesma questão somam as mensagens na sincronização, sem conflito.
+    conversas: [], // {id, alvo:{tipo,id}, titulo, mensagens:[{id, who:"user"|"ia", texto, em}], criadoEm, atualizadoEm}
     // Índice de busca semântica (vetorial). itens = trechos embutidos; fontes = assinatura
     // por fonte (docId/resumoId) para reindexar só o que mudou. Vazio = usa busca textual.
     embeddings: { modelo: "", itens: [], fontes: {} },
@@ -373,6 +378,10 @@ function separarGabarito(texto) {
 
 // Divide o texto das questões em PEDAÇOS (≤ max chars), cortando só em INÍCIO de questão para não
 // partir uma questão ao meio. Segurança: corta à força se um pedaço passar de 1,5× max.
+const LIMITE_DISCURSIVA = 60000; // Onda 4 (A8): o que a discursiva lê do material
+const PANORAMA_CHAT = 16000; // Onda 4 (A18): o que o chat sabe do aluno (eram 6.000)
+// Onda 4 (A12): resumos incompletos desta sessão → o que falta para completá-los (só no aparelho, não sincroniza).
+const resumosParaCompletar = new Map();
 function dividirTextoQuestoes(texto, max = 13000) {
   if ((texto || "").length <= max) return [texto];
   const linhas = texto.split(/\n/);
@@ -454,7 +463,7 @@ function chunksDeTexto(texto, alvo = 900) {
 function fontesIndexaveis(state) {
   const out = [];
   for (const d of state.documentos || []) {
-    out.push({ id: d.id, tipo: "material", titulo: rotuloDocumento(state, d), texto: d.texto || "", paginas: d.paginas, sig: sigTexto(d.texto) });
+    out.push({ id: d.id, tipo: "material", titulo: rotuloDocumento(state, d), texto: d.texto || "", paginas: d.paginas, sig: sigTexto(d.texto), topicoIds: d.topicoIds || (d.topicoId ? [d.topicoId] : []), criadoEm: d.criadoEm || null });
   }
   for (const r of state.resumos || []) {
     // Etapa 5 (§13.4): o complemento da IA entra no índice do chat marcado (não é material). Página
@@ -491,16 +500,13 @@ function chunksDaFonte(f) {
   }
   return chunksDeTexto(f.texto).map((c) => ({ texto: c, pagina: null }));
 }
-function cosseno(a, b) {
-  let d = 0, na = 0, nb = 0;
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) {
-    d += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na && nb ? d / Math.sqrt(na * nb) : 0;
-}
+// ---- índice automático: estado da sessão e uso do dia (no aparelho; o índice não sincroniza) ----
+let filaIndexacao = Promise.resolve();
+const indiceAuto = { timer: null, rodando: false, ultimo: null };
+const CHAVE_USO_INDICE = "mentor_indice_auto_uso_v1";
+const hojeIndice = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function lerUsoIndiceAuto() { try { return JSON.parse(localStorage.getItem(CHAVE_USO_INDICE) || "null"); } catch (_) { return null; } }
+function gravarUsoIndiceAuto(r) { try { localStorage.setItem(CHAVE_USO_INDICE, JSON.stringify(r)); } catch (_) {} }
 // ---- BUSCA LEXICAL por página (src/busca.js) -----------------------------------------------
 // O índice vive só na MEMÓRIA, por sessão, e é do concurso ativo. Medido com a biblioteca real
 // (58.764 páginas): ~3,5 s para montar, em fatias, e 2–19 ms por busca. A assinatura muda quando
@@ -659,11 +665,19 @@ async function gerarDaTeoria(nome, pedido, { corte = false, ref = null } = {}) {
   const nomesBanca = [(state.concurso || {}).banca].filter(Boolean);
   const limpoRes = limparFonteParaSelecao(pedido.texto, questoesDeProva(), { nomesBanca });
   const texto = limpoRes.texto;
-  if (limpoRes.retirouQuestoes && !limpoRes.temTeoria) { espera.semTeoria = true; return []; }
+  if (limpoRes.retirouQuestoes && !limpoRes.temTeoria) {
+    espera.semTeoria = true;
+    // Onda 4 (princípio 5): guarda o tema para gerar por ele, em vez de parar com «não sobrou teoria».
+    if (!espera.temaSemTeoria) espera.temaSemTeoria = String(pedido.topico || pedido.contexto || "").trim();
+    return [];
+  }
   if (ref && trechoEmQuestao(texto, ref.completo, ref.teoria)) throw erroTrecho();
   if (corte || limpoRes.retirouQuestoes) { espera.retirou = true; espera.tipo = { gerarFlashcards: "flashcards", gerarQuestoesCE: "ce" }[nome] || "questoes"; }
   if (limpoRes.retirouSumario) espera.retirouSumario = true;
   if (espera.ensaio) { espera.chamadas = (espera.chamadas || 0) + 1; return []; }
+  if (espera.parar) return [];
+  // Rodada seguinte do «pediu N, recebe N»: pede só o que falta (o resto já está pronto na espera).
+  if (Number.isInteger(espera.faltam) && espera.faltam > 0 && nome !== "gerarFlashcards") pedido = { ...pedido, n: Math.min(pedido.n, espera.faltam) };
   await avisarRetirada(espera);
   if (nome === "gerarFlashcards") return flashcardsPorPartes({ ...pedido, texto }, espera);
   return gerarPorPartes(nome, { ...pedido, texto }, espera);
@@ -867,12 +881,6 @@ async function gerarPorPartes(nome, pedido, espera) {
   const lote = loteAtual();
   const temJurisTotal = temJurisprudencia(pedido.texto);
   const resMod = resolverModalidadesParaFonte(pedido.modalidades, { comFonte: true, temJuris: temJurisTotal });
-  if (resMod.bloqueada) {
-    throw Object.assign(
-      new Error("A modalidade Jurisprudencial não está disponível porque não detectamos referência a tribunal ou súmula nesta fonte. Escolha outra modalidade (ou Mista) para gerar."),
-      { code: "MODALIDADE_INDISPONIVEL", modalidade: "jurisprudencial" }
-    );
-  }
   const modsEfetivas = resMod.modalidades;
   if (resMod.removidas.length) lote.modalidadesRemovidas = [...new Set([...(lote.modalidadesRemovidas || []), ...resMod.removidas])];
   const estiloEfetivo = normalizarEstilo(pedido.estilo);
@@ -1024,9 +1032,18 @@ async function gerarPorPartes(nome, pedido, espera) {
   const dedup = (arr) => tirarRepetidos(arr.map((q) => ({ ...q, formato, enunciado: q.enunciado || q.afirmacao }))).aceitos;
   let unicos = dedup(ordenarPorPartes());
   let cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: false, planoAlvoModalidades: planoAlvo });
+  // Progresso visível a cada reposição (as prontas de rodadas anteriores já estão na espera).
+  const avisarAqui = () => {
+    if (!Array.isArray(espera) || !espera.pedidos) return;
+    avisarProgresso({ tipo: ce ? "ce" : "questoes", prontas: Math.min(espera.length + cons.aceitos.length, espera.pedidos), pedidas: espera.pedidos, lote: espera.lote });
+  };
+  avisarAqui();
 
-  // Fase 3: no máximo 1 reposição no nível do lote, se ainda faltar.
-  if (cons.aceitos.length < pedido.n && lote.correcoes < 1 && lote.chamadasTotal < MAX_CHAMADAS_POR_LOTE && !espera.falhaParte) {
+  // Fase 3: reposição no nível do lote, em rodadas, enquanto faltar e houver progresso (Onda 2: pediu N,
+  // recebe N; antes era no máximo UMA reposição e depois a pergunta à pessoa).
+  let semProgresso = 0;
+  for (let rodadaRep = 0; cons.aceitos.length < pedido.n && rodadaRep < 4 && lote.chamadasTotal < MAX_CHAMADAS_POR_LOTE && !espera.falhaParte && !espera.parar; rodadaRep++) {
+    const antesRep = unicos.length;
     lote.correcoes++;
     const parteRep = escolherParteReposicao(partes, usadas, statsPorParte, (naoLidas) => {
       const sub = naoLidas.map((idx) => partes[idx]);
@@ -1050,6 +1067,11 @@ async function gerarPorPartes(nome, pedido, espera) {
       if (!unicos.length) throw e;
       espera.falhaParte = e;
     }
+    cons = consolidarLote(unicos, { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: false, planoAlvoModalidades: planoAlvo });
+    avisarAqui();
+    // Duas rodadas seguidas sem nada novo: o laço de fora (gerarQuestoesDecidindo) decide.
+    semProgresso = unicos.length === antesRep ? semProgresso + 1 : 0;
+    if (semProgresso >= 2) break;
   }
 
   // Fase 4: consolidação final, revisão cruzada heurística (1 chamada/lote) e atualização única dos contadores C/E.
@@ -1057,14 +1079,14 @@ async function gerarPorPartes(nome, pedido, espera) {
   if (cons.descartados.length && lote.conferencias.length) {
     lote.conferencias[lote.conferencias.length - 1].descartados.push(...cons.descartados);
   }
-  if (cons.aceitos.length > 0 && !espera.falhaParte && typeof iaProv.revisarLoteCego === "function") {
-    const rev = await iaProv.revisarLoteCego(state.config, {
-      titulares: cons.aceitos,
-      extras: cons.extras,
-      partes,
-      formato,
-    });
-    cons = { ...cons, aceitos: rev.titulares, extras: rev.extras };
+  if (cons.aceitos.length > 0 && !espera.falhaParte && typeof iaProv.revisarECorrigir === "function") {
+    // Revisão pela IA que CORRIGE (Onda 2): as titulares e até 2 reservas. A descartada sai e a reserva
+    // revisada entra; o que ainda faltar, o laço de fora repõe.
+    const paraRevisar = [...cons.aceitos, ...cons.extras.slice(0, 2)];
+    const rev = await iaProv.revisarECorrigir(state.config, { itens: paraRevisar, partes, formato, nAlternativas: ce ? 2 : undefined });
+    const resto = cons.extras.slice(2).map(limparTransitoriosRevisao);
+    const reCons = consolidarLote([...rev.itens, ...resto], { formato, n: pedido.n, cotas: cotasGlobais, registrarEquilibrio: false, planoAlvoModalidades: planoAlvo });
+    cons = { ...cons, aceitos: reCons.aceitos, extras: reCons.extras };
   } else {
     cons = {
       ...cons,
@@ -1812,10 +1834,29 @@ let emitAgendado = false;
 // Lote de geração atual: quando um handler abre um lote (iniciarLoteGeracao), TODO flashcard/questão
 // criado enquanto ele estiver aberto recebe o mesmo geracaoId — permite mostrar "só os recém-gerados".
 let loteGeracao = null;
+const pilhaLotes = []; // lotes de fora, enquanto um de dentro está aberto
+const filaGeracao = []; // quem espera a vez de gerar (esperarVezDeGerar)
+// Acorda o próximo da fila quando nada está sendo gerado. Ele abre o lote na mesma volta (microtarefa),
+// antes de qualquer clique novo.
+function acordarFila() { if (geracoesEmVoo === 0 && filaGeracao.length) filaGeracao.shift()(); }
 let fcAdiados = null; // { lote, itens }: flashcards gerados à espera da decisão (adiarFlashcards)
 // Quem decide quando a geração rende menos que o pedido (a UI registra; sem ele, grava o que passou).
 let decisorFlashcards = null;
 let qAdiadas = null; // questões geradas à espera da decisão (gerarQuestoesDecidindo)
+// Pediu N, recebe N (Onda 2): rodadas que o app faz SOZINHO, sem perguntar, enquanto cada uma traz algo
+// novo. Teto só contra laço infinito; sem progresso em duas seguidas, a pessoa decide.
+const RODADAS_AUTOMATICAS = 5;
+// Progresso visível da geração («6 de 10 prontas»): a tela que mostra o carregamento escuta este evento.
+function avisarProgresso(detalhe) {
+  try { if (typeof window !== "undefined" && window.dispatchEvent) window.dispatchEvent(new CustomEvent("mentor:geracao-progresso", { detail: detalhe })); } catch (_) {}
+}
+// «Parar e guardar as prontas»: a próxima rodada não começa e o que está pronto é guardado.
+function pararGeracaoAtual() {
+  let parou = false;
+  for (const e of [qAdiadas, fcAdiados]) if (e) { e.parar = true; parou = true; }
+  return parou;
+}
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("mentor:geracao-parar", () => pararGeracaoAtual());
 const extrasPorLote = new Map(); // extras válidas em memória da sessão por geracaoId (nunca persistidas antes do clique)
 const extrasFlashcardsPorLote = new Map(); // flashcards extras válidos em memória por geracaoId (nunca persistidos antes do clique)
 let incluindoExtras = false;
@@ -1986,6 +2027,9 @@ let erroDeLeitura = "";
 let ultimaRevisao = null;
 // Id da última tentativa registrada, pelo mesmo motivo (toque errado na lista de questões).
 let ultimaTentativa = null;
+// Onda 6: tentativas registradas NESTE aparelho, nesta sessão (o comentário automático só vale para elas; a que vem
+// pela sincronização de outro aparelho já foi comentada lá).
+const tentativasDaSessao = new Set();
 function avisarGravacao(ok, erro) {
   if (!ok === gravacaoFalhou) return; // nada mudou: não repete o aviso a cada clique
   gravacaoFalhou = !ok;
@@ -2033,6 +2077,25 @@ function commit(opts) {
   agendarEmit();
 }
 
+// C9: a alternativa da versão corrigida que corresponde ao texto marcado. A correção costuma reescrever de leve
+// («Suspeito» → «Suspeito de parcialidade»): igual; senão, uma única que contém a outra; senão, a de maior
+// semelhança de palavras (≥ 0,6, sem empate). Nada parecido: -1 (a resposta é anulada).
+function alternativaCorrespondente(alts, marcada, norm) {
+  const m = norm(marcada);
+  if (!m) return -1;
+  const ns = (alts || []).map(norm);
+  const igual = ns.indexOf(m);
+  if (igual >= 0) return igual;
+  const dentro = (a, b) => (" " + a + " ").includes(" " + b + " "); // por palavra inteira: «5 dias» não está em «15 dias»
+  const contem = ns.map((x, i) => (x && (dentro(x, m) || dentro(m, x)) && Math.min(x.length, m.length) >= 4 ? i : -1)).filter((i) => i >= 0);
+  if (contem.length === 1) return contem[0];
+  const pal = (x) => new Set(x.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 || /\d/.test(w)));
+  const pm = pal(m);
+  const sims = ns.map((x) => { const px = pal(x); const inter = [...px].filter((w) => pm.has(w)).length; const uni = new Set([...px, ...pm]).size; return uni ? inter / uni : 0; });
+  const max = Math.max(...sims);
+  return max >= 0.6 && sims.filter((v) => v === max).length === 1 ? sims.indexOf(max) : -1;
+}
+
 export const store = {
   // ---------- ciclo de vida ----------
   async init() {
@@ -2073,6 +2136,11 @@ export const store = {
       // Acessores ANTES dos backfills — daqui para baixo `state.topicos` e companhia
       // precisam enxergar o perfil ativo, não o topo.
       instalarAcessores();
+      // Onda 3a: a dúvida antiga (que era pergunta à IA e anotação ao mesmo tempo) vira a 1ª mensagem da conversa
+      // da questão e a anotação dela. Idempotente e com ids fixos (dois aparelhos não duplicam).
+      // Conferência interrompida (app fechado no meio): o selo «conferindo» não fica preso para sempre.
+      try { for (const c of state.conversas || []) for (const m of c.mensagens || []) if (m.conferencia && m.conferencia.status === "conferindo") delete m.conferencia; for (const q of state.questoes || []) if (q.comentarioIA && q.comentarioIA.conferencia && q.comentarioIA.conferencia.status === "conferindo") delete q.comentarioIA.conferencia; } catch (_) { /* dado antigo com outra forma */ }
+      try { migrarDuvidas(state); } catch (e) { console.warn("migrarDuvidas", e); }
       // Solta o rótulo padrão congelado num perfil que JÁ tem concurso: versões anteriores
       // gravavam o literal "Meu concurso" no `nome` durante a migração (antes de o
       // onboarding preencher o cargo), e o seletor ficava divergindo da topbar. Vazio faz
@@ -4384,7 +4452,18 @@ export const store = {
   // (Re)indexa as fontes que mudaram. Em lote (barato). onProgress(feito, total, titulo).
   // opts.ids (opcional): restringe às fontes escolhidas pelo usuário (seleção).
   // Online + Gemini (a UI bloqueia antes). Salva progresso incrementalmente.
-  async indexarSemantica(onProgress, opts = {}) {
+  // Onda 3c: uma indexação por vez (o índice automático, o botão e o material recém-salvo entram na mesma fila;
+  // dois ao mesmo tempo gravariam os mesmos trechos duas vezes).
+  indexarSemantica(onProgress, opts = {}) {
+    const rodar = () => this._indexarSemantica(onProgress, opts);
+    const p = filaIndexacao.then(rodar, rodar);
+    filaIndexacao = p.catch(() => {});
+    return p;
+  },
+  // opts.ids: só estas fontes (opts.naOrdem: na ordem dada, a da prioridade). opts.limiteTrechos: para depois de
+  // tantas requisições (o orçamento do índice automático). opts.silencioso: grava sem repintar a tela nem carimbar
+  // a sincronização (o índice não sincroniza), e só ao fim da rodada.
+  async _indexarSemantica(onProgress, opts = {}) {
     if (!this.iaDisponivel()) {
       const e = new Error("Conecte o Gemini em Configurações para indexar.");
       e.code = "IA_OFFLINE";
@@ -4395,14 +4474,20 @@ export const store = {
     idx.fontes = idx.fontes || {};
     const fontes = fontesIndexaveis(state);
     const filtro = opts.ids ? new Set(opts.ids) : null;
-    const alvo = fontes.filter((f) => (!filtro || filtro.has(f.id)) && idx.fontes[f.id] !== f.sig);
+    let alvo = fontes.filter((f) => (!filtro || filtro.has(f.id)) && idx.fontes[f.id] !== f.sig);
+    if (opts.naOrdem && opts.ids) { const pos = new Map(opts.ids.map((id, i) => [id, i])); alvo = alvo.sort((a, b) => pos.get(a.id) - pos.get(b.id)); }
+    const limite = opts.limiteTrechos > 0 ? opts.limiteTrechos : Infinity;
+    const gravar = opts.silencioso ? () => {} : () => commit();
+    let usados = 0, parou = false;
     let feitos = 0;
     // Total de TRECHOS, não de fontes: um material de 79 páginas rende ~200 trechos, e
     // "1/2 materiais" durante minutos parece travado. O progresso conta trecho a trecho.
     const totalChunks = alvo.reduce((a, f) => a + chunksDaFonte(f).length, 0);
     let chunksFeitos = 0;
     const LOTE = 20; // grava a cada lote: se a cota estourar no meio, o que já foi fica
+    try {
     for (const f of alvo) {
+      if (usados >= limite) { parou = true; break; }
       const chunks = chunksDaFonte(f);
       // Retomada: o que já está no índice para esta fonte (de uma tentativa interrompida)
       // é reaproveitado — a ordem dos trechos é determinística, então basta seguir do
@@ -4414,29 +4499,37 @@ export const store = {
         idx.itens = idx.itens.filter((it) => it.fonteId !== f.id);
       }
       chunksFeitos += Math.min(jaFeitos, chunks.length);
+      let inteira = true;
       for (let i = 0; i < pendentes.length; i += LOTE) {
-        const lote = pendentes.slice(i, i + LOTE);
+        if (usados >= limite) { inteira = false; parou = true; break; }
+        const lote = pendentes.slice(i, i + Math.min(LOTE, limite - usados));
         const vetores = await iaProv.gerarEmbeddings(state.config, lote.map((c) => c.texto), "RETRIEVAL_DOCUMENT");
+        usados += lote.length;
+        // Onda 3c: o vetor vai em 8 bits (indice-auto.js): ~1 KB por trecho em vez de ~6 KB.
         lote.forEach((c, j) => {
           if (vetores[j] && vetores[j].length) {
-            idx.itens.push({ id: uid("emb"), fonteId: f.id, tipo: f.tipo, titulo: f.titulo, pagina: c.pagina || null, texto: c.texto, vetor: vetores[j] });
+            idx.itens.push({ id: uid("emb"), fonteId: f.id, tipo: f.tipo, titulo: f.titulo, pagina: c.pagina || null, texto: c.texto, v8: quantizar(vetores[j]) });
           }
         });
         chunksFeitos += lote.length;
         if (onProgress) onProgress(chunksFeitos, totalChunks, f.titulo);
-        commit(); // persiste o progresso a cada lote, não só a cada fonte
+        gravar(); // persiste o progresso a cada lote, não só a cada fonte
       }
+      if (!inteira) break;
       idx.fontes[f.id] = f.sig;
       feitos++;
       if (onProgress) onProgress(chunksFeitos, totalChunks, f.titulo);
-      commit();
+      gravar();
+    }
+    } finally {
+      if (opts.silencioso) commit({ soMeta: true, semCarimbo: true }); // o que já foi não se perde, nem com cota no meio
     }
     // Remove do índice fontes que não existem mais.
     const ids = new Set(fontes.map((f) => f.id));
     idx.itens = idx.itens.filter((it) => ids.has(it.fonteId));
     for (const k of Object.keys(idx.fontes)) if (!ids.has(k)) delete idx.fontes[k];
-    commit();
-    return { feitos, chunks: idx.itens.length };
+    if (opts.silencioso) commit({ soMeta: true, semCarimbo: true }); else commit();
+    return { feitos, chunks: idx.itens.length, usados, parou };
   },
 
   // Indexação AUTOMÁTICA de UMA fonte recém-salva/atualizada para a busca semântica.
@@ -4446,6 +4539,64 @@ export const store = {
   // para quem nunca usou a busca. A primeira ativação continua explícita, pela UI
   // ("Atualizar índice" em Materiais). Se a fonte já está em dia (mesma assinatura),
   // indexarSemantica não refaz nada.
+  // ---- Índice por significado AUTOMÁTICO (Onda 3c, A2/C5; ver indice-auto.js) ----
+  // Uma rodada: as fontes pendentes por prioridade, até o orçamento do dia e o tamanho da rodada. Nunca lança;
+  // devolve { motivo } («rodou», «em-dia», «sem-ia», «offline», «cota-do-dia», «teto», «cota», «erro»).
+  async indiceAutoRodada({ trechos = INDICE_AUTO.trechosPorRodada } = {}) {
+    if (indiceAuto.rodando) return { motivo: "ocupado" };
+    const cfg = state.config || {};
+    if (!this.iaDisponivel() || cfg.iaProvider !== "gemini") return { motivo: "sem-ia" };
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return { motivo: "offline" };
+    const idx = state.embeddings;
+    if (!idx) return { motivo: "sem-ia" };
+    const vagas = INDICE_AUTO.tetoTrechos - idx.itens.length;
+    if (vagas <= 0) return { motivo: "teto" };
+    const nChaves = new Set([cfg.iaKey, cfg.iaKeyReserva, cfg.iaKeyTerceira].map((k) => String(k || "").trim()).filter(Boolean)).size;
+    const resta = orcamentoRestante(lerUsoIndiceAuto(), nChaves);
+    if (resta <= 0) return { motivo: "cota-do-dia" };
+    const pend = fontesIndexaveis(state).filter((f) => idx.fontes[f.id] !== f.sig);
+    if (!pend.length) return { motivo: "em-dia" };
+    // Recência de cada tópico: a sessão de estudo e a questão respondida mais recentes.
+    const rec = new Map();
+    const marca = (t, d) => { const ms = Date.parse(d || 0) || 0; if (t && ms > (rec.get(t) || 0)) rec.set(t, ms); };
+    for (const x of state.sessoes || []) marca(x.topicoId, x.data);
+    for (const x of state.tentativas || []) marca(x.topicoId, x.data);
+    const ordem = ordenarPorPrioridade(pend, (f) => pesoDaFonte(f, { recenciaTopico: rec, criadoEm: f.criadoEm }), (f) => chunksDaFonte(f).length);
+    const limite = Math.min(trechos, resta, vagas);
+    indiceAuto.rodando = true;
+    let usados = 0;
+    try {
+      const r = await this.indexarSemantica(null, { ids: ordem.map((f) => f.id), naOrdem: true, limiteTrechos: limite, silencioso: true });
+      usados = r.usados || 0;
+      return { motivo: "rodou", ...r };
+    } catch (e) {
+      if (e && e.code === "COTA") { gravarUsoIndiceAuto({ dia: hojeIndice(), usados: 1e9 }); return { motivo: "cota" }; }
+      console.warn("[busca] índice automático: rodada falhou (segue depois):", e);
+      return { motivo: "erro" };
+    } finally {
+      indiceAuto.rodando = false;
+      if (usados) gravarUsoIndiceAuto(somarUso(lerUsoIndiceAuto(), usados));
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:indice-auto"));
+    }
+  },
+  // Liga o índice automático (main.js, na abertura). Rodadas seguidas enquanto houver o que fazer; depois, olha de
+  // novo de tempos em tempos (material novo, IA conectada, internet de volta, dia seguinte).
+  iniciarIndiceAuto({ atrasoMs = INDICE_AUTO.atrasoInicialMs } = {}) {
+    if (indiceAuto.timer) return;
+    const passo = async () => {
+      const r = await this.indiceAutoRodada();
+      indiceAuto.ultimo = r.motivo;
+      const espera = r.motivo === "rodou" ? INDICE_AUTO.pausaEntreRodadasMs
+        : r.motivo === "cota" || r.motivo === "cota-do-dia" ? msAteAmanha()
+        : r.motivo === "erro" ? INDICE_AUTO.esperaErroMs
+        : INDICE_AUTO.esperaSemTrabalhoMs;
+      indiceAuto.timer = setTimeout(passo, espera);
+    };
+    indiceAuto.timer = setTimeout(passo, atrasoMs);
+  },
+  pararIndiceAuto() { if (indiceAuto.timer) clearTimeout(indiceAuto.timer); indiceAuto.timer = null; },
+  indiceAutoInfo() { return { ligado: !!indiceAuto.timer, rodando: indiceAuto.rodando, ultimo: indiceAuto.ultimo || null }; },
+
   async indexarFonteAuto(id) {
     await this.garantirConteudoDoc(id); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
     try {
@@ -4478,7 +4629,7 @@ export const store = {
     if (!String(query || "").trim()) return [];
     const qv = await iaProv.gerarEmbedding(state.config, query, "RETRIEVAL_QUERY");
     if (!qv.length) return [];
-    const sims = idx.itens.map((it) => ({ it, s: cosseno(qv, it.vetor) }));
+    const sims = idx.itens.map((it) => ({ it, s: cossenoItem(qv, it) }));
     sims.sort((a, b) => b.s - a.s);
     return sims
       .filter((x) => x.s >= minScore)
@@ -4511,7 +4662,7 @@ export const store = {
       }, { ref: await refDaFonte(this, fonteId, tipo) });
       // Origem com material e PÁGINA (Onda 2): o card gerado de um trecho tem de levar de volta a ele.
       const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   // Gera e salva questões a partir de UM trecho da busca semântica (online, ).
@@ -4656,17 +4807,18 @@ export const store = {
   // havendo índice semântico, a textual dos materiais era jogada fora, e o índice cobria 2 dos
   // 496 materiais. Quem cita literalmente a referência da pergunta (súmula, artigo…) vai à frente.
   // Devolve [{ origem, trecho, tipo, fonteId, pagina }]; `tipo` "guia" marca o manual do app.
-  async recuperarTrechos(query, { k = 6 } = {}) {
+  // Onda 3c: k de 6 para 24 e as buscas de 12 para 40 (o orçamento do chat foi de 8.000 para 40.000).
+  async recuperarTrechos(query, { k = 24 } = {}) {
     // O GUIA do sistema também é fonte do chat (perguntas de "como usar"): entra na frente.
     // Frente 63 (C8): o guia vai na frente só quando a pergunta é sobre o app; senão entra depois do material.
     const guia = buscarNoGuia(query).map((g) => ({ ...g, tipo: "guia" }));
     const guiaNaFrente = perguntaSobreApp(query);
     const listas = [];
     let lex = [];
-    try { lex = await this.buscaLexica(query, { k: 12 }); } catch (e) { console.warn("[busca] lexical falhou:", e); }
+    try { lex = await this.buscaLexica(query, { k: 40 }); } catch (e) { console.warn("[busca] lexical falhou:", e); }
     listas.push(lex);
     if (this.iaDisponivel() && state.embeddings.itens.length) {
-      try { listas.push(await this.buscaSemantica(query, { k: 12 })); } catch (_) { /* cota/rede: segue sem */ }
+      try { listas.push(await this.buscaSemantica(query, { k: 40 })); } catch (_) { /* cota/rede: segue sem */ }
     }
     // Itens curtos: a busca antiga, SEM materiais e resumos (que a lexical já cobre por página).
     listas.push(ia.buscarNoConteudo(state, query).filter((t) => !/^Material:|^Resumo:/.test(t.origem)).map((t) => ({ ...t, tipo: "item" })));
@@ -4678,7 +4830,7 @@ export const store = {
     const conteudo = comTetoPorDocumento(ordem, k + 2).map((x) => ({
       origem: x.origem,
       // C6: subtrecho do material vai inteiro (até 2× o alvo, ~1.800 caracteres; o normal é ≤ ~900).
-      trecho: String(x.trecho).slice(0, x.sub != null ? 2 * ALVO_FATIA : 700),
+      trecho: String(x.trecho).slice(0, x.sub != null ? 2 * ALVO_FATIA : 1800),
       tipo: x.tipo || "material",
       fonteId: x.fonteId || null,
       pagina: x.pagina || null,
@@ -4718,7 +4870,7 @@ export const store = {
   },
 
   // ---------- questões ----------
-  addQuestao({ topicoId, disciplinaId, enunciado, alternativas, gabarito, selo, fonte, referencia, nivel, formato, justificativa, provaId, anulada, assunto, banca, ano, orgao, treino, diff, indicacaoId, duelo, trecho, geracao, _extraLote }) {
+  addQuestao({ topicoId, disciplinaId, enunciado, alternativas, gabarito, selo, fonte, referencia, nivel, formato, justificativa, provaId, anulada, assunto, banca, ano, orgao, treino, diff, indicacaoId, duelo, trecho, geracao, porques, _extraLote }) {
     let discId = disciplinaId || null;
     if (topicoId) {
       const t = state.topicos.find((x) => x.id === topicoId);
@@ -4766,6 +4918,8 @@ export const store = {
     // Só nas GERADAS pela IA: o trecho da fonte que a sustenta e como foi feita (nível PEDIDO,
     // conferência e, ao gravar, modelo, tempo e custo do lote).
     if (trecho) q.trecho = trecho;
+    // O porquê de cada alternativa (Onda 2, decisão 1): na mesma ordem de `alternativas`.
+    if (Array.isArray(porques) && porques.length === alts.length && porques.some((x) => String(x || "").trim())) q.porques = porques.map((x) => String(x || "").trim());
     if (geracao) {
       q.geracao = { ...geracao };
       if (qAdiadas) {
@@ -5218,7 +5372,7 @@ export const store = {
       if (qAdiadas && qAdiadas.ensaio) return []; // sem material: não há texto a conferir
       r = await iaProv.gerarQuestoesSemFonte(state.config, {
         assunto: tema,
-        n,
+        n: qAdiadas && Number.isInteger(qAdiadas.faltam) && qAdiadas.faltam > 0 ? Math.min(n, qAdiadas.faltam) : n,
         web,
         formato,
         existentes: [...fatosGuardados(formato), ...(qAdiadas || []).map(fatoGuardado)],
@@ -5252,10 +5406,9 @@ export const store = {
     if (!doc) return [];
     const { texto, topicoId, fonte, banca } = ctxDeDoc(doc, bloco);
     if (!texto.trim()) return [];
-    const qs = await iaProv.extrairQuestoes(state.config, {
-      texto,
-      contexto: nomeContexto(state, topicoId),
-    });
+    // Onda 4 (5.11): material longo em pedaços (antes, só os primeiros 12 mil caracteres eram lidos).
+    const qs = [];
+    for (const pedaco of dividirTextoQuestoes(texto, 8000)) qs.push(...await iaProv.extrairQuestoes(state.config, { texto: pedaco, contexto: nomeContexto(state, topicoId) }));
     return qs.map((q) => this.addQuestao({ ...q, topicoId, fonte, banca: q.banca || banca })).filter(Boolean);
   },
   // ---- CERTO/ERRADO (formato 'ce') ----
@@ -5358,10 +5511,8 @@ export const store = {
     if (!doc || !doc.texto.trim()) return [];
     const { texto, topicoId, fonte } = ctxDeDoc(doc, bloco); // simetria com extrairQuestoesDeDoc: aceita bloco/tópico
     if (!texto.trim()) return [];
-    const itens = await iaProv.extrairQuestoesCE(state.config, {
-      texto,
-      contexto: nomeContexto(state, topicoId),
-    });
+    const itens = []; // Onda 4 (5.11): em pedaços, como acima
+    for (const pedaco of dividirTextoQuestoes(texto, 8000)) itens.push(...await iaProv.extrairQuestoesCE(state.config, { texto: pedaco, contexto: nomeContexto(state, topicoId) }));
     return itens.map((x) => this.addQuestaoCE({ ...x, enunciado: x.enunciado || x.afirmacao, topicoId, fonte }));
   },
   // PREVIEW (não grava) da EXTRAÇÃO de questões já existentes no material (IA). Usa o extrator RICO:
@@ -5371,14 +5522,14 @@ export const store = {
     await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
     const doc = state.documentos.find((d) => d.id === docId);
     if (!doc || !doc.texto.trim()) return [];
-    const qs = await iaProv.extrairQuestoesPDF(state.config, { texto: doc.texto, formato: "mc" });
+    const qs = await this.extrairProvaEmPedacos(doc.texto, "mc"); // Onda 4 (5.11): a prova inteira, não só 16 mil caracteres
     return qs.map((q) => ({ ...q, topicoId: topicoDoDoc(doc) || undefined }));
   },
   async prepararQuestoesCEDeDoc(docId) {
     await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
     const doc = state.documentos.find((d) => d.id === docId);
     if (!doc || !doc.texto.trim()) return [];
-    const itens = await iaProv.extrairQuestoesPDF(state.config, { texto: doc.texto, formato: "ce" });
+    const itens = await this.extrairProvaEmPedacos(doc.texto, "ce"); // Onda 4 (5.11)
     return itens.map((x) => ({ ...x, enunciado: x.enunciado || x.afirmacao || "", topicoId: topicoDoDoc(doc) || undefined }));
   },
   editarQuestao(id, { enunciado, alternativas, gabarito, topicoId, nivel, referencia, justificativa, assunto, banca, ano, orgao }) {
@@ -5426,6 +5577,170 @@ export const store = {
     return r;
   },
 
+  // ---------- Onda 3a: explicar e conversar na questão ----------
+  // Comentar com IA: um botão, sem campo. O comentário fica na QUESTÃO (um só, D3); quem errou recebe a explicação
+  // da alternativa que marcou. Questão antiga sem o porquê de cada alternativa ganha os porquês junto.
+  async comentarQuestaoProfessor(questaoId, { escolha = null } = {}) {
+    const q = state.questoes.find((x) => x.id === questaoId);
+    if (!q) return null;
+    const ce = q.formato === "ce";
+    const temPorques = Array.isArray(q.porques) && q.porques.length === (q.alternativas || []).length && q.porques.every(Boolean);
+    const r = await iaProv.comentarQuestaoProfessor(state.config, {
+      enunciado: q.enunciado, alternativas: q.alternativas, formato: q.formato,
+      correta: ce ? (q.gabarito === 0 ? "Certo" : "Errado") : q.gabarito,
+      escolhida: ce ? (escolha === 0 ? "Certo" : escolha === 1 ? "Errado" : null) : escolha, justificativa: q.justificativa || "", temPorques, trecho: q.trecho || "",
+    });
+    q.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
+    q.comentarioIA.conferencia = { status: "conferindo" };
+    if (!ce && !temPorques && Array.isArray(r.porques)) q.porques = r.porques;
+    commit();
+    this._conferirComentario(q.id, q.comentarioIA);
+    return q.comentarioIA;
+  },
+  // Segunda leitura do comentário (mesma conferência da conversa), em segundo plano.
+  async _conferirComentario(questaoId, coment) {
+    let conf;
+    try {
+      const q0 = state.questoes.find((x) => x.id === questaoId);
+      const r = await iaProv.conferirRespostaConversa(state.config, {
+        contexto: q0 ? contextoDaQuestao(q0, {}) : "", pergunta: "Comente esta questão (resumido e detalhado).",
+        resposta: [coment.resumido, coment.detalhado, coment.complemento].filter(Boolean).join("\n\n"),
+      });
+      conf = r.ok ? { status: "ok" } : { status: "corrigida", erros: r.erros };
+    } catch (_) { conf = null; }
+    const q = state.questoes.find((x) => x.id === questaoId);
+    if (!q || q.comentarioIA !== coment) return; // comentou de novo ou a questão mudou: esta conferência perdeu o objeto
+    if (conf) q.comentarioIA.conferencia = conf; else delete q.comentarioIA.conferencia;
+    commit();
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo: "questao", id: questaoId, origem: "conferencia" } }));
+  },
+  // Sua anotação (Onda 3a, A-2/D4): campo próprio, separado da pergunta à IA; aparece no Caderno de Erros.
+  setAnotacaoQuestao(questaoId, texto) {
+    const q = state.questoes.find((x) => x.id === questaoId);
+    if (!q) return;
+    const t = String(texto || "").trim() || null;
+    if ((q.anotacao || null) === t) return;
+    q.anotacao = t;
+    commit();
+  },
+  conversaDe(tipo, id) {
+    return (state.conversas || []).find((c) => c.alvo && c.alvo.tipo === tipo && c.alvo.id === id) || null;
+  },
+  // Pergunta à IA dentro da conversa do alvo. `alvo`: {tipo:"questao"|"flashcard"|"dispositivo"|"trecho", id,
+  // titulo?, contexto?}; para questão e flashcard o contexto é montado aqui. `onChunk(textoAteAgora)` recebe o
+  // streaming. A pergunta fica gravada antes da resposta (não se perde se a rede cair).
+  async perguntarNaConversa(alvo, pergunta, { onChunk, signal } = {}) {
+    const texto = String(pergunta || "").trim();
+    if (!texto || !alvo || !alvo.tipo || !alvo.id) return null;
+    if (!Array.isArray(state.conversas)) state.conversas = [];
+    let c = this.conversaDe(alvo.tipo, alvo.id);
+    const agora = nowISO();
+    if (!c) { c = { id: idConversa(alvo.tipo, alvo.id), alvo: { tipo: alvo.tipo, id: alvo.id }, titulo: String(alvo.titulo || "").slice(0, 120), mensagens: [], criadoEm: agora, atualizadoEm: agora }; state.conversas.push(c); }
+    // Trecho e dispositivo: o contexto vem de fora (da tela) e fica guardado na conversa, para ela continuar
+    // depois (no Assistente, em outro dia) sem a tela que a abriu.
+    if (alvo.contexto) { c.contexto = String(alvo.contexto).slice(0, 16000); c.rotulo = alvo.rotulo || c.rotulo || ""; }
+    if (alvo.titulo && !c.titulo) c.titulo = String(alvo.titulo).slice(0, 120);
+    const historico = c.mensagens.slice();
+    c.mensagens.push({ id: uid("msg"), who: "user", texto, em: agora });
+    c.atualizadoEm = agora;
+    commit();
+    let contexto = String(alvo.contexto || c.contexto || ""), rotulo = alvo.rotulo || c.rotulo || "o conteúdo";
+    if (alvo.tipo === "questao") {
+      const q = state.questoes.find((x) => x.id === alvo.id);
+      if (q) { contexto = contextoDaQuestao(q, { tentativas: state.tentativas.filter((t) => t.questaoId === q.id), comentario: textoDaExplicacao(q.comentarioIA), ordem: alvo.ordem || null, escolha: Number.isInteger(alvo.escolha) ? alvo.escolha : null }); rotulo = q.formato === "ce" ? "um item Certo/Errado" : "uma questão de múltipla escolha"; }
+    } else if (alvo.tipo === "flashcard") {
+      const f = state.flashcards.find((x) => x.id === alvo.id);
+      if (f) { contexto = `FRENTE: ${f.frente}\nVERSO: ${f.verso}${f.trecho ? `\nTRECHO DO MATERIAL: ${f.trecho}` : ""}`; rotulo = "um flashcard"; }
+    }
+    // A correção da segunda leitura vai junto da fala da IA no histórico: a conversa continua coerente com ela.
+    const histComCorrecao = historico.map((m) => (m.who !== "user" && m.conferencia && m.conferencia.status === "corrigida"
+      ? { ...m, texto: `${m.texto}\n\n[UMA SEGUNDA LEITURA DISCORDOU DESTA RESPOSTA NESTES PONTOS (reavalie com honestidade; se ela estiver certa, corrija-se; se não, explique por quê): ${m.conferencia.erros.map((e) => e.certo).join(" ")}]` } : m));
+    const r = await iaProv.conversarSobre(state.config, { contexto, rotulo, historico: histComCorrecao, pergunta: texto, onChunk, signal });
+    const resposta = String((r && r.texto) || "").trim();
+    if (resposta) {
+      const msg = { id: uid("msg"), who: "ia", texto: resposta, em: nowISO(), conferencia: { status: "conferindo" } };
+      c.mensagens.push(msg);
+      c.atualizadoEm = nowISO();
+      commit();
+      this._conferirFalaDaConversa(c, msg, { contexto, pergunta: texto });
+    }
+    return resposta;
+  },
+  // Onda 3a (princípio 3): segunda leitura da resposta da conversa, em segundo plano (não atrasa a resposta). Achou
+  // erro jurídico de certeza alta: a fala ganha a correção (visível e levada no histórico). Falhou a conferência
+  // (rede, cota): a fala fica como está, sem selo, e nada é mostrado como erro.
+  async _conferirFalaDaConversa(c, msg, { contexto, pergunta }) {
+    let conf;
+    try {
+      const r = await iaProv.conferirRespostaConversa(state.config, { contexto, pergunta, resposta: msg.texto });
+      conf = r.ok ? { status: "ok" } : { status: "corrigida", erros: r.erros };
+    } catch (_) { conf = null; }
+    const atual = (state.conversas || []).find((x) => x.id === c.id);
+    const m = atual && atual.mensagens.find((x) => x.id === msg.id);
+    if (!m) return;
+    if (conf) m.conferencia = conf; else delete m.conferencia;
+    commit();
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo: c.alvo.tipo, id: c.alvo.id, origem: "conferencia" } }));
+  },
+  // «Esta questão está errada?» (Onda 3a, C9): a revisão da IA da Onda 2 confere a questão inteira. Devolve
+  // {veredito:"ok"|"corrigida"|"descartar"|"sem-revisao", motivo, correcao?}. Nada muda sem a pessoa aplicar.
+  async conferirQuestaoComIA(questaoId) {
+    const q = state.questoes.find((x) => x.id === questaoId);
+    if (!q) return null;
+    const formato = q.formato === "ce" ? "ce" : "mc";
+    const item = { ...q, ...(formato === "ce" ? { afirmacao: q.enunciado } : {}) };
+    const r = await iaProv.revisarECorrigir(state.config, { itens: [item], partes: [], formato, nAlternativas: (q.alternativas || []).length || 5 });
+    if (r.descartados && r.descartados.length) return { veredito: "descartar", motivo: r.descartados[0].motivo || "" };
+    const x = r.itens && r.itens[0];
+    const rev = x && x.geracao && x.geracao.revisaoIA;
+    if (!x || !rev) return { veredito: "sem-revisao", motivo: "" };
+    if (rev.status === "corrigida") return { veredito: "corrigida", motivo: rev.motivo || "", correcao: { enunciado: x.enunciado, alternativas: x.alternativas, gabarito: x.gabarito, justificativa: x.justificativa || "", porques: x.porques || null } };
+    return { veredito: "ok", motivo: rev.motivo || "" };
+  },
+  // Aplica a correção que a pessoa aceitou. As respostas antigas guardam o texto do que foi marcado (as letras
+  // mudam com a correção) e ficam marcadas como respondidas na versão anterior.
+  aplicarCorrecaoQuestao(questaoId, correcao) {
+    const q = state.questoes.find((x) => x.id === questaoId);
+    if (!q || !correcao) return null;
+    const antes = { enunciado: q.enunciado, alternativas: (q.alternativas || []).slice(), gabarito: q.gabarito, justificativa: q.justificativa || "" };
+    const marcadas = new Map();
+    for (const t of state.tentativas) {
+      if (t.questaoId !== q.id) continue;
+      if (!t.versaoAnterior) t.versaoAnterior = { marcada: antes.alternativas[t.escolha] ?? null, correta: antes.alternativas[antes.gabarito] ?? null };
+      marcadas.set(t.id, antes.alternativas[t.escolha] ?? t.versaoAnterior.marcada ?? null);
+    }
+    q.enunciado = correcao.enunciado;
+    if (Array.isArray(correcao.alternativas)) q.alternativas = correcao.alternativas.slice();
+    if (Number.isInteger(correcao.gabarito)) q.gabarito = correcao.gabarito;
+    if (correcao.justificativa) q.justificativa = correcao.justificativa;
+    if (Array.isArray(correcao.porques)) q.porques = correcao.porques.slice(); else delete q.porques;
+    q.comentarioIA = null; // o comentário era da versão anterior
+    // C9 (Onda 3a, fecho): a tentativa não fica contada contra um gabarito errado. Cada resposta é refeita pelo
+    // TEXTO da alternativa marcada (a correção pode reordenar as alternativas): passou a certa, sai do Caderno;
+    // «acertou» o gabarito errado, passa a erro e entra no Caderno; a alternativa marcada não existe mais, a
+    // resposta é anulada (sai do Caderno, sem virar acerto).
+    const norm = (x) => String(x ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+    const reav = { certas: 0, erradas: 0, anuladas: 0, mudaram: 0 };
+    for (const t of state.tentativas) {
+      if (t.questaoId !== q.id || !marcadas.has(t.id)) continue;
+      const m = marcadas.get(t.id);
+      const i = m == null ? -1 : alternativaCorrespondente(q.alternativas, m, norm);
+      const antesAcerto = t.acertou;
+      if (i < 0) {
+        t.anuladaPelaCorrecao = true; t.foraDoCaderno = true; reav.anuladas++;
+        continue;
+      }
+      delete t.anuladaPelaCorrecao;
+      t.escolha = i;
+      t.acertou = i === q.gabarito;
+      if (t.acertou) reav.certas++; else reav.erradas++;
+      if (t.acertou !== antesAcerto) reav.mudaram++;
+    }
+    q.corrigidaPelaIA = { em: nowISO(), antes, reavaliacao: reav };
+    commit();
+    return q;
+  },
+
   // ---------- tentativas / caderno de erros ----------
   registrarTentativa({ questaoId, escolha, tempoSeg }) {
     const q = state.questoes.find((x) => x.id === questaoId);
@@ -5444,6 +5759,7 @@ export const store = {
       data: nowISO(),
     };
     state.tentativas.push(t);
+    tentativasDaSessao.add(t.id);
     ultimaTentativa = t.id; // permite desfazer o toque errado (ver desfazerUltimaTentativa)
     commit();
     return t;
@@ -5453,6 +5769,7 @@ export const store = {
   // alvo é o card inteiro: um toque errado virava erro permanente no caderno. "Refazer"
   // ACRESCENTA uma tentativa nova, não apaga a anterior, então o erro continuava lá.
   // Só a última, e só nesta sessão.
+  tentativaDestaSessao(id) { return !!id && tentativasDaSessao.has(id); },
   desfazerUltimaTentativa() {
     if (!ultimaTentativa) return null;
     const i = state.tentativas.findIndex((t) => t.id === ultimaTentativa);
@@ -5738,6 +6055,9 @@ export const store = {
       prontosPorSub: pedido.prontosPorSub instanceof Map ? pedido.prontosPorSub : new Map(),
       controle: pedido.controle || { chamadasFeitas: 0, maxChamadas: MAX_CHAMADAS_POR_LOTE, reposicaoFeita: false },
     };
+    // «Parar e guardar as prontas» vale para o pedido inteiro (todas as rodadas), não só para esta.
+    const parada = pedido.parada || null;
+    if (parada) Object.defineProperty(espera, "parar", { get: () => parada.parar, set: (v) => { parada.parar = !!v; }, enumerable: true, configurable: true });
     fcAdiados = espera;
     let falha = null, erro = null;
     try {
@@ -5746,7 +6066,7 @@ export const store = {
       await fn();
       if (espera.falhaParte) throw espera.falhaParte;
       if (espera.cancelada) throw nadaCriado(espera.cancelada);
-      if (espera.semTeoria && !conf.length) throw erroSemTeoria();
+      if (espera.semTeoria && !conf.length) throw Object.assign(erroSemTeoria(), { temaSemTeoria: espera.temaSemTeoria || "" });
     } catch (e) {
       if (e && (e.cancelado || e.code === "CANCELADO" || e.code === "FC_NADA_GRAVADO")) throw e;
       falha = iaProv.falhaDaIA(e);
@@ -5785,8 +6105,19 @@ export const store = {
       }
       return gravados;
     };
-    for (let rodada = 1; rodada <= MAX_TENTATIVAS_FC; rodada++) {
-      const r = await this.adiarFlashcards(loteId, fn, { pedidos, dificuldade, origem, itens: itensAcumulados, rodada, partesConcluidas, prontosPorSub, controle });
+    let automaticas = 0, semProgresso = 0, prontosAntes = 0;
+    const parada = { parar: false };
+    for (let rodada = 1; rodada <= MAX_TENTATIVAS_FC + automaticas; rodada++) {
+      let r;
+      try {
+        r = await this.adiarFlashcards(loteId, fn, { pedidos, dificuldade, origem, itens: itensAcumulados, rodada, partesConcluidas, prontosPorSub, controle, parada });
+      } catch (e) {
+        // Onda 4 (princípio 5): a fonte só tinha questões de prova. Gera pelo TEMA, sem nada da prova; sem tema, avisa.
+        const tema = e && e.semTeoria && !itensAcumulados.length ? temaSemBanca(e.temaSemTeoria || "", [(state.concurso || {}).banca]) : "";
+        if (!tema) throw e;
+        const sf = await this.gerarFlashcardsSemFonte(tema, pedidos, dificuldade);
+        return Object.assign(sf || [], { geradasPeloTema: tema });
+      }
       itensAcumulados = r.cards;
       partesConcluidas = r.partesConcluidas || partesConcluidas;
       prontosPorSub = r.prontosPorSub || prontosPorSub;
@@ -5794,14 +6125,21 @@ export const store = {
       descartadosEntrePartes.push(...r.descartadosEntrePartes);
       if (!conferencias.length && !r.falha) return this.gravarFlashcardsAdiados(r.cards); // sem IA: nada a conferir
       const esgotouChamadas = controle.chamadasFeitas >= controle.maxChamadas;
-      const plano = avaliarGeracao({ cards: itensAcumulados, conferencias, descartadosEntrePartes, falha: r.falha, rodadas: esgotouChamadas ? MAX_TENTATIVAS_FC : rodada, maxRodadas: MAX_TENTATIVAS_FC }, pedidos, dificuldade);
+      const plano = avaliarGeracao({ cards: itensAcumulados, conferencias, descartadosEntrePartes, falha: r.falha, rodadas: esgotouChamadas ? MAX_TENTATIVAS_FC : rodada - automaticas, maxRodadas: MAX_TENTATIVAS_FC }, pedidos, dificuldade);
+      const prontos = plano.paraCriar.length;
+      avisarProgresso({ tipo: "flashcards", prontas: Math.min(prontos, pedidos), pedidas: pedidos, rodada, lote: loteId });
       if (plano.ok) return gravarComExtras(plano.paraCriar, plano.extras);
+      if (parada.parar) { if (!prontos) throw nadaCriado("parar"); return this.gravarFlashcardsAdiados(plano.paraCriar); }
+      // Pediu N, recebe N (Onda 2): repete sozinho enquanto a rodada traz algo novo.
+      semProgresso = prontos > prontosAntes ? 0 : semProgresso + 1;
+      prontosAntes = Math.max(prontosAntes, prontos);
+      if (!r.falha && !esgotouChamadas && prontos < pedidos && semProgresso < 2 && automaticas < RODADAS_AUTOMATICAS) { automaticas++; continue; }
       if (!decisorFlashcards) {
         if (r.erro && !plano.paraCriar.length) throw r.erro;
         return this.gravarFlashcardsAdiados(plano.paraCriar);
       }
       const escolha = await decisorFlashcards({ ...plano, origem });
-      if (escolha === "repetir" && rodada < MAX_TENTATIVAS_FC && !esgotouChamadas) continue;
+      if (escolha === "repetir" && rodada - automaticas < MAX_TENTATIVAS_FC && !esgotouChamadas) { semProgresso = 0; continue; }
       const lista = escolha === "criar" ? plano.paraCriar : escolha === "misto" ? plano.misto : [];
       if (!lista.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
       return this.gravarFlashcardsAdiados(lista);
@@ -5819,8 +6157,9 @@ export const store = {
     }
     const espera = Object.assign([], { lote: loteGeracao ? loteGeracao.id : null, pedidos, dificuldade, origem });
     const conferencias = [];
-    let plano = null;
-    // Uma rodada por pedido da pessoa: «Tentar de novo» gera outra vez e SOMA às que já estão prontas.
+    let plano = null, automaticas = 0, semProgresso = 0, prontasAntes = 0;
+    // Rodadas automáticas (pediu N, recebe N) e, sem progresso, uma por pedido da pessoa: «Tentar de novo»
+    // gera outra vez e SOMA às que já estão prontas. Cada rodada pede só o que falta (espera.faltam).
     for (let rodadas = 1; ; rodadas++) {
       let falha = null, erro = null, ultimas = [];
       if (qAdiadas) falha = { motivo: "outra geração de questões está em andamento", acao: "Espere ela terminar e tente de novo.", config: false };
@@ -5844,7 +6183,19 @@ export const store = {
         ultimas = lote.conferencias;
         conferencias.push(...ultimas);
       }
-      if (!conferencias.length && !falha) { if (espera.semTeoria) throw erroSemTeoria(); return []; } // nada foi pedido à IA
+      if (!conferencias.length && !falha) { // nada foi pedido à IA
+        if (espera.semTeoria) {
+          // Onda 4 (princípio 5): o material só tinha questões de prova. Em vez de devolver o problema à pessoa,
+          // gera pelo TEMA (sem copiar as questões da prova), com o selo «sem fonte». Sem tema conhecido, avisa.
+          const tema = temaSemBanca(espera.temaSemTeoria || "", [(state.concurso || {}).banca]);
+          if (tema && !adiarGravacao) {
+            const r = await this.gerarQuestoesSemFonte(tema, pedidos, dificuldade, false, formato);
+            return Object.assign(r.questoes || [], { geradasPeloTema: tema });
+          }
+          throw erroSemTeoria();
+        }
+        return [];
+      }
       const { aceitos, descartados } = tirarRepetidos(espera);
       plano = avaliarQuestoes({ itens: aceitos, conferencias, ultimas, descartadosEntrePartes: descartados, falha, rodadas }, pedidos, formato, dificuldade);
       plano.registro.questoesRetiradas = !!espera.retirou;
@@ -5857,10 +6208,22 @@ export const store = {
         };
       }
       plano.parteSemTeoria = !!espera.semTeoria;
+      const prontas = plano.paraCriar.length;
+      avisarProgresso({ tipo: formato === "ce" ? "ce" : "questoes", prontas: Math.min(prontas, pedidos), pedidas: pedidos, rodada: rodadas, lote: espera.lote });
       if (plano.ok) break;
+      if (espera.parar) { if (!prontas) throw nadaCriado("parar"); break; } // «Parar e guardar as prontas»
+      semProgresso = prontas > prontasAntes ? 0 : semProgresso + 1;
+      prontasAntes = Math.max(prontasAntes, prontas);
+      // A reposição de dentro (gerarPorPartes) já tentou duas vezes sem nada novo antes de chegar aqui: uma rodada
+      // de fora sem progresso basta para concluir que o material não rende mais, e a pessoa decide.
+      if (!falha && !espera.semTeoria && prontas < pedidos && semProgresso < 1 && automaticas < RODADAS_AUTOMATICAS) {
+        automaticas++;
+        espera.faltam = pedidos - prontas;
+        continue;
+      }
       if (!decisorFlashcards) { if (erro && !plano.paraCriar.length) throw erro; break; }
       const escolha = await decisorFlashcards({ ...plano, origem });
-      if (escolha === "repetir") continue;
+      if (escolha === "repetir") { espera.faltam = Math.max(1, pedidos - prontas); semProgresso = 0; continue; }
       if (escolha !== "criar" || !plano.paraCriar.length) throw Object.assign(new Error("Nada foi criado."), { code: "FC_NADA_GRAVADO", escolha });
       break;
     }
@@ -6060,8 +6423,33 @@ export const store = {
       incluindoExtrasFC = false;
     }
   },
-  iniciarLoteGeracao(rotulo) { extrasPorLote.clear(); geracoesEmVoo++; loteGeracao = { id: uid("ger"), rotulo: (rotulo || "").trim(), em: nowISO() }; return loteGeracao.id; },
-  encerrarLoteGeracao() { geracoesEmVoo = Math.max(0, geracoesEmVoo - 1); const id = loteGeracao ? loteGeracao.id : null; loteGeracao = null; return id; },
+  // Lotes aninhados (anexos do chat → questões) formam uma PILHA: encerrar o de dentro devolve o de fora,
+  // em vez de deixar o de fora sem lote.
+  iniciarLoteGeracao(rotulo) {
+    if (geracoesEmVoo === 0) extrasPorLote.clear();
+    pilhaLotes.push(loteGeracao);
+    geracoesEmVoo++;
+    loteGeracao = { id: uid("ger"), rotulo: (rotulo || "").trim(), em: nowISO() };
+    return loteGeracao.id;
+  },
+  encerrarLoteGeracao() {
+    geracoesEmVoo = Math.max(0, geracoesEmVoo - 1);
+    const id = loteGeracao ? loteGeracao.id : null;
+    loteGeracao = pilhaLotes.length ? pilhaLotes.pop() : null;
+    if (geracoesEmVoo === 0) { loteGeracao = null; pilhaLotes.length = 0; acordarFila(); }
+    return id;
+  },
+  // Fila de gerações (Onda 2, B14): pediu uma geração com outra em andamento? Em vez de recusar, ela
+  // entra na fila e começa sozinha quando a atual terminar. Chamar ANTES de iniciarLoteGeracao, só no
+  // ponto de entrada da tela (nunca dentro de um lote já aberto: esperaria por si mesma).
+  async esperarVezDeGerar(rotulo = "") {
+    if (geracoesEmVoo === 0 && !filaGeracao.length) return;
+    try { window.dispatchEvent(new CustomEvent("mentor:geracao-fila", { detail: { rotulo: String(rotulo || ""), posicao: filaGeracao.length + 1 } })); } catch (_) {}
+    await new Promise((ok) => filaGeracao.push(ok));
+    // Se quem foi acordado desistiu sem abrir lote, a vez passa ao próximo.
+    setTimeout(acordarFila, 0);
+  },
+  geracoesNaFila() { return filaGeracao.length; },
   // Há geração de IA em curso? A sincronização automática consulta isto antes de BAIXAR:
   // um merge "o mais recente vence" no meio de uma geração substitui o estado inteiro e os
   // itens recém-criados somem. No celular isso é frequente — a aba esconde/volta a cada vez
@@ -6075,6 +6463,27 @@ export const store = {
     return state.questoes.filter((q) => q.geracaoId === geracaoId && q.formato !== "ce").length;
   },
   // Geração de flashcards pela IA (online). Requer iaDisponivel() — a UI bloqueia antes.
+  // Onda 4 (princípio 5): flashcards sem material, pelo conhecimento consolidado do tema (selo «sem fonte»). Usado
+  // quando a fonte só tinha questões de prova. Passa pela mesma decisão (pediu N, recebe N) e pela revisão da IA.
+  async gerarFlashcardsSemFonte(assunto, n = 6, dificuldade = "medio") {
+    const tema = temaSemBanca(assunto, [(state.concurso || {}).banca]);
+    if (!tema) throw Object.assign(new Error("Diga o assunto dos flashcards, por exemplo “Prescrição”."), { code: "SEM_TEXTO" });
+    const t = this.acharTopicoPorNome(tema);
+    const topicoId = t ? t.id : null;
+    const fonte = { titulo: `Sem fonte · ${tema}` };
+    return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { semFonte: true } }, async () => {
+      if (fcAdiados && fcAdiados.ensaio) return [];
+      const prontos = fcAdiados && Array.isArray(fcAdiados.itens) ? fcAdiados.itens.length : 0;
+      const faltam = Math.max(1, n - prontos);
+      const cards = await iaProv.gerarFlashcards(state.config, {
+        texto: "", semMaterial: true, contexto: tema, n: faltam + 2, limiteAceitos: faltam,
+        existentes: fcAdiados && Array.isArray(fcAdiados.itens) ? fcAdiados.itens : [],
+        ...iaExtras(state, { topicoId, topico: tema, dificuldade }),
+      });
+      const ger = { nivelPedido: normalizarDificuldade(dificuldade), semMaterial: true };
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa }));
+    });
+  },
   async gerarFlashcardsDeDoc(docId, n = 6, dificuldade = "medio", bloco = null) {
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { preSel: ["doc:" + docId] } }, async () => {
       await this.exigirConteudoDoc(docId); // conteúdo sob demanda: no aparelho que só tem o esqueleto, desce agora
@@ -6091,7 +6500,7 @@ export const store = {
         ...iaExtras(state, { topicoId, dificuldade }),
       });
       const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   // Gera afirmações Certo/Errado a partir das questões (gabarito = Certo; 1 distrator = Errado).
@@ -7456,6 +7865,16 @@ export const store = {
     const ref = this.palavrasParaReler(topicoId, { paraIA: true });
     return iaProv.avaliarRecall(state.config, { topico: t ? t.nome : "", referencia: ref ? ref.texto : "", texto });
   },
+  // Onda 4 (princípio 3): segunda leitura da avaliação da recordação (artigos, súmulas, vigência). Devolve o estado
+  // no formato da conversa ({status:"ok"} ou {status:"corrigida", erros}); falhou a conferência: null (nada aparece).
+  async conferirAvaliacaoRecall(topicoId, texto, avaliacao) {
+    try {
+      const t = state.topicos.find((x) => x.id === topicoId);
+      const ref = this.palavrasParaReler(topicoId, { paraIA: true });
+      const r = await iaProv.conferirRespostaConversa(state.config, { contexto: ref ? ref.texto : "", pergunta: `Avalie o que o aluno lembrou sobre “${t ? t.nome : "o tópico"}”: ${texto}`, resposta: avaliacao });
+      return r.ok ? { status: "ok" } : { status: "corrigida", erros: r.erros };
+    } catch (_) { return null; }
+  },
   // Exportações a partir da revisão de tópico (brain-dump + feedback da IA), vinculadas ao tópico.
   // `contexto` opcional sobrescreve o nome do tópico no prompt (default: o nome do próprio tópico).
   async gerarFlashcardsDeTopico(topicoId, texto, n = 5, dificuldade = "medio", contexto = null) {
@@ -7468,7 +7887,7 @@ export const store = {
         ...iaExtras(state, { topicoId, dificuldade }),
       }, { ref: refDeTopico(topicoId) });
       const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   async gerarQuestoesDeTopico(topicoId, texto, n = 3, dificuldade = "medio", contexto = null, formato = "mc") {
@@ -7572,6 +7991,9 @@ export const store = {
     return s ? { ini: s.paginaInicial, fim: s.paginaFinal, sessaoId: s.id } : null;
   },
   palavrasParaReler(topicoId, { soTeoria = false, paraIA = false } = {}) {
+    // Onda 4 (A1): para a IA (gerar na revisão do tópico, avaliar a recordação) o trecho vai INTEIRO (até 60 mil;
+    // antes, 4.000, uma página). Na tela continua o recorte de leitura.
+    const teto = paraIA ? 60000 : 4000;
     // 1ª escolha: palavras-chave 🟡 marcadas (tricromático, dir.4) nos itens do tópico.
     const chaves = this.palavrasChaveDoTopico(topicoId);
     if (chaves.length) return { fonte: "Palavras-chave marcadas (em amarelo)", texto: chaves.map((t) => "• " + t).join("\n") };
@@ -7596,7 +8018,7 @@ export const store = {
       for (const d of docs) {
         if (!Array.isArray(d.paginas) || !d.paginas.length) continue;
         const t = (soTeoria ? teoriaDoDoc(d).paginas : d.paginas).filter((p) => p.n >= reg.ini && p.n <= reg.fim).map((p) => p.texto || "").join("\n\n").trim();
-        if (t) return { fonte: `Trecho registrado: ${rotuloDocumento(state, d)} (p.${reg.ini} a ${reg.fim})`, texto: t.slice(0, 4000), docId: d.id, pagina: reg.ini };
+        if (t) return { fonte: `Trecho registrado: ${rotuloDocumento(state, d)} (p.${reg.ini} a ${reg.fim})`, texto: t.slice(0, teto), docId: d.id, pagina: reg.ini };
       }
     }
     if (docs.length) {
@@ -7611,10 +8033,10 @@ export const store = {
         }
       }
       if (trechos.length) {
-        const texto = trechos.map((t) => t.texto).join("\n\n").slice(0, 4000);
+        const texto = trechos.map((t) => t.texto).join("\n\n").slice(0, teto);
         return { fonte: "Trecho do material: " + trechos[0].rotulo + (trechos.length > 1 ? ` (+${trechos.length - 1})` : ""), texto };
       }
-      const texto = docs.map((d) => (soTeoria ? teoriaDoDoc(d).texto : d.texto || "").trim()).join("\n\n").slice(0, 4000);
+      const texto = docs.map((d) => (soTeoria ? teoriaDoDoc(d).texto : d.texto || "").trim()).join("\n\n").slice(0, teto);
       return { fonte: "Material: " + (rotuloDocumento(state, docs[0]) || "sem título") + (docs.length > 1 ? ` (+${docs.length - 1})` : ""), texto };
     }
     return null;
@@ -8217,7 +8639,7 @@ export const store = {
         ...iaExtras(state, { topicoId: i.topicoId, topico: i.referencia, dificuldade }),
       });
       const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId: i.topicoId, disciplinaId: i.disciplinaId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: i.topicoId, disciplinaId: i.disciplinaId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   // F1 — CLOZE ("complete a lei"): gera cards de LACUNA a partir do texto da indicação,
@@ -8489,28 +8911,52 @@ export const store = {
     const ehJuris = i.tipo === "juris";
     // Literal (diff da palavra): lei, súmula e tema repetitivo. Paráfrase: informativo/precedente.
     const literal = !ehJuris || /s[uú]mula|tema/i.test(i.categoria || "");
-    const itens = await iaProv.gerarLeiSecaCE(state.config, {
-      texto,
-      referencia: i.referencia,
-      tipo: i.tipo,
-      literal,
-      n,
-      ...iaExtras(state, { topicoId: i.topicoId, dificuldade }),
-    });
     const fonte = { tipo: ehJuris ? "juris" : "lei", titulo: i.referencia };
     const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
-    const criadas = [];
-    for (const it of itens) {
-      // Nos ERRADOS: se há trecho válido (literal), monta o diff colorido. Para item LITERAL sem
-      // trecho válido, descarta (blindagem). Para PARÁFRASE (informativo), aceita C/E conceitual
-      // sem diff — o "verde/vermelho da palavra" não faz sentido num texto que já é resumo.
-      let diff = null;
-      if (!it.certo) {
-        const orig = it.trechoOriginal, alt = it.trechoAlterado;
-        const trechoValido = orig && alt && norm(orig) !== norm(alt) && norm(texto).includes(norm(orig));
-        if (trechoValido) diff = { trechoOriginal: orig, trechoAlterado: alt };
-        else if (literal) continue;
+    // Nos ERRADOS: se há trecho válido (literal), monta o diff colorido. Para item LITERAL sem trecho
+    // válido, descarta (blindagem). Para PARÁFRASE (informativo), aceita C/E conceitual sem diff.
+    const validos = [], vistas = new Set();
+    const aproveitar = (lista) => {
+      for (const it of lista || []) {
+        const chave = norm(it.afirmacao);
+        if (!chave || vistas.has(chave)) continue;
+        let diff = null;
+        if (!it.certo) {
+          const orig = it.trechoOriginal, alt = it.trechoAlterado;
+          const trechoValido = orig && alt && norm(orig) !== norm(alt) && norm(texto).includes(norm(orig));
+          if (trechoValido) diff = { trechoOriginal: orig, trechoAlterado: alt };
+          else if (literal) continue;
+        }
+        vistas.add(chave);
+        validos.push({ it, diff });
       }
+    };
+    // Pediu N, recebe N (Onda 2): repõe sozinho o que a blindagem derrubou, pedindo só o que falta, enquanto
+    // a rodada traz algo novo (antes: uma chamada só, e o resto se perdia calado).
+    let semProgresso = 0;
+    for (let rodada = 0; validos.length < n && rodada < 5 && semProgresso < 2; rodada++) {
+      const antes = validos.length;
+      const falta = n - validos.length;
+      let itens;
+      try {
+        itens = await iaProv.gerarLeiSecaCE(state.config, {
+          texto,
+          referencia: i.referencia,
+          tipo: i.tipo,
+          literal,
+          n: rodada === 0 ? n : Math.min(falta + 2, n + 2),
+          feitas: validos.map((x) => x.it.afirmacao),
+          ...iaExtras(state, { topicoId: i.topicoId, dificuldade }),
+        });
+      } catch (e) {
+        if (!validos.length || (e && (e.cancelado || e.code === "CANCELADO"))) throw e;
+        break; // o que ficou pronto é guardado
+      }
+      aproveitar(itens);
+      semProgresso = validos.length > antes ? 0 : semProgresso + 1;
+    }
+    const criadas = [];
+    for (const { it, diff } of validos.slice(0, n)) {
       criadas.push(
         this.addQuestao({
           enunciado: it.afirmacao,
@@ -8952,11 +9398,11 @@ export const store = {
       }
     }
     let texto = blocos.join("\n\n").trim();
-    if (texto.length > 12000) {
+    if (texto.length > LIMITE_DISCURSIVA) { // Onda 4 (A8): eram 12 mil
       const partes = dividir(texto, 6000);
       const foco = nomeContexto(state, topicoId);
-      const idxs = escolhaPorTopico(partes, termosDoFoco(foco), new Set(), 2);
-      texto = (idxs.length ? idxs : [0, 1].filter((i) => i < partes.length)).map((i) => partes[i].texto).join("\n\n");
+      const idxs = escolhaPorTopico(partes, termosDoFoco(foco), new Set(), 10);
+      texto = (idxs.length ? idxs.sort((a, b) => a - b) : partes.map((_, i) => i).slice(0, 10)).map((i) => partes[i].texto).join("\n\n");
     }
     return { texto, qtdFontes: titulos.length, titulos };
   },
@@ -8986,11 +9432,12 @@ export const store = {
       if (d) {
         texto = limparTeoria(d.texto);
         if (!texto) throw erroSemTeoria();
-        if (texto.length > 12000) {
+        // Onda 4 (A8): material até 60 mil vai inteiro (eram 12 mil); acima, 10 partes ligadas ao tópico.
+        if (texto.length > LIMITE_DISCURSIVA) {
           const partes = dividir(texto, 6000);
           const foco = nomeContexto(state, d.topicoId);
-          const idxs = escolhaPorTopico(partes, termosDoFoco(foco), new Set(), 2);
-          texto = (idxs.length ? idxs : [0, 1].filter((i) => i < partes.length)).map((i) => partes[i].texto).join("\n\n");
+          const idxs = escolhaPorTopico(partes, termosDoFoco(foco), new Set(), 10);
+          texto = (idxs.length ? idxs.sort((a, b) => a - b) : partes.map((_, i) => i).slice(0, 10)).map((i) => partes[i].texto).join("\n\n");
         }
         contexto = nomeContexto(state, d.topicoId);
         qtdMateriais = 1;
@@ -9565,7 +10012,7 @@ export const store = {
         ...iaExtras(state, { topicoId: m.topicoId, dificuldade }),
       });
       const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId: m.topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: m.topicoId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   async gerarQuestoesDeMapa(mapaId, n = 5, dificuldade = "medio") {
@@ -9750,7 +10197,7 @@ export const store = {
       });
       const ger = { nivelPedido: normalizarDificuldade(dificuldade) };
       return cards.map((c) =>
-        this.addFlashcard({ ...c, topicoId: r.topicoId, disciplinaId: r.disciplinaId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub })
+        this.addFlashcard({ ...c, topicoId: r.topicoId, disciplinaId: r.disciplinaId, fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub })
       );
     });
   },
@@ -9915,6 +10362,11 @@ export const store = {
     return out;
   },
   async gerarFlashcardsDeEscopo(escopo, n = 6, dificuldade = "medio") {
+    // Onda 4 (princípio 5): as fontes só tinham questões de prova; gera pelo tema.
+    if (escopo && escopo.semTeoria && escopo.tema) {
+      const sf = await this.gerarFlashcardsSemFonte(escopo.tema, n, dificuldade);
+      return Object.assign(sf || [], { geradasPeloTema: escopo.tema });
+    }
     return this.gerarFlashcardsDecidindo({ pedidos: n, dificuldade, origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarFlashcardsDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null);
@@ -9933,7 +10385,7 @@ export const store = {
       if (escopo.modo === "multi") {
         return this._gerarEmPartes(escopo, n, async (texto, k) =>
           (await gerarDaTeoria("gerarFlashcards", { texto: semRotulos(texto), contexto: contextoDeEscopo(state, escopo), n: k, fonte: escopo.fonte, topicoId: escopo.topicoId, ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }) }, fonte.meta))
-            .map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }))
+            .map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }))
         );
       }
       const cards = await gerarDaTeoria("gerarFlashcards", {
@@ -9941,10 +10393,16 @@ export const store = {
         fonte: escopo.fonte, topicoId: escopo.topicoId,
         ...iaExtras(state, { topicoId: escopo.topicoId, dificuldade }),
       }, fonte.meta);
-      return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo", trecho: c.trecho || null, geracao: ger, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
+      return cards.map((c) => this.addFlashcard({ ...c, topicoId: escopo.topicoId, fonte: escopo.fonte, selo: "amarelo", trecho: c.trecho || null, geracao: { ...(c.geracao || {}), ...ger }, _regrasValidas: c._regrasValidas, _faixa: c._faixa, _sobraSub: c._sobraSub }));
     });
   },
   async gerarQuestoesDeEscopo(escopo, n = 5, dificuldade = "medio", opcoes = {}) {
+    // Onda 4 (princípio 5): as fontes só tinham questões de prova; gera pelo tema, sem nada da prova.
+    if (escopo && escopo.semTeoria && escopo.tema && !(opcoes && opcoes.adiarGravacao)) {
+      const r = await this.gerarQuestoesSemFonte(escopo.tema, n, dificuldade, false, "mc");
+      return Object.assign(r.questoes || [], { geradasPeloTema: escopo.tema });
+    }
+    if (escopo && escopo.semTeoria) throw erroSemTeoria();
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "mc", dificuldade, adiarGravacao: !!(opcoes && opcoes.adiarGravacao), origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarQuestoesDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, { ...opcoes, ...(escopo.topicoId ? { topicoId: escopo.topicoId } : {}) });
@@ -9989,6 +10447,12 @@ export const store = {
     });
   },
   async gerarQuestoesCEDeEscopo(escopo, n = 6, dificuldade = "medio", opcoes = {}) {
+    // Onda 4 (princípio 5): as fontes só tinham questões de prova; gera pelo tema, sem nada da prova.
+    if (escopo && escopo.semTeoria && escopo.tema && !(opcoes && opcoes.adiarGravacao)) {
+      const r = await this.gerarQuestoesSemFonte(escopo.tema, n, dificuldade, false, "ce");
+      return Object.assign(r.questoes || [], { geradasPeloTema: escopo.tema });
+    }
+    if (escopo && escopo.semTeoria) throw erroSemTeoria();
     return this.gerarQuestoesDecidindo({ pedidos: n, formato: "ce", dificuldade, adiarGravacao: !!(opcoes && opcoes.adiarGravacao), origem: { estudio: true, preSel: (escopo && (escopo.fonteIds || (escopo.docIds || []).map((d) => "doc:" + d))) || [] } }, async () => {
       if (!escopo || !escopo.texto) return [];
       if (escopo.modo === "material") return this.gerarQuestoesCEDeDoc(escopo.docIds[0], n, dificuldade, escopo.bloco || null, { ...opcoes, ...(escopo.topicoId ? { topicoId: escopo.topicoId } : {}) });
@@ -10075,8 +10539,42 @@ export const store = {
       ? (escopo.foco ? `${escopo.foco.charAt(0).toUpperCase() + escopo.foco.slice(1)}: resumo de ${(escopo.fonte.fontes || []).length === 1 ? escopo.fonte.fontes[0] : `${(escopo.fonte.fontes || []).length} fontes`}` : `Resumo de ${(escopo.fonte.fontes || []).length === 1 ? escopo.fonte.fontes[0] : `${(escopo.fonte.fontes || []).length} fontes`}`)
       : "Resumo sintetizado (IA)" + (escopo.contexto ? ` · ${escopo.contexto}` : "");
     // v0.24d: parte que falhou no meio fica DITA no título e na origem (o selo e o aviso leem daqui).
-    const incompleto = r.falha ? { parte: r.falha.parte, de: r.falha.de, motivo: r.falha.motivo } : null;
-    return this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: { ...r.relatorio, linhas: [...linhasDeCobertura(escopo), ...(r.relatorio.linhas || []), ...(escopo.avisosArquivos || []).map((x) => `Leitura dos arquivos: ${x}`)] } } : {}) } });
+    const incompleto = r.falha ? { parte: r.falha.parte, partes: r.falha.partes, de: r.falha.de, motivo: r.falha.motivo } : null;
+    const novo = this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: { ...r.relatorio, linhas: [...linhasDeCobertura(escopo), ...(r.relatorio.linhas || []), ...(escopo.avisosArquivos || []).map((x) => `Leitura dos arquivos: ${x}`)] } } : {}) } });
+    // Onda 4 (A12): guarda na sessão o que precisa para completar só as partes que faltaram, no MESMO resumo.
+    if (novo && incompleto) resumosParaCompletar.set(novo.id, {
+      args: { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, varias: multi, profundidade: o.profundidade, forma: o.forma, estilo: o.estilo },
+      partesHtml: r.partesHtml, tituloBase: titulo, htmlGerado: conteudoHTML,
+    });
+    return novo;
+  },
+  // O resumo incompleto desta sessão pode ser completado (só as partes que faltaram)?
+  podeCompletarResumo(id) { return resumosParaCompletar.has(id); },
+  // A página foi editada depois de gerada? (completar substitui o texto pelo resumo completo)
+  resumoEditadoDesdeGeracao(id) {
+    const g = resumosParaCompletar.get(id), r = state.resumos.find((x) => x.id === id);
+    return !!(g && r && r.conteudoHTML !== g.htmlGerado);
+  },
+  async completarResumo(id, { onProgresso = null, cancelar = null } = {}) {
+    const g = resumosParaCompletar.get(id);
+    const res = state.resumos.find((x) => x.id === id);
+    if (!g || !res) return null;
+    const r = await iaProv.sintetizarResumo(state.config, { ...g.args, retomar: g.partesHtml, onProgresso, cancelar });
+    if (!r || !r.html) return null;
+    const incompleto = r.falha ? { parte: r.falha.parte, partes: r.falha.partes, de: r.falha.de, motivo: r.falha.motivo } : null;
+    res.conteudoHTML = r.html;
+    res.titulo = incompleto ? `${g.tituloBase} (incompleto)` : g.tituloBase;
+    res.editadoEm = nowISO();
+    const origem = { ...(res.origem || {}) };
+    delete origem.incompleto;
+    if (incompleto) origem.incompleto = incompleto;
+    const doRelatorio = (l) => /^<b>INCOMPLETO|^Sintetizado pela IA/.test(l);
+    if (r.relatorio && origem.relatorio) origem.relatorio = { ...origem.relatorio, linhas: [...(r.relatorio.linhas || []).filter(doRelatorio), ...(origem.relatorio.linhas || []).filter((l) => !doRelatorio(l))] };
+    res.origem = origem;
+    if (incompleto) resumosParaCompletar.set(id, { ...g, partesHtml: r.partesHtml, htmlGerado: r.html });
+    else resumosParaCompletar.delete(id);
+    commit();
+    return { resumo: res, completo: !incompleto, incompleto };
   },
 
   // ---------- metas e disponibilidade ----------
@@ -10880,9 +11378,23 @@ export const store = {
   // Auto-análise SEMANAL: o Mentor analisa o progresso sozinho 1×/semana (≥7 dias desde a
   // última), mesmo sem clique — salvo se desligado em Configurações (mentorAutoSemanal=false).
   // Chamado no boot; silencioso (não atrapalha a inicialização nem gasta cota à toa).
+  // Onda 6 (A17, decisão do usuário): a análise roda SOZINHA quando há estudo novo desde a última, no máximo uma
+  // vez por dia (antes, só a cada 7 dias). Sem atividade nova, continua semanal.
+  mentorAnaliseAutoDevida() {
+    if (!this.iaDisponivel()) return false;
+    if (this.mentorPrecisaReanalise()) return true;
+    const ult = state.config.mentorUltimaAnalise;
+    // Decisão do usuário (20/12/2026): uma vez ao dia, na primeira entrada do dia (com ou sem estudo novo: a data da
+    // prova, as revisões que vencem e o dia da semana mudam a proposta).
+    return !!ult && ult.slice(0, 10) !== todayISO();
+  },
   async autoAnalisarMentorSeDevido() {
     if (state.config.mentorAutoSemanal === false) return;
-    if (!this.mentorPrecisaReanalise()) return; // já exige IA + atividade + ≥7 dias
+    if (this._analiseAutoEmCurso || !this.mentorAnaliseAutoDevida()) return;
+    this._analiseAutoEmCurso = true;
+    try { return await this._autoAnalisar(); } finally { this._analiseAutoEmCurso = false; }
+  },
+  async _autoAnalisar() {
     try {
       await this.analisarComMentor();
       return true; // Fase 3: sinaliza ao boot que HÁ plano novo (toast "preparei um plano")
@@ -11005,20 +11517,20 @@ export const store = {
         comportamento: s.comportamento,
         planejadoHoje: s.planejado ? (s.planejado.hoje || []).slice(0, 6) : null,
       };
-      // A proposta vai NO INÍCIO, para o corte dos 6.000 caracteres nunca levá-la embora.
+      // A proposta vai NO INÍCIO, para o corte nunca levá-la embora. Onda 4 (A18): eram 6.000 caracteres.
       const j = proposta
-        ? JSON.stringify({ propostaEmConversa: String(proposta).slice(0, 700), ...this._cortarPanorama(c, 6000 - 760) })
-        : JSON.stringify(this._cortarPanorama(c, 6000));
-      return j.slice(0, 6000);
+        ? JSON.stringify({ propostaEmConversa: String(proposta).slice(0, 700), ...this._cortarPanorama(c, PANORAMA_CHAT - 760) })
+        : JSON.stringify(this._cortarPanorama(c, PANORAMA_CHAT));
+      return j.slice(0, PANORAMA_CHAT);
     } catch (_) {
       return this.contextoAlunoCurto();
     }
   },
   _cortarPanorama(c, teto) {
     if (JSON.stringify(c).length <= teto) return c;
-    const menor = { ...c, disciplinas: (c.disciplinas || []).slice(0, 12), comportamento: undefined };
+    const menor = { ...c, disciplinas: (c.disciplinas || []).slice(0, 30), comportamento: undefined };
     if (JSON.stringify(menor).length <= teto) return menor;
-    return { ...menor, memoriaAluno: (menor.memoriaAluno || []).slice(0, 6), topicosMaisFracos: (menor.topicosMaisFracos || []).slice(0, 5), disciplinas: menor.disciplinas.slice(0, 6) };
+    return { ...menor, memoriaAluno: (menor.memoriaAluno || []).slice(0, 15), topicosMaisFracos: (menor.topicosMaisFracos || []).slice(0, 8), disciplinas: menor.disciplinas.slice(0, 15) };
   },
   // Perfil curto do aluno (concurso, dias p/ prova, cobertura, pontos fracos) — para o chat/dossiê
   // personalizarem as respostas. Reusado pelo assistente e pelo chat do Dossiê.
@@ -12449,7 +12961,15 @@ export const store = {
   async explicarSemanaIA() {
     const resumo = textoResumoSemana(this.resumoSemana());
     const r = await iaProv.explicarSemana(state.config, { resumo });
-    return validarExplicacaoSemana(r);
+    const v = validarExplicacaoSemana(r);
+    // Onda 6 (seção 8): a explicação do dia fica guardada; a tela não pede de novo a cada visita.
+    state.semanaExplicada = { dia: todayISO(), em: nowISO(), r: v };
+    commit({ semCarimbo: true });
+    return v;
+  },
+  explicacaoSemanaDoDia() {
+    const x = state.semanaExplicada;
+    return x && x.dia === todayISO() && x.r ? x.r : null;
   },
   // IMPORTAR cronograma externo: a IA estrutura o texto em tarefas (online). Mapeia o dia
   // da semana para a data desta semana (ou próxima, se já passou). Devolve a PROPOSTA

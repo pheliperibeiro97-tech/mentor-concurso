@@ -123,7 +123,7 @@ for (const [w, h, movel] of [[320, 640, true], [360, 780, true], [390, 844, true
       const c = await estado(); await tocar('[data-action="lf-lido"]'); const d = await estado();
       ok(`Lei Seca ${T}: «lido» marca e avança`, d[4] === c[4] + 1 && d[3] === c[3] + 1, `${c} → ${d}`);
       await limpar(); await tocar('[data-action="lf-ia"]'); await p.waitForTimeout(500);
-      const ia = await p.evaluate(() => { const e = document.querySelector(".mm-overlay #ia-pergunta"), b = document.querySelector('.mm-overlay [data-ia="perguntar"]'); if (!e || !b) return null; b.scrollIntoView({ block: "nearest" }); const q = b.getBoundingClientRect(); return { porCima: b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)), dentro: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight }; });
+      const ia = await p.evaluate(() => { const e = document.querySelector(".mm-overlay .pr-campo"), b = document.querySelector('.mm-overlay [data-action="pr-enviar"]'); if (!e || !b) return null; b.scrollIntoView({ block: "nearest" }); const q = b.getBoundingClientRect(); return { porCima: b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)), dentro: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight }; });
       ok(`Lei Seca ${T}: «perguntar à IA» abre a janela por cima do foco`, !!ia?.porCima && ia.dentro, JSON.stringify(ia)); await foto(`leiseca-ia-${w}-${tema}`);
       await p.keyboard.press("Escape"); await p.waitForTimeout(350);
       ok(`Lei Seca ${T}: fechar a janela volta à leitura em foco`, await p.evaluate(() => !document.querySelector(".mm-overlay") && !!document.querySelector(".fc-foco .lf-artigo")));

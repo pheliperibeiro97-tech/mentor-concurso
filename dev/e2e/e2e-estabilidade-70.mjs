@@ -27,7 +27,8 @@ for (const [w, h, movel] of TAMANHOS) for (const tema of FOTOS ? ["claro", "escu
     if (u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")) return r.continue();
     if (!u.startsWith("https://generativelanguage.googleapis.com/")) return r.abort();
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "*" } });
-    pedidosIA++;
+    // Só os pedidos de comentário: a segunda leitura (Onda 3a, «revisor jurídico») vem logo depois e não conta aqui.
+    if (!/revisor jurídico/.test(r.request().postData() || "")) pedidosIA++;
     return r.fulfill({ status: 200, headers: { "content-type": "application/json", "access-control-allow-origin": "*" }, body: corpoIA(JSON.stringify(RESP_COMENT)) });
   });
   const p = cx.pages()[0]; p.setDefaultTimeout(8000); const errs = []; p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
@@ -59,37 +60,36 @@ for (const [w, h, movel] of TAMANHOS) for (const tema of FOTOS ? ["claro", "escu
   const q1 = await p.evaluate(() => document.querySelector(".fq-qcard")?.dataset.id);
   await clicar('.fq-qalts [data-action="selecionar-alt"][data-i="0"]'); await p.waitForTimeout(200);
   await clicar('[data-action="confirmar-resposta"]'); await p.waitForTimeout(600);
-  const erro0 = await p.evaluate(() => ({ chips: document.querySelectorAll('.fq-qcard [data-action="motivo-chip"]').length, campo: !!document.querySelector(".fq-qcard .duvida-row input"), botao: document.querySelector('.fq-qcard [data-action^="comentar-"]')?.dataset.action }));
+  // Onda 3a: a peça pós-resposta é outra (src/pos-resposta.js). O que D2, D5 e D8 protegiam continua verificado:
+  // chips e comentário no foco, comentário que chega ao Caderno, teclas que respeitam o controle focado.
+  const erro0 = await p.evaluate(() => ({ chips: document.querySelectorAll('.fq-qcard [data-action="pr-motivo"]').length, anot: !!document.querySelector(".fq-qcard [data-pr-anot]"), botao: document.querySelector('.fq-qcard [data-action="pr-comentar"]')?.dataset.action, perguntar: !!document.querySelector('.fq-qcard [data-action="pr-perguntar"]') }));
   ok(`D2 ${T}: foco com erro mostra os chips «Por que errou?»`, erro0.chips >= 3, JSON.stringify(erro0));
-  ok(`D2 ${T}: foco com erro mostra o campo de dúvida`, erro0.campo);
-  ok(`D2 ${T}: no erro, «Comentar com IA» comenta a TENTATIVA`, erro0.botao === "comentar-ia", erro0.botao);
+  ok(`D2 ${T}: foco com erro mostra Sua anotação e Perguntar à IA`, erro0.anot && erro0.perguntar);
+  ok(`D2 ${T}: no erro, há «Comentar com IA»`, erro0.botao === "pr-comentar", erro0.botao);
   await foto("d2-foco-erro-antes-de-comentar");
-  if (erro0.chips) { await clicar('.fq-qcard [data-action="motivo-chip"]'); await p.waitForTimeout(200); }
-  if (erro0.campo) await p.fill(".fq-qcard .duvida-row input", "Por que a alternativa A está errada?");
-  await clicar('.fq-qcard [data-action^="comentar-"]'); await p.waitForSelector(".fq-qcard .ia-comentario", { timeout: 8000 }).catch(() => {});
+  if (erro0.chips) { await clicar('.fq-qcard [data-action="pr-motivo"]'); await p.waitForTimeout(200); }
+  if (erro0.anot) { await p.fill(".fq-qcard [data-pr-anot]", "Confundi redução com dobra."); await p.evaluate(() => document.querySelector(".fq-qcard [data-pr-anot]").blur()); await p.waitForTimeout(200); }
+  await clicar('.fq-qcard [data-action="pr-comentar"]'); await p.waitForSelector(".fq-qcard .pr-coment", { timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(500);
-  const gravado = await p.evaluate((q) => { const s = window.app.store.get(); const t = s.tentativas.filter((x) => x.questaoId === q).at(-1); return { naTentativa: !!t?.comentarioIA, naQuestao: !!s.questoes.find((x) => x.id === q).comentarioIA, motivo: t?.motivoErro || "", duvida: t?.duvida || "", naTela: !!document.querySelector(".fq-qcard .ia-comentario") }; }, q1);
-  ok(`D2 ${T}: comentário feito no foco vai para a tentativa (Caderno de Erros)`, gravado.naTentativa && !gravado.naQuestao, JSON.stringify(gravado));
-  ok(`D2 ${T}: motivo e dúvida do foco ficam gravados na tentativa`, !!gravado.motivo && /alternativa A/.test(gravado.duvida), JSON.stringify(gravado));
-  ok(`D2 ${T}: o comentário aparece no foco`, gravado.naTela);
+  const gravado = await p.evaluate((q) => { const s = window.app.store.get(); const t = s.tentativas.filter((x) => x.questaoId === q).at(-1); const qq = s.questoes.find((x) => x.id === q); return { naQuestao: !!qq.comentarioIA, motivo: t?.motivoErro || "", anotacao: qq.anotacao || "", naTela: !!document.querySelector(".fq-qcard .pr-coment") }; }, q1);
+  ok(`D2 ${T}: comentário feito no foco fica na questão (um só, D3) e aparece no foco`, gravado.naQuestao && gravado.naTela, JSON.stringify(gravado));
+  ok(`D2 ${T}: motivo e anotação do foco ficam gravados`, !!gravado.motivo && /redução/.test(gravado.anotacao), JSON.stringify(gravado));
   await foto("d2-foco-erro-comentado");
 
-  // ---------- D8: triângulo do «Ver explicação detalhada» ----------
-  const tri = await p.evaluate(() => { const s = document.querySelector(".fq-qcard .ia-coment-det > summary"); if (!s) return null; const b = getComputedStyle(s, "::before"); return { disp: getComputedStyle(s).display, before: b.display, bl: b.borderLeftWidth, bt: b.borderTopWidth }; });
-  ok(`D8 ${T}: «Ver explicação detalhada» desenha o triângulo (summary em flex, seta de 5×8 px)`, !!tri && /flex/.test(tri.disp) && tri.bl === "5px" && tri.bt === "4px", JSON.stringify(tri));
-  if (FOTOS && tri) { const el = p.locator(".fq-qcard .ia-coment-det > summary").first(); await el.scrollIntoViewIfNeeded(); await el.screenshot({ path: path.join(FOTOS, `d8-triangulo-fechado-${T}.png`) }); }
+  // ---------- D8 (agora): Resumido | Detalhado em botões segmentados ----------
+  const seg = await p.evaluate(() => [...document.querySelectorAll(".fq-qcard .pr-seg .seg-btn")].map((b) => b.innerText.trim()));
+  ok(`D8 ${T}: o comentário tem Resumido | Detalhado`, seg.join("|") === "Resumido|Detalhado", JSON.stringify(seg));
 
-  // ---------- D5: Enter num summary abre o detalhado; sem foco, Espaço vai à próxima ----------
-  const temSum = await p.evaluate(() => { const s = document.querySelector(".fq-qcard .ia-coment-det > summary"); if (!s) return false; s.focus(); return document.activeElement === s; });
-  let d5 = { aberto: false, idx: -1 };
-  if (temSum) { await p.keyboard.press("Enter"); await p.waitForTimeout(300); d5 = await p.evaluate(() => ({ aberto: !!document.querySelector(".fq-qcard .ia-coment-det")?.open, idx: document.querySelector(".fq-qcard")?.dataset.id })); }
-  ok(`D5 ${T}: Enter em «Ver explicação detalhada» abre o detalhado e não troca de questão`, temSum && d5.aberto && d5.idx === q1, JSON.stringify(d5));
+  // ---------- D5: Enter no «Detalhado» focado troca a aba e não troca de questão; sem foco, Espaço vai à próxima ----------
+  const temSeg = await p.evaluate(() => { const b = document.querySelector('.fq-qcard .pr-seg [data-v="detalhado"]'); if (!b) return false; b.focus(); return document.activeElement === b; });
+  let d5 = { aba: "", idx: -1 };
+  if (temSeg) { await p.keyboard.press("Enter"); await p.waitForTimeout(300); d5 = await p.evaluate(() => ({ aba: document.querySelector(".fq-qcard .pr-coment")?.dataset.aba, idx: document.querySelector(".fq-qcard")?.dataset.id })); }
+  ok(`D5 ${T}: Enter em «Detalhado» mostra o detalhado e não troca de questão`, temSeg && d5.aba === "detalhado" && d5.idx === q1, JSON.stringify(d5));
   await foto("d5-detalhado-aberto-por-enter");
   await irPara(q1);
-  if (FOTOS && temSum && await p.locator(".fq-qcard .ia-coment-det > summary").count()) { const el = p.locator(".fq-qcard .ia-coment-det > summary").first(); await el.screenshot({ path: path.join(FOTOS, `d8-triangulo-aberto-${T}.png`) }); }
-  // Botão focado («Comentar com IA»): Espaço aciona o botão, não a próxima questão.
+  // Botão focado («Comentar de novo»): Espaço aciona o botão, não a próxima questão.
   const antesPed = pedidosIA;
-  await p.evaluate(() => document.querySelector('.fq-qcard [data-action^="comentar-"]')?.focus());
+  await p.evaluate(() => document.querySelector('.fq-qcard [data-action="pr-comentar"]')?.focus());
   await p.keyboard.press(" "); await p.waitForTimeout(900);
   const d5b = await p.evaluate(() => document.querySelector(".fq-qcard")?.dataset.id);
   ok(`D5 ${T}: Espaço em «Comentar com IA» comenta e fica na questão`, d5b === q1 && pedidosIA === antesPed + 1, `questão=${d5b === q1 ? "mesma" : "outra"} pedidos=${pedidosIA - antesPed}`);
@@ -101,15 +101,15 @@ for (const [w, h, movel] of TAMANHOS) for (const tema of FOTOS ? ["claro", "escu
   // ---------- D2: foco, acerto (q2) ----------
   await clicar('.fq-qalts [data-action="selecionar-alt"][data-i="1"]'); await p.waitForTimeout(200);
   await clicar('[data-action="confirmar-resposta"]'); await p.waitForTimeout(600);
-  const ac = await p.evaluate(() => ({ campo: !!document.querySelector(".fq-qcard .duvida-row input"), chips: document.querySelectorAll('.fq-qcard [data-action="motivo-chip"]').length, botao: document.querySelector('.fq-qcard [data-action^="comentar-"]')?.dataset.action }));
-  ok(`D2 ${T}: foco com acerto mostra o campo de dúvida (sem chips de erro)`, ac.campo && ac.chips === 0 && ac.botao === "comentar-questao", JSON.stringify(ac));
+  const ac = await p.evaluate(() => ({ anot: !!document.querySelector(".fq-qcard [data-pr-anot]"), chips: document.querySelectorAll('.fq-qcard [data-action="pr-motivo"]').length, botao: document.querySelector('.fq-qcard [data-action="pr-comentar"]')?.dataset.action }));
+  ok(`D2 ${T}: foco com acerto mostra a peça (sem chips de erro)`, ac.anot && ac.chips === 0 && ac.botao === "pr-comentar", JSON.stringify(ac));
   await foto("d2-foco-acerto");
   await clicar('[data-action="sair-foco"]'); await p.waitForTimeout(500);
 
   // ---------- D2: o comentário do foco aparece no Caderno de Erros ----------
   await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(800);
-  const cad = await p.evaluate(() => ({ coment: !!document.querySelector("#content .ia-comentario"), texto: (document.querySelector("#content .ia-comentario")?.textContent || "").slice(0, 60) }));
-  ok(`D2 ${T}: comentário feito no foco aparece no Caderno de Erros`, cad.coment, JSON.stringify(cad));
+  const cad = await p.evaluate(() => ({ coment: !!document.querySelector("#content .pr-coment"), anot: document.querySelector("#content [data-pr-anot]")?.value || "" }));
+  ok(`D2 ${T}: comentário e anotação feitos no foco aparecem no Caderno de Erros`, cad.coment && /redução/.test(cad.anot), JSON.stringify(cad));
   await foto("d2-caderno-erros");
 
   // ---------- D7: correção do simulado de múltipla escolha mostra a justificativa ----------

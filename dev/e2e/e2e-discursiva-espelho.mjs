@@ -226,10 +226,13 @@ await p.fill("#cor-enun", "vício oculto no CDC");
 await p.click('[data-action="toggle-gen"]');
 await p.waitForSelector("#ia-gen-box:not([hidden])");
 await p.selectOption("#gen-fonte", "escrito");
+const c4 = corpos.length;
 await p.click('[data-action="gerar-pergunta"]');
 await p.waitForSelector("#cor-espelho-faixa");
+// Onda 4: depois da geração vem a segunda leitura (revisor); o briefing tem de estar no pedido de GERAÇÃO.
+const pedGer4 = corpos.slice(c4).find((c) => /ESPELHO DE CORREÇÃO PRÉVIO/.test(c)) || "";
 ok("Briefing curto legítimo em «O que eu escrevi acima» é aceito e gera enunciado com espelho",
-  /vício oculto no CDC/i.test(corpos[corpos.length - 1] || ""));
+  /vício oculto no CDC/i.test(pedGer4));
 
 // 5. Fallback para texto livre na correção com espelho prévio -> sem %, mas preserva «Ver espelho esperado»
 modoMock = "fallback_texto";
