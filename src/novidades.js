@@ -8,6 +8,17 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.36.3",
+    data: "dezembro/2026",
+    titulo: "PDF dos materiais em cada computador",
+    itens: [
+      "Novidade: depois de trocar de computador, o botão Ler volta a mostrar o PDF dos seus materiais. Em Configurações, aba Dados & concurso, indique a pasta onde estão os PDFs deste computador (pode ser uma pasta mais acima, com subpastas) e o Mentor encontra cada arquivo sozinho. Os grifos e as notas continuam onde estavam.",
+      "O que não foi encontrado aparece numa lista, sem afirmar que o arquivo não existe: ele pode estar com outro nome. Cada computador guarda as suas pastas, então um não atrapalha o outro. Vale só para o app de computador.",
+      "Correção: ao selecionar um trecho no PDF, o texto aparecia em dobro e embaçado até você escolher a cor do grifo. Agora a seleção fica limpa.",
+    ],
+  },
+
+  {
     v: "0.36.2",
     data: "dezembro/2026",
     titulo: "PDF com texto escondido",
