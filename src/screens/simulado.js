@@ -16,7 +16,8 @@ import { aplicarInclusaoNoSimulado } from "../simulado-inclusao.js";
 // re-render, ex.: ao ligar/desligar a correção Cebraspe).
 let notaAnimou = false;
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
-import { focoShellHTML, focoChromeKey } from "./foco-quiz.js";
+import { focoShellHTML, focoChromeKey, teclaDoControle } from "./foco-quiz.js";
+import { letrasNaOrdem } from "../letras-ordem.js";
 
 // Estado independente por formato.
 function novoSS() {
@@ -853,6 +854,7 @@ function renderEmAndamento(root, app, st, formato) {
   function onKey(e) {
     const chrome = focoChromeKey(e, { root });
     if (chrome) return;
+    if (teclaDoControle(e, root.querySelector(".fq-palco"))) return; // D5: Enter/Espaço do botão focado
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); root.querySelector('[data-action="foco-proximo"]')?.click(); return; }
     if (root.querySelector(".fq-qalts.ce")) {
       if (e.key === "c" || e.key === "C") { e.preventDefault(); root.querySelector('.fq-qalts [data-i="0"]')?.click(); }
@@ -972,6 +974,9 @@ function altsCorrecaoHTML(q, formato, it, ordem) {
     </div>${q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : ""}`;
   }
   const ordemExib = ordem || q.alternativas.map((_, i) => i);
+  // D7 (estabilidade de 20/12/2026): a justificativa também na múltipla escolha (antes, só no C/E), com as
+  // letras que ela cita trazidas para a ordem embaralhada desta prova.
+  const justif = q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(letrasNaOrdem(q.justificativa, ordemExib))}</div>` : "";
   return ordemExib
     .map((orig, pos) => {
       let cls = "alt";
@@ -980,7 +985,7 @@ function altsCorrecaoHTML(q, formato, it, ordem) {
       else if (it.respondida && orig === it.escolha) { cls = "alt errada"; tag = ` ${icone("x")}`; }
       return `<div class="${cls}"><span class="alt-letra">${letra(pos)}</span> ${esc(q.alternativas[orig])}${tag}</div>`;
     })
-    .join("");
+    .join("") + justif;
 }
 
 // ---------- Resultado ----------

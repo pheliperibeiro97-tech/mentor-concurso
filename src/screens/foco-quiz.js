@@ -133,6 +133,21 @@ export function focoChromeKey(e, { root, bloquearNav = false } = {}) {
   return null;
 }
 
+// ---- Teclado: Enter/Espaço num controle do conteúdo (D5, estabilidade de 20/12/2026) ----
+// Os atalhos «Enter/Espaço = próxima» (ou revelar, ou voltar à pergunta) não podem roubar a tecla de quem
+// navega pelo teclado: com um botão, link ou «summary» focado DENTRO de `area` (o palco do foco: «Comentar
+// com IA», «Ver explicação detalhada», chips, «Abrir artigo»), a tecla é do próprio elemento. Na barra do
+// foco, sem nada focado ou com o foco vindo do mouse, o atalho continua valendo. Retorna true quando o chamador deve deixar a tecla passar.
+export function teclaDoControle(e, area) {
+  if (e.key !== "Enter" && e.key !== " ") return false;
+  const a = e.target;
+  if (!a || !area || a === document.body || !area.contains(a)) return false;
+  // Só o foco de TECLADO (:focus-visible): o botão clicado com o mouse continua focado e não pode tomar o
+  // Espaço de quem usa o atalho logo depois (ex.: «Mostrar resposta» do flashcard, que gira e some).
+  if (!a.matches?.("button, summary, a[href], [role='button']")) return false;
+  try { return a.matches(":focus-visible"); } catch (_) { return true; }
+}
+
 // ---- Gesto de DESLIZAR (celular): ← → sem teclado ----
 // No computador o caminho principal de navegação são as teclas ← →; no celular elas não
 // existem e sobravam apenas as duas setas de 44px no topo. Um listener único no document

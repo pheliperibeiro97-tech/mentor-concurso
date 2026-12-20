@@ -2084,7 +2084,9 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .tempo-est { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); margin-left: 8px; font-weight: var(--fw-regular); white-space: nowrap; }
 .tempo-est svg { width: 13px; height: 13px; }
 .ia-coment-det { margin-top: 8px; }
-.ia-coment-det > summary { cursor: pointer; font-size: var(--fs-xs); color: var(--accent); list-style: none; user-select: none; }
+/* D8 (estabilidade de 20/12/2026): em flex, o ::before de largura zero vira o triângulo; em bloco, virava só a
+   borda, uma barra vertical. Mesmo arranjo do .resumo-leia. */
+.ia-coment-det > summary { cursor: pointer; font-size: var(--fs-xs); color: var(--accent); list-style: none; user-select: none; display: inline-flex; align-items: center; gap: 6px; }
 .ia-coment-det > summary::-webkit-details-marker { display: none; }
 .ia-coment-det-corpo { margin-top: 6px; font-size: var(--fs-base); line-height: 1.5; }
 
@@ -2695,6 +2697,8 @@ button.fq-tag-topico.expandido { max-width: 100%; white-space: normal; text-alig
 .fq-qfeedback .feedback { display: inline-flex; align-items: center; gap: 8px; font-weight: var(--fw-bold); font-size: var(--fs-md); }
 .fq-qfeedback .feedback.ok { color: var(--success-ink); } .fq-qfeedback .feedback.erro { color: var(--danger-ink); }
 .fq-qfeedback .feedback .ico { width: 18px; height: 18px; }
+/* D2: a peça pós-resposta do modo normal dentro do foco (o gap da coluna já separa). */
+.fq-qfeedback > .analise-erro, .fq-qfeedback > .duvida-row { margin-top: 0; }
 .fq-qia-topo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .fq-qia-dica { margin-left: auto; }
 .fq-qcard .ce-justif { font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }

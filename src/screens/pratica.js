@@ -19,7 +19,7 @@ function avisoRevisaoCegaHTML(q) {
 import { NIVEIS_DIFICULDADE, normalizarDificuldade, rotuloDificuldade } from "../niveis.js";
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
-import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
+import { focoShellHTML, bindFocoCrono, focoChromeKey, teclaDoControle, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import * as crono from "../cronometro.js";
 
@@ -562,9 +562,10 @@ function renderTreino(root, app, formato) {
     if (chrome) return;
     const qcard = root.querySelector(".fq-qcard");
     if (!qcard) return; // tela de conclusão: só o chrome
+    if (teclaDoControle(e, root.querySelector(".fq-palco"))) return; // D5: Enter/Espaço do botão focado
     if (qcard.classList.contains("is-answered")) {
       if (e.key === " " || e.key === "Enter") { e.preventDefault(); root.querySelector('[data-action="foco-proximo"]')?.click(); }
-      else if (e.key === "c" || e.key === "C") { e.preventDefault(); root.querySelector('.fq-qcard [data-action="comentar-questao"]:not([disabled])')?.click(); }
+      else if (e.key === "c" || e.key === "C") { e.preventDefault(); root.querySelector('.fq-qcard [data-action^="comentar-"]:not([disabled])')?.click(); }
       return;
     }
     // Enter CONFIRMA a seleção pendente (se houver) — as letras só selecionam, não respondem.
@@ -699,10 +700,7 @@ function questaoHTML(st, q, formato, s) {
     const justif = (q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : "") + avisoRevisaoCegaHTML(q);
     if (ultima.acertou) {
       feedback = `<div class="feedback ok">${icone("check")} Você acertou.</div>${justif}
-        <div class="duvida-row">
-          <input id="duv-${ultima.id}" type="text" placeholder="Tem uma dúvida sobre esta questão? Escreva e toque em Comentar." value="${esc(ultima.duvida || "")}" data-tip="Escreva sua dúvida; a IA responde junto com a explicação do gabarito." />
-          <button class="btn btn-ia btn-sm" data-action="comentar-questao" data-q="${q.id}" data-t="${ultima.id}" data-tip-pos="cima-dir" data-tip="A IA explica o gabarito e, se você escrever uma dúvida, responde a ela primeiro.">${icone("sparkles")} Comentar com IA</button>
-        </div>`;
+        ${posRespostaHTML(q, ultima)}`;
       cardAcoes = `
         <div class="questao-rodape">
           <button class="btn btn-ghost btn-sm" data-action="refazer" data-q="${q.id}" data-tip-pos="cima-esq" data-tip="Responder de novo, sem apagar o registro do acerto.">${icone("refresh-cw")} Refazer</button>
@@ -713,22 +711,7 @@ function questaoHTML(st, q, formato, s) {
       // (feedback ✗, motivo, anotação/dúvida e comentar com IA).
       feedback = `
         <div class="feedback erro">${icone("x")} Resposta incorreta. Salva no Caderno de Erros.</div>${justif}
-        <div class="analise-erro">
-          <div class="analise-erro-titulo">Análise do erro</div>
-          ${chipsEscolha({
-            rotulo: "Por que errou?",
-            opcoes: MOTIVOS,
-            valor: ultima.motivoErro || "",
-            acao: "motivo-chip",
-            nome: "Motivo do erro",
-            dados: { t: ultima.id },
-          })}
-          <div class="duvida-row">
-            <input id="duv-${ultima.id}" type="text" placeholder="Tem uma dúvida sobre este erro? Escreva e toque em Comentar (opcional)." value="${esc(ultima.duvida || "")}" data-tip="Escreva sua dúvida; a IA responde junto com a explicação. Não é obrigatório." />
-            <button class="btn btn-ia btn-sm" data-action="comentar-ia" data-t="${ultima.id}" data-tip-pos="cima-dir" data-tip="A IA explica por que a resposta certa é a correta e, se você escrever uma dúvida, responde a ela primeiro.">${icone("sparkles")} Comentar com IA</button>
-          </div>
-          ${explicacaoIAHTML(ultima.comentarioIA)}
-        </div>`;
+        ${posRespostaHTML(q, ultima)}`;
       cardAcoes = `
         <div class="questao-rodape">
           <button class="btn btn-ghost btn-sm" data-action="refazer" data-q="${q.id}" data-tip-pos="cima-dir" data-tip="Responder de novo. O erro continua registrado no Caderno de Erros.">${icone("refresh-cw")} Refazer</button>
@@ -756,6 +739,38 @@ function questaoHTML(st, q, formato, s) {
       ${cardAcoes}
       ${q.comentarioIA ? explicacaoIAHTML(q.comentarioIA) : ""}
     </div>`;
+}
+
+// Peça pós-resposta, a MESMA no modo normal e no foco (D2, estabilidade de 20/12/2026): no acerto, o campo
+// de dúvida e «Comentar com IA» da questão; no erro, a «Análise do erro» com os chips «Por que errou?», o
+// campo de dúvida e «Comentar com IA» da TENTATIVA (é o que aparece no Caderno de Erros). Antes o foco tinha
+// uma cópia sem chips nem campo, e o comentário do erro ia para a questão, longe do Caderno.
+// No foco, sem comentário na tentativa, mostra o da questão (o modo normal já o mostra no fim do cartão).
+function posRespostaHTML(q, ultima, { foco = false } = {}) {
+  const atalho = foco ? " Atalho: C" : "";
+  if (ultima.acertou) {
+    return `<div class="duvida-row">
+          <input id="duv-${ultima.id}" type="text" placeholder="Tem uma dúvida sobre esta questão? Escreva e toque em Comentar." value="${esc(ultima.duvida || "")}" data-tip="Escreva sua dúvida; a IA responde junto com a explicação do gabarito." />
+          <button class="btn btn-ia btn-sm" data-action="comentar-questao" data-q="${q.id}" data-t="${ultima.id}" data-tip-pos="cima-dir" data-tip="A IA explica o gabarito e, se você escrever uma dúvida, responde a ela primeiro.${atalho}">${icone("sparkles")} Comentar com IA</button>
+        </div>`;
+  }
+  const coment = ultima.comentarioIA || (foco ? q.comentarioIA : null);
+  return `<div class="analise-erro">
+          <div class="analise-erro-titulo">Análise do erro</div>
+          ${chipsEscolha({
+            rotulo: "Por que errou?",
+            opcoes: MOTIVOS,
+            valor: ultima.motivoErro || "",
+            acao: "motivo-chip",
+            nome: "Motivo do erro",
+            dados: { t: ultima.id },
+          })}
+          <div class="duvida-row">
+            <input id="duv-${ultima.id}" type="text" placeholder="Tem uma dúvida sobre este erro? Escreva e toque em Comentar (opcional)." value="${esc(ultima.duvida || "")}" data-tip="Escreva sua dúvida; a IA responde junto com a explicação. Não é obrigatório." />
+            <button class="btn btn-ia btn-sm" data-action="comentar-ia" data-t="${ultima.id}" data-tip-pos="cima-dir" data-tip="A IA explica por que a resposta certa é a correta e, se você escrever uma dúvida, responde a ela primeiro.${atalho}">${icone("sparkles")} Comentar com IA</button>
+          </div>
+          ${coment ? explicacaoIAHTML(coment) : ""}
+        </div>`;
 }
 
 // ===================== MODO FOCO — quiz imersivo de questões =====================
@@ -897,11 +912,9 @@ function focoQuestaoHTML(st, q, formato, s) {
         <div class="feedback ${ultima.acertou ? "ok" : "erro"}">${icone(ultima.acertou ? "check" : "x")} ${ultima.acertou ? "Você acertou." : "Resposta incorreta. Salva no Caderno de Erros."}</div>
         ${diffTreinoHTML(q, st)}
         ${justif}
-        <div class="fq-qia-topo">
-          <button class="btn btn-ia btn-sm" data-action="comentar-questao" data-q="${q.id}" data-tip="A IA explica o gabarito desta questão (com selo de origem). Atalho: C">${icone("sparkles")} Comentar com IA</button>
-          <span class="fq-qia-dica muted small">→ ou Espaço para a próxima</span>
-        </div>
-        ${q.comentarioIA ? explicacaoIAHTML(q.comentarioIA) : ""}
+        ${posRespostaHTML(q, ultima, { foco: true })}
+        ${ultima.acertou && q.comentarioIA ? explicacaoIAHTML(q.comentarioIA) : ""}
+        <div class="fq-qia-topo"><span class="fq-qia-dica muted small">→ ou Espaço para a próxima</span></div>
       </div>`;
   }
 
@@ -919,7 +932,7 @@ function focoQuestaoHTML(st, q, formato, s) {
     </div>`;
 
   return `
-    <div class="fq-qcard ${respondida ? "is-answered" : ""} ${respondida && q.comentarioIA ? "fq-qcard--ia" : ""}" data-id="${q.id}">
+    <div class="fq-qcard ${respondida ? "is-answered" : ""} ${respondida && (q.comentarioIA || ultima.comentarioIA) ? "fq-qcard--ia" : ""}" data-id="${q.id}">
       ${tagsHTML}
       <div class="fq-qenun">${enunTreino(q, respondida)}</div>
       <div class="fq-qalts ${ce ? "ce" : ""}">${alts}</div>
