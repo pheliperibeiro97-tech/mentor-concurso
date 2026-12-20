@@ -1,11 +1,11 @@
 {
-  "version": "0.36.2",
-  "notes": "Correção: apostilas em PDF com texto escondido não mostram mais texto fantasma ao selecionar no leitor, e a geração de questões não recusa mais por falta de teoria (o material antigo é corrigido sozinho). Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
-  "pub_date": "2026-12-19T12:30:24Z",
+  "version": "0.36.3",
+  "notes": "Novidade: depois de trocar de computador, o botão Ler volta a mostrar o PDF dos seus materiais (Configurações, aba Dados & concurso: indique a pasta dos PDFs deste computador). Grifos e notas continuam onde estavam. Correção: a seleção de texto no PDF não aparece mais em dobro e embaçada antes de grifar. Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
+  "pub_date": "2026-12-20T01:42:38Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnBSZVNGT09SSjlZSmNmWEJVcDlMZUtMSEtheUx3Mm5YZytPc0dteFpXVkJ4N283bE53ZXRNcFZ6Wms4ZWtmaHZROU9NRUJRSlEvSDRwRmdXbU9KcGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjgzMzkzCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuMl94NjQtc2V0dXAuZXhlClZ4K1VwS1lsQVNkNkxwajVreUdiMU91WTVDTEUzbnNCSms5THQ4S0QyMFN1ZXJyWkhPVzZZWnNKYTFBbTd6UHAxbjIyQnZqTHAvMFdYK0szblJpZEJRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.2/Mentor.Concurso_0.36.2_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmpROXhpcXd3c1loZkloRFhMSEhnMXk2TWRWRHlKdHJQbFpwNGp0U2JPc0hOcVREMzZCaUphbnRRYXdQVXNtR3BrTFB3TTVWczA2cXdCdmx1ZTh3OEEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzMwOTMyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuM194NjQtc2V0dXAuZXhlClowRWhaeVVNem1JeVRja3RRS2tRMXBjTFhqR3c4K3VXK2t4M0tSNDJVYUp2b2VzOE1LWU1KSXF4RUxESDhBZnp6b3ZuWWJsVGdoaUVHUVlaTFRodkJRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.3/Mentor.Concurso_0.36.3_x64-setup.exe"
     }
   }
 }
