@@ -112,6 +112,7 @@ import proportions from "lucide-static/icons/proportions.svg?raw";
 // Cross-cutting (chat, store, marcação, main)
 import send from "lucide-static/icons/send.svg?raw";
 import folderOpen from "lucide-static/icons/folder-open.svg?raw";
+import ic_folder from "lucide-static/icons/folder.svg?raw";
 import trendingDown from "lucide-static/icons/trending-down.svg?raw";
 import eraser from "lucide-static/icons/eraser.svg?raw";
 // Controles genéricos (fechar, mídia, navegação, ações) — substituem emojis/glifos avulsos
@@ -309,6 +310,7 @@ const MAPA = {
   proportions,
   send,
   "folder-open": folderOpen,
+  folder: ic_folder,
   "trending-down": trendingDown,
   eraser,
   x,

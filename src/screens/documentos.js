@@ -379,9 +379,19 @@ function lerEstruturaDoDOM(root, est) {
   return est;
 }
 
+// Os rótulos do menu do material («Abrir no programa», «Trocar arquivo vinculado») dependem de o arquivo existir
+// NESTE computador. Confere uma vez por visita (no máximo a cada 15 s) e só redesenha se algo mudou.
+let ultimaConferenciaPdfs = 0;
+const assinaturaPdfs = (store) => store.get().documentos.map((d) => (d.caminhoOriginal ? store.pdfConferidoAqui(d.id) : "-")).join("");
+
 export default function renderDocumentos(root, app) {
   const { store } = app;
   const st = store.get();
+  if (store.podeVincularArquivo() && Date.now() - ultimaConferenciaPdfs > 15000) {
+    ultimaConferenciaPdfs = Date.now();
+    const antes = assinaturaPdfs(store);
+    store.situacaoPdfsLocais().then(() => { if (root.isConnected && assinaturaPdfs(store) !== antes) app.refresh(); }).catch(() => {});
+  }
   // Foco num material específico (Dossiê): limpa a busca, expande o texto e rola até ele.
   let focoDoc = null;
   if (app.params && app.params.focoDocId) {
@@ -873,7 +883,7 @@ export default function renderDocumentos(root, app) {
     "vincular-original": async (el) => {
       const id = el.getAttribute("data-id");
       const caminho = await store.vincularArquivoOriginal(id);
-      if (caminho) { toast("Arquivo vinculado. O app guarda só o caminho.", "ok"); app.refresh(); }
+      if (caminho) { toast("Arquivo vinculado neste computador. O app guarda só o caminho, e só aqui: em outro computador o vínculo é feito lá.", "ok"); app.refresh(); }
     },
     "abrir-original": async (el) => {
       const r = await store.abrirArquivoOriginal(el.getAttribute("data-id"));
@@ -2251,7 +2261,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="ler-anotar" data-id="${d.id}" data-tip="Página a página, em texto ou no PDF, com as suas anotações ao lado: grife em 3 cores, anote e gere questões de um trecho." data-tip-pos="cima-esq"><span class="menu-ico">${icone("book-open")}</span> Ler e anotar${(st.anotacoes || []).some((a) => a.docId === d.id) ? ` <span class="muted small">(${(st.anotacoes || []).filter((a) => a.docId === d.id).length})</span>` : ""}</button>` : ""}
               <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Ver sumário" : "Ver texto extraído"}</button>
               ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="O PDF inteiro no leitor completo: busca, zoom, miniaturas, imprimir e baixar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir PDF</button>` : ""}
-              ${store.podeVincularArquivo() && d.caminhoOriginal ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir no programa do computador</button>` : ""}
+              ${store.podeVincularArquivo() && d.caminhoOriginal && store.pdfConferidoAqui(d.id) !== false ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir no programa do computador</button>` : ""}
               ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo. É ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Ver sumário" : "Ver texto extraído"}</button>` : ""}
               <div class="menu-sep"></div>
               <div class="menu-rotulo">Conteúdo</div>
@@ -2280,7 +2290,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               <div class="menu-sep"></div>
               <div class="menu-rotulo">Arquivo</div>
               <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar material</button>
-              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia: dá para descartar o PDF interno sem perder o acesso." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? "Trocar arquivo vinculado" : "Vincular arquivo original"}</button>` : ""}
+              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia, e o vínculo vale só neste computador: em outro, indique a pasta dos materiais em Configurações." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? (store.pdfConferidoAqui(d.id) === false ? "Vincular o arquivo neste computador" : "Trocar arquivo vinculado") : "Vincular arquivo original"}</button>` : ""}
               ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído, o sumário e as anotações permanecem. A vista PDF do Ler some, a menos que você vincule o arquivo original." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
               <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover material</button>
             </div>`;

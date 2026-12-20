@@ -63,6 +63,37 @@ function cartaoGastoIA(cfg) {
   </section>`;
 }
 
+// ---- PDFs dos materiais neste computador (só desktop) -------------------------------------
+// O caminho do PDF original muda de máquina para máquina. Aqui o usuário diz, UMA vez por computador,
+// em que pastas estão os materiais; o Mentor acha cada arquivo por elas (src/arquivos-locais.js).
+// Nada disto sincroniza: cada aparelho tem as suas pastas.
+let ultimoReencontro = null; // { texto, ambiguos: [{ id, titulo, arquivo, opcoes: [caminho] }] }
+// Mostra a pasta pai e o arquivo: é o que distingue duas opções com o mesmo nome.
+const rotuloOpcao = (c) => { const p = String(c).split(/[\\/]+/).filter(Boolean); return p.slice(-3).join(" › "); };
+function resultadoReencontroHTML() {
+  if (!ultimoReencontro) return "";
+  const amb = (ultimoReencontro.ambiguos || []).slice(0, 20);
+  const lista = amb.length ? `<div class="cfg-ambiguos u-mt-8"><p class="small u-m-0"><b>Escolha o arquivo certo</b> destes materiais (há mais de um com o mesmo nome):</p>${amb.map((m, i) => `<div class="cfg-amb"><span class="cfg-amb-tit">${esc(m.titulo || m.arquivo)}</span><span class="cfg-amb-ops">${m.opcoes.slice(0, 6).map((c, j) => `<button type="button" class="btn btn-soft btn-sm" data-action="usar-opcao-pdf" data-i="${i}" data-j="${j}" title="${esc(c)}">${esc(rotuloOpcao(c))}</button>`).join("")}</span></div>`).join("")}${ultimoReencontro.ambiguos.length > 20 ? `<p class="muted small u-m-0">… e mais ${ultimoReencontro.ambiguos.length - 20}. Depois destes, use Reencontrar de novo.</p>` : ""}</div>` : "";
+  return ultimoReencontro.texto + lista;
+}
+function cartaoPdfsNoComputador(store) {
+  if (!store.podeVincularArquivo()) return "";
+  if (!store.get().documentos.some((d) => d.caminhoOriginal && /\.pdf$/i.test(d.caminhoOriginal))) return "";
+  const pastas = store.raizesMateriais();
+  return `<section class="card" id="cfg-pdfs-pc">
+    <h3>${icone("folder-open")} PDFs dos materiais neste computador</h3>
+    <p class="muted small">Para ler e grifar o PDF, o Mentor precisa achar o arquivo original aqui. Indique a pasta onde estão os seus materiais (OneDrive, disco…). Vale só para <b>este computador</b>: em outro, você indica a pasta de lá e um não atrapalha o outro.</p>
+    <p class="small u-m-0" id="cfg-pdfs-status" role="status">Conferindo os arquivos…</p>
+    ${pastas.length ? `<ul class="cfg-pastas">${pastas.map((x) => `<li><span class="cfg-pasta-nome" title="${esc(x)}">${icone("folder")}<span class="cfg-pasta-txt"><bdi>${esc(x)}</bdi></span></span><button type="button" class="btn btn-ghost btn-sm" data-action="remover-pasta-materiais" data-pasta="${esc(x)}" aria-label="Remover a pasta ${esc(x)}">${icone("x")}</button></li>`).join("")}</ul>` : ""}
+    <div class="form-acoes u-mt-8">
+      <button type="button" class="btn btn-soft btn-sm" data-action="adicionar-pasta-materiais">${icone("folder-plus")} Adicionar pasta de materiais</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="reencontrar-pdfs" ${pastas.length ? "" : "disabled"} data-tip="${pastas.length ? "Procura nas pastas acima os PDFs que ainda não foram encontrados, pelo nome do arquivo." : "Adicione uma pasta de materiais primeiro."}">${icone("search")} Reencontrar os PDFs</button>
+    </div>
+    <div id="cfg-pdfs-resultado" class="small u-mt-8" role="status">${resultadoReencontroHTML()}</div>
+    <p class="muted small u-mt-8 u-m-0">Dica: se os arquivos estão no OneDrive, marque a pasta como <b>Sempre manter neste dispositivo</b> para abrirem na hora e sem internet.</p>
+  </section>`;
+}
+
 // ---- Classificação automática (histórico por item, 29/11/2026) ----------------------------
 // Quem pôs o tópico nas questões, erros, flashcards e resumos, e quantas classificações do
 // Mentor o usuário corrigiu depois: é o acerto do classificador medido no uso real.
@@ -734,6 +765,8 @@ export default function renderConfig(root, app) {
     </section>
 
 
+    ${cartaoPdfsNoComputador(store)}
+
     <section class="card">
       <h3>${icone("database")} Dados</h3>
       <p class="muted small">Armazenamento: <b>${esc(backendName())}</b> <span id="cfg-espaco"></span></p>
@@ -857,6 +890,21 @@ export default function renderConfig(root, app) {
       : ` · <span data-tip="O navegador ainda trata estes dados como cache: ele pode apagá-los para liberar disco. Instalar o app na tela de início costuma resolver.">sujeito a limpeza automática ${icone("info")}</span>`;
     alvo.innerHTML = `· ${e.usadoMB} MB de ${e.cotaMB} MB (${e.pctUsado}%)${alerta}${risco}`;
   });
+
+  // PDFs deste computador: quantos materiais já têm o arquivo achado aqui (confere só os metadados).
+  const atualizarPdfsPc = () => {
+    const alvo = root.querySelector("#cfg-pdfs-status");
+    if (!alvo) return Promise.resolve();
+    return store.situacaoPdfsLocais({ aoProgresso: (f) => { const e = root.querySelector("#cfg-pdfs-status"); if (e && f < 1) e.textContent = `Conferindo os arquivos… ${Math.round(f * 100)}%`; } }).then((r) => {
+      const el = root.querySelector("#cfg-pdfs-status");
+      if (!el) return;
+      if (!r.faltam.length) { el.innerHTML = `${icone("check")} <b>${r.achados} de ${r.total}</b> PDFs encontrados neste computador.`; return; }
+      const lista = r.faltam.slice(0, 40).map((x) => `<li>${esc(x.titulo)} <span class="muted">(${esc(x.arquivo)})</span></li>`).join("");
+      el.innerHTML = `<b>${r.achados} de ${r.total}</b> PDFs encontrados neste computador. ${r.faltam.length === 1 ? "1 ainda não foi encontrado" : `${r.faltam.length} ainda não foram encontrados`}${store.raizesMateriais().length ? "" : ": adicione a pasta onde estão"}.
+        <details class="ed-ajuda u-mt-4"><summary>Ver quais não foram encontrados</summary><ul class="cfg-pdfs-faltam">${lista}${r.faltam.length > 40 ? `<li class="muted">… e mais ${r.faltam.length - 40}</li>` : ""}</ul></details>`;
+    }).catch(() => { const el = root.querySelector("#cfg-pdfs-status"); if (el) el.textContent = "Não consegui conferir os arquivos agora."; });
+  };
+  atualizarPdfsPc();
 
   // O campo de chave nasce VAZIO (a chave não é renderizada no HTML). Então "vazio" quer dizer
   // "não mexi nisto", e não "apague". Devolve `{}` nesse caso, para o `setConfig` nem tocar no
@@ -1064,6 +1112,42 @@ export default function renderConfig(root, app) {
       if (!(await confirmar(`Remover a chave ${qual}? A IA para de funcionar até você colar outra.`))) return;
       store.setConfig({ [alvo]: "" });
       toast(`Chave ${qual} removida.`);
+      app.refresh();
+    },
+    "adicionar-pasta-materiais": async () => {
+      const pasta = await store.adicionarRaizMateriais();
+      if (!pasta) return;
+      ultimoReencontro = null;
+      toast("Pasta adicionada neste computador.", "ok");
+      app.refresh();
+    },
+    "usar-opcao-pdf": (el) => {
+      const m = ultimoReencontro && ultimoReencontro.ambiguos[Number(el.getAttribute("data-i"))];
+      const c = m && m.opcoes[Number(el.getAttribute("data-j"))];
+      if (!m || !c) return;
+      store.escolherOpcaoPdfLocal(m.id, c);
+      ultimoReencontro.ambiguos = ultimoReencontro.ambiguos.filter((x) => x.id !== m.id);
+      toast("Arquivo vinculado neste computador.", "ok");
+      app.refresh();
+    },
+    "remover-pasta-materiais": (el) => {
+      store.removerRaizMateriais(el.getAttribute("data-pasta"));
+      ultimoReencontro = null;
+      app.refresh();
+    },
+    "reencontrar-pdfs": async (el) => {
+      el.disabled = true;
+      const alvo = root.querySelector("#cfg-pdfs-resultado");
+      if (alvo) alvo.innerHTML = `<span class="mini-spin"></span> Procurando nas pastas…`;
+      let r;
+      try { r = await store.reencontrarPdfsLocais({ aoProgresso: (f) => { if (alvo && f < 1) alvo.innerHTML = `<span class="mini-spin"></span> Procurando nas pastas… ${Math.round(f * 100)}%`; } }); } catch (e) { el.disabled = false; if (alvo) alvo.textContent = "Não consegui varrer as pastas: " + String((e && e.message) || e); return; }
+      const partes = [];
+      partes.push(r.achados ? `Achei <b>${r.achados}</b> ${r.achados === 1 ? "PDF" : "PDFs"} a mais.` : "Nenhum PDF novo foi achado.");
+      if (r.ambiguos.length) partes.push(`${r.ambiguos.length} ${r.ambiguos.length === 1 ? "tem" : "têm"} mais de um arquivo possível e não escolhi sozinho: escolha abaixo.`);
+      if (r.faltam.length) partes.push(`${r.faltam.length} não ${r.faltam.length === 1 ? "foi encontrado" : "foram encontrados"} nestas pastas. Se os arquivos estão em outra pasta, ou com outro nome, adicione a pasta ou vincule o arquivo no menu do material.`);
+      if (r.truncadas && r.truncadas.length) partes.push(`A pasta ${esc(r.truncadas[0])} é muito grande e a busca parou antes do fim: indique uma pasta mais específica.`);
+      if (r.pastasComErro && r.pastasComErro.length) partes.push(`${r.pastasComErro.length === 1 ? "A pasta" : "As pastas"} ${r.pastasComErro.map((x) => esc(x)).join(", ")} ${r.pastasComErro.length === 1 ? "não está acessível" : "não estão acessíveis"} agora (disco desligado ou pasta movida).`);
+      ultimoReencontro = { texto: partes.join(" "), ambiguos: r.ambiguos };
       app.refresh();
     },
     "salvar-teto-ia": () => {

@@ -41,7 +41,8 @@ const nomeTopicoCurto = (nome) => { const n = String(nome || "").split(" · ")[0
 // Vínculos seção → tópico que o classificador contesta (fila "a confirmar" do Hoje). Calculados
 // uma vez por sessão, em segundo plano (~3 mil seções, alguns segundos em fatias).
 let suspeitos = { lista: null, calculando: false };
-import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, abrirArquivoNoSistema, lerPdfOriginal, ultimoErroDeGravacao, ehErroDeEspaco, figurasNoBlob } from "./persistence.js";
+import * as arquivosLocais from "./arquivos-locais.js";
+import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, escolherPasta, abrirArquivoNoSistema, lerPdfOriginal, ultimoErroDeGravacao, ehErroDeEspaco, figurasNoBlob } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
 import { uid, todayISO, nowISO, diaLocal, addDays, daysBetween, weekdayISO, inicioSemanaISO, textoComentario } from "./util.js";
 import * as sm2 from "./sm2.js";
@@ -3986,6 +3987,7 @@ export const store = {
   },
   removerDocumento(id) {
     state.documentos = state.documentos.filter((d) => d.id !== id);
+    arquivosLocais.esquecerMaterial(id);
     // Remove as marcações do material (texto inteiro e por página "id#N").
     state.marcacoes = state.marcacoes.filter(
       (m) => !(m.alvoTipo === "documento" && (m.alvoId === id || String(m.alvoId).startsWith(id + "#")))
@@ -4140,20 +4142,39 @@ export const store = {
     if (!d) return null;
     const caminho = await escolherArquivo();
     if (!caminho) return null;
-    d.caminhoOriginal = caminho;
-    commit();
+    // O arquivo escolhido vale SÓ neste aparelho. O caminho que viaja na sincronização é uma
+    // referência (de quem vinculou primeiro): trocá-lo aqui quebraria o outro computador.
+    arquivosLocais.gravarAchado(docId, caminho, "manual");
+    if (!d.caminhoOriginal) { d.caminhoOriginal = caminho; commit(); }
     return caminho;
   },
   desvincularArquivoOriginal(docId) {
     const d = state.documentos.find((x) => x.id === docId);
     if (!d) return;
+    arquivosLocais.gravarAchado(docId, null);
     d.caminhoOriginal = null;
     commit();
   },
-  abrirArquivoOriginal(docId) {
+  async abrirArquivoOriginal(docId) {
     const d = state.documentos.find((x) => x.id === docId);
-    return abrirArquivoNoSistema(d && d.caminhoOriginal);
+    const r = d && (await arquivosLocais.resolver(d, state.documentos));
+    if (!r) return { ok: false, erro: "Não encontrei este arquivo neste computador. Indique a pasta dos materiais em Configurações ou vincule o arquivo no menu do material." };
+    return abrirArquivoNoSistema(r.caminho);
   },
+  // ---- Pastas de materiais DESTE aparelho (não sincronizam) ----
+  raizesMateriais: () => arquivosLocais.raizes(),
+  async adicionarRaizMateriais() {
+    const pasta = await escolherPasta();
+    if (!pasta) return null;
+    arquivosLocais.adicionarRaiz(pasta);
+    return pasta;
+  },
+  removerRaizMateriais: (pasta) => arquivosLocais.removerRaiz(pasta),
+  esquecerAchadoLocal: (docId) => arquivosLocais.esquecerAchadoAutomatico(docId),
+  escolherOpcaoPdfLocal: (docId, caminho) => arquivosLocais.escolherOpcao(docId, caminho),
+  pdfConferidoAqui: (docId) => arquivosLocais.conferidoAqui(docId),
+  situacaoPdfsLocais: (opts) => arquivosLocais.situacao(state.documentos, opts),
+  reencontrarPdfsLocais: (opts) => arquivosLocais.reencontrar(state.documentos, opts),
   // PDF do material para LER (v0.26, «Ler e anotar» › PDF): o guardado no app ou, no computador,
   // o arquivo original vinculado. Devolve { bytes: Uint8Array, origem: "interno" | "original" }
   // ou null (sem PDF neste aparelho).
@@ -4170,9 +4191,12 @@ export const store = {
         return { bytes: arr, origem: "interno" };
       }
     }
-    if (d.caminhoOriginal) {
-      const bytes = await lerPdfOriginal(d.caminhoOriginal, { aoProgresso }); // lança o motivo se o app recusar
-      if (bytes && bytes.length) return { bytes, origem: "original" };
+    if (d.caminhoOriginal && podeVincularArquivo()) {
+      const achado = await arquivosLocais.resolver(d, state.documentos);
+      if (achado) {
+        const bytes = await lerPdfOriginal(achado.caminho, { aoProgresso }); // lança o motivo se o app recusar
+        if (bytes && bytes.length) return { bytes, origem: "original", via: achado.via, manual: !!achado.manual };
+      }
     }
     return null;
   },
@@ -12813,6 +12837,7 @@ export const store = {
       delBlob(`emb:${p.id}`);
       embSalvos.delete(p.id);
     }
+    arquivosLocais.esquecerTudo(); // as pastas de materiais ficam (são do aparelho); os arquivos achados saem
     state = migrarParaPerfis(defaultState());
     instalarAcessores(); // `state` é outro objeto: sem isto, state.disciplinas some
     Object.assign(state.config, preservar);
