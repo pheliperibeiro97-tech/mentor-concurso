@@ -81,6 +81,8 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   const alvo = await p.evaluate(() => { const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes("A decadência atinge")); const r = s.getBoundingClientRect(); return { x: r.left + 2, y: r.top + r.height / 2, x2: r.left + r.width * 0.6 }; });
   await p.mouse.move(alvo.x, alvo.y); await p.mouse.down(); await p.mouse.move(alvo.x2, alvo.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(400);
   ok("selecionar sobre o PDF mostra a barra de grifo", await p.evaluate(() => !document.querySelector(".leitor-barra").hidden));
+  // O texto da camada é invisível; selecionado SEM grifar, não pode ganhar cor (senão aparece em dobro sobre a página: «embaçado»).
+  ok("texto selecionado no PDF (antes de escolher a cor) continua transparente", await p.evaluate(() => { const sp = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => x.textContent.includes("A decadência atinge")); const c = getComputedStyle(sp, "::selection").color; return c === "rgba(0, 0, 0, 0)" || c === "transparent"; }));
   await p.click('.leitor-barra [data-cor="vermelho"]'); await p.waitForTimeout(600);
   const anot = await p.evaluate((id) => window.app.store.anotacoesDoDoc(id).map((a) => a.citacao), id);
   ok("grifo feito no PDF fica ancorado no texto da página", anot.length === 1 && /^A decad/.test(anot[0]), JSON.stringify(anot));
