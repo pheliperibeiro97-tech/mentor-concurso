@@ -2,7 +2,7 @@
 // aqui em modo conversa), com MEMÓRIA persistente (últimas trocas guardadas no store,
 // multi-turno no prompt) e STREAMING REAL (o texto chega token a token, com markdown
 // formatado desde o primeiro pedaço; botão Parar disponível durante a geração).
-import { iaDisponivel, responderChatStream, interpretarComando, planoDoResumo } from "./ia-provider.js";
+import { iaDisponivel, pesquisaWebIndisponivel, responderChatStream, interpretarComando, planoDoResumo } from "./ia-provider.js";
 import { contextoRoteador, consultaDeBusca, montarConversa, LIMITES as LIM_CONVERSA } from "./chat-contexto.js";
 import { textosDecisao } from "./fc-decisao.js";
 import { executarComando, motivoParaNaoExecutar, podeOferecerSemFonte, executarComAnexos, ACOES_COM_ANEXOS, focoDoPedido, anexosFalamDe, resumoPropostaAnexos } from "./chat-acoes.js";
@@ -295,23 +295,34 @@ export function montarChat(store, app) {
     input.focus();
   });
 
-  // Busca na web (Google Search grounding via IA): interruptor claro, DESLIGADO por padrão.
+  // Busca na web (Google Search grounding via IA): interruptor claro, desligado no primeiro uso e
+  // LEMBRADO depois neste aparelho (B17 da auditoria da frente 70: nascia desligado a cada abertura).
+  const CHAVE_WEB = "mentor-chat-web";
   let webOn = false;
+  try { webOn = localStorage.getItem(CHAVE_WEB) === "1"; } catch (_) {}
   const webBtn = panel.querySelector(".chat-web");
+  const semPesquisa = () => { try { return pesquisaWebIndisponivel(store.get().config || {}); } catch (_) { return false; } };
   function atualizaWeb() {
-    webBtn.innerHTML = icone("globe") + (webOn ? " Buscar na web: ligada" : " Buscar na web: desligada");
-    webBtn.classList.toggle("ativo", webOn);
+    const indisp = webOn && semPesquisa();
+    webBtn.innerHTML = icone("globe") + (indisp ? " Buscar na web: indisponível" : webOn ? " Buscar na web: ligada" : " Buscar na web: desligada");
+    webBtn.classList.toggle("ativo", webOn && !indisp);
+    webBtn.classList.toggle("indisponivel", indisp);
     webBtn.setAttribute("aria-pressed", webOn ? "true" : "false");
-    webBtn.title = webOn
-      ? "Busca ao vivo na internet ativada. Toque para desativar."
-      : "Busca ao vivo na internet (desativada). Toque para ativar. Requer uma IA conectada com suporte a busca na web.";
+    webBtn.title = indisp
+      ? "O Google não oferece pesquisa na web para a sua chave agora (contas novas do plano grátis não têm). Respondo pelo que sei; confira leis e prazos na fonte oficial. Toque para desligar."
+      : webOn
+        ? "Busca ao vivo na internet ativada. Toque para desativar."
+        : "Busca ao vivo na internet (desativada). Toque para ativar.";
   }
   webBtn.addEventListener("click", () => {
     webOn = !webOn;
+    try { localStorage.setItem(CHAVE_WEB, webOn ? "1" : "0"); } catch (_) {}
     atualizaWeb();
     add(
-      webOn
-        ? `<p class="chat-nota">${icone("globe")} Busca na web <b>ligada</b> (requer uma IA conectada com busca web). As respostas virão com fontes da internet: confira sempre, leis e prazos mudam.</p>`
+      webOn && semPesquisa()
+        ? `<p class="chat-nota">${icone("globe")} Busca na web <b>ligada</b>, mas o Google não oferece pesquisa para a sua chave agora (contas novas do plano grátis não têm). Respondo pelo que sei e aviso; confira leis e prazos na fonte oficial.</p>`
+        : webOn
+        ? `<p class="chat-nota">${icone("globe")} Busca na web <b>ligada</b>. As respostas virão com fontes da internet: confira sempre, leis e prazos mudam. Se a pesquisa não estiver disponível para a sua chave, respondo sem ela e aviso.</p>`
         : `<p class="chat-nota">${icone("globe")} Busca na web desligada. Volto a responder pelo seu material e pelo que eu já sei.</p>`,
       "bot"
     );
@@ -547,7 +558,7 @@ export function montarChat(store, app) {
         }
         // Erro de ação (ex.: «Não encontrei o tópico») já vem em linguagem de gente; erro da IA
         // (HTTP, cota) passa pelo humanizador, como no resto do chat.
-        const txt = e && (e.status || (e.code && e.code !== "TETO_IA")) ? humanizarErroIA(e) : (e && e.message) || humanizarErroIA(e);
+        const txt = e && (e.status || e.code) ? humanizarErroIA(e) : (e && e.message) || humanizarErroIA(e);
         btns.innerHTML = `<span class="chat-nota">${icone("triangle-alert")} Não fiz nada: ${esc(txt)}</span>`;
         if (epP === epoca) store.chatRegistrar("bot", `Não consegui executar: ${txt}`, { tipo: "acao" });
       }
@@ -646,7 +657,7 @@ export function montarChat(store, app) {
         let rodape, soGeral = false;
         if (esclarecimento) {
           rodape = "";
-        } else if (webOn) {
+        } else if (webOn && !r.semWeb) {
           rodape =
             webHTML +
             `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
@@ -662,8 +673,12 @@ export function montarChat(store, app) {
         } else {
           rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
         }
+        // Frente 70, Onda 1: «Buscar na web» ligada, mas a pesquisa não está disponível para a chave
+        // (o Gemini 3 não tem cota de pesquisa no plano grátis; chaves novas não têm o 2.5 Flash Lite).
+        if (r.semWeb) atualizaWeb(); // o botão passa a dizer que a chave não tem pesquisa
+        if (r.semWeb && !esclarecimento) rodape = `<p class="chat-nota">${icone("globe")} A pesquisa na web não está disponível para a sua chave agora: respondi sem ela. Confira leis e prazos na fonte oficial.</p>` + rodape;
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
-        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn, assuntoEnviado });
+        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn && !r.semWeb, assuntoEnviado });
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = mdChat(textoFinal) + rodape;
         msgs.scrollTop = msgs.scrollHeight;

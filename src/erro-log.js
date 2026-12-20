@@ -31,11 +31,13 @@ function gravar(arr) {
 // Tira a chave de API de qualquer texto antes de ele ser guardado. Este log é EXPORTADO: o
 // usuário anexa o arquivo num e-mail de suporte. A chave não viaja mais na URL das chamadas
 // (foi para o cabeçalho), mas um stack trace pode carregar uma URL montada em qualquer lugar,
-// e o custo de conferir é zero. Duas formas: `?key=...` e o prefixo `AIza` das chaves Google.
+// e o custo de conferir é zero. Três formas: `?key=...`, o prefixo `AIza` das chaves Google e o
+// formato novo do AI Studio (`AQ.` seguido do código), que o filtro antigo deixava passar.
 const semChaveNoTexto = (t) =>
   String(t == null ? "" : t)
     .replace(/([?&]key=)[A-Za-z0-9_\-]{10,}/g, "$1<oculta>")
-    .replace(/AIza[A-Za-z0-9_\-]{20,}/g, "<chave oculta>");
+    .replace(/AIza[A-Za-z0-9_\-]{20,}/g, "<chave oculta>")
+    .replace(/\bAQ\.[A-Za-z0-9_\-]{20,}/g, "<chave oculta>");
 
 export function registrarErro(origem, msg, stack) {
   const arr = ler();

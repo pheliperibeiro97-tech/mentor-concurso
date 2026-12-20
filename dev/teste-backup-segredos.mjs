@@ -26,6 +26,8 @@ const fatia = {
     tema: "escuro",
     iaKey: "AIzaSy-CHAVE-REAL-DO-ALUNO",
     iaKeyReserva: "AIzaSy-RESERVA",
+    iaKeyTerceira: "AQ.Ab0-TERCEIRA-FALSA",
+    iaKeyTerceiraNota: "conta de teste",
     iaProvider: "gemini",
     iaModelo: "gemini-2.5-flash",
     syncNuvem: { conectado: true, frase: "senha-do-cofre", dispositivo: "PC" },
@@ -44,6 +46,7 @@ ok(limpo.topicos.length === 1, "os dados de estudo deveriam continuar no backup"
 
 // Nenhuma das chaves pode sobreviver em lugar nenhum do JSON serializado.
 const serializado = JSON.stringify(limpo);
+ok(!serializado.includes("AQ.Ab0"), "a terceira chave (formato novo) não pode aparecer no JSON exportado");
 ok(!serializado.includes("AIzaSy"), "nenhuma chave de API pode aparecer no JSON exportado");
 ok(!serializado.includes("senha-do-cofre"), "a senha do cofre não pode aparecer no JSON exportado");
 

@@ -37,7 +37,7 @@ async function garantirAceite(store) {
       "O ditado manda a gravação da sua voz ao Google (Gemini), com a SUA chave, só para virar texto. A gravação não fica guardada no app.\n\nQual é a sua chave do Gemini?",
       [
         { value: "gratuito", label: "Gratuita (Google AI Studio)", desc: "Sem cobrança. O Google pode usar o que recebe para melhorar os produtos dele, inclusive treinar modelos. Não dite dado pessoal sensível." },
-        { value: "pago", label: "Paga (faturamento ativo)", desc: "O Google não usa o envio para treino. O custo depende do modelo escolhido e da tabela de preços do Google no momento, e entra no seu teto de gasto." },
+        { value: "pago", label: "Paga (faturamento ativo)", desc: "O Google não usa o envio para treino. A cobrança é do Google, pela tabela de preços dele." },
       ],
       { lista: true }
     );
@@ -199,7 +199,7 @@ export function ligarDitado({ store, app, panel, input, ajustarAltura }) {
   async function comecar() {
     const cfg = store.get().config;
     if (!usaGemini(cfg)) {
-      toast(cfg && cfg.iaProvider === "claude-cli" ? "O ditado transcreve com o Gemini, e a sua IA agora é o Claude local. Conecte também o Gemini em Configurações (a chave gratuita serve)." : "O ditado transcreve com o Gemini. Conecte o Gemini em Configurações (a chave gratuita serve).", "erro");
+      toast("O ditado transcreve com o Gemini. Conecte o Gemini em Configurações (a chave gratuita serve).", "erro");
       return;
     }
     if (!(await garantirAceite(store))) return;
@@ -296,7 +296,7 @@ export function ligarDitado({ store, app, panel, input, ajustarAltura }) {
     // Configurações; a gravação é descartada.
     const chave = chaveRecusada(e);
     if (chave) { falhado = null; estado = "parado"; pintarBotao(); }
-    const motivo = chave ? "A chave do Gemini não foi aceita (inválida ou expirada). Confira a chave em Configurações › IA." : e && (e.code === "TETO_IA" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
+    const motivo = chave ? "A chave do Gemini não foi aceita (inválida ou expirada). Confira a chave em Configurações › IA." : e && (e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
     const botoes = chave
       ? `<button type="button" class="lnk chat-ditado-x" data-ditado-cancelar>Fechar</button><button type="button" class="btn btn-ghost btn-sm" data-ditado-config>${icone("settings")} Abrir Configurações</button>`
       : falhado

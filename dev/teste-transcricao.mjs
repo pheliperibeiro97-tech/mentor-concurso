@@ -39,7 +39,6 @@ ok(tr.length === 2 && tr[0].t === 0 && tr[1].t === 100 && /abertura/.test(tr[0].
 const sit = T.situacao({ blocos: 3 }, dados);
 ok(sit.feitos === 2 && sit.total === 3 && !sit.completa && sit.duvidosos === 1, "situação: 2 de 3, 1 duvidoso");
 ok(T.situacao({ blocos: 2 }, dados).completa, "completa quando todos os blocos têm transcrição");
-ok(perto(T.custoEstimadoUSD(3600), 0.0886, 0.001), "custo estimado de 1 h: " + T.custoEstimadoUSD(3600));
 
 // ---- Lotes (cota gratuita: até 5 trechos seguidos, até 5 min por pedido)
 const lotes = T.planejarLotes([0, 1, 2, 3, 4, 5, 6, 9, 10], [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]);

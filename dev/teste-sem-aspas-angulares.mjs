@@ -45,10 +45,11 @@ for (const f of arquivos) {
 ok(!fora.length, `«» em texto do app fora das exceções (${fora.length}):\n  ${fora.slice(0, 20).join("\n  ")}`);
 for (const ex of EXCECOES_TEXTO) ok(usadas.has(ex.join("|")), `exceção sem uso (a lista é fechada; tire-a ou corrija): ${ex.join(" · ")}`);
 for (const r of ROTINAS) ok(rotinasVistas.has(r), `rotina listada sem regex com «»: ${r}`);
-// prompts preservados: os 100 «» dos textos do ia-provider (contagem da main d476993) continuam todos lá
+// prompts preservados: os 100 «» dos textos do ia-provider (contagem da main d476993) continuam lá, menos os 2 da
+// mensagem antiga da busca na web («Desligue «Buscar na web»…»), que saiu na frente 70 (Onda 1) junto com a mensagem
 const iaSrc = fs.readFileSync(path.join(RAIZ, ARQ_PROMPTS[0]), "utf8"); let nIA = 0;
 for (const t of acorn.tokenizer(iaSrc, { ecmaVersion: "latest", sourceType: "module" })) if (t.type.label === "string" || t.type.label === "template") nIA += (iaSrc.slice(t.start, t.end).match(/[«»]/g) || []).length;
-ok(nIA === 100, `prompts da IA preservados (D-68f): ${nIA} de 100 «» nos textos do ia-provider`);
+ok(nIA === 98, `prompts da IA preservados (D-68f): ${nIA} de 98 «» nos textos do ia-provider`);
 
 // Novidades: **nome** vira <b> DEPOIS do esc (nada do texto vira marcação)
 ok(negritoNovidade(esc("Use **Gerar com IA** agora")) === "Use <b>Gerar com IA</b> agora", "novidades: ** vira negrito");

@@ -12,7 +12,7 @@ import { esc, humanizarErroIA } from "../util.js";
 import { abasMateriaisHTML, ligarAbasMateriais } from "../materiais-abas.js";
 import { icone } from "../icones.js";
 import { iniciarGravacao, guardarBloco, lerBloco, mimePreferido, partesDoArquivo } from "../gravacao.js";
-import { fmtTempo, iniciosDosBlocos, situacao, custoEstimadoUSD, carregarTranscricao, transcricaoEmMemoria, assinatura } from "../transcricao.js";
+import { fmtTempo, iniciosDosBlocos, situacao, carregarTranscricao, transcricaoEmMemoria, assinatura } from "../transcricao.js";
 import { totalItens } from "../comparacao.js";
 
 let sessao = null; // { id, ctrl, inicio } — sobrevive à troca de tela
@@ -28,7 +28,6 @@ const tam = (b) => (b < 0.1 * MB ? `${Math.round(b / 1024)} KB` : `${(b / MB).to
 const dataLocal = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR"); };
 // Duração por extenso ("45 s", "12 min", "1 h 05 min"): "12:00" parecia hora do relógio.
 const dur = (s) => { s = Math.round(Number(s) || 0); if (s < 60) return `${s} s`; const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
-const usd = (v) => (v < 0.01 ? "menos de US$ 0,01" : `US$ ${v.toFixed(2).replace(".", ",")}`);
 const naTela = (app) => app && app.rotaAtual === "gravacoes";
 
 // Indicador SEMPRE visível enquanto grava (fora do #app: não some ao trocar de tela).
@@ -165,12 +164,12 @@ const tempoAtual = () => (tocando ? (tocando.inicios[tocando.n] || 0) + (tocando
 async function garantirAceite(store, g) {
   if (store.transcricaoAceita()) return true;
   // O app vai ser repassado: a chave GRATUITA do AI Studio tem de funcionar. A escolha é do
-  // aluno, com as consequências de cada uma por extenso (treino, cota, custo).
+  // aluno, com as consequências de cada uma por extenso (treino e cota).
   const plano = await escolher(
     "A transcrição manda o áudio da aula ao Google (Gemini), com a SUA chave, em pedaços de até 5 minutos. Se algo falhar, o que já foi transcrito fica e você continua depois.\n\nQual é a sua chave do Gemini?",
     [
       { value: "gratuito", label: "Gratuita (Google AI Studio)", desc: "Sem cobrança. O Google pode usar o áudio enviado para melhorar os produtos dele, inclusive treinar modelos: pense nisso antes de mandar aula de cursinho. Há limite de pedidos por dia: aula longa pode levar mais de um dia." },
-      { value: "pago", label: "Paga (faturamento ativo)", desc: `O Google não usa o áudio para treino. Custo estimado: cerca de US$ 0,09 por hora de aula (esta: ${usd(custoEstimadoUSD(g.duracaoSeg))}), contado no seu teto de gasto.` },
+      { value: "pago", label: "Paga (faturamento ativo)", desc: "O Google não usa o áudio para treino. A cobrança é do Google, pela tabela de preços dele." },
     ],
     { lista: true }
   );
@@ -195,7 +194,7 @@ async function transcrever(app, id) {
     if (s.completa) { aberta = id; toast(s.duvidosos ? `Transcrição pronta. ${s.duvidosos} ${s.duvidosos === 1 ? "trecho marcado" : "trechos marcados"} para conferir.` : "Transcrição pronta.", "ok"); }
     else toast(`Transcrição pausada em ${s.feitos} de ${s.total} trechos. Use Continuar para seguir de onde parou.`, "ok");
   } catch (e) {
-    const msg = e && (e.code === "TETO_IA" || e.code === "GRANDE_DEMAIS" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
+    const msg = e && (e.code === "GRANDE_DEMAIS" || e.code === "IA_OFFLINE" || e.code === "COTA") ? e.message : humanizarErroIA(e);
     toast(`A transcrição parou: ${msg} Os trechos já feitos ficam.`, "erro");
   } finally {
     transcrevendo = null;
@@ -284,7 +283,7 @@ function itemHTML(store, st, g) {
   const nomeTop = g.topicoId && (st.topicos.find((x) => x.id === g.topicoId) || {}).nome;
   const temPainel = (tr && tr.feitos) || (g.notas && g.notas.length);
   const botaoTranscrever = !aqui || gravando || !g.blocos || s.completa || rodando ? ""
-    : `<button class="btn btn-soft btn-sm" data-action="grav-transcrever" data-id="${esc(g.id)}" data-tip="${store.planoIA() === "gratuito" ? "Gemini com a sua chave gratuita: sem cobrança, dentro da cota diária." : `Gemini com a sua chave. Estimativa na chave paga: ${usd(custoEstimadoUSD(g.duracaoSeg))}.`}">${icone("file-text")} ${s.feitos ? `Continuar a transcrição (${s.feitos} de ${s.total})` : "Transcrever"}</button>`;
+    : `<button class="btn btn-soft btn-sm" data-action="grav-transcrever" data-id="${esc(g.id)}" data-tip="${store.planoIA() === "gratuito" ? "Gemini com a sua chave gratuita: sem cobrança, dentro da cota diária." : "Gemini com a sua chave."}">${icone("file-text")} ${s.feitos ? `Continuar a transcrição (${s.feitos} de ${s.total})` : "Transcrever"}</button>`;
   return `<div class="card grav-item" data-grav="${esc(g.id)}">
     <div class="grav-topo">
       <b class="grav-titulo">${esc(g.titulo)}</b>
@@ -378,7 +377,7 @@ export default function renderGravacoes(root, app) {
         const n = totalItens(c);
         toast(n ? `Comparação pronta: ${c.divergencias.length} ${c.divergencias.length === 1 ? "divergência" : "divergências"}, ${c.soNaAula.length} só na aula.` : "Comparação feita, sem nada com referência conferida.", "ok");
       } catch (e) {
-        toast(e && e.code === "TETO_IA" ? e.message : humanizarErroIA(e), "erro");
+        toast(humanizarErroIA(e), "erro");
       } finally {
         comparando = null;
         if (naTela(app)) app.refresh();

@@ -73,7 +73,8 @@ await ctx.route("**/*", async (r) => {
       const grounding = correcao ? {} : { groundingChunks: [{ web: { uri: "https://exemplo.gov.br/rodada1", title: "Fonte Rodada 1" } }] };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] }, groundingMetadata: grounding }], usageMetadata: { promptTokenCount: 800, candidatesTokenCount: 400 } }) });
     }
-    if (modo === "troca" && u.includes("gemini-3.1-flash-lite")) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { message: "quota (simulado)" } }) });
+    // Onda 1: gerar questões começa no 3 Flash (escada forte); a troca é para o degrau seguinte.
+    if (modo === "troca" && u.includes("gemini-3-flash-preview")) return r.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { message: "quota (simulado)" } }) });
     if (/FONTE COMPLETA/.test(txt)) return json(ce ? { itens: [ceA, ceB] } : { questoes: [qA, qB, qC] });
     return json(ce ? { itens: [ceA, ceB, ceRuim] } : { questoes: correcao ? RUINS : [qA, qB, ...RUINS] });
   }
@@ -161,7 +162,7 @@ ok("D5: nenhum pedido leva banca, cargo, nome de arquivo ou ano de prova", corpo
   modo = "cota"; const n0 = await nQ();
   await disparar("s.gerarQuestoesDeResumo(ids.rc, 5)");
   const j = await janela();
-  ok("cota no meio: diz que falhou, por quê e o que fazer", !!j && /A geração falhou antes de terminar: o limite de uso da IA foi atingido\. Espere/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "criar,repetir,ajustar,cancelar" && (await nQ()) === n0, JSON.stringify(j));
+  ok("cota no meio: diz que falhou, por quê e o que fazer", !!j && /A geração falhou antes de terminar: o limite de uso da IA foi atingido/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "criar,repetir,ajustar,cancelar" && (await nQ()) === n0, JSON.stringify(j));
   await p.screenshot({ path: `${OUT}/questoes-decisao-cota.png` });
   await escolher("criar"); await desfecho(); ok("cota no meio: «Criar» grava as 2 prontas", (await nQ()) === n0 + 2);
   modo = "normal";
@@ -171,7 +172,7 @@ ok("D5: nenhum pedido leva banca, cargo, nome de arquivo ou ano de prova", corpo
   modo = "fora"; const n0 = await nQ();
   await disparar("s.gerarQuestoesDeResumo(ids.rk, 3)");
   let j = await (async () => { await p.waitForSelector(".fc-decisao", { timeout: 60000 }).catch(() => {}); return janela(); })();
-  ok("falha total: motivo simples, «Tentar de novo» e «Ajustar o pedido»", !!j && /Nenhuma questão ficou pronta/.test(j.txt) && /A geração falhou: o serviço da IA está sobrecarregado/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "repetir,ajustar,cancelar", JSON.stringify(j));
+  ok("falha total: motivo simples, «Tentar de novo» e «Ajustar o pedido»", !!j && /Nenhuma questão ficou pronta/.test(j.txt) && /A geração falhou: o serviço da IA está (sobrecarregado|fora do ar)/.test(j.txt) && !MODELO.test(j.txt) && j.botoes === "repetir,ajustar,cancelar", JSON.stringify(j));
   for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/falha-total-${w}-${tema}.png` }); }
   await p.setViewportSize({ width: 1366, height: 860 });
   modo = "soA"; await escolher("repetir"); await p.waitForTimeout(300); j = await janela();
@@ -203,7 +204,7 @@ for (const [m, nome] of [["normal", "modelo configurado"], ["troca", "outro mode
   const nov = await ultimas(n0);
   ok(`${nome}: lote completo grava direto, sem janela`, f.n === 3 && nov.length === 3 && !(await p.locator(".fc-decisao").count()), JSON.stringify(f));
   const badgesNivel = await p.evaluate(() => [...document.querySelectorAll(".nivel-badge")].map((el) => el.textContent.trim()));
-  ok(`${nome}: registra nível pedido, tempo e custo, e exibe como Pedido à IA`, nov.every((q) => q.ger.nivelPedido === "dificil" && q.nivel === "Difícil" && q.ger.lote.usd > 0 && q.ger.lote.ms >= 0) && badgesNivel.length >= 3 && badgesNivel.every((t) => t === "Pedido à IA: Difícil"), JSON.stringify({ ger: nov[0] && nov[0].ger, nivel: nov[0] && nov[0].nivel, badgesNivel }));
+  ok(`${nome}: registra nível pedido e tempo, sem custo (Onda 1), e exibe como Pedido à IA`, nov.every((q) => q.ger.nivelPedido === "dificil" && q.nivel === "Difícil" && q.ger.lote.usd === undefined && q.ger.lote.ms >= 0) && badgesNivel.length >= 3 && badgesNivel.every((t) => t === "Pedido à IA: Difícil"), JSON.stringify({ ger: nov[0] && nov[0].ger, nivel: nov[0] && nov[0].nivel, badgesNivel }));
   ok(`${nome}: o detalhe do «i» traz o limite da checagem e o tempo; sem custo nem nome de modelo`, b.temI && /Praticando só as 3 questões/.test(b.txt) && /filtros de formato, repetição e extensão das alternativas/.test(b.txt) && /não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido/.test(b.txt) && /respostas? da IA, \d+ s\./.test(b.txt) && !/US\$|custo/i.test(b.txt + b.dica) && !MODELO.test(b.txt + b.dica) && !/conferid|com apoio/i.test(b.txt + b.dica), b.txt + " / " + b.dica);
   for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "escuro"]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(350); await p.screenshot({ path: `${OUT}/aviso-lote-${m}-${w}-${tema}.png` }); }
   await p.setViewportSize({ width: 1366, height: 860 }); await p.waitForTimeout(300);

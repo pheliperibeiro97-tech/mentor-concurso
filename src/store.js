@@ -74,6 +74,7 @@ function defaultState() {
       iaProvider: "offline",
       iaKey: "",
       iaKeyReserva: "", // chave de reserva (Gemini): usada só quando a principal estoura a cota (429)
+      iaKeyTerceira: "", // 3ª chave (Gemini): depois da reserva
       iaModelo: "", // vazio = modelo padrão do provedor (ver ia-provider.js)
       pomodoroFoco: 25,
       pomodoroPausa: 5,
@@ -260,91 +261,56 @@ async function guardarBinarioDoc(doc, pdfData, imgData) {
   }
 }
 
-// ---- descrição de figura: Gemini na frente, Claude Code na reserva ------------------------
-// Por que híbrido: o Gemini flash-lite faz uma página em ~4 s e é grátis, mas tem cota (15
-// req/min no plano gratuito) e às vezes recusa a imagem. O Claude Code local não tem cota, só
-// que cada chamada sobe o agente inteiro — medido: US$ 0,048 para responder "OK" SEM imagem
-// nenhuma, contra US$ 0,057 com a imagem. Ou seja, 84% do custo é a invocação, não o trabalho.
-// Então ele entra só onde o Gemini falhou, e com TETO: se a cota diária do Gemini acabasse no
-// meio, as centenas de páginas restantes cairiam todas no caro sem ninguém perceber.
+// ---- descrição de figura: só o Gemini, pelo orquestrador -----------------------------------
+// A reserva antiga era o Claude Code local (decisão D2 de 19/12/2026: saiu). Agora a reserva é a
+// própria escada do Gemini: outra chave e outro modelo, com o ritmo por minuto e a cota do dia
+// cuidados em src/ia-cota.js (a descrição de figuras entra como trabalho de fundo).
 // Parada cooperativa da leitura de figuras: é trabalho de dezenas de minutos, então tem de
 // dar para interromper — e o laço é o único lugar que sabe onde está.
 let pedidoDePararFiguras = false;
-const ehTauriApp = () => typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
-const RITMO_GEMINI_MS = 5000; // 12 req/min — o plano grátis permite 15, e sobra folga
-const ESPERA_COTA_MS = 25000; // o próprio 429 do Gemini sugere ~15 s; 25 dá margem
-let ultimaChamadaVisao = 0;
-const ehCota = (e) => /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(String((e && e.message) || e));
+// Só chega aqui o 429 que o orquestrador não resolveu (todas as chaves e modelos esgotados).
+const ehCota = (e) => (e && e.status === 429) || /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(String((e && e.message) || e));
 // Resposta VAZIA por filtro do modelo, nao por erro de rede: `chamarGeminiVisaoRaw` carimba o
 // finishReason em `e.code` (RECITATION = copia de material reconhecido; SAFETY; EMPTY).
 const ehBloqueioDeConteudo = (e) => /^(RECITATION|SAFETY|EMPTY)$/.test(String((e && e.code) || ""));
 
-async function descreverUmaFigura(store, b64, pagina, conta, orcamento) {
+async function descreverUmaFigura(store, b64, pagina, conta) {
   const cfg = state.config;
-  const temGemini = !!(cfg.iaKey || "").trim();
-  const temReserva = ehTauriApp(); // Claude Code local só existe no desktop
-  const chamar = (provedor, modo = "fiel") =>
-    iaProv.descreverFiguras({ ...cfg, iaProvider: provedor }, { dataB64: b64, contexto: `pág. ${pagina}`, modo });
-  const respeitarRitmo = async () => {
-    const espera = RITMO_GEMINI_MS - (Date.now() - ultimaChamadaVisao);
-    if (espera > 0) await new Promise((r) => setTimeout(r, espera));
-    ultimaChamadaVisao = Date.now();
-  };
-
-  if (temGemini) {
-    for (let tentativa = 0; tentativa < 2; tentativa++) {
-      await respeitarRitmo();
+  const chamar = (modo = "fiel") => iaProv.descreverFiguras(cfg, { dataB64: b64, contexto: `pág. ${pagina}`, modo });
+  try {
+    const texto = await chamar();
+    conta.gemini++;
+    return { texto, via: "gemini" };
+  } catch (e) {
+    if (ehCota(e)) return { parou: "cota" };
+    // BLOQUEIO DE CONTEÚDO (finishReason RECITATION): o filtro do Gemini corta a resposta que
+    // reproduz texto que ele reconhece, e é exatamente o que a transcrição literal faz numa
+    // página cheia de artigo de lei. Refaz UMA vez com o prompt condensado (reescrever em vez de
+    // copiar): salva o conteúdo, ao custo da literalidade. Medido em 20/08/2026: 99 blocos
+    // travados só por isso, e a página ficava pendente para sempre.
+    if (ehBloqueioDeConteudo(e)) {
       try {
-        const texto = await chamar("gemini");
+        const texto = await chamar("condensado");
         conta.gemini++;
-        return { texto, via: "gemini" };
-      } catch (e) {
-        // COTA (429) não é recusa da imagem: é "espere". Mandar isso para a reserva paga
-        // transformaria "acabou a cota do grátis" em conta cara sem ninguém perceber — foi o
-        // que aconteceu na 1ª tentativa desta leitura (20 páginas foram parar no Claude Code).
-        // Então: espera e tenta de novo; se insistir, PARA a rodada.
-        if (ehCota(e)) {
-          if (tentativa === 0) { await new Promise((r) => setTimeout(r, ESPERA_COTA_MS)); continue; }
-          return { parou: "cota" };
-        }
-        // BLOQUEIO DE CONTEÚDO (finishReason RECITATION): o filtro do Gemini corta a resposta que
-        // reproduz texto que ele reconhece, e é exatamente o que a transcrição literal faz numa
-        // página cheia de artigo de lei. Não é recusa da imagem nem falta de cota — mandar para a
-        // reserva paga não resolve, porque o pedido é que está sendo barrado. Refaz UMA vez com o
-        // prompt condensado (reescrever em vez de copiar): salva o conteúdo, ao custo da
-        // literalidade. Medido em 20/08/2026: 99 blocos travados só por isso, e a página ficava
-        // pendente para sempre — a rodada seguinte tentava a mesma coisa e tomava o mesmo bloqueio.
-        if (ehBloqueioDeConteudo(e) && tentativa === 0) {
-          try {
-            await respeitarRitmo();
-            const texto = await chamar("gemini", "condensado");
-            conta.gemini++;
-            conta.condensadas = (conta.condensadas || 0) + 1;
-            return { texto, via: "gemini-condensado" };
-          } catch (e2) {
-            console.warn("[figuras] condensado também barrado na pág.", pagina, e2 && e2.message);
-          }
-        }
-        console.warn("[figuras] Gemini recusou a pág.", pagina, e && e.message);
-        conta.recusadas++;
-        break; // recusa de verdade (imagem/conteúdo) → vale a reserva
+        conta.condensadas = (conta.condensadas || 0) + 1;
+        return { texto, via: "gemini-condensado" };
+      } catch (e2) {
+        if (ehCota(e2)) return { parou: "cota" };
+        console.warn("[figuras] condensado também barrado na pág.", pagina, e2 && e2.message);
       }
     }
-  }
-  // Sem reserva (ou com ela desligada/no teto), a recusa de UMA página não pode derrubar a
-  // rodada inteira: pula essa página — ela continua pendente — e segue para a próxima.
-  // Orçamento da reserva é do LOTE INTEIRO (vem do chamador), não de cada material: com teto
-  // por material, 14 apostilas dariam 14 × o teto de chamadas caras.
-  if (!temReserva || orcamento.max <= 0 || orcamento.usadas >= orcamento.max) return { pular: true };
-  try {
-    const texto = await chamar("claude-cli");
-    orcamento.usadas++;
-    conta.reserva++;
-    return { texto, via: "claude-cli" };
-  } catch (e) {
-    console.error("[figuras] reserva também falhou na pág.", pagina, e && e.message);
+    console.warn("[figuras] Gemini recusou a pág.", pagina, e && e.message);
+    conta.recusadas++;
+    // A recusa de UMA página não derruba a rodada: ela fica pendente e o laço segue.
     return { pular: true };
   }
+}
+
+// Figura com a MESMA imagem (impressão da imagem inteira) já descrita em qualquer material.
+function figuraJaDescrita(hashImg) {
+  if (!hashImg) return null;
+  for (const d of state.documentos || []) for (const f of d.figuras || []) if (f.hashImg === hashImg) return f;
+  return null;
 }
 
 // Anexa descrições de figura ao material: acumula na lista e cola cada uma NA PÁGINA de origem
@@ -1125,11 +1091,37 @@ async function ensaiarFonte(espera, fn) {
   try { await fn(); } finally { espera.ensaio = false; if (espera.itens) espera.itens = []; }
   await avisarRetirada(espera);
 }
+// O aviso «Retirei questões de prova desta fonte» aparece UMA vez por fonte neste aparelho: depois
+// que a pessoa escolheu «Gerar com o restante», as gerações seguintes da mesma fonte não perguntam
+// de novo (Onda 0: a janela voltava a cada geração). Fonte sem identificação continua perguntando.
+const CHAVE_RETIRADA_ACEITA = "mentor-retirada-aceita";
+function chaveDaRetirada(origem) {
+  const o = origem || {};
+  const ids = Array.isArray(o.preSel) && o.preSel.length ? [...o.preSel].sort().join(",") : o.topicoId ? "top:" + o.topicoId : "";
+  return ids ? `${ids}|${o.tipo || ""}` : "";
+}
+function retiradaJaAceita(origem) {
+  const k = chaveDaRetirada(origem);
+  if (!k) return false;
+  try { return (JSON.parse(localStorage.getItem(CHAVE_RETIRADA_ACEITA) || "[]") || []).includes(k); } catch (_) { return false; }
+}
+function lembrarRetiradaAceita(origem) {
+  const k = chaveDaRetirada(origem);
+  if (!k) return;
+  try {
+    const l = (JSON.parse(localStorage.getItem(CHAVE_RETIRADA_ACEITA) || "[]") || []).filter((x) => x !== k);
+    l.push(k);
+    localStorage.setItem(CHAVE_RETIRADA_ACEITA, JSON.stringify(l.slice(-300)));
+  } catch (_) {}
+}
 async function avisarRetirada(espera) {
   if (!espera.retirou || espera.avisado || !decisorFlashcards) return;
+  const origem = { ...(espera.origem || {}), tipo: espera.tipo };
+  if (retiradaJaAceita(origem)) { espera.avisado = true; return; }
   const escolha = await decisorFlashcards({ fonte: true, tipo: espera.tipo, origem: espera.origem || {}, pedidos: espera.pedidos, dificuldade: espera.dificuldade });
   if (escolha !== "criar") { espera.cancelada = escolha || "cancelar"; throw nadaCriado(escolha); }
   espera.avisado = true;
+  lembrarRetiradaAceita(origem);
 }
 // De onde saiu um trecho (busca, seleção no leitor, revisão): o original e a teoria, para comparar.
 const refDeDocs = (docs) => ({
@@ -2143,6 +2135,9 @@ export const store = {
       for (const [k, v] of Object.entries(cfgBase)) {
         if (state.config[k] === undefined) state.config[k] = v;
       }
+      // O «Claude Code local» saiu (decisão D2 de 19/12/2026): quem estava nele passa ao Gemini. Sem
+      // chave do Gemini, a tela mostra «Offline» e pede a chave, como no primeiro acesso.
+      if (state.config.iaProvider === "claude-cli") state.config.iaProvider = "gemini";
       // backfill nas indicações (modo meta + disciplina derivada do tópico)
       state.indicacoes.forEach((i) => {
         if (i.modo === undefined) i.modo = "meta";
@@ -3795,8 +3790,7 @@ export const store = {
   },
   async descreverFigurasDeDoc(docId, opts = {}) {
     await this.garantirConteudoDoc(docId); // conteúdo sob demanda
-    const { onProgresso, orcamentoReserva } = typeof opts === "object" && opts ? opts : {};
-    const orcamento = orcamentoReserva || { usadas: 0, max: 15 }; // sem lote: teto pequeno
+    const { onProgresso } = typeof opts === "object" && opts ? opts : {};
     const d = state.documentos.find((x) => x.id === docId);
     if (!d || !this.temPdfDoc(d) || !Array.isArray(d.paginas) || !this.iaDisponivel()) return { descritas: 0, faltam: 0 };
     const pendentes = this.figurasPendentes(d);
@@ -3805,8 +3799,8 @@ export const store = {
     if (!pdfData) return { descritas: 0, faltam: pendentes.length };
     const vistos = new Set((d.figuras || []).map((f) => f.hash).filter(Boolean));
     const novas = [];
-    const conta = { gemini: 0, reserva: 0, recusadas: 0 };
-    let parou = null; // "cota" (as duas fontes travaram) ou "reserva" (teto do caro)
+    const conta = { gemini: 0, recusadas: 0, reaproveitadas: 0 };
+    let parou = null; // "cota" (todas as chaves e modelos esgotados no dia) ou "usuario"
     const LOTE = 5; // rasteriza de 5 em 5: segurar 30 imagens de página inteira estoura a memória
 
     for (let i = 0; i < pendentes.length && !parou; i += LOTE) {
@@ -3818,14 +3812,24 @@ export const store = {
         vistos.add(h);
         const b64 = (im.dataUrl || "").split(",")[1] || "";
         if (!b64) continue;
-        const r = await descreverUmaFigura(this, b64, im.n, conta, orcamento);
+        // Mesma imagem já descrita em outro material (o mesmo PDF importado de novo, por exemplo):
+        // reaproveita a descrição em vez de pedir de novo à IA. A impressão é da imagem inteira.
+        const hImg = hashLei(String(im.dataUrl || ""));
+        const ja = figuraJaDescrita(hImg);
+        if (ja) {
+          conta.reaproveitadas++;
+          novas.push(ja.descricao ? { pagina: im.n, descricao: ja.descricao, hash: h, hashImg: hImg, via: "reaproveitada" } : { pagina: im.n, hash: h, hashImg: hImg, vazio: true, via: "reaproveitada" });
+          if (onProgresso) onProgresso({ feitas: novas.length, total: pendentes.length, pagina: im.n, conta });
+          continue;
+        }
+        const r = await descreverUmaFigura(this, b64, im.n, conta);
         if (r.parou) { parou = r.parou; break; }
         if (r.pular) { conta.puladas = (conta.puladas || 0) + 1; vistos.delete(h); continue; } // fica pendente
         // Resposta vazia é a resposta CERTA quando a página não tem figura de conteúdo (é o
         // que o prompt pede). Isso também precisa ser anotado: sem registro, a página volta a
         // contar como pendente e é reprocessada — e reprocessar imagem custa tempo e dinheiro.
-        if (r.texto && r.texto.length > 20) novas.push({ pagina: im.n, descricao: r.texto, hash: h, via: r.via });
-        else novas.push({ pagina: im.n, hash: h, vazio: true, via: r.via });
+        if (r.texto && r.texto.length > 20) novas.push({ pagina: im.n, descricao: r.texto, hash: h, hashImg: hImg, via: r.via });
+        else novas.push({ pagina: im.n, hash: h, hashImg: hImg, vazio: true, via: r.via });
         // Progresso detalhado: sem isso a tela fica muda por 45 minutos e ninguém sabe se
         // está andando, travou ou acabou.
         if (onProgresso) onProgresso({ feitas: novas.length, total: pendentes.length, pagina: im.n, conta });
@@ -12825,7 +12829,7 @@ export const store = {
   async resetTudo() {
     const antes = state.config || {};
     const preservar = {};
-    for (const k of ["iaProvider", "iaKey", "iaKeyReserva", "iaModelo", "tema"]) {
+    for (const k of ["iaProvider", "iaKey", "iaKeyReserva", "iaKeyTerceira", "iaKeyNota", "iaKeyReservaNota", "iaKeyTerceiraNota", "iaModelo", "tema"]) {
       if (antes[k] !== undefined && antes[k] !== "") preservar[k] = antes[k];
     }
     // O que mora fora do estado não é apagado por `resetState()`: binário, páginas e índice

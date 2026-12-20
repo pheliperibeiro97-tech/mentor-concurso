@@ -1,4 +1,4 @@
-import { medidor, estimarTokens, tetoDaConfig, custoUSD } from "./ia-uso.js";
+import { cota, escadaDe, classificar429, timeoutDe, raciocinioDe, MODELO_FORTE, MODELO_LEVE, ESCADAS } from "./ia-cota.js";
 import { comRegraComplemento, artigosSoNoComplemento, marcarArtigosDaFonte } from "./complementos.js";
 import { regraCamadasExplicacao, FORMATO_JSON_CAMADAS } from "./explicacao-ia.js";
 import { chaveRecusada } from "./util.js";
@@ -27,8 +27,7 @@ export { LIMITE_ESCOPO_INTEIRO_QUESTOES };
 // gerado aqui carrega selo 🤖 (confira) e é SEMPRE ancorado no material do usuário.
 //
 // Provedores suportados:
-//   • gemini     — Google Gemini (chave grátis no Google AI Studio). PADRÃO recomendado.
-//   • claude-cli — Claude Code local (uso pessoal · desktop; usa a auth local do dono).
+//   • gemini     — Google Gemini (chave grátis no Google AI Studio).
 //   • offline    — sem IA; o núcleo do app continua funcionando sem este módulo.
 //
 // Para "enlatar" o app, cada usuário cola a própria chave grátis em Configurações.
@@ -40,186 +39,70 @@ export const PERSONA_MENTOR =
   "Você é o Mentor: o treinador de estudos pessoal do aluno para concursos públicos. " +
   "Fale em 1ª pessoa, tom direto, encorajador e tecnicamente preciso (sem bajulação).";
 
-export const MODELO_PADRAO = {
-  // gemini-3.1-flash-lite: maior cota grátis observada (≈500 req/dia no free tier) e rápido,
-  // dá conta das tarefas do app (extração/geração/Visão). Confirme o ID em AI Studio se mudar.
-  gemini: "gemini-3.1-flash-lite",
-  // Claude Code local: alias "haiku" (mais econômico p/ a assinatura). sonnet/opus dão mais
-  // qualidade a um custo maior. O Claude Code aceita os atalhos haiku/sonnet/opus em --model.
-  "claude-cli": "haiku",
-};
+// Modelo padrão das tarefas leves (o resto vem da escada por tarefa, em src/ia-cota.js).
+export const MODELO_PADRAO = { gemini: MODELO_LEVE };
 
-// ---- ROTEADOR DE MODELOS (Onda 5) -------------------------------------------------------
-// Tarefa comum fica no modelo configurado (Flash-Lite por padrão: barato e rápido). Tarefa
-// DIFÍCIL — a análise do progresso e a correção de redação, que pesam no estudo e são raras —
-// vai para o Gemini Flash, que raciocina melhor. Continua passando pelo failover de modelo e
-// pelo TETO de gasto (conferirTeto). Só vale quando o aluno não escolheu um modelo à mão e não
-// desligou em Configurações (iaRoteador === false).
-export const MODELO_TAREFA_DIFICIL = "gemini-3.6-flash";
-export const TAREFAS_DIFICEIS = new Set(["analise-progresso", "correcao-redacao", "comparacao-aula"]);
+// ---- ESCADA POR TAREFA (frente 70, Onda 1; decisão do usuário em 20/12/2026) ---------------
+// Tarefa FORTE (gerar questões e Certo/Errado, corrigir discursiva e redação, analisar o progresso,
+// comparar aula) começa no Gemini 3 Flash, que raciocina; o resto começa no 3.1 Flash Lite. O
+// orquestrador (src/ia-cota.js) desce a escada só quando o modelo acabou no dia ou não existe para
+// a chave; o limite por minuto ele espera. Desligável em Configurações (iaRoteador === false).
+// O modelo escolhido à mão em Configurações lidera as tarefas leves; as fortes usam a escada forte.
+export const MODELO_TAREFA_DIFICIL = MODELO_FORTE;
+export const TAREFAS_DIFICEIS = new Set(["forte", "analise-progresso", "correcao-redacao", "comparacao-aula", "geracao-questoes", "discursiva"]);
 export function cfgParaTarefa(cfg, tarefa) {
-  if (!cfg || cfg.iaProvider !== "gemini" || cfg.iaRoteador === false) return cfg;
-  const escolhido = (cfg.iaModelo || "").trim();
-  if (escolhido && escolhido !== MODELO_PADRAO.gemini) return cfg; // escolha do aluno manda
-  return TAREFAS_DIFICEIS.has(tarefa) ? { ...cfg, iaModelo: MODELO_TAREFA_DIFICIL } : cfg;
+  if (!cfg || cfg.iaRoteador === false) return cfg;
+  return TAREFAS_DIFICEIS.has(tarefa) ? { ...cfg, _tarefa: "forte" } : cfg;
 }
+// Trabalho de fundo (figuras, transcrição): cede a vez ao que o aluno espera na tela.
+const deFundo = (cfg) => ({ ...cfg, _prioridade: "fundo" });
 
-// ---- Medidor e teto de gasto (Onda 2; ver src/ia-uso.js) ----------------------------------
-// Toda chamada ao Gemini passa por `conferirTeto` ANTES de sair e por `registrarUso` depois de
-// voltar. O erro do teto não tem `status` nem é "transiente": o failover de modelo e de chave
-// não o confunde com cota do Google e não tenta de novo por outro caminho.
-let avisoTetoEm = "";
-function conferirTeto(cfg) {
-  const teto = tetoDaConfig(cfg);
-  if (!teto.diaUSD && !teto.mesUSD) return;
-  const v = medidor.verificar(teto, cfg.iaTetoLiberadoAte || "");
-  if (!v.ok) {
-    const valor = v.motivo === "dia" ? teto.diaUSD : teto.mesUSD;
-    const e = new Error(
-      `Você atingiu o teto de gasto com IA ${v.motivo === "dia" ? "de hoje" : "deste mês"} (US$ ${valor.toFixed(2)}, estimado). ` +
-      `Nada foi enviado. Para continuar, libere em Configurações › IA${v.motivo === "dia" ? " ou espere até amanhã" : ""}.`
-    );
-    e.code = "TETO_IA";
-    throw e;
-  }
-  // Aviso a 80%, uma vez por dia, para a interface mostrar (o provedor não fala com a tela).
-  if (v.fracao >= 0.8 && !v.liberado && avisoTetoEm !== medidor.hoje()) {
-    avisoTetoEm = medidor.hoje();
-    try { window.dispatchEvent(new CustomEvent("mentor:ia-teto", { detail: { fracao: v.fracao } })); } catch (_) {}
-  }
-}
-function registrarUso(modelo, usage, tipo, entradaTexto = "") {
-  const entrada = (usage && usage.promptTokenCount) || estimarTokens(entradaTexto);
-  const saida = (usage && (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0)) || 0;
-  try { medidor.registrar({ modelo, entrada, saida, tipo }); } catch (_) {}
-}
+// Tokens do pedido sem `usageMetadata`: ~4 caracteres por token em português.
+const estimarTokens = (texto) => Math.ceil(String(texto || "").length / 4);
 
-// Atalhos de modelo aceitos pelo Claude Code local (campo Modelo na config quando claude-cli).
-export const CLAUDE_MODELOS = ["haiku", "sonnet", "opus"];
-
-// True quando há um provedor online configurado e utilizável AGORA.
+// True quando há IA utilizável AGORA. Só o Google AI Studio (decisão D2 de 19/12/2026): o antigo
+// «Claude Code local» saiu; quem estava nele passa a usar o Gemini com a chave que tiver.
 export function iaDisponivel(cfg) {
   if (!cfg) return false;
   const p = cfg.iaProvider;
-  if (!p || p === "offline") return false;
-  if (p === "claude") return false; // (API Anthropic paga) — removida do app
-  if (p === "claude-cli") return ehTauri(); // Claude Code LOCAL: só no desktop (Tauri), usa a auth local
-  return !!(cfg.iaKey && cfg.iaKey.trim()); // gemini exige chave
+  if (p !== "gemini" && p !== "claude-cli") return false;
+  return !!(cfg.iaKey && cfg.iaKey.trim()); // o Gemini exige chave
 }
 
 export function provedorRotulo(cfg) {
-  const p = cfg && cfg.iaProvider;
-  if (p === "gemini") return "Google Gemini";
-  if (p === "claude-cli") return "Claude Code local";
-  return "Offline";
+  return iaDisponivel(cfg) ? "Google Gemini" : "Offline";
 }
 
 // ---------------------------------------------------------------------------
-// Chamada de baixo nível: despacha para o provedor certo.
-// Retorna texto, ou objeto já parseado quando { json: true }.
+// Chamada de baixo nível. Retorna texto, ou objeto já parseado quando { json: true }.
+// `esquema`: estrutura da resposta imposta pela API. `registro` (array opcional): recebe
+// { modelo, ms, entrada, saida } de cada resposta, para quem gera dizer o que usou.
 // ---------------------------------------------------------------------------
-// `esquema` (só Gemini): estrutura da resposta imposta pela API. `registro` (array opcional): recebe
-// { modelo, ms, entrada, saida, usd } de cada resposta, para quem gera dizer o que usou.
 async function chamar(cfg, { system, user, json = false, temperature = 0.4, esquema = null, registro = null }) {
   if (!iaDisponivel(cfg)) {
     const e = new Error("IA não conectada. Configure um provedor em Configurações.");
     e.code = "IA_OFFLINE";
     throw e;
   }
-  const provider = cfg.iaProvider;
   // Etapa 5 (§13.4): página com complemento da IA usada como fonte — a regra vai junto do pedido.
   system = comRegraComplemento(system, user);
-  if (provider === "gemini") return chamarGemini(cfg, { system, user, json, temperature, esquema, registro });
-  if (provider === "claude-cli") {
-    const t0 = Date.now();
-    const r = await chamarClaude(cfg, { system, user, json });
-    if (registro) registro.push({ modelo: (cfg.iaModelo || "").trim() || MODELO_PADRAO["claude-cli"], ms: Date.now() - t0, entrada: 0, saida: 0, usd: 0 });
-    return r;
-  }
-  throw new Error("Provedor de IA não suportado: " + provider);
+  return chamarGemini(cfg, { system, user, json, temperature, esquema, registro });
 }
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ===== Claude Code local (uso pessoal · desktop) =====
-// Roda o Claude Code headless via comando Tauri (claude_prompt → `claude -p --output-format
-// json`). Usa a autenticação local do dono (assinatura) e consome o limite dela. Só funciona
-// no app desktop (Tauri); no navegador, ehTauri() é false e iaDisponivel devolve false.
 function ehTauri() {
   return typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
 }
-async function invocarTauri(cmd, args) {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke(cmd, args);
-}
-// Lê o texto da resposta do Claude Code (--output-format json → { result, is_error }).
-function lerResultadoClaude(stdout) {
-  let obj;
-  try { obj = JSON.parse(stdout); } catch (_) { return String(stdout || "").trim(); }
-  if (obj && obj.is_error) throw new Error("Claude: " + (obj.result || obj.subtype || "erro"));
-  return String((obj && obj.result) || "").trim();
-}
-async function chamarClaude(cfg, { system, user, json = false }) {
-  if (!ehTauri()) {
-    const e = new Error("O Claude Code local só funciona no app desktop (Tauri).");
-    e.code = "IA_OFFLINE";
-    throw e;
-  }
-  const instrJson = json
-    ? "\n\nResponda APENAS com JSON válido (sem comentários, sem texto fora do JSON, sem cercas de código markdown)."
-    : "";
-  // O Claude Code local não tem campo de "system" separado: tudo é um prompt só. A regra de
-  // dado-não-instrução entra na frente, e é ainda mais importante aqui, porque este caminho tem
-  // a ferramenta Read habilitada quando há anexo.
-  const prompt = `${comRegraDeSeguranca(system)}\n\n${user}${instrJson}`;
-  const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO["claude-cli"];
-  let stdout;
-  try {
-    stdout = await invocarTauri("claude_prompt", { prompt, model: modelo });
-  } catch (e) {
-    throw new Error("Falha ao chamar o Claude Code local: " + (e && e.message ? e.message : e));
-  }
-  const txt = lerResultadoClaude(stdout);
-  return json ? parseJSON(txt) : txt;
-}
-// Visão/OCR pelo Claude Code: manda a imagem (base64) p/ o comando Tauri, que grava num arquivo
-// temporário e deixa o Claude LER. Mesmo contrato do chamarGeminiVisao (devolve texto, ou JSON).
-async function chamarClaudeVisao(cfg, { system, user, mimeType, dataB64, json = false }) {
-  if (!ehTauri()) {
-    const e = new Error("O Claude Code local só funciona no app desktop (Tauri).");
-    e.code = "IA_OFFLINE";
-    throw e;
-  }
-  const instrJson = json
-    ? "\n\nResponda APENAS com JSON válido (sem texto fora do JSON, sem cercas de código markdown)."
-    : "";
-  // O Claude Code local não tem campo de "system" separado: tudo é um prompt só. A regra de
-  // dado-não-instrução entra na frente, e é ainda mais importante aqui, porque este caminho tem
-  // a ferramenta Read habilitada quando há anexo.
-  const prompt = `${comRegraDeSeguranca(system)}\n\n${user}${instrJson}`;
-  const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO["claude-cli"];
-  let stdout;
-  try {
-    stdout = await invocarTauri("claude_prompt", { prompt, model: modelo, imageB64: dataB64, imageMime: mimeType });
-  } catch (e) {
-    throw new Error("Falha ao chamar o Claude Code local (visão): " + (e && e.message ? e.message : e));
-  }
-  const txt = lerResultadoClaude(stdout);
-  return json ? parseJSON(txt) : txt;
-}
-// Dispatcher de VISÃO/OCR: roteia entre Gemini e Claude Code local conforme o provedor.
+// Visão/OCR: sempre o Gemini.
 function chamarVisao(cfg, opts) {
-  if (cfg.iaProvider === "claude-cli") return chamarClaudeVisao(cfg, opts);
   return chamarGeminiVisao(cfg, opts);
 }
-// Provedores que fazem VISÃO/OCR (Gemini ou Claude Code local).
 function visaoDisponivel(cfg) {
-  return iaDisponivel(cfg) && (cfg.iaProvider === "gemini" || cfg.iaProvider === "claude-cli");
+  return iaDisponivel(cfg);
 }
-// Visão com SAÍDA JSON ESTRITA (edital/cursinho/mapa de arquivo): Gemini usa o fallback de
-// modelo (geminiResiliente); Claude Code local usa a mesma rota de visão. Retorna objeto JSON.
+// Visão com SAÍDA JSON ESTRITA (edital/cursinho/mapa de arquivo). Retorna objeto JSON.
 function chamarVisaoJson(cfg, { system, user, mimeType, dataB64, temperature = 0.2, timeoutMs = 120000 }) {
-  if (cfg.iaProvider === "claude-cli") return chamarClaudeVisao(cfg, { system, user, mimeType, dataB64, json: true });
   return geminiResiliente(cfg, (c) =>
     chamarGeminiVisaoRaw(c, { system, user, mimeType, dataB64, temperature, json: true, timeoutMs })
   );
@@ -260,13 +143,16 @@ const comRegraDeSeguranca = (system) => (system ? String(system) + REGRA_DADO_NA
 // Cancelado pelo ALUNO (opts.signal): não é falha passageira. Nenhuma camada repete o pedido, troca
 // de chave ou de modelo (antes o abort casava com «timeout/rede» e era reenviado).
 export const erroPedidoCancelado = () => Object.assign(new Error("Cancelado."), { code: "CANCELADO", cancelado: true });
+// fetch com TIMEOUT e 1 nova tentativa em falha de rede ou 5xx passageiro. O TIMEOUT não se repete
+// no mesmo modelo: com os Flash (150 s) seriam 5 minutos parados; o orquestrador passa ao próximo.
 async function fetchIA(url, opts, nome, timeoutMs = 60000) {
   const TIMEOUT_MS = timeoutMs;
   const externo = opts && opts.signal;
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     if (externo && externo.aborted) throw erroPedidoCancelado();
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null;
+    let estourou = false;
+    const timer = ctrl ? setTimeout(() => { estourou = true; ctrl.abort(); }, TIMEOUT_MS) : null;
     // O sinal de fora fica ligado também durante a leitura da resposta (resp.json()).
     if (externo && ctrl) externo.addEventListener("abort", () => ctrl.abort(), { once: true });
     let resp;
@@ -275,13 +161,10 @@ async function fetchIA(url, opts, nome, timeoutMs = 60000) {
     } catch (e) {
       if (timer) clearTimeout(timer);
       if (externo && externo.aborted) throw erroPedidoCancelado();
-      // Timeout (abort) ou falha de rede: tenta de novo uma vez; senão, erro claro.
-      if (tentativa === 0) { await esperar(1200); continue; }
-      const ehTimeout = e && e.name === "AbortError";
-      const msg = ehTimeout ? `${nome || "IA"}: o servidor demorou demais para responder (tente de novo em instantes).` : `${nome || "IA"}: falha de conexão (${e && e.message ? e.message : "rede"}).`;
+      const ehTimeout = estourou || (e && e.name === "AbortError");
+      if (!ehTimeout && tentativa === 0) { await esperar(1200); continue; }
+      const msg = ehTimeout ? `${nome || "IA"}: o servidor demorou demais para responder.` : `${nome || "IA"}: falha de conexão (${e && e.message ? e.message : "rede"}).`;
       const err = new Error(msg);
-      // Etiqueta para o failover de chave (geminiComReserva) reconhecer o erro mesmo
-      // sem status HTTP — a mensagem é em PT-BR e não casaria com regex em inglês.
       err.code = ehTimeout ? "TIMEOUT" : "NETWORK";
       err.transiente = true;
       throw err;
@@ -296,56 +179,110 @@ async function fetchIA(url, opts, nome, timeoutMs = 60000) {
   }
 }
 
-// Failover de CHAVE: executa fn com a chave principal e, se a chamada falhar por um motivo
-// em que TROCAR DE CHAVE/PROJETO pode ajudar — cota esgotada (429) ou timeout/rede —, repete
-// UMA vez com a chave reserva (cfg.iaKeyReserva), quando houver uma diferente configurada.
-// NÃO trata 503/5xx aqui: sobrecarga é do MODELO (não da chave) e é resolvida trocando de
-// MODELO (ver geminiResiliente). fn recebe o cfg a usar (com a chave vigente).
-async function geminiComReserva(cfg, fn) {
-  try {
-    return await fn(cfg);
-  } catch (e) {
-    if (e && e.cancelado) throw e;
-    const principal = (cfg.iaKey || "").trim();
-    const reserva = (cfg.iaKeyReserva || "").trim();
-    const status = e && e.status;
-    // Reconhece timeout/rede tanto pela ETIQUETA do fetchIA (code/transiente) quanto por
-    // name/mensagem (defesa em profundidade). Antes só casava regex em inglês e perdia o
-    // timeout do fetchIA, que vem com mensagem em PT-BR → o failover nunca disparava.
-    const ehAbort = e && (e.transiente === true || e.code === "TIMEOUT" || e.code === "NETWORK" || e.name === "AbortError" || /abort|timeout|network|failed to fetch/i.test(e.message || ""));
-    const valeReserva = status === 429 || ehAbort;
-    if (valeReserva && reserva && reserva !== principal) {
-      try { console.warn(`[IA Gemini] Chave principal falhou (${status || e.code || e.name || "erro"}); tentando a chave reserva.`); } catch (_) {}
-      return await fn({ ...cfg, iaKey: reserva });
-    }
-    throw e;
-  }
+// ---- ORQUESTRADOR (frente 70, Onda 1) ---------------------------------------------------------
+// Um caminho só para todo pedido ao Gemini: escada de modelos da tarefa × as chaves (principal e
+// reserva), com o ritmo e a memória de cota de src/ia-cota.js. Regras:
+//   • 429 por minuto → a outra chave (outro projeto) se estiver livre; senão espera o retryDelay e
+//     repete o MESMO modelo. Não desce para um modelo mais fraco por causa de um minuto.
+//   • 429 do dia → marca (chave, modelo) até a virada e tenta a outra chave, depois o próximo modelo.
+//   • 404 → o modelo não existe para aquela chave: marca por 7 dias e tenta a outra chave.
+//   • 5xx (já repetido uma vez) e demora → próximo modelo (sobrecarga é do modelo).
+//   • Chave recusada → segue com a outra chave, se houver; senão o aluno é avisado (só ele resolve).
+//   • Sem internet e cancelamento → para na hora.
+// `opts.comPesquisa`: o pedido usa a busca do Google (o 429 dela tem outro formato).
+function avisarEspera(ms) {
+  try { window.dispatchEvent(new CustomEvent("mentor:ia-espera", { detail: { ms } })); } catch (_) {}
 }
-
-// Fallback de MODELO: tenta o modelo configurado e, em erros de SOBRECARGA DO SERVIDOR
-// (503 "high demand", 500/502/504), modelo inexistente p/ a chave (404) OU COTA ESGOTADA
-// (429), cai para o próximo modelo da GEMINI_FALLBACKS reenviando o MESMO payload. Cada
-// tentativa de modelo já inclui o failover de CHAVE (geminiComReserva).
-// Inclui 429 porque, no FREE TIER, cada modelo tem um BUCKET de cota SEPARADO — então trocar
-// de modelo quando um estoura a cota diária realmente libera (ex.: 3.1-flash-lite → 3-flash).
-// Esses erros falham RÁPIDO (não custam latência como o timeout, que continua não avançando).
-async function geminiResiliente(cfg, fnRaw) {
-  const preferido = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
-  const modelos = [preferido, ...GEMINI_FALLBACKS.filter((m) => m !== preferido)];
+// Principal, reserva e terceira, nessa ordem, sem repetir a mesma chave colada duas vezes.
+function chavesDe(cfg) {
+  const principal = (cfg.iaKey || "").trim();
+  const extras = [cfg.iaKeyReserva, cfg.iaKeyTerceira].map((x) => (x || "").trim()).filter(Boolean);
+  return [...new Set([principal, ...extras])];
+}
+// A pesquisa na web já se mostrou indisponível para TODAS as chaves (404 do modelo de pesquisa ou cota
+// zero dela), segundo a memória da cota neste aparelho. Contas novas do plano grátis não têm pesquisa:
+// o chat avisa no próprio botão, sem gastar pedido para descobrir de novo.
+export function pesquisaWebIndisponivel(cfg) {
+  if (!cfg || !iaDisponivel(cfg)) return false;
+  const modelo = ESCADAS.web[0];
+  return chavesDe(cfg).every((k) => cota.bloqueio(k, modelo) || cota.bloqueio(k, modelo, "web"));
+}
+const ESPERA_MAX_MINUTO = 65000; // acima disso (retryDelay estranho), o próximo modelo resolve antes
+const ESPERA_MAX_PEDIDO = 150000; // um pedido não fica mais de 2,5 min esperando o minuto do Google
+function erroCotaFinal(ultimo, { comPesquisa = false, motivos = new Set() } = {}) {
+  if (comPesquisa) {
+    const e = new Error("A pesquisa na web não está disponível para a sua chave agora.");
+    e.code = "WEB_INDISPONIVEL";
+    return e;
+  }
+  if (ultimo && ultimo.status !== 429 && !motivos.size) return ultimo;
+  const soDia = motivos.has("dia") && !motivos.has("minuto") && !motivos.has("desconhecido");
+  const e = new Error(soDia || !motivos.size
+    ? "A cota gratuita de hoje acabou em todas as opções da IA. Ela volta na virada do dia (por volta das 5h, horário de Brasília). Uma segunda chave grátis em Configurações dobra o limite."
+    : "A IA está no limite de uso do Google em todas as opções agora. Esperei e tentei de novo; ela volta em instantes.");
+  e.status = 429;
+  e.code = soDia || !motivos.size ? "COTA_DIA" : "COTA_MINUTO";
+  return e;
+}
+async function executarGemini(cfg, fnRaw, { comPesquisa = false, signal = null } = {}) {
+  const tarefa = comPesquisa ? "web" : cfg._tarefa || "leve";
+  const escolhido = tarefa === "leve" ? (cfg.iaModelo || "").trim() : "";
+  const modelos = escadaDe(tarefa, escolhido);
+  let chaves = chavesDe(cfg);
+  const prioridade = cfg._prioridade || "tela";
+  cota.ajustarRitmo(cfg.iaPlano === "gratuito" || cfg.iaPlano === "pago" ? cfg.iaPlano : cfg.transcricaoChavePagaEm ? "pago" : null);
+  const motivos = new Set();
   let ultimo = null;
-  for (let i = 0; i < modelos.length; i++) {
-    try {
-      return await geminiComReserva({ ...cfg, iaModelo: modelos[i] }, fnRaw);
-    } catch (e) {
-      ultimo = e;
-      const st = e && e.status;
-      const podeTrocarModelo = st === 503 || st === 500 || st === 502 || st === 504 || st === 404 || st === 429;
-      if (!podeTrocarModelo || i === modelos.length - 1) throw e;
-      try { console.warn(`[IA Gemini] modelo ${modelos[i]} indisponível (${st}); tentando ${modelos[i + 1]}.`); } catch (_) {}
+  let esperado = 0; // soma das esperas pelo minuto neste pedido
+  for (const modelo of modelos) {
+    let esperas = 0;
+    const tentadasSemTipo = new Set();
+    for (;;) {
+      if (signal && signal.aborted) throw erroPedidoCancelado();
+      const livres = chaves.filter((k) => !tentadasSemTipo.has(k) && !cota.bloqueio(k, modelo) && !(comPesquisa && cota.bloqueio(k, modelo, "web")));
+      if (!livres.length) break;
+      // A chave que fica livre antes; empate = a principal.
+      const k = livres.reduce((a, b) => (cota.esperaPrevista(b, modelo) < cota.esperaPrevista(a, modelo) ? b : a));
+      const prevista = cota.esperaPrevista(k, modelo);
+      if (prevista > ESPERA_MAX_MINUTO || esperado + prevista > ESPERA_MAX_PEDIDO) break;
+      esperado += prevista;
+      await cota.vez(k, modelo, { prioridade, signal, onEspera: avisarEspera });
+      try {
+        return await fnRaw({ ...cfg, iaKey: k, iaModelo: modelo });
+      } catch (e) {
+        ultimo = e;
+        if (e && (e.cancelado || e.name === "AbortError" || (signal && signal.aborted))) throw e;
+        const st = e && e.status;
+        if (st === 401 || st === 403 || chaveRecusada(e)) {
+          if (chaves.length > 1) { chaves = chaves.filter((x) => x !== k); continue; }
+          throw e;
+        }
+        if (st === 429) {
+          const c = classificar429(e.detalhes, { comPesquisa, mensagem: e.message });
+          motivos.add(c.tipo);
+          if (c.tipo === "dia") { cota.marcarEsgotado(k, modelo); continue; }
+          if (c.tipo === "pesquisa") { cota.marcarSemPesquisa(k, modelo); continue; }
+          if (c.tipo === "desconhecido") { tentadasSemTipo.add(k); if (chaves.every((x) => tentadasSemTipo.has(x))) break; continue; }
+          cota.pausar(k, modelo, c.atrasoMs, c.limite);
+          if (++esperas > 3) break;
+          continue;
+        }
+        if (e && e.code === "WEB_INDISPONIVEL") { cota.marcarSemPesquisa(k, modelo); continue; }
+        if (st === 404) { cota.marcarIndisponivel(k, modelo); continue; }
+        if ((st >= 500 && st < 600) || (e && e.code === "TIMEOUT")) break;
+        throw e; // sem internet, formato ilegível, resposta vazia: quem chamou decide
+      }
     }
   }
-  throw ultimo || new Error("Gemini indisponível em todos os modelos.");
+  throw erroCotaFinal(ultimo, { comPesquisa, motivos });
 }
+// O 1º modelo da escada deste pedido (o registro do lote compara com o que respondeu).
+function primeiroModelo(cfg) {
+  const tarefa = cfg._tarefa || "leve";
+  return escadaDe(tarefa, tarefa === "leve" ? (cfg.iaModelo || "").trim() : "")[0];
+}
+// Nomes antigos, mesmo caminho.
+const geminiResiliente = (cfg, fnRaw, opts) => executarGemini(cfg, fnRaw, opts);
 
 function chamarGemini(cfg, opts) {
   return geminiResiliente(cfg, (c) => chamarGeminiRaw(c, opts));
@@ -360,7 +297,6 @@ async function chamarGeminiRaw(cfg, opts) {
   }
 }
 async function pedirGemini(cfg, { system, user, json, temperature, esquema = null, registro = null }) {
-  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
@@ -368,6 +304,7 @@ async function pedirGemini(cfg, { system, user, json, temperature, esquema = nul
     contents: [{ role: "user", parts: [{ text: user }] }],
     generationConfig: {
       temperature,
+      ...raciocinioDe(cfg._tarefa, modelo),
       ...(json ? { responseMimeType: "application/json" } : {}),
       ...(json && esquema ? { responseSchema: esquema } : {}),
     },
@@ -380,13 +317,12 @@ async function pedirGemini(cfg, { system, user, json, temperature, esquema = nul
     method: "POST",
     headers: cabecalhosGemini(cfg),
     body: JSON.stringify(body),
-  }, "Gemini");
+  }, "Gemini", timeoutDe(modelo));
   const data = await resp.json();
-  registrarUso(modelo, data && data.usageMetadata, "geracao", (system || "") + user);
   if (registro) {
     const u = (data && data.usageMetadata) || {};
     const entrada = u.promptTokenCount || estimarTokens((system || "") + user), saida = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
-    registro.push({ modelo, ms: Date.now() - t0, entrada, saida, usd: custoUSD(modelo, entrada, saida) });
+    registro.push({ modelo, ms: Date.now() - t0, entrada, saida });
   }
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts
@@ -399,26 +335,24 @@ async function pedirGemini(cfg, { system, user, json, temperature, esquema = nul
   return json ? parseJSON(texto) : texto.trim();
 }
 
+// Erro HTTP do Gemini → Error com `status` e `detalhes` (error.details, lidos pelo orquestrador).
+// A mensagem fica no console; o aluno vê a frase de falhaDaIA/humanizarErroIA.
 async function mensagemErro(resp, nome) {
-  let raw = "";
-  let detalhe = "";
+  let raw = "", detalhe = "", detalhes = [];
   try {
     raw = await resp.text();
     try {
       const j = JSON.parse(raw);
       detalhe = (j.error && (j.error.message || j.error.status)) || raw;
+      detalhes = (j.error && Array.isArray(j.error.details) && j.error.details) || [];
     } catch (_) {
       detalhe = raw;
     }
   } catch (_) {}
-  // Loga o corpo bruto no console para diagnóstico fino.
-  try { console.error(`[IA ${nome}] HTTP ${resp.status}:`, raw); } catch (_) {}
-  let dica = "";
-  if (resp.status === 401 || resp.status === 403) dica = ": chave inválida ou API não habilitada para esta chave.";
-  else if (resp.status === 404) dica = ": modelo inexistente para esta chave; troque o modelo (campo Modelo).";
-  else if (resp.status === 429) dica = ": cota ou limite grátis deste MODELO (não é a sua chave). Troque o modelo (ex.: gemini-3.1-flash-lite, gemini-2.5-flash) ou aguarde ~1 min.";
-  const e = new Error(`${nome} ${resp.status}: ${String(detalhe).slice(0, 400)}${dica}`);
+  try { console.warn(`[IA ${nome}] HTTP ${resp.status}:`, raw); } catch (_) {}
+  const e = new Error(`${nome} ${resp.status}: ${String(detalhe).slice(0, 400)}`);
   e.status = resp.status;
+  e.detalhes = detalhes;
   return e;
 }
 
@@ -544,12 +478,13 @@ export function falhaDaIA(e) {
   const s = e && e.status, c = e && e.code;
   const f = (motivo, acao, config = false) => ({ motivo, acao, config });
   if (c === "FORMATO_IA") return f("a resposta da IA veio ilegível", "Tente de novo. Se repetir, peça uma quantidade menor.");
-  if (c === "TETO_IA") return f("o seu teto de gasto com IA foi atingido", "Para continuar, ajuste o teto em Configurações.", true);
-  if (s === 429) return f("o limite de uso da IA foi atingido", "Espere cerca de um minuto e tente de novo. Se for o limite do dia, só no dia seguinte.");
+  // O orquestrador já esperou o minuto e passou pelas outras chaves e modelos antes de chegar aqui.
+  if (c === "COTA_DIA") return f("a cota gratuita de hoje acabou em todas as opções da IA", "Ela volta na virada do dia (por volta das 5h, horário de Brasília). Uma segunda chave grátis em Configurações dobra o limite.", true);
+  if (s === 429) return f("o limite de uso da IA foi atingido em todas as opções", "Ela volta em instantes: peça de novo daqui a um minuto.");
   if (s === 401 || s === 403 || chaveRecusada(e)) return f("a chave da IA não foi aceita", "Confira a chave em Configurações.", true);
-  if (s === 404) return f("a IA escolhida não está disponível para a sua chave", "Escolha outra em Configurações.", true);
-  if (s >= 500) return f("o serviço da IA está sobrecarregado ou fora do ar", "Espere um pouco e tente de novo.");
-  if (c === "TIMEOUT") return f("a IA demorou demais para responder", "Tente de novo. Se repetir, peça uma quantidade menor.");
+  if (s === 404) return f("a IA não respondeu para a sua chave", "Confira a chave em Configurações (use Testar conexão).", true);
+  if (s >= 500) return f("o serviço da IA está fora do ar agora, mesmo nas outras opções", "Espere alguns minutos e peça de novo.");
+  if (c === "TIMEOUT") return f("a IA demorou demais, mesmo nas outras opções", "Peça de novo; se repetir, peça uma quantidade menor.");
   if (c === "NETWORK") return f("não houve conexão com a IA", "Confira a internet e tente de novo.");
   if (s || (e && e.transiente)) return f("a IA não respondeu", "Tente de novo ou ajuste o pedido.");
   return null;
@@ -564,6 +499,7 @@ async function gerarConferindo(cfg, {
   cotasPedido = null, aceitosAnteriores = [], descartadosAnteriores = [],
   modalidades = ["mista"], estilo = "geral", faltantesModalidades = null, inicioModalidade = 0,
 } = {}) {
+  cfg = cfgParaTarefa(cfg, "geracao-questoes"); // escada forte (src/ia-cota.js)
   const nivel = normalizarDificuldade(dificuldade);
   const lote = loteAtual();
   const ce = formato === "ce";
@@ -580,7 +516,7 @@ async function gerarConferindo(cfg, {
   const modsEfetivas = resMod.modalidades;
   if (resMod.removidas.length) lote.modalidadesRemovidas = [...new Set([...(lote.modalidadesRemovidas || []), ...resMod.removidas])];
 
-  const modeloPedido = (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "";
+  const modeloPedido = primeiroModelo(cfg);
   const chamadas = [], descartados = [];
   let validos = [], falha = null, motivo = "", corrigiu = !!reposicao;
   const baseCE = { certos: lote.certos, errados: lote.errados };
@@ -828,6 +764,7 @@ export async function gerarQuestoesSemFonte(cfg, {
   assunto, n = 5, dificuldade = "medio", web = false, formato = "mc", existentes = [],
   modalidades = ["mista"], estilo = "geral",
 }) {
+  cfg = cfgParaTarefa(cfg, "geracao-questoes"); // escada forte (src/ia-cota.js)
   const nivel = normalizarDificuldade(dificuldade);
   const ehCE = formato === "ce";
   const est = perfilEstilo(estilo);
@@ -877,7 +814,9 @@ export async function gerarQuestoesSemFonte(cfg, {
       `Formato EXATO: {"questoes":[{"enunciado":"...","alternativas":${altsExemplo},"correta":0}]}\n` +
       `("correta" = índice 0..${nAlt - 1} da alternativa certa).`);
 
-  const usaWeb = !!web && (cfg.iaProvider || "") === "gemini";
+  // Sem pesquisa disponível para a chave, a geração segue sem ela (selo «sem fonte») em vez de parar.
+  let usaWeb = !!web;
+  const buscaPedida = usaWeb;
   const chamadas = [], descartados = [], validos = [], fontesWeb = [];
   const urlsVistas = new Set();
   let totalBase = 0, totalLimpas = 0, corrigiu = false, falha = null;
@@ -888,11 +827,14 @@ export async function gerarQuestoesSemFonte(cfg, {
     const corr = (aceitosRef.length || descsRef.length) ? pedidoDeCorrecao({ aceitos: aceitosRef, descartados: descsRef }, ehCE, nAlt) : "";
     const user = montarUser(pedir, cotasBloco, corr, planoBloco);
     let out, fontesBloco = [];
+    let r = null;
+    const t0 = Date.now();
     if (usaWeb) {
-      const t0 = Date.now();
-      const r = await responderChatWebGemini(cfg, { system, user });
+      try { r = await responderChatWebGemini(cfg, { system, user }); } catch (e) { if (!e || e.code !== "WEB_INDISPONIVEL") throw e; usaWeb = false; }
+    }
+    if (r) {
       const entrada = (r.uso || {}).promptTokenCount || 0, saida = ((r.uso || {}).candidatesTokenCount || 0) + ((r.uso || {}).thoughtsTokenCount || 0);
-      chamadas.push({ modelo: r.modelo, ms: Date.now() - t0, entrada, saida, usd: custoUSD(r.modelo, entrada, saida) });
+      chamadas.push({ modelo: r.modelo, ms: Date.now() - t0, entrada, saida });
       out = parseJSON(r.texto);
       fontesBloco = r.fontesWeb || [];
       for (const f of fontesBloco) {
@@ -970,7 +912,7 @@ export async function gerarQuestoesSemFonte(cfg, {
   cons = consolidarLote(validos, { formato: ehCE ? "ce" : "mc", n, cotas: cotasGlobais, registrarEquilibrio: true, planoAlvoModalidades: planoAlvo });
   descartados.push(...cons.descartados);
   if (ehCE) { lote.certos += cons.aceitos.filter((x) => x.certo).length; lote.errados += cons.aceitos.filter((x) => !x.certo).length; }
-  lote.conferencias.push({ pedidos: n, aceitos: cons.aceitos.length, descartados, falha, motivo: "", corrigiu, chamadas, comFonte: false, modeloPedido: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] || "" });
+  lote.conferencias.push({ pedidos: n, aceitos: cons.aceitos.length, descartados, falha, motivo: "", corrigiu, chamadas, comFonte: false, modeloPedido: primeiroModelo(cfg) });
 
   const formatarSF = (arr) => arr.map((q) => ({
     ...(ehCE ? { afirmacao: q.afirmacao, certo: q.certo } : (({ enunciado, alternativas, gabarito }) => ({ enunciado, alternativas, gabarito }))(embaralhar(q))),
@@ -989,7 +931,7 @@ export async function gerarQuestoesSemFonte(cfg, {
     questoes: formatarSF(cons.aceitos),
     extras: formatarSF(cons.extras),
     pedidas: n, geradas: totalBase, descartadas: totalBase - totalLimpas,
-    fontesWeb, comWeb: temFontes, buscaPedida: usaWeb,
+    fontesWeb, comWeb: temFontes, buscaPedida,
   };
 }
 
@@ -1074,8 +1016,9 @@ export async function gerarQuestoesCE(cfg, {
 export async function revisarLoteCego(cfg, {
   titulares = [], extras = [], partes = [], formato = "mc", tetoChars = TETO_PAYLOAD_REVISAO_CEGA,
 }) {
+  cfg = cfgParaTarefa(cfg, "geracao-questoes"); // escada forte (src/ia-cota.js)
   const lote = loteAtual();
-  const modeloPedido = (cfg && cfg.iaModelo) || MODELO_PADRAO[cfg && cfg.iaProvider] || "";
+  const modeloPedido = cfg ? primeiroModelo(cfg) : "";
   if (!titulares.length) {
     return { titulares: [], extras: [], descartados: [], resumo: { executada: false, parcial: false, revisadas: 0, substituidas: 0, sinalizadas: 0, naoRevisadas: 0, motivo: "" } };
   }
@@ -1150,6 +1093,7 @@ export async function revisarLoteCego(cfg, {
 // original (copiado literal) e o alterado — para o app pintar o diff (verde=correto, vermelho=trocado).
 // Para jurisprudência não-literal (informativo/paráfrase), altera o TERMO/RESULTADO-chave.
 export async function gerarLeiSecaCE(cfg, { texto, referencia, tipo = "lei", literal = true, n = 6, dificuldade = "medio", topico }) {
+  cfg = cfgParaTarefa(cfg, "geracao-questoes"); // escada forte (src/ia-cota.js)
   const ehJuris = tipo === "juris";
   const rotulo = ehJuris ? "súmula/tese de jurisprudência" : "dispositivo de lei";
   const comoErrar = literal
@@ -1610,6 +1554,7 @@ export async function comentarErro(cfg, { enunciado, escolhida, correta, motivo,
 
 // Correção de mérito de discursiva/redação (complementa as métricas offline).
 export async function corrigirTexto(cfg, { texto, tipo, enunciado }) {
+  cfg = cfgParaTarefa(cfg, "correcao-redacao"); // escada forte (src/ia-cota.js)
   const system =
     "Você é um corretor de provas discursivas/redações de concurso. Avalie o texto por critérios " +
     "e dê uma nota qualitativa (boa/média/baixa) em cada um, com observação objetiva. Inclua um " +
@@ -1648,6 +1593,10 @@ export function regraCamadasChat(temTrechos) {
       "conhecimento geral (não do material dele) e sugira o que estudar.";
 }
 
+// Pesquisa na web indisponível (o Gemini 3 não tem cota de pesquisa no plano grátis e chaves novas
+// não têm o 2.5 Flash Lite): a resposta segue sem ela, e o aluno sabe disso numa frase.
+export const AVISO_SEM_WEB = "Sem pesquisa na web desta vez: ela não está disponível para a sua chave agora. Respondo com o que sei; confira leis e prazos na fonte oficial.\n\n";
+
 // Resposta do mentor (chat), ancorada nos trechos do material do usuário.
 // Com web=true e provedor Gemini, usa BUSCA NA WEB ao vivo (Google Search grounding)
 // e devolve as fontes web (fontesWeb). Em outros provedores, o web é ignorado.
@@ -1673,7 +1622,13 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
       "leis e prazos mudam — avise que a resposta pode estar desatualizada e oriente conferir a " +
       "fonte oficial (lei, edital, site do tribunal). Seja direto e didático. Texto corrido.";
     const user = `${perfilLinha}PERGUNTA: ${pergunta}\n\n${ancora}`;
-    return responderChatWebGemini(cfg, { system, user });
+    try {
+      return await responderChatWebGemini(cfg, { system, user });
+    } catch (e) {
+      if (!e || e.code !== "WEB_INDISPONIVEL") throw e;
+      const r = await responderChat(cfg, { pergunta, fontes, web: false, perfil });
+      return { ...r, texto: AVISO_SEM_WEB + r.texto, semWeb: true };
+    }
   }
 
   const system =
@@ -1690,82 +1645,98 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
 // `onChunk(textoAcumulado)` é chamado a cada pedaço — como recebe o texto ACUMULADO,
 // um retry de modelo/chave (resiliente) apenas "reinicia" o balão, sem duplicar.
 async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools, onChunk, signal }) {
-  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:streamGenerateContent` + `?alt=sse`;
   const body = {
     contents,
-    generationConfig: { temperature },
+    generationConfig: { temperature, ...raciocinioDe(cfg._tarefa, modelo) },
     systemInstruction: { parts: [{ text: comRegraDeSeguranca(system) }] }, // sempre, mesmo sem `system`
     ...(tools ? { tools } : {}),
   };
+  // D6 (auditoria da frente 70): o streaming não tinha limite de espera e uma conexão travada ficava
+  // «pensando» até o aluno clicar em Parar. Agora: até o 1º pedaço, o tempo do modelo; entre um
+  // pedaço e outro, 45 s. Estourou → erro TIMEOUT, e o orquestrador tenta o próximo modelo.
+  const ctrl = new AbortController();
+  let estourou = false, timer = null;
+  const armar = (ms) => { clearTimeout(timer); timer = setTimeout(() => { estourou = true; ctrl.abort(); }, ms); };
+  if (signal) { if (signal.aborted) ctrl.abort(); else signal.addEventListener("abort", () => ctrl.abort(), { once: true }); }
+  const falha = (e) => {
+    clearTimeout(timer);
+    if (signal && signal.aborted) return e && e.name === "AbortError" ? e : Object.assign(new Error("Cancelado."), { name: "AbortError" });
+    if (estourou) return Object.assign(new Error("Gemini: o servidor parou de responder."), { code: "TIMEOUT", transiente: true });
+    return Object.assign(new Error(`Gemini: falha de conexão (${e && e.message ? e.message : "rede"}).`), { code: "NETWORK", transiente: true });
+  };
+  armar(timeoutDe(modelo));
   let resp;
   try {
-    resp = await fetch(url, { method: "POST", headers: cabecalhosGemini(cfg), body: JSON.stringify(body), signal });
+    resp = await fetch(url, { method: "POST", headers: cabecalhosGemini(cfg), body: JSON.stringify(body), signal: ctrl.signal });
   } catch (e) {
-    if (e && e.name === "AbortError") throw e; // parada pedida pelo usuário: propaga como está
-    const err = new Error(`Gemini: falha de conexão (${e && e.message ? e.message : "rede"}).`);
-    err.code = "NETWORK";
-    err.transiente = true;
-    throw err;
+    throw falha(e);
   }
-  if (!resp.ok) throw await mensagemErro(resp, "Gemini");
-  if (!resp.body || !resp.body.getReader) {
-    // Ambiente sem ReadableStream (raro): degrada para a resposta inteira de uma vez.
-    const data = await resp.json();
-    registrarUso(modelo, data && data.usageMetadata, "chat", JSON.stringify(contents));
-    const cand = data && data.candidates && data.candidates[0];
-    const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
-    if (!texto) throw new Error("A IA não retornou conteúdo.");
-    if (onChunk) onChunk(texto);
-    return { texto: texto.trim(), fontesWeb: [] };
-  }
-  const reader = resp.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  let texto = "";
-  let uso = null; // o último pedaço do SSE traz o `usageMetadata` da resposta inteira
-  const fontesWeb = [];
-  const vistos = new Set();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      const linha = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (!linha.startsWith("data:")) continue;
-      const payload = linha.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      let j;
-      try { j = JSON.parse(payload); } catch (_) { continue; }
-      if (j.usageMetadata) uso = j.usageMetadata;
-      const cand = j.candidates && j.candidates[0];
-      if (!cand) continue;
-      const t = cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
-      if (t) {
-        texto += t;
-        if (onChunk) onChunk(texto);
-      }
-      const gchunks = (cand.groundingMetadata && cand.groundingMetadata.groundingChunks) || [];
-      for (const c of gchunks) {
-        if (c.web && c.web.uri && !vistos.has(c.web.uri)) {
-          vistos.add(c.web.uri);
-          fontesWeb.push({ titulo: c.web.title || c.web.uri, uri: c.web.uri });
+  if (!resp.ok) { clearTimeout(timer); throw await mensagemErro(resp, "Gemini"); }
+  try {
+    if (!resp.body || !resp.body.getReader) {
+      // Ambiente sem ReadableStream (raro): degrada para a resposta inteira de uma vez.
+      const data = await resp.json();
+      const cand = data && data.candidates && data.candidates[0];
+      const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
+      if (!texto) throw new Error("A IA não retornou conteúdo.");
+      if (onChunk) onChunk(texto);
+      return { texto: texto.trim(), fontesWeb: [], modelo };
+    }
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    let texto = "";
+    const fontesWeb = [];
+    const vistos = new Set();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      armar(45000);
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const linha = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!linha.startsWith("data:")) continue;
+        const payload = linha.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        let j;
+        try { j = JSON.parse(payload); } catch (_) { continue; }
+        const cand = j.candidates && j.candidates[0];
+        if (!cand) continue;
+        const t = cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
+        if (t) {
+          texto += t;
+          if (onChunk) onChunk(texto);
+        }
+        const gchunks = (cand.groundingMetadata && cand.groundingMetadata.groundingChunks) || [];
+        for (const c of gchunks) {
+          if (c.web && c.web.uri && !vistos.has(c.web.uri)) {
+            vistos.add(c.web.uri);
+            fontesWeb.push({ titulo: c.web.title || c.web.uri, uri: c.web.uri });
+          }
         }
       }
     }
+    clearTimeout(timer);
+    if (!texto) {
+      // Com a busca ligada, 200 vazio = pesquisa sem cota para a chave/modelo (o orquestrador anota).
+      if (tools) throw Object.assign(new Error("A pesquisa na web não devolveu nada."), { code: "WEB_INDISPONIVEL" });
+      throw new Error("A IA não retornou conteúdo.");
+    }
+    return { texto: texto.trim(), fontesWeb, modelo };
+  } catch (e) {
+    if (e && (e.code === "WEB_INDISPONIVEL" || /não retornou conteúdo/.test(e.message || ""))) { clearTimeout(timer); throw e; }
+    throw falha(e);
   }
-  registrarUso(modelo, uso, "chat", JSON.stringify(contents));
-  if (!texto) throw new Error("A IA não retornou conteúdo.");
-  return { texto: texto.trim(), fontesWeb };
 }
 
 // Chat com streaming + memória de turnos. `historico` = [{who:"user"|"bot", texto}] (as
 // últimas trocas); vira `contents` multi-turno para follow-ups ("e o prazo disso?").
-// Fallback sem streaming (claude-cli): responde inteiro e dispara onChunk uma vez.
+// Com «Buscar na web» e sem pesquisa disponível, responde sem ela e devolve semWeb (o chat avisa no rodapé).
 export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, historico, onChunk, signal }) {
   // Panorama em JSON (chat do Mentor, Onda 5) ou a linha curta (dossiê, lei seca).
   const contexto = (fontes || []).map((f, i) => `[${i + 1}] (${f.origem})\n${f.trecho}`).join("\n\n");
@@ -1787,16 +1758,18 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
     "o app propor e ele confirmar. Pedido vago (ex.: «faz aquilo de ontem») pede esclarecimento, não adivinhação." +
     " Quando a sua resposta for SÓ um pedido de esclarecimento (você ainda não respondeu ao conteúdo), comece " +
     "exatamente com o marcador [esclarecimento] e depois a pergunta; o app esconde o marcador.";
-  const system = (web && cfg.iaProvider === "gemini"
+  const sysSemWeb = PERSONA_MENTOR + regraCamadasChat(!!contexto) +
+      " Considere a CONVERSA anterior ao interpretar a pergunta. Seja direto e didático. Texto corrido." +
+      " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
+      "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
+      "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.";
+  const systemSemWeb = comRegraComplemento(sysSemWeb + naoCria, contexto);
+  const system = (web
     ? PERSONA_MENTOR +
       " Responda à pergunta usando BUSCA NA WEB quando ajudar, e também os trechos do material do aluno. " +
       "Cite as fontes. IMPORTANTE: para concursos, leis e prazos mudam — avise que a resposta pode estar " +
       "desatualizada e oriente conferir a fonte oficial. Seja direto e didático. Texto corrido."
-    : PERSONA_MENTOR + regraCamadasChat(!!contexto) +
-      " Considere a CONVERSA anterior ao interpretar a pergunta. Seja direto e didático. Texto corrido." +
-      " Trecho marcado como «Aula gravada» é FALA DO PROFESSOR transcrita por máquina (pode ter erro de " +
-      "transcrição): atribua como «na aula, o professor disse…», com o tempo, e não como texto do material. " +
-      "Se a aula e o material divergirem, mostre a divergência em vez de escolher um lado.") + naoCria;
+    : sysSemWeb) + naoCria;
   const systemComRegra = comRegraComplemento(system, contexto); // Etapa 5 (§13.4)
   // Conversa: só o recente (até 8 falas e 6.000 caracteres, com as ações como nota curta) e um
   // resumo curto dos pedidos antigos. O histórico inteiro fica no app (src/chat-contexto.js).
@@ -1806,19 +1779,23 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
     : "";
   const contents = [...turnos, { role: "user", parts: [{ text: `${perfilLinha}${resumoLinha}PERGUNTA: ${pergunta}\n\n${ancora}` }] }];
 
-  if (cfg.iaProvider !== "gemini") {
-    // claude-cli: sem streaming — usa a rota clássica e entrega o texto inteiro.
-    const r = await responderChat(cfg, { pergunta, fontes, web: false, perfil });
-    if (onChunk) onChunk(r.texto);
-    return { texto: r.texto, fontesWeb: [] };
+  const semWeb = () => geminiResiliente(cfg, (c) => geminiStreamRaw(c, { system: systemSemWeb, contents, temperature: 0.4, onChunk, signal }), { signal });
+  if (!web) return semWeb();
+  try {
+    return await geminiResiliente(cfg, (c) => geminiStreamRaw(c, { system: systemComRegra, contents, temperature: 0.4, tools: [{ google_search: {} }], onChunk, signal }), { comPesquisa: true, signal });
+  } catch (e) {
+    if (!e || e.code !== "WEB_INDISPONIVEL") throw e;
+    // O chat diz isso no rodapé da resposta (semWeb), no mesmo lugar das outras notas de origem.
+    const r = await semWeb();
+    return { ...r, semWeb: true };
   }
-  const tools = web ? [{ google_search: {} }] : undefined;
-  return geminiResiliente(cfg, (c) => geminiStreamRaw(c, { system: systemComRegra, contents, temperature: 0.4, tools, onChunk, signal }));
 }
 
 // Chamada Gemini com a ferramenta de Busca Google (grounding). Devolve texto + fontes web.
+// Sempre pela escada «web» (2.5 Flash Lite, nas duas chaves). Se nenhuma pesquisa estiver
+// disponível, o orquestrador devolve WEB_INDISPONIVEL e quem chamou segue sem web.
 function responderChatWebGemini(cfg, opts) {
-  return geminiResiliente(cfg, (c) => responderChatWebGeminiRaw(c, opts));
+  return geminiResiliente(cfg, (c) => responderChatWebGeminiRaw(c, opts), { comPesquisa: true });
 }
 
 async function responderChatWebGeminiRaw(cfg, { system, user }) {
@@ -1835,7 +1812,7 @@ async function responderChatWebGeminiRaw(cfg, { system, user }) {
     method: "POST",
     headers: cabecalhosGemini(cfg),
     body: JSON.stringify(body),
-  }, "Gemini (web)");
+  }, "Gemini (web)", timeoutDe(modelo));
   const data = await resp.json();
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
@@ -1843,16 +1820,9 @@ async function responderChatWebGeminiRaw(cfg, { system, user }) {
   const fontesWeb = chunks
     .map((c) => (c.web ? { titulo: c.web.title || c.web.uri, uri: c.web.uri } : null))
     .filter(Boolean);
-  // Resposta 200 e vazia com a ferramenta de busca quase sempre quer dizer que o grounding NÃO
-  // está liberado para a chave/plano (ou que o modelo em uso não o suporta) — a cota da busca é
-  // separada da cota normal. A mensagem antiga ("não retornou conteúdo") mandava o usuário
-  // procurar no lugar errado.
+  // 200 vazio com a busca = pesquisa sem cota para esta chave/modelo (o orquestrador anota e segue).
   if (!texto) {
-    const err = new Error(
-      "A busca na web não retornou nada. Isso costuma ser a busca do Google (grounding) não " +
-      "liberada para a sua chave ou modelo; a cota dela é separada. Desligue «Buscar na web» " +
-      "para seguir com o conhecimento do modelo, ou use uma chave com a busca habilitada."
-    );
+    const err = new Error("A pesquisa na web não devolveu nada.");
     err.code = "WEB_INDISPONIVEL";
     throw err;
   }
@@ -1929,6 +1899,7 @@ export async function gerarPerguntaDiscursiva(cfg, {
   contexto, texto, tipo, ehBriefing = false, nivel = PADRAO_DISCURSIVA.nivel,
   formato = PADRAO_DISCURSIVA.formato, limiteLinhas = PADRAO_DISCURSIVA.limiteLinhas,
 }) {
+  cfg = cfgParaTarefa(cfg, "discursiva"); // escada forte (src/ia-cota.js)
   const ehRedacao = tipo === "redacao";
   const contextoLimpo = sanitizarTextoD5(contexto || "geral") || "geral";
   const textoLimpo = sanitizarTextoD5(texto || "");
@@ -2020,7 +1991,7 @@ export async function gerarPerguntaDiscursiva(cfg, {
     throw err;
   }
 
-  const modeloPedido = cfg.iaModelo || MODELO_PADRAO[cfg.iaProvider] || "";
+  const modeloPedido = primeiroModelo(cfg);
   const modelosUsados = [...new Set(chamadas.map((c) => c.modelo).filter(Boolean))];
   return {
     enunciado: conf.enunciado,
@@ -2040,12 +2011,13 @@ export async function gerarPerguntaDiscursiva(cfg, {
       ms: chamadas.reduce((a, c) => a + (c.ms || 0), 0),
       entrada: chamadas.reduce((a, c) => a + (c.entrada || 0), 0),
       saida: chamadas.reduce((a, c) => a + (c.saida || 0), 0),
-      usd: chamadas.reduce((a, c) => a + (c.usd || 0), 0),
       checagem: conf.checagem,
     },
   };
 }
 
+const FRASE_WEB_DISCURSIVA = " Use BUSCA NA WEB para conferir leis, súmulas e atualidade; cite as fontes e lembre que prazos/normas podem mudar (confira a fonte oficial).";
+const FRASE_SEM_WEB_DISCURSIVA = " Quando não puder confirmar uma lei/precedente, sinalize que o candidato deve conferir a fonte oficial, em vez de afirmar como certo.";
 // DISCURSIVA — corrige a resposta do aluno com feedback rico: o que deveria constar,
 // o que faltou, o que errou, pontos fortes e como melhorar. Com web=true (Gemini),
 // pesquisa na internet para checar fatos/atualidade e devolve as fontes.
@@ -2053,7 +2025,12 @@ export async function corrigirDiscursiva(cfg0, {
   enunciado, texto, tipo, web, palavras, espelhoPrevio = null, limiteLinhas = 0, nivel = null, espelhoUsuario = "",
 }) {
   const cfg = cfgParaTarefa(cfg0, "correcao-redacao");
-  const usaWeb = web && cfg.iaProvider === "gemini";
+  let usaWeb = !!web;
+  // Sem pesquisa disponível para a chave, a correção segue sem ela (e sem dizer ao modelo que pesquise).
+  const webOuNada = async (sys, usr) => {
+    try { return await responderChatWebGemini(cfg, { system: sys, user: usr }); }
+    catch (e) { if (!e || e.code !== "WEB_INDISPONIVEL") throw e; usaWeb = false; return null; }
+  };
   const ehRedacao = tipo === "redacao";
   const linhasEstim = palavras ? estimarLinhas(palavras) : null;
   const enunLimpo = sanitizarTextoD5(enunciado || "");
@@ -2092,8 +2069,8 @@ export async function corrigirDiscursiva(cfg0, {
       (palavras ? `\nExtensão da resposta: ${palavras} palavras (~${linhasEstim} linhas estimadas).\n` : "") +
       `\nSENTENÇA DO CANDIDATO:\n"""\n${corta(texto, 9000)}\n"""`;
     if (usaWeb) {
-      const r = await responderChatWebGemini(cfg, { system: sysSent, user: userSent });
-      return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo" };
+      const r = await webOuNada(sysSent, userSent);
+      if (r) return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo" };
     }
     try {
       const bruto = await chamar(cfg, {
@@ -2131,7 +2108,7 @@ export async function corrigirDiscursiva(cfg0, {
     ? `Extensão: ${palavras} palavras (~${linhasEstim} linhas estimadas${limiteLinhas > 0 ? `; limite de referência: ~${limiteLinhas} linhas estimadas` : ""}).\n`
     : "";
 
-  const system =
+  let system =
     "Você é um EXAMINADOR SÊNIOR de provas discursivas/redações de concurso público brasileiro, " +
     "rigoroso, analítico e técnico, corrigindo por ESPELHO oficial. " +
     "Seja cirúrgico e honesto: NÃO faça elogios genéricos; aponte exatamente o TRECHO onde ocorre cada desvio. " +
@@ -2169,9 +2146,7 @@ export async function corrigirDiscursiva(cfg0, {
     "deslize de forma. Feche com um veredito: Insuficiente / Regular / Bom / Excelente.\n\n" +
     "**Pontos fortes** — o que o candidato fez bem (objetivo, sem inflar).\n" +
     "**Como melhorar** — 2 a 4 orientações práticas e acionáveis para a próxima resposta." +
-    (usaWeb
-      ? " Use BUSCA NA WEB para conferir leis, súmulas e atualidade; cite as fontes e lembre que prazos/normas podem mudar (confira a fonte oficial)."
-      : " Quando não puder confirmar uma lei/precedente, sinalize que o candidato deve conferir a fonte oficial, em vez de afirmar como certo.");
+    (usaWeb ? FRASE_WEB_DISCURSIVA : FRASE_SEM_WEB_DISCURSIVA);
   const user =
     `Tipo: ${ehRedacao ? "redação dissertativo-argumentativa" : "questão discursiva"}${nivel ? ` · Nível pedido: ${nivel}` : ""}\n` +
     `Pergunta/tema: ${enunLimpo || "(não informado — avalie como tema livre, inferindo o comando)"}\n` +
@@ -2180,8 +2155,9 @@ export async function corrigirDiscursiva(cfg0, {
     `\nRESPOSTA DO CANDIDATO:\n"""\n${corta(texto, 7000)}\n"""`;
 
   if (usaWeb) {
-    const r = await responderChatWebGemini(cfg, { system, user });
-    return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo", espelhoBase };
+    const r = await webOuNada(system, user);
+    if (r) return { texto: r.texto, fontesWeb: r.fontesWeb, selo: "amarelo", espelhoBase };
+    system = system.replace(FRASE_WEB_DISCURSIVA, FRASE_SEM_WEB_DISCURSIVA);
   }
 
   // Discursiva com espelho (da banca ou prévio): pede avaliação estruturada item a item contra o espelho prévio.
@@ -2911,7 +2887,11 @@ export async function sugerirRelevanciaWeb(cfg, { topicos, banca, orgao, cargo, 
     "dado para um tópico, estime com cautela e marque confiança 'baixa'. Use EXATAMENTE os nomes da lista. " +
     'AO FINAL, inclua um bloco JSON puro: {"sugestoes":[{"topico":"...","relevancia":70,"confianca":"alta|media|baixa"}]}.';
   const user = `Alvo: ${alvo}\n\nTÓPICOS:\n${lista}\n\nPesquise a incidência e devolva o JSON ao final.`;
-  const r = await responderChatWebGemini(cfg, { system, user });
+  let r;
+  try { r = await responderChatWebGemini(cfg, { system, user }); } catch (e) {
+    if (e && e.code === "WEB_INDISPONIVEL") e.message = "A pesquisa na web não está disponível para a sua chave agora, e esta estimativa depende dela. As outras fontes de relevância (provas e material) continuam valendo; com uma chave reserva em Configurações, a pesquisa costuma funcionar.";
+    throw e;
+  }
   let sugestoes = [];
   try {
     const j = parseJSON(r.texto);
@@ -3137,7 +3117,6 @@ function chamarGeminiVisao(cfg, opts) {
 }
 
 async function chamarGeminiVisaoRaw(cfg, { system, user, mimeType, dataB64, temperature = 0.1, json = false, timeoutMs, tipoUso = "visao" }) {
-  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
@@ -3160,9 +3139,8 @@ async function chamarGeminiVisaoRaw(cfg, { system, user, mimeType, dataB64, temp
     method: "POST",
     headers: cabecalhosGemini(cfg),
     body: JSON.stringify(body),
-  }, tipoUso === "transcricao" ? "Gemini (transcrição)" : "Gemini (visão)", timeoutMs);
+  }, tipoUso === "transcricao" ? "Gemini (transcrição)" : "Gemini (visão)", timeoutDe(modelo, timeoutMs));
   const data = await resp.json();
-  registrarUso(modelo, data && data.usageMetadata, tipoUso, (system || "") + user);
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts
     ? cand.content.parts.map((p) => p.text || "").join("")
@@ -3235,7 +3213,7 @@ export async function estruturarEditalIA(cfg, { texto }) {
 // OCR de documento é lento) + fallback de modelo/chave (geminiResiliente). Só Gemini.
 export async function estruturarEditalDePDF(cfg, { dataB64, mimeType = "application/pdf" }) {
   if (!visaoDisponivel(cfg)) {
-    const e = new Error("A importação de edital por IA usa o Google Gemini ou o Claude Code local. Selecione um deles em Configurações.");
+    const e = new Error("A importação de edital por IA usa o Google Gemini. Conecte a chave em Configurações.");
     e.code = "IA_OFFLINE";
     throw e;
   }
@@ -3255,7 +3233,7 @@ export async function estruturarEditalDePDF(cfg, { dataB64, mimeType = "applicat
 // edital. Ignora o ruído de interface (status, botões, professores, %). Só Gemini; 120s + fallback.
 export async function estruturarAulasDePDF(cfg, { dataB64, mimeType = "application/pdf" }) {
   if (!visaoDisponivel(cfg)) {
-    const e = new Error("A importação do plano do cursinho por IA usa o Google Gemini ou o Claude Code local. Selecione um deles em Configurações.");
+    const e = new Error("A importação do plano do cursinho por IA usa o Google Gemini. Conecte a chave em Configurações.");
     e.code = "IA_OFFLINE";
     throw e;
   }
@@ -3356,7 +3334,7 @@ export async function descreverFiguras(cfg, { dataB64, contexto = "", modo = "fi
   if (!visaoDisponivel(cfg)) return "";
   const system = modo === "condensado" ? SYS_FIGURAS_CONDENSADO : SYS_FIGURAS_FIEL;
   const user = `Descreva as figuras/diagramas/tabelas desta página${contexto ? ` (${contexto})` : ""}.`;
-  const t = await chamarVisao(cfg, { system, user, mimeType: "image/jpeg", dataB64, temperature: 0 });
+  const t = await chamarVisao(deFundo(cfg), { system, user, mimeType: "image/jpeg", dataB64, temperature: 0 });
   return String(t || "").trim();
 }
 
@@ -3366,7 +3344,7 @@ export async function descreverFiguras(cfg, { dataB64, contexto = "", modo = "fi
 // Devolve [{numero, titulo, nivel, paginaImpressa}]; mapeamento título→página física é feito depois.
 export async function estruturarSumarioVisao(cfg, { imagensB64 = [], contexto = "" }) {
   if (!visaoDisponivel(cfg)) {
-    const e = new Error("A estruturação por sumário usa o Google Gemini ou o Claude Code local.");
+    const e = new Error("A estruturação por sumário usa o Google Gemini.");
     e.code = "IA_OFFLINE";
     throw e;
   }
@@ -3440,7 +3418,7 @@ export async function gerarMapaMental(cfg, { texto, contexto, limite = 8000 }) {
 // (lê com OCR, e se for um diagrama já pronto, reconstrói a árvore). 120s + fallback. Só Gemini.
 export async function gerarMapaMentalDeArquivo(cfg, { dataB64, mimeType = "application/pdf", contexto }) {
   if (!visaoDisponivel(cfg)) {
-    const e = new Error("A leitura de arquivo para mapa mental usa o Google Gemini ou o Claude Code local. Selecione um deles em Configurações.");
+    const e = new Error("A leitura de arquivo para mapa mental usa o Google Gemini. Conecte a chave em Configurações.");
     e.code = "IA_OFFLINE";
     throw e;
   }
@@ -3469,7 +3447,7 @@ export async function compatibilizarAulasTopicos(cfg, { itens, topicos }) {
 // dataUrl: "data:image/jpeg;base64,...."; tipo: "material" (padrão) ou "manuscrito".
 // TRANSCRIÇÃO DE AULA (Onda 8): um trecho de áudio (um bloco de ~1 minuto da gravação, ou o
 // arquivo importado) → segmentos com o tempo de início RELATIVO ao trecho. Só no Gemini, com a
-// chave paga (quem chama confere a declaração do aluno). Passa pelo teto e pelos failovers.
+// chave paga (quem chama confere a declaração do aluno). Passa pelo orquestrador, como trabalho de fundo.
 export const SYS_TRANSCRICAO =
   "Você transcreve o áudio de uma AULA para concurso público, em português do Brasil. " +
   "Você recebe uma ou mais PARTES de áudio, trechos SEGUIDOS da mesma aula, cada uma precedida do rótulo PARTE n. " +
@@ -3508,10 +3486,9 @@ export async function transcreverAudio(cfg, { partes, dataB64, mimeType, duracao
     conteudo.push({ inlineData: { mimeType: mimeAudioGemini(p.mimeType), data: p.dataB64 } });
   });
   conteudo.push({ text: `Transcreva ${lista.length === 1 ? "a PARTE 1" : `as ${lista.length} PARTES`}.${contexto ? ` Assunto provável da aula: ${corta(contexto, 200)}.` : ""}` });
-  return geminiResiliente(cfg, (c) => transcreverPartesRaw(c, { conteudo }));
+  return geminiResiliente(deFundo(cfg), (c) => transcreverPartesRaw(c, { conteudo }));
 }
 async function transcreverPartesRaw(cfg, { conteudo }) {
-  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
   const body = {
@@ -3525,7 +3502,6 @@ async function transcreverPartesRaw(cfg, { conteudo }) {
   };
   const resp = await fetchIA(url, { method: "POST", headers: cabecalhosGemini(cfg), body: JSON.stringify(body) }, "Gemini (transcrição)", 180000);
   const data = await resp.json();
-  registrarUso(modelo, data && data.usageMetadata, "transcricao", SYS_TRANSCRICAO);
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
   if (!texto) {
@@ -3570,7 +3546,6 @@ export async function transcreverDitado(cfg, { dataB64, mimeType, signal = null 
   return geminiResiliente(cfg, (c) => transcreverDitadoRaw(c, { conteudo, signal }));
 }
 async function transcreverDitadoRaw(cfg, { conteudo, signal }) {
-  conferirTeto(cfg);
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
   const body = {
@@ -3582,7 +3557,6 @@ async function transcreverDitadoRaw(cfg, { conteudo, signal }) {
   let data;
   try { data = await resp.json(); }
   catch (e) { if (signal && signal.aborted) throw erroPedidoCancelado(); throw e; }
-  registrarUso(modelo, data && data.usageMetadata, "ditado", SYS_DITADO);
   const cand = data && data.candidates && data.candidates[0];
   const texto = cand && cand.content && cand.content.parts ? cand.content.parts.map((p) => p.text || "").join("") : "";
   // Vazio com término normal = não havia fala; vazio por bloqueio ou corte = erro de verdade.
@@ -3734,12 +3708,21 @@ async function mapLimit(itens, limite, fn) {
   return out;
 }
 
-function embedUm(cfg, modelo, texto, taskType) {
-  return geminiComReserva(cfg, (c) => embedUmRaw(c, modelo, texto, taskType));
+// Embeddings têm cota própria (100 por minuto, 1.000 por dia) e fila própria (aguardarVezEmbedding):
+// aqui só a troca de chave em cota, demora ou rede.
+async function embedUm(cfg, modelo, texto, taskType) {
+  try {
+    return await embedUmRaw(cfg, modelo, texto, taskType);
+  } catch (e) {
+    if (e && e.cancelado) throw e;
+    const [principal, reserva] = chavesDe(cfg);
+    const vale = e && (e.status === 429 || e.code === "TIMEOUT" || e.code === "NETWORK");
+    if (vale && reserva && reserva !== principal) return embedUmRaw({ ...cfg, iaKey: reserva }, modelo, texto, taskType);
+    throw e;
+  }
 }
 
 async function embedUmRaw(cfg, modelo, texto, taskType) {
-  conferirTeto(cfg);
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:embedContent`;
   const body = {
@@ -3754,7 +3737,6 @@ async function embedUmRaw(cfg, modelo, texto, taskType) {
     body: JSON.stringify(body),
   }, "Gemini (embedding)");
   const data = await resp.json();
-  registrarUso(modelo, null, "embedding", texto); // a API de embedding não devolve contagem
   return arredondarVetor((data && data.embedding && data.embedding.values) || []);
 }
 
@@ -3811,49 +3793,17 @@ export async function gerarEmbedding(cfg, texto, taskType = "RETRIEVAL_QUERY") {
   return v || [];
 }
 
-// Modelos Gemini grátis em ordem de preferência (a cota grátis varia por modelo/chave;
-// se um der 429/404, tentamos o próximo). Usado no diagnóstico do botão "Testar".
-export const GEMINI_FALLBACKS = [
-  "gemini-3.1-flash-lite", // padrão: maior cota grátis observada (~500 RPD)
-  "gemini-3.5-flash-lite", // geração seguinte, mesma pegada de cota
-  "gemini-3.6-flash", // é o que a própria API sugere no lugar do 2.5-flash
-  "gemini-2.5-flash-lite", // opção antiga (cota baixa em alguns projetos, ~20 RPD)
-  // gemini-2.5-flash saiu da lista: a API responde 404 nas chaves mais novas ("no longer
-  // available to new users"), e a última tentativa do failover era gasta nele — medido em
-  // 19/08/2026, no meio do OCR de 327 páginas escaneadas.
-];
+// Modelos que o aluno pode escolher à mão em Configurações (para as tarefas leves). A ordem e a
+// troca automática vêm das escadas de src/ia-cota.js.
+export const GEMINI_FALLBACKS = [...new Set([...ESCADAS.leve, ...ESCADAS.forte])];
 
-// Teste de conexão. Para o Gemini, se o modelo configurado falhar por COTA (429) ou
-// não existir (404), tenta automaticamente outros modelos grátis e devolve qual
-// funcionou — assim o usuário descobre um modelo utilizável sem tentativa e erro.
-// Retorna { ok: boolean, modelo: string }.
+// Teste de conexão: um «ok» pelo mesmo orquestrador das chamadas de verdade (chave reserva, troca
+// de modelo, cota). Devolve { ok, modelo } — o modelo que respondeu.
 export async function testarConexao(cfg) {
   const ping = { system: "Responda apenas com a palavra: ok", user: "Diga 'ok'.", json: false, temperature: 0 };
-
-  if (cfg.iaProvider === "gemini") {
-    const preferido = (cfg.iaModelo || "").trim();
-    const lista = preferido
-      ? [preferido, ...GEMINI_FALLBACKS.filter((m) => m !== preferido)]
-      : [...GEMINI_FALLBACKS];
-    let ultimo = null;
-    for (const modelo of lista) {
-      try {
-        // Loop de modelos é DESTA função: usa o wrapper de CHAVE direto (não o
-        // geminiResiliente), senão haveria fallback de modelo aninhado (N×N).
-        const r = await geminiComReserva({ ...cfg, iaModelo: modelo }, (c) => chamarGeminiRaw(c, ping));
-        return { ok: !!r, modelo };
-      } catch (e) {
-        ultimo = e;
-        // Erro de chave/permissão (400 "API key not valid", 401, 403) não melhora
-        // trocando de modelo: para já. Só vale insistir em 429 (cota) e 404 (modelo).
-        if (e.status === 400 || e.status === 401 || e.status === 403) break;
-      }
-    }
-    throw ultimo || new Error("Falha desconhecida ao testar o Gemini.");
-  }
-
-  const r = await chamar(cfg, ping);
-  return { ok: String(r).toLowerCase().includes("ok"), modelo: (cfg.iaModelo || "").trim() || MODELO_PADRAO[cfg.iaProvider] };
+  let modelo = "";
+  const r = await geminiResiliente({ ...cfg, iaProvider: "gemini" }, (c) => { modelo = c.iaModelo; return chamarGeminiRaw(c, ping); });
+  return { ok: !!r, modelo };
 }
 
 function normalizaNota(n) {

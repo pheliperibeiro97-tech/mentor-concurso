@@ -18,7 +18,7 @@
 
 // `syncNuvem.cofreId` (Onda 4): o endereço aleatório do cofre. Quem o tem lê o envelope cifrado e
 // pode apagar conteúdo, então é tratado como segredo também.
-export const SEGREDOS = [["iaKey"], ["iaKeyReserva"], ["syncNuvem", "frase"], ["syncNuvem", "cofreId"]];
+export const SEGREDOS = [["iaKey"], ["iaKeyReserva"], ["iaKeyTerceira"], ["syncNuvem", "frase"], ["syncNuvem", "cofreId"]];
 export const MARCA = "segredosNoSistema";
 
 const nomeDe = (cam) => "config." + cam.join(".");
