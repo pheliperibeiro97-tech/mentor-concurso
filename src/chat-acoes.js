@@ -125,6 +125,33 @@ async function questoesComLote(store, { n, ce, dificuldade, rot, aninhado = fals
   }
 }
 
+// Frente 72 (ensaio de uso real): «crie flashcards do art. 144 do CPC» era recusado («importe o dispositivo») com o
+// artigo DENTRO do PDF que a pessoa importou. Sem o dispositivo na Lei Seca, procura o artigo nos materiais e gera
+// a partir dos trechos que o citam (até ~20 mil caracteres, em volta de cada menção).
+export function trechoDoDispositivo(store, alvo) {
+  const m = String(alvo || "").match(/art(?:igo)?\.?\s*(\d+)/i) || String(alvo || "").match(/s[uú]mula\s*(?:vinculante\s*)?(\d+)/i);
+  if (!m) return null;
+  const num = m[1], ehSumula = /s[uú]mula/i.test(m[0]);
+  const re = ehSumula ? new RegExp(`s[uú]mula\\s*(?:vinculante\\s*)?(?:n[º°o.]*\\s*)?${num}(?!\\d)`, "gi") : new RegExp(`art(?:igo)?\\.?\\s*${num}(?!\\d)`, "gi");
+  let melhor = null;
+  for (const d of store.get().documentos || []) {
+    const t = String(d.texto || ""); if (!t) continue;
+    const pos = []; let x; re.lastIndex = 0;
+    while ((x = re.exec(t)) && pos.length < 200) pos.push(x.index);
+    if (pos.length && (!melhor || pos.length > melhor.pos.length)) melhor = { d, t, pos };
+  }
+  if (!melhor) return null;
+  const JAN = 2500, TETO = 20000, faixas = [];
+  for (const i of melhor.pos) {
+    const ini = Math.max(0, i - 600), fim = Math.min(melhor.t.length, i + JAN);
+    const u = faixas[faixas.length - 1];
+    if (u && ini <= u[1]) u[1] = Math.max(u[1], fim); else faixas.push([ini, fim]);
+  }
+  let texto = "";
+  for (const [a, b] of faixas) { if (texto.length >= TETO) break; texto += (texto ? "\n\n[…]\n\n" : "") + melhor.t.slice(a, b); }
+  return { docId: melhor.d.id, titulo: melhor.d.titulo, mencoes: melhor.pos.length, textoOverride: texto.slice(0, TETO) };
+}
+
 async function gerar(store, p, tipo) {
   // tipo: "fc" | "mc" | "ce"
   const n = clampInt(p.n, 1, QTD_MAX_CHAT, tipo === "fc" ? 6 : 5);
@@ -132,6 +159,15 @@ async function gerar(store, p, tipo) {
   // origem lei/juris → gera a partir de UM dispositivo (artigo/súmula) pela referência.
   if (p.origem === "lei" || p.origem === "juris") {
     const ind = indicacaoDe(store, p.alvo, p.origem === "juris" ? "juris" : "lei");
+    const noMat = !ind ? trechoDoDispositivo(store, p.alvo) : null;
+    if (noMat) {
+      const bloco = { textoOverride: noMat.textoOverride };
+      let itens;
+      if (tipo === "fc") itens = await store.gerarFlashcardsDeDoc(noMat.docId, n, d, bloco);
+      else if (tipo === "ce") itens = await store.gerarQuestoesCEDeDoc(noMat.docId, n, d, bloco);
+      else itens = await store.gerarQuestoesDeDoc(noMat.docId, n, d, bloco);
+      return Array.isArray(itens) ? itens.length : 0;
+    }
     if (!ind) throw new Error(`Não encontrei "${p.alvo || "?"}" na ${p.origem === "juris" ? "Jurisprudência" : "Lei Seca"}. Adicione o dispositivo (com o texto) e tente de novo.`);
     let itens;
     if (tipo === "fc") itens = store.iaDisponivel() ? await store.gerarFlashcardsIADeIndicacao(ind.id, n, d) : [store.gerarFlashcardDeIndicacao(ind.id)].filter(Boolean);
@@ -162,9 +198,9 @@ export function motivoParaNaoExecutar(store, acao, params = {}) {
   if (acao !== "criar_questoes" && acao !== "criar_flashcards") return null;
   if (p.origem === "lei" || p.origem === "juris") {
     const ehJuris = p.origem === "juris";
-    return indicacaoDe(store, p.alvo, ehJuris ? "juris" : "lei")
-      ? null
-      : `Não encontrei "${p.alvo || "?"}" na ${ehJuris ? "Jurisprudência" : "Lei Seca"}. Importe o dispositivo com o texto e eu gero na hora.`;
+    if (indicacaoDe(store, p.alvo, ehJuris ? "juris" : "lei")) return null;
+    if (trechoDoDispositivo(store, p.alvo)) return null; // está num material: gera dos trechos que o citam
+    return `Não encontrei "${p.alvo || "?"}" na ${ehJuris ? "Jurisprudência" : "Lei Seca"} nem nos seus materiais. Importe o dispositivo com o texto (ou o material que o traz) e eu gero na hora.`;
   }
   // v0.25: pedido sem assunto («crie questões») pede o assunto, em vez de «Não achei "?"».
   if (!String(p.alvo || "").trim()) {

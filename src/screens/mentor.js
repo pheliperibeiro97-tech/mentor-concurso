@@ -301,9 +301,9 @@ function inicioHTML(store, plano, hoje, iaOn) {
   const ult = cfg.mentorUltimaAnalise ? diaLocal(cfg.mentorUltimaAnalise) : null;
   let sub;
   if (plano && ult) {
-    const prox = somarDias(ult, 7);
     const auto = iaOn && cfg.mentorAutoSemanal !== false;
-    sub = `Proposta de ${diaLongo(ult)}, ${dm(ult)}${auto ? (prox > hoje ? ` · a próxima sai na ${diaLongo(prox)}, ${dm(prox)}` : " · já tem uma semana: vale reanalisar") : ""}`;
+    // Frente 72: a análise passou a ser diária (na primeira entrada do dia); era «a próxima sai na domingo».
+    sub = `Proposta de ${diaLongo(ult)}, ${dm(ult)}${auto ? (ult < hoje ? "\u00a0· atualizo sozinho hoje" : "\u00a0· atualizo sozinho amanhã, quando você entrar") : ""}`;
   } else sub = iaOn ? "Ainda sem proposta para esta semana" : "Mentor IA desligado";
   const pontos = store.pontosAtencao();
   const ocultas = store.atencaoOcultas();

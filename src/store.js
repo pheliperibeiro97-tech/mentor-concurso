@@ -1140,10 +1140,14 @@ async function avisarRetirada(espera) {
   if (!espera.retirou || espera.avisado || !decisorFlashcards) return;
   const origem = { ...(espera.origem || {}), tipo: espera.tipo };
   if (retiradaJaAceita(origem)) { espera.avisado = true; return; }
-  const escolha = await decisorFlashcards({ fonte: true, tipo: espera.tipo, origem: espera.origem || {}, pedidos: espera.pedidos, dificuldade: espera.dificuldade });
-  if (escolha !== "criar") { espera.cancelada = escolha || "cancelar"; throw nadaCriado(escolha); }
+  // Frente 72 (ensaio de uso real, princípio 5): era uma janela que TRAVAVA a geração até a pessoa escolher «Gerar com
+  // o restante», a cada fonte e a cada tipo (questões, flashcards, chat). Não havia decisão que ela pudesse tomar
+  // («parte da teoria pode ter saído junto» não dá para conferir). Agora a geração segue e a tela só avisa.
   espera.avisado = true;
   lembrarRetiradaAceita(origem);
+  const ids = ((espera.origem || {}).preSel || []).filter((x) => String(x).startsWith("doc:")).map((x) => String(x).slice(4));
+  const nomes = ids.map((id) => state.documentos.find((d) => d.id === id)).filter(Boolean).map((d) => rotuloDocumento(state, d));
+  try { window.dispatchEvent(new CustomEvent("mentor:retirou-prova", { detail: { nomes } })); } catch (_) { /* fora do navegador */ }
 }
 // De onde saiu um trecho (busca, seleção no leitor, revisão): o original e a teoria, para comparar.
 const refDeDocs = (docs) => ({
@@ -11386,7 +11390,7 @@ export const store = {
     const ult = state.config.mentorUltimaAnalise;
     // Decisão do usuário (20/12/2026): uma vez ao dia, na primeira entrada do dia (com ou sem estudo novo: a data da
     // prova, as revisões que vencem e o dia da semana mudam a proposta).
-    return !!ult && ult.slice(0, 10) !== todayISO();
+    return !!ult && diaLocal(ult) !== todayISO();
   },
   async autoAnalisarMentorSeDevido() {
     if (state.config.mentorAutoSemanal === false) return;
@@ -11417,14 +11421,15 @@ export const store = {
   diasDesdeAnaliseMentor() {
     const iso = state.config.mentorUltimaAnalise;
     if (!iso) return null;
-    return daysBetween(iso.slice(0, 10), todayISO());
+    return daysBetween(diaLocal(iso), todayISO()); // data local: o carimbo é UTC (depois das 21h no Brasil já é amanhã)
   },
   // É hora de (re)analisar o progresso? Requer IA conectada + atividade; nunca analisou ou ≥7 dias.
   // Usado pelo ponto de atenção, pela notificação e pelo selo do botão "Mentor IA".
   mentorPrecisaReanalise() {
     if (!this.iaDisponivel()) return false;
     const d = this.diasDesdeAnaliseMentor();
-    return (d === null && state.sessoes.length > 0) || (d !== null && d >= 7);
+    // Frente 72: a primeira análise vale com qualquer estudo registrado (sessão OU questão resolvida); antes só sessão.
+    return (d === null && (state.sessoes.length > 0 || state.tentativas.length > 0)) || (d !== null && d >= 7);
   },
   // Gatilho LEVE pós-sessão: vale propor um ajuste de plano? (análise velha OU dia todo concluído).
   // Guarda diário: só sugere 1x por dia (config.mentorNudgeData). Nunca age sozinho — só propõe.

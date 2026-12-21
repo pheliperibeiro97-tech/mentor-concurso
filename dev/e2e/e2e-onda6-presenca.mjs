@@ -133,8 +133,12 @@ const an = await p.evaluate(() => {
   const s = window.app.store, marcar = (v) => s.setConfig({ mentorUltimaAnalise: v });
   marcar(new Date().toISOString()); const hoje = s.mentorAnaliseAutoDevida();
   marcar(new Date(Date.now() - 86400000).toISOString()); const ontem = s.mentorAnaliseAutoDevida();
-  return { hoje, ontem };
+  // Bug achado no ensaio (Frente 72): o carimbo é UTC; feita hoje às 23h30 no Brasil, já é «amanhã» em UTC.
+  const noite = new Date(); noite.setHours(23, 30, 0, 0); marcar(noite.toISOString()); const hojeNoite = s.mentorAnaliseAutoDevida();
+  const madr = new Date(Date.now() - 86400000); madr.setHours(23, 30, 0, 0); marcar(madr.toISOString()); const ontemNoite = s.mentorAnaliseAutoDevida();
+  return { hoje, ontem, hojeNoite, ontemNoite };
 });
+ok("análise feita hoje à noite (já é amanhã em UTC) não repete; a de ontem à noite roda hoje", an.hojeNoite === false && an.ontemNoite === true, JSON.stringify(an));
 ok("análise do Mentor: já feita hoje não repete; feita ontem, roda na entrada de hoje", an.hoje === false && an.ontem === true, JSON.stringify(an));
 
 // 4. Chat: pedido vago vira proposta concreta, que só roda depois do Confirmar.

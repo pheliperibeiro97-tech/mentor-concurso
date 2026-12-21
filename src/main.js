@@ -1179,6 +1179,12 @@ async function bootstrap() {
   // Espera pelo limite por minuto do Google (src/ia-cota.js): o Mentor espera sozinho e diz isso,
   // uma vez a cada 2 minutos, para a pessoa não achar que travou.
   let avisouEsperaEm = 0;
+  // Frente 72: a fonte tinha questões de prova (lista de exercícios, prova anterior). A geração não para: usa a teoria
+  // e deixa as questões de prova de fora; o aviso diz isso uma vez por fonte.
+  window.addEventListener("mentor:retirou-prova", (e) => {
+    const nomes = (e.detail && e.detail.nomes) || [];
+    toast(`${nomes.length === 1 ? `“${nomes[0]}” tem` : "A fonte tem"} questões de prova: gero pela teoria e deixo as questões de prova de fora, para você não treinar com a resposta já vista.`, "ok", { grupo: "retirou-prova", duracao: 9000 });
+  });
   window.addEventListener("mentor:ia-espera", (e) => {
     const s = Math.ceil(((e.detail && e.detail.ms) || 0) / 1000);
     const sobrecarga = e.detail && e.detail.motivo === "sobrecarga";

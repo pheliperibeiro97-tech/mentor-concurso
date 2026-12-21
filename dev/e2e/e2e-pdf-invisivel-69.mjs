@@ -101,9 +101,7 @@ if (real) {
   await p.waitForSelector('[data-se="gerar"]'); await p.waitForTimeout(600);
   await p.screenshot({ path: path.join(OUT, "69-questoes-modal-depois.png") });
   await p.click('[data-se="gerar"]');
-  // O aviso de sempre quando a fonte tinha questões de prova: segue com o restante.
-  const seguir = p.getByRole("button", { name: /Gerar com o restante/ });
-  await seguir.waitFor({ timeout: 60000 }).then(async () => { await p.screenshot({ path: path.join(OUT, "69-questoes-aviso-retirei.png") }); await seguir.click(); }).catch(() => {});
+  // Frente 72: a fonte com questões de prova não abre mais janela; a geração segue com a teoria e avisa.
   await p.waitForFunction(() => document.querySelector(".nota-recusa") || document.querySelector(".fc-decisao") || /criad|gerad/i.test([...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" ")) || !document.querySelector('[data-se="gerar"]'), null, { timeout: 90000 }).catch(() => {});
   await p.waitForTimeout(1500);
   const recusa = await p.evaluate(() => (document.querySelector(".nota-recusa") || {}).textContent || "");

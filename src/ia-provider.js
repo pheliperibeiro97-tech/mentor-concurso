@@ -1918,6 +1918,11 @@ export async function responderChatStream(cfg, { pergunta, fontes, web, perfil, 
     "resumos ou mapas prontos no texto como se tivessem sido criados no app. Se a mensagem pedir para gerar algo, " +
     "responda em uma frase que o aluno deve pedir de forma direta (ex.: «crie 5 flashcards de Prescrição») para " +
     "o app propor e ele confirmar. Pedido vago (ex.: «faz aquilo de ontem») pede esclarecimento, não adivinhação." +
+    // Frente 72 (ensaio de uso real): «Cai muito?» virou «peça: crie 5 questões». Pergunta não é pedido de gerar.
+    " Pergunta NÃO é pedido de gerar: dúvida de conteúdo, «cai muito?», «como a banca cobra?», «vale a pena estudar?» " +
+    "se RESPONDE, com o seu conhecimento (tendência das provas, como o tema costuma ser cobrado, o que é clássico), " +
+    "dizendo que é a percepção geral das provas, sem inventar número ou estatística. Só ofereça gerar algo no fim, " +
+    "se ajudar, e depois de responder." +
     " Quando a sua resposta for SÓ um pedido de esclarecimento (você ainda não respondeu ao conteúdo), comece " +
     "exatamente com o marcador [esclarecimento] e depois a pergunta; o app esconde o marcador.";
   const sysSemWeb = PERSONA_MENTOR + regraCamadasChat(!!contexto) +

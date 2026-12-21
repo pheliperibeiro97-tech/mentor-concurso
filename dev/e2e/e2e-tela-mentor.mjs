@@ -49,7 +49,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   const { ctx, p, erros } = await sessao();
   await ir(p, "mentor");
   ok("chat fechado ao abrir o Mentor (sem coluna ancorada)", await st(p, () => { const c = document.getElementById("chat-panel"); return c.classList.contains("oculto") && !c.classList.contains("ancorado"); }));
-  ok("subtítulo com a data da proposta e a próxima", (await txt(p, ".mt-sub")) === "Proposta de segunda, 7/12 · a próxima sai na segunda, 14/12", await txt(p, ".mt-sub"));
+  ok("subtítulo com a data da proposta e quando atualiza (análise diária)", (await txt(p, ".mt-sub")) === "Proposta de segunda, 7/12 · atualizo sozinho hoje", await txt(p, ".mt-sub"));
   const ind = await p.locator(".mt-ind > div").allInnerTexts();
   ok("acerto com a amostra: 61% em 119 questões", /61%/.test(ind[1]) && /em 119 questões/.test(ind[1]), ind[1].replace(/\n/g, " | "));
   ok("revisões vencidas: 3, a mais antiga desde quinta", /^Revisões vencidas\n3\na mais antiga desde quinta/.test(ind[2]), ind[2].replace(/\n/g, " | "));

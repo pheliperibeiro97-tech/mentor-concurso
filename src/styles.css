@@ -502,6 +502,14 @@ button, input, select, textarea { font-family: inherit; }
   font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--text-2); padding: 2px 4px; }
 .tb-perfil-atual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-mais.tb-perfil > summary .ico { flex: none; }
+/* Frente 72 (ensaio de uso real): cargo longo («Juiz de Direito Substituto — TJSP») passava da largura da gaveta e
+   o fim («SP ⌄») aparecia no canto da tela com a gaveta fechada. O seletor cabe no espaço da marca e encurta com «…». */
+.brand-txt { min-width: 0; flex: 1 1 auto; }
+.doc-mais.tb-perfil--lateral { max-width: 100%; min-width: 0; }
+.doc-mais.tb-perfil--lateral > summary { max-width: 100%; }
+/* Na gaveta (fundo escuro), a cor do topo (--text-2) sumia: usa o tom de apoio da barra lateral. */
+.doc-mais.tb-perfil--lateral > summary { color: var(--side-sub); }
+.doc-mais.tb-perfil--lateral > summary:hover { color: var(--side-text-soft); }
 /* No dedo, 18px de altura não é alvo — a diretriz do projeto é ~40px. E no drawer o menu
    tem de caber na largura da tela, não na do padrão de desktop. */
 @media (pointer: coarse), (max-width: 640px) {

@@ -54,7 +54,8 @@ for (const t of acorn.tokenizer(iaSrc, { ecmaVersion: "latest", sourceType: "mod
 // Onda 3a (20/12/2026): +4 nos prompts novos do professor e da conversa (comentarQuestaoProfessor, conversarSobre).
 // Onda 6 (20/12/2026): +12 nos exemplos do pedido vago do roteador (interpretarComando) e no «Proponho:».
 // e +4 no professor falar em segunda pessoa («você marcou…», nunca «o aluno marcou»).
-ok(nIA === 92, `prompts da IA preservados (D-68f): ${nIA} de 92 «» nos textos do ia-provider`);
+// Frente 72: +6 nos exemplos de pergunta que se responde («cai muito?», «como a banca cobra?», …).
+ok(nIA === 98, `prompts da IA preservados (D-68f): ${nIA} de 98 «» nos textos do ia-provider`);
 
 // Novidades: **nome** vira <b> DEPOIS do esc (nada do texto vira marcação)
 ok(negritoNovidade(esc("Use **Gerar com IA** agora")) === "Use <b>Gerar com IA</b> agora", "novidades: ** vira negrito");
