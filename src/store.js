@@ -4258,7 +4258,8 @@ export const store = {
     if (!caminho) return null;
     // O arquivo escolhido vale SÓ neste aparelho. O caminho que viaja na sincronização é uma
     // referência (de quem vinculou primeiro): trocá-lo aqui quebraria o outro computador.
-    arquivosLocais.gravarAchado(docId, caminho, "manual");
+    // Escolhido à mão = conferido aqui agora (a tela usa isso para o selo e o rótulo do menu).
+    arquivosLocais.escolherOpcao(docId, caminho);
     if (!d.caminhoOriginal) { d.caminhoOriginal = caminho; commit(); }
     return caminho;
   },

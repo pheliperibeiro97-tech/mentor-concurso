@@ -2315,7 +2315,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
         <div class="doc-meta">
           ${topicosVinculadosHTML(st, d)}
           ${pend ? `<button class="tag-ocr" data-action="ir-ocr" data-id="${d.id}" data-tip="Abrir o material e ler estas páginas com a Visão (elas vieram escaneadas, sem texto)." data-tip-pos="cima-dir">${icone("hourglass")} ${plural(pend, "página escaneada", "páginas escaneadas")}</button>` : ""}
-          ${d.binarioDescartado ? `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>` : ""}
+          ${seloPdfDescartadoHTML(store, d)}
           ${(d.paginas || []).length || naNuvem ? `<button type="button" class="lnk doc-ler" data-action="ler-anotar" data-id="${d.id}" data-tip="Ler página a página, em texto ou no PDF, grifando e anotando." data-tip-pos="cima-dir">${icone("book-open")} Ler</button>` : ""}
           ${
             // No aparelho leve o material chega SEM texto — e a condição por texto escondia o
@@ -2425,6 +2425,20 @@ function detectPainelHTML() {
         : `<p class="muted small u-m-0">Nenhum tópico do edital foi detectado neste material. <button class="lnk" data-action="detect-fechar">Fechar</button></p>`
     }
   </div>`;
+}
+
+// Selo do PDF descartado. Descartar apaga a cópia guardada no app, mas o material pode ter o
+// arquivo ORIGINAL vinculado (só desktop): aí o Ler abre o original e dizer «PDF descartado»
+// contradiz o vínculo. O vínculo vale por computador: sem o arquivo aqui, o selo continua.
+function seloPdfDescartadoHTML(store, d) {
+  if (!d.binarioDescartado || store.temPdfDoc(d)) return "";
+  if (d.caminhoOriginal && store.podeVincularArquivo()) {
+    if (store.pdfConferidoAqui(d.id) !== false) {
+      return `<span class="muted small" data-tip="A cópia do PDF guardada no app foi descartada, mas o arquivo original está vinculado: o Ler abre o PDF direto dele." data-tip-pos="cima-dir">${icone("paperclip")} PDF vinculado</span>`;
+    }
+    return `<span class="muted small" data-tip="A cópia do PDF guardada no app foi descartada e o arquivo vinculado não foi encontrado neste computador. Vincule-o no menu ··· ou indique a pasta dos materiais em Configurações." data-tip-pos="cima-dir">${icone("file-text")} PDF não encontrado aqui</span>`;
+  }
+  return `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido. Para voltar a ver o PDF, vincule o arquivo original no menu ···." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>`;
 }
 
 // ALERTA de OCR: só aparece quando SOBRAM páginas escaneadas/sem texto (a extração já é automática).
