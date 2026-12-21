@@ -761,31 +761,40 @@ export function montarChat(store, app) {
         // então não leva rodapé de origem («Respondi com meu conhecimento geral…» era falso ali).
         const esclarecimento = MARCA_ESCLARECIMENTO.test(r.texto || "");
         const textoFinal = semMarcaEsclarecimento(r.texto || "");
-        let rodape, soGeral = false;
+        // V7 (auditoria F70/F72; decisão do usuário em 21/12/2026): o rodapé é UMA linha recolhida. Dentro
+        // dela, a origem da resposta (conhecimento geral, web), os trechos e o que foi enviado ao Google.
+        // Com apoio no material, a própria linha «Baseei-me em…» é a que abre. Os links da web ficam à vista.
+        let soGeral = false, visivel = "", rotulo = "Detalhes", abreOrigem = false;
+        const dentro = [];
         if (esclarecimento) {
-          rodape = "";
+          // só pediu esclarecimento: não respondeu nada, então não há origem a declarar
         } else if (webOn && !r.semWeb) {
-          rodape =
-            webHTML +
-            `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
-            (fontesHTML ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>` : "");
+          visivel = webHTML;
+          rotulo = "Busca na web · detalhes";
+          dentro.push(`<p>${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>`);
+          if (fontesHTML) dentro.push(`<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>`);
         } else if (res.length && (soGeral = respostaSoDeConhecimentoGeral(textoFinal, res.length))) {
-          // Frente 62: só complemento e nenhuma citação [n] válida — a busca achou trechos, mas a resposta
-          // não veio deles. O rodapé diz isso, e os trechos continuam ali para conferir.
-          rodape =
-            `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
-            `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${res.length})</summary>${fontesHTML}</details>`;
+          // Frente 62: só complemento e nenhuma citação [n] válida: a busca achou trechos, mas a resposta
+          // não veio deles. O detalhe diz isso, e os trechos continuam ali para conferir.
+          rotulo = "Conhecimento geral · detalhes";
+          dentro.push(`<p>${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>`);
+          dentro.push(`<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${res.length})</summary>${fontesHTML}</details>`);
         } else if (res.length) {
-          rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descApoio}: toque para conferir</summary>${fontesHTML}</details>`;
+          abreOrigem = true;
+          dentro.push(fontesHTML);
         } else {
-          rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
+          rotulo = "Conhecimento geral · detalhes";
+          dentro.push(`<p>${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`);
         }
-        // Frente 70, Onda 1: «Buscar na web» ligada, mas a pesquisa não está disponível para a chave
-        // (o Gemini 3 não tem cota de pesquisa no plano grátis; chaves novas não têm o 2.5 Flash Lite).
+        // Frente 70, Onda 1: «Buscar na web» ligada, mas a pesquisa não está disponível para a chave.
         if (r.semWeb) atualizaWeb(); // o botão passa a dizer que a chave não tem pesquisa
-        if (r.semWeb && !esclarecimento) rodape = `<p class="chat-nota">${icone("globe")} A pesquisa na web não está disponível para a sua chave agora: respondi sem ela. Confira leis e prazos na fonte oficial.</p>` + rodape;
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
-        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn && !r.semWeb, assuntoEnviado });
+        if (cfg.iaProvider === "gemini") dentro.push(notaEnvio(historico, res, { web: webOn && !r.semWeb, assuntoEnviado }));
+        // A busca ligada que não pôde ser usada é exceção, não rodapé de rotina: fica à vista.
+        if (r.semWeb && !esclarecimento) visivel = `<p class="chat-nota">${icone("globe")} A pesquisa na web não está disponível para a sua chave agora: respondi sem ela. Confira leis e prazos na fonte oficial.</p>` + visivel;
+        const rodape = visivel + (!dentro.length ? "" : abreOrigem
+          ? `<details class="chat-fontes-det chat-origem-det chat-det-resp"><summary>${icone("bot")} Baseei-me em ${descApoio}: toque para conferir</summary>${dentro.join("")}</details>`
+          : `<details class="chat-nota chat-det-resp"><summary>${icone("info")} ${rotulo}</summary>${dentro.join("")}</details>`);
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = mdChat(textoFinal) + rodape;
         msgs.scrollTop = msgs.scrollHeight;
@@ -852,7 +861,7 @@ export function montarChat(store, app) {
       nTrechos ? plural(nTrechos, "trecho", "trechos") : "",
     ].filter(Boolean);
     const ult = resumo.pop();
-    return `<details class="chat-envio chat-nota muted"><summary>${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}. Ver o que foi</summary>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web, assunto: assuntoEnviado }))}${resumoEnviado ? `<details class="chat-envio-resumo"><summary>Ver o resumo enviado (${resumoEnviado.length} caracteres)</summary><p>${esc(resumoEnviado)}</p></details>` : ""}</details>`;
+    return `<div class="chat-envio-bloco"><p class="chat-envio-tit">${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}.</p>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web, assunto: assuntoEnviado }))}${resumoEnviado ? `<details class="chat-envio-resumo"><summary>Ver o resumo enviado (${resumoEnviado.length} caracteres)</summary><p>${esc(resumoEnviado)}</p></details>` : ""}</div>`;
   }
 
   // O rotulo diz o que esta REALMENTE acontecendo. Antes era sempre "lendo seu material":
@@ -1192,10 +1201,12 @@ function rodapeReaberto(store, bruta) {
     .join("");
   if (o.modo === "material" && o.fontes.length)
     return `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descricaoApoio(o.fontes)}: toque para conferir</summary>${fontesHTML}</details>`;
+  // V7: a mesma linha recolhida da resposta ao vivo.
+  const det = (dentro) => `<details class="chat-nota chat-det-resp"><summary>${icone("info")} Conhecimento geral · detalhes</summary>${dentro}</details>`;
   if (o.fontes.length)
-    return `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
-      `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${o.fontes.length})</summary>${fontesHTML}</details>`;
-  return `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
+    return det(`<p>${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
+      `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${o.fontes.length})</summary>${fontesHTML}</details>`);
+  return det(`<p>${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`);
 }
 
 // Abre a página citada numa janela com o TEXTO daquela página (funciona mesmo sem o PDF, que a

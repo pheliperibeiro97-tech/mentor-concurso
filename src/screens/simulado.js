@@ -1245,6 +1245,15 @@ function renderResultado(root, app, st, formato) {
       tempoMin: Math.round(r.tempoSeg / 60),
       porDisciplina: mats.map((m) => ({ nome: m.nome, pct: pct(m.acertos, m.total) })),
       topicosErrados: Object.entries(topErr).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nome, n]) => ({ nome, erros: n })),
+      // L7 (auditoria F70/F72): as questões erradas, com o que o aluno marcou e o certo, para o comentário dizer
+      // QUE conceito foi confundido e o fundamento certo (antes a IA só via nomes de tópicos).
+      erradas: r.itens.filter((it) => it.respondida && !it.acertou).slice(0, 15).map((it) => {
+        const t = it.q.topicoId ? st.topicos.find((x) => x.id === it.q.topicoId) : null;
+        const ce = formato === "ce";
+        const rot = (i) => (ce ? (i === 0 ? "Certo" : "Errado") : String((it.q.alternativas || [])[i] || "").slice(0, 300));
+        return { topico: t ? t.nome : "", enunciado: String(it.q.enunciado || "").slice(0, 700), marcou: rot(it.escolha), correta: rot(it.q.gabarito), ...(ce && it.q.justificativa ? { justificativa: String(it.q.justificativa).slice(0, 400) } : {}) };
+      }),
+      emBranco: r.itens.filter((it) => !it.respondida).length,
     };
     comentarSimulado(app.store.get().config, dados)
       .then((txt) => { ss.sim.comentIA = txt; })

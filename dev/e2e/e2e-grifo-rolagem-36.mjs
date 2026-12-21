@@ -41,19 +41,22 @@ for (let i = 0; i < 4; i++) { await p.click('[data-zoom="+"]'); await p.waitForT
 await p.waitForSelector(".leitor-pdf-pag .textLayer span"); await p.waitForTimeout(500);
 const info = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); return { sh: c.scrollHeight, ch: c.clientHeight }; });
 ok("PDF com zoom tem o que rolar", info.sh > info.ch + 250, JSON.stringify(info));
-await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); c.scrollTop = 600; });
+// Rola até o último trecho com texto (o PDF real de 2026 não está em toda máquina; o de exemplo é curto e a
+// rolagem fixa de 600 px caía numa parte sem texto). Continua exigindo rolagem real (> 100 px).
+await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); const sp = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].filter((x) => x.textContent.trim().length > 25).pop(); const y = sp ? sp.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop : 600; c.scrollTop = Math.max(150, y - 120); });
 await p.waitForTimeout(200);
 const antesP = await p.evaluate(() => document.querySelector(".leitor-pdf").scrollTop);
-const a = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf").getBoundingClientRect(); const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => { const r = x.getBoundingClientRect(); return x.textContent.trim().length > 25 && r.left > c.left + 20 && r.right < c.right - 20 && r.top > c.top + 5 && r.bottom < c.bottom - 5; }); const r = s.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height / 2, x2: r.left + Math.min(r.width * 0.5, 160) }; });
+const a = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf").getBoundingClientRect(); const s = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].find((x) => { const r = x.getBoundingClientRect(); return x.textContent.trim().length > 25 && r.right > c.left + 140 && r.left < c.right - 140 && r.top > c.top + 5 && r.bottom < c.bottom - 5; }); const r = s.getBoundingClientRect(); const x = Math.max(r.left, c.left + 12) + 6; return { x, y: r.top + r.height / 2, x2: Math.min(x + 150, r.right - 6, c.right - 30) }; });
 await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(a.x2, a.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
 await p.click('.leitor-barra [data-cor="verde"]'); await p.waitForTimeout(900);
 const depoisP = await p.evaluate(() => ({ st: document.querySelector(".leitor-pdf").scrollTop, n: document.querySelectorAll(".leitor-pdf-grifo").length }));
 ok("PDF: grifar mantém a rolagem", depoisP.n >= 1 && Math.abs(depoisP.st - antesP) <= 2 && antesP > 100, `antes ${antesP} · depois ${depoisP.st}`);
 // Segundo grifo, cor trocada pelo menu: também não sobe
-await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); c.scrollTop = 900; });
+// Mesma posição de leitura (já > 100 px; o PDF de exemplo não rola até 900): o segundo grifo é na última linha visível.
+await p.evaluate(() => { const c = document.querySelector(".leitor-pdf"); c.scrollTop = Math.max(c.scrollTop, 150); });
 await p.waitForTimeout(200);
 const antes2 = await p.evaluate(() => document.querySelector(".leitor-pdf").scrollTop);
-const b = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf").getBoundingClientRect(); const ss = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].filter((x) => { const r = x.getBoundingClientRect(); return x.textContent.trim().length > 25 && r.left > c.left + 20 && r.right < c.right - 20 && r.top > c.top + 5 && r.bottom < c.bottom - 5; }); const s = ss[ss.length - 1]; const r = s.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height / 2, x2: r.left + Math.min(r.width * 0.5, 160) }; });
+const b = await p.evaluate(() => { const c = document.querySelector(".leitor-pdf").getBoundingClientRect(); const ss = [...document.querySelectorAll(".leitor-pdf-pag .textLayer span")].filter((x) => { const r = x.getBoundingClientRect(); return x.textContent.trim().length > 25 && r.right > c.left + 140 && r.left < c.right - 140 && r.top > c.top + 5 && r.bottom < c.bottom - 5; }); const s = ss[ss.length - 1]; const r = s.getBoundingClientRect(); const x = Math.max(r.left, c.left + 12) + 6; return { x, y: r.top + r.height / 2, x2: Math.min(x + 150, r.right - 6, c.right - 30) }; });
 await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.move(b.x2, b.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
 await p.click('.leitor-barra [data-cor="vermelho"]'); await p.waitForTimeout(900);
 const depois2 = await p.evaluate(() => document.querySelector(".leitor-pdf").scrollTop);

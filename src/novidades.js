@@ -34,6 +34,10 @@ export const NOVIDADES = [
       "Planejamento: as tarefas de **Depois desta semana** podem ser concluídas ali mesmo ou mudadas para outro dia.",
       "Modo foco no celular: as opções mostram só o que funciona na tela pequena.",
       "Janela de decisão da geração: os detalhes ficam em **Ver detalhes**, e a janela rola inteira em celular pequeno.",
+      "Leitor do material: novo botão **Tela cheia**. É o mesmo leitor, com grifos, notas, PDF e IA, ocupando a tela toda e com a página mais larga. O botão alterna com a janela de sempre, e o app lembra a sua escolha.",
+      "Simulado: o comentário do Mentor agora lê as questões que você errou e diz o que os erros mostram, com o artigo certo, e o que fazer nos próximos dias.",
+      "Conversa com o Mentor: embaixo de cada resposta fica uma linha só; ao tocar, aparecem a origem da resposta e o que foi enviado ao Google.",
+      "Primeiro acesso: botões **Voltar** e **Continuar** alinhados e o “Continuar sem IA” numa linha própria.",
     ],
   },
   {

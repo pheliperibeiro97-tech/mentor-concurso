@@ -507,7 +507,7 @@ export default function renderOnboarding(root, app) {
           <div class="ob-chave-tx ob-chave-campo">
             <b><label for="ob-key">Cole a chave aqui</label></b>
             <div class="ob-chave-linha">
-              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="Começa com AQ. ou AIza" autocomplete="off" spellcheck="false" />
+              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="AQ.… ou AIza…" autocomplete="off" spellcheck="false" />
               <button type="button" class="btn btn-ghost btn-sm" data-action="testar">${icone("plug-zap")} Testar</button>
             </div>
             <span class="small" id="ob-ia-msg" role="status" aria-live="polite"></span>
@@ -517,11 +517,9 @@ export default function renderOnboarding(root, app) {
       <p class="muted small ob-chave-pe">Depois, em Configurações, dá para acrescentar uma segunda chave (de outra conta Google), que dobra o limite diário.</p>
       <div class="ob-final">
         <button class="btn btn-ghost" data-action="voltar">← Voltar</button>
-        <div class="u-row u-wrap ob-final-ia">
-          <button type="button" class="lnk ob-sem-ia" data-action="offline">Continuar sem IA por enquanto</button>
-          <button class="btn btn-primary btn-lg" data-action="concluir">Continuar →</button>
-        </div>
+        <button class="btn btn-primary" data-action="concluir">Continuar →</button>
       </div>
+      <p class="ob-sem-ia-linha"><button type="button" class="lnk ob-sem-ia" data-action="offline">Continuar sem IA por enquanto</button></p>
     </div>`;
 
   const setMsg = (html, cor) => {

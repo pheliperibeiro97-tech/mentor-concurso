@@ -427,7 +427,9 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
     ok("só no PDF: o detalhe recolhido avisa que o trecho não foi localizado e que as vizinhas não vão", /não foi localizado/.test(resumo) && /as páginas vizinhas não vão/.test(resumo) && /a pág\. 1, como contexto geral/.test(resumo) && !/começo da pág/.test(resumo) && await p.evaluate(() => !document.querySelector(".mm-overlay .ia-ctx").open), resumo.trim());
     globalThis.__pedidosIA = [];
     await p.click('.mm-overlay [data-ia-sug]'); await p.waitForTimeout(1500); // Onda 3a: «Explicar em outras palavras» é a 1ª sugestão da conversa
-    const corpo = (globalThis.__pedidosIA || []).join(" ");
+    // O mock responde JSON de flashcards a tudo; a conversa espera texto, e desde o M2 (auditoria F70/F72) a resposta
+    // ilegível passa ao próximo modelo: o mesmo pedido chega várias vezes. Lê-se o primeiro (são idênticos).
+    const corpo = (globalThis.__pedidosIA || [])[0] || "";
     let txt = ""; try { txt = JSON.parse(corpo).contents.map((c) => c.parts.map((x) => x.text).join("")).join("\n"); } catch (_) { txt = corpo; }
     (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia-so-pdf.txt"), txt);
     ok("só no PDF: o pedido final à IA não fala de ⟦ ⟧, diz que o trecho NÃO foi localizado e leva a página como contexto geral", txt.length > 0 && !/⟦|⟧/.test(txt) && /NÃO foi localizado no texto extraído/.test(txt) && /O extrator leu esta página de outro jeito/.test(txt) && /A decadência atinge/.test(txt), txt.slice(0, 200));

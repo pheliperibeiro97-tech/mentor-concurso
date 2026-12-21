@@ -200,7 +200,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   await p.waitForSelector(".chat-msg.bot >> text=Resposta simulada", { timeout: 15000 }); await p.waitForTimeout(300);
   const comEtiqueta = pedidos.slice(n0).find((x) => x.u.includes("streamGenerateContent"));
   ok("com a etiqueta: a proposta resumida vai na mensagem", !!comEtiqueta && /propostaEmConversa/.test(comEtiqueta.corpo) && /Proposta da semana com 14 itens/.test(comEtiqueta.corpo));
-  ok("rodapé «Enviado ao Google» cita a proposta", /a proposta resumida/.test(await p.locator(".chat-envio summary").last().innerText()));
+  ok("rodapé «Enviado ao Google» cita a proposta", /a proposta resumida/.test(await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); if (!d) return ""; d.open = true; const t = d.querySelector(".chat-envio-tit"); return t ? t.innerText : ""; })));
   await p.click(".chat-assunto-x"); await p.waitForTimeout(250);
   ok("× tira a etiqueta e avisa na conversa", (await p.locator(".chat-assunto").isHidden()) && /Parei de enviar a proposta desta semana/.test(await p.locator("#chat-msgs").innerText()));
   n0 = pedidos.length;
@@ -208,7 +208,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   await p.waitForFunction(() => document.querySelectorAll(".chat-msg.bot:not(.chat-pensando)").length >= 3 && [...document.querySelectorAll(".chat-msg.bot")].pop().innerText.includes("Resposta simulada"), null, { timeout: 15000 }); await p.waitForTimeout(300);
   const sem = pedidos.slice(n0).find((x) => x.u.includes("streamGenerateContent"));
   ok("sem a etiqueta: nenhuma proposta nem plano antigo vai", !!sem && !/propostaEmConversa|ultimoPlano|Proposta da semana com/.test(sem.corpo), sem ? ((sem.corpo.match(/.{0,80}(propostaEmConversa|ultimoPlano|Proposta da semana com).{0,80}/) || [""])[0]) : "sem pedido");
-  ok("rodapé sem a proposta", !/a proposta resumida/.test(await p.locator(".chat-envio summary").last().innerText()));
+  ok("rodapé sem a proposta", !/a proposta resumida/.test(await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); if (!d) return ""; d.open = true; const t = d.querySelector(".chat-envio-tit"); return t ? t.innerText : ""; })));
   ok("sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
