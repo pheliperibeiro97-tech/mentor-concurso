@@ -12,6 +12,7 @@ export const NOVIDADES = [
     data: "dezembro/2026",
     titulo: "IA de verdade, que resolve sozinha",
     itens: [
+      "Até três chaves da IA: em Configurações cabe uma terceira chave grátis (de outra conta Google), e cada chave tem um campo para anotar de qual conta ela é. Quando um modelo chega ao limite do dia, o Mentor passa sozinho para a outra chave ou para o modelo seguinte, e as tarefas que pedem mais raciocínio usam o modelo mais forte.",
       "O material passou a ser a base e o foco da IA, não o limite. Questões, flashcards e resumos podem trazer o conhecimento jurídico ligado ao tema, como a pegadinha clássica ou a súmula que a apostila não cita. O que vai além do material aparece identificado, e uma segunda leitura da IA confere a correção jurídica.",
       "Pediu 10, recebe 10: quando a conferência descarta uma questão ou um flashcard, o app pede mais sozinho, em rodadas, até completar o que você pediu.",
       "Material grande: as questões leem até 60 mil caracteres de uma vez (eram 24 mil); flashcards e resumos leem o material todo, em partes; a discursiva lê até 60 mil e o mapa mental até 48 mil.",
