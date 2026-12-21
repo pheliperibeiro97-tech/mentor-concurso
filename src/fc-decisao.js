@@ -17,9 +17,9 @@ function textosQuestoes(plano, { emEstudio = false, semFontes = false, semMateri
   const titulo = !k ? `${ce ? "Nenhum item" : "Nenhuma questão"} ficou ${ce ? "pronto" : "pronta"}, e você pediu ${n}`
     : `${un(k)} ${ce ? (k === 1 ? "ficou pronto" : "ficaram prontos") : k === 1 ? "ficou pronta" : "ficaram prontas"}, e você pediu ${n}`;
   const f = plano.falha;
-  const explicacao = f ? `A geração falhou${k ? " antes de terminar" : ""}: ${f.motivo}. ${f.acao}` : `Não completei a quantidade com ${ce ? "item repetido ou com defeito" : "questão repetida ou com defeito"}${semMaterial ? "" : ", nem com citação que não está na fonte"}.`;
+  const explicacao = f ? `A geração falhou${k ? " antes de terminar" : ""}: ${f.motivo}. ${f.acao}` : `Tentei completar sozinho, em várias rodadas; o resto saiu repetido ou com erro.`;
   const nada = "Nada foi gravado ainda.";
-  const det = [plano.descartes && `Descartei: ${plano.descartes}.`, plano.parteSemTeoria && "Uma parte ficou de fora: só tinha questões de prova.", avisoTroca(plano.registro), k && limiteChecagem(!semMaterial)].filter(Boolean).join(" ");
+  const det = [plano.descartes && `Descartei: ${plano.descartes}.`, plano.parteSemTeoria && "Uma parte ficou de fora: só tinha questões de prova.", avisoTroca(plano.registro), k && limiteChecagem(!semMaterial, !!(plano.registro && plano.registro.revisaoIA && plano.registro.revisaoIA.executada))].filter(Boolean).join(" ");
   const fontes = emEstudio ? "Marque mais fontes nesta janela e gere de novo: as que você marcar somam-se às atuais." : "Abre Várias fontes com esta fonte já marcada: as que você marcar somam-se a ela.";
   const botoes = [];
   const principal = () => (botoes.length ? "btn-ghost" : "btn-primary");
@@ -126,7 +126,7 @@ export function textosDecisao(plano, opts = {}) {
     const descExtras = descreverFaixasExtras(plano);
     partes.push(`${ini} ${descExtras}, que não ${um ? `conta como ${rotUm}` : `contam como ${rotPl}`}.`);
   }
-  partes.push("Não completei a quantidade com repetição nem com o que a fonte não diz.");
+  partes.push("Tentei completar sozinho, em várias rodadas; o que veio a mais repetia os outros ou tinha erro.");
   const nada = "Nada foi gravado ainda.";
   const det = [plano.descartes && `Descartei: ${plano.descartes}.`, plano.motivo && `A IA explicou: ${plano.motivo}`].filter(Boolean).join(" ");
   const fontes = comAnexos

@@ -136,9 +136,9 @@ const blocoTrechos = (u) => { const i = u.indexOf("TRECHOS DO MATERIAL DO USUÁR
   ok("B D-64c: anexo de 9 mil + material — rodapé = trechos no pedido, sem corte", !B2.cortado && B2.nRodape === B2.cab.length && B2.cab.length > 0, `rodapé ${B2.nRodape} · pedido ${B2.cab.length} · corte ${B2.cortado}`);
   ok("B D-64c: entram anexo E material", anexosB2.length > 0 && matB2.length > 0, `anexo ${anexosB2.length} · material ${matB2.length}`);
   ok("B D-64c: o art. 413 do material vai ao pedido", /Art\. 413\. A penalidade/.test(B2.user));
-  ok("B D-64c: o bloco de trechos cabe no orçamento único (≤ 8.000)", B2.bloco.length > 0 && B2.bloco.length <= 8000, `${B2.bloco.length} caracteres`);
+  ok("B D-64c: o bloco de trechos cabe no orçamento único (≤ 40.000; Onda 3c, eram 8.000)", B2.bloco.length > 0 && B2.bloco.length <= 40000, `${B2.bloco.length} caracteres`);
   const custoAnexos = (u) => { const partes = u.split(/^(?=\[\d+\] \()/m).filter((x) => /^\[\d+\] \(anexo-/.test(x)); return partes.reduce((a, x) => a + x.length, 0); };
-  ok("B D-64c: anexos até 5.000 quando o material tem resultado", custoAnexos(B2.bloco) <= 5000, `${custoAnexos(B2.bloco)} caracteres`);
+  ok("B D-64c: anexo de 9 mil vai inteiro (teto com material: 24.000; eram 5.000)", custoAnexos(B2.bloco) > 9000 && custoAnexos(B2.bloco) <= 24000, `${custoAnexos(B2.bloco)} caracteres`);
   await abrirRodape(); await temas(s.p, "B2-chat-anexo-9mil-rodape");
   await abrirChat(); await anexar(A20);
   const B1 = await perguntar("Quando o juiz pode reduzir a cláusula penal?");
@@ -168,7 +168,7 @@ const blocoTrechos = (u) => { const i = u.indexOf("TRECHOS DO MATERIAL DO USUÁR
   const final = await s.p.evaluate(() => ([...document.querySelectorAll(".chat-msg.bot")].pop() || {}).innerText.replace(/\s+/g, " "));
   const ger = s.pedidos.slice(k0).filter((x) => x.tipo === "gerar");
   const feito = await s.p.evaluate(() => (([...document.querySelectorAll(".chat-msg.bot")].pop() || document).querySelector(".chat-acao-feito") || {}).textContent || "");
-  ok("B D-64d: gerar de um anexo de 60 mil chega à IA e termina (sem «Não fiz nada»)", ger.length > 0 && !/Não fiz nada/.test(final) && !!feito.trim() && ger[0].conteudo.length <= 48000 + 2000, `${ger.length} pedido(s) · ${ger[0] ? ger[0].conteudo.length : 0} caracteres · ${final.slice(-120)}`);
+  ok("B D-64d: gerar de um anexo de 60 mil chega à IA e termina (sem «Não fiz nada»)", ger.length > 0 && !/Não fiz nada/.test(final) && !!feito.trim() && ger[0].conteudo.length <= 60000 + 2000, `${ger.length} pedido(s) · ${ger[0] ? ger[0].conteudo.length : 0} caracteres · ${final.slice(-120)}`);
   await tirar(s.p, "B3-gerar-60mil-resultado-claro.png");
   ok("B/G: sem erro de página", !s.erros.length, s.erros.join(" | "));
   await s.ctx.close();

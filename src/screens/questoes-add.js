@@ -6,7 +6,7 @@
 import { detectarDadosProva, resumoDadosProva } from "../dados-prova.js";
 import { toast, avisoIA, ligarDropZone, pedirNumero, abrirJanelaFluxo , plural, comOcupado, escolherTopico, campoMaterialHTML, ligarCampoMaterial } from "../ui.js";
 import { lerArquivoTexto } from "../pdf.js";
-import { esc, urlSegura } from "../util.js";
+import { esc, urlSegura, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { mesclarBancas } from "../bancas.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
@@ -638,7 +638,7 @@ export function abrirAddQuestoes(app, estado, formato, opcoes = {}) {
             rerender(); // mostra o preview da prova
           } catch (e) {
             console.error(e);
-            setStatus(e && e.code === "IA_OFFLINE" ? "Conecte a IA (Gemini) para extrair." : "Não consegui extrair agora (servidor de IA ocupado ou texto inválido). Tente de novo em instantes.", "erro");
+            setStatus(e && e.code === "IA_OFFLINE" ? "Conecte a IA (Gemini) para extrair." : msgErro(e, "Não consegui extrair agora (servidor de IA ocupado ou texto inválido). Tente de novo em instantes."), "erro");
             el.disabled = false;
             el.textContent = "Extrair e revisar";
           }

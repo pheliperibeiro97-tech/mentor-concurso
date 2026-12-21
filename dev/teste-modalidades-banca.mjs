@@ -27,19 +27,16 @@ ok(M.temJurisprudencia(FONTE_JURIS), "temJurisprudencia detecta Súmula/STJ/STF/
 ok(!M.temJurisprudencia(FONTE_LEI), "temJurisprudencia retorna false para texto sem menção a tribunal ou súmula");
 ok(!M.temJurisprudencia(""), "temJurisprudencia retorna false para texto vazio");
 
-// 2. resolverModalidadesParaFonte — sem troca silenciosa
-{
-  const r1 = M.resolverModalidadesParaFonte(["jurisprudencial"], { comFonte: true, temJuris: false });
-  ok(r1.bloqueada === true && r1.modalidades.length === 0 && r1.removidas[0] === "jurisprudencial", "jurisprudencial única sem jurisprudência na fonte bloqueia sem trocar para mista");
-
-  const r2 = M.resolverModalidadesParaFonte(["jurisprudencial"], { comFonte: false, temJuris: false });
-  ok(r2.bloqueada === true && r2.modalidades.length === 0, "jurisprudencial única sem fonte bloqueia");
-
-  const r3 = M.resolverModalidadesParaFonte(["caso", "jurisprudencial"], { comFonte: true, temJuris: false });
-  ok(r3.bloqueada === false && r3.modalidades.length === 1 && r3.modalidades[0] === "caso" && r3.removidas[0] === "jurisprudencial", "seleção múltipla remove só jurisprudencial e informa em removidas");
-
-  const r4 = M.resolverModalidadesParaFonte(["jurisprudencial"], { comFonte: true, temJuris: true });
-  ok(r4.bloqueada === false && r4.modalidades[0] === "jurisprudencial" && r4.removidas.length === 0, "jurisprudencial disponível quando a fonte traz referência detectável");
+// 2. resolverModalidadesParaFonte: Onda 2 (material é base, não teto) nunca bloqueia nem remove.
+// A jurisprudencial pode cobrar entendimento consolidado do STF/STJ que o material não traz; a revisão da IA confere.
+for (const [mods, o, nome] of [
+  [["jurisprudencial"], { comFonte: true, temJuris: false }, "jurisprudencial única, fonte sem jurisprudência"],
+  [["jurisprudencial"], { comFonte: false, temJuris: false }, "jurisprudencial única sem fonte"],
+  [["caso", "jurisprudencial"], { comFonte: true, temJuris: false }, "seleção múltipla"],
+  [["jurisprudencial"], { comFonte: true, temJuris: true }, "fonte com jurisprudência"],
+]) {
+  const r = M.resolverModalidadesParaFonte(mods, o);
+  ok(r.bloqueada === false && r.removidas.length === 0 && r.modalidades.join() === mods.join(), `${nome}: mantém o pedido: ${JSON.stringify(r)}`);
 }
 
 // 3. temTrechoInterpretavel — regra verificável e proteção contra falsos positivos
@@ -106,13 +103,15 @@ ok(!M.temJurisprudencia(""), "temJurisprudencia retorna false para texto vazio")
   const r = Q.conferirItens([qInvalidaPos0, qInterpSemTrechoPos1, qCasoPos2], {
     formato: "mc", fonte: FONTE_LEI, dificuldade: "medio", planoModalidades: plano,
   });
-  ok(r.aceitos.length === 1, "associação posicional pré-filtro: apenas a posição 2 é aceita");
-  ok(r.aceitos[0].modalidadePedido === "caso" && r.aceitos[0].modalidadeVerificada === false, "posição 2 preserva modalidadePedido='caso' (orientação) sem deslocamento nem confiar na IA");
-  ok(r.descartados.some((d) => d.tipo === "formato") && r.descartados.some((d) => d.tipo === "modalidade"), "posição 0 cai por formato e posição 1 cai por modalidade interpretativa (sem deslocamento)");
+  // Onda 2: só o defeito mecânico (formato) derruba; modalidade não cumprida vira sinal para a revisão.
+  const pos2 = r.aceitos.find((q) => q.modalidadePedido === "caso"), pos1 = r.aceitos.find((q) => q.modalidadePedido === "interpretativa");
+  ok(r.aceitos.length === 2 && r.descartados.length === 1 && r.descartados[0].tipo === "formato", "associação posicional: a posição 0 cai por formato, as outras ficam: " + JSON.stringify(r.descartados));
+  ok(pos2 && pos2.modalidadeVerificada === false, "posição 2 preserva modalidadePedido='caso' (orientação) sem deslocamento nem confiar na IA");
+  ok(pos1 && (pos1.sinais || []).length > 0, "posição 1 (interpretativa sem trecho que permita interpretação) fica e leva sinal à revisão: " + JSON.stringify(pos1 && pos1.sinais));
   ok(Q.checagemFeita(true, { modalidadePedido: "caso" }).modalidade === "orientacao", "checagemFeita marca 'caso' como orientacao");
   ok(Q.checagemFeita(true, { modalidadePedido: "interpretativa" }).modalidade === "verificado_estrutural", "checagemFeita marca 'interpretativa' como verificado_estrutural");
-  ok(Q.checagemFeita(true, { modalidadePedido: "jurisprudencial" }).modalidade === "verificado_estrutural", "checagemFeita marca 'jurisprudencial' como verificado_estrutural");
-  ok(/fora da modalidade pedida/.test(Q.resumoDescartesQ(r.descartados)), "resumoDescartesQ informa descarte por modalidade");
+  ok(Q.checagemFeita(true, { modalidadePedido: "jurisprudencial" }).modalidade === "orientacao", "checagemFeita marca 'jurisprudencial' como orientação (a revisão da IA confere)");
+  ok(/fora da modalidade pedida/.test(Q.resumoDescartesQ([{ tipo: "modalidade", motivo: "x" }])), "resumoDescartesQ ainda sabe dizer descarte por modalidade (lotes antigos)");
 }
 
 // 5. Jurisprudencial: confere na fonte (trecho literal com jurisprudência + sem súmula/tribunal inventado)
@@ -150,8 +149,14 @@ ok(!M.temJurisprudencia(""), "temJurisprudencia retorna false para texto vazio")
     formato: "mc", fonte: FONTE_JURIS, dificuldade: "medio",
     planoModalidades: [{ modalidade: "jurisprudencial" }, { modalidade: "jurisprudencial" }, { modalidade: "jurisprudencial" }],
   });
-  ok(r.aceitos.length === 1 && r.aceitos[0].modalidadePedido === "jurisprudencial", "jurisprudencial aceita só quando trecho literal da fonte traz jurisprudência e não inventa tribunal");
-  ok(r.descartados.filter((d) => d.tipo === "modalidade").length === 2, "rejeita jurisprudencial apoiada em lei seca e jurisprudencial com tribunal inventado (TST)");
+  // Onda 2: nada cai por modalidade. A que cita o STJ apoiada em lei seca passa sem sinal mecânico (o código não
+  // julga se o STJ disse isso: a revisão da IA julga); a do TST cobra a mesma resposta da boa e cai por repetição.
+  const sinal = (q) => (q.sinais || []).length > 0;
+  ok(r.aceitos.length === 2 && r.descartados.length === 1 && r.descartados[0].tipo === "repeticao", "jurisprudenciais ficam, só a repetida cai: " + JSON.stringify(r.descartados));
+  ok(!r.descartados.some((d) => d.tipo === "modalidade"), "nenhum descarte por modalidade");
+  const semPrec = Q.conferirItens([{ ...qJurisFalsaApoioLei, enunciado: "Qual o prazo prescricional da pretensão de reparação civil?" }], {
+    formato: "mc", fonte: FONTE_JURIS, dificuldade: "medio", planoModalidades: [{ modalidade: "jurisprudencial" }] });
+  ok(semPrec.aceitos.length === 1 && sinal(semPrec.aceitos[0]), "jurisprudencial que não cita precedente nem súmula leva sinal à revisão: " + JSON.stringify(semPrec.aceitos[0]?.sinais));
 
   // Falsos positivos específicos em jurisprudenciaForaDaFonte (tipo + identificador exato, incluindo TJ/TRF/TRT)
   const fonteArt479 = "Art. 479 do Código Civil trata de resolução contratual. Segundo o STJ, a boa-fé orienta os contratos.";
@@ -298,6 +303,7 @@ ok(!M.temJurisprudencia(""), "temJurisprudencia retorna false para texto vazio")
     ] }),
   ];
   globalThis.fetch = async (url, o) => {
+    if (/professor revisor/.test(String(o && o.body))) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: [] }) }] } }] }), { status: 200 }); // Onda 4: revisão da IA no fim
     pedidosSF.push(String(o && o.body));
     return new Response(JSON.stringify(filaSF.shift()), { status: 200 });
   };
@@ -309,18 +315,15 @@ ok(!M.temJurisprudencia(""), "temJurisprudencia retorna false para texto vazio")
   ok(pedidosSF.every((p) => /5 alternativas cada/.test(p) && !/Cebraspe|CESPE|FGV|VUNESP|\bFCC\b/i.test(p)),
     "gerarQuestoesSemFonte pede 5 alternativas sem nome de banca (D5)");
 
-  // Jurisprudencial única indisponível lança MODALIDADE_INDISPONIVEL sem trocar silenciosamente
+  // Jurisprudencial única: gera (Onda 2), sem erro de modalidade indisponível.
   let errMod = null;
-  try {
-    await IA.gerarQuestoes(cfg, { texto: FONTE_LEI, contexto: "Civil", n: 2, modalidades: ["jurisprudencial"] });
-  } catch (e) { errMod = e; }
-  ok(errMod && errMod.code === "MODALIDADE_INDISPONIVEL", "gerarQuestoes rejeita jurisprudencial única sem referência na fonte (sem troca silenciosa)");
-
-  let errModSF = null;
-  try {
-    await IA.gerarQuestoesSemFonte(cfg, { assunto: "Civil", n: 2, modalidades: ["jurisprudencial"] });
-  } catch (e) { errModSF = e; }
-  ok(errModSF && errModSF.code === "MODALIDADE_INDISPONIVEL", "gerarQuestoesSemFonte rejeita jurisprudencial única (sem troca silenciosa)");
+  globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ questoes: [] }) }] } }] }), { status: 200 });
+  for (const f of [() => IA.gerarQuestoes(cfg, { texto: FONTE_LEI, contexto: "Civil", n: 1, modalidades: ["jurisprudencial"] }),
+    () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Civil", n: 1, modalidades: ["jurisprudencial"] })]) {
+    const l = Q.abrirLote();
+    try { await f(); } catch (e) { errMod = errMod || e; } finally { l.fechar(); }
+  }
+  ok(!errMod || errMod.code !== "MODALIDADE_INDISPONIVEL", "jurisprudencial única gera com e sem material: " + (errMod && errMod.code));
 
   globalThis.fetch = fetchAnt;
 }

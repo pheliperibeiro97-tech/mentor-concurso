@@ -26,23 +26,24 @@ const REAIS = [
   c("A prescrição de três anos para a reparação civil aplica-se a todas as formas de responsabilidade (subjetiva e objetiva)?", "Sim, o art. 206, § 3º, V, do Código Civil estabelece o prazo de três anos para a pretensão de reparação civil, sem distinguir a natureza da responsabilidade."),
 ];
 
-// 1) Os 10 reais: 4 (vai além) e 9 (art. 186 além do resumo) caem por falta de apoio; 7 repete o 2.
+// 1) Os 10 reais. Onda 2 (princípio 3, material é base e não teto): 4 (vai além) e 9 (art. 186, correto pelo
+// Código Civil, que o resumo não traz) FICAM, com sinal para a revisão da IA e marcados «conhecimento geral».
+// Só o 7 cai: repete o 2.
 const r = F.conferirFlashcards(REAIS, FONTE, 10);
 const idx = (lista) => lista.map((x) => REAIS.indexOf(x.card || x) + 1);
-ok(idx(r.descartados).includes(4), "cartão 4 (dano in re ipsa com o que a fonte não diz) descartado");
-ok(idx(r.descartados).includes(7), "cartão 7 (repete o 2: atividade de risco) descartado");
-ok(idx(r.descartados).includes(9), "cartão 9 (definição do art. 186 que o resumo não traz) descartado");
-ok(r.descartados.find((d) => REAIS.indexOf(d.card) === 6).motivo.startsWith("repete"), "o 7 sai como repetição");
-ok(/sem apoio/.test(r.descartados.find((d) => REAIS.indexOf(d.card) === 8).motivo), "o 9 sai por falta de apoio");
-ok(idx(r.aceitos).includes(1) && idx(r.aceitos).includes(3) && idx(r.aceitos).includes(6) && idx(r.aceitos).includes(8), "cartões bons ficam (1, 3, 6, 8)");
-ok(r.aceitos.length < 10, "a fonte curta não fecha 10 cartões");
+ok(idx(r.descartados).join() === "7" && r.descartados[0].motivo.startsWith("repete"), "só o 7 sai, como repetição: " + JSON.stringify(r.descartados.map((d) => d.motivo)));
+const c9 = r.aceitos.find((x) => REAIS.indexOf(x) === 8);
+ok(c9 && c9._sinais && c9._sinais.length === 1 && c9.alemDoMaterial === true, "o 9 fica com sinal e marcado além do material: " + JSON.stringify(c9 && c9._sinais));
+ok(!Object.keys(c9 || {}).includes("_sinais"), "o sinal não é enumerável (não vai ao banco)");
+ok([1, 3, 6, 8].every((k) => idx(r.aceitos).includes(k)), "cartões bons ficam (1, 3, 6, 8)");
+ok(!r.aceitos.find((x) => REAIS.indexOf(x) === 0)._sinais, "cartão apoiado no material não leva sinal");
 
 // 2) Trecho de apoio: tem de estar na fonte (reticências e acento tolerados; paráfrase não).
 ok(F.trechoNaFonte("a pretensão de reparação civil prescreve em três anos", FONTE), "trecho literal aceito");
 ok(F.trechoNaFonte("A PRETENSAO DE REPARACAO CIVIL prescreve em tres anos...", FONTE), "trecho sem acento e com reticências aceito");
 ok(!F.trechoNaFonte("o art. 186 define ato ilícito como ação ou omissão voluntária", FONTE), "trecho inventado recusado");
 const comTrecho = F.conferirFlashcards([c("Prazo da reparação civil?", "Três anos.", { trecho: "prescreve em três anos" }), c("Quem define ato ilícito?", "O art. 186.", { trecho: "art. 186 define ato ilícito por ação ou omissão voluntária" })], FONTE, 5);
-ok(comTrecho.aceitos.length === 1 && /trecho citado/.test(comTrecho.descartados[0].motivo), "cartão com trecho fora da fonte descartado");
+ok(comTrecho.aceitos.length === 2 && /trecho citado/.test(comTrecho.aceitos[1]._sinais[0]) && !comTrecho.aceitos[1].alemDoMaterial, "cartão com trecho fora da fonte fica com sinal (trecho errado não é «conhecimento geral»)");
 
 // 3) Artigo e número que a fonte não tem.
 ok(/art\. 944/.test(F.semApoio(c("Indenização?", "Mede-se pela extensão do dano (art. 944)."), FONTE)), "artigo ausente da fonte acusado");
@@ -123,4 +124,7 @@ pl = F.avaliarGeracao(ger, 2, "dificil");
 ok(pl.ok && pl.paraCriar.length === 2, "difícil com 2 pedidos e 2 difíceis: grava direto");
 
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
+
+// Onda 2: o descarte da revisão da IA tem nome próprio (não é «trazia o que a fonte não diz»).
+ok(F.resumoDescartes([{ motivo: "repete outro cartão (mesmo conceito)" }, { motivo: "revisão da IA: ADI 5953 declarou o inciso VIII inconstitucional" }]) === "1 repetia outro cartão; 1 tinha erro que a revisão da IA não conseguiu corrigir", "resumo nomeia o descarte da revisão da IA");
 console.log("teste-flashcards-fonte: tudo ok");

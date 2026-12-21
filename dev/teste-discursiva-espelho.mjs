@@ -79,10 +79,10 @@ ok(D.conferirDiscursiva({ enunciado: enunLegitimo, espelho: { ...espBase, itens:
   "conferirDiscursiva aceita 1 item no nível fácil");
 ok(!D.conferirDiscursiva({ enunciado: enunLegitimo, espelho: espBase }, { fonte: FONTE_CDC, nivel: "muito_dificil" }).ok,
   "conferirDiscursiva exige ao menos 3 itens no nível muito difícil");
-ok(!D.conferirDiscursiva({
+(() => { const r = D.conferirDiscursiva({
   enunciado: enunLegitimo,
   espelho: { ...espBase, itens: [{ titulo: "T1", esperado: "Resposta válida.", trecho: "Frase completamente inventada que não existe na fonte." }, espBase.itens[1]] },
-}, { fonte: FONTE_CDC, nivel: "medio" }).ok, "conferirDiscursiva barra trecho ausente da fonte quando há material");
+}, { fonte: FONTE_CDC, nivel: "medio" }); ok(r.ok && r.espelho.itens[0].alemDoMaterial && r.espelho.itens[0].trecho === "" && !r.espelho.itens[1].alemDoMaterial, "Onda 4 (princípio 3): trecho que não está na fonte não derruba; o item fica «além do material» e a citação falsa sai"); })();
 ok(D.conferirDiscursiva({
   enunciado: enunLegitimo,
   espelho: { ...espBase, itens: [{ titulo: "T1", esperado: "Explicar responsabilidade solidária.", trecho: "" }, { titulo: "T2", esperado: "Indicar as alternativas do consumidor.", trecho: "" }] },
@@ -101,9 +101,11 @@ ok(IA.itensEnfrentadosPct({ itens: [] }) === null && IA.itensEnfrentadosPct(null
 // 7. Integração ia-provider.js com fetch simulado (D5, retry limitado, espelho prévio na correção, fallback texto livre, regressões)
 const cfg = { iaProvider: "gemini", iaKey: "chave-teste", iaModelo: "gemini-3.1-flash-lite" };
 const corpos = [];
-let seq = 0;
+let seq = 0, revisoes = 0;
 globalThis.fetch = async (url, o) => {
   const body = String(o && o.body || "");
+  // Onda 4: a segunda leitura jurídica do espelho (revisor) responde «sem erros» e não entra na sequência.
+  if (/revisor jurídico/.test(body)) { revisoes++; return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ erros: [] }) }] } }] }), { status: 200 }); }
   corpos.push(body);
   seq++;
   // 1ª chamada: devolve enunciado vazando o espelho -> deve acionar retry (2ª chamada)
@@ -181,6 +183,7 @@ const rDisc = await IA.gerarPerguntaDiscursiva(cfg, {
 });
 ok(rDisc.enunciado === enunLegitimo && rDisc.espelho.itens.length === 2 && rDisc.geracao.tentativas === 2,
   "gerarPerguntaDiscursiva faz 1 retry após vazamento e retorna enunciado + espelho validado");
+ok(revisoes === 1 && rDisc.checagem && /segunda leitura/.test(rDisc.checagem.merito), "Onda 4: o espelho aprovado passa por uma segunda leitura jurídica e a checagem diz isso");
 ok(!/FGV|TJSP|VUNESP|CEBRASPE|FCC/i.test(corpos[0]), "prompt de discursiva não contém nomes de bancas (D5)");
 
 const rRed = await IA.gerarPerguntaDiscursiva(cfg, { contexto: "Administração Pública", texto: "", tipo: "redacao" });

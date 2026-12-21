@@ -23,9 +23,9 @@ const CORPO = Array.from({ length: 100 }, (_, i) => [titulo(i), ...Array.from({ 
   t("B com tópico: só as 3 seções do tópico", s.secoesUsadas === 3 && s.porTopico === true && (s.texto.match(/A usucapião aparece nesta seção/g) || []).length === 3, JSON.stringify({ u: s.secoesUsadas, p: s.porTopico }));
   t("B com tópico: nenhuma seção de fora (1.1 não entra)", !/\[Seção: 1\.1 Tema/.test(s.texto) && /\[Seção: 7\.1 Tema/.test(s.texto));
   t("B com tópico: na ordem do documento (7.1, 7.2, 7.3)", JSON.stringify(s.nomesSecoes.map((x) => x.split(" ")[0])) === '["7.1","7.2","7.3"]', JSON.stringify(s.nomesSecoes));
-  const sem = selecionarEscopoQuestoes(CORPO, {});
+  const sem = selecionarEscopoQuestoes(CORPO, { limite: 24000 }); // régua fixa: o algoritmo, não o valor do app (60 mil desde a Onda 4)
   t("B sem tópico: preenche até o limite como antes", sem.secoesUsadas > 3 && sem.porTopico === false && sem.texto.length <= 24000, String(sem.secoesUsadas));
-  const nenhum = selecionarEscopoQuestoes(CORPO, { topico: "Anticrese" });
+  const nenhum = selecionarEscopoQuestoes(CORPO, { topico: "Anticrese", limite: 24000 });
   t("B com tópico que nenhuma seção cita: preenche como sem tópico", nenhum.porTopico === false && nenhum.secoesUsadas === sem.secoesUsadas);
 }
 // ---- D-64b: Caso A (até 24 mil) com tópico -----------------------------------------------------------------
@@ -51,7 +51,7 @@ const PEQ = [
 // ---- Caso C (sem títulos, mais de 24 mil): continua a amostra ----------------------------------------------
 {
   const corrido = Array.from({ length: 400 }, (_, i) => `Frase corrida número ${i} sobre ${i % 50 === 7 ? "usucapião" : "temas gerais"} do direito civil.`).join(" ");
-  const s = selecionarEscopoQuestoes(corrido, { topico: "Usucapião" });
+  const s = selecionarEscopoQuestoes(corrido.repeat(3), { topico: "Usucapião", limite: 24000 });
   t("C: continua amostra (escolherPartes)", s.modoCobertura === "amostra" && s.texto.length <= 24000);
 }
 
@@ -62,7 +62,7 @@ const secaoTxt = (txt) => [{ rotulo: "anexo.txt", itens: [{ ref: 1, texto: txt }
 {
   const t20 = arquivo(20000), tr = fatiarSecoes(secaoTxt(t20));
   t("D-64d: 20 mil vira vários trechos", tr.length > 5, String(tr.length));
-  t("D-64d: nenhum trecho passa de 1,5 × 1.600", tr.every((x) => x.texto.length <= 2400), String(Math.max(...tr.map((x) => x.texto.length))));
+  t("D-64d: nenhum trecho passa de 1,5 × o tamanho do trecho (3.000 desde a Onda 4)", tr.every((x) => x.texto.length <= 4500), String(Math.max(...tr.map((x) => x.texto.length))));
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   t("D-64d: o texto continua literal e completo (só os espaços mudam)", norm(tr.map((x) => x.texto).join(" ")) === norm(t20));
   t("D-64d: rótulo com a parte", /^anexo\.txt \(parte 1 de \d+\)$/.test(tr[0].rotulo), tr[0].rotulo);
@@ -80,22 +80,24 @@ const tr = (n, tam, tipo = "material") => Array.from({ length: n }, (_, i) => ({
 const soma = (l) => l.reduce((a, x) => a + custoTrecho(x), 0);
 {
   t("custo = trecho + origem + 10", custoTrecho({ origem: "abc", trecho: "12345" }) === 18);
-  t("caberNoOrcamento para no 1º que não cabe (ordem preservada)", caberNoOrcamento([{ origem: "", trecho: "a".repeat(90) }, { origem: "", trecho: "b".repeat(50) }, { origem: "", trecho: "c" }], 120).length === 1);
+  // Onda 3c (B13): pula o que não cabe e segue; a ordem continua a da relevância.
+  { const r = caberNoOrcamento([{ origem: "", trecho: "a".repeat(90) }, { origem: "", trecho: "b".repeat(50) }, { origem: "", trecho: "c" }], 120); t("caberNoOrcamento pula o que não cabe e leva os seguintes que cabem (ordem preservada)", r.length === 2 && r[0].trecho[0] === "a" && r[1].trecho === "c"); }
+  { const r = caberNoOrcamento([{ origem: "", trecho: "g".repeat(50000) }, ...tr(5, 1000)], ORCAMENTO_TRECHOS_CHAT); t("B13: trecho enorme no alto da lista não deixa os de baixo de fora", r.length === 5 && r.every((x) => x.trecho[0] === "x")); }
   const mat = tr(6, 1500), guia = tr(2, 600, "guia");
-  t("teto dos anexos: 5.000 com material", tetoDosAnexos(mat) === TETO_ANEXOS_COM_MATERIAL);
-  t("teto dos anexos: 8.000 sem material (só guia ou nada)", tetoDosAnexos(guia) === ORCAMENTO_TRECHOS_CHAT && tetoDosAnexos([]) === ORCAMENTO_TRECHOS_CHAT);
-  const anexos = tr(8, 1500, "anexo");
+  t("teto dos anexos com material (24.000)", tetoDosAnexos(mat) === TETO_ANEXOS_COM_MATERIAL);
+  t("teto dos anexos sem material: o orçamento inteiro (40.000)", tetoDosAnexos(guia) === ORCAMENTO_TRECHOS_CHAT && tetoDosAnexos([]) === ORCAMENTO_TRECHOS_CHAT);
+  const anexos = tr(30, 1500, "anexo"); // Onda 3c: maior que o teto com material (24.000)
   const j = juntarAnexosEMaterial(anexos, [...mat, ...guia]);
   t("juntar: total cabe no orçamento único", soma(j) <= ORCAMENTO_TRECHOS_CHAT, String(soma(j)));
-  t("juntar: anexos não passam de 5.000 com material", soma(j.filter((x) => x.tipo === "anexo")) <= TETO_ANEXOS_COM_MATERIAL);
+  t("juntar: anexos não passam do teto com material", soma(j.filter((x) => x.tipo === "anexo")) <= TETO_ANEXOS_COM_MATERIAL);
   t("juntar: o material entra no que sobra", j.some((x) => x.tipo === "material"));
   t("juntar: anexos primeiro", j.findIndex((x) => x.tipo !== "anexo") === j.filter((x) => x.tipo === "anexo").length);
   const so = juntarAnexosEMaterial(anexos, guia);
-  t("juntar sem material: anexos usam até 8.000", soma(so.filter((x) => x.tipo === "anexo")) > TETO_ANEXOS_COM_MATERIAL && soma(so) <= ORCAMENTO_TRECHOS_CHAT);
+  t("juntar sem material: anexos usam até o orçamento inteiro", soma(so.filter((x) => x.tipo === "anexo")) > TETO_ANEXOS_COM_MATERIAL && soma(so) <= ORCAMENTO_TRECHOS_CHAT);
   const semApp = trechosDoChat(tr(6, 1500), guia, false), comApp = trechosDoChat(tr(6, 1500), guia, true);
   t("guia no orçamento: fora de pergunta sobre o app vem por último e não estoura", soma(semApp) <= ORCAMENTO_TRECHOS_CHAT && semApp.every((x, i, a) => x.tipo !== "guia" || a.slice(i).every((y) => y.tipo === "guia")), String(soma(semApp)));
   t("guia no orçamento: em pergunta sobre o app vem na frente", comApp[0].tipo === "guia" && soma(comApp) <= ORCAMENTO_TRECHOS_CHAT);
-  t("juntar: o corte de 10.000 nunca age (pedido ≤ 8.000)", soma(juntarAnexosEMaterial(tr(20, 1500, "anexo"), tr(20, 1500))) <= 8000);
+  t("juntar: o corte de segurança (48.000) nunca age (pedido ≤ 40.000)", soma(juntarAnexosEMaterial(tr(40, 1500, "anexo"), tr(40, 1500))) <= 40000);
 }
 
 // ---- D-64f/D-64g: guia, conjunto NOVO (critério fixado antes: direito 0/15) -----------------------------

@@ -124,8 +124,8 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 const roteiro = (s) => chamadas.map((x) => `${x.modelo.replace("gemini-", "")}/${x.chave}${x.web ? "/web" : ""}`).join(" → ") + (s ? ` (${s})` : "");
 const zerar = (r) => { chamadas = []; regra = r; mem.clear(); C.cota._zerar(); };
-const DUAS = { iaProvider: "gemini", iaKey: PRINC, iaKeyReserva: RES };
-const UMA = { iaProvider: "gemini", iaKey: PRINC };
+const DUAS = { iaProvider: "gemini", iaKey: PRINC, iaKeyReserva: RES, _esperasInsistir: [5, 5] };
+const UMA = { iaProvider: "gemini", iaKey: PRINC, _esperasInsistir: [5, 5] };
 
 // 1. Normal: principal, modelo leve.
 zerar(() => ({ ok: "ok" }));
@@ -220,7 +220,7 @@ ok(e && (e.cancelado || e.name === "AbortError") && Date.now() - t0 < 3000 && ch
 // 14. Mensagens antigas que mandavam o aluno trocar o modelo saíram.
 zerar(() => erro429("minuto", "0.1s"));
 e = null;
-try { await P.testarConexao(UMA); } catch (x) { e = x; }
+try { await P.testarConexao({ ...UMA, _esperasInsistir: [] }); } catch (x) { e = x; }
 const U = await import(pathToFileURL(resolve(aqui, "..", "src/util.js")).href);
 const txt = U.humanizarErroIA(e);
 ok(e && !/troque o modelo|gemini-2\.5-flash|Troque o modelo/i.test(txt + e.message), "429 sem saída: a mensagem não manda trocar o modelo · " + txt);
@@ -247,6 +247,33 @@ ok(chamadas[0].chave === "P" && chamadas[1].chave === "R" && chamadas[2].chave =
 zerar(({ chave }) => (chave === "P" ? erro429("dia") : { ok: "ok" }));
 await P.responderChat({ ...UMA, iaKeyReserva: PRINC, iaKeyTerceira: PRINC }, { pergunta: "Oi", fontes: [], web: false, perfil: "" }).catch(() => {});
 ok(!chamadas.some((x, i) => i > 0 && x.chave === "P" && chamadas[i - 1].chave === "P" && x.modelo === chamadas[i - 1].modelo), "a mesma chave colada em dois campos não é tentada duas vezes no mesmo modelo · " + roteiro());
+
+// 18. Onda 5 (§7, princípio 5): a escada INTEIRA em 503 → o sistema espera e percorre de novo, sozinho, com aviso.
+{
+  const avisos = [];
+  const antes = globalThis.window;
+  globalThis.window = { dispatchEvent: (ev) => avisos.push(ev.detail) };
+  globalThis.CustomEvent = globalThis.CustomEvent || class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } };
+  zerar(() => (!avisos.length ? resposta(503, { error: { code: 503, message: "high demand" } }) : { ok: "voltou" }));
+  const orig = globalThis.fetch;
+  const t0 = Date.now();
+  const p = P.testarConexao({ ...UMA, _esperasInsistir: [300, 300] });
+  r = await p.catch((x) => ({ erro: x }));
+  ok(r && r.ok && avisos.some((d) => d && d.motivo === "sobrecarga" && d.ms === 300) && Date.now() - t0 >= 300, "escada toda em 503: espera, percorre de novo e responde, com aviso de sobrecarga · " + JSON.stringify({ r: r && (r.erro ? String(r.erro.message) : r.ok), avisos }));
+  // Sem volta: duas insistências e só então o erro chega, com o motivo dizendo que o sistema insistiu.
+  avisos.length = 0;
+  zerar(() => resposta(503, { error: { code: 503, message: "high demand" } }));
+  e = null;
+  try { await P.testarConexao({ ...UMA, _esperasInsistir: [50, 50] }); } catch (x) { e = x; }
+  const modelos = new Set(chamadas.map((x) => x.modelo)).size;
+  ok(e && e.status === 503 && avisos.length === 2 && chamadas.length >= modelos * 3 && /insistir/.test(P.falhaDaIA(e).motivo), "503 sem volta: 3 passadas pela escada, 2 avisos, e o motivo diz que insisti · " + JSON.stringify({ avisos: avisos.length, chamadas: chamadas.length, modelos }));
+  // Cota do dia NÃO insiste (não é passageira).
+  avisos.length = 0;
+  zerar(() => erro429("dia"));
+  try { await P.testarConexao({ ...UMA, _esperasInsistir: [50, 50] }); } catch (_) {}
+  ok(!avisos.some((d) => d.motivo === "sobrecarga"), "cota do dia: não insiste (volta na virada)");
+  globalThis.window = antes; void orig;
+}
 
 console.log(erros.length ? `FALHAS (${erros.length} de ${total}):\n- ${erros.join("\n- ")}` : `Orquestrador de cota: ${total} verificações OK.`);
 process.exit(erros.length ? 1 : 0);

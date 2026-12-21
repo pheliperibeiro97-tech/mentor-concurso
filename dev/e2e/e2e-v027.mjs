@@ -363,6 +363,7 @@ for (const [w, h] of [[1366, 768], [390, 844]]) {
   if (w > 560) ok(`foco ${w}: cartão de questão largo (antes 560 px)`, m0.card >= 860, `${m0.card} px`);
   else ok(`foco ${w}: cartão ocupa a largura do celular`, m0.card >= w - 40, `${m0.card} px`);
   ok(`foco ${w}: enunciado só um degrau acima das alternativas (antes 48%)`, m0.enun / m0.alt <= 1.15, `${m0.enun} × ${m0.alt}`);
+  await p.locator(".fq-exib-btn").click(); await p.waitForTimeout(150); // Onda 3b: a letra fica dentro de «Exibição»
   await p.locator('[data-foco-fonte="1"]').click(); await p.waitForTimeout(150);
   const m1 = await medir();
   ok(`foco ${w}: A+ aumenta enunciado e alternativas juntos`, m1.enun > m0.enun && m1.alt > m0.alt && (w <= 560 || m1.pct === "110%"), `${m1.enun} × ${m1.alt} ${m1.pct || ""}`);

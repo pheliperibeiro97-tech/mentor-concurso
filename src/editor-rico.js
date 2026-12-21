@@ -1572,6 +1572,8 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
   ed._rtImport = {
     selecao: () => (selImport && ed.contains(selImport.startContainer) ? selImport : null),
     esquecer: () => { selImport = null; },
+    // Devolve o ponto guardado antes de uma janela (a escolha da origem rouba o foco e o descartaria).
+    guardar: (r) => { if (r && ed.contains(r.startContainer)) selImport = r; },
     inserirBlocos: (html, rg) => { let res = null; op(() => { res = inserirBlocosNoPonto(ed, html, rg); }); return res; },
     inserirChip: (id, titulo, rg) => { let res = null; op(() => { res = inserirChipNoPonto(ed, id, titulo, rg); }); return res; },
   };

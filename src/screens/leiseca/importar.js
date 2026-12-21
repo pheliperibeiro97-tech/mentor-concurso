@@ -11,6 +11,7 @@ import { CATALOGO_LEIS } from "../../legis.js";
 import { rotulos } from "./estado.js";
 import { normaDeRef } from "./leitor.js";
 import { CATEGORIAS_JURIS, datalistTribunais, tribunalPickerHTML, categoriaPickerHTML, topicoOptions, bindCascata, ligarTribunalPicker, ligarCategoriaPicker, sincronizarTribPicker } from "./pickers.js";
+import { msgErro } from "../../util.js";
 
 // Caixa ÚNICA de adição: digitar 1, colar várias (uma por linha) ou importar arquivo.
 function addPanelHTML(st, tipo, modo, r, texto = "", processando = false) {
@@ -813,7 +814,7 @@ export function abrirMarcarPQ(app, tipo) {
         try {
           estado.analise = await store.sugerirPQIA(tipo);
           toast(estado.analise.length ? `${plural(estado.analise.length, "referência sugerida", "referências sugeridas")} pela IA.` : "A IA não destacou nenhuma como alta incidência.");
-        } catch (e) { console.error(e); toast("A IA não conseguiu concluir agora. Tente de novo em instantes.", "erro"); }
+        } catch (e) { console.error(e); toast(msgErro(e, "A IA não conseguiu concluir agora. Tente de novo em instantes."), "erro"); }
         estado.sugerindo = false; rerender();
       },
       "pq-analisar": () => {

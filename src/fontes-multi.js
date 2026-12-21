@@ -55,12 +55,12 @@ function gruposDeIndicacoes(st) {
   return { lei, juris };
 }
 
-const TAM_TRECHO = 1600; // caracteres por trecho
-export const ORCAMENTO = 48000; // total que segue para a IA (questões, flashcards, mapa)
+const TAM_TRECHO = 3000; // caracteres por trecho (Onda 4, 5.4: eram 1.600)
+export const ORCAMENTO = 96000; // total que segue para a IA (questões, flashcards, mapa). Onda 4 (5.4): eram 48.000
 // v0.24l: o RESUMO leva TUDO o que foi marcado (sem amostra automática); o provedor resume em
 // partes. Com foco, entram todos os trechos que falam dele.
 export const ORCAMENTO_RESUMO = Infinity;
-export const TAM_PARTE = 6000; // um pedido de questões/flashcards
+export const TAM_PARTE = 24000; // um pedido de questões/flashcards. Onda 4 (5.4): eram 6.000
 
 const stripHTML = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
 
@@ -487,7 +487,7 @@ export function avisosDosArquivos(ids, arquivos = {}) {
 // `integral: true` (o RESUMO): todos os trechos de todas as fontes marcadas, na ordem; o foco NÃO
 // filtra, só orienta a ênfase da IA (decisão do usuário: o resumo leva o material inteiro).
 // Sem `integral` (questões, flashcards, mapa): o foco seleciona os trechos que falam dele.
-export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO, integral = false, semQuestoes = !integral } = {}) {
+export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, orcamento = ORCAMENTO, integral = false, semQuestoes = !integral, temaSeSemTeoria = false } = {}) {
   const catalogo = listarFontes(store);
   const extras = Object.entries(arquivos).map(([id, a]) => ({ id: "arq:" + id, tipo: "arquivo", titulo: a.nome, topicoId: null }));
   const fontes = ids.map((id) => catalogo.find((f) => f.id === id) || extras.find((f) => f.id === id)).filter(Boolean);
@@ -502,7 +502,17 @@ export async function montarEscopoMulti(store, ids, { foco = "", arquivos = {}, 
     }
     porFonte.push({ fonte: f, trechos });
   }
-  if (corte && !temTeoria(porFonte.flatMap((x) => x.trechos.map((t) => t.texto)).join("\n"))) throw erroSemTeoria();
+  if (corte && !temTeoria(porFonte.flatMap((x) => x.trechos.map((t) => t.texto)).join("\n"))) {
+    // Onda 4 (princípio 5): só sobraram questões de prova. Para questões e flashcards, quem pede (temaSeSemTeoria) recebe o
+    // TEMA, e o store gera por ele, sem levar à IA nada da prova. Mapa e resumo continuam avisando.
+    if (temaSeSemTeoria) {
+      const st = store.get ? store.get() : {};
+      const nomes = [...new Set(fontes.map((f) => ((st.topicos || []).find((t) => t.id === f.topicoId) || {}).nome).filter(Boolean))];
+      const tema = String(foco || "").trim() || nomes.join("; ");
+      if (tema) return { modo: "multi", texto: "", semTeoria: true, tema, fonteIds: ids, avisos: {}, fonte: { titulo: `Tema: ${tema}`, fontes: fontes.map((f) => f.titulo) } };
+    }
+    throw erroSemTeoria();
+  }
   const vazias = porFonte.filter((x) => !x.trechos.length).map((x) => x.fonte.titulo);
   let escolhidos, semRelevancia;
   if (integral) {

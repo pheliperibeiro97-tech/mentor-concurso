@@ -1,21 +1,23 @@
-// CONFERÊNCIA ESTRUTURAL das questões geradas pela IA (múltipla escolha e Certo/Errado), sem
-// chamada extra. É obrigatória: o que não passa não é gravado, e a falta é dita a quem pediu.
-//
-// O que ela garante: formato, uma só alternativa marcada como correta, alternativas distintas,
-// trecho de apoio presente na fonte, nenhum artigo/súmula/lei que a fonte não traga, nenhuma
-// repetição no lote, quantidade e (no C/E) equilíbrio entre certos e errados; também filtra
-// casos de desequilíbrio de extensão acima dos limiares (múltipla escolha).
-// O que ela NÃO garante: o mérito, que a citação sustente o gabarito, que nenhuma outra alternativa
-// seja defensável, a correção jurídica nem que o nível pedido tenha sido atingido. Por isso nada aqui se chama «conferida».
+// CONFERÊNCIA MECÂNICA das questões geradas pela IA (múltipla escolha e Certo/Errado), sem chamada
+// extra. Só o que é mecânico e objetivo derruba a questão (princípio 3 do app/CLAUDE.md): formato, uma
+// só alternativa correta, alternativas distintas, a correta visivelmente maior, cópia de questão do
+// material, repetição e (no C/E) equilíbrio entre certos e errados.
+// Onda 2 (20/12/2026): o material é BASE, não teto. Trecho que não está escrito igual na fonte, artigo
+// que a fonte não traz e jurisprudência de fora deixaram de derrubar a questão: viram SINAIS que vão
+// à revisão da IA (src/revisao-ia.js), que confere a correção jurídica e corrige o que achar.
 // Puro: usado pelo ia-provider, pelo store e pelos testes.
 import { normalizar, radicais, jaccard, contido } from "./flashcards-fonte.js";
 import { normalizarDificuldade } from "./niveis.js";
 import { semComplementos } from "./complementos.js";
 import { temJurisprudencia, jurisprudenciaForaDaFonte, temTrechoInterpretavel, MODALIDADES_VERIFICAVEIS } from "./modalidades-banca.js";
+import { resumoRevisaoIA } from "./revisao-ia.js";
 
 export const ALTERNATIVAS_MC = 4;
-export const MAX_ITENS_POR_CHAMADA = 25;
-export const MAX_CHAMADAS_POR_LOTE = 10;
+// Onda 2: cada questão traz agora a justificativa completa e o porquê de cada alternativa. Com 25 por
+// pedido a resposta passava do limite de saída e vinha cortada; 8 cabem com folga.
+export const MAX_ITENS_POR_CHAMADA = 8;
+// Teto contra laço infinito (pediu N, recebe N: o sistema pede de novo sozinho). Não é economia.
+export const MAX_CHAMADAS_POR_LOTE = 40;
 
 // Divisor puro (evita dependência circular com store.js).
 const dividirAlvo = (total, partes) => {
@@ -218,6 +220,8 @@ export function lerQuestao(q) {
   const brutas = Array.isArray(q.alternativas) ? q.alternativas : [];
   const objetos = brutas.some((a) => a && typeof a === "object");
   const alternativas = brutas.map((a) => limparAlternativa(a && typeof a === "object" ? a.texto : a));
+  // O porquê de cada alternativa (Onda 2, decisão 1 do usuário): fica preso a ela no embaralhamento.
+  const porques = brutas.map((a) => (a && typeof a === "object" ? String(a.porque || "").trim() : ""));
   let corretas;
   if (objetos) corretas = brutas.map((a, i) => (a && (a.certa === true || a.certa === "true") ? i : -1)).filter((i) => i >= 0);
   else { const i = lerIndice(q.correta, brutas.length); corretas = i === null ? [] : [i]; }
@@ -225,6 +229,7 @@ export function lerQuestao(q) {
     enunciado: String(q.enunciado || "").trim(), alternativas, corretas,
     gabarito: corretas.length === 1 ? corretas[0] : null,
     trecho: String(q.trecho || "").trim(), justificativa: String(q.justificativa || "").trim(), regras: lerRegras(q.regras),
+    porques: porques.some(Boolean) ? porques : [], alemDoMaterial: q.alemDoMaterial === true || q.alemDoMaterial === "true",
   };
 }
 const lerRegras = (r) => (Array.isArray(r) ? r : []).map((x) => String(x ?? "").trim()).filter(Boolean);
@@ -235,6 +240,7 @@ export function lerItemCE(x) {
     afirmacao: String(x.afirmacao || "").trim(),
     certo: g === "certo" ? true : g === "errado" ? false : null,
     trecho: String(x.trecho || "").trim(), justificativa: String(x.justificativa || "").trim(), regras: lerRegras(x.regras),
+    alemDoMaterial: x.alemDoMaterial === true || x.alemDoMaterial === "true",
   };
 }
 
@@ -298,16 +304,15 @@ export function normasForaDaFonte(texto, fonte) {
   return [...normas(texto)].filter((x) => !nums.has(x.replace(/\D/g, "")));
 }
 
-// Motivo de falta de apoio, ou "". `texto` é o que a questão afirma como verdadeiro.
-function semApoio(trecho, texto, fonte) {
-  fonte = semComplementos(fonte); // Etapa 5 (§13.4): complemento da IA não é apoio
-  if (!trecho) return "não indicou o trecho de apoio";
-  if (!trechoLiteral(trecho, fonte)) return "o trecho de apoio não está na fonte";
+// Sinais para a revisão da IA (não derrubam a questão). `texto` é o que a questão afirma como verdadeiro.
+// Antes eram motivo de descarte: puniam a questão correta que vai além do material (princípio 3).
+export function sinaisDeApoio(trecho, texto, fonte) {
+  fonte = semComplementos(fonte);
+  const s = [];
+  if (trecho && !trechoLiteral(trecho, fonte)) s.push("o trecho indicado não está escrito assim no material");
   const fora = normasForaDaFonte(texto, fonte);
-  if (fora.length) return `cita ${fora.join(", ")}, que a fonte não traz`;
-  const a = radicais(trecho), b = radicais(texto);
-  if (a.length >= 3 && b.length >= 3 && contido(a, b) < 0.2) return "o trecho de apoio trata de outro ponto";
-  return "";
+  if (fora.length) s.push(`cita ${fora.join(", ")}, que o material não traz: confira se está certo`);
+  return s;
 }
 
 // ---------- repetição ----------
@@ -451,40 +456,27 @@ export function conferirItens(brutos, {
     if (d) { fora("formato", d); continue; }
     if (!ce && corretaMaisLonga(q)) { fora("tamanho", "a alternativa correta ficou muito mais longa que as erradas"); continue; }
     let afirma = "";
+    const sinais = [];
     if (fonte !== null) {
       // No item errado, a afirmação traz o erro de propósito: o apoio é da justificativa.
       afirma = ce ? (q.certo ? q.afirmacao + " " + q.justificativa : q.justificativa) : q.enunciado + " " + q.alternativas[q.gabarito] + " " + q.justificativa;
-      const s = semApoio(q.trecho, afirma, fonte);
-      if (s) { fora("fonte", s); continue; }
+      sinais.push(...sinaisDeApoio(q.trecho, afirma, fonte));
       if (!ce && copiaDoMaterial(q, fonte)) { fora("copia", "copia uma questão que já está no material"); continue; }
-      if (precisa > 1) {
-        // No C/E a afirmação É a regra, por natureza: lá não se aplica a regra entregue no enunciado.
-        const tem = regrasDistintas(q.regras, fonte, ce ? "" : q.enunciado);
-        if (tem < precisa) { fora("nivel", `o nível pedido combina ${precisa} pontos do conteúdo e a questão declara ${tem} que a pessoa precise saber`); continue; }
-      }
     }
-    // Conferência estrutural de modalidade (somente para `interpretativa` e `jurisprudencial`).
-    if (modAtribuida === "interpretativa" && fonte !== null) {
-      if (!temTrechoInterpretavel(ce ? q.afirmacao : q.enunciado, fonte, { ce, trechoLiteralFn: trechoLiteral })) {
-        fora("modalidade", "questão interpretativa sem trecho literal delimitado da fonte no enunciado");
-        continue;
-      }
+    // Modalidade: orientação de geração. Interpretativa sem trecho e jurisprudencial sem precedente viram
+    // sinal para a revisão da IA (antes derrubavam a questão e bloqueavam a jurisprudencial).
+    if (modAtribuida === "interpretativa" && fonte !== null && !temTrechoInterpretavel(ce ? q.afirmacao : q.enunciado, fonte, { ce, trechoLiteralFn: trechoLiteral })) {
+      sinais.push("pedida como interpretativa, mas o enunciado não traz um trecho para interpretar");
     } else if (modAtribuida === "jurisprudencial") {
-      if (fonte === null || !temJurisprudencia(q.trecho)) {
-        fora("modalidade", "questão jurisprudencial sem referência jurisprudencial no trecho da fonte");
-        continue;
-      }
-      const jFora = jurisprudenciaForaDaFonte(afirma, fonte);
-      if (jFora.length) {
-        fora("modalidade", `cita ${jFora.join(", ")}, que a fonte não traz`);
-        continue;
-      }
+      if (!temJurisprudencia(`${q.trecho} ${afirma} ${ce ? q.afirmacao : q.enunciado}`)) sinais.push("pedida como jurisprudencial, mas não cita precedente nem súmula");
+      const jFora = fonte !== null ? jurisprudenciaForaDaFonte(afirma, fonte) : [];
+      if (jFora.length) sinais.push(`cita ${jFora.join(", ")}, que o material não traz: confira se está certo`);
     }
+    if (sinais.length) q.sinais = sinais;
     const igual = [...jaAceitos, ...validos].map((x) => repeteItem(fato(q), fato(x))).find(Boolean);
     if (igual) { fora("repeticao", igual); continue; }
     if (jaExiste(fato(q), existentes)) { fora("repeticao", "repete uma questão que já existe"); continue; }
-    // Justificativa que cita letra ficaria falsa depois de embaralhar.
-    if (!ce && LETRA.test(q.justificativa)) q.justificativa = "";
+    // Justificativa que cita letra: antes era APAGADA (B1). Agora a letra é reescrita no embaralhamento.
     if (modAtribuida) {
       q.modalidadePedido = modAtribuida;
       q.modalidadeVerificada = MODALIDADES_VERIFICAVEIS.has(modAtribuida);
@@ -495,11 +487,28 @@ export function conferirItens(brutos, {
   return { aceitos: cons.aceitos, extras: cons.extras, descartados: [...descartados, ...cons.descartados] };
 }
 
-// Embaralha as alternativas e acompanha a correta. `sorteio` injetável para teste.
+// Embaralha as alternativas e acompanha a correta, o porquê de cada uma e as letras citadas nos textos
+// («a alternativa B está errada» passa a dizer a letra nova). `sorteio` injetável para teste.
 export function embaralhar(q, sorteio = Math.random) {
   const ordem = q.alternativas.map((_, i) => i);
   for (let i = ordem.length - 1; i > 0; i--) { const j = Math.floor(sorteio() * (i + 1)); [ordem[i], ordem[j]] = [ordem[j], ordem[i]]; }
-  return { ...q, alternativas: ordem.map((i) => q.alternativas[i]), gabarito: ordem.indexOf(q.gabarito) };
+  const letras = (t) => trocarLetras(t, ordem);
+  const porques = Array.isArray(q.porques) && q.porques.length === q.alternativas.length ? ordem.map((i) => letras(q.porques[i])) : q.porques;
+  return {
+    ...q, alternativas: ordem.map((i) => q.alternativas[i]), gabarito: ordem.indexOf(q.gabarito),
+    ...(q.justificativa ? { justificativa: letras(q.justificativa) } : {}),
+    ...(porques ? { porques } : {}),
+  };
+}
+// «alternativa A», «letra (b)», «as alternativas A e C», «item D»: troca a letra antiga pela nova.
+// `ordem[novo] = antigo`. Só letras dentro do número de alternativas, só depois de uma dessas palavras.
+const LETRAS = "ABCDE";
+export function trocarLetras(texto, ordem) {
+  const t = String(texto || "");
+  if (!t || !Array.isArray(ordem)) return t;
+  const nova = (l) => { const ant = LETRAS.indexOf(l.toUpperCase()); const n = ordem.indexOf(ant); return ant < 0 || n < 0 ? l : (l === l.toUpperCase() ? LETRAS[n] : LETRAS[n].toLowerCase()); };
+  return t.replace(/\b(alternativas?|op[çc][ãa]o|op[çc][õo]es|letras?|itens?|assertivas?)((?:\s*(?:,|e|ou)?\s*["«(]?[A-Ea-e]\b[»")]?)+)/g, (m, palavra, resto) =>
+    palavra + resto.replace(/([A-Ea-e])\b/g, (x, l) => (LETRAS.indexOf(l.toUpperCase()) < ordem.length ? nova(l) : l)));
 }
 
 // ---------- lote ----------
@@ -547,6 +556,7 @@ export function resumoDescartesQ(descartados) {
   if (k("copia")) p.push(pl(k("copia"), "copiada de questão que já está no material", "copiadas de questão que já está no material"));
   if (k("numero")) p.push(pl(k("numero"), "que dependia de número de artigo, prazo ou percentual", "que dependiam de número de artigo, prazo ou percentual"));
   if (k("revisao_cega")) p.push(pl(k("revisao_cega"), "substituída após revisão cruzada heurística", "substituídas após revisão cruzada heurística"));
+  if (k("revisao")) p.push(pl(k("revisao"), "refeita porque a revisão da IA achou erro sem conserto", "refeitas porque a revisão da IA achou erro sem conserto"));
   return p.join("; ");
 }
 
@@ -557,7 +567,9 @@ export const checagemFeita = (comFonte, { modalidadePedido = null } = {}) => ({
   citacaoSustentaGabarito: "não verificado", merito: "não verificado",
   ...(modalidadePedido ? { modalidade: MODALIDADES_VERIFICAVEIS.has(modalidadePedido) ? "verificado_estrutural" : "orientacao" } : {}),
 });
-export const limiteChecagem = (comFonte = true) => (comFonte
+export const limiteChecagem = (comFonte = true, revisada = false) => (revisada
+  ? "Passou por filtros de formato, repetição e extensão das alternativas, e a revisão da IA confere o gabarito e a correção jurídica. A IA também erra: na dúvida, pergunte."
+  : comFonte
   ? "A checagem automática aplica filtros de formato, repetição e extensão das alternativas e verifica a presença da citação na fonte. Ela não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido."
   : "A checagem automática aplica filtros de formato, repetição e extensão das alternativas. Ela não confirma o mérito, o gabarito, a correção jurídica nem o nível pedido.");
 
@@ -568,12 +580,20 @@ export function registroDoLote(conferencias) {
   const modelos = [...new Set(ch.map((c) => c.modelo).filter(Boolean))];
   const pedido = (conferencias.find((c) => c.modeloPedido) || {}).modeloPedido || "";
   const revCega = [...conferencias].reverse().find((c) => c && c.revisaoCega)?.revisaoCega || null;
+  // Revisão da IA que corrige (Onda 2): soma as rodadas do lote.
+  const revs = conferencias.map((c) => c && c.revisaoIA).filter(Boolean);
+  const revisaoIA = revs.length ? revs.reduce((a, r) => ({
+    executada: a.executada || !!r.executada,
+    confirmadas: a.confirmadas + (r.confirmadas || 0), corrigidas: a.corrigidas + (r.corrigidas || 0),
+    descartadas: a.descartadas + (r.descartadas || 0), naoRevisadas: a.naoRevisadas + (r.naoRevisadas || 0),
+  }), { executada: false, confirmadas: 0, corrigidas: 0, descartadas: 0, naoRevisadas: 0 }) : null;
   return {
     checagem: checagemFeita(conferencias.length > 0 && conferencias.every((c) => c.comFonte)),
     modeloPedido: pedido, modelos, trocou: !!pedido && modelos.some((m) => m !== pedido),
     pedidosIA: ch.length, correcoes: conferencias.filter((c) => c.corrigiu).length,
     ms: soma("ms"), entrada: soma("entrada"), saida: soma("saida"),
     ...(revCega ? { revisaoCega: revCega } : {}),
+    ...(revisaoIA ? { revisaoIA } : {}),
   };
 }
 
@@ -618,7 +638,7 @@ export function situacaoLote(r) {
   if (!r) return "";
   const fim = r.questoes < r.pedidas ? `Geração concluída em parte: ${r.questoes} de ${r.pedidas}.` : "Geração concluída.";
   const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
-  return [fim, cob, avisoTroca(r), limiteChecagem(comFonteNoLote(r))].filter(Boolean).join(" ");
+  return [fim, cob, avisoTroca(r), limiteChecagem(comFonteNoLote(r), !!(r.revisaoIA && r.revisaoIA.executada))].filter(Boolean).join(" ");
 }
 // Texto transparente sobre o que a IA recebeu (P45): nunca afirma "texto inteiro" ou "material inteiro"
 // quando houve remoção de sumário, retirada de questões de prova reconhecidas ou corte por seleção.
@@ -714,7 +734,9 @@ export function blocosDetalheLote(r) {
   const s = Math.max(1, Math.round(r.ms / 1000));
   const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
   const cobTxt = [cob, !r.cobertura && r.questoesRetiradas ? "As questões de prova reconhecidas no material não foram enviadas à IA." : ""].filter(Boolean).join(" ");
-  const revTxt = [resumoRevisaoCegaLote(r.revisaoCega), limiteChecagem(comFonteNoLote(r)), "Em caso de dúvida, confira o gabarito na fonte."].filter(Boolean).join(" ");
+  const revTxt = r.revisaoIA
+    ? [resumoRevisaoIA(r.revisaoIA), limiteChecagem(comFonteNoLote(r), !!r.revisaoIA.executada)].filter(Boolean).join(" ")
+    : [resumoRevisaoCegaLote(r.revisaoCega), limiteChecagem(comFonteNoLote(r)), "Em caso de dúvida, confira o gabarito na fonte."].filter(Boolean).join(" ");
   const gerTxt = [avisoTroca(r), `${pl(r.pedidosIA, "resposta", "respostas")} da IA, ${s} s.`].filter(Boolean).join(" ");
   return [
     cobTxt ? { rotulo: "Cobertura", texto: cobTxt } : null,
@@ -727,8 +749,8 @@ export function detalheLote(r) {
   const s = Math.max(1, Math.round(r.ms / 1000));
   const cob = r.cobertura ? coberturaLote(r.cobertura, r.questoesRetiradas) : partesLidas(r.partes);
   const troca = avisoTroca(r);
-  const lim = limiteChecagem(comFonteNoLote(r));
-  const rev = resumoRevisaoCegaLote(r.revisaoCega);
+  const lim = limiteChecagem(comFonteNoLote(r), !!(r.revisaoIA && r.revisaoIA.executada));
+  const rev = r.revisaoIA ? resumoRevisaoIA(r.revisaoIA) : resumoRevisaoCegaLote(r.revisaoCega);
   return [
     cob,
     troca,

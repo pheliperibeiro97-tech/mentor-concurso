@@ -2,6 +2,7 @@
 // gerar flashcards/questões a partir dele) e gerar+abrir a partir de uma fonte.
 import { abrirMapaMental, toast, avisoIA, pedirNumero, plural, abrirJanela, skeletonDoc, comOcupado } from "./ui.js";
 import { icone } from "./icones.js";
+import { msgErro } from "./util.js";
 
 // Abre um mapa já salvo com as ações completas. opts.editar abre direto no modo de edição.
 export async function abrirMapaCompleto(store, app, mapa, opts = {}) {
@@ -27,6 +28,7 @@ export async function abrirMapaCompleto(store, app, mapa, opts = {}) {
           const r = await pedirNumero("Quantos flashcards a IA deve gerar deste mapa?", { padrao: 8, min: 1, max: 30, nivel: true });
           if (!r) return;
           const rot = `do mapa “${(mapa.titulo || "mapa").slice(0, 40)}”`;
+          await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
           const lote = store.iniciarLoteGeracao(rot);
           const fc = await comOcupado(() => store.gerarFlashcardsDeMapa(mapa.id, r.n, r.dificuldade), { msg: "Gerando flashcards com a IA…" });
           store.encerrarLoteGeracao();
@@ -43,6 +45,7 @@ export async function abrirMapaCompleto(store, app, mapa, opts = {}) {
           if (!r) return;
           const ce = r.formato === "ce";
           const rot = `do mapa “${(mapa.titulo || "mapa").slice(0, 40)}”`;
+          await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
           const lote = store.iniciarLoteGeracao(rot);
           const qs = await comOcupado(() => (ce ? store.gerarQuestoesCEDeMapa(mapa.id, r.n, r.dificuldade) : store.gerarQuestoesDeMapa(mapa.id, r.n, r.dificuldade)), { msg: ce ? "Gerando itens Certo/Errado com a IA…" : "Gerando questões com a IA…" });
           store.encerrarLoteGeracao();
@@ -79,6 +82,6 @@ export async function gerarEAbrirMapa(store, app, gerar) {
   } catch (e) {
     carreg.fechar();
     console.error(e);
-    toast("Não consegui gerar o mapa agora. Tente de novo.", "erro");
+    toast(msgErro(e, "Não consegui gerar o mapa agora. Tente de novo."), "erro");
   }
 }

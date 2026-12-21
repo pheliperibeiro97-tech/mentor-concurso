@@ -1,11 +1,11 @@
 // SELEÇÃO DE ESCOPO E CAPÍTULOS POR RELEVÂNCIA (P45) — módulo puro.
 //
 // Decide o que vai para a IA na geração de questões (MC e C/E) com fonte:
-// - Até LIMITE_ESCOPO_INTEIRO_QUESTOES (24.000 chars): envia toda a teoria aproveitável em 1 bloco.
-// - Acima de 24.000 chars com capítulos/seções reconhecíveis: escolhe capítulos inteiros por
+// - Até LIMITE_ESCOPO_INTEIRO_QUESTOES (60.000 chars): envia toda a teoria aproveitável em 1 bloco.
+// - Acima disso, com capítulos/seções reconhecíveis: escolhe capítulos inteiros por
 //   relevância local (foco/tópico, título, matéria cobrável, menos usados), reordena na ordem do
 //   documento, preserva caminho de títulos sanitizado por D5 e marca cortes entre não contíguos.
-// - Acima de 24.000 chars sem títulos reconhecíveis: fallback para trechos espalhados (amostra).
+// - Acima disso, sem títulos reconhecíveis: fallback para trechos espalhados (amostra).
 //
 // Limitação explícita: tanto a remoção de questões de prova reconhecidas (separarQuestoes /
 // tirarConhecidas) quanto a sanitização D5 de rótulos são FILTROS HEURÍSTICOS — podem não
@@ -16,9 +16,10 @@ import { termosDoFoco, pontuar } from "./relevancia.js";
 import { semBanca } from "./questoes-conferencia.js";
 import { temJurisprudencia } from "./modalidades-banca.js";
 
-// Limite operacional conservador para 1 lote inteiro de questões (≈ 6.800–7.000 tokens de fonte).
-// Não é o teto da janela do modelo: foi escolhido para caber na cota gratuita e na 2ª chamada revisora.
-export const LIMITE_ESCOPO_INTEIRO_QUESTOES = 24000;
+// Quanto do material vai inteiro num lote de questões (≈ 17 mil tokens de fonte). Onda 4 (5.1, princípio 2): eram
+// 24.000 «para caber na cota gratuita», mas o limite real do plano grátis é de ritmo, não de tamanho; a revisão da IA
+// leva só o trecho de cada item. Acima disto, capítulos inteiros por relevância, como antes.
+export const LIMITE_ESCOPO_INTEIRO_QUESTOES = 60000;
 
 export const MARCADOR_OMISSAO_SECAO = "[... trecho omitido entre seções ...]";
 export const MARCADOR_OMISSAO_TRECHO = "[... trecho omitido ...]";

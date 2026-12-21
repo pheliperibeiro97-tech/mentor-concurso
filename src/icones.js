@@ -27,6 +27,7 @@ import circlePause from "lucide-static/icons/circle-pause.svg?raw";
 import rocket from "lucide-static/icons/rocket.svg?raw";
 // Selos de origem
 import bookOpen from "lucide-static/icons/book-open.svg?raw";
+import shieldCheck from "lucide-static/icons/shield-check.svg?raw"; // Onda 2: selo "Revisada pela IA"
 import bot from "lucide-static/icons/bot.svg?raw";
 import notebookPen from "lucide-static/icons/notebook-pen.svg?raw";
 import timer from "lucide-static/icons/timer.svg?raw"; // redesign C13: CTA «Ver sessão»
@@ -108,6 +109,7 @@ import circleCheck from "lucide-static/icons/circle-check.svg?raw";
 import bandage from "lucide-static/icons/bandage.svg?raw";
 // Frente 66 (D-66d): tela cheia = os 4 cantos (maximize/minimize); «página inteira» do leitor = proportions.
 import maximize from "lucide-static/icons/maximize.svg?raw";
+import ic_monitor from "lucide-static/icons/monitor.svg?raw"; // Onda 3b: «Exibição» do foco
 import proportions from "lucide-static/icons/proportions.svg?raw";
 // Cross-cutting (chat, store, marcação, main)
 import send from "lucide-static/icons/send.svg?raw";
@@ -231,6 +233,7 @@ const MAPA = {
   "circle-pause": circlePause,
   rocket,
   "book-open": bookOpen,
+  "shield-check": shieldCheck,
   bot,
   "notebook-pen": notebookPen,
   timer,
@@ -380,6 +383,7 @@ const MAPA = {
   "file-plus": ic_filePlus,
   "folder-plus": ic_folderPlus,
   "panel-left": ic_panelLeft,
+  monitor: ic_monitor,
   "message-square-quote": ic_messageSquareQuote,
   "pilcrow": ic_pilcrow,
   "baseline": ic_baseline,

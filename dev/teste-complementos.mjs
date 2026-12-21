@@ -53,7 +53,7 @@ for (const prof of ["rapida", "equilibrado", "explicativo", "completo"]) {
   ok(sys.includes("nunca <b>Atenção:</b> nem <b>Importante:</b> em <aside>") && sys.includes("nunca vai em <aside>"), prof + ": D-5m Atenção nunca em <aside>");
   ok(us.includes("cada uma em <blockquote> começando com <b>Atenção:</b> (nunca em <aside>)"), prof + ": D-5m pegadinhas em <blockquote>");
   // Frente 60 (P5, D-5o): pegadinha compara só o que está no conteúdo; termo consagrado pode; o de fora vai para «Contexto»
-  ok(us.includes("Cada pegadinha compara pontos que ESTÃO no conteúdo") && us.includes("pode usar o nome técnico consagrado") && us.includes("não entra no <blockquote> de Atenção; se ajudar, vai num complemento <aside> com <b>Contexto:</b>"), prof + ": P5 regra nova da forma «Pegadinhas»");
+  ok(us.includes("Cada pegadinha compara pontos que ESTÃO no conteúdo") && us.includes("pode usar o nome técnico consagrado") && us.includes("não entra no <blockquote> de Atenção; a pegadinha clássica do tema que o conteúdo não traz também vale e vai, sinalizada, num complemento <aside> com <b>Contexto:</b>"), prof + ": P5 regra da forma «Pegadinhas» (Onda 4, 2.11: a clássica do tema entra, sinalizada)");
   ok(sys.includes("ela compara só o que ESTÁ no conteúdo") && sys.includes("não entra nela (se ajudar, vai num <aside> com <b>Contexto:</b>)"), prof + ": P5 restrição na regra (5), a caixa Atenção");
   // Frente 60 (P6): com mais de uma parte, cada pedido avisa que a IA vê só aquela parte
   const aviso = "Você vê só esta parte do material: não afirme que o material não trata de um assunto";

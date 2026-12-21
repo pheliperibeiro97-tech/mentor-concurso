@@ -7,16 +7,18 @@
 //
 // Puro (sem DOM, sem store): testado em dev/teste-chat-contexto.mjs.
 
+// Onda 3c (README 5.7, princípio 2): a memória era de 8 falas de 1.200 caracteres; a resposta longa do próprio
+// Mentor era cortada e ele «esquecia» o que acabara de explicar. Agora 20 falas, 6.000 cada, 30.000 no total.
 export const LIMITES = Object.freeze({
-  mensagens: 8, // falas recentes (aluno + Mentor) na conversa enviada
-  charsMsg: 1200, // teto de cada fala
-  charsConversa: 6000, // teto do conjunto
-  charsResumo: 600, // resumo do início (só os pedidos do aluno, encurtados)
+  mensagens: 20, // falas recentes (aluno + Mentor) na conversa enviada
+  charsMsg: 6000, // teto de cada fala
+  charsConversa: 30000, // teto do conjunto
+  charsResumo: 1500, // resumo do início (só os pedidos do aluno, encurtados)
   charsNota: 160, // cada nota de ação («[no app: …]»)
   notasPorFala: 3,
-  roteadorFalas: 4, // o roteador vê só as últimas falas, para resolver «isso», «refaça», «agora 10»
-  roteadorCharsFala: 300,
-  roteadorChars: 1500,
+  roteadorFalas: 6, // o roteador vê só as últimas falas, para resolver «isso», «refaça», «agora 10»
+  roteadorCharsFala: 600,
+  roteadorChars: 3000,
 });
 
 // Linhas que o próprio app grava ao propor e executar ações. Os registros novos vêm com

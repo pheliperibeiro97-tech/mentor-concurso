@@ -24,7 +24,7 @@ export const MODALIDADES = [
   { v: "comparativa", rot: "Comparativa", desc: "Confronto entre duas regras, institutos ou exceções.", verificacao: "orientacao" },
   { v: "conceitual", rot: "Conceitual", desc: "Conceito, natureza jurídica, classificação ou requisitos.", verificacao: "orientacao" },
   { v: "interpretativa", rot: "Interpretativa", desc: "Apresenta um trecho literal da fonte no enunciado para interpretar.", verificacao: "estrutural" },
-  { v: "jurisprudencial", rot: "Jurisprudencial", desc: "Entendimento de tribunal ou súmula presente na fonte.", verificacao: "estrutural" },
+  { v: "jurisprudencial", rot: "Jurisprudencial", desc: "Entendimento do STF, do STJ ou súmula sobre o tema, da fonte ou da jurisprudência consolidada.", verificacao: "revisao_ia" },
 ];
 
 export const MODALIDADES_ESPECIFICAS = MODALIDADES.filter((m) => m.v !== "mista").map((m) => m.v);
@@ -96,15 +96,11 @@ export function jurisprudenciaForaDaFonte(texto, fonte) {
   return fora;
 }
 
-// Resolve a disponibilidade de modalidades para a fonte atual SEM trocar silenciosamente
-// uma seleção exclusiva de `jurisprudencial` por `mista`.
-export function resolverModalidadesParaFonte(modalidades, { comFonte = true, temJuris = false } = {}) {
-  const norm = normalizarModalidades(modalidades);
-  if (!norm.includes("jurisprudencial")) return { modalidades: norm, removidas: [], bloqueada: false };
-  if (comFonte && temJuris) return { modalidades: norm, removidas: [], bloqueada: false };
-  const restantes = norm.filter((m) => m !== "jurisprudencial");
-  if (!restantes.length) return { modalidades: [], removidas: ["jurisprudencial"], bloqueada: true };
-  return { modalidades: restantes, removidas: ["jurisprudencial"], bloqueada: false };
+// Disponibilidade das modalidades. Onda 2 (B7): a jurisprudencial deixou de depender de o material citar
+// tribunal ou súmula. O material é base, não teto: a IA cobra a jurisprudência consolidada do STF e do
+// STJ sobre o tema, e a revisão da IA confere. Antes ela era bloqueada ou retirada em silêncio.
+export function resolverModalidadesParaFonte(modalidades) {
+  return { modalidades: normalizarModalidades(modalidades), removidas: [], bloqueada: false };
 }
 
 // ---------- perfis de estilo genéricos locais (Preferência B — D5 intacta) ----------
@@ -225,7 +221,7 @@ const DESCRICAO_MODALIDADE_MC = {
   comparativa: "Comparativa: confronte duas regras, institutos ou exceções presentes no conteúdo",
   conceitual: "Conceitual: cobre conceito, natureza jurídica, classificação ou requisitos do instituto (não prazo isolado)",
   interpretativa: "Interpretativa: transcreva LITERALMENTE no próprio enunciado, entre aspas, um trecho contíguo do conteúdo (com pelo menos 8 palavras) e formule uma pergunta de interpretação sobre esse trecho",
-  jurisprudencial: "Jurisprudencial: cobre entendimento de tribunal, súmula ou tema presente no conteúdo, usando no campo \"trecho\" a frase literal da fonte que traz esse entendimento",
+  jurisprudencial: "Jurisprudencial: cobre entendimento do STF ou do STJ, súmula ou tema repetitivo sobre o assunto do conteúdo (o que o conteúdo traz ou a jurisprudência consolidada), identificando o tribunal; não invente julgado nem número",
 };
 
 const DESCRICAO_MODALIDADE_CE = {
@@ -234,7 +230,7 @@ const DESCRICAO_MODALIDADE_CE = {
   comparativa: "Comparativa: afirmação confrontando duas regras, institutos ou exceções do conteúdo",
   conceitual: "Conceitual: afirmação sobre conceito, natureza jurídica, classificação ou requisitos do instituto",
   interpretativa: "Interpretativa: afirmação que transcreve LITERALMENTE, entre aspas, um trecho contíguo do conteúdo (com pelo menos 8 palavras) e afirma uma conclusão interpretativa sobre ele",
-  jurisprudencial: "Jurisprudencial: afirmação sobre entendimento de tribunal, súmula ou tema presente no conteúdo, com \"trecho\" literal da fonte que traz esse entendimento",
+  jurisprudencial: "Jurisprudencial: afirmação sobre entendimento do STF ou do STJ, súmula ou tema repetitivo sobre o assunto do conteúdo (o que o conteúdo traz ou a jurisprudência consolidada), identificando o tribunal; não invente julgado nem número",
 };
 
 const INSTRUCAO_COMANDO = {
@@ -261,7 +257,7 @@ export function planejarModalidades(n, modalidades, {
     if (temJuris && comFonte) filtrada.splice(Math.min(2, filtrada.length), 0, "jurisprudencial");
     pool = filtrada.length ? filtrada : ["caso", "lei_seca", "comparativa", "conceitual"];
   } else {
-    pool = temJuris ? norm : norm.filter((m) => m !== "jurisprudencial");
+    pool = norm; // jurisprudencial escolhida vale com ou sem precedente no material (Onda 2)
     if (!pool.length) pool = ["caso", "lei_seca", "comparativa", "conceitual"];
   }
 

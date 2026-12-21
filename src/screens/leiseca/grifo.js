@@ -1,11 +1,11 @@
 // Lei Seca / Jurisprudência — GRIFO pelo gesto de seleção (menu flutuante tipo Kindle),
 // popover das marcas feitas e "Perguntar à IA" sobre um trecho.
 // (Extraído mecanicamente de leiseca.js — comportamento idêntico.)
-import { toast, avisoIA, abrirJanela, md as _md } from "../../ui.js";
+import { toast, avisoIA, abrirJanela, bindActions } from "../../ui.js";
+import { conversaHTML, acoesPosResposta, ligarPosResposta, abrirConversaPorAlvo } from "../../pos-resposta.js";
 import { esc } from "../../util.js";
 import { icone } from "../../icones.js";
 import { CORES_FIXAS, CORES_LIVRES } from "../../marcacao.js";
-import { responderChat as _responderChat } from "../../ia-provider.js";
 import { S } from "./estado.js";
 import { instrucaoDeContexto } from "../../contexto-trecho.js";
 
@@ -281,54 +281,50 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
   const oQue = opts.oQue || "trecho da lei";
   const fontes = Array.isArray(opts.fontes) ? opts.fontes : [];
   // Com contexto: a IA lê o trecho DENTRO da página (a questão inteira, o caput do inciso) e
-  // não um pedaço de frase solto.
-  // A instrução depende de o trecho ter sido achado no texto (marcas ⟦ ⟧) e de o contexto
-  // ter sido delimitado à questão: contexto-trecho.js.
+  // não um pedaço de frase solto (contexto-trecho.js).
   const comCtx = fontes.length ? instrucaoDeContexto({ achado: opts.achado !== false, delimitado: !!opts.delimitado, tema: opts.tema }) : "";
-  // O que vai junto, recolhido e discreto, com a opção de conferir o texto exato.
   const marcar = (t) => esc(t).replace(/⟦([\s\S]*?)⟧/g, "<mark>$1</mark>");
   const ctxHTML = fontes.length
     ? `<details class="ia-ctx"><summary class="small muted">${icone("info")} Também vai para a IA: ${esc(fontes.map((f) => f.rotulo || f.origem).join(" · "))}${opts.achado === false ? " (o trecho não foi localizado no texto extraído; as páginas vizinhas não vão)" : ""}. Conferir</summary>
         <div class="ia-ctx-corpo">${fontes.map((f) => `<div class="ia-ctx-fonte"><div class="small muted">${esc(f.origem)}</div><pre class="ia-ctx-txt">${marcar(f.trecho)}</pre></div>`).join("")}</div>
       </details>`
     : "";
-  abrirJanela({
-    titulo: "Perguntar à IA",
-    corpoHTML: `<div class="card ia-trecho-box">
+  // Onda 3a (B9): a mesma conversa da questão. Várias perguntas seguidas, com a resposta chegando aos poucos;
+  // a conversa fica guardada (por dispositivo ou por trecho) e continua quando o trecho for aberto de novo.
+  const tipo = opts.oQue ? "trecho" : "dispositivo";
+  const alvoId = id && !opts.oQue ? id : `t${hashCurto(`${ref}|${trecho}`)}`;
+  const contexto = [`${oQue.toUpperCase()}${ref ? ` (${ref})` : ""}:`, trecho, comCtx ? `\nCOMO LER O CONTEXTO: ${comCtx.trim()}` : "",
+    fontes.length ? `\nCONTEXTO DO MATERIAL:\n${fontes.map((f, i) => `[${i + 1}] (${f.origem})\n${f.trecho}`).join("\n\n")}` : ""].filter(Boolean).join("\n");
+  const alvo = { tipo, id: alvoId, titulo: ref || trecho.slice(0, 80), contexto, rotulo: `o ${oQue}${ref ? ` (${ref})` : ""}` };
+  abrirConversaPorAlvo(alvo);
+  const explicar = `Explique em outras palavras este ${oQue}: o que significa, as pegadinhas de prova e as palavras-chave.`;
+  const corpoHTML = () => `<div class="card ia-trecho-box">
       ${ref ? `<div class="muted small">${icone(opts.oQue ? "book-open" : "scroll-text")} ${esc(ref)}</div>` : ""}
       <blockquote class="ia-trecho">${esc(trecho)}</blockquote>
       ${ctxHTML}
-      <label class="ia-lbl">Sua dúvida sobre este trecho
-        <textarea id="ia-pergunta" rows="2" placeholder="${opts.oQue ? "Ex.: o que significa este trecho? (ou toque em Explicar)" : "Ex.: qual a diferença para o art. seguinte? (ou toque em Explicar)"}"></textarea>
-      </label>
-      <div class="ia-acoes-row">
-        <label class="inline ia-web" data-tip="A IA também pesquisa na web para responder."><input type="checkbox" id="ia-web" /> Consultar a web</label>
-        <span class="spacer"></span>
-        <button class="btn btn-ghost btn-sm" data-ia="explicar">${icone("sparkles")} Explicar em outras palavras</button>
-        <button class="btn btn-primary btn-sm" data-ia="perguntar">${icone("send")} Perguntar</button>
-      </div>
-      <div class="ia-resp" hidden></div>
-    </div>`,
+      ${(store.conversaDe(tipo, alvoId)?.mensagens || []).length ? "" : `<div class="ia-sugestoes"><button type="button" class="chip-sug" data-ia-sug="${esc(explicar)}">${icone("sparkles")} Explicar em outras palavras</button><button type="button" class="chip-sug" data-ia-sug="Que pegadinhas as bancas costumam fazer com isto?">Pegadinhas de prova</button><button type="button" class="chip-sug" data-ia-sug="Dê um exemplo prático de aplicação.">Um exemplo prático</button></div>`}
+      ${conversaHTML(store, alvo, { placeholder: opts.oQue ? "Pergunte sobre este trecho…" : "Pergunte sobre este dispositivo…" })}
+    </div>`;
+  abrirJanela({
+    titulo: "Perguntar à IA",
+    corpoHTML: `<div data-ia-trecho>${corpoHTML()}</div>`,
     aoMontar: (overlay) => {
-      const corpo = overlay.querySelector(".mm-corpo");
-      const respEl = corpo.querySelector(".ia-resp");
-      const rodar = async (modo) => {
-        const q = (corpo.querySelector("#ia-pergunta")?.value || "").trim();
-        const web = !!corpo.querySelector("#ia-web")?.checked;
-        const pergunta = modo === "explicar" || !q
-          ? `Explique em outras palavras, de forma didática para quem estuda para concurso, este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}".${comCtx} Diga o que significa, aponte pegadinhas de prova e palavras-chave. Seja objetivo.`
-          : `Considere este ${oQue}${ref ? ` (${ref})` : ""}: "${trecho}".${comCtx} Responda à dúvida: "${q}". Seja didático e objetivo.`;
-        respEl.hidden = false;
-        respEl.innerHTML = `<span class="muted small">${icone("sparkles")} Consultando a IA${web ? " (com web)" : ""}…</span>`;
-        try {
-          const r = await _responderChat(st.config, { pergunta, fontes, web, perfil: store.contextoAlunoCurto ? store.contextoAlunoCurto() : "" });
-          const txt = r && typeof r === "object" ? r.texto || "" : r || ""; // responderChat devolve {texto, selo, fontesWeb}
-          respEl.innerHTML = txt.trim() ? _md(txt) : "Sem resposta."; // renderiza markdown leve (negrito/listas), não texto cru
-        } catch (err) { console.error(err); respEl.innerHTML = `<span class="erro-msg small">A IA não respondeu agora. Tente de novo em instantes.</span>`; }
+      const corpo = overlay.querySelector("[data-ia-trecho]");
+      const repintar = () => {
+        const campo = corpo.querySelector(".pr-campo"); const rasc = campo ? campo.value : "";
+        corpo.innerHTML = corpoHTML();
+        const novo = corpo.querySelector(".pr-campo"); if (novo && rasc) novo.value = rasc;
       };
-      corpo.querySelector('[data-ia="explicar"]')?.addEventListener("click", () => rodar("explicar"));
-      corpo.querySelector('[data-ia="perguntar"]')?.addEventListener("click", () => rodar("perguntar"));
-      corpo.querySelector("#ia-pergunta")?.focus();
+      ligarPosResposta(corpo, store);
+      bindActions(corpo, acoesPosResposta(store, app, { repintar, alvoDe: () => alvo }));
+      corpo.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ia-sug]"); if (!b) return;
+        const campo = corpo.querySelector(".pr-campo"); if (!campo) return;
+        campo.value = b.getAttribute("data-ia-sug");
+        corpo.querySelector('[data-action="pr-enviar"]')?.click();
+      });
+      setTimeout(() => corpo.querySelector(".pr-campo")?.focus({ preventScroll: true }), 30);
     },
   });
 }
+function hashCurto(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }

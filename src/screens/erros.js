@@ -4,6 +4,8 @@
 import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher } from "../ui.js";
 import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
+import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
+import { chipsEscolha } from "../componentes.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
 
@@ -41,6 +43,7 @@ export default function renderErros(root, app) {
     filtroFonte = app.params.fonteFiltro;
     app.params.fonteFiltro = null;
   }
+  storeErros = store; // a peça pós-resposta (Onda 3a) lê a conversa da questão na loja
   const todos = store.cadernoErros();
   let erros = todos;
   if (filtroMotivo !== "todos") {
@@ -52,6 +55,19 @@ export default function renderErros(root, app) {
   }
   erros = erros.filter((e) => itemNoFiltro(st, e, filtroTop.sel));
   erros = ordenarErros(st, [...erros], ordenar);
+  // D13 (Onda 3a): a mesma questão errada várias vezes aparece UMA vez, com a tentativa mais recente e a conta.
+  // Só nesta tela: as contagens do resto do app (diagnóstico, dossiê) continuam por tentativa.
+  {
+    const vistos = new Map();
+    erros = erros.filter((e) => {
+      if (e.manual) return true;
+      const g = vistos.get(e.questaoId);
+      if (g) { g.vezes++; g.idsGrupo.push(e.id); return false; }
+      const novo = Object.assign(e, { vezes: 1, idsGrupo: [e.id] });
+      vistos.set(e.questaoId, novo);
+      return true;
+    });
+  }
 
   const porMotivo = {};
   for (const m of MOTIVOS) porMotivo[m] = todos.filter((e) => e.motivoErro === m).length;
@@ -143,7 +159,15 @@ export default function renderErros(root, app) {
     });
   });
 
+  ligarPosResposta(root, store);
   bindActions(root, {
+    ...acoesPosResposta(store, app),
+    "motivo-manual": (el) => {
+      const id = el.getAttribute("data-id");
+      const valor = el.getAttribute("aria-pressed") === "true" ? "" : el.getAttribute("data-valor");
+      store.setMotivoErroManual ? store.setMotivoErroManual(id, valor || null) : null;
+      app.refresh();
+    },
     imprimir: async () => {
       // Respeita os filtros da tela (motivo + tópico + ordem); oferece esconder a resposta/IA.
       if (!erros.length) return toast("Nenhum erro no filtro atual para imprimir.", "erro");
@@ -186,7 +210,7 @@ export default function renderErros(root, app) {
     },
     "del-erro-questao": async (el) => {
       if (await confirmar("Tirar este erro do caderno? A questão e o histórico de acertos continuam (só sai daqui).")) {
-        store.removerErroQuestao(el.getAttribute("data-id"));
+        for (const id of String(el.getAttribute("data-ids") || el.getAttribute("data-id")).split(",")) store.removerErroQuestao(id);
         toast("Tirado do caderno.");
       }
     },
@@ -469,6 +493,7 @@ function padroesHTML(padroes) {
   </div>`;
 }
 
+let storeErros = null;
 function erroHTML(st, e) {
   const topico = st.topicos.find((t) => t.id === e.topicoId);
   const disc = topico
@@ -497,6 +522,34 @@ function erroHTML(st, e) {
   }
 
   const emEdicaoComent = comentando && comentando.id === e.id;
+  // Erro de QUESTÃO (Onda 3a): a mesma peça da prática. Motivo em chips (D9), Comentar com IA (Resumido |
+  // Detalhado), Perguntar à IA, «Esta questão está errada?» e Sua anotação (o que era a «dúvida»).
+  if (!e.manual) {
+    const q = e.questao;
+    const va = e.versaoAnterior;
+    const respostasQ = va
+      ? `<div class="erro-sua">Você marcou: <b>${esc(va.marcada ?? "não registrada")}</b></div>
+         <div class="erro-cert">Gabarito da versão anterior: <b>${esc(va.correta ?? "não registrado")}</b></div>
+         <div class="muted small">${icone("shield-check")} A questão foi corrigida depois desta resposta. Gabarito atual: <b>${esc(q.alternativas[q.gabarito] ?? "")}</b></div>`
+      : respostas;
+    return `
+    <div class="card erro-item" data-foco-id="${e.id}">
+      <div class="erro-head">
+        ${vinculo}
+        ${e.vezes > 1 ? `<span class="mini-tag" data-tip="Você errou esta questão ${e.vezes} vezes; aqui aparece a resposta mais recente.">errou ${e.vezes} vezes</span>` : ""}
+        <span class="spacer"></span>
+        <span class="muted">${fmtData(e.data)}</span>
+        <button class="lnk lnk-danger" data-action="del-erro-questao" data-id="${e.id}" data-ids="${esc((e.idsGrupo || [e.id]).join(","))}" data-tip-pos="cima-dir" data-tip="Tirar do caderno (a questão e o histórico de acertos continuam).">${icone("x")}</button>
+      </div>
+      <div class="erro-enun">${esc(enun)}</div>
+      <div class="erro-respostas">${respostasQ}</div>
+      ${q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : ""}
+      ${pecaPosResposta(storeErros, q, e)}
+      <div class="erro-acoes-extra">
+        <button class="btn btn-ghost btn-sm" data-action="gerar-flashcard" data-id="${e.id}" data-manual="false" data-tip="Cria um flashcard a partir deste erro, para revisar depois.">${icone("layers")} Flashcard deste erro</button>
+      </div>
+    </div>`;
+  }
   const comentarioHTML = emEdicaoComent
     ? `<div class="erro-coment-edit">
         <textarea id="coment-${e.id}" rows="2" placeholder="Escreva seu comentário sobre o erro...">${esc(textoComentario(e.comentarioIA))}</textarea>
@@ -509,38 +562,26 @@ function erroHTML(st, e) {
     ? `${explicacaoIAHTML(e.comentarioIA)}<button class="lnk" data-action="editar-comentario" data-id="${e.id}" data-manual="${e.manual}" data-tip="Editar este comentário.">${icone("square-pen")} editar comentário</button>`
     : `<button class="lnk add-coment" data-action="editar-comentario" data-id="${e.id}" data-manual="${e.manual}" data-tip="Anote por que errou e como não repetir.">${icone("square-pen")} adicionar comentário</button>`;
 
-  // "Análise" recolhível: classificação (motivo) + comentário. Aberta quando já há
-  // algo (motivo definido, comentário ou edição em andamento); fechada quando vazia.
+  // Erro MANUAL: classificação em chips (D9: antes era caixa nativa) + comentário. Aberta quando já há algo.
   const analiseAberta = !!e.motivoErro || !!e.comentarioIA || emEdicaoComent;
 
   return `
-    <div class="card erro-item ${e.manual ? "erro-manual" : ""}" data-foco-id="${e.id}">
+    <div class="card erro-item erro-manual" data-foco-id="${e.id}">
       <div class="erro-head">
         ${vinculo}
-        ${e.manual ? '<span class="mini-tag">manual</span>' : ""}
+        <span class="mini-tag">manual</span>
         <span class="spacer"></span>
         <span class="muted">${fmtData(e.data)}</span>
-        ${
-          e.manual
-            ? `<button class="lnk" data-action="editar-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Editar este erro.">${icone("square-pen")}</button>
-               <button class="lnk lnk-danger" data-action="del-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Remover este erro do caderno.">${icone("x")}</button>`
-            : `<button class="lnk lnk-danger" data-action="del-erro-questao" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Tirar do caderno (a questão e o histórico de acertos continuam).">${icone("x")}</button>`
-        }
+        <button class="lnk" data-action="editar-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Editar este erro.">${icone("square-pen")}</button>
+        <button class="lnk lnk-danger" data-action="del-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Remover este erro do caderno.">${icone("x")}</button>
       </div>
       <div class="erro-enun">${esc(enun)}</div>
       <div class="erro-respostas">${respostas}</div>
-      ${e.duvida ? `<div class="erro-duvida">${icone("message-square")} ${esc(e.duvida)}</div>` : ""}
       <details class="erro-analise"${analiseAberta ? " open" : ""}>
         <summary>Análise${e.motivoErro ? ` · ${esc(e.motivoErro)}` : ""}</summary>
+        ${chipsEscolha({ rotulo: "Por que errou?", opcoes: MOTIVOS, valor: e.motivoErro || "", acao: "motivo-manual", nome: "Motivo do erro", dados: { id: e.id } })}
         <div class="erro-acoes">
-          <label class="inline">Motivo:
-            <select data-action="motivo" data-id="${e.id}" data-manual="${e.manual}">
-              <option value="">Sem motivo</option>
-              ${MOTIVOS.map((m) => `<option ${e.motivoErro === m ? "selected" : ""}>${m}</option>`).join("")}
-            </select>
-          </label>
-          ${!e.manual ? `<button class="btn btn-ia btn-sm" data-action="comentar-ia" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="A IA explica por que você errou e como não repetir (com selo de origem).">${icone("sparkles")} Comentar com IA</button>` : ""}
-          <button class="btn btn-ghost btn-sm" data-action="gerar-flashcard" data-id="${e.id}" data-manual="${e.manual}" data-tip="Cria um flashcard a partir deste erro, para revisar depois.">${icone("layers")} Flashcards</button>
+          <button class="btn btn-ghost btn-sm" data-action="gerar-flashcard" data-id="${e.id}" data-manual="true" data-tip="Cria um flashcard a partir deste erro, para revisar depois.">${icone("layers")} Flashcards</button>
         </div>
         ${comentarioHTML}
       </details>
@@ -563,7 +604,8 @@ function printErros(st, erros, { resp = "com", ia = "com" } = {}) {
       }
       return `<div class="print-item">${corpo}
         <div class="print-meta">${esc(vinc)}${e.motivoErro ? " · motivo: " + esc(e.motivoErro) : ""} · ${fmtData(e.data)}</div>
-        ${ia === "com" && e.comentarioIA ? `<div class="print-verso">${icone("message-square")} ${esc(textoComentario(e.comentarioIA))}</div>` : ""}</div>`;
+        ${!e.manual && e.questao && e.questao.anotacao ? `<div class="print-verso">Sua anotação: ${esc(e.questao.anotacao)}</div>` : ""}
+        ${(() => { const c = (!e.manual && e.questao && e.questao.comentarioIA) || e.comentarioIA; return ia === "com" && c ? `<div class="print-verso">${icone("message-square")} ${esc(textoComentario(c))}</div>` : ""; })()}</div>`;
     })
     .join("");
 }

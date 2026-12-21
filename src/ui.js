@@ -1,6 +1,6 @@
 // Helpers de UI (vanilla JS): seleção, eventos, toast, modal de confirmação, selos.
 import { SELO } from "./ia.js";
-import { esc , humanizarErroIA } from "./util.js";
+import { esc, humanizarErroIA, ehErroDaIA } from "./util.js";
 import { md } from "./md.js";
 import { explicacaoV2 } from "./explicacao-ia.js";
 import { icone } from "./icones.js";
@@ -124,9 +124,29 @@ export function toastCarregando(msg = "Processando…", opts = {}) {
   cont.appendChild(t);
   setTimeout(() => t.classList.add("show"), 10);
   let feito = false;
+  // Progresso da geração (Onda 2, pediu N, recebe N): enquanto o app completa sozinho o que falta, o
+  // rótulo diz quantas já estão prontas e aparece «Parar e guardar as prontas».
+  const aoProgresso = (ev) => {
+    const d = (ev && ev.detail) || {};
+    if (feito || !d.pedidas || d.prontas >= d.pedidas) return;
+    const nome = d.tipo === "flashcards" ? (d.pedidas === 1 ? "flashcard" : "flashcards") : d.pedidas === 1 ? "questão" : "questões";
+    const m = t.querySelector(".toast-msg");
+    if (m) m.textContent = `${d.prontas} de ${d.pedidas} ${nome} prontas. Completando o que falta…`;
+    if (!t.querySelector(".toast-parar")) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "toast-acao toast-parar"; b.textContent = "Parar e guardar as prontas";
+      b.addEventListener("click", () => {
+        window.dispatchEvent(new CustomEvent("mentor:geracao-parar"));
+        b.disabled = true; b.textContent = "Parando…";
+      });
+      t.appendChild(b);
+    }
+  };
+  window.addEventListener("mentor:geracao-progresso", aoProgresso);
   return (novaMsg) => {
     if (novaMsg) { const m = t.querySelector(".toast-msg"); if (m) m.textContent = novaMsg; return; } // atualiza o rótulo sem fechar
     if (feito) return; feito = true;
+    window.removeEventListener("mentor:geracao-progresso", aoProgresso);
     t.classList.remove("show"); setTimeout(() => t.remove(), 300);
   };
 }
@@ -171,8 +191,9 @@ export async function comOcupado(fn, { botao = null, msg = "Processando…", err
     console.error(e);
     // Fase 2: erro de IA vira frase humana com a acao que resolve; o texto custom de
     // o erro (quando o chamador passou um) continua tendo prioridade.
+    // Onda 5 (§7): erro da IA mostra o motivo real (o sistema já insistiu); o texto da tela fica para o resto.
     const padrao = "Não deu certo agora. Tente de novo em instantes.";
-    toast(erro !== padrao ? erro : humanizarErroIA(e), "erro");
+    toast(erro !== padrao && !ehErroDaIA(e) ? erro : humanizarErroIA(e), "erro");
     return null;
   } finally {
     fim();

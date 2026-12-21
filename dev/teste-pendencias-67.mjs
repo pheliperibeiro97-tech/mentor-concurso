@@ -22,12 +22,12 @@ const falhas = [];
 const ok = (c, m) => { if (!c) falhas.push(m); };
 
 // ---------------- A1: espelho da banca no pedido ----------------
-ok(D.MAX_ESPELHO_BANCA === 6000, "A1: teto do espelho da banca é 6000");
+ok(D.MAX_ESPELHO_BANCA === 24000, "A1 (Onda 4): teto do espelho da banca é 24000");
 ok(D.espelhoBancaParaPrompt("") === "" && D.espelhoBancaParaPrompt("   \n ") === "", "A1: espelho vazio não gera bloco");
 ok(D.espelhoBancaParaPrompt("Banca: CEBRASPE\nFGV 2024") === "", "A1: espelho que fica vazio depois de sanitizarTextoD5 não conta");
-const longo = "Item 1: o candidato deve citar a responsabilidade solidária. ".repeat(200);
+const longo = "Item 1: o candidato deve citar a responsabilidade solidária. ".repeat(600);
 const bl = D.espelhoBancaParaPrompt(longo);
-ok(bl.startsWith("ESPELHO DA BANCA") && bl.endsWith("\n[...]") && bl.length < 6000 + 200, "A1: corte em 6000 com marca [...]");
+ok(bl.startsWith("ESPELHO DA BANCA") && bl.endsWith("\n[...]") && bl.length < D.MAX_ESPELHO_BANCA + 200, "A1: corte no teto com marca [...]");
 ok(!/CEBRASPE/i.test(D.espelhoBancaParaPrompt("Espelho (CEBRASPE 2024): item 1 — conceito de vício do produto.")), "A1: nome de banca removido do espelho (D5)");
 
 const cfg = { iaProvider: "gemini", iaKey: "chave-teste", iaModelo: "gemini-3.1-flash-lite" };

@@ -7,6 +7,7 @@ import { bindActions, header, vazio, toast, abrirJanela, confirmar, plural } fro
 import { esc, fmtData, todayISO, fmtTempoCurto } from "../util.js";
 import { icone } from "../icones.js";
 import renderSimulado, { correcaoSimuladoHTML, imprimirSimulado } from "./simulado.js";
+import { acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 
 let subModo = "fazer"; // fazer | historico
 let formatoAtivo = "mc"; // mc | ce
@@ -129,6 +130,12 @@ export default function renderSimulados(root, app) {
       abrirJanela({
         titulo: `${s.nome} · ${fmtData(s.data)}`,
         corpoHTML: correcaoSimuladoHTML(app, s),
+        // Onda 3a: a peça pós-resposta funciona dentro da janela (repinta só o corpo, mantendo a rolagem).
+        aoMontar: (ov) => {
+          const corpo = ov.querySelector(".mm-corpo") || ov;
+          ligarPosResposta(corpo, store);
+          bindActions(corpo, acoesPosResposta(store, app, { repintar: () => { const y = corpo.scrollTop; corpo.innerHTML = correcaoSimuladoHTML(app, s); corpo.scrollTop = y; } }));
+        },
       });
     },
     "sim-remover": async (el) => {

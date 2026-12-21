@@ -12,7 +12,7 @@ import { tetoDosAnexos, juntarAnexosEMaterial } from "./chat-orcamento.js";
 
 // v0.25: os MESMOS formatos do Estúdio de geração (seletor-escopo.js), lidos pelo mesmo leitor.
 const ACEITA_ANEXO = ".pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.pptx,.txt,.md,image/*";
-import { esc, humanizarErroIA, urlSegura } from "./util.js";
+import { esc, humanizarErroIA, urlSegura, msgErro } from "./util.js";
 import { icone } from "./icones.js";
 import { skeletonDoc, plural, abrirJanela, toast, confirmar } from "./ui.js";
 import { registrarAtividade } from "./atividade.js";
@@ -20,6 +20,7 @@ import { rotuloDocumento } from "./estrutura.js";
 import { botaoDitadoHTML, faixaDitadoHTML, ligarDitado } from "./chat-ditado.js";
 import { mdChat, semMarcaIncompleta, respostaSoDeConhecimentoGeral } from "./chat-complemento.js";
 import { origemDaResposta, origemValida, descricaoApoio } from "./chat-origem.js";
+import { conferenciaMsgHTML } from "./pos-resposta.js";
 
 export function montarChat(store, app) {
   if (document.getElementById("chat-fab")) return;
@@ -45,6 +46,10 @@ export function montarChat(store, app) {
     <div class="chat-assunto" hidden>
       <span class="chat-assunto-et"><span class="chat-assunto-txt"></span><button type="button" class="chat-assunto-x">${icone("x")}</button></span>
       <p class="chat-assunto-envia"></p>
+    </div>
+    <div class="chat-vinculo" hidden>
+      <span class="chat-vinculo-txt"></span>
+      <button type="button" class="btn btn-ghost btn-sm chat-vinculo-sair" aria-label="Falar de outra coisa"><span class="so-largo">Falar de outra coisa</span><span class="so-estreito">Outro assunto</span></button>
     </div>
     <div class="chat-webbar">
       <button class="chat-web" aria-pressed="false" title="Busca ao vivo na internet. Requer uma IA conectada com suporte a busca na web.">${icone("globe")} Buscar na web: desligada</button>
@@ -74,7 +79,7 @@ export function montarChat(store, app) {
   // linhas e a segunda ficava cortada pela altura do campo. Ali o texto encurta; no resto, igual.
   // Frente 66: com o clipe dentro da pílula, o texto longo quebrava também em 390 px → 440 px.
   const mqEstreito = window.matchMedia("(max-width: 440px)");
-  const ajustarPlaceholder = () => { input.placeholder = mqEstreito.matches ? "Pergunte ou peça algo" : "Pergunte ou peça uma ação"; };
+  const ajustarPlaceholder = () => { if (panel.classList.contains("is-vinculo")) return; input.placeholder = mqEstreito.matches ? "Pergunte ou peça algo" : "Pergunte ou peça uma ação"; };
   ajustarPlaceholder();
   mqEstreito.addEventListener("change", ajustarPlaceholder);
 
@@ -117,13 +122,90 @@ export function montarChat(store, app) {
     }
   }
 
+  // ONDA 3a (Decisão 2): o Assistente mostra a MESMA conversa da questão (ou do flashcard, do dispositivo, do
+  // trecho). Enquanto o vínculo está ativo, o que se escreve aqui vai para aquela conversa (store.conversas) e
+  // aparece também embaixo da questão. «Falar de outra coisa» desfaz o vínculo só neste momento; a conversa
+  // continua guardada e o chat geral mostra o link para voltar a ela.
+  let vinculo = null; // { tipo, id }
+  let vincEnviando = false;
+  const barraVinc = panel.querySelector(".chat-vinculo");
+  function renderVinculo() {
+    barraVinc.hidden = !vinculo;
+    panel.classList.toggle("is-vinculo", !!vinculo);
+    input.placeholder = vinculo ? `Pergunte sobre ${ARTIGO_ALVO[vinculo.tipo] || "este conteúdo"}…` : "";
+    if (!vinculo) { ajustarPlaceholder(); return; }
+    const t = tituloDoAlvo(store, vinculo.tipo, vinculo.id);
+    barraVinc.querySelector(".chat-vinculo-txt").innerHTML = `${icone("message-square")}<span class="chat-vinculo-col"><span class="chat-vinculo-rot">Conversando sobre: <b>${esc(ROTULO_ALVO[vinculo.tipo] || "Conteúdo")}</b></span><span class="chat-vinculo-tit" title="${esc(t)}">${esc(t)}</span></span>`;
+  }
+  function renderConversaVinculada() {
+    const c = store.conversaDe(vinculo.tipo, vinculo.id);
+    const lista = (c && c.mensagens) || [];
+    msgs.innerHTML = lista.length
+      ? lista.map((m) => `<div class="chat-msg ${m.who === "user" ? "user" : "bot"}">${m.who === "user" ? esc(m.texto) : mdChat(m.texto) + conferenciaMsgHTML(m.conferencia)}</div>`).join("")
+      : `<div class="chat-msg bot"><p>Pergunte o que quiser sobre ${esc(ARTIGO_ALVO[vinculo.tipo] || "este conteúdo")}. É a mesma conversa que aparece embaixo dela${vinculo.tipo === "questao" ? "" : ""}: o que você escrever aqui fica lá também.</p></div>`;
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+  function recentesVinculadas() {
+    const lim = Date.now() - 30 * 864e5;
+    const cs = (store.get().conversas || []).filter((c) => c.alvo && (c.mensagens || []).length && Date.parse(c.atualizadoEm || 0) > lim)
+      .sort((a, b) => String(b.atualizadoEm).localeCompare(String(a.atualizadoEm))).slice(0, 3);
+    if (!cs.length) return "";
+    return `<div class="chat-vinc-recentes"><span class="chat-vinc-rot">${icone("message-square")} Conversas que você começou no estudo</span>${cs.map((c) => `<button type="button" class="chat-vinc-link" data-vinc-tipo="${esc(c.alvo.tipo)}" data-vinc-id="${esc(c.alvo.id)}"><b>${esc(ROTULO_ALVO[c.alvo.tipo] || "Conteúdo")}</b> ${esc(tituloDoAlvo(store, c.alvo.tipo, c.alvo.id))} <span class="muted">· ${c.mensagens.length}</span></button>`).join("")}</div>`;
+  }
+  function vincular(tipo, id) {
+    vinculo = tipo && id ? { tipo, id } : null;
+    renderVinculo();
+    renderConversa();
+  }
+  // Onda 3c (C8): aberto pelo botão flutuante com uma questão já respondida (ou um cartão já virado) na tela, o
+  // Assistente abre falando DELA, como o ícone da peça. Respondida e virado, só: antes disso a conversa mostraria
+  // o gabarito. «Falar de outra coisa» vale para aquele item: o botão não o vincula de novo até mudar de item.
+  let recusado = null;
+  function alvoDaTela() {
+    const visivel = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight; };
+    const foco = document.querySelector(".fc-foco");
+    if (foco) {
+      const q = foco.querySelector(".fq-qcard.is-answered[data-id]");
+      if (q) return { tipo: "questao", id: q.dataset.id };
+      const c = foco.querySelector(".fq-card.is-flipped[data-id]");
+      if (c) return { tipo: "flashcard", id: c.dataset.id };
+      return null;
+    }
+    if (document.querySelector(".mm-overlay")) return null; // janela aberta: o ícone da própria peça resolve
+    const pecas = [...document.querySelectorAll(".pos-resp[data-pr-q]")].filter(visivel);
+    return pecas.length === 1 ? { tipo: "questao", id: pecas[0].dataset.prQ } : null;
+  }
+  const mesmo = (a, b) => !!a && !!b && a.tipo === b.tipo && String(a.id) === String(b.id);
+  barraVinc.querySelector(".chat-vinculo-sair").addEventListener("click", () => { recusado = vinculo; vincular(null); input.focus(); });
+  async function processarVinculado(q) {
+    const alvo = { ...vinculo };
+    vincEnviando = true;
+    const ul = document.createElement("div"); ul.className = "chat-msg user"; ul.textContent = q;
+    const bot = document.createElement("div"); bot.className = "chat-msg bot"; bot.innerHTML = `<span class="chat-pensando">${icone("sparkles")} pensando…</span>`;
+    if (msgs.querySelector(".chat-msg") && !store.conversaDe(alvo.tipo, alvo.id)) msgs.innerHTML = "";
+    msgs.append(ul, bot); msgs.scrollTop = msgs.scrollHeight;
+    try {
+      let ult = 0;
+      const r = await store.perguntarNaConversa(alvo, q, { onChunk: (t) => { const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
+      if (!r) bot.innerHTML = `<p class="chat-nota">A IA não respondeu agora. A sua pergunta ficou guardada; envie de novo em instantes.</p>`;
+    } catch (e) {
+      console.error(e);
+      bot.innerHTML = `<p class="chat-nota">${esc(humanizarErroIA(e) || "A IA não respondeu agora.")}</p>`;
+    } finally {
+      vincEnviando = false;
+      if (vinculo && vinculo.tipo === alvo.tipo && vinculo.id === alvo.id) renderConversaVinculada();
+      window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: alvo }));
+    }
+  }
+
   function renderConversa() {
+    if (vinculo) return renderConversaVinculada();
     const hist = store.chatHistorico();
     if (!hist.length) {
-      msgs.innerHTML = assunto && assunto.saudacao ? assunto.saudacao() : msgInicial(store, app.rotaAtual);
+      msgs.innerHTML = recentesVinculadas() + (assunto && assunto.saudacao ? assunto.saudacao() : msgInicial(store, app.rotaAtual));
       return;
     }
-    msgs.innerHTML = hist
+    msgs.innerHTML = recentesVinculadas() + hist
       .map((m) => `<div class="chat-msg ${m.who}">${m.who === "user" ? esc(m.texto) : mdChat(m.texto) + rodapeReaberto(store, m.origem)}</div>`)
       .join("");
     msgs.scrollTop = msgs.scrollHeight;
@@ -154,7 +236,12 @@ export function montarChat(store, app) {
     fab.classList.remove("ativo");
   };
   fechar(); // estado inicial coerente (nasce oculto → também inerte)
-  fab.addEventListener("click", () => (panel.classList.contains("oculto") ? abrir() : fechar()));
+  fab.addEventListener("click", () => {
+    if (!panel.classList.contains("oculto")) return fechar();
+    const t = alvoDaTela();
+    if (t && !mesmo(t, recusado) && !mesmo(t, vinculo)) vincular(t.tipo, t.id);
+    abrir();
+  });
   panel.querySelector(".chat-x").addEventListener("click", fechar);
   // ÉPOCA DA CONVERSA. Cada «Limpar conversa» abre uma época nova: o que foi pedido antes dela
   // (resposta chegando, roteador, proposta, execução) é cancelado ou descartado ao voltar, sem
@@ -402,11 +489,11 @@ export function montarChat(store, app) {
           add(`<p>Entendi que você quer <b>gerar</b> algo, mas não consegui montar o comando. Tente dizer o alvo por extenso, por exemplo: <i>"gere 5 questões de múltipla escolha sobre Atos administrativos"</i>.</p>`, "bot");
           return;
         }
-      } catch (_) {
-        pensando.remove(); // falhou o roteador
+      } catch (eRot) {
+        pensando.remove(); // falhou o roteador (o orquestrador já insistiu)
         if (!vivo()) return;
         if (PEDE_GERAR.test(q)) {
-          add(`<p>Não consegui falar com a IA para interpretar esse pedido, então <b>não gerei nada</b>. Tente de novo em alguns segundos.</p>`, "bot");
+          add(`<p>Não consegui falar com a IA para interpretar esse pedido, então <b>não gerei nada</b>. ${esc(msgErro(eRot, "Peça de novo daqui a alguns segundos."))}</p>`, "bot");
           return;
         }
         // não era comando: segue como pergunta normal
@@ -436,7 +523,7 @@ export function montarChat(store, app) {
     const oferece = podeOferecerSemFonte(cmd.acao, cmd.params);
     d.innerHTML = `<p>${esc(motivo)}</p>${
       oferece
-        ? `<div class="chat-acao-btns"><button class="btn btn-sm btn-ghost chat-semfonte-ok">${icone("triangle-alert")} Gerar mesmo assim (sem fonte)</button></div>`
+        ? `<div class="chat-acao-btns"><button class="btn btn-sm btn-primary chat-semfonte-ok">${icone("sparkles")} Montar com o conhecimento da IA</button></div>`
         : ""
     }`;
     msgs.appendChild(d);
@@ -520,8 +607,10 @@ export function montarChat(store, app) {
     const fonteTxt = doAnexo
       ? `${avisoTamanho(cmd.acao, doAnexo)}<div class="chat-acao-fonte"><p class="chat-acao-rot">${Object.keys(doAnexo).length === 1 ? "Fonte" : `Fontes (${Object.keys(doAnexo).length})`}</p>${Object.values(doAnexo).map((a) => `<p class="chat-acao-arq">${icone("paperclip")}<span class="chat-acao-arq-n">${esc(a.nome)}</span><span class="chat-acao-arq-i">${esc(resumoLeitura(a))}</span></p>`).join("")}<p class="chat-acao-rot chat-acao-como">${esc(comoUsaAnexos(cmd.acao, cmd.params, doAnexo))}</p></div>`
       : "";
-    d.innerHTML = `<div class="chat-acao">
-        <p class="chat-acao-txt">${icone("sparkles")}<span>${esc(cmd.resumo || "Executar esta ação?")}</span></p>${fonteTxt}
+    // Onda 6: pedido vago → a IA propõe a ação concreta; a pessoa confirma ou ajusta («agora 20», «mais difíceis»).
+    const vago = cmd.vago ? `<p class="chat-acao-vago muted small">Você não disse exatamente o quê, então proponho isto. Confirme, ou diga o que mudar (quantidade, nível, outro formato).</p>` : "";
+    d.innerHTML = `<div class="chat-acao${cmd.vago ? " is-vago" : ""}">
+        <p class="chat-acao-txt">${icone("sparkles")}<span>${esc(cmd.resumo || "Executar esta ação?")}</span></p>${vago}${fonteTxt}
         <div class="chat-acao-btns">
           <button class="btn btn-sm btn-primary chat-acao-ok">Confirmar</button>
           <button class="btn btn-sm btn-ghost chat-acao-no">Cancelar</button>
@@ -862,6 +951,7 @@ export function montarChat(store, app) {
     if (!q) return;
     input.value = "";
     ajustarAltura();
+    if (vinculo) { if (!vincEnviando) processarVinculado(q); else { input.value = q; ajustarAltura(); } return; }
     if (ocupado) {
       fila.push(q);
       renderFila();
@@ -897,6 +987,8 @@ export function montarChat(store, app) {
 
   // Chips de sugestão (no estado inicial): clicar envia a pergunta pronta.
   msgs.addEventListener("click", (e) => {
+    const vl = e.target.closest(".chat-vinc-link");
+    if (vl) { vincular(vl.getAttribute("data-vinc-tipo"), vl.getAttribute("data-vinc-id")); input.focus(); return; }
     const chip = e.target.closest(".chat-chip");
     if (chip) enviar(chip.getAttribute("data-q"));
     // «Tudo o que o Mentor faz»: a linha PREENCHE a mensagem (o aluno completa e envia).
@@ -940,6 +1032,23 @@ export function montarChat(store, app) {
     abrir();
   };
   app.encerrarAssunto = (id) => encerrarAssunto(id);
+  // Onda 3a: «abrir no Assistente» da peça da questão (e do flashcard, da lei seca, do leitor).
+  app.abrirConversaNoAssistente = ({ tipo, id }) => { vincular(tipo, id); abrir(); };
+  // A conversa mudou em outro lugar (embaixo da questão): o painel vinculado acompanha.
+  window.addEventListener("mentor:conversa-atualizada", (e) => {
+    const d = e.detail || {};
+    if (vinculo && !vincEnviando && d.tipo === vinculo.tipo && d.id === vinculo.id) renderConversaVinculada();
+  });
+}
+
+const ROTULO_ALVO = { questao: "Questão", flashcard: "Flashcard", dispositivo: "Lei seca", trecho: "Trecho" };
+const ARTIGO_ALVO = { questao: "esta questão", flashcard: "este flashcard", dispositivo: "este dispositivo", trecho: "este trecho" };
+// Título curto do alvo, para a faixa e para os links (o enunciado, a frente, a referência).
+function tituloDoAlvo(store, tipo, id) {
+  const st = store.get(), corta = (t) => { const x = String(t || "").replace(/\s+/g, " ").trim(); return x.length > 70 ? x.slice(0, 68) + "…" : x; };
+  if (tipo === "questao") return corta((st.questoes.find((q) => q.id === id) || {}).enunciado);
+  if (tipo === "flashcard") return corta((st.flashcards.find((f) => f.id === id) || {}).frente);
+  return corta((store.conversaDe(tipo, id) || {}).titulo);
 }
 
 // Marcador que a IA põe no início de uma resposta que só pede esclarecimento (ia-provider.js).

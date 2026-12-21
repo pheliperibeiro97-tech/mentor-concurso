@@ -11,6 +11,9 @@ import { toast } from "./ui.js";
 import { avaliarGeracao } from "./flashcards-fonte.js";
 import { textoGravado } from "./fc-decisao.js";
 import { NIVEIS_DIFICULDADE, normalizarDificuldade } from "./niveis.js";
+// Quantidade máxima por pedido no chat (Onda 2): o app completa sozinho o que o filtro derrubar, em rodadas;
+// o teto só evita espera absurda. Antes era 20.
+const QTD_MAX_CHAT = 60;
 
 // Telas que o chat sabe abrir. Tem de bater com o `ROTAS` do `main.js`: faltavam cinco telas
 // que existem (Simulados, Mapas mentais, Revisões, o Guia e o "Por onde começar"), então pedir
@@ -108,12 +111,15 @@ function indicacaoDe(store, alvo, tipo) {
 
 // Gera QUESTÕES num lote, com UMA decisão (se sair menos que o pedido, a janela pergunta antes de
 // gravar). `fn` gera; devolve { n, lote, nota }: nota diz a falta, a troca automática da IA e o limite da checagem.
-async function questoesComLote(store, { n, ce, dificuldade, rot }, fn) {
+async function questoesComLote(store, { n, ce, dificuldade, rot, aninhado = false }, fn) {
+  if (!aninhado) await store.esperarVezDeGerar(rot); // dentro do lote dos anexos, a vez já é dele
   const lote = store.iniciarLoteGeracao(rot);
   try {
     const itens = await store.gerarQuestoesDecidindo({ pedidos: n, formato: ce ? "ce" : "mc", dificuldade, origem: { chat: true } }, fn);
-    const troca = avisoTroca(store.registroGeracao(lote));
-    return { n: itens.length, lote, nota: `${itens.length < n ? ` Você pediu ${n}.` : ""}${troca ? " " + troca : ""}${itens.length ? " " + limiteChecagem() : ""}` };
+    const reg = store.registroGeracao(lote);
+    const troca = avisoTroca(reg);
+    const revisada = !!(reg && reg.revisaoIA && reg.revisaoIA.executada);
+    return { n: itens.length, lote, nota: `${itens.length < n ? ` Você pediu ${n}.` : ""}${troca ? " " + troca : ""}${itens.length ? " " + limiteChecagem(true, revisada) : ""}` };
   } finally {
     store.encerrarLoteGeracao();
   }
@@ -121,7 +127,7 @@ async function questoesComLote(store, { n, ce, dificuldade, rot }, fn) {
 
 async function gerar(store, p, tipo) {
   // tipo: "fc" | "mc" | "ce"
-  const n = clampInt(p.n, 1, 20, tipo === "fc" ? 6 : 5);
+  const n = clampInt(p.n, 1, QTD_MAX_CHAT, tipo === "fc" ? 6 : 5);
   const d = dif(p.dificuldade);
   // origem lei/juris → gera a partir de UM dispositivo (artigo/súmula) pela referência.
   if (p.origem === "lei" || p.origem === "juris") {
@@ -179,7 +185,12 @@ export function motivoParaNaoExecutar(store, acao, params = {}) {
     const lista = nomes.length
       ? ` Se esse assunto estiver dentro de algum destes, é só me dizer qual: ${nomes.map((n) => `“${n}”`).join(", ")}.`
       : "";
-    return `Não achei "${p.alvo || "?"}" pelo nome nos seus materiais, e eu só monto ${oQue} a partir do seu próprio conteúdo: é assim que evito inventar.${lista} Se ainda não tiver esse conteúdo, importe em Materiais e eu faço na hora.`;
+    // Onda 6 (princípio 3): o material é base, não teto. Sem material, a saída é a IA montar com o conhecimento
+    // jurídico dela (identificado), não um «só monto a partir do seu conteúdo».
+    const semFonte = podeOferecerSemFonte(acao, p)
+      ? " Posso montar agora com o conhecimento jurídico da IA, marcado como conhecimento geral (botão abaixo)."
+      : " Importe o material em Materiais e eu faço na hora.";
+    return `Não achei "${p.alvo || "?"}" nos seus materiais.${semFonte}${lista ? lista.replace(" Se esse", " Ou, se esse") : ""}`;
   }
   if (acao === "criar_questoes" && p.formato === "ce" && !temDoc) {
     return `Certo/Errado eu só consigo gerar a partir de um material, não de resumo. Importe o material de "${p.alvo || "?"}" ou peça em múltipla escolha.`;
@@ -248,8 +259,9 @@ export async function executarComando(store, app, acao, params = {}) {
     // celular o painel do chat cobre a tela inteira, então o resultado ficava escondido atrás).
     case "criar_flashcards": {
       // Gera SEM gravar; grava só se a fonte sustentou o pedido inteiro (senão pergunta).
-      const n = clampInt(p.n, 1, 20, 6);
+      const n = clampInt(p.n, 1, QTD_MAX_CHAT, 6);
       const rot = `do pedido “${String(p.alvo || "Mentor").slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       let adiado;
       try {
@@ -262,7 +274,7 @@ export async function executarComando(store, app, acao, params = {}) {
     case "criar_questoes": {
       const fmt = p.formato === "ce" ? "ce" : "mc";
       const rot = `do pedido “${String(p.alvo || "Mentor").slice(0, 40)}”`;
-      const { n: q, lote, nota } = await questoesComLote(store, { n: clampInt(p.n, 1, 20, 5), ce: fmt === "ce", dificuldade: dif(p.dificuldade), rot }, () => gerar(store, p, fmt));
+      const { n: q, lote, nota } = await questoesComLote(store, { n: clampInt(p.n, 1, QTD_MAX_CHAT, 5), ce: fmt === "ce", dificuldade: dif(p.dificuldade), rot }, () => gerar(store, p, fmt));
       if (!q) throw new Error("O material não tem texto para gerar questões.");
       app.navigate(fmt === "ce" ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
       return `Criei ${q} ${q === 1 ? "questão" : "questões"} ${fmt === "ce" ? "Certo/Errado" : "de múltipla escolha"} (nível ${NIVEL[dif(p.dificuldade)]}).${nota}`;
@@ -271,10 +283,11 @@ export async function executarComando(store, app, acao, params = {}) {
     case "criar_questoes_sem_fonte": {
       const assunto = String(p.alvo || p.assunto || "").trim();
       const rot = `sem fonte “${assunto.slice(0, 40)}”`;
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot);
       let r;
       try {
-        r = await store.gerarQuestoesSemFonte(assunto, clampInt(p.n, 1, 20, 5), dif(p.dificuldade), !!p.web, p.formato === "ce" ? "ce" : "mc");
+        r = await store.gerarQuestoesSemFonte(assunto, clampInt(p.n, 1, QTD_MAX_CHAT, 5), dif(p.dificuldade), !!p.web, p.formato === "ce" ? "ce" : "mc");
       } finally {
         store.encerrarLoteGeracao();
       }
@@ -471,7 +484,7 @@ export function resumoPropostaAnexos(acao, params, arquivos) {
   const p = params || {};
   const foco = focoDoPedido(p, arquivos);
   const sobre = foco ? ` sobre “${foco}”` : "";
-  const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
+  const n = clampInt(p.n, 1, QTD_MAX_CHAT, acao === "criar_flashcards" ? 6 : 5);
   const nivel = NIVEL[dif(p.dificuldade)];
   if (acao === "criar_resumo") return `Criar um resumo dos anexos${foco ? `, com ênfase em “${foco}”` : ""}, salvo como página do Caderno.`;
   if (acao === "criar_mapa_mental") return `Criar um mapa mental dos anexos${sobre}.`;
@@ -486,14 +499,14 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
   const nomes = Object.values(arquivos).map((a) => a.nome);
   const foco = focoDoPedido(p, arquivos);
   const resumo = acao === "criar_resumo";
-  const escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo, semQuestoes: acao === "criar_questoes" || acao === "criar_flashcards" });
+  const escopo = await montarEscopoMulti(store, ids, { foco, arquivos, orcamento: resumo ? ORCAMENTO_RESUMO : undefined, integral: resumo, semQuestoes: acao === "criar_questoes" || acao === "criar_flashcards", temaSeSemTeoria: acao === "criar_questoes" || acao === "criar_flashcards" });
   const semFoco = "";
   // Rede de segurança (a checagem principal é antes da proposta): assunto que nenhum anexo
   // menciona não vira itens de outro assunto.
-  if (!resumo && foco && (!escopo.texto || (escopo.avisos.semRelevancia || []).length === ids.length)) {
+  if (!resumo && foco && !escopo.semTeoria && (!escopo.texto || (escopo.avisos.semRelevancia || []).length === ids.length)) {
     throw new Error(`Nenhum anexo fala de “${foco}”. Não gerei nada: peça sem o assunto para usar o conteúdo dos anexos, ou anexe material desse assunto.`);
   }
-  if (!escopo.texto) throw new Error("Os arquivos anexados não têm texto que eu consiga usar.");
+  if (!escopo.texto && !escopo.semTeoria) throw new Error("Os arquivos anexados não têm texto que eu consiga usar."); // semTeoria (Onda 4): o store gera pelo tema
   // O que realmente seguiu para a IA — o resultado não pode dar a entender «o arquivo todo»
   // quando houve seleção de trechos.
   const av = escopo.avisos || {};
@@ -506,6 +519,7 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
   const deQuem = nomes.length === 1 ? `“${nomes[0]}”` : `${nomes.length} arquivos anexados`;
   // Rótulo do lote («Praticando só as N questões recém-geradas <rot>»).
   const rot = (nomes.length === 1 ? `do anexo “${nomes[0]}”` : `de ${nomes.length} arquivos anexados`).slice(0, 60);
+  await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
   const lote = store.iniciarLoteGeracao(rot);
   try {
     if (acao === "criar_resumo") {
@@ -524,14 +538,14 @@ export async function executarComAnexos(store, app, acao, params, arquivos) {
       abrirMapaCompleto(store, app, m);
       return `Mapa mental de ${deQuem} gerado e aberto.${semFoco}${usado}${naoLido}`;
     }
-    const n = clampInt(p.n, 1, 20, acao === "criar_flashcards" ? 6 : 5);
+    const n = clampInt(p.n, 1, QTD_MAX_CHAT, acao === "criar_flashcards" ? 6 : 5);
     const d = dif(p.dificuldade);
     if (acao === "criar_flashcards") {
       const adiado = await store.adiarFlashcards(lote, () => store.gerarFlashcardsDeEscopo(escopo, n, d));
       return concluirFlashcards(store, app, adiado, n, rot, `a partir de ${deQuem} (nível ${NIVEL[d]})`, `${semFoco}${usado}${naoLido}`, d, { anexos: true });
     }
     const ce = p.formato === "ce";
-    const { n: q, lote: loteQ, nota } = await questoesComLote(store, { n, ce, dificuldade: d, rot }, () => (ce ? store.gerarQuestoesCEDeEscopo(escopo, n, d) : store.gerarQuestoesDeEscopo(escopo, n, d)));
+    const { n: q, lote: loteQ, nota } = await questoesComLote(store, { n, ce, dificuldade: d, rot, aninhado: true }, () => (ce ? store.gerarQuestoesCEDeEscopo(escopo, n, d) : store.gerarQuestoesDeEscopo(escopo, n, d)));
     if (!q) throw new Error("A IA não devolveu nenhuma questão válida a partir dos anexos. Tente de novo.");
     app.navigate(ce ? "pratica-ce" : "pratica", { lote: loteQ, loteRotulo: rot });
     return `Criei ${q} ${ce ? (q === 1 ? "item Certo/Errado" : "itens Certo/Errado") : q === 1 ? "questão" : "questões"} a partir de ${deQuem} (nível ${NIVEL[d]}).${nota}${semFoco}${usado}${naoLido}`;

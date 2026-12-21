@@ -4,21 +4,24 @@
 // material 8.000, e o corte decepava o fim (rodapé com trechos que a IA não recebeu).
 // Módulo puro (sem DOM nem store), para os testes em Node.
 
-export const ORCAMENTO_TRECHOS_CHAT = 8000;
+// Onda 3c (README 5.5, princípio 2): eram 8.000 (umas três páginas) e 5.000 para os anexos. O modelo lê muito mais;
+// o limite real do plano grátis é de ritmo, não de tamanho.
+export const ORCAMENTO_TRECHOS_CHAT = 40000;
 // Com resultado do material, os anexos ficam com no máximo isto; o resto é do material (e do guia).
-export const TETO_ANEXOS_COM_MATERIAL = 5000;
+export const TETO_ANEXOS_COM_MATERIAL = 24000;
 
 // O que um trecho ocupa no pedido: «[N] (origem)\n» + trecho + «\n\n».
 export const custoTrecho = (x) => String((x && x.trecho) || "").length + String((x && x.origem) || "").length + 10;
 
-// Os primeiros trechos, na ordem dada (a da relevância), que cabem INTEIROS no orçamento. Para no primeiro
-// que não cabe: um trecho de posição pior não passa à frente de um melhor.
+// Os trechos, na ordem dada (a da relevância), que cabem INTEIROS no orçamento. Onda 3c (B13): o trecho que não
+// cabe é PULADO e os seguintes que cabem entram (antes parava nele, e um trecho grande no alto da lista deixava
+// de fora todos os de baixo). A ordem continua a da relevância.
 export function caberNoOrcamento(lista, orcamento) {
   const out = [];
   let usado = 0;
   for (const x of lista || []) {
     const c = custoTrecho(x);
-    if (usado + c > orcamento) break;
+    if (usado + c > orcamento) continue;
     out.push(x);
     usado += c;
   }

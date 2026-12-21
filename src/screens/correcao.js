@@ -82,6 +82,9 @@ export default function renderCorrecao(root, app) {
       rascunho.formato ? rotuloFormatoDiscursiva(rascunho.formato) : "",
       rascunho.limiteLinhas > 0 ? `até ~${rascunho.limiteLinhas} linhas (estim.)` : "",
       rascunho.comMaterial ? (rascunho.fonteResumo || "com material de apoio") : "sem material de apoio",
+      // Onda 4 (A7): o que vai além do material fica identificado, e a conferência jurídica é dita.
+      (() => { const n = rascunho.espelho.itens.filter((it) => it.alemDoMaterial).length; return rascunho.comMaterial && n ? `${plural(n, "item", "itens")} além do material (conhecimento geral)` : ""; })(),
+      /segunda leitura/.test(rascunho.merito || "") ? rascunho.merito : "",
     ].filter(Boolean);
     const divergiu = enunciadoDiverge(rascunho.enun, rascunho.enunOriginal);
     return `<div class="cor-espelho-faixa${divergiu ? " is-aviso" : ""}" id="cor-espelho-faixa">
@@ -464,6 +467,7 @@ export default function renderCorrecao(root, app) {
       rascunho.comMaterial = typeof res === "object" ? Boolean(res.comMaterial) : false;
       rascunho.fonteResumo = typeof res === "object" ? (res.fonteResumo || "") : "";
       rascunho.geracao = typeof res === "object" ? (res.geracao || null) : null;
+      rascunho.merito = typeof res === "object" && res.checagem ? res.checagem.merito || "" : "";
       atualizarFaixaEspelho();
       contador.textContent = textoContador(textoEl.value);
       textoEl.focus();

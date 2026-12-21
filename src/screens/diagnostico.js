@@ -8,7 +8,7 @@
 // Nenhum controle do sistema: períodos em segmentos, disciplina/tópico pelo campo de escolha do
 // app, datas pelo seletor de data do app. SEM "previsão de aprovação" (decisão do plano).
 import { bindActions, header, vazio, toast, confirmar, focarItem, abrirJanela, imprimir, botaoImprimir, plural, defMetrica, dicaInfo, campoEscolhaHTML, escolher, escolherData, avisoIA } from "../ui.js";
-import { esc, fmtTempo, fmtTempoCurto, fmtMin, fmtData, todayISO, daysBetween, diaLocal, LEITURA_MOTIVO, urlSegura } from "../util.js";
+import { esc, fmtTempo, fmtTempoCurto, fmtMin, fmtData, todayISO, daysBetween, diaLocal, LEITURA_MOTIVO, urlSegura, msgErro } from "../util.js";
 import { padroesPorDisciplina } from "./erros.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
@@ -41,6 +41,9 @@ let mesAberto = false; // «Ver mês» da Constância
 let kpiAnimou = false; // count-up dos KPIs só na 1ª renderização da sessão
 let semanaIA = null; // resposta conferida do «Explicar com IA»
 let explicandoSemana = false;
+// Onda 6 (seção 8, decisão do usuário): a semana já vem explicada pela IA, uma vez por dia (guardada no store).
+let semanaFechada = false; // «Fechar» esconde nesta sessão
+let tentouAutoSemana = ""; // dia em que já tentou sozinho (falha não insiste em loop)
 let semanaIaInfoAberta = false;
 const sessEdit = new Set(); // ids de sessões em edição
 const sessDet = new Set(); // ids de sessões com o detalhamento aberto
@@ -346,9 +349,16 @@ function revisoesCardHTML(revCont) {
 }
 
 // Resumo da semana (calculado pelo app, funciona sem IA) + «Explicar com IA» opcional.
-function semanaHTML(r) {
+function semanaCarregandoHTML() {
+  return `<div class="acp-semana-ia acp-semana-ia-carregando" role="status" aria-live="polite">
+        <div class="acp-semana-ia-cab"><span class="orb orb-xs" aria-hidden="true"></span> <b>A IA está lendo a sua semana…</b></div>
+        <div class="skel-doc" aria-hidden="true"><span class="skel skel-ln" style="width:94%"></span><span class="skel skel-ln" style="width:80%"></span><span class="skel skel-ln" style="width:55%"></span></div>
+      </div>`;
+}
+function semanaHTML(r, store) {
   const linhas = linhasResumoSemana(r);
-  const res = semanaIA;
+  const res = semanaFechada ? null : semanaIA || (store && store.explicacaoSemanaDoDia());
+  const carregando = explicandoSemana && !res && !semanaFechada ? semanaCarregandoHTML() : "";
   const ia = res
     ? `<div class="acp-semana-ia" role="status">
         <div class="acp-semana-ia-cab"><span class="orb orb-xs" aria-hidden="true"></span> <b>Explicação da IA</b><span class="sp"></span><button type="button" class="lnk small no-print" data-action="acp-semana-ia-fechar">Fechar</button></div>
@@ -360,17 +370,17 @@ function semanaHTML(r) {
   return `<section class="card acp-semana-card" data-print="semana">
     <div class="acp-card-cab">
       <h3>${icone("calendar-days")} Sua semana <span class="muted small acp-semana-datas">${esc(periodoSemana(r)).replace(/ · (\d+º dia de 7)$/, ' · <span class="u-nowrap">$1</span>')}</span></h3>
-      <button type="button" class="btn btn-ia btn-sm no-print" data-action="explicar-semana" ${explicandoSemana ? "disabled" : ""}>${icone("sparkles")} ${explicandoSemana ? "Explicando…" : "Explicar com IA"}</button>
+      <button type="button" class="btn btn-ia btn-sm no-print" data-action="explicar-semana" ${explicandoSemana ? "disabled" : ""}>${icone("sparkles")} ${explicandoSemana ? "Explicando…" : res ? "Explicar de novo" : "Explicar com IA"}</button>
     </div>
     <dl class="acp-semana-lista">${linhas
       .map((l) => `<div class="acp-semana-linha${l.alerta ? " is-alerta" : ""}"><dt>${esc(l.rot)}</dt><dd><span class="acp-semana-val">${esc(l.txt)}</span>${l.det ? `<span class="acp-semana-det">${esc(l.det)}</span>` : ""}${l.semDia ? `<span class="acp-semana-det acp-semana-semdia"><span class="acp-semdia-txt">${esc(l.semDia)}</span><span class="acp-semdia-acao no-print"><span class="acp-semdia-sep" aria-hidden="true">·</span><button type="button" class="lnk small" data-action="ver-avulsas">Ver nas Tarefas avulsas</button></span></span>` : ""}</dd></div>`)
       .join("")}</dl>
     <details class="cad-como-feito acp-semana-ia-recebe no-print" ${semanaIaInfoAberta ? "open" : ""}>
       <summary>${icone("info")} O que a IA recebe?</summary>
-      <p>Só quando você clica em <b>Explicar com IA</b>, o app envia ao provedor de IA configurado <b>exatamente o que este cartão mostra</b>: o período do título (datas e dia da semana) e as linhas abaixo dele. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
+      <p>Uma vez por dia, sozinho (e quando você pede de novo), o app envia ao provedor de IA configurado <b>exatamente o que este cartão mostra</b>: o período do título (datas e dia da semana) e as linhas abaixo dele. Nada além disso: nem os dados do seu perfil (nome, e-mail), nem materiais, anotações, tarefas ou enunciados. Os nomes das disciplinas vão como você os escreveu.</p>
       <p>A resposta volta como sugestão: um comentário e até 3 ajustes, cada um com um link para onde você faz a mudança. Nada é gravado nem muda no seu plano.</p>
     </details>
-    ${ia}
+    ${ia}${carregando}
   </section>`;
 }
 
@@ -466,7 +476,7 @@ export default function renderDiagnostico(root, app) {
       ${metasCompactasHTML(m)}
       ${revisoesCardHTML(revCont)}
     </div>
-    ${semanaHTML(r)}
+    ${semanaHTML(r, store)}
     <section class="card constancia-card" data-print="constancia">
       <div class="acp-card-cab">
         <h3>${icone("flame")} Constância ${defMetrica("constancia")}</h3>
@@ -502,6 +512,20 @@ export default function renderDiagnostico(root, app) {
   const abrirHistorico = () => { blocosAbertos.add("acp-sessoes"); rolarParaSessoes = true; };
   const desempFiltro = () => (desempTop ? { topicoId: desempTop } : desempDisc ? { disciplinaId: desempDisc } : null);
 
+  // Onda 6: sem explicação de hoje, a IA lê a semana sozinha (uma tentativa por dia; falha fica em silêncio, o
+  // botão continua). Desligável junto com a análise automática do Mentor, em Configurações › IA.
+  if (!semanaFechada && !semanaIA && !explicandoSemana && tentouAutoSemana !== todayISO() && store.iaDisponivel()
+      && st.config.mentorAutoSemanal !== false && !store.explicacaoSemanaDoDia() && root.querySelector(".acp-semana-card")) {
+    tentouAutoSemana = todayISO();
+    explicandoSemana = true;
+    setTimeout(() => {
+      store.explicarSemanaIA().then((r) => { semanaIA = r; }).catch(() => {}).finally(() => { explicandoSemana = false; app.refresh(); });
+    }, 0);
+    const cab = root.querySelector(".acp-semana-card");
+    if (cab && !cab.querySelector(".acp-semana-ia-carregando")) cab.insertAdjacentHTML("beforeend", semanaCarregandoHTML());
+    const bt = cab && cab.querySelector('[data-action="explicar-semana"]');
+    if (bt) { bt.disabled = true; bt.innerHTML = `${icone("sparkles")} Explicando…`; }
+  }
   bindActions(root, {
     "ponto-acao": (el) => {
       const params = {};
@@ -531,17 +555,17 @@ export default function renderDiagnostico(root, app) {
     "explicar-semana": async () => {
       if (explicandoSemana) return;
       if (!store.iaDisponivel()) return avisoIA(app, "A explicação da semana");
-      explicandoSemana = true;
+      explicandoSemana = true; semanaFechada = false;
       app.refresh();
       try {
         semanaIA = await store.explicarSemanaIA();
       } catch (e) {
-        toast("Não consegui explicar agora. Verifique a conexão e tente de novo em instantes.", "erro");
+        toast(msgErro(e, "Não consegui explicar agora. Verifique a conexão e tente de novo em instantes."), "erro");
       }
       explicandoSemana = false;
       app.refresh();
     },
-    "acp-semana-ia-fechar": () => { semanaIA = null; app.refresh(); },
+    "acp-semana-ia-fechar": () => { semanaIA = null; semanaFechada = true; app.refresh(); },
     "semana-ir": (el) => app.navigate(el.getAttribute("data-rota")),
     // Abre o Planejamento já na Lista (avulsas), onde se dá dia às pendentes.
     "ver-avulsas": () => app.navigate("planejamento", { verAvulsas: true }),

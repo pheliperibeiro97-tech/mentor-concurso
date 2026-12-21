@@ -35,7 +35,7 @@ await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (!u.startsWith("https://generativelanguage.googleapis.com/")) return u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:") ? r.continue() : r.abort();
   const corpo = r.request().postData() || ""; corpos.push(corpo);
-  const ce = /itens CERTO\/ERRADO/.test(corpo), mc = /elaborador de questões/.test(corpo);
+  const ce = /itens CERTO\/ERRADO/.test(corpo), mc = /elaborador de questões|elabora questões de múltipla escolha/.test(corpo);
   const o = ce ? { itens: [ceA, ceB] } : mc ? { questoes: [qA, qB] } : { cards: [{ frente: "Qual é o prazo da reparação civil?", verso: "Três anos", trecho: A }], questoes: [] };
   return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 } }) });
 });
@@ -70,7 +70,7 @@ const escolher = async (v) => { await p.click(`.fc-decisao [data-v="${v}"]`); aw
 // Segue até o fim: na janela de quantidade, cria o que houver (ou cancela).
 const terminar = async () => { for (let k = 0; k < 4; k++) { const e = await esperar(); if (e.q) return e.q; await escolher(/criar/.test(e.botoes) ? "criar" : "cancelar"); } return (await esperar()).q; };
 const SEGREDO = /SEGREDO[A-Z]+/;
-const multi = (fn, fonte) => `(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, [${fonte}]); return s.${fn}(e, 2); })()`;
+const multi = (fn, fonte, op = "{}") => `(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, [${fonte}], ${op}); return s.${fn}(e, 2); })()`;
 const ANEXO = `(async () => { const f = await import('/src/fontes-multi.js'); const pg = s.get().documentos.find((x) => x.id === ids.d).paginas; const arquivos = { z: { nome: 'anexo.pdf', texto: '', secoes: [{ rotulo: 'anexo.pdf', unidade: 'paginas', itens: pg.map((x) => ({ ref: x.n, texto: x.texto })) }] } }; return s.gerarQuestoesDeEscopo(await f.montarEscopoMulti(s, ['arq:z'], { arquivos }), 2); })()`;
 const CAMINHOS = [
   ["material", "s.gerarQuestoesDeDoc(ids.d, 2)"], ["material C/E", "s.gerarQuestoesCEDeDoc(ids.d, 2)"], ["material, flashcards", "s.gerarFlashcardsDeDoc(ids.d, 2)"],
@@ -208,14 +208,16 @@ const fotosNota = async (onde, pedir, diz) => { // trocar o tema redesenha a tel
   await fotosNota("revisao", pedir, DIZ_REVISAO);
 }
 { // Pedido feito de um menu que já fechou: aviso comum do app, sem o vermelho de erro.
-  await p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); await ui.comOcupado(() => window.app.store.gerarQuestoesDeDoc(ids.soQ, 2), { msg: "Gerando…" }); }, ids); await p.waitForTimeout(300);
+  await p.evaluate(async (ids) => { const ui = await import("/src/ui.js"); await ui.comOcupado(async () => { const f = await import("/src/fontes-multi.js"); return f.montarEscopoMulti(window.app.store, ["doc:" + ids.soQ]); }, { msg: "Gerando…" }); }, ids); await p.waitForTimeout(300);
   ok("sem lugar próprio: aviso comum, não o de erro", await p.evaluate(() => /^Nada foi enviado à IA/.test((document.querySelector(".toast-info") || {}).textContent || "") && !document.querySelector(".toast-erro")));
 }
 { const c0 = corpos.length; await disparar(`s.gerarQuestoesDeTrecho(${trecho(A + ". " + ENCHE)})`); const j = await esperar(); ok("trecho de teoria: segue sem pergunta sobre a fonte", !/questões? de prova/.test(j.txt) && corpos.length > c0, j.txt); await terminar(); }
-// Só questões, ou caderno de erros com questão de prova: não chama a IA e diz o que fazer.
-for (const [nome, expr] of [["material só com questões", "s.gerarQuestoesDeDoc(ids.soQ, 2)"], ["flashcards de material só com questões", "s.gerarFlashcardsDeDoc(ids.soQ, 2)"], ["várias fontes só com questões", multi("gerarQuestoesDeEscopo", "'doc:' + ids.soQ")], ["caderno de erros", multi("gerarQuestoesDeEscopo", "'err:' + ids.t3")]]) {
-  const c0 = corpos.length; await disparar(expr); const j = await esperar();
-  ok(`${nome}: não chama a IA e sugere outra saída`, corpos.length === c0 && j.q && /não sobrou teoria suficiente/.test(j.q.msg) && /Extrair/.test(j.q.msg), JSON.stringify(j));
+// Só questões (Onda 4, princípio 5): em vez de parar, o sistema gera pelo TEMA (questões e flashcards), sem levar à
+// IA nada das questões da prova. Mapa e resumo continuam avisando.
+for (const [nome, expr] of [["flashcards de material só com questões", "s.gerarFlashcardsDeDoc(ids.soQ, 2)"], ["material só com questões", "s.gerarQuestoesDeDoc(ids.soQ, 2)"], ["várias fontes só com questões", multi("gerarQuestoesDeEscopo", "'doc:' + ids.soQ", "{ temaSeSemTeoria: true }")], ["caderno de erros", multi("gerarQuestoesDeEscopo", "'err:' + ids.t3", "{ temaSeSemTeoria: true }")]]) {
+  await p.evaluate(ESQUECER); const c0 = corpos.length; await disparar(expr); const q = await terminar();
+  const novos = corpos.slice(c0);
+  ok(`${nome}: gera pelo tema (Onda 4), sem nada da prova no pedido`, novos.length > 0 && novos.some((c) => /Tema: Tópico sintético/.test(c)) && !novos.some((c) => SEGREDO.test(c)) && q && !q.erro, JSON.stringify({ q, n: novos.length, tema: novos.map((c) => (c.match(/Tema: [^\\]*/) || [""])[0]).filter(Boolean)[0] }));
 }
 // Extrair questões precisa do material inteiro: continua como era.
 { const c0 = corpos.length; await disparar("s.extrairQuestoesDeDoc(ids.d)"); await esperar(); ok("extrair questões continua lendo as questões do material", corpos.slice(c0).some((c) => /SEGREDOENUNCIADO/.test(c))); }

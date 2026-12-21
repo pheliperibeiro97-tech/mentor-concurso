@@ -98,8 +98,10 @@ async function enviar(p, msg) {
   ok("resposta demorada mostra o indicador de «pensando»", !!temParar);
   modoStream = "ok"; await p.waitForSelector(".chat-msg.bot:not(.chat-pensando) >> nth=-1", { timeout: 15000 }); await p.waitForTimeout(4500);
   // falha
+  // Onda 5 (§7): o sistema insiste sozinho antes de desistir; aqui, com esperas curtas.
+  await p.evaluate(() => { window.app.store.get().config._esperasInsistir = [100, 100]; });
   modoStream = "erro"; await enviar(p, "Outra pergunta");
-  await p.waitForSelector(".chat-retry", { timeout: 20000 });
+  await p.waitForSelector(".chat-retry", { timeout: 90000 });
   ok("falha da IA: mensagem e «Tentar de novo»", (await p.locator(".chat-retry").count()) === 1);
   modoStream = "ok"; await p.click(".chat-retry"); await p.waitForTimeout(2500);
   ok("«Tentar de novo» responde", (await p.locator(".chat-msg.bot >> text=Resposta simulada").count()) >= 2);

@@ -13,8 +13,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const res = [];
 const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 
-const PARTE_1 = "PARTE_UM_CIVIL. Na responsabilidade civil, a pretensão de reparação civil prescreve em três anos contados da ciência do dano e de sua autoria. A renúncia da prescrição só vale depois que ela se consumar e sem prejuízo de terceiro. A evicção nos contratos onerosos garante ao adquirente a perda da coisa por sentença judicial. O vício redibitório é o defeito oculto que torna a coisa imprópria ao uso ou diminui o valor. ".repeat(12);
-const PARTE_2 = "PARTE_DOIS_OBJETIVA. A responsabilidade civil objetiva dispensa a demonstração de culpa nos casos previstos em lei ou quando a atividade implicar risco. A interrupção da prescrição somente poderá ocorrer uma vez pelo despacho que ordenar a citação. ".repeat(19);
+const PARTE_1 = "PARTE_UM_CIVIL. Na responsabilidade civil, a pretensão de reparação civil prescreve em três anos contados da ciência do dano e de sua autoria. A renúncia da prescrição só vale depois que ela se consumar e sem prejuízo de terceiro. A evicção nos contratos onerosos garante ao adquirente a perda da coisa por sentença judicial. O vício redibitório é o defeito oculto que torna a coisa imprópria ao uso ou diminui o valor. ".repeat(48); // Onda 4: ~20 mil, para dar duas partes com o pedido de 24 mil (eram 12 × com partes de 6 mil)
+const PARTE_2 = "PARTE_DOIS_OBJETIVA. A responsabilidade civil objetiva dispensa a demonstração de culpa nos casos previstos em lei ou quando a atividade implicar risco. A interrupção da prescrição somente poderá ocorrer uma vez pelo despacho que ordenar a citação. ".repeat(80);
 const DOC_CURTO = "A pretensão de reparação civil prescreve em três anos contados da ciência do dano e de sua autoria. A renúncia da prescrição só vale depois que ela se consumar e sem prejuízo de terceiro.";
 const DOC_GRANDE = `${PARTE_1}\n\n${PARTE_2}`;
 const DOC_OUTRO = "PARTE_UM_CIVIL. A pretensão de reparação civil prescreve em três anos contados da ciência do dano e de sua autoria. Conteúdo de outro documento.";
@@ -28,6 +28,12 @@ await ctx.route("**/*", async (r) => {
   const u = r.request().url();
   if (u.includes("generativelanguage.googleapis.com")) {
     const corpo = r.request().postData() || "";
+    // Onda 2: a revisão da IA (pedido à parte) confirma tudo e fica fora da contagem do roteiro deste teste.
+    if (/professor revisor/.test(corpo)) {
+      let lista = [];
+      try { const b = JSON.parse(corpo), t = b.contents.flatMap((c) => c.parts.map((x) => x.text || "")).join(""); lista = JSON.parse(t.slice(t.indexOf("A REVISAR (JSON):") + 17).trim()); } catch (_) {}
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ pareceres: lista.map((x) => ({ idx: x.idx, veredito: "ok", motivo: "confere (simulado)" })) }) }] } }] }) });
+    }
     corpos.push(corpo);
     chamadas++;
     const naParte2 = /PARTE_DOIS_OBJETIVA/.test(corpo);
@@ -383,7 +389,7 @@ ok("Segundo lote no mesmo documento prioriza Parte 2 ainda não coberta",
   JSON.stringify({ chamadas, r2 }));
 
 // 3. Falha parcial na 2ª parte: abre janela SEM culpar a fonte, preserva prontos, e «Tentar de novo» completa sem duplicação!
-await p.evaluate(() => { window.app.store.get().flashcards = []; });
+await p.evaluate(() => { window.app.store.get().flashcards = []; window.app.store.get().config._esperasInsistir = [100, 100]; }); // Onda 5: o sistema insiste sozinho; aqui, esperas curtas
 cenario = "falha_parcial";
 chamadas = 0;
 corpos.length = 0;

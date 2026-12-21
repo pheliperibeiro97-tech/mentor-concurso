@@ -277,16 +277,16 @@ export function conferirDiscursiva(bruto, { fonte = "", nivel = "medio" } = {}) 
   const vaz = enunciadoVazaEspelho(enunciado, espelho);
   if (vaz) return fail(vaz);
 
+  // Onda 4 (A7, princípio 3): o material é BASE, não teto. Item sem trecho literal ou com norma que o material não
+  // traz não derruba mais a discursiva: fica marcado «além do material» (e o trecho que não confere sai, para não
+  // mostrar citação falsa). A correção jurídica é conferida pela segunda leitura da IA (ia-provider).
+  let alem = 0;
   if (comFonte) {
-    for (let i = 0; i < itens.length; i++) {
-      const it = itens[i];
-      if (!it.trecho || !trechoLiteral(it.trecho, fonte)) {
-        return fail(`item ${i + 1} do espelho sem trecho literal comprovado no material`);
-      }
+    for (const it of itens) {
+      const literal = it.trecho && trechoLiteral(it.trecho, fonte);
+      if (!literal) it.trecho = "";
       const fora = normasForaDaFonte(it.esperado, fonte);
-      if (fora && fora.length) {
-        return fail(`item ${i + 1} do espelho cita norma ausente do material (${fora[0]})`);
-      }
+      if (!literal || (fora && fora.length)) { it.alemDoMaterial = true; alem++; }
     }
   }
 
@@ -298,7 +298,7 @@ export function conferirDiscursiva(bruto, { fonte = "", nivel = "medio" } = {}) 
     checagem: {
       estrutura: "verificado",
       vazamento: "verificado (heurística)",
-      citacaoNaFonte: comFonte ? "verificado" : "sem fonte",
+      citacaoNaFonte: comFonte ? (alem ? `${alem} ${alem === 1 ? "item vai" : "itens vão"} além do material` : "verificado") : "sem fonte",
       merito: "não verificado",
       nota: "Conferência estrutural heurística; não confirma mérito nem correção jurídica.",
     },
@@ -337,7 +337,7 @@ export function limparCampoIA(s) {
     .join("\n");
 }
 
-export const MAX_ESPELHO_BANCA = 6000;
+export const MAX_ESPELHO_BANCA = 24000; // Onda 4 (5.14): eram 6.000; espelho longo de banca perdia itens
 export function espelhoBancaParaPrompt(texto) {
   const limpo = sanitizarTextoD5(String(texto || "")).trim();
   if (!limpo) return "";

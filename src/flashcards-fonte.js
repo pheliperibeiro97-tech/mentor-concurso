@@ -127,7 +127,9 @@ export function exclusividade(card, apoio) {
 // QUALIDADE OBJETIVA (Etapa 6): descarta apenas defeitos inequívocos (sem limiar não calibrado
 // que penalize perguntas técnicas ou respostas explicativas legítimas).
 const VERSO_CE_EM_QA = /^\s*(?:incorret[oa]|corret[oa]|fals[oa]|verdadeir[oa])\s*(?:[.:,;\-—!]|$)/i;
-export const MAX_VERSO_CHARS = 900;
+// Onda 2: 900 cortava verso com fundamento completo (regra, exceção e porquê). O teto só barra o que já
+// não é flashcard.
+export const MAX_VERSO_CHARS = 1500;
 export function defeitoQualidade(card) {
   if (!card) return "";
   const frente = String(card.frente || "").trim();
@@ -386,8 +388,14 @@ export function conferirFlashcards(cards, fonte, n = Infinity, opts = {}) {
       const q = defeitoQualidade(c) || (fonte ? omiteRessalvaDaFonte(c, fonte) : "");
       if (q) { descartados.push({ card: c, motivo: q }); continue; }
     }
+    // Onda 2 (princípio 3, material é base e não teto): o que o material não traz deixa de derrubar o
+    // cartão. Vira sinal para a revisão da IA, que confere a correção jurídica, e o cartão aparece
+    // identificado como «conhecimento geral».
     const s = fonte ? semApoio(c, fonte) : "";
-    if (s) { descartados.push({ card: c, motivo: "sem apoio na fonte: " + s }); continue; }
+    if (s) {
+      Object.defineProperty(c, "_sinais", { value: [s], enumerable: false, configurable: true, writable: true });
+      if (!/trecho citado/.test(s)) c.alemDoMaterial = true;
+    }
     // Frente 63 (C10): o cartão descartado por repetir um já salvo continua barrando os irmãos do
     // mesmo lote. Sem isto, ao regerar da mesma fonte, a quase-cópia do salvo (sem `conceito`
     // gravado) passava, e o cartão bom era o descartado.
@@ -419,10 +427,12 @@ export function resumoDescartes(descartados) {
   const rep = descartados.filter((d) => d.motivo.startsWith("repete")).length;
   const qual = descartados.filter((d) => d.motivo.startsWith("qualidade:")).length;
   const excl = descartados.filter((d) => /único|não afirma isso/.test(d.motivo)).length;
-  const apoio = descartados.length - rep - qual - excl;
+  const rev = descartados.filter((d) => /^revisão da IA/.test(d.motivo)).length;
+  const apoio = descartados.length - rep - qual - excl - rev;
   const p = [];
   if (rep) p.push(`${rep} ${rep === 1 ? "repetia outro cartão" : "repetiam outros cartões"}`);
   if (qual) p.push(`${qual} ${qual === 1 ? "não passou na checagem de qualidade (resposta entregue, sim/não sem motivo ou formato incompatível)" : "não passaram na checagem de qualidade (resposta entregue, sim/não sem motivo ou formato incompatível)"}`);
+  if (rev) p.push(`${rev} ${rev === 1 ? "tinha erro que a revisão da IA não conseguiu corrigir" : "tinham erro que a revisão da IA não conseguiu corrigir"}`);
   if (apoio) p.push(`${apoio} ${apoio === 1 ? "trazia o que a fonte não diz" : "traziam o que a fonte não diz"}`);
   if (excl) p.push(`${excl} ${excl === 1 ? "dava a entender exclusividade ou regra geral que a fonte não afirma (“só”, “único”, “sempre”, “qual é o ato”)" : "davam a entender exclusividade ou regra geral que a fonte não afirma (“só”, “único”, “sempre”, “qual é o ato”)"}`);
   return p.join("; ");

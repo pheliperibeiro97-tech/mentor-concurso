@@ -51,7 +51,7 @@ ok(P.escolherPartes(["https://exemplo.invalid", partes[0]], 2).join() === "1", "
 
 // ---- amostra de várias fontes ----
 const trechos = partes.map((texto, i) => ({ rotulo: "p" + i, texto: texto.slice(0, 1500) }));
-const am = (q) => F.selecionarTrechos([{ fonte: { titulo: "x" }, trechos }], "", 8000, q).escolhidos;
+const am = (q) => F.selecionarTrechos([{ fonte: { titulo: "x" }, trechos }], "", 15000, q).escolhidos; // 5 trechos de 3.000 (Onda 4)
 const am1 = am([]), am2 = am(am1.map((t) => ({ trecho: t.texto.split("\n")[2] })));
 ok(am1.length === 5 && am2.length === 5 && !am2.some((t) => am1.some((x) => x.ordem === t.ordem)), "várias fontes: a segunda amostra usa trechos novos");
 

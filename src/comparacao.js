@@ -15,8 +15,9 @@
 import { lerTempo, fmtTempo } from "./transcricao.js";
 
 export const GRUPOS = ["emComum", "soNaAula", "soNoMaterial", "divergencias"];
-export const MAX_PAGINAS = 8;
-export const MAX_CHARS_PAGINA = 2500;
+// Onda 4 (B11, princípio 2): eram 8 páginas de 2.500 caracteres e itens de 400; a comparação perdia o material.
+export const MAX_PAGINAS = 16;
+export const MAX_CHARS_PAGINA = 6000;
 export const MAX_CHARS_AULA = 200000;
 
 // Texto da aula para a IA: um trecho por linha, com o tempo entre colchetes.
@@ -64,7 +65,7 @@ export function casarTempo(v, temposValidos, tol = 60) {
 }
 
 const lista = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
-const limpo = (s, max = 600) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
+const limpo = (s, max = 1200) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
 // Resposta da IA → resultado CONFERIDO. `temposValidos`: inícios dos trechos da transcrição
 // (segundos). `rotulos`: { M1: { fonteId, pagina, titulo } }.
@@ -92,9 +93,9 @@ export function validarComparacao(resp, { temposValidos = [], rotulos = {} } = {
       if (!texto || (precisaAula && !aula.length) || (precisaMat && !material.length)) { out.descartados++; continue; }
       const item = { texto, aula: precisaAula ? aula : [], material: precisaMat ? material : [] };
       if (grupo === "divergencias") {
-        item.professor = limpo(it.professor ?? it.aulaDiz, 400);
-        item.materialDiz = limpo(it.materialDiz ?? it.noMaterial, 400);
-        const obs = limpo(it.observacao, 400);
+        item.professor = limpo(it.professor ?? it.aulaDiz, 1200);
+        item.materialDiz = limpo(it.materialDiz ?? it.noMaterial, 1200);
+        const obs = limpo(it.observacao, 1200);
         if (obs) item.observacao = obs; // sempre exibida como inferência da IA
       }
       if (grupo === "soNaAula" && it.tipo) item.tipo = limpo(it.tipo, 40);

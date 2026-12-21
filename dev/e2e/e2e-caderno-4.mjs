@@ -119,15 +119,31 @@ async function esperarSalvo(p) {
 }
 const lab = (p) => p.locator(".cad-pagina label[data-rt-arquivo-btn]");
 // Importa pelo clique real no botão (seletor de arquivo do navegador). `pdf`: ação na janela de escolha.
+// Frente 68 (B3): «Importar arquivo» primeiro pergunta a origem (Dos Materiais | Do computador).
+async function doComputador(p) {
+  const b = p.locator(".modal .escolha-item", { hasText: "Do computador" });
+  await b.waitFor({ timeout: 5000 });
+  await b.click();
+}
+async function abrirSeletorPeloBotao(p) {
+  const esp = p.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null);
+  await lab(p).click();
+  await doComputador(p).catch(() => {});
+  return esp;
+}
 async function importarClique(p, arq, { pdf = null, tap = null } = {}) {
   await limparToasts(p);
-  const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null), tap ? p.touchscreen.tap(tap.x, tap.y) : lab(p).click()]);
+  const esp = p.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null);
+  if (tap) await p.touchscreen.tap(tap.x, tap.y); else await lab(p).click();
+  await doComputador(p).catch(() => {});
+  const fc = await esp;
   if (!fc) return false;
   await fc.setFiles(arq);
   if (pdf) await escolherNaJanela(p, pdf);
   return true;
 }
-const ROT_PDF = { extrair: "Extrair o texto para a página", anexar: "Anexar aos Materiais e vincular", vincular: "Vincular material já existente" };
+// Frente 68 (D-68c): a janela do PDF tem 2 opções; «vincular material já existente» virou «Dos Materiais» no botão.
+const ROT_PDF = { extrair: "Extrair o texto para a página", anexar: "Anexar aos Materiais" };
 async function escolherNaJanela(p, acao) {
   const b = p.locator(".modal .escolha-item", { hasText: ROT_PDF[acao] });
   await b.waitFor({ timeout: 5000 });
@@ -206,8 +222,10 @@ async function rodadaDesk(t) {
     const esp = p.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null);
     await p.waitForTimeout(150);
     await p.keyboard.press(tecla);
+    const origem = await p.locator(".modal .escolha-item", { hasText: "Do computador" }).waitFor({ timeout: 3000 }).then(() => true).catch(() => false);
+    if (origem) await doComputador(p);
     const fc = await esp;
-    ok(`${T} 4b ${tecla} abre o seletor`, !!fc);
+    ok(`${T} 4b ${tecla} abre a escolha da origem e «Do computador» abre o seletor`, origem && !!fc);
     if (fc) await fc.setFiles([]);
   }
 
@@ -251,9 +269,10 @@ async function rodadaDesk(t) {
     await p.evaluate(() => { const l = document.querySelector(".cad-pagina label[data-rt-arquivo-btn]"); const foc = [...document.querySelectorAll(".cad-pagina .rt-toolbar button")].filter((x) => x.offsetParent); foc[foc.length - 1].focus(); });
     await p.keyboard.press("Tab");
     await limparToasts(p);
-    const esp = p.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null);
+    const esp = p.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null);
     await p.waitForTimeout(150);
     await p.keyboard.press("Enter");
+    await doComputador(p).catch(() => {}); // Frente 68 (B3): a origem
     const fc = await esp;
     if (fc) await fc.setFiles(ARQ.txt);
     const aviso = await esperarToast(p, /ponto do cursor|fim da página/);
@@ -286,7 +305,7 @@ async function rodadaDesk(t) {
     await clicarFimDoSegundo(p);
     const antes = await htmlEditor(p);
     await limparToasts(p);
-    const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null), lab(p).click()]);
+    const fc = await abrirSeletorPeloBotao(p);
     if (fc) await fc.setFiles([]);
     await p.waitForTimeout(800);
     const depois = await htmlEditor(p), ts6 = await toasts(p);
@@ -301,8 +320,9 @@ async function rodadaDesk(t) {
     const antes = await htmlEditor(p);
     await importarClique(p, ARQ.escaneado, { pdf: "extrair" });
     const aviso = await esperarToast(p, /Não achei texto|ponto do cursor|fim da página/);
-    ok(`${T} 7 escaneado sem chave: aviso de erro e nada inserido (D26)`, /^Não achei texto em «escaneado\.pdf»\. Se for escaneado, anexe aos Materiais\./.test(aviso || "") && (await htmlEditor(p)) === antes, aviso);
+    ok(`${T} 7 escaneado sem chave: aviso de erro e nada inserido (D26)`, /^Não achei texto em [«“]escaneado\.pdf[»”]\. Se for escaneado, anexe aos Materiais\./.test(aviso || "") && (await htmlEditor(p)) === antes, aviso);
     await p.evaluate(() => window.app.store.setConfig({ iaProvider: "gemini", iaKey: "chave-ficticia-teste" }));
+    await p.evaluate(() => { window.app.store.get().config._esperasInsistir = [100, 100]; }); // Onda 5: insiste sozinho; aqui, esperas curtas
     for (const modo of ["sucesso", "vazio", "erro"]) {
       modoIA = modo;
       const n0 = chamadasIA.length;
@@ -311,7 +331,7 @@ async function rodadaDesk(t) {
       await clicarFimDoSegundo(p);
       const h0 = await htmlEditor(p);
       await importarClique(p, ARQ.escaneado, { pdf: "extrair" });
-      const av = await esperarToast(p, /Não achei texto|ponto do cursor|fim da página|Não consegui/, 15000);
+      const av = await esperarToast(p, /Não achei texto|ponto do cursor|fim da página|Não consegui/, 90000);
       const chamou = chamadasIA.length > n0;
       if (modo === "sucesso") { const pos = await posicao(p, "Texto transcrito"); ok(`${T} 7 IA simulada (sucesso): o texto transcrito entra no cursor`, chamou && pos.aposCursor && /ponto do cursor/.test(av || ""), JSON.stringify(pos) + " · " + av); }
       else ok(`${T} 7 IA simulada (${modo}): erro e nada inserido`, chamou && /^Não achei texto/.test(av || "") && (await htmlEditor(p)) === h0, av);
@@ -333,28 +353,29 @@ async function rodadaDesk(t) {
     await abrirPagina(p, idChip);
     await clicarFimDoSegundo(p);
     await limparToasts(p);
-    const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null), lab(p).click()]);
+    const fc = await abrirSeletorPeloBotao(p);
     await fc.setFiles(ARQ.pdf);
-    await p.locator(".modal .escolha-item").first().waitFor();
-    const opcoes = await p.locator(".modal .escolha-item").allTextContents();
-    ok(`${T} 8 a janela do PDF oferece as 3 opções`, opcoes.length === 3 && Object.values(ROT_PDF).every((r) => opcoes.some((o) => o.includes(r))), opcoes.join(" | "));
+    await p.locator(".modal .escolha-item", { hasText: ROT_PDF.extrair }).waitFor();
+    const opcoes = await p.evaluate(() => { const ms = [...document.querySelectorAll(".modal")].filter((m) => m.querySelector(".escolha-item")); return [...(ms.at(-1) || document).querySelectorAll(".escolha-item")].map((x) => x.textContent.trim()); });
+    ok(`${T} 8 a janela do PDF oferece as 2 opções (Extrair | Anexar)`, opcoes.length === 2 && Object.values(ROT_PDF).every((r) => opcoes.some((o) => o.includes(r))), opcoes.join(" | "));
     await escolherNaJanela(p, "anexar");
-    const av = await esperarToast(p, /vinculad|vinculei|criado/i, 15000);
+    const av = await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000);
     const ds = await docs();
     const ch = await chipsDaPagina();
     ok(`${T} 8 anexar: 1 material com sha256 e com o PDF guardado`, ds.length === 1 && ds[0].sha256 === HPDF && ds[0].temPdf && ds[0].nPag === ver.n, JSON.stringify(ds));
     ok(`${T} 8 anexar: 1 chip no ponto do cursor (2º parágrafo), desenhado pelo editor`, ch.length === 1 && ch[0].id === ds[0].id && ch[0].noSegundo && ch[0].ce === "false" && ch[0].role === "link", JSON.stringify(ch) + " · " + av);
-    ok(`${T} 8 anexar: aviso diz criado e onde entrou`, /criado nos Materiais e vinculado\. Inserido no ponto do cursor\./.test(av || ""), av);
+    ok(`${T} 8 anexar: aviso diz criado e onde entrou`, /criado nos Materiais, com atalho na página\. Inserido no ponto do cursor\./.test(av || ""), av);
     // (a) repetir o mesmo arquivo
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    const avA = await esperarToast(p, /vinculad|vinculei|criado/i, 15000);
+    const avA = await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000);
     ok(`${T} 8 (a) mesmo arquivo de novo: vincula o existente, 0 material novo`, (await docs()).length === 1 && (await chipsDaPagina()).length === 2 && /já está nos Materiais/.test(avA || ""), avA);
     // vincular material existente pela janela
     await clicarFimDoSegundo(p);
-    await importarClique(p, ARQ.pdf, { pdf: "vincular" });
-    await p.locator(".modal .escolha-item").first().waitFor();
-    await p.locator(".modal .escolha-item").first().click();
+    await limparToasts(p);
+    await lab(p).click();
+    await p.locator(".modal .escolha-item", { hasText: "Dos Materiais" }).click();
+    await p.locator(".modal .escolha-item", { hasText: ds[0].titulo }).first().click();
     const avV = await esperarToast(p, /vinculado/i);
     const chV = await chipsDaPagina();
     ok(`${T} 8 vincular existente: insere o chip do escolhido`, chV.length === 3 && chV.every((c) => c.id === ds[0].id) && (await docs()).length === 1, avV);
@@ -378,7 +399,7 @@ async function rodadaDesk(t) {
     await abrirPagina(p, id);
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    const av = await esperarToast(p, /vinculad|vinculei|criado/i, 15000);
+    const av = await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000);
     const ds = await docs();
     const lidos = await p.evaluate(() => window.__binLidos);
     const ch = await chipsDaPagina();
@@ -394,7 +415,7 @@ async function rodadaDesk(t) {
     await abrirPagina(p, id);
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    const conf = p.locator(".modal", { hasText: "Já existe «Prescricao»" });
+    const conf = p.locator(".modal", { hasText: /Já existe [«“]Prescricao[»”]/ });
     const apareceu = await conf.waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
     if (apareceu) await conf.locator("[data-c='cancel']").click();
     const av = await esperarToast(p, /criado/i, 15000);
@@ -417,10 +438,10 @@ async function rodadaDesk(t) {
     await abrirPagina(p, id);
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    const conf = p.locator(".modal", { hasText: "Já existe «Prescricao»" });
+    const conf = p.locator(".modal", { hasText: /Já existe [«“]Prescricao[»”]/ });
     const apareceu = await conf.waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
     if (apareceu) await conf.locator("[data-c='cancel']").click();
-    const av = await esperarToast(p, /criado|vinculad|vinculei/i, 15000);
+    const av = await esperarToast(p, /criado|vinculad|vinculei|atalho/i, 15000);
     const ds = await docs();
     const ch = await chipsDaPagina();
     ok(`${T} 8 (c2) temPdf marcado sem binário local: sugestão; recusada → material novo, nenhum vínculo automático`, antigo.temPdfDoc && !antigo.binario && apareceu && ds.length === 2 && ch.length === 1 && ch[0].id !== antigo.id && !ds.find((d) => d.id === antigo.id).sha256, JSON.stringify({ antigo, ds, ch, av }));
@@ -434,7 +455,7 @@ async function rodadaDesk(t) {
     await abrirPagina(p, id);
     await clicarFimDoSegundo(p);
     await limparToasts(p);
-    const [fc] = await Promise.all([p.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null), lab(p).click()]);
+    const fc = await abrirSeletorPeloBotao(p);
     await fc.setFiles(ARQ.pdf);
     const op = p.locator(".modal .escolha-item", { hasText: ROT_PDF.anexar });
     await op.waitFor();
@@ -445,6 +466,7 @@ async function rodadaDesk(t) {
     const ds = await docs();
     ok(`${T} 8b material criado só com o texto (sem binário, com as páginas)`, ds.length === 1 && !ds[0].temPdf && ds[0].pdfNaoGuardado === "grande" && ds[0].nPag === ver.n && /^Material criado só com o texto \(o PDF original não foi guardado neste aparelho\)/.test(av || ""), JSON.stringify(ds) + " · " + av);
     await p.locator("[data-cad-editor] .rt-doc-link").first().click();
+    await p.locator(".modal .escolha-item", { hasText: "Ler e anotar" }).click({ timeout: 5000 }).catch(() => {}); // Frente 68 (B4): menu do atalho
     await p.locator(".leitor-ov").waitFor({ timeout: 8000 }).catch(() => {});
     const leit = await p.evaluate(() => { const b = document.querySelector('.leitor [data-modo="pdf"]'); return { aberto: !!document.querySelector(".leitor-ov"), pdfDesab: !!(b && b.disabled), dica: b && b.getAttribute("data-tip") }; });
     ok(`${T} 8b o leitor abre em texto com «PDF» indisponível e a dica do tamanho`, leit.aberto && leit.pdfDesab && leit.dica === "O PDF original não foi guardado (arquivo grande demais)", JSON.stringify(leit));
@@ -479,6 +501,7 @@ async function rodadaDesk(t) {
     ok(`${T} 9 reaberto e recarregado: data-doc-id mantido e contenteditable=false posto pelo editor`, [ch1, ch2].every((c) => c.length === 1 && c[0].id === docId && c[0].ce === "false"), JSON.stringify([ch1, ch2]));
     // clique abre o leitor
     await p.locator("[data-cad-editor] .rt-doc-link").click();
+    await p.locator(".modal .escolha-item", { hasText: "Ler e anotar" }).click({ timeout: 5000 }).catch(() => {}); // Frente 68 (B4): menu do atalho
     const abriuClique = await p.locator(".leitor-ov").waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
     await p.keyboard.press("Escape"); await p.waitForTimeout(500);
     await p.evaluate(() => document.querySelectorAll(".leitor-ov").forEach((x) => x.remove()));
@@ -523,19 +546,19 @@ async function rodadaDesk(t) {
     await limparToasts(p);
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    await esperarToast(p, /vinculad|vinculei|criado/i, 15000); await p.waitForTimeout(300);
+    await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000); await p.waitForTimeout(300);
     ok(`${T} 9/M6 sem sync: nenhum aviso de versão`, (await temAviso()) === 0);
     await p.evaluate(() => { window.__MAT_TESTE_SYNC = true; localStorage.removeItem("mentor_mat_aviso_sync_v1"); localStorage.removeItem("mentor_compat_aviso_sync_v2"); });
     await limparToasts(p);
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    await esperarToast(p, /vinculad|vinculei|criado/i, 15000); await p.waitForTimeout(400);
+    await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000); await p.waitForTimeout(400);
     ok(`${T} 9/M6 com sync: aviso no 1º chip, citando fórmulas e materiais`, (await temAviso()) === 1, (await toasts(p)).join(" | "));
     await p.locator(".toast", { hasText: "materiais vinculados" }).locator("button", { hasText: "Entendi" }).click().catch(() => {});
     await limparToasts(p);
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    await esperarToast(p, /vinculad|vinculei|criado/i, 15000); await p.waitForTimeout(400);
+    await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000); await p.waitForTimeout(400);
     ok(`${T} 9/M6 depois de «Entendi», não volta`, (await temAviso()) === 0);
     // quem só viu o aviso antigo (da fórmula): fórmula não avisa; 1º chip avisa uma vez
     await p.evaluate(() => { localStorage.setItem("mentor_mat_aviso_sync_v1", "1"); localStorage.removeItem("mentor_compat_aviso_sync_v2"); });
@@ -545,7 +568,7 @@ async function rodadaDesk(t) {
     const avisoFormula = await temAviso();
     await clicarFimDoSegundo(p);
     await importarClique(p, ARQ.pdf, { pdf: "anexar" });
-    await esperarToast(p, /vinculad|vinculei|criado/i, 15000); await p.waitForTimeout(400);
+    await esperarToast(p, /vinculad|vinculei|criado|atalho/i, 15000); await p.waitForTimeout(400);
     const avisoChip = await temAviso();
     await p.locator(".toast", { hasText: "materiais vinculados" }).locator("button", { hasText: "Entendi" }).click().catch(() => {});
     await limparToasts(p);

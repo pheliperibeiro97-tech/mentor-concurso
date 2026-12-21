@@ -478,7 +478,11 @@ export default function renderConfig(root, app) {
       <p class="muted small">${AJUDA_IA[cfg.iaProvider] || ""}</p>
       <label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
         <input id="cfg-mentor-auto" type="checkbox" ${cfg.mentorAutoSemanal !== false ? "checked" : ""} />
-        <span>Deixar o <b>Mentor IA</b> analisar o seu progresso <b>automaticamente uma vez por semana</b> (mesmo sem você acionar "Analisar"). Desmarque para analisar só quando você pedir.</span>
+        <span>Deixar o <b>Mentor IA</b> agir sozinho: <b>analisar o seu progresso</b> uma vez por dia, quando você entra no app, e <b>explicar o resumo da semana</b> no Progresso. Desmarque para fazer isso só quando você pedir.</span>
+      </label>
+      <label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
+        <input id="cfg-coment-auto" type="checkbox" ${cfg.comentarioAutoErro !== false ? "checked" : ""} />
+        <span>Quando você <b>errar</b> uma questão ou <b>esquecer</b> um flashcard, a IA <b>explica sozinha</b>, sem precisar clicar. Desmarque para pedir só pelo botão.</span>
       </label>
       ${cfg.iaProvider === "gemini" ? `<label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
         <input id="cfg-ia-roteador" type="checkbox" ${cfg.iaRoteador !== false ? "checked" : ""} />
@@ -835,9 +839,13 @@ export default function renderConfig(root, app) {
     store.setConfig({ iaRoteador: e.target.checked });
     toast(e.target.checked ? "Gerar e corrigir vão para o modelo mais forte." : "Todas as tarefas no modelo rápido.");
   });
+  root.querySelector("#cfg-coment-auto")?.addEventListener("change", (e) => {
+    store.setConfig({ comentarioAutoErro: e.target.checked });
+    toast(e.target.checked ? "A IA explica sozinha cada erro." : "A explicação do erro fica no botão.");
+  });
   root.querySelector("#cfg-mentor-auto")?.addEventListener("change", (e) => {
     store.setConfig({ mentorAutoSemanal: e.target.checked });
-    toast(e.target.checked ? "Mentor IA: análise automática semanal ligada." : "Mentor IA: análise automática só quando você pedir.");
+    toast(e.target.checked ? "Mentor IA: análise e explicação da semana automáticas." : "Mentor IA: análise e explicação só quando você pedir.");
   });
 
   root.querySelector("#cfg-descartar-pdf")?.addEventListener("change", (e) => {

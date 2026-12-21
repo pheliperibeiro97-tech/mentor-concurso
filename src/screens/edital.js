@@ -4,7 +4,7 @@ import { filaHTML, ligarFila } from "../fila-confirmar.js";
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
 import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
-import { esc, fmtData, diaLocal, urlSegura } from "../util.js";
+import { esc, fmtData, diaLocal, urlSegura, msgErro } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
 import { estadoRelevancia } from "../store.js";
@@ -1614,7 +1614,7 @@ function abrirSugestaoIA(app) {
         try {
           estado.rel = await store.sugerirRelevanciaPorProvas();
           if (!estado.rel.itens.length) toast("Não consegui derivar relevância das provas. Confira se os tópicos do edital batem com as questões.", "erro");
-        } catch (e) { console.error(e); toast("A IA não conseguiu concluir agora. Tente de novo em instantes.", "erro"); }
+        } catch (e) { console.error(e); toast(msgErro(e, "A IA não conseguiu concluir agora. Tente de novo em instantes."), "erro"); }
         estado.carregando = ""; rerender();
       },
       // Sem IA e sem rede: os números já estão no material que o usuário importou.
@@ -1641,7 +1641,7 @@ function abrirSugestaoIA(app) {
         try {
           estado.rel = await store.sugerirRelevanciaPelaWeb();
           if (!estado.rel.itens.length) toast("A pesquisa não trouxe relevâncias aplicáveis. Defina a banca e o cargo para melhorar.", "erro");
-        } catch (e) { console.error(e); toast("A pesquisa na web não pôde ser concluída agora. Tente de novo em instantes.", "erro"); }
+        } catch (e) { console.error(e); toast(msgErro(e, "A pesquisa na web não pôde ser concluída agora. Tente de novo em instantes."), "erro"); }
         estado.carregando = ""; rerender();
       },
       "sug-imprimir": () => {
@@ -2350,7 +2350,7 @@ export default function renderEdital(root, app) {
         app.refresh();
       } catch (e) {
         console.error(e);
-        toast("Não consegui compatibilizar agora. Tente de novo.", "erro");
+        toast(msgErro(e, "Não consegui compatibilizar agora. Tente de novo."), "erro");
       }
     },
     "limpar-edital": async () => {

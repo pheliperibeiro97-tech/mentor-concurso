@@ -320,7 +320,7 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
   await p.click('.leitor-grifo-menu [data-g="perguntar"]'); await p.waitForTimeout(1200);
   const pq = await p.evaluate(() => { const m = [...document.querySelectorAll(".mm-overlay")].find((o) => /Perguntar à IA/.test(o.querySelector(".mm-titulo")?.textContent || "")); return m ? { trecho: m.querySelector(".ia-trecho")?.textContent || "", ref: m.innerText } : null; });
   await p.evaluate(() => {}); globalThis.__pedidosIA = [];
-  await p.click('.mm-overlay [data-ia="explicar"]'); await p.waitForTimeout(1500);
+  await p.click('.mm-overlay [data-ia-sug]'); await p.waitForTimeout(1500); // Onda 3a: «Explicar em outras palavras» é a 1ª sugestão da conversa
   const pedido = (globalThis.__pedidosIA || []).join(" "); (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia.json"), pedido);
   ok("Explicar: a IA recebe o trecho marcado DENTRO da página, o tópico e a disciplina (não só o trecho)", /⟦A prescrição ex/.test(pedido) && /art\. 189 do Código Civil/.test(pedido) && /Prescrição e decadência \(Direito Civil\)/.test(pedido) && /começo da pág\. 2/.test(pedido), pedido.slice(0, 160));
   // o contexto enviado: recolhido, discreto, com a opção de conferir o texto exato
@@ -426,9 +426,9 @@ const CSP_TESTE = CSP_DESKTOP.replace("script-src 'self'", "script-src 'self' 'u
     const resumo = await p.evaluate(() => document.querySelector(".mm-overlay .ia-ctx > summary")?.textContent || "");
     ok("só no PDF: o detalhe recolhido avisa que o trecho não foi localizado e que as vizinhas não vão", /não foi localizado/.test(resumo) && /as páginas vizinhas não vão/.test(resumo) && /a pág\. 1, como contexto geral/.test(resumo) && !/começo da pág/.test(resumo) && await p.evaluate(() => !document.querySelector(".mm-overlay .ia-ctx").open), resumo.trim());
     globalThis.__pedidosIA = [];
-    await p.click('.mm-overlay [data-ia="explicar"]'); await p.waitForTimeout(1500);
+    await p.click('.mm-overlay [data-ia-sug]'); await p.waitForTimeout(1500); // Onda 3a: «Explicar em outras palavras» é a 1ª sugestão da conversa
     const corpo = (globalThis.__pedidosIA || []).join(" ");
-    let txt = ""; try { txt = JSON.parse(corpo).contents[0].parts[0].text; } catch (_) { txt = corpo; }
+    let txt = ""; try { txt = JSON.parse(corpo).contents.map((c) => c.parts.map((x) => x.text).join("")).join("\n"); } catch (_) { txt = corpo; }
     (await import("node:fs")).writeFileSync(path.join(os.tmpdir(), "e2e-pedido-ia-so-pdf.txt"), txt);
     ok("só no PDF: o pedido final à IA não fala de ⟦ ⟧, diz que o trecho NÃO foi localizado e leva a página como contexto geral", txt.length > 0 && !/⟦|⟧/.test(txt) && /NÃO foi localizado no texto extraído/.test(txt) && /O extrator leu esta página de outro jeito/.test(txt) && /A decadência atinge/.test(txt), txt.slice(0, 200));
     ok("só no PDF: o pedido final não inclui páginas vizinhas (uma fonte só, a página atual)", (txt.match(/^\[\d+\] \(/gm) || []).length === 1 && !/fim da pág\.|começo da pág\.|Página dois\./.test(txt), (txt.match(/^\[\d+\] \([^\n]*/gm) || []).join(" | "));

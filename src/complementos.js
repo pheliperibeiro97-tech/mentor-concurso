@@ -7,10 +7,11 @@
 export const ROTULO_COMPLEMENTO = "Complemento da IA · confira";
 export const MARCA_INI = "[Complemento da IA, não é do material]";
 export const MARCA_FIM = "[fim do complemento]";
+// Onda 4 (A10): o complemento é conhecimento e pode sustentar item; só não vira trecho citado do material.
 export const REGRA_COMPLEMENTO =
   "Trechos entre «" + MARCA_INI + "» e «" + MARCA_FIM + "» foram escritos por uma IA como explicação e NÃO são " +
-  "material do aluno: não crie item que dependa só deles, não os cite como trecho ou apoio e não os apresente " +
-  "como evidência da fonte.";
+  "material original do aluno. São conhecimento e podem sustentar um item, " +
+  "mas nunca os copie como trecho ou citação do material: quando o item se apoiar só neles, deixe o trecho vazio.";
 
 const RE_ABRE = /<blockquote\b[^>]*\bclass="[^"]*\brt-complemento\b[^"]*"[^>]*>/gi;
 

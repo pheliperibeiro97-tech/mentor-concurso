@@ -5,7 +5,7 @@
 // classifica tribunal (TJSP/STJ/STF) e categoria (súmula/tema/precedente).
 // Permite importar (texto/PDF) e gerar flashcards/questões.
 import { bindActions, toast, toastCarregando, header, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, escolher, escolherVarios, focarItem, pedirNumero, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, comOcupado } from "../ui.js";
-import { esc, todayISO, humanizarErroIA } from "../util.js";
+import { esc, todayISO, humanizarErroIA, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { montarMarcacao } from "../marcacao.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
@@ -374,6 +374,7 @@ function renderIndicacoes(root, app, tipo) {
     if (!itens.length) return toast("Adicione o texto dos artigos na aba Ler primeiro.", "erro");
     const alvo = itens.slice(0, 12);
     const rot = `da ${nomeAmigavelLei(S.estudarLeiSel || S.leiAtiva.lei)}`;
+    await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
     const lote = store.iniciarLoteGeracao(rot);
     const fim = toastCarregando(itens.length > 12 ? "Gerando flashcards com IA… (limite de 12 por vez)" : "Gerando flashcards com IA…");
     if (el) { el.classList.add("carregando"); el.disabled = true; el.setAttribute("aria-busy", "true"); }
@@ -406,6 +407,7 @@ function renderIndicacoes(root, app, tipo) {
     if (!itens.length) return toast("Adicione o texto dos artigos na aba Ler primeiro.", "erro");
     const alvo = itens.slice(0, 12); // limita p/ não estourar a cota de IA
     const rot = `da ${nomeAmigavelLei(S.estudarLeiSel || S.leiAtiva.lei)}`;
+    await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
     const lote = store.iniciarLoteGeracao(rot);
     const fim = toastCarregando(itens.length > 12 ? "Gerando questões com IA… (limite de 12 por vez)" : "Gerando questões de múltipla escolha com IA…");
     if (el) { el.classList.add("carregando"); el.disabled = true; el.setAttribute("aria-busy", "true"); }
@@ -829,6 +831,7 @@ function renderIndicacoes(root, app, tipo) {
       const g = await pedirNumero("Quantas questões desta tese?", { padrao: 2, min: 1, max: 5, nivel: true, formato: true });
       if (!g) return;
       const rot = rotuloDispositivo(store, id);
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot); // abre a tela mostrando só o recém-gerado
       const qs = await comOcupado(() => store.gerarQuestoesDeIndicacao(id, g.n, g.dificuldade, g.formato), { botao: el, msg: "Gerando questões…" });
       store.encerrarLoteGeracao();
@@ -842,6 +845,7 @@ function renderIndicacoes(root, app, tipo) {
       const g = await pedirNumero("Quantos flashcards desta tese?", { padrao: 4, min: 1, max: 6, nivel: true });
       if (!g) return;
       const rot = rotuloDispositivo(store, id);
+      await store.esperarVezDeGerar(rot); // fila: começa quando a geração em andamento terminar
       const lote = store.iniciarLoteGeracao(rot); // abre a tela mostrando só o recém-gerado
       const cs = await comOcupado(() => store.gerarFlashcardsIADeIndicacao(id, g.n, g.dificuldade), { botao: el, msg: "Gerando flashcards…" });
       store.encerrarLoteGeracao();
@@ -865,7 +869,7 @@ function renderIndicacoes(root, app, tipo) {
         if (ts.length) app.refresh();
       } catch (e) {
         console.error(e);
-        toast("A IA não conseguiu concluir agora. Tente de novo em instantes.", "erro");
+        toast(msgErro(e, "A IA não conseguiu concluir agora. Tente de novo em instantes."), "erro");
       }
     },
     // Promover para revisão espaçada (não move: o dispositivo continua no Ler).
@@ -1048,7 +1052,7 @@ function abrirIndiceModulo(app, tipo) {
           rerender();
           app.refresh();
         } catch (e) {
-          toast(e && e.code === "IA_OFFLINE" ? e.message : "Não consegui separar agora. Tente de novo em instantes.", "erro");
+          toast(e && e.code === "IA_OFFLINE" ? e.message : msgErro(e, "Não consegui separar agora. Tente de novo em instantes."), "erro");
         } finally { fim(); if (el) el.disabled = false; }
       },
     }),
