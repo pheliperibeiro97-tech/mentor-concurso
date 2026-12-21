@@ -2085,7 +2085,9 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .erro-detalhe { margin-top: 10px; }
 .duvida-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .duvida-row input { flex: 1; min-width: 180px; margin: 0; }
-.ia-comentario { margin-top: 10px; padding: 10px 10px 10px 12px; background: var(--bg-amarelo); border: 1px solid #fde68a; border-radius: 8px;
+/* Auditoria F70–F72 (V2): o comentário da IA é conteúdo de ensino, não aviso — fundo neutro e a barra da IA à
+   esquerda (era o amarelo de alerta, com borda amarela). O amarelo fica para a discordância da segunda leitura. */
+.ia-comentario { margin-top: 10px; padding: 10px 10px 10px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
   position: relative; overflow: hidden; text-align: left; /* frente 63: o cartão do flashcard centraliza; a explicação não */ }
 .ia-coment-base { font-size: .8em; color: var(--muted); margin-top: 4px; }
 .ia-comentario::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ai-grad); }
@@ -2375,6 +2377,12 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .erro-duvida { margin-top: 8px; font-style: italic; color: var(--muted); }
 .erro-manual { border-left: 3px solid var(--primary); }
 .erro-coment-edit { margin-top: 10px; }
+/* Auditoria G2: a nota do aluno no erro manual, sem o selo da IA. */
+.erro-nota-aluno { margin-top: 8px; }
+/* mesmo rótulo de «Sua anotação» da peça da questão (.pr-anot-rot > span) */
+.erro-nota-rot { display: block; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.erro-nota-aluno p { padding: 9px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.erro-nota-aluno p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .erro-coment-edit textarea { margin-top: 0; }
 .add-coment { display: inline-block; margin-top: 8px; font-size: var(--fs-xs); }
 .ia-comentario .lnk { font-size: var(--fs-xs); margin-top: 4px; display: inline-block; }
@@ -4741,6 +4749,9 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .toast.show { opacity: 1; transform: translateY(0) scale(1); }
 .toast-erro { background: var(--toast-danger); border-color: rgba(255,255,255,0.12); }
 .toast-ok { background: var(--toast-bg); }
+/* Auditoria F70–F72 (V6): aviso que não é sucesso nem erro (espera do Google, questões de prova deixadas de fora). */
+.toast-info { background: var(--toast-bg); }
+.toast-info::before { content: "i"; font-weight: var(--fw-bold); display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid rgba(255,255,255,.7); border-radius: 50%; font-size: 11px; line-height: 1; flex: none; }
 /* Fonte recusada antes de chamar a IA (ui.js › mostrarRecusa): informa, não alarma. */
 .nota-recusa { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn-line); border-radius: var(--radius-sm); }
 .nota-recusa:empty { display: none; }
@@ -4922,7 +4933,7 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 [data-tema="escuro"] .nivel-difícil, [data-tema="escuro"] .nivel-dificil { background: var(--danger-soft); }
 [data-tema="escuro"] .nivel-muito-difícil, [data-tema="escuro"] .nivel-muito-dificil { background: var(--danger-soft); color: var(--danger); }
 [data-tema="escuro"] .nivel-avançada, [data-tema="escuro"] .nivel-avancada { background: var(--tint-violet-bg, rgba(139, 92, 246, 0.18)); color: var(--tint-violet-ink, #c4b5fd); }
-[data-tema="escuro"] .ia-comentario { border-color: rgba(251,191,36,0.35); }
+
 /* Telas de estudo/prática */
 [data-tema="escuro"] .ls-item.ls-memoria { background: linear-gradient(90deg, rgba(139,92,246,0.12), var(--surface) 70%); border-left-color: #a78bfa; }
 [data-tema="escuro"] .trib-tag { border-color: var(--primary); }
@@ -11108,8 +11119,10 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .pr-compor { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--border); }
 .pr-msgs:empty + .pr-compor, .pr-conversa-topo + .pr-compor { border-top: 0; }
 .pr-campo { flex: 1; min-height: 38px; max-height: 240px; resize: none; margin: 0; line-height: 1.45; padding: 8px 10px; }
-.pr-enviar { flex: none; height: 38px; width: 38px; padding: 0; justify-content: center; }
-.pr-enviar .ico { width: 16px; height: 16px; }
+.pr-enviar, .pr-parar { flex: none; height: 38px; width: 38px; padding: 0; justify-content: center; }
+.pr-parar { width: auto; padding: 0 12px; gap: 6px; border: 1px solid var(--border); color: var(--text-2); }
+.pr-parar:hover { color: var(--danger, #b42318); border-color: color-mix(in srgb, var(--danger, #b42318) 40%, var(--border)); }
+.pr-enviar .ico, .pr-parar .ico { width: 16px; height: 16px; }
 /* Sua anotação: campo leve, sem cara de formulário; cresce com o texto. */
 .pr-anot-rot { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .pr-anot-rot > span { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -11222,3 +11235,13 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .fq-exib-seg .seg-btn:hover { color: var(--text); }
 .fq-exib-seg .seg-btn.is-on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-d); font-weight: var(--fw-semibold, 600); }
 [data-tema="escuro"] .fq-exib-seg .seg-btn.is-on { color: var(--primary-l); }
+
+/* Auditoria F70–F72 (V4): opções de marcar da aba IA. Era flex em linha + .inline, que no celular quebrava
+   (flex-wrap) e deixava a caixa sozinha numa linha com o texto embaixo. Grade de duas colunas: caixa e texto. */
+.cfg-opcao { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; margin: 4px 0 2px; font-weight: 400; cursor: pointer; }
+.cfg-opcao > input[type="checkbox"] { margin: 3px 0 0; }
+
+/* Rodapé de metadados do comentário (V1): uma linha discreta em vez de três avisos. */
+.pr-coment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; font-size: var(--fs-xs, 12px); color: var(--muted); }
+.pr-coment-meta .is-ok { display: inline-flex; align-items: center; gap: 4px; }
+.pr-coment-meta .ico { width: 12px; height: 12px; color: var(--primary); }

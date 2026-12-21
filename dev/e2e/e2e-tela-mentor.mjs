@@ -120,7 +120,13 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   ok("flashcards no baralho de Civil, com o item trocado e selo de origem", fcs.every((x) => x.ok && x.sel === "amarelo") && fcs[0].f === "Frente nova, trocada pela IA", JSON.stringify(fcs));
   ok("proposta encerrada e resultado na tela", (await st(p, () => window.app.store.get().config.mentorPlano)) === null && /13 itens aplicados\. 4 em Planejamento · 4 em Flashcards · Direito Civil/.test(await txt(p, ".mt-resultado")), await txt(p, ".mt-resultado"));
   ok("histórico: tarefa tirada registrada como não seguida", await st(p, () => { const r = window.app.store.recomendacoesComEficacia(); return r.some((x) => /Simulado curto/.test(x.titulo) && x.decisao === "recusada") && r.some((x) => /teoria/.test(x.titulo) && x.decisao === "seguida"); }));
-  ok("sem proposta: convite para analisar", /Ainda sem proposta/.test(await txt(p, ".mt-prop")) && (await p.locator('.mt-prop [data-action="analisar"]').count()) === 1);
+  // Auditoria F70–F72 (V3): depois de aplicar, a tela diz que aplicou (não «Ainda sem proposta») e há UM botão de análise.
+  ok("aplicada: card e subtítulo dizem isso, um só botão de análise", /13 itens entraram/.test(await txt(p, ".mt-prop")) && !/Ainda sem proposta/.test(await txt(p, "#content")) && /Proposta aplicada hoje/.test(await txt(p, ".mt-sub")) && (await p.locator('[data-action="analisar"]').count()) === 1 && (await p.locator('.mt-prop [data-action="analisar"]').count()) === 0, (await txt(p, ".mt-sub")) + " | " + (await txt(p, ".mt-prop")));
+  for (const [w, h, tema] of [[1366, 860, "claro"], [390, 844, "escuro"]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(300);
+    await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path: path.join(OUT, `v3-mentor-aplicado-${w}-${tema}.png`) });
+  }
+  await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
   // Frente 72: o resultado diz os dias das tarefas e leva até elas.
   ok("resultado diz os dias das tarefas e oferece vê-las", /Tarefas para [^.]*10\/12[^.]*11\/12/.test(await txt(p, ".mt-resultado")) && (await p.locator('[data-action="mt-ver-tarefas"]').count()) === 1, await txt(p, ".mt-resultado"));
   await p.click('[data-action="mt-ver-tarefas"]'); await p.waitForTimeout(800);

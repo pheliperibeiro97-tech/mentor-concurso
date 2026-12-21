@@ -56,7 +56,15 @@ export function comAjuste(plano, mudar) {
   const a = ajustesDe(plano);
   const novo = { fora: { ...a.fora }, dias: { ...a.dias }, baralho: a.baralho, porque: { ...a.porque } };
   mudar(novo);
-  return { ...plano, ajustes: novo };
+  return { ...plano, ajustes: novo, mexidaEm: new Date().toISOString() };
+}
+// A proposta tem trabalho do aluno (tirou, mudou o dia, pediu o porquê, escolheu o baralho, trocou um item)?
+// Auditoria F70–F72 (G1): a análise diária automática gravava por cima e esse trabalho sumia sem aviso.
+export function propostaMexida(plano) {
+  if (!plano) return false;
+  if (plano.mexidaEm) return true;
+  const a = ajustesDe(plano);
+  return Object.keys(a.fora).length > 0 || Object.keys(a.dias).length > 0 || Object.keys(a.porque).length > 0 || !!a.baralho;
 }
 
 // Dia efetivo da tarefa i: o que o aluno escolheu, senão o que a IA propôs; null = sem dia.

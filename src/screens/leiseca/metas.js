@@ -318,7 +318,7 @@ function progressoMeta(st, ref) {
   const normaAlvo = normaDoTextoMeta(s);
   let cand = arts;
   if (normaAlvo) cand = arts.filter((i) => normaDeRef(i.referencia) === normaAlvo);
-  else { const normas = [...new Set(arts.map((i) => normaDeRef(i.referencia)).filter(Boolean))]; if (normas.length !== 1) return null; }
+  else { const normas = [...new Set(arts.map((i) => normaDeRef(i.referencia) || "Outros"))]; if (normas.length !== 1) return null; } // F72 #9
   const noRange = cand.filter((i) => { const n = numArtigo(i.referencia); return n >= de && n <= ate; });
   if (!noRange.length) return null;
   const lidos = noRange.filter((i) => i.lido).length;

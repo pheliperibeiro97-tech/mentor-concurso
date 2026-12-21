@@ -183,17 +183,28 @@ export function montarChat(store, app) {
     const ul = document.createElement("div"); ul.className = "chat-msg user"; ul.textContent = q;
     const bot = document.createElement("div"); bot.className = "chat-msg bot"; bot.innerHTML = `<span class="chat-pensando">${icone("sparkles")} pensando…</span>`;
     if (msgs.querySelector(".chat-msg") && !store.conversaDe(alvo.tipo, alvo.id)) msgs.innerHTML = "";
-    msgs.append(ul, bot); msgs.scrollTop = msgs.scrollHeight;
+    // Auditoria F70–F72 (M1): «Parar» e prazo total (3 min), como na peça. Sem resposta, a pergunta volta ao campo.
+    const ctrl = new AbortController();
+    let motivo = "", nota = "";
+    const parar = document.createElement("p"); parar.className = "chat-nota chat-parar-linha";
+    parar.innerHTML = `<button class="lnk chat-parar">${icone("circle-stop")} Parar</button>`;
+    parar.querySelector(".chat-parar").addEventListener("click", () => { motivo = "aluno"; ctrl.abort(); });
+    const prazo = setTimeout(() => { motivo = "prazo"; ctrl.abort(); }, 180000);
+    msgs.append(ul, bot, parar); msgs.scrollTop = msgs.scrollHeight;
     try {
       let ult = 0;
-      const r = await store.perguntarNaConversa(alvo, q, { onChunk: (t) => { const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
+      const r = await store.perguntarNaConversa(alvo, q, { signal: ctrl.signal, onChunk: (t) => { const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
       if (!r) bot.innerHTML = `<p class="chat-nota">A IA não respondeu agora. A sua pergunta ficou guardada; envie de novo em instantes.</p>`;
     } catch (e) {
-      console.error(e);
-      bot.innerHTML = `<p class="chat-nota">${esc(humanizarErroIA(e) || "A IA não respondeu agora.")}</p>`;
+      if (motivo !== "aluno") console.error(e);
+      nota = motivo === "aluno" ? "" : motivo === "prazo" ? "A IA está lenta agora e não respondeu em 3 minutos. A sua pergunta voltou para o campo: envie de novo daqui a pouco." : `${humanizarErroIA(e) || "A IA não respondeu agora."} A sua pergunta voltou para o campo.`;
+      if (!input.value.trim()) input.value = q;
     } finally {
+      clearTimeout(prazo);
+      parar.remove();
       vincEnviando = false;
       if (vinculo && vinculo.tipo === alvo.tipo && vinculo.id === alvo.id) renderConversaVinculada();
+      if (nota) { const n = document.createElement("p"); n.className = "chat-nota"; n.textContent = nota; msgs.append(n); msgs.scrollTop = msgs.scrollHeight; }
       window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: alvo }));
     }
   }

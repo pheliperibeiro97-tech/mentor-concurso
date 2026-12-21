@@ -12,6 +12,7 @@ const APP = process.env.E2E_APP || "http://localhost:1420";
 const OUT = process.argv[2] || path.join(os.tmpdir(), "mentor-e2e-f72"); fs.mkdirSync(OUT, { recursive: true });
 const res = []; const ok = (n, c, x = "") => { const l = `${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`; res.push(l); console.log(l); };
 const pedidos = [];
+let travarStream = false; // M1: o Google aceita o pedido e não manda nada
 const ctx = await abrirPerfil("f72-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: 1366, height: 860 } });
 await ctx.route("**/*", async (r) => {
   const u = r.request().url();
@@ -30,6 +31,7 @@ await ctx.route("**/*", async (r) => {
   }
   if (u.includes("streamGenerateContent")) {
     pedidos.push({ tipo: "chat", sys, txt });
+    if (travarStream) { await new Promise((ok2) => setTimeout(ok2, 20000)); return r.fulfill({ status: 200, contentType: "text/event-stream", body: "" }).catch(() => {}); }
     return r.fulfill({ status: 200, contentType: "text/event-stream", body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "Cai bastante: é tema clássico das provas de tribunal." }] } }] })}\n\n` });
   }
   if (/Você cria flashcards de estudo/.test(sys)) {
@@ -135,6 +137,63 @@ await p.locator('[data-action="modo"][data-modo="estudar"]').first().click(); aw
 const est = await p.evaluate(() => ({ escopo: (document.querySelector(".estudar-escopo, .est-escopo") || document.querySelector("#content")).innerText.slice(0, 200), ce: !document.querySelector('[data-action="estudar-ce"]')?.disabled, cloze: !document.querySelector('[data-action="estudar-cloze"]')?.disabled }));
 await p.screenshot({ path: path.join(OUT, "f72-leiseca-estudar-outros.png") });
 ok("lei colada sem nome: o Estudar conta os 3 artigos e libera Certo/Errado e Completar", /3 artigos/.test(est.escopo) && est.ce && est.cloze, JSON.stringify(est));
+// 7. Auditoria F70–F72 (G2): a nota do aluno da 0.36 (texto em tentativa.comentarioIA) aparecia como comentário da IA,
+//    com o selo «Criado pelo Mentor». Ao abrir o app, ela vira a anotação da questão; no erro manual, «Sua anotação».
+const g2 = await p.evaluate(() => {
+  const st = window.app.store, s = st.get();
+  st.setConfig({ comentarioAutoErro: false });
+  const q = st.addQuestao({ topicoId: (s.topicos[0] || {}).id || null, enunciado: "F72 G2: questão com nota antiga", alternativas: ["a1", "a2", "a3", "a4"], gabarito: 0 });
+  const t = st.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 30 });
+  st.get().tentativas.find((x) => x.id === t.id).comentarioIA = "MINHA NOTA ANTIGA: confundi prazo com termo inicial"; // formato da 0.36
+  const m = st.addErroManual({ descricao: "F72 G2: erro manual", correto: "certo", comentario: "MINHA NOTA DO ERRO MANUAL" });
+  st.setConfig({});
+  return { q: q.id, t: t.id, m: m.id };
+});
+await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2500);
+const g2b = await p.evaluate(async (ids) => {
+  const st = window.app.store;
+  const q = st.get().questoes.find((x) => x.id === ids.q), t = st.get().tentativas.find((x) => x.id === ids.t);
+  window.app.navigate("erros"); await new Promise((r) => setTimeout(r, 1200));
+  const card = document.querySelector(`[data-foco-id="${ids.t}"]`);
+  const cardM = document.querySelector(`[data-foco-id="${ids.m}"]`);
+  return {
+    anotacao: q.anotacao || "", tentComent: t.comentarioIA,
+    comoIA: !!(card && [...card.querySelectorAll(".pr-coment")].some((x) => /MINHA NOTA ANTIGA/.test(x.innerText))),
+    noCampo: !!(card && card.querySelector("textarea.pr-anot") && /MINHA NOTA ANTIGA/.test(card.querySelector("textarea.pr-anot").value)),
+    manualComoAluno: !!(cardM && /Sua anotação/i.test(cardM.innerText) && /MINHA NOTA DO ERRO MANUAL/.test(cardM.innerText)),
+    manualSeloIA: !!(cardM && cardM.querySelector(".erro-nota-aluno") && cardM.querySelector(".erro-nota-aluno").closest(".pr-coment")),
+  };
+}, g2);
+ok("nota antiga do aluno: vira a anotação da questão, nunca comentário da IA", /MINHA NOTA ANTIGA/.test(g2b.anotacao) && g2b.tentComent === null && !g2b.comoIA, JSON.stringify(g2b));
+ok("erro manual: a nota aparece como «Sua anotação», sem o selo da IA", g2b.manualComoAluno && !g2b.manualSeloIA, JSON.stringify(g2b));
+await p.locator(`[data-foco-id="${g2.m}"]`).scrollIntoViewIfNeeded().catch(() => {}); await p.screenshot({ path: path.join(OUT, "f72-g2-nota-manual-1366-claro.png") });
+// 8. Auditoria F70–F72 (M1): a conversa da questão tem «Parar». Parada, a pergunta volta ao campo e não fica na
+//    conversa uma fala do aluno sem resposta.
+travarStream = true;
+const card8 = p.locator(`[data-foco-id="${g2.t}"]`);
+await card8.locator('[data-action="pr-perguntar"]').click(); await p.waitForTimeout(400);
+await card8.locator("textarea.pr-campo").fill("Por que não é suspeição?");
+await card8.locator('[data-action="pr-enviar"]').click(); await p.waitForTimeout(1200);
+const m1a = await p.evaluate((qid) => ({ parar: !!document.querySelector('[data-action="pr-parar"]'), pensando: /Pensando/.test((document.querySelector(".pr-msg.is-chegando") || {}).innerText || ""), conv: ((window.app.store.conversaDe("questao", qid) || {}).mensagens || []).length }), g2.q);
+await card8.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(OUT, "f72-m1-parar-1366-claro.png") });
+await card8.locator('[data-action="pr-parar"]').click(); await p.waitForTimeout(1000);
+const m1b = await p.evaluate((qid) => ({ campo: (document.querySelector("textarea.pr-campo") || {}).value || "", conv: ((window.app.store.conversaDe("questao", qid) || {}).mensagens || []).length, toast: [...document.querySelectorAll(".toast")].map((x) => x.innerText).join(" | "), enviar: !!document.querySelector('[data-action="pr-enviar"]') }), g2.q);
+ok("conversa: enquanto a IA pensa, o botão é «Parar»", m1a.parar && m1a.pensando && m1a.conv === 1, JSON.stringify(m1a));
+ok("parar: a pergunta volta ao campo, sai da conversa e não há toast de erro", m1b.campo === "Por que não é suspeição?" && m1b.conv === 0 && !/erro|não respondeu/i.test(m1b.toast) && m1b.enviar, JSON.stringify(m1b));
+travarStream = false;
+// 9. Auditoria F70–F72 (M4): «art. 144 do CC» não pode trazer o art. 144 do CPC (o material com mais menções).
+const m4 = await p.evaluate(async () => {
+  const st = window.app.store;
+  const cpc = st.addDocumento({ titulo: "M4 Código de Processo Civil anotado", texto: "Art. 144. Há impedimento do juiz (CPC). ".repeat(8) + "Art. 145. Há suspeição do juiz." });
+  const cc = st.addDocumento({ titulo: "M4 Apostila de Direito Civil", texto: "Introdução às obrigações. ".repeat(40) + "Nos termos do art. 144 do CC, a anulabilidade do negócio por erro não se pronuncia quando a pessoa a quem a manifestação de vontade se dirige se oferecer para executá-la. " + "Teoria geral. ".repeat(40) });
+  const { trechoDoDispositivo, leiCitada } = await import("/src/chat-acoes.js");
+  const id = (x) => (x && x.id) || x;
+  const r1 = trechoDoDispositivo(st, "art. 144 do CC"), r2 = trechoDoDispositivo(st, "art. 144 CPC"), r3 = trechoDoDispositivo(st, "art. 144 do Código Penal");
+  const r4 = leiCitada("art. 1º da Lei nº 8.078/1990");
+  st.removerDocumento ? (st.removerDocumento(id(cpc)), st.removerDocumento(id(cc))) : null;
+  return { cc: r1 && r1.docId === id(cc), ccTrecho: !!(r1 && /anulabilidade/.test(r1.textoOverride)), cpc: r2 && r2.docId === id(cpc), cp: r3 === null || !/impedimento do juiz|anulabilidade/.test(r3.textoOverride), lei: r4 && r4.sigla === "Lei 8078" && r4.re.test("Lei 8.078") };
+});
+ok("art. N com a lei citada: traz o artigo da lei pedida, nunca o de outra", m4.cc && m4.ccTrecho && m4.cpc && m4.cp && m4.lei, JSON.stringify(m4));
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado-f72.txt"), res.join("\n"));
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

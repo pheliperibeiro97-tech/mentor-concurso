@@ -163,8 +163,9 @@ ok(r.itens?.length === 1 && r.n === 2, "resposta ilegível conta como tentativa 
   const pedidosN = corpos.map((c) => Number((c.match(/Gere (\d+)/) || [0, 0])[1]));
   ok(rc?.length === 3 && pedidosN[0] === 5 && pedidosN[1] === 3 && pedidosN[2] === 2, "resposta cortada: divide ao meio e completa: " + JSON.stringify({ len: rc?.length, pedidosN }));
 }
-r = await rodar(["nada", "nada"], gera(1));
-ok(r.erro && r.n === 2, "ilegível duas vezes: erro");
+// Auditoria F70–F72 (M2): resposta ilegível é falha do modelo; a escada inteira tenta antes do erro.
+r = await rodar(Array(10).fill("nada"), gera(1));
+ok(r.erro && r.erro.code === "FORMATO_IA" && r.n === 10 && new Set(pedidos.map((x) => (x.url.match(/models\/([^:]+)/) || [])[1])).size === 5, "ilegível em toda a escada, na geração e na única correção do lote (5 + 5): erro de formato só no fim · " + r.n);
 
 r = await rodar([{ itens: [ce.c1, ce.c2, ce.e1] }, { itens: [ce.e2] }], () => IA.gerarQuestoesCE(cfg, { texto: FONTE, contexto: "x", n: 4 }));
 ok(r.itens?.filter((x) => x.certo).length === 2 && r.itens?.filter((x) => !x.certo).length === 2, "C/E sai equilibrado: " + JSON.stringify(r.itens?.map((x) => x.certo)));
@@ -216,7 +217,7 @@ const sfOk2 = { enunciado: "Em que consiste a excludente de responsabilidade por
 const sfLonga = (i) => ({ enunciado: `Questão conceitual longa ${i} sobre responsabilidade civil.`, alternativas: [`A responsabilidade objetiva dispensa a demonstração de culpa do agente causador do dano, bastando a conduta, o resultado lesivo e o nexo de causalidade (${i})`, `Exige dolo específico (${i})`, `Dispensa nexo causal (${i})`, `Dispensa dano (${i})`], correta: 0 });
 r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfOk1, sfOk2] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
 ok(r.itens?.questoes?.length === 2 && r.n === 1, "sem fonte: sobra n+3 absorve 3 descartes por tamanho sem chamada extra");
-r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, { questoes: [sfLonga(5), sfLonga(6)] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
+r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, { questoes: [sfLonga(5), sfLonga(6)] }, { questoes: [] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));
 const avSF = Q.avaliarQuestoes({ itens: r.itens?.questoes || [], conferencias: r.lote.conferencias }, 2, "mc", "medio");
 ok(r.itens?.questoes?.length === 1 && r.n === 3 && r.lote.correcoes === 2 && !avSF.ok && /muito mais longa/.test(avSF.descartes), "sem fonte (Onda 4): repõe em rodadas e para depois de duas sem nada novo; ainda faltando, retorna < n e avaliarQuestoes marca ok:false: " + JSON.stringify({ len: r.itens?.questoes?.length, n: r.n, ok: avSF.ok, d: avSF.descartes }));
 r = await rodar([{ questoes: [sfLonga(1), sfLonga(2), sfLonga(3), sfLonga(4), sfOk1] }, { questoes: [sfLonga(5), sfLonga(6)] }, { questoes: [sfOk2] }], () => IA.gerarQuestoesSemFonte(cfg, { assunto: "Responsabilidade civil", n: 2, formato: "mc" }));

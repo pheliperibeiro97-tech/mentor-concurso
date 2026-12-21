@@ -952,7 +952,7 @@ function quizCardHTML(st, c) {
         <div class="fq-back-topo">
           <span class="fq-back-rot">${icone("corner-down-right")} Resposta</span>
           <button class="btn btn-ia btn-sm" data-action="comentar-fc" data-id="${c.id}" data-tip="A IA explica este cartão para tirar a sua dúvida. Atalho: C">${icone("sparkles")} Comentar com IA</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="pr-abrir-conversa" data-tipo="flashcard" data-id="${c.id}" data-tip="Converse com a IA sobre este cartão: tire dúvidas, peça exemplos, pergunte "e se…".">${icone("message-square")} Perguntar à IA${(() => { const n = (store.conversaDe("flashcard", c.id)?.mensagens || []).length; return n ? ` <span class="pr-badge">${n}</span>` : ""; })()}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="pr-abrir-conversa" data-tipo="flashcard" data-id="${c.id}" data-tip="Converse com a IA sobre este cartão: tire dúvidas, peça exemplos, pergunte “e se…”.">${icone("message-square")} Perguntar à IA${(() => { const n = (store.conversaDe("flashcard", c.id)?.mensagens || []).length; return n ? ` <span class="pr-badge">${n}</span>` : ""; })()}</button>
         </div>
         <div class="fq-back-corpo">
           <div class="fq-back-pergunta">${esc(c.frente)}</div>
@@ -1052,7 +1052,7 @@ function cardRevisaoHTML(st, c) {
              <div class="fc-atalhos muted small">${icone("keyboard")} <b>1 a 4</b> nota · <b>Espaço</b> vira · <b>Z</b> desfaz</div>
              <div class="fc-extra">
                <button class="btn btn-ia btn-sm" data-action="comentar-fc" data-id="${c.id}" data-tip="A IA explica este cartão para tirar a sua dúvida.">${icone("sparkles")} Comentar com IA</button>
-               <button type="button" class="btn btn-ghost btn-sm" data-action="pr-abrir-conversa" data-tipo="flashcard" data-id="${c.id}" data-tip="Converse com a IA sobre este cartão: tire dúvidas, peça exemplos, pergunte "e se…".">${icone("message-square")} Perguntar à IA${(() => { const n = (store.conversaDe("flashcard", c.id)?.mensagens || []).length; return n ? ` <span class="pr-badge">${n}</span>` : ""; })()}</button>
+               <button type="button" class="btn btn-ghost btn-sm" data-action="pr-abrir-conversa" data-tipo="flashcard" data-id="${c.id}" data-tip="Converse com a IA sobre este cartão: tire dúvidas, peça exemplos, pergunte “e se…”.">${icone("message-square")} Perguntar à IA${(() => { const n = (store.conversaDe("flashcard", c.id)?.mensagens || []).length; return n ? ` <span class="pr-badge">${n}</span>` : ""; })()}</button>
                ${c.fonte && (c.fonte.tipo === "lei" || c.fonte.tipo === "juris") ? `<button class="btn btn-ghost btn-sm" data-action="fc-abrir-artigo" data-ref="${esc(c.fonte.titulo || "")}" data-tipo="${c.fonte.tipo}" data-tip="Abrir o artigo de origem na ${c.fonte.tipo === "juris" ? "Jurisprudência" : "Lei Seca"}.">${icone("book-open")} Abrir artigo</button>` : ""}
              </div>
              ${conversaHTML(store, { tipo: "flashcard", id: c.id }, { placeholder: "Pergunte sobre este cartão…" })}`

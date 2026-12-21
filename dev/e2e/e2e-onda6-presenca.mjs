@@ -138,6 +138,17 @@ const an = await p.evaluate(() => {
   const madr = new Date(Date.now() - 86400000); madr.setHours(23, 30, 0, 0); marcar(madr.toISOString()); const ontemNoite = s.mentorAnaliseAutoDevida();
   return { hoje, ontem, hojeNoite, ontemNoite };
 });
+// Auditoria F70–F72 (G1): a análise diária gravava por cima da proposta que o aluno ajustou (os ajustes sumiam).
+const g1 = await p.evaluate(() => {
+  const s = window.app.store, ontem = new Date(Date.now() - 86400000).toISOString();
+  s.setConfig({ mentorUltimaAnalise: ontem, mentorPlano: { analise: "x", acoes: { missoes: [{ titulo: "T" }] }, ajustes: { fora: { "missoes:0": true }, dias: {}, porque: {} } } });
+  const comAjuste = s.mentorAnaliseAutoDevida();
+  s.setConfig({ mentorPlano: { analise: "x", acoes: { missoes: [{ titulo: "T" }] } } });
+  const semAjuste = s.mentorAnaliseAutoDevida();
+  s.setConfig({ mentorPlano: null });
+  return { comAjuste, semAjuste };
+});
+ok("proposta ajustada e não aplicada: a análise diária não a troca; sem ajustes, troca", g1.comAjuste === false && g1.semAjuste === true, JSON.stringify(g1));
 ok("análise feita hoje à noite (já é amanhã em UTC) não repete; a de ontem à noite roda hoje", an.hojeNoite === false && an.ontemNoite === true, JSON.stringify(an));
 ok("análise do Mentor: já feita hoje não repete; feita ontem, roda na entrada de hoje", an.hoje === false && an.ontem === true, JSON.stringify(an));
 

@@ -476,15 +476,15 @@ export default function renderConfig(root, app) {
       </div>
       ${(cfg.iaProvider === "gemini" ? CHAVES_IA : CHAVES_IA.slice(0, 1)).map((c) => campoChaveIA(cfg, c, iaInativa)).join("")}
       <p class="muted small">${AJUDA_IA[cfg.iaProvider] || ""}</p>
-      <label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
+      <label class="cfg-opcao small">
         <input id="cfg-mentor-auto" type="checkbox" ${cfg.mentorAutoSemanal !== false ? "checked" : ""} />
         <span>Deixar o <b>Mentor IA</b> agir sozinho: <b>analisar o seu progresso</b> uma vez por dia, quando você entra no app, e <b>explicar o resumo da semana</b> no Progresso. Desmarque para fazer isso só quando você pedir.</span>
       </label>
-      <label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
+      <label class="cfg-opcao small">
         <input id="cfg-coment-auto" type="checkbox" ${cfg.comentarioAutoErro !== false ? "checked" : ""} />
         <span>Quando você <b>errar</b> uma questão ou <b>esquecer</b> um flashcard, a IA <b>explica sozinha</b>, sem precisar clicar. Desmarque para pedir só pelo botão.</span>
       </label>
-      ${cfg.iaProvider === "gemini" ? `<label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
+      ${cfg.iaProvider === "gemini" ? `<label class="cfg-opcao small">
         <input id="cfg-ia-roteador" type="checkbox" ${cfg.iaRoteador !== false ? "checked" : ""} />
         <span>Usar o <b>modelo mais forte</b> (Gemini 3 Flash, que raciocina) para gerar questões e Certo/Errado, corrigir discursivas e redações e analisar o progresso. O resto fica no modelo rápido. Recomendado.</span>
       </label>` : ""}

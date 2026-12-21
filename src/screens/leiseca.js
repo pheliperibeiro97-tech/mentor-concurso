@@ -763,7 +763,7 @@ function renderIndicacoes(root, app, tipo) {
       store.toggleIndicacaoLida(id);
       // Marcar como lido grava a posição de "continuar de onde parou" (o último lido).
       const ind = store.get().indicacoes.find((x) => x.id === id);
-      if (ind && ind.lido) { const nn = normaDeRef(ind.referencia); if (nn) store.setUltimaLeitura(nn, { indicacaoId: id }); }
+      if (ind && ind.lido) { const nn = normaDeRef(ind.referencia) || "Outros"; if (nn) store.setUltimaLeitura(nn, { indicacaoId: id }); }
       app.refresh(); animarFlagsLeitor(id);
     },
     "toggle-favorito": (el) => { const id = el.getAttribute("data-id"); const on = store.toggleFavorito(id); toast(on ? "Favorito (entra na revisão espaçada)." : "Removido dos favoritos."); app.refresh(); animarFlagsLeitor(id); },

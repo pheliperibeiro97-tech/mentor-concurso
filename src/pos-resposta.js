@@ -47,6 +47,9 @@ function comentandoHTML() {
   </div>`;
 }
 const chaveAlvo = (tipo, id) => `${tipo}:${id}`;
+// Conversas em andamento: o AbortController de cada uma (botão «Parar») e o prazo total de uma resposta.
+const controles = new Map();
+const PRAZO_CONVERSA_MS = 180000;
 
 // ---------- Comentário: Resumido | Detalhado ----------
 // `ordem`: no simulado embaralhado, as letras citadas no comentário vão para a ordem que o aluno vê (C11).
@@ -58,7 +61,12 @@ export function comentarioHTML(c, qId, ordem = null) {
   const complemento = explicacaoV2(c) ? L(String(c.complemento || "").trim()) : "";
   if (!resumido && !detalhado && !complemento) return "";
   const aba = abaComent.get(qId) || "resumido";
-  const nota = explicacaoV2(c) && c.base === "geral" ? `<div class="ia-coment-base">Sem trecho do material: explicação com o conhecimento geral da IA.</div>` : "";
+  // Auditoria F70–F72 (V1): os metadados (base da explicação, segunda leitura) ficam numa linha só, no rodapé.
+  // A discordância da segunda leitura continua em destaque: ali o aluno tem algo a conferir.
+  const conf = c.conferencia && ordem && Array.isArray(c.conferencia.erros) ? { ...c.conferencia, erros: c.conferencia.erros.map((e) => ({ trecho: L(e.trecho), certo: L(e.certo) })) } : c.conferencia;
+  const meta = [];
+  if (explicacaoV2(c) && c.base === "geral") meta.push(`<span data-tip="Não achei um trecho do seu material sobre o ponto; a explicação usa a lei, a doutrina e a jurisprudência.">explicação com conhecimento geral</span>`);
+  if (conf && conf.status === "ok") meta.push(`<span class="is-ok">${icone("shield-check")} fundamentos conferidos por uma segunda leitura</span>`);
   const temDet = !!(detalhado && resumido) || !!complemento;
   const det = `${detalhado && resumido ? md(detalhado) : ""}${complemento ? `<blockquote class="rt-complemento">${md(complemento)}</blockquote>` : ""}`;
   return `<div class="ia-comentario pr-coment" data-aba="${aba}">
@@ -68,10 +76,10 @@ export function comentarioHTML(c, qId, ordem = null) {
         <button type="button" role="tab" class="seg-btn${aba === "detalhado" ? " is-on" : ""}" aria-selected="${aba === "detalhado"}" data-action="pr-aba" data-q="${esc(qId)}" data-v="detalhado">Detalhado</button>
       </div>` : ""}
     </div>
-    ${nota}
     <div class="pr-coment-corpo pr-coment-resumido">${md(resumido || detalhado)}</div>
     ${temDet ? `<div class="pr-coment-corpo pr-coment-detalhado">${det}</div>` : ""}
-    ${conferenciaMsgHTML(c.conferencia && ordem && Array.isArray(c.conferencia.erros) ? { ...c.conferencia, erros: c.conferencia.erros.map((e) => ({ trecho: L(e.trecho), certo: L(e.certo) })) } : c.conferencia)}
+    ${conf && conf.status === "ok" ? "" : conferenciaMsgHTML(conf)}
+    ${meta.length ? `<div class="pr-coment-meta">${meta.join('<span aria-hidden="true">·</span>')}</div>` : ""}
   </div>`;
 }
 
@@ -93,7 +101,9 @@ export function conversaHTML(store, alvo, { placeholder = "Pergunte sobre esta q
     ${msgs.length || chegando ? `<div class="pr-msgs">${msgs.map(bolha).join("")}${chegando}</div>` : ""}
     <div class="pr-compor">
       <textarea class="pr-campo" rows="1" data-sem-rerender data-pr-campo="${esc(k)}" placeholder="${esc(placeholder)}" aria-label="Sua pergunta à IA" ${parciais.has(k) ? "disabled" : ""}></textarea>
-      <button type="button" class="btn btn-ia btn-sm pr-enviar" data-action="pr-enviar" data-tipo="${esc(alvo.tipo)}" data-id="${esc(alvo.id)}"${ordem ? ` data-ordem="${esc(ordem.join(","))}"` : ""}${Number.isInteger(escolha) ? ` data-escolha="${escolha}"` : ""} ${parciais.has(k) ? "disabled" : ""} data-tip="Enviar (Enter). Shift+Enter quebra a linha.">${icone("send")}<span class="sr-only">Enviar</span></button>
+      ${parciais.has(k)
+        ? `<button type="button" class="btn btn-ghost btn-sm pr-parar" data-action="pr-parar" data-k="${esc(k)}" data-tip="Parar a resposta. A pergunta volta para o campo.">${icone("circle-stop")}<span>Parar</span></button>`
+        : `<button type="button" class="btn btn-ia btn-sm pr-enviar" data-action="pr-enviar" data-tipo="${esc(alvo.tipo)}" data-id="${esc(alvo.id)}"${ordem ? ` data-ordem="${esc(ordem.join(","))}"` : ""}${Number.isInteger(escolha) ? ` data-escolha="${escolha}"` : ""} data-tip="Enviar (Enter). Shift+Enter quebra a linha.">${icone("send")}<span class="sr-only">Enviar</span></button>`}
     </div>
   </div>`;
 }
@@ -103,7 +113,8 @@ export function conversaHTML(store, alvo, { placeholder = "Pergunte sobre esta q
 export function posRespostaHTML(store, q, ultima, { foco = false, motivo = true, ordem = null } = {}) {
   const atalho = foco ? " (atalho C)" : "";
   const errou = !!(ultima && !ultima.acertou);
-  const coment = q.comentarioIA || (ultima && ultima.comentarioIA) || null; // a da tentativa é legado (D3)
+  // A da tentativa é legado (D3); texto puro ali é nota do aluno da 0.36, nunca comentário da IA (auditoria G2).
+  const coment = q.comentarioIA || (ultima && ultima.comentarioIA && typeof ultima.comentarioIA === "object" ? ultima.comentarioIA : null) || null;
   const conv = store.conversaDe("questao", q.id);
   const nConv = conv ? conv.mensagens.length : 0;
   const k = chaveAlvo("questao", q.id);
@@ -165,26 +176,43 @@ export function acoesPosResposta(store, app, { repintar = () => app.refresh(), a
     const alvo = { ...((alvoDe && alvoDe(tipo, id)) || { tipo, id }), ...extra };
     abertas.add(k); parciais.set(k, "");
     if (campo) campo.value = "";
-    let ultimoDesenho = 0;
+    // Auditoria F70–F72 (M1): «Parar» e prazo total. A escada de modelos com as esperas de insistência podia deixar
+    // o aluno ~20 min em «Pensando…»; passado o prazo, a pergunta volta ao campo.
+    const ctrl = new AbortController();
+    const ctl = { ctrl, motivo: "" };
+    controles.set(k, ctl);
+    const prazo = setTimeout(() => { ctl.motivo = "prazo"; ctrl.abort(); }, PRAZO_CONVERSA_MS);
+    let ultimoDesenho = 0, devolver = "";
     const desenhar = () => { const el = document.querySelector(`[data-pr-stream="${CSS.escape(k)}"]`); if (el) el.innerHTML = md(parciais.get(k) || ""); rolarConversa(k); };
     try {
       const p = store.perguntarNaConversa(alvo, texto, {
+        signal: ctrl.signal,
         onChunk: (t) => { parciais.set(k, String(t || "")); const agora = Date.now(); if (agora - ultimoDesenho > 60) { ultimoDesenho = agora; desenhar(); } },
       });
       repintar(); // mostra a pergunta e a bolha «Pensando…»
       rolarConversa(k);
       await p;
     } catch (e) {
-      toast(e && e.message ? e.message : "A IA não respondeu agora. A pergunta ficou guardada.", "erro");
+      devolver = texto;
+      if (ctl.motivo === "prazo") toast("A IA está lenta agora e não respondeu em 3 minutos. Deixei a sua pergunta no campo: envie de novo daqui a pouco.", "erro");
+      else if (ctl.motivo !== "aluno") toast(`${e && e.message ? e.message : "A IA não respondeu agora."} A sua pergunta voltou para o campo.`, "erro");
     } finally {
+      clearTimeout(prazo);
+      controles.delete(k);
       parciais.delete(k);
       repintar();
       rolarConversa(k);
       window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo, id, origem: "peca" } }));
-      document.querySelector(`[data-pr-campo="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+      const cp = document.querySelector(`[data-pr-campo="${CSS.escape(k)}"]`);
+      if (cp && devolver && !cp.value.trim()) cp.value = devolver;
+      cp?.focus({ preventScroll: true });
     }
   };
   return {
+    "pr-parar": (el) => {
+      const ctl = controles.get(el.getAttribute("data-k"));
+      if (ctl) { ctl.motivo = "aluno"; ctl.ctrl.abort(); }
+    },
     "pr-motivo": (el) => {
       const tId = el.getAttribute("data-t");
       const valor = el.getAttribute("aria-pressed") === "true" ? "" : el.getAttribute("data-valor");

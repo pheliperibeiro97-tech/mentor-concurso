@@ -128,17 +128,56 @@ async function questoesComLote(store, { n, ce, dificuldade, rot, aninhado = fals
 // Frente 72 (ensaio de uso real): «crie flashcards do art. 144 do CPC» era recusado («importe o dispositivo») com o
 // artigo DENTRO do PDF que a pessoa importou. Sem o dispositivo na Lei Seca, procura o artigo nos materiais e gera
 // a partir dos trechos que o citam (até ~20 mil caracteres, em volta de cada menção).
+// Auditoria F70–F72 (M4): «art. 144 do CC» trazia o art. 144 do CPC (o documento com mais menções). Com a lei citada
+// no pedido, sai o que é claramente de OUTRA lei (o título do material, ou a lei escrita logo depois do artigo) e,
+// entre os que sobram, vale primeiro o que confirma a lei pedida. Sem lei citada, segue o documento com mais menções.
+const LEIS_CITADAS = [
+  ["CPP", /\bCPP\b|C[óo]digo de Processo Penal|Process(?:o|ual) Penal/i],
+  ["CPC", /\bCPC\b|C[óo]digo de Processo Civil|Process(?:o|ual) Civil/i],
+  ["CC", /\bCC\b|C[óo]digo Civil|Direito Civil/i],
+  ["CP", /\bCP\b|C[óo]digo Penal|Direito Penal/i],
+  ["CF", /\bCF\b|\bCRFB\b|Constitui[çc][ãa]o Federal|Constitui[çc][ãa]o da Rep[úu]blica|Direito Constitucional/i],
+  ["CLT", /\bCLT\b|Consolida[çc][ãa]o das Leis do Trabalho/i],
+  ["CDC", /\bCDC\b|Defesa do Consumidor/i],
+  ["CTN", /\bCTN\b|C[óo]digo Tribut[áa]rio/i],
+  ["ECA", /\bECA\b|Estatuto da Crian[çc]a/i],
+];
+export function leiCitada(alvo) {
+  const a = String(alvo || "");
+  const n = a.match(/\blei\s*(?:complementar\s*)?(?:n[º°o.]*\s*)?(\d[\d.]*)(?:\/\d+)?/i);
+  if (n) { const num = n[1].replace(/\./g, ""); return { sigla: `Lei ${num}`, re: new RegExp(`lei\\s*(?:complementar\\s*)?(?:n[º°o.]*\\s*)?${num.replace(/(\d)(?=(\d{3})+$)/g, "$1\\.?")}(?!\\d)`, "i") }; }
+  for (const [sigla, re] of LEIS_CITADAS) if (re.test(a)) return { sigla, re };
+  return null;
+}
+// Outra lei (não a pedida) citada no texto: as siglas da lista e «Lei nº N» com outro número.
+function outraLei(texto, lei) {
+  if (LEIS_CITADAS.some(([sg, re]) => sg !== lei.sigla && re.test(texto) && !lei.re.test(texto))) return true;
+  const n = texto.match(/\blei\s*(?:complementar\s*)?(?:n[º°o.]*\s*)?\d[\d.]*/i);
+  return !!n && !lei.re.test(n[0]);
+}
 export function trechoDoDispositivo(store, alvo) {
   const m = String(alvo || "").match(/art(?:igo)?\.?\s*(\d+)/i) || String(alvo || "").match(/s[uú]mula\s*(?:vinculante\s*)?(\d+)/i);
   if (!m) return null;
   const num = m[1], ehSumula = /s[uú]mula/i.test(m[0]);
   const re = ehSumula ? new RegExp(`s[uú]mula\\s*(?:vinculante\\s*)?(?:n[º°o.]*\\s*)?${num}(?!\\d)`, "gi") : new RegExp(`art(?:igo)?\\.?\\s*${num}(?!\\d)`, "gi");
+  const lei = ehSumula ? null : leiCitada(alvo);
   let melhor = null;
   for (const d of store.get().documentos || []) {
     const t = String(d.texto || ""); if (!t) continue;
-    const pos = []; let x; re.lastIndex = 0;
-    while ((x = re.exec(t)) && pos.length < 200) pos.push(x.index);
-    if (pos.length && (!melhor || pos.length > melhor.pos.length)) melhor = { d, t, pos };
+    const titulo = String(d.titulo || "");
+    const tituloDaLei = !!lei && lei.re.test(titulo);
+    if (lei && !tituloDaLei && outraLei(titulo, lei)) continue; // material de outra lei pelo título
+    const pos = []; let conf = tituloDaLei ? 1000 : 0, x; re.lastIndex = 0;
+    while ((x = re.exec(t)) && pos.length < 200) {
+      if (lei) {
+        const depois = t.slice(x.index + x[0].length, x.index + x[0].length + 50);
+        if (lei.re.test(depois)) conf++;
+        else if (outraLei(depois, lei)) continue; // «art. 144 do CPC» num pedido do CC
+      }
+      pos.push(x.index);
+    }
+    const nota = conf * 1000 + pos.length;
+    if (pos.length && (!melhor || nota > melhor.nota)) melhor = { d, t, pos, nota };
   }
   if (!melhor) return null;
   const JAN = 2500, TETO = 20000, faixas = [];

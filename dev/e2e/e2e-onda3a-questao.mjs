@@ -173,19 +173,23 @@ const c9 = await p.evaluate(() => {
   const seguiuOErrado = s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 5 }); // marcou 10 dias: contou como acerto
   const marcouASumida = s.registrarTentativa({ questaoId: q.id, escolha: 0, tempoSeg: 5 }); // 5 dias: some na correção
   const noCadAntes = s.cadernoErros().filter((e) => e.questaoId === q.id).map((e) => e.id);
+  const nTentAntes = s.get().tentativas.length;
+  const sim = s.registrarSimulado({ origem: "app", nome: "M3", formato: "mc", total: 1, acertos: 0, erros: 1, brancos: 0, questaoIds: [q.id], respostas: { [q.id]: 2 } }); // marcou «15 dias» no simulado
   s.aplicarCorrecaoQuestao(q.id, { enunciado: "Prazo da contestação no procedimento comum:", alternativas: ["30 dias", "15 dias", "10 dias", "20 dias"], gabarito: 1, justificativa: "Art. 335 do CPC: 15 dias." });
   const t = (id) => s.get().tentativas.find((x) => x.id === id);
   const noCad = s.cadernoErros().filter((e) => e.questaoId === q.id).map((e) => e.id);
   return {
     certa: { acertou: t(certaDeVerdade.id).acertou, escolha: t(certaDeVerdade.id).escolha, noCad: noCad.includes(certaDeVerdade.id), estavaNoCad: noCadAntes.includes(certaDeVerdade.id) },
     errado: { acertou: t(seguiuOErrado.id).acertou, noCad: noCad.includes(seguiuOErrado.id) },
-    sumida: { anulada: !!t(marcouASumida.id).anuladaPelaCorrecao, noCad: noCad.includes(marcouASumida.id) },
+    sumida: { foraDasContas: !t(marcouASumida.id) && s.get().tentativas.length === nTentAntes - 1, registrada: (s.get().questoes.find((x) => x.id === q.id).corrigidaPelaIA.anuladas || []).some((a) => a.marcada === "5 dias"), noCad: noCad.includes(marcouASumida.id) },
+    simResp: (s.get().simulados.find((x) => x.id === (sim && sim.id)) || {}).respostas,
     reav: s.get().questoes.find((x) => x.id === q.id).corrigidaPelaIA.reavaliacao,
   };
 });
 ok("C9: quem marcou a certa de verdade passa a acerto e sai do Caderno", c9.certa.estavaNoCad && c9.certa.acertou && c9.certa.escolha === 1 && !c9.certa.noCad, JSON.stringify(c9.certa));
 ok("C9: quem «acertou» o gabarito errado passa a erro e entra no Caderno", !c9.errado.acertou && c9.errado.noCad, JSON.stringify(c9.errado));
-ok("C9: a alternativa marcada sumiu: resposta anulada, fora do Caderno", c9.sumida.anulada && !c9.sumida.noCad, JSON.stringify(c9.sumida));
+ok("C9: a alternativa marcada sumiu: resposta anulada, fora do Caderno e das contas (M3), registrada na questão", c9.sumida.foraDasContas && c9.sumida.registrada && !c9.sumida.noCad, JSON.stringify(c9.sumida));
+ok("M3: no simulado, a resposta antiga é refeita pelo texto (15 dias passou da posição 2 para a 1)", c9.simResp && Object.values(c9.simResp)[0] === 1, JSON.stringify(c9.simResp));
 ok("C9: a reavaliação fica registrada na questão", c9.reav && c9.reav.mudaram === 2 && c9.reav.anuladas === 1, JSON.stringify(c9.reav));
 
 // 7) Caderno: a mesma peça e a anotação; a questão errada 2 vezes aparece uma vez.

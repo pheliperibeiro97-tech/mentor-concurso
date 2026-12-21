@@ -1183,7 +1183,7 @@ async function bootstrap() {
   // e deixa as questões de prova de fora; o aviso diz isso uma vez por fonte.
   window.addEventListener("mentor:retirou-prova", (e) => {
     const nomes = (e.detail && e.detail.nomes) || [];
-    toast(`${nomes.length === 1 ? `“${nomes[0]}” tem` : "A fonte tem"} questões de prova: gero pela teoria e deixo as questões de prova de fora, para você não treinar com a resposta já vista.`, "ok", { grupo: "retirou-prova", duracao: 9000 });
+    toast(`${nomes.length === 1 ? `“${nomes[0]}” tem` : "A fonte tem"} questões de prova: gero pela teoria e deixo as questões de prova de fora, para você não treinar com a resposta já vista.`, "info", { grupo: "retirou-prova", duracao: 9000 });
   });
   window.addEventListener("mentor:ia-espera", (e) => {
     const s = Math.ceil(((e.detail && e.detail.ms) || 0) / 1000);
@@ -1192,7 +1192,7 @@ async function bootstrap() {
     avisouEsperaEm = Date.now();
     toast(sobrecarga
       ? `O Google está sobrecarregado agora. Tento de novo sozinho em ${s} s; não precisa fazer nada.`
-      : `A IA chegou ao limite por minuto do Google. Continuo sozinho em ${s} s.`, "ok", { grupo: "ia-espera" });
+      : `A IA chegou ao limite por minuto do Google. Continuo sozinho em ${s} s.`, "info", { grupo: "ia-espera" });
   });
   // E garante a sincronização ao FECHAR o app.
   ligarSyncAoFechar();

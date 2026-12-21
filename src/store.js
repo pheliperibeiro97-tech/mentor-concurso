@@ -20,13 +20,13 @@ import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendac
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
 import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
-import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, diaDaTarefa } from "./mentor-proposta.js";
+import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, diaDaTarefa, propostaMexida } from "./mentor-proposta.js";
 import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
 import { limparTransitoriosRevisao } from "./revisao-ia.js";
 import { novaExplicacao, textoDaExplicacao } from "./explicacao-ia.js";
-import { contextoDaQuestao, migrarDuvidas, idConversa } from "./conversa-questao.js";
+import { contextoDaQuestao, migrarDuvidas, migrarNotasAntigas, idConversa } from "./conversa-questao.js";
 import { INDICE_AUTO, quantizar, cossenoItem, ordenarPorPrioridade, pesoDaFonte, orcamentoRestante, somarUso, msAteAmanha } from "./indice-auto.js";
 import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
@@ -2165,6 +2165,7 @@ export const store = {
       // da questão e a anotação dela. Idempotente e com ids fixos (dois aparelhos não duplicam).
       // Conferência interrompida (app fechado no meio): o selo «conferindo» não fica preso para sempre.
       try { for (const c of state.conversas || []) for (const m of c.mensagens || []) if (m.conferencia && m.conferencia.status === "conferindo") delete m.conferencia; for (const q of state.questoes || []) if (q.comentarioIA && q.comentarioIA.conferencia && q.comentarioIA.conferencia.status === "conferindo") delete q.comentarioIA.conferencia; } catch (_) { /* dado antigo com outra forma */ }
+      try { migrarNotasAntigas(state); } catch (e) { console.warn("migrarNotasAntigas", e); }
       try { migrarDuvidas(state); } catch (e) { console.warn("migrarDuvidas", e); }
       // Solta o rótulo padrão congelado num perfil que JÁ tem concurso: versões anteriores
       // gravavam o literal "Meu concurso" no `nome` durante a migração (antes de o
@@ -5681,7 +5682,16 @@ export const store = {
     // A correção da segunda leitura vai junto da fala da IA no histórico: a conversa continua coerente com ela.
     const histComCorrecao = historico.map((m) => (m.who !== "user" && m.conferencia && m.conferencia.status === "corrigida"
       ? { ...m, texto: `${m.texto}\n\n[UMA SEGUNDA LEITURA DISCORDOU DESTA RESPOSTA NESTES PONTOS (reavalie com honestidade; se ela estiver certa, corrija-se; se não, explique por quê): ${m.conferencia.erros.map((e) => e.certo).join(" ")}]` } : m));
-    const r = await iaProv.conversarSobre(state.config, { contexto, rotulo, historico: histComCorrecao, pergunta: texto, onChunk, signal });
+    let r;
+    try {
+      r = await iaProv.conversarSobre(state.config, { contexto, rotulo, historico: histComCorrecao, pergunta: texto, onChunk, signal });
+    } catch (e) {
+      // Auditoria F70–F72 (M1): sem resposta (parada pelo aluno, prazo, falha), a pergunta sai da conversa e a tela a
+      // devolve ao campo: reenviar não duplica a pergunta nem deixa uma fala do aluno sem resposta.
+      const i = c.mensagens.length - 1;
+      if (i >= 0 && c.mensagens[i].who === "user" && c.mensagens[i].texto === texto) { c.mensagens.splice(i, 1); commit(); }
+      throw e;
+    }
     const resposta = String((r && r.texto) || "").trim();
     if (resposta) {
       const msg = { id: uid("msg"), who: "ia", texto: resposta, em: nowISO(), conferencia: { status: "conferindo" } };
@@ -5753,7 +5763,7 @@ export const store = {
       const i = m == null ? -1 : alternativaCorrespondente(q.alternativas, m, norm);
       const antesAcerto = t.acertou;
       if (i < 0) {
-        t.anuladaPelaCorrecao = true; t.foraDoCaderno = true; reav.anuladas++;
+        t.anuladaPelaCorrecao = true; reav.anuladas++;
         continue;
       }
       delete t.anuladaPelaCorrecao;
@@ -5762,7 +5772,20 @@ export const store = {
       if (t.acertou) reav.certas++; else reav.erradas++;
       if (t.acertou !== antesAcerto) reav.mudaram++;
     }
-    q.corrigidaPelaIA = { em: nowISO(), antes, reavaliacao: reav };
+    // Auditoria F70–F72 (M3): a resposta anulada saía do Caderno mas seguia nas contas (acerto, dossiê, metas). Sai
+    // das tentativas (a sincronização leva a exclusão) e fica registrada na própria questão.
+    const anuladas = state.tentativas.filter((t) => t.questaoId === q.id && t.anuladaPelaCorrecao);
+    if (anuladas.length) state.tentativas = state.tentativas.filter((t) => !(t.questaoId === q.id && t.anuladaPelaCorrecao));
+    // O simulado guarda a letra pela posição: com as alternativas reordenadas, a correção cruzava a resposta antiga com
+    // a questão nova. A resposta é refeita pelo texto, como as tentativas; sem correspondência, a questão fica anulada.
+    for (const sim of state.simulados || []) {
+      if (!sim.respostas || !Number.isInteger(sim.respostas[q.id])) continue;
+      const m = antes.alternativas[sim.respostas[q.id]];
+      const i = m == null ? -1 : alternativaCorrespondente(q.alternativas, m, norm);
+      if (i >= 0) sim.respostas[q.id] = i;
+      else { delete sim.respostas[q.id]; sim.anuladas = { ...(sim.anuladas || {}), [q.id]: true }; }
+    }
+    q.corrigidaPelaIA = { em: nowISO(), antes, reavaliacao: reav, ...(anuladas.length ? { anuladas: anuladas.map((t) => ({ data: t.data, marcada: marcadas.get(t.id) })) } : {}) };
     commit();
     return q;
   },
@@ -11398,7 +11421,7 @@ export const store = {
     const dias = { ...(aj.dias || {}) }; delete dias[k];
     const porque = { ...(aj.porque || {}) }; delete porque[k];
     const acoes = { ...atual.acoes, [tipo]: atual.acoes[tipo].map((x, j) => (j === i ? novo : x)) };
-    state.config.mentorPlano = { ...atual, acoes, ajustes: { ...aj, fora, dias, porque } };
+    state.config.mentorPlano = { ...atual, acoes, ajustes: { ...aj, fora, dias, porque }, mexidaEm: nowISO() };
     commit();
     return novo;
   },
@@ -11409,6 +11432,9 @@ export const store = {
   // vez por dia (antes, só a cada 7 dias). Sem atividade nova, continua semanal.
   mentorAnaliseAutoDevida() {
     if (!this.iaDisponivel()) return false;
+    // Auditoria F70–F72 (G1): proposta que o aluno ajustou e ainda não aplicou não é trocada sozinha (perderia os
+    // ajustes). Ele reanalisa quando quiser; aplicar ou descartar libera a análise diária de novo.
+    if (propostaMexida(state.config.mentorPlano)) return false;
     if (this.mentorPrecisaReanalise()) return true;
     const ult = state.config.mentorUltimaAnalise;
     // Decisão do usuário (20/12/2026): uma vez ao dia, na primeira entrada do dia (com ou sem estudo novo: a data da

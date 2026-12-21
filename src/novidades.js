@@ -22,6 +22,12 @@ export const NOVIDADES = [
       "Planejamento: as tarefas com dia depois desta semana aparecem em **Depois desta semana**. Ao aplicar a proposta do Mentor, o aviso diz os dias das tarefas e leva até elas.",
       "Lei Seca: a lei colada sem o nome da norma (grupo Outros) agora pode ser estudada: Certo/Errado e Completar contam os artigos dela.",
       "Conversa com a IA: se o modelo não começa a responder em 90 segundos, o app passa sozinho para o próximo, em vez de deixar você esperando.",
+      "Conversa da questão: novo botão **Parar**. Se a IA não responder em 3 minutos, ou se você parar, a pergunta volta para o campo, pronta para enviar de novo.",
+      "Mentor: a proposta que você ajustou não é mais trocada pela análise automática do dia. Depois de aplicar, a tela diz que a proposta foi aplicada e quando sai a próxima.",
+      "Caderno de Erros: as anotações antigas que você escreveu aparecem como **Sua anotação**, e não mais como comentário da IA.",
+      "Questão corrigida pela IA: a resposta anulada deixa de contar no acerto e no dossiê, e a correção do simulado acompanha a nova ordem das alternativas.",
+      "Comentário da IA com visual mais limpo: fundo neutro e os detalhes (conhecimento geral, segunda leitura) numa linha só.",
+      "Resposta ilegível da IA: o app tenta nas outras opções antes de mostrar erro. Pedido do chat para “art. 144 do CC” não traz mais o art. 144 de outra lei.",
     ],
   },
   {

@@ -22,7 +22,7 @@ export function abrirLeituraFoco(app, store, ids, startIdx, opts = {}) {
   const host = document.createElement("div");
   host.className = "leitura-foco-host";
   document.body.appendChild(host);
-  const normaFoco = normaDeRef((store.get().indicacoes.find((i) => i.id === ids[idx]) || {}).referencia);
+  const normaFoco = normaDeRef((store.get().indicacoes.find((i) => i.id === ids[idx]) || {}).referencia) || "Outros"; // F72 #9: lei sem nome = «Outros», como no leitor
   S._leitorCtx = { store, app, norma: normaFoco, onMarca: () => atualizar("none") }; // grifo em tempo real: re-renderiza o artigo do Foco
   garantirGrifoFlutuante();
   let offTick = null;

@@ -31,7 +31,7 @@ export function humanizarErroIA(e) {
   if (code === "TIMEOUT" || /demorou demais|timeout|abort/i.test(msg))
     return "A IA demorou demais em todas as opções, mesmo depois de eu insistir por mais de um minuto. Peça de novo daqui a alguns minutos.";
   if (code === "FORMATO_IA")
-    return "A IA respondeu fora do formato mesmo depois de eu pedir de novo algumas vezes. Peça de novo daqui a pouco.";
+    return "A IA respondeu fora do formato em todas as opções, mesmo depois de eu tentar de novo. Peça de novo daqui a pouco.";
   if (code === "NETWORK" || /falha de conexão|failed to fetch|network/i.test(msg))
     return "Não consegui falar com a IA: parece problema de conexão. Confira a internet e tente de novo.";
   if (code === "IA_OFFLINE" || /nenhuma ia|ia não configurada/i.test(msg))

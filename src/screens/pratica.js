@@ -431,7 +431,14 @@ function renderTreino(root, app, formato) {
         atualizarPlacarFoco(root, s);
         return;
       }
-      if (t) toast(t.acertou ? "Acertou!" : "Errou. Registrado no caderno.", t.acertou ? "ok" : "erro");
+      // Auditoria F70–F72 (V1): a faixa do resultado, logo abaixo das alternativas, já diz se acertou e que o erro foi
+      // para o Caderno; o toast repetia (o erro aparecia três vezes em vermelho). Só avisa se a faixa ficou fora da tela.
+      if (t) requestAnimationFrame(() => {
+        let faixa = null;
+        for (let n = root.querySelector(`[data-q="${CSS.escape(qId)}"]`); n && n !== root && !faixa; n = n.parentElement) faixa = n.querySelector(".feedback");
+        const r = faixa && faixa.getBoundingClientRect();
+        if (!r || r.bottom > window.innerHeight || r.top < 0) toast(t.acertou ? "Acertou!" : "Errou. Registrado no caderno.", t.acertou ? "ok" : "erro");
+      });
     },
     // Modo Foco (só lá: fora dele o clique na alternativa já responde direto, via `responder`
     // acima): clicar SELECIONA — só marca, não registra. Troca de ideia à vontade antes de

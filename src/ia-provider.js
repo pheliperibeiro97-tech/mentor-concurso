@@ -295,7 +295,10 @@ async function executarGeminiPassada(cfg, fnRaw, { comPesquisa = false, signal =
         if (e && e.code === "WEB_INDISPONIVEL") { cota.marcarSemPesquisa(k, modelo); continue; }
         if (st === 404) { cota.marcarIndisponivel(k, modelo); continue; }
         if ((st >= 500 && st < 600) || (e && e.code === "TIMEOUT")) break;
-        throw e; // sem internet, formato ilegível, resposta vazia: quem chamou decide
+        // Auditoria F70–F72 (M2): resposta ilegível (não-JSON) ou vazia é falha DESTE modelo: o próximo da escada
+        // tenta o mesmo pedido antes de o aluno ver erro. A cortada pelo tamanho volta a quem chamou, que divide o pedido.
+        if (e && ((e.code === "FORMATO_IA" && !e.cortado) || /não retornou conteúdo/.test(e.message || ""))) break;
+        throw e; // sem internet e o resto: quem chamou decide
       }
     }
   }
@@ -510,7 +513,7 @@ function diretrizesIA({ topico, dificuldade } = {}) {
 export function falhaDaIA(e) {
   const s = e && e.status, c = e && e.code;
   const f = (motivo, acao, config = false) => ({ motivo, acao, config });
-  if (c === "FORMATO_IA") return f("a resposta da IA veio ilegível, mesmo depois de dividir o pedido", "Peça de novo daqui a pouco.");
+  if (c === "FORMATO_IA") return f(e.cortado ? "a resposta da IA veio cortada, mesmo depois de eu dividir o pedido" : "a resposta da IA veio ilegível, mesmo depois de eu tentar nas outras opções da IA", "Peça de novo daqui a pouco.");
   // O orquestrador já esperou o minuto e passou pelas outras chaves e modelos antes de chegar aqui.
   if (c === "COTA_DIA") return f("a cota gratuita de hoje acabou em todas as opções da IA", "Ela volta na virada do dia (por volta das 5h, horário de Brasília). Uma segunda chave grátis em Configurações dobra o limite.", true);
   if (s === 429) return f("o limite por minuto da IA continuou atingido em todas as opções, mesmo depois de eu esperar e tentar de novo", "Ela volta em instantes: peça de novo daqui a um minuto.");

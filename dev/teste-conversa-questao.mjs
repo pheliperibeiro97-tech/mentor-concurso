@@ -1,6 +1,6 @@
 // Onda 3a: contexto da conversa da questão e migração da dúvida antiga (pergunta à IA + anotação no mesmo campo).
 // Uso: node dev/teste-conversa-questao.mjs
-import { contextoDaQuestao, migrarDuvidas, idConversa } from "../src/conversa-questao.js";
+import { contextoDaQuestao, migrarDuvidas, migrarNotasAntigas, idConversa } from "../src/conversa-questao.js";
 import { LIMITES_CONVERSA } from "../src/ia-provider.js";
 import { montarConversa } from "../src/chat-contexto.js";
 
@@ -46,6 +46,30 @@ ok(JSON.stringify(outro.conversas.map((c) => [c.id, c.mensagens.map((m) => m.id)
 const longa = Array.from({ length: 40 }, (_, i) => ({ who: i % 2 ? "mentor" : "user", texto: `fala ${i} ` + "x".repeat(900) }));
 const m = montarConversa(longa, LIMITES_CONVERSA);
 ok(m.nFalas === LIMITES_CONVERSA.mensagens && m.turnos[0].role === "user" && /fala 20/.test(m.turnos[0].parts[0].text) && /fala 0/.test(m.resumo), `${LIMITES_CONVERSA.mensagens} falas recentes e o início resumido: ` + m.nFalas);
+
+// Auditoria F70–F72 (G2): nota do aluno da 0.36 (texto puro em tentativa.comentarioIA) vira anotação da questão;
+// o comentário da IA (objeto) fica; dúvida antiga com nota do aluno não vira «resposta da IA» na conversa.
+{
+  const p = {
+    questoes: [{ id: "q1", enunciado: "Q1" }, { id: "q2", enunciado: "Q2", anotacao: "já tinha" }, { id: "q3", enunciado: "Q3" }],
+    tentativas: [
+      { id: "t1", questaoId: "q1", comentarioIA: "  Confundi prazo com preclusão.  " },
+      { id: "t2", questaoId: "q2", comentarioIA: "Lembrar do art. 146." },
+      { id: "t3", questaoId: "q3", comentarioIA: { resumido: "IA", detalhado: "IA detalhado" }, duvida: "Por quê?" },
+      { id: "t4", questaoId: "q1", comentarioIA: "Nota do aluno", duvida: "E o § 1º?" },
+    ],
+    conversas: [],
+  };
+  const nn = migrarNotasAntigas(p);
+  const q = (id) => p.questoes.find((x) => x.id === id);
+  ok(nn === 3 && q("q1").anotacao.includes("Confundi prazo com preclusão.") && q("q1").anotacao.includes("Nota do aluno"), "nota antiga vira anotação da questão: " + JSON.stringify(q("q1")));
+  ok(q("q2").anotacao === "já tinha\nLembrar do art. 146.", "soma à anotação que já existia: " + q("q2").anotacao);
+  ok(p.tentativas.filter((t) => typeof t.comentarioIA === "string").length === 0 && typeof p.tentativas[2].comentarioIA === "object", "texto sai de comentarioIA; o objeto da IA fica");
+  ok(migrarNotasAntigas(p) === 0 && q("q1").anotacao.split("Nota do aluno").length === 2, "idempotente");
+  migrarDuvidas(p);
+  const c3 = p.conversas.find((c) => c.alvo.id === "q3"), c1 = p.conversas.find((c) => c.alvo.id === "q1");
+  ok(c3 && c3.mensagens.some((m) => m.who === "ia") && c1 && !c1.mensagens.some((m) => m.who === "ia"), "dúvida antiga: resposta da IA só quando era objeto; nota do aluno não vira fala da IA");
+}
 
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("OK: conversa-questao");

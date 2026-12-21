@@ -499,7 +499,7 @@ export default function renderOnboarding(root, app) {
           <span class="ob-chave-n">2</span>
           <div class="ob-chave-tx">
             <b>Toque em “Create API key”</b>
-            <span class="muted small">(Criar chave de API) e copie a chave que aparece. Ela começa com <code>AIza</code>.</span>
+            <span class="muted small">(Criar chave de API) e copie a chave que aparece. Ela começa com <code>AQ.</code> (as mais antigas, com <code>AIza</code>).</span>
           </div>
         </li>
         <li>
@@ -507,7 +507,7 @@ export default function renderOnboarding(root, app) {
           <div class="ob-chave-tx ob-chave-campo">
             <b><label for="ob-key">Cole a chave aqui</label></b>
             <div class="ob-chave-linha">
-              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="AQ.… ou AIza…" autocomplete="off" spellcheck="false" />
               <button type="button" class="btn btn-ghost btn-sm" data-action="testar">${icone("plug-zap")} Testar</button>
             </div>
             <span class="small" id="ob-ia-msg" role="status" aria-live="polite"></span>
@@ -553,7 +553,7 @@ export default function renderOnboarding(root, app) {
         return true;
       } catch (e) {
         setMsg(chaveRecusada(e)
-          ? "O Google não aceitou esta chave. Confira se copiou a chave inteira (começa com AIza) ou crie outra no AI Studio."
+          ? "O Google não aceitou esta chave. Confira se copiou a chave inteira (começa com AQ. ou AIza) ou crie outra no AI Studio."
           : esc(msgErro(e, "Não consegui testar a chave agora.")), "var(--danger)");
         return false;
       } finally {

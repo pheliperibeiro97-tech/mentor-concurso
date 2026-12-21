@@ -1271,7 +1271,7 @@ export function correcaoSimuladoHTML(app, registro) {
   const itens = ids
     .map((qId) => {
       const q = st.questoes.find((x) => x.id === qId);
-      if (!q) return null;
+      if (!q || (registro.anuladas && registro.anuladas[qId])) return null; // anulada na correção da IA (M3)
       const escolha = respostas[qId];
       const respondida = escolha !== undefined && escolha !== null;
       return { q, escolha, respondida, acertou: respondida && escolha === q.gabarito };
