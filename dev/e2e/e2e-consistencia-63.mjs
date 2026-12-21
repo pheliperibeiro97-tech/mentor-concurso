@@ -105,18 +105,8 @@ const gf0 = await p.evaluate((id) => window.app.store.get().flashcards.find((x) 
 ok("C1 sem trecho: pedido sem bloco do material", !/TRECHO DO MATERIAL/.test(pf0.user || ""));
 ok("C1 sem trecho: base geral e complemento descartado", gf0 && gf0.base === "geral" && gf0.complemento === "" && gf0.v === 2);
 
-await p.evaluate((id) => window.app.store.comentarQuestaoIA(id, "Por que não a alternativa D?"), ids.q);
-const pq = ult("questao") || {};
-ok("C1 questão com dúvida: trecho no pedido e dúvida na camada certa", /TRECHO DO MATERIAL/.test(pq.user || "") && /A DÚVIDA do aluno/.test(pq.sys || "") && /nunca responde à dúvida/.test(pq.sys || ""));
-const gq = await p.evaluate((id) => window.app.store.get().questoes.find((x) => x.id === id).comentarioIA, ids.q);
-ok("C1 questão: gravada v2", gq && gq.v === 2 && gq.base === "material");
-
-const tId = await p.evaluate((id) => window.app.store.registrarTentativa({ questaoId: id, escolha: 0 }).id, ids.q);
-await p.evaluate((t) => window.app.store.comentarErroIA(t), tId);
-const pe = [...pedidos].reverse().find((x) => x.tipo === "erro" || (x.tipo !== "chat" && /errou|erro/i.test(x.sys))) || {};
-ok("C1 erro: o trecho da questão vai no pedido", /TRECHO DO MATERIAL/.test(pe.user || "") && (pe.user || "").includes(TRECHO_FC.slice(0, 50)));
-const ge = await p.evaluate((t) => window.app.store.get().tentativas.find((x) => x.id === t).comentarioIA, tId);
-ok("C1 erro: gravado v2 com base material", ge && ge.v === 2 && ge.base === "material");
+// comentarQuestaoIA e comentarErroIA (prompts antigos, sem botão na tela) saíram na auditoria F70–F72 (L13); o comentário da
+// questão e do erro é o do professor (comentarQuestaoProfessor), coberto em e2e-onda3a-questao.
 
 // ---- C5: relatório do resumo ---------------------------------------------------------------------------
 const rel = await p.evaluate(async (texto) => {

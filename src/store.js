@@ -28,6 +28,7 @@ import { limparTransitoriosRevisao } from "./revisao-ia.js";
 import { novaExplicacao, textoDaExplicacao } from "./explicacao-ia.js";
 import { contextoDaQuestao, migrarDuvidas, migrarNotasAntigas, idConversa } from "./conversa-questao.js";
 import { INDICE_AUTO, quantizar, cossenoItem, ordenarPorPrioridade, pesoDaFonte, orcamentoRestante, somarUso, msAteAmanha } from "./indice-auto.js";
+import { proximaViradaPacifico } from "./ia-cota.js";
 import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
 import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
@@ -384,13 +385,21 @@ const PANORAMA_CHAT = 16000; // Onda 4 (A18): o que o chat sabe do aluno (eram 6
 // Frente 72: também em blob `rcomp:<resumo>` neste aparelho, para o «Completar» sobreviver a fechar o app.
 const resumosParaCompletar = new Map();
 const chaveCompletar = (id) => `rcomp:${id}`;
+// Auditoria F70–F72 (L6): índice dos blobs gravados neste aparelho (a persistência não lista chaves). Na abertura, o
+// blob de resumo apagado ou já completo (inclusive em outro aparelho, pela sincronização) é apagado.
+const IDX_COMPLETAR = "mentor_rcomp_ids";
+function idsCompletar() { try { const a = JSON.parse(localStorage.getItem(IDX_COMPLETAR) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+function gravarIdsCompletar(ids) { try { if (ids.length) localStorage.setItem(IDX_COMPLETAR, JSON.stringify(ids)); else localStorage.removeItem(IDX_COMPLETAR); } catch (_) { /* sem localStorage */ } }
 function guardarParaCompletar(id, g) {
   resumosParaCompletar.set(id, g);
-  if (blobsDisponiveis()) setBlob(chaveCompletar(id), g).catch(() => {});
+  if (blobsDisponiveis()) {
+    setBlob(chaveCompletar(id), g).catch(() => {});
+    const ids = idsCompletar(); if (!ids.includes(id)) gravarIdsCompletar([...ids, id]);
+  }
 }
 function esquecerParaCompletar(id) {
   resumosParaCompletar.delete(id);
-  if (blobsDisponiveis()) delBlob(chaveCompletar(id));
+  if (blobsDisponiveis()) { delBlob(chaveCompletar(id)); gravarIdsCompletar(idsCompletar().filter((x) => x !== id)); }
 }
 // Boot: traz de volta o que falta dos resumos ainda incompletos (de qualquer perfil) e solta o que sobrou.
 async function restaurarParaCompletar() {
@@ -402,6 +411,12 @@ async function restaurarParaCompletar() {
       if (g && g.args && typeof g.args.texto === "string") resumosParaCompletar.set(r.id, g);
     } catch (_) { /* sem o blob: o Caderno só não mostra o botão */ }
   }
+  const vivos = new Set();
+  for (const p of state.perfis || []) for (const r of p.resumos || []) if (r && r.origem && r.origem.incompleto) vivos.add(r.id);
+  const ids = idsCompletar();
+  const orfaos = ids.filter((id) => !vivos.has(id));
+  for (const id of orfaos) { resumosParaCompletar.delete(id); delBlob(chaveCompletar(id)); }
+  if (orfaos.length) gravarIdsCompletar(ids.filter((id) => vivos.has(id)));
 }
 function dividirTextoQuestoes(texto, max = 13000) {
   if ((texto || "").length <= max) return [texto];
@@ -4614,7 +4629,10 @@ export const store = {
       const r = await this.indiceAutoRodada();
       indiceAuto.ultimo = r.motivo;
       const espera = r.motivo === "rodou" ? INDICE_AUTO.pausaEntreRodadasMs
-        : r.motivo === "cota" || r.motivo === "cota-do-dia" ? msAteAmanha()
+        // Auditoria F70–F72 (L2): o orçamento próprio do índice vira à meia-noite local; a cota do Google, à meia-noite do
+        // Pacífico (~5h de Brasília). Esperar a meia-noite local deixava o índice parado até quase um dia a mais.
+        : r.motivo === "cota" ? msAteAmanha()
+        : r.motivo === "cota-do-dia" ? Math.max(60000, proximaViradaPacifico() - Date.now() + 60000)
         : r.motivo === "erro" ? INDICE_AUTO.esperaErroMs
         : INDICE_AUTO.esperaSemTrabalhoMs;
       indiceAuto.timer = setTimeout(passo, espera);
@@ -5588,21 +5606,7 @@ export const store = {
   },
   // Comentário da QUESTÃO pela IA (sob demanda, ): explica o gabarito. A UI bloqueia
   // antes via iaDisponivel(). Guarda em q.comentarioIA.
-  async comentarQuestaoIA(questaoId, duvida = "") {
-    const q = state.questoes.find((x) => x.id === questaoId);
-    if (!q) return null;
-    const r = await iaProv.comentarQuestao(state.config, {
-      enunciado: q.enunciado,
-      alternativas: q.alternativas,
-      correta: q.formato === "ce" ? (q.gabarito === 0 ? "Certo" : "Errado") : q.gabarito,
-      formato: q.formato,
-      duvida: (duvida || "").trim() || undefined, // dúvida do aluno (opcional) considerada pela IA
-      trecho: q.trecho || "", // frente 63 (C1): o trecho do material separa as camadas
-    });
-    q.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
-    commit();
-    return r;
-  },
+
 
   // ---------- Onda 3a: explicar e conversar na questão ----------
   // Comentar com IA: um botão, sem campo. O comentário fica na QUESTÃO (um só, D3); quem errou recebe a explicação
@@ -5849,23 +5853,7 @@ export const store = {
     }
   },
   // Comentário do erro pela IA (online). Requer iaDisponivel() — a UI bloqueia antes.
-  async comentarErroIA(tentativaId) {
-    const t = state.tentativas.find((x) => x.id === tentativaId);
-    if (!t) return null;
-    const q = state.questoes.find((x) => x.id === t.questaoId);
-    if (!q) return null;
-    const r = await iaProv.comentarErro(state.config, {
-      enunciado: q.enunciado,
-      escolhida: q.alternativas[t.escolha],
-      correta: q.alternativas[q.gabarito],
-      motivo: t.motivoErro,
-      duvida: t.duvida, // a dúvida escrita pelo aluno agora é considerada pela IA
-      trecho: q.trecho || "", // frente 63 (C1): a tentativa não guarda o trecho; vem da questão
-    });
-    t.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
-    commit();
-    return r;
-  },
+
   // Lista de erros: tentativas erradas (com a questão embutida) + erros manuais.
   cadernoErros() {
     const deQuestoes = state.tentativas
@@ -11351,8 +11339,24 @@ export const store = {
       ? { analise: String(ant.analise).slice(0, 600), quando: state.config.mentorUltimaAnalise || null }
       : null;
     this.atualizarMemoriaAluno(); // observados e vencimentos em dia antes de a IA ler
-    const panorama = { ...this.snapshotMentor(), planoAnterior };
+    // Auditoria F70–F72 (V14): a IA não sabia dos dias de folga e marcava tarefa neles. Vai a lista dos próximos 7 dias
+    // sem estudo; se ainda assim escolher um, a tarefa passa ao próximo dia de estudo da semana (ou fica sem dia).
+    const hojeA = todayISO();
+    const proxDias = Array.from({ length: 7 }, (_, i) => addDays(hojeA, i));
+    const semEstudo = proxDias.filter((d) => this.diaEhFolga(weekdayISO(d), d));
+    const SIG = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
+    const panorama = { ...this.snapshotMentor(), planoAnterior, ...(semEstudo.length ? { diasSemEstudo: semEstudo.map((d) => SIG[weekdayISO(d)]) } : {}) };
     const r0 = await iaProv.analisarProgresso(state.config, panorama);
+    if (r0 && r0.acoes && Array.isArray(r0.acoes.missoes) && semEstudo.length) {
+      const livres = proxDias.filter((d) => !semEstudo.includes(d)).map((d) => SIG[weekdayISO(d)]);
+      const ordemSemana = proxDias.map((d) => SIG[weekdayISO(d)]);
+      for (const m of r0.acoes.missoes) {
+        const dia = String((m && m.dia) || "").toLowerCase().slice(0, 3).replace("á", "a");
+        if (!dia || livres.includes(dia) || !ordemSemana.includes(dia)) continue;
+        const depois = ordemSemana.slice(ordemSemana.indexOf(dia)).find((x) => livres.includes(x) && ordemSemana.indexOf(x) <= ordemSemana.lastIndexOf("dom"));
+        m.dia = depois || "";
+      }
+    }
     // Conferência no app, antes de mostrar: corta afirmação sem apoio nos dados enviados
     // (src/mentor-conferencia.js) e tira da proposta a tarefa que repete a agenda (com o motivo).
     const r = r0 ? tirarRepetidas(conferirPlano(r0, panorama), this.agendaMentor(), todayISO()) : r0;

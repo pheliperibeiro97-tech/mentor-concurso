@@ -1999,11 +1999,12 @@ function depoisDaSemanaHTML(st, semana) {
   if (!itens.length) return "";
   const li = (m) => {
     const [, mm, dd] = m.data.split("-");
-    return `<li class="plan-depois-it" data-foco-id="${m.id}"><span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}</li>`;
+    // Auditoria F70–F72 (L11): as mesmas ações essenciais da semana — concluir e escolher outro dia.
+    return `<li class="plan-depois-it" data-foco-id="${m.id}"><input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" aria-label="Concluir: ${esc(m.titulo)}" /><span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}<button type="button" class="lnk plan-depois-dia-btn" data-action="agendar-miss" data-id="${m.id}" aria-label="Escolher outro dia: ${esc(m.titulo)}">Outro dia</button></li>`;
   };
   const resto = itens.length - DEPOIS_MAX;
   return `<section class="plan-depois" aria-labelledby="plan-depois-h">
-    <h3 id="plan-depois-h" class="plan-depois-h">Depois desta semana <span class="cnt">${itens.length}</span></h3>
+    <h3 id="plan-depois-h" class="plan-depois-h">Depois desta semana <span class="rot-n">${itens.length}</span></h3>
     <ul class="plan-depois-lista">${itens.slice(0, DEPOIS_MAX).map(li).join("")}</ul>
     ${resto > 0 ? `<p class="muted small u-m-0">e mais ${plural(resto, "tarefa", "tarefas")} adiante.</p>` : ""}
   </section>`;

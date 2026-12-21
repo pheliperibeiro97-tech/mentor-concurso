@@ -551,31 +551,6 @@ function renderTreino(root, app, formato) {
       toast("Resposta desfeita. A questão voltou a ficar sem resposta.", "ok");
       app.refresh();
     },
-    "comentar-ia": async (el) => {
-      if (!store.iaDisponivel()) return avisoIA(app, "Comentar o erro");
-      const tId = el.getAttribute("data-t");
-      const inp = document.getElementById("duv-" + tId); // considera a dúvida digitada mesmo sem clicar "Salvar" antes
-      if (inp && inp.value.trim()) store.setDuvida(tId, inp.value.trim());
-      const r = await comOcupado(() => store.comentarErroIA(tId), { botao: el, msg: "Analisando o erro com a IA…" });
-      if (r === null) return;
-      toast(inp && inp.value.trim() ? "A IA respondeu sua dúvida." : "Comentário da IA gerado.");
-      // No Modo Foco o render global é suspenso (para o overlay não ser recriado a cada
-      // gravação); quem repinta o card é esta chamada. Sem ela, o comentário fica salvo mas
-      // invisível até sair do foco.
-      if (s.focoAtivo) atualizarOverlayFoco(root, store, s, formato);
-    },
-    "comentar-questao": async (el) => {
-      if (!store.iaDisponivel()) return avisoIA(app, "Comentar a questão");
-      const qId = el.getAttribute("data-q");
-      const tId = el.getAttribute("data-t"); // no acerto há um campo de dúvida ligado à tentativa
-      const inp = tId ? document.getElementById("duv-" + tId) : null;
-      const duvida = inp && inp.value.trim() ? inp.value.trim() : "";
-      if (duvida && tId) store.setDuvida(tId, duvida);
-      const r = await comOcupado(() => store.comentarQuestaoIA(qId, duvida), { botao: el, msg: "A IA está comentando a questão…" });
-      if (r === null) return;
-      toast(duvida ? "A IA respondeu sua dúvida." : "Comentário gerado.");
-      if (s.focoAtivo) atualizarOverlayFoco(root, store, s, formato); // idem: repinta o card no foco
-    },
     "del-questao": async (el) => {
       if (await confirmar(formato === "ce" ? "Remover este item?" : "Remover esta questão?")) {
         store.removerQuestao(el.getAttribute("data-q"));

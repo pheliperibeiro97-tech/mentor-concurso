@@ -11,7 +11,7 @@
 
 import { esc, MOTIVOS_ERRO as MOTIVOS, msgErro } from "./util.js";
 import { icone } from "./icones.js";
-import { md, seloBadge, toast, avisoIA, comOcupado } from "./ui.js";
+import { md, seloBadge, toast, avisoIA, comOcupado, confirmar } from "./ui.js";
 import { chipsEscolha } from "./componentes.js";
 import { explicacaoV2 } from "./explicacao-ia.js";
 import { letrasNaOrdem } from "./letras-ordem.js";
@@ -127,7 +127,8 @@ export function posRespostaHTML(store, q, ultima, { foco = false, motivo = true,
     : auto === "comentando" ? comentandoHTML()
     : auto && auto.erro ? `<p class="small pr-coment-falhou">${icone("triangle-alert")} ${esc(auto.erro)} Use <b>Comentar com IA</b> quando quiser.</p>`
     : "";
-  return `<div class="pos-resp" data-pr-q="${esc(q.id)}">
+  const escolhaVista = ultima && !ultima.id && Number.isInteger(ultima.escolha) ? ultima.escolha : null;
+  return `<div class="pos-resp" data-pr-q="${esc(q.id)}"${ordem ? ` data-pr-ordem="${esc(ordem.join(","))}"` : ""}${escolhaVista !== null ? ` data-pr-escolha="${escolhaVista}"` : ""}>
     ${errou && motivo && ultima.id ? chipsEscolha({ rotulo: "Por que errou?", opcoes: MOTIVOS, valor: ultima.motivoErro || "", acao: "pr-motivo", nome: "Motivo do erro", dados: { t: ultima.id } }) : ""}
     <div class="pr-acoes">
       <button type="button" class="btn ${coment || auto === "comentando" ? "btn-ghost" : "btn-ia"} btn-sm" data-action="pr-comentar"${auto === "comentando" && !coment ? " disabled" : ""} data-q="${esc(q.id)}" ${ultima && ultima.id ? `data-t="${esc(ultima.id)}"` : ""}${ultima && !ultima.id && Number.isInteger(ultima.escolha) ? ` data-e="${ultima.escolha}"` : ""} data-tip="${coment ? "Refaz o comentário do professor" : "O professor comenta o gabarito, com o artigo, a pegadinha e as conexões"}.${atalho}">${icone("sparkles")} ${coment ? "Comentar de novo" : auto === "comentando" ? "Comentando…" : "Comentar com IA"}</button>
@@ -148,7 +149,7 @@ const letra = (i) => String.fromCharCode(65 + i);
 function conferenciaHTML(q, r) {
   if (r.carregando) return `<div class="pr-conf"><span class="mini-spin"></span> A IA está conferindo a questão…</div>`;
   if (r.veredito === "ok") return `<div class="pr-conf is-ok">${icone("shield-check")} <div><b>A IA confirmou o gabarito.</b> ${esc(r.motivo || "")}</div><button type="button" class="lnk" data-action="pr-conf-fechar" data-q="${esc(q.id)}" aria-label="Fechar">${icone("x")}</button></div>`;
-  if (r.veredito === "descartar") return `<div class="pr-conf is-alerta">${icone("triangle-alert")} <div><b>A IA acha que esta questão não tem conserto.</b> ${esc(r.motivo || "")}<div class="pr-conf-acoes"><button type="button" class="btn btn-ghost btn-sm" data-action="pr-conf-fechar" data-q="${esc(q.id)}">Manter</button></div></div></div>`;
+  if (r.veredito === "descartar") return `<div class="pr-conf is-alerta">${icone("triangle-alert")} <div><b>A IA acha que esta questão não tem conserto.</b> ${esc(r.motivo || "")}<div class="pr-conf-acoes"><button type="button" class="btn btn-ghost btn-sm lnk-danger" data-action="pr-excluir-questao" data-q="${esc(q.id)}">Excluir a questão</button><button type="button" class="btn btn-ghost btn-sm" data-action="pr-conf-fechar" data-q="${esc(q.id)}">Manter</button></div></div></div>`;
   if (r.veredito === "corrigida" && r.correcao) {
     const c = r.correcao, ce = q.formato === "ce";
     const alts = ce ? `<div>Gabarito corrigido: <b>${c.gabarito === 0 ? "Certo" : "Errado"}</b></div>`
@@ -279,6 +280,15 @@ export function acoesPosResposta(store, app, { repintar = () => app.refresh(), a
       repintar();
     },
     "pr-conf-fechar": (el) => { conferencias.delete(el.getAttribute("data-q")); repintar(); },
+    // Auditoria F70–F72 (L9): sem conserto, a questão pode sair do banco, e as respostas a ela, das contas e do Caderno.
+    "pr-excluir-questao": async (el) => {
+      const qId = el.getAttribute("data-q");
+      if (!(await confirmar("Excluir esta questão? Ela sai do banco, e as suas respostas a ela saem do acerto, do Caderno de Erros e do histórico.", { ok: "Excluir" }))) return;
+      conferencias.delete(qId);
+      store.removerQuestao(qId);
+      toast("Questão excluída. As respostas a ela saíram das suas contas.", "ok");
+      repintar();
+    },
   };
 }
 

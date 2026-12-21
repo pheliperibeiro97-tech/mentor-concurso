@@ -45,6 +45,7 @@ await ctx.route("**/*", async (r) => {
   if (/professor revisor/.test(sys)) {
     pedidos.push({ tipo: "revisao", txt });
     if (modoRev === "ok") return json({ pareceres: [{ idx: 0, veredito: "ok", motivo: "Gabarito confere com o art. 144, III, do CPC." }] });
+    if (modoRev === "descartar") return json({ pareceres: [{ idx: 0, veredito: "descartar", motivo: "O enunciado não tem resposta única." }] });
     return json({ pareceres: [{ idx: 0, veredito: "corrigida", motivo: "O enunciado dizia «primo»; corrigi para «irmão», que é o caso do art. 144, III.", enunciado: "Juiz cujo irmão advoga para uma das partes está:",
       justificativa: "Art. 144, III, do CPC: impedimento quando o parente até o 3º grau é advogado da parte.",
       alternativas: [{ texto: "Impedido", certa: true, porque: "Certa: art. 144, III." }, { texto: "Suspeito de parcialidade", certa: false, porque: "Errada: art. 145." }, { texto: "Livre para julgar a causa", certa: false, porque: "Errada." }, { texto: "Afastado por ato administrativo", certa: false, porque: "Errada." }] }] });
@@ -300,6 +301,46 @@ await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate((q) => wi
 await p.screenshot({ path: `${OUT}/assistente-vinculado-390.png` }); await p.evaluate(() => window.app.fecharChat());
 await p.setViewportSize({ width: 1366, height: 860 });
 
+// 11b) L9 (auditoria F70–F72): questão sem conserto pode ser excluída (com confirmação); as respostas saem das contas.
+const [qL9, tL9] = await p.evaluate(() => { const s = window.app.store, st = s.get(); const q = s.addQuestao({ topicoId: st.topicos[0].id, enunciado: "L9: questão sem resposta única", alternativas: ["x1", "x2", "x3", "x4"], gabarito: 0 }); const t = s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 5 }); return [q.id, t.id]; });
+await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(800);
+modoRev = "descartar";
+const cardL9 = p.locator(`[data-foco-id="${tL9}"]`);
+await cardL9.scrollIntoViewIfNeeded().catch(() => {});
+await cardL9.locator('[data-action="pr-errada"]').click();
+await p.waitForSelector(`[data-foco-id="${tL9}"] [data-action="pr-excluir-questao"]`, { timeout: 10000 }).catch(() => {});
+const temExcluir = await cardL9.locator('[data-action="pr-excluir-questao"]').count();
+await cardL9.screenshot({ path: `${OUT}/l9-sem-conserto-1366.png` }).catch(() => {});
+await cardL9.locator('[data-action="pr-excluir-questao"]').click().catch(() => {});
+await p.waitForTimeout(300);
+await p.locator(".modal-overlay button").filter({ hasText: /^Excluir$/ }).click().catch(() => {});
+await p.waitForTimeout(500);
+const l9 = await p.evaluate((q) => ({ q: !!window.app.store.get().questoes.find((x) => x.id === q), t: window.app.store.get().tentativas.filter((x) => x.questaoId === q).length }), qL9);
+ok("sem conserto: oferece «Excluir a questão»; confirmado, a questão e as respostas saem", temExcluir === 1 && !l9.q && l9.t === 0, JSON.stringify({ temExcluir, ...l9 }));
+modoRev = "corrigida";
+
+// 12) L1 (auditoria F70–F72): pelo botão flutuante, o Assistente leva a ordem embaralhada da peça na tela; ao voltar ao
+//     campo com outra questão na tela, acompanha a nova.
+await p.evaluate(() => window.app.navigate("config")); await p.waitForTimeout(500);
+const l1 = await p.evaluate((q) => {
+  const st = window.app.store, qq = st.get().questoes.find((x) => x.id === q);
+  const n = (qq.alternativas || []).length, ordem = [...Array(n).keys()].reverse(); // a última vira A
+  const d = document.createElement("div"); d.className = "pos-resp"; d.dataset.prQ = q; d.dataset.prOrdem = ordem.join(","); d.id = "peca-l1";
+  d.style.cssText = "position:fixed;top:120px;left:120px;width:200px;height:40px;z-index:1"; document.body.appendChild(d);
+  return { letra: "ABCDE"[ordem.indexOf(qq.gabarito)], alt: qq.alternativas[qq.gabarito], dbg: JSON.stringify([qq.alternativas, qq.gabarito, ordem]) };
+}, ids.q1);
+await p.evaluate(() => document.getElementById("chat-fab").click()); await p.waitForTimeout(400); // no foco ele fica à vista; aqui, só o clique
+const nL1 = pedidos.filter((x) => x.tipo === "conversa").length;
+await p.fill("#chat-in", "Qual é a certa?"); await p.keyboard.press("Enter");
+for (let k = 0; k < 40 && pedidos.filter((x) => x.tipo === "conversa").length === nL1; k++) await p.waitForTimeout(150);
+const txtL1 = (pedidos.filter((x) => x.tipo === "conversa").at(-1)?.conteudos || []).map((c) => c.txt).join("\n");
+ok("Assistente pela tela: as letras do pedido são as da prova embaralhada", txtL1.includes(`${l1.letra}) ${l1.alt}`), l1.dbg + " · " + (txtL1.match(/ALTERNATIVAS[\s\S]{0,200}/) || [""])[0].replace(/\n/g, " | ") + " · " + (txtL1.match(/[A-E]\) [^\n]*CORRETA[^\n]*/) || [""])[0]);
+await p.waitForTimeout(1500);
+await p.evaluate((q2) => { const d = document.getElementById("peca-l1"); d.dataset.prQ = q2; delete d.dataset.prOrdem; document.querySelector("#chat-in").blur(); }, ids.q2 || ids.q1);
+await p.focus("#chat-in"); await p.waitForTimeout(300);
+const faixaL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
+ok("Assistente pela tela: com outra questão na tela, acompanha a nova ao voltar ao campo", /Questão antiga/.test(faixaL1), faixaL1);
+await p.evaluate(() => { document.getElementById("peca-l1")?.remove(); window.app.fecharChat(); });
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado.txt"), res.join("\n"));
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

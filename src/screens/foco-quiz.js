@@ -338,18 +338,22 @@ function ligarExibicao() {
     if (k === "t") { e.preventDefault(); e.stopPropagation(); alternarTelaCheiaSistema(); }
   }, true);
 }
+// Auditoria F70–F72 (L10): no iPhone (Safari) não há API de tela cheia; a opção não aparece onde não funciona.
+function telaCheiaDisponivel() {
+  try { return ehApp() || !!document.fullscreenEnabled; } catch (_) { return false; }
+}
 function exibicaoHTML({ fonte = true } = {}) {
   return `<div class="fq-exib">
       <button type="button" class="fq-chip fq-exib-btn" data-foco-exib aria-haspopup="true" aria-expanded="false" data-tip="Exibição: letra, largura e tela cheia (L troca a largura · T tela cheia)">${icone("monitor")}<span class="fq-exib-rot">Exibição</span></button>
       <div class="fq-exib-pop" role="dialog" aria-label="Exibição" hidden>
         ${fonte ? `<div class="fq-exib-linha"><span class="fq-exib-tit">Letra</span>${fonteHTML()}</div>` : ""}
-        <div class="fq-exib-linha"><span class="fq-exib-tit">Largura <kbd>L</kbd></span>
+        <div class="fq-exib-linha fq-exib-largura"><span class="fq-exib-tit">Largura <kbd>L</kbd></span>
           <div class="seg fq-exib-seg" role="radiogroup" aria-label="Largura">${LARGURAS_FOCO.map(([v, r]) => `<button type="button" role="radio" class="seg-btn${v === larguraFoco ? " is-on" : ""}" aria-checked="${v === larguraFoco}" data-foco-largura="${v}">${r}</button>`).join("")}</div>
         </div>
-        <p class="fq-exib-dica">${fonte ? "Na Ampla e na Tela inteira, em tela grande, a correção e a conversa ficam ao lado da questão depois de responder." : "Na Tela inteira, o texto fica centrado numa linha confortável de ler."}</p>
-        <div class="fq-exib-linha"><span class="fq-exib-tit">Tela cheia do sistema <kbd>T</kbd></span>
+        <p class="fq-exib-dica fq-exib-largura">${fonte ? "Na Ampla e na Tela inteira, em tela grande, a correção e a conversa ficam ao lado da questão depois de responder." : "Na Tela inteira, o texto fica centrado numa linha confortável de ler."}</p>
+        ${telaCheiaDisponivel() ? `<div class="fq-exib-linha"><span class="fq-exib-tit">Tela cheia do sistema <kbd>T</kbd></span>
           <button type="button" class="fq-exib-switch" role="switch" aria-checked="false" data-foco-telacheia aria-label="Tela cheia do sistema"><span></span></button>
-        </div>
+        </div>` : ""}
       </div>
     </div>`;
 }

@@ -958,7 +958,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .ob-steps { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 8px; }
 .ob-steps .done { color: var(--success); }
 .ob-steps .atual { color: var(--primary); font-weight: var(--fw-medium); }
-.ob-final { display: flex; justify-content: space-between; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
+.ob-final { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
 /* Onda 6 (A16): passo a passo da chave grátis no primeiro acesso. */
 .ob-chave-passos { list-style: none; margin: 22px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ob-chave-passos li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border);
@@ -4481,10 +4481,13 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .folga-rotulo { font-weight: var(--fw-medium); color: var(--text-2); }
 .dia-folga-btn { font-size: var(--fs-xs); }
 /* Frente 72: tarefas com dia depois desta semana (a grade é só a semana corrente). */
-.plan-depois { margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+.plan-depois { margin: 14px 0 4px; padding-top: 4px; }
 .plan-depois-h { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--fs-sm, 0.9rem); font-weight: var(--fw-semibold, 600); color: var(--text); }
 .plan-depois-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.plan-depois-it { display: flex; align-items: baseline; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.plan-depois-it { display: flex; align-items: center; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.plan-depois-it .missao-check { flex: none; margin: 0; }
+.plan-depois-dia-btn { flex: none; font-size: 0.85rem; color: var(--muted); }
+.plan-depois-dia-btn:hover { color: var(--primary-d); }
 .plan-depois-it:last-child { border-bottom: 0; }
 .plan-depois-dia { flex: none; width: 76px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .plan-depois-tit { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -4658,14 +4661,18 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-fonte-curta .chat-acao-btns { flex-wrap: wrap; }
 .chat-fonte-curta-t { color: var(--text); font-weight: var(--fw-medium); }
 /* Janela de decisão das telas (fc-decisao.js): opções em coluna, cada uma com o que faz */
-.fc-decisao { max-width: 520px; }
+.fc-decisao { max-width: 520px; max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; } /* «Ver detalhes» aberto num celular pequeno: rola dentro da tela, sem cortar topo nem botões */
 /* Janela aberta: nenhum aviso sobre ela. O «Gerando…» some (a geração espera a escolha) e os demais vão para o topo. */
 body:has(.modal-overlay > .fc-decisao) #toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
 body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .fc-decisao .modal-msg { display: flex; gap: 8px; align-items: flex-start; font-weight: var(--fw-semibold); }
 .fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
 .fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+/* Auditoria F70–F72 (V9): o detalhe técnico (o que foi descartado e por quê) fica recolhido; no celular ocupava metade da janela. */
 .fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.fc-decisao-det > summary { cursor: pointer; width: fit-content; }
+.fc-decisao-det > summary:hover { color: var(--text-2); }
+.fc-decisao-det > p { margin: 6px 0 0; }
 .fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .fc-decisao-opcoes .btn { justify-content: center; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
 .fc-decisao-opcoes .btn small { font-weight: var(--fw-regular); font-size: var(--fs-xs); opacity: 0.85; }
@@ -6299,8 +6306,11 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   .fc-atalhos,
   .alt-key,
   .paleta-rodape,
+  .fq-exib-tit kbd,
   .cmdbar-kbd { display: none !important; }
 }
+/* Auditoria F70–F72 (V11): a largura do foco só muda algo em tela grande; abaixo de 700 px, some do painel. */
+@media (max-width: 699px) { .fq-exib-largura { display: none !important; } }
 
 /* ===== CELULAR: reduzir tamanhos para não parecer "desktop encolhido" ===== */
 @media (max-width: 560px) {

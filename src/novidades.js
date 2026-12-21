@@ -28,6 +28,12 @@ export const NOVIDADES = [
       "Questão corrigida pela IA: a resposta anulada deixa de contar no acerto e no dossiê, e a correção do simulado acompanha a nova ordem das alternativas.",
       "Comentário da IA com visual mais limpo: fundo neutro e os detalhes (conhecimento geral, segunda leitura) numa linha só.",
       "Resposta ilegível da IA: o app tenta nas outras opções antes de mostrar erro. Pedido do chat para “art. 144 do CC” não traz mais o art. 144 de outra lei.",
+      "Questão que a revisão da IA não conseguiu consertar: o aviso agora traz o botão **Excluir a questão**, para tirá-la do seu banco na hora.",
+      "Assistente no modo foco: ele acompanha a questão que está na tela, com a ordem das alternativas que você vê e a letra que marcou.",
+      "Mentor: a proposta respeita suas folgas e feriados, sem marcar tarefa nesses dias.",
+      "Planejamento: as tarefas de **Depois desta semana** podem ser concluídas ali mesmo ou mudadas para outro dia.",
+      "Modo foco no celular: as opções mostram só o que funciona na tela pequena.",
+      "Janela de decisão da geração: os detalhes ficam em **Ver detalhes**, e a janela rola inteira em celular pequeno.",
     ],
   },
   {

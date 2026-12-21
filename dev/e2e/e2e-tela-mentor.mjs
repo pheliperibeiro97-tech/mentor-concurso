@@ -139,7 +139,10 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => window.app.store.setConfig({ tema: "escuro" })); await p.waitForTimeout(400);
   await p.locator(".plan-depois").scrollIntoViewIfNeeded().catch(() => {}); await p.screenshot({ path: path.join(OUT, "f72-plan-depois-390-escuro.png") });
   ok("«Depois desta semana» no celular sem rolagem lateral", await st(p, () => document.documentElement.scrollWidth <= window.innerWidth + 2));
-  await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
+  await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" })); await p.waitForTimeout(300);
+  // Auditoria F70–F72 (L11): na lista de depois desta semana dá para concluir a tarefa.
+  await p.locator(`.plan-depois [data-foco-id="${idProx}"] .missao-check`).click(); await p.waitForTimeout(500);
+  ok("«Depois desta semana»: concluir pela caixa tira a tarefa da lista", await st(p, (id) => !!window.app.store.get().missoes.find((m) => m.id === id).concluida && !document.querySelector(`.plan-depois [data-foco-id="${id}"]`), idProx));
   ok("computador: sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }

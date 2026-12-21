@@ -64,7 +64,7 @@ const estimarTokens = (texto) => Math.ceil(String(texto || "").length / 4);
 export function iaDisponivel(cfg) {
   if (!cfg) return false;
   const p = cfg.iaProvider;
-  if (p !== "gemini" && p !== "claude-cli") return false;
+  if (p !== "gemini") return false; // o antigo «claude-cli» é migrado para gemini na carga (store)
   return !!(cfg.iaKey && cfg.iaKey.trim()); // o Gemini exige chave
 }
 
@@ -1512,7 +1512,7 @@ export async function explicarFlashcard(cfg, { frente, verso, contexto, trecho =
   const system =
     "Você é um tutor de concursos. Explique o conteúdo deste flashcard de forma didática e tecnicamente correta. " +
     `Devolva em JSON: ${formatoJSON(trecho)}. ` +
-    "RESUMIDO: 1 a 2 frases esclarecendo a resposta. " +
+    "RESUMIDO: 2 a 3 frases com a razão da resposta e o fundamento (o dispositivo, quando houver). " +
     "DETALHADO: aprofunde o conceito por trás da resposta, com o porquê e, quando útil, um exemplo ou ponto de atenção. " +
     FUNDAMENTO_EXATO.trim() + camadas(trecho) + " Responda SÓ JSON.";
   const user = `Contexto: ${contexto || "geral"}\nFRENTE (pergunta): ${frente}\nVERSO (resposta): ${verso}` + trechoDoPedido(trecho);
@@ -1535,29 +1535,6 @@ export async function sugerirRelacoes(cfg, { nota, candidatas }) {
   return chamar(cfg, { system, user, json: true, temperature: 0.2 });
 }
 
-export async function comentarQuestao(cfg, { enunciado, alternativas, correta, formato, duvida, trecho = "" }) {
-  const ce = formato === "ce";
-  const system =
-    "Você é um professor de cursinho. Explique o gabarito" +
-    (ce ? " de um item CERTO/ERRADO" : " de uma questão de múltipla escolha") +
-    " de forma didática e tecnicamente correta. " +
-    `Devolva em JSON: ${formatoJSON(trecho)}. ` +
-    "RESUMIDO: 1 a 2 frases com a razão central do gabarito. " +
-    (ce
-      ? "DETALHADO: explique POR QUE a afirmação está certa ou errada, apontando o conceito/regra que a sustenta ou a contradiz."
-      : "DETALHADO: comente CADA alternativa, uma a uma, dizendo se está correta ou incorreta e POR QUÊ " +
-        "(ex.: 'A) ... — incorreta porque ...'; 'B) ... — correta porque ...'). Deixe claro por que a correta é a melhor.") +
-    (duvida ? (String(trecho || "").trim()
-      ? " IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar, sem fugir do que ele perguntou (veja onde, nas DUAS CAMADAS)."
-      : " IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar no DETALHADO, sem fugir do que ele perguntou.") : "") +
-    FUNDAMENTO_EXATO + camadas(trecho, duvida) + " Responda SÓ JSON.";
-  const alts = ce
-    ? `Gabarito: ${correta}` + (escolhida != null ? `\nO ALUNO MARCOU: ${escolhida}${errou ? " (errou)" : " (acertou)"}` : "")
-    : (alternativas || []).map((a, i) => `${String.fromCharCode(65 + i)}) ${a}${i === correta ? " [CORRETA]" : ""}`).join("\n");
-  const user = `ENUNCIADO: ${enunciado}\n${alts}` + (duvida ? `\nDÚVIDA do aluno (responda diretamente): ${duvida}` : "") + trechoDoPedido(trecho);
-  const r = (await chamar(cfg, { system, user, json: true, temperature: 0.4 })) || {};
-  return respostaExplicacao(r);
-}
 
 // Comenta uma PROVA inteira (sob demanda, 🤖): visão geral dos temas cobrados, nível e
 // dicas de foco. Baseia-se SÓ nos enunciados/gabaritos fornecidos.
@@ -1594,26 +1571,6 @@ export async function comentarProva(cfg, { titulo, questoes }) {
 }
 
 // Comenta um erro do caderno: explica o porquê e como não repetir.
-export async function comentarErro(cfg, { enunciado, escolhida, correta, motivo, duvida, trecho = "" }) {
-  const system =
-    "Você é um mentor de concursos. Explique um erro do aluno. " +
-    `Devolva em JSON: ${formatoJSON(trecho)}. ` +
-    "RESUMIDO: 1 a 2 frases com o ponto central (por que a correta é correta e a marcada é errada). " +
-    "DETALHADO: explique por que a resposta correta é a correta e por que a escolhida está errada, " +
-    "e dê uma dica prática para não repetir o erro. " +
-    (duvida ? (String(trecho || "").trim()
-      ? "IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar, sem fugir do que ele perguntou (veja onde, nas DUAS CAMADAS). "
-      : "IMPORTANTE: o aluno fez uma DÚVIDA específica — responda-a diretamente e em primeiro lugar no DETALHADO, sem fugir do que ele perguntou. ") : "") +
-    FUNDAMENTO_EXATO.trim() + camadas(trecho, duvida) + " Responda SÓ JSON.";
-  const user =
-    `Questão/erro: ${enunciado || "(sem enunciado)"}\n` +
-    `Resposta marcada (errada): ${escolhida || "(não informada)"}\n` +
-    `Resposta correta: ${correta || "(não informada)"}\n` +
-    `Motivo declarado pelo aluno: ${motivo || "(não informado)"}` +
-    (duvida ? `\nDÚVIDA do aluno (responda diretamente): ${duvida}` : "") + trechoDoPedido(trecho);
-  const r = (await chamar(cfg, { system, user, json: true, temperature: 0.4 })) || {};
-  return respostaExplicacao(r);
-}
 
 // ---- Onda 3a: explicar e conversar na questão --------------------------------------------------
 // Professor de verdade: fundamento com o dispositivo exato, sem «use termos genéricos» (que matava a explicação).
@@ -3295,6 +3252,7 @@ export async function analisarProgresso(cfg0, snapshot) {
     "CONSIDERE os LEMBRETES vencidos (campo lembretesVencidos: recados que o próprio aluno deixou, com data já passada): se houver, mencione-os em 'atencao' de forma acolhedora (ex.: 'você anotou X para o dia tal'), repetindo o texto e a data como estão. NUNCA acrescente consequência, risco ou prazo que o lembrete não diz (ex.: 'para não perder a prova', 'sob pena de eliminação'): você não sabe o que acontece se ele não for cumprido. " +
     "FIDELIDADE AOS DADOS: afirme só o que está no panorama. Não qualifique tópico como de alta relevância, muito cobrado, que mais cai ou de alta incidência, salvo os nomes do campo topicosPrioritarios (relevância) e de leiSeca.pqNaoTreinadaEx (incidência). Se prova for null, não fale em data da prova, dias restantes ou reta final. " +
     "USE a MEMÓRIA DO ALUNO (campo memoriaAluno): cada linha diz a natureza entre colchetes. O que o aluno disse e o que os dados mostram são fatos; o temporário vale só até a data indicada; a HIPÓTESE NÃO CONFIRMADA nunca é fato: pode, no máximo, virar uma pergunta ao aluno. Se o que ele disse contradiz o que os dados mostram, prefira os dados e comente com cuidado. " +
+    "Se o panorama trouxer diasSemEstudo, NÃO marque tarefa nesses dias (são folga ou feriado do aluno). " +
     "NÃO invente dados fora do panorama. As ações (flashcards/" +
     "questões) são auxiliares de estudo (selo amarelo) e serão REVISADAS pelo aluno. Responda " +
     "exclusivamente em JSON válido.";

@@ -507,7 +507,7 @@ export default function renderOnboarding(root, app) {
           <div class="ob-chave-tx ob-chave-campo">
             <b><label for="ob-key">Cole a chave aqui</label></b>
             <div class="ob-chave-linha">
-              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="AQ.… ou AIza…" autocomplete="off" spellcheck="false" />
+              <input id="ob-key" type="password" value="${esc(cfg.iaKey || "")}" placeholder="Começa com AQ. ou AIza" autocomplete="off" spellcheck="false" />
               <button type="button" class="btn btn-ghost btn-sm" data-action="testar">${icone("plug-zap")} Testar</button>
             </div>
             <span class="small" id="ob-ia-msg" role="status" aria-live="polite"></span>

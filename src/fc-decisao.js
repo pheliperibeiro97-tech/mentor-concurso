@@ -162,7 +162,7 @@ export function janelaDecisaoFlashcards(plano, opts = {}) {
       <div class="modal fc-decisao" role="dialog" aria-modal="true" aria-labelledby="fc-dec-t">
         <p class="modal-msg" id="fc-dec-t">${icone("triangle-alert")} ${esc(t.titulo)}</p>
         <p class="fc-decisao-tx">${esc(t.texto)}</p>
-        ${t.det ? `<p class="fc-decisao-det">${esc(t.det)}</p>` : ""}
+        ${t.det ? `<details class="fc-decisao-det"><summary>Ver detalhes</summary><p>${esc(t.det)}</p></details>` : ""}
         <div class="fc-decisao-opcoes">
           ${t.botoes.map((b) => `<button class="btn ${b.cls}" data-v="${b.v}"><span>${esc(b.rot)}</span>${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</button>`).join("")}
         </div>

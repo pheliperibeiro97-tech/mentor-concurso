@@ -538,7 +538,7 @@ export function interpretarDestaques(texto) {
 }
 
 // NOTA: o "comentário de erro" deixou de ser um template fixo offline. Agora é gerado
-// por IA (ia-provider.js → comentarErro), que de fato analisa o erro. A UI bloqueia o
+// por IA (ia-provider.js → comentarQuestaoProfessor), que de fato analisa o erro. A UI bloqueia o
 // botão e orienta a conectar uma IA quando não há provedor configurado.
 
 // ---------- Mentor: busca no conteúdo do usuário (RAG offline simples) ----------

@@ -116,7 +116,7 @@ const disparar = async (expr) => { await p.evaluate(ESQUECER); return p.evaluate
     .then((r) => { window.__q = { n: Array.isArray(r) ? r.length : -1 }; }, (err) => { window.__q = { erro: (err && err.code) || String(err) }; });
 }, [expr, ids]); };
 const desfecho = async () => { await p.waitForFunction(() => window.__q, null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => window.__q); };
-const janela = async () => { await p.waitForSelector(".fc-decisao", { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return j ? { txt: j.innerText.replace(/\s+/g, " "), botoes: [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() } : null; }); };
+const janela = async () => { await p.waitForSelector(".fc-decisao", { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); if (j) j.querySelectorAll("details.fc-decisao-det").forEach((d) => { d.open = true; }); /* V9: o detalhe vem recolhido; o aluno abre «Ver detalhes», lê e fecha */ if (!j) return null; const r = { txt: j.innerText.replace(/\s+/g, " "), botoes: [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")).join() }; j.querySelectorAll("details.fc-decisao-det").forEach((d) => { d.open = false; }); return r; }); };
 const escolher = (v) => p.click(`.fc-decisao [data-v="${v}"]`);
 const fechar = async () => { for (let k = 0; k < 3 && (await p.locator(".modal-overlay, .janela-fluxo, [role=dialog]").count()); k++) { await p.keyboard.press("Escape"); await p.waitForTimeout(250); } };
 
@@ -309,6 +309,12 @@ for (const [w, h] of [[390, 844], [360, 640], [1366, 860]]) for (const m of ["no
     return { visiveis: av.map((x) => x.t), sobre: av.filter((x) => x.r.bottom > j.top && x.r.top < j.bottom && x.r.right > j.left && x.r.left < j.right).map((x) => x.t), livres };
   });
   ok(`${w}×${h} (${m}): nenhum aviso sobre a janela e botões livres`, !r.sobre.length && r.livres && r.visiveis.includes("Aviso que chegou depois") && !r.visiveis.some((t) => /Nada foi criado|Gerando/.test(t)), JSON.stringify(r));
+  if (w === 360 && m === "cota") { // V9: «Ver detalhes» aberto no celular pequeno não corta a janela; ela rola até os botões
+    const d = await p.evaluate(async () => { const j = document.querySelector(".fc-decisao"); j.querySelectorAll("details.fc-decisao-det").forEach((x) => { x.open = true; }); await new Promise((r) => setTimeout(r, 80)); const a = j.getBoundingClientRect(); const b = j.querySelector("[data-v]:last-of-type"); b.scrollIntoView({ block: "nearest" }); await new Promise((r) => setTimeout(r, 80)); const q = b.getBoundingClientRect(); const ok = a.top >= 0 && a.bottom <= innerHeight && q.top >= 0 && q.bottom <= innerHeight && b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); return { ok, topo: a.top, base: a.bottom, alt: innerHeight }; });
+    await p.screenshot({ path: path.join(OUT, "v9-detalhe-aberto-360.png") }).catch(() => {});
+    await p.evaluate(() => document.querySelectorAll(".fc-decisao details.fc-decisao-det").forEach((x) => { x.open = false; }));
+    ok("360×640: com «Ver detalhes» aberto a janela cabe na tela e rola até os botões", d.ok, JSON.stringify(d));
+  }
   await p.waitForTimeout(2600);
   for (const tema of ["claro", "escuro"]) { await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(300); await p.screenshot({ path: `${OUT}/decisao-${m}-${w}-${tema}-depois.png` }); }
   await escolher("cancelar"); await desfecho();

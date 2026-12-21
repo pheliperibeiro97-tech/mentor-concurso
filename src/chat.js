@@ -152,8 +152,11 @@ export function montarChat(store, app) {
     if (!cs.length) return "";
     return `<div class="chat-vinc-recentes"><span class="chat-vinc-rot">${icone("message-square")} Conversas que você começou no estudo</span>${cs.map((c) => `<button type="button" class="chat-vinc-link" data-vinc-tipo="${esc(c.alvo.tipo)}" data-vinc-id="${esc(c.alvo.id)}"><b>${esc(ROTULO_ALVO[c.alvo.tipo] || "Conteúdo")}</b> ${esc(tituloDoAlvo(store, c.alvo.tipo, c.alvo.id))} <span class="muted">· ${c.mensagens.length}</span></button>`).join("")}</div>`;
   }
-  function vincular(tipo, id) {
-    vinculo = tipo && id ? { tipo, id } : null;
+  // `extra`: a ordem das alternativas e a escolha que o aluno VÊ (simulado embaralhado), lidas da peça na tela (L1).
+  let vinculoDaTela = false; // vinculado pelo botão flutuante, a partir da peça na tela: acompanha a próxima questão
+  function vincular(tipo, id, extra = null, daTela = false) {
+    vinculo = tipo && id ? { tipo, id, ...(extra || {}) } : null;
+    vinculoDaTela = !!(vinculo && daTela);
     renderVinculo();
     renderConversa();
   }
@@ -173,7 +176,9 @@ export function montarChat(store, app) {
     }
     if (document.querySelector(".mm-overlay")) return null; // janela aberta: o ícone da própria peça resolve
     const pecas = [...document.querySelectorAll(".pos-resp[data-pr-q]")].filter(visivel);
-    return pecas.length === 1 ? { tipo: "questao", id: pecas[0].dataset.prQ } : null;
+    if (pecas.length !== 1) return null;
+    const d = pecas[0].dataset;
+    return { tipo: "questao", id: d.prQ, ...(d.prOrdem ? { ordem: d.prOrdem.split(",").map(Number) } : {}), ...(d.prEscolha ? { escolha: Number(d.prEscolha) } : {}) };
   }
   const mesmo = (a, b) => !!a && !!b && a.tipo === b.tipo && String(a.id) === String(b.id);
   barraVinc.querySelector(".chat-vinculo-sair").addEventListener("click", () => { recusado = vinculo; vincular(null); input.focus(); });
@@ -250,7 +255,9 @@ export function montarChat(store, app) {
   fab.addEventListener("click", () => {
     if (!panel.classList.contains("oculto")) return fechar();
     const t = alvoDaTela();
-    if (t && !mesmo(t, recusado) && !mesmo(t, vinculo)) vincular(t.tipo, t.id);
+    // Mesma questão já vinculada (pelo ícone da peça, por exemplo): só atualiza a ordem e a escolha vistas na tela.
+    if (t && mesmo(t, vinculo)) { vinculo = { ...vinculo, ordem: t.ordem, escolha: t.escolha }; vinculoDaTela = true; }
+    else if (t && !mesmo(t, recusado)) vincular(t.tipo, t.id, t, true);
     abrir();
   });
   panel.querySelector(".chat-x").addEventListener("click", fechar);
@@ -978,6 +985,14 @@ export function montarChat(store, app) {
     e.stopPropagation();
     fechar();
     document.querySelector("[data-tb-mentor]")?.focus();
+  });
+  // L1 (auditoria F70–F72): vinculado pela tela, o Assistente acompanha a questão que está na tela quando o aluno volta
+  // ao campo (antes, ficava na primeira até fechar e abrir o painel).
+  input.addEventListener("focus", () => {
+    if (!vinculoDaTela || vincEnviando) return;
+    const t = alvoDaTela();
+    if (t && mesmo(t, vinculo)) vinculo = { ...vinculo, ordem: t.ordem, escolha: t.escolha };
+    else if (t && !mesmo(t, recusado)) vincular(t.tipo, t.id, t, true);
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {

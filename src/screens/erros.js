@@ -214,12 +214,6 @@ export default function renderErros(root, app) {
         toast("Tirado do caderno.");
       }
     },
-    "comentar-ia": async (el) => {
-      if (!store.iaDisponivel()) return avisoIA(app, "Comentar o erro");
-      const r = await comOcupado(() => store.comentarErroIA(el.getAttribute("data-id")), { botao: el, msg: "Analisando o erro com a IA…" });
-      if (r === null) return; // erro já sinalizado
-      toast("Comentário da IA gerado.");
-    },
     "gerar-flashcard": (el) => {
       const fc = store.gerarFlashcardDeErro(el.getAttribute("data-id"), el.getAttribute("data-manual") === "true");
       toast(fc ? "Flashcard criado a partir do erro (na aba Flashcards)." : "Não foi possível gerar.", fc ? "ok" : "erro");

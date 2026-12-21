@@ -414,7 +414,7 @@ function propostaHTML(store, plano, hoje, iaOn) {
   if (!plano) {
     return `<div class="mt-prop-cab"><h2 class="mt-sec-t" id="mt-prop-t">Proposta para esta semana</h2></div>
       <p class="mt-cont">${iaOn ? "Ainda sem proposta. O Mentor lê o seu progresso e propõe tarefas, flashcards, questões e leituras para a semana; você revisa cada item antes de aplicar." : "Para a proposta da semana, conecte uma IA. O Gemini tem chave gratuita."}</p>
-      <div class="mt-acoes">${iaOn ? `<button class="btn btn-primary" data-action="analisar">${icone("sparkles")} Analisar meu progresso</button>` : `<button class="btn btn-primary" data-action="ir-kpi" data-rota="config">Conectar uma IA</button>`}</div>`;
+      <div class="mt-acoes">${iaOn ? `<button class="btn btn-primary" data-action="analisar" data-tip="${esc(dicaAnalisar(store))}">${icone("sparkles")} Analisar meu progresso</button>` : `<button class="btn btn-primary" data-action="ir-kpi" data-rota="config">Conectar uma IA</button>`}</div>`;
   }
   const todos = itensDaProposta(plano, hoje);
   const entram = todos.filter((x) => !x.fora);
@@ -426,7 +426,7 @@ function propostaHTML(store, plano, hoje, iaOn) {
     <div class="mt-acoes">
       ${entram.length ? `<button class="btn btn-primary" data-action="mt-revisar">Revisar e aplicar…</button>` : ""}
       ${todos.length ? `<button class="btn btn-ghost" data-action="mt-ajustar">Ver e ajustar os itens</button>` : `<button class="btn btn-ghost" data-action="descartar-plano">Fechar a proposta</button>`}
-      <button class="lnk mt-conversar" data-action="mt-conversar">${icone("message-square")} Conversar sobre este plano</button>
+      <button class="btn btn-ghost mt-conversar" data-action="mt-conversar">${icone("message-square")} Conversar sobre este plano</button>
     </div>`;
 }
 

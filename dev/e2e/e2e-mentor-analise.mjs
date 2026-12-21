@@ -86,7 +86,7 @@ const doMentor = (p) => st(p, () => { const s = window.app.store.get(); return {
 async function analisar(p) {
   await ir(p, "mentor");
   const antes = await st(p, () => window.app.store.get().config.mentorUltimaAnalise || "");
-  await p.click('.mentor-head-acoes [data-action="analisar"]');
+  await p.locator('[data-action="analisar"]').first().click(); // V3: sem proposta, o botão fica no card; com proposta, no topo
   await p.waitForFunction((a) => (window.app.store.get().config.mentorUltimaAnalise || "") !== a && !document.querySelector(".mt-prop .skeleton, .mt-prop .sk"), antes, { timeout: 20000 });
   await p.waitForTimeout(700);
 }
@@ -118,7 +118,7 @@ async function analisar(p) {
   ok("assistido: nada entrou nos destinos", JSON.stringify(await doMentor(p)) === JSON.stringify(antes));
   ok("cartão: o app tirou 3 tarefas que repetiam a agenda", /O app tirou 3 tarefas que repetiam a sua agenda/.test(await txt(p, ".mt-avisos")), await txt(p, ".mt-avisos"));
   ok("cartão conta 5 de 8 itens", /5 de 8 itens/.test(await txt(p, ".mt-prop-cab")), await txt(p, ".mt-prop-cab"));
-  const dica = await p.locator('.mentor-head-acoes [data-action="analisar"]').getAttribute("data-tip");
+  const dica = await p.locator('[data-action="analisar"]').first().getAttribute("data-tip");
   ok("«Reanalisar» diz que a proposta fica salva e só entra o que você aplicar", /fica salva para você revisar\. Nos destinos, só entra o que você aplicar/.test(dica), dica);
 
   await p.click('[data-action="mt-ajustar"]'); await p.waitForTimeout(300);
@@ -157,7 +157,7 @@ async function analisar(p) {
 {
   const { ctx, p, erros } = await sessao("colaborativo");
   await ir(p, "mentor");
-  const dica = await p.locator('.mentor-head-acoes [data-action="analisar"]').getAttribute("data-tip");
+  const dica = await p.locator('[data-action="analisar"]').first().getAttribute("data-tip");
   ok("colaborativo: «Analisar» avisa que as tarefas entram direto, menos as com conflito", /No modo Colaborativo, tarefas na agenda entram direto nos destinos, menos o que repete a agenda ou passa do tempo do dia/.test(dica), dica);
   await analisar(p);
   const d = await doMentor(p);
@@ -211,6 +211,20 @@ async function analisar(p) {
   ok("pedir outra (tarefa): o porquê sem a consequência inventada", novoIt.includes("Seg 14/12 · Leitura de Recursos · 30 min") && novoIt.includes("Pague hoje.") && !/perder a prova/.test(novoIt), novoIt);
   ok("proposta antiga com o nível novo: diz que nada entrou e quando passa a valer", (await txt(p, ".page-head .mt-modo")) === "Modo Colaborativo: nesta proposta, nada entrou sozinho. A partir da próxima análise, tarefas na agenda entram direto nos destinos, menos o que repete a agenda ou passa do tempo do dia.", await txt(p, ".page-head .mt-modo"));
   ok("sem erros de página", !erros.length, erros.join(" | "));
+  await ctx.close();
+}
+
+// ---------- Auditoria F70–F72 (V14): dia de folga ----------
+// A IA recebe os dias sem estudo; se ainda assim marcar tarefa num deles, ela vai ao próximo dia de estudo da semana.
+{
+  const { ctx, p, erros, pedidos } = await sessao("assistido");
+  await p.evaluate(() => window.app.store.setConfig({ diasFolga: [6] })); // sábado
+  await analisar(p);
+  const corpo = pedidos.find((c) => /Recebe um PANORAMA/.test(c)) || "";
+  const dias = await st(p, () => (window.app.store.get().config.mentorPlano.acoes.missoes || []).map((m) => m.dia));
+  ok("folga: a IA recebe os dias sem estudo e a regra", /diasSemEstudo/.test(corpo) && /\\"sab\\"|\"sab\"/.test(corpo) && /NÃO marque tarefa nesses dias/.test(corpo));
+  ok("folga: a tarefa que a IA pôs no sábado vai para o domingo", dias[0] === "dom" && !dias.includes("sab"), JSON.stringify(dias));
+  ok("folga: sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
 

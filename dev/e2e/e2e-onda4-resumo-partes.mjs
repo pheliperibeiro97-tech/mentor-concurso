@@ -84,6 +84,11 @@ await p.screenshot({ path: path.join(OUT, "onda4-resumo-completado-1366-claro.pn
 // Completo: o que faltava sai do aparelho; reabrir não traz o botão de volta.
 await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2500);
 ok("completo e reaberto: sem botão e sem dado guardado à toa", (await p.evaluate(async (id) => { const { getBlob } = await import("/src/persistence.js"); return !window.app.store.podeCompletarResumo(id) && !(await getBlob(`rcomp:${id}`)); }, idRes)) === true);
+// Auditoria F70–F72 (L6): blob de resumo que não existe mais (apagado, ou completado em outro aparelho) sai na abertura.
+await p.evaluate(async () => { const { setBlob } = await import("/src/persistence.js"); await setBlob("rcomp:resumo-que-nao-existe", { args: { texto: "x" } }); localStorage.setItem("mentor_rcomp_ids", JSON.stringify(["resumo-que-nao-existe"])); });
+await p.waitForTimeout(300); await p.reload(); await p.waitForTimeout(2500);
+const orfao = await p.evaluate(async () => { const { getBlob } = await import("/src/persistence.js"); return { blob: !!(await getBlob("rcomp:resumo-que-nao-existe")), idx: localStorage.getItem("mentor_rcomp_ids") }; });
+ok("órfão do Completar é apagado ao abrir o app", !orfao.blob && !orfao.idx, JSON.stringify(orfao));
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado-resumo.txt"), res.join("\n"));
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);
