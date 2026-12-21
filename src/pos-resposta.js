@@ -50,6 +50,7 @@ const chaveAlvo = (tipo, id) => `${tipo}:${id}`;
 // Conversas em andamento: o AbortController de cada uma (botão «Parar») e o prazo total de uma resposta.
 const controles = new Map();
 const PRAZO_CONVERSA_MS = 180000;
+const SILENCIO_CONVERSA_MS = 90000; // depois do 1º pedaço: corta só se a resposta parar de chegar
 
 // ---------- Comentário: Resumido | Detalhado ----------
 // `ordem`: no simulado embaralhado, as letras citadas no comentário vão para a ordem que o aluno vê (C11).
@@ -67,10 +68,12 @@ export function comentarioHTML(c, qId, ordem = null) {
   const meta = [];
   if (explicacaoV2(c) && c.base === "geral") meta.push(`<span data-tip="Não achei um trecho do seu material sobre o ponto; a explicação usa a lei, a doutrina e a jurisprudência.">explicação com conhecimento geral</span>`);
   if (conf && conf.status === "ok") meta.push(`<span class="is-ok">${icone("shield-check")} fundamentos conferidos por uma segunda leitura</span>`);
+  // Auditoria R2 (V-N5): com a segunda leitura «ok», o selo não manda «confira» ao lado de «conferidos».
+  const selo = conf && conf.status === "ok" ? seloBadge("amarelo").replace("Criado pelo Mentor · confira", "Criado pelo Mentor · conferido") : seloBadge("amarelo");
   const temDet = !!(detalhado && resumido) || !!complemento;
   const det = `${detalhado && resumido ? md(detalhado) : ""}${complemento ? `<blockquote class="rt-complemento">${md(complemento)}</blockquote>` : ""}`;
   return `<div class="ia-comentario pr-coment" data-aba="${aba}">
-    <div class="pr-coment-topo">${seloBadge("amarelo")}
+    <div class="pr-coment-topo">${selo}
       ${temDet ? `<div class="seg pr-seg" role="tablist" aria-label="Tamanho do comentário">
         <button type="button" role="tab" class="seg-btn${aba === "resumido" ? " is-on" : ""}" aria-selected="${aba === "resumido"}" data-action="pr-aba" data-q="${esc(qId)}" data-v="resumido">Resumido</button>
         <button type="button" role="tab" class="seg-btn${aba === "detalhado" ? " is-on" : ""}" aria-selected="${aba === "detalhado"}" data-action="pr-aba" data-q="${esc(qId)}" data-v="detalhado">Detalhado</button>
@@ -182,20 +185,24 @@ export function acoesPosResposta(store, app, { repintar = () => app.refresh(), a
     const ctrl = new AbortController();
     const ctl = { ctrl, motivo: "" };
     controles.set(k, ctl);
-    const prazo = setTimeout(() => { ctl.motivo = "prazo"; ctrl.abort(); }, PRAZO_CONVERSA_MS);
+    // Auditoria R2 (M-N1): o prazo de 3 min vale até o 1º pedaço; depois, só o silêncio (90 s sem pedaço novo) corta.
+    // Antes a resposta longa que ainda estava chegando era cortada aos 3 min.
+    let prazo = setTimeout(() => { ctl.motivo = "prazo"; ctrl.abort(); }, PRAZO_CONVERSA_MS);
+    const renovar = () => { clearTimeout(prazo); prazo = setTimeout(() => { ctl.motivo = "silencio"; ctrl.abort(); }, SILENCIO_CONVERSA_MS); };
     let ultimoDesenho = 0, devolver = "";
     const desenhar = () => { const el = document.querySelector(`[data-pr-stream="${CSS.escape(k)}"]`); if (el) el.innerHTML = md(parciais.get(k) || ""); rolarConversa(k); };
     try {
       const p = store.perguntarNaConversa(alvo, texto, {
         signal: ctrl.signal,
-        onChunk: (t) => { parciais.set(k, String(t || "")); const agora = Date.now(); if (agora - ultimoDesenho > 60) { ultimoDesenho = agora; desenhar(); } },
+        onChunk: (t) => { renovar(); parciais.set(k, String(t || "")); const agora = Date.now(); if (agora - ultimoDesenho > 60) { ultimoDesenho = agora; desenhar(); } },
       });
       repintar(); // mostra a pergunta e a bolha «Pensando…»
       rolarConversa(k);
       await p;
     } catch (e) {
       devolver = texto;
-      if (ctl.motivo === "prazo") toast("A IA está lenta agora e não respondeu em 3 minutos. Deixei a sua pergunta no campo: envie de novo daqui a pouco.", "erro");
+      if (ctl.motivo === "silencio") toast("A resposta da IA parou no meio. Deixei a sua pergunta no campo: envie de novo daqui a pouco.", "erro");
+      else if (ctl.motivo === "prazo") toast("A IA está lenta agora e não respondeu em 3 minutos. Deixei a sua pergunta no campo: envie de novo daqui a pouco.", "erro");
       else if (ctl.motivo !== "aluno") toast(`${e && e.message ? e.message : "A IA não respondeu agora."} A sua pergunta voltou para o campo.`, "erro");
     } finally {
       clearTimeout(prazo);

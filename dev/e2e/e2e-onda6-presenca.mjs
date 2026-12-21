@@ -145,10 +145,14 @@ const g1 = await p.evaluate(() => {
   const comAjuste = s.mentorAnaliseAutoDevida();
   s.setConfig({ mentorPlano: { analise: "x", acoes: { missoes: [{ titulo: "T" }] } } });
   const semAjuste = s.mentorAnaliseAutoDevida();
+  // Auditoria R2 (L-N1): o item que o APP tirou (repetia a agenda) e a escolha do baralho não são trabalho do aluno.
+  s.setConfig({ mentorPlano: { analise: "x", acoes: { missoes: [{ titulo: "T" }] }, ajustes: { fora: { "missoes:0": true }, dias: {}, porque: { "missoes:0": "repete a agenda" }, baralho: "b1" } } });
+  const soDoApp = s.mentorAnaliseAutoDevida();
   s.setConfig({ mentorPlano: null });
-  return { comAjuste, semAjuste };
+  return { comAjuste, semAjuste, soDoApp };
 });
 ok("proposta ajustada e não aplicada: a análise diária não a troca; sem ajustes, troca", g1.comAjuste === false && g1.semAjuste === true, JSON.stringify(g1));
+ok("item tirado pelo app e baralho escolhido não congelam a análise diária (L-N1)", g1.soDoApp === true, JSON.stringify(g1));
 ok("análise feita hoje à noite (já é amanhã em UTC) não repete; a de ontem à noite roda hoje", an.hojeNoite === false && an.ontemNoite === true, JSON.stringify(an));
 ok("análise do Mentor: já feita hoje não repete; feita ontem, roda na entrada de hoje", an.hoje === false && an.ontem === true, JSON.stringify(an));
 

@@ -2000,7 +2000,7 @@ function depoisDaSemanaHTML(st, semana) {
   const li = (m) => {
     const [, mm, dd] = m.data.split("-");
     // Auditoria F70–F72 (L11): as mesmas ações essenciais da semana — concluir e escolher outro dia.
-    return `<li class="plan-depois-it" data-foco-id="${m.id}"><input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" aria-label="Concluir: ${esc(m.titulo)}" /><span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}<button type="button" class="lnk plan-depois-dia-btn" data-action="agendar-miss" data-id="${m.id}" aria-label="Escolher outro dia: ${esc(m.titulo)}">Outro dia</button></li>`;
+    return `<li class="plan-depois-it" data-foco-id="${m.id}"><input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" aria-label="Concluir: ${esc(m.titulo)}" /><span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}<span class="plan-depois-acoes"><button class="mover-btn miss-agendar" data-action="agendar-miss" data-id="${m.id}" data-tip="Escolher outro dia" aria-label="Escolher outro dia: ${esc(m.titulo)}">${icone("calendar-plus")}</button><button class="mover-btn mover-del" data-action="del-miss" data-id="${m.id}" data-tip="Remover tarefa" aria-label="Remover a tarefa">${icone("x")}</button></span></li>`;
   };
   const resto = itens.length - DEPOIS_MAX;
   return `<section class="plan-depois" aria-labelledby="plan-depois-h">

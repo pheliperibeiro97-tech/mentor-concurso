@@ -4486,8 +4486,8 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .plan-depois-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .plan-depois-it { display: flex; align-items: center; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
 .plan-depois-it .missao-check { flex: none; margin: 0; }
-.plan-depois-dia-btn { flex: none; font-size: 0.85rem; color: var(--muted); }
-.plan-depois-dia-btn:hover { color: var(--primary-d); }
+/* R2 (V-N4): os mesmos botões de ícone das tarefas da semana (escolher outro dia e remover). */
+.plan-depois-acoes { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .plan-depois-it:last-child { border-bottom: 0; }
 .plan-depois-dia { flex: none; width: 76px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .plan-depois-tit { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -4670,7 +4670,12 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 /* Auditoria F70–F72 (V9): o detalhe técnico (o que foi descartado e por quê) fica recolhido; no celular ocupava metade da janela. */
 .fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
-.fc-decisao-det > summary { cursor: pointer; width: fit-content; }
+/* R2 (V-N3): sem o triângulo nativo; seta do app que gira ao abrir, como os outros detalhes recolhidos. */
+.fc-decisao-det > summary { cursor: pointer; width: fit-content; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.fc-decisao-det > summary::-webkit-details-marker { display: none; }
+.fc-decisao-det > summary svg { width: 13px; height: 13px; transition: transform var(--dur-1, .15s); }
+.fc-decisao-det[open] > summary svg { transform: rotate(90deg); }
+.fc-decisao-det > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
 .fc-decisao-det > summary:hover { color: var(--text-2); }
 .fc-decisao-det > p { margin: 6px 0 0; }
 .fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
@@ -7775,11 +7780,25 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
 .leitor-cheia .leitor { max-width: none; height: 100dvh; border-radius: 0; box-shadow: none; }
 /* Na tela cheia o espaço a mais vai para a página: o painel de notas fica do tamanho de sempre. */
 @media (min-width: 761px) { .leitor-cheia .leitor-corpo { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 440px); } }
+/* Auditoria R2 (M-N2): no modo Texto a linha não passa de ~80 caracteres (167 em 1920 px cansava a leitura); a
+   coluna fica no centro e a rolagem continua na borda. O PDF usa toda a largura (o zoom decide). */
+.leitor-cheia .leitor-texto { padding-inline: max(24px, calc((100% - 80ch) / 2)); }
+/* Auditoria R2 (L-N7): tablet em pé (761–1023 px) na tela cheia: as notas viram aba, como no celular, e a página
+   fica com a largura toda (antes ganhava só 48 px). */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .leitor-cheia .leitor-corpo { grid-template-columns: 1fr; }
+  .leitor-cheia .leitor-corpo.aba-texto .leitor-notas, .leitor-cheia .leitor-corpo.aba-notas .leitor-texto, .leitor-cheia .leitor-corpo.aba-notas .leitor-pdf { display: none; }
+  .leitor-cheia .leitor-notas { border-left: 0; }
+  .leitor-cheia .leitor-abas { display: inline-flex; gap: 4px; }
+  .leitor-cheia .leitor-abas button { border: 1px solid var(--border, rgba(0,0,0,.15)); background: transparent; color: inherit; border-radius: 999px; padding: 3px 10px; }
+  .leitor-cheia .leitor-abas button.on { background: var(--soft, rgba(29,78,216,.1)); font-weight: 600; }
+}
 .leitor { width: 100%; max-width: 1400px; margin: 0 auto; height: 96vh; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 .leitor-topo { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border, rgba(0,0,0,.1)); }
 .leitor-titulo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .leitor-pag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .leitor-abas { display: none; }
+.leitor-abas button { white-space: nowrap; } /* «Notas (0)» não quebra em duas linhas */
 .leitor-corpo { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); min-height: 0; }
 .leitor-texto { overflow: auto; padding: 18px 24px; color: var(--text); white-space: pre-wrap; line-height: 1.7; font-size: 1.02rem; outline: none; }
 .leitor-notas { overflow: auto; padding: 14px 16px; border-left: 1px solid var(--border, rgba(0,0,0,.1)); background: var(--surface-2); }
@@ -11267,3 +11286,10 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .pr-coment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; font-size: var(--fs-xs, 12px); color: var(--muted); }
 .pr-coment-meta .is-ok { display: inline-flex; align-items: center; gap: 4px; }
 .pr-coment-meta .ico { width: 12px; height: 12px; color: var(--primary); }
+
+/* Simulado: devolutiva do Mentor (auditoria R2, V-N1): blocos com respiro; o título de cada parte em linha própria. */
+.sim-devolutiva { line-height: 1.6; }
+.sim-dev-bloco + .sim-dev-bloco { margin-top: 14px; }
+.sim-dev-bloco > b:first-child { display: inline-block; margin-bottom: 2px; color: var(--text); }
+.sim-dev-bloco ul, .sim-dev-bloco ol { margin: 6px 0 0; padding-left: 20px; }
+.sim-dev-bloco li + li { margin-top: 4px; }

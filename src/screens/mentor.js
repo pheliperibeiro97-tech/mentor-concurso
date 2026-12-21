@@ -542,7 +542,7 @@ function abrirConfirmacao(app) {
         if (!id) return;
       }
       const atual = st().config.mentorPlano;
-      if (atual) store.setMentorPlano(comAjuste(atual, (a) => { a.baralho = id; }));
+      if (atual) store.setMentorPlano(comAjuste(atual, (a) => { a.baralho = id; }, { doAluno: false }));
       pintar(`[data-baralho="${CSS.escape(bar.getAttribute("data-baralho"))}"]`);
       return;
     }

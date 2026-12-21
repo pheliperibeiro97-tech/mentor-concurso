@@ -340,6 +340,14 @@ await p.evaluate((q2) => { const d = document.getElementById("peca-l1"); d.datas
 await p.focus("#chat-in"); await p.waitForTimeout(300);
 const faixaL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
 ok("Assistente pela tela: com outra questão na tela, acompanha a nova ao voltar ao campo", /Questão antiga/.test(faixaL1), faixaL1);
+// Auditoria R2 (L-N6): a troca é avisada na conversa, com «Voltar à anterior»; voltando, o foco não troca de novo.
+const avisoL1 = await p.evaluate(() => document.querySelector("#chat-msgs .chat-troca-vinc")?.innerText || "");
+ok("Assistente pela tela: a troca de questão aparece na conversa, com «Voltar à anterior»", /Agora sobre a questão que está na tela/.test(avisoL1) && /Voltar à anterior/.test(avisoL1), avisoL1);
+await p.click("#chat-msgs .chat-troca-vinc button"); await p.waitForTimeout(300);
+const voltouL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
+await p.evaluate(() => document.querySelector("#chat-in").blur()); await p.focus("#chat-in"); await p.waitForTimeout(300);
+const ficouL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
+ok("«Voltar à anterior» volta à questão de antes e o foco não troca de novo", voltouL1 && !/Questão antiga/.test(voltouL1) && ficouL1 === voltouL1, `${voltouL1} → ${ficouL1}`);
 await p.evaluate(() => { document.getElementById("peca-l1")?.remove(); window.app.fecharChat(); });
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado.txt"), res.join("\n"));

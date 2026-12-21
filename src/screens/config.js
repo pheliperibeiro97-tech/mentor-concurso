@@ -67,7 +67,7 @@ function cartaoCotaIA(cfg) {
     .map((x) => `<li>${esc(nomeModelo(x.modelo))} · ${x.quem}: ${x.motivo === "404" ? "não disponível para esta chave" : x.web || x.motivo === "pesquisa" ? "pesquisa na web sem cota" : "cota de hoje usada"} <span class="muted">(${x.motivo === "404" ? `tento de novo em ${esc(dia(x.ate))}` : `volta em ${esc(hora(x.ate))}`})</span></li>`);
   return `<section class="card">
     <h3>${icone("gauge")} Cota da IA ${dicaInfo(`Limites do plano grátis do Google AI Studio, por chave e por modelo. O Mentor espaça os pedidos para caber no limite por minuto e, quando um modelo acaba no dia, usa a outra chave ou o modelo seguinte.`)}</h3>
-    <p class="small u-m-0">O Mentor escolhe o modelo por tarefa: <b>Gemini 3 Flash</b> para gerar questões e corrigir discursivas, <b>Gemini 3.1 Flash Lite</b> para o resto. O limite por minuto ele espera sozinho; a cota do dia volta por volta das 5h (horário de Brasília).</p>
+    <p class="small u-m-0">O Mentor escolhe a IA por tarefa. O que pede raciocínio (gerar e revisar questões e flashcards, corrigir discursivas, comentar e conversar sobre a questão, comentar o simulado, analisar o progresso) começa no <b>Gemini 3 Flash</b>; quando a cota dele acaba no dia, passa sozinho ao <b>3.5 Flash Lite</b> com raciocínio alto. O resto começa no <b>Gemini 3.1 Flash Lite</b>. O limite por minuto ele espera sozinho; a cota do dia volta por volta das 5h (horário de Brasília).</p>
     ${itens.length ? `<p class="small u-mt-8 u-m-0"><b>Esgotado hoje neste aparelho:</b></p><ul class="small u-m-0">${itens.join("")}</ul>` : `<p class="muted small u-mt-8 u-m-0">Nada esgotado hoje neste aparelho.</p>`}
     <label class="u-mt-8">Sua chave do Gemini
       <select id="cfg-ia-plano">
@@ -445,10 +445,10 @@ export default function renderConfig(root, app) {
 
     <div class="cfg-aba" data-aba="ia" ${abaCfg === "ia" ? "" : "hidden"}>
     <h2 class="cfg-grupo-titulo">Inteligência</h2>
-    <p class="cfg-grupo-sub">A camada de IA que orquestra questões, flashcards, correção e chat. O núcleo do app funciona sem ela.</p>
+    <p class="cfg-grupo-sub">A IA do Mentor gera questões e flashcards, corrige, explica e conversa com você. O núcleo do app funciona sem ela.</p>
 
     <section class="card">
-      <h3>${icone("bot")} Camada de IA ${dicaInfo(`O essencial funciona offline. A IA é só orquestradora (com selo de origem) e a chave fica salva apenas na sua máquina.`)}</h3>
+      <h3>${icone("bot")} Camada de IA ${dicaInfo(`O essencial funciona offline. Com a chave, a IA gera, corrige, explica e conversa como um professor, e o que ela produz leva o selo de origem. A chave fica salva apenas na sua máquina.`)}</h3>
       <p class="muted small">Conecte uma chave para liberar os recursos de IA.</p>
       <p class="small">Status: ${iaDisponivel(cfg) ? '<b style="color:var(--success)">IA conectada</b> ' : '<b>Offline</b> (funções de IA bloqueadas)'}</p>
       <div class="form-row">
@@ -486,7 +486,7 @@ export default function renderConfig(root, app) {
       </label>
       ${cfg.iaProvider === "gemini" ? `<label class="cfg-opcao small">
         <input id="cfg-ia-roteador" type="checkbox" ${cfg.iaRoteador !== false ? "checked" : ""} />
-        <span>Usar o <b>modelo mais forte</b> (Gemini 3 Flash, que raciocina) para gerar questões e Certo/Errado, corrigir discursivas e redações e analisar o progresso. O resto fica no modelo rápido. Recomendado.</span>
+        <span>Usar a <b>IA mais forte</b> no que pede raciocínio (gerar e revisar questões e flashcards, corrigir discursivas e redações, comentar e conversar sobre a questão, analisar o progresso): começa no Gemini 3 Flash e, quando a cota dele acaba no dia, passa ao 3.5 Flash Lite com raciocínio alto. O resto fica na IA rápida. Recomendado.</span>
       </label>` : ""}
       <div class="form-acoes">
         <button class="btn btn-primary btn-sm" data-action="salvar-ia">Salvar IA</button>

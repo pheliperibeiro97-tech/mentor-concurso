@@ -42,6 +42,9 @@ const fechar = async (p) => { await p.click("[data-fechar]").catch(() => {}); aw
   ok("Tela cheia: o leitor ocupa a tela inteira", b.w === b.vw && b.h === b.vh && b.x === 0 && b.y === 0 && b.pressed === "true" && b.rot === "Sair da tela cheia", JSON.stringify(b));
   const funcoes = await p.evaluate(() => ["[data-modo=texto]", "[data-modo=pdf]", ".leitor-pag-num", "[data-ver-grifos]", ".leitor-notas", ".leitor-texto"].every((s) => !!document.querySelector(s)));
   ok("Tela cheia: as mesmas funções (Texto/PDF, páginas, grifos e notas)", funcoes);
+  // Auditoria R2 (M-N2): no modo Texto a linha não passa de ~80 caracteres, mesmo com a tela toda.
+  const col = await p.evaluate(() => { const t = document.querySelector(".leitor-texto"); const cs = getComputedStyle(t); const m = document.createElement("span"); m.style.cssText = "position:absolute;visibility:hidden;width:80ch"; t.appendChild(m); const ch80 = m.getBoundingClientRect().width; m.remove(); const util = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return { util: Math.round(util), ch80: Math.round(ch80), esq: Math.round(parseFloat(cs.paddingLeft)), dir: Math.round(parseFloat(cs.paddingRight)) }; });
+  ok("Tela cheia, Texto: a coluna de leitura tem até 80 caracteres e fica no centro", col.util <= col.ch80 + 2 && Math.abs(col.esq - col.dir) <= 2, JSON.stringify(col));
   await p.screenshot({ path: path.join(OUT, "leitor-cheia-1600-claro.png") });
   // Grifar continua funcionando na tela cheia.
   await p.evaluate(() => { const t = document.querySelector(".leitor-texto"); const n = t.firstChild; const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 23); const s = getSelection(); s.removeAllRanges(); s.addRange(r); t.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })); });
@@ -65,7 +68,28 @@ const fechar = async (p) => { await p.click("[data-fechar]").catch(() => {}); aw
   ok("reabrir: lembra a tela cheia neste aparelho", d.w === d.vw && d.pressed === "true", JSON.stringify(d));
   await p.evaluate(() => window.app.store.setConfig({ tema: "escuro" })); await p.waitForTimeout(400);
   await p.screenshot({ path: path.join(OUT, "leitor-cheia-1600-escuro.png") });
+  // Auditoria R2 (L-N5): na tela cheia, o 1º Esc sai dela; o 2º fecha o leitor.
+  await p.locator(".leitor-texto").focus().catch(() => {});
+  await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+  const e1 = await p.evaluate(() => ({ aberto: !!document.querySelector(".leitor"), cheia: !!document.querySelector(".leitor-ov.leitor-cheia") }));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(700);
+  const e2 = await p.evaluate(() => !!document.querySelector(".leitor"));
+  ok("Esc na tela cheia: o 1º sai da tela cheia, o 2º fecha o leitor", e1.aberto && !e1.cheia && !e2, JSON.stringify({ ...e1, depoisDoSegundo: e2 }));
   ok("sem erros de página (computador)", !erros.length, erros.join(" | "));
+  await ctx.close();
+}
+{
+  // Auditoria R2 (L-N7): tablet em pé na tela cheia: as notas viram aba e a página fica com a largura toda.
+  const { ctx, p, erros, id } = await sessao({ w: 820, h: 1180, tema: "claro" });
+  await p.evaluate(() => { localStorage.setItem("mentor_leitor_cheia_v1", "1"); localStorage.setItem("mentor_leitor_modo_v1", "texto"); });
+  await abrirLeitor(p, id);
+  const t = await p.evaluate(() => { const tx = document.querySelector(".leitor-texto").getBoundingClientRect(); const n = document.querySelector(".leitor-notas"); const ab = document.querySelector(".leitor-abas"); return { texto: Math.round(tx.width), vw: innerWidth, notasOcultas: getComputedStyle(n).display === "none", abas: getComputedStyle(ab).display !== "none" }; });
+  ok("tablet em pé, tela cheia: a página ocupa a largura toda e as notas viram aba", t.texto >= t.vw - 4 && t.notasOcultas && t.abas, JSON.stringify(t));
+  await p.click('.leitor-abas [data-aba="notas"]'); await p.waitForTimeout(400);
+  const t2 = await p.evaluate(() => ({ notas: getComputedStyle(document.querySelector(".leitor-notas")).display !== "none", texto: getComputedStyle(document.querySelector(".leitor-texto") || document.body).display !== "none" && !!document.querySelector(".leitor-texto") }));
+  ok("tablet em pé, tela cheia: a aba Notas mostra as notas no lugar da página", t2.notas && !t2.texto, JSON.stringify(t2));
+  await p.screenshot({ path: path.join(OUT, "leitor-cheia-820-notas-claro.png") });
+  ok("sem erros de página (tablet)", !erros.length, erros.join(" | "));
   await ctx.close();
 }
 {

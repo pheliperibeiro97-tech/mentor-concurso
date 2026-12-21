@@ -194,15 +194,17 @@ export function montarChat(store, app) {
     const parar = document.createElement("p"); parar.className = "chat-nota chat-parar-linha";
     parar.innerHTML = `<button class="lnk chat-parar">${icone("circle-stop")} Parar</button>`;
     parar.querySelector(".chat-parar").addEventListener("click", () => { motivo = "aluno"; ctrl.abort(); });
-    const prazo = setTimeout(() => { motivo = "prazo"; ctrl.abort(); }, 180000);
+    // Auditoria R2 (M-N1): 3 min até o 1º pedaço; depois, só o silêncio (90 s sem pedaço novo) corta.
+    let prazo = setTimeout(() => { motivo = "prazo"; ctrl.abort(); }, 180000);
+    const renovar = () => { clearTimeout(prazo); prazo = setTimeout(() => { motivo = "silencio"; ctrl.abort(); }, 90000); };
     msgs.append(ul, bot, parar); msgs.scrollTop = msgs.scrollHeight;
     try {
       let ult = 0;
-      const r = await store.perguntarNaConversa(alvo, q, { signal: ctrl.signal, onChunk: (t) => { const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
+      const r = await store.perguntarNaConversa(alvo, q, { signal: ctrl.signal, onChunk: (t) => { renovar(); const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
       if (!r) bot.innerHTML = `<p class="chat-nota">A IA não respondeu agora. A sua pergunta ficou guardada; envie de novo em instantes.</p>`;
     } catch (e) {
       if (motivo !== "aluno") console.error(e);
-      nota = motivo === "aluno" ? "" : motivo === "prazo" ? "A IA está lenta agora e não respondeu em 3 minutos. A sua pergunta voltou para o campo: envie de novo daqui a pouco." : `${humanizarErroIA(e) || "A IA não respondeu agora."} A sua pergunta voltou para o campo.`;
+      nota = motivo === "aluno" ? "" : motivo === "silencio" ? "A resposta da IA parou no meio. A sua pergunta voltou para o campo: envie de novo daqui a pouco." : motivo === "prazo" ? "A IA está lenta agora e não respondeu em 3 minutos. A sua pergunta voltou para o campo: envie de novo daqui a pouco." : `${humanizarErroIA(e) || "A IA não respondeu agora."} A sua pergunta voltou para o campo.`;
       if (!input.value.trim()) input.value = q;
     } finally {
       clearTimeout(prazo);
@@ -798,7 +800,7 @@ export function montarChat(store, app) {
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = mdChat(textoFinal) + rodape;
         msgs.scrollTop = msgs.scrollHeight;
-        store.chatRegistrar("bot", textoFinal, { origem: origemDaResposta({ esclarecimento, soGeral, res }) });
+        store.chatRegistrar("bot", textoFinal, { origem: origemDaResposta({ esclarecimento, soGeral, res, web: webOn && !r.semWeb ? (r.fontesWeb || []) : null }) });
       } catch (e) {
         pensando.remove();
         if (!vivo()) { d.remove(); return; } // cancelada pela limpeza: nada é gravado
@@ -1001,7 +1003,19 @@ export function montarChat(store, app) {
     if (!vinculoDaTela || vincEnviando) return;
     const t = alvoDaTela();
     if (t && mesmo(t, vinculo)) vinculo = { ...vinculo, ordem: t.ordem, escolha: t.escolha };
-    else if (t && !mesmo(t, recusado)) vincular(t.tipo, t.id, t, true);
+    else if (t && !mesmo(t, recusado)) {
+      // Auditoria R2 (L-N6): a troca não é mais calada; o aluno vê que mudou e pode voltar à questão anterior (aí o
+      // Assistente para de acompanhar a tela, para não trocar de novo no próximo foco).
+      const ant = vinculo ? { ...vinculo } : null;
+      vincular(t.tipo, t.id, t, true);
+      if (ant) {
+        const aviso = document.createElement("p");
+        aviso.className = "chat-nota chat-troca-vinc";
+        aviso.innerHTML = `${icone("arrow-right")} Agora sobre a ${t.tipo === "flashcard" ? "carta" : "questão"} que está na tela. <button type="button" class="lnk">Voltar à anterior</button>`;
+        aviso.querySelector("button").addEventListener("click", () => { recusado = t; vincular(ant.tipo, ant.id, { ordem: ant.ordem, escolha: ant.escolha }, false); input.focus(); });
+        msgs.append(aviso); msgs.scrollTop = msgs.scrollHeight;
+      }
+    }
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -1199,8 +1213,14 @@ function rodapeReaberto(store, bruta) {
       return `<div class="chat-fonte">${indisp}<div class="chat-origem"><span class="origem-rotulo origem-${cls}">${rot}</span> ${esc(f.titulo)}${abrir}</div></div>`;
     })
     .join("");
+  if (o.modo === "web") {
+    const links = (o.web || []).map((w) => `<a href="${esc(urlSegura(w.uri) || "#")}" target="_blank" rel="noopener noreferrer">${esc(w.titulo)}</a>`).join("");
+    return (links ? `<div class="chat-web-fontes"><b class="chat-nota">${icone("globe")} Fontes da web:</b>${links}</div>` : "") +
+      `<details class="chat-nota chat-det-resp"><summary>${icone("info")} Busca na web · detalhes</summary><p>${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
+      (o.fontes.length ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${o.fontes.length})</summary>${fontesHTML}</details>` : "") + `</details>`;
+  }
   if (o.modo === "material" && o.fontes.length)
-    return `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descricaoApoio(o.fontes)}: toque para conferir</summary>${fontesHTML}</details>`;
+    return `<details class="chat-fontes-det chat-origem-det chat-det-resp"><summary>${icone("bot")} Baseei-me em ${descricaoApoio(o.fontes)}: toque para conferir</summary>${fontesHTML}</details>`;
   // V7: a mesma linha recolhida da resposta ao vivo.
   const det = (dentro) => `<details class="chat-nota chat-det-resp"><summary>${icone("info")} Conhecimento geral · detalhes</summary>${dentro}</details>`;
   if (o.fontes.length)
