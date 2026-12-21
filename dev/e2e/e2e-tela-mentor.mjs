@@ -121,6 +121,19 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   ok("proposta encerrada e resultado na tela", (await st(p, () => window.app.store.get().config.mentorPlano)) === null && /13 itens aplicados\. 4 em Planejamento · 4 em Flashcards · Direito Civil/.test(await txt(p, ".mt-resultado")), await txt(p, ".mt-resultado"));
   ok("histórico: tarefa tirada registrada como não seguida", await st(p, () => { const r = window.app.store.recomendacoesComEficacia(); return r.some((x) => /Simulado curto/.test(x.titulo) && x.decisao === "recusada") && r.some((x) => /teoria/.test(x.titulo) && x.decisao === "seguida"); }));
   ok("sem proposta: convite para analisar", /Ainda sem proposta/.test(await txt(p, ".mt-prop")) && (await p.locator('.mt-prop [data-action="analisar"]').count()) === 1);
+  // Frente 72: o resultado diz os dias das tarefas e leva até elas.
+  ok("resultado diz os dias das tarefas e oferece vê-las", /Tarefas para [^.]*10\/12[^.]*11\/12/.test(await txt(p, ".mt-resultado")) && (await p.locator('[data-action="mt-ver-tarefas"]').count()) === 1, await txt(p, ".mt-resultado"));
+  await p.click('[data-action="mt-ver-tarefas"]'); await p.waitForTimeout(800);
+  ok("«Ver as tarefas» abre o Planejamento com a tarefa à vista", (await st(p, () => location.hash + "|" + (document.querySelector("#content") || {}).innerText)).includes("teoria"), await st(p, () => location.hash));
+  // Tarefa de OUTRA semana (domingo: o Mentor agenda para segunda): a grade não a mostra; abre na Lista.
+  const idProx = await st(p, () => window.app.store.addMissao({ titulo: "Tarefa da semana que vem (F72)", data: "2026-12-15" }).id);
+  await p.evaluate((id) => window.app.navigate("planejamento", { focoMissaoId: id }), idProx); await p.waitForTimeout(800);
+  ok("tarefa de outra semana: aparece em «Depois desta semana», com o dia, e o foco vai até ela", await st(p, (id) => { const it = document.querySelector(`.plan-depois [data-foco-id="${id}"]`); return !!it && /Ter 15\/12/.test(it.textContent) && /Tarefa da semana que vem/.test(it.textContent) && !!document.querySelector('[data-action="ver-semana"].on'); }, idProx), await txt(p, ".plan-depois"));
+  await p.locator(".plan-depois").scrollIntoViewIfNeeded().catch(() => {}); await p.screenshot({ path: path.join(OUT, "f72-plan-depois-1366-claro.png") });
+  await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => window.app.store.setConfig({ tema: "escuro" })); await p.waitForTimeout(400);
+  await p.locator(".plan-depois").scrollIntoViewIfNeeded().catch(() => {}); await p.screenshot({ path: path.join(OUT, "f72-plan-depois-390-escuro.png") });
+  ok("«Depois desta semana» no celular sem rolagem lateral", await st(p, () => document.documentElement.scrollWidth <= window.innerWidth + 2));
+  await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
   ok("computador: sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }

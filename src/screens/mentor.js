@@ -115,6 +115,7 @@ export default function renderMentor(root, app) {
     "mt-voltar": () => { vista = "inicio"; fecharMenus(); app.refresh(); focoDepois = '[data-action="mt-ajustar"]'; aplicarFoco(root); },
     "mt-conversar": () => conversarSobreProposta(app),
     "mt-resultado-ok": () => { resultado = null; app.refresh(); },
+    "mt-ver-tarefas": () => { const id = resultado && resultado.missaoId; resultado = null; app.navigate("planejamento", { focoMissaoId: id }); },
     "descartar-plano": async () => {
       if (!(await confirmar("Descartar a proposta desta semana? Nada dela será aplicado; as tarefas ficam registradas como não seguidas no histórico.", { ok: "Descartar" }))) return;
       const atual = store.get().config.mentorPlano;
@@ -357,7 +358,8 @@ function resultadoHTML() {
   return `<div class="mt-resultado${r.falhas.length ? " com-falha" : ""}" role="status">
     <span class="mt-resultado-ico" aria-hidden="true">${icone(r.falhas.length ? "triangle-alert" : "circle-check")}</span>
     <div class="mt-resultado-tx">
-      <p><b>${r.n ? `${plural(r.n, "item aplicado", "itens aplicados")}.` : "Nada foi aplicado."}</b>${r.partes.length ? ` ${esc(r.partes.join(" · "))}.` : ""}</p>
+      <p><b>${r.n ? `${plural(r.n, "item aplicado", "itens aplicados")}.` : "Nada foi aplicado."}</b>${r.partes.length ? ` ${esc(r.partes.join(" · "))}.` : ""}${r.dias && r.dias.length ? ` Tarefas para ${esc(r.dias.map((d) => `${diaCurto(d)} ${dm(d)}`).join(", "))}.` : ""}</p>
+      ${r.missaoId ? `<p><button class="lnk" data-action="mt-ver-tarefas">Ver as tarefas no Planejamento</button></p>` : ""}
       ${r.falhas.length ? `<p>${r.falhas.length === 1 ? "Não entrou" : `Não entraram ${r.falhas.length}`}: ${r.falhas.map((f) => `“${esc(f.titulo)}” (${esc(f.motivo)})`).join("; ")}.</p>` : ""}
     </div>
     <button class="lnk" data-action="mt-resultado-ok">Ok</button>
@@ -560,7 +562,11 @@ function aplicarProposta(app) {
   const n = {};
   for (const c of res.criados) n[c.tipo] = (n[c.tipo] || 0) + 1;
   const partes = GRUPOS.filter((g) => n[g.tipo]).map((g) => g.tipo === "metas" ? "metas atualizadas" : `${n[g.tipo]} em ${g.destino}${g.tipo === "flashcards" && fc && fc.baralho && fc.baralho.disc ? ` · ${fc.baralho.disc.nome}` : ""}`);
-  resultado = { n: res.n, partes, falhas: res.falhas.map((f) => ({ ...f, motivo: MOTIVO_FALHA[f.tipo] || "não foi possível gravar" })) };
+  // Frente 72: diz em que dias as tarefas entraram e leva até elas (no domingo, a proposta agenda para a semana seguinte,
+  // que a grade do Planejamento ainda não mostra).
+  const missIds = res.criados.filter((c) => c.tipo === "missoes" && c.id).map((c) => c.id);
+  const dias = [...new Set(missIds.map((id) => (store.get().missoes.find((m) => m.id === id) || {}).data).filter(Boolean))].sort();
+  resultado = { n: res.n, partes, missaoId: missIds[0] || null, dias, falhas: res.falhas.map((f) => ({ ...f, motivo: MOTIVO_FALHA[f.tipo] || "não foi possível gravar" })) };
   store.setMentorPlano(null);
   if (app.encerrarAssunto) app.encerrarAssunto(ID_ASSUNTO);
   vista = "inicio"; menuAberto = null; diaAberto = null;

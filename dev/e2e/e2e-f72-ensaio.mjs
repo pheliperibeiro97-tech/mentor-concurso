@@ -116,6 +116,25 @@ await p.waitForTimeout(900);
 const vaza = await p.evaluate(() => { const l = document.querySelector(".tb-perfil--lateral")?.getBoundingClientRect(), sb = document.querySelector(".sidebar, aside")?.getBoundingClientRect(); return { perfilDir: l && Math.round(l.right), gavetaDir: sb && Math.round(sb.right), canto: document.elementFromPoint(8, 62)?.className || "" }; });
 ok("celular, cargo longo: o seletor fica dentro da gaveta (nada no canto da tela)", vaza.perfilDir <= vaza.gavetaDir && !/tb-perfil/.test(vaza.canto), JSON.stringify(vaza));
 await p.setViewportSize({ width: 1366, height: 860 });
+
+// 6. Lei colada SEM o nome da norma (2ª rodada do ensaio): o leitor a agrupa em «Outros», mas o Estudar filtrava pelo
+//    nome cru (vazio) e mostrava «0 artigos», com Certo/Errado e Completar desligados.
+const decAberta = await p.evaluate(() => (document.querySelector(".fc-decisao") || {}).innerText || "");
+if (decAberta) console.log("  (janela de decisão aberta de antes:", decAberta.replace(/\s+/g, " ").slice(0, 300), ")");
+for (let k = 0; k < 3 && (await p.locator(".modal-overlay").count()); k++) { await p.keyboard.press("Escape"); await p.waitForTimeout(250); }
+await p.evaluate(() => window.app.navigate("leiseca")); await p.waitForTimeout(600);
+await p.evaluate(async () => (await import("/src/screens/leiseca/importar.js")).abrirImportarLei(window.app)); await p.waitForTimeout(500);
+await p.locator('[data-imp-aba="colar"]').click(); await p.waitForTimeout(200);
+await p.fill("#imp-html", "Art. 144. Há impedimento do juiz, sendo-lhe vedado exercer suas funções no processo:\nI - em que interveio como mandatário da parte;\nArt. 145. Há suspeição do juiz:\nI - amigo íntimo ou inimigo de qualquer das partes;\nArt. 146. No prazo de 15 (quinze) dias, a contar do conhecimento do fato, a parte alegará o impedimento ou a suspeição.");
+await p.locator('[data-action="imp-preparar"]').click(); await p.waitForSelector('[data-action="imp-gravar"]', { timeout: 15000 });
+await p.locator('[data-action="imp-gravar"]').click(); await p.waitForTimeout(900);
+for (let k = 0; k < 3 && (await p.locator(".modal-overlay, .janela-fluxo").count()); k++) { await p.keyboard.press("Escape"); await p.waitForTimeout(250); }
+await p.evaluate(() => window.app.navigate("leiseca")); await p.waitForTimeout(600);
+await p.locator('[data-action="abrir-lei"]').first().click().catch(() => {}); await p.waitForTimeout(600);
+await p.locator('[data-action="modo"][data-modo="estudar"]').first().click(); await p.waitForTimeout(700);
+const est = await p.evaluate(() => ({ escopo: (document.querySelector(".estudar-escopo, .est-escopo") || document.querySelector("#content")).innerText.slice(0, 200), ce: !document.querySelector('[data-action="estudar-ce"]')?.disabled, cloze: !document.querySelector('[data-action="estudar-cloze"]')?.disabled }));
+await p.screenshot({ path: path.join(OUT, "f72-leiseca-estudar-outros.png") });
+ok("lei colada sem nome: o Estudar conta os 3 artigos e libera Certo/Errado e Completar", /3 artigos/.test(est.escopo) && est.ce && est.cloze, JSON.stringify(est));
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado-f72.txt"), res.join("\n"));
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

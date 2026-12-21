@@ -380,8 +380,29 @@ function separarGabarito(texto) {
 // partir uma questão ao meio. Segurança: corta à força se um pedaço passar de 1,5× max.
 const LIMITE_DISCURSIVA = 60000; // Onda 4 (A8): o que a discursiva lê do material
 const PANORAMA_CHAT = 16000; // Onda 4 (A18): o que o chat sabe do aluno (eram 6.000)
-// Onda 4 (A12): resumos incompletos desta sessão → o que falta para completá-los (só no aparelho, não sincroniza).
+// Onda 4 (A12): resumos incompletos → o que falta para completá-los (só no aparelho, não sincroniza).
+// Frente 72: também em blob `rcomp:<resumo>` neste aparelho, para o «Completar» sobreviver a fechar o app.
 const resumosParaCompletar = new Map();
+const chaveCompletar = (id) => `rcomp:${id}`;
+function guardarParaCompletar(id, g) {
+  resumosParaCompletar.set(id, g);
+  if (blobsDisponiveis()) setBlob(chaveCompletar(id), g).catch(() => {});
+}
+function esquecerParaCompletar(id) {
+  resumosParaCompletar.delete(id);
+  if (blobsDisponiveis()) delBlob(chaveCompletar(id));
+}
+// Boot: traz de volta o que falta dos resumos ainda incompletos (de qualquer perfil) e solta o que sobrou.
+async function restaurarParaCompletar() {
+  if (!blobsDisponiveis()) return;
+  for (const p of state.perfis || []) for (const r of p.resumos || []) {
+    if (!r || !r.origem || !r.origem.incompleto || resumosParaCompletar.has(r.id)) continue;
+    try {
+      const g = await getBlob(chaveCompletar(r.id));
+      if (g && g.args && typeof g.args.texto === "string") resumosParaCompletar.set(r.id, g);
+    } catch (_) { /* sem o blob: o Caderno só não mostra o botão */ }
+  }
+}
 function dividirTextoQuestoes(texto, max = 13000) {
   if ((texto || "").length <= max) return [texto];
   const linhas = texto.split(/\n/);
@@ -2159,6 +2180,7 @@ export const store = {
       // páginas = 17,4 MB e índice = 6,5 MB (989 trechos) na base com as 17 apostilas.
       await restaurarPaginas();
       await restaurarEmbeddings();
+      await restaurarParaCompletar();
       // v0.24j: o «Como este resumo foi feito» saiu do texto da página (é dado em origem.relatorio).
       // Páginas geradas antes trazem o quadro e a lista final dentro do texto: separa uma vez.
       for (const p of state.perfis || []) {
@@ -9884,6 +9906,7 @@ export const store = {
   },
   removerResumo(id) {
     state.resumos = state.resumos.filter((r) => r.id !== id);
+    if (resumosParaCompletar.has(id)) esquecerParaCompletar(id);
     // Remove as marcações do resumo e tira-o da busca semântica (índice).
     state.marcacoes = state.marcacoes.filter((m) => !(m.alvoTipo === "resumo" && m.alvoId === id));
     const idx = state.embeddings;
@@ -10546,13 +10569,13 @@ export const store = {
     const incompleto = r.falha ? { parte: r.falha.parte, partes: r.falha.partes, de: r.falha.de, motivo: r.falha.motivo } : null;
     const novo = this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: { ...r.relatorio, linhas: [...linhasDeCobertura(escopo), ...(r.relatorio.linhas || []), ...(escopo.avisosArquivos || []).map((x) => `Leitura dos arquivos: ${x}`)] } } : {}) } });
     // Onda 4 (A12): guarda na sessão o que precisa para completar só as partes que faltaram, no MESMO resumo.
-    if (novo && incompleto) resumosParaCompletar.set(novo.id, {
+    if (novo && incompleto) guardarParaCompletar(novo.id, {
       args: { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, varias: multi, profundidade: o.profundidade, forma: o.forma, estilo: o.estilo },
       partesHtml: r.partesHtml, tituloBase: titulo, htmlGerado: conteudoHTML,
     });
     return novo;
   },
-  // O resumo incompleto desta sessão pode ser completado (só as partes que faltaram)?
+  // O resumo incompleto pode ser completado (só as partes que faltaram)? Vale depois de reabrir o app, neste aparelho.
   podeCompletarResumo(id) { return resumosParaCompletar.has(id); },
   // A página foi editada depois de gerada? (completar substitui o texto pelo resumo completo)
   resumoEditadoDesdeGeracao(id) {
@@ -10575,8 +10598,8 @@ export const store = {
     const doRelatorio = (l) => /^<b>INCOMPLETO|^Sintetizado pela IA/.test(l);
     if (r.relatorio && origem.relatorio) origem.relatorio = { ...origem.relatorio, linhas: [...(r.relatorio.linhas || []).filter(doRelatorio), ...(origem.relatorio.linhas || []).filter((l) => !doRelatorio(l))] };
     res.origem = origem;
-    if (incompleto) resumosParaCompletar.set(id, { ...g, partesHtml: r.partesHtml, htmlGerado: r.html });
-    else resumosParaCompletar.delete(id);
+    if (incompleto) guardarParaCompletar(id, { ...g, partesHtml: r.partesHtml, htmlGerado: r.html });
+    else esquecerParaCompletar(id);
     commit();
     return { resumo: res, completo: !incompleto, incompleto };
   },

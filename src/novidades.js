@@ -16,9 +16,12 @@ export const NOVIDADES = [
       "Pediu 10, recebe 10: quando a conferência descarta uma questão ou um flashcard, o app pede mais sozinho, em rodadas, até completar o que você pediu.",
       "Material grande: as questões leem até 60 mil caracteres de uma vez (eram 24 mil); flashcards e resumos leem o material todo, em partes; a discursiva lê até 60 mil e o mapa mental até 48 mil.",
       "Material que só tem questões de prova: em vez de recusar, a IA elabora questões e flashcards pelo tema, sem enviar as questões da prova.",
-      "Resumo em partes: a parte que falha é refeita sozinha. Se ainda faltar alguma, o Caderno mostra o botão **Completar**, que refaz só o que faltou (enquanto o app estiver aberto).",
+      "Resumo em partes: a parte que falha é refeita sozinha. Se ainda faltar alguma, o Caderno mostra o botão **Completar**, que refaz só o que faltou, mesmo depois de fechar e abrir o app de novo (no mesmo aparelho).",
       "Google sobrecarregado: o app espera e tenta de novo sozinho, avisando na tela. Só mostra erro se nem assim der, e então diz o motivo real e o que fazer.",
       "Recordação livre: a avaliação da IA passa por uma segunda leitura, que corrige artigo, prazo ou regra errados antes de você decorar.",
+      "Planejamento: as tarefas com dia depois desta semana aparecem em **Depois desta semana**. Ao aplicar a proposta do Mentor, o aviso diz os dias das tarefas e leva até elas.",
+      "Lei Seca: a lei colada sem o nome da norma (grupo Outros) agora pode ser estudada: Certo/Errado e Completar contam os artigos dela.",
+      "Conversa com a IA: se o modelo não começa a responder em 90 segundos, o app passa sozinho para o próximo, em vez de deixar você esperando.",
     ],
   },
   {

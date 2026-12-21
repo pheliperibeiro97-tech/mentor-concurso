@@ -4472,6 +4472,15 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-linha.dia-folga .dia-conteudo { flex-direction: row; align-items: center; gap: 14px; }
 .folga-rotulo { font-weight: var(--fw-medium); color: var(--text-2); }
 .dia-folga-btn { font-size: var(--fs-xs); }
+/* Frente 72: tarefas com dia depois desta semana (a grade é só a semana corrente). */
+.plan-depois { margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+.plan-depois-h { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--fs-sm, 0.9rem); font-weight: var(--fw-semibold, 600); color: var(--text); }
+.plan-depois-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.plan-depois-it { display: flex; align-items: baseline; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.plan-depois-it:last-child { border-bottom: 0; }
+.plan-depois-dia { flex: none; width: 76px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.plan-depois-tit { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.plan-depois-min { flex: none; color: var(--muted); font-size: 0.85rem; }
 .rotina-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head .lnk { font-weight: var(--fw-medium); color: var(--muted); }

@@ -66,6 +66,12 @@ for (const [w, h] of [[1366, 860], [390, 844]]) for (const tema of ["claro", "es
   await p.screenshot({ path: path.join(OUT, `onda4-resumo-completar-${w}-${tema}.png`) });
 }
 await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
+// Frente 72: o «Completar» sobrevive a fechar e abrir o app (antes o que faltava só existia na memória da sessão).
+await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2500);
+await p.evaluate(() => { window.app.store.get().config._esperasResumo = { parte: [0, 50, 50], fim: [50] }; });
+const aposAbrir = await p.evaluate((id) => window.app.store.podeCompletarResumo(id), idRes);
+await p.evaluate((id) => window.app.navigate("resumos", { abrirPagina: id }), idRes); await p.waitForTimeout(900);
+ok("depois de fechar e abrir o app, o resumo incompleto ainda pode ser completado", aposAbrir === true && (await p.locator('[data-action="cad-completar"]').count()) === 1, String(aposAbrir));
 modo = "recupera"; for (const k of Object.keys(pedidosPorParte)) delete pedidosPorParte[k]; pedidosPorParte[2] = 99; // parte 2 não falha mais
 await p.click('[data-action="cad-completar"]');
 await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some((t) => /Resumo completo/.test(t.textContent)), null, { timeout: 20000 }).catch(() => {});
@@ -75,6 +81,9 @@ const pedidas = Object.keys(pedidosPorParte).filter((k) => k !== "2" || pedidosP
 ok("completar pediu só a parte 3 e completou o MESMO resumo, na ordem", JSON.stringify(pedidas) === '["3"]' && !depois.inc && !/incompleto/.test(depois.titulo) && depois.total === antes.total && /Parte 1[\s\S]*Parte 2[\s\S]*Parte 3[\s\S]*Parte 4/.test(depois.html), JSON.stringify({ pedidas, pedidosPorParte, titulo: depois.titulo, total: depois.total }));
 ok("depois de completo, o selo volta ao normal e o botão some", depois.botao === 0 && !/INCOMPLETO/.test(depois.selo), depois.selo);
 await p.screenshot({ path: path.join(OUT, "onda4-resumo-completado-1366-claro.png") });
+// Completo: o que faltava sai do aparelho; reabrir não traz o botão de volta.
+await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2500);
+ok("completo e reaberto: sem botão e sem dado guardado à toa", (await p.evaluate(async (id) => { const { getBlob } = await import("/src/persistence.js"); return !window.app.store.podeCompletarResumo(id) && !(await getBlob(`rcomp:${id}`)); }, idRes)) === true);
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado-resumo.txt"), res.join("\n"));
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

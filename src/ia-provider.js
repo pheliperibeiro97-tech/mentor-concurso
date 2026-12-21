@@ -1806,6 +1806,7 @@ export async function responderChat(cfg, { pergunta, fontes, web, perfil }) {
 // streamGenerateContent do Gemini. `contents` é a conversa completa (turnos user/model);
 // `onChunk(textoAcumulado)` é chamado a cada pedaço — como recebe o texto ACUMULADO,
 // um retry de modelo/chave (resiliente) apenas "reinicia" o balão, sem duplicar.
+const PRIMEIRO_PEDACO_STREAM_MS = 90000;
 async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools, onChunk, signal }) {
   const modelo = (cfg.iaModelo || "").trim() || MODELO_PADRAO.gemini;
   const url =
@@ -1829,7 +1830,10 @@ async function geminiStreamRaw(cfg, { system, contents, temperature = 0.4, tools
     if (estourou) return Object.assign(new Error("Gemini: o servidor parou de responder."), { code: "TIMEOUT", transiente: true });
     return Object.assign(new Error(`Gemini: falha de conexão (${e && e.message ? e.message : "rede"}).`), { code: "NETWORK", transiente: true });
   };
-  armar(timeoutDe(modelo));
+  // Frente 72 (ensaio com IA real, pico de demanda do Google): uma pergunta ficou 4 min em «Pensando…», porque o 1º
+  // pedaço podia demorar o tempo inteiro do modelo (150 s no flash). Na conversa, a 1ª palavra em até 90 s; passou
+  // disso, o orquestrador tenta o próximo modelo (o aluno vê o texto chegar, não uma espera sem fim).
+  armar(Math.min(timeoutDe(modelo), cfg._primeiroPedacoMs || PRIMEIRO_PEDACO_STREAM_MS));
   let resp;
   try {
     resp = await fetch(url, { method: "POST", headers: cabecalhosGemini(cfg), body: JSON.stringify(body), signal: ctrl.signal });
