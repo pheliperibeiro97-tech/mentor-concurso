@@ -561,7 +561,7 @@ export const limiteChecagem = (comFonte = true) => (comFonte
   ? "A checagem automática aplica filtros de formato, repetição e extensão das alternativas e verifica a presença da citação na fonte. Ela não confirma o mérito, que a citação sustente o gabarito, a correção jurídica nem o nível pedido."
   : "A checagem automática aplica filtros de formato, repetição e extensão das alternativas. Ela não confirma o mérito, o gabarito, a correção jurídica nem o nível pedido.");
 
-// Totais do lote (registro técnico): modelo(s) que responderam, o configurado, tempo, tokens e custo estimado.
+// Totais do lote (registro técnico): modelo(s) que responderam, o primeiro da escada, tempo e tokens.
 export function registroDoLote(conferencias) {
   const ch = conferencias.flatMap((c) => c.chamadas || []);
   const soma = (k) => ch.reduce((s, c) => s + (c[k] || 0), 0);
@@ -572,7 +572,7 @@ export function registroDoLote(conferencias) {
     checagem: checagemFeita(conferencias.length > 0 && conferencias.every((c) => c.comFonte)),
     modeloPedido: pedido, modelos, trocou: !!pedido && modelos.some((m) => m !== pedido),
     pedidosIA: ch.length, correcoes: conferencias.filter((c) => c.corrigiu).length,
-    ms: soma("ms"), entrada: soma("entrada"), saida: soma("saida"), usd: Math.round(soma("usd") * 1e6) / 1e6,
+    ms: soma("ms"), entrada: soma("entrada"), saida: soma("saida"),
     ...(revCega ? { revisaoCega: revCega } : {}),
   };
 }

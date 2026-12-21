@@ -1169,10 +1169,14 @@ async function bootstrap() {
   observarClassificacao(store);
   // A fila "a confirmar" do Hoje ganha os vínculos suspeitos quando o cálculo de fundo termina.
   window.addEventListener("mentor:fila", () => { if (rotaAtual === "hoje") render(); });
-  // Aviso de 80% do teto de gasto com IA (o provedor dispara; a tela avisa uma vez por dia).
-  window.addEventListener("mentor:ia-teto", (e) => {
-    const pct = Math.round(((e.detail && e.detail.fracao) || 0.8) * 100);
-    toast(`Você já usou ${pct}% do seu teto de gasto com IA. Ao atingir 100%, a IA em nuvem pausa até o dia virar (Configurações › IA).`, "ok");
+  // Espera pelo limite por minuto do Google (src/ia-cota.js): o Mentor espera sozinho e diz isso,
+  // uma vez a cada 2 minutos, para a pessoa não achar que travou.
+  let avisouEsperaEm = 0;
+  window.addEventListener("mentor:ia-espera", (e) => {
+    const s = Math.ceil(((e.detail && e.detail.ms) || 0) / 1000);
+    if (s < 5 || Date.now() - avisouEsperaEm < 120000) return;
+    avisouEsperaEm = Date.now();
+    toast(`A IA chegou ao limite por minuto do Google. Continuo sozinho em ${s} s.`, "ok");
   });
   // E garante a sincronização ao FECHAR o app.
   ligarSyncAoFechar();

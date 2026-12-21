@@ -9,57 +9,74 @@ import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
 import { verificarAtualizacao } from "../updater.js";
 import { setEstiloAlarme, tocarAlarmeTeste } from "../cronometro.js";
-import { esc, fmtData } from "../util.js";
+import { esc, fmtData, humanizarErroIA } from "../util.js";
 import { icone } from "../icones.js";
 import { RETA_OPCOES, retaDiasDe } from "../reta.js";
 import { backendName, espacoDoNavegador } from "../persistence.js";
-import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS, CLAUDE_MODELOS } from "../ia-provider.js";
+import { MODELO_PADRAO, testarConexao, iaDisponivel, GEMINI_FALLBACKS } from "../ia-provider.js";
 import { NAV_ITENS, NAV_FIXOS, ordemNavEfetiva, gruposNav } from "../main.js";
 import { abrirGuia } from "./ajuda.js";
 import { estadoSyncNuvem, suportaSyncNuvem, conectarNuvem, sincronizarNuvem, desconectarNuvem, resolverPendenciaNuvem, sugerirFraseSenha, restaurarBackupConflito, codigoDoCofre, fecharEnderecoAntigo } from "../sync-nuvem.js";
 import { listarBackupsConflito } from "../sync.js";
 import { versoesDoConflito } from "../mesclagem.js";
-import { medidor, tetoDaConfig, TETO_MES_PADRAO_USD } from "../ia-uso.js";
+import { cota, impressao } from "../ia-cota.js";
 
-// ---- Gasto com IA (Onda 2) ------------------------------------------------------------------
-const usd = (v) => "US$ " + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
-const milTokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + " mi" : n >= 1e3 ? Math.round(n / 1e3) + " mil" : String(n));
+// ---- Cota da IA (frente 70, Onda 1) ---------------------------------------------------------
+// Sem custo nem teto (decisão D1 de 19/12/2026): a cota é grátis e o controle fica no AI Studio.
+// O cartão diz como o Mentor usa a cota e o que está esgotado hoje neste aparelho.
 // Tipo da chave informado pelo aluno (store.planoIA faz o mesmo; aqui só para a tela).
 const planoAtual = (cfg) => (cfg.iaPlano === "gratuito" || cfg.iaPlano === "pago" ? cfg.iaPlano : cfg.transcricaoChavePagaEm ? "pago" : "");
-function cartaoGastoIA(cfg) {
+const NOME_MODELO = {
+  "gemini-3-flash-preview": "Gemini 3 Flash", "gemini-3.8-flash": "Gemini 3.8 Flash", "gemini-3.6-flash": "Gemini 3.6 Flash",
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite", "gemini-3.1-flash-lite": "Gemini 3.1 Flash Lite", "gemini-2.5-flash-lite": "Gemini 2.5 Flash Lite",
+};
+const nomeModelo = (m) => NOME_MODELO[m] || m;
+// As três chaves do Gemini, na ordem em que o Mentor as usa. Cada uma tem uma observação livre
+// (`<campo>Nota`), só deste aparelho, para o aluno lembrar de qual conta Google ela é.
+const CHAVES_IA = [
+  { campo: "iaKey", id: "cfg-key", nome: "chave principal", rotulo: "Chave de API", vazio: "cole a chave aqui" },
+  { campo: "iaKeyReserva", id: "cfg-key2", nome: "chave reserva", rotulo: "Chave reserva", vazio: "opcional. Dobra a cota grátis", dica: "Opcional e recomendada. Uma 2ª chave grátis do Gemini (de outra conta Google) dobra a cota: o Mentor passa para ela quando a principal chega ao limite por minuto ou do dia, ou quando um modelo não existe para a principal. É também por ela que a pesquisa na web costuma funcionar." },
+  { campo: "iaKeyTerceira", id: "cfg-key3", nome: "terceira chave", rotulo: "Terceira chave", vazio: "opcional. Mais cota grátis", dica: "Opcional. Uma 3ª chave grátis (de outra conta Google) entra depois da reserva, quando as duas chegam ao limite." },
+];
+function campoChaveIA(cfg, c, inativa) {
+  const salva = !!(cfg[c.campo] || "").trim();
+  const nota = cfg[c.campo + "Nota"] || "";
+  return `<div class="cfg-chave">
+    <label for="${c.id}">${c.rotulo}${c.dica ? " " + dicaInfo(c.dica) : ""}</label>
+    <div class="cfg-chave-linha">
+      <input id="${c.id}" type="password" value="" autocomplete="off" placeholder="${salva ? "chave salva (em branco = manter)" : c.vazio}" ${inativa ? "disabled" : ""} />
+      <input class="cfg-chave-nota" data-nota="${c.campo}Nota" type="text" maxlength="80" autocomplete="off" spellcheck="false" value="${esc(nota)}" placeholder="de qual conta Google é? (ex.: e-mail)" aria-label="Observação da ${c.nome}: de qual conta ela é" ${inativa ? "disabled" : ""} />
+    </div>
+    ${salva ? `<button type="button" class="lnk cfg-key-limpar" data-action="limpar-chave" data-alvo="${c.campo}">${icone("trash-2")} remover a ${c.nome}</button>` : ""}
+  </div>`;
+}
+function cartaoCotaIA(cfg) {
   if (cfg.iaProvider !== "gemini") return "";
-  const r = medidor.resumo();
-  const teto = tetoDaConfig(cfg);
-  const v = medidor.verificar(teto, cfg.iaTetoLiberadoAte || "");
-  const linha = (rot, x) => `<p class="small u-m-0"><b>${rot}:</b> ${x.chamadas} ${x.chamadas === 1 ? "chamada" : "chamadas"} · ${milTokens(x.entrada)} tokens enviados · ${milTokens(x.saida)} recebidos · <b>${usd(x.usd)}</b></p>`;
-  const bloqueado = !v.ok;
+  const rotuloChave = (imp) => {
+    for (const c of CHAVES_IA) {
+      const v = (cfg[c.campo] || "").trim();
+      if (v && impressao(v) === imp) { const nota = (cfg[c.campo + "Nota"] || "").trim(); return c.nome + (nota ? ` (${esc(nota)})` : ""); }
+    }
+    return "";
+  };
+  const hora = (t) => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", " às");
+  const dia = (t) => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const itens = cota.situacao()
+    .map((x) => ({ ...x, quem: rotuloChave(x.chave) }))
+    .filter((x) => x.quem)
+    .map((x) => `<li>${esc(nomeModelo(x.modelo))} · ${x.quem}: ${x.motivo === "404" ? "não disponível para esta chave" : x.web || x.motivo === "pesquisa" ? "pesquisa na web sem cota" : "cota de hoje usada"} <span class="muted">(${x.motivo === "404" ? `tento de novo em ${esc(dia(x.ate))}` : `volta em ${esc(hora(x.ate))}`})</span></li>`);
   return `<section class="card">
-    <h3>${icone("bar-chart-3")} Gasto com IA ${dicaInfo(`Estimativa com os tokens que o Google informa em cada resposta. A fatura é do Google. Os preços do Flash-Lite e do Flash foram conferidos na página oficial em 29/11/2026; os outros modelos estão propositalmente altos.`)}</h3>
-    ${linha("Hoje", r.dia)}
-    ${linha("Este mês", r.mes)}
-    <p class="muted small u-mt-4">Conta só o que <b>este aparelho</b> gastou. Com a chave gratuita o Google não cobra (mas usa os dados para treino); com o faturamento ativo, estes são os valores estimados.</p>
+    <h3>${icone("gauge")} Cota da IA ${dicaInfo(`Limites do plano grátis do Google AI Studio, por chave e por modelo. O Mentor espaça os pedidos para caber no limite por minuto e, quando um modelo acaba no dia, usa a outra chave ou o modelo seguinte.`)}</h3>
+    <p class="small u-m-0">O Mentor escolhe o modelo por tarefa: <b>Gemini 3 Flash</b> para gerar questões e corrigir discursivas, <b>Gemini 3.1 Flash Lite</b> para o resto. O limite por minuto ele espera sozinho; a cota do dia volta por volta das 5h (horário de Brasília).</p>
+    ${itens.length ? `<p class="small u-mt-8 u-m-0"><b>Esgotado hoje neste aparelho:</b></p><ul class="small u-m-0">${itens.join("")}</ul>` : `<p class="muted small u-mt-8 u-m-0">Nada esgotado hoje neste aparelho.</p>`}
     <label class="u-mt-8">Sua chave do Gemini
       <select id="cfg-ia-plano">
         <option value="" ${!planoAtual(cfg) ? "selected" : ""}>Não informado</option>
         <option value="gratuito" ${planoAtual(cfg) === "gratuito" ? "selected" : ""}>Gratuita (Google AI Studio): sem cobrança, o Google pode usar os dados, cota diária</option>
-        <option value="pago" ${planoAtual(cfg) === "pago" ? "selected" : ""}>Paga (faturamento ativo): o Google não usa para treino, conta no teto</option>
+        <option value="pago" ${planoAtual(cfg) === "pago" ? "selected" : ""}>Paga (faturamento ativo): o Google não usa os dados para treino</option>
       </select>
     </label>
     <p class="muted small u-m-0">O app funciona com as duas. Na gratuita, funções que mandam muitos pedidos (como a transcrição de aulas) vão mais devagar para caber na cota.</p>
-    ${bloqueado ? `<p class="small u-mt-8" style="color:var(--danger)">${icone("triangle-alert")} Teto ${v.motivo === "dia" ? "de hoje" : "do mês"} atingido: a IA em nuvem está pausada.</p>` : v.fracao >= 0.8 ? `<p class="small u-mt-8">${icone("triangle-alert")} Você já usou ${Math.round(v.fracao * 100)}% do teto.</p>` : ""}
-    <div class="form-row u-mt-8">
-      <label>Teto por dia (US$)
-        <input id="cfg-teto-dia" type="number" min="0" step="0.05" value="${teto.diaUSD || ""}" placeholder="sem teto" />
-      </label>
-      <label>Teto por mês (US$)
-        <input id="cfg-teto-mes" type="number" min="0" step="0.5" value="${teto.mesUSD || ""}" placeholder="sem teto" />
-      </label>
-    </div>
-    <p class="muted small u-m-0">Ao chegar ao teto, o app <b>não envia</b> mais nada à IA até o dia (ou o mês) virar. Vazio = sem teto. Padrão: US$ ${TETO_MES_PADRAO_USD} por mês, com aviso aos 80%. O alerta de orçamento do Google só avisa; este bloqueia.</p>
-    <div class="form-acoes u-mt-8">
-      <button class="btn btn-soft btn-sm" data-action="salvar-teto-ia">Salvar tetos</button>
-      ${bloqueado && v.motivo === "dia" ? `<button class="btn btn-ghost btn-sm" data-action="liberar-teto-ia">Liberar até o fim de hoje</button>` : ""}
-    </div>
   </section>`;
 }
 
@@ -202,8 +219,7 @@ let regraAberta = false;
 
 // Texto de ajuda por provedor (onde pegar a chave grátis).
 const AJUDA_IA = {
-  gemini: 'Chave grátis no Google AI Studio (aistudio.google.com/apikey). Não precisa escolher o modelo: use <b>Testar conexão</b> que ele acha sozinho o melhor modelo grátis que sua chave aceita.',
-  "claude-cli": 'Usa o <b>Claude Code instalado nesta máquina</b> (sua autenticação local). <b>uso pessoal</b>, só no app <b>desktop</b>. Não precisa de chave. Atenção: consome o <b>limite da sua assinatura Claude</b>. A <b>busca semântica</b> (embeddings) continua exigindo o Gemini. Sem ele, ela cai na busca por palavra exata. Modelo: <b>haiku</b> (econômico), <b>sonnet</b> ou <b>opus</b> (mais qualidade, mais custo).',
+  gemini: 'Chave grátis no Google AI Studio (aistudio.google.com/apikey). Não precisa escolher o modelo: no automático, o Mentor usa o modelo certo para cada tarefa e troca sozinho quando um acaba. Use <b>Testar conexão</b> para conferir a chave.',
   offline: "Sem IA: o núcleo do app funciona, mas a geração de questões/flashcards, o comentário de erros, a correção de mérito e o chat elaborado ficam bloqueados.",
 };
 
@@ -223,14 +239,10 @@ export default function renderConfig(root, app) {
   const ehDesktop = typeof window !== "undefined" && (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__);
   // Provedores ainda sem implementação (desabilitam chave/modelo na tela).
   const iaInativa = ["offline"].includes(cfg.iaProvider);
-  // Provedores que NÃO usam chave de API (Claude Code local usa a autenticação local da CLI).
-  const semChave = cfg.iaProvider === "claude-cli";
   // A chave NÃO é renderizada no campo. Ela vinha em `value=`, então o segredo ficava no HTML da
   // página: legível por qualquer extensão, por um "inspecionar elemento" e por qualquer captura
   // de tela da aba. O campo nasce vazio e "vazio" significa "mantenha a que está" — por isso
   // existe um botão explícito para remover, senão não haveria como apagá-la.
-  const temChaveSalva = !!(cfg.iaKey || "").trim();
-  const temReservaSalva = !!(cfg.iaKeyReserva || "").trim();
   // "Sem meta por enquanto": nenhuma das 3 metas definida.
   const semMetas = !cfg.metaDiariaMin && !cfg.metaSemanalMin && !cfg.metaMensalMin;
   const nt = cfg.notificacoes || {};
@@ -444,40 +456,25 @@ export default function renderConfig(root, app) {
           <select id="cfg-ia">
             <option value="offline" ${cfg.iaProvider === "offline" ? "selected" : ""}>Offline (sem IA)</option>
             <option value="gemini" ${cfg.iaProvider === "gemini" ? "selected" : ""}>Google Gemini (chave grátis)</option>
-            ${ehDesktop || cfg.iaProvider === "claude-cli" ? `<option value="claude-cli" ${cfg.iaProvider === "claude-cli" ? "selected" : ""}>Claude Code local (pessoal · desktop)</option>` : ""}
           </select>
         </label>
-        <label>Modelo (vazio = automático; ou escolha um da lista)
+        <label>Modelo das tarefas comuns (automático recomendado)
           <select id="cfg-modelo" ${iaInativa ? "disabled" : ""}>
             ${(() => {
               const ehGemini = cfg.iaProvider === "gemini";
-              const opts = ehGemini ? GEMINI_FALLBACKS : cfg.iaProvider === "claude-cli" ? CLAUDE_MODELOS : [];
+              const opts = ehGemini ? GEMINI_FALLBACKS : [];
               const atual = (cfg.iaModelo || "").trim();
-              // Só prepõe o modelo salvo no GEMINI (onde IDs personalizados são comuns). No Claude,
-              // os 3 atalhos cobrem tudo; no Offline não há modelo — evita mostrar um modelo de
-              // outro provedor (ex.: um modelo Gemini salvo aparecendo na lista do Claude).
+              // Só prepõe o modelo salvo no GEMINI (onde IDs personalizados são comuns); no Offline não há modelo.
               const lista = ehGemini && atual && !opts.includes(atual) ? [atual, ...opts] : opts;
-              const padrao = MODELO_PADRAO[cfg.iaProvider] || "";
               return (
-                `<option value="" ${!atual ? "selected" : ""}>Automático${padrao ? ` (${esc(padrao)})` : ""}</option>` +
-                lista.map((m) => `<option value="${esc(m)}" ${atual === m ? "selected" : ""}>${esc(m)}${m === padrao ? " · recomendado" : ""}</option>`).join("")
+                `<option value="" ${!atual ? "selected" : ""}>Automático (o Mentor escolhe por tarefa)</option>` +
+                lista.map((m) => `<option value="${esc(m)}" ${atual === m ? "selected" : ""}>${esc(nomeModelo(m))}</option>`).join("")
               );
             })()}
           </select>
         </label>
       </div>
-      <label>Chave de API
-        <input id="cfg-key" type="password" value="" autocomplete="off" placeholder="${semChave ? "não precisa. Usa a autenticação local do Claude Code" : temChaveSalva ? "chave salva · deixe em branco para manter" : "cole a chave aqui"}" ${iaInativa || semChave ? "disabled" : ""} />
-        ${temChaveSalva && !semChave ? `<button type="button" class="lnk cfg-key-limpar" data-action="limpar-chave" data-alvo="iaKey">${icone("trash-2")} remover a chave salva</button>` : ""}
-      </label>
-      ${
-        cfg.iaProvider === "gemini"
-          ? `<label for="cfg-key2">Chave reserva ${dicaInfo(`Opcional. Use uma 2ª chave grátis do Gemini (de outra conta Google). Ela só entra em ação automaticamente quando a chave principal estoura a cota diária (erro 429): no uso normal, a principal é sempre usada.`)}
-        <input id="cfg-key2" type="password" value="" autocomplete="off" placeholder="${temReservaSalva ? "chave salva · deixe em branco para manter" : "opcional. Entra só quando a principal esgota a cota"}" ${iaInativa ? "disabled" : ""} />
-        ${temReservaSalva ? `<button type="button" class="lnk cfg-key-limpar" data-action="limpar-chave" data-alvo="iaKeyReserva">${icone("trash-2")} remover a chave reserva</button>` : ""}
-      </label>`
-          : ""
-      }
+      ${(cfg.iaProvider === "gemini" ? CHAVES_IA : CHAVES_IA.slice(0, 1)).map((c) => campoChaveIA(cfg, c, iaInativa)).join("")}
       <p class="muted small">${AJUDA_IA[cfg.iaProvider] || ""}</p>
       <label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
         <input id="cfg-mentor-auto" type="checkbox" ${cfg.mentorAutoSemanal !== false ? "checked" : ""} />
@@ -485,7 +482,7 @@ export default function renderConfig(root, app) {
       </label>
       ${cfg.iaProvider === "gemini" ? `<label class="inline small" style="display:flex; width:fit-content; align-items:flex-start; gap:8px; margin:4px 0 2px; font-weight:400">
         <input id="cfg-ia-roteador" type="checkbox" ${cfg.iaRoteador !== false ? "checked" : ""} />
-        <span>Usar um <b>modelo mais forte</b> (Gemini Flash) só nas tarefas difíceis: a análise do progresso e a correção de redação. O resto continua no modelo econômico. Cada análise custa cerca de US$ 0,02, e o teto de gasto continua valendo. Se você escolheu um modelo acima, ele manda.</span>
+        <span>Usar o <b>modelo mais forte</b> (Gemini 3 Flash, que raciocina) para gerar questões e Certo/Errado, corrigir discursivas e redações e analisar o progresso. O resto fica no modelo rápido. Recomendado.</span>
       </label>` : ""}
       <div class="form-acoes">
         <button class="btn btn-primary btn-sm" data-action="salvar-ia">Salvar IA</button>
@@ -493,7 +490,7 @@ export default function renderConfig(root, app) {
       </div>
       <p class="small u-m-0 u-mt-12" id="ia-msg"></p>
     </section>
-    ${cartaoGastoIA(cfg)}
+    ${cartaoCotaIA(cfg)}
     ${cartaoClassificacao(store)}
 
     </div>
@@ -828,11 +825,15 @@ export default function renderConfig(root, app) {
     const v = e.target.value;
     // Trocar o tipo da chave pede de novo o aceite da transcrição (as consequências mudam).
     store.setConfig({ iaPlano: v || null, transcricaoAceiteEm: null, transcricaoChavePagaEm: null });
-    toast(v === "gratuito" ? "Chave gratuita: sem cobrança, dentro da cota do Google." : v === "pago" ? "Chave paga: os gastos contam no teto." : "Tipo da chave: não informado.");
+    toast(v === "gratuito" ? "Chave gratuita: sem cobrança, dentro da cota do Google." : v === "pago" ? "Chave paga: o Google não usa os dados para treino." : "Tipo da chave: não informado.");
   });
+  // Observação de cada chave: grava ao sair do campo, sem redesenhar a tela.
+  root.querySelectorAll(".cfg-chave-nota").forEach((el) => el.addEventListener("change", () => {
+    store.setConfig({ [el.getAttribute("data-nota")]: el.value.trim() });
+  }));
   root.querySelector("#cfg-ia-roteador")?.addEventListener("change", (e) => {
     store.setConfig({ iaRoteador: e.target.checked });
-    toast(e.target.checked ? "Tarefas difíceis vão para o modelo mais forte." : "Todas as tarefas no mesmo modelo.");
+    toast(e.target.checked ? "Gerar e corrigir vão para o modelo mais forte." : "Todas as tarefas no modelo rápido.");
   });
   root.querySelector("#cfg-mentor-auto")?.addEventListener("change", (e) => {
     store.setConfig({ mentorAutoSemanal: e.target.checked });
@@ -915,6 +916,7 @@ export default function renderConfig(root, app) {
   };
   // A chave em uso agora: a digitada, ou a que já está salva. O "Testar" precisa disso, senão
   // testar sem redigitar diria "cole a chave" com a chave salva funcionando.
+  const notasDasChaves = () => Object.fromEntries([...root.querySelectorAll(".cfg-chave-nota")].map((el) => [el.getAttribute("data-nota"), el.value.trim()]));
   const chaveEmUso = (seletor, campo) => (root.querySelector(seletor)?.value || "").trim() || (store.get().config[campo] || "").trim();
 
   if (focoCampo) {
@@ -1108,10 +1110,11 @@ export default function renderConfig(root, app) {
     // Único caminho para APAGAR uma chave, já que o campo em branco significa "manter".
     "limpar-chave": async (el) => {
       const alvo = el.getAttribute("data-alvo");
-      const qual = alvo === "iaKeyReserva" ? "reserva" : "principal";
-      if (!(await confirmar(`Remover a chave ${qual}? A IA para de funcionar até você colar outra.`))) return;
+      const c = CHAVES_IA.find((x) => x.campo === alvo) || CHAVES_IA[0];
+      const efeito = alvo === "iaKey" ? "A IA para de funcionar até você colar outra." : "O Mentor deixa de usá-la quando as outras chegarem ao limite.";
+      if (!(await confirmar(`Remover a ${c.nome}? ${efeito}`))) return;
       store.setConfig({ [alvo]: "" });
-      toast(`Chave ${qual} removida.`);
+      toast(`${c.nome[0].toUpperCase() + c.nome.slice(1)} removida.`);
       app.refresh();
     },
     "adicionar-pasta-materiais": async () => {
@@ -1150,19 +1153,6 @@ export default function renderConfig(root, app) {
       ultimoReencontro = { texto: partes.join(" "), ambiguos: r.ambiguos };
       app.refresh();
     },
-    "salvar-teto-ia": () => {
-      const num = (id) => Math.max(0, Number(root.querySelector(id)?.value || 0) || 0);
-      store.setConfig({ iaTetoDiaUSD: num("#cfg-teto-dia"), iaTetoMesUSD: num("#cfg-teto-mes") });
-      toast("Tetos de gasto salvos.", "ok");
-      app.refresh();
-    },
-    "liberar-teto-ia": async () => {
-      const ok = await confirmar("Liberar a IA até o fim de hoje, mesmo acima do teto diário? O teto volta a valer amanhã.");
-      if (!ok) return;
-      store.setConfig({ iaTetoLiberadoAte: medidor.hoje() });
-      toast("IA liberada até o fim de hoje.", "ok");
-      app.refresh();
-    },
     "salvar-ia": () => {
       store.setConfig({
         iaProvider: root.querySelector("#cfg-ia").value,
@@ -1170,6 +1160,8 @@ export default function renderConfig(root, app) {
         // significa "o usuário apagou"). Para apagar existe o botão "remover a chave salva".
         ...chaveOuMantem("#cfg-key", "iaKey"),
         ...chaveOuMantem("#cfg-key2", "iaKeyReserva"),
+        ...chaveOuMantem("#cfg-key3", "iaKeyTerceira"),
+        ...notasDasChaves(),
         iaModelo: root.querySelector("#cfg-modelo")?.value.trim() || "",
       });
       const conectada = store.iaDisponivel();
@@ -1189,24 +1181,16 @@ export default function renderConfig(root, app) {
       el.disabled = true;
       const txtOrig = el.textContent;
       el.textContent = "Testando...";
-      setMsg("Testando conexão (pode tentar alguns modelos)...");
+      setMsg("Testando a conexão...");
       try {
         const { ok, modelo } = await testarConexao(cfgTeste);
         if (ok) {
-          const campoModelo = root.querySelector("#cfg-modelo");
-          const trocou = modelo && campoModelo && campoModelo.value.trim() !== modelo;
-          if (modelo && campoModelo) campoModelo.value = modelo; // fixa o modelo que funcionou
-          setMsg(
-            ` Conexão OK com o modelo <b>${modelo || "padrão"}</b>.` +
-              (trocou ? ` (ajustei o modelo para um que sua chave aceita.)` : "") +
-              ` Toque em <b>Salvar IA</b> para ativar.`,
-            "var(--success)"
-          );
+          setMsg(` Conexão OK: respondeu o <b>${esc(nomeModelo(modelo) || "Gemini")}</b>. Toque em <b>Salvar IA</b> para ativar.`, "var(--success)");
         } else {
           setMsg("Conectou, mas a resposta foi inesperada.", "var(--danger)");
         }
       } catch (e) {
-        setMsg(`${icone("x")} Falha: ` + esc(e.message), "var(--danger)");
+        setMsg(`${icone("x")} ` + esc(humanizarErroIA(e)), "var(--danger)");
       } finally {
         el.disabled = false;
         el.textContent = txtOrig;

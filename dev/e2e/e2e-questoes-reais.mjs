@@ -90,6 +90,8 @@ const CAMINHOS = [
 let capturou = false;
 for (const [nome, expr] of CAMINHOS) {
   const c0 = corpos.length;
+  // Onda 1: o aviso é lembrado por fonte e tipo; cada caminho começa sem a memória, para testar o aviso.
+  await p.evaluate(() => localStorage.removeItem("mentor-retirada-aceita")); 
   await disparar(expr);
   const j = await esperar();
   ok(`${nome}: aviso curto antes do primeiro pedido`, /^Retirei questões de prova desta fonte Excluí as que reconheci\. Parte da teoria pode ter saído junto\. Gerar com o restante/.test(j.txt) && !/%/.test(j.txt) && j.botoes === "criar,outra,cancelar" && corpos.length === c0, j.txt.slice(0, 200) + JSON.stringify(j.q));
@@ -105,9 +107,17 @@ for (const [nome, expr] of CAMINHOS) {
   const novos = corpos.slice(c0);
   ok(`${nome}: nenhum pedido leva questão de prova, e a teoria vai`, novos.length > 0 && !novos.some((c) => SEGREDO.test(c) || /Gabarito: B|Questão 4000|/.test(c)) && novos.some((c) => c.includes(A) || c.includes(B)), `${novos.length} pedido(s) ${(novos.join(" ").match(/.{30}SEGREDO.{20}/) || [""])[0]}`);
 }
+// Onda 1: aceito «Gerar com o restante», a mesma fonte não pergunta de novo (o aviso não se repete).
+{
+  await p.evaluate(() => localStorage.removeItem("mentor-retirada-aceita")); 
+  await disparar("s.gerarQuestoesDeDoc(ids.d, 2)"); let j = await esperar(); await escolher("criar"); await terminar();
+  await disparar("s.gerarQuestoesDeDoc(ids.d, 2)"); j = await esperar();
+  ok("mesma fonte, 2ª vez: o aviso de retirada não se repete", !/^Retirei questões de prova/.test(j.txt || ""), (j.txt || "").slice(0, 120));
+  if (!j.q) await terminar();
+}
 // Cancelar e «Escolher outra fonte» não enviam nada.
 for (const v of ["cancelar", "esc", "fora", "outra"]) for (const gerador of v === "outra" ? ["gerarQuestoesDeDoc"] : ["gerarQuestoesDeDoc", "gerarFlashcardsDeDoc"]) {
-  const c0 = corpos.length; await disparar(`s.${gerador}(ids.d, 2)`); await esperar();
+  await p.evaluate(() => localStorage.removeItem("mentor-retirada-aceita")); const c0 = corpos.length; await disparar(`s.${gerador}(ids.d, 2)`); await esperar();
   if (v === "esc") await p.keyboard.press("Escape"); else if (v === "fora") await p.mouse.click(5, 5); else await escolher(v); await p.waitForTimeout(700);
   ok(`«${v}» (${gerador}): nada é enviado`, corpos.length === c0 && (await p.evaluate(() => window.__q.erro)) === "FC_NADA_GRAVADO");
   if (v === "outra") { ok("«Escolher outra fonte» abre a geração sem a fonte recusada", await p.evaluate((d) => { const l = [...document.querySelectorAll('input[data-se="fonte"]')]; return l.length > 0 && !l.some((c) => c.checked); }, ids.d)); await p.keyboard.press("Escape"); await p.waitForTimeout(300); await p.keyboard.press("Escape"); }

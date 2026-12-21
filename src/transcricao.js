@@ -143,14 +143,6 @@ export function situacao(g, dados) {
   return { total, feitos, completa: total > 0 && feitos >= total, duvidosos };
 }
 
-// ---- Custo estimado (o medidor real conta pelos tokens que o Google devolve) ----------------
-// Áudio no Gemini: 32 tokens por segundo. Saída: ~6 tokens por segundo de fala (texto em JSON).
-// Preço do Flash-Lite (src/ia-uso.js): US$ 0,30 entrada e 2,50 saída por milhão.
-export function custoEstimadoUSD(segundos, { entrada = 0.3, saida = 2.5 } = {}) {
-  const s = Math.max(0, Number(segundos) || 0);
-  return (s * 32 * entrada + s * 6 * saida) / 1e6;
-}
-
 // ---- Cache em memória + blob ----------------------------------------------------------------
 const cache = new Map(); // id → dados
 let versao = 0; // muda a cada alteração: entra na assinatura do índice de busca

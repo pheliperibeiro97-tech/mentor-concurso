@@ -42,8 +42,10 @@ ok(!/id="cfg-key"[^>]*value="\$\{esc\(cfg\.iaKey/.test(cfgTela),
   "o campo da chave não pode trazer `value` com a chave (fica no HTML da página)");
 ok(!/id="cfg-key2"[^>]*value="\$\{esc\(cfg\.iaKeyReserva/.test(cfgTela),
   "o campo da chave reserva não pode trazer `value` com a chave");
-ok(/id="cfg-key" type="password" value=""/.test(cfgTela), "o campo da chave nasce vazio");
-ok(/id="cfg-key2" type="password" value=""/.test(cfgTela), "o campo da reserva nasce vazio");
+// Onda 1: as três chaves saem de um molde só (campoChaveIA), que nasce vazio para todas.
+ok(/id="\$\{c\.id\}" type="password" value=""/.test(cfgTela), "o campo de cada chave nasce vazio");
+ok(!/value="\$\{esc\(cfg\[c\.campo\]/.test(cfgTela), "nenhum campo de chave traz a chave no `value`");
+ok(["cfg-key", "cfg-key2", "cfg-key3"].every((id) => cfgTela.includes(`id: "${id}"`)), "principal, reserva e terceira chave na tela");
 
 // Campo vazio tem de significar "manter", e tem de existir caminho para APAGAR.
 ok(/const chaveOuMantem = /.test(cfgTela), "vazio deve significar «manter a chave salva»");
@@ -59,7 +61,10 @@ ok(/semChaveNoTexto/.test(log), "o log de erros deve limpar a chave antes de gua
 // A função, exercitada de verdade.
 const limpar = (t) => String(t == null ? "" : t)
   .replace(/([?&]key=)[A-Za-z0-9_\-]{10,}/g, "$1<oculta>")
-  .replace(/AIza[A-Za-z0-9_\-]{20,}/g, "<chave oculta>");
+  .replace(/AIza[A-Za-z0-9_\-]{20,}/g, "<chave oculta>")
+  .replace(/\bAQ\.[A-Za-z0-9_\-]{20,}/g, "<chave oculta>");
+ok(/\\bAQ\\\.\[A-Za-z0-9_\\-\]\{20,\}/.test(log), "o log de erros também esconde o formato novo de chave (AQ.)");
+ok(!/AQ\.Ab/.test(limpar("chave AQ.Ab0FAKEfakeFAKEfakeFAKEfake0123456789 no erro")), "chave no formato novo (AQ.) tem de sumir do log");
 const exemplo = "Erro em https://generativelanguage.googleapis.com/v1beta/models/x:generateContent?key=AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q";
 ok(!/AIzaSy/.test(limpar(exemplo)), "chave na URL tem de sumir do log");
 ok(!/AIzaSy/.test(limpar("minha chave e AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q ok")), "chave solta no texto tem de sumir");

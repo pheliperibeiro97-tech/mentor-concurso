@@ -1034,10 +1034,6 @@ export default function renderDocumentos(root, app) {
       if (!alvos.length) return toast("Não há figuras pendentes.", "ok");
       const totalPaginas = alvos.reduce((a, x) => a + x.faltam, 0);
       store.iniciarLeituraFiguras();
-      // Um orçamento para a rodada TODA (não por material): a reserva é a fonte cara.
-      // `max: 0` = só Gemini (a reserva paga fica desligada). O usuário liga quando quiser
-      // pagar pela leitura das páginas que o Gemini recusar.
-      const orcamentoReserva = { usadas: 0, max: 0 };
       let jaFeitas = 0; // fechadas nos materiais anteriores
       let parou = false;
       let ultimo = null; // resultado do último material (traz o motivo de parar e a contagem)
@@ -1049,7 +1045,6 @@ export default function renderDocumentos(root, app) {
       try {
         for (const { d, faltam } of alvos) {
           const r = await store.descreverFigurasDeDoc(d.id, {
-            orcamentoReserva,
             onProgresso: ({ feitas }) => fim(`Lendo figuras… ${jaFeitas + feitas} de ${totalPaginas}`),
           });
           jaFeitas += faltam - store.figurasPendentes(store.get().documentos.find((x) => x.id === d.id) || d).length;
@@ -2082,20 +2077,15 @@ export function abrirImportarMaterial(app, alvoId = null, { arquivosIniciais = n
   });
 }
 
-// Mensagem do fim da leitura de figuras: diz quantas saíram de cada fonte e, se parou, por quê.
-// Sem isso o usuário não sabe se o trabalho acabou ou se foi interrompido, nem quanto do caro
-// (Claude Code) foi usado.
+// Mensagem do fim da leitura de figuras: quantas foram lidas e, se parou, por quê.
 function mensagemFiguras(r, feitas, restam) {
-  const via = r && r.reserva ? ` (${r.reserva} pela reserva do Claude Code)` : "";
+  const via = "";
   const puladas = r && r.puladas ? ` ${r.puladas} ${r.puladas === 1 ? "página o Gemini não conseguiu ler" : "páginas o Gemini não conseguiu ler"} (ficaram pendentes).` : "";
   if (r && r.parou === "usuario") {
     return `Parado por você em ${plural(restam, "página pendente", "páginas pendentes")}${via}. O que foi lido está salvo: clicar de novo retoma daqui.`;
   }
-  if (r && r.parou === "reserva") {
-    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: o Gemini está recusando e a reserva do Claude Code chegou ao teto desta rodada${via}. O que foi descrito ficou salvo: tente de novo mais tarde, quando a cota do Gemini voltar.`;
-  }
   if (r && r.parou === "cota") {
-    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: a cota da IA acabou por agora${via}. O que foi lido ficou salvo. É só clicar de novo quando a cota voltar (o app retoma de onde parou).`;
+    return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}: a cota gratuita de hoje acabou em todas as chaves e modelos${via}. O que foi lido ficou salvo. É só clicar de novo amanhã (o app retoma de onde parou).`;
   }
   if (r && r.parou) {
     return `Parei em ${plural(restam, "página pendente", "páginas pendentes")}${via}. O que foi lido ficou salvo; é só clicar de novo mais tarde.`;

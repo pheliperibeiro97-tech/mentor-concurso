@@ -476,9 +476,8 @@ export default function renderOnboarding(root, app) {
 
   // -------- PASSO 3: IA (opcional) --------
   const prov = cfg.iaProvider || "offline";
-  // Provedores sem chave de API (desabilitam o campo): Offline e Claude Code local
-  // (usa a autenticação local do Claude Code, sem chave). Espelha o config.js.
-  const inativa = ["offline", "claude-cli"].includes(prov);
+  // Offline desabilita o campo da chave. Espelha o config.js.
+  const inativa = prov === "offline";
   root.innerHTML = `
     <div class="ob-card ob-wide">
       ${steps(3, !!outroPerfil)}
@@ -491,7 +490,6 @@ export default function renderOnboarding(root, app) {
             <select id="ob-ia">
               <option value="offline" ${prov === "offline" ? "selected" : ""}>Offline (sem IA)</option>
               <option value="gemini" ${prov === "gemini" ? "selected" : ""}>Google Gemini (chave grátis)</option>
-              ${(typeof window !== "undefined" && (window.__TAURI_INTERNALS__ || window.__TAURI__)) || prov === "claude-cli" ? `<option value="claude-cli" ${prov === "claude-cli" ? "selected" : ""}>Claude Code local (pessoal · desktop)</option>` : ""}
             </select>
           </label>
           <label>Chave de API

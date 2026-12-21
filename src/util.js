@@ -14,22 +14,22 @@ export function humanizarErroIA(e) {
   const status = e && e.status;
   const code = e && e.code;
   const msg = (e && e.message) || "";
-  // Teto de gasto definido pelo próprio usuário: a mensagem já diz o que fazer, e "tente de novo"
-  // seria falso (de novo bate no mesmo teto).
-  if (code === "TETO_IA" || code === "GERACAO_EM_CURSO" || code === "SEM_TEXTO") return msg;
+  // Mensagens já escritas para o aluno (o orquestrador de cota escreve as de COTA_DIA e COTA_MINUTO
+  // depois de esperar o minuto e passar pelas outras chaves e modelos).
+  if (code === "GERACAO_EM_CURSO" || code === "SEM_TEXTO" || code === "COTA_DIA" || code === "COTA_MINUTO" || code === "WEB_INDISPONIVEL") return msg;
   if (status === 429 || /quota|resource.?exhausted/i.test(msg))
-    return "O limite de uso da IA foi atingido, e a troca automática também não resolveu. Espere cerca de um minuto e tente de novo.";
+    return "A IA está no limite de uso do Google agora. Esperei e tentei as outras opções; peça de novo daqui a um minuto.";
   if (status === 401 || status === 403)
     return "A chave de IA foi recusada. Confira a chave em Configurações → IA (use o botão Testar conexão).";
   // O Gemini responde chave inválida com 400 e mensagem em inglês («API key not valid»).
   if (chaveRecusada(e))
     return "A chave do Gemini não foi aceita (inválida ou expirada). Confira a chave em Configurações → IA (use o botão Testar conexão).";
   if (status === 404)
-    return "O modelo configurado não existe para a sua chave. Troque o modelo em Configurações → IA.";
+    return "A IA não respondeu para a sua chave. Confira a chave em Configurações → IA (use o botão Testar conexão).";
   if (status >= 500)
-    return "O serviço da IA está sobrecarregado ou fora do ar. Espere um pouco e tente de novo.";
+    return "O serviço da IA está fora do ar agora, mesmo nas outras opções. Espere alguns minutos e peça de novo.";
   if (code === "TIMEOUT" || /demorou demais|timeout|abort/i.test(msg))
-    return "O servidor da IA demorou demais desta vez. Tente de novo: costuma resolver em instantes.";
+    return "A IA demorou demais desta vez, mesmo nas outras opções. Peça de novo; se repetir, peça menos de uma vez.";
   if (code === "NETWORK" || /falha de conexão|failed to fetch|network/i.test(msg))
     return "Não consegui falar com a IA: parece problema de conexão. Confira a internet e tente de novo.";
   if (code === "IA_OFFLINE" || /nenhuma ia|ia não configurada/i.test(msg))

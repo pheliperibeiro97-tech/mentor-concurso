@@ -152,7 +152,7 @@ ok("prova guardada, sem marcas no material: não vai à IA, e o aviso curto apar
 // Desde o #186 são 2 chamadas por lote (geradora + revisora): não há «terceira parte».
 await limpar(); falharNo = 1;
 r = await gerar("s.gerarQuestoesDeDoc(ids.d[1], 5)");
-ok("a IA geradora cai: a janela diz que o serviço está sobrecarregado e nada é gravado", !(r.qs || []).length && /sobrecarregad/.test(r.janela) && /Nada foi gravado ainda/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);
+ok("a IA geradora cai: a janela diz que o serviço está fora do ar (ou sobrecarregado) e nada é gravado", !(r.qs || []).length && /sobrecarregad|fora do ar/.test(r.janela) && /Nada foi gravado ainda/.test(r.janela), `${(r.qs || []).length} · ${r.janela.slice(0, 160)}`);
 await limpar(); falharNo = 2;
 r = await gerar("s.gerarQuestoesDeDoc(ids.d[1], 5)");
 ok("só a revisora cai: as questões geradas não se perdem", (r.qs || []).length === 5, `${(r.qs || []).length}`);
