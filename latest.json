@@ -1,11 +1,11 @@
 {
-  "version": "0.36.3",
-  "notes": "Novidade: depois de trocar de computador, o botão Ler volta a mostrar o PDF dos seus materiais (Configurações, aba Dados & concurso: indique a pasta dos PDFs deste computador). Grifos e notas continuam onde estavam. Correção: a seleção de texto no PDF não aparece mais em dobro e embaçada antes de grifar. Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
-  "pub_date": "2026-12-20T01:42:38Z",
+  "version": "0.37.0",
+  "notes": "IA de verdade, que resolve sozinha: o material é a base da IA, não o limite; pediu 10, recebe 10; até três chaves da IA; o app tenta de novo sozinho quando o Google está sobrecarregado; leitor em tela cheia; comentário do simulado que lê os seus erros. Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
+  "pub_date": "2026-12-21T14:07:46Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmpROXhpcXd3c1loZkloRFhMSEhnMXk2TWRWRHlKdHJQbFpwNGp0U2JPc0hOcVREMzZCaUphbnRRYXdQVXNtR3BrTFB3TTVWczA2cXdCdmx1ZTh3OEEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzMwOTMyCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzYuM194NjQtc2V0dXAuZXhlClowRWhaeVVNem1JeVRja3RRS2tRMXBjTFhqR3c4K3VXK2t4M0tSNDJVYUp2b2VzOE1LWU1KSXF4RUxESDhBZnp6b3ZuWWJsVGdoaUVHUVlaTFRodkJRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.36.3/Mentor.Concurso_0.36.3_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnE1elN1S2gyRTlBcDRzWXpqRzBaS1h5TVVZT2pJR2NkUGhQV25ZRVpFNjhYeTBuK05FYlFJdk93NER2NWh0Q0pDTkYyamwybml4QWVPRXdjM29GNWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODYxNjkwCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMzcuMF94NjQtc2V0dXAuZXhlCjNOSVEvdUxCQnVoMWE3dHY0b2RjWG82KzV4L2k0MU40UitzYU5DbUpUV1prbmthU1NyYVRqeml6M0pvNi9ZNGNXR1dCaENqNmZBekNWTHRzenM5SkJRPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.37.0/Mentor.Concurso_0.37.0_x64-setup.exe"
     }
   }
 }
