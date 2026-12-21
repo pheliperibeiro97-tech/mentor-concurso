@@ -20,14 +20,15 @@ import { novaRecomendacao, eficacia as eficaciaRecomendacao } from "./recomendac
 import { criarAncora, criarAncoraPdf, localizar as localizarAncora } from "./ancoras.js";
 import { candidatas as candidatasRelacao, validarSugestoes, relacoesDe, TIPOS_RELACAO } from "./relacoes.js";
 import { aplicarItensDoPlano, desfazerAplicacao, tiposAutomaticos } from "./autonomia.js";
-import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, diaDaTarefa } from "./mentor-proposta.js";
+import { acertoRecente, tendencia, conflitosAgenda, tirarRepetidas, semItens, diaDaTarefa, propostaMexida } from "./mentor-proposta.js";
 import { conferirPlano, conferirItem } from "./mentor-conferencia.js";
 import { observadosDe, inferenciasDe, atualizarMemoria, memoriaParaIA, novoItem as novoItemMemoria, minutosDeclarados } from "./memoria-aluno.js";
 import { PADRAO_DISCURSIVA, normalizarFormatoDiscursiva, normalizarLimiteLinhas, sanitizarTextoD5 } from "./discursiva-espelho.js";
 import { limparTransitoriosRevisao } from "./revisao-ia.js";
 import { novaExplicacao, textoDaExplicacao } from "./explicacao-ia.js";
-import { contextoDaQuestao, migrarDuvidas, idConversa } from "./conversa-questao.js";
+import { contextoDaQuestao, migrarDuvidas, migrarNotasAntigas, idConversa } from "./conversa-questao.js";
 import { INDICE_AUTO, quantizar, cossenoItem, ordenarPorPrioridade, pesoDaFonte, orcamentoRestante, somarUso, msAteAmanha } from "./indice-auto.js";
+import { proximaViradaPacifico } from "./ia-cota.js";
 import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
 import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
@@ -380,8 +381,43 @@ function separarGabarito(texto) {
 // partir uma questão ao meio. Segurança: corta à força se um pedaço passar de 1,5× max.
 const LIMITE_DISCURSIVA = 60000; // Onda 4 (A8): o que a discursiva lê do material
 const PANORAMA_CHAT = 16000; // Onda 4 (A18): o que o chat sabe do aluno (eram 6.000)
-// Onda 4 (A12): resumos incompletos desta sessão → o que falta para completá-los (só no aparelho, não sincroniza).
+// Onda 4 (A12): resumos incompletos → o que falta para completá-los (só no aparelho, não sincroniza).
+// Frente 72: também em blob `rcomp:<resumo>` neste aparelho, para o «Completar» sobreviver a fechar o app.
 const resumosParaCompletar = new Map();
+const chaveCompletar = (id) => `rcomp:${id}`;
+// Auditoria F70–F72 (L6): índice dos blobs gravados neste aparelho (a persistência não lista chaves). Na abertura, o
+// blob de resumo apagado ou já completo (inclusive em outro aparelho, pela sincronização) é apagado.
+const IDX_COMPLETAR = "mentor_rcomp_ids";
+function idsCompletar() { try { const a = JSON.parse(localStorage.getItem(IDX_COMPLETAR) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+function gravarIdsCompletar(ids) { try { if (ids.length) localStorage.setItem(IDX_COMPLETAR, JSON.stringify(ids)); else localStorage.removeItem(IDX_COMPLETAR); } catch (_) { /* sem localStorage */ } }
+function guardarParaCompletar(id, g) {
+  resumosParaCompletar.set(id, g);
+  if (blobsDisponiveis()) {
+    setBlob(chaveCompletar(id), g).catch(() => {});
+    const ids = idsCompletar(); if (!ids.includes(id)) gravarIdsCompletar([...ids, id]);
+  }
+}
+function esquecerParaCompletar(id) {
+  resumosParaCompletar.delete(id);
+  if (blobsDisponiveis()) { delBlob(chaveCompletar(id)); gravarIdsCompletar(idsCompletar().filter((x) => x !== id)); }
+}
+// Boot: traz de volta o que falta dos resumos ainda incompletos (de qualquer perfil) e solta o que sobrou.
+async function restaurarParaCompletar() {
+  if (!blobsDisponiveis()) return;
+  for (const p of state.perfis || []) for (const r of p.resumos || []) {
+    if (!r || !r.origem || !r.origem.incompleto || resumosParaCompletar.has(r.id)) continue;
+    try {
+      const g = await getBlob(chaveCompletar(r.id));
+      if (g && g.args && typeof g.args.texto === "string") resumosParaCompletar.set(r.id, g);
+    } catch (_) { /* sem o blob: o Caderno só não mostra o botão */ }
+  }
+  const vivos = new Set();
+  for (const p of state.perfis || []) for (const r of p.resumos || []) if (r && r.origem && r.origem.incompleto) vivos.add(r.id);
+  const ids = idsCompletar();
+  const orfaos = ids.filter((id) => !vivos.has(id));
+  for (const id of orfaos) { resumosParaCompletar.delete(id); delBlob(chaveCompletar(id)); }
+  if (orfaos.length) gravarIdsCompletar(ids.filter((id) => vivos.has(id)));
+}
 function dividirTextoQuestoes(texto, max = 13000) {
   if ((texto || "").length <= max) return [texto];
   const linhas = texto.split(/\n/);
@@ -1140,10 +1176,14 @@ async function avisarRetirada(espera) {
   if (!espera.retirou || espera.avisado || !decisorFlashcards) return;
   const origem = { ...(espera.origem || {}), tipo: espera.tipo };
   if (retiradaJaAceita(origem)) { espera.avisado = true; return; }
-  const escolha = await decisorFlashcards({ fonte: true, tipo: espera.tipo, origem: espera.origem || {}, pedidos: espera.pedidos, dificuldade: espera.dificuldade });
-  if (escolha !== "criar") { espera.cancelada = escolha || "cancelar"; throw nadaCriado(escolha); }
+  // Frente 72 (ensaio de uso real, princípio 5): era uma janela que TRAVAVA a geração até a pessoa escolher «Gerar com
+  // o restante», a cada fonte e a cada tipo (questões, flashcards, chat). Não havia decisão que ela pudesse tomar
+  // («parte da teoria pode ter saído junto» não dá para conferir). Agora a geração segue e a tela só avisa.
   espera.avisado = true;
   lembrarRetiradaAceita(origem);
+  const ids = ((espera.origem || {}).preSel || []).filter((x) => String(x).startsWith("doc:")).map((x) => String(x).slice(4));
+  const nomes = ids.map((id) => state.documentos.find((d) => d.id === id)).filter(Boolean).map((d) => rotuloDocumento(state, d));
+  try { window.dispatchEvent(new CustomEvent("mentor:retirou-prova", { detail: { nomes } })); } catch (_) { /* fora do navegador */ }
 }
 // De onde saiu um trecho (busca, seleção no leitor, revisão): o original e a teoria, para comparar.
 const refDeDocs = (docs) => ({
@@ -2140,6 +2180,7 @@ export const store = {
       // da questão e a anotação dela. Idempotente e com ids fixos (dois aparelhos não duplicam).
       // Conferência interrompida (app fechado no meio): o selo «conferindo» não fica preso para sempre.
       try { for (const c of state.conversas || []) for (const m of c.mensagens || []) if (m.conferencia && m.conferencia.status === "conferindo") delete m.conferencia; for (const q of state.questoes || []) if (q.comentarioIA && q.comentarioIA.conferencia && q.comentarioIA.conferencia.status === "conferindo") delete q.comentarioIA.conferencia; } catch (_) { /* dado antigo com outra forma */ }
+      try { migrarNotasAntigas(state); } catch (e) { console.warn("migrarNotasAntigas", e); }
       try { migrarDuvidas(state); } catch (e) { console.warn("migrarDuvidas", e); }
       // Solta o rótulo padrão congelado num perfil que JÁ tem concurso: versões anteriores
       // gravavam o literal "Meu concurso" no `nome` durante a migração (antes de o
@@ -2155,6 +2196,7 @@ export const store = {
       // páginas = 17,4 MB e índice = 6,5 MB (989 trechos) na base com as 17 apostilas.
       await restaurarPaginas();
       await restaurarEmbeddings();
+      await restaurarParaCompletar();
       // v0.24j: o «Como este resumo foi feito» saiu do texto da página (é dado em origem.relatorio).
       // Páginas geradas antes trazem o quadro e a lista final dentro do texto: separa uma vez.
       for (const p of state.perfis || []) {
@@ -4587,7 +4629,10 @@ export const store = {
       const r = await this.indiceAutoRodada();
       indiceAuto.ultimo = r.motivo;
       const espera = r.motivo === "rodou" ? INDICE_AUTO.pausaEntreRodadasMs
-        : r.motivo === "cota" || r.motivo === "cota-do-dia" ? msAteAmanha()
+        // Auditoria F70–F72 (L2): o orçamento próprio do índice vira à meia-noite local; a cota do Google, à meia-noite do
+        // Pacífico (~5h de Brasília). Esperar a meia-noite local deixava o índice parado até quase um dia a mais.
+        : r.motivo === "cota" ? msAteAmanha()
+        : r.motivo === "cota-do-dia" ? Math.max(60000, proximaViradaPacifico() - Date.now() + 60000)
         : r.motivo === "erro" ? INDICE_AUTO.esperaErroMs
         : INDICE_AUTO.esperaSemTrabalhoMs;
       indiceAuto.timer = setTimeout(passo, espera);
@@ -5561,21 +5606,7 @@ export const store = {
   },
   // Comentário da QUESTÃO pela IA (sob demanda, ): explica o gabarito. A UI bloqueia
   // antes via iaDisponivel(). Guarda em q.comentarioIA.
-  async comentarQuestaoIA(questaoId, duvida = "") {
-    const q = state.questoes.find((x) => x.id === questaoId);
-    if (!q) return null;
-    const r = await iaProv.comentarQuestao(state.config, {
-      enunciado: q.enunciado,
-      alternativas: q.alternativas,
-      correta: q.formato === "ce" ? (q.gabarito === 0 ? "Certo" : "Errado") : q.gabarito,
-      formato: q.formato,
-      duvida: (duvida || "").trim() || undefined, // dúvida do aluno (opcional) considerada pela IA
-      trecho: q.trecho || "", // frente 63 (C1): o trecho do material separa as camadas
-    });
-    q.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
-    commit();
-    return r;
-  },
+
 
   // ---------- Onda 3a: explicar e conversar na questão ----------
   // Comentar com IA: um botão, sem campo. O comentário fica na QUESTÃO (um só, D3); quem errou recebe a explicação
@@ -5655,7 +5686,16 @@ export const store = {
     // A correção da segunda leitura vai junto da fala da IA no histórico: a conversa continua coerente com ela.
     const histComCorrecao = historico.map((m) => (m.who !== "user" && m.conferencia && m.conferencia.status === "corrigida"
       ? { ...m, texto: `${m.texto}\n\n[UMA SEGUNDA LEITURA DISCORDOU DESTA RESPOSTA NESTES PONTOS (reavalie com honestidade; se ela estiver certa, corrija-se; se não, explique por quê): ${m.conferencia.erros.map((e) => e.certo).join(" ")}]` } : m));
-    const r = await iaProv.conversarSobre(state.config, { contexto, rotulo, historico: histComCorrecao, pergunta: texto, onChunk, signal });
+    let r;
+    try {
+      r = await iaProv.conversarSobre(state.config, { contexto, rotulo, historico: histComCorrecao, pergunta: texto, onChunk, signal });
+    } catch (e) {
+      // Auditoria F70–F72 (M1): sem resposta (parada pelo aluno, prazo, falha), a pergunta sai da conversa e a tela a
+      // devolve ao campo: reenviar não duplica a pergunta nem deixa uma fala do aluno sem resposta.
+      const i = c.mensagens.length - 1;
+      if (i >= 0 && c.mensagens[i].who === "user" && c.mensagens[i].texto === texto) { c.mensagens.splice(i, 1); commit(); }
+      throw e;
+    }
     const resposta = String((r && r.texto) || "").trim();
     if (resposta) {
       const msg = { id: uid("msg"), who: "ia", texto: resposta, em: nowISO(), conferencia: { status: "conferindo" } };
@@ -5727,7 +5767,7 @@ export const store = {
       const i = m == null ? -1 : alternativaCorrespondente(q.alternativas, m, norm);
       const antesAcerto = t.acertou;
       if (i < 0) {
-        t.anuladaPelaCorrecao = true; t.foraDoCaderno = true; reav.anuladas++;
+        t.anuladaPelaCorrecao = true; reav.anuladas++;
         continue;
       }
       delete t.anuladaPelaCorrecao;
@@ -5736,7 +5776,20 @@ export const store = {
       if (t.acertou) reav.certas++; else reav.erradas++;
       if (t.acertou !== antesAcerto) reav.mudaram++;
     }
-    q.corrigidaPelaIA = { em: nowISO(), antes, reavaliacao: reav };
+    // Auditoria F70–F72 (M3): a resposta anulada saía do Caderno mas seguia nas contas (acerto, dossiê, metas). Sai
+    // das tentativas (a sincronização leva a exclusão) e fica registrada na própria questão.
+    const anuladas = state.tentativas.filter((t) => t.questaoId === q.id && t.anuladaPelaCorrecao);
+    if (anuladas.length) state.tentativas = state.tentativas.filter((t) => !(t.questaoId === q.id && t.anuladaPelaCorrecao));
+    // O simulado guarda a letra pela posição: com as alternativas reordenadas, a correção cruzava a resposta antiga com
+    // a questão nova. A resposta é refeita pelo texto, como as tentativas; sem correspondência, a questão fica anulada.
+    for (const sim of state.simulados || []) {
+      if (!sim.respostas || !Number.isInteger(sim.respostas[q.id])) continue;
+      const m = antes.alternativas[sim.respostas[q.id]];
+      const i = m == null ? -1 : alternativaCorrespondente(q.alternativas, m, norm);
+      if (i >= 0) sim.respostas[q.id] = i;
+      else { delete sim.respostas[q.id]; sim.anuladas = { ...(sim.anuladas || {}), [q.id]: true }; }
+    }
+    q.corrigidaPelaIA = { em: nowISO(), antes, reavaliacao: reav, ...(anuladas.length ? { anuladas: anuladas.map((t) => ({ data: t.data, marcada: marcadas.get(t.id) })) } : {}) };
     commit();
     return q;
   },
@@ -5800,23 +5853,7 @@ export const store = {
     }
   },
   // Comentário do erro pela IA (online). Requer iaDisponivel() — a UI bloqueia antes.
-  async comentarErroIA(tentativaId) {
-    const t = state.tentativas.find((x) => x.id === tentativaId);
-    if (!t) return null;
-    const q = state.questoes.find((x) => x.id === t.questaoId);
-    if (!q) return null;
-    const r = await iaProv.comentarErro(state.config, {
-      enunciado: q.enunciado,
-      escolhida: q.alternativas[t.escolha],
-      correta: q.alternativas[q.gabarito],
-      motivo: t.motivoErro,
-      duvida: t.duvida, // a dúvida escrita pelo aluno agora é considerada pela IA
-      trecho: q.trecho || "", // frente 63 (C1): a tentativa não guarda o trecho; vem da questão
-    });
-    t.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
-    commit();
-    return r;
-  },
+
   // Lista de erros: tentativas erradas (com a questão embutida) + erros manuais.
   cadernoErros() {
     const deQuestoes = state.tentativas
@@ -9880,6 +9917,7 @@ export const store = {
   },
   removerResumo(id) {
     state.resumos = state.resumos.filter((r) => r.id !== id);
+    if (resumosParaCompletar.has(id)) esquecerParaCompletar(id);
     // Remove as marcações do resumo e tira-o da busca semântica (índice).
     state.marcacoes = state.marcacoes.filter((m) => !(m.alvoTipo === "resumo" && m.alvoId === id));
     const idx = state.embeddings;
@@ -10542,13 +10580,13 @@ export const store = {
     const incompleto = r.falha ? { parte: r.falha.parte, partes: r.falha.partes, de: r.falha.de, motivo: r.falha.motivo } : null;
     const novo = this.addResumo({ titulo: incompleto ? `${titulo} (incompleto)` : titulo, conteudoHTML, topicoId: escopo.topicoId || null, origem: { tipo: "ia-sintese", fonte: (escopo.fonte && escopo.fonte.titulo) || "escopo", ...(incompleto ? { incompleto } : {}), ...(r.relatorio ? { relatorio: { ...r.relatorio, linhas: [...linhasDeCobertura(escopo), ...(r.relatorio.linhas || []), ...(escopo.avisosArquivos || []).map((x) => `Leitura dos arquivos: ${x}`)] } } : {}) } });
     // Onda 4 (A12): guarda na sessão o que precisa para completar só as partes que faltaram, no MESMO resumo.
-    if (novo && incompleto) resumosParaCompletar.set(novo.id, {
+    if (novo && incompleto) guardarParaCompletar(novo.id, {
       args: { texto: escopo.texto, contexto: escopo.contexto || "geral", foco: escopo.foco || null, varias: multi, profundidade: o.profundidade, forma: o.forma, estilo: o.estilo },
       partesHtml: r.partesHtml, tituloBase: titulo, htmlGerado: conteudoHTML,
     });
     return novo;
   },
-  // O resumo incompleto desta sessão pode ser completado (só as partes que faltaram)?
+  // O resumo incompleto pode ser completado (só as partes que faltaram)? Vale depois de reabrir o app, neste aparelho.
   podeCompletarResumo(id) { return resumosParaCompletar.has(id); },
   // A página foi editada depois de gerada? (completar substitui o texto pelo resumo completo)
   resumoEditadoDesdeGeracao(id) {
@@ -10571,8 +10609,8 @@ export const store = {
     const doRelatorio = (l) => /^<b>INCOMPLETO|^Sintetizado pela IA/.test(l);
     if (r.relatorio && origem.relatorio) origem.relatorio = { ...origem.relatorio, linhas: [...(r.relatorio.linhas || []).filter(doRelatorio), ...(origem.relatorio.linhas || []).filter((l) => !doRelatorio(l))] };
     res.origem = origem;
-    if (incompleto) resumosParaCompletar.set(id, { ...g, partesHtml: r.partesHtml, htmlGerado: r.html });
-    else resumosParaCompletar.delete(id);
+    if (incompleto) guardarParaCompletar(id, { ...g, partesHtml: r.partesHtml, htmlGerado: r.html });
+    else esquecerParaCompletar(id);
     commit();
     return { resumo: res, completo: !incompleto, incompleto };
   },
@@ -11301,8 +11339,24 @@ export const store = {
       ? { analise: String(ant.analise).slice(0, 600), quando: state.config.mentorUltimaAnalise || null }
       : null;
     this.atualizarMemoriaAluno(); // observados e vencimentos em dia antes de a IA ler
-    const panorama = { ...this.snapshotMentor(), planoAnterior };
+    // Auditoria F70–F72 (V14): a IA não sabia dos dias de folga e marcava tarefa neles. Vai a lista dos próximos 7 dias
+    // sem estudo; se ainda assim escolher um, a tarefa passa ao próximo dia de estudo da semana (ou fica sem dia).
+    const hojeA = todayISO();
+    const proxDias = Array.from({ length: 7 }, (_, i) => addDays(hojeA, i));
+    const semEstudo = proxDias.filter((d) => this.diaEhFolga(weekdayISO(d), d));
+    const SIG = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"];
+    const panorama = { ...this.snapshotMentor(), planoAnterior, ...(semEstudo.length ? { diasSemEstudo: semEstudo.map((d) => SIG[weekdayISO(d)]) } : {}) };
     const r0 = await iaProv.analisarProgresso(state.config, panorama);
+    if (r0 && r0.acoes && Array.isArray(r0.acoes.missoes) && semEstudo.length) {
+      const livres = proxDias.filter((d) => !semEstudo.includes(d)).map((d) => SIG[weekdayISO(d)]);
+      const ordemSemana = proxDias.map((d) => SIG[weekdayISO(d)]);
+      for (const m of r0.acoes.missoes) {
+        const dia = String((m && m.dia) || "").toLowerCase().slice(0, 3).replace("á", "a");
+        if (!dia || livres.includes(dia) || !ordemSemana.includes(dia)) continue;
+        const depois = ordemSemana.slice(ordemSemana.indexOf(dia)).find((x) => livres.includes(x) && ordemSemana.indexOf(x) <= ordemSemana.lastIndexOf("dom"));
+        m.dia = depois || "";
+      }
+    }
     // Conferência no app, antes de mostrar: corta afirmação sem apoio nos dados enviados
     // (src/mentor-conferencia.js) e tira da proposta a tarefa que repete a agenda (com o motivo).
     const r = r0 ? tirarRepetidas(conferirPlano(r0, panorama), this.agendaMentor(), todayISO()) : r0;
@@ -11371,7 +11425,7 @@ export const store = {
     const dias = { ...(aj.dias || {}) }; delete dias[k];
     const porque = { ...(aj.porque || {}) }; delete porque[k];
     const acoes = { ...atual.acoes, [tipo]: atual.acoes[tipo].map((x, j) => (j === i ? novo : x)) };
-    state.config.mentorPlano = { ...atual, acoes, ajustes: { ...aj, fora, dias, porque } };
+    state.config.mentorPlano = { ...atual, acoes, ajustes: { ...aj, fora, dias, porque }, mexidaEm: nowISO() };
     commit();
     return novo;
   },
@@ -11382,11 +11436,14 @@ export const store = {
   // vez por dia (antes, só a cada 7 dias). Sem atividade nova, continua semanal.
   mentorAnaliseAutoDevida() {
     if (!this.iaDisponivel()) return false;
+    // Auditoria F70–F72 (G1): proposta que o aluno ajustou e ainda não aplicou não é trocada sozinha (perderia os
+    // ajustes). Ele reanalisa quando quiser; aplicar ou descartar libera a análise diária de novo.
+    if (propostaMexida(state.config.mentorPlano)) return false;
     if (this.mentorPrecisaReanalise()) return true;
     const ult = state.config.mentorUltimaAnalise;
     // Decisão do usuário (20/12/2026): uma vez ao dia, na primeira entrada do dia (com ou sem estudo novo: a data da
     // prova, as revisões que vencem e o dia da semana mudam a proposta).
-    return !!ult && ult.slice(0, 10) !== todayISO();
+    return !!ult && diaLocal(ult) !== todayISO();
   },
   async autoAnalisarMentorSeDevido() {
     if (state.config.mentorAutoSemanal === false) return;
@@ -11417,14 +11474,15 @@ export const store = {
   diasDesdeAnaliseMentor() {
     const iso = state.config.mentorUltimaAnalise;
     if (!iso) return null;
-    return daysBetween(iso.slice(0, 10), todayISO());
+    return daysBetween(diaLocal(iso), todayISO()); // data local: o carimbo é UTC (depois das 21h no Brasil já é amanhã)
   },
   // É hora de (re)analisar o progresso? Requer IA conectada + atividade; nunca analisou ou ≥7 dias.
   // Usado pelo ponto de atenção, pela notificação e pelo selo do botão "Mentor IA".
   mentorPrecisaReanalise() {
     if (!this.iaDisponivel()) return false;
     const d = this.diasDesdeAnaliseMentor();
-    return (d === null && state.sessoes.length > 0) || (d !== null && d >= 7);
+    // Frente 72: a primeira análise vale com qualquer estudo registrado (sessão OU questão resolvida); antes só sessão.
+    return (d === null && (state.sessoes.length > 0 || state.tentativas.length > 0)) || (d !== null && d >= 7);
   },
   // Gatilho LEVE pós-sessão: vale propor um ajuste de plano? (análise velha OU dia todo concluído).
   // Guarda diário: só sugere 1x por dia (config.mentorNudgeData). Nunca age sozinho — só propõe.

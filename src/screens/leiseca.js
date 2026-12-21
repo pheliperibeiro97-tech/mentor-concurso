@@ -280,7 +280,7 @@ function renderIndicacoes(root, app, tipo) {
     if (e.key !== "Enter") return;
     const n = parseInt(e.target.value, 10);
     if (!n) return;
-    const alvo = st.indicacoes.find((i) => i.tipo === tipo && !i.citada && (normaDeRef(i.referencia) || "") === S.leiAtiva.lei && numArtigo(i.referencia) === n);
+    const alvo = st.indicacoes.find((i) => i.tipo === tipo && !i.citada && (normaDeRef(i.referencia) || "Outros") === S.leiAtiva.lei && numArtigo(i.referencia) === n);
     if (alvo) app.navigate("leiseca", { focoIndicacaoId: alvo.id });
     else toast(`Art. ${n} não encontrado em ${S.leiAtiva.lei}.`, "erro");
   });
@@ -322,7 +322,8 @@ function renderIndicacoes(root, app, tipo) {
       return true;
     }
     const leiSel = S.estudarLeiSel || S.leiAtiva.lei;
-    if (leiSel && leiSel !== "todas" && normaDeRef(i.referencia) !== leiSel) return false;
+    // Frente 72: lei sem nome na referência é o grupo «Outros» no leitor; aqui também (antes o escopo dava 0 artigos).
+    if (leiSel && leiSel !== "todas" && (normaDeRef(i.referencia) || "Outros") !== leiSel) return false;
     if (S.estudarSecaoSel && !(Array.isArray(i.estrutura) && i.estrutura.some((n) => n.rotulo + "|" + (n.titulo || "") === S.estudarSecaoSel))) return false;
     const ar = parseIntervaloArt(S.estudarArtFiltro);
     if (ar) { const nn = numArtigo(i.referencia); if (nn < ar.de || nn > ar.ate) return false; }
@@ -762,7 +763,7 @@ function renderIndicacoes(root, app, tipo) {
       store.toggleIndicacaoLida(id);
       // Marcar como lido grava a posição de "continuar de onde parou" (o último lido).
       const ind = store.get().indicacoes.find((x) => x.id === id);
-      if (ind && ind.lido) { const nn = normaDeRef(ind.referencia); if (nn) store.setUltimaLeitura(nn, { indicacaoId: id }); }
+      if (ind && ind.lido) { const nn = normaDeRef(ind.referencia) || "Outros"; if (nn) store.setUltimaLeitura(nn, { indicacaoId: id }); }
       app.refresh(); animarFlagsLeitor(id);
     },
     "toggle-favorito": (el) => { const id = el.getAttribute("data-id"); const on = store.toggleFavorito(id); toast(on ? "Favorito (entra na revisão espaçada)." : "Removido dos favoritos."); app.refresh(); animarFlagsLeitor(id); },

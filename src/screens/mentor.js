@@ -16,6 +16,7 @@ import { aplicarItensDoPlano, NIVEIS, TIPOS_PLANO, tiposAutomaticos } from "../a
 import { esc, fmtMin, fmtData, humanizarErroIA, todayISO, diaLocal } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES } from "../ciclo.js";
+import { propostaMexida } from "../mentor-proposta.js";
 import { GRUPOS, itensDaProposta, itensQueEntram, composicao, prioridades, destinos, diaDaTarefa, comAjuste, proximosDias, resumoParaChat, somarDias, diasEntre, diaLongo, diaCurto, LIMITE_RESUMO_CHAT, conflitosAgenda, qtd, fmtMin as fmtDur } from "../mentor-proposta.js";
 
 let memoriaAtualizadaEm = "";
@@ -115,6 +116,7 @@ export default function renderMentor(root, app) {
     "mt-voltar": () => { vista = "inicio"; fecharMenus(); app.refresh(); focoDepois = '[data-action="mt-ajustar"]'; aplicarFoco(root); },
     "mt-conversar": () => conversarSobreProposta(app),
     "mt-resultado-ok": () => { resultado = null; app.refresh(); },
+    "mt-ver-tarefas": () => { const id = resultado && resultado.missaoId; resultado = null; app.navigate("planejamento", { focoMissaoId: id }); },
     "descartar-plano": async () => {
       if (!(await confirmar("Descartar a proposta desta semana? Nada dela será aplicado; as tarefas ficam registradas como não seguidas no histórico.", { ok: "Descartar" }))) return;
       const atual = store.get().config.mentorPlano;
@@ -299,11 +301,18 @@ function aplicarFoco(root) {
 function inicioHTML(store, plano, hoje, iaOn) {
   const cfg = store.get().config;
   const ult = cfg.mentorUltimaAnalise ? diaLocal(cfg.mentorUltimaAnalise) : null;
+  const aplicada = !plano ? propostaAplicada(cfg) : null;
   let sub;
   if (plano && ult) {
-    const prox = somarDias(ult, 7);
     const auto = iaOn && cfg.mentorAutoSemanal !== false;
-    sub = `Proposta de ${diaLongo(ult)}, ${dm(ult)}${auto ? (prox > hoje ? ` · a próxima sai na ${diaLongo(prox)}, ${dm(prox)}` : " · já tem uma semana: vale reanalisar") : ""}`;
+    // Frente 72: a análise passou a ser diária (na primeira entrada do dia); era «a próxima sai na domingo».
+    // Com ajustes do aluno, a análise diária não troca a proposta (auditoria G1): o subtítulo diz isso.
+    sub = `Proposta de ${diaLongo(ult)}, ${dm(ult)}${auto ? (propostaMexida(plano) ? "\u00a0· com os seus ajustes: só reanaliso quando você pedir" : ult < hoje ? "\u00a0· atualizo sozinho hoje" : "\u00a0· atualizo sozinho amanhã, quando você entrar") : ""}`;
+  } else if (aplicada && iaOn) {
+    // Auditoria F70–F72 (V3): depois de aplicar, a tela dizia «Ainda sem proposta» com dois botões de análise.
+    const dAp = diaLocal(aplicada);
+    const auto = cfg.mentorAutoSemanal !== false;
+    sub = `Proposta aplicada ${dAp === hoje ? "hoje" : `em ${diaLongo(dAp)}, ${dm(dAp)}`}${auto ? (dAp === hoje ? "\u00a0· a próxima sai amanhã, quando você entrar" : "\u00a0· preparo a próxima hoje") : ""}`;
   } else sub = iaOn ? "Ainda sem proposta para esta semana" : "Mentor IA desligado";
   const pontos = store.pontosAtencao();
   const ocultas = store.atencaoOcultas();
@@ -322,8 +331,8 @@ function inicioHTML(store, plano, hoje, iaOn) {
         <p class="sub mt-sub">${esc(sub)}</p>
       </div>
       <div class="mentor-head-acoes">
-        ${iaOn
-          ? `<button class="btn" data-action="analisar" aria-label="${plano ? "Reanalisar" : "Analisar meu progresso"}" data-tip="${esc(dicaAnalisar(store))}">${plano ? `${icone("refresh-cw")} <span class="rot-l">Reanalisar</span>` : `${icone("sparkles")} <span class="rot-l">Analisar meu progresso</span>`}</button>`
+        ${iaOn && !plano && !aplicada ? "" : iaOn
+          ? `<button class="btn" data-action="analisar" aria-label="${plano || aplicada ? "Reanalisar" : "Analisar meu progresso"}" data-tip="${esc(dicaAnalisar(store))}">${plano || aplicada ? `${icone("refresh-cw")} <span class="rot-l">Reanalisar</span>` : `${icone("sparkles")} <span class="rot-l">Analisar meu progresso</span>`}</button>`
           : `<button class="btn" data-action="ir-kpi" data-rota="config" aria-label="Conectar uma IA">${icone("settings")} <span class="rot-l">Conectar uma IA</span></button>`}
         ${botaoImprimir()}
       </div>
@@ -357,7 +366,8 @@ function resultadoHTML() {
   return `<div class="mt-resultado${r.falhas.length ? " com-falha" : ""}" role="status">
     <span class="mt-resultado-ico" aria-hidden="true">${icone(r.falhas.length ? "triangle-alert" : "circle-check")}</span>
     <div class="mt-resultado-tx">
-      <p><b>${r.n ? `${plural(r.n, "item aplicado", "itens aplicados")}.` : "Nada foi aplicado."}</b>${r.partes.length ? ` ${esc(r.partes.join(" · "))}.` : ""}</p>
+      <p><b>${r.n ? `${plural(r.n, "item aplicado", "itens aplicados")}.` : "Nada foi aplicado."}</b>${r.partes.length ? ` ${esc(r.partes.join(" · "))}.` : ""}${r.dias && r.dias.length ? ` Tarefas para ${esc(r.dias.map((d) => `${diaCurto(d)} ${dm(d)}`).join(", "))}.` : ""}</p>
+      ${r.missaoId ? `<p><button class="lnk" data-action="mt-ver-tarefas">Ver as tarefas no Planejamento</button></p>` : ""}
       ${r.falhas.length ? `<p>${r.falhas.length === 1 ? "Não entrou" : `Não entraram ${r.falhas.length}`}: ${r.falhas.map((f) => `“${esc(f.titulo)}” (${esc(f.motivo)})`).join("; ")}.</p>` : ""}
     </div>
     <button class="lnk" data-action="mt-resultado-ok">Ok</button>
@@ -393,22 +403,30 @@ function comoEstaHTML(store, hoje) {
 }
 
 function propostaHTML(store, plano, hoje, iaOn) {
+  const aplicada = !plano && iaOn ? propostaAplicada(store.get().config) : null;
+  if (aplicada) {
+    const n = store.get().config.mentorAplicadaN || 0;
+    const auto = store.get().config.mentorAutoSemanal !== false;
+    return `<div class="mt-prop-cab"><h2 class="mt-sec-t" id="mt-prop-t">Proposta para esta semana</h2><span class="muted small">aplicada</span></div>
+      <p class="mt-cont">${n ? `${esc(plural(n, "item entrou", "itens entraram"))} no Planejamento e nas telas de cada um.` : "A proposta foi aplicada."} ${auto ? (diaLocal(aplicada) === hoje ? "Amanhã, quando você entrar, eu releio o seu progresso e preparo a próxima." : "Hoje eu releio o seu progresso e preparo a próxima.") : "Para uma proposta nova, use Reanalisar, no topo."}</p>
+      ${resultado ? "" : `<div class="mt-acoes"><button class="lnk" data-action="ir-kpi" data-rota="planejamento">Ver no Planejamento →</button></div>`}`;
+  }
   if (!plano) {
     return `<div class="mt-prop-cab"><h2 class="mt-sec-t" id="mt-prop-t">Proposta para esta semana</h2></div>
       <p class="mt-cont">${iaOn ? "Ainda sem proposta. O Mentor lê o seu progresso e propõe tarefas, flashcards, questões e leituras para a semana; você revisa cada item antes de aplicar." : "Para a proposta da semana, conecte uma IA. O Gemini tem chave gratuita."}</p>
-      <div class="mt-acoes">${iaOn ? `<button class="btn btn-primary" data-action="analisar">${icone("sparkles")} Analisar meu progresso</button>` : `<button class="btn btn-primary" data-action="ir-kpi" data-rota="config">Conectar uma IA</button>`}</div>`;
+      <div class="mt-acoes">${iaOn ? `<button class="btn btn-primary" data-action="analisar" data-tip="${esc(dicaAnalisar(store))}">${icone("sparkles")} Analisar meu progresso</button>` : `<button class="btn btn-primary" data-action="ir-kpi" data-rota="config">Conectar uma IA</button>`}</div>`;
   }
   const todos = itensDaProposta(plano, hoje);
   const entram = todos.filter((x) => !x.fora);
   const pri = prioridades(plano);
   return `<div class="mt-prop-cab"><h2 class="mt-sec-t" id="mt-prop-t">Proposta para esta semana</h2><span class="muted small">${entram.length === todos.length ? plural(todos.length, "item", "itens") : `${entram.length} de ${todos.length} itens`}</span></div>
-    <p class="mt-cont">${entram.length ? esc(composicao(entram)) : todos.length ? "Você tirou todos os itens. Devolva algum em Ver e ajustar os itens." : "O Mentor não propôs ações desta vez."}</p>
+    <p class="mt-cont">${entram.length ? esc(composicao(entram).replace(/(\d+) /g, "$1\u00a0")) : todos.length ? "Você tirou todos os itens. Devolva algum em Ver e ajustar os itens." : "O Mentor não propôs ações desta vez."}</p>
     ${pri.length ? `<ol class="mt-pri">${pri.map((p) => `<li><b>${esc(p.titulo)}</b>${p.motivo ? `<span>${esc(p.motivo)}</span>` : ""}</li>`).join("")}</ol>` : ""}
     ${avisosPropostaHTML(store, plano, todos)}
     <div class="mt-acoes">
       ${entram.length ? `<button class="btn btn-primary" data-action="mt-revisar">Revisar e aplicar…</button>` : ""}
       ${todos.length ? `<button class="btn btn-ghost" data-action="mt-ajustar">Ver e ajustar os itens</button>` : `<button class="btn btn-ghost" data-action="descartar-plano">Fechar a proposta</button>`}
-      <button class="lnk mt-conversar" data-action="mt-conversar">${icone("message-square")} Conversar sobre este plano</button>
+      <button class="btn btn-ghost mt-conversar" data-action="mt-conversar">${icone("message-square")} Conversar sobre este plano</button>
     </div>`;
 }
 
@@ -524,7 +542,7 @@ function abrirConfirmacao(app) {
         if (!id) return;
       }
       const atual = st().config.mentorPlano;
-      if (atual) store.setMentorPlano(comAjuste(atual, (a) => { a.baralho = id; }));
+      if (atual) store.setMentorPlano(comAjuste(atual, (a) => { a.baralho = id; }, { doAluno: false }));
       pintar(`[data-baralho="${CSS.escape(bar.getAttribute("data-baralho"))}"]`);
       return;
     }
@@ -560,12 +578,26 @@ function aplicarProposta(app) {
   const n = {};
   for (const c of res.criados) n[c.tipo] = (n[c.tipo] || 0) + 1;
   const partes = GRUPOS.filter((g) => n[g.tipo]).map((g) => g.tipo === "metas" ? "metas atualizadas" : `${n[g.tipo]} em ${g.destino}${g.tipo === "flashcards" && fc && fc.baralho && fc.baralho.disc ? ` · ${fc.baralho.disc.nome}` : ""}`);
-  resultado = { n: res.n, partes, falhas: res.falhas.map((f) => ({ ...f, motivo: MOTIVO_FALHA[f.tipo] || "não foi possível gravar" })) };
+  // Frente 72: diz em que dias as tarefas entraram e leva até elas (no domingo, a proposta agenda para a semana seguinte,
+  // que a grade do Planejamento ainda não mostra).
+  const missIds = res.criados.filter((c) => c.tipo === "missoes" && c.id).map((c) => c.id);
+  const dias = [...new Set(missIds.map((id) => (store.get().missoes.find((m) => m.id === id) || {}).data).filter(Boolean))].sort();
+  resultado = { n: res.n, partes, missaoId: missIds[0] || null, dias, falhas: res.falhas.map((f) => ({ ...f, motivo: MOTIVO_FALHA[f.tipo] || "não foi possível gravar" })) };
+  store.setConfig({ mentorAplicadaEm: new Date().toISOString(), mentorAplicadaN: res.n });
   store.setMentorPlano(null);
   if (app.encerrarAssunto) app.encerrarAssunto(ID_ASSUNTO);
   vista = "inicio"; menuAberto = null; diaAberto = null;
   app.refresh();
-  toast(res.falhas.length ? `${plural(res.n, "item aplicado", "itens aplicados")}; ${res.falhas.length} não ${res.falhas.length === 1 ? "entrou" : "entraram"} (veja no topo).` : `${plural(res.n, "item aplicado", "itens aplicados")}.`, res.falhas.length ? "erro" : "ok");
+  // A faixa do resultado, no topo, já diz o que entrou (V3: o toast repetia). Só leva a página até ela.
+  requestAnimationFrame(() => { const f = document.querySelector(".mt-resultado"); if (f) f.scrollIntoView({ block: "nearest" }); });
+}
+
+// A proposta foi aplicada depois da última análise (e não há outra). Devolve a data da aplicação ou null.
+function propostaAplicada(cfg) {
+  const ap = cfg.mentorAplicadaEm;
+  if (!ap) return null;
+  if (cfg.mentorUltimaAnalise && cfg.mentorUltimaAnalise > ap) return null;
+  return ap;
 }
 
 // ---------- chat contextual ----------

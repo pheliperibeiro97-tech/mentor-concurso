@@ -70,6 +70,9 @@ const escolher = async (v) => { await p.click(`.fc-decisao [data-v="${v}"]`); aw
 // Segue até o fim: na janela de quantidade, cria o que houver (ou cancela).
 const terminar = async () => { for (let k = 0; k < 4; k++) { const e = await esperar(); if (e.q) return e.q; await escolher(/criar/.test(e.botoes) ? "criar" : "cancelar"); } return (await esperar()).q; };
 const SEGREDO = /SEGREDO[A-Z]+/;
+// Frente 72: a janela «Retirei questões de prova» virou aviso que não trava (princípio 5). Conta os avisos.
+await p.evaluate(() => { window.__retirou = 0; window.addEventListener("mentor:retirou-prova", () => { window.__retirou++; }); });
+const avisos = () => p.evaluate(() => window.__retirou);
 const multi = (fn, fonte, op = "{}") => `(async () => { const f = await import('/src/fontes-multi.js'); const e = await f.montarEscopoMulti(s, [${fonte}], ${op}); return s.${fn}(e, 2); })()`;
 const ANEXO = `(async () => { const f = await import('/src/fontes-multi.js'); const pg = s.get().documentos.find((x) => x.id === ids.d).paginas; const arquivos = { z: { nome: 'anexo.pdf', texto: '', secoes: [{ rotulo: 'anexo.pdf', unidade: 'paginas', itens: pg.map((x) => ({ ref: x.n, texto: x.texto })) }] } }; return s.gerarQuestoesDeEscopo(await f.montarEscopoMulti(s, ['arq:z'], { arquivos }), 2); })()`;
 const CAMINHOS = [
@@ -92,44 +95,32 @@ for (const [nome, expr] of CAMINHOS) {
   const c0 = corpos.length;
   // Onda 1: o aviso é lembrado por fonte e tipo; cada caminho começa sem a memória, para testar o aviso.
   await p.evaluate(() => localStorage.removeItem("mentor-retirada-aceita")); 
+  const av0 = await avisos();
   await disparar(expr);
   const j = await esperar();
-  ok(`${nome}: aviso curto antes do primeiro pedido`, /^Retirei questões de prova desta fonte Excluí as que reconheci\. Parte da teoria pode ter saído junto\. Gerar com o restante/.test(j.txt) && !/%/.test(j.txt) && j.botoes === "criar,outra,cancelar" && corpos.length === c0, j.txt.slice(0, 200) + JSON.stringify(j.q));
-  if (!capturou) {
-    capturou = true; await fotos("retirada");
-    await p.setViewportSize({ width: 360, height: 640 }); await p.waitForTimeout(300);
-    ok("360×640: os três botões cabem na tela, livres e com 44 px ou mais", await p.evaluate(() => [...document.querySelectorAll(".fc-decisao [data-v]")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })));
-    const ordem = []; for (let k = 0; k < 3; k++) { ordem.push(await p.evaluate(() => document.activeElement.getAttribute("data-v"))); await p.keyboard.press("Tab"); }
-    ok("360×640: o teclado alcança os três, na ordem", ordem.join() === "criar,outra,cancelar", ordem.join());
-    await p.setViewportSize({ width: 1366, height: 860 });
-  }
   await terminar();
+  ok(`${nome}: sem janela de retirada; a geração segue e a tela avisa uma vez`, !/Retirei questões de prova/.test(j.txt || "") && (await avisos()) === av0 + 1 && corpos.length > c0, (j.txt || "").slice(0, 160));
+  if (!capturou) { capturou = true; await p.waitForTimeout(300); await fotos("retirada-aviso"); }
+
   const novos = corpos.slice(c0);
   ok(`${nome}: nenhum pedido leva questão de prova, e a teoria vai`, novos.length > 0 && !novos.some((c) => SEGREDO.test(c) || /Gabarito: B|Questão 4000|/.test(c)) && novos.some((c) => c.includes(A) || c.includes(B)), `${novos.length} pedido(s) ${(novos.join(" ").match(/.{30}SEGREDO.{20}/) || [""])[0]}`);
 }
 // Onda 1: aceito «Gerar com o restante», a mesma fonte não pergunta de novo (o aviso não se repete).
 {
   await p.evaluate(() => localStorage.removeItem("mentor-retirada-aceita")); 
-  await disparar("s.gerarQuestoesDeDoc(ids.d, 2)"); let j = await esperar(); await escolher("criar"); await terminar();
-  await disparar("s.gerarQuestoesDeDoc(ids.d, 2)"); j = await esperar();
-  ok("mesma fonte, 2ª vez: o aviso de retirada não se repete", !/^Retirei questões de prova/.test(j.txt || ""), (j.txt || "").slice(0, 120));
-  if (!j.q) await terminar();
+  await disparar("s.gerarQuestoesDeDoc(ids.d, 2)"); await terminar();
+  const av1 = await avisos();
+  await disparar("s.gerarQuestoesDeDoc(ids.d, 2)"); await terminar();
+  ok("mesma fonte, 2ª vez: o aviso de retirada não se repete", (await avisos()) === av1, `avisos: ${av1} → ${await avisos()}`);
 }
-// Cancelar e «Escolher outra fonte» não enviam nada.
-for (const v of ["cancelar", "esc", "fora", "outra"]) for (const gerador of v === "outra" ? ["gerarQuestoesDeDoc"] : ["gerarQuestoesDeDoc", "gerarFlashcardsDeDoc"]) {
-  await p.evaluate(() => localStorage.removeItem("mentor-retirada-aceita")); const c0 = corpos.length; await disparar(`s.${gerador}(ids.d, 2)`); await esperar();
-  if (v === "esc") await p.keyboard.press("Escape"); else if (v === "fora") await p.mouse.click(5, 5); else await escolher(v); await p.waitForTimeout(700);
-  ok(`«${v}» (${gerador}): nada é enviado`, corpos.length === c0 && (await p.evaluate(() => window.__q.erro)) === "FC_NADA_GRAVADO");
-  if (v === "outra") { ok("«Escolher outra fonte» abre a geração sem a fonte recusada", await p.evaluate((d) => { const l = [...document.querySelectorAll('input[data-se="fonte"]')]; return l.length > 0 && !l.some((c) => c.checked); }, ids.d)); await p.keyboard.press("Escape"); await p.waitForTimeout(300); await p.keyboard.press("Escape"); }
-}
-// Laço da Lei Seca, que engole erros: cancelar vale para todos os artigos, e a janela é uma só.
+// Laço da Lei Seca, que engole erros: um aviso só, sem janela, e a prova fica de fora dos pedidos.
 {
   const c0 = corpos.length;
   await p.evaluate(([a, b]) => { const s = window.app.store; window.__inds = [a, b].map((x, i) => { const r = s.addIndicacao({ tipo: "lei", referencia: `Art. ${i + 1} (sintético)`, texto: `11.1 Tema\n${x}. ${x}. ${x}.\nQuestão 3\nSEGREDOENUNCIADO`, topicoId: null }); return (r && r.id) || r; }); }, [A + " " + ENCHE, B + " " + ENCHE]);
   await disparar("s.gerarFlashcardsDecidindo({ pedidos: 2, origem: {} }, async () => { for (const i of window.__inds) { try { await s.gerarFlashcardsIADeIndicacao(i, 1); } catch (e) {} } return []; })");
-  const j = await esperar(); ok("vários artigos: aviso antes do primeiro pedido", /Retirei questões/.test(j.txt) && corpos.length === c0);
-  await escolher("cancelar"); await p.waitForTimeout(500);
-  ok("vários artigos: cancelar não envia nenhum", corpos.length === c0 && !(await p.locator(".fc-decisao").count()) && (await p.evaluate(() => window.__q.erro)) === "FC_NADA_GRAVADO");
+  const av2 = await avisos(); await terminar();
+  const naTela = await p.evaluate(() => [...document.querySelectorAll("#toasts .toast")].filter((t) => /questões de prova: gero pela teoria/.test(t.innerText)).length);
+  ok("vários artigos: um aviso só na tela (um por fonte, no mesmo grupo), sem janela, e os pedidos saem sem a prova", naTela === 1 && (await avisos()) >= av2 + 1 && !(await p.locator(".fc-decisao").count()) && corpos.length > c0 && !corpos.slice(c0).some((c) => SEGREDO.test(c)), `${corpos.length - c0} pedido(s) · avisos ${av2}→${await avisos()} · janela ${await p.locator(".fc-decisao").count()} · segredo ${corpos.slice(c0).some((c) => SEGREDO.test(c))}`);
 }
 // Fonte sem nada retirado: nenhuma janela e nenhum aviso fixo nas telas de geração.
 {

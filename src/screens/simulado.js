@@ -1138,7 +1138,7 @@ function renderResultado(root, app, st, formato) {
 
     ${app.store.iaDisponivel() ? `<section class="card card-ia sim-mentor">
       <div class="plano-h"><h2 class="mentor-sec-t"><span class="orb orb-sm" aria-hidden="true"></span> O que este simulado diz sobre você</h2></div>
-      <div id="sim-mentor-slot">${ss.sim.comentIA ? `<div class="u-m-0">${md(ss.sim.comentIA)}</div>` : skeletonDoc(3, { titulo: false })}</div>
+      <div id="sim-mentor-slot">${ss.sim.comentIA ? `${devolutivaHTML(ss.sim.comentIA)}` : skeletonDoc(3, { titulo: false })}</div>
     </section>` : ""}
 
     ${
@@ -1245,6 +1245,17 @@ function renderResultado(root, app, st, formato) {
       tempoMin: Math.round(r.tempoSeg / 60),
       porDisciplina: mats.map((m) => ({ nome: m.nome, pct: pct(m.acertos, m.total) })),
       topicosErrados: Object.entries(topErr).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nome, n]) => ({ nome, erros: n })),
+      // L7 (auditoria F70/F72): as questões erradas, com o que o aluno marcou e o certo, para o comentário dizer
+      // QUE conceito foi confundido e o fundamento certo (antes a IA só via nomes de tópicos).
+      erradas: r.itens.filter((it) => it.respondida && !it.acertou).slice(0, 15).map((it) => {
+        const t = it.q.topicoId ? st.topicos.find((x) => x.id === it.q.topicoId) : null;
+        const ce = formato === "ce";
+        const rot = (i) => (ce ? (i === 0 ? "Certo" : "Errado") : String((it.q.alternativas || [])[i] || "").slice(0, 300));
+        // R2 (L-N3): a justificativa e o porquê da alternativa marcada vão também na múltipla escolha.
+        const porque = !ce && Array.isArray(it.q.porques) ? String(it.q.porques[it.escolha] || "").trim() : "";
+        return { topico: t ? t.nome : "", enunciado: String(it.q.enunciado || "").slice(0, 700), marcou: rot(it.escolha), correta: rot(it.q.gabarito), ...(it.q.justificativa ? { justificativa: String(it.q.justificativa).slice(0, 400) } : {}), ...(porque ? { porqueDaMarcada: porque.slice(0, 300) } : {}) };
+      }),
+      emBranco: r.itens.filter((it) => !it.respondida).length,
     };
     comentarSimulado(app.store.get().config, dados)
       .then((txt) => { ss.sim.comentIA = txt; })
@@ -1253,10 +1264,16 @@ function renderResultado(root, app, st, formato) {
         ss.sim._comentando = false;
         const slot = root.querySelector("#sim-mentor-slot");
         if (!slot) return;
-        if (ss.sim.comentIA) slot.innerHTML = `<div class="u-m-0">${md(ss.sim.comentIA)}</div>`;
+        if (ss.sim.comentIA) slot.innerHTML = `${devolutivaHTML(ss.sim.comentIA)}`;
         else slot.closest(".sim-mentor")?.remove(); // falhou: sai de cena em silêncio
       });
   }
+}
+
+// Auditoria R2 (V-N1): a devolutiva em blocos (um por parágrafo), com espaço antes de cada título; o md() junta
+// tudo com <br> e os títulos colavam no texto de cima, virando um bloco longo no celular.
+function devolutivaHTML(txt) {
+  return `<div class="sim-devolutiva">${String(txt || "").split(/\n\s*\n|\n(?=\*\*)/).map((b) => b.trim()).filter(Boolean).map((b) => `<div class="sim-dev-bloco">${md(b)}</div>`).join("")}</div>`;
 }
 
 // ---------- Consulta posterior (Histórico › Ver correção) ----------
@@ -1271,7 +1288,7 @@ export function correcaoSimuladoHTML(app, registro) {
   const itens = ids
     .map((qId) => {
       const q = st.questoes.find((x) => x.id === qId);
-      if (!q) return null;
+      if (!q || (registro.anuladas && registro.anuladas[qId])) return null; // anulada na correção da IA (M3)
       const escolha = respostas[qId];
       const respondida = escolha !== undefined && escolha !== null;
       return { q, escolha, respondida, acertou: respondida && escolha === q.gabarito };

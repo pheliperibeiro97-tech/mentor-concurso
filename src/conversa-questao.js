@@ -51,6 +51,29 @@ export const idConversa = (tipo, id) => `conv-${tipo}-${id}`;
 
 // Idempotente: a tentativa migrada ganha `duvidaMigrada`, e os ids derivam da tentativa (dois aparelhos que
 // migram a mesma dúvida produzem as mesmas mensagens). Devolve quantas dúvidas migrou.
+// Auditoria F70–F72 (G2): até a 0.36, a nota que o aluno escrevia no Caderno de erros ia para `tentativa.comentarioIA`
+// (texto puro); o comentário gerado pela IA sempre foi objeto ({ resumido, detalhado }) desde a v0.4.2. Texto puro
+// ali é do ALUNO: vai para a anotação da questão (que é o que a Prática e o Caderno mostram como «sua anotação»),
+// em vez de aparecer com o selo «Criado pelo Mentor». Idempotente; roda antes de migrarDuvidas.
+export function migrarNotasAntigas(perfil) {
+  if (!perfil || !Array.isArray(perfil.tentativas)) return 0;
+  const questoes = new Map((perfil.questoes || []).map((q) => [q.id, q]));
+  let n = 0;
+  for (const t of perfil.tentativas) {
+    if (!t || typeof t.comentarioIA !== "string") continue;
+    const nota = t.comentarioIA.trim();
+    const q = questoes.get(t.questaoId);
+    if (!q) continue;
+    if (nota) {
+      if (!q.anotacao) q.anotacao = nota;
+      else if (!q.anotacao.includes(nota)) q.anotacao = `${q.anotacao}\n${nota}`;
+    }
+    t.comentarioIA = null;
+    n++;
+  }
+  return n;
+}
+
 export function migrarDuvidas(perfil, { agora = () => new Date().toISOString() } = {}) {
   if (!perfil || !Array.isArray(perfil.tentativas)) return 0;
   if (!Array.isArray(perfil.conversas)) perfil.conversas = [];
@@ -68,7 +91,7 @@ export function migrarDuvidas(perfil, { agora = () => new Date().toISOString() }
       perfil.conversas.push(c);
     }
     c.mensagens.push({ id: `msg-mig-${t.id}`, who: "user", texto: String(t.duvida).trim(), em, migrada: true });
-    const resp = textoComent(t.comentarioIA);
+    const resp = t.comentarioIA && typeof t.comentarioIA === "object" ? textoComent(t.comentarioIA) : ""; // texto puro é nota do aluno (G2)
     if (resp) c.mensagens.push({ id: `msg-mig-${t.id}-ia`, who: "ia", texto: resp, em, migrada: true });
     c.atualizadoEm = em;
     const d = String(t.duvida).trim();

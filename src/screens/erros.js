@@ -214,12 +214,6 @@ export default function renderErros(root, app) {
         toast("Tirado do caderno.");
       }
     },
-    "comentar-ia": async (el) => {
-      if (!store.iaDisponivel()) return avisoIA(app, "Comentar o erro");
-      const r = await comOcupado(() => store.comentarErroIA(el.getAttribute("data-id")), { botao: el, msg: "Analisando o erro com a IA…" });
-      if (r === null) return; // erro já sinalizado
-      toast("Comentário da IA gerado.");
-    },
     "gerar-flashcard": (el) => {
       const fc = store.gerarFlashcardDeErro(el.getAttribute("data-id"), el.getAttribute("data-manual") === "true");
       toast(fc ? "Flashcard criado a partir do erro (na aba Flashcards)." : "Não foi possível gerar.", fc ? "ok" : "erro");
@@ -558,6 +552,9 @@ function erroHTML(st, e) {
           <button class="btn btn-primary btn-sm" data-action="salvar-comentario" data-id="${e.id}" data-manual="${e.manual}">Salvar comentário</button>
         </div>
       </div>`
+    : typeof e.comentarioIA === "string" && e.comentarioIA.trim()
+    // Texto escrito pelo aluno (G2): é a anotação dele, sem o selo da IA.
+    ? `<div class="erro-nota-aluno"><span class="erro-nota-rot">Sua anotação</span><p>${esc(e.comentarioIA)}</p></div><button class="lnk" data-action="editar-comentario" data-id="${e.id}" data-manual="${e.manual}" data-tip="Editar a sua anotação.">${icone("square-pen")} editar anotação</button>`
     : e.comentarioIA
     ? `${explicacaoIAHTML(e.comentarioIA)}<button class="lnk" data-action="editar-comentario" data-id="${e.id}" data-manual="${e.manual}" data-tip="Editar este comentário.">${icone("square-pen")} editar comentário</button>`
     : `<button class="lnk add-coment" data-action="editar-comentario" data-id="${e.id}" data-manual="${e.manual}" data-tip="Anote por que errou e como não repetir.">${icone("square-pen")} adicionar comentário</button>`;

@@ -148,8 +148,10 @@ fixa = null;
 // 4. Prova guardada no app e presente no material, sem marca nenhuma; e nunca na lista de pontos (D5).
 await limpar();
 const doc3 = await p.evaluate(([c, q, t]) => { const s = window.app.store; s.addQuestao({ ...q, gabarito: 0, topicoId: t, selo: "oficial", banca: "XYZ" }); const d = s.addDocumento({ titulo: "Com prova solta", texto: c, topicoId: t }); return (d && d.id) || d; }, [`${CORPO.slice(0, 2500)}\n${PROVA.enunciado}\n${PROVA.alternativas.join("\n")}\n${CORPO.slice(2500, 5000)}`, PROVA, ids.tops[5]]);
+await p.evaluate(() => { window.__retirou = 0; window.addEventListener("mentor:retirou-prova", () => { window.__retirou++; }); });
 r = await gerar(`s.gerarQuestoesDeDoc("${doc3}", 2)`);
-ok("prova guardada, sem marcas no material: não vai à IA, e o aviso curto aparece", /Retirei questões de prova/.test(r.janela) && pedidos.length > 0 && !pedidos.some((x) => /Antônio|Beatriz|desde a origem/.test(x.user)) && pedidos[0].conteudo.length > 4000, `${pedidos.length} pedido(s)`);
+// Frente 72: o aviso não trava mais a geração (era a janela «Retirei questões de prova»).
+ok("prova guardada, sem marcas no material: não vai à IA, e o aviso aparece sem travar", (await p.evaluate(() => window.__retirou)) === 1 && !/Retirei questões de prova/.test(r.janela) && pedidos.length > 0 && !pedidos.some((x) => /Antônio|Beatriz|desde a origem/.test(x.user)) && pedidos[0].conteudo.length > 4000, `${pedidos.length} pedido(s)`);
 
 // 5. A IA cai no meio: as prontas não se perdem, e o app não insiste nas outras partes.
 // Desde o #186 são 2 chamadas por lote (geradora + revisora): não há «terceira parte».

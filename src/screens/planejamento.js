@@ -62,6 +62,10 @@ export default function renderPlanejamento(root, app) {
     focoMiss = app.params.focoMissaoId;
     app.params.focoMissaoId = null;
     missSort = "custom";
+    // Frente 72: tarefa sem dia mora na Lista; com dia (desta semana ou das próximas) mora na visão Semana, que
+    // agora também mostra «Depois desta semana».
+    const alvo = st.missoes.find((m) => m.id === focoMiss);
+    if (alvo) tarefasView = alvo.data ? "semana" : "soltas";
   }
 
   const missoes = st.missoes;
@@ -1978,11 +1982,32 @@ function semanaViewHTML(st, store) {
   return `
     ${semDataPend ? `<button class="lnk sem-data-link" data-action="ver-soltas">${icone("calendar-x")} ${plural(semDataPend, "avulsa", "avulsas")} (sem dia) · ver na Lista</button>` : ""}
     <div class="semana-lista">${grid}</div>
+    ${depoisDaSemanaHTML(st, semana)}
     <div class="rotina-head">
       <button class="lnk lnk-acao" data-action="toggle-rotina-painel" aria-expanded="${mostrarRotina}">${mostrarRotina ? icone("chevron-down") : icone("chevron-right")} Rotina semanal${nRot ? ` <span class="rot-n">${nRot}</span>` : ""}</button>
       <span class="muted small">repete toda semana, no mesmo dia</span>
     </div>
     ${mostrarRotina ? rotinaPainelHTML(st) : ""}`;
+}
+
+// Frente 72: tarefas com dia DEPOIS desta semana (ex.: no domingo, o Mentor agenda para segunda). A grade é só a
+// semana corrente e a Lista só as sem dia: sem isto, elas não apareciam em lugar nenhum até a semana chegar.
+const DEPOIS_MAX = 20;
+function depoisDaSemanaHTML(st, semana) {
+  const fim = semana[semana.length - 1];
+  const itens = st.missoes.filter((m) => m.data && m.data > fim && !m.concluida).sort((a, b) => a.data.localeCompare(b.data) || (a.ordem || 0) - (b.ordem || 0));
+  if (!itens.length) return "";
+  const li = (m) => {
+    const [, mm, dd] = m.data.split("-");
+    // Auditoria F70–F72 (L11): as mesmas ações essenciais da semana — concluir e escolher outro dia.
+    return `<li class="plan-depois-it" data-foco-id="${m.id}"><input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" aria-label="Concluir: ${esc(m.titulo)}" /><span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}<span class="plan-depois-acoes"><button class="mover-btn miss-agendar" data-action="agendar-miss" data-id="${m.id}" data-tip="Escolher outro dia" aria-label="Escolher outro dia: ${esc(m.titulo)}">${icone("calendar-plus")}</button><button class="mover-btn mover-del" data-action="del-miss" data-id="${m.id}" data-tip="Remover tarefa" aria-label="Remover a tarefa">${icone("x")}</button></span></li>`;
+  };
+  const resto = itens.length - DEPOIS_MAX;
+  return `<section class="plan-depois" aria-labelledby="plan-depois-h">
+    <h3 id="plan-depois-h" class="plan-depois-h">Depois desta semana <span class="rot-n">${itens.length}</span></h3>
+    <ul class="plan-depois-lista">${itens.slice(0, DEPOIS_MAX).map(li).join("")}</ul>
+    ${resto > 0 ? `<p class="muted small u-m-0">e mais ${plural(resto, "tarefa", "tarefas")} adiante.</p>` : ""}
+  </section>`;
 }
 
 // Seletor "mover para…" que só aparece no TOQUE (CSS .dia-mover-sel): dias-destino da semana,

@@ -431,7 +431,14 @@ function renderTreino(root, app, formato) {
         atualizarPlacarFoco(root, s);
         return;
       }
-      if (t) toast(t.acertou ? "Acertou!" : "Errou. Registrado no caderno.", t.acertou ? "ok" : "erro");
+      // Auditoria F70–F72 (V1): a faixa do resultado, logo abaixo das alternativas, já diz se acertou e que o erro foi
+      // para o Caderno; o toast repetia (o erro aparecia três vezes em vermelho). Só avisa se a faixa ficou fora da tela.
+      if (t) requestAnimationFrame(() => {
+        let faixa = null;
+        for (let n = root.querySelector(`[data-q="${CSS.escape(qId)}"]`); n && n !== root && !faixa; n = n.parentElement) faixa = n.querySelector(".feedback");
+        const r = faixa && faixa.getBoundingClientRect();
+        if (!r || r.bottom > window.innerHeight || r.top < 0) toast(t.acertou ? "Acertou!" : "Errou. Registrado no caderno.", t.acertou ? "ok" : "erro");
+      });
     },
     // Modo Foco (só lá: fora dele o clique na alternativa já responde direto, via `responder`
     // acima): clicar SELECIONA — só marca, não registra. Troca de ideia à vontade antes de
@@ -543,31 +550,6 @@ function renderTreino(root, app, formato) {
       s.refazer.delete(t.questaoId); // volta a mostrar as alternativas clicáveis
       toast("Resposta desfeita. A questão voltou a ficar sem resposta.", "ok");
       app.refresh();
-    },
-    "comentar-ia": async (el) => {
-      if (!store.iaDisponivel()) return avisoIA(app, "Comentar o erro");
-      const tId = el.getAttribute("data-t");
-      const inp = document.getElementById("duv-" + tId); // considera a dúvida digitada mesmo sem clicar "Salvar" antes
-      if (inp && inp.value.trim()) store.setDuvida(tId, inp.value.trim());
-      const r = await comOcupado(() => store.comentarErroIA(tId), { botao: el, msg: "Analisando o erro com a IA…" });
-      if (r === null) return;
-      toast(inp && inp.value.trim() ? "A IA respondeu sua dúvida." : "Comentário da IA gerado.");
-      // No Modo Foco o render global é suspenso (para o overlay não ser recriado a cada
-      // gravação); quem repinta o card é esta chamada. Sem ela, o comentário fica salvo mas
-      // invisível até sair do foco.
-      if (s.focoAtivo) atualizarOverlayFoco(root, store, s, formato);
-    },
-    "comentar-questao": async (el) => {
-      if (!store.iaDisponivel()) return avisoIA(app, "Comentar a questão");
-      const qId = el.getAttribute("data-q");
-      const tId = el.getAttribute("data-t"); // no acerto há um campo de dúvida ligado à tentativa
-      const inp = tId ? document.getElementById("duv-" + tId) : null;
-      const duvida = inp && inp.value.trim() ? inp.value.trim() : "";
-      if (duvida && tId) store.setDuvida(tId, duvida);
-      const r = await comOcupado(() => store.comentarQuestaoIA(qId, duvida), { botao: el, msg: "A IA está comentando a questão…" });
-      if (r === null) return;
-      toast(duvida ? "A IA respondeu sua dúvida." : "Comentário gerado.");
-      if (s.focoAtivo) atualizarOverlayFoco(root, store, s, formato); // idem: repinta o card no foco
     },
     "del-questao": async (el) => {
       if (await confirmar(formato === "ce" ? "Remover este item?" : "Remover esta questão?")) {

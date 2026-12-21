@@ -26,6 +26,9 @@ import { textoVisivelDaPagina } from "./pdf-invisivel.js";
 const CORES = { amarelo: "Importante", verde: "Entendi / revisar", vermelho: "Cai em prova" };
 const CHAVE_MODO = "mentor_leitor_modo_v1";
 const CHAVE_ZOOM = "mentor_leitor_zoom_v1";
+// Tela cheia do leitor (pedido do usuário em 21/12/2026): o MESMO leitor, com todas as funções, ocupando a tela
+// inteira em vez da janela com margem. Lembrado neste aparelho. No celular o leitor já ocupa a tela toda.
+const CHAVE_CHEIA = "mentor_leitor_cheia_v1";
 // Passos de zoom (100% = tamanho real do PDF na tela), como nos leitores de PDF dos navegadores.
 const PASSOS_ZOOM = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 // Última página lida de cada material, NESTE aparelho (não sincroniza: é posição de leitura).
@@ -102,7 +105,9 @@ export async function abrirLeitor(app, docId, pagina = null) {
   let renderToken = 0;
 
   const ov = document.createElement("div");
-  ov.className = "modal-overlay leitor-ov";
+  let cheia = false;
+  try { cheia = localStorage.getItem(CHAVE_CHEIA) === "1"; } catch (_) { /* sem armazenamento */ }
+  ov.className = "modal-overlay leitor-ov" + (cheia ? " leitor-cheia" : "");
   ov.innerHTML = `<div class="leitor" role="dialog" aria-modal="true" aria-label="Leitor de ${esc(d.titulo)}"></div>`;
   document.body.appendChild(ov);
   const caixa = ov.querySelector(".leitor");
@@ -177,6 +182,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
           <button type="button" role="tab" aria-selected="${aba === "texto"}" class="${aba === "texto" ? "on" : ""}" data-aba="texto">Página</button>
           <button type="button" role="tab" aria-selected="${aba === "notas"}" class="${aba === "notas" ? "on" : ""}" data-aba="notas">Notas (${daPagina.length})</button>
         </span>
+        <button type="button" class="btn btn-ghost btn-sm leitor-cheia-btn" data-cheia aria-pressed="${cheia}" aria-label="${cheia ? "Sair da tela cheia" : "Tela cheia"}" data-tip="${cheia ? "Voltar à janela (Esc)" : "Tela cheia: o mesmo leitor, ocupando a tela toda"}" data-tip-pos="bottom">${icone(cheia ? "minimize" : "maximize")}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-fechar aria-label="Fechar">${icone("x")}</button>
       </header>
       <div class="leitor-corpo aba-${aba}">
@@ -193,7 +199,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
               <dt><kbd>Shift</kbd> + setas</dt><dd>Seleciona o trecho</dd>
               <dt><kbd>Tab</kbd></dt><dd>Da seleção para as ações (grifar, gerar, perguntar)</dd>
               <dt>setas</dt><dd>Andam entre as opções do menu de um grifo</dd>
-              <dt><kbd>Esc</kbd></dt><dd>Fecha a barra ou o menu; sem eles, fecha o leitor</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Fecha a barra ou o menu; sem eles, sai da tela cheia e, de novo, fecha o leitor</dd>
               ${vistaPdf ? `<dt><kbd>Ctrl</kbd> + roda</dt><dd>Zoom do PDF</dd>
               <dt><kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd></dt><dd>Aumenta / diminui o PDF</dd>
               <dt><kbd>Ctrl</kbd> <kbd>0</kbd></dt><dd>Ajusta à largura</dd>
@@ -1087,6 +1093,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
       return abrirMenuGrifo(t.dataset.menuAnn, 0, 0, t);
     }
     if (t.matches("[data-fechar]")) return fechar();
+    if (t.hasAttribute("data-cheia")) return alternarCheia();
     if (t.dataset.modo) {
       if (t.dataset.modo === modo) return;
       salvarComentarios();
@@ -1138,6 +1145,21 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const novo = caixa.querySelector(".leitor-pag-num");
     if (novo && pg().n === atual) novo.value = atual; // ficou (nota não guardada → «Continuar escrevendo»)
   }
+  // Tela cheia: alterna a classe, lembra a escolha e atualiza o botão (sem redesenhar a página nem perder a rolagem).
+  const cheiaVisivel = () => { const b = caixa.querySelector("[data-cheia]"); return !!b && getComputedStyle(b).display !== "none"; };
+  function alternarCheia() {
+    cheia = !cheia;
+    try { localStorage.setItem(CHAVE_CHEIA, cheia ? "1" : "0"); } catch (_) { /* sem armazenamento */ }
+    ov.classList.toggle("leitor-cheia", cheia);
+    const t = caixa.querySelector("[data-cheia]");
+    if (t) {
+      t.setAttribute("aria-pressed", String(cheia));
+      t.setAttribute("aria-label", cheia ? "Sair da tela cheia" : "Tela cheia");
+      t.setAttribute("data-tip", cheia ? "Voltar à janela (Esc)" : "Tela cheia: o mesmo leitor, ocupando a tela toda");
+      t.innerHTML = icone(cheia ? "minimize" : "maximize");
+    }
+    aoRedimensionar(); // o PDF se redesenha na largura nova (a janela do navegador não muda de tamanho)
+  }
   // Redimensionar a janela: a página do PDF é redesenhada na largura nova.
   let redim = null;
   const aoRedimensionar = () => { clearTimeout(redim); redim = setTimeout(() => { if (modo === "pdf") montarPdf(); }, 200); };
@@ -1160,6 +1182,8 @@ export async function abrirLeitor(app, docId, pagina = null) {
     // Esc chegava a ela e a fechava na hora.
     if (e.key === "Escape" && !menuG.hidden) { e.preventDefault(); e.stopPropagation(); fecharMenuGrifo(true); return; }
     if (e.key === "Escape" && reancorandoId) { e.preventDefault(); e.stopPropagation(); reancorandoId = null; desenhar(); toast("Ajuste do trecho cancelado."); return; }
+    // Auditoria R2 (L-N5): na tela cheia, o Esc sai dela primeiro (como em leitores e vídeos); o segundo fecha.
+    if (e.key === "Escape" && cheia && cheiaVisivel()) { e.preventDefault(); e.stopPropagation(); alternarCheia(); return; }
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTimeout(() => fechar(), 0); return; }
     if (modo === "pdf" && (e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key;

@@ -62,19 +62,19 @@ export function estudarCorpoHTML(store, st, tipo, r) {
 
   // ESCOPO/OBJETO do estudo (delimitar não é "tudo de todas as leis" — a IA e o recall pedem foco).
   // Lei escolhida (default = lei ativa do leitor) + seção estrutural (Título/Capítulo) opcional.
-  const normas = tipo === "lei" ? [...new Set(base.map((i) => normaDeRef(i.referencia)).filter(Boolean))] : [];
+  const normas = tipo === "lei" ? [...new Set(base.map((i) => normaDeRef(i.referencia) || "Outros"))] : [];
   // Default do escopo: lei escolhida → lei ativa do leitor → 1ª lei (evita nome vazio ao vir da biblioteca).
   const leiSel = tipo === "lei" ? (S.estudarLeiSel || S.leiAtiva.lei || normas[0] || null) : null;
   // Seções (níveis 1–3) da lei escolhida, em ordem do documento.
   const secMap = new Map();
   if (tipo === "lei") for (const i of base) {
-    if (leiSel && leiSel !== "todas" && normaDeRef(i.referencia) !== leiSel) continue;
+    if (leiSel && leiSel !== "todas" && (normaDeRef(i.referencia) || "Outros") !== leiSel) continue;
     for (const n of i.estrutura || []) if (n.nivel <= 3) { const k = n.rotulo + "|" + (n.titulo || ""); if (!secMap.has(k)) secMap.set(k, { ...n, k }); }
   }
   const secoes = [...secMap.values()];
   // Conjunto REAL do escopo (para os contadores dos cards e para a IA).
   const artRange = parseIntervaloArt(S.estudarArtFiltro);
-  const noEscopoSemTema = (i) => (!leiSel || leiSel === "todas" || normaDeRef(i.referencia) === leiSel)
+  const noEscopoSemTema = (i) => (!leiSel || leiSel === "todas" || (normaDeRef(i.referencia) || "Outros") === leiSel)
     && (!S.estudarSecaoSel || (Array.isArray(i.estrutura) && i.estrutura.some((n) => n.rotulo + "|" + (n.titulo || "") === S.estudarSecaoSel)))
     && (!artRange || (() => { const nn = numArtigo(i.referencia); return nn >= artRange.de && nn <= artRange.ate; })());
   const noEscopo = (i) => S.estudarSoItem[tipo] ? i.id === S.estudarSoItem[tipo] : (noEscopoSemTema(i) && (!S.estudarTemaSel || (Array.isArray(i.temas) && i.temas.includes(S.estudarTemaSel))));

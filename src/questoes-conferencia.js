@@ -507,8 +507,10 @@ export function trocarLetras(texto, ordem) {
   const t = String(texto || "");
   if (!t || !Array.isArray(ordem)) return t;
   const nova = (l) => { const ant = LETRAS.indexOf(l.toUpperCase()); const n = ordem.indexOf(ant); return ant < 0 || n < 0 ? l : (l === l.toUpperCase() ? LETRAS[n] : LETRAS[n].toLowerCase()); };
-  return t.replace(/\b(alternativas?|op[çc][ãa]o|op[çc][õo]es|letras?|itens?|assertivas?)((?:\s*(?:,|e|ou)?\s*["«(]?[A-Ea-e]\b[»")]?)+)/g, (m, palavra, resto) =>
-    palavra + resto.replace(/([A-Ea-e])\b/g, (x, l) => (LETRAS.indexOf(l.toUpperCase()) < ordem.length ? nova(l) : l)));
+  // Auditoria F70–F72 (L5): minúscula só conta como letra seguida de «)» («alternativa a)»). Antes, «A alternativa a ser
+  // marcada» virava «alternativa b ser marcada» (o artigo «a» lido como a letra A).
+  return t.replace(/\b([Aa]lternativas?|[Oo]p[çc][ãa]o|[Oo]p[çc][õo]es|[Ll]etras?|[Ii]tens?|[Aa]ssertivas?)((?:\s*(?:,|e|ou)?\s*["«(]?(?:[A-E]\b|[a-e](?=\)))[»")]?)+)/g, (m, palavra, resto) =>
+    palavra + resto.replace(/([A-E])\b|([a-e])(?=\))/g, (x, L1, l2) => { const l = L1 || l2; return LETRAS.indexOf(l.toUpperCase()) < ordem.length ? nova(l) : l; }));
 }
 
 // ---------- lote ----------

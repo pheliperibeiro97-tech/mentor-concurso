@@ -138,6 +138,11 @@ t("textoDaExplicacao de v2 adulterado não mostra complemento", !/Complemento/.t
   t("origem: título até 100", o.fontes.every((f) => f.titulo.length <= MAX_TITULO_ORIGEM));
   t("origem: texto dos trechos não é gravado", !JSON.stringify(o).includes("texto secreto"));
   t("origem geral quando a resposta é só conhecimento geral", origemDaResposta({ res, soGeral: true }).modo === "geral");
+  // Auditoria R2 (L-N4): a resposta com busca na web volta reaberta como web, com os links (só https).
+  const ow = origemDaResposta({ res, web: [{ titulo: "Planalto", uri: "https://www.planalto.gov.br/x" }, { titulo: "ruim", uri: "javascript:alert(1)" }] });
+  t("origem web: modo web e só o link https", ow.modo === "web" && ow.web.length === 1 && ow.web[0].uri.startsWith("https://"));
+  t("origem web sobrevive ao saneamento (disco/nuvem)", origemValida(JSON.parse(JSON.stringify(ow))).web.length === 1 && origemValida({ modo: "web", fontes: [], web: [{ titulo: "x", uri: "http://inseguro" }] }).web.length === 0);
+  t("sem web, nada muda (sem a chave web)", !("web" in origemDaResposta({ res })));
   t("origem geral sem trechos", origemDaResposta({ res: [] }).modo === "geral");
   t("origem esclarecimento sem fontes", (() => { const e = origemDaResposta({ res, esclarecimento: true }); return e.modo === "esclarecimento" && !e.fontes.length; })());
   t("origemValida recusa lixo", origemValida(null) === null && origemValida({ modo: "x" }) === null && origemValida("material") === null);

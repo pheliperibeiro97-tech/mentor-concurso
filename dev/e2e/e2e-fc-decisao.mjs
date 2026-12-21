@@ -86,7 +86,7 @@ const disparar = (expr) => p.evaluate(([e, ids]) => {
     .then((r) => { window.__fc = { n: Array.isArray(r) ? r.length : -1 }; }, (err) => { window.__fc = { erro: (err && err.code) || String(err) }; });
 }, [expr, ids]);
 const desfecho = async () => { await p.waitForFunction(() => window.__fc, null, { timeout: 15000 }).catch(() => {}); return p.evaluate(() => window.__fc); };
-const janela = async () => { await p.waitForSelector(".fc-decisao", { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); return j ? { txt: j.innerText.replace(/\s+/g, " "), botoes: [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")) } : null; }); };
+const janela = async () => { await p.waitForSelector(".fc-decisao", { timeout: 15000 }).catch(() => {}); return p.evaluate(() => { const j = document.querySelector(".fc-decisao"); if (j) j.querySelectorAll("details.fc-decisao-det").forEach((d) => { d.open = true; }); /* V9: o detalhe vem recolhido; o aluno abre «Ver detalhes», lê e fecha */ if (!j) return null; const r = { txt: j.innerText.replace(/\s+/g, " "), botoes: [...j.querySelectorAll("[data-v]")].map((b) => b.getAttribute("data-v")) }; j.querySelectorAll("details.fc-decisao-det").forEach((d) => { d.open = false; }); return r; }); };
 const escolher = (v) => p.click(`.fc-decisao [data-v="${v}"]`);
 const fecharEstudio = async () => { for (let k = 0; k < 3 && (await p.locator(".modal-overlay, .janela-fluxo, [role=dialog]").count()); k++) { await p.keyboard.press("Escape"); await p.waitForTimeout(250); } };
 

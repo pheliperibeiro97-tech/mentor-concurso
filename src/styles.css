@@ -502,6 +502,14 @@ button, input, select, textarea { font-family: inherit; }
   font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--text-2); padding: 2px 4px; }
 .tb-perfil-atual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-mais.tb-perfil > summary .ico { flex: none; }
+/* Frente 72 (ensaio de uso real): cargo longo («Juiz de Direito Substituto — TJSP») passava da largura da gaveta e
+   o fim («SP ⌄») aparecia no canto da tela com a gaveta fechada. O seletor cabe no espaço da marca e encurta com «…». */
+.brand-txt { min-width: 0; flex: 1 1 auto; }
+.doc-mais.tb-perfil--lateral { max-width: 100%; min-width: 0; }
+.doc-mais.tb-perfil--lateral > summary { max-width: 100%; }
+/* Na gaveta (fundo escuro), a cor do topo (--text-2) sumia: usa o tom de apoio da barra lateral. */
+.doc-mais.tb-perfil--lateral > summary { color: var(--side-sub); }
+.doc-mais.tb-perfil--lateral > summary:hover { color: var(--side-text-soft); }
 /* No dedo, 18px de altura não é alvo — a diretriz do projeto é ~40px. E no drawer o menu
    tem de caber na largura da tela, não na do padrão de desktop. */
 @media (pointer: coarse), (max-width: 640px) {
@@ -950,7 +958,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .ob-steps { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 8px; }
 .ob-steps .done { color: var(--success); }
 .ob-steps .atual { color: var(--primary); font-weight: var(--fw-medium); }
-.ob-final { display: flex; justify-content: space-between; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
+.ob-final { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
 /* Onda 6 (A16): passo a passo da chave grátis no primeiro acesso. */
 .ob-chave-passos { list-style: none; margin: 22px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ob-chave-passos li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border);
@@ -967,13 +975,13 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .ob-chave-pe { margin: 4px 2px 0; }
 .ob-ia-ok { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--success); }
 .ob-ia-ok svg { width: 18px; height: 18px; }
-.ob-final-ia { align-items: center; gap: 16px; }
+.ob-sem-ia-linha { margin: 10px 0 0; text-align: right; }
 .ob-sem-ia { font-size: var(--fs-sm); color: var(--muted); }
 @media (max-width: 560px) {
   .ob-chave-passos li { flex-wrap: wrap; align-items: flex-start; gap: 10px 12px; padding: 12px 14px; }
   .ob-chave-tx { flex: 1 1 calc(100% - 44px); }
   .ob-chave-passos li > .btn { margin-left: 40px; }
-  .ob-final-ia { flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+  .ob-sem-ia-linha { text-align: center; }
 }
 
 /* ===== Onboarding: etapa "Montar seu plano" (áreas) ===== */
@@ -2077,7 +2085,9 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .erro-detalhe { margin-top: 10px; }
 .duvida-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .duvida-row input { flex: 1; min-width: 180px; margin: 0; }
-.ia-comentario { margin-top: 10px; padding: 10px 10px 10px 12px; background: var(--bg-amarelo); border: 1px solid #fde68a; border-radius: 8px;
+/* Auditoria F70–F72 (V2): o comentário da IA é conteúdo de ensino, não aviso — fundo neutro e a barra da IA à
+   esquerda (era o amarelo de alerta, com borda amarela). O amarelo fica para a discordância da segunda leitura. */
+.ia-comentario { margin-top: 10px; padding: 10px 10px 10px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
   position: relative; overflow: hidden; text-align: left; /* frente 63: o cartão do flashcard centraliza; a explicação não */ }
 .ia-coment-base { font-size: .8em; color: var(--muted); margin-top: 4px; }
 .ia-comentario::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ai-grad); }
@@ -2367,6 +2377,12 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .erro-duvida { margin-top: 8px; font-style: italic; color: var(--muted); }
 .erro-manual { border-left: 3px solid var(--primary); }
 .erro-coment-edit { margin-top: 10px; }
+/* Auditoria G2: a nota do aluno no erro manual, sem o selo da IA. */
+.erro-nota-aluno { margin-top: 8px; }
+/* mesmo rótulo de «Sua anotação» da peça da questão (.pr-anot-rot > span) */
+.erro-nota-rot { display: block; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.erro-nota-aluno p { padding: 9px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.erro-nota-aluno p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .erro-coment-edit textarea { margin-top: 0; }
 .add-coment { display: inline-block; margin-top: 8px; font-size: var(--fs-xs); }
 .ia-comentario .lnk { font-size: var(--fs-xs); margin-top: 4px; display: inline-block; }
@@ -4464,6 +4480,18 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-linha.dia-folga .dia-conteudo { flex-direction: row; align-items: center; gap: 14px; }
 .folga-rotulo { font-weight: var(--fw-medium); color: var(--text-2); }
 .dia-folga-btn { font-size: var(--fs-xs); }
+/* Frente 72: tarefas com dia depois desta semana (a grade é só a semana corrente). */
+.plan-depois { margin: 14px 0 4px; padding-top: 4px; }
+.plan-depois-h { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--fs-sm, 0.9rem); font-weight: var(--fw-semibold, 600); color: var(--text); }
+.plan-depois-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.plan-depois-it { display: flex; align-items: center; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.plan-depois-it .missao-check { flex: none; margin: 0; }
+/* R2 (V-N4): os mesmos botões de ícone das tarefas da semana (escolher outro dia e remover). */
+.plan-depois-acoes { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.plan-depois-it:last-child { border-bottom: 0; }
+.plan-depois-dia { flex: none; width: 76px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.plan-depois-tit { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.plan-depois-min { flex: none; color: var(--muted); font-size: 0.85rem; }
 .rotina-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 .concluidas-head .lnk { font-weight: var(--fw-medium); color: var(--muted); }
@@ -4633,14 +4661,23 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .chat-fonte-curta .chat-acao-btns { flex-wrap: wrap; }
 .chat-fonte-curta-t { color: var(--text); font-weight: var(--fw-medium); }
 /* Janela de decisão das telas (fc-decisao.js): opções em coluna, cada uma com o que faz */
-.fc-decisao { max-width: 520px; }
+.fc-decisao { max-width: 520px; max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; } /* «Ver detalhes» aberto num celular pequeno: rola dentro da tela, sem cortar topo nem botões */
 /* Janela aberta: nenhum aviso sobre ela. O «Gerando…» some (a geração espera a escolha) e os demais vão para o topo. */
 body:has(.modal-overlay > .fc-decisao) #toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
 body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .fc-decisao .modal-msg { display: flex; gap: 8px; align-items: flex-start; font-weight: var(--fw-semibold); }
 .fc-decisao .modal-msg .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--warn-ink, var(--muted)); }
 .fc-decisao-tx { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+/* Auditoria F70–F72 (V9): o detalhe técnico (o que foi descartado e por quê) fica recolhido; no celular ocupava metade da janela. */
 .fc-decisao-det { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+/* R2 (V-N3): sem o triângulo nativo; seta do app que gira ao abrir, como os outros detalhes recolhidos. */
+.fc-decisao-det > summary { cursor: pointer; width: fit-content; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.fc-decisao-det > summary::-webkit-details-marker { display: none; }
+.fc-decisao-det > summary svg { width: 13px; height: 13px; transition: transform var(--dur-1, .15s); }
+.fc-decisao-det[open] > summary svg { transform: rotate(90deg); }
+.fc-decisao-det > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+.fc-decisao-det > summary:hover { color: var(--text-2); }
+.fc-decisao-det > p { margin: 6px 0 0; }
 .fc-decisao-opcoes { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .fc-decisao-opcoes .btn { justify-content: center; text-align: left; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; white-space: normal; }
 .fc-decisao-opcoes .btn small { font-weight: var(--fw-regular); font-size: var(--fs-xs); opacity: 0.85; }
@@ -4724,6 +4761,9 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .toast.show { opacity: 1; transform: translateY(0) scale(1); }
 .toast-erro { background: var(--toast-danger); border-color: rgba(255,255,255,0.12); }
 .toast-ok { background: var(--toast-bg); }
+/* Auditoria F70–F72 (V6): aviso que não é sucesso nem erro (espera do Google, questões de prova deixadas de fora). */
+.toast-info { background: var(--toast-bg); }
+.toast-info::before { content: "i"; font-weight: var(--fw-bold); display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid rgba(255,255,255,.7); border-radius: 50%; font-size: 11px; line-height: 1; flex: none; }
 /* Fonte recusada antes de chamar a IA (ui.js › mostrarRecusa): informa, não alarma. */
 .nota-recusa { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn-line); border-radius: var(--radius-sm); }
 .nota-recusa:empty { display: none; }
@@ -4905,7 +4945,7 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 [data-tema="escuro"] .nivel-difícil, [data-tema="escuro"] .nivel-dificil { background: var(--danger-soft); }
 [data-tema="escuro"] .nivel-muito-difícil, [data-tema="escuro"] .nivel-muito-dificil { background: var(--danger-soft); color: var(--danger); }
 [data-tema="escuro"] .nivel-avançada, [data-tema="escuro"] .nivel-avancada { background: var(--tint-violet-bg, rgba(139, 92, 246, 0.18)); color: var(--tint-violet-ink, #c4b5fd); }
-[data-tema="escuro"] .ia-comentario { border-color: rgba(251,191,36,0.35); }
+
 /* Telas de estudo/prática */
 [data-tema="escuro"] .ls-item.ls-memoria { background: linear-gradient(90deg, rgba(139,92,246,0.12), var(--surface) 70%); border-left-color: #a78bfa; }
 [data-tema="escuro"] .trib-tag { border-color: var(--primary); }
@@ -6271,8 +6311,11 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   .fc-atalhos,
   .alt-key,
   .paleta-rodape,
+  .fq-exib-tit kbd,
   .cmdbar-kbd { display: none !important; }
 }
+/* Auditoria F70–F72 (V11): a largura do foco só muda algo em tela grande; abaixo de 700 px, some do painel. */
+@media (max-width: 699px) { .fq-exib-largura { display: none !important; } }
 
 /* ===== CELULAR: reduzir tamanhos para não parecer "desktop encolhido" ===== */
 @media (max-width: 560px) {
@@ -7733,11 +7776,29 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
 /* Uma janela aberta A PARTIR do leitor (o Estúdio do «Gerar») vem depois dele no <body>: o leitor
    desce abaixo dela (as janelas de fluxo moram em z-modal − 10) e volta quando ela fecha. */
 .leitor-ov:has(~ .mm-overlay) { z-index: calc(var(--z-modal) - 20); }
+.leitor-ov.leitor-cheia { padding: 0; }
+.leitor-cheia .leitor { max-width: none; height: 100dvh; border-radius: 0; box-shadow: none; }
+/* Na tela cheia o espaço a mais vai para a página: o painel de notas fica do tamanho de sempre. */
+@media (min-width: 761px) { .leitor-cheia .leitor-corpo { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 440px); } }
+/* Auditoria R2 (M-N2): no modo Texto a linha não passa de ~80 caracteres (167 em 1920 px cansava a leitura); a
+   coluna fica no centro e a rolagem continua na borda. O PDF usa toda a largura (o zoom decide). */
+.leitor-cheia .leitor-texto { padding-inline: max(24px, calc((100% - 80ch) / 2)); }
+/* Auditoria R2 (L-N7): tablet em pé (761–1023 px) na tela cheia: as notas viram aba, como no celular, e a página
+   fica com a largura toda (antes ganhava só 48 px). */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .leitor-cheia .leitor-corpo { grid-template-columns: 1fr; }
+  .leitor-cheia .leitor-corpo.aba-texto .leitor-notas, .leitor-cheia .leitor-corpo.aba-notas .leitor-texto, .leitor-cheia .leitor-corpo.aba-notas .leitor-pdf { display: none; }
+  .leitor-cheia .leitor-notas { border-left: 0; }
+  .leitor-cheia .leitor-abas { display: inline-flex; gap: 4px; }
+  .leitor-cheia .leitor-abas button { border: 1px solid var(--border, rgba(0,0,0,.15)); background: transparent; color: inherit; border-radius: 999px; padding: 3px 10px; }
+  .leitor-cheia .leitor-abas button.on { background: var(--soft, rgba(29,78,216,.1)); font-weight: 600; }
+}
 .leitor { width: 100%; max-width: 1400px; margin: 0 auto; height: 96vh; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 .leitor-topo { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border, rgba(0,0,0,.1)); }
 .leitor-titulo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .leitor-pag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .leitor-abas { display: none; }
+.leitor-abas button { white-space: nowrap; } /* «Notas (0)» não quebra em duas linhas */
 .leitor-corpo { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); min-height: 0; }
 .leitor-texto { overflow: auto; padding: 18px 24px; color: var(--text); white-space: pre-wrap; line-height: 1.7; font-size: 1.02rem; outline: none; }
 .leitor-notas { overflow: auto; padding: 14px 16px; border-left: 1px solid var(--border, rgba(0,0,0,.1)); background: var(--surface-2); }
@@ -9665,6 +9726,7 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .leitor-pdf-msg > .ico { width: 28px; height: 28px; color: var(--muted); }
 .leitor-nota-rot { display: block; }
 @media (max-width: 760px) {
+  .leitor-cheia-btn { display: none; } /* no celular o leitor já ocupa a tela toda */
   .leitor-topo { flex-wrap: wrap; row-gap: 8px; }
   .leitor-modo { order: 5; }
   .leitor-pdf { padding: 8px; }
@@ -10475,11 +10537,18 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 #chat-panel .chat-envio-resumo { margin-top: 6px; }
 #chat-panel .chat-envio-resumo summary { cursor: pointer; }
 #chat-panel .chat-envio-resumo p { margin: 4px 0 0; padding: 6px 8px; border-left: 2px solid var(--border); color: var(--text-2); overflow-wrap: anywhere; }
-/* Rodapé «Enviado ao Google»: uma linha; abrir mostra a lista do que saiu. */
-#chat-panel .chat-envio summary { cursor: pointer; list-style: none; }
-#chat-panel .chat-envio summary::-webkit-details-marker { display: none; }
-#chat-panel .chat-envio summary svg { width: 12px; height: 12px; vertical-align: -2px; }
-#chat-panel .chat-envio summary:focus-visible, #chat-panel .chat-envio-info summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+/* Rodapé da resposta (V7): UMA linha recolhida; abrir mostra a origem, os trechos e o que foi ao Google. */
+#chat-panel .chat-det-resp > summary { cursor: pointer; list-style: none; width: fit-content; }
+#chat-panel .chat-det-resp > summary::-webkit-details-marker { display: none; }
+#chat-panel .chat-det-resp > summary:hover { color: var(--text-2); }
+#chat-panel .chat-det-resp > summary svg { width: 12px; height: 12px; vertical-align: -2px; }
+#chat-panel .chat-det-resp[open] > summary { margin-bottom: 4px; }
+#chat-panel .chat-det-resp > p { margin: 6px 0 0; color: var(--text-2); }
+#chat-panel .chat-det-resp p svg { width: 12px; height: 12px; vertical-align: -2px; }
+#chat-panel .chat-envio-bloco { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border); }
+#chat-panel .chat-envio-tit { margin: 0; color: var(--text-2); }
+#chat-panel .chat-det-resp > summary + .chat-envio-bloco { margin-top: 4px; padding-top: 0; border-top: 0; }
+#chat-panel .chat-det-resp > summary:focus-visible, #chat-panel .chat-envio-info summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
 #chat-panel .chat-envio-lista { margin: 6px 0 2px; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-2); }
 #chat-panel .chat-envio-lista b { color: var(--text); font-weight: var(--fw-semibold); }
 /* Na saudação: o mesmo conteúdo, antes do 1º envio. */
@@ -11091,8 +11160,10 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .pr-compor { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--border); }
 .pr-msgs:empty + .pr-compor, .pr-conversa-topo + .pr-compor { border-top: 0; }
 .pr-campo { flex: 1; min-height: 38px; max-height: 240px; resize: none; margin: 0; line-height: 1.45; padding: 8px 10px; }
-.pr-enviar { flex: none; height: 38px; width: 38px; padding: 0; justify-content: center; }
-.pr-enviar .ico { width: 16px; height: 16px; }
+.pr-enviar, .pr-parar { flex: none; height: 38px; width: 38px; padding: 0; justify-content: center; }
+.pr-parar { width: auto; padding: 0 12px; gap: 6px; border: 1px solid var(--border); color: var(--text-2); }
+.pr-parar:hover { color: var(--danger, #b42318); border-color: color-mix(in srgb, var(--danger, #b42318) 40%, var(--border)); }
+.pr-enviar .ico, .pr-parar .ico { width: 16px; height: 16px; }
 /* Sua anotação: campo leve, sem cara de formulário; cresce com o texto. */
 .pr-anot-rot { display: flex; flex-direction: column; gap: 4px; margin: 0; }
 .pr-anot-rot > span { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -11205,3 +11276,20 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .fq-exib-seg .seg-btn:hover { color: var(--text); }
 .fq-exib-seg .seg-btn.is-on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-d); font-weight: var(--fw-semibold, 600); }
 [data-tema="escuro"] .fq-exib-seg .seg-btn.is-on { color: var(--primary-l); }
+
+/* Auditoria F70–F72 (V4): opções de marcar da aba IA. Era flex em linha + .inline, que no celular quebrava
+   (flex-wrap) e deixava a caixa sozinha numa linha com o texto embaixo. Grade de duas colunas: caixa e texto. */
+.cfg-opcao { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; margin: 4px 0 2px; font-weight: 400; cursor: pointer; }
+.cfg-opcao > input[type="checkbox"] { margin: 3px 0 0; }
+
+/* Rodapé de metadados do comentário (V1): uma linha discreta em vez de três avisos. */
+.pr-coment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px; font-size: var(--fs-xs, 12px); color: var(--muted); }
+.pr-coment-meta .is-ok { display: inline-flex; align-items: center; gap: 4px; }
+.pr-coment-meta .ico { width: 12px; height: 12px; color: var(--primary); }
+
+/* Simulado: devolutiva do Mentor (auditoria R2, V-N1): blocos com respiro; o título de cada parte em linha própria. */
+.sim-devolutiva { line-height: 1.6; }
+.sim-dev-bloco + .sim-dev-bloco { margin-top: 14px; }
+.sim-dev-bloco > b:first-child { display: inline-block; margin-bottom: 2px; color: var(--text); }
+.sim-dev-bloco ul, .sim-dev-bloco ol { margin: 6px 0 0; padding-left: 20px; }
+.sim-dev-bloco li + li { margin-top: 4px; }

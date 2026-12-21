@@ -72,7 +72,7 @@ const conteudo = (p) => p.locator("#content");
   const semana = await p.evaluate(() => { const s = window.app.store; return { meta: s.metas().feitoSemanaMin, res: Math.round(s.resumoSemana().tempoSeg / 60) }; });
   ok("Meta semanal e resumo usam a mesma semana (segunda até hoje)", semana.meta === semana.res, `${semana.meta} × ${semana.res} min`);
   const kpiSemana = await p.locator(".acp-kpis .sc-pilar").nth(2).locator(".sc-num").innerText();
-  ok("Indicador «Nesta semana» = resumo da semana", kpiSemana.trim() === (await p.evaluate(() => { const m = Math.round(window.app.store.resumoSemana().tempoSeg / 60); return m < 60 ? `${m}min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") + "min" : ""}`; })), kpiSemana);
+  ok("Indicador «Nesta semana» = resumo da semana", kpiSemana.trim() === (await p.evaluate(async () => (await import("/src/util.js")).fmtTempoCurto(window.app.store.resumoSemana().tempoSeg))), kpiSemana);
   // Reta final no indicador da prova
   ok("Prova na reta: selo «Reta final» e link para o Planejamento", (await p.locator(".sc-prova .sc-reta").innerText()).includes("Reta final") && (await p.locator('.sc-prova [data-action="ir-reta"]').count()) === 1);
   // Nenhum controle do sistema, com tudo aberto e o painel de filtros aberto

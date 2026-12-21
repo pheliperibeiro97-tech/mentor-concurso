@@ -49,7 +49,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   const { ctx, p, erros } = await sessao();
   await ir(p, "mentor");
   ok("chat fechado ao abrir o Mentor (sem coluna ancorada)", await st(p, () => { const c = document.getElementById("chat-panel"); return c.classList.contains("oculto") && !c.classList.contains("ancorado"); }));
-  ok("subtítulo com a data da proposta e a próxima", (await txt(p, ".mt-sub")) === "Proposta de segunda, 7/12 · a próxima sai na segunda, 14/12", await txt(p, ".mt-sub"));
+  ok("subtítulo com a data da proposta e quando atualiza (análise diária)", (await txt(p, ".mt-sub")) === "Proposta de segunda, 7/12 · atualizo sozinho hoje", await txt(p, ".mt-sub"));
   const ind = await p.locator(".mt-ind > div").allInnerTexts();
   ok("acerto com a amostra: 61% em 119 questões", /61%/.test(ind[1]) && /em 119 questões/.test(ind[1]), ind[1].replace(/\n/g, " | "));
   ok("revisões vencidas: 3, a mais antiga desde quinta", /^Revisões vencidas\n3\na mais antiga desde quinta/.test(ind[2]), ind[2].replace(/\n/g, " | "));
@@ -120,7 +120,29 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   ok("flashcards no baralho de Civil, com o item trocado e selo de origem", fcs.every((x) => x.ok && x.sel === "amarelo") && fcs[0].f === "Frente nova, trocada pela IA", JSON.stringify(fcs));
   ok("proposta encerrada e resultado na tela", (await st(p, () => window.app.store.get().config.mentorPlano)) === null && /13 itens aplicados\. 4 em Planejamento · 4 em Flashcards · Direito Civil/.test(await txt(p, ".mt-resultado")), await txt(p, ".mt-resultado"));
   ok("histórico: tarefa tirada registrada como não seguida", await st(p, () => { const r = window.app.store.recomendacoesComEficacia(); return r.some((x) => /Simulado curto/.test(x.titulo) && x.decisao === "recusada") && r.some((x) => /teoria/.test(x.titulo) && x.decisao === "seguida"); }));
-  ok("sem proposta: convite para analisar", /Ainda sem proposta/.test(await txt(p, ".mt-prop")) && (await p.locator('.mt-prop [data-action="analisar"]').count()) === 1);
+  // Auditoria F70–F72 (V3): depois de aplicar, a tela diz que aplicou (não «Ainda sem proposta») e há UM botão de análise.
+  ok("aplicada: card e subtítulo dizem isso, um só botão de análise", /13 itens entraram/.test(await txt(p, ".mt-prop")) && !/Ainda sem proposta/.test(await txt(p, "#content")) && /Proposta aplicada hoje/.test(await txt(p, ".mt-sub")) && (await p.locator('[data-action="analisar"]').count()) === 1 && (await p.locator('.mt-prop [data-action="analisar"]').count()) === 0, (await txt(p, ".mt-sub")) + " | " + (await txt(p, ".mt-prop")));
+  for (const [w, h, tema] of [[1366, 860, "claro"], [390, 844, "escuro"]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate((t) => window.app.store.setConfig({ tema: t }), tema); await p.waitForTimeout(300);
+    await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path: path.join(OUT, `v3-mentor-aplicado-${w}-${tema}.png`) });
+  }
+  await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" }));
+  // Frente 72: o resultado diz os dias das tarefas e leva até elas.
+  ok("resultado diz os dias das tarefas e oferece vê-las", /Tarefas para [^.]*10\/12[^.]*11\/12/.test(await txt(p, ".mt-resultado")) && (await p.locator('[data-action="mt-ver-tarefas"]').count()) === 1, await txt(p, ".mt-resultado"));
+  await p.click('[data-action="mt-ver-tarefas"]'); await p.waitForTimeout(800);
+  ok("«Ver as tarefas» abre o Planejamento com a tarefa à vista", (await st(p, () => location.hash + "|" + (document.querySelector("#content") || {}).innerText)).includes("teoria"), await st(p, () => location.hash));
+  // Tarefa de OUTRA semana (domingo: o Mentor agenda para segunda): a grade não a mostra; abre na Lista.
+  const idProx = await st(p, () => window.app.store.addMissao({ titulo: "Tarefa da semana que vem (F72)", data: "2026-12-15" }).id);
+  await p.evaluate((id) => window.app.navigate("planejamento", { focoMissaoId: id }), idProx); await p.waitForTimeout(800);
+  ok("tarefa de outra semana: aparece em «Depois desta semana», com o dia, e o foco vai até ela", await st(p, (id) => { const it = document.querySelector(`.plan-depois [data-foco-id="${id}"]`); return !!it && /Ter 15\/12/.test(it.textContent) && /Tarefa da semana que vem/.test(it.textContent) && !!document.querySelector('[data-action="ver-semana"].on'); }, idProx), await txt(p, ".plan-depois"));
+  await p.locator(".plan-depois").scrollIntoViewIfNeeded().catch(() => {}); await p.screenshot({ path: path.join(OUT, "f72-plan-depois-1366-claro.png") });
+  await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => window.app.store.setConfig({ tema: "escuro" })); await p.waitForTimeout(400);
+  await p.locator(".plan-depois").scrollIntoViewIfNeeded().catch(() => {}); await p.screenshot({ path: path.join(OUT, "f72-plan-depois-390-escuro.png") });
+  ok("«Depois desta semana» no celular sem rolagem lateral", await st(p, () => document.documentElement.scrollWidth <= window.innerWidth + 2));
+  await p.setViewportSize({ width: 1366, height: 860 }); await p.evaluate(() => window.app.store.setConfig({ tema: "claro" })); await p.waitForTimeout(300);
+  // Auditoria F70–F72 (L11): na lista de depois desta semana dá para concluir a tarefa.
+  await p.locator(`.plan-depois [data-foco-id="${idProx}"] .missao-check`).click(); await p.waitForTimeout(500);
+  ok("«Depois desta semana»: concluir pela caixa tira a tarefa da lista", await st(p, (id) => !!window.app.store.get().missoes.find((m) => m.id === id).concluida && !document.querySelector(`.plan-depois [data-foco-id="${id}"]`), idProx));
   ok("computador: sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }
@@ -178,7 +200,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   await p.waitForSelector(".chat-msg.bot >> text=Resposta simulada", { timeout: 15000 }); await p.waitForTimeout(300);
   const comEtiqueta = pedidos.slice(n0).find((x) => x.u.includes("streamGenerateContent"));
   ok("com a etiqueta: a proposta resumida vai na mensagem", !!comEtiqueta && /propostaEmConversa/.test(comEtiqueta.corpo) && /Proposta da semana com 14 itens/.test(comEtiqueta.corpo));
-  ok("rodapé «Enviado ao Google» cita a proposta", /a proposta resumida/.test(await p.locator(".chat-envio summary").last().innerText()));
+  ok("rodapé «Enviado ao Google» cita a proposta", /a proposta resumida/.test(await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); if (!d) return ""; d.open = true; const t = d.querySelector(".chat-envio-tit"); return t ? t.innerText : ""; })));
   await p.click(".chat-assunto-x"); await p.waitForTimeout(250);
   ok("× tira a etiqueta e avisa na conversa", (await p.locator(".chat-assunto").isHidden()) && /Parei de enviar a proposta desta semana/.test(await p.locator("#chat-msgs").innerText()));
   n0 = pedidos.length;
@@ -186,7 +208,7 @@ const contar = (p) => st(p, () => { const s = window.app.store.get(); return { m
   await p.waitForFunction(() => document.querySelectorAll(".chat-msg.bot:not(.chat-pensando)").length >= 3 && [...document.querySelectorAll(".chat-msg.bot")].pop().innerText.includes("Resposta simulada"), null, { timeout: 15000 }); await p.waitForTimeout(300);
   const sem = pedidos.slice(n0).find((x) => x.u.includes("streamGenerateContent"));
   ok("sem a etiqueta: nenhuma proposta nem plano antigo vai", !!sem && !/propostaEmConversa|ultimoPlano|Proposta da semana com/.test(sem.corpo), sem ? ((sem.corpo.match(/.{0,80}(propostaEmConversa|ultimoPlano|Proposta da semana com).{0,80}/) || [""])[0]) : "sem pedido");
-  ok("rodapé sem a proposta", !/a proposta resumida/.test(await p.locator(".chat-envio summary").last().innerText()));
+  ok("rodapé sem a proposta", !/a proposta resumida/.test(await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); if (!d) return ""; d.open = true; const t = d.querySelector(".chat-envio-tit"); return t ? t.innerText : ""; })));
   ok("sem erros de página", !erros.length, erros.join(" | "));
   await ctx.close();
 }

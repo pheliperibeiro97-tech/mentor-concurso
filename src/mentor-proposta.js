@@ -52,11 +52,22 @@ export const ajustesDe = (plano) => {
   const a = (plano && plano.ajustes) || {};
   return { fora: a.fora || {}, dias: a.dias || {}, baralho: a.baralho || null, porque: a.porque || {} };
 };
-export function comAjuste(plano, mudar) {
+// `doAluno`: o ajuste é trabalho do aluno (tirar, mudar o dia, trazer de volta). O que o APP faz sozinho (tirar as
+// repetidas da agenda) e a escolha do baralho não marcam a proposta como mexida (auditoria R2, L-N1).
+export function comAjuste(plano, mudar, { doAluno = true } = {}) {
   const a = ajustesDe(plano);
   const novo = { fora: { ...a.fora }, dias: { ...a.dias }, baralho: a.baralho, porque: { ...a.porque } };
   mudar(novo);
-  return { ...plano, ajustes: novo };
+  return { ...plano, ajustes: novo, ...(doAluno ? { mexidaEm: new Date().toISOString() } : {}) };
+}
+// A proposta tem trabalho do aluno (tirou, mudou o dia, trouxe de volta, trocou um item)?
+// Auditoria F70–F72 (G1): a análise diária automática gravava por cima e esse trabalho sumia sem aviso.
+// R2 (L-N1): o item que o APP tirou (com «porque») e a escolha do baralho não contam: congelavam a análise do dia.
+export function propostaMexida(plano) {
+  if (!plano) return false;
+  if (plano.mexidaEm) return true;
+  const a = ajustesDe(plano);
+  return Object.keys(a.fora).some((k) => !a.porque[k]) || Object.keys(a.dias).length > 0;
 }
 
 // Dia efetivo da tarefa i: o que o aluno escolheu, senão o que a IA propôs; null = sem dia.
@@ -292,7 +303,7 @@ export function tirarRepetidas(plano, agenda, hojeISO) {
   if (!ks.length) return plano;
   return comAjuste(plano, (a) => {
     for (const [k, v] of ks) { a.fora[k] = true; a.porque[k] = `repete “${v.repete.titulo}”, já agendada para ${v.repete.rotulo}`; }
-  });
+  }, { doAluno: false });
 }
 // Tira do plano os itens i de um tipo (aplicados sozinhos pela autonomia) e reindexa os
 // ajustes desse tipo, para «missoes:3» continuar apontando a mesma tarefa.

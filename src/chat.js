@@ -152,8 +152,11 @@ export function montarChat(store, app) {
     if (!cs.length) return "";
     return `<div class="chat-vinc-recentes"><span class="chat-vinc-rot">${icone("message-square")} Conversas que você começou no estudo</span>${cs.map((c) => `<button type="button" class="chat-vinc-link" data-vinc-tipo="${esc(c.alvo.tipo)}" data-vinc-id="${esc(c.alvo.id)}"><b>${esc(ROTULO_ALVO[c.alvo.tipo] || "Conteúdo")}</b> ${esc(tituloDoAlvo(store, c.alvo.tipo, c.alvo.id))} <span class="muted">· ${c.mensagens.length}</span></button>`).join("")}</div>`;
   }
-  function vincular(tipo, id) {
-    vinculo = tipo && id ? { tipo, id } : null;
+  // `extra`: a ordem das alternativas e a escolha que o aluno VÊ (simulado embaralhado), lidas da peça na tela (L1).
+  let vinculoDaTela = false; // vinculado pelo botão flutuante, a partir da peça na tela: acompanha a próxima questão
+  function vincular(tipo, id, extra = null, daTela = false) {
+    vinculo = tipo && id ? { tipo, id, ...(extra || {}) } : null;
+    vinculoDaTela = !!(vinculo && daTela);
     renderVinculo();
     renderConversa();
   }
@@ -173,7 +176,9 @@ export function montarChat(store, app) {
     }
     if (document.querySelector(".mm-overlay")) return null; // janela aberta: o ícone da própria peça resolve
     const pecas = [...document.querySelectorAll(".pos-resp[data-pr-q]")].filter(visivel);
-    return pecas.length === 1 ? { tipo: "questao", id: pecas[0].dataset.prQ } : null;
+    if (pecas.length !== 1) return null;
+    const d = pecas[0].dataset;
+    return { tipo: "questao", id: d.prQ, ...(d.prOrdem ? { ordem: d.prOrdem.split(",").map(Number) } : {}), ...(d.prEscolha ? { escolha: Number(d.prEscolha) } : {}) };
   }
   const mesmo = (a, b) => !!a && !!b && a.tipo === b.tipo && String(a.id) === String(b.id);
   barraVinc.querySelector(".chat-vinculo-sair").addEventListener("click", () => { recusado = vinculo; vincular(null); input.focus(); });
@@ -183,17 +188,30 @@ export function montarChat(store, app) {
     const ul = document.createElement("div"); ul.className = "chat-msg user"; ul.textContent = q;
     const bot = document.createElement("div"); bot.className = "chat-msg bot"; bot.innerHTML = `<span class="chat-pensando">${icone("sparkles")} pensando…</span>`;
     if (msgs.querySelector(".chat-msg") && !store.conversaDe(alvo.tipo, alvo.id)) msgs.innerHTML = "";
-    msgs.append(ul, bot); msgs.scrollTop = msgs.scrollHeight;
+    // Auditoria F70–F72 (M1): «Parar» e prazo total (3 min), como na peça. Sem resposta, a pergunta volta ao campo.
+    const ctrl = new AbortController();
+    let motivo = "", nota = "";
+    const parar = document.createElement("p"); parar.className = "chat-nota chat-parar-linha";
+    parar.innerHTML = `<button class="lnk chat-parar">${icone("circle-stop")} Parar</button>`;
+    parar.querySelector(".chat-parar").addEventListener("click", () => { motivo = "aluno"; ctrl.abort(); });
+    // Auditoria R2 (M-N1): 3 min até o 1º pedaço; depois, só o silêncio (90 s sem pedaço novo) corta.
+    let prazo = setTimeout(() => { motivo = "prazo"; ctrl.abort(); }, 180000);
+    const renovar = () => { clearTimeout(prazo); prazo = setTimeout(() => { motivo = "silencio"; ctrl.abort(); }, 90000); };
+    msgs.append(ul, bot, parar); msgs.scrollTop = msgs.scrollHeight;
     try {
       let ult = 0;
-      const r = await store.perguntarNaConversa(alvo, q, { onChunk: (t) => { const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
+      const r = await store.perguntarNaConversa(alvo, q, { signal: ctrl.signal, onChunk: (t) => { renovar(); const agora = Date.now(); if (agora - ult < 60) return; ult = agora; bot.innerHTML = mdChat(t); msgs.scrollTop = msgs.scrollHeight; } });
       if (!r) bot.innerHTML = `<p class="chat-nota">A IA não respondeu agora. A sua pergunta ficou guardada; envie de novo em instantes.</p>`;
     } catch (e) {
-      console.error(e);
-      bot.innerHTML = `<p class="chat-nota">${esc(humanizarErroIA(e) || "A IA não respondeu agora.")}</p>`;
+      if (motivo !== "aluno") console.error(e);
+      nota = motivo === "aluno" ? "" : motivo === "silencio" ? "A resposta da IA parou no meio. A sua pergunta voltou para o campo: envie de novo daqui a pouco." : motivo === "prazo" ? "A IA está lenta agora e não respondeu em 3 minutos. A sua pergunta voltou para o campo: envie de novo daqui a pouco." : `${humanizarErroIA(e) || "A IA não respondeu agora."} A sua pergunta voltou para o campo.`;
+      if (!input.value.trim()) input.value = q;
     } finally {
+      clearTimeout(prazo);
+      parar.remove();
       vincEnviando = false;
       if (vinculo && vinculo.tipo === alvo.tipo && vinculo.id === alvo.id) renderConversaVinculada();
+      if (nota) { const n = document.createElement("p"); n.className = "chat-nota"; n.textContent = nota; msgs.append(n); msgs.scrollTop = msgs.scrollHeight; }
       window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: alvo }));
     }
   }
@@ -239,7 +257,9 @@ export function montarChat(store, app) {
   fab.addEventListener("click", () => {
     if (!panel.classList.contains("oculto")) return fechar();
     const t = alvoDaTela();
-    if (t && !mesmo(t, recusado) && !mesmo(t, vinculo)) vincular(t.tipo, t.id);
+    // Mesma questão já vinculada (pelo ícone da peça, por exemplo): só atualiza a ordem e a escolha vistas na tela.
+    if (t && mesmo(t, vinculo)) { vinculo = { ...vinculo, ordem: t.ordem, escolha: t.escolha }; vinculoDaTela = true; }
+    else if (t && !mesmo(t, recusado)) vincular(t.tipo, t.id, t, true);
     abrir();
   });
   panel.querySelector(".chat-x").addEventListener("click", fechar);
@@ -743,35 +763,44 @@ export function montarChat(store, app) {
         // então não leva rodapé de origem («Respondi com meu conhecimento geral…» era falso ali).
         const esclarecimento = MARCA_ESCLARECIMENTO.test(r.texto || "");
         const textoFinal = semMarcaEsclarecimento(r.texto || "");
-        let rodape, soGeral = false;
+        // V7 (auditoria F70/F72; decisão do usuário em 21/12/2026): o rodapé é UMA linha recolhida. Dentro
+        // dela, a origem da resposta (conhecimento geral, web), os trechos e o que foi enviado ao Google.
+        // Com apoio no material, a própria linha «Baseei-me em…» é a que abre. Os links da web ficam à vista.
+        let soGeral = false, visivel = "", rotulo = "Detalhes", abreOrigem = false;
+        const dentro = [];
         if (esclarecimento) {
-          rodape = "";
+          // só pediu esclarecimento: não respondeu nada, então não há origem a declarar
         } else if (webOn && !r.semWeb) {
-          rodape =
-            webHTML +
-            `<p class="chat-nota">${icone("bot")} ${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
-            (fontesHTML ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>` : "");
+          visivel = webHTML;
+          rotulo = "Busca na web · detalhes";
+          dentro.push(`<p>${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>`);
+          if (fontesHTML) dentro.push(`<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${res.length})</summary>${fontesHTML}</details>`);
         } else if (res.length && (soGeral = respostaSoDeConhecimentoGeral(textoFinal, res.length))) {
-          // Frente 62: só complemento e nenhuma citação [n] válida — a busca achou trechos, mas a resposta
-          // não veio deles. O rodapé diz isso, e os trechos continuam ali para conferir.
-          rodape =
-            `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
-            `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${res.length})</summary>${fontesHTML}</details>`;
+          // Frente 62: só complemento e nenhuma citação [n] válida: a busca achou trechos, mas a resposta
+          // não veio deles. O detalhe diz isso, e os trechos continuam ali para conferir.
+          rotulo = "Conhecimento geral · detalhes";
+          dentro.push(`<p>${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>`);
+          dentro.push(`<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${res.length})</summary>${fontesHTML}</details>`);
         } else if (res.length) {
-          rodape = `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descApoio}: toque para conferir</summary>${fontesHTML}</details>`;
+          abreOrigem = true;
+          dentro.push(fontesHTML);
         } else {
-          rodape = `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
+          rotulo = "Conhecimento geral · detalhes";
+          dentro.push(`<p>${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`);
         }
-        // Frente 70, Onda 1: «Buscar na web» ligada, mas a pesquisa não está disponível para a chave
-        // (o Gemini 3 não tem cota de pesquisa no plano grátis; chaves novas não têm o 2.5 Flash Lite).
+        // Frente 70, Onda 1: «Buscar na web» ligada, mas a pesquisa não está disponível para a chave.
         if (r.semWeb) atualizaWeb(); // o botão passa a dizer que a chave não tem pesquisa
-        if (r.semWeb && !esclarecimento) rodape = `<p class="chat-nota">${icone("globe")} A pesquisa na web não está disponível para a sua chave agora: respondi sem ela. Confira leis e prazos na fonte oficial.</p>` + rodape;
         // Transparência (Onda 2): "fora do treino" não quer dizer "não enviado". Diz o que saiu.
-        if (cfg.iaProvider === "gemini") rodape += notaEnvio(historico, res, { web: webOn && !r.semWeb, assuntoEnviado });
+        if (cfg.iaProvider === "gemini") dentro.push(notaEnvio(historico, res, { web: webOn && !r.semWeb, assuntoEnviado }));
+        // A busca ligada que não pôde ser usada é exceção, não rodapé de rotina: fica à vista.
+        if (r.semWeb && !esclarecimento) visivel = `<p class="chat-nota">${icone("globe")} A pesquisa na web não está disponível para a sua chave agora: respondi sem ela. Confira leis e prazos na fonte oficial.</p>` + visivel;
+        const rodape = visivel + (!dentro.length ? "" : abreOrigem
+          ? `<details class="chat-fontes-det chat-origem-det chat-det-resp"><summary>${icone("bot")} Baseei-me em ${descApoio}: toque para conferir</summary>${dentro.join("")}</details>`
+          : `<details class="chat-nota chat-det-resp"><summary>${icone("info")} ${rotulo}</summary>${dentro.join("")}</details>`);
         comecar(); // caso raro: resposta veio inteira sem chunks intermediários
         d.innerHTML = mdChat(textoFinal) + rodape;
         msgs.scrollTop = msgs.scrollHeight;
-        store.chatRegistrar("bot", textoFinal, { origem: origemDaResposta({ esclarecimento, soGeral, res }) });
+        store.chatRegistrar("bot", textoFinal, { origem: origemDaResposta({ esclarecimento, soGeral, res, web: webOn && !r.semWeb ? (r.fontesWeb || []) : null }) });
       } catch (e) {
         pensando.remove();
         if (!vivo()) { d.remove(); return; } // cancelada pela limpeza: nada é gravado
@@ -834,7 +863,7 @@ export function montarChat(store, app) {
       nTrechos ? plural(nTrechos, "trecho", "trechos") : "",
     ].filter(Boolean);
     const ult = resumo.pop();
-    return `<details class="chat-envio chat-nota muted"><summary>${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}. Ver o que foi</summary>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web, assunto: assuntoEnviado }))}${resumoEnviado ? `<details class="chat-envio-resumo"><summary>Ver o resumo enviado (${resumoEnviado.length} caracteres)</summary><p>${esc(resumoEnviado)}</p></details>` : ""}</details>`;
+    return `<div class="chat-envio-bloco"><p class="chat-envio-tit">${icone("send")} Enviado ao Google (Gemini): ${resumo.join(", ")} e ${ult}.</p>${htmlEnvio(itensEnvio(store, { nFalas, nAnt: nAnteriores, nTrechos, web, assunto: assuntoEnviado }))}${resumoEnviado ? `<details class="chat-envio-resumo"><summary>Ver o resumo enviado (${resumoEnviado.length} caracteres)</summary><p>${esc(resumoEnviado)}</p></details>` : ""}</div>`;
   }
 
   // O rotulo diz o que esta REALMENTE acontecendo. Antes era sempre "lendo seu material":
@@ -967,6 +996,26 @@ export function montarChat(store, app) {
     e.stopPropagation();
     fechar();
     document.querySelector("[data-tb-mentor]")?.focus();
+  });
+  // L1 (auditoria F70–F72): vinculado pela tela, o Assistente acompanha a questão que está na tela quando o aluno volta
+  // ao campo (antes, ficava na primeira até fechar e abrir o painel).
+  input.addEventListener("focus", () => {
+    if (!vinculoDaTela || vincEnviando) return;
+    const t = alvoDaTela();
+    if (t && mesmo(t, vinculo)) vinculo = { ...vinculo, ordem: t.ordem, escolha: t.escolha };
+    else if (t && !mesmo(t, recusado)) {
+      // Auditoria R2 (L-N6): a troca não é mais calada; o aluno vê que mudou e pode voltar à questão anterior (aí o
+      // Assistente para de acompanhar a tela, para não trocar de novo no próximo foco).
+      const ant = vinculo ? { ...vinculo } : null;
+      vincular(t.tipo, t.id, t, true);
+      if (ant) {
+        const aviso = document.createElement("p");
+        aviso.className = "chat-nota chat-troca-vinc";
+        aviso.innerHTML = `${icone("arrow-right")} Agora sobre a ${t.tipo === "flashcard" ? "carta" : "questão"} que está na tela. <button type="button" class="lnk">Voltar à anterior</button>`;
+        aviso.querySelector("button").addEventListener("click", () => { recusado = t; vincular(ant.tipo, ant.id, { ordem: ant.ordem, escolha: ant.escolha }, false); input.focus(); });
+        msgs.append(aviso); msgs.scrollTop = msgs.scrollHeight;
+      }
+    }
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -1164,12 +1213,20 @@ function rodapeReaberto(store, bruta) {
       return `<div class="chat-fonte">${indisp}<div class="chat-origem"><span class="origem-rotulo origem-${cls}">${rot}</span> ${esc(f.titulo)}${abrir}</div></div>`;
     })
     .join("");
+  if (o.modo === "web") {
+    const links = (o.web || []).map((w) => `<a href="${esc(urlSegura(w.uri) || "#")}" target="_blank" rel="noopener noreferrer">${esc(w.titulo)}</a>`).join("");
+    return (links ? `<div class="chat-web-fontes"><b class="chat-nota">${icone("globe")} Fontes da web:</b>${links}</div>` : "") +
+      `<details class="chat-nota chat-det-resp"><summary>${icone("info")} Busca na web · detalhes</summary><p>${icone("globe")} Respondi com busca na web: confira a fonte oficial.</p>` +
+      (o.fontes.length ? `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos do seu material (${o.fontes.length})</summary>${fontesHTML}</details>` : "") + `</details>`;
+  }
   if (o.modo === "material" && o.fontes.length)
-    return `<details class="chat-fontes-det chat-origem-det"><summary>${icone("bot")} Baseei-me em ${descricaoApoio(o.fontes)}: toque para conferir</summary>${fontesHTML}</details>`;
+    return `<details class="chat-fontes-det chat-origem-det chat-det-resp"><summary>${icone("bot")} Baseei-me em ${descricaoApoio(o.fontes)}: toque para conferir</summary>${fontesHTML}</details>`;
+  // V7: a mesma linha recolhida da resposta ao vivo.
+  const det = (dentro) => `<details class="chat-nota chat-det-resp"><summary>${icone("info")} Conhecimento geral · detalhes</summary>${dentro}</details>`;
   if (o.fontes.length)
-    return `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
-      `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${o.fontes.length})</summary>${fontesHTML}</details>`;
-  return `<p class="chat-nota">${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`;
+    return det(`<p>${icone("bot")} Respondi com meu conhecimento geral: os trechos encontrados no seu material não tratam disso. Confira.</p>` +
+      `<details class="chat-fontes-det"><summary>${icone("book-open")} Trechos encontrados (${o.fontes.length})</summary>${fontesHTML}</details>`);
+  return det(`<p>${icone("bot")} Respondi com meu conhecimento geral: esse tema ainda não está no seu material. Confira.</p>`);
 }
 
 // Abre a página citada numa janela com o TEXTO daquela página (funciona mesmo sem o PDF, que a

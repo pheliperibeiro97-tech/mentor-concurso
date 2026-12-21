@@ -4,13 +4,21 @@
 // dos trechos não é gravado (ocuparia o histórico e a nuvem, e o material pode mudar).
 // `tipo` vai junto do título: é o que escolhe o rótulo («Material diz», «Seu resumo») e o botão «abrir».
 export const MAX_FONTES_ORIGEM = 5, MAX_TITULO_ORIGEM = 100;
-const MODOS = new Set(["material", "geral", "esclarecimento"]);
+const MODOS = new Set(["material", "geral", "esclarecimento", "web"]);
 
-export function origemDaResposta({ esclarecimento = false, soGeral = false, res = [] } = {}) {
+// Auditoria R2 (L-N4): a resposta com busca na web grava o modo «web» e até 5 links (só https), para a conversa
+// reaberta mostrar o mesmo rodapé da resposta ao vivo (antes voltava como «Conhecimento geral», sem os links).
+export function origemDaResposta({ esclarecimento = false, soGeral = false, res = [], web = null } = {}) {
   const lista = Array.isArray(res) ? res : [];
-  const modo = esclarecimento ? "esclarecimento" : lista.length && !soGeral ? "material" : "geral";
+  const modo = esclarecimento ? "esclarecimento" : web ? "web" : lista.length && !soGeral ? "material" : "geral";
   const fontes = esclarecimento ? [] : lista.slice(0, MAX_FONTES_ORIGEM).map(fonteDaOrigem);
-  return { modo, fontes };
+  return modo === "web" ? { modo, fontes, web: linksWeb(web) } : { modo, fontes };
+}
+function linksWeb(web) {
+  return (Array.isArray(web) ? web : [])
+    .filter((w) => w && /^https:\/\//i.test(String(w.uri || "")))
+    .slice(0, MAX_FONTES_ORIGEM)
+    .map((w) => ({ titulo: String(w.titulo || w.uri).replace(/\s+/g, " ").trim().slice(0, MAX_TITULO_ORIGEM), uri: String(w.uri).slice(0, 500) }));
 }
 
 function fonteDaOrigem(r) {
@@ -25,7 +33,7 @@ function fonteDaOrigem(r) {
 export function origemValida(o) {
   if (!o || typeof o !== "object" || !MODOS.has(o.modo)) return null;
   const fontes = Array.isArray(o.fontes) ? o.fontes.slice(0, MAX_FONTES_ORIGEM).filter((f) => f && typeof f === "object").map(fonteDaOrigem) : [];
-  return { modo: o.modo, fontes };
+  return o.modo === "web" ? { modo: o.modo, fontes, web: linksWeb(o.web) } : { modo: o.modo, fontes };
 }
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;

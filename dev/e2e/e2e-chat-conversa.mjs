@@ -178,14 +178,17 @@ ok("a conversa começa com uma fala do aluno (formato que o Gemini espera)", p3 
 
 // O resumo exato enviado pode ser conferido na nota (o mesmo texto que saiu na chamada).
 {
-  const visto = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); const r = d && d.querySelector(".chat-envio-resumo"); if (!r) return null; d.open = true; r.open = true; return { rot: r.querySelector("summary").innerText, txt: r.querySelector("p").innerText }; });
+  const visto = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); const r = d && d.querySelector(".chat-envio-resumo"); if (!r) return null; d.open = true; r.open = true; return { rot: r.querySelector("summary").innerText, txt: r.querySelector("p").innerText }; });
   ok("«Ver o resumo enviado» mostra exatamente o resumo que foi ao Gemini", visto && visto.txt === res3 && new RegExp(`\(${res3.length} caracteres\)`).test(visto.rot), visto ? `${visto.rot} · igual: ${visto.txt === res3}` : "sem o detalhe");
 }
 
 // ---------- 4. Transparência ----------
-const nota = await p.evaluate(() => { const n = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); return n ? n.innerText.replace(/\s+/g, " ") : ""; });
+// V7 (21/12): o rodapé é UMA linha recolhida; o que foi enviado aparece ao abrir.
+const linhaRodape = await p.evaluate(() => { const b = [...document.querySelectorAll("#chat-msgs .chat-msg.bot")].pop(); return b ? [...b.querySelectorAll(".chat-nota, .chat-origem-det")].filter((x) => x.getBoundingClientRect().height).map((x) => x.className) : []; });
+ok("V7: a resposta tem um só rodapé visível, recolhido", linhaRodape.length === 1 && /chat-det-resp/.test(linhaRodape[0]), JSON.stringify(linhaRodape));
+const nota = await p.evaluate(() => { const n = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); if (!n) return ""; n.open = true; const t = n.querySelector(".chat-envio-tit"); return t ? t.innerText.replace(/\s+/g, " ") : ""; });
 ok("a nota de envio diz que vai o panorama do seu estudo, não só «a conversa recente»", /panorama do seu estudo/i.test(nota) && /mensagens/i.test(nota), nota.slice(0, 200));
-const detalhe = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-envio")].pop(); if (!d) return ""; d.open = true; return d.innerText.replace(/\s+/g, " "); });
+const detalhe = await p.evaluate(() => { const d = [...document.querySelectorAll("#chat-msgs .chat-det-resp")].pop(); if (!d) return ""; d.open = true; return d.innerText.replace(/\s+/g, " "); });
 ok("o detalhe lista o que vai: metas, desempenho, memória, trechos, nomes ao roteador", ["metas", "disciplina", "memória", "trecho", "tópicos"].every((k) => detalhe.toLowerCase().includes(k)), detalhe.slice(0, 240));
 ok("o detalhe diz que a proposta da semana só vai com a etiqueta", /proposta da semana não vai, salvo com a etiqueta/i.test(detalhe));
 await p.screenshot({ path: path.join(OUT, "chat-conversa-envio.png") });

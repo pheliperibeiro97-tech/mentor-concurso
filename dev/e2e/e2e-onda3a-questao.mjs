@@ -45,6 +45,7 @@ await ctx.route("**/*", async (r) => {
   if (/professor revisor/.test(sys)) {
     pedidos.push({ tipo: "revisao", txt });
     if (modoRev === "ok") return json({ pareceres: [{ idx: 0, veredito: "ok", motivo: "Gabarito confere com o art. 144, III, do CPC." }] });
+    if (modoRev === "descartar") return json({ pareceres: [{ idx: 0, veredito: "descartar", motivo: "O enunciado não tem resposta única." }] });
     return json({ pareceres: [{ idx: 0, veredito: "corrigida", motivo: "O enunciado dizia «primo»; corrigi para «irmão», que é o caso do art. 144, III.", enunciado: "Juiz cujo irmão advoga para uma das partes está:",
       justificativa: "Art. 144, III, do CPC: impedimento quando o parente até o 3º grau é advogado da parte.",
       alternativas: [{ texto: "Impedido", certa: true, porque: "Certa: art. 144, III." }, { texto: "Suspeito de parcialidade", certa: false, porque: "Errada: art. 145." }, { texto: "Livre para julgar a causa", certa: false, porque: "Errada." }, { texto: "Afastado por ato administrativo", certa: false, porque: "Errada." }] }] });
@@ -173,19 +174,23 @@ const c9 = await p.evaluate(() => {
   const seguiuOErrado = s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 5 }); // marcou 10 dias: contou como acerto
   const marcouASumida = s.registrarTentativa({ questaoId: q.id, escolha: 0, tempoSeg: 5 }); // 5 dias: some na correção
   const noCadAntes = s.cadernoErros().filter((e) => e.questaoId === q.id).map((e) => e.id);
+  const nTentAntes = s.get().tentativas.length;
+  const sim = s.registrarSimulado({ origem: "app", nome: "M3", formato: "mc", total: 1, acertos: 0, erros: 1, brancos: 0, questaoIds: [q.id], respostas: { [q.id]: 2 } }); // marcou «15 dias» no simulado
   s.aplicarCorrecaoQuestao(q.id, { enunciado: "Prazo da contestação no procedimento comum:", alternativas: ["30 dias", "15 dias", "10 dias", "20 dias"], gabarito: 1, justificativa: "Art. 335 do CPC: 15 dias." });
   const t = (id) => s.get().tentativas.find((x) => x.id === id);
   const noCad = s.cadernoErros().filter((e) => e.questaoId === q.id).map((e) => e.id);
   return {
     certa: { acertou: t(certaDeVerdade.id).acertou, escolha: t(certaDeVerdade.id).escolha, noCad: noCad.includes(certaDeVerdade.id), estavaNoCad: noCadAntes.includes(certaDeVerdade.id) },
     errado: { acertou: t(seguiuOErrado.id).acertou, noCad: noCad.includes(seguiuOErrado.id) },
-    sumida: { anulada: !!t(marcouASumida.id).anuladaPelaCorrecao, noCad: noCad.includes(marcouASumida.id) },
+    sumida: { foraDasContas: !t(marcouASumida.id) && s.get().tentativas.length === nTentAntes - 1, registrada: (s.get().questoes.find((x) => x.id === q.id).corrigidaPelaIA.anuladas || []).some((a) => a.marcada === "5 dias"), noCad: noCad.includes(marcouASumida.id) },
+    simResp: (s.get().simulados.find((x) => x.id === (sim && sim.id)) || {}).respostas,
     reav: s.get().questoes.find((x) => x.id === q.id).corrigidaPelaIA.reavaliacao,
   };
 });
 ok("C9: quem marcou a certa de verdade passa a acerto e sai do Caderno", c9.certa.estavaNoCad && c9.certa.acertou && c9.certa.escolha === 1 && !c9.certa.noCad, JSON.stringify(c9.certa));
 ok("C9: quem «acertou» o gabarito errado passa a erro e entra no Caderno", !c9.errado.acertou && c9.errado.noCad, JSON.stringify(c9.errado));
-ok("C9: a alternativa marcada sumiu: resposta anulada, fora do Caderno", c9.sumida.anulada && !c9.sumida.noCad, JSON.stringify(c9.sumida));
+ok("C9: a alternativa marcada sumiu: resposta anulada, fora do Caderno e das contas (M3), registrada na questão", c9.sumida.foraDasContas && c9.sumida.registrada && !c9.sumida.noCad, JSON.stringify(c9.sumida));
+ok("M3: no simulado, a resposta antiga é refeita pelo texto (15 dias passou da posição 2 para a 1)", c9.simResp && Object.values(c9.simResp)[0] === 1, JSON.stringify(c9.simResp));
 ok("C9: a reavaliação fica registrada na questão", c9.reav && c9.reav.mudaram === 2 && c9.reav.anuladas === 1, JSON.stringify(c9.reav));
 
 // 7) Caderno: a mesma peça e a anotação; a questão errada 2 vezes aparece uma vez.
@@ -296,6 +301,54 @@ await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate((q) => wi
 await p.screenshot({ path: `${OUT}/assistente-vinculado-390.png` }); await p.evaluate(() => window.app.fecharChat());
 await p.setViewportSize({ width: 1366, height: 860 });
 
+// 11b) L9 (auditoria F70–F72): questão sem conserto pode ser excluída (com confirmação); as respostas saem das contas.
+const [qL9, tL9] = await p.evaluate(() => { const s = window.app.store, st = s.get(); const q = s.addQuestao({ topicoId: st.topicos[0].id, enunciado: "L9: questão sem resposta única", alternativas: ["x1", "x2", "x3", "x4"], gabarito: 0 }); const t = s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 5 }); return [q.id, t.id]; });
+await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(800);
+modoRev = "descartar";
+const cardL9 = p.locator(`[data-foco-id="${tL9}"]`);
+await cardL9.scrollIntoViewIfNeeded().catch(() => {});
+await cardL9.locator('[data-action="pr-errada"]').click();
+await p.waitForSelector(`[data-foco-id="${tL9}"] [data-action="pr-excluir-questao"]`, { timeout: 10000 }).catch(() => {});
+const temExcluir = await cardL9.locator('[data-action="pr-excluir-questao"]').count();
+await cardL9.screenshot({ path: `${OUT}/l9-sem-conserto-1366.png` }).catch(() => {});
+await cardL9.locator('[data-action="pr-excluir-questao"]').click().catch(() => {});
+await p.waitForTimeout(300);
+await p.locator(".modal-overlay button").filter({ hasText: /^Excluir$/ }).click().catch(() => {});
+await p.waitForTimeout(500);
+const l9 = await p.evaluate((q) => ({ q: !!window.app.store.get().questoes.find((x) => x.id === q), t: window.app.store.get().tentativas.filter((x) => x.questaoId === q).length }), qL9);
+ok("sem conserto: oferece «Excluir a questão»; confirmado, a questão e as respostas saem", temExcluir === 1 && !l9.q && l9.t === 0, JSON.stringify({ temExcluir, ...l9 }));
+modoRev = "corrigida";
+
+// 12) L1 (auditoria F70–F72): pelo botão flutuante, o Assistente leva a ordem embaralhada da peça na tela; ao voltar ao
+//     campo com outra questão na tela, acompanha a nova.
+await p.evaluate(() => window.app.navigate("config")); await p.waitForTimeout(500);
+const l1 = await p.evaluate((q) => {
+  const st = window.app.store, qq = st.get().questoes.find((x) => x.id === q);
+  const n = (qq.alternativas || []).length, ordem = [...Array(n).keys()].reverse(); // a última vira A
+  const d = document.createElement("div"); d.className = "pos-resp"; d.dataset.prQ = q; d.dataset.prOrdem = ordem.join(","); d.id = "peca-l1";
+  d.style.cssText = "position:fixed;top:120px;left:120px;width:200px;height:40px;z-index:1"; document.body.appendChild(d);
+  return { letra: "ABCDE"[ordem.indexOf(qq.gabarito)], alt: qq.alternativas[qq.gabarito], dbg: JSON.stringify([qq.alternativas, qq.gabarito, ordem]) };
+}, ids.q1);
+await p.evaluate(() => document.getElementById("chat-fab").click()); await p.waitForTimeout(400); // no foco ele fica à vista; aqui, só o clique
+const nL1 = pedidos.filter((x) => x.tipo === "conversa").length;
+await p.fill("#chat-in", "Qual é a certa?"); await p.keyboard.press("Enter");
+for (let k = 0; k < 40 && pedidos.filter((x) => x.tipo === "conversa").length === nL1; k++) await p.waitForTimeout(150);
+const txtL1 = (pedidos.filter((x) => x.tipo === "conversa").at(-1)?.conteudos || []).map((c) => c.txt).join("\n");
+ok("Assistente pela tela: as letras do pedido são as da prova embaralhada", txtL1.includes(`${l1.letra}) ${l1.alt}`), l1.dbg + " · " + (txtL1.match(/ALTERNATIVAS[\s\S]{0,200}/) || [""])[0].replace(/\n/g, " | ") + " · " + (txtL1.match(/[A-E]\) [^\n]*CORRETA[^\n]*/) || [""])[0]);
+await p.waitForTimeout(1500);
+await p.evaluate((q2) => { const d = document.getElementById("peca-l1"); d.dataset.prQ = q2; delete d.dataset.prOrdem; document.querySelector("#chat-in").blur(); }, ids.q2 || ids.q1);
+await p.focus("#chat-in"); await p.waitForTimeout(300);
+const faixaL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
+ok("Assistente pela tela: com outra questão na tela, acompanha a nova ao voltar ao campo", /Questão antiga/.test(faixaL1), faixaL1);
+// Auditoria R2 (L-N6): a troca é avisada na conversa, com «Voltar à anterior»; voltando, o foco não troca de novo.
+const avisoL1 = await p.evaluate(() => document.querySelector("#chat-msgs .chat-troca-vinc")?.innerText || "");
+ok("Assistente pela tela: a troca de questão aparece na conversa, com «Voltar à anterior»", /Agora sobre a questão que está na tela/.test(avisoL1) && /Voltar à anterior/.test(avisoL1), avisoL1);
+await p.click("#chat-msgs .chat-troca-vinc button"); await p.waitForTimeout(300);
+const voltouL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
+await p.evaluate(() => document.querySelector("#chat-in").blur()); await p.focus("#chat-in"); await p.waitForTimeout(300);
+const ficouL1 = await p.evaluate(() => document.querySelector(".chat-vinculo:not([hidden]) .chat-vinculo-tit")?.textContent || "");
+ok("«Voltar à anterior» volta à questão de antes e o foco não troca de novo", voltouL1 && !/Questão antiga/.test(voltouL1) && ficouL1 === voltouL1, `${voltouL1} → ${ficouL1}`);
+await p.evaluate(() => { document.getElementById("peca-l1")?.remove(); window.app.fecharChat(); });
 ok("sem erro de página", !erros.length, erros.join(" | "));
 fs.writeFileSync(path.join(OUT, "resultado.txt"), res.join("\n"));
 console.log(`\n${res.filter((l) => l.startsWith("OK")).length} OK, ${res.filter((l) => l.startsWith("FALHA")).length} FALHA`);

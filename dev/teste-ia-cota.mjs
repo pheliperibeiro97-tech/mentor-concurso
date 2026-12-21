@@ -119,6 +119,9 @@ globalThis.fetch = async (url, opts = {}) => {
   if (opts.signal && opts.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
   const r = regra({ modelo, chave, web, n: chamadas.length });
   if (r instanceof Response) return r;
+  // Servidor que não responde (pico de demanda): só termina quando o app desiste (abort).
+  if (r && r.travar) return new Promise((_, rej) => opts.signal && opts.signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true }));
+  if (r && r.sse) return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: r.sse }] } }] })}\n\n`, { status: 200, headers: { "content-type": "text/event-stream" } });
   const parts = [{ text: r.ok }];
   return resposta(200, { candidates: [{ content: { parts }, ...(web ? { groundingMetadata: { groundingChunks: [{ web: { uri: "https://www.planalto.gov.br/x", title: "Planalto" } }] } } : {}) }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 } });
 };
@@ -216,6 +219,24 @@ e = null;
 t0 = Date.now();
 try { await prom; } catch (x) { e = x; }
 ok(e && (e.cancelado || e.name === "AbortError") && Date.now() - t0 < 3000 && chamadas.length === 1, `cancelado durante a espera do minuto: para na hora (${Date.now() - t0} ms) · ` + roteiro());
+
+// 13b. Frente 72: modelo que não manda a 1ª palavra (pico de demanda real: 4 min em «Pensando…»). A conversa desiste
+// dele no prazo do 1º pedaço e responde pelo próximo modelo da escada.
+zerar(({ n }) => (n === 1 ? { travar: true } : { sse: "Resposta pelo próximo modelo." }));
+let txtStream = "";
+t0 = Date.now();
+r = await P.responderChatStream({ ...UMA, _primeiroPedacoMs: 200 }, { pergunta: "Oi", fontes: [], web: false, perfil: "", historico: [], onChunk: (t) => { txtStream = t; } }).catch((x) => ({ erro: x }));
+ok(r && !r.erro && /próximo modelo/.test(r.texto || txtStream) && chamadas.length >= 2 && chamadas[1].modelo !== chamadas[0].modelo && Date.now() - t0 < 5000, `streaming travado: desiste no prazo do 1º pedaço e responde pelo próximo modelo (${Date.now() - t0} ms) · ` + roteiro() + " · " + (r && r.erro ? r.erro.message : ""));
+
+// 13c. Auditoria F70–F72 (M2): resposta ilegível (não-JSON) de um modelo não vira erro na tela: o próximo da escada
+// responde o mesmo pedido. Se todos vierem ilegíveis, a mensagem diz o que de fato foi feito.
+zerar(({ n }) => (n === 1 ? { ok: "isto não é JSON" } : { ok: JSON.stringify({ resumido: "Comentário pelo próximo modelo.", detalhado: "" }) }));
+r = await P.comentarQuestaoProfessor(UMA, { enunciado: "Q?", alternativas: ["a", "b"], correta: 0, formato: "multipla", escolhida: 1 }).catch((x) => ({ erro: x }));
+ok(r && !r.erro && chamadas.length === 2 && chamadas[1].modelo !== chamadas[0].modelo, "resposta ilegível: o próximo modelo responde · " + roteiro() + (r && r.erro ? " · " + r.erro.message : ""));
+zerar(() => ({ ok: "nunca JSON" }));
+e = null;
+try { await P.comentarQuestaoProfessor({ ...UMA, _esperasInsistir: [] }, { enunciado: "Q?", alternativas: ["a", "b"], correta: 0, formato: "multipla", escolhida: 1 }); } catch (x) { e = x; }
+ok(e && e.code === "FORMATO_IA" && chamadas.length >= 2, "todos ilegíveis: erro de formato depois de tentar a escada · " + roteiro());
 
 // 14. Mensagens antigas que mandavam o aluno trocar o modelo saíram.
 zerar(() => erro429("minuto", "0.1s"));

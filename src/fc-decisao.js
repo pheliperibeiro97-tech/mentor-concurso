@@ -34,17 +34,6 @@ function textosQuestoes(plano, { emEstudio = false, semFontes = false, semMateri
   return { titulo, texto: `${explicacao} ${nada}`, explicacao, nada, det, botoes, fontes, fontesCurto: fontes };
 }
 
-// ANTES de enviar à IA (store.js › avisarRetirada): o app retirou questões de prova da fonte. Só diz o
-// que fez e o que pode ter saído junto; não promete que a fonte ficou livre de questões.
-function textosFonte({ emEstudio = false, semFontes = false } = {}) {
-  const explicacao = "Excluí as que reconheci. Parte da teoria pode ter saído junto.";
-  const botoes = [
-    { v: "criar", rot: "Gerar com o restante", cls: "btn-primary" },
-    { v: "outra", rot: "Escolher outra fonte", desc: semFontes ? "Encerra este pedido. Indique ou anexe outra fonte na conversa." : emEstudio ? "Volta à janela anterior." : "Abre Várias fontes.", cls: "btn-ghost" },
-    { v: "cancelar", rot: "Cancelar", cls: "btn-ghost" },
-  ];
-  return { titulo: "Retirei questões de prova desta fonte", texto: explicacao, explicacao, nada: "", det: "", botoes, fontes: "", fontesCurto: "" };
-}
 
 function rotuloNivelFC(dif, plural) {
   if (dif === "muito_dificil") return plural ? "muito difíceis" : "muito difícil";
@@ -74,7 +63,6 @@ function descreverFaixasExtras(plano) {
 }
 
 export function textosDecisao(plano, opts = {}) {
-  if (plano.fonte) return textosFonte(opts);
   if (plano.questoes) return textosQuestoes(plano, opts);
   const { emEstudio = false, comAnexos = false, semFontes = false, semRepetir = false } = opts;
   const n = plano.pedidos, k = plano.paraCriar.length;
@@ -172,9 +160,9 @@ export function janelaDecisaoFlashcards(plano, opts = {}) {
     ov.className = "modal-overlay";
     ov.innerHTML = `
       <div class="modal fc-decisao" role="dialog" aria-modal="true" aria-labelledby="fc-dec-t">
-        <p class="modal-msg" id="fc-dec-t">${icone("triangle-alert")} ${esc(t.titulo)}</p>
+        <p class="modal-msg" id="fc-dec-t">${icone("triangle-alert")} ${esc(t.titulo).replace(/pediu (\d+)$/, "pediu&nbsp;$1")}</p>
         <p class="fc-decisao-tx">${esc(t.texto)}</p>
-        ${t.det ? `<p class="fc-decisao-det">${esc(t.det)}</p>` : ""}
+        ${t.det ? `<details class="fc-decisao-det"><summary>${icone("chevron-right")} Ver detalhes</summary><p>${esc(t.det)}</p></details>` : ""}
         <div class="fc-decisao-opcoes">
           ${t.botoes.map((b) => `<button class="btn ${b.cls}" data-v="${b.v}"><span>${esc(b.rot)}</span>${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</button>`).join("")}
         </div>
