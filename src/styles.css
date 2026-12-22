@@ -2630,13 +2630,6 @@ button.fq-tag-topico.expandido { max-width: 100%; white-space: normal; text-alig
 .fq-back .ia-coment-det summary { font-size: var(--fs-sm); cursor: pointer; font-weight: var(--fw-medium); }
 .fq-back .ia-coment-det-corpo { font-size: var(--fs-sm); line-height: 1.55; text-align: justify; margin-top: 6px; }
 
-/* Botão "Modo foco": GRAFITE — nem o azul do "Mostrar resposta", nem o cyan da IA (não é IA). */
-.fc-foco-btn { background: linear-gradient(135deg, #3b4a63, #232f45); border: 1px solid color-mix(in srgb, #fff 12%, transparent); color: #fff;
-  box-shadow: 0 6px 16px -8px #0009; }
-.fc-foco-btn:hover { filter: brightness(1.14); transform: translateY(-1px); box-shadow: 0 10px 22px -10px #000a; }
-.fc-foco-btn .ico { color: #fff; }
-[data-tema="escuro"] .fc-foco-btn { background: linear-gradient(135deg, #4a5a76, #2f3c56); }
-
 /* ===== Miolo de QUESTÃO no Modo Foco (enunciado + alternativas + correção), sem flip ===== */
 .fq-qcard { position: relative; width: 100%; display: flex; flex-direction: column; gap: 18px;
   min-height: min(34vh, 260px); max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
@@ -3185,7 +3178,7 @@ button.fq-tag-topico.expandido { max-width: 100%; white-space: normal; text-alig
 
 /* ===== Sessão única "Revisar tudo em foco" (Central de Revisões) ===== */
 .rev-foco-cta { margin: 4px 0 16px; }
-.rev-foco-n { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, #fff 22%, transparent); font-size: var(--fs-xs); font-weight: var(--fw-black); }
+.btn-foco-n { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px; margin-left: 2px; border-radius: var(--radius-pill); background: color-mix(in srgb, currentColor 16%, transparent); font-size: var(--fs-xs); font-weight: var(--fw-black); }
 .fq-revcard { position: relative; width: 100%; display: flex; flex-direction: column; gap: 16px;
   min-height: min(48vh, 360px); max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
   padding: clamp(24px, 4vw, 40px); border-radius: 28px;
@@ -11639,3 +11632,100 @@ button.sc-pilar:hover { background: var(--surface-2); }
 /* Frente 74: telas de estudo, revisão, prática e Configurações */
 /* E0 (§5): histórico da Escrita abre com as 10 mais recentes. */
 .cor-hist-mais { display: flex; justify-content: center; margin: 8px 0 4px; }
+
+/* ---------- F74 E1: peças comuns (pecas-comuns.js) ---------- */
+/* Números compactos: uma faixa de 56 px no lugar dos cartões de ~140 px (ícone numa linha só para ele). */
+.nc-faixa { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0 0 18px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.nc-item { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 16px; min-width: 0;
+  font: inherit; color: inherit; text-align: left; background: transparent; border: 0; border-left: 1px solid var(--border); }
+.nc-item:first-child { border-left: 0; }
+button.nc-item { cursor: pointer; transition: background var(--dur-2, .15s); }
+button.nc-item:hover { background: var(--surface-2); }
+button.nc-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.nc-item.is-on { background: var(--primary-soft); box-shadow: inset 0 -2px 0 var(--primary); }
+.nc-ico { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text-2); }
+.nc-ico .ico { width: 16px; height: 16px; }
+.nc-num { font-size: var(--fs-lg); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; line-height: 1; color: var(--text); }
+.nc-num.nc-sem { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
+.nc-num.nc-ok { color: var(--success-ink); }
+.nc-num.nc-baixo { color: var(--danger-ink); }
+.nc-rot { font-size: var(--fs-xs); color: var(--muted); line-height: 1.25; min-width: 0; }
+.nc-item.is-alerta { background: var(--danger-soft); }
+.nc-item.is-alerta .nc-num { color: var(--danger-ink); }
+.nc-item.is-alerta .nc-ico { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger-ink); }
+@media (max-width: 560px) {
+  .nc-faixa { grid-template-columns: 1fr 1fr; }
+  .nc-item { min-height: 52px; padding: 8px 12px; gap: 8px; }
+  .nc-item:nth-child(odd) { border-left: 0; }
+  .nc-item:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .nc-ico { width: 24px; height: 24px; }
+}
+/* Os cartões antigos de Revisões e Simulados saíram: o espaçamento do botão de foco vem da faixa. */
+.rev-foco-cta { margin: -6px 0 16px; }
+
+/* Ajuda no «i» colado ao título; «Guia» abre a seção do Guia do sistema. */
+.ph-tit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ph-tit h1 { margin: 0; }
+.ajuda-tit { display: inline-flex; align-items: center; gap: 2px; }
+.ajuda-tit .info-dica { width: 26px; height: 26px; }
+.ajuda-tit .info-dica .ico { width: 17px; height: 17px; }
+.ajuda-guia { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; }
+.ajuda-guia .ico { width: 14px; height: 14px; }
+.ajuda-guia:hover { color: var(--text); background: var(--surface-2); }
+.ajuda-guia:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+@media (pointer: coarse) { .ajuda-guia, .ajuda-tit .info-dica { position: relative; } .ajuda-guia::after, .ajuda-tit .info-dica::after { content: ""; position: absolute; inset: -9px -4px; } }
+/* Os «Como funciona…» que ficaram em <details>: seta do app no lugar do triângulo do navegador. */
+details.ed-ajuda > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+details.ed-ajuda > summary::-webkit-details-marker { display: none; }
+details.ed-ajuda > summary::before { content: ""; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg); transition: transform var(--dur-2, .15s); margin: 0 2px; flex: none; }
+details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
+
+/* Cabeçalho das janelas: só ícones (tela cheia, imprimir, ···), no tamanho dos ícones do leitor. */
+.mm-ico { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-2); cursor: pointer; flex: none; list-style: none; }
+.mm-ico::-webkit-details-marker { display: none; }
+.mm-ico .ico { width: 17px; height: 17px; }
+.mm-ico:hover { background: var(--surface-2); color: var(--text); }
+.mm-ico:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.mm-ico[aria-pressed="true"] { color: var(--primary); }
+.mm-mais { position: relative; }
+.mm-mais .doc-mais-pop { right: 0; left: auto; top: calc(100% + 4px); min-width: 220px; z-index: 5; }
+@media (pointer: coarse) { .mm-ico { width: 40px; height: 40px; } }
+
+/* Índice lateral recolhível (Jurisprudência; Lei Seca na E4). Estado lembrado por aparelho. */
+.idx-lat-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 8px; }
+.idx-lat-layout.is-recolhido { grid-template-columns: minmax(0, 1fr); }
+.idx-lat { position: sticky; top: 12px; display: flex; flex-direction: column; max-height: calc(100dvh - 40px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.idx-lat.is-recolhido { display: none; }
+.idx-lat-topo { display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 12px; border-bottom: 1px solid var(--border); }
+.idx-lat-tit { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); margin-right: auto; min-width: 0; }
+.idx-lat-tit .ico { width: 15px; height: 15px; color: var(--text-2); }
+.idx-lat-n { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
+.idx-lat-topo .ji-ia { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.idx-lat-topo .ji-ia .ico { width: 12px; height: 12px; }
+.idx-lat-recolher, .idx-lat-fechar { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-2); cursor: pointer; flex: none; }
+.idx-lat-recolher .ico, .idx-lat-fechar .ico { width: 16px; height: 16px; }
+.idx-lat-recolher:hover, .idx-lat-fechar:hover { background: var(--surface-2); color: var(--text); }
+.idx-lat-recolher:focus-visible, .idx-lat-fechar:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.idx-lat-fechar { display: none; }
+.idx-lat-corpo { overflow-y: auto; padding: 6px 6px 8px; min-height: 0; flex: 1; }
+.idx-lat-pe { padding: 8px 12px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--muted); }
+.idx-lat-abrir { display: none; }
+.idx-lat-abrir.is-recolhido { display: inline-flex; }
+@media (max-width: 900px) {
+  .idx-lat-layout, .idx-lat-layout.is-recolhido { grid-template-columns: minmax(0, 1fr); }
+  .idx-lat, .idx-lat.is-recolhido { display: none; }
+  .idx-lat-abrir, .idx-lat-abrir.is-recolhido { display: inline-flex; }
+  .idx-lat-recolher { display: none; }
+  /* Celular: o índice abre como folha de baixo, por cima da lista. */
+  .idx-lat.is-folha { display: flex; position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: calc(var(--z-modal) - 10); max-height: 72dvh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-bottom: 0; box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom); }
+  .idx-lat.is-folha .idx-lat-fechar { display: inline-grid; width: 40px; height: 40px; }
+  .idx-folha-fundo { position: fixed; inset: 0; z-index: calc(var(--z-modal) - 11); background: color-mix(in srgb, #000 38%, transparent); }
+}

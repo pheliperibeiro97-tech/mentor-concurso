@@ -6,6 +6,7 @@
 import { bindActions, header, vazio, toast, abrirJanela, confirmar, plural } from "../ui.js";
 import { esc, fmtData, todayISO, fmtTempoCurto } from "../util.js";
 import { icone } from "../icones.js";
+import { numerosCompactos } from "./pecas-comuns.js";
 import renderSimulado, { correcaoSimuladoHTML, imprimirSimulado } from "./simulado.js";
 import { acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 
@@ -94,17 +95,16 @@ export default function renderSimulados(root, app) {
   // ----- Histórico -----
   const resumo = store.simuladosResumo();
   const lista = store.simuladosLista();
-  const corFaixa = (v) => (v == null ? "" : v >= 70 ? "sim-ok" : v < 50 ? "sim-baixo" : "");
   root.innerHTML = `
     ${header("Simulados", "Acompanhe a evolução e registre simulados feitos fora do app.", `<button class="btn btn-primary btn-sm" data-action="sim-registrar-externo">Registrar simulado externo</button>`)}
     ${subtabs}
 
-    <section class="scorecard sim-cards">
-      <div class="sc-pilar"><span class="kpi-ico">${icone("clipboard-list")}</span><span class="sc-num">${resumo.total}</span><span class="sc-rot">Simulados</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("target")}</span><span class="sc-num ${corFaixa(resumo.media)}">${resumo.media == null ? '<span class="sem-dado">Sem dado</span>' : resumo.media + "%"}</span><span class="sc-rot">Aproveitamento médio</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${corFaixa(resumo.melhor)}">${resumo.melhor == null ? '<span class="sem-dado">Sem dado</span>' : resumo.melhor + "%"}</span><span class="sc-rot">Melhor nota</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("list-checks")}</span><span class="sc-num">${resumo.questoes}</span><span class="sc-rot">Questões no total</span></div>
-    </section>
+    ${numerosCompactos([
+      { ico: "clipboard-list", num: resumo.total, rot: "Simulados" },
+      { ico: "target", num: resumo.media == null ? "" : resumo.media + "%", semDado: resumo.media == null, rot: "Aproveitamento médio", tom: resumo.media == null ? "" : resumo.media >= 70 ? "ok" : resumo.media < 50 ? "baixo" : "" },
+      { ico: "trending-up", num: resumo.melhor == null ? "" : resumo.melhor + "%", semDado: resumo.melhor == null, rot: "Melhor nota", tom: resumo.melhor == null ? "" : resumo.melhor >= 70 ? "ok" : resumo.melhor < 50 ? "baixo" : "" },
+      { ico: "list-checks", num: resumo.questoes, rot: "Questões no total" },
+    ], { rotulo: "Simulados em números", classe: "sim-nums" })}
 
     ${
       lista.length

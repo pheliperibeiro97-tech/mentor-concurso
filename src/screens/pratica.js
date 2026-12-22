@@ -9,6 +9,7 @@ import { esc, MOTIVOS_ERRO as MOTIVOS } from "../util.js";
 import { chipsEscolha } from "../componentes.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 import { icone } from "../icones.js";
+import { botaoFoco } from "./pecas-comuns.js";
 import { situacaoLote, detalheLote, resumoTooltipLote, blocosDetalheLote } from "../questoes-conferencia.js";
 
 function avisoRevisaoCegaHTML(q) {
@@ -202,7 +203,7 @@ function renderTreino(root, app, formato) {
     <div class="barra-acoes">
       ${addQuestoesBotaoHTML(s.addState.aberto, formato)}
       <button class="btn btn-ia btn-sm" data-action="pr-gerar" data-tip="A IA cria ${formato === "ce" ? "itens Certo/Errado" : "questões"} a partir de um material ou de várias fontes${s.filtroTop.sel.length === 1 ? " (já com o tópico do filtro)" : ""}.">${icone("sparkles")} Gerar com IA</button>
-      ${nPraticar ? "" : `<button class="btn btn-sm fc-foco-btn" data-action="entrar-foco" ${questoes.length ? "" : "disabled"} data-tip="Resolver uma a uma, no modo foco, sem distração (respeita o filtro atual).">${icone("expand")} Modo foco</button>`}
+      ${nPraticar ? "" : botaoFoco({ acao: "entrar-foco", desligado: !questoes.length, tip: "Resolver uma a uma, no modo foco, sem distração (respeita o filtro atual)." })}
       <button class="btn btn-sm btn-treinar" data-action="treinar-erradas" ${nErradas ? "" : "disabled"} data-tip="Refaz, em branco, todas as que você errou. Cada uma sai da lista quando você acerta.">Treinar erros (<span class="num">${nErradas}</span>)</button>
       <span class="spacer"></span>
       <details class="doc-mais prat-mais">

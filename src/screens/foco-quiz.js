@@ -261,7 +261,7 @@ function fonteHTML() {
 // inteira» (ocupa a largura, com a linha de leitura limitada). Lembrada por aparelho, como a letra. Atalhos: L
 // troca a largura, T liga e desliga a tela cheia do sistema. Fica no <html> (data-fq-largura), como a escala.
 const CHAVE_LARGURA = "mentor_foco_largura_v1";
-export const LARGURAS_FOCO = [["leitura", "Leitura"], ["ampla", "Ampla"], ["inteira", "Tela inteira"]];
+export const LARGURAS_FOCO = [["leitura", "Leitura"], ["ampla", "Ampla"], ["inteira", "Largura total"]]; // F74 (D-74n): «Largura total», para não confundir com a tela cheia do sistema
 let larguraFoco = "ampla";
 let exibLigada = false;
 function pintarLargura() {
@@ -350,7 +350,7 @@ function exibicaoHTML({ fonte = true } = {}) {
         <div class="fq-exib-linha fq-exib-largura"><span class="fq-exib-tit">Largura <kbd>L</kbd></span>
           <div class="seg fq-exib-seg" role="radiogroup" aria-label="Largura">${LARGURAS_FOCO.map(([v, r]) => `<button type="button" role="radio" class="seg-btn${v === larguraFoco ? " is-on" : ""}" aria-checked="${v === larguraFoco}" data-foco-largura="${v}">${r}</button>`).join("")}</div>
         </div>
-        <p class="fq-exib-dica fq-exib-largura">${fonte ? "Na Ampla e na Tela inteira, em tela grande, a correção e a conversa ficam ao lado da questão depois de responder." : "Na Tela inteira, o texto fica centrado numa linha confortável de ler."}</p>
+        <p class="fq-exib-dica fq-exib-largura">${fonte ? "Na Ampla e na Largura total, em tela grande, a correção e a conversa ficam ao lado da questão depois de responder." : "Na Largura total, o texto fica centrado numa linha confortável de ler."}</p>
         ${telaCheiaDisponivel() ? `<div class="fq-exib-linha"><span class="fq-exib-tit">Tela cheia do sistema <kbd>T</kbd></span>
           <button type="button" class="fq-exib-switch" role="switch" aria-checked="false" data-foco-telacheia aria-label="Tela cheia do sistema"><span></span></button>
         </div>` : ""}

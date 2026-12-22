@@ -645,6 +645,17 @@ export function abrirAjudaSenha() {
 
 // `tamanho` (02/12/2026, auditoria dos fluxos de criação): "sm" (520 px: ações rápidas, um campo
 // ou dois), "md" (660 px: gerar e adicionar/importar) ou "lg" (1080 px: mapa, leitor, editor).
+// F74 E1 (D-74n): «Tela cheia» das janelas só com o ícone (o nome vai no rótulo e na dica), no mesmo tamanho dos
+// ícones do leitor. As duas janelas (a comum e a do mapa) usam este botão.
+function botaoTelaCheiaJanela() {
+  return `<button type="button" class="mm-ico mm-full" aria-label="Tela cheia" aria-pressed="false" data-tip="Tela cheia (Esc volta)">${icone("maximize")}</button>`;
+}
+function trocarTelaCheiaJanela(b, full) {
+  b.innerHTML = icone(full ? "minimize" : "maximize");
+  b.setAttribute("aria-label", full ? "Sair da tela cheia" : "Tela cheia");
+  b.setAttribute("aria-pressed", String(full));
+  b.setAttribute("data-tip", full ? "Voltar ao tamanho normal (Esc)" : "Tela cheia (Esc volta)");
+}
 // Janela pequena não oferece «Tela cheia» (nada a expandir).
 export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, semTelaCheia = false, aoMontar, tamanho = "lg" } = {}) {
   if (tamanho === "sm") semTelaCheia = true;
@@ -666,7 +677,7 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
       <div class="mm-head">
         <b class="mm-titulo">${esc(titulo)}</b>
         <span class="spacer"></span>
-        ${semTelaCheia ? "" : `<button class="lnk mm-full" data-tip="Expandir para tela cheia.">${icone("maximize")} Tela cheia</button>`}
+        ${semTelaCheia ? "" : botaoTelaCheiaJanela()}
         ${botaoFechar("mm-close")}
       </div>
       <div class="mm-corpo">${corpoHTML}</div>
@@ -675,7 +686,8 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
   tirarTituloRepetido(overlay, titulo);
   const soltarFoco = prenderFoco(overlay); // Fase 8: focus-trap (o autofocus abaixo refina o alvo)
   const fechar = () => { soltarFoco(); fecharAnimado(overlay); document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape") fechar(); };
+  // F74 E1 (D-74n): na tela cheia, o Esc volta ao tamanho normal; o segundo Esc fecha (como no leitor).
+  const onKey = (e) => { if (e.key !== "Escape") return; if (overlay.classList.contains("mm-overlay--full") && fullBtn) { e.stopPropagation(); fullBtn.click(); return; } fechar(); };
   overlay.addEventListener("click", (e) => { if (e.target === overlay) fechar(); });
   overlay.querySelector(".mm-close").addEventListener("click", fechar);
   const fullBtn = overlay.querySelector(".mm-full");
@@ -683,7 +695,7 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
     const modal = overlay.querySelector(".mm-modal");
     const full = modal.classList.toggle("mm-modal--full");
     overlay.classList.toggle("mm-overlay--full", full);
-    fullBtn.innerHTML = full ? `${icone("minimize")} Restaurar` : `${icone("maximize")} Tela cheia`;
+    trocarTelaCheiaJanela(fullBtn, full);
   });
   document.addEventListener("keydown", onKey);
   if (telaCheia && fullBtn) fullBtn.click();
@@ -1070,10 +1082,15 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
           ${onSalvarArvore ? `<button class="mm-tab mm-edit-btn" data-tip="Editar a árvore: renomear, adicionar e remover ramos.">${icone("square-pen")} Editar</button>` : ""}
           ${temOriginal ? `<button class="mm-tab mm-v-orig" data-tip="Ver a imagem/PDF original importado.">${icone("image")} Original</button>` : ""}
         </div>
-        ${lista.length ? `<button class="lnk mm-acoes-btn" data-tip="Ações do mapa: gerar flashcards, questões, agendar revisão.">${icone("ellipsis")} Ações</button>` : ""}
-        <button class="lnk mm-full" data-tip="Expandir para tela cheia.">${icone("maximize")} Tela cheia</button>
-        <button class="lnk mm-print" data-tip="Imprimir ou salvar em PDF.">${icone("printer")} Imprimir</button>
-        ${onRemover ? `<button class="lnk lnk-danger mm-del">${icone("x")} Remover</button>` : ""}
+        ${botaoTelaCheiaJanela()}
+        <button type="button" class="mm-ico mm-print" aria-label="Imprimir" data-tip="Imprimir ou salvar em PDF">${icone("printer")}</button>
+        ${lista.length || onRemover ? `<details class="doc-mais mm-mais">
+          <summary class="mm-ico" aria-label="Mais ações do mapa">${icone("ellipsis")}</summary>
+          <div class="doc-mais-pop" role="menu">
+            ${lista.map((a, i) => `<button type="button" class="menu-item mm-acao-menu" role="menuitem" data-i="${i}">${esc(a.label)}</button>`).join("")}
+            ${onRemover ? `${lista.length ? `<div class="menu-sep" role="separator"></div>` : ""}<button type="button" class="menu-item menu-item-danger mm-del" role="menuitem"><span class="menu-ico">${icone("trash-2")}</span> Remover o mapa</button>` : ""}
+          </div>
+        </details>` : ""}
         ${botaoFechar("mm-close")}
       </div>
       <div class="mm-corpo">
@@ -1102,7 +1119,8 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
   document.body.appendChild(overlay);
   const soltarFoco = prenderFoco(overlay); // Fase 8: focus-trap do overlay do mapa
   const fechar = () => { soltarFoco(); fecharAnimado(overlay); document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape" && !work) fechar(); }; // Esc não fecha durante a edição
+  // Esc não fecha durante a edição. F74 E1: na tela cheia, o primeiro Esc volta ao tamanho normal.
+  const onKey = (e) => { if (e.key !== "Escape" || work) return; const fb = overlay.querySelector(".mm-full"); if (overlay.classList.contains("mm-overlay--full") && fb) { e.stopPropagation(); fb.click(); return; } fechar(); };
   overlay.addEventListener("click", (e) => { if (e.target === overlay && !work) fechar(); });
   overlay.querySelector(".mm-close").addEventListener("click", fechar);
   const arvEl = overlay.querySelector(".mm-arvore");
@@ -1238,7 +1256,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
     const modal = overlay.querySelector(".mm-modal");
     const full = modal.classList.toggle("mm-modal--full");
     overlay.classList.toggle("mm-overlay--full", full);
-    fullBtn.innerHTML = full ? `${icone("minimize")} Restaurar` : `${icone("maximize")} Tela cheia`;
+    trocarTelaCheiaJanela(fullBtn, full);
     if (mmInstance) setTimeout(() => { try { mmInstance.fit(); } catch (_) {} }, 80); // re-ajusta o diagrama ao novo tamanho
   });
 
@@ -1306,17 +1324,14 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
 
   const del = overlay.querySelector(".mm-del");
   if (del && onRemover) del.addEventListener("click", () => { onRemover(); fechar(); });
+  // F74 E1: as ações do mapa também no ··· do cabeçalho (a barra de baixo some na tela cheia).
+  overlay.querySelectorAll(".mm-acao-menu").forEach((b) => b.addEventListener("click", () => {
+    b.closest("details")?.removeAttribute("open");
+    const a = lista[+b.getAttribute("data-i")]; if (a && a.fn) a.fn();
+  }));
   overlay.querySelectorAll(".mm-acao").forEach((b) =>
     b.addEventListener("click", () => { const a = lista[+b.getAttribute("data-i")]; if (a && a.fn) a.fn(); })
   );
-  // Botão "Ações" (só na tela cheia, onde a barra inferior fica escondida): abre um menu com
-  // as mesmas ações (gerar flashcards/questões, agendar revisão).
-  overlay.querySelector(".mm-acoes-btn")?.addEventListener("click", async () => {
-    const i = await escolher("Ações do mapa", lista.map((a, idx) => ({ value: String(idx), label: a.label })), { lista: true });
-    if (i == null) return;
-    const a = lista[+i];
-    if (a && a.fn) a.fn();
-  });
   const obsSalvar = overlay.querySelector(".mm-obs-salvar");
   if (obsSalvar && onSalvarObs) obsSalvar.addEventListener("click", () => {
     onSalvarObs(overlay.querySelector(".mm-obs-txt").value);
@@ -1608,12 +1623,13 @@ export function escolherData(msg, { atual = "", min = "", max = "", limpar = tru
 
 // Cabeçalho padrão de tela.
 // `opts.subHtml`: o subtítulo já vem montado (e escapado) por quem chama, com HTML (o anel do Edital).
+// `opts.ajuda` (F74): o «i» colado ao título (ajudaTitulo, em screens/pecas-comuns.js).
 export function header(titulo, subtitulo = "", extra = "", opts = {}) {
   const clsH1 = opts.tituloClasse ? ` class="${opts.tituloClasse}"` : "";
   return `
     <div class="page-head">
       <div>
-        <h1${clsH1}>${esc(titulo)}</h1>
+        ${opts.ajuda ? `<div class="ph-tit"><h1${clsH1}>${esc(titulo)}</h1>${opts.ajuda}</div>` : `<h1${clsH1}>${esc(titulo)}</h1>`}
         ${subtitulo ? `<p class="sub">${opts.subHtml ? subtitulo : esc(subtitulo)}</p>` : ""}
       </div>
       <div class="page-head-extra">${extra}</div>

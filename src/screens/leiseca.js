@@ -7,6 +7,7 @@
 import { bindActions, toast, toastCarregando, header, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, escolher, escolherVarios, focarItem, pedirNumero, pedirTexto, abrirJanela, abrirJanelaFluxo, plural, comOcupado } from "../ui.js";
 import { esc, todayISO, humanizarErroIA, msgErro } from "../util.js";
 import { icone } from "../icones.js";
+import { ajudaTitulo, indiceLateral, botaoIndice, ligarIndiceLateral, indiceRecolhido } from "./pecas-comuns.js";
 import { montarMarcacao } from "../marcacao.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
 import { S, parseIntervaloArt, rotulos, rotuloRevogado } from "./leiseca/estado.js";
@@ -162,18 +163,13 @@ function renderIndicacoes(root, app, tipo) {
   };
   const listaLerVisivel = modoLeitor && S.leiFiltro.lei ? listaLerFinal.filter(passaFiltroLei) : listaLerFinal;
 
+  const idxJurisRec = indiceRecolhido(store, "juris");
   root.innerHTML = `
-    ${header(r.titulo, `${lerN} ${lerN === 1 ? r.item : r.itemPlural}${metasN ? ` · ${plural(metasN, "meta", "metas")}` : ""}${revN ? ` · ${revN} para revisar` : ""}`, botaoImprimir())}
+    ${header(r.titulo, `${lerN} ${lerN === 1 ? r.item : r.itemPlural}${metasN ? ` · ${plural(metasN, "meta", "metas")}` : ""}${revN ? ` · ${revN} para revisar` : ""}`, botaoImprimir(), { ajuda: ajudaTitulo(tipo === "juris"
+      ? "Três abas, cada uma um passo.\nLer: as súmulas e teses; aqui você grifa, marca o que mais cai com a ★ e importa (texto, informativo ou PDF).\nEstudar: treino no modo foco (Certo/Errado, completar, súmula-duelo, revisar e refazer erros).\nMetas: o plano de leitura, que vira tarefa no Planejamento."
+      : "Três abas, cada uma um passo.\nLer: a letra da lei; aqui você grifa, marca o que mais cai com a ★ e importa (do Planalto, colando ou de um PDF).\nEstudar: treino no modo foco (Certo/Errado, completar a letra, revisar e refazer erros).\nMetas: o plano de leitura, que vira tarefa no Planejamento.",
+      { assunto: tipo === "juris" ? "a Jurisprudência" : "a Lei Seca", guia: "leijuris" }) })}
 
-    <details class="ed-ajuda">
-      <summary>Como funciona ${tipo === "juris" ? "a Jurisprudência" : "a Lei Seca"}?</summary>
-      <div class="ed-ajuda-corpo">
-        <p>Três abas, cada uma um passo: <b>Ler</b> (a letra), <b>Estudar</b> (praticar) e <b>Metas</b> (planejar).</p>
-        <p>${icone("book-open")} <b>Ler</b>: a lista com o <b>texto</b> ${tipo === "juris" ? "das súmulas/teses" : "dos artigos"}. Aqui você lê, <b>grifa</b>, marca o que mais cai com a <b>★</b> (a <b>incidência</b> aparece numa mini-barra no item) e <b>importa</b>${tipo === "juris" ? " (colar o texto/informativo ou PDF)" : " (a letra oficial do Planalto/colando, detecta o revogado, ou uma lista/PDF)"}.${tipo === "lei" ? " Em <b>Conferir atualização</b>, o app compara com a fonte e mostra o que <b>mudou/entrou/foi revogado</b> (selo de novidade)." : ""}</p>
-        <p>${icone("target")} <b>Estudar</b>: no modo foco: <b>Certo/Errado</b>, <b>Completar a letra</b>, <b>Revisar o que vence</b> e <b>Refazer erros</b>${tipo === "juris" ? ", além da <b>Súmula-duelo</b> (número/tribunal trocado)" : ""}. Escolha o <b>escopo</b> (tudo ou o que mais cai); começa com um toque no padrão e, em <b>Opções…</b>, você ajusta <b>quantidade e dificuldade</b>: dá ainda para gerar <b>flashcards</b> e <b>questões</b>.</p>
-        <p>${icone("calendar-check")} <b>Metas</b>: planeje a leitura. No topo, uma linha resume seu <b>progresso</b>, <b>ritmo</b> e <b>previsão de conclusão</b> (as metas do dia e as revisões vivem no <b>Planejamento</b>). Crie metas (ex.: "ler ${tipo === "juris" ? "os informativos 810 a 815" : "art. 1º a 20"}") que viram <b>tarefa no Planejamento</b>, mostram o <b>progresso</b> quando dá para medir, e podem ser <b>divididas em etapas</b> ou <b>importadas de um cronograma</b>.</p>
-      </div>
-    </details>
 
     <div class="seg u-mb-16" role="tablist">
       <button class="${modo === "ler" ? "on" : ""}" data-action="modo" data-modo="ler" data-tip="A letra: ler, grifar e organizar cada dispositivo. É o seu acervo.">${icone("book-open")}<span class="seg-txt">Ler</span></button>
@@ -182,6 +178,7 @@ function renderIndicacoes(root, app, tipo) {
     </div>
 
     <div class="barra-acoes">
+      ${tipo === "juris" && modo === "ler" && !modoLeitor ? botaoIndice("juris", { recolhido: idxJurisRec }) : ""}
       ${modo === "ler" && !mostrarBiblioteca ? `<button class="btn btn-add btn-sm" data-action="importar" data-tip-pos="cima-esq" data-tip="${tipo === "lei" ? "Trazer a lei: do site oficial (Planalto), colando o texto, ou de um PDF." : "Trazer súmulas/teses: colando o texto/informativo ou de um PDF."}">${icone("download")} Importar</button>` : ""}
       ${tipo === "lei" && modo === "ler" && !modoLeitor && !mostrarBiblioteca && store.normasComFonte("lei").length ? `<button class="btn btn-ghost btn-sm" data-action="conferir-atualizacao" data-tip-pos="cima-esq" data-tip="Recompara com a fonte oficial e mostra o que mudou, entrou ou foi revogado. Você decide o que aplicar.">${icone("refresh-cw")} Conferir atualização</button>` : ""}
       ${modo === "ler" && !modoLeitor && !mostrarBiblioteca ? `<button class="btn btn-ghost btn-sm" data-action="toggle-pq-import" data-tip-pos="cima-esq" data-tip="Marque o que mais cai (incidência): a IA sugere ou você importa uma estatística.">${icone("star")} O que mais cai</button>` : ""}
@@ -239,7 +236,7 @@ function renderIndicacoes(root, app, tipo) {
 
     ${modoLeitor ? leitorBarraHTML(st, store, S.leiAtiva.lei, normasLei, listaLerFinal, { comGrifo, comNota, filtro: S.leiFiltro.lei }) : ""}
 
-    ${tipo === "juris" && modo === "ler" && !modoLeitor ? `<div class="juris-layout">${indiceJurisHTML(st)}<div class="juris-main">` : ""}
+    ${tipo === "juris" && modo === "ler" && !modoLeitor ? `<div class="juris-layout idx-lat-layout${idxJurisRec ? " is-recolhido" : ""}">${indiceJurisHTML(st, { recolhido: idxJurisRec })}<div class="juris-main">` : ""}
     ${mostrarBiblioteca ? "" : `<div class="lista-leiseca"${modoLeitor ? ` data-ler-fonte="${(st.config.leitura || {}).fonte || "inter"}" data-ler-tam="${(st.config.leitura || {}).tamanho || "media"}" data-ler-esp="${(st.config.leitura || {}).espacamento || "normal"}" data-ler-align="${(st.config.leitura || {}).align || "esquerda"}" data-ler-tema="${(st.config.leitura || {}).tema || "auto"}"` : ""}>
       ${
         modo === "estudar" ? estudarCorpoHTML(store, st, tipo, r)
@@ -450,6 +447,7 @@ function renderIndicacoes(root, app, tipo) {
   );
 
   root.querySelector("[data-cit-sec]")?.addEventListener("toggle", (e) => { citAberta = e.target.open; });
+  ligarIndiceLateral(root, store);
   bindActions(root, {
     imprimir: async () => {
       // Com uma lei aberta no leitor, o Imprimir é CONTEXTUAL (lei inteira / filtro / grifados;

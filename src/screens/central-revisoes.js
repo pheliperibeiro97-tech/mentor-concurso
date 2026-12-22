@@ -5,6 +5,7 @@
 import { bindActions, header, vazio, defMetrica, toast, abrirJanela, confirmar, confetti } from "../ui.js";
 import { esc, fmtData, todayISO, addDays } from "../util.js";
 import { icone } from "../icones.js";
+import { numerosCompactos, botaoFoco } from "./pecas-comuns.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import { sanitize } from "./resumos.js"; // sanitiza conteudoHTML também na LEITURA (sync/import antigo pode não ter passado pelo save)
@@ -177,16 +178,15 @@ export default function renderCentralRevisoes(root, app) {
   root.innerHTML = `
     ${header("Central de Revisões", "O que sua memória pede hoje: cada item no ponto ideal da curva do esquecimento.")}
 
-    <section class="scorecard rev-cards">
-      <div class="sc-pilar ${cont.atrasadas ? "rev-alerta" : ""}"><span class="kpi-ico">${icone("triangle-alert")}</span><span class="sc-num">${cont.atrasadas}</span><span class="sc-rot">Atrasadas</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("calendar-check")}</span><span class="sc-num">${cont.hoje}</span><span class="sc-rot">Para hoje</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num">${cont.proximas7}</span><span class="sc-rot">Próximos 7 dias</span></div>
-      <div class="sc-pilar" data-tip="Das revisões que exigiram atenção nos últimos 30 dias (concluídas + ainda atrasadas), quantas você fez. Alto = em dia.">
-        <span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${cont.taxaConclusao == null ? "" : cont.taxaConclusao >= 70 ? "rev-taxa-ok" : cont.taxaConclusao < 50 ? "rev-taxa-baixo" : ""}">${cont.taxaConclusao == null ? '<span class="sem-dado">Sem dado</span>' : cont.taxaConclusao + "%"}</span><span class="sc-rot">Em dia (últimos 30 dias)</span></div>
-    </section>
+    ${numerosCompactos([
+      { ico: "triangle-alert", num: cont.atrasadas, rot: "Atrasadas", alerta: cont.atrasadas > 0 },
+      { ico: "calendar-check", num: cont.hoje, rot: "Para hoje" },
+      { ico: "calendar-days", num: cont.proximas7, rot: "Próximos 7 dias" },
+      { ico: "trending-up", num: cont.taxaConclusao == null ? "" : cont.taxaConclusao + "%", semDado: cont.taxaConclusao == null, rot: "Em dia (30 dias)", tom: cont.taxaConclusao == null ? "" : cont.taxaConclusao >= 70 ? "ok" : cont.taxaConclusao < 50 ? "baixo" : "", tip: "Das revisões que exigiram atenção nos últimos 30 dias (concluídas + ainda atrasadas), quantas você fez. Alto = em dia." },
+    ], { rotulo: "Revisões em números", classe: "rev-nums" })}
 
     ${pendentesFoco.length ? `<div class="rev-foco-cta">
-      <button class="btn fc-foco-btn" data-action="rev-foco-tudo" data-tip="Revise tudo de hoje em sequência, no modo foco. Ao final, emendamos os flashcards.">${icone("expand")} Revisar tudo em foco <span class="rev-foco-n">${pendentesFoco.length}</span></button>
+      ${botaoFoco({ rotulo: "Revisar tudo em foco", acao: "rev-foco-tudo", principal: true, n: pendentesFoco.length, tip: "Revise tudo de hoje em sequência, no modo foco. Ao final, emendamos os flashcards." })}
     </div>` : ""}
 
     <section class="card rev-filtros">

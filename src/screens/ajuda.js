@@ -44,7 +44,8 @@ function ligarFiltro(escopo) {
 
 // Abre o GUIA como JANELA sobreposta (consultar sem sair da tela atual). Abre em modal
 // normal (janela); o botão "Tela cheia" no cabeçalho expande quando o usuário quiser.
-export function abrirGuia() {
+// `secao` (F74): o id da seção do Guia a abrir e mostrar (ex.: "leijuris"), vindo do «Guia» ao lado de um «i».
+export function abrirGuia(secao = "") {
   const corpo = `
     ${barraHTML()}
     ${introHTML()}
@@ -57,6 +58,12 @@ export function abrirGuia() {
       jan.querySelector('[data-action="expandir-tudo"]').addEventListener("click", () => jan.querySelectorAll("details.ajuda-sec").forEach((d) => (d.open = true)));
       jan.querySelector('[data-action="recolher-tudo"]').addEventListener("click", () => jan.querySelectorAll("details.ajuda-sec").forEach((d) => (d.open = false)));
       ligarFiltro(jan);
+      const alvo = secao && jan.querySelector(`details.ajuda-sec[data-sec="${secao}"]`);
+      if (alvo) {
+        jan.querySelectorAll("details.ajuda-sec[open]").forEach((d) => { if (d !== alvo) d.open = false; });
+        alvo.open = true;
+        setTimeout(() => { alvo.scrollIntoView({ block: "start" }); alvo.querySelector("summary")?.focus({ preventScroll: true }); }, 60);
+      }
     },
   });
 }
@@ -109,7 +116,7 @@ function secoesHTML() {
       html += `<h3 class="ajuda-grupo">${s.grupo}</h3>`;
     }
     const ic = ICONE_SECAO[s.id] ? icone(ICONE_SECAO[s.id]) : "";
-    html += `<details class="ajuda-sec card"${i === 0 ? " open" : ""}>
+    html += `<details class="ajuda-sec card" data-sec="${s.id}"${i === 0 ? " open" : ""}>
       <summary><span class="ajuda-sec-tit">${ic} ${tituloLimpo(s.titulo)}</span></summary>
       <div class="ajuda-sec-corpo">${s.html}</div>
     </details>`;

@@ -4,6 +4,7 @@
 import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher } from "../ui.js";
 import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
+import { botaoFoco } from "./pecas-comuns.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 import { chipsEscolha } from "../componentes.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
@@ -89,7 +90,7 @@ export default function renderErros(root, app) {
 
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-add" data-tip-pos="cima-esq" data-tip="Digite um erro ou cole vários (um por linha).">Adicionar erro</button>
-      <button class="btn btn-sm fc-foco-btn" data-action="refazer-erros-foco" ${refazerIds.length ? "" : "disabled"} data-tip="Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item.">${icone("expand")} Refazer em foco (<span class="num">${refazerIds.length}</span>)</button>
+      ${botaoFoco({ rotulo: "Refazer em foco", acao: "refazer-erros-foco", principal: true, n: refazerIds.length, desligado: !refazerIds.length, tip: "Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item." })}
     </div>
 
     <div class="barra-acoes filtro-bar">

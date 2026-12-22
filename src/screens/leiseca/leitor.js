@@ -7,6 +7,7 @@ import { situacaoEntendimento } from "../../atualidade.js";
 import { esc, fmtData, todayISO } from "../../util.js";
 import { progressRing } from "../../viz.js";
 import { icone } from "../../icones.js";
+import { indiceLateral } from "../pecas-comuns.js";
 import { CATALOGO_LEIS } from "../../legis.js";
 import { lerEstado as lerInformativosOficiais, chipNovidadeHTML } from "../../informativos.js";
 import { S, rotuloRevogado } from "./estado.js";
@@ -1078,7 +1079,7 @@ function jurisMetaHTML(i) {
 }
 // F2 — ÍNDICE navegável (Ramo → Assunto) da jurisprudência, classificado pela IA na extração.
 // Clicar num ramo/assunto filtra a lista (e serve de escopo p/ estudar-por-tópico). Estilo Lei Seca.
-export function indiceJurisHTML(st) {
+export function indiceJurisHTML(st, { recolhido = false } = {}) {
   const itens = (st.indicacoes || []).filter((i) => i.tipo === "juris" && !i.metaLeitura && !i.citada);
   const tree = {};
   for (const i of itens) {
@@ -1088,8 +1089,9 @@ export function indiceJurisHTML(st) {
     tree[rm].assuntos[as] = (tree[rm].assuntos[as] || 0) + 1;
   }
   const ramos = Object.keys(tree).sort((a, b) => tree[b].total - tree[a].total || a.localeCompare(b, "pt-BR"));
-  const head = `<div class="ji-head">${icone("list-tree")} Índice <span class="ji-ia">${icone("sparkles")} assunto pela IA</span></div>`;
-  if (!ramos.length) return `<aside class="juris-idx">${head}<p class="ji-vazio muted small">Importe informativos para o índice se montar por ramo → assunto.</p></aside>`;
+  // F74 E1: o índice é a peça comum (pecas-comuns.js): recolhível no computador, folha de baixo no celular.
+  const extra = `<span class="ji-ia" data-tip="O ramo e o assunto de cada súmula foram classificados pela IA na importação.">${icone("sparkles")} pela IA</span>`;
+  if (!ramos.length) return indiceLateral({ chave: "juris", corpo: `<p class="ji-vazio muted small">Importe informativos para o índice se montar por ramo e assunto.</p>`, recolhido, extraTitulo: extra });
   const body = ramos.map((rm) => {
     const g = tree[rm];
     const ramoOn = S.filtroRamo === rm;
@@ -1100,7 +1102,7 @@ export function indiceJurisHTML(st) {
     </details>`;
   }).join("");
   const limpar = (S.filtroRamo !== "todos" || S.filtroAssunto !== "todos") ? `<button class="ji-limpar lnk" data-action="juris-idx-limpar">${icone("x")} limpar filtro</button>` : "";
-  return `<aside class="juris-idx">${head}<div class="ji-tree">${body}</div><div class="ji-foot">Selecione um assunto para <b>filtrar</b>.${limpar ? " " + limpar : ""}</div></aside>`;
+  return indiceLateral({ chave: "juris", corpo: `<div class="ji-tree">${body}</div>`, rodape: `Toque num assunto para <b>filtrar</b>.${limpar ? " " + limpar : ""}`, contagem: String(itens.length), recolhido, extraTitulo: extra });
 }
 function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   const topico = i.topicoId ? st.topicos.find((t) => t.id === i.topicoId) : null;

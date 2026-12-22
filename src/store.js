@@ -14071,13 +14071,14 @@ export const store = {
   },
 
   // ---------- configurações ----------
-  setConfig(patch) {
+  setConfig(patch, { soLocal = false } = {}) {
     // MUTAÇÃO, não reatribuição. `state.config = {...}` copiaria só as chaves enumeráveis
     // e destruiria os acessores por-perfil — metas, data da prova e o plano do Mentor
     // sumiriam em silêncio. Object.assign passa pelos setters, então cada chave vai para
     // o seu lugar (global ou perfil ativo).
     Object.assign(state.config, patch);
-    commit();
+    // F74: `soLocal` = a tela já mostrou a mudança (ex.: recolher o índice); grava sem redesenhar tudo.
+    commit(soLocal ? { soLocal: true } : undefined);
   },
   // Atualiza só os metadados de sincronização (config.sync) SEM carimbar modificadoEm —
   // status/última-sync não são "mudança de dados". Usado por src/sync.js.
