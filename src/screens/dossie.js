@@ -8,7 +8,8 @@ import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, 
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { progressRing } from "../viz.js";
-import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink } from "./edital.js";
+import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor } from "./edital.js";
+import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO } from "./edital-pecas.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
@@ -874,6 +875,10 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
   });
 
   const kpiPerf = ddxPerf(store, linha.percentAcerto, linha.totalTentativas);
+  // M2 (Frente 73): as mesmas lacunas do filtro do Edital, contadas só nesta disciplina.
+  const lac = lacunasTopicos(st, indiceTopicos(store), (t) => ["alta", "altissima"].includes(relNamedValor(t)), tops);
+  const chipsLacunas = ["altos", "semQuestoes", "semAula"].filter((k) => lac[k] && lac[k].size)
+    .map((k) => `<span class="chip chip-lacuna" style="cursor:default" data-tip="Lacuna: ${LACUNAS_ROTULO[k].toLowerCase()}. No Edital, o filtro mostra quais são.">${lac[k].size} ${LACUNAS_ROTULO[k].toLowerCase()}</span>`).join("");
   const sessDisc = st.sessoes
     .filter((s) => tops.some((t) => t.id === s.topicoId))
     .sort((a, b) => (a.data < b.data ? 1 : -1))
@@ -921,6 +926,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
           <span class="chip chip-count" style="cursor:default">${linha.cobertura}% do edital</span>
           <span class="chip" style="cursor:default">${plural(tops.length, "tópico", "tópicos")}</span>
           <span class="chip" style="cursor:default">${plural(linha.totalTentativas, "questão resolvida", "questões resolvidas")}</span>
+          ${chipsLacunas}
         </div>
       </div>
       <span class="spacer"></span>

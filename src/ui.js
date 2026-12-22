@@ -1472,14 +1472,20 @@ export function plural(n, singular, pluralForma) {
 // Glossário de métricas (Etapa F.3): a IA orienta por números, então eles precisam ser claros.
 // Texto canônico dos tooltips [?]. Use defMetrica("chave") ao lado do número/rótulo.
 export const MET = {
-  cobertura: "Cobertura: % dos tópicos do seu edital marcados como concluídos.",
+  cobertura: "Cobertura: % dos tópicos do seu edital marcados como concluídos. Os tópicos marcados como Não cai ficam fora da conta.",
   desempenho: "Desempenho: % de acertos nas questões que você resolveu nos últimos 30 dias.",
   aproveitamento: "Aproveitamento: % de acertos na amostra atual (deste tópico, disciplina ou sessão).",
   constancia: "Constância: a cor de cada dia mostra quanto tempo você estudou (mais escuro = mais). Folga não pune.",
   relevancia: "Relevância: o quanto o tema costuma cair, em faixa (com % ou 'Mais cai' quando o % é desconhecido).",
   vencimento: "Vencimento: quando este item volta para revisão pela curva do esquecimento.",
   streak: "Sequência: dias seguidos estudando (a folga configurada não quebra a sequência).",
+  // Frente 73 (A9 e N27): os conceitos do Edital, com o mesmo nome em toda tela.
+  questoes: "Questões: questões cadastradas no tópico; o aproveitamento conta as que você resolveu.",
+  estudado: "Estudado: quantas sessões de estudo você registrou no tópico e quando foi a última.",
+  concluidos: "Concluídos: tópicos que você marcou com o ✓. Os marcados como Não cai ficam fora da conta.",
 };
+// Um ícone por conceito (A9): o mesmo no Edital, no Dossiê e no painel da disciplina.
+export const ICO_MET = { aproveitamento: "target", cobertura: "list-checks", questoes: "pencil-line", estudado: "clock-3", concluidos: "check-check" };
 // Marcador [?] discreto com o texto do glossário (tooltip via portal). pos: data-tip-pos opcional.
 // ÍCONE DE INFORMAÇÃO padrão (v0.30c, docs/design/PADROES_VISUAIS.md): o «i» é um controle.
 // Recebe foco (Tab) com anel visível; o leitor de tela lê «Sobre <assunto>: <texto>»; abre no
@@ -1490,7 +1496,7 @@ export function dicaInfo(texto, { assunto = "", pos = "cima" } = {}) {
 }
 // v0.31: o antigo «?» das métricas virou o mesmo «i» do resto do app (dicaInfo): recebe foco,
 // tem rótulo para leitor de tela e fecha com Esc. O texto continua sendo o do glossário MET.
-const MET_ASSUNTO = { cobertura: "a cobertura", desempenho: "o desempenho", aproveitamento: "o aproveitamento", constancia: "a constância", relevancia: "a relevância", vencimento: "o vencimento", streak: "a sequência" };
+const MET_ASSUNTO = { cobertura: "a cobertura", desempenho: "o desempenho", aproveitamento: "o aproveitamento", constancia: "a constância", relevancia: "a relevância", vencimento: "o vencimento", streak: "a sequência", questoes: "as questões", estudado: "o estudado", concluidos: "os concluídos" };
 export function defMetrica(chave, pos = "cima") {
   if (!MET[chave]) return "";
   return dicaInfo(MET[chave], { assunto: MET_ASSUNTO[chave] || "", pos });

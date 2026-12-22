@@ -56,6 +56,20 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     await ordenarEst("custom");
     if (await clicar(p, '.ed-barra-est .ed-mais > summary')) { await capTela("1d-mais"); await fechar(p); }
     if (await clicar(p, '[data-action="toggle-selmode"]')) { await cap("1e-selecionar", 1); await clicar(p, '[data-action="toggle-selmode"]'); }
+    // E4: o ▾ do filtro com as lacunas prontas, uma lacuna escolhida, a busca digitada e o foco de teclado na lista.
+    if (await clicar(p, '.ed-barra-73 [data-ft="toggle"]')) {
+      await capTela("1f-filtro-aberto");
+      if (await clicar(p, '.ed-prontos [data-action="ed-pronto"]:not([disabled])')) { await clicar(p, '.ed-barra-73 [data-ft="toggle"]'); await cap("1g-lacuna-escolhida", 1); }
+      await clicar(p, '.ed-barra-73 [data-ft="limpar"]');
+    }
+    if (await p.locator(".ed-barra-73 .ed-busca").count()) {
+      await p.locator(".ed-barra-73 .ed-busca").click(); await p.keyboard.type(edital === "g" ? "decadencia" : "prescri", { delay: 30 }); await p.waitForTimeout(600);
+      await capTela("1h-busca"); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+    }
+    if (cfg.w > 560) {
+      await p.evaluate(() => document.querySelector(".ed-lista [tabindex='0']").focus()); await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowRight"); await p.waitForTimeout(200);
+      await capTela("1i-teclado");
+    }
     await clicar(p, '[data-action="modo-cursinho"]'); await cap("2-cursinho-aula");
     await expandirTudo(p); await cap("2b-cursinho-aula-aberta");
     await clicar(p, '[data-action="cur-view"][data-v="topico"]'); await cap("3-cursinho-topico");
@@ -71,6 +85,9 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     if (!painelVisivel) await clicar(p, ".ed-grupo-dossie .ed-cab .ed-mais > summary");
     if (await clicar(p, painelVisivel ? ".ed-cab-painel" : '.ed-mais[open] [data-action="ir-dossie-disc"]')) await cap("5-painel-disc", 2);
     // A1: a barra lateral leva de volta ao Edital, não ao painel.
+    // E4 (M2): o painel de uma disciplina que tem lacunas, com os chips no topo.
+    await p.evaluate(() => { const st = window.app.store; const d = st.get().disciplinas.find((x) => st.get().topicos.some((t) => t.disciplinaId === x.id && !t.naoCai && ((t.peso || 0) >= 50 || t.maisCai))); if (d) window.app.navigate("edital", { dossieDiscId: d.id }); }); await p.waitForTimeout(900);
+    await capTela("5c-painel-lacunas");
     await p.evaluate(() => window.app.navigate("edital")); await p.waitForTimeout(800); await cap("5b-edital-apos-painel", 1);
     if (!(await p.locator('[data-action="modo-resumo"]').count())) await clicar(p, '[data-action="ddx-voltar"]');
     await clicar(p, '[data-action="modo-resumo"]');

@@ -11100,6 +11100,7 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
 .ed-barra-73 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 12px; }
 .ed-barra-esq, .ed-barra-dir { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .ed-barra-73 .btn, .ed-barra-73 .seg > button, .ed-barra-73 .ed-mais-sum { height: var(--ed-ctl-h); min-height: var(--ed-ctl-h); display: inline-flex; align-items: center; line-height: 1; font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.ed-barra-73 .seg > button { height: calc(var(--ed-ctl-h) - 6px); min-height: calc(var(--ed-ctl-h) - 6px); } /* a moldura do .seg soma 6 px: por fora, a mesma altura dos outros controles da barra */
 .ed-barra-73 .ed-mais-sum { width: var(--ed-ctl-h); justify-content: center; }
 .ed-barra-73 .seg { display: inline-flex; align-items: center; }
 .ed-barra-73 .info-dica { align-self: center; }
@@ -11351,3 +11352,48 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
   .ddx-cards { grid-template-columns: 1fr; }
   .ed-cab-painel { display: none; } /* no celular, o painel fica no ··· (o cabeçalho já tem nome, contagem, ··· e seta) */
 }
+
+/* ===== Frente 73, E4: barra comum completa ===== */
+/* F3: o campo do filtro É a busca; o ▾ abre a escolha. Mesma altura e borda do «Ordenar». */
+.ed-filtro { display: inline-flex; align-items: center; height: var(--ed-ctl-h); min-width: 0; flex: 0 1 260px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); transition: border-color var(--dur-2) var(--ease-std); }
+.ed-filtro:hover { border-color: var(--border-hover); }
+.ed-filtro:focus-within { border-color: var(--primary); box-shadow: var(--ring); }
+.ed-filtro.is-ativo { border-color: var(--primary-soft-border); }
+.ed-filtro-ico { display: inline-grid; place-items: center; width: 30px; flex: none; color: var(--muted); }
+.ed-filtro-ico svg, .ed-filtro-ico .ico { width: 14px; height: 14px; }
+.ed-busca { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 4px 0 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--fs-xs); color: var(--text); }
+.ed-busca::placeholder { color: var(--placeholder); }
+.ed-busca::-webkit-search-cancel-button { display: none; }
+.ed-busca:focus, .ed-busca:focus-visible { outline: none; box-shadow: none; } /* o anel é o do campo inteiro (.ed-filtro:focus-within) */
+.ed-filtro-mais { display: inline-flex; align-items: center; gap: 6px; height: 100%; max-width: 60%; padding: 0 10px; flex: none; background: none; border: 0; border-left: 1px solid var(--border); color: var(--muted); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.ed-filtro-mais:hover { color: var(--text); background: var(--surface-2); }
+.ed-filtro-mais:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+.ed-filtro-mais svg, .ed-filtro-mais .ico { width: 14px; height: 14px; flex: none; }
+.ed-filtro-escolha { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--primary-d); }
+/* M2: lacunas prontas, acima da escolha de tópicos. */
+.ed-prontos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; }
+.ed-prontos-rot { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-2); margin-right: 4px; }
+.ed-pronto { display: inline-flex; align-items: center; gap: 6px; height: var(--ed-ctl-h); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; }
+.ed-pronto .ed-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ed-pronto:hover { border-color: var(--border-hover); color: var(--text); }
+.ed-pronto.on { background: var(--primary-soft); border-color: var(--primary-soft-border); color: var(--primary-d); }
+.ed-pronto.on .ed-num { color: var(--primary-d); }
+.ed-pronto:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+/* N32: no toque, ✓, ···, seta e pílula com alvo de 44 px (o desenho não muda). */
+@media (pointer: coarse) {
+  .chk-concluir::after { inset: -14px; }
+  .ed-mais-sum::after, .ed-cab-seta::after { content: ""; position: absolute; inset: -8px; }
+  .ed-cab-seta { position: relative; }
+  .ed-rel > summary.rel-pill::after { inset: -11px 0; }
+}
+@media (max-width: 560px) {
+  /* celular: o filtro ocupa a primeira linha e os outros controles seguem juntos, sem o grupo da esquerda forçar uma linha só para ele */
+  .ed-filtro { flex: 1 1 100%; order: -1; }
+  .ed-barra-73:has(.ed-filtro) { column-gap: 8px; }
+  .ed-barra-73 > .ed-barra-esq:has(.ed-filtro) { display: contents; }
+}
+/* o lado esquerdo da barra ocupa o espaço que sobra: o filtro e o «Ordenar» ficam na mesma linha */
+.ed-barra-73 > .ed-barra-esq:has(.ed-filtro) { flex: 1 1 auto; }
+.ed-filtro { min-width: 180px; }
+.ed-pronto:disabled { opacity: .5; cursor: default; }
+@media (pointer: coarse) { .ed-cab > .ed-col-acao { margin-right: 8px; } } /* N32: ··· e seta do cabeçalho com 44 px cada, sem uma área cobrir a outra */

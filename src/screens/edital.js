@@ -1,7 +1,7 @@
 // Tela Edital: gerenciar disciplinas, tópicos e destaques a qualquer momento
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
 import { ligarFila, avisoClassificacoes } from "../fila-confirmar.js";
-import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo, dicaInfo, campoEscolhaHTML, iconImprimir } from "../ui.js";
+import { ICO_MET, bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo, dicaInfo, campoEscolhaHTML, iconImprimir } from "../ui.js";
 import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
 import { esc, fmtData, fmtTempo, diaLocal, urlSegura, msgErro } from "../util.js";
@@ -9,12 +9,12 @@ import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
 import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
 import { checkConcluido } from "../componentes.js";
-import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir } from "./edital-pecas.js";
+import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista } from "./edital-pecas.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
 import { renderDossieDetalhe, renderDossieDisciplina } from "./dossie.js";
-import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos } from "./questoes-filtro.js";
+import { filtroTopicosPainelHTML, ligarFiltroTopicos, resumoTopicos } from "./questoes-filtro.js";
 
 let aulasPreview = null; // proposta de aulas do cursinho (preview editável)
 // A mesma revisão em árvore serve à tela (primeira vez) e à janela: a da tela lê/grava aulasPreview.
@@ -37,7 +37,20 @@ let selMode = false; // modo de seleção (mostra as caixas de seleção; fora d
 let discAcAberta = new Set(); // disciplinas com o accordion ABERTO (persiste na sessão)
 let discAcInit = false; // na 1ª vez, abre só a primeira disciplina (fim do "paredão")
 let edModo = "estrutura"; // "estrutura" (editar) | "resumo" (dossiê) | "cursinho" (plano de aulas)
-const filtroEd = { sel: [], aberto: false }; // filtro multi-tópico (disciplina inteira / tópicos avulsos)
+// Filtro do Edital (E4): tópicos/disciplinas escolhidos (sel), a busca pelo nome (busca) e uma lacuna
+// pronta (pronto: «altos», «semQuestoes» ou «semAula»). Vale nas três vistas, menos em «Ver por aula».
+const filtroEd = { sel: [], aberto: false, busca: "", pronto: null };
+let lacunasEd = { altos: new Set(), semQuestoes: new Set(), semAula: null }; // recalculadas a cada render
+const filtroAtivo = () => !!(filtroEd.sel.length || filtroEd.pronto || normBusca(filtroEd.busca));
+function filtrarTopicos(tops) {
+  let r = tops;
+  if (filtroEd.sel.length) r = r.filter((t) => filtroEd.sel.includes(t.id));
+  if (filtroEd.pronto && lacunasEd[filtroEd.pronto]) r = r.filter((t) => lacunasEd[filtroEd.pronto].has(t.id));
+  const q = normBusca(filtroEd.busca);
+  if (q) r = r.filter((t) => normBusca(t.nome).includes(q));
+  return r;
+}
+const ehAltoRel = (t) => { const v = relNamedValor(t); return v === "alta" || v === "altissima"; };
 let edModoIniciado = false; // ao abrir pela 1ª vez na sessão, respeita config.baseEstudo
 let dossieTopicoId = null; // quando setado, o Edital mostra o DOSSIÊ do tópico (desdobramento)
 let dossieDiscId = null; // quando setado (e sem tópico aberto), mostra o PAINEL da disciplina
@@ -472,7 +485,7 @@ function addDiscPanelHTML(texto = "", porItem = false) {
       <button type="button" class="${porItem ? "" : "on"}" data-action="ed-modo" data-modo="frase" data-tip="Cada frase vira um tópico. Bom para edital em texto corrido.">Por frase</button>
       <button type="button" class="${porItem ? "on" : ""}" data-action="ed-modo" data-modo="item" data-tip="Cada item numerado vira um tópico, com o número preservado. Bom para edital numerado.">Por item do edital</button>
     </div>
-    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do edital.")}">${icone("paperclip")}<span><b>PDF ou .txt do edital</b>: clique ou arraste</span>
+    <label class="drop-zona u-mb-12" data-tip="${dicaArquivo("PDF ou .txt do edital.")}">${icone("paperclip")}<span><b>PDF ou .txt do edital</b>: toque ou clique para escolher, ou arraste</span>
       <input id="ed-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
     </label>
     <textarea id="ed-texto" rows="7" placeholder="Ex.: uma disciplina (uma linha):&#10;Direito Previdenciário&#10;&#10;Ou o edital completo:&#10;DIREITO CONSTITUCIONAL&#10;Princípios fundamentais; Direitos e garantias fundamentais&#10;Organização do Estado&#10;&#10;DIREITO ADMINISTRATIVO:&#10;Atos administrativos; Licitações; Servidores públicos">${esc(texto)}</textarea>
@@ -1894,9 +1907,11 @@ function aulasListaHTML(store, st) {
     if (display.length > MUITAS_AULAS) for (const g of grupos) curAcFechada.add(g.disc);
   }
   const acoesDisc = (d) => (d ? itemAbrirPainel(d) : "");
+  // Com filtro em «Ver por tópico», as disciplinas que têm resultado abrem.
+  const abreDisc = (nome) => (cursinhoView === "topico" && filtroAtivo()) || !curAcFechada.has(nome);
   const grupoDisc = (nome, cor, d, tps, corpo) => { const cg = store.coberturaDeTopicos(tps); return grupo({
-    chave: "d:" + nome, aberta: !curAcFechada.has(nome),
-    cabecalho: cabecalhoDisciplina({ nome, cor, feitos: cg.concluidos, total: cg.total, unidade: "tópicos", aberta: !curAcFechada.has(nome), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${nome}`, contaAttrs: atributosConta(tps), foraNaoCai: cg.foraNaoCai }),
+    chave: "d:" + nome, aberta: abreDisc(nome),
+    cabecalho: cabecalhoDisciplina({ nome, cor, feitos: cg.concluidos, total: cg.total, unidade: "tópicos", aberta: abreDisc(nome), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${nome}`, contaAttrs: atributosConta(tps), foraNaoCai: cg.foraNaoCai }),
     corpo,
   }); };
   const porAula = grupos.map((g) => {
@@ -1913,8 +1928,10 @@ function aulasListaHTML(store, st) {
   const aulasDoTop = new Map();
   for (const a of st.aulas) for (const id of a.topicoIds || []) { if (!aulasDoTop.has(id)) aulasDoTop.set(id, []); aulasDoTop.get(id).push(a); }
   const porTopico = discsOrdenadas.map((d) => {
-    const tps = st.topicos.filter((t) => t.disciplinaId === d.id);
+    let tps = st.topicos.filter((t) => t.disciplinaId === d.id);
+    if (filtroAtivo()) tps = filtrarTopicos(tps);
     if (!tps.length) return "";
+    if (topSort === "relevancia") tps = [...tps].sort(compararRelevancia);
     const linhas = () => tps.map((t) => {
       const aulasT = aulasDoTop.get(t.id) || [];
       const chips = aulasT.map((a) => {
@@ -1951,12 +1968,14 @@ function aulasListaHTML(store, st) {
     esquerda: `<span class="seg seg-sm" role="tablist" aria-label="Ver o plano por">
         <button class="${cursinhoView === "aula" ? "on" : ""}" data-action="cur-view" data-v="aula" role="tab" aria-selected="${cursinhoView === "aula"}">Aula</button>
         <button class="${cursinhoView === "topico" ? "on" : ""}" data-action="cur-view" data-v="topico" role="tab" aria-selected="${cursinhoView === "topico"}">Tópico</button>
-      </span>${dicaInfo(CUR_INFO, { assunto: "o plano do cursinho" })}`,
+      </span>${dicaInfo(CUR_INFO, { assunto: "o plano do cursinho" })}${cursinhoView === "topico" ? filtroBarraHTML(st) : ""}`,
     direita: `<span class="cur-tudo-slot">${curBotaoTudoHTML(curEstadoTudo(st, store))}</span>
       <button class="btn btn-soft btn-sm" data-action="aulas-adicionar">${icone("download")} Adicionar aulas</button>
       ${menuMais({ rotulo: "Mais ações do plano do cursinho", itens: menu })}`,
   });
-  return `${barra}${faixaEdital}<div class="ed-lista cur-lista">${cursinhoView === "aula" ? porAula + foraHTML : porTopico}</div>`;
+  // D13: filtro e Ordenar em «Ver por tópico»; «Ver por aula» segue a ordem das aulas, sem filtro.
+  const corpoTop = porTopico || `<p class="muted ed-vazio-disc">Nenhum tópico no filtro selecionado.</p>`;
+  return `${barra}${cursinhoView === "topico" ? filtroPainelHTML(st) : ""}${faixaEdital}<div class="ed-lista cur-lista">${cursinhoView === "aula" ? porAula + foraHTML : corpoTop}</div>`;
 }
 
 export default function renderEdital(root, app) {
@@ -2029,11 +2048,13 @@ export default function renderEdital(root, app) {
     cobOf && cobOf.lacunas.length ? { tipo: "lacunas", html: `O edital oficial tem <b>${cobOf.lacunas.length}</b> ${cobOf.lacunas.length === 1 ? "item sem tópico" : "itens sem tópico"} no seu edital.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-oficial">Ver as lacunas</button>` } : null,
   ]);
   const ixTop = indiceTopicos(store); // um índice por render: aproveitamento, estudo e acervo
+  lacunasEd = lacunasTopicos(st, ixTop, ehAltoRel);
+  if (filtroEd.pronto && !lacunasEd[filtroEd.pronto]) filtroEd.pronto = null; // «Sem aula» sem plano do cursinho
   const estruturaBody = `
     ${estruturaBarraHTML(st)}
-    ${st.disciplinas.length ? filtroTopicosPainelHTML(st, filtroEd.sel, filtroEd.aberto) : ""}
+    ${filtroPainelHTML(st)}
     ${faixaEdital}
-    <div class="edital-estrutura">
+    <div class="edital-estrutura ed-lista">
       ${st.disciplinas.length ? selBarHTML(store, st) : ""}
       ${
         st.disciplinas.length
@@ -2204,9 +2225,11 @@ export default function renderEdital(root, app) {
   // Filtro multi-tópico do Edital (disciplina inteira / tópicos avulsos).
   ligarFiltroTopicos(root, app, filtroEd);
   root.querySelector('[data-ft="limpar"]')?.addEventListener("click", () => {
-    filtroEd.sel = [];
+    filtroEd.sel = []; filtroEd.pronto = null; filtroEd.busca = "";
     app.refresh();
   });
+  ligarBuscaEdital(root, app);
+  ligarTecladoLista(root);
   root.querySelectorAll(".aula-top-chk").forEach((chk) =>
     chk.addEventListener("change", () => {
       const aulaId = chk.getAttribute("data-aula");
@@ -2403,6 +2426,11 @@ export default function renderEdital(root, app) {
       if (topSel.has(id)) topSel.delete(id); else topSel.add(id);
       app.refresh();
     },
+    "ed-pronto": (el) => {
+      const v = el.getAttribute("data-v");
+      filtroEd.pronto = filtroEd.pronto === v ? null : v;
+      app.refresh();
+    },
     "ed-ordenar": async () => {
       const v = await escolher("Ordenar os tópicos", ORDENAR_OPCOES.map((o) => ({ value: o.v, label: o.nome, cls: o.v === topSort ? "btn-soft" : "btn-ghost" })));
       if (v && v !== topSort) { topSort = v; app.refresh(); }
@@ -2530,14 +2558,47 @@ function botaoImprimirEdital() {
 // seleção, A16) · nome e detalhe («Estudado 1× · ontem · 6 questões · 1 link») · pílula (104 px) e
 // aproveitamento (48 px) · sinal · ···. Sem tabela, sem cabeçalho em caixa-alta, sem rótulos no celular.
 const ORDENAR_OPCOES = [{ v: "custom", nome: "Como cadastrei" }, { v: "relevancia", nome: "Mais relevantes" }];
+// ---- Filtro comum (E4): a busca é o próprio campo do filtro (F3). Digitar filtra na hora; o ▾ abre a
+// escolha de tópicos e disciplinas e as lacunas prontas (M2). Depois, o «Ordenar».
+function filtroBarraHTML(st) {
+  if (!st.disciplinas.length) return "";
+  const ord = ORDENAR_OPCOES.find((o) => o.v === topSort) || ORDENAR_OPCOES[0];
+  const escolha = filtroEd.pronto ? `${LACUNAS_ROTULO[filtroEd.pronto]} (${lacunasEd[filtroEd.pronto].size})` : filtroEd.sel.length ? resumoTopicos(st, filtroEd.sel) : "";
+  return `<div class="ed-filtro${filtroAtivo() ? " is-ativo" : ""}" role="search">
+      <span class="ed-filtro-ico" aria-hidden="true">${icone("search")}</span>
+      <input type="search" class="ed-busca" value="${esc(filtroEd.busca)}" placeholder="Filtrar tópicos" aria-label="Filtrar tópicos pelo nome" autocomplete="off" spellcheck="false" />
+      <button type="button" class="ed-filtro-mais" data-ft="toggle" aria-expanded="${filtroEd.aberto}" aria-label="${esc(escolha ? `Filtro: ${escolha}. Mudar a escolha` : "Escolher tópicos, disciplinas ou lacunas")}" data-tip="Escolher tópicos, disciplinas inteiras ou uma lacuna.">${escolha ? `<span class="ed-filtro-escolha">${esc(escolha)}</span>` : ""}${icone(filtroEd.aberto ? "chevron-up" : "chevron-down")}</button>
+    </div>${filtroAtivo() ? `<button type="button" class="btn btn-ghost btn-sm" data-ft="limpar">Limpar filtro</button>` : ""}
+    ${campoEscolhaHTML({ acao: "ed-ordenar", rotulo: "Ordenar", texto: `Ordenar: ${ord.nome}` })}`;
+}
+// O ▾ aberto: as lacunas prontas (com as contagens) e a escolha de tópicos e disciplinas.
+function filtroPainelHTML(st) {
+  if (!st.disciplinas.length || !filtroEd.aberto) return "";
+  const chip = (k) => lacunasEd[k] ? `<button type="button" class="ed-pronto${filtroEd.pronto === k ? " on" : ""}" data-action="ed-pronto" data-v="${k}" aria-pressed="${filtroEd.pronto === k}"${!lacunasEd[k].size && filtroEd.pronto !== k ? " disabled" : ""}>${LACUNAS_ROTULO[k]} <span class="ed-num">${lacunasEd[k].size}</span></button>` : "";
+  return `<div class="ed-prontos" role="group" aria-label="Lacunas do edital">
+      <span class="ed-prontos-rot">Lacunas ${dicaInfo("Filtros prontos com o que falta no seu edital. Altos sem material: relevância Alta ou Altíssima e nenhum material vinculado. Sem questões: nenhuma questão cadastrada. Sem aula do cursinho: fora de todas as aulas. Tópicos marcados como Não cai ficam fora.", { assunto: "as lacunas" })}</span>
+      ${chip("altos")}${chip("semQuestoes")}${chip("semAula")}
+    </div>
+    ${filtroTopicosPainelHTML(st, filtroEd.sel, filtroEd.aberto)}`;
+}
+// F3: digitar filtra na hora (com uma pausa curta); o campo volta com o foco e o cursor no lugar.
+let buscaTimer = null;
+function ligarBuscaEdital(root, app) {
+  const inp = root.querySelector(".ed-busca");
+  if (!inp) return;
+  if (buscaFoco) { buscaFoco = false; inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (_) {} }
+  inp.addEventListener("input", () => {
+    clearTimeout(buscaTimer);
+    buscaTimer = setTimeout(() => { filtroEd.busca = inp.value; buscaFoco = document.activeElement === inp; app.refresh(); }, 180);
+  });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Escape" && inp.value) { e.preventDefault(); e.stopPropagation(); clearTimeout(buscaTimer); filtroEd.busca = ""; buscaFoco = true; app.refresh(); } });
+}
+let buscaFoco = false;
+
 function estruturaBarraHTML(st) {
   const tem = st.disciplinas.length > 0;
   const algumAberto = st.disciplinas.some((d) => discAcAberta.has(d.id));
-  const ord = ORDENAR_OPCOES.find((o) => o.v === topSort) || ORDENAR_OPCOES[0];
-  const esquerda = tem
-    ? `${filtroTopicosBotaoHTML(st, filtroEd.sel, filtroEd.aberto)}${filtroEd.sel.length ? `<button type="button" class="btn btn-ghost btn-sm" data-ft="limpar">Limpar filtro</button>` : ""}
-      ${campoEscolhaHTML({ acao: "ed-ordenar", rotulo: "Ordenar", texto: `Ordenar: ${ord.nome}` })}`
-    : "";
+  const esquerda = tem ? filtroBarraHTML(st) : "";
   const mais = () => `
     <div class="menu-grupo-rotulo" aria-hidden="true">${icone("target")} Relevância</div>
     <button class="menu-item" data-action="toggle-sug-ia"><span class="menu-ico">${icone("sparkles")}</span> Sugerir com IA</button>
@@ -2602,16 +2663,19 @@ function dossieBodyHTML(store, st, ix, densidade) {
     esquerda: `<span class="seg seg-sm" role="tablist" aria-label="Ver o dossiê em">
         <button class="${densidade === "cards" ? "on" : ""}" data-action="ed-densidade" data-v="cards" role="tab" aria-selected="${densidade === "cards"}">Cards</button>
         <button class="${densidade === "lista" ? "on" : ""}" data-action="ed-densidade" data-v="lista" role="tab" aria-selected="${densidade === "lista"}">Lista</button>
-      </span>`,
+      </span>${filtroBarraHTML(st)}`,
     direita: `<button type="button" class="btn btn-ghost btn-sm" data-action="${algum ? "dossie-recolher" : "dossie-expandir"}" aria-label="${algum ? "Recolher tudo" : "Expandir tudo"}">${algum ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir")}</button>`,
   });
-  return `${barra}${faixaEdital}<div class="ed-lista dossie-lista dossie-${densidade}">${st.disciplinas.map((d) => dossieDiscHTML(store, st, d, ix, densidade)).join("")}</div>`;
+  const corpo = st.disciplinas.map((d) => dossieDiscHTML(store, st, d, ix, densidade)).join("") || `<p class="muted ed-vazio-disc">Nenhum tópico no filtro selecionado.</p>`;
+  return `${barra}${filtroPainelHTML(st)}${faixaEdital}<div class="ed-lista dossie-lista dossie-${densidade}">${corpo}</div>`;
 }
 function rot(longo, curto) { return `<span class="rot-longo">${longo}</span><span class="rot-curto" aria-hidden="true">${curto}</span>`; }
 function dossieDiscHTML(store, st, d, ix, densidade) {
-  const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
+  let tops = st.topicos.filter((t) => t.disciplinaId === d.id);
+  if (filtroAtivo()) { tops = filtrarTopicos(tops); if (!tops.length) return ""; }
+  if (topSort === "relevancia") tops = [...tops].sort(compararRelevancia);
   const cob = store.coberturaDeTopicos(tops);
-  const aberta = dossieAcAberta.has(d.id);
+  const aberta = filtroAtivo() || dossieAcAberta.has(d.id);
   return grupo({
     chave: "x:" + d.id, aberta, classe: "ed-grupo-dossie",
     cabecalho: cabecalhoDisciplina({
@@ -2633,7 +2697,7 @@ function apSeloHTML(ap) {
 // Os números do acervo, cada um com o seu ícone e o seu tooltip (zero fica apagado).
 // O ícone é uma máscara CSS dos MESMOS SVGs do Lucide (montada uma vez), não um <svg> por número:
 // com 400 tópicos em lista eram 2.000 SVGs e o desenho subia de ~120 para ~500 ms no celular.
-const ICO_NUMS = ["file-text", "pencil-line", "circle-x", "layers", "clock-3"];
+const ICO_NUMS = ["file-text", ICO_MET.questoes, "circle-x", "layers", ICO_MET.estudado];
 function garantirIconesNumeros() {
   if (document.getElementById("ddx-ico-css")) return;
   const css = ICO_NUMS.map((n) => {
@@ -2650,10 +2714,10 @@ function dossieNumerosHTML(t, ix) {
   const it = (ico, n, tip, txt = String(n)) => `<span class="ddx-n${n ? "" : " is-zero"}" data-tip="${esc(tip)}"><i class="ddx-i ddx-i-${ico}" aria-hidden="true"></i><span class="ed-num">${txt}</span></span>`;
   return `<span class="ddx-nums">${[
     it("file-text", a.materiais, plural(a.materiais, "material vinculado", "materiais vinculados")),
-    it("pencil-line", a.questoes, plural(a.questoes, "questão cadastrada", "questões cadastradas")),
+    it(ICO_MET.questoes, a.questoes, plural(a.questoes, "questão cadastrada", "questões cadastradas")),
     it("circle-x", a.erros, a.erros ? plural(a.erros, "erro no caderno", "erros no caderno") : "Nenhum erro no caderno"),
     it("layers", a.flashcards, plural(a.flashcards, "flashcard", "flashcards")),
-    it("clock-3", e.tempoSeg, e.tempoSeg ? `${fmtTempo(e.tempoSeg)} de estudo registrado` : "Nenhum estudo registrado", e.tempoSeg ? fmtTempo(e.tempoSeg) : "0"),
+    it(ICO_MET.estudado, e.tempoSeg, e.tempoSeg ? `${fmtTempo(e.tempoSeg)} de estudo registrado` : "Nenhum estudo registrado", e.tempoSeg ? fmtTempo(e.tempoSeg) : "0"),
   ].join("")}</span>`;
 }
 const TIP_ABRIR_DOSSIE = "Abrir o dossiê deste tópico";
@@ -2692,14 +2756,14 @@ function atualizarBotaoTudoDossie(root, store) {
 
 function discHTML(store, st, d, ix) {
   let tops = st.topicos.filter((t) => t.disciplinaId === d.id);
-  // Filtro multi-tópico: só os tópicos escolhidos; disciplina sem nenhum no filtro some.
-  if (filtroEd.sel.length) {
-    tops = tops.filter((t) => filtroEd.sel.includes(t.id));
+  // Filtro (tópicos, busca, lacuna): só os que casam; disciplina sem nenhum some.
+  if (filtroAtivo()) {
+    tops = filtrarTopicos(tops);
     if (!tops.length) return "";
   }
   if (topSort === "relevancia") tops = [...tops].sort(compararRelevancia);
   const cob = store.coberturaDeTopicos(tops); // R2-16: «Não cai» fora da conta
-  const aberta = selMode || filtroEd.sel.length > 0 || discAcAberta.has(d.id);
+  const aberta = selMode || filtroAtivo() || discAcAberta.has(d.id);
   const cor = store.corDisciplina(d.id);
   const acoes = `${itemAbrirPainel(d)}
     <button class="menu-item" data-action="add-top" data-disc="${d.id}"><span class="menu-ico">${icone("plus")}</span> Adicionar tópico</button>

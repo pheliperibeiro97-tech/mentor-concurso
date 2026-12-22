@@ -227,3 +227,91 @@ export function atualizarAposConcluir(raiz, store, id) {
     if (el.hasAttribute("data-tip") && el.getAttribute("data-conta-tip") !== "fixo") el.setAttribute("data-tip", el.getAttribute("data-tip").replace(/^\d+ de \d+/, `${c.concluidos} de ${c.total}`).replace(/\(\d+%\)/, `(${pct}%)`));
   });
 }
+
+// ---------------------------------------------------------------- filtro (Frente 73, E4)
+// Busca sem acento e sem caixa: «prescricao» acha «Prescrição».
+export function normBusca(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+// M2: lacunas como filtros prontos, com contagens locais (sem IA). Tópico «Não cai» fica fora de
+// todas. `ehAlto(t)`: relevância Alta ou Altíssima (a régua da pílula, que mora em edital.js).
+export function lacunasTopicos(st, ix, ehAlto, tops = st.topicos) {
+  const altos = new Set(), semQuestoes = new Set(), semAula = new Set();
+  const comAula = new Set();
+  for (const a of st.aulas || []) for (const id of a.topicoIds || []) comAula.add(id);
+  for (const t of tops) {
+    if (t.naoCai) continue;
+    const ac = ix.acervo(t.id);
+    if (ehAlto(t) && !ac.materiais) altos.add(t.id);
+    if (!ac.questoes) semQuestoes.add(t.id);
+    if ((st.aulas || []).length && !comAula.has(t.id)) semAula.add(t.id);
+  }
+  return { altos, semQuestoes, semAula: (st.aulas || []).length ? semAula : null };
+}
+export const LACUNAS_ROTULO = { altos: "Altos sem material", semQuestoes: "Sem questões", semAula: "Sem aula do cursinho" };
+
+// ---------------------------------------------------------------- teclado (D23 e N4)
+// A lista é UMA parada de Tab: só um controle dela tem tabindex=0 (o último usado); ↑↓ andam entre
+// as linhas (cabeçalhos e tópicos), na mesma coluna; ←→ entre os controles da linha (✓, nome,
+// pílula, ···); Home/End vão à primeira e à última. Espaço e Enter são os do próprio botão.
+// No cabeçalho, o ··· vem logo depois do nome. Vale para as três vistas (`.ed-lista`).
+const SEL_LINHA = ".ed-cab, .ed-linha";
+function itensDaLinha(linha) {
+  const todos = [...linha.querySelectorAll("button, summary, a[href], input:not([type=hidden])")]
+    .filter((el) => !el.closest(".doc-mais-pop, .ed-mais-pop, [role=menu]") && !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true" && !el.closest(".ed-grupo-corpo[hidden]"))
+    .filter((el) => el.closest(SEL_LINHA) === linha);
+  if (!linha.classList.contains("ed-cab")) return todos;
+  // Cabeçalho: nome, depois o ···, depois o resto (ex.: «Painel»).
+  const tog = todos.filter((el) => el.matches(".ed-cab-tog"));
+  const mais = todos.filter((el) => el.matches(".ed-col-acao summary"));
+  return [...tog, ...mais, ...todos.filter((el) => !tog.includes(el) && !mais.includes(el))];
+}
+function linhasVisiveis(lista) {
+  return [...lista.querySelectorAll(SEL_LINHA)].filter((l) => !l.closest(".ed-grupo-corpo[hidden]") && l.offsetParent !== null);
+}
+function normalizarParadas(lista) {
+  const linhas = linhasVisiveis(lista);
+  let ativo = lista.querySelector("[data-ed-ativo]");
+  if (ativo && !linhas.some((l) => l.contains(ativo))) { ativo.removeAttribute("data-ed-ativo"); ativo = null; }
+  for (const l of lista.querySelectorAll(SEL_LINHA)) for (const el of itensDaLinha(l)) el.setAttribute("tabindex", "-1");
+  if (!ativo && linhas.length) { ativo = itensDaLinha(linhas[0])[0]; if (ativo) ativo.setAttribute("data-ed-ativo", ""); }
+  if (ativo) ativo.setAttribute("tabindex", "0");
+}
+function ativar(lista, el) {
+  lista.querySelectorAll("[data-ed-ativo]").forEach((x) => { x.removeAttribute("data-ed-ativo"); x.setAttribute("tabindex", "-1"); });
+  el.setAttribute("data-ed-ativo", ""); el.setAttribute("tabindex", "0"); el.focus();
+}
+export function ligarTecladoLista(raiz) {
+  for (const lista of raiz.querySelectorAll(".ed-lista")) {
+    if (lista.__edTeclado) { normalizarParadas(lista); continue; }
+    lista.__edTeclado = true;
+    normalizarParadas(lista);
+    // Conteúdo que entra depois (grupo aberto, corpo adiado, ✓ trocado) também perde as paradas extras.
+    let pendente = false;
+    new MutationObserver(() => { if (pendente) return; pendente = true; queueMicrotask(() => { pendente = false; normalizarParadas(lista); }); })
+      .observe(lista, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    lista.addEventListener("focusin", (e) => {
+      const el = e.target; const linha = el.closest?.(SEL_LINHA);
+      if (!linha || !itensDaLinha(linha).includes(el)) return;
+      if (!el.hasAttribute("data-ed-ativo")) { lista.querySelectorAll("[data-ed-ativo]").forEach((x) => { x.removeAttribute("data-ed-ativo"); x.setAttribute("tabindex", "-1"); }); el.setAttribute("data-ed-ativo", ""); el.setAttribute("tabindex", "0"); }
+    });
+    lista.addEventListener("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target; const linha = el.closest?.(SEL_LINHA);
+      if (!linha || el.closest(".doc-mais-pop, .ed-mais-pop, [role=menu]")) return;
+      const itens = itensDaLinha(linha); const col = itens.indexOf(el);
+      if (col < 0) return;
+      let alvo = null;
+      if (e.key === "ArrowRight") alvo = itens[col + 1];
+      else if (e.key === "ArrowLeft") alvo = itens[col - 1];
+      else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+        const linhas = linhasVisiveis(lista); const i = linhas.indexOf(linha);
+        const j = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : linhas.length - 1;
+        const destino = linhas[j];
+        if (destino) { const it = itensDaLinha(destino); alvo = it[Math.min(col, it.length - 1)] || it[0]; }
+      } else return;
+      e.preventDefault();
+      if (alvo) ativar(lista, alvo);
+    });
+  }
+}
