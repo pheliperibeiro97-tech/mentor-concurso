@@ -530,7 +530,7 @@ function editalArvoreHTML(estado, st) {
         <span class="pv-sep">·</span><span><b class="pv-mono">${nt}</b> ${nt === 1 ? "tópico incluído" : "tópicos incluídos"}</span>
         ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção</span>` : ""}
         <span class="pv-sp"></span>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA: útil quando o texto veio bagunçado (OCR, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA: útil quando o texto veio bagunçado (PDF escaneado, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
       </div>
       <div class="pv-barra">
         ${filtro("todos", "Todas", discs.length)}
@@ -677,7 +677,7 @@ function abrirAddEdital(app) {
           const texto = await lerArquivoTexto(f, cfg, "");
           preencheCaixa(texto, { recortar: ehPdf });
           if (texto && texto.trim()) toast("Texto carregado. Use Revisar para conferir.");
-          else toast(ehPdf ? "PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente.", "erro");
+          else toast(ehPdf ? msgPdfImagem(cfg) : "Sem texto reconhecido. Cole manualmente.", "erro");
         } catch (err) { try { console.error(err); } catch (_) {} toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim(); }
       });
@@ -1305,7 +1305,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
           finally { fim(); }
         }
         const fim = toastCarregando("Lendo o arquivo…");
-        try { const texto = await lerArquivoTexto(f, cfg, ""); estado.texto = texto || ""; toast(texto && texto.trim() ? "Texto carregado." : (ehPdf ? "PDF escaneado: conecte a IA (Gemini) para OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente."), texto && texto.trim() ? "ok" : "erro"); }
+        try { const texto = await lerArquivoTexto(f, cfg, ""); estado.texto = texto || ""; toast(texto && texto.trim() ? "Texto carregado." : (ehPdf ? msgPdfImagem(cfg) : "Sem texto reconhecido. Cole manualmente."), texto && texto.trim() ? "ok" : "erro"); }
         catch (_) { toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim(); }
       }
@@ -1799,7 +1799,10 @@ function faixaDoEdital(store, st) {
     progMentor ? { tipo: "progresso", html: esc(progMentor) } : null,
   ]);
 }
-const cortaNome = (n) => { const x = String(n || ""); return x.length > 70 ? x.slice(0, 68) + "…" : x; };
+// PDF que é só imagem, sem texto (auditoria F73, L5: sem «OCR»). Com a IA ligada a leitura já foi tentada.
+function msgPdfImagem(cfg) {
+  return cfg && String(cfg.iaKey || "").trim() ? "Este PDF é uma imagem e não deu para ler o texto dele. Cole o texto." : "Este PDF é uma imagem. Com a IA ligada, eu leio; sem ela, cole o texto.";
+}
 // M9 (E11): um par por vez, confirmado pela IA, até o usuário responder.
 function avisoRepetidosFaixa(store) {
   const rp = store.avisoRepetidos();
@@ -1807,7 +1810,7 @@ function avisoRepetidosFaixa(store) {
   const disc = (t) => (store.get().disciplinas.find((d) => d.id === t.disciplinaId) || {}).nome || "";
   return {
     tipo: "repetidos",
-    html: `“${esc(cortaNome(nomeNaLinha(rp.a)))}” (${esc(disc(rp.a))}) e “${esc(cortaNome(nomeNaLinha(rp.b)))}” (${esc(disc(rp.b))}) parecem o mesmo assunto.${rp.total > 1 ? ` <span class="ed-faixa-n">${rp.total} pares</span>` : ""}`,
+    html: `“${esc(nomeNaLinha(rp.a))}” (${esc(disc(rp.a))}) e “${esc(nomeNaLinha(rp.b))}” (${esc(disc(rp.b))}) parecem o mesmo assunto.${rp.total > 1 ? ` <span class="ed-faixa-n">${rp.total} pares</span>` : ""}`,
     acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rep-unificar" data-id="${esc(rp.id)}">Unificar</button><button type="button" class="btn btn-ghost btn-sm" data-action="rep-nao" data-id="${esc(rp.id)}">Não são iguais</button>`,
   };
 }
@@ -2093,7 +2096,7 @@ export default function renderEdital(root, app) {
         const texto = await lerArquivoTexto(f, cfg, "");
         preenche(texto);
         if (texto && texto.trim()) toast("Texto carregado. Use Montar plano.");
-        else toast(ehPdf ? "PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente.", "erro");
+        else toast(ehPdf ? msgPdfImagem(cfg) : "Sem texto reconhecido. Cole manualmente.", "erro");
       } catch (err) { try { console.error(err); } catch (_) {} toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
       finally { fim(); }
     });

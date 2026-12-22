@@ -3559,7 +3559,7 @@ export const store = {
     const mesmo = () => state.perfilAtivo === perfil;
     // A tela só é avisada no fim se algo visível mudou (houve progresso na faixa, as propostas mudaram ou
     // a rodada pausou pela cota): uma rodada sem nada a fazer não redesenha o Edital à toa.
-    let mudou = false;
+    let mudou = false, maisRepetidos = false;
     try {
       // Material sincronizado de outro aparelho cujo conteúdo ainda não desceu: sem o texto, a estatística
       // dele não seria achada. Baixa antes (não depende da IA); o que não descer fica para a próxima.
@@ -3568,22 +3568,30 @@ export const store = {
       if (this.iaDisponivel()) {
         const cfg = iaProv.deFundo(state.config);
         // Ritmo de fundo: deixa dois pedidos por minuto livres para o que o usuário pedir.
-        const rpm = rpmDe(escadaDe("leve", (state.config.iaModelo || "").trim())[0]);
-        const intervalo = typeof globalThis.__MENTOR_RITMO_MS === "number" ? globalThis.__MENTOR_RITMO_MS : Math.ceil(60000 / Math.max(1, rpm - 2)); // o e2e encurta o ritmo
+        // O intervalo segue o modelo da fase: a pesquisa na internet usa outro modelo, com menos pedidos por
+        // minuto (auditoria F73, L3); espaçar, nunca depender do 429.
+        const intervaloDe = (tarefa) => typeof globalThis.__MENTOR_RITMO_MS === "number" ? globalThis.__MENTOR_RITMO_MS // o e2e encurta o ritmo
+          : Math.ceil(60000 / Math.max(1, rpmDe(escadaDe(tarefa, (state.config.iaModelo || "").trim())[0]) - 2));
         let ultimo = 0;
-        const vez = async () => { const falta = ultimo + intervalo - Date.now(); if (falta > 0) await new Promise((r) => setTimeout(r, falta)); ultimo = Date.now(); };
+        const vez = async (tarefa = "leve") => { const falta = ultimo + intervaloDe(tarefa) - Date.now(); if (falta > 0) await new Promise((r) => setTimeout(r, falta)); ultimo = Date.now(); };
         await this._lerEstatisticasPendentesFundo(cfg, mesmo, vez);
         if (mesmo()) await this._classificarProvasFundo(cfg, mesmo, vez);
         if (mesmo()) await this._pesquisarWebFundo(cfg, mesmo, vez);
         if (mesmo()) await this._conferirVinculosFundo(cfg, mesmo, vez);
-        if (mesmo()) await this._conferirRepetidosFundo(cfg, mesmo, vez);
+        if (mesmo()) {
+          const antesRep = this._repetidosPendentes().length;
+          await this._conferirRepetidosFundo(cfg, mesmo, vez);
+          const depoisRep = this._repetidosPendentes().length;
+          // M3: sobraram pares e esta rodada andou; a próxima pega os seguintes (cada uma resolve ao menos um).
+          if (depoisRep && depoisRep < antesRep) maisRepetidos = true;
+        }
         if (mesmo()) await this._procurarRetificacaoFundo(cfg, mesmo, vez);
       }
       if (mesmo()) {
         const antes = JSON.stringify(state.relPropostas || []);
         await this.recalcularPropostasRelevancia({ fundo: true });
         if (JSON.stringify(state.relPropostas || []) !== antes) mudou = true;
-        relMentor.sigFeita = this._sigRelevancia();
+        relMentor.sigFeita = maisRepetidos ? "" : this._sigRelevancia();
       }
     } catch (e) {
       // Cota do dia, sem rede, chave recusada: para em silêncio e tenta de novo mais tarde (a janela diz
@@ -3597,6 +3605,7 @@ export const store = {
       if (relMentor.fase) mudou = true;
       relMentor.rodando = false; relMentor.fase = ""; relMentor.feito = 0; relMentor.total = 0;
       if (mudou) avisarRelMentor();
+      if (maisRepetidos && !relMentor.pausaAte) this.agendarMentorRelevancia();
     }
   },
   async _classificarProvasFundo(cfg, mesmo, vez) {
@@ -3668,7 +3677,7 @@ export const store = {
     for (const d of pend) {
       if (!mesmo()) return;
       const tops = state.topicos.filter((t) => t.disciplinaId === d.id);
-      await vez();
+      await vez("web");
       let r;
       try {
         r = await iaProv.pesquisarRelevanciaDaDisciplina(cfg, { disciplina: d.nome, topicos: tops.map((t) => nomeCurtoIA(t.nome)), banca: c.banca, cargo: c.cargo, orgao: c.orgao, ano: c.ano });
@@ -3676,6 +3685,7 @@ export const store = {
         if (e && e.code === "WEB_INDISPONIVEL") { relWebIndispAte = Date.now() + 6 * 3600000; return; }
         throw e;
       }
+      if (!mesmo()) return; // a pesquisa é do concurso de antes: não grava no perfil novo (auditoria F73, L1)
       state.relWeb[d.id] = {
         em: nowISO(), alvo, sig: sigDe(tops),
         itens: (r.itens || []).map((x) => { const t = tops[(Number(x.t) || 0) - 1]; return t ? { topicoId: t.id, nota: Math.max(0, Math.min(100, Number(x.nota) || 0)), confianca: x.confianca || "baixa" } : null; }).filter(Boolean),
@@ -3728,7 +3738,7 @@ export const store = {
       lista.push({ id: "rep_" + a + "_" + b, a, b, sim: comum === menor ? Math.max(sim, 0.8) : sim });
     }
     lista.sort((x, y) => y.sim - x.sim);
-    repetidosMemo = { chave: h, lista: lista.slice(0, 200) }; // os 200 mais parecidos por vez; os outros, nas próximas
+    repetidosMemo = { chave: h, lista }; // todos os candidatos, do mais parecido ao menos (auditoria F73, M3: sem teto)
     return repetidosMemo.lista;
   },
   _repetidosPendentes() {
@@ -3736,7 +3746,9 @@ export const store = {
     return this.candidatosRepetidos().filter((c) => !vistos.has(c.id));
   },
   async _conferirRepetidosFundo(cfg, mesmo, vez) {
-    const pend = this._repetidosPendentes();
+    // 200 por rodada, os mais parecidos primeiro; se sobrar par e a rodada tiver andado, a própria rodada
+    // agenda a seguinte (rodarMentorRelevancia), até não sobrar nenhum.
+    const pend = this._repetidosPendentes().slice(0, 200);
     if (!pend.length) return;
     const porId = new Map(state.topicos.map((t) => [t.id, t]));
     const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };
@@ -3793,7 +3805,7 @@ export const store = {
     if (iaProv.pesquisaWebIndisponivel(cfg)) { relWebIndispAte = Date.now() + 6 * 3600000; return; }
     const a = this._retificacaoAlvo();
     relMentor.fase = "retificacao"; relMentor.total = 1; relMentor.feito = 0; avisarRelMentor();
-    await vez();
+    await vez("web");
     let r;
     try { r = await iaProv.procurarRetificacao(cfg, a.dados); } catch (e) {
       if (e && e.code === "WEB_INDISPONIVEL") { relWebIndispAte = Date.now() + 6 * 3600000; return; }

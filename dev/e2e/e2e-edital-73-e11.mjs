@@ -275,6 +275,74 @@ const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll(".toast")
   await ctx.close();
 }
 
+// ── 7 a 10. Correções da auditoria independente (AUDITORIA_F73.md: M1, M2, M3, L2, V1) ───────────────
+{
+  const { ctx, p, erros } = await sessao({ ia: true, grande: true });
+  await p.locator('[data-action="modo-estrutura"]').click(); await esperar(p, 400);
+  await p.evaluate(() => { globalThis.__MENTOR_RITMO_MS = 1200; window.__fundo = 0; window.app.store.subscribe((_s, i) => { if (i && i.fundo) window.__fundo++; }); });
+  // Uma rodada nova, do começo da fase «repetidos» (a anterior tem de terminar antes; senão ela acaba no meio da medida).
+  const reiniciarRodada = async () => {
+    await p.waitForFunction(() => !window.app.store.statusMentorRelevancia().rodando, null, { timeout: 60000 }).catch(() => {});
+    await p.evaluate(() => { const st = window.app.store; st.get().mentorRepetidos = []; st.rodarMentorRelevancia().catch(() => {}); });
+    await p.waitForFunction(() => { const s = window.app.store.statusMentorRelevancia(); return s.fase === "repetidos" && s.feito === 0; }, null, { timeout: 30000 }).catch(() => {});
+  };
+  // M3: sem o teto de 200; cada rodada leva 200, e a seguinte pega os próximos.
+  const m3 = await p.evaluate(() => { const st = window.app.store; const c = st.candidatosRepetidos(); const salvo = st.get().mentorRepetidos; st.get().mentorRepetidos = c.slice(0, 200).map((x) => ({ id: x.id, a: x.a, b: x.b, ia: "nao", em: "" })); const pend = st._repetidosPendentes().length; st.get().mentorRepetidos = salvo; return { candidatos: c.length, pendentesDepoisDos200: pend }; });
+  ok("M3 (auditoria): os pares além dos 200 primeiros continuam na fila", m3.candidatos > 200 && m3.pendentesDepoisDos200 === m3.candidatos - 200, JSON.stringify(m3));
+  // M3 (b): a rodada que andou e deixou pares agenda sozinha a seguinte.
+  await reiniciarRodada();
+  await p.waitForFunction(() => !window.app.store.statusMentorRelevancia().rodando, null, { timeout: 90000 }).catch(() => {});
+  const m3b = await p.evaluate(async () => { const st = window.app.store; const resta = st._repetidosPendentes().length; const feitos = (st.get().mentorRepetidos || []).length; await new Promise((r) => setTimeout(r, 4000)); return { resta, feitos, voltou: st.statusMentorRelevancia().rodando }; });
+  ok("M3 (auditoria): sobrando pares, a rodada seguinte começa sozinha", m3b.feitos > 0 && m3b.resta > 0 && m3b.voltou, JSON.stringify(m3b));
+  // M1 (a): digitar no filtro durante a rodada não perde letra nem foco.
+  await reiniciarRodada();
+  await p.locator(".ed-busca").click(); await p.evaluate(() => { window.__f0 = window.__fundo; });
+  const palavra = "jurisprudencia consolidada";
+  for (const ch of palavra) { await p.keyboard.type(ch); await esperar(p, 150); }
+  await esperar(p, 600);
+  const fil = await p.evaluate(() => ({ v: document.querySelector(".ed-busca")?.value, foco: document.activeElement?.matches?.(".ed-busca"), gravacoes: window.__fundo - window.__f0 }));
+  ok("M1 (auditoria): o filtro fica com o texto inteiro e o foco, com o Mentor gravando no fundo", fil.v === palavra && fil.foco && fil.gravacoes > 0, JSON.stringify(fil));
+  await p.keyboard.press("Escape"); await esperar(p, 500);
+  // M1 (b): andar pela lista no teclado durante a rodada.
+  await reiniciarRodada();
+  await p.evaluate(() => { document.querySelector(".ed-lista .chk-concluir")?.focus(); window.__f1 = window.__fundo; });
+  const amostras = [];
+  for (let i = 0; i < 6; i++) { await p.keyboard.press("ArrowDown"); await esperar(p, 900); amostras.push(await p.evaluate(() => !!document.activeElement?.closest?.(".ed-lista"))); }
+  const g1 = await p.evaluate(() => window.__fundo - window.__f1);
+  ok("M1 (auditoria): o foco do teclado fica na lista, com o Mentor gravando no fundo", amostras.every(Boolean) && g1 > 0, JSON.stringify({ amostras, gravacoes: g1 }));
+  // Saiu da lista: o redesenho que esperava acontece.
+  await p.mouse.click(5, 300); await esperar(p, 1500);
+  // M2: em outras telas, as gravações do fundo não redesenham nem fecham o ···.
+  for (const rota of ["planejamento", "documentos"]) {
+    await reiniciarRodada();
+    await p.evaluate((r) => window.app.navigate(r), rota); await esperar(p, 700);
+    const abriu = await p.evaluate(() => { const d = [...document.querySelectorAll("#content details")].find((x) => x.offsetParent && x.querySelector(":scope > summary")); if (!d) return false; d.querySelector(":scope > summary").click(); window.__menu = d; window.__no = document.getElementById("content").firstElementChild; window.__f2 = window.__fundo; return d.open; });
+    await esperar(p, 3500);
+    const r = await p.evaluate(() => ({ gravacoes: window.__fundo - window.__f2, redesenhou: !window.__no.isConnected, aberto: !!(window.__menu && window.__menu.isConnected && window.__menu.open) }));
+    ok(`M2 (auditoria): no ${rota}, o Mentor gravando no fundo não redesenha a tela nem fecha o ···`, abriu && r.gravacoes > 0 && !r.redesenhou && r.aberto, JSON.stringify(r));
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => window.app.navigate("edital")); await esperar(p, 600);
+    await p.locator('[data-action="modo-estrutura"]').click(); await esperar(p, 300);
+  }
+  ok("Sem erro de página (auditoria)", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+// L2 (auditoria): retificação «achada» sem link não vira aviso; V1: o par de repetidos com os nomes inteiros.
+{
+  const longo = "Responsabilidade civil do Estado por atos omissivos e comissivos dos seus agentes públicos no exercício da função";
+  const { ctx, p, erros, ids, pedidos } = await sessao({ ia: true, ret: { data: new Date(Date.now() - 3 * DIA).toISOString().slice(0, 10), titulo: "Retificação sem fonte" } });
+  await p.evaluate(({ ids, longo }) => { const st = window.app.store; const t = st.get().topicos.find((x) => x.id === ids.a); t.nome = longo; const u = st.get().topicos.find((x) => x.id === ids.b); u.nome = longo + " e da Administração"; st.get().mentorRepetidos = []; st.setConfig({}); st.agendarMentorRelevancia(); }, { ids, longo });
+  await estrutura(p, ids.civ);
+  await rodadaTerminou(p); await esperar(p, 3500); await rodadaTerminou(p); await esperar(p, 800);
+  const ret = await p.evaluate(() => window.app.store.get().mentorRetificacao || null);
+  const fx = await faixa(p);
+  ok("L2 (auditoria): retificação sem link não vira aviso na faixa", pedidos.includes("retificacao") && ret && ret.achou === false && !fx?.todos.some((t) => /retificação/.test(t)), JSON.stringify({ ret, todos: fx?.todos }));
+  const rep = (fx?.todos || []).find((t) => /mesmo assunto/.test(t)) || "";
+  ok("V1 (auditoria): o par de repetidos aparece com os nomes inteiros, sem «…»", rep.includes(longo + " e da Administração") && !rep.includes("…"), rep.slice(0, 160));
+  ok("Sem erro de página (L2, V1)", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
 const f = res.filter((l) => l.startsWith("FALHA")).length;
 console.log(`${res.length - f} OK, ${f} FALHA`);
 process.exit(f ? 1 : 0);

@@ -132,6 +132,23 @@ for (const cfg of [
   await ctx.close();
 }
 
+// V3 (auditoria): a checklist da semana da prova usa o mesmo ✓ do resto do app (checkConcluido), claro e no celular.
+for (const cfg of [{ nome: "claro", w: 1366, h: 900 }, { nome: "celular", w: 390, h: 844, tema: "escuro" }]) {
+  const { ctx, p, erros } = await sessao(cfg);
+  await p.evaluate(() => { const d = new Date(Date.now() + 3 * 86400000); const iso = d.toISOString().slice(0, 10); window.app.store.setConfig({ dataProva: iso }); window.app.navigate("planejamento"); });
+  await esperar(p, 900);
+  const antes = await p.evaluate(() => { const c = [...document.querySelectorAll(".reta-check-item")]; return { itens: c.length, todosChk: c.length > 0 && c.every((l) => l.querySelector(".chk-concluir[role=checkbox]")), nativo: document.querySelectorAll(".reta-check input[type=checkbox]").length }; });
+  const alvo = p.locator(".reta-check-item .chk-concluir").first();
+  await alvo.scrollIntoViewIfNeeded(); await alvo.click(); await esperar(p, 500);
+  const marcou = await p.evaluate(() => ({ aria: document.querySelector(".reta-check-item .chk-concluir")?.getAttribute("aria-checked"), cnt: document.querySelector(".reta-check-h .cnt")?.textContent, feitos: window.app.store.checklistProva().feitos }));
+  await p.locator(".reta-check").screenshot({ path: path.join(OUT, `e8-v3-checklist-${cfg.nome}.png`) });
+  await p.locator(".reta-check-item .chk-concluir").first().click(); await esperar(p, 500);
+  const desmarcou = await p.evaluate(() => window.app.store.checklistProva().feitos);
+  ok(`V3 (auditoria, ${cfg.nome}): a checklist da semana da prova usa o ✓ do app, marca e desmarca`, antes.todosChk && antes.nativo === 0 && marcou.aria === "true" && marcou.feitos === 1 && desmarcou === 0, JSON.stringify({ antes, marcou, desmarcou }));
+  ok(`Sem erro de página (V3 ${cfg.nome})`, erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
 const f = res.filter((l) => l.startsWith("FALHA")).length;
 console.log(`${res.length - f} OK, ${f} FALHA`);
 process.exit(f ? 1 : 0);
