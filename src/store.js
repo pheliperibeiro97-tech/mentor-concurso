@@ -3578,14 +3578,16 @@ export const store = {
         if (mesmo()) await this._classificarProvasFundo(cfg, mesmo, vez);
         if (mesmo()) await this._pesquisarWebFundo(cfg, mesmo, vez);
         if (mesmo()) await this._conferirVinculosFundo(cfg, mesmo, vez);
+        // A retificação vem antes: a fase dos repetidos pode levar muitos minutos num edital grande (N3).
+        if (mesmo()) await this._procurarRetificacaoFundo(cfg, mesmo, vez);
         if (mesmo()) {
           const antesRep = this._repetidosPendentes().length;
           await this._conferirRepetidosFundo(cfg, mesmo, vez);
           const depoisRep = this._repetidosPendentes().length;
-          // M3: sobraram pares e esta rodada andou; a próxima pega os seguintes (cada uma resolve ao menos um).
+          // M3: a fase confere todos os pares; se a IA deixou algum sem veredito e a rodada andou, uma rodada a
+          // mais tenta esses (cada rodada resolve ao menos um, então termina).
           if (depoisRep && depoisRep < antesRep) maisRepetidos = true;
         }
-        if (mesmo()) await this._procurarRetificacaoFundo(cfg, mesmo, vez);
       }
       if (mesmo()) {
         const antes = JSON.stringify(state.relPropostas || []);
@@ -3639,6 +3641,9 @@ export const store = {
     const segunda = new Map();
     const passar = async (mapa, ehSegunda) => {
       for (const [discId, itens] of mapa) {
+        // Trocou de concurso: os tópicos de `state` já são do outro; sem isso, as questões das disciplinas
+        // seguintes viravam «sem tópico» para sempre (reauditoria F73, N2).
+        if (!mesmo()) return;
         const d = discs.find((x) => x.id === discId);
         const tops = state.topicos.filter((t) => t.disciplinaId === discId);
         if (!d || !tops.length) { itens.forEach((it) => { semTopico(it.q); relMentor.feito++; }); continue; }
@@ -3746,9 +3751,10 @@ export const store = {
     return this.candidatosRepetidos().filter((c) => !vistos.has(c.id));
   },
   async _conferirRepetidosFundo(cfg, mesmo, vez) {
-    // 200 por rodada, os mais parecidos primeiro; se sobrar par e a rodada tiver andado, a própria rodada
-    // agenda a seguinte (rodarMentorRelevancia), até não sobrar nenhum.
-    const pend = this._repetidosPendentes().slice(0, 200);
+    // Todos os pendentes na mesma fase, os mais parecidos primeiro, 20 por pedido no ritmo do plano grátis;
+    // o progresso mostra o total real (reauditoria F73, N3: antes eram rodadas de 200 encadeadas, cada uma
+    // refazendo todas as fases e recomeçando a contagem).
+    const pend = this._repetidosPendentes();
     if (!pend.length) return;
     const porId = new Map(state.topicos.map((t) => [t.id, t]));
     const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };

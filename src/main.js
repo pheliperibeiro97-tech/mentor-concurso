@@ -1093,11 +1093,12 @@ async function bootstrap() {
   // Rodada de fundo do Mentor (F73, E9/E11; auditoria M1/M2): o que ela grava só aparece no Edital. Fora dele,
   // as gravações do fundo não redesenham nada; no Edital (e na fila do Hoje), o redesenho espera o usuário
   // terminar o que está fazendo: ··· ou janela aberta, campo com foco (o filtro perdia letras) ou o foco andando
-  // pela lista no teclado. Antes, cada gravação redesenhava a tela, fechava o menu e tirava o foco.
+  // pela lista no teclado (só o foco de teclado: o clique do mouse num ✓ deixa o foco na lista e prendia a faixa,
+  // reauditoria F73, N1). Antes, cada gravação redesenhava a tela, fechava o menu e tirava o foco.
   const ocupadoNaTela = () => {
     const ae = document.activeElement;
     return !!document.querySelector(".mm-overlay, .modal-overlay, details[open].doc-mais")
-      || !!(ae && ae.matches && (ae.matches("input, textarea, select, [contenteditable]") || ae.closest(".ed-lista")));
+      || !!(ae && ae.matches && (ae.matches("input, textarea, select, [contenteditable]") || (ae.closest(".ed-lista") && ae.matches(":focus-visible"))));
   };
   const segurandoFundo = ocupadoNaTela;
   const descarregar = () => { if (pendenteDoFundo && segurandoFundo()) return; if (renderPendente && !editando()) { pendenteDoFundo = false; renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
@@ -1212,11 +1213,11 @@ async function bootstrap() {
     renderMantendoFoco();
   });
   // Frente 73, E9: o progresso e a proposta do Mentor aparecem na faixa do Edital. Redesenha só quando o
-  // usuário não está no meio de algo (menu aberto, janela aberta, campo com foco); senão, fica para o
-  // próximo desenho.
+  // usuário não está no meio de algo (menu aberto, janela aberta, campo com foco); senão, fica pendente e sai
+  // quando ele termina (descarregar), sem esperar outro desenho (reauditoria F73, N1).
   const edLivre = () => rotaAtual === "edital" && !ocupadoNaTela();
   let edRedesenho = null;
-  const pedirRedesenhoEdital = () => { if (edRedesenho) return; edRedesenho = setTimeout(() => { edRedesenho = null; if (edLivre() && faixaEditalMudou(store)) render(); }, 400); };
+  const pedirRedesenhoEdital = () => { if (edRedesenho) return; edRedesenho = setTimeout(() => { edRedesenho = null; if (rotaAtual !== "edital" || !faixaEditalMudou(store)) return; if (edLivre()) render(); else { renderPendente = true; pendenteDoFundo = true; } }, 400); };
   // Só redesenha se a faixa mudou (progresso, proposta nova, vínculo confirmado): o fundo sem novidade
   // não troca as linhas embaixo do clique.
   const seFaixaMudou = () => { if (rotaAtual === "edital" && faixaEditalMudou(store)) pedirRedesenhoEdital(); };

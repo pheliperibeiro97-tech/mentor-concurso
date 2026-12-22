@@ -281,19 +281,21 @@ const toastTxt = (p) => p.evaluate(() => [...document.querySelectorAll(".toast")
   await p.locator('[data-action="modo-estrutura"]').click(); await esperar(p, 400);
   await p.evaluate(() => { globalThis.__MENTOR_RITMO_MS = 1200; window.__fundo = 0; window.app.store.subscribe((_s, i) => { if (i && i.fundo) window.__fundo++; }); });
   // Uma rodada nova, do começo da fase «repetidos» (a anterior tem de terminar antes; senão ela acaba no meio da medida).
-  const reiniciarRodada = async () => {
-    await p.waitForFunction(() => !window.app.store.statusMentorRelevancia().rodando, null, { timeout: 60000 }).catch(() => {});
-    await p.evaluate(() => { const st = window.app.store; st.get().mentorRepetidos = []; st.rodarMentorRelevancia().catch(() => {}); });
+  // `faltam`: quantos pares ficam pendentes (os outros já respondidos), para a rodada durar uns 15 s.
+  const reiniciarRodada = async (faltam = 240) => {
+    await p.waitForFunction(() => !window.app.store.statusMentorRelevancia().rodando, null, { timeout: 120000 }).catch(() => {});
+    await p.evaluate((n) => { const st = window.app.store; const c = st.candidatosRepetidos(); st.get().mentorRepetidos = c.slice(0, Math.max(0, c.length - n)).map((x) => ({ id: x.id, a: x.a, b: x.b, ia: "nao", em: "" })); st.rodarMentorRelevancia().catch(() => {}); }, faltam);
     await p.waitForFunction(() => { const s = window.app.store.statusMentorRelevancia(); return s.fase === "repetidos" && s.feito === 0; }, null, { timeout: 30000 }).catch(() => {});
   };
-  // M3: sem o teto de 200; cada rodada leva 200, e a seguinte pega os próximos.
+  // M3: sem o teto de 200 candidatos.
   const m3 = await p.evaluate(() => { const st = window.app.store; const c = st.candidatosRepetidos(); const salvo = st.get().mentorRepetidos; st.get().mentorRepetidos = c.slice(0, 200).map((x) => ({ id: x.id, a: x.a, b: x.b, ia: "nao", em: "" })); const pend = st._repetidosPendentes().length; st.get().mentorRepetidos = salvo; return { candidatos: c.length, pendentesDepoisDos200: pend }; });
   ok("M3 (auditoria): os pares além dos 200 primeiros continuam na fila", m3.candidatos > 200 && m3.pendentesDepoisDos200 === m3.candidatos - 200, JSON.stringify(m3));
-  // M3 (b): a rodada que andou e deixou pares agenda sozinha a seguinte.
-  await reiniciarRodada();
-  await p.waitForFunction(() => !window.app.store.statusMentorRelevancia().rodando, null, { timeout: 90000 }).catch(() => {});
-  const m3b = await p.evaluate(async () => { const st = window.app.store; const resta = st._repetidosPendentes().length; const feitos = (st.get().mentorRepetidos || []).length; await new Promise((r) => setTimeout(r, 4000)); return { resta, feitos, voltou: st.statusMentorRelevancia().rodando }; });
-  ok("M3 (auditoria): sobrando pares, a rodada seguinte começa sozinha", m3b.feitos > 0 && m3b.resta > 0 && m3b.voltou, JSON.stringify(m3b));
+  // M3 (b) e N3 da reauditoria: a rodada confere todos os pendentes na mesma fase, com o total real no progresso.
+  await reiniciarRodada(260);
+  const tot = await p.evaluate(() => window.app.store.statusMentorRelevancia().total);
+  await p.waitForFunction(() => !window.app.store.statusMentorRelevancia().rodando, null, { timeout: 120000 }).catch(() => {});
+  const m3b = await p.evaluate(() => ({ resta: window.app.store._repetidosPendentes().length, rodando: window.app.store.statusMentorRelevancia().rodando }));
+  ok("M3 (auditoria) e N3: uma rodada confere os 260 pares pendentes, e o progresso mostra o total", tot === 260 && m3b.resta === 0 && !m3b.rodando, JSON.stringify({ total: tot, ...m3b }));
   // M1 (a): digitar no filtro durante a rodada não perde letra nem foco.
   await reiniciarRodada();
   await p.locator(".ed-busca").click(); await p.evaluate(() => { window.__f0 = window.__fundo; });

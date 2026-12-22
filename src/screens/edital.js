@@ -2086,7 +2086,7 @@ export default function renderEdital(root, app) {
         try {
           const texto = await lerArquivoTexto(f, null, "");
           preenche(texto);
-          toast(texto && texto.trim() ? "Texto extraído. Use Montar plano." : "Não consegui ler agora. Tente de novo ou cole o texto.", texto && texto.trim() ? "ok" : "erro");
+          toast(texto && texto.trim() ? "Texto extraído. Use Montar plano." : "Não deu para ler o texto deste arquivo. Cole o texto.", texto && texto.trim() ? "ok" : "erro");
         } catch (_) { toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim2(); }
         return;
@@ -2169,7 +2169,7 @@ export default function renderEdital(root, app) {
         app.refresh();
       } catch (e) {
         console.error(e);
-        toast(msgErro(e, "Não consegui compatibilizar agora. Tente de novo."), "erro");
+        toast(msgErro(e, "Não consegui compatibilizar agora. Os vínculos que já existem continuam valendo."), "erro");
       }
     },
     "limpar-edital": async () => {
