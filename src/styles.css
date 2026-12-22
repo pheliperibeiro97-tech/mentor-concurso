@@ -380,6 +380,9 @@ button, input, select, textarea { font-family: inherit; }
 /* Observação que cresce com o texto */
 .obs-auto { resize: none; overflow: hidden; min-height: 40px; line-height: 1.5; }
 .lnk { background: none; border: none; padding: 0; font-size: inherit; box-shadow: none; font-weight: var(--fw-regular); border-radius: 4px; }
+/* A21 (Frente 73): `.lnk` vem depois de `.small` com a mesma especificidade, e o `inherit` ganhava:
+   «lnk small» nunca ficava pequeno. */
+.lnk.small { font-size: var(--fs-xs); }
 .lnk:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 2px; }
 .lnk-danger { color: var(--danger); }
 .lnk-danger:hover { color: var(--danger); }
@@ -7703,7 +7706,8 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
 .fila-cab h3 { margin: 0; font-size: 16px; display: inline-flex; gap: 6px; align-items: center; }
 .fila-item { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .fila-txt { flex: 1 1 320px; min-width: 0; font-size: 14px; }
-.fila-atual { color: var(--danger-ink, #f87171); }
+/* A24 (Frente 73): o tópico atual é o estado de hoje, não um erro: cor neutra (era vermelho). */
+.fila-atual { color: var(--text); font-weight: var(--fw-medium); }
 .fila-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
 /* ===== "Classifiquei em X · mudar" nos formulários (Onda 3) ===== */
