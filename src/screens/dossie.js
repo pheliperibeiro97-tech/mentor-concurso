@@ -8,14 +8,15 @@ import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, 
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor, relNamedNome, marcarSubitemNaTela, dividirTopicoNaTela, estudadosTxt } from "./edital.js";
-import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais, PRINT_CHK, printTabela, printSecao, printRecorte, checkTopico, nomeNaLinha, tipNomeLinha, detalheComSubitens, listaSubitensHTML, TIP_TOPICO_PRONTO } from "./edital-pecas.js";
+import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais, PRINT_CHK, printTabela, printSecao, printRecorte, checkTopico, nomeNaLinha, tipNomeLinha, detalheComSubitens, listaSubitensHTML, TIP_TOPICO_PRONTO, sinalRevisao } from "./edital-pecas.js";
 import { progressoSubitens } from "../subitens.js";
+import { textoProjecao } from "../projecao.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
 // (v0.24: a grade de estados saiu do Dossiê compacto; virou tabela.)
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
-import { APROV_MIN_COR } from "../store.js";
+import { APROV_MIN_COR, pesoEfetivo } from "../store.js";
 import { checkConcluido } from "../componentes.js";
 // N1 (Frente 73): classe de cor do aproveitamento a partir do semáforo único do store.
 const COR_CLS = { ruim: "r", regular: "y", bom: "g" };
@@ -905,7 +906,26 @@ import { fmtTempoCurto as _fmtTC } from "../util.js";
 
 let ddxOrd = "relevancia"; // relevancia | desempenho | tempo
 let ddxKpiAnimou = false; // count-up dos KPIs da disciplina só na 1ª renderização (não re-anima ao reordenar)
-const ddxAnaliseCache = {}; // { discId: { dia, texto } } — não re-consulta a IA à toa
+// M6 (Frente 73, E11): a análise do Mentor no painel é feita sozinha na 1ª abertura do dia (com IA) e fica
+// guardada neste aparelho até o dia seguinte, por perfil e por disciplina. Sem IA, nada aparece. Falha da
+// IA não vira mensagem: tenta de novo sozinha, sem esqueleto, enquanto o painel está aberto; depois de três
+// falhas, espera 10 minutos (um redesenho do painel não recomeça o ciclo).
+const CHAVE_ANALISE = "mentor.analisePainel.v1";
+const PAUSA_FALHAS_MS = 10 * 60 * 1000;
+const analiseGerando = new Map(); // perfil:disciplina → { silencioso } do pedido em andamento
+const analiseTentativas = new Map(); // perfil:disciplina → { n, ate }: falhas seguidas e, depois da 3ª, até quando esperar
+function lerAnalise(perfil, discId) {
+  try { const t = JSON.parse(localStorage.getItem(CHAVE_ANALISE) || "{}"); const a = t[perfil] && t[perfil][discId]; return a && a.dia === todayISO() ? a : null; } catch (_) { return null; }
+}
+function gravarAnalise(perfil, discId, texto) {
+  try {
+    const t = JSON.parse(localStorage.getItem(CHAVE_ANALISE) || "{}");
+    // Só o dia de hoje fica guardado: as análises de outros dias saem.
+    for (const p of Object.keys(t)) for (const d of Object.keys(t[p] || {})) if (t[p][d].dia !== todayISO()) delete t[p][d];
+    (t[perfil] = t[perfil] || {})[discId] = { dia: todayISO(), texto };
+    localStorage.setItem(CHAVE_ANALISE, JSON.stringify(t));
+  } catch (_) {}
+}
 
 function ddxPerf(store, aprov, nTent) {
   if (aprov === null || nTent < APROV_MIN_COR) return { cls: "", banda: "ddx-neutro" }; // N1: a cor só com o mínimo, como em toda a tela
@@ -916,6 +936,9 @@ function ddxPerf(store, aprov, nTent) {
 // alinhar o orb sem depender de CSS novo.
 function ddxAnaliseHeadHTML() {
   return `<div class="ddx-analise-head u-flex u-mb-8"><span class="orb orb-sm" aria-hidden="true"></span><b class="txt-ia">Análise do Mentor</b></div>`;
+}
+function ddxAnaliseFrame(corpo, { carregando = false } = {}) {
+  return `<div class="ai-frame ddx-analise"${carregando ? ' aria-busy="true"' : ""}>${ddxAnaliseHeadHTML()}${carregando ? corpo : `<p class="ddx-analise-txt">${corpo}</p><p class="muted small u-m-0 u-mt-8">Gerada hoje: confira sempre.</p>`}</div>`;
 }
 
 export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTopico } = {}) {
@@ -949,7 +972,8 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
 
   const kpiPerf = ddxPerf(store, linha.percentAcerto, linha.totalTentativas);
   // M2 (Frente 73): as mesmas lacunas do filtro do Edital, contadas só nesta disciplina.
-  const lac = lacunasTopicos(st, indiceTopicos(store), (t) => ["alta", "altissima"].includes(relNamedValor(t)), tops);
+  const ixP = indiceTopicos(store);
+  const lac = lacunasTopicos(st, ixP, (t) => ["alta", "altissima"].includes(relNamedValor(t)), tops);
   const chipsLacunas = ["altos", "semQuestoes", "semAula"].filter((k) => lac[k] && lac[k].size)
     .map((k) => `<span class="chip chip-lacuna" style="cursor:default" data-tip="Lacuna: ${LACUNAS_ROTULO[k].toLowerCase()}. No Edital, o filtro mostra quais são.">${lac[k].size} ${LACUNAS_ROTULO[k].toLowerCase()}</span>`).join("");
   const sessDisc = st.sessoes
@@ -969,6 +993,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
       detalhe: detalheComSubitens(i.t, esc(detalhe)), concluido: !!i.t.concluido,
       check: checkTopico(i.t),
       dados: `<span class="ed-d-rel">${relPillHTML(i.t)}</span><span class="ed-d-num ed-d-ap ddx-ap">${anel}${apSeloHTML(i.ap)}</span>`,
+      sinal: sinalRevisao(ixP.revisao(i.t.id)),
     });
   };
   const ORD_PAINEL = [{ v: "relevancia", nome: "Relevância", tip: "Mais relevantes primeiro" }, { v: "desempenho", nome: "Desempenho", tip: "Piores aproveitamentos primeiro" }, { v: "tempo", nome: "Tempo", tip: "Menos estudados primeiro" }, { v: "prioridade", nome: "Prioridade do Mentor", tip: "Relevância, aproveitamento e dias sem estudar" }];
@@ -979,20 +1004,29 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
   const ddxAnima = !ddxKpiAnimou;
   ddxKpiAnimou = true;
 
-  const cacheA = ddxAnaliseCache[discId];
-  const analiseHTML =
-    cacheA && cacheA.dia === todayISO()
-      ? `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}<p class="ddx-analise-txt">${esc(cacheA.texto)}</p><p class="muted small u-m-0 u-mt-8">Gerada hoje: confira sempre.</p></div>`
-      : "";
+  const iaOn = _iaOn(st.config);
+  const perfilA = st.perfilAtivo || "";
+  const cacheA = iaOn ? lerAnalise(perfilA, discId) : null;
+  const chaveA = `${perfilA}:${discId}`;
+  // O painel pode ser redesenhado no meio de um pedido (rodada de fundo, ✓ em outra tela): o redesenho
+  // respeita o pedido em curso e a nova tentativa já marcada, sem esqueleto parado e sem pedido em dobro.
+  const gerA = analiseGerando.get(chaveA);
+  let tentA = analiseTentativas.get(chaveA);
+  if (tentA && tentA.n >= 3 && Date.now() >= tentA.ate) { analiseTentativas.delete(chaveA); tentA = null; }
+  const analiseHTML = !iaOn ? ""
+    : cacheA ? ddxAnaliseFrame(esc(cacheA.texto))
+    : (gerA ? !gerA.silencioso : !tentA) ? ddxAnaliseFrame(skeletonDoc(3), { carregando: true })
+    : "";
 
+  root.setAttribute("data-ddx-disc", discId); // M6: a análise que chega tarde só entra se o painel ainda for este
   root.innerHTML = `
     <div class="ddx-topo">
       ${caminhoHTML([{ rotulo: "Edital", acao: "ddx-voltar", tip: "Voltar ao Edital" }, { rotulo: d.nome }])}
       <div class="ddx-titulo-linha">
         <h1 class="ddx-titulo">${esc(d.nome)}</h1>
         <span class="spacer"></span>
-        <button class="btn btn-ia btn-sm" data-action="ddx-explicar" data-tip="O Mentor lê seus números desta disciplina e explica onde focar.">${icone("sparkles")} Explicar meu desempenho</button>
         <button class="btn btn-ghost btn-sm no-print ed-imprimir ddx-imprimir-painel" data-action="imprimir" aria-label="Imprimir" data-tip-pos="bottom" data-tip="Imprimir ou salvar em PDF (Ctrl+P).">${iconImprimir}<span class="ed-imprimir-txt">Imprimir</span></button>
+        ${iaOn ? menuMais({ rotulo: `Mais ações do painel de ${d.nome}`, itens: `<button class="menu-item" data-action="ddx-reanalisar"><span class="menu-ico">${icone("refresh-cw")}</span> Reanalisar</button>` }) : ""}
       </div>
       ${chipsLacunas ? `<div class="ddx-head-chips">${chipsLacunas}</div>` : ""}
     </div>
@@ -1008,7 +1042,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
         <span class="kpi-ico">${icone(ICO_MET.concluidos)}</span>
         <span class="sc-num">${cob.concluidos}/${cob.total}</span>
         <span class="sc-rot">Concluídos ${defMetrica("concluidos")}</span>
-        <span class="sc-sub" data-tip="${esc(estudadosTxt(estDisc))}">${cob.total ? Math.round((cob.concluidos / cob.total) * 100) : 0}% dos tópicos · ${estDisc.estudados} ${estDisc.estudados === 1 ? "estudado" : "estudados"}${cob.foraNaoCai ? ` · ${cob.foraNaoCai} Não cai fora da conta` : ""}</span>
+        <span class="sc-sub" data-tip="${esc([estudadosTxt(estDisc), textoProjecao(store.projecaoAteProva(tops))].filter(Boolean).join("\n"))}">${cob.total ? Math.round((cob.concluidos / cob.total) * 100) : 0}% dos tópicos · ${estDisc.estudados} ${estDisc.estudados === 1 ? "estudado" : "estudados"}${cob.foraNaoCai ? ` · ${cob.foraNaoCai} Não cai fora da conta` : ""}</span>
       </div>
       <div class="sc-pilar">
         <span class="kpi-ico">${icone(ICO_MET.estudado)}</span>
@@ -1047,6 +1081,51 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
 
   ligarAdiados(root); // menus da pílula e do ··· montados ao abrir
   ligarTecladoLista(root);
+    // M6: a análise do Mentor. Sozinha na 1ª abertura do dia; «Reanalisar» no ··· refaz. Sem mensagem de erro:
+  // falhou, tenta de novo em 90 s enquanto o painel está aberto (até três vezes por sessão).
+  // O espaço do painel que está na tela (não o deste desenho, que um redesenho pode ter trocado).
+  const slotAnalise = () => document.querySelector(`[data-ddx-disc="${CSS.escape(discId)}"] #ddx-analise-slot`);
+  // `silencioso`: a nova tentativa depois de uma falha roda sem esqueleto; a análise só aparece se chegar.
+  const gerarAnalise = async ({ forcar = false, silencioso = false } = {}) => {
+    if (!_iaOn(store.get().config) || analiseGerando.has(chaveA)) return;
+    if (forcar && !silencioso) analiseTentativas.delete(chaveA); // «Reanalisar»: pedido do usuário, ciclo novo
+    if (!forcar && lerAnalise(perfilA, discId)) return;
+    const sl0 = slotAnalise();
+    if (sl0 && forcar && !silencioso) sl0.innerHTML = ddxAnaliseFrame(skeletonDoc(3), { carregando: true });
+    analiseGerando.set(chaveA, { silencioso });
+    try {
+      const r = await _responderChat(store.get().config, { pergunta: perguntaAnalise(), fontes: [], web: false, perfil: store.contextoAlunoCurto() });
+      const texto = String((r && r.texto) || "").trim();
+      if (!texto) throw new Error("vazio");
+      gravarAnalise(perfilA, discId, texto);
+      analiseTentativas.delete(chaveA);
+      const sl = slotAnalise();
+      if (sl) { sl.innerHTML = ddxAnaliseFrame(""); revelarTexto(sl.querySelector(".ddx-analise-txt"), texto); }
+    } catch (e) {
+      console.warn("[painel] análise do Mentor", e);
+      const n = ((analiseTentativas.get(chaveA) || {}).n || 0) + 1;
+      analiseTentativas.set(chaveA, { n, ate: n >= 3 ? Date.now() + PAUSA_FALHAS_MS : 0 });
+      const sl = slotAnalise();
+      if (sl && !lerAnalise(perfilA, discId)) sl.innerHTML = ""; // nada de esqueleto parado nem de erro na tela
+      // Nova tentativa marcada; se o painel já fechou, o ciclo recomeça na próxima abertura.
+      if (n < 3) setTimeout(() => { if (slotAnalise()) gerarAnalise({ forcar: true, silencioso: true }); else analiseTentativas.delete(chaveA); }, typeof globalThis.__MENTOR_RITMO_MS === "number" ? globalThis.__MENTOR_RITMO_MS : 90000);
+    } finally { analiseGerando.delete(chaveA); }
+  };
+  // Os números que a IA lê (todos locais): os mesmos do painel e do balão do cabeçalho.
+  const perguntaAnalise = () => {
+    const piores = infoTop.filter((i) => i.aprov !== null && i.nTent >= 3).sort((a, b) => a.aprov - b.aprov).slice(0, 4);
+    const semPratica = infoTop.filter((i) => !i.nTent).slice(0, 5);
+    const altos = tops.filter((t) => !t.naoCai && !t.concluido && pesoEfetivo(t) >= 50).slice(0, 6);
+    const vencidas = tops.map((t) => ({ t, r: ixP.revisao(t.id) })).filter((x) => x.r);
+    const proj = textoProjecao(store.projecaoAteProva(tops));
+    return `Você é meu mentor de estudos para concurso. Analise MEU desempenho na disciplina "${d.nome}" e responda em 3 a 5 frases diretas (sem markdown): onde estou bem, onde focar e o próximo passo prático.\n` +
+      `Dados reais: ${cob.concluidos} de ${cob.total} tópicos concluídos; ${estDisc.estudados} estudados; aproveitamento ${linha.percentAcerto === null ? "sem questões" : linha.percentAcerto + "%"} em ${linha.totalTentativas} questões; tempo total ${_fmtTC(linha.tempoSeg || 0)}.\n` +
+      (piores.length ? `Piores tópicos: ${piores.map((i) => `${i.t.nome} (${i.aprov}% em ${i.nTent})`).join("; ")}.\n` : "") +
+      (semPratica.length ? `Sem prática ainda: ${semPratica.map((i) => i.t.nome).join("; ")}.\n` : "") +
+      (altos.length ? `Relevância Alta ou Altíssima ainda por concluir: ${altos.map((t) => t.nome).join("; ")}.\n` : "") +
+      (vencidas.length ? `Revisões vencidas: ${vencidas.map((x) => `${x.t.nome} (há ${x.r.dias} dias)`).join("; ")}.\n` : "") +
+      (proj ? `Projeção: ${proj}` : "");
+  };
   bindActions(root, {
     "ddx-voltar": () => onVoltar && onVoltar(),
     "ddx-topico": (el) => onAbrirTopico && onAbrirTopico(el.getAttribute("data-id")),
@@ -1069,34 +1148,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     "done-top": (el) => { store.toggleTopicoConcluido(el.getAttribute("data-id")); },
     "sub-marcar": (el) => marcarSubitemNaTela(root, store, app, el),
     "rel-set": (el) => { el.closest("details")?.removeAttribute("open"); aplicarRelNamed(store, el.getAttribute("data-id"), el.getAttribute("data-v")); },
-    "ddx-explicar": async (el) => {
-      if (!_iaOn(st.config)) return toast("Conecte uma IA em Configurações para a análise do Mentor.", "erro");
-      el.disabled = true;
-      el.classList.add("is-generating");
-      el.textContent = "Analisando…";
-      const piores = infoTop.filter((i) => i.aprov !== null && i.nTent >= 3).sort((a, b) => a.aprov - b.aprov).slice(0, 4);
-      const semPratica = infoTop.filter((i) => !i.nTent).slice(0, 5);
-      const pergunta =
-        `Você é meu mentor de estudos para concurso. Analise MEU desempenho na disciplina "${d.nome}" e responda em 3-5 frases diretas (sem markdown): onde estou bem, onde focar e o próximo passo prático.\n` +
-        `Dados reais: aproveitamento geral ${linha.percentAcerto === null ? "sem questões" : linha.percentAcerto + "%"} em ${linha.totalTentativas} questões; cobertura ${linha.cobertura}%; tempo total ${_fmtTC(linha.tempoSeg || 0)}.\n` +
-        (piores.length ? `Piores tópicos: ${piores.map((i) => `${i.t.nome} (${i.aprov}% em ${i.nTent})`).join("; ")}.\n` : "") +
-        (semPratica.length ? `Sem prática ainda: ${semPratica.map((i) => i.t.nome).join("; ")}.` : "");
-      root.querySelector("#ddx-analise-slot").innerHTML = `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}${skeletonDoc(4)}</div>`;
-      try {
-        const r = await _responderChat(st.config, { pergunta, fontes: [], web: false, perfil: store.contextoAlunoCurto() });
-        ddxAnaliseCache[discId] = { dia: todayISO(), texto: (r.texto || "").trim() };
-        const slot = root.querySelector("#ddx-analise-slot");
-        slot.innerHTML = `<div class="ai-frame ddx-analise">${ddxAnaliseHeadHTML()}<p class="ddx-analise-txt"></p><p class="muted small u-m-0 u-mt-8">Gerada hoje: confira sempre.</p></div>`;
-        revelarTexto(slot.querySelector(".ddx-analise-txt"), ddxAnaliseCache[discId].texto);
-        el.disabled = false;
-        el.classList.remove("is-generating");
-        el.innerHTML = `${icone("refresh-cw")} Reanalisar`;
-      } catch (e) {
-        toast("Não consegui analisar agora: " + e.message, "erro");
-        el.disabled = false;
-        el.classList.remove("is-generating");
-        el.innerHTML = `${icone("sparkles")} Explicar meu desempenho`;
-      }
-    },
+    "ddx-reanalisar": () => gerarAnalise({ forcar: true }),
   });
+  if (iaOn && !cacheA && !gerA && !tentA) gerarAnalise();
 }

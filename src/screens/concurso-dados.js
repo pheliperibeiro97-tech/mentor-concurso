@@ -2,7 +2,10 @@
 // concurso depois do primeiro acesso. Abre pelo menu do concurso no topo e de qualquer ponto que precise
 // deles (a janela Relevância, para a pesquisa na internet; a E11, para a retificação e a prova oral).
 import { esc } from "../util.js";
-import { abrirJanela, toast } from "../ui.js";
+import { abrirJanela, toast, dicaInfo } from "../ui.js";
+
+// M11 (E11): o «i» do sorteio de ponto (aqui e na faixa do Edital).
+export const ORAL_INFO = "Sorteia um ponto do edital, como na prova oral, e o Mentor faz a arguição no chat: uma pergunta por vez, com a avaliação da sua resposta. Fica no ··· da barra da Estrutura. Só entram os itens numerados do edital.";
 
 const CAMPOS = [
   { k: "nome", rotulo: "Nome do concurso", ph: "Ex.: Escrevente TJSP 2026" },
@@ -27,6 +30,10 @@ export function abrirDadosConcurso(app, { motivo = "", foco = "", aoSalvar } = {
     corpoHTML: `<div class="cd-janela">
       ${motivo ? `<p class="cd-motivo">${esc(motivo)}</p>` : ""}
       <div class="cd-form">${CAMPOS.map(campo).join("")}</div>
+      <div class="cd-chave-linha">
+        <button type="button" class="lr-chave cd-chave" role="switch" aria-checked="${store.provaOral() === true}" data-cd-oral><span class="lr-trilho" aria-hidden="true"><i></i></span>Prova oral com sorteio de ponto</button>
+        ${dicaInfo(ORAL_INFO, { assunto: "o sorteio de ponto" })}
+      </div>
       <div class="form-acoes">
         <button type="button" class="btn btn-ghost" data-action="cd-cancelar">Cancelar</button>
         <button type="button" class="btn btn-primary" data-action="cd-salvar">Salvar</button>
@@ -45,12 +52,16 @@ export function abrirDadosConcurso(app, { motivo = "", foco = "", aoSalvar } = {
           return toast("O ano tem quatro dígitos, como 2026.", "erro");
         }
         store.atualizarConcurso(v);
+        const chave = corpo.querySelector("[data-cd-oral]");
+        if (chave && chave.hasAttribute("data-mexido")) store.definirProvaOral(chave.getAttribute("aria-checked") === "true");
         fechar();
         toast("Dados do concurso salvos.");
         if (aoSalvar) aoSalvar(v);
         else app.refresh();
       };
       corpo.addEventListener("click", (ev) => {
+        const ch = ev.target.closest("[data-cd-oral]");
+        if (ch) { ch.setAttribute("aria-checked", String(ch.getAttribute("aria-checked") !== "true")); ch.setAttribute("data-mexido", ""); return; }
         const b = ev.target.closest("[data-action]");
         if (!b) return;
         if (b.dataset.action === "cd-cancelar") fechar();

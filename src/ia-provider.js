@@ -3125,6 +3125,40 @@ export async function pesquisarRelevanciaDaDisciplina(cfg, { disciplina, topicos
   return { itens, fontes: r.fontesWeb || [] };
 }
 
+// M9 (Frente 73, E11): confirma, em lote, se pares de tópicos de disciplinas diferentes tratam do mesmo
+// assunto. Devolve [{ p, v }] (p = nº do par; v = "sim" | "nao" | "incerto").
+export async function conferirRepetidos(cfg, { pares }) {
+  const system =
+    "Você organiza editais de concursos públicos. Cada par traz dois tópicos de disciplinas diferentes. Diga se " +
+    "tratam do MESMO assunto, a ponto de estudar um cobrir o outro e valer unificar os dois. Nome igual com conteúdo " +
+    "diferente em cada disciplina não é o mesmo assunto (por exemplo, “Recursos” em Processo Civil e em Processo " +
+    "Penal, ou “Prescrição” em Direito Civil e em Direito Penal). Na dúvida, responda incerto. Responda só JSON.";
+  const user = `PARES:\n${pares.map((x, i) => `P${i + 1}: A = “${x.a}” | B = “${x.b}”`).join("\n")}\n\n` +
+    `Responda EXATAMENTE: {"r":[{"p":1,"v":"sim"}]} (v = sim, nao ou incerto)`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0 });
+  return r && Array.isArray(r.r) ? r.r : [];
+}
+
+// M8 (Frente 73, E11): procura na internet uma retificação do edital do concurso (uma vez por semana, pelo
+// store). Devolve { achou, data, titulo, url, fontes }. Sem fonte, achou = false: o Mentor só avisa com fonte.
+export async function procurarRetificacao(cfg, { nome, banca, orgao, cargo, ano }) {
+  const alvo = [nome && `concurso ${nome}`, banca && `banca ${banca}`, orgao && `órgão ${orgao}`, cargo && `cargo ${cargo}`, ano && `ano ${ano}`].filter(Boolean).join(", ");
+  const system =
+    "Você acompanha concursos públicos brasileiros e tem acesso à BUSCA WEB. Procure se o edital de abertura do " +
+    "concurso informado teve RETIFICAÇÃO publicada (edital de retificação, errata, alteração do conteúdo " +
+    "programático ou das datas). Use só fontes oficiais ou de imprensa especializada; não invente. Ao final, um " +
+    'bloco JSON puro: {"achou":true,"data":"AAAA-MM-DD","titulo":"nome do ato","url":"endereço da fonte"} com a ' +
+    'retificação mais recente; sem retificação encontrada, {"achou":false}.';
+  const r = await responderChatWebGemini(cfg, { system, user: `Concurso: ${alvo}` });
+  let j = null;
+  try { j = parseJSON(r.texto); } catch (_) {}
+  const fontes = r.fontesWeb || [];
+  if (!j || !j.achou) return { achou: false, fontes };
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(String(j.data || "")) ? j.data : "";
+  const url = String(j.url || (fontes[0] && fontes[0].uri) || "");
+  return { achou: !!(data || url), data, titulo: String(j.titulo || "").slice(0, 160), url, fontes: fontes.slice(0, 4) };
+}
+
 // M12: o peso de cada disciplina na prova (nº de questões), lido do texto do edital oficial.
 // Devolve [{ d, n }] (d = nº da disciplina na lista; n = questões). Disciplina sem número no edital: fica de fora.
 export async function extrairPesoDasDisciplinas(cfg, { texto, disciplinas }) {

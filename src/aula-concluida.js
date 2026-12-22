@@ -9,6 +9,8 @@
 // nenhum (o tópico pode ter sido concluído por outra aula ou pela Estrutura; desmarcar progresso é a
 // ação perigosa, e por isso só acontece com um clique a mais).
 
+import { definirConcluido } from "./projecao.js";
+
 // Os tópicos da aula que existem no edital, na ordem da aula.
 export function topicosDaAula(state, aula) {
   const porId = new Map((state.topicos || []).map((t) => [t.id, t]));
@@ -37,7 +39,7 @@ export function concluirAulaEm(state, aulaId, { topicos = [], agora = new Date()
   a.concluidaEm = agora;
   const daAula = new Set(a.topicoIds || []);
   let n = 0;
-  for (const t of state.topicos || []) if (topicos.includes(t.id) && daAula.has(t.id) && !t.concluido) { t.concluido = true; n++; }
+  for (const t of state.topicos || []) if (topicos.includes(t.id) && daAula.has(t.id) && definirConcluido(t, true, agora)) n++;
   return { aula: a, topicos: n };
 }
 
@@ -49,7 +51,7 @@ export function desconcluirAulaEm(state, aulaId, { topicos = [] } = {}) {
   a.concluidaEm = null;
   const daAula = new Set(a.topicoIds || []);
   let n = 0;
-  for (const t of state.topicos || []) if (topicos.includes(t.id) && daAula.has(t.id) && t.concluido) { t.concluido = false; n++; }
+  for (const t of state.topicos || []) if (topicos.includes(t.id) && daAula.has(t.id) && definirConcluido(t, false)) n++;
   return { aula: a, topicos: n };
 }
 

@@ -1080,9 +1080,15 @@ async function bootstrap() {
   // como edição: redesenhar ali recriava o editor e a seleção guardada apontava para o antigo.
   // v0.27: o painel de expressão matemática do editor (.rt-mat) também (no teclado o foco anda nele).
   const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && (ae.closest("[data-sem-rerender]") || (ae.closest(".modal-overlay, .rt-mat") && document.querySelector("[data-sem-rerender]")))); };
-  const descarregar = () => { if (renderPendente && !editando()) { renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
+  // Rodada de fundo do Mentor gravando com um ··· ou uma janela aberta no Edital: o redesenho espera fechar
+  // (antes, cada gravação do fundo redesenhava a tela e fechava o menu embaixo do clique).
+  const segurandoFundo = () => rotaAtual === "edital" && !!document.querySelector(".mm-overlay, .modal-overlay, details[open].doc-mais");
+  let pendenteDoFundo = false;
+  const descarregar = () => { if (pendenteDoFundo && segurandoFundo()) return; if (renderPendente && !editando()) { pendenteDoFundo = false; renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
   document.addEventListener("focusout", () => { if (renderPendente) setTimeout(descarregar, 900); });
   document.addEventListener("click", () => { if (renderPendente) setTimeout(descarregar, 0); });
+  document.addEventListener("keyup", () => { if (renderPendente) setTimeout(descarregar, 0); });
+  document.addEventListener("toggle", () => { if (renderPendente) setTimeout(descarregar, 0); }, true);
   // v0.27: gravação durante uma rolagem (sincronização, fila de conteúdo, autoanálise) espera a
   // rolagem parar; várias gravações nesse meio viram um redesenho só.
   ligarDeteccaoDeRolagem();
@@ -1105,6 +1111,7 @@ async function bootstrap() {
     // N14 (Frente 73): a tela já trocou o que mudou (o ✓ do tópico no Edital); não refaz tudo.
     if (info && info.soLocal) return;
     if (document.querySelector(".fc-foco")) return;
+    if (info && info.fundo && segurandoFundo()) { renderPendente = true; pendenteDoFundo = true; return; }
     if (editando()) { renderPendente = true; return; }
     if (usuarioRolando()) return redesenharQuandoParar();
     renderMantendoFoco();

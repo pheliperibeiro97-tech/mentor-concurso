@@ -18,7 +18,7 @@ const DICA_LISTA = "Um tema por linha. Com o percentual, se tiver (“Atos admin
 const FORMATO_ESTAT = "um título numerado por disciplina (“1. DIREITO CIVIL”) e, embaixo, os temas com o percentual (“Contratos: 30%”)";
 const DICA_ESTAT = `O Mentor procura sozinho, nos seus materiais, a estatística de incidência do cursinho: por disciplina, os temas e o percentual de cada um. Se ele não achou, escolha o material na Biblioteca ou importe o arquivo. Sem a IA, ele lê ${FORMATO_ESTAT}; com a IA, lê também outros formatos.`;
 const DICA_PESOS = "Quantas questões cada disciplina tem na prova. Disciplina com menos de 5% das questões não passa de Média; com menos de 10%, não passa de Alta.";
-const FASE_TXT = { provas: (f, t) => `Classificando as provas: ${f} de ${plural(t, "questão", "questões")}`, web: (f, t) => `Pesquisando na internet: ${f} de ${plural(t, "disciplina", "disciplinas")}`, vinculos: (f, t) => `Conferindo vínculos da apostila: ${f} de ${t}` };
+const FASE_TXT = { provas: (f, t) => `Classificando as provas: ${f} de ${plural(t, "questão", "questões")}`, web: (f, t) => `Pesquisando na internet: ${f} de ${plural(t, "disciplina", "disciplinas")}`, vinculos: (f, t) => `Conferindo vínculos da apostila: ${f} de ${t}`, repetidos: (f, t) => `Procurando tópicos repetidos entre disciplinas: ${f} de ${plural(t, "par", "pares")}`, retificacao: () => "Procurando retificação do edital" };
 
 export function textoProgressoMentor(s) {
   return s && s.rodando && s.fase && FASE_TXT[s.fase] ? FASE_TXT[s.fase](s.feito, s.total) + "." : "";

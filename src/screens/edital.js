@@ -12,7 +12,10 @@ import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
 import { checkConcluido } from "../componentes.js";
 import { alternarAula, rotuloAula } from "./aula-concluir.js";
 import { estadoAula, contagemAulas } from "../aula-concluida.js";
-import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, apSeloHTML, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista, PRINT_CHK, printTabela, printSecao, printRecorte, checkTopico, nomeNaLinha, tipNomeLinha, detalheComSubitens, atualizarSubitens } from "./edital-pecas.js";
+import { textoProjecao } from "../projecao.js";
+import { subitensDe, progressoSubitens } from "../subitens.js";
+import { ORAL_INFO } from "./concurso-dados.js";
+import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, apSeloHTML, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista, PRINT_CHK, printTabela, printSecao, printRecorte, checkTopico, nomeNaLinha, tipNomeLinha, detalheComSubitens, atualizarSubitens, sinalRevisao, tipDisciplina } from "./edital-pecas.js";
 import { separarEdital, contarItensNumerados } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
@@ -60,6 +63,8 @@ let edModoIniciado = false; // ao abrir pela 1ª vez na sessão, respeita config
 let dossieTopicoId = null; // quando setado, o Edital mostra o DOSSIÊ do tópico (desdobramento)
 let dossieDiscId = null; // quando setado (e sem tópico aberto), mostra o PAINEL da disciplina
 let aprovIdx = null; // N1 (Frente 73): índice do aproveitamento, refeito a cada render
+let ixEd = null; // o índice de tópicos da render atual (o cursinho o usa para o sinal F4 da linha)
+let provaOralEd = false; // M11: «Sortear ponto» só com a prova oral ligada e com itens numerados no edital
 let _lastParams = null; // identidade do objeto de params: distingue navegação de re-render
 let faixaEdital = ""; // F73: a faixa do Mentor da render atual (as três vistas a mostram abaixo da barra)
 let edCountAnimou = false; // count-up do anel de cobertura só na 1ª renderização da sessão (não re-anima a cada refresh)
@@ -1648,7 +1653,7 @@ function aulasListaHTML(store, st) {
   const discNomeDe = (t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : ""; };
   const check = (t) => checkTopico(t);
   // Linha de TÓPICO (dentro da aula, em «Ver por tópico» e em «Fora de qualquer aula»).
-  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: nomeNaLinha(t), tipNome: tipPrioridade(t, t.nome), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe: detalheComSubitens(t, detalhe), dados, check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
+  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: nomeNaLinha(t), tipNome: tipPrioridade(t, t.nome), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe: detalheComSubitens(t, detalhe), dados, sinal: sinalRevisao(ixEd && ixEd.revisao(t.id)), check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
 
   const aulaGrupo = ({ a }, grupoNome) => {
     const tops = (a.topicoIds || []).map((id) => st.topicos.find((t) => t.id === id)).filter(Boolean);
@@ -1698,7 +1703,7 @@ function aulasListaHTML(store, st) {
   const abreDisc = (nome) => (cursinhoView === "topico" && filtroAtivo()) || !curAcFechada.has(nome);
   const grupoDisc = (nome, cor, d, tps, corpo) => { const cg = store.coberturaDeTopicos(tps); return grupo({
     chave: "d:" + nome, aberta: abreDisc(nome),
-    cabecalho: cabecalhoDisciplina({ nome, cor, feitos: cg.concluidos, total: cg.total, unidade: "tópicos", aberta: abreDisc(nome), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${nome}`, contaAttrs: atributosConta(tps), foraNaoCai: cg.foraNaoCai }),
+    cabecalho: cabecalhoDisciplina({ nome, cor, feitos: cg.concluidos, total: cg.total, unidade: "tópicos", aberta: abreDisc(nome), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${nome}`, contaAttrs: atributosConta(tps), foraNaoCai: cg.foraNaoCai, tipDisc: !!ixEd, tipContagem: ixEd ? tipDisciplina(store, tps, ixEd) : "" }),
     corpo,
   }); };
   const porAula = grupos.map((g) => {
@@ -1787,8 +1792,75 @@ function faixaDoEdital(store, st) {
     nProps ? { tipo: "proposta", html: `O Mentor tem uma proposta de relevância para <b>${nProps}</b> ${nProps === 1 ? "tópico" : "tópicos"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="abrir-relevancia">Revisar</button>` } : null,
     !nProps && nSemClass ? { tipo: "relevancia", html: `<b>${nSemClass}</b> ${nSemClass === 1 ? "tópico sem classificação" : "tópicos sem classificação"} de relevância.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="abrir-relevancia">Relevância</button><button type="button" class="btn btn-ghost btn-sm" data-action="semclass-revisar">Classificar por disciplina</button>` } : null,
     cobOf && cobOf.lacunas.length ? { tipo: "lacunas", html: `O edital oficial tem <b>${cobOf.lacunas.length}</b> ${cobOf.lacunas.length === 1 ? "item sem tópico" : "itens sem tópico"} no seu edital.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-oficial">Ver as lacunas</button>` } : null,
+    avisoRepetidosFaixa(store),
+    avisoRetificacaoFaixa(store),
+    // M11: o Mentor sugere ligar o sorteio de ponto uma vez, quando o edital é por itens numerados.
+    st.disciplinas.length && store.provaOral() === undefined && store.editalPorItemNumerado() ? { tipo: "oral", html: `O edital é por itens numerados, como os pontos de uma prova oral. Ligar o sorteio de ponto? ${dicaInfo(ORAL_INFO, { assunto: "o sorteio de ponto" })}`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="oral-ligar">Ligar</button><button type="button" class="btn btn-ghost btn-sm" data-action="oral-nao">Agora não</button>` } : null,
     progMentor ? { tipo: "progresso", html: esc(progMentor) } : null,
   ]);
+}
+const cortaNome = (n) => { const x = String(n || ""); return x.length > 70 ? x.slice(0, 68) + "…" : x; };
+// M9 (E11): um par por vez, confirmado pela IA, até o usuário responder.
+function avisoRepetidosFaixa(store) {
+  const rp = store.avisoRepetidos();
+  if (!rp) return null;
+  const disc = (t) => (store.get().disciplinas.find((d) => d.id === t.disciplinaId) || {}).nome || "";
+  return {
+    tipo: "repetidos",
+    html: `“${esc(cortaNome(nomeNaLinha(rp.a)))}” (${esc(disc(rp.a))}) e “${esc(cortaNome(nomeNaLinha(rp.b)))}” (${esc(disc(rp.b))}) parecem o mesmo assunto.${rp.total > 1 ? ` <span class="ed-faixa-n">${rp.total} pares</span>` : ""}`,
+    acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rep-unificar" data-id="${esc(rp.id)}">Unificar</button><button type="button" class="btn btn-ghost btn-sm" data-action="rep-nao" data-id="${esc(rp.id)}">Não são iguais</button>`,
+  };
+}
+// M8 (E11): a retificação achada pelo Mentor, até o usuário comparar ou dispensar.
+function avisoRetificacaoFaixa(store) {
+  const rt = store.avisoRetificacao();
+  if (!rt) return null;
+  const url = rt.url ? urlSegura(rt.url) : "";
+  return {
+    tipo: "retificacao",
+    html: `Saiu uma retificação do edital${rt.data ? ` (${fmtData(rt.data)})` : ""}${rt.titulo ? `: ${esc(rt.titulo)}` : ""}.`,
+    acoes: `${url ? `<a class="btn btn-ghost btn-sm" href="${esc(url)}" target="_blank" rel="noopener">Abrir</a>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-action="ret-comparar">Comparar</button><button type="button" class="btn btn-ghost btn-sm" data-action="ret-dispensar">Dispensar</button>`,
+  };
+}
+// M11 (E11): o ponto sorteado. Com IA, o chat abre em arguição (a etiqueta «Conversando sobre», o mesmo
+// mecanismo do «Perguntar ao Mentor»); sem IA, abre o dossiê do ponto. Não repete os últimos cinco.
+const pontosRecentes = [];
+const LIMITE_ARGUICAO = 1800;
+function sortearPontoNaTela(app) {
+  const { store } = app;
+  const t = store.sortearPonto(pontosRecentes);
+  if (!t) return;
+  pontosRecentes.unshift(t.id); pontosRecentes.length = Math.min(pontosRecentes.length, 5);
+  if (!store.iaDisponivel() || !app.conversarSobre) {
+    toast(`Ponto sorteado: ${nomeNaLinha(t)}.`, "ok");
+    dossieTopicoId = t.id; app.refresh();
+    return;
+  }
+  const st = store.get();
+  const disc = (st.disciplinas.find((d) => d.id === t.disciplinaId) || {}).nome || "";
+  const c = st.concurso || {};
+  const subs = progressoSubitens(t) ? subitensDe(t).map((x) => x.nome) : [];
+  const ponto = nomeNaLinha(t);
+  const resumo = () => [
+    `Arguição de prova oral. Ponto sorteado: ${t.nome}${disc ? ` (disciplina ${disc})` : ""}.`,
+    subs.length ? `Subitens do ponto: ${subs.join("; ")}.` : "",
+    `Faça o papel de examinador${c.banca ? ` da banca ${c.banca}` : ""}${c.cargo ? ` para o cargo de ${c.cargo}` : ""}: uma pergunta por vez sobre o ponto, como numa prova oral, do geral para o específico. Espere a minha resposta, avalie em poucas linhas o que estava certo e o que faltou, com o fundamento na lei, na doutrina ou na jurisprudência, e então faça a próxima pergunta, aprofundando.`,
+  ].filter(Boolean).join(" ").slice(0, LIMITE_ARGUICAO);
+  const destino = st.config.iaProvider === "gemini" ? "ao Google" : "à IA";
+  const chip = (q, rot, ico) => `<button class="chat-chip" data-q="${esc(q)}">${icone(ico)}<span>${esc(rot)}</span></button>`;
+  app.conversarSobre({
+    id: "arguicao",
+    rotulo: `a arguição do ponto ${ponto}`,
+    envia: "o ponto sorteado e o pedido de arguição",
+    resumo,
+    limite: LIMITE_ARGUICAO,
+    saudacao: () => `<div class="chat-boas chat-ctx">
+      <p class="chat-ctx-t">Ponto sorteado: ${esc(ponto)}</p>
+      <p class="chat-ctx-p">Sou o examinador. Faço uma pergunta por vez sobre o ponto; você responde como na prova oral, e eu avalio antes da próxima.</p>
+      <div class="chat-sugestoes">${chip(`Comece a arguição do ponto ${ponto}.`, "Começar a arguição", "mic")}</div>
+      <p class="chat-ctx-n">Enquanto a etiqueta estiver ativa, vão ${destino} com cada mensagem: a sua resposta, as últimas mensagens, o panorama do seu estudo e o ponto sorteado com o pedido de arguição. Tire a etiqueta no × para encerrar a arguição.</p>
+    </div>`,
+  });
 }
 // E9: o trabalho de fundo (rodada do Mentor, vínculos suspeitos) avisa a tela; ela só redesenha se a faixa
 // que sairia agora é outra. Sem isso, cada rodada sem novidade trocava as linhas embaixo do clique.
@@ -1867,6 +1939,8 @@ export default function renderEdital(root, app) {
   if (st.disciplinas.length) store.agendarMentorRelevancia();
   faixaEdital = faixaDoEdital(store, st);
   const ixTop = indiceTopicos(store); // um índice por render: aproveitamento, estudo e acervo
+  ixEd = ixTop;
+  provaOralEd = store.provaOral() === true && store.pontosDoEdital().length > 0;
   lacunasEd = lacunasTopicos(st, ixTop, ehAltoRel);
   if (filtroEd.pronto && !lacunasEd[filtroEd.pronto]) filtroEd.pronto = null; // «Sem aula» sem plano do cursinho
   const estruturaBody = `
@@ -1913,7 +1987,7 @@ export default function renderEdital(root, app) {
     </div>`;
 
   root.innerHTML = `
-    ${header("Edital", `${esc(plural(st.disciplinas.length, "disciplina", "disciplinas"))} · ${esc(plural(totalTopicos, "tópico", "tópicos"))}${st.topicos.length ? `<span class="ed-cob" tabindex="0" data-tip="${esc(tipCobertura({ cobertos: cob.cobertos, total: cob.total, linhas: [estudadosTxt(store.estudadosDeTopicos(st.topicos)), cob.foraNaoCai ? `${plural(cob.foraNaoCai, "tópico marcado como Não cai fica", "tópicos marcados como Não cai ficam")} fora` : "", cobOf && !cobOf.lacunas.length ? `Todos os ${cobOf.total} itens do edital oficial têm tópico` : cobOf ? `${cobOf.cobertos} de ${cobOf.total} itens do edital oficial têm tópico` : ""] }))}" aria-label="${esc(`${cob.pct}% concluído. ${cob.cobertos} de ${cob.total} tópicos`)}">${anelMini(cob.pct)}<span class="ed-cob-txt"><b class="ed-num">${cob.pct}%</b> concluído</span></span>` : ""}`, botaoImprimirEdital(), { subHtml: true })}
+    ${header("Edital", `${esc(plural(st.disciplinas.length, "disciplina", "disciplinas"))} · ${esc(plural(totalTopicos, "tópico", "tópicos"))}${st.topicos.length ? `<span class="ed-cob" tabindex="0" data-tip="${esc(tipAnelEdital(store))}" aria-label="${esc(`${cob.pct}% concluído. ${cob.cobertos} de ${cob.total} tópicos`)}">${anelMini(cob.pct)}<span class="ed-cob-txt"><b class="ed-num">${cob.pct}%</b> concluído</span></span>` : ""}`, botaoImprimirEdital(), { subHtml: true })}
 
     ${edModosSeg}
 
@@ -2338,6 +2412,22 @@ export default function renderEdital(root, app) {
       dossieTopicoId = el.getAttribute("data-id");
       app.refresh();
     },
+    // E11: M9 (repetidos), M8 (retificação) e M11 (prova oral), pela faixa e pelo ··· da barra.
+    "rep-unificar": (el) => {
+      const r = (store.get().mentorRepetidos || []).find((x) => x.id === el.getAttribute("data-id"));
+      if (!r) return;
+      edModo = "estrutura"; dossieTopicoId = null; dossieDiscId = null;
+      selMode = true; topSel.clear(); topSel.add(r.a); topSel.add(r.b);
+      app.refresh();
+      requestAnimationFrame(() => root.querySelector(`.ed-linha[data-id="${CSS.escape(r.a)}"]`)?.scrollIntoView({ block: "center" }));
+      toast("Os dois tópicos estão marcados. Use “Unificar” na barra de seleção para escolher qual fica.", "ok");
+    },
+    "rep-nao": (el) => { store.responderRepetido(el.getAttribute("data-id"), "nao"); },
+    "ret-comparar": () => abrirOficial(app),
+    "ret-dispensar": () => { store.dispensarRetificacao(); },
+    "oral-ligar": () => { store.definirProvaOral(true); toast("Sorteio de ponto ligado: fica no ··· da barra.", "ok"); },
+    "oral-nao": () => { store.definirProvaOral(false); },
+    "sortear-ponto": () => sortearPontoNaTela(app),
     "ir-dossie-disc": (el) => {
       dossieDiscId = el.getAttribute("data-id");
       dossieTopicoId = null;
@@ -2399,6 +2489,13 @@ function atualizarAulasDoTopico(root, store, app, topicoId) {
     toast(`Todos os tópicos da ${rotuloAula(a)} concluídos.`, "ok", { duracao: 8000, grupo: "aula-concluida", acaoLabel: "Concluir a aula", onAcao: () => { store.concluirAula(a.id); app.refresh(); } });
   }
 }
+// O balão do anel (D10, R2-15, F1, M10): montado por uma função só, no desenho e depois do ✓.
+function tipAnelEdital(store) {
+  const st = store.get();
+  const cob = store.coberturaEdital();
+  const cobOf = store.coberturaOficial();
+  return tipCobertura({ cobertos: cob.cobertos, total: cob.total, linhas: [estudadosTxt(store.estudadosDeTopicos(st.topicos)), textoProjecao(store.projecaoAteProva()), cob.foraNaoCai ? `${plural(cob.foraNaoCai, "tópico marcado como Não cai fica", "tópicos marcados como Não cai ficam")} fora` : "", cobOf && !cobOf.lacunas.length ? `Todos os ${cobOf.total} itens do edital oficial têm tópico` : cobOf ? `${cobOf.cobertos} de ${cobOf.total} itens do edital oficial têm tópico` : ""] });
+}
 function atualizarCoberturaCab(root, store) {
   const el = root.querySelector(".ed-cob");
   if (!el) return;
@@ -2406,7 +2503,7 @@ function atualizarCoberturaCab(root, store) {
   const txt = el.querySelector(".ed-cob-txt .ed-num"); if (txt) txt.textContent = `${cob.pct}%`;
   const anel = el.querySelector(".ed-anel"); if (anel) anel.outerHTML = anelMini(cob.pct);
   el.setAttribute("aria-label", `${cob.pct}% concluído. ${cob.cobertos} de ${cob.total} tópicos`);
-  el.setAttribute("data-tip", el.getAttribute("data-tip").replace(/^\d+ de \d+/, `${cob.cobertos} de ${cob.total}`));
+  el.setAttribute("data-tip", tipAnelEdital(store));
 }
 // «Expandir / Recolher tudo» da Estrutura acompanha os grupos abertos à mão (sem refazer a tela).
 function atualizarBotaoTudoEst(root, store) {
@@ -2485,6 +2582,7 @@ function estruturaBarraHTML(st) {
     ${tem ? `<button class="menu-item" data-action="semclass-revisar"><span class="menu-ico">${icone("list-checks")}</span> Classificar por disciplina</button>` : ""}
     <div class="menu-sep"></div>
     <button class="menu-item" data-action="toggle-oficial"><span class="menu-ico">${icone("clipboard-list")}</span> Comparar com o edital oficial</button>
+    ${tem && provaOralEd ? `<button class="menu-item" data-action="sortear-ponto"><span class="menu-ico">${icone("dices")}</span> Sortear ponto</button>` : ""}
     ${tem ? `<div class="menu-sep"></div>
     <button class="menu-item menu-item-danger" data-action="limpar-edital"><span class="menu-ico">${icone("trash-2")}</span> Limpar edital (estrutura)</button>` : ""}`;
   const rot = (longo, curto) => `<span class="rot-longo">${longo}</span><span class="rot-curto" aria-hidden="true">${curto}</span>`;
@@ -2561,6 +2659,7 @@ function dossieDiscHTML(store, st, d, ix, densidade) {
       nome: d.nome, cor: store.corDisciplina(d.id), feitos: cob.concluidos, total: cob.total, unidade: "tópicos", aberta,
       meta: `<button type="button" class="btn btn-ghost btn-sm ed-cab-painel" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: números, semáforo por tópico e histórico.">Painel</button>`,
       acoes: itemAbrirPainel(d), rotuloAcoes: `Ações da disciplina ${d.nome}`, contaAttrs: atributosConta(tops), foraNaoCai: cob.foraNaoCai,
+      tipDisc: true, tipContagem: tipDisciplina(store, tops, ix),
     }),
     corpo: () => (!tops.length ? `<p class="ed-vazio-disc">Sem tópicos ainda.</p>`
       : densidade === "lista" ? tops.map((t) => dossieLinhaHTML(t, ix)).join("")
@@ -2600,6 +2699,7 @@ function dossieLinhaHTML(t, ix) {
     id: t.id, nome: nomeNaLinha(t), tipNome: tipNomeLinha(t, tipPrioridade(t, TIP_ABRIR_DOSSIE)), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true,
     detalhe: detalheComSubitens(t, dossieNumerosHTML(t, ix)),
     dados: `<span class="ed-d-rel">${relPillHTML(t)}</span><span class="ed-d-num ed-d-ap">${apSeloHTML(ix.aprov(t.id))}</span>`,
+    sinal: sinalRevisao(ix.revisao(t.id)),
     check: checkTopico(t),
     concluido: !!t.concluido, classe: "ddx-linha-73",
   });
@@ -2610,6 +2710,7 @@ function dossieCardHTML(t, ix) {
     <div class="ddx-card-top">
       <span class="ed-l-chk">${checkTopico(t)}</span>
       <button type="button" class="ed-l-nome ddx-card-nome" data-action="ir-dossie" data-id="${esc(t.id)}" data-tip="${esc(tipNomeLinha(t, TIP_ABRIR_DOSSIE))}"><span class="ed-l-nome-txt">${esc(nomeNaLinha(t))}</span><span class="ed-l-abrir" aria-hidden="true">${icone("external-link")}</span></button>
+      <span class="ed-l-sinal">${sinalRevisao(ix.revisao(t.id))}</span>
     </div>
     <div class="ddx-card-dados">
       <span class="ed-d-rel">${relPillHTML(t)}</span>
@@ -2646,7 +2747,7 @@ function discHTML(store, st, d, ix) {
     <button class="menu-item menu-item-danger" data-action="del-disc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover disciplina</button>`;
   return grupo({
     chave: "e:" + d.id, aberta, classe: "ed-grupo-est",
-    cabecalho: cabecalhoDisciplina({ nome: d.nome, cor, feitos: cob.concluidos, total: cob.total, unidade: "tópicos", aberta, acoes, rotuloAcoes: `Ações da disciplina ${d.nome}`, contaAttrs: atributosConta(tops), foraNaoCai: cob.foraNaoCai }),
+    cabecalho: cabecalhoDisciplina({ nome: d.nome, cor, feitos: cob.concluidos, total: cob.total, unidade: "tópicos", aberta, acoes, rotuloAcoes: `Ações da disciplina ${d.nome}`, contaAttrs: atributosConta(tops), foraNaoCai: cob.foraNaoCai, tipDisc: true, tipContagem: tipDisciplina(store, tops, ix) }),
     corpo: () => (tops.length ? tops.map((t) => topLinhaHTML(t, ix)).join("") : `<p class="ed-vazio-disc">Sem tópicos ainda. Para incluir, use o menu ··· da disciplina.</p>`),
   });
 }
@@ -2685,6 +2786,7 @@ function topLinhaHTML(t, ix) {
     // dos subitens vem na frente (E10); no modo Selecionar ele não aparece (o clique seleciona).
     detalhe: selMode ? partes.map((x) => esc(x).replace(/ /g, "&nbsp;")).join(" · ") : detalheComSubitens(t, partes.map((x) => esc(x).replace(/ /g, "&nbsp;")).join(" · ")),
     dados: `<span class="ed-d-rel">${relPillHTML(t)}</span><span class="ed-d-num ed-d-ap">${apHTML}</span>`,
+    sinal: sinalRevisao(ix.revisao(t.id)),
     check: selMode ? checkSelecao({ on: sel, rotulo: t.nome, id: t.id }) : checkTopico(t),
     concluido: !!t.concluido, selecionado: selMode && sel, classe: selMode ? "" : "ed-hover-top",
     acoes: `<button class="menu-item" data-action="ren-top" data-id="${t.id}"><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
