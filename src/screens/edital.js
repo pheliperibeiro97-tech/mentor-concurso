@@ -1868,6 +1868,24 @@ export function faixaEditalMudou(store) {
   return faixaDoEdital(store, store.get()) !== faixaEdital;
 }
 
+// E8 (teclado): `app.refresh()` redesenha o app inteiro e o foco caía no <body> (Enter numa aba, num
+// «Expandir tudo», num item que fica): quem usa teclado recomeçava do topo. O `render()` do app (main.js)
+// anota, antes de redesenhar, o controle focado pelos dados que o identificam e, depois, devolve o foco ao
+// equivalente, sem rolar. Com o mouse nada muda na tela (o anel só aparece no foco por teclado).
+const ATRIBS_FOCO = ["data-action", "data-id", "data-v", "data-modo", "data-ed-tog", "data-aula", "data-disc"];
+export function anotarFoco(root) {
+  const a = document.activeElement;
+  if (!a || a === document.body || !root.contains(a) || a.closest(".ed-lista")) return null; // a lista tem o próprio foco móvel
+  // `data-foco`: o mesmo lugar com outra ação depois do clique (Recolher tudo ⇄ Expandir tudo).
+  if (a.hasAttribute("data-foco")) return `[data-foco="${CSS.escape(a.getAttribute("data-foco"))}"]`;
+  const sel = ATRIBS_FOCO.filter((k) => a.hasAttribute(k)).map((k) => `[${k}="${CSS.escape(a.getAttribute(k))}"]`).join("");
+  return sel ? a.tagName.toLowerCase() + sel : null;
+}
+export function devolverFoco(root, sel) {
+  if (!sel || (document.activeElement && document.activeElement !== document.body && root.contains(document.activeElement))) return;
+  const el = root.querySelector(sel);
+  if (el && el.offsetParent !== null) el.focus({ preventScroll: true });
+}
 export default function renderEdital(root, app) {
   limparAdiados();
   const { store } = app;
@@ -2586,7 +2604,7 @@ function estruturaBarraHTML(st) {
     ${tem ? `<div class="menu-sep"></div>
     <button class="menu-item menu-item-danger" data-action="limpar-edital"><span class="menu-ico">${icone("trash-2")}</span> Limpar edital (estrutura)</button>` : ""}`;
   const rot = (longo, curto) => `<span class="rot-longo">${longo}</span><span class="rot-curto" aria-hidden="true">${curto}</span>`;
-  const direita = `${tem ? `<button type="button" class="btn btn-ghost btn-sm" data-action="${algumAberto ? "ed-recolher" : "ed-expandir"}" aria-label="${algumAberto ? "Recolher tudo" : "Expandir tudo"}">${algumAberto ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir")}</button>
+  const direita = `${tem ? `<button type="button" class="btn btn-ghost btn-sm" data-foco="ed-tudo" data-action="${algumAberto ? "ed-recolher" : "ed-expandir"}" aria-label="${algumAberto ? "Recolher tudo" : "Expandir tudo"}">${algumAberto ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir")}</button>
       <button type="button" class="btn btn-ghost btn-sm${selMode ? " on" : ""}" data-action="toggle-selmode">${selMode ? rot("Sair da seleção", "Sair") : "Selecionar"}</button>` : ""}
     <button type="button" class="btn btn-add btn-sm" data-action="toggle-add-disc" aria-label="Adicionar ao edital">${rot("Adicionar ao edital", "Adicionar")}</button>
     ${menuMais({ rotulo: "Mais ações do edital", itens: mais, adiado: true })}`;

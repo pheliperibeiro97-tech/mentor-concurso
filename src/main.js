@@ -32,7 +32,7 @@ import { montarOrbs, setOrbsOffline } from "./orb.js";
 iniciarCapturaErros(); // captura erros não tratados desde o início (para o relatório de diagnóstico)
 
 import renderOnboarding, { iniciarFluxoNovoConcurso, onboardingEmCurso } from "./screens/onboarding.js";
-import renderEdital, { faixaEditalMudou } from "./screens/edital.js";
+import renderEdital, { faixaEditalMudou, anotarFoco as anotarFocoEdital, devolverFoco as devolverFocoEdital } from "./screens/edital.js";
 import { abrirDadosConcurso } from "./screens/concurso-dados.js";
 import renderHoje from "./screens/hoje.js";
 import renderPratica, { renderPraticaCE } from "./screens/pratica.js";
@@ -681,6 +681,8 @@ function ligarAutoOcultarFabs(content) {
 function render(preservarScroll = true) {
   esconderTooltip(); // re-render/navegação destrói a âncora — sem isto o portal fica "preso" visível
   const root = document.getElementById("app");
+  // E8 (F73): no Edital, o controle focado volta a ter o foco depois do redesenho (ver edital.js).
+  const focoEdital = rotaAtual === "edital" && rotaRenderizada === "edital" ? anotarFocoEdital(document.getElementById("content") || root) : null;
   // Preserva a posição de rolagem entre re-renders (ex.: expandir uma disciplina),
   // para a tela não "pular" para o topo. Ao navegar, preservarScroll=false.
   const scrollAnterior = preservarScroll ? document.getElementById("content")?.scrollTop || 0 : 0;
@@ -877,6 +879,7 @@ function render(preservarScroll = true) {
   }
   content.setAttribute("data-rota", rota.id); // redesign C13: largura máxima por tela (CSS)
   cleanupAtual = rota.render(content, app) || null;
+  if (focoEdital) devolverFocoEdital(content, focoEdital);
   ligarFaixasIA(content, app); // camada de IA contextual: ativa faixas de insight da tela
   ativarReveal(content); // FASE 0: revela seções [data-reveal] ao entrarem na viewport
   ativarCountUp(content); // FASE 0: anima números [data-count] (KPIs)
@@ -1010,7 +1013,12 @@ async function bootstrap() {
     // `data-fica`: a lista de subitens (F73 E10) fica aberta enquanto o usuário marca; fecha por fora e pelo Esc.
     if (pop && !pop.hasAttribute("data-fica")) pop.closest("details")?.removeAttribute("open");
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menusAbertos().forEach((d) => (d.open = false)); });
+  // Esc com o foco num item do menu (Tab entra nele): o foco volta ao ··· que o abriu, em vez de cair no <body>.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const ae = document.activeElement;
+    menusAbertos().forEach((d) => { const dentro = ae && d.contains(ae) && ae !== d.querySelector(":scope > summary"); d.open = false; if (dentro) d.querySelector(":scope > summary")?.focus({ preventScroll: true }); });
+  });
 
   ligarOcultarFabsAoDigitar();
   ligarSeletorDeArquivoNoToque();

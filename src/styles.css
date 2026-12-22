@@ -11624,3 +11624,14 @@ button.sc-pilar:hover { background: var(--surface-2); }
 .cd-chave-linha { display: flex; align-items: center; gap: 4px; margin-top: 14px; }
 .cd-chave { padding: 0; font-size: var(--fs-sm); color: var(--text); }
 @media (pointer: coarse) { .cd-chave { min-height: 44px; } }
+
+/* E8 (fechamento): no toque, o «+N avisos» da faixa, o «0/4» dos subitens e os botões do detalhe do cursinho ganham alvo maior sem mudar o desenho
+   (o mesmo recurso do N32). */
+@media (pointer: coarse) {
+  .ed-faixa-mais > summary, .doc-mais.ed-sub > summary.ed-sub-cont { position: relative; }
+  .ed-faixa-mais > summary::after { content: ""; position: absolute; inset: -4px -8px; } /* só o vão até o aviso de cima */
+  .doc-mais.ed-sub > summary.ed-sub-cont::after { content: ""; position: absolute; inset: -3px -6px; } /* sem cobrir o nome logo acima */
+  /* no Plano do cursinho, os botões da linha de detalhe: «2 tópicos do edital ⌄» e as aulas do tópico */
+  .ed-l-det .ed-det-btn, .ed-l-det .ed-chip-aula { position: relative; }
+  .ed-l-det .ed-det-btn::after, .ed-l-det .ed-chip-aula::after { content: ""; position: absolute; inset: -3px 0; }
+}
