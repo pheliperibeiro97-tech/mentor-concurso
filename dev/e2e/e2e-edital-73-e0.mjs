@@ -83,7 +83,8 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
   ok("A23: a tabela usa o mesmo aproveitamento", pr && pr.txt.includes(pct));
   await clicar(p, '[data-action="modo-estrutura"]'); await clicar(p, '[data-action="imprimir"]');
   const pr2 = await p.evaluate(() => { const a = document.getElementById("print-area"); return { h1: a.querySelector("h1")?.textContent || "", tab: a.querySelectorAll("table.print-tab").length }; });
-  ok("A23: a Estrutura continua imprimindo a Estrutura", /^Edital/.test(pr2.h1) && pr2.tab === 0, JSON.stringify(pr2));
+  // F73 E7 (D22/N15): a Estrutura também imprime em tabela; o que vale é não imprimir o Dossiê.
+  ok("A23: a Estrutura continua imprimindo a Estrutura", /^Edital/.test(pr2.h1) && !/Dossiê/.test(pr2.h1), JSON.stringify(pr2));
 
   // Painel da disciplina
   const discPC = await discDe(p, "Direito Processual Civil");

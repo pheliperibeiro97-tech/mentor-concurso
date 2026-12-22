@@ -7,8 +7,8 @@ import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar, dicaInfo, campoEscolhaHTML, ICO_MET } from "../ui.js";
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
-import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor } from "./edital.js";
-import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais } from "./edital-pecas.js";
+import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor, relNamedNome } from "./edital.js";
+import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais, PRINT_CHK, printTabela, printSecao, printRecorte } from "./edital-pecas.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
@@ -978,6 +978,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
         <h1 class="ddx-titulo">${esc(d.nome)}</h1>
         <span class="spacer"></span>
         <button class="btn btn-ia btn-sm" data-action="ddx-explicar" data-tip="O Mentor lê seus números desta disciplina e explica onde focar.">${icone("sparkles")} Explicar meu desempenho</button>
+        <button class="btn btn-ghost btn-sm no-print ed-imprimir ddx-imprimir-painel" data-action="imprimir" aria-label="Imprimir" data-tip-pos="bottom" data-tip="Imprimir ou salvar em PDF (Ctrl+P).">${iconImprimir}<span class="ed-imprimir-txt">Imprimir</span></button>
       </div>
       ${chipsLacunas ? `<div class="ddx-head-chips">${chipsLacunas}</div>` : ""}
     </div>
@@ -1035,6 +1036,18 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
   bindActions(root, {
     "ddx-voltar": () => onVoltar && onVoltar(),
     "ddx-topico": (el) => onAbrirTopico && onAbrirTopico(el.getAttribute("data-id")),
+    // E7 (A23): o painel imprime os cartões e a tabela por tópico, na ordem da tela.
+    imprimir: () => {
+      const cartoes = [
+        ["Aproveitamento", linha.percentAcerto === null ? "—" : `${linha.percentAcerto}%`, linha.totalTentativas ? `${linha.acertos || 0} de ${plural(linha.totalTentativas, "questão", "questões")}` : "nenhuma questão respondida"],
+        ["Concluídos", `${cob.concluidos}/${cob.total}`, `${cob.total ? Math.round((cob.concluidos / cob.total) * 100) : 0}% dos tópicos`],
+        ["Estudado", _fmtTC(linha.tempoSeg || 0), sessDisc.length ? `última sessão em ${fmtData(sessDisc[0].data)}` : "nenhuma sessão ainda"],
+      ];
+      const cartoesHTML = `<div class="print-cartoes">${cartoes.map(([r, n, sub]) => `<div class="print-cartao"><b>${esc(n)}</b><span>${esc(r)}</span><span class="print-meta">${esc(sub)}</span></div>`).join("")}</div>`;
+      const linhas = ordenado.map((i) => [PRINT_CHK(i.t.concluido), esc(i.t.nome), relNamedValor(i.t) === "sem" ? "—" : esc(relNamedNome(i.t)), i.aprov === null ? "—" : `${i.aprov}% <span class="print-meta">(${i.ap.acertos} de ${i.ap.feitas})</span>`, fmtTempo(i.tempoSeg), i.ultimo ? fmtData(i.ultimo) : "—"]);
+      const tabela = printTabela({ colunas: [{ rot: "", w: "18px" }, { rot: "Tópico" }, { rot: "Relevância", w: "78px" }, { rot: "Aproveitamento", n: true, w: "108px" }, { rot: "Tempo", n: true, w: "64px" }, { rot: "Último estudo", n: true, w: "86px" }], linhas });
+      imprimir(`${d.nome}: painel da disciplina`, cartoesHTML + printRecorte([`Ordem: ${ordAtual.nome}`]) + printSecao("Desempenho por tópico", "", tabela));
+    },
     "ddx-ordenar": async () => {
       const v = await escolher("Ordenar os tópicos", ORD_PAINEL.map((o) => ({ value: o.v, label: o.nome, cls: o.v === ddxOrd ? "btn-soft" : "btn-ghost" })));
       if (v && v !== ddxOrd) { ddxOrd = v; app.refresh(); }

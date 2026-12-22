@@ -380,14 +380,10 @@ export default function renderConfig(root, app) {
     </section>
 
     <section class="card">
-      <h3>${icone("list-checks")} Base de estudo</h3>
-      <p class="muted small">Define a <b>ordem</b> em que o Hoje sugere os tópicos: pelo seu edital (disciplina por disciplina) ou pela sequência de aulas do cursinho. O conteúdo, o progresso e a cobertura são os mesmos nas duas: muda só a ordem. A opção só tem efeito se você tiver montado o <b>Plano do cursinho</b>, no Edital.</p>
-      <label class="inline">Seguir:
-        <select id="cfg-base-estudo" style="width:auto; margin-left:6px">
-          <option value="edital" ${(cfg.baseEstudo || "edital") === "edital" ? "selected" : ""}>Edital (por disciplina)</option>
-          <option value="cursinho" ${cfg.baseEstudo === "cursinho" ? "selected" : ""}>Cursinho (ordem das aulas)</option>
-        </select>
-      </label>
+      <h3>${icone("list-ordered")} Ordem do estudo ${dicaInfo("Muda a ordem em que o Hoje sugere o estudo. O que já foi estudado não muda. “Pelas aulas do cursinho” só tem efeito com o Plano do cursinho montado, no Edital. A mesma escolha fica no ··· do Plano do cursinho.", { assunto: "a ordem do estudo" })}</h3>
+      <span class="seg seg-sm" role="group" aria-label="Ordem do estudo">
+        ${[["edital", "Pelo edital"], ["cursinho", "Pelas aulas do cursinho"]].map(([v, rot]) => `<button type="button" data-action="cfg-ordem-estudo" data-v="${v}" class="${(cfg.baseEstudo || "edital") === v ? "on" : ""}" aria-pressed="${(cfg.baseEstudo || "edital") === v}">${rot}</button>`).join("")}
+      </span>
     </section>
 
     <section class="card">
@@ -940,6 +936,14 @@ export default function renderConfig(root, app) {
   }
   bindActions(root, {
     // Reta final (v0.30d): um valor só para o app inteiro.
+    // A22 (F73 E7): «Ordem do estudo», a mesma escolha do ··· do Plano do cursinho. Muda o Hoje na hora.
+    "cfg-ordem-estudo": (el) => {
+      const v = el.getAttribute("data-v");
+      if ((store.get().config.baseEstudo || "edital") === v) return;
+      store.setBaseEstudo(v);
+      el.parentElement.querySelectorAll("button").forEach((b) => { const on = b === el; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      toast(v === "cursinho" ? "O Hoje passa a seguir a ordem das aulas do cursinho." : "O Hoje volta a seguir a ordem do seu edital.");
+    },
     "cfg-reta-dias": (el) => {
       const n = parseInt(el.getAttribute("data-v"), 10);
       if (retaDiasDe(store.get().config) === n) return;
@@ -1394,11 +1398,6 @@ export default function renderConfig(root, app) {
   root.querySelector("#cfg-prova-pre")?.addEventListener("change", aoMudarPre);
   root.querySelector("#cfg-meta-pre")?.addEventListener("change", aoMudarPre);
 
-  // Base de estudo: mudou aqui, muda a ordem das sugestões do Hoje na hora.
-  root.querySelector("#cfg-base-estudo")?.addEventListener("change", (e) => {
-    store.setBaseEstudo(e.target.value);
-    toast(e.target.value === "cursinho" ? "O Hoje passa a seguir a ordem das aulas do cursinho." : "O Hoje volta a seguir a ordem do seu edital.");
-  });
 
   // Som do alarme: select salva na hora (o "Testar" continua como botão).
   root.querySelector("#cfg-alarme")?.addEventListener("change", (e) => {
