@@ -5133,9 +5133,11 @@ export const store = {
   },
 
   // Questões criadas nos últimos 14 dias sem tópico, mais recentes primeiro (fila do Hoje).
+  // Só as questões do usuário: as de prova importada ficam fora (decisão do usuário, 22/12/2026). O Mentor
+  // já as classifica no fundo para a relevância (`topicoSugerido`), e perguntar uma por uma seria cadastro.
   questoesSemTopicoRecentes(max = 2) {
     const limite = Date.now() - 14 * 86400000;
-    return (state.questoes || []).filter((q) => !q.topicoId && (Date.parse(q.criadoEm || 0) || 0) >= limite).slice(-max).reverse();
+    return (state.questoes || []).filter((q) => !q.topicoId && !q.provaId && (Date.parse(q.criadoEm || 0) || 0) >= limite).slice(-max).reverse();
   },
   // Lista pronta dos vínculos suspeitos (os mais seguros primeiro), ou null enquanto não há
   // cálculo — que então começa sozinho, sem travar a tela.

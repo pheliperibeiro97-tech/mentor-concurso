@@ -175,6 +175,7 @@ const abrirRel = async (p) => { await p.evaluate(() => window.app.navigate("edit
   ok("Com divergência, a escolha manual continua valendo até o clique", (await p.evaluate((id) => window.app.store.get().topicos.find((t) => t.id === id).peso, alvo)) === 15);
   const faixa = await p.evaluate(() => document.querySelector(".ed-faixa")?.textContent.replace(/\s+/g, " ") || "");
   ok("M1: a faixa (ou o «+N avisos») diz «O Mentor tem uma proposta de relevância para N tópicos · Revisar»", /O Mentor tem uma proposta de relevância para \d+ tópicos?\./.test(faixa) && /Revisar/.test(faixa), faixa.slice(0, 200));
+  ok("Decisão do usuário: a fila «Questão sem tópico» não pergunta pelas questões de prova", (await p.evaluate(() => window.app.store.questoesSemTopicoRecentes(50).filter((q) => q.provaId).length)) === 0 && !/prova_\d-/.test(faixa));
   ok("No máximo um aviso visível na faixa (os outros em «+N avisos»)", (await p.locator(".ed-faixa > .ed-faixa-corpo > .ed-faixa-item").count()) === 1);
   // Reabrir não repete chamada.
   const n0 = pedidos.length;
