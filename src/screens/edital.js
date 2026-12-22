@@ -13,7 +13,7 @@ import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, item
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
-import { renderDossieDetalhe, dossieResumoHTML, dossieCompactoHTML, renderDossieDisciplina } from "./dossie.js";
+import { renderDossieDetalhe, renderDossieDisciplina } from "./dossie.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos } from "./questoes-filtro.js";
 
 let aulasPreview = null; // proposta de aulas do cursinho (preview editável)
@@ -39,7 +39,6 @@ let discAcInit = false; // na 1ª vez, abre só a primeira disciplina (fim do "p
 let edModo = "estrutura"; // "estrutura" (editar) | "resumo" (dossiê) | "cursinho" (plano de aulas)
 const filtroEd = { sel: [], aberto: false }; // filtro multi-tópico (disciplina inteira / tópicos avulsos)
 let edModoIniciado = false; // ao abrir pela 1ª vez na sessão, respeita config.baseEstudo
-let edCompacto = null; // dossiê: null = automático pelo tamanho do edital; true/false = escolha do usuário
 let dossieTopicoId = null; // quando setado, o Edital mostra o DOSSIÊ do tópico (desdobramento)
 let dossieDiscId = null; // quando setado (e sem tópico aberto), mostra o PAINEL da disciplina
 let aprovIdx = null; // N1 (Frente 73): índice do aproveitamento, refeito a cada render
@@ -1894,7 +1893,7 @@ function aulasListaHTML(store, st) {
     curIniciado = true;
     if (display.length > MUITAS_AULAS) for (const g of grupos) curAcFechada.add(g.disc);
   }
-  const acoesDisc = (d) => (d ? `<button class="menu-item" data-action="ir-dossie-disc" data-id="${d.id}"><span class="menu-ico">${icone("layout-panel-top")}</span> Abrir painel</button>` : "");
+  const acoesDisc = (d) => (d ? itemAbrirPainel(d) : "");
   const grupoDisc = (nome, cor, d, tps, corpo) => { const cg = store.coberturaDeTopicos(tps); return grupo({
     chave: "d:" + nome, aberta: !curAcFechada.has(nome),
     cabecalho: cabecalhoDisciplina({ nome, cor, feitos: cg.concluidos, total: cg.total, unidade: "tópicos", aberta: !curAcFechada.has(nome), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${nome}`, contaAttrs: atributosConta(tps), foraNaoCai: cg.foraNaoCai }),
@@ -1964,6 +1963,8 @@ export default function renderEdital(root, app) {
   limparAdiados();
   const { store } = app;
   const st = store.get();
+  // D14: a vista do cursinho guardada neste aparelho (config-local).
+  if (st.config && (st.config.edCursinhoView === "aula" || st.config.edCursinhoView === "topico")) cursinhoView = st.config.edCursinhoView;
   aprovIdx = store.aproveitamentoTopicos(); // N1: um índice por render, usado por todas as linhas
 
   // Refino: na 1ª abertura da sessão, se a base de estudo é o cursinho e há aulas, abre direto
@@ -2045,35 +2046,15 @@ export default function renderEdital(root, app) {
       }
     </div>`;
 
-  // Cards × lista compacta. O padrão segue o TAMANHO do edital: acima de 60 tópicos os
-  // cards deixam de ser legíveis (e o cálculo por card fica caro), então a lista compacta
-  // entra sozinha. O usuário troca quando quiser — a escolha manual vence o automático.
-  const totalTops = st.topicos.length;
-  const compacto = edCompacto === null ? totalTops > 60 : edCompacto;
-  // 1ª visita da sessão: cada densidade tem o seu padrão — a compacta mostra tudo (é uma linha
-  // por tópico), os cards abrem só a primeira disciplina (o paredão de cards é o que cansa).
+  // Dossiê por tópico (E3): as mesmas peças, em cards ou em lista, com as mesmas informações.
+  const densidade = dossieDensidade(st);
+  // 1ª visita da sessão: abre só a primeira disciplina, como a Estrutura e o cursinho (as três vistas
+  // abrem igual). A lista antiga abria tudo: com 400 tópicos o desenho passava de 400 ms no celular.
   if (!dossieAcInit && st.disciplinas.length) {
     dossieAcInit = true;
-    if (compacto) st.disciplinas.forEach((d) => dossieAcAberta.add(d.id));
-    else dossieAcAberta.add(st.disciplinas[0].id);
+    dossieAcAberta.add(st.disciplinas[0].id);
   }
-  const algumDossieAberto = st.disciplinas.some((d) => dossieAcAberta.has(d.id));
-  const resumoBody = `
-    ${faixaEdital}
-    <div class="u-flex-12 u-between u-items-end u-wrap u-mb-12">
-      <p class="muted small u-m-0">${
-        compacto
-          ? "Uma linha por tópico com os números dele. <b>Abra um tópico</b> para ver o <b>dossiê</b> dele."
-          : "Cada tópico com seus números (materiais, questões, erros, flashcards, tempo) e a relevância. <b>Abra um tópico</b> para ver o <b>dossiê</b> dele."
-      }</p>
-      <div class="u-flex-12 u-nowrap">
-        ${st.disciplinas.length ? `<button class="lnk small" data-action="${algumDossieAberto ? "dossie-recolher" : "dossie-expandir"}" data-tip-pos="cima-dir" data-tip="${algumDossieAberto ? "Recolher todas as disciplinas." : "Abrir todas as disciplinas."}">${algumDossieAberto ? "Recolher tudo" : "Expandir tudo"}</button>` : ""}
-        <button class="btn btn-ghost btn-sm u-nowrap" data-action="ed-densidade" data-tip="${
-          compacto ? "Ver os cards com os números de cada tópico." : "Ver uma linha por tópico: melhor para edital grande."
-        }">${icone(compacto ? "table" : "list-tree")} ${compacto ? "Ver em cards" : "Ver compacto"}</button>
-      </div>
-    </div>
-    <div class="dossie-lista">${compacto ? dossieCompactoHTML(store, dossieAcAberta) : dossieResumoHTML(store, dossieAcAberta)}</div>`;
+  const resumoBody = dossieBodyHTML(store, st, ixTop, densidade);
 
   let cursinhoBody;
   if (aulasPreview) {
@@ -2195,6 +2176,7 @@ export default function renderEdital(root, app) {
     else if (chave.startsWith("a:")) { const id = chave.slice(2); if (aberta) curTopsAbertos.add(id); else curTopsAbertos.delete(id); }
     else if (chave === "solto") curSoltosAberto = aberta;
     else if (chave.startsWith("e:")) { const id = chave.slice(2); if (aberta) discAcAberta.add(id); else discAcAberta.delete(id); atualizarBotaoTudoEst(root, store); }
+    else if (chave.startsWith("x:")) { const id = chave.slice(2); if (aberta) dossieAcAberta.add(id); else dossieAcAberta.delete(id); atualizarBotaoTudoDossie(root, store); }
     const slot = root.querySelector(".cur-tudo-slot");
     if (slot) slot.innerHTML = curBotaoTudoHTML(curEstadoTudo(store.get(), store));
   });
@@ -2216,13 +2198,6 @@ export default function renderEdital(root, app) {
     det.addEventListener("toggle", () => {
       const nome = det.getAttribute("data-cur-grupo");
       if (det.open) curAcFechada.delete(nome); else curAcFechada.add(nome);
-    })
-  );
-  // Dossiê por tópico: persiste (sem re-render) qual disciplina está aberta.
-  root.querySelectorAll("details.dossie-disc[data-dossie-grupo]").forEach((det) =>
-    det.addEventListener("toggle", () => {
-      const id = det.getAttribute("data-dossie-grupo");
-      if (det.open) dossieAcAberta.add(id); else dossieAcAberta.delete(id);
     })
   );
   ligarHoverPreview(root, store);
@@ -2281,9 +2256,10 @@ export default function renderEdital(root, app) {
     },
     // Alterna cards × lista compacta. A partir do 1º clique a escolha é do usuário e o
     // automático pelo tamanho do edital não volta a mandar.
-    "ed-densidade": () => {
-      edCompacto = !(edCompacto === null ? st.topicos.length > 60 : edCompacto);
-      app.refresh();
+    // D14: cards ou lista, guardado por aparelho (config-local). A escolha manual vence o automático.
+    "ed-densidade": (el) => {
+      const v = el.getAttribute("data-v") === "lista" ? "lista" : "cards";
+      if (v !== dossieDensidade(st)) store.setConfig({ edDensidade: v }); else app.refresh();
     },
     "modo-cursinho": () => {
       edModo = "cursinho";
@@ -2357,7 +2333,7 @@ export default function renderEdital(root, app) {
       aulaTopAberto = aulaTopAberto === id ? null : id;
       app.refresh();
     },
-    "cur-view": (el) => { cursinhoView = el.getAttribute("data-v") === "topico" ? "topico" : "aula"; app.refresh(); },
+    "cur-view": (el) => { definirCursinhoView(store, el.getAttribute("data-v")); app.refresh(); },
     "aula-remover": async (el) => {
       if (await confirmar("Remover esta aula? (não apaga os tópicos, só a aula)")) store.removerAula(el.getAttribute("data-id"));
     },
@@ -2492,7 +2468,7 @@ export default function renderEdital(root, app) {
       const id = el.getAttribute("data-id");
       const a = st.aulas.find((x) => x.id === id); if (!a) return;
       const d = store.disciplinaDePlano().get(id);
-      cursinhoView = "aula"; curAcFechada.delete(d && d.nome ? d.nome : "Sem disciplina"); curTopsAbertos.add(id);
+      definirCursinhoView(store, "aula"); curAcFechada.delete(d && d.nome ? d.nome : "Sem disciplina"); curTopsAbertos.add(id);
       app.refresh();
       requestAnimationFrame(() => {
         const alvo = document.querySelector(`[data-ed-grupo="a:${CSS.escape(id)}"], .ed-linha[data-aula-id="${CSS.escape(id)}"]`);
@@ -2594,6 +2570,126 @@ function selBarHTML(store, st) {
   </div>`;
 }
 
+// N22: o painel é da disciplina e se abre do ··· nas três vistas.
+function itemAbrirPainel(d) {
+  return `<button class="menu-item" data-action="ir-dossie-disc" data-id="${d.id}"><span class="menu-ico">${icone("layout-panel-top")}</span> Abrir painel</button>`;
+}
+// D14: as escolhas de vista ficam no aparelho (config-local); sem escolha, o automático.
+function dossieDensidade(st) {
+  const v = st.config && st.config.edDensidade;
+  return v === "lista" || v === "cards" ? v : st.topicos.length > 60 ? "lista" : "cards";
+}
+function definirCursinhoView(store, v) {
+  cursinhoView = v === "topico" ? "topico" : "aula";
+  const cfg = store.get().config || {};
+  if (cfg.edCursinhoView !== cursinhoView) store.setConfig({ edCursinhoView: cursinhoView });
+}
+
+// ---- Dossiê por tópico (Frente 73, E3) -------------------------------------------------------
+// Barra comum (Cards | Lista e Expandir/Recolher tudo); cada disciplina, o grupo comum com
+// «Painel» no cabeçalho; cada tópico, as MESMAS informações em card e em linha: ✓, nome (abre o
+// dossiê), pílula, aproveitamento e os números do acervo, cada um com o seu tooltip.
+function dossieBodyHTML(store, st, ix, densidade) {
+  garantirIconesNumeros();
+  if (!st.disciplinas.length) return vazio(
+    "Monte seu edital\nAdicione as disciplinas e tópicos para ver o dossiê de cada um.",
+    `<button class="btn btn-add" data-action="toggle-add-disc">Adicionar ao edital</button>`,
+    icone("library")
+  );
+  const algum = st.disciplinas.some((d) => dossieAcAberta.has(d.id));
+  const barra = barraControles({
+    classe: "ed-barra-dossie",
+    esquerda: `<span class="seg seg-sm" role="tablist" aria-label="Ver o dossiê em">
+        <button class="${densidade === "cards" ? "on" : ""}" data-action="ed-densidade" data-v="cards" role="tab" aria-selected="${densidade === "cards"}">Cards</button>
+        <button class="${densidade === "lista" ? "on" : ""}" data-action="ed-densidade" data-v="lista" role="tab" aria-selected="${densidade === "lista"}">Lista</button>
+      </span>`,
+    direita: `<button type="button" class="btn btn-ghost btn-sm" data-action="${algum ? "dossie-recolher" : "dossie-expandir"}" aria-label="${algum ? "Recolher tudo" : "Expandir tudo"}">${algum ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir")}</button>`,
+  });
+  return `${barra}${faixaEdital}<div class="ed-lista dossie-lista dossie-${densidade}">${st.disciplinas.map((d) => dossieDiscHTML(store, st, d, ix, densidade)).join("")}</div>`;
+}
+function rot(longo, curto) { return `<span class="rot-longo">${longo}</span><span class="rot-curto" aria-hidden="true">${curto}</span>`; }
+function dossieDiscHTML(store, st, d, ix, densidade) {
+  const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
+  const cob = store.coberturaDeTopicos(tops);
+  const aberta = dossieAcAberta.has(d.id);
+  return grupo({
+    chave: "x:" + d.id, aberta, classe: "ed-grupo-dossie",
+    cabecalho: cabecalhoDisciplina({
+      nome: d.nome, cor: store.corDisciplina(d.id), feitos: cob.concluidos, total: cob.total, unidade: "tópicos", aberta,
+      meta: `<button type="button" class="btn btn-ghost btn-sm ed-cab-painel" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: números, semáforo por tópico e histórico.">Painel</button>`,
+      acoes: itemAbrirPainel(d), rotuloAcoes: `Ações da disciplina ${d.nome}`, contaAttrs: atributosConta(tops), foraNaoCai: cob.foraNaoCai,
+    }),
+    corpo: () => (!tops.length ? `<p class="ed-vazio-disc">Sem tópicos ainda.</p>`
+      : densidade === "lista" ? tops.map((t) => dossieLinhaHTML(t, ix)).join("")
+      : `<div class="ddx-cards">${tops.map((t) => dossieCardHTML(t, ix)).join("")}</div>`),
+  });
+}
+// Aproveitamento: o mesmo selo da Estrutura («—» sem questão, D18), com o tooltip.
+function apSeloHTML(ap) {
+  const erradas = ap.feitas - ap.acertos;
+  const tip = ap.pct === null ? "Sem questões respondidas neste tópico." : `Aproveitamento: ${ap.acertos} certas · ${erradas} erradas · ${ap.feitas} no total${ap.cor ? "" : `. Com ${APROV_MIN_COR} questões, a cor passa a valer`}`;
+  return `<span class="ed-ap ed-sem ed-sem-${ap.cor || "na"}" data-tip="${esc(tip)}">${ap.pct === null ? "—" : ap.pct + "%"}</span>`;
+}
+// Os números do acervo, cada um com o seu ícone e o seu tooltip (zero fica apagado).
+// O ícone é uma máscara CSS dos MESMOS SVGs do Lucide (montada uma vez), não um <svg> por número:
+// com 400 tópicos em lista eram 2.000 SVGs e o desenho subia de ~120 para ~500 ms no celular.
+const ICO_NUMS = ["file-text", "pencil-line", "circle-x", "layers", "clock-3"];
+function garantirIconesNumeros() {
+  if (document.getElementById("ddx-ico-css")) return;
+  const css = ICO_NUMS.map((n) => {
+    const svg = icone(n).replace(/class="[^"]*"/, "").replace(/stroke="currentColor"/g, 'stroke="black"');
+    return `.ddx-i-${n}{-webkit-mask-image:url("data:image/svg+xml,${encodeURIComponent(svg)}");mask-image:url("data:image/svg+xml,${encodeURIComponent(svg)}")}`;
+  }).join("");
+  const el = document.createElement("style"); el.id = "ddx-ico-css"; el.textContent = css; document.head.appendChild(el);
+}
+function dossieNumerosHTML(t, ix) {
+  const a = ix.acervo(t.id), e = ix.estudo(t.id);
+  // Tudo zerado: uma frase só, em vez de cinco zeros (o edital grande é quase todo assim no começo).
+  if (!a.materiais && !a.questoes && !a.erros && !a.flashcards && !e.tempoSeg)
+    return `<span class="ddx-nums ddx-nums-vazio" data-tip="Sem materiais, questões, erros, flashcards nem estudo registrado.">Nada vinculado ainda</span>`;
+  const it = (ico, n, tip, txt = String(n)) => `<span class="ddx-n${n ? "" : " is-zero"}" data-tip="${esc(tip)}"><i class="ddx-i ddx-i-${ico}" aria-hidden="true"></i><span class="ed-num">${txt}</span></span>`;
+  return `<span class="ddx-nums">${[
+    it("file-text", a.materiais, plural(a.materiais, "material vinculado", "materiais vinculados")),
+    it("pencil-line", a.questoes, plural(a.questoes, "questão cadastrada", "questões cadastradas")),
+    it("circle-x", a.erros, a.erros ? plural(a.erros, "erro no caderno", "erros no caderno") : "Nenhum erro no caderno"),
+    it("layers", a.flashcards, plural(a.flashcards, "flashcard", "flashcards")),
+    it("clock-3", e.tempoSeg, e.tempoSeg ? `${fmtTempo(e.tempoSeg)} de estudo registrado` : "Nenhum estudo registrado", e.tempoSeg ? fmtTempo(e.tempoSeg) : "0"),
+  ].join("")}</span>`;
+}
+const TIP_ABRIR_DOSSIE = "Abrir o dossiê deste tópico";
+function dossieLinhaHTML(t, ix) {
+  return linhaTopico({
+    id: t.id, nome: t.nome, tipNome: TIP_ABRIR_DOSSIE, acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true,
+    detalhe: dossieNumerosHTML(t, ix),
+    dados: `<span class="ed-d-rel">${relPillHTML(t)}</span><span class="ed-d-num ed-d-ap">${apSeloHTML(ix.aprov(t.id))}</span>`,
+    check: checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } }),
+    concluido: !!t.concluido, classe: "ddx-linha-73",
+  });
+}
+function dossieCardHTML(t, ix) {
+  const ap = ix.aprov(t.id);
+  return `<div class="ddx-card${t.concluido ? " is-done" : ""}" data-id="${esc(t.id)}">
+    <div class="ddx-card-top">
+      <span class="ed-l-chk">${checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } })}</span>
+      <button type="button" class="ed-l-nome ddx-card-nome" data-action="ir-dossie" data-id="${esc(t.id)}" data-tip="${TIP_ABRIR_DOSSIE}"><span class="ed-l-nome-txt">${esc(t.nome)}</span><span class="ed-l-abrir" aria-hidden="true">${icone("external-link")}</span></button>
+    </div>
+    <div class="ddx-card-dados">
+      <span class="ed-d-rel">${relPillHTML(t)}</span>
+      <span class="ddx-card-ap">${apSeloHTML(ap)}<span class="ddx-leg">aproveitamento</span></span>
+    </div>
+    <div class="ddx-card-nums">${dossieNumerosHTML(t, ix)}</div>
+  </div>`;
+}
+// «Expandir / Recolher tudo» do Dossiê acompanha os grupos abertos à mão.
+function atualizarBotaoTudoDossie(root, store) {
+  const b = root.querySelector('.ed-barra-dossie [data-action="dossie-expandir"], .ed-barra-dossie [data-action="dossie-recolher"]');
+  if (!b) return;
+  const algum = store.get().disciplinas.some((d) => dossieAcAberta.has(d.id));
+  b.setAttribute("data-action", algum ? "dossie-recolher" : "dossie-expandir");
+  b.setAttribute("aria-label", algum ? "Recolher tudo" : "Expandir tudo");
+  b.innerHTML = algum ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir");
+}
+
 function discHTML(store, st, d, ix) {
   let tops = st.topicos.filter((t) => t.disciplinaId === d.id);
   // Filtro multi-tópico: só os tópicos escolhidos; disciplina sem nenhum no filtro some.
@@ -2605,7 +2701,8 @@ function discHTML(store, st, d, ix) {
   const cob = store.coberturaDeTopicos(tops); // R2-16: «Não cai» fora da conta
   const aberta = selMode || filtroEd.sel.length > 0 || discAcAberta.has(d.id);
   const cor = store.corDisciplina(d.id);
-  const acoes = `<button class="menu-item" data-action="add-top" data-disc="${d.id}"><span class="menu-ico">${icone("plus")}</span> Adicionar tópico</button>
+  const acoes = `${itemAbrirPainel(d)}
+    <button class="menu-item" data-action="add-top" data-disc="${d.id}"><span class="menu-ico">${icone("plus")}</span> Adicionar tópico</button>
     <button class="menu-item" data-action="ren-disc" data-id="${d.id}"><span class="menu-ico">${icone("square-pen")}</span> Renomear disciplina</button>
     <div class="menu-sep"></div>
     <button class="menu-item menu-item-danger" data-action="del-disc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover disciplina</button>`;

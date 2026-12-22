@@ -62,9 +62,14 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     await expandirTudo(p); await cap("3b-cursinho-topico-aberta");
     await clicar(p, '[data-action="cur-view"][data-v="aula"]');
     await clicar(p, '[data-action="modo-resumo"]'); await cap("4-dossie");
-    await clicar(p, '[data-action="ed-densidade"]'); await cap("4b-dossie-outra-densidade");
-    await clicar(p, '[data-action="ed-densidade"]');
-    if (await clicar(p, '[data-action="ir-dossie-disc"]')) await cap("5-painel-disc", 2);
+    const densOutra = (await p.locator('[data-action="ed-densidade"].on').getAttribute("data-v").catch(() => "cards")) === "cards" ? "lista" : "cards";
+    const densAtual = densOutra === "cards" ? "lista" : "cards";
+    await clicar(p, `[data-action="ed-densidade"][data-v="${densOutra}"]`); await cap("4b-dossie-outra-densidade");
+    await clicar(p, `[data-action="ed-densidade"][data-v="${densAtual}"]`);
+    // N22: «Painel» no cabeçalho (computador) ou «Abrir painel» no ··· (celular, onde o botão fica oculto).
+    const painelVisivel = await p.locator(".ed-cab-painel").first().isVisible().catch(() => false);
+    if (!painelVisivel) await clicar(p, ".ed-grupo-dossie .ed-cab .ed-mais > summary");
+    if (await clicar(p, painelVisivel ? ".ed-cab-painel" : '.ed-mais[open] [data-action="ir-dossie-disc"]')) await cap("5-painel-disc", 2);
     // A1: a barra lateral leva de volta ao Edital, não ao painel.
     await p.evaluate(() => window.app.navigate("edital")); await p.waitForTimeout(800); await cap("5b-edital-apos-painel", 1);
     if (!(await p.locator('[data-action="modo-resumo"]').count())) await clicar(p, '[data-action="ddx-voltar"]');

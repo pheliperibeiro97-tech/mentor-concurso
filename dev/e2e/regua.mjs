@@ -78,7 +78,7 @@ if (process.argv[1] && process.argv[1].endsWith("regua.mjs")) {
     for (const vista of ["modo-estrutura", "modo-resumo", "modo-cursinho"]) {
       await p.locator(`[data-action="${vista}"]`).first().click(); await p.waitForTimeout(700);
       await p.evaluate(() => document.querySelectorAll("details.dossie-disc, details.cur-disc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
-      const exp = p.locator('[data-action="ed-expandir"], [data-action="cur-tudo"]').first();
+      const exp = p.locator('[data-action="ed-expandir"], [data-action="cur-tudo"], [data-action="dossie-expandir"]').first();
       if (await exp.count() && !/recolher/i.test(await exp.innerText())) { await exp.click(); await p.waitForTimeout(400); }
       tudo[`${n}-${vista}`] = resumoRegua(await medirRegua(p));
     }

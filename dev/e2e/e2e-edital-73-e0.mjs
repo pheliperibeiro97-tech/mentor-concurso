@@ -68,13 +68,13 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
 
   // Dossiê (cards)
   await clicar(p, '[data-action="modo-resumo"]');
-  const comp = await p.locator('[data-action="ed-densidade"]').textContent();
-  if (/cards/i.test(comp || "")) await clicar(p, '[data-action="ed-densidade"]');
-  await p.evaluate(() => document.querySelectorAll("details.dossie-disc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
-  const card = await p.evaluate((id) => { const c = document.querySelector(`.dossie-card[data-id="${id}"] .ddx-ap`); return c ? c.textContent.trim() : null; }, idTut);
+  await clicar(p, '[data-action="ed-densidade"][data-v="cards"]'); // F73 E3: «Cards | Lista»
+  if (await p.locator('[data-action="dossie-recolher"]').count()) await clicar(p, '[data-action="dossie-recolher"]');
+  await clicar(p, '[data-action="dossie-expandir"]');
+  const card = await p.evaluate((id) => { const c = document.querySelector(`.ddx-card[data-id="${id}"] .ddx-card-ap .ed-sem`); return c ? c.textContent.trim() : null; }, idTut);
   ok("N1: card do Dossiê com o mesmo %", card === pct, String(card));
-  const cardNovo = await p.evaluate((id) => { const c = document.querySelector(`.dossie-card[data-id="${id}"] .ddx-ap`); return c ? c.className : null; }, idNovo);
-  ok("N1: card com 2 questões sem cor (ds-z)", cardNovo && cardNovo.includes("ds-z"), String(cardNovo));
+  const cardNovo = await p.evaluate((id) => { const c = document.querySelector(`.ddx-card[data-id="${id}"] .ddx-card-ap .ed-sem`); return c ? c.className : null; }, idNovo);
+  ok("N1: card com 2 questões sem cor (ed-sem-na)", cardNovo && cardNovo.includes("ed-sem-na"), String(cardNovo));
 
   // A23: o Dossiê imprime o Dossiê
   await clicar(p, '[data-action="imprimir"]');

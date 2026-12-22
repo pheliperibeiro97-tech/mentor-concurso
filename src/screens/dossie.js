@@ -1,14 +1,14 @@
 // Dossiê por Tópico = "pasta viva": reúne, em RESUMO e LINKADO, tudo de um assunto do
 // edital. Cada item abre a respectiva tela já apontando para ele (deep-link via focarItem).
-// NÃO é rota própria: vive embutido no Edital. Exporta dossieResumoHTML (visão de todo o
-// edital) e renderDossieDetalhe (a pasta viva de um tópico).
+// NÃO é rota própria: vive embutido no Edital. Exporta renderDossieDetalhe (a pasta viva de
+// um tópico) e renderDossieDisciplina (o painel da disciplina).
 import { ligarAdiados } from "../adiado.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar } from "../ui.js";
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { progressRing } from "../viz.js";
-import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, relNamedValor, relNamedNome, abrirAnexarLink } from "./edital.js";
+import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink } from "./edital.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
@@ -36,139 +36,8 @@ let aliasAberto = false; // editor de "também conhecido como" (sinônimos) do t
 let dossieRevelar = new Set(); // seções vazias que o usuário optou por revelar (para adicionar)
 let dossieEscondido = new Set(); // seções que o usuário tirou do dossiê (voltam para "Adicionar")
 
-// Visão COMPACTA de todo o edital: uma linha por tópico, com 4 pontos de estado.
-//
-// MEDIDO com o edital oficial do 192º (21 disciplinas, 1.735 tópicos) — a versão
-// anterior deste comentário exagerava o diagnóstico e foi corrigida:
-//
-//   1. DENSIDADE DE DOM — este é o gargalo real. Trocar para os cards com 1.735 tópicos
-//      leva ~2.650ms contra ~757ms do compacto (3,5×). Não trava, mas 2,6s para trocar
-//      de aba é inaceitável. E 1.735 cards não se leem de todo jeito.
-//   2. O(n²) do store.dossie() — real, porém MENOR do que eu havia afirmado. Cada
-//      chamada faz 9 varreduras do estado mais um `questoesIds.includes()` dentro de um
-//      filter. Medido: 0,012ms/tópico com o acervo atual (≈21ms no total). Simulado com
-//      acervo grande: ~254ms (2 mil questões / 5 mil tentativas) e ~854ms (5 mil / 15
-//      mil). Cresce mal, mas não é o que causa os 2,6s.
-//
-// Aqui os índices são montados em UMA passada por coleção, o que resolve (2) de graça e
-// permite a linha enxuta que resolve (1).
-export function dossieCompactoHTML(store, abertas) {
-  const st = store.get();
-  const indice = (arr, chave) => {
-    const m = new Map();
-    for (const it of arr) {
-      const k = chave(it);
-      for (const x of Array.isArray(k) ? k : [k]) if (x) m.set(x, (m.get(x) || 0) + 1);
-    }
-    return m;
-  };
-  // mesma regra do docTops() do store: topicoIds é canônico, topicoId é o legado
-  const mat = indice(st.documentos, (d) => (Array.isArray(d.topicoIds) && d.topicoIds.length ? d.topicoIds : d.topicoId));
-  const qs = indice(st.questoes, (x) => x.topicoId);
-  const fcs = indice(st.flashcards, (x) => x.topicoId);
-
-  const tempo = new Map();
-  for (const x of st.sessoes) if (x.topicoId) tempo.set(x.topicoId, (tempo.get(x.topicoId) || 0) + (x.tempoSeg || 0));
-  // v0.24 (E3): a visão compacta é a MESMA tabela da Estrutura (cabeçalho, linhas, fonte), com
-  // os números do dossiê por coluna. Antes era uma coluna estreita com o nome cortado e quatro
-  // bolinhas que pediam legenda.
-  const num = (n) => (n ? `<span class="num">${n}</span>` : `<span class="ddx-zero">0</span>`);
-  return st.disciplinas
-    .map((d) => {
-      const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
-      const cobD = store.coberturaDeTopicos(tops); const concl = cobD.concluidos; // R2-16: «Não cai» fora
-      const linhas = tops.map((t) => `<tr${t.concluido ? ` class="ddx-linha-ok"` : ""}>
-            <td class="ddx-c-nome"><button type="button" class="ddx-top" data-action="ir-dossie" data-id="${t.id}" data-tip="Abrir o dossiê deste tópico">${t.concluido ? `<span class="ddx-ok" aria-label="Concluído">${icone("check")}</span>` : ""}${esc(t.nome)}</button></td>
-            <td class="ddx-c-n">${num(mat.get(t.id) || 0)}</td>
-            <td class="ddx-c-n">${num(qs.get(t.id) || 0)}</td>
-            <td class="ddx-c-n">${num(fcs.get(t.id) || 0)}</td>
-            <td class="ddx-c-n ddx-c-t">${tempo.get(t.id) ? fmtTempo(tempo.get(t.id)) : `<span class="ddx-zero">0</span>`}</td>
-          </tr>`).join("");
-      return `
-        <div class="ddx-disc-wrap">
-        <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${store.corDisciplina(d.id)}" ${!abertas || abertas.has(d.id) ? "open" : ""}>
-          <summary class="ddx-disc-tit">
-            <span class="cur-dot" style="background:${store.corDisciplina(d.id)}"></span>
-            <span class="ddx-disc-nome">${esc(d.nome)}</span>
-            <span class="ddx-disc-cont">${concl}/${cobD.total}</span>
-            <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
-            <span class="cur-disc-chev">${icone("chevron-down")}</span>
-          </summary>
-          ${tops.length ? `<div class="ed-tabwrap"><table class="ed-tab ddx-tab">
-            <thead><tr><th>Tópico</th><th class="ddx-c-n">Materiais</th><th class="ddx-c-n">Questões</th><th class="ddx-c-n">Flashcards</th><th class="ddx-c-n ddx-c-t">Tempo</th></tr></thead>
-            <tbody>${linhas}</tbody></table></div>` : `<p class="muted small ed-semtop">Sem tópicos.</p>`}
-        </details>
-        <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
-        </div>`;
-    })
-    .join("");
-}
-
-// Visão de TODO o edital: cards por tópico (agrupados por disciplina) com as
-// estatísticas resumidas. Reutilizado pelo Edital (modo "Resumo"). Cada card usa
-// data-action="ir-dossie" — quem renderiza decide o que fazer ao abrir.
-export function dossieResumoHTML(store, abertas) {
-  const st = store.get();
-  if (!st.disciplinas.length)
-    return vazio(
-      "Monte seu edital\nAdicione as disciplinas e tópicos para ver o dossiê de cada um.",
-      `<button class="btn btn-add" data-action="toggle-add-disc">Adicionar ao edital</button>`,
-      icone("library")
-    );
-  // Disciplina = <details> recolhido (só a 1ª vem aberta) — mostrar os tópicos de TODAS as
-  // disciplinas de uma vez era a poluição visual reclamada; igual ao accordion do Edital.
-  const aprovIdx = store.aproveitamentoTopicos(); // N1: um índice para todos os cards
-  return st.disciplinas
-    .map((d, i) => {
-      const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
-      const cor = store.corDisciplina(d.id);
-      const cobD = store.coberturaDeTopicos(tops); const concl = cobD.concluidos; // R2-16: «Não cai» fora
-      return `
-        <div class="ddx-disc-wrap">
-        <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${cor}" ${(abertas ? abertas.has(d.id) : i === 0) ? "open" : ""}>
-          <summary class="ddx-disc-tit">
-            <span class="cur-dot" style="background:${cor}"></span>
-            <span class="ddx-disc-nome">${esc(d.nome)}</span>
-            <span class="ddx-disc-cont">${concl}/${cobD.total}</span>
-            <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
-            <span class="cur-disc-chev">${icone("chevron-down")}</span>
-          </summary>
-          <div class="dossie-tops">
-            ${
-              tops.length
-                ? tops
-                    .map((t) => {
-                      const dos = store.dossie(t.id);
-                      const ap = store.aproveitamentoTopico(t.id, aprovIdx);
-                      const aprov = ap.pct;
-                      const apCls = COR_CLS[ap.cor] || "z";
-                      const relV = relNamedValor(t);
-                      return `
-                  <button class="dossie-card ${t.concluido ? "ddx-done" : ""}" data-action="ir-dossie" data-id="${t.id}">
-                    <div class="ddx-card-top">
-                      <span class="dossie-card-nome">${t.concluido ? `${icone("check")} ` : ""}${esc(t.nome)}</span>
-                      <span class="mapa-abrir-ico">${icone("external-link")}</span>
-                    </div>
-                    <div class="dossie-card-stats">
-                      ${relV !== "nd" && relV !== "sem" ? `<span class="rel-pill relp-${relV} ddx-relpill">${relNamedNome(t)}</span>` : ""}
-                      ${aprov !== null ? `<span class="ddx-ap ds-${apCls}" data-tip="${aprovTip(ap)}">${aprov}%</span>` : ""}
-                      <span data-tip="Materiais">${icone("file-text")} ${dos.documentos.length}</span>
-                      <span data-tip="Questões">${icone("pencil-line")} ${dos.questoes.length}</span>
-                      <span data-tip="Flashcards">${icone("layers")} ${dos.flashcards.length}</span>
-                      <span data-tip="Tempo estudado">${icone("clock-3")} ${fmtTempo(dos.tempoSeg)}</span>
-                    </div>
-                  </button>`;
-                    })
-                    .join("")
-                : `<p class="muted">Sem tópicos.</p>`
-            }
-          </div>
-        </details>
-        <button class="lnk ddx-disc-abrir" data-action="ir-dossie-disc" data-id="${d.id}" data-tip="Abrir o painel da disciplina: KPIs, semáforo por tópico e histórico." data-tip-pos="bottom-esq">painel ${icone("external-link")}</button>
-        </div>`;
-    })
-    .join("");
-}
+// (Frente 73, E3: os cards e a lista do «Dossiê por tópico» saíram daqui: são as peças comuns do
+// Edital, em `edital.js`, `dossieBodyHTML`.)
 
 // ícone do selo de origem, compacto (só a bolinha; a fonte completa vai no tooltip).
 function seloIcone(selo) {

@@ -1008,13 +1008,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .ed-prog-track { width: 84px; height: 6px; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; }
 .ed-prog-bar { display: block; height: 100%; border-radius: inherit;
   background: linear-gradient(90deg, var(--primary-l), var(--primary)); transition: width var(--dur-4) var(--ease-decel); }
-.ed-semtop { padding: 8px 20px 14px; color: var(--muted); }
-.ed-tab { width: 100%; border-collapse: collapse; font-size: .9rem; min-width: 660px; }
-.ed-tab thead th { text-align: left; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--muted); font-weight: var(--fw-bold); padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.ed-tab tbody td { padding: 12px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.ed-tab tbody tr:last-child td { border-bottom: 0; }
-.ed-tab tbody tr:hover td { background: var(--surface-2); }
 .edc-chk { width: 34px; } .edc-rel { width: 106px; } .edc-ap { width: 126px; } .edc-acts { width: 44px; text-align: right; }
 /* Nome do tópico: número (cinza) + nome (texto, peso 500) — como no mockup */
 .ed-tname { display: inline-flex; align-items: baseline; min-width: 0; }
@@ -1023,7 +1016,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .edc-nome .ed-top-link:hover { color: var(--primary-d); text-decoration: underline; }
 .ed-tr-done .ed-top-link { color: var(--muted); text-decoration: line-through; }
 /* Ícone de "abrir" ao lado do tópico — IDÊNTICO ao do título do mapa mental (.mapa-abrir-ico + external-link) */
-.ed-top-link:hover .mapa-abrir-ico, .ed-tab tbody tr:hover .mapa-abrir-ico { opacity: 1; }
+.ed-top-link:hover .mapa-abrir-ico { opacity: 1; }
 /* "Ordenar" mais discreto */
 .ed-ord { font-size: var(--fs-xs); color: var(--muted); }
 .ed-ord-sel { height: 30px; min-height: 0; width: auto; margin: 0; padding: 3px 28px 3px 10px; font-size: var(--fs-xs); }
@@ -1062,9 +1055,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .cur-disc > summary.cur-disc-h { list-style: none; cursor: pointer; user-select: none; }
 .cur-disc > summary.cur-disc-h::-webkit-details-marker { display: none; }
 .cur-disc > summary.cur-disc-h:hover { background: var(--surface-2); }
-.cur-disc-chev { display: inline-flex; color: var(--muted); flex: none; transition: transform var(--dur-2) var(--ease-std); }
-.cur-disc[open] > summary .cur-disc-chev { transform: rotate(180deg); }
-.cur-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .cur-disc-nome { font-weight: var(--fw-bold); font-size: .95rem; letter-spacing: -.01em; color: var(--text); }
 .cur-grupo-n { color: var(--muted); font-size: .75rem; font-weight: var(--fw-medium); }
 /* Aulas como LINHAS flex (não tabela): ✎/⋯/progresso alinham na 1ª linha do nome */
@@ -2046,7 +2036,7 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .feedback .ico { width: 15px; height: 15px; vertical-align: -0.14em; }
 .fc-gabarito .ico { width: 16px; height: 16px; vertical-align: -0.06em; margin-right: 1px; }
 .alt .ico, .ce-opt .ico, .sim-alt .ico { width: 13px; height: 13px; opacity: 0.9; }
-.dossie-card-nome .ico, .ddx-linha-nome .ico { width: 12px; height: 12px; vertical-align: -0.08em; color: var(--success); }
+.ddx-linha-nome .ico { width: 12px; height: 12px; vertical-align: -0.08em; color: var(--success); }
 .erro-detalhe { margin-top: 10px; }
 .duvida-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .duvida-row input { flex: 1; min-width: 180px; margin: 0; }
@@ -3585,32 +3575,6 @@ mark { background: #fde68a; color: #1f2937; border-radius: 3px; padding: 0 2px; 
   display: flex; align-items: center; justify-content: center; pointer-events: none;
   background: rgba(255,255,255,0.78); color: var(--primary-d); font-weight: var(--fw-medium); border-radius: var(--radius);
 }
-
-/* ===== Dossiê ===== */
-/* Disciplina = <details> recolhido (só a 1ª abre sozinha) — mesma ideia do accordion do Edital. */
-.dossie-disc { margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-.dossie-disc:last-child { border-bottom: 0; }
-.dossie-disc > summary { cursor: pointer; list-style: none; user-select: none; }
-.dossie-disc > summary::-webkit-details-marker { display: none; }
-.dossie-disc > summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
-  transform: rotate(-45deg); transition: transform var(--dur-1); flex: none; }
-.dossie-disc[open] > summary::before { transform: rotate(45deg); }
-.dossie-tops { display: grid; grid-template-columns: repeat(auto-fill, minmax(244px, 1fr)); gap: 12px; }
-.dossie-card { text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow-sm); transition: border-color var(--dur-2), box-shadow var(--dur-2), transform var(--dur-2);
-  display: flex; flex-direction: column; gap: 8px; }
-.dossie-card:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: var(--elev-2, var(--shadow)); }
-.ddx-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.ddx-relpill { cursor: inherit; align-self: flex-start; }
-.dossie-card .mapa-abrir-ico { opacity: .5; flex: none; margin-top: 2px; }
-.dossie-card:hover .mapa-abrir-ico { opacity: 1; }
-.dossie-card-nome { flex: 1; font-weight: var(--fw-medium); font-size: .95rem; line-height: 1.3; color: var(--text); }
-.ddx-done .dossie-card-nome { color: var(--muted); }
-.dossie-card-stats { display: flex; gap: 12px; font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap; align-items: center; font-variant-numeric: tabular-nums; }
-.dossie-card-stats span { display: inline-flex; align-items: center; gap: 3px; }
-.dossie-card-stats .ico { width: 13px; height: 13px; opacity: .8; }
-.ddx-ap { font-weight: var(--fw-bold); }
-.ddx-ap.ds-g { color: var(--success); } .ddx-ap.ds-y { color: var(--warn); } .ddx-ap.ds-r { color: var(--danger); } .ddx-ap.ds-z { color: var(--muted); }
 .dossie-acoes-topo { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
 /* auto-fill (não auto-fit): mantém as colunas com a MESMA largura em todas as linhas,
    então a última linha não "estica" e as duas linhas ficam sincronizadas. */
@@ -4899,7 +4863,7 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 [data-tema="escuro"] .cel-vazia { color: var(--border-strong); }
 [data-tema="escuro"] .ocr-painel { border-color: var(--warn); }
 [data-tema="escuro"] .ocr-linha + .ocr-linha { border-top-color: var(--warn); }
-[data-tema="escuro"] .dossie-card:hover, [data-tema="escuro"] button.painel-num:hover { border-color: var(--primary); }
+[data-tema="escuro"] button.painel-num:hover { border-color: var(--primary); }
 [data-tema="escuro"] .dossie-card-rel { background: var(--surface-3); color: var(--tint-violet-ink); }
 [data-tema="escuro"] .item-foco { animation-name: focoPulseDark; }
 [data-tema="escuro"] tr.item-foco > td { animation-name: focoPulseDark; }
@@ -5938,21 +5902,8 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 .ddx-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
 .ddx-head-tit h1 { margin: 0 0 6px; font-size: var(--fs-display-3); letter-spacing: -0.028em; }
 .ddx-head-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.ddx-disc-tit { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
-.ddx-disc-tit .cur-dot { flex: none; }
-.ddx-disc-tit .lnk { font-size: 1rem; font-weight: var(--fw-bold); color: var(--text); letter-spacing: -0.01em; }
-.ddx-disc-tit .lnk:hover { color: var(--primary-d); }
-.ddx-disc-tit .lnk:hover .mapa-abrir-ico { opacity: 1; }
-.ddx-disc-cont { font: 700 .78rem/1 var(--font-num); color: var(--text-2); }
-/* Só na visão-resumo do Dossiê (dossieResumoHTML): nome vira <span> (o <summary> inteiro já
-   expande/recolhe) e o link "abrir painel" fica pequeno/discreto — a variante "grade" acima
-   (gradeEstados) continua com o nome como .lnk grande, intocada. */
-.ddx-disc-tit .ddx-disc-nome { font-size: 1rem; font-weight: var(--fw-bold); color: var(--text); letter-spacing: -0.01em; }
-.ddx-disc-tit .ddx-disc-abrir { font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
-.ddx-disc-tit .ddx-disc-abrir:hover { color: var(--primary-d); }
 .ddx-disc-hint { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; opacity: 0; transition: opacity var(--dur-2); }
 .ddx-disc-hint .ico { width: 14px; height: 14px; }
-.dossie-disc:hover .ddx-disc-hint { opacity: 1; }
 .ddx-lista { display: flex; flex-direction: column; gap: 8px; }
 .ddx-linha { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(150px, 1fr) auto; gap: 12px; align-items: center;
   text-align: left; padding: 12px 14px 12px 16px; cursor: pointer; position: relative; overflow: hidden;
@@ -6294,28 +6245,6 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 
 /* ===== Edital: tabela de tópicos vira CARTÕES em telas estreitas ===== */
 @media (max-width: 560px) {
-  .ed-tab { min-width: 0; display: block; font-size: .92rem; }
-  .ed-tab thead { display: none; }
-  .ed-tab tbody, .ed-tab tbody tr, .ed-tab tbody td { display: block; width: auto; }
-  .ed-tab tbody tr {
-    position: relative;
-    border: 1px solid var(--border); border-radius: 12px;
-    background: var(--surface); padding: 12px 12px; margin-bottom: 10px;
-  }
-  .ed-tab tbody tr:hover td { background: transparent; }
-  .ed-tab tbody td { border-bottom: 0; padding: 5px 0; }
-  .ed-tab tbody td.edc-nome { padding: 0 66px 6px 0; font-size: 1rem; font-weight: var(--fw-medium); }
-  .ed-tab tbody td.edc-chk  { position: absolute; top: 12px; right: 40px; padding: 0; }
-  .ed-tab tbody td.edc-acts { position: absolute; top: 8px;  right: 6px;  padding: 0; text-align: right; }
-  .ed-tab tbody td[data-label] {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  }
-  .ed-tab tbody td[data-label]::before {
-    content: attr(data-label);
-    flex: 0 0 auto;
-    font-size: .66rem; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--muted); font-weight: var(--fw-bold);
-  }
   .edc-chk, .edc-rel, .edc-ap, .edc-acts { width: auto; }
 }
 
@@ -6887,15 +6816,6 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
   .chat-input button { width: 46px; }
 }
 
-/* ----- 23. Edital em modo cartão: o "⋯" não pode cobrir o check -----
-   As posições de `.edc-chk` (right:40px) e `.edc-acts` (right:6px) foram calculadas para um
-   "⋯" de 28px. Como agora a área de toque é projetada por ::after (sem mudar o desenho), as
-   duas voltam a caber — mas com folga maior, para o dedo não pegar o vizinho. */
-@media (max-width: 560px) {
-  .ed-tab tbody td.edc-chk { right: 46px; }
-  .ed-tab tbody td.edc-nome { padding-right: 78px; }
-}
-
 /* ----- 24. Mentor: linha de chamada volta a ser texto corrido -----
    `.mentor-cross` e flex sem quebra: o <b> "conversar com o Mentor" virava um item flexivel
    de 63px e quebrava em TRES linhas ao lado do icone. Em bloco, o icone fica inline e a
@@ -7037,21 +6957,6 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
   }
 }
 
-/* ----- 36. Edital: cartao de topico mais curto -----
-   No modo cartao cada topico virava quatro linhas rotuladas (nome + RELEVANCIA +
-   APROVEITAMENTO + ESTUDO), cada uma com o valor jogado na ponta direita e um vazio no meio:
-   185px por topico. Os tres dados somam ~180px e cabem numa linha so — a regra e a mesma que
-   voce pediu: se cabe junto, fica junto. O rotulo continua, menor, colado ao valor. */
-@media (max-width: 560px) {
-  .ed-tab tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; }
-  .ed-tab tbody td.edc-nome { flex: 1 0 100%; padding: 0 66px 2px 0; }
-  .ed-tab tbody td[data-label] {
-    display: inline-flex; width: auto; flex: 0 0 auto;
-    justify-content: flex-start; gap: 5px; padding: 0;
-  }
-  .ed-tab tbody td[data-label]::before { font-size: .6rem; opacity: .75; }
-}
-
 /* ----- 37. Edital: a barra de acoes cabe em menos linhas -----
    "Adicionar ao edital · Ordenar: [Como cadastrei] · Recolher tudo · Selecionar · ⋯ Mais"
    quebrava em tres linhas. O rotulo "Ordenar:" e redundante — o proprio valor do seletor
@@ -7066,17 +6971,6 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
      fluem e a barra cai de 3 linhas para 2. Só nesta barra: em outras telas o
      .spacer é o que mantém "Imprimir" à direita. */
   .ed-barra > .spacer { display: none; }
-}
-
-/* ----- 38. Edital: altura dos cartoes de topico consistente -----
-   So o primeiro cartao ficava com Aproveitamento e Estudo na mesma linha; nos demais
-   ("ontem", "ha 12 dias") o Estudo caia sozinho e o cartao crescia: 141 / 170 / 187px.
-   O peso esta no rotulo — "APROVEITAMENTO" ocupa 104px so de rotulo, mais que o proprio
-   valor. No cartao (celular) ele vira "Acertos", que e o que o dado significa e o que o
-   tooltip da coluna ja diz. Com isso a dupla cabe junta em qualquer data e a lista para
-   de ficar denteada. No desktop a coluna continua "Aproveitamento". */
-@media (max-width: 560px) {
-  .ed-tab tbody td.edc-ap[data-label]::before { content: "Acertos"; }
 }
 
 /* ----- 39. Botao fantasma precisa de contorno no toque -----
@@ -8487,32 +8381,6 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
 .pal-opt:hover { border-color: var(--primary-l); }
 .pal-opt.on { border-color: var(--primary); box-shadow: var(--ring); }
 .pal-amostra { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; border: 1px solid var(--border-strong); }
-
-/* ===== Edital: uma régua visual nas três visões (02/12/2026) =====
-   Referência: o card de disciplina do Plano do cursinho (.cur-disc) — fundo de superfície,
-   borda de 1px, raio 12, barra de 4px na cor da disciplina, cabeçalho 14/16px, nome em
-   0,95rem negrito, contagem discreta e chevron à direita. Estrutura e Dossiê passam a usar
-   exatamente isso. As ações da disciplina (⋯ e «painel») saem de dentro do <summary>
-   (um botão dentro de outro controle é inacessível) e ficam sobrepostas no cabeçalho. */
-.ddx-disc-wrap { position: relative; margin-top: 14px; }
-.ddx-disc-wrap:first-child { margin-top: 0; }
-.ddx-disc-wrap > .dossie-disc {
-  position: relative; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 12px; box-shadow: var(--elev-1), var(--stroke-inner); overflow: hidden; }
-.ddx-disc-wrap > .dossie-disc::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--acc); }
-.ddx-disc-wrap > .dossie-disc > summary.ddx-disc-tit {
-  display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 16px 14px 19px; border-radius: 0; }
-.ddx-disc-wrap > .dossie-disc > summary:hover { background: var(--surface-2); }
-.ddx-disc-wrap .ddx-disc-nome { font-size: .95rem; font-weight: var(--fw-bold); letter-spacing: -.01em; color: var(--text); }
-.ddx-disc-wrap .ddx-disc-cont { color: var(--muted); font: var(--fw-medium) .75rem/1 var(--font-num); }
-.ddx-disc-wrap > .dossie-disc > summary::before { display: none; }
-.ddx-disc-wrap > .dossie-disc[open] > summary .cur-disc-chev { transform: rotate(180deg); }
-.ddx-disc-wrap > .dossie-disc > .dossie-tops, .ddx-disc-wrap > .dossie-disc > div { padding: 4px 16px 16px 19px; }
-.ddx-abrir-vaga { width: 64px; flex: none; }
-.ddx-disc-wrap > .ddx-disc-abrir { position: absolute; top: 15px; right: 44px; z-index: 2; margin: 0; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
-.ddx-disc-wrap > .ddx-disc-abrir:hover { color: var(--primary-d); }
-.ddx-disc-wrap > .ddx-disc-abrir .ico { width: 13px; height: 13px; }
 /* O modal já é a superfície: caixas internas de formulário não desenham outra caixa. */
 .mm-modal--md .mm-corpo .extrair-box, .mm-modal--sm .mm-corpo .extrair-box, .mm-modal--md .mm-corpo .pq-import, .mm-modal--md .mm-corpo .form-questao { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
 
@@ -9010,17 +8878,6 @@ input[type="checkbox"] { width: 18px !important; height: 18px !important; min-wi
 .mentor-alertas .ponto-acoes { gap: 14px; }
 .mentor-alertas .ponto-cta, [data-tema="escuro"] .mentor-alertas .ponto-cta { background: transparent; border: 0; padding: 2px 0; border-radius: 0; color: var(--link, var(--primary)); font-size: var(--fs-sm) !important; }
 .mentor-alertas .ponto-cta:hover { background: transparent; color: var(--primary-d); text-decoration: underline; }
-/* v0.24 (E3): Dossiê compacto = tabela da Estrutura com números por coluna. */
-.ddx-tab .ddx-c-nome { width: 100%; }
-.ddx-tab .ddx-c-n { text-align: right; white-space: nowrap; padding-left: 18px; font-variant-numeric: tabular-nums; }
-.ddx-tab .ddx-c-t { min-width: 72px; }
-.ddx-top { all: unset; box-sizing: border-box; display: inline-flex; align-items: flex-start; gap: 6px; cursor: pointer; color: var(--text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
-.ddx-top:hover { color: var(--primary-d); text-decoration: underline; text-underline-offset: 3px; }
-.ddx-top:focus-visible { box-shadow: var(--ring); border-radius: 4px; }
-.ddx-ok { display: inline-flex; color: var(--success, var(--primary)); margin-top: 2px; }
-.ddx-ok .ico { width: 14px; height: 14px; }
-.ddx-zero { color: var(--muted-2, var(--muted)); }
-.ddx-linha-ok .ddx-top { color: var(--text-2); }
 .fila-todos { display: flex; justify-content: flex-end; padding-top: 8px; }
 /* v0.24 (G4): tipos do estúdio com identidade: selo do ícone, nome e para que serve. */
 .est-saidas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -9250,9 +9107,6 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .cur-disc-nome { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: -.01em; }
 .cur-grupo-n { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
 .cur-disc[open] > summary.cur-disc-h { border-bottom: 1px solid var(--border); }
-/* linhas: mesmo corpo de texto, mesma altura, mesmo recuo à esquerda */
-.ed-tab { font-size: .9rem; }
-.ed-tab tbody td { padding-top: 12px; padding-bottom: 12px; }
 .edc-nome .ed-top-link, .cur-aula-nome { font-size: .9rem; line-height: 1.4; }
 .cur-aula-nome { font-weight: var(--fw-medium); }
 .edc-nome .ed-top-link { font-weight: var(--fw-regular); }
@@ -11465,3 +11319,35 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
 .ed-faixa .btn { height: var(--ed-ctl-h); min-height: var(--ed-ctl-h); font-size: var(--fs-xs); }
 /* F73 E2: a pílula tem 24 px de desenho; no toque, o alvo cresce para 42 px sem mudar o visual (como o ✓). */
 @media (pointer: coarse) { .ed-rel > summary.rel-pill { position: relative; } .ed-rel > summary.rel-pill::after { content: ""; position: absolute; inset: -9px 0; } }
+
+/* ===== Frente 73, E3: Dossiê por tópico com as peças comuns ===== */
+/* «Painel» no cabeçalho da disciplina (N22): botão fantasma pequeno, antes do ···. */
+.ed-cab-painel { height: 28px; min-height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
+/* Números do acervo (os mesmos no card e na linha): ícone de 12 px e o número, tooltip em cada um. */
+.ddx-nums { display: inline-flex; align-items: center; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; }
+.ddx-n { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); white-space: nowrap; }
+.ddx-i { display: inline-block; width: 12px; height: 12px; flex: none; background-color: var(--muted); -webkit-mask-size: 12px 12px; mask-size: 12px 12px; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.ddx-n.is-zero { color: var(--muted-2); }
+.ddx-n.is-zero .ddx-i { background-color: var(--muted-2); }
+.ed-linha .ed-l-det .ddx-nums { white-space: normal; }
+.ddx-nums-vazio { color: var(--muted-2); }
+/* Cards: grade de cartões com as mesmas peças da linha (✓, nome, pílula, aproveitamento, números). */
+.ddx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding: 12px 0 10px; }
+.ddx-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.ddx-card:hover { border-color: var(--border-hover); }
+.ddx-card-top { display: grid; grid-template-columns: var(--ed-col-chk) minmax(0, 1fr); column-gap: var(--ed-gap); align-items: start; }
+.ddx-card-top .ed-l-chk { padding-top: 1px; }
+.ddx-card-nome { text-align: left; }
+.ddx-card.is-done .ed-l-nome-txt { color: var(--text-2); }
+.ddx-card-dados { display: flex; align-items: center; gap: 10px; padding-left: calc(var(--ed-col-chk) + var(--ed-gap)); }
+.ddx-card-dados .ed-d-rel { width: var(--ed-col-rel); flex: none; }
+.ddx-card-ap { display: inline-flex; align-items: baseline; gap: 6px; font-size: var(--fs-xs); min-width: 0; white-space: nowrap; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* o mesmo selo de aproveitamento da linha (sem caixa) */
+.ddx-card-ap .ed-sem { padding: 0; border: 0; background: none; font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.ddx-card-ap .ed-sem-na { font-weight: var(--fw-regular); }
+.ddx-leg { color: var(--muted); font-size: var(--fs-xs); font-family: var(--font); }
+.ddx-card-nums { padding-left: calc(var(--ed-col-chk) + var(--ed-gap)); font-size: var(--fs-xs); }
+@media (max-width: 560px) {
+  .ddx-cards { grid-template-columns: 1fr; }
+  .ed-cab-painel { display: none; } /* no celular, o painel fica no ··· (o cabeçalho já tem nome, contagem, ··· e seta) */
+}

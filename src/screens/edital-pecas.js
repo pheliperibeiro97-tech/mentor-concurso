@@ -117,10 +117,15 @@ export function indiceTopicos(store) {
   const mat = conta(st.documentos, (d) => (Array.isArray(d.topicoIds) && d.topicoIds.length ? d.topicoIds : d.topicoId));
   const qs = conta(st.questoes, (q) => q.topicoId);
   const fcs = conta(st.flashcards, (f) => f.topicoId);
+  // Erros do caderno por tópico (a mesma regra de `cadernoErros()`: tentativa errada que não saiu
+  // do caderno, mais os erros anotados à mão).
+  const topDaQuestao = new Map(st.questoes.map((q) => [q.id, q.topicoId]));
+  const erros = conta((st.tentativas || []).filter((t) => !t.acertou && !t.foraDoCaderno), (t) => topDaQuestao.get(t.questaoId));
+  for (const e of st.errosManuais || []) if (e.topicoId) erros.set(e.topicoId, (erros.get(e.topicoId) || 0) + 1);
   return {
     aprov: (id) => store.aproveitamentoTopico(id, aprov),
     estudo: (id) => estudo.get(id) || { vezes: 0, ultima: "", tempoSeg: 0 },
-    acervo: (id) => ({ materiais: mat.get(id) || 0, questoes: qs.get(id) || 0, flashcards: fcs.get(id) || 0 }),
+    acervo: (id) => ({ materiais: mat.get(id) || 0, questoes: qs.get(id) || 0, flashcards: fcs.get(id) || 0, erros: erros.get(id) || 0 }),
   };
 }
 
@@ -205,7 +210,7 @@ export function atualizarAposConcluir(raiz, store, id) {
     b.setAttribute("aria-label", `${on ? "Reabrir" : "Concluir"}: ${t.nome}`);
     if (on) b.setAttribute("data-on", ""); else b.removeAttribute("data-on");
   });
-  raiz.querySelectorAll(`.ed-linha[data-id="${CSS.escape(id)}"]`).forEach((l) => l.classList.toggle("is-done", on));
+  raiz.querySelectorAll(`.ed-linha[data-id="${CSS.escape(id)}"], .ddx-card[data-id="${CSS.escape(id)}"]`).forEach((l) => l.classList.toggle("is-done", on));
   const porId = new Map(st.topicos.map((x) => [x.id, x]));
   raiz.querySelectorAll("[data-conta-tops]").forEach((el) => {
     const ids = el.getAttribute("data-conta-tops").split(",");
