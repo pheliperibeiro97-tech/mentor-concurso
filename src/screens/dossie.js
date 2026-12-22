@@ -7,8 +7,9 @@ import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar, dicaInfo, campoEscolhaHTML, ICO_MET } from "../ui.js";
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
-import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor, relNamedNome } from "./edital.js";
-import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais, PRINT_CHK, printTabela, printSecao, printRecorte } from "./edital-pecas.js";
+import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor, relNamedNome, marcarSubitemNaTela, dividirTopicoNaTela, estudadosTxt } from "./edital.js";
+import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais, PRINT_CHK, printTabela, printSecao, printRecorte, checkTopico, nomeNaLinha, tipNomeLinha, detalheComSubitens, listaSubitensHTML, TIP_TOPICO_PRONTO } from "./edital-pecas.js";
+import { progressoSubitens } from "../subitens.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
@@ -198,12 +199,14 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar, { onIrEdital,
   // «Conversando sobre» do chat (o mesmo mecanismo da proposta do Mentor).
   const menuTopo = menuMais({ rotulo: `Mais ações do tópico ${t.nome}`, itens: `<button class="menu-item" data-action="dossie-perguntar"><span class="menu-ico">${icone("message-square")}</span> Perguntar ao Mentor</button>
       <button class="menu-item" data-action="add-link-top"><span class="menu-ico">${icone("link")}</span> Anexar link</button>
+      ${Array.isArray(t.subitens) && t.subitens.some((x) => x.origem === "ia") ? `<button class="menu-item" data-action="sub-desfazer"><span class="menu-ico">${icone("undo-2")}</span> Desfazer a divisão</button>`
+        : store.iaDisponivel() && !progressoSubitens(t) ? `<button class="menu-item" data-action="sub-dividir"><span class="menu-ico">${icone("sparkles")}</span> Dividir em subitens</button>` : ""}
       <button class="menu-item ddx-imprimir-menu" data-action="imprimir"><span class="menu-ico">${icone("printer")}</span> Imprimir</button>` });
   root.innerHTML = `
     <div class="ddx-topo">
       ${caminhoHTML([{ rotulo: "Edital", acao: "nav-edital", tip: "Voltar ao Edital" }, disc ? { rotulo: disc.nome, acao: "nav-disc", tip: "Abrir o painel da disciplina" } : null, { rotulo: t.nome }])}
       <div class="ddx-titulo-linha">
-        ${checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "concluir", classe: "ddx-titulo-chk" })}
+        ${(() => { const pr = progressoSubitens(t); const pronto = !t.concluido && pr && pr.feitos === pr.total; return checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "concluir", classe: "ddx-titulo-chk", dados: { top: t.id }, estado: pronto ? "pronto" : "", tip: pronto ? TIP_TOPICO_PRONTO : "" }); })()}
         <h1 class="ddx-titulo">${esc(t.nome)} ${dicaInfo("Pasta viva do tópico: tudo o que você reuniu sobre o assunto. Toque ou clique em qualquer item para abri-lo; a relevância é a mesma do Edital.", { assunto: "o dossiê do tópico" })}</h1>
         <span class="spacer"></span>
         ${botaoImprimir()}
@@ -234,6 +237,13 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar, { onIrEdital,
           </div>`
         : ""
     }
+
+    ${(() => {
+      // E10 (M4): os subitens do tópico, com o mesmo ✓ da linha; o «3/9» acompanha.
+      const pr = progressoSubitens(t);
+      if (!pr) return "";
+      return `<section class="card dossie-mapas ddx-subitens"><div class="muted small u-mb-8 ddx-subitens-h"><b>Subitens</b><span class="ddx-sub-cont" data-id="${esc(t.id)}"><span class="ed-num">${pr.feitos}/${pr.total}</span></span>${dicaInfo("As partes deste tópico no edital. Marque cada uma quando estudar; com todas marcadas, o ✓ do tópico fica pronto para concluir.", { assunto: "os subitens" })}</div><div class="ddx-subitens-lista">${listaSubitensHTML(t)}</div></section>`;
+    })()}
 
     ${(() => {
       const maps = st.mapasMentais.filter((m) => m.topicoId === topicoId);
@@ -285,6 +295,9 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar, { onIrEdital,
     "nav-edital": () => (onIrEdital ? onIrEdital() : onVoltar && onVoltar()),
     "nav-disc": () => (onIrDisciplina ? onIrDisciplina(t.disciplinaId) : onVoltar && onVoltar()),
     concluir: () => store.toggleTopicoConcluido(topicoId),
+    "sub-marcar": (el) => marcarSubitemNaTela(root, store, app, el),
+    "sub-dividir": () => dividirTopicoNaTela(store, topicoId),
+    "sub-desfazer": () => { if (store.desfazerDivisaoTopico(topicoId)) toast("Divisão desfeita."); },
     "dossie-perguntar": () => perguntarSobreTopico(app, topicoId),
     "alias-toggle": () => {
       aliasAberto = !aliasAberto;
@@ -944,6 +957,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     .sort((a, b) => (a.data < b.data ? 1 : -1))
     .slice(0, 6);
   const cob = store.coberturaDeTopicos(tops);
+  const estDisc = store.estudadosDeTopicos(tops); // E10 (F1)
 
   // A14 (Frente 73): a LINHA COMUM do Edital (✓, nome que abre o dossiê, relevância editável e o
   // aproveitamento), com o anel de 20 px à direita só aqui, onde o desempenho é o assunto.
@@ -951,9 +965,9 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     const anel = i.aprov === null ? "" : anelMini(i.aprov, { tamanho: 20, traco: 3, cor: i.ap.cor || "na" });
     const detalhe = [`${fmtTempo(i.tempoSeg)} estudados`, i.ultimo ? `último estudo em ${fmtData(i.ultimo)}` : "ainda não estudado", i.aprov === null && i.nQ ? plural(i.nQ, "questão à espera", "questões à espera") : ""].filter(Boolean).join(" · ");
     return linhaTopicoComum({
-      id: i.t.id, nome: i.t.nome, tipNome: prio && prio.get(i.t.id) ? `Prioridade do Mentor: ${prio.get(i.t.id).motivo}.` : "Abrir o dossiê deste tópico", acaoNome: "ddx-topico", dadosNome: { id: i.t.id }, abreDossie: true,
-      detalhe: esc(detalhe), concluido: !!i.t.concluido,
-      check: checkConcluido({ on: !!i.t.concluido, rotulo: i.t.nome, acao: "done-top", dados: { id: i.t.id } }),
+      id: i.t.id, nome: nomeNaLinha(i.t), tipNome: tipNomeLinha(i.t, prio && prio.get(i.t.id) ? `Prioridade do Mentor: ${prio.get(i.t.id).motivo}.` : "Abrir o dossiê deste tópico"), acaoNome: "ddx-topico", dadosNome: { id: i.t.id }, abreDossie: true,
+      detalhe: detalheComSubitens(i.t, esc(detalhe)), concluido: !!i.t.concluido,
+      check: checkTopico(i.t),
       dados: `<span class="ed-d-rel">${relPillHTML(i.t)}</span><span class="ed-d-num ed-d-ap ddx-ap">${anel}${apSeloHTML(i.ap)}</span>`,
     });
   };
@@ -994,7 +1008,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
         <span class="kpi-ico">${icone(ICO_MET.concluidos)}</span>
         <span class="sc-num">${cob.concluidos}/${cob.total}</span>
         <span class="sc-rot">Concluídos ${defMetrica("concluidos")}</span>
-        <span class="sc-sub">${cob.total ? Math.round((cob.concluidos / cob.total) * 100) : 0}% dos tópicos${cob.foraNaoCai ? ` · ${cob.foraNaoCai} Não cai fora da conta` : ""}</span>
+        <span class="sc-sub" data-tip="${esc(estudadosTxt(estDisc))}">${cob.total ? Math.round((cob.concluidos / cob.total) * 100) : 0}% dos tópicos · ${estDisc.estudados} ${estDisc.estudados === 1 ? "estudado" : "estudados"}${cob.foraNaoCai ? ` · ${cob.foraNaoCai} Não cai fora da conta` : ""}</span>
       </div>
       <div class="sc-pilar">
         <span class="kpi-ico">${icone(ICO_MET.estudado)}</span>
@@ -1053,6 +1067,7 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
       if (v && v !== ddxOrd) { ddxOrd = v; app.refresh(); }
     },
     "done-top": (el) => { store.toggleTopicoConcluido(el.getAttribute("data-id")); },
+    "sub-marcar": (el) => marcarSubitemNaTela(root, store, app, el),
     "rel-set": (el) => { el.closest("details")?.removeAttribute("open"); aplicarRelNamed(store, el.getAttribute("data-id"), el.getAttribute("data-v")); },
     "ddx-explicar": async (el) => {
       if (!_iaOn(st.config)) return toast("Conecte uma IA em Configurações para a análise do Mentor.", "erro");

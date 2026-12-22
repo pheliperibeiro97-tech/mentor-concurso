@@ -3154,6 +3154,20 @@ export async function extrairIncidencia(cfg, { texto, disciplinas }) {
   return r && Array.isArray(r.r) ? r.r : [];
 }
 
+// F73 E10 (M4): divide o tópico do edital nas partes que o PRÓPRIO nome enumera (vírgulas, «e», dois-pontos),
+// para virar a lista de subitens. Não acrescenta assunto que o nome não traz; um assunto só não se divide.
+export async function dividirTopicoEdital(cfg, { nome, disciplina }) {
+  const system =
+    "Você organiza o edital de um concurso. Recebe o nome de UM tópico do edital e devolve as partes que o próprio " +
+    "nome enumera (separadas por vírgula, “e”, dois-pontos, travessão ou parênteses), cada uma como um subitem curto e " +
+    "completo, na ordem do texto. Copie as palavras do edital; não acrescente assunto que o nome não traz. Se a parte " +
+    "comum vier antes de dois-pontos (“Contratos: compra e venda, troca”), não a repita em cada subitem. Se o nome é um " +
+    "assunto só, devolva a lista vazia. Responda só JSON.";
+  const user = `DISCIPLINA: ${disciplina || ""}\nTÓPICO: """${nome}"""\n\nResponda EXATAMENTE: {"r":["subitem 1","subitem 2"]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0 });
+  return r && Array.isArray(r.r) ? r.r.map((x) => String(x || "")) : [];
+}
+
 // M5: confirma ou descarta, em lote, os vínculos suspeitos entre seção de apostila e tópico do edital.
 // itens: [{ secao, trecho, atual, sugerido }]. Devolve [{ i, v }] com v = "atual" | "sugerido" | "incerto".
 export async function conferirVinculosSuspeitos(cfg, { itens }) {

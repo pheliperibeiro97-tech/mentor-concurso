@@ -1007,7 +1007,8 @@ async function bootstrap() {
   // Escolher uma opção fecha o menu. Em fase de bolha, depois do handler da própria ação.
   document.addEventListener("click", (e) => {
     const pop = e.target.closest?.(".doc-mais-pop, .ls-mais-pop, .resumo-menu-pop");
-    if (pop) pop.closest("details")?.removeAttribute("open");
+    // `data-fica`: a lista de subitens (F73 E10) fica aberta enquanto o usuário marca; fecha por fora e pelo Esc.
+    if (pop && !pop.hasAttribute("data-fica")) pop.closest("details")?.removeAttribute("open");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menusAbertos().forEach((d) => (d.open = false)); });
 

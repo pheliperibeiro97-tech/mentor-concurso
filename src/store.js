@@ -75,6 +75,7 @@ import * as comparacao from "./comparacao.js";
 transc.usarArmazenamento({ getBlob, setBlob, delBlob });
 import * as ciclo from "./ciclo.js";
 import { concluirAulaEm, desconcluirAulaEm, contagemAulas } from "./aula-concluida.js";
+import { subitensDe, marcarNaLista, unirSubitens, idSubitem, normSubitem } from "./subitens.js";
 import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
 import * as bancas from "./bancas.js";
@@ -3107,6 +3108,9 @@ export const store = {
       const s = String(a || "").trim();
       if (s && s.toLowerCase() !== destino.nome.toLowerCase() && !destino.aliases.some((al) => al.toLowerCase() === s.toLowerCase())) destino.aliases.push(s);
     }
+    // F73 E10 (R2-13): os subitens se somam sem repetir; feito em qualquer um dos dois vale feito.
+    const subs = unirSubitens(destino, origem);
+    if (subs && subs.length) destino.subitens = subs;
     state.topicos = state.topicos.filter((x) => x.id !== origemId);
     commit();
   },
@@ -4334,6 +4338,58 @@ export const store = {
       commit(soLocal ? { soLocal: true } : undefined);
     }
     return t ? t.concluido : null;
+  },
+  // ---------- subitens do tópico (Frente 73, E10, M4) ----------
+  // Marca ou desmarca um subitem. Grava a lista inteira (até aqui ela era só derivada do nome). Devolve
+  // { feitos, total, todos } para a tela pôr o ✓ do tópico em «pronto» sem redesenhar (padrão D4).
+  marcarSubitem(topicoId, subId, feito, { soLocal = true } = {}) {
+    const t = state.topicos.find((x) => x.id === topicoId);
+    if (!t) return null;
+    const atual = subitensDe(t).find((x) => x.id === subId);
+    if (!atual) return null;
+    const novo = feito === undefined ? !atual.feito : !!feito;
+    t.subitens = marcarNaLista(t, subId, novo, nowISO());
+    commit(soLocal ? { soLocal: true } : undefined);
+    const feitos = t.subitens.filter((x) => x.feito).length;
+    return { feitos, total: t.subitens.length, todos: feitos === t.subitens.length };
+  },
+  // O Mentor divide o tópico cujo nome não traz as partes (só copia o que o nome enumera; um assunto só
+  // não é dividido). Devolve o número de subitens (0 = não havia o que dividir).
+  async dividirTopicoComIA(topicoId) {
+    const t = state.topicos.find((x) => x.id === topicoId);
+    if (!t) return 0;
+    const d = state.disciplinas.find((x) => x.id === t.disciplinaId);
+    const partes = await iaProv.dividirTopicoEdital(state.config, { nome: t.nome, disciplina: d ? d.nome : "" });
+    const vistos = new Set();
+    const lista = [];
+    for (const p of partes || []) {
+      const nome = String(p || "").replace(/\s+/g, " ").trim().slice(0, 200);
+      const k = normSubitem(nome);
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k); lista.push({ id: idSubitem(t.id, nome), nome, origem: "ia" });
+    }
+    if (lista.length < 2) return 0;
+    t.subitens = lista;
+    commit();
+    return lista.length;
+  },
+  // Desfaz a divisão feita pelo Mentor (a do nome não se desfaz: ela é o próprio edital).
+  desfazerDivisaoTopico(topicoId) {
+    const t = state.topicos.find((x) => x.id === topicoId);
+    if (!t || !Array.isArray(t.subitens) || !t.subitens.some((x) => x.origem === "ia")) return false;
+    delete t.subitens;
+    commit();
+    return true;
+  },
+  // F73 E10 (F1): tópicos estudados, pelo índice N1 (sessão de estudo OU questão respondida). Mesmo
+  // universo da cobertura: «Não cai» fica fora.
+  estudadosDeTopicos(topicos) {
+    const ids = new Set((topicos || state.topicos).filter((t) => !t.naoCai).map((t) => t.id));
+    const feitos = new Set();
+    for (const s of state.sessoes || []) if (s.topicoId && ids.has(s.topicoId)) feitos.add(s.topicoId);
+    const ap = this.aproveitamentoTopicos();
+    for (const id of ids) if (!feitos.has(id) && (this.aproveitamentoTopico(id, ap).feitas || 0) > 0) feitos.add(id);
+    return { estudados: feitos.size, total: ids.size };
   },
 
   // ---------- documentos ----------

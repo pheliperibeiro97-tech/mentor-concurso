@@ -16,6 +16,8 @@ import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
 import { adiar, abrirAdiado } from "../adiado.js";
 import { APROV_MIN_COR } from "../store.js";
+import { checkConcluido } from "../componentes.js";
+import { subitensDe, progressoSubitens, nomeNaLinha } from "../subitens.js";
 
 // ---------------------------------------------------------------- «···»
 export function menuMais({ rotulo = "Mais ações", itens = "", adiado = false, classe = "" } = {}) {
@@ -214,6 +216,7 @@ export function atualizarAposConcluir(raiz, store, id) {
     if (on) b.setAttribute("data-on", ""); else b.removeAttribute("data-on");
   });
   raiz.querySelectorAll(`.ed-linha[data-id="${CSS.escape(id)}"], .ddx-card[data-id="${CSS.escape(id)}"]`).forEach((l) => l.classList.toggle("is-done", on));
+  atualizarProntoTopico(raiz, t); // E10: concluído não fica «pronto»; reaberto com tudo feito volta a ficar
   const porId = new Map(st.topicos.map((x) => [x.id, x]));
   raiz.querySelectorAll("[data-conta-tops]").forEach((el) => {
     const ids = el.getAttribute("data-conta-tops").split(",");
@@ -367,4 +370,75 @@ export function printSecao(titulo, meta, corpo) {
 export function printRecorte(partes) {
   const p = partes.filter(Boolean);
   return p.length ? `<p class="print-recorte">${esc(p.join(" · "))}</p>` : "";
+}
+
+// ---------------------------------------------------------------- subitens (Frente 73, E10, M4)
+// O nome na linha (a 1ª parte, quando os subitens saem do nome) e o ✓ do tópico, que fica em «pronto»
+// quando todos os subitens estão feitos e o tópico ainda não (padrão D4: contorno, balão, sem janela).
+export const TIP_TOPICO_PRONTO = "Todos os subitens concluídos: concluir o tópico?";
+export { nomeNaLinha };
+// O balão do nome: com a linha mostrando só a 1ª parte, o nome inteiro vem primeiro.
+export function tipNomeLinha(t, base) {
+  return nomeNaLinha(t) !== t.nome && base !== t.nome ? `${t.nome}\n${base}` : base;
+}
+// O detalhe da linha com o «3/9» na frente («3/9 · Estudado 2× · ontem»).
+export function detalheComSubitens(t, detalhe) {
+  const sub = subitensLinhaHTML(t);
+  // O «·» vai preso à palavra seguinte: quebrando a linha (celular), ele abre a de baixo, como no resto do detalhe.
+  return sub && detalhe ? `${sub} ·&nbsp;${detalhe}` : sub || detalhe;
+}
+export function checkTopico(t, { acao = "done-top", classe = "" } = {}) {
+  const pr = progressoSubitens(t);
+  const pronto = !t.concluido && pr && pr.feitos === pr.total;
+  return checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao, dados: { id: t.id }, classe, estado: pronto ? "pronto" : "", tip: pronto ? TIP_TOPICO_PRONTO : "" });
+}
+// A lista de subitens: cada linha é um ✓ (o mesmo do tópico) e o nome. Serve ao «3/9» da linha e ao
+// dossiê do tópico.
+export function listaSubitensHTML(t) {
+  return subitensDe(t).map((x) => `<button type="button" class="ed-sub-item${x.feito ? " is-done" : ""}" data-action="sub-marcar" data-top="${esc(t.id)}" data-sub="${esc(x.id)}" role="checkbox" aria-checked="${!!x.feito}">
+      <span class="chk-concluir${x.feito ? " on" : ""}" aria-hidden="true">${icone("check")}</span><span class="ed-sub-nome">${esc(x.nome)}</span>
+    </button>`).join("");
+}
+// O «3/9» no detalhe da linha: abre a lista ali mesmo, sem sair da tela; ela fica aberta enquanto o
+// usuário marca (data-fica) e fecha por fora ou pelo Esc, como os menus.
+export function subitensLinhaHTML(t) {
+  const pr = progressoSubitens(t);
+  if (!pr) return "";
+  const tip = `${pr.feitos} de ${pr.total} subitens concluídos`;
+  // A lista entra no DOM só ao abrir (adiado, como os menus ···): o edital grande não carrega
+  // milhares de botões fechados, e ela sai com o estado do momento.
+  const pop = () => `<div class="doc-mais-pop ed-sub-pop" data-fica role="group" aria-label="${esc(`Subitens de ${nomeNaLinha(t)}`)}">${listaSubitensHTML(t)}</div>`;
+  return `<details class="doc-mais ed-sub" data-id="${esc(t.id)}" data-adiado="${adiar(pop)}">
+      <summary class="ed-sub-cont${pr.feitos === pr.total ? " is-todos" : ""}" data-tip="${esc(tip)}" aria-label="${esc(`Subitens: ${tip}`)}"><span class="ed-num">${pr.feitos}/${pr.total}</span>${icone("chevron-down")}</summary>
+    </details>`;
+}
+// Depois de marcar um subitem: a lista, o «3/9», o ✓ do tópico e a seção do dossiê mudam no lugar.
+export function atualizarSubitens(raiz, store, topicoId) {
+  const t = store.get().topicos.find((x) => x.id === topicoId);
+  if (!t) return;
+  const pr = progressoSubitens(t);
+  const porId = new Map(subitensDe(t).map((x) => [x.id, x]));
+  raiz.querySelectorAll(`.ed-sub-item[data-top="${CSS.escape(topicoId)}"]`).forEach((b) => {
+    const x = porId.get(b.getAttribute("data-sub"));
+    if (!x) return;
+    b.classList.toggle("is-done", !!x.feito); b.setAttribute("aria-checked", String(!!x.feito));
+    b.querySelector(".chk-concluir")?.classList.toggle("on", !!x.feito);
+  });
+  if (!pr) return;
+  const tip = `${pr.feitos} de ${pr.total} subitens concluídos`;
+  raiz.querySelectorAll(`.ed-sub[data-id="${CSS.escape(topicoId)}"] > .ed-sub-cont, .ddx-sub-cont[data-id="${CSS.escape(topicoId)}"]`).forEach((c) => {
+    const n = c.querySelector(".ed-num"); if (n) n.textContent = `${pr.feitos}/${pr.total}`;
+    c.classList.toggle("is-todos", pr.feitos === pr.total);
+    if (c.hasAttribute("data-tip")) c.setAttribute("data-tip", tip);
+    if (c.hasAttribute("aria-label")) c.setAttribute("aria-label", `Subitens: ${tip}`);
+  });
+  atualizarProntoTopico(raiz, t);
+}
+export function atualizarProntoTopico(raiz, t) {
+  const pr = progressoSubitens(t);
+  const pronto = !t.concluido && !!pr && pr.feitos === pr.total;
+  raiz.querySelectorAll(`.chk-concluir[data-id="${CSS.escape(t.id)}"][data-action="done-top"], .chk-concluir.ddx-titulo-chk[data-top="${CSS.escape(t.id)}"]`).forEach((b) => {
+    b.classList.toggle("is-pronto", pronto);
+    if (pronto) b.setAttribute("data-tip", TIP_TOPICO_PRONTO); else if (b.getAttribute("data-tip") === TIP_TOPICO_PRONTO) b.removeAttribute("data-tip");
+  });
 }
