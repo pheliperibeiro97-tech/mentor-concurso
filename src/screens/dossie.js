@@ -14,6 +14,7 @@ import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import
 // (v0.24: a grade de estados saiu do Dossiê compacto; virou tabela.)
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
 import { APROV_MIN_COR } from "../store.js";
+import { checkConcluido } from "../componentes.js";
 // N1 (Frente 73): classe de cor do aproveitamento a partir do semáforo único do store.
 const COR_CLS = { ruim: "r", regular: "y", bom: "g" };
 function aprovTip(ap) {
@@ -235,7 +236,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   const concluidasTarefas = dos.missoes.length - pendTarefas.length;
   const corpoTarefas =
     (pendTarefas.length
-      ? pendTarefas.map((m) => `<div class="mini-item"><label><input type="checkbox" data-action="toggle-miss" data-id="${m.id}" /> <button class="lnk mini-link-inline" data-action="abrir-tarefa" data-id="${m.id}" data-tip-pos="cima-esq" data-tip="Abrir no Planejamento">${esc(m.titulo)}</button></label></div>`).join("")
+      ? pendTarefas.map((m) => `<div class="mini-item"><span class="mini-chk-linha">${checkConcluido({ on: false, rotulo: m.titulo, acao: "toggle-miss", dados: { id: m.id } })} <button class="lnk mini-link-inline" data-action="abrir-tarefa" data-id="${m.id}" data-tip-pos="cima-esq" data-tip="Abrir no Planejamento">${esc(m.titulo)}</button></span></div>`).join("")
       : vazioMini("Nenhum registro nesta seção. Crie em Planejamento.")) +
     `<div class="mini-nota muted">Só tarefas pendentes aparecem aqui${concluidasTarefas ? ` (${plural(concluidasTarefas, "concluída ocultada", "concluídas ocultadas")})` : ""}.</div>`;
 
@@ -556,7 +557,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     el.addEventListener("change", () => store.toggleIndicacaoLida(el.getAttribute("data-id")))
   );
   root.querySelectorAll('[data-action="toggle-miss"]').forEach((el) =>
-    el.addEventListener("change", () => store.toggleMissao(el.getAttribute("data-id")))
+    el.addEventListener("click", () => store.toggleMissao(el.getAttribute("data-id")))
   );
   // Arrastar-para-reordenar as seções do dossiê.
   ligarArrastar(root.querySelector(".dossie-secoes"), ".dossie-secao[data-drag-id]", (dragKey, alvoKey) => {

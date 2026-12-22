@@ -1,13 +1,15 @@
 // Tela Edital: gerenciar disciplinas, tópicos e destaques a qualquer momento
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
 import { filaHTML, ligarFila } from "../fila-confirmar.js";
-import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
+import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo, dicaInfo } from "../ui.js";
 import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
 import { esc, fmtData, fmtTempo, diaLocal, urlSegura, msgErro } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
 import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
+import { checkConcluido } from "../componentes.js";
+import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo } from "./edital-pecas.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
@@ -26,6 +28,7 @@ let curAcFechada = new Set(); // grupos do plano do cursinho RECOLHIDOS (padrão
 let desfazerVinculos = null; // fotografia da última revisão de vínculos, para desfazer na sessão
 let curIniciado = false; // Onda 4: com muitas aulas, os grupos começam recolhidos (uma vez por sessão)
 const MUITAS_AULAS = 40;
+let curSoltosAberto = false; // F73 D21: «Fora de qualquer aula» (começa recolhido)
 let curTopsAbertos = new Set(); // aulas com os tópicos do edital EXPANDIDOS (padrão: recolhidos)
 let dossieAcAberta = new Set(); // Dossiê por tópico: disciplinas com o accordion ABERTO
 let dossieAcInit = false; // 1ª vez na sessão: preserva o padrão de cada densidade (ver resumoBody)
@@ -406,7 +409,10 @@ function nomeCurtoAula(a, grupoNome) {
   if (!grupoNome) return nome;
   const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
   const m = nome.match(/^(.+?)\s[-–—]\s*(.+)$/);
-  return m && norm(m[1]) === norm(grupoNome) ? m[2].trim() : nome;
+  if (m && norm(m[1]) === norm(grupoNome)) return m[2].trim();
+  // F73 (D8): «Aula 00 - Direito Civil: assunto» → «Aula 00 - assunto» (a disciplina já está no grupo).
+  const m2 = nome.match(/^(aula\s*\d+[a-z]?\s*[-–—:.]\s*)(.+?)\s*(?::|\s[-–—])\s*(.+)$/i);
+  return m2 && norm(m2[2]) === norm(grupoNome) ? m2[1] + m2[3].trim() : nome;
 }
 function tituloAulaNoGrupo(a, grupoNome) {
   const curto = nomeCurtoAula(a, grupoNome);
@@ -1809,82 +1815,78 @@ function aulaTopEditorHTML(st, a, discDaAula) {
       const etiqueta = daAula
         ? ` <span class="mini-tag" data-tip="Disciplina desta aula.">${icone("check")} desta aula</span>`
         : discId ? ` <span class="muted small">fora da disciplina desta aula</span>` : "";
-      return `<details class="ft-grupo${daAula ? " ft-grupo-daaula" : ""}"${aberta ? " open" : ""}><summary class="ft-disc-h"><b>${esc(disc.nome)}</b>${etiqueta}${marcados ? ` <span class="muted small">(${marcados} marcado${marcados > 1 ? "s" : ""})</span>` : ""}</summary>${tops.map((t) => `<label class="ft-top"><input type="checkbox" class="aula-top-chk" data-aula="${a.id}" value="${t.id}" ${sel.has(t.id) ? "checked" : ""} /> ${esc(t.nome)}</label>`).join("")}</details>`;
+      return `<details class="ft-grupo${daAula ? " ft-grupo-daaula" : ""}"${aberta ? " open" : ""}><summary class="ft-disc-h"><b>${esc(disc.nome)}</b>${etiqueta}${marcados ? ` <span class="muted small">(${marcados} marcado${marcados > 1 ? "s" : ""})</span>` : ""}</summary>${tops.map((t) => `<label class="ft-top"><input type="checkbox" class="aula-top-chk ed-vinc-chk" data-aula="${a.id}" value="${t.id}" ${sel.has(t.id) ? "checked" : ""} /> ${esc(t.nome)}</label>`).join("")}</details>`;
     })
     .join("");
-  return `<div class="aula-top-editor"><div class="muted small u-mt-8 u-mb-8">${icone("files")} Tópicos que esta aula cobre: marque todos (uma aula pode cobrir vários). Salva na hora.</div>${grupos || `<p class="muted small">Sem tópicos cadastrados.</p>`}<div class="form-acoes"><button class="btn btn-ghost btn-sm" data-action="aula-topicos" data-id="${a.id}">Fechar</button></div></div>`;
+  // A17 (F73): a frase vai para o «i»; «Pronto» é o botão do padrão.
+  return `<div class="aula-top-editor"><div class="aula-top-editor-cab"><b>Tópicos desta aula</b> ${dicaInfo("Marque todos os tópicos que a aula cobre: uma aula pode cobrir vários. Salva na hora.", { assunto: "os tópicos da aula" })}</div>${grupos || `<p class="muted small">Sem tópicos cadastrados.</p>`}<div class="form-acoes"><button class="btn btn-primary btn-sm" data-action="aula-topicos" data-id="${a.id}">Pronto</button></div></div>`;
+}
+// Frente 73, E1: o Plano do cursinho montado com as PEÇAS COMUNS (edital-pecas.js): cabeçalho de
+// disciplina, linha comum (aula e tópico), barra única e o ✓ quadrado. Referência visual da tela.
+const CUR_INFO = "As aulas agrupam os seus tópicos na ordem do cursinho e não criam estrutura nova. O conteúdo, o progresso e a cobertura continuam os do seu edital.";
+const ORDEM_INFO = "Muda a ordem em que o Hoje sugere o estudo. O que já foi estudado não muda.";
+// Expandir/Recolher tudo (D7): o que está aberto agora e o que o próximo clique faz.
+function curEstadoTudo(st, store) {
+  const grupos = cursinhoView === "aula"
+    ? [...new Set(store.aulasEmOrdem().map((a) => { const d = store.disciplinaDePlano().get(a.id); return d && d.nome ? d.nome : "Sem disciplina"; }))]
+    : st.disciplinas.filter((d) => st.topicos.some((t) => t.disciplinaId === d.id)).map((d) => d.nome);
+  const aulasExp = cursinhoView === "aula" ? st.aulas.filter((a) => (a.topicoIds || []).length || (a.assuntos || []).length).map((a) => a.id) : [];
+  const discsAbertas = grupos.every((g) => !curAcFechada.has(g));
+  const aulasAbertas = aulasExp.every((id) => curTopsAbertos.has(id));
+  const tudoAberto = grupos.length > 0 && discsAbertas && aulasAbertas;
+  return { grupos, aulasExp, discsAbertas, tudoAberto };
+}
+function curBotaoTudoHTML(e) {
+  if (!e.grupos.length) return "";
+  return `<button type="button" class="btn btn-ghost btn-sm" data-action="cur-tudo">${e.tudoAberto ? "Recolher tudo" : "Expandir tudo"}</button>`;
+}
+function curTipAula(a, discNome, tops, naoCasados) {
+  const ass = (a.assuntos || []).map((x) => (x || "").trim()).filter(Boolean);
+  return [a.nome, ass.length ? `Assuntos: ${ass.join(". ")}` : "", discNome && discNome !== "Sem disciplina" ? `Disciplina: ${discNome}` : "",
+    tops.length ? `${plural(tops.length, "tópico do edital", "tópicos do edital")}` : "", naoCasados.length ? `${naoCasados.length} ${naoCasados.length === 1 ? "assunto sem tópico" : "assuntos sem tópico"}` : ""].filter(Boolean).join("\n");
 }
 function aulasListaHTML(store, st) {
   const aulas = st.aulas;
   if (!aulas.length) return "";
   const soltos = store.topicosSoltos();
   const base = st.config.baseEstudo || "edital";
-  const nomeDe = (id) => {
-    const t = st.topicos.find((x) => x.id === id);
-    if (!t) return "?";
-    const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
-    return (d ? d.nome + " · " : "") + t.nome;
-  };
-  // Ordem: a MESMA que o Hoje usa para estudar (disciplina na ordem de aparição, aulas pelo
-  // número). Não há ordenação de tela nem reordenação à mão — a tela não pode divergir do estudo.
   const display = store.aulasEmOrdem().map((a) => ({ a }));
-  // A disciplina de uma aula é a do CURSINHO, não a vinculação por edital: a aula 00, que é
-  // introdutória e não casa com tópico nenhum, pertence à disciplina do bloco em que veio.
-  // A régua mora no store (disciplinaDePlano), porque a correção de vínculos usa a mesma.
   const discPorAula = store.disciplinaDePlano();
   const discDeAula = (a) => { const d = discPorAula.get(a.id); return d && d.nome ? d.nome : "Sem disciplina"; };
   const discNomeDe = (t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : ""; };
-  // AULA protagonista: nome da aula em cima; os TÓPICOS do edital que ela cobre embaixo
-  // (cada um clicável, abre o dossiê). Bolinha com a cor da disciplina; sem títulos de
-  // disciplina no meio (lista corrida na ordem das aulas).
-  const aulaRow = ({ a }, grupoNome) => {
-      const tops = (a.topicoIds || []).map((id) => st.topicos.find((t) => t.id === id)).filter(Boolean);
-      const discIds = [...new Set(tops.map((t) => t.disciplinaId).filter(Boolean))];
-      const multi = discIds.length > 1;
-      const concl = tops.filter((t) => t.concluido).length;
-      // Assuntos do cursinho que ainda não casaram com tópico do edital (no preview aparecem;
-      // aqui não podem sumir). Calculado antes do cabeçalho porque o contador vive nele.
-      const naoCasados = (a.assuntos || []).map((s) => (s || "").trim()).filter(Boolean).filter((asn) => !store.acharTopicoPorNome(asn, { disciplinaId: a.disciplinaId, restrito: !!a.disciplinaId }));
-      const rotuloTops = [
-        tops.length ? `${tops.length} ${tops.length === 1 ? "tópico do edital" : "tópicos do edital"}` : "",
-        naoCasados.length ? `${naoCasados.length} sem tópico` : "",
-      ].filter(Boolean).join(" · ");
-      // Tópicos da aula e menu "⋯": só entram no DOM quando o <details> é aberto (src/adiado.js).
-      const topsHTML = () => `<div class="cur-aula-tops">
-                    ${tops.map((t) => `<button class="cur-top ${t.concluido ? "done" : ""}" data-action="ir-dossie" data-id="${t.id}" data-tip="Abrir o dossiê de ${esc(t.nome)}">${t.concluido ? `<span class="cur-top-chk">${icone("check")}</span>` : ""}${multi ? `<span class="cur-top-disc">${esc(discNomeDe(t))}</span>` : ""}<span class="cur-top-nome">${esc(t.nome)}</span><span class="mapa-abrir-ico">${icone("external-link")}</span></button>`).join("")}
-                  </div>
-                  ${naoCasados.length ? `<div class="cur-aula-pend muted small">${icone("link")} Assuntos da aula sem tópico do edital: ${naoCasados.map((asn) => `<span class="cur-assunto-chip">${esc(asn)}</span>`).join(" ")} <button class="lnk" data-action="compatibilizar-aulas-ia" data-tip="A IA casa esses assuntos com seus tópicos.">casar com IA</button></div>` : ""}`;
-      const menuHTML = `<div class="doc-mais-pop" role="menu">
-              <button class="menu-item" data-action="aula-renomear" data-id="${a.id}" data-tip="O número no nome define a posição da aula na disciplina."><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
-              <button class="menu-item" data-action="aula-disciplina" data-id="${a.id}" data-tip="Define a disciplina desta aula. É ela que limita quais tópicos podem ser vinculados."><span class="menu-ico">${icone("library")}</span> Definir disciplina</button>
-              <div class="menu-sep"></div>
-              <button class="menu-item menu-item-danger" data-action="aula-remover" data-id="${a.id}"><span class="menu-ico">${icone("x")}</span> Remover aula</button>
-            </div>`;
-      const topsAbertos = curTopsAbertos.has(a.id);
-      return `<div class="cur-aula-row">
-        <div class="cur-aula-head">
-          <div class="cur-aula-titulo">
-            <b class="cur-aula-nome">${esc(tituloAulaNoGrupo(a, grupoNome))}</b>
-            ${tops.length || naoCasados.length
-              ? `<details class="cur-aula-acc" data-aula-acc="${a.id}" ${topsAbertos ? "open" : `data-adiado="${adiar(topsHTML)}"`}>
-                  <summary class="cur-aula-acc-sum">${icone("chevron-down")} <span>${rotuloTops}</span></summary>
-                  ${topsAbertos ? topsHTML() : ""}
-                </details>`
-              : `<span class="cur-sem muted small">${icone("link")} sem tópico do edital: <button class="lnk" data-action="aula-topicos" data-id="${a.id}">vincular</button></span>`}
-          </div>
-          ${multi ? `<span class="mini-tag" data-tip="Esta aula cobre mais de uma disciplina.">${icone("shuffle")} ${discIds.length} disc.</span>` : ""}
-          <span class="spacer"></span>
-          ${tops.length ? `<span class="cur-prog" data-tip="Tópicos desta aula concluídos.">${concl}/${tops.length}</span>` : ""}
-          <button class="lnk cur-edit" data-action="aula-topicos" data-id="${a.id}" data-tip-pos="cima-dir" data-tip="Definir os tópicos desta aula">${icone("square-pen")}</button>
-          <details class="doc-mais ed-top-mais" data-adiado="${adiar(menuHTML)}">
-            <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Mais ações para esta aula.">${icone("ellipsis")}</summary>
-          </details>
-        </div>
-        ${aulaTopAberto === a.id ? aulaTopEditorHTML(st, a, discPorAula.get(a.id)) : ""}
-      </div>`;
+  const check = (t) => checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } });
+  // Linha de TÓPICO (dentro da aula, em «Ver por tópico» e em «Fora de qualquer aula»).
+  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: t.nome, tipNome: t.nome, acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe, dados, check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
+
+  const aulaGrupo = ({ a }, grupoNome) => {
+    const tops = (a.topicoIds || []).map((id) => st.topicos.find((t) => t.id === id)).filter(Boolean);
+    const discIds = [...new Set(tops.map((t) => t.disciplinaId).filter(Boolean))];
+    const multi = discIds.length > 1;
+    const concl = tops.filter((t) => t.concluido).length;
+    const naoCasados = (a.assuntos || []).map((x) => (x || "").trim()).filter(Boolean).filter((asn) => !store.acharTopicoPorNome(asn, { disciplinaId: a.disciplinaId, restrito: !!a.disciplinaId }));
+    const ass = (a.assuntos || []).map((x) => (x || "").trim()).filter(Boolean);
+    const abre = tops.length || naoCasados.length;
+    const rotulo = [tops.length ? plural(tops.length, "tópico do edital", "tópicos do edital") : "", naoCasados.length ? `${naoCasados.length} sem tópico` : ""].filter(Boolean).join(" · ");
+    const partesDet = [
+      abre ? `<button type="button" class="ed-det-btn" data-ed-tog aria-expanded="${curTopsAbertos.has(a.id)}">${esc(rotulo)} ${icone("chevron-down")}</button>` : "sem tópico do edital",
+      multi ? `${discIds.length} disciplinas` : "",
+      ass.length ? esc(ass.join(". ")) : "",
+    ].filter(Boolean);
+    const acoes = `<button class="menu-item" data-action="aula-topicos" data-id="${a.id}"><span class="menu-ico">${icone("list-checks")}</span> Definir tópicos</button>
+      <button class="menu-item" data-action="aula-renomear" data-id="${a.id}"><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
+      <button class="menu-item" data-action="aula-disciplina" data-id="${a.id}"><span class="menu-ico">${icone("library")}</span> Definir disciplina</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item menu-item-danger" data-action="aula-remover" data-id="${a.id}"><span class="menu-ico">${icone("x")}</span> Remover aula</button>`;
+    const cab = linhaTopico({ id: a.id, tipo: "aula", nome: nomeCurtoAula(a, grupoNome), tipNome: curTipAula(a, grupoNome, tops, naoCasados),
+      detalhe: partesDet.join(" · "), dados: tops.length ? `<span class="ed-d-num" data-tip="${concl} de ${tops.length} tópicos desta aula concluídos">${concl}/${tops.length}</span>` : "",
+      acoes, rotuloAcoes: `Ações da aula ${nomeCurtoAula(a, grupoNome)}`, attrs: `data-aula-id="${a.id}"` });
+    const editor = aulaTopAberto === a.id ? aulaTopEditorHTML(st, a, discPorAula.get(a.id)) : "";
+    const corpo = () => `${tops.map((t) => linhaTop(t, { detalhe: multi || (discNomeDe(t) && discNomeDe(t) !== grupoNome && grupoNome !== "Sem disciplina") ? esc(discNomeDe(t)) : "" })).join("")}
+      ${naoCasados.length ? `<div class="ed-aula-pend">${icone("link")} Assuntos da aula sem tópico do edital: ${naoCasados.map((asn) => `<span class="cur-assunto-chip">${esc(asn)}</span>`).join(" ")} <button class="lnk" data-action="compatibilizar-aulas-ia">casar com IA</button></div>` : ""}
+      <div class="ed-aula-fim"><button type="button" class="btn btn-ghost btn-sm" data-action="aula-topicos" data-id="${a.id}">Editar tópicos</button></div>`;
+    if (!abre) return `<div class="ed-grupo-aula-solta">${cab}${editor}</div>`;
+    return grupo({ chave: "a:" + a.id, classe: "ed-grupo-aula", aberta: curTopsAbertos.has(a.id) || aulaTopAberto === a.id, cabecalho: cab, corpo: () => corpo() + editor });
   };
-  // Agrupa as aulas por DISCIPLINA (numeração das aulas reinicia por disciplina no
-  // cursinho). Cabeçalho do grupo com a cor da disciplina; dentro, as aulas na ordem.
   const grupos = [];
   const idxGrupo = new Map();
   for (const item of display) {
@@ -1892,108 +1894,75 @@ function aulasListaHTML(store, st) {
     if (!idxGrupo.has(dnome)) { idxGrupo.set(dnome, grupos.length); grupos.push({ disc: dnome, itens: [] }); }
     grupos[idxGrupo.get(dnome)].itens.push(item);
   }
-  // Cabeçalho de um grupo — o MESMO nas duas visões: bolinha da cor, nome, contagem, chevron.
-  // Onda 4: com muitas aulas, os grupos começam recolhidos (uma vez por sessão), e grupo
-  // fechado não monta as aulas — `corpo` pode ser função (src/adiado.js).
   if (!curIniciado && display.length) {
     curIniciado = true;
     if (display.length > MUITAS_AULAS) for (const g of grupos) curAcFechada.add(g.disc);
   }
-  const grupoHTML = (nome, cor, contagem, corpo) => {
-    const aberto = !curAcFechada.has(nome);
-    const lista = () => `<div class="cur-aula-list">${typeof corpo === "function" ? corpo() : corpo}</div>`;
-    return `<details class="cur-disc" style="--acc:${cor}" data-cur-grupo="${esc(nome)}" ${aberto ? "open" : `data-adiado="${adiar(lista)}"`}>
-      <summary class="cur-disc-h"><span class="cur-dot" style="background:${cor}"></span><span class="cur-disc-nome">${esc(nome)}</span><span class="cur-grupo-n">${contagem}</span><span class="spacer"></span><span class="cur-disc-chev">${icone("chevron-down")}</span></summary>
-      ${aberto ? lista() : ""}
-    </details>`;
-  };
-  const cards = grupos.map((g) => {
+  const acoesDisc = (d) => (d ? `<button class="menu-item" data-action="ir-dossie-disc" data-id="${d.id}"><span class="menu-ico">${icone("layout-panel-top")}</span> Abrir painel</button>` : "");
+  const grupoDisc = (nome, cor, d, feitos, total, corpo) => grupo({
+    chave: "d:" + nome, aberta: !curAcFechada.has(nome),
+    cabecalho: cabecalhoDisciplina({ nome, cor, feitos, total, unidade: "tópicos", aberta: !curAcFechada.has(nome), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${nome}` }),
+    corpo,
+  });
+  const porAula = grupos.map((g) => {
     const d = st.disciplinas.find((x) => x.nome === g.disc);
     const cor = d ? store.corDisciplina(d.id) : "var(--muted)";
-    return grupoHTML(g.disc, cor, `${g.itens.length} aula${g.itens.length === 1 ? "" : "s"}`, () => g.itens.map((it) => aulaRow(it, g.disc)).join(""));
+    // D20: por ora a barra mede os TÓPICOS das aulas (na E5 passa a medir as aulas).
+    const ids = new Set(g.itens.flatMap((it) => it.a.topicoIds || []));
+    const tps = st.topicos.filter((t) => ids.has(t.id));
+    return grupoDisc(g.disc, cor, d, tps.filter((t) => t.concluido).length, tps.length, () => g.itens.map((it) => aulaGrupo(it, g.disc)).join(""));
   }).join("");
-  // Modo "por tópico": o inverso do "por aula". As disciplinas seguem a MESMA ordem da outra
-  // visão (a do plano; as que não têm aula vão para o fim) — duas ordens diferentes faziam as
-  // duas abas parecerem telas de apps distintos.
+  // «Ver por tópico» (D9): a linha comum (✓, nome, relevância) com as aulas no detalhe (D15: clicáveis).
   const ordemGrupo = new Map(grupos.map((g, i) => [g.disc, i]));
-  const discsOrdenadas = [...st.disciplinas].sort((a, b) => {
-    const ia = ordemGrupo.has(a.nome) ? ordemGrupo.get(a.nome) : 9999;
-    const ib = ordemGrupo.has(b.nome) ? ordemGrupo.get(b.nome) : 9999;
-    return ia - ib;
-  });
-  const bodyTopico = discsOrdenadas.map((d) => {
+  const discsOrdenadas = [...st.disciplinas].sort((a, b) => (ordemGrupo.has(a.nome) ? ordemGrupo.get(a.nome) : 9999) - (ordemGrupo.has(b.nome) ? ordemGrupo.get(b.nome) : 9999));
+  const aulasDoTop = new Map();
+  for (const a of st.aulas) for (const id of a.topicoIds || []) { if (!aulasDoTop.has(id)) aulasDoTop.set(id, []); aulasDoTop.get(id).push(a); }
+  const porTopico = discsOrdenadas.map((d) => {
     const tps = st.topicos.filter((t) => t.disciplinaId === d.id);
     if (!tps.length) return "";
-    const cor = store.corDisciplina(d.id);
-    const rows = tps.map((t) => {
-      const aulasT = st.aulas.filter((a) => (a.topicoIds || []).includes(t.id));
-      // "Aula 01" existe em toda disciplina: a chip só identifica a aula se disser de onde ela é
-      // quando vier de OUTRA disciplina (o caso que a revisão de vínculos aponta).
-      // Mesma anatomia da outra visão: título em cima, vínculos no bloco recolhido embaixo.
+    const linhas = () => tps.map((t) => {
+      const aulasT = aulasDoTop.get(t.id) || [];
       const chips = aulasT.map((a) => {
         const da = discPorAula.get(a.id);
         const outra = da && da.nome && da.nome !== d.nome;
-        return `<span class="cur-top cur-top-estatico${outra ? " cur-top-fora" : ""}"${outra ? ` data-tip="Esta aula é de ${esc(da.nome)}: vínculo fora da disciplina."` : ""}>${outra ? `<span class="cur-top-disc">${esc(da.nome)}</span>` : ""}<span class="cur-top-nome">${esc(nomeCurtoAula(a, da && da.nome))}</span></span>`;
-      }).join("");
-      return `<div class="cur-aula-row">
-        <div class="cur-aula-head">
-          <div class="cur-aula-titulo">
-            <b class="cur-aula-nome"><button class="lnk cur-top-lnk" data-action="ir-dossie" data-id="${t.id}">${esc(t.nome)}<span class="mapa-abrir-ico">${icone("external-link")}</span></button></b>
-            ${aulasT.length
-              ? `<details class="cur-aula-acc" data-aula-acc="top:${t.id}" ${curTopsAbertos.has("top:" + t.id) ? "open" : ""}>
-                  <summary class="cur-aula-acc-sum">${icone("chevron-down")} <span>${plural(aulasT.length, "aula do cursinho", "aulas do cursinho")}</span></summary>
-                  <div class="cur-aula-tops">${chips}</div>
-                </details>`
-              : `<span class="cur-sem muted small">${icone("link")} sem aula do cursinho: nem todo tópico precisa de uma</span>`}
-          </div>
-        </div>
-      </div>`;
+        const tip = curTipAula(a, da && da.nome, [], []) + (outra ? "\nAula de outra disciplina: vínculo fora da disciplina." : "");
+        return `<button type="button" class="ed-chip-aula${outra ? " is-fora" : ""}" data-action="cur-ir-aula" data-id="${a.id}" data-tip="${esc(tip)}">${esc((outra ? da.nome + ": " : "") + nomeCurtoAula(a, da && da.nome))}</button>`;
+      }).join(" · ");
+      const rv = relNamedValor(t);
+      const rel = rv === "sem" ? `<span class="ed-d-rel"><span class="muted" data-tip="Sem classificação de relevância">—</span></span>` : `<span class="ed-d-rel"><span class="rel-pill relp-${rv}">${esc(relNamedNome(t))}</span></span>`;
+      return linhaTop(t, { detalhe: chips || "sem aula do cursinho", dados: rel });
     }).join("");
-    return grupoHTML(d.nome, cor, `${tps.length} tópico${tps.length === 1 ? "" : "s"}`, rows);
+    return grupoDisc(d.nome, store.corDisciplina(d.id), d, tps.filter((t) => t.concluido).length, tps.length, linhas);
   }).join("");
-  const nomesGrupos = cursinhoView === "aula"
-    ? grupos.map((g) => g.disc)
-    : st.disciplinas.filter((d) => st.topicos.some((t) => t.disciplinaId === d.id)).map((d) => d.nome);
-  const algumGrupoAberto = nomesGrupos.some((n) => !curAcFechada.has(n));
-  // Dois controles com finalidades diferentes: um abre/fecha as DISCIPLINAS (os blocos
-  // coloridos), outro abre/fecha os VÍNCULOS dentro de cada linha. Antes só existia o primeiro,
-  // e para ver os tópicos de 61 aulas era clicar 61 vezes.
-  const idsExpansiveis = cursinhoView === "aula"
-    ? aulas.filter((a) => (a.topicoIds || []).length || (a.assuntos || []).length).map((a) => a.id)
-    : st.topicos.filter((t) => st.aulas.some((a) => (a.topicoIds || []).includes(t.id))).map((t) => "top:" + t.id);
-  const algumTopAberto = idsExpansiveis.some((id) => curTopsAbertos.has(id));
+  // «Fora de qualquer aula» (D21): o cabeçalho comum e as linhas comuns.
+  const foraHTML = cursinhoView === "aula" && soltos.length ? grupo({
+    chave: "solto", aberta: curSoltosAberto, classe: "ed-grupo-solto",
+    cabecalho: cabecalhoDisciplina({ nome: "Fora de qualquer aula", cor: "var(--border-strong)", feitos: soltos.filter((t) => t.concluido).length, total: soltos.length, unidade: "tópicos", aberta: curSoltosAberto, tipContagem: "Tópicos do edital sem aula do cursinho. Nem todo tópico precisa de uma." }),
+    corpo: () => soltos.map((t) => linhaTop(t, { detalhe: esc(discNomeDe(t)) })).join(""),
+  }) : "";
   const vinculosFora = store.vinculosForaDaDisciplina();
   const cursosPendentes = store.cursosDoPlanoNaoMapeados();
-  return `
-    <p class="muted small cursinho-nota">As aulas <b>agrupam os seus tópicos</b> na ordem do cursinho: <b>não criam estrutura nova</b>. Com a base "Cursinho", o app estuda na <b>ordem das aulas</b> (aqui e no Hoje); o conteúdo, o progresso e a cobertura continuam os mesmos do seu edital.</p>
-    <div class="barra-acoes cursinho-barra">
-      <span class="muted small" data-tip="A base de estudo é um ajuste do app inteiro (muda a ordem das sugestões do Hoje): por isso mora em Configurações › Estudo.">Base de estudo: <b>${base === "cursinho" ? "Cursinho (ordem das aulas)" : "Edital (por disciplina)"}</b> <button class="lnk" data-action="ir-config-base">alterar</button></span>
-      <span class="filtro-lbl muted small">Ver por:</span>
-      <span class="seg seg-sm" role="tablist" data-tip="Só muda a forma de ver nesta tela (não altera nada do estudo).">
-        <button class="${cursinhoView === "aula" ? "on" : ""}" data-action="cur-view" data-v="aula">Aula</button>
-        <button class="${cursinhoView === "topico" ? "on" : ""}" data-action="cur-view" data-v="topico">Tópico</button>
-      </span>
-      <span class="spacer"></span>
-      ${nomesGrupos.length ? `<span class="cur-ctrl"><span class="filtro-lbl muted small">Disciplinas:</span><button class="lnk small" data-action="${algumGrupoAberto ? "cur-recolher" : "cur-expandir"}" data-tip-pos="cima-esq" data-tip="${algumGrupoAberto ? "Recolher todas as disciplinas (os blocos coloridos)." : "Abrir todas as disciplinas."}">${algumGrupoAberto ? "recolher" : "expandir"}</button></span>` : ""}
-      ${idsExpansiveis.length ? `<span class="cur-ctrl"><span class="filtro-lbl muted small">${cursinhoView === "aula" ? "Tópicos" : "Aulas"}:</span><button class="lnk small" data-action="${algumTopAberto ? "cur-tops-recolher" : "cur-tops-expandir"}" data-tip-pos="cima-esq" data-tip="${algumTopAberto ? `Recolher os vínculos de todas as ${cursinhoView === "aula" ? "aulas" : "tópicos"}. Sem fechar as disciplinas.` : `Abrir de uma vez os vínculos de todas as ${cursinhoView === "aula" ? "aulas" : "tópicos"}.`}">${algumTopAberto ? "recolher" : "expandir"}</button></span>` : ""}
-      <button class="btn btn-soft btn-sm" data-action="aulas-adicionar" data-tip="Trazer aulas: acrescentar à lista, ou atualizar a grade (comparar e preservar seus ajustes).">${icone("download")} Adicionar aulas</button>
-      <details class="doc-mais ed-barra-mais">
-        <summary class="ed-barra-mais-sum" data-tip-pos="cima-dir" data-tip="Compatibilizar com IA, aula avulsa, revisão de vínculos e limpeza do plano.">${icone("ellipsis")} Mais</summary>
-        <div class="doc-mais-pop" role="menu">
-          <button class="menu-item" data-action="compatibilizar-aulas-ia" data-tip="A IA casa os assuntos das aulas com os tópicos do seu edital (vira sinônimo), sem você marcar um por um. Uma chamada por disciplina: não sai dela."><span class="menu-ico">${icone("bot")}</span> Compatibilizar com IA</button>
-          ${cursosPendentes.length ? `<button class="menu-item" data-action="mapear-cursos" data-tip="Cursos do cursinho que não são disciplina do seu edital: sem ligá-los, os vínculos deles nunca são conferidos."><span class="menu-ico">${icone("shuffle")}</span> Mapear cursos fora do edital (${cursosPendentes.length})</button>` : ""}
-          ${vinculosFora.length ? `<button class="menu-item" data-action="corrigir-vinculos" data-tip="Tira os vínculos que apontam para tópicos de outra disciplina e recasa os assuntos dentro da disciplina da aula."><span class="menu-ico">${icone("link")}</span> Revisar vínculos (${vinculosFora.length} fora da disciplina)</button>` : ""}
-          ${desfazerVinculos ? `<button class="menu-item" data-action="desfazer-vinculos" data-tip="Volta as aulas ao estado anterior à última revisão de vínculos (vale nesta sessão)."><span class="menu-ico">${icone("repeat-2")}</span> Desfazer revisão de vínculos</button>` : ""}
-          <div class="menu-sep"></div>
-          <button class="menu-item menu-item-danger" data-action="limpar-aulas">Limpar plano</button>
-        </div>
-      </details>
-    </div>
-    ${cursinhoView === "aula" ? cards : bodyTopico}
-    ${cursinhoView === "aula" && soltos.length ? `<details class="card cursinho-soltos muted small">
-      <summary class="cursinho-soltos-sum">${icone("pin")} <b>${soltos.length} ${soltos.length === 1 ? "tópico" : "tópicos"} fora de qualquer aula</b>: nem todo tópico do edital precisa de aula do cursinho. ${icone("chevron-down")}</summary>
-      <div class="cursinho-soltos-lista">${soltos.map((t) => `<span class="cur-assunto-chip">${esc(t.nome)}</span>`).join(" ")}</div>
-    </details>` : ""}`;
+  const menu = `<div class="menu-grupo-rotulo">${icone("list-ordered")} Ordem do estudo ${dicaInfo(ORDEM_INFO, { assunto: "a ordem do estudo" })}</div>
+    ${itemMarcado({ rotulo: "Pelo edital", on: base !== "cursinho", acao: "cur-ordem", dados: { v: "edital" } })}
+    ${itemMarcado({ rotulo: "Pelas aulas do cursinho", on: base === "cursinho", acao: "cur-ordem", dados: { v: "cursinho" } })}
+    <div class="menu-sep"></div>
+    <button class="menu-item" data-action="compatibilizar-aulas-ia"><span class="menu-ico">${icone("bot")}</span> Compatibilizar com IA</button>
+    ${cursosPendentes.length ? `<button class="menu-item" data-action="mapear-cursos"><span class="menu-ico">${icone("shuffle")}</span> Mapear cursos fora do edital (${cursosPendentes.length})</button>` : ""}
+    ${vinculosFora.length ? `<button class="menu-item" data-action="corrigir-vinculos"><span class="menu-ico">${icone("link")}</span> Revisar vínculos (${vinculosFora.length} fora da disciplina)</button>` : ""}
+    ${desfazerVinculos ? `<button class="menu-item" data-action="desfazer-vinculos"><span class="menu-ico">${icone("repeat-2")}</span> Desfazer revisão de vínculos</button>` : ""}
+    <div class="menu-sep"></div>
+    <button class="menu-item menu-item-danger" data-action="limpar-aulas"><span class="menu-ico">${icone("x")}</span> Limpar plano</button>`;
+  const barra = barraControles({
+    classe: "cursinho-barra",
+    esquerda: `<span class="seg seg-sm" role="tablist" aria-label="Ver o plano por">
+        <button class="${cursinhoView === "aula" ? "on" : ""}" data-action="cur-view" data-v="aula" role="tab" aria-selected="${cursinhoView === "aula"}">Aula</button>
+        <button class="${cursinhoView === "topico" ? "on" : ""}" data-action="cur-view" data-v="topico" role="tab" aria-selected="${cursinhoView === "topico"}">Tópico</button>
+      </span>${dicaInfo(CUR_INFO, { assunto: "o plano do cursinho" })}`,
+    direita: `<span class="cur-tudo-slot">${curBotaoTudoHTML(curEstadoTudo(st, store))}</span>
+      <button class="btn btn-soft btn-sm" data-action="aulas-adicionar">${icone("download")} Adicionar aulas</button>
+      ${menuMais({ rotulo: "Mais ações do plano do cursinho", itens: menu })}`,
+  });
+  return `${barra}<div class="ed-lista cur-lista">${cursinhoView === "aula" ? porAula + foraHTML : porTopico}</div>`;
 }
 
 export default function renderEdital(root, app) {
@@ -2260,6 +2229,15 @@ export default function renderEdital(root, app) {
   // Conteúdo adiado dos <details> fechados (grupos, tópicos e menu de cada aula): entra ao abrir.
   // O callback lembra o estado também dos <details> que só entraram depois (aula de um grupo
   // aberto agora não tem os ouvintes presos abaixo, que só pegam o que já estava no DOM).
+  // F73: grupos das peças (disciplina, aula, «Fora de qualquer aula») abrem e fecham sem refazer a
+  // tela; o estado fica lembrado, e o rótulo do «Expandir / Recolher tudo» acompanha.
+  ligarGrupos(root, (chave, aberta) => {
+    if (chave.startsWith("d:")) { const n = chave.slice(2); if (aberta) curAcFechada.delete(n); else curAcFechada.add(n); }
+    else if (chave.startsWith("a:")) { const id = chave.slice(2); if (aberta) curTopsAbertos.add(id); else curTopsAbertos.delete(id); }
+    else if (chave === "solto") curSoltosAberto = aberta;
+    const slot = root.querySelector(".cur-tudo-slot");
+    if (slot) slot.innerHTML = curBotaoTudoHTML(curEstadoTudo(store.get(), store));
+  });
   ligarAdiados(root, (det) => {
     const aula = det.getAttribute("data-aula-acc");
     if (aula) { if (det.open) curTopsAbertos.add(aula); else curTopsAbertos.delete(aula); }
@@ -2536,6 +2514,31 @@ export default function renderEdital(root, app) {
       app.refresh();
     },
     "cur-tops-recolher": () => { curTopsAbertos.clear(); app.refresh(); },
+    // D7: um só «Expandir / Recolher tudo». Com mais de MUITAS_AULAS aulas, o 1º clique abre as
+    // disciplinas e o 2º, as aulas (60 aulas abertas de uma vez viram paredão).
+    "cur-tudo": () => {
+      const e = curEstadoTudo(st, store);
+      if (e.tudoAberto) { e.grupos.forEach((g) => curAcFechada.add(g)); curTopsAbertos.clear(); curSoltosAberto = false; }
+      else if (!e.discsAbertas && e.aulasExp.length > MUITAS_AULAS) e.grupos.forEach((g) => curAcFechada.delete(g));
+      else { e.grupos.forEach((g) => curAcFechada.delete(g)); e.aulasExp.forEach((id) => curTopsAbertos.add(id)); }
+      app.refresh();
+    },
+    // A22: «Ordem do estudo» no ··· do cursinho (a mesma escolha de Configurações › Estudo).
+    "cur-ordem": (el) => { store.setBaseEstudo(el.getAttribute("data-v")); toast(el.getAttribute("data-v") === "cursinho" ? "O Hoje passa a sugerir pela ordem das aulas." : "O Hoje passa a sugerir pela ordem do edital."); app.refresh(); },
+    // D15: a aula no detalhe do tópico leva a ela em «Ver por aula», aberta e destacada.
+    "cur-ir-aula": (el) => {
+      const id = el.getAttribute("data-id");
+      const a = st.aulas.find((x) => x.id === id); if (!a) return;
+      const d = store.disciplinaDePlano().get(id);
+      cursinhoView = "aula"; curAcFechada.delete(d && d.nome ? d.nome : "Sem disciplina"); curTopsAbertos.add(id);
+      app.refresh();
+      requestAnimationFrame(() => {
+        const alvo = document.querySelector(`[data-ed-grupo="a:${CSS.escape(id)}"], .ed-linha[data-aula-id="${CSS.escape(id)}"]`);
+        if (!alvo) return;
+        alvo.scrollIntoView({ block: "center", behavior: "smooth" });
+        alvo.classList.add("disc-foco"); setTimeout(() => alvo.classList.remove("disc-foco"), 1600);
+      });
+    },
     "dossie-expandir": () => { st.disciplinas.forEach((d) => dossieAcAberta.add(d.id)); app.refresh(); },
     "dossie-recolher": () => { dossieAcAberta.clear(); app.refresh(); },
     "ir-config-base": () => app.navigate("config"),
@@ -2712,16 +2715,27 @@ function fecharHoverPreview() {
   clearTimeout(hoverTimerEd);
   if (hoverCardEl) hoverCardEl.classList.remove("on");
 }
+// F73 (D16): por DELEGAÇÃO na raiz, para valer também nas linhas que entram depois (corpo adiado
+// dos grupos) e no cursinho (`.ed-hover-top .ed-l-nome`).
+const SEL_HOVER = ".ed-top-link[data-id], .ed-hover-top .ed-l-nome[data-id]";
 function ligarHoverPreview(root, store) {
   if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return; // só desktop/mouse
-  root.querySelectorAll(".ed-top-link[data-id]").forEach((el) => {
-    el.addEventListener("mouseenter", () => {
+  root.__hoverStore = store;
+  if (!root.__hoverLigado) {
+    root.__hoverLigado = true;
+    root.addEventListener("mouseover", (e) => {
+      const el = e.target.closest?.(SEL_HOVER);
+      if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
       clearTimeout(hoverTimerEd);
-      hoverTimerEd = setTimeout(() => mostrarHoverTopico(el, store), 350);
+      hoverTimerEd = setTimeout(() => mostrarHoverTopico(el, root.__hoverStore), 350);
     });
-    el.addEventListener("mouseleave", fecharHoverPreview);
-    el.addEventListener("click", fecharHoverPreview); // navega e destrói a âncora
-  });
+    root.addEventListener("mouseout", (e) => {
+      const el = e.target.closest?.(SEL_HOVER);
+      if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
+      fecharHoverPreview();
+    });
+    root.addEventListener("click", (e) => { if (e.target.closest?.(SEL_HOVER)) fecharHoverPreview(); }); // navega e destrói a âncora
+  }
   // Globais UMA vez só: `ligarHoverPreview` roda a cada render do Edital, e o listener de
   // scroll era reempilhado em todos eles (vazamento).
   if (hoverGlobaisLigados) return;

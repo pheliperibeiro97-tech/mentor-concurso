@@ -1,5 +1,6 @@
 // Planejamento: ciclo de aprendizado + tarefas/trilhas + próximas revisões.
 import { bindActions, toast, header, vazio, confirmar, escolher, imprimir, ligarDropZone, focarItem, iconImprimir, abrirJanelaFluxo, plural, skeletonDoc, md, dicaArquivo, textoComLinks, dicaInfo } from "../ui.js";
+import { checkConcluido } from "../componentes.js"; // F73 (A6): o ✓ único do app
 import { esc, fmtData, fmtMin, todayISO, daysBetween, addDays, weekdayISO, DIAS_SEMANA, DIAS_SEMANA_CURTO, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
@@ -697,12 +698,13 @@ export default function renderPlanejamento(root, app) {
     },
   });
 
+  // F73 (A6): o ✓ é o checkConcluido (botão), não mais a caixa nativa: clique, não «change».
   root.querySelectorAll('[data-action="toggle-miss"]').forEach((el) =>
-    el.addEventListener("change", () => store.toggleMissao(el.getAttribute("data-id")))
+    el.addEventListener("click", () => store.toggleMissao(el.getAttribute("data-id")))
   );
   // Checkboxes da grade da semana: tarefa datada (missao) ou ocorrência de rotina.
   root.querySelectorAll('[data-action="toggle-dia-item"]').forEach((el) =>
-    el.addEventListener("change", () => {
+    el.addEventListener("click", () => {
       const id = el.getAttribute("data-id");
       if (el.getAttribute("data-tipo") === "rotina") store.toggleRotinaFeita(id, el.getAttribute("data-data"));
       else store.toggleMissao(id);
@@ -779,6 +781,7 @@ export default function renderPlanejamento(root, app) {
   });
   if (focoDiaItem) { const alvo = root.querySelector(`.semana-lista .missao-check[data-id="${focoDiaItem}"]`); focoDiaItem = null; alvo?.focus(); }
   // Teclado: Alt+↑ / Alt+↓ numa tarefa com dia muda a ordem dentro do dia.
+  root.querySelectorAll('.semana-lista .missao-check.tem-atalho').forEach((cb) => cb.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown"));
   root.querySelectorAll('.semana-lista .missao-check[aria-keyshortcuts]').forEach((cb) =>
     cb.addEventListener("keydown", (e) => {
       if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
@@ -2000,7 +2003,7 @@ function depoisDaSemanaHTML(st, semana) {
   const li = (m) => {
     const [, mm, dd] = m.data.split("-");
     // Auditoria F70–F72 (L11): as mesmas ações essenciais da semana — concluir e escolher outro dia.
-    return `<li class="plan-depois-it" data-foco-id="${m.id}"><input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" aria-label="Concluir: ${esc(m.titulo)}" /><span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}<span class="plan-depois-acoes"><button class="mover-btn miss-agendar" data-action="agendar-miss" data-id="${m.id}" data-tip="Escolher outro dia" aria-label="Escolher outro dia: ${esc(m.titulo)}">${icone("calendar-plus")}</button><button class="mover-btn mover-del" data-action="del-miss" data-id="${m.id}" data-tip="Remover tarefa" aria-label="Remover a tarefa">${icone("x")}</button></span></li>`;
+    return `<li class="plan-depois-it" data-foco-id="${m.id}">${checkConcluido({ on: false, rotulo: m.titulo, acao: "toggle-miss", dados: { id: m.id }, classe: "missao-check" })}<span class="plan-depois-dia">${DIAS_SEMANA_CURTO[weekdayISO(m.data)]} ${dd}/${mm}</span><span class="plan-depois-tit">${esc(m.titulo)}</span>${m.estimMin ? `<span class="plan-depois-min">${fmtMin(m.estimMin)}</span>` : ""}<span class="plan-depois-acoes"><button class="mover-btn miss-agendar" data-action="agendar-miss" data-id="${m.id}" data-tip="Escolher outro dia" aria-label="Escolher outro dia: ${esc(m.titulo)}">${icone("calendar-plus")}</button><button class="mover-btn mover-del" data-action="del-miss" data-id="${m.id}" data-tip="Remover tarefa" aria-label="Remover a tarefa">${icone("x")}</button></span></li>`;
   };
   const resto = itens.length - DEPOIS_MAX;
   return `<section class="plan-depois" aria-labelledby="plan-depois-h">
@@ -2157,7 +2160,7 @@ function diaItemHTML(st, it, diasMover, ordem = null) {
        </details>`;
   return `<li class="dia-item m-${cls} ${it.concluida ? "feito" : ""} ${arrastavel ? "arrastavel" : ""}" data-id="${it.id}" ${arrastavel ? `draggable="true"` : ""}>
     ${arrastavel ? `<span class="dia-grip" data-tip="${ordem ? "Arraste para mudar a ordem no dia ou para outro dia. Teclado: Alt+↑ / Alt+↓" : "Arraste para outro dia"}" aria-hidden="true">${icone("grip-vertical")}</span>` : `<span class="dia-grip-vazio" aria-hidden="true"></span>`}
-    <label class="dia-chk"><input type="checkbox" class="missao-check" data-action="toggle-dia-item" data-tipo="${it.tipo}" data-id="${it.id}" data-data="${it.data}" ${ordem && ordem.total > 1 ? `aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-ordem="${ordem.pos}/${ordem.total}"` : ""} ${it.concluida ? "checked" : ""} aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}" /></label>
+    <span class="dia-chk">${checkConcluido({ on: !!it.concluida, rotulo: it.titulo, acao: "toggle-dia-item", dados: { tipo: it.tipo, id: it.id, data: it.data, ...(ordem && ordem.total > 1 ? { ordem: `${ordem.pos}/${ordem.total}` } : {}) }, classe: "missao-check" + (ordem && ordem.total > 1 ? " tem-atalho" : "") })}</span>
     <span class="dia-item-corpo"><span class="dia-item-txt">${esc(it.titulo)}</span>${meta ? `<span class="dia-item-meta">${meta}</span>` : ""}${it.comentario ? notaHTML(it, missComentAberto.has(it.id)) : ""}</span>
     ${acoes}
   </li>`;
@@ -2239,7 +2242,7 @@ function missoesHTML(st, missoes, sortMode) {
       const arrastavel = podeReordenar;
       return `<li class="missao-item m-${cls} ${arrastavel ? "arrastavel" : ""}" data-id="${m.id}" data-foco-id="${m.id}" ${arrastavel ? `draggable="true"` : ""}>
         ${arrastavel ? `<span class="dia-grip miss-grip" tabindex="0" role="button" data-id="${m.id}" data-tip="Arraste para reordenar (ou use as setas do teclado)" aria-label="Reordenar ${esc(m.titulo)}: setas para cima e para baixo">${icone("grip-vertical")}</span>` : ""}
-        <input type="checkbox" class="missao-check" data-action="toggle-miss" data-id="${m.id}" ${m.concluida ? "checked" : ""} aria-label="${m.concluida ? "Reabrir" : "Concluir"}: ${esc(m.titulo)}" />
+        ${checkConcluido({ on: !!m.concluida, rotulo: m.titulo, acao: "toggle-miss", dados: { id: m.id }, classe: "missao-check" })}
         <div class="missao-corpo">
           <div class="missao-titulo-linha">
             <span class="missao-titulo ${m.concluida ? "feito" : ""}">${esc(m.titulo)}</span>

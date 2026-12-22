@@ -9,7 +9,7 @@ import fs from "node:fs";
 
 export const TOLERANCIA_PX = 1;
 // Recipientes da tela Edital hoje; as peças da E1 (`ed-cab`, `ed-linha`, `ed-barra`) entram aqui.
-export const RECIPIENTES_EDITAL = [".ed-barra", ".ed-semclass", ".ed-disc-sum", ".ed-tab tbody tr", ".cur-ctrl", ".cur-aula-head", ".ddx-disc-tit", ".ddx-head", ".cur-disc-h", ".ed-cab", ".ed-linha", ".ed-barra-73"];
+export const RECIPIENTES_EDITAL = [".ed-barra", ".ed-semclass", ".ed-disc-sum", ".ed-tab tbody tr", ".cur-ctrl", ".cur-aula-head", ".ddx-disc-tit", ".ddx-head", ".cur-disc-h", ".ed-cab", ".ed-cab-tog", ".ed-linha", ".ed-barra-73", ".ed-barra-esq", ".ed-barra-dir"];
 
 // Devolve [{ recipiente, indice, itens: [{ txt, dy }], pior }] com dy em px (positivo = abaixo da mediana).
 export async function medirRegua(page, seletores = RECIPIENTES_EDITAL) {

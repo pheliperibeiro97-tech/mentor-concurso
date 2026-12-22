@@ -56,12 +56,12 @@ const textosRuins = (p) => p.evaluate(() => {
   ok("N5: trocar de vista pelo clique não deixa o balão preso", (await balao(p)) === "", await balao(p));
   // Clique com o mouse parado em cima: a tela é refeita sob ele, e o hover não pode abrir o balão.
   await p.locator('[data-action="modo-cursinho"]').first().click(); await p.mouse.move(5, 890); await p.waitForTimeout(500);
-  const bt = p.locator('[data-action="cur-tops-expandir"], [data-action="cur-tops-recolher"]').first();
+  const bt = p.locator('[data-action="modo-estrutura"]').first();
   const bb = await bt.boundingBox(); const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
   await p.mouse.move(cx, cy); await p.waitForTimeout(500); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(900);
   ok("N5: clicar e deixar o mouse parado não abre o balão do botão usado", (await balao(p)) === "", await balao(p));
   await p.mouse.move(5, 890); await p.waitForTimeout(300);
-  const bt2 = p.locator('[data-action="cur-tops-expandir"], [data-action="cur-tops-recolher"]').first();
+  const bt2 = p.locator('[data-action="modo-estrutura"]').first();
   const b2 = await bt2.boundingBox(); await p.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await p.waitForTimeout(700);
   ok("N5: o hover volta a abrir o balão quando o mouse sai e volta", (await balao(p)) !== "");
   await p.mouse.move(5, 890); await p.locator('[data-action="modo-estrutura"]').first().click(); await p.mouse.move(5, 890); await p.waitForTimeout(400);
