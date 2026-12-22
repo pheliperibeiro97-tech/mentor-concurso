@@ -347,3 +347,24 @@ export function caminhoHTML(niveis) {
     return el + (ultimo ? "" : `<span class="ed-caminho-sep" aria-hidden="true">${icone("chevron-right")}</span>`);
   }).join("")}</nav>`;
 }
+
+// ---- Impressão por vista (F73 E7: A23, D22, N15, N28) ----------------------------------------------
+// Cada vista imprime o que mostra, com o filtro e a ordem da tela. Uma seção por disciplina; o título e as
+// cinco primeiras linhas não se separam numa quebra de página (a lista longa não corta a disciplina logo
+// no começo). As células são texto puro: o papel sai claro em qualquer tema.
+export const PRINT_CHK = (on) => `<span class="print-chk${on ? " on" : ""}" aria-label="${on ? "concluído" : "pendente"}">${on ? "✓" : ""}</span>`;
+export function printTabela({ colunas, linhas }) {
+  if (!linhas.length) return "";
+  const th = colunas.map((c) => `<th${c.n ? ' class="n"' : ""}${c.w ? ` style="width:${c.w}"` : ""}>${esc(c.rot)}</th>`).join("");
+  const tr = (cels) => `<tr>${cels.map((c, i) => `<td${colunas[i] && colunas[i].n ? ' class="n"' : ""}>${c}</td>`).join("")}</tr>`;
+  const ini = linhas.slice(0, 5).map(tr).join(""), resto = linhas.slice(5).map(tr).join("");
+  return `<table class="print-tab"><thead><tr>${th}</tr></thead><tbody class="print-ini">${ini}</tbody>${resto ? `<tbody>${resto}</tbody>` : ""}</table>`;
+}
+export function printSecao(titulo, meta, corpo) {
+  return `<section class="print-disc"><h2>${esc(titulo)}${meta ? ` <span class="print-meta">${esc(meta)}</span>` : ""}</h2>${corpo || `<p class="print-meta">Sem tópicos.</p>`}</section>`;
+}
+// A linha que diz o recorte impresso (filtro e ordem), para o papel explicar a si mesmo.
+export function printRecorte(partes) {
+  const p = partes.filter(Boolean);
+  return p.length ? `<p class="print-recorte">${esc(p.join(" · "))}</p>` : "";
+}

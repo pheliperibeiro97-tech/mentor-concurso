@@ -11549,3 +11549,40 @@ button.sc-pilar:hover { background: var(--surface-2); }
 .cd-campo { display: flex; flex-direction: column; gap: 4px; }
 .cd-rot { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-2); }
 .cd-input { width: 100%; box-sizing: border-box; }
+
+/* ===== Frente 73, E7: janelas restantes, estados vazios e impressão por vista ===== */
+/* A18: a escolha «por frase · por item numerado» no topo da revisão, com o «i». */
+.pv-modo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.pv-modo .seg > button { white-space: nowrap; }
+.add-edital-desc .info-dica, .oficial-desc .info-dica, .cursinho-card p .info-dica { vertical-align: middle; }
+/* N11: lacunas da comparação com o edital oficial, com os botões alinhados à direita. */
+.oficial-lac { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; }
+.oficial-lac-acoes { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) {
+  .oficial-lac { grid-template-columns: minmax(0, 1fr); }
+  .oficial-lac-acoes { justify-content: flex-start; }
+  .pv-modo .seg { display: flex; width: 100%; }
+  .pv-modo .seg > button { flex: 1 1 0; white-space: normal; min-height: 40px; }
+}
+/* N31: o vazio do app dentro da lista (filtro sem resultado, cursinho sem aulas). */
+.ed-vazio-wrap { margin: 4px 0 8px; }
+.ed-vazio-wrap .empty { padding: 36px 20px; }
+.ed-vazio-wrap .empty-sub { max-width: 520px; margin-left: auto; margin-right: auto; }
+/* N31: lendo um PDF de aulas, o esqueleto no lugar da caixa. */
+.aulas-lendo { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; background: var(--surface); }
+/* Painel: «Imprimir» no título; no celular, só o ícone (como no Edital). */
+@media (max-width: 560px) {
+  .ddx-titulo-linha > .ddx-imprimir-painel.ddx-imprimir-painel { display: inline-flex; }
+}
+@media print {
+  #print-area .print-recorte { font-size: var(--fs-xs); color: #444; margin: -6px 0 10px; }
+  #print-area .print-disc > h2 { break-after: avoid; page-break-after: avoid; }
+  #print-area .print-disc > h2 .print-meta { font-weight: 400; font-size: var(--fs-xs); margin-left: 6px; }
+  #print-area table.print-tab tbody.print-ini { break-inside: avoid; page-break-inside: avoid; }
+  #print-area table.print-tab tr { break-inside: avoid; page-break-inside: avoid; }
+  #print-area table.print-tab thead { display: table-header-group; }
+  #print-area .print-chk { display: inline-block; width: 11px; height: 11px; border: 1px solid #666; border-radius: 3px; font-size: 9px; line-height: 10px; text-align: center; vertical-align: -1px; }
+  #print-area .print-cartoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; break-inside: avoid; }
+  #print-area .print-cartao { display: flex; flex-direction: column; gap: 1px; border: 1px solid #bbb; border-radius: 6px; padding: 6px 10px; }
+  #print-area .print-cartao b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+}

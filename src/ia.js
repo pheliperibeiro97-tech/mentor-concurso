@@ -51,6 +51,13 @@ export function tituloPt(s) {
   });
 }
 
+// E7 (A18): quantos itens numerados («1.», «2)», «1.2.») começam um tópico no texto. Com 3 ou mais, a
+// revisão abre em «um tópico por item numerado». O número tem de vir antes de uma maiúscula, para «arts. 1º a
+// 12» e números soltos não contarem.
+export function contarItensNumerados(texto) {
+  return (String(texto || "").match(/(?:^|\s)\(?\d{1,3}(?:\.\d{1,3})?[).]\s+(?=[A-ZÀ-Ý])/gm) || []).length;
+}
+
 // `porItem`: cada item NUMERADO do edital vira UM tópico, com a numeração preservada
 // ("(39) Propriedade · Função social · …"). Sem ele (padrão), o item é fatiado frase a
 // frase — bom para edital em texto corrido, ruim para edital numerado.
@@ -68,7 +75,9 @@ export function separarEdital(texto, { porItem = false } = {}) {
   let linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
 
   // Abreviações que NÃO encerram um tópico (evitam corte errado em ". ").
-  const ABREV = /(?:art|arts|inc|al|cap|caps|n|nº|lei|dec|del|ec|cf|cc|cpc|clt|stf|stj|tst|res|súm|sum|fig|pág|pag|sec|seç|tit|liv|par|vol|obs)$/i;
+  // A palavra INTEIRA (com um parêntese antes, se houver): sem a âncora no começo, «nacional», «penal» e
+  // «servidores» casavam com «al» e «res», e «Sistema tributário nacional. Limitações…» não era separado.
+  const ABREV = /^\(?(?:art|arts|inc|al|cap|caps|n|nº|lei|dec|del|ec|cf|cc|cpc|clt|stf|stj|tst|res|súm|sum|fig|pág|pag|sec|seç|tit|liv|par|vol|obs)$/i;
 
   const pareceCabecalho = (l) => {
     // Nome de disciplina não termina em ponto. Sem esta trava, a última linha de um item que

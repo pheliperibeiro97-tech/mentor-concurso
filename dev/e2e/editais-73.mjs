@@ -54,3 +54,29 @@ export function montarGrande() {
   });
   st.setConfig({});
 }
+
+// E7 (A18): os três tipos de texto do «Adicionar ao edital». Numerado: cada item é um ponto do edital.
+// Corrido: frases soltas. Misto: uma disciplina de cada jeito.
+export const TEXTO_NUMERADO = `DIREITO CIVIL
+1. Pessoas naturais. Capacidade. Direitos da personalidade.
+2. Pessoas jurídicas. Constituição. Desconsideração da personalidade jurídica.
+3. Bens. Classificação. Bens públicos.
+4. Negócio jurídico. Defeitos. Invalidade.
+DIREITO PENAL
+1. Aplicação da lei penal. Tempo e lugar do crime.
+2. Crime. Tipicidade. Ilicitude. Culpabilidade.
+3. Concurso de pessoas. Autoria e participação.`;
+export const TEXTO_CORRIDO = `DIREITO ADMINISTRATIVO
+Princípios da administração pública. Atos administrativos. Licitações e contratos. Servidores públicos.
+DIREITO CONSTITUCIONAL
+Direitos fundamentais. Organização do Estado. Controle de constitucionalidade.`;
+export const TEXTO_MISTO = `DIREITO TRIBUTÁRIO
+Sistema tributário nacional. Limitações ao poder de tributar. Impostos da União.
+DIREITO EMPRESARIAL
+1. Empresário. Registro. Escrituração.
+2. Sociedades. Tipos societários. Desconsideração.
+3. Títulos de crédito. Letra de câmbio. Cheque.`;
+export const TEXTO_OFICIAL = `DIREITO CIVIL
+Pessoas naturais; Prescrição e decadência; Contratos em espécie; Direito de família
+DIREITO PENAL
+Teoria do crime; Penas; Crimes contra a pessoa`;
