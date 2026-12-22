@@ -1,6 +1,7 @@
 // Tela Edital: gerenciar disciplinas, tópicos e destaques a qualquer momento
 // (o onboarding monta a estrutura inicial; aqui você acrescenta/edita depois).
 import { ligarFila, avisoClassificacoes } from "../fila-confirmar.js";
+import { abrirRelevancia, textoProgressoMentor } from "./relevancia-janela.js";
 import { ICO_MET, bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo, dicaInfo, campoEscolhaHTML, iconImprimir } from "../ui.js";
 import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
@@ -116,109 +117,6 @@ export function aplicarRelNamed(store, id, val) {
   if (!n || n.v === "sem") store.setRelevancia(id, { peso: 0, maisCai: false });
   else if (n.v === "nd") store.setRelevancia(id, { peso: 0, maisCai: false, naoCai: true });
   else store.setRelevancia(id, { peso: n.peso, maisCai: true });
-}
-
-// Painel de SUGESTÃO de relevância por IA: Fonte B (provas importadas) e Fonte C (web).
-// São estimativas — o usuário confere e aplica (mensagem reforça importar provas).
-function sugIAHTML(store, carregando = "", rel = null) {
-  const st = store.get();
-  const nProvas = st.questoes.filter((q) => q.provaId).length;
-  const conc = st.concurso;
-  const alvo = conc ? [conc.banca, conc.cargo].filter(Boolean).join(" · ") : "";
-  return `<div class="card sug-rel">
-    <div class="plano-h"><span class="orb orb-sm" aria-hidden="true"></span><h2>Sugerir relevância</h2><span class="muted small">pesquisa</span></div>
-    <p class="muted small">Aqui a IA <b>sugere</b> quais temas mais caem. São <b>estimativas conforme a pesquisa: confira antes de aplicar</b> (o Mentor sugere, você decide). Para o <b>melhor resultado</b>, importe suas <b>provas anteriores</b> em Questões ▸ "De uma prova anterior".</p>
-    <div class="barra-acoes u-mb-8">
-      <button class="btn ${nProvas ? "btn-primary" : "btn-ghost"} btn-sm" data-action="sug-provas" ${carregando || !nProvas ? "disabled" : ""} data-tip="${nProvas ? `Analisa as ${nProvas} questões das suas provas importadas (incidência real).` : "Importe provas anteriores para usar esta opção."}">${carregando === "provas" ? "Analisando…" : `Pelas minhas provas (${nProvas})`}</button>
-      <button class="btn btn-ghost btn-sm" data-action="sug-web" ${carregando ? "disabled" : ""} data-tip="Pesquisa na web o 'raio-x' da banca/cargo${alvo ? ` (${esc(alvo)})` : ""} e estima a relevância, com fontes.">${carregando === "web" ? "Pesquisando…" : "Pesquisar na web"}</button>
-      ${store
-        .materiaisComIncidencia()
-        .map(
-          (m) =>
-            `<button class="btn btn-ghost btn-sm" data-action="sug-material" data-id="${m.id}" ${carregando ? "disabled" : ""} data-tip="Lê a estatística de incidência que já está dentro deste material (${m.n} disciplinas) e converte em nível de relevância. Não usa IA nem internet.">${carregando === "material" ? "Lendo…" : `De “${esc(m.titulo)}”`}</button>`
-        )
-        .join("")}
-    </div>
-    ${!nProvas ? `<p class="muted small u-m-0 u-mb-4">${icone("bar-chart-3")} Você ainda não importou provas: a opção pelas suas provas (a mais confiável) aparece depois da primeira importação.</p>` : ""}
-    ${rel && !rel.itens.length ? `<div class="muted small u-mt-12">A pesquisa não retornou sugestões aplicáveis aos seus tópicos.${rel.fonte === "web" ? " Defina a banca e o cargo do concurso para melhorar a busca." : ""}</div>` : ""}
-  </div>`;
-}
-// SUGESTÃO DE RELEVÂNCIA na revisão em lote (v0.23): tópico, a mudança por NÍVEL («Média 40% →
-// Alta 70%»), a origem (tema/prova/web) e a confiança. Baixar a relevância começa de fora e,
-// se marcado, a linha diz que baixa. Temas do material sem tópico no edital = grupo travado.
-const relNivelTxt = (peso, t) => (peso > 0 ? `${relNamedNome({ peso })} ${peso}%` : t ? relNamedNome(t) : "sem classificação");
-function itensSugRel(store, r) {
-  const st = store.get();
-  const discDe = (id) => { const t = st.topicos.find((x) => x.id === id); const d = t && st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : "Sem disciplina"; };
-  return [
-    ...r.itens.map((it) => ({ ...it, _disc: discDe(it.topicoId) })),
-    ...(r.naoEncontrados || []).map((n) => ({ _sem: true, nome: n })),
-  ];
-}
-function adSugRel(store, r, estado) {
-  const topDe = (x) => (x && x.topicoId ? store.get().topicos.find((t) => t.id === x.topicoId) : null);
-  const temOficial = !!store.coberturaOficial();
-  const cabec =
-    r.fonte === "provas"
-      ? `Pelas suas provas (${plural(r.total || 0, "questão analisada", "questões analisadas")}): a relevância é a participação do tema na prova.`
-      : r.fonte === "material"
-        ? `De “${esc(r.titulo)}”: o percentual é a fatia do tema dentro da disciplina; o nível vem do acumulado (primeiros 50% = 95, até 75% = 70, até 90% = 40, resto = 15).`
-        : `Pela web: estimativa. Confira nas fontes.`;
-  const fontes = r.fonte === "web" && (r.fontesWeb || []).length
-    ? ` Fontes: ${r.fontesWeb.map((f) => `<a href="${esc(urlSegura(f.uri) || "#")}" target="_blank" rel="noopener">${esc(f.titulo)} ${icone("external-link")}</a>`).join(" · ")}`
-    : "";
-  return {
-    singular: "tópico", plural: "tópicos", verbo: "Aplicar", masc: true,
-    titulo: (x) => x.nome,
-    travado: (x) => (x._sem ? "sem tópico correspondente no seu edital" : ""),
-    alertaNaLinha: false,
-    atencao: (x) => (!x._sem && /baixa/i.test(x.confianca || "") ? "confiança baixa" : ""),
-    // «Não cai» escolhido por você começa de fora: a sugestão não desfaz uma decisão sua.
-    foraInicial: (x) => x._sem || !(x.pesoSugerido > (x.atual || 0)) || estadoRelevancia(topDe(x)) === "naoCai",
-    grupo: (x) => (x._sem ? { chave: "~sem", rotulo: "Temas sem tópico no seu edital", ordem: 99 } : { chave: x._disc, rotulo: x._disc, ordem: 0 }),
-    resumoGrupo: (incl, todos) => (todos[0] && todos[0]._sem ? `${todos.length} · defina à mão, no tópico certo` : `${todos.length}`),
-    legenda: () => `${cabec}${fontes} Vem marcado o que AUMENTA a relevância.`,
-    ferramentas: () => [
-      temOficial ? `<button type="button" class="btn btn-ghost btn-sm${estado.dividir ? " on" : ""}" data-action="sug-dividir" aria-pressed="${!!estado.dividir}" data-tip="Quando um item do edital oficial virou vários tópicos seus, divide a relevância entre eles (não infla a soma).">${icone("scale")} Dividir no mesmo item do edital</button>` : "",
-      r.fonte === "web" ? `<button type="button" class="btn btn-ghost btn-sm" data-action="sug-imprimir" data-tip="Documento com a tabela, o detalhamento e as fontes: imprima ou salve em PDF.">${icone("printer")} Imprimir</button>` : "",
-    ].join(""),
-    rotuloPe: (n) => (n ? `Aplicar relevância a ${plural(n, "tópico", "tópicos")}` : "Aplicar"),
-    linha: (x, i, { modo, pv }) => {
-      if (x._sem) return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}<p class="pv-ju-efeito">Ou o edital não tem esse tema, ou ele está repartido em vários itens. Defina a relevância à mão, no tópico certo.</p>`;
-      const dentro = !pv.fora.has(i);
-      const atual = x.atual || 0, novo = x.pesoSugerido;
-      const t = topDe(x);
-      const atualTxt = relNivelTxt(atual, atual > 0 ? null : t);
-      const decidiu = estadoRelevancia(t) === "naoCai" ? " Você marcou este tópico como Não cai." : "";
-      const origem = x.tema ? `<span class="pv-chip">de “${esc(x.tema)}”${x.pct != null ? ` · ${String(x.pct).replace(".", ",")}%` : ""}</span>` : "";
-      const nq = x.n != null ? `<span class="pv-chip">${plural(x.n, "questão", "questões")}</span>` : "";
-      const conf = x.confianca && !/baixa/i.test(x.confianca) ? `<span class="pv-chip">confiança ${esc(x.confianca)}</span>` : ""; // baixa já vem no alerta
-      const efeito = (!dentro ? `Desmarcado: fica em ${atualTxt}.` : novo > atual ? `Sobe de ${atualTxt} para <b>${relNivelTxt(novo)}</b>.` : novo < atual ? `<b>Baixa</b> de ${atualTxt} para ${relNivelTxt(novo)}.` : `Fica igual (${relNivelTxt(novo)}).`) + decidiu;
-      return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}
-        ${origem || nq || conf ? `<div class="pv-meta">${origem}${nq}${conf}</div>` : ""}
-        <p class="pv-ju-efeito">${efeito}</p>`;
-    },
-    editor: null,
-  };
-}
-// Documento imprimível (→ PDF pelo navegador) com o resumo da pesquisa de relevância.
-function printSugRel(r) {
-  const linhas = r.itens
-    .map((it) => `<tr><td>${esc(it.nome)}</td><td style="text-align:right">${it.pesoSugerido}%</td><td>${it.confianca ? esc(it.confianca) : '<span class="sem-dado">Sem dado</span>'}</td></tr>`)
-    .join("");
-  const tabela = `<table class="tabela"><thead><tr><th>Tópico</th><th style="text-align:right">Relevância estimada</th><th>Confiança</th></tr></thead><tbody>${linhas}</tbody></table>`;
-  const fontes = (r.fontesWeb || []).length
-    ? `<ul>${r.fontesWeb.map((f) => `<li><a href="${esc(urlSegura(f.uri) || "#")}">${esc(f.titulo)}</a></li>`).join("")}</ul>`
-    : `<p class="print-meta">A pesquisa não trouxe fontes.</p>`;
-  const detalhe = r.resumo ? `<h2>Detalhamento</h2><div class="print-prosa">${esc(r.resumo).replace(/\n+/g, "<br>")}</div>` : "";
-  return `
-    <p class="print-meta">${r.alvo ? esc(r.alvo) + " · " : ""}Pesquisa de relevância (web)</p>
-    <p><i>Estas são <b>estimativas</b> obtidas por pesquisa na web: confira antes de usar. Para o resultado mais confiável, baseie-se nas suas provas anteriores importadas. As fontes abaixo são <b>referências</b> para conferência; o app não copia o conteúdo delas.</i></p>
-    <h2>Relevância estimada por tópico</h2>
-    ${tabela}
-    ${detalhe}
-    <h2>Fontes consultadas</h2>
-    ${fontes}`;
 }
 
 // Painel "Conferir contra o edital oficial" (Fase 3): cola o edital da banca → checklist +
@@ -1434,63 +1332,6 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
 
 // ===== Sub-fluxos SECUNDÁRIOS do Edital em janela modal =====
 
-// Painel "Temas que mais caem" (corpo só, sem .card — a janela já é o cartão).
-function destaquesPanelHTML() {
-  return `
-    <h3>${icone("star")} Temas que mais caem</h3>
-    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) depois de "<b>:</b>" ou "<b>-</b>". Ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
-    <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="${dicaArquivo("Importar de um PDF ou .txt.")}">${icone("paperclip")} Selecionar arquivo
-      <input id="dest-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
-    </label>
-    <textarea id="dest-texto" rows="6" placeholder="Ex.:&#10;Atos administrativos: 30%&#10;Tutela provisória. 25%&#10;Direitos e garantias fundamentais"></textarea>
-    <div class="form-acoes">
-      <button class="btn btn-ghost" data-action="cancelar-destaques">Cancelar</button>
-      <button class="btn btn-primary" data-action="marcar-destaques">Marcar relevância</button>
-    </div>`;
-}
-
-// "Importar temas que mais caem" — passo único (colar/importar → marcar). Sem preview.
-function abrirDestaques(app) {
-  const { store } = app;
-  abrirJanela({
-    titulo: "Temas que mais caem",
-    tamanho: "md",
-    semTelaCheia: true,
-    corpoHTML: destaquesPanelHTML(),
-    aoMontar: (overlay, fechar) => {
-      const corpo = overlay.querySelector(".mm-corpo");
-      const destFile = corpo.querySelector("#dest-file");
-      if (destFile) {
-        ligarDropZone(destFile);
-        ligarImportArquivo(destFile, {
-          getCfg: () => store.get().config,
-          contexto: "uma lista de temas/assuntos que MAIS CAEM na prova, com o percentual de incidência de cada um quando houver",
-          onTexto: (texto) => { const ta = corpo.querySelector("#dest-texto"); if (ta) ta.value = texto; if (texto.trim()) toast("Texto carregado. Use Marcar relevância."); },
-        });
-      }
-      bindActions(corpo, {
-        "cancelar-destaques": () => fechar(),
-        "marcar-destaques": () => {
-          const texto = corpo.querySelector("#dest-texto").value;
-          if (!texto.trim()) return toast("Cole os temas (um por linha).", "erro");
-          const { marcados, naoEncontrados } = store.marcarDestaquesPorTexto(texto);
-          if (marcados.length) {
-            const top = marcados.slice(0, 3).map((m) => `${m.nome}${m.peso ? ` (${m.peso}%)` : m.maisCai ? " (mais cai)" : ""}`).join(", ");
-            toast(`${plural(marcados.length, "tópico marcado como relevante", "tópicos marcados como relevantes")}. Em destaque: ${top}.${naoEncontrados.length ? ` ${naoEncontrados.length} não casou.` : ""}`);
-            fechar();
-            app.refresh();
-          } else {
-            toast("Nenhum tópico casou com a lista. Confira os nomes ou adicione os tópicos.", "erro");
-          }
-          if (naoEncontrados.length) console.info("Temas não encontrados no edital:", naoEncontrados);
-        },
-      });
-    },
-  });
-}
-
-// "Anexar link" a um tópico — UM modal com os 2 campos (URL obrigatória + título opcional).
-// Título vazio → deriva do domínio. Usado pela tabela do Edital e pelo dossiê do tópico.
 export function abrirAnexarLink(app, topicoId) {
   const { store } = app;
   abrirJanela({
@@ -1574,90 +1415,6 @@ function abrirRevisarSemClass(app) {
         if (!ids.length) return toast("Marque ao menos um tópico.", "erro");
         const n = store.marcarNaoCaiEmLote(ids);
         toast(`${plural(n, "tópico marcado", "tópicos marcados")} como Não cai.`);
-        fechar();
-        app.refresh();
-      },
-    }),
-  });
-}
-
-// "Sugerir por IA (provas/web)" — gerar → revisar (checkboxes) → aplicar. Render-loop.
-function abrirSugestaoIA(app) {
-  const { store } = app;
-  const estado = { carregando: "", rel: null };
-  abrirJanelaFluxo({
-    titulo: "Sugerir relevância (pesquisa)",
-    tamanho: "md",
-    semTelaCheia: true,
-    render: (corpo) => {
-      const revisando = !!(estado.rel && estado.rel.itens && estado.rel.itens.length);
-      corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", revisando);
-      if (revisando) {
-        if (!estado.pv || estado.pv.ref !== estado.rel) { estado.itens = itensSugRel(store, estado.rel); estado.pv = novoPv(); estado.pv.ref = estado.rel; }
-        corpo.innerHTML = pvHTML(estado.itens, estado.pv, adSugRel(store, estado.rel, estado), { voltar: "sug-voltar", descartar: "sug-descartar", aceitar: "sug-aplicar" });
-        return;
-      }
-      corpo.innerHTML = sugIAHTML(store, estado.carregando, estado.rel);
-    },
-    handlers: ({ rerender, fechar, corpo }) => ({
-      ...pvAcoes({ get: () => (estado.pv && estado.itens && estado.rel && estado.rel.itens.length ? { itens: estado.itens, pv: estado.pv, ad: adSugRel(store, estado.rel, estado) } : null), rerender, corpo }),
-      "sug-voltar": () => { estado.rel = null; estado.pv = null; estado.itens = null; rerender(); },
-      "sug-descartar": () => fechar(),
-      "sug-dividir": () => { estado.dividir = !estado.dividir; rerender(); corpo.querySelector('[data-action="sug-dividir"]')?.focus({ preventScroll: true }); },
-      "sug-provas": async () => {
-        if (!store.iaDisponivel()) return avisoIA(app, "Sugerir relevância pelas provas");
-        estado.carregando = "provas"; estado.rel = null; rerender();
-        try {
-          estado.rel = await store.sugerirRelevanciaPorProvas();
-          if (!estado.rel.itens.length) toast("Não consegui derivar relevância das provas. Confira se os tópicos do edital batem com as questões.", "erro");
-        } catch (e) { console.error(e); toast(msgErro(e, "A IA não conseguiu concluir agora. Tente de novo em instantes."), "erro"); }
-        estado.carregando = ""; rerender();
-      },
-      // Sem IA e sem rede: os números já estão no material que o usuário importou.
-      "sug-material": async (el) => {
-        estado.carregando = "material"; estado.rel = null; rerender();
-        try {
-          const r = await store.sugerirRelevanciaPorMaterial(el.dataset.id);
-          estado.rel = r;
-          if (!r.itens.length) toast("Não achei estatística de incidência aplicável aos seus tópicos neste material.", "erro");
-          else {
-            const partes = [`${plural(r.itens.length, "tópico casado", "tópicos casados")}`];
-            if (r.naoEncontrados.length) partes.push(`${plural(r.naoEncontrados.length, "tema ficou", "temas ficaram")} sem correspondência`);
-            // Disciplina do material que não existe no edital não é descartada: os temas dela são
-            // procurados no edital inteiro (a Legislação Penal Especial mora dentro do Penal).
-            if (r.disciplinasIgnoradas.length) partes.push(`${r.disciplinasIgnoradas.join(", ")} não é disciplina do seu edital: procurei os temas dela no edital inteiro`);
-            toast(partes.join(" · ") + ".", "ok");
-          }
-        } catch (e) { console.error(e); toast("Não consegui ler a estatística deste material.", "erro"); }
-        estado.carregando = ""; rerender();
-      },
-      "sug-web": async () => {
-        if (!store.iaDisponivel()) return avisoIA(app, "Sugerir relevância pela web");
-        estado.carregando = "web"; estado.rel = null; rerender();
-        try {
-          estado.rel = await store.sugerirRelevanciaPelaWeb();
-          if (!estado.rel.itens.length) toast("A pesquisa não trouxe relevâncias aplicáveis. Defina a banca e o cargo para melhorar.", "erro");
-        } catch (e) { console.error(e); toast(msgErro(e, "A pesquisa na web não pôde ser concluída agora. Tente de novo em instantes."), "erro"); }
-        estado.carregando = ""; rerender();
-      },
-      "sug-imprimir": () => {
-        if (!estado.rel || !estado.rel.itens.length) return toast("Nada para imprimir.", "erro");
-        imprimir(`Pesquisa de relevância${estado.rel.alvo ? ". " + estado.rel.alvo : ""}`, printSugRel(estado.rel));
-      },
-      "sug-aplicar": () => {
-        if (!estado.rel) return;
-        let sel = (estado.itens || [])
-          .filter((it, i) => !it._sem && !estado.pv.fora.has(i))
-          .map((it) => ({ topicoId: it.topicoId, peso: it.pesoSugerido }));
-        if (!sel.length) return toast("Selecione ao menos um tópico.", "erro");
-        let dividiu = 0;
-        if (estado.dividir) {
-          const grupos = {};
-          sel.forEach((s) => { const ref = store.itemOficialDoTopico(s.topicoId) || "__" + s.topicoId; (grupos[ref] = grupos[ref] || []).push(s); });
-          sel = Object.values(grupos).flatMap((g) => { if (g.length > 1) dividiu += g.length; return g.map((s) => ({ ...s, peso: Math.max(1, Math.round(s.peso / g.length)) })); });
-        }
-        const n = store.aplicarRelevanciaSugerida(sel);
-        toast(`${plural(n, "tópico", "tópicos")} com relevância aplicada${dividiu ? ` (relevância dividida em ${plural(dividiu, "tópico", "tópicos")} de itens compartilhados)` : ""}.`);
         fechar();
         app.refresh();
       },
@@ -1869,7 +1626,7 @@ function aulasListaHTML(store, st) {
   const discNomeDe = (t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : ""; };
   const check = (t) => checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } });
   // Linha de TÓPICO (dentro da aula, em «Ver por tópico» e em «Fora de qualquer aula»).
-  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: t.nome, tipNome: t.nome, acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe, dados, check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
+  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: t.nome, tipNome: tipPrioridade(t, t.nome), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe, dados, check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
 
   const aulaGrupo = ({ a }, grupoNome) => {
     const tops = (a.topicoIds || []).map((id) => st.topicos.find((t) => t.id === id)).filter(Boolean);
@@ -1946,7 +1703,7 @@ function aulasListaHTML(store, st) {
     let tps = st.topicos.filter((t) => t.disciplinaId === d.id);
     if (filtroAtivo()) tps = filtrarTopicos(tps);
     if (!tps.length) return "";
-    if (topSort === "relevancia") tps = [...tps].sort(compararRelevancia);
+    tps = ordenarTopicos(tps);
     const linhas = () => tps.map((t) => {
       const aulasT = aulasDoTop.get(t.id) || [];
       const chips = aulasT.map((a) => {
@@ -1991,6 +1748,29 @@ function aulasListaHTML(store, st) {
   // D13: filtro e Ordenar em «Ver por tópico»; «Ver por aula» segue a ordem das aulas, sem filtro.
   const corpoTop = porTopico || `<p class="muted ed-vazio-disc">Nenhum tópico no filtro selecionado.</p>`;
   return `${barra}${cursinhoView === "topico" ? filtroPainelHTML(st) : ""}${faixaEdital}<div class="ed-lista cur-lista">${cursinhoView === "aula" ? porAula + foraHTML : corpoTop}</div>`;
+}
+
+// Faixa do Mentor (uma voz por vez): classificações a revisar (A24), proposta de relevância (E9), tópicos
+// sem classificação de relevância (A7, N25), lacunas do checklist da banca (R2-15) e o progresso do Mentor.
+function faixaDoEdital(store, st) {
+  const nSemClass = st.disciplinas.length ? store.topicosSemClassificacao().length : 0;
+  const nProps = st.disciplinas.length ? store.propostasRelevancia().length : 0;
+  const progMentor = textoProgressoMentor(store.statusMentorRelevancia());
+  const cobOf = store.coberturaOficial();
+  return faixaMentor([
+    avisoClassificacoes(store),
+    // E9 (R2-8): o Mentor guarda a proposta e não aplica; a faixa só avisa. Com proposta, o aviso dos
+    // tópicos sem classificação sai (a proposta é a resposta a ele).
+    nProps ? { tipo: "proposta", html: `O Mentor tem uma proposta de relevância para <b>${nProps}</b> ${nProps === 1 ? "tópico" : "tópicos"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="abrir-relevancia">Revisar</button>` } : null,
+    !nProps && nSemClass ? { tipo: "relevancia", html: `<b>${nSemClass}</b> ${nSemClass === 1 ? "tópico sem classificação" : "tópicos sem classificação"} de relevância.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="abrir-relevancia">Relevância</button><button type="button" class="btn btn-ghost btn-sm" data-action="semclass-revisar">Classificar por disciplina</button>` } : null,
+    cobOf && cobOf.lacunas.length ? { tipo: "lacunas", html: `O edital oficial tem <b>${cobOf.lacunas.length}</b> ${cobOf.lacunas.length === 1 ? "item sem tópico" : "itens sem tópico"} no seu edital.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-oficial">Ver as lacunas</button>` } : null,
+    progMentor ? { tipo: "progresso", html: esc(progMentor) } : null,
+  ]);
+}
+// E9: o trabalho de fundo (rodada do Mentor, vínculos suspeitos) avisa a tela; ela só redesenha se a faixa
+// que sairia agora é outra. Sem isso, cada rodada sem novidade trocava as linhas embaixo do clique.
+export function faixaEditalMudou(store) {
+  return faixaDoEdital(store, store.get()) !== faixaEdital;
 }
 
 export default function renderEdital(root, app) {
@@ -2059,14 +1839,9 @@ export default function renderEdital(root, app) {
   // Accordion: na 1ª visita, abre só a primeira disciplina (as demais recolhidas = fim do paredão).
   if (!discAcInit && st.disciplinas.length) { discAcInit = true; discAcAberta.add(st.disciplinas[0].id); }
 
-  // Faixa do Mentor (uma voz por vez): classificações a revisar (A24), tópicos sem classificação de
-  // relevância (A7, N25) e lacunas do checklist da banca (R2-15).
-  const nSemClass = st.disciplinas.length ? store.topicosSemClassificacao().length : 0;
-  faixaEdital = faixaMentor([
-    avisoClassificacoes(store),
-    nSemClass ? { tipo: "relevancia", html: `<b>${nSemClass}</b> ${nSemClass === 1 ? "tópico sem classificação" : "tópicos sem classificação"} de relevância.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-sug-ia">Sugerir com IA</button><button type="button" class="btn btn-ghost btn-sm" data-action="semclass-revisar">Classificar por disciplina</button>` } : null,
-    cobOf && cobOf.lacunas.length ? { tipo: "lacunas", html: `O edital oficial tem <b>${cobOf.lacunas.length}</b> ${cobOf.lacunas.length === 1 ? "item sem tópico" : "itens sem tópico"} no seu edital.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-oficial">Ver as lacunas</button>` } : null,
-  ]);
+  prioIdx = topSort === "prioridade" ? store.prioridadesMentor() : null;
+  if (st.disciplinas.length) store.agendarMentorRelevancia();
+  faixaEdital = faixaDoEdital(store, st);
   const ixTop = indiceTopicos(store); // um índice por render: aproveitamento, estudo e acervo
   lacunasEd = lacunasTopicos(st, ixTop, ehAltoRel);
   if (filtroEd.pronto && !lacunasEd[filtroEd.pronto]) filtroEd.pronto = null; // «Sem aula» sem plano do cursinho
@@ -2405,8 +2180,7 @@ export default function renderEdital(root, app) {
       if (await confirmar("Limpar todo o plano do cursinho? (não apaga os tópicos)")) store.limparAulas();
     },
     "toggle-add-disc": () => abrirAddEdital(app),
-    "toggle-destaques": () => abrirDestaques(app),
-    "toggle-sug-ia": () => abrirSugestaoIA(app),
+    "abrir-relevancia": () => abrirRelevancia(app),
     "semclass-revisar": () => abrirRevisarSemClass(app),
     "toggle-oficial": () => abrirOficial(app),
     "add-top": async (el) => {
@@ -2600,7 +2374,16 @@ function botaoImprimirEdital() {
 // disciplina é um `grupo` com o cabeçalho comum; cada tópico, uma `linhaTopico`: ✓ (ou a caixa de
 // seleção, A16) · nome e detalhe («Estudado 1× · ontem · 6 questões · 1 link») · pílula (104 px) e
 // aproveitamento (48 px) · sinal · ···. Sem tabela, sem cabeçalho em caixa-alta, sem rótulos no celular.
-const ORDENAR_OPCOES = [{ v: "custom", nome: "Como cadastrei" }, { v: "relevancia", nome: "Mais relevantes" }];
+const ORDENAR_OPCOES = [{ v: "custom", nome: "Como cadastrei" }, { v: "relevancia", nome: "Mais relevantes" }, { v: "prioridade", nome: "Prioridade do Mentor" }];
+// M3 (Frente 73, E9): «Prioridade do Mentor» = relevância × falta de domínio × dias sem estudar, conta
+// local (relevancia-mentor.js). Só ordena; não muda o Hoje. O motivo vai no balão do nome.
+let prioIdx = null;
+function ordenarTopicos(tps) {
+  if (topSort === "relevancia") return [...tps].sort(compararRelevancia);
+  if (topSort === "prioridade" && prioIdx) return [...tps].sort((a, b) => (prioIdx.get(b.id)?.nota || 0) - (prioIdx.get(a.id)?.nota || 0) || compararRelevancia(a, b));
+  return tps;
+}
+const tipPrioridade = (t, base) => (topSort === "prioridade" && prioIdx && prioIdx.get(t.id) ? `Prioridade do Mentor: ${prioIdx.get(t.id).motivo}.` : base);
 // ---- Filtro comum (E4): a busca é o próprio campo do filtro (F3). Digitar filtra na hora; o ▾ abre a
 // escolha de tópicos e disciplinas e as lacunas prontas (M2). Depois, o «Ordenar».
 function filtroBarraHTML(st) {
@@ -2644,9 +2427,8 @@ function estruturaBarraHTML(st) {
   const esquerda = tem ? filtroBarraHTML(st) : "";
   const mais = () => `
     <div class="menu-grupo-rotulo" aria-hidden="true">${icone("target")} Relevância</div>
-    <button class="menu-item" data-action="toggle-sug-ia"><span class="menu-ico">${icone("sparkles")}</span> Sugerir com IA</button>
+    <button class="menu-item" data-action="abrir-relevancia"><span class="menu-ico">${icone("sparkles")}</span> Relevância</button>
     ${tem ? `<button class="menu-item" data-action="semclass-revisar"><span class="menu-ico">${icone("list-checks")}</span> Classificar por disciplina</button>` : ""}
-    <button class="menu-item" data-action="toggle-destaques"><span class="menu-ico">${icone("star")}</span> Importar temas que mais caem</button>
     <div class="menu-sep"></div>
     <button class="menu-item" data-action="toggle-oficial"><span class="menu-ico">${icone("clipboard-list")}</span> Comparar com o edital oficial</button>
     ${tem ? `<div class="menu-sep"></div>
@@ -2716,7 +2498,7 @@ function rot(longo, curto) { return `<span class="rot-longo">${longo}</span><spa
 function dossieDiscHTML(store, st, d, ix, densidade) {
   let tops = st.topicos.filter((t) => t.disciplinaId === d.id);
   if (filtroAtivo()) { tops = filtrarTopicos(tops); if (!tops.length) return ""; }
-  if (topSort === "relevancia") tops = [...tops].sort(compararRelevancia);
+  tops = ordenarTopicos(tops);
   const cob = store.coberturaDeTopicos(tops);
   const aberta = filtroAtivo() || dossieAcAberta.has(d.id);
   return grupo({
@@ -2761,7 +2543,7 @@ function dossieNumerosHTML(t, ix) {
 const TIP_ABRIR_DOSSIE = "Abrir o dossiê deste tópico";
 function dossieLinhaHTML(t, ix) {
   return linhaTopico({
-    id: t.id, nome: t.nome, tipNome: TIP_ABRIR_DOSSIE, acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true,
+    id: t.id, nome: t.nome, tipNome: tipPrioridade(t, TIP_ABRIR_DOSSIE), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true,
     detalhe: dossieNumerosHTML(t, ix),
     dados: `<span class="ed-d-rel">${relPillHTML(t)}</span><span class="ed-d-num ed-d-ap">${apSeloHTML(ix.aprov(t.id))}</span>`,
     check: checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } }),
@@ -2799,7 +2581,7 @@ function discHTML(store, st, d, ix) {
     tops = filtrarTopicos(tops);
     if (!tops.length) return "";
   }
-  if (topSort === "relevancia") tops = [...tops].sort(compararRelevancia);
+  tops = ordenarTopicos(tops);
   const cob = store.coberturaDeTopicos(tops); // R2-16: «Não cai» fora da conta
   const aberta = selMode || filtroAtivo() || discAcAberta.has(d.id);
   const cor = store.corDisciplina(d.id);
@@ -2830,7 +2612,7 @@ function topLinhaHTML(t, ix) {
   const apHTML = `<span class="ed-ap ed-sem ed-sem-${ap.cor || "na"}" data-tip="${esc(apTip)}">${ap.pct === null ? "—" : ap.pct + "%"}</span>`;
   const sel = topSel.has(t.id);
   return linhaTopico({
-    id: t.id, nome: t.nome, tipNome: t.nome,
+    id: t.id, nome: t.nome, tipNome: tipPrioridade(t, t.nome),
     acaoNome: selMode ? "sel-top" : "ir-dossie", dadosNome: { id: t.id }, abreDossie: !selMode,
     // Cada parte fica inteira (espaço inseparável): no celular a quebra cai só entre as partes.
     detalhe: partes.map((x) => esc(x).replace(/ /g, "&nbsp;")).join(" · "),

@@ -91,7 +91,7 @@ export function barraControles({ esquerda = "", direita = "", classe = "" }) {
 // ---------------------------------------------------------------- faixa do Mentor
 // Prioridade (PLANO §3): classificações a revisar > proposta de relevância > repetidos > retificação >
 // progresso do trabalho de fundo. Mostra UM aviso; os demais ficam em «+N avisos», que abre a lista.
-const PRIORIDADE = { classificacoes: 1, relevancia: 2, repetidos: 3, retificacao: 4, progresso: 5 };
+const PRIORIDADE = { classificacoes: 1, proposta: 2, relevancia: 2, repetidos: 3, retificacao: 4, lacunas: 5, progresso: 6 };
 export function faixaMentor(avisos = []) {
   const lista = avisos.filter(Boolean).sort((a, b) => (PRIORIDADE[a.tipo] || 9) - (PRIORIDADE[b.tipo] || 9));
   if (!lista.length) return "";

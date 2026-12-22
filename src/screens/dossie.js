@@ -926,7 +926,9 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     const det = (linha.topicos || []).find((x) => x.id === t.id) || {};
     return { t, ap, aprov: ap.pct, nTent: ap.feitas, nQ, tempoSeg: det.tempoSeg || 0, ultimo: det.ultimoEstudo || null };
   });
+  const prio = ddxOrd === "prioridade" ? store.prioridadesMentor() : null; // M3 (E9)
   const ordenado = [...infoTop].sort((a, b) => {
+    if (prio) return (prio.get(b.t.id)?.nota || 0) - (prio.get(a.t.id)?.nota || 0);
     if (ddxOrd === "desempenho") return (a.aprov === null ? 101 : a.aprov) - (b.aprov === null ? 101 : b.aprov); // piores primeiro
     if (ddxOrd === "tempo") return a.tempoSeg - b.tempoSeg; // menos estudados primeiro
     return compararRelevancia(a.t, b.t); // mais relevantes primeiro (a régua única da pílula)
@@ -949,13 +951,13 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     const anel = i.aprov === null ? "" : anelMini(i.aprov, { tamanho: 20, traco: 3, cor: i.ap.cor || "na" });
     const detalhe = [`${fmtTempo(i.tempoSeg)} estudados`, i.ultimo ? `último estudo em ${fmtData(i.ultimo)}` : "ainda não estudado", i.aprov === null && i.nQ ? plural(i.nQ, "questão à espera", "questões à espera") : ""].filter(Boolean).join(" · ");
     return linhaTopicoComum({
-      id: i.t.id, nome: i.t.nome, tipNome: "Abrir o dossiê deste tópico", acaoNome: "ddx-topico", dadosNome: { id: i.t.id }, abreDossie: true,
+      id: i.t.id, nome: i.t.nome, tipNome: prio && prio.get(i.t.id) ? `Prioridade do Mentor: ${prio.get(i.t.id).motivo}.` : "Abrir o dossiê deste tópico", acaoNome: "ddx-topico", dadosNome: { id: i.t.id }, abreDossie: true,
       detalhe: esc(detalhe), concluido: !!i.t.concluido,
       check: checkConcluido({ on: !!i.t.concluido, rotulo: i.t.nome, acao: "done-top", dados: { id: i.t.id } }),
       dados: `<span class="ed-d-rel">${relPillHTML(i.t)}</span><span class="ed-d-num ed-d-ap ddx-ap">${anel}${apSeloHTML(i.ap)}</span>`,
     });
   };
-  const ORD_PAINEL = [{ v: "relevancia", nome: "Relevância", tip: "Mais relevantes primeiro" }, { v: "desempenho", nome: "Desempenho", tip: "Piores aproveitamentos primeiro" }, { v: "tempo", nome: "Tempo", tip: "Menos estudados primeiro" }];
+  const ORD_PAINEL = [{ v: "relevancia", nome: "Relevância", tip: "Mais relevantes primeiro" }, { v: "desempenho", nome: "Desempenho", tip: "Piores aproveitamentos primeiro" }, { v: "tempo", nome: "Tempo", tip: "Menos estudados primeiro" }, { v: "prioridade", nome: "Prioridade do Mentor", tip: "Relevância, aproveitamento e dias sem estudar" }];
   const ordAtual = ORD_PAINEL.find((o) => o.v === ddxOrd) || ORD_PAINEL[0];
 
   // Guarda: os KPIs contam 0→N só ao ENTRAR na disciplina; ao reordenar/gerar análise

@@ -54,7 +54,7 @@ export function cfgParaTarefa(cfg, tarefa) {
   return TAREFAS_DIFICEIS.has(tarefa) ? { ...cfg, _tarefa: "forte" } : cfg;
 }
 // Trabalho de fundo (figuras, transcrição): cede a vez ao que o aluno espera na tela.
-const deFundo = (cfg) => ({ ...cfg, _prioridade: "fundo" });
+export const deFundo = (cfg) => ({ ...cfg, _prioridade: "fundo" });
 
 // Tokens do pedido sem `usageMetadata`: ~4 caracteres por token em português.
 const estimarTokens = (texto) => Math.ceil(String(texto || "").length / 4);
@@ -3080,54 +3080,92 @@ export async function sugerirPQ(cfg, { referencias, contexto }) {
   return r && Array.isArray(r.pq) ? r.pq : [];
 }
 
-// RELEVÂNCIA — Fonte B: a partir dos ENUNCIADOS de questões REAIS (provas importadas),
-// classifica cada uma no tópico mais provável e devolve a CONTAGEM por tópico (incidência
-// real). Não inventa tópicos fora da lista. Online (JSON).
-export async function sugerirRelevanciaProvas(cfg, { questoes, topicos, contexto }) {
+// ===== Frente 73, E9: o Mentor na relevância (trabalho de FUNDO: prioridade «fundo» da cota) =====
+// Todas recebem a cfg já marcada com deFundo pelo store quando rodam sozinhas.
+
+// R2-9: questões de prova classificadas UMA disciplina por lote, só com os nomes curtos dos tópicos dela.
+// Devolve [{ q, t, c }]: q = nº da questão (1..), t = nº do tópico (0 = não é desta disciplina), c = confiança.
+export async function classificarQuestoesNaDisciplina(cfg, { disciplina, topicos, questoes }) {
   const system =
-    "Você é um examinador. Recebe ENUNCIADOS de questões REAIS de provas anteriores e uma LISTA de " +
-    "tópicos do edital. Para cada questão, identifique o tópico da lista mais adequado (ignore a questão " +
-    "se não couber em nenhum). Devolva a CONTAGEM de questões por tópico (incidência real). Use EXATAMENTE " +
-    "os nomes da lista; NÃO invente tópicos. Responda só JSON.";
+    "Você é um professor que conhece a fundo o edital de um concurso. Recebe questões REAIS de provas anteriores e " +
+    "a lista de tópicos de UMA disciplina do edital. Para cada questão, diga qual tópico ela cobra de fato (o assunto " +
+    "que o candidato precisa dominar para acertar, não a palavra que aparece no enunciado). Se a questão não é desta " +
+    "disciplina, responda 0. Confiança: alta quando o tópico é inequívoco; media quando dois tópicos disputam; baixa " +
+    "quando é um palpite. Responda só JSON.";
   const lista = topicos.map((t, i) => `${i + 1}. ${t}`).join("\n");
-  const qs = questoes.map((q, i) => `Q${i + 1}: ${corta(q, 220)}`).join("\n");
-  const user =
-    `Contexto: ${contexto || "concurso"}\n\nTÓPICOS DO EDITAL:\n${lista}\n\nQUESTÕES (${questoes.length}):\n${qs}\n\n` +
-    `Responda EXATAMENTE: {"contagens":[{"topico":"...","n":3}]}`;
-  const r = await chamar(cfg, { system, user, json: true, temperature: 0.2 });
-  return r && Array.isArray(r.contagens) ? r.contagens : [];
+  const qs = questoes.map((q, i) => `Q${i + 1}: ${corta(q, 600)}`).join("\n\n");
+  const user = `Disciplina: ${disciplina}\n\nTÓPICOS:\n${lista}\n\nQUESTÕES (${questoes.length}):\n${qs}\n\n` +
+    `Responda EXATAMENTE: {"r":[{"q":1,"t":3,"c":"alta"}]} com uma entrada para cada questão.`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0.1 });
+  return r && Array.isArray(r.r) ? r.r : [];
 }
 
-// RELEVÂNCIA — Fonte C: PESQUISA NA WEB (raio-x/incidência da banca/cargo) e estima a
-// relevância 0–100 por tópico, citando as fontes. Web grounding (Gemini). É ESTIMATIVA.
-export async function sugerirRelevanciaWeb(cfg, { topicos, banca, orgao, cargo, ano }) {
-  const alvo =
-    [banca && `banca ${banca}`, orgao && `órgão ${orgao}`, cargo && `cargo ${cargo}`, ano && `ano ${ano}`]
-      .filter(Boolean)
-      .join(", ") || "concurso público";
-  const lista = topicos.map((t, i) => `${i + 1}. ${t}`).join("\n");
+// Questões cuja disciplina o classificador local não achou: a IA escolhe a disciplina (só os nomes).
+export async function escolherDisciplinaDasQuestoes(cfg, { disciplinas, questoes }) {
+  const system = "Você recebe questões de provas anteriores e as disciplinas de um edital. Para cada questão, diga o número da disciplina que ela cobra (0 se nenhuma). Responda só JSON.";
+  const user = `DISCIPLINAS:\n${disciplinas.map((d, i) => `${i + 1}. ${d}`).join("\n")}\n\nQUESTÕES:\n${questoes.map((q, i) => `Q${i + 1}: ${corta(q, 400)}`).join("\n\n")}\n\n` +
+    `Responda EXATAMENTE: {"r":[{"q":1,"d":2}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0.1 });
+  return r && Array.isArray(r.r) ? r.r : [];
+}
+
+// Internet, UMA disciplina por pesquisa (guardada 30 dias pelo store). Devolve { itens:[{t, nota, confianca}], fontes }.
+export async function pesquisarRelevanciaDaDisciplina(cfg, { disciplina, topicos, banca, cargo, orgao, ano }) {
+  const alvo = [banca && `banca ${banca}`, cargo && `cargo ${cargo}`, orgao && `órgão ${orgao}`, ano && `prova de ${ano}`].filter(Boolean).join(", ");
   const system =
-    "Você é um especialista em concursos públicos brasileiros e tem acesso à BUSCA WEB. Pesquise o " +
-    "'raio-x' / a incidência por assunto das provas do alvo informado e estime, para CADA tópico da lista, " +
-    "uma RELEVÂNCIA de 0 a 100 (o quanto costuma cair). Baseie-se nas fontes encontradas; quando não houver " +
-    "dado para um tópico, estime com cautela e marque confiança 'baixa'. Use EXATAMENTE os nomes da lista. " +
-    'AO FINAL, inclua um bloco JSON puro: {"sugestoes":[{"topico":"...","relevancia":70,"confianca":"alta|media|baixa"}]}.';
-  const user = `Alvo: ${alvo}\n\nTÓPICOS:\n${lista}\n\nPesquise a incidência e devolva o JSON ao final.`;
-  let r;
-  try { r = await responderChatWebGemini(cfg, { system, user }); } catch (e) {
-    if (e && e.code === "WEB_INDISPONIVEL") e.message = "A pesquisa na web não está disponível para a sua chave agora, e esta estimativa depende dela. As outras fontes de relevância (provas e material) continuam valendo; com uma chave reserva em Configurações, a pesquisa costuma funcionar.";
-    throw e;
-  }
-  let sugestoes = [];
-  try {
-    const j = parseJSON(r.texto);
-    if (j && Array.isArray(j.sugestoes)) sugestoes = j.sugestoes;
-  } catch (_) {}
-  // Resumo (detalhamento) = a síntese textual da IA, SEM o bloco JSON e sem cercas de código.
-  let resumo = String(r.texto || "").replace(/```[\s\S]*?```/g, "").trim();
-  const iJson = resumo.search(/\{\s*"sugestoes"/);
-  if (iJson >= 0) resumo = resumo.slice(0, iJson).trim();
-  return { sugestoes, fontesWeb: r.fontesWeb, resumo };
+    "Você é especialista em concursos públicos brasileiros e tem acesso à BUSCA WEB. Pesquise a incidência dos assuntos " +
+    "desta disciplina nas provas do alvo informado (estatísticas de cursinhos, raio-x da banca, provas anteriores). " +
+    "Dê a cada tópico uma NOTA de 0 a 100 para o quanto ele costuma cair, comparando os tópicos entre si. Quando não " +
+    "achar dado para um tópico, dê nota 0 (sem evidência), não invente. Confiança: alta só com fonte que conta questões. " +
+    'Ao final, um bloco JSON puro: {"r":[{"t":1,"nota":70,"confianca":"alta|media|baixa"}]}.';
+  const user = `Alvo: ${alvo || "concurso público"}\nDisciplina: ${disciplina}\n\nTÓPICOS:\n${topicos.map((t, i) => `${i + 1}. ${t}`).join("\n")}`;
+  const r = await responderChatWebGemini(cfg, { system, user });
+  let itens = [];
+  try { const j = parseJSON(r.texto); if (j && Array.isArray(j.r)) itens = j.r; } catch (_) {}
+  return { itens, fontes: r.fontesWeb || [] };
+}
+
+// M12: o peso de cada disciplina na prova (nº de questões), lido do texto do edital oficial.
+// Devolve [{ d, n }] (d = nº da disciplina na lista; n = questões). Disciplina sem número no edital: fica de fora.
+export async function extrairPesoDasDisciplinas(cfg, { texto, disciplinas }) {
+  const system =
+    "Você lê editais de concurso. Ache o quadro da prova objetiva (número de questões por disciplina ou por bloco) e " +
+    "diga quantas questões cabem a cada disciplina da lista. Bloco com várias disciplinas e número só do bloco: divida " +
+    "pelo que o edital disser; se não disser, deixe essas disciplinas de fora. Não invente número. Responda só JSON.";
+  const user = `DISCIPLINAS:\n${disciplinas.map((d, i) => `${i + 1}. ${d}`).join("\n")}\n\nEDITAL:\n${corta(texto, 60000)}\n\n` +
+    `Responda EXATAMENTE: {"r":[{"d":1,"n":10}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0 });
+  return r && Array.isArray(r.r) ? r.r : [];
+}
+
+// F73 E9: a estatística de incidência de um material num formato que o leitor local não reconhece
+// (sem título numerado, número de questões em vez de percentual, gráfico desenhado, texto corrido).
+// A IA COPIA a estatística, não a inventa. Devolve [{ disciplina, temas:[{ tema, pct }] }].
+export async function extrairIncidencia(cfg, { texto, disciplinas }) {
+  const system =
+    "Você lê material de cursinho para concurso que traz a estatística de incidência da banca: os temas que mais " +
+    "caem, com o percentual ou o número de questões de cada um, separados por disciplina. Copie essa estatística " +
+    "exatamente como está, sem inventar tema nem número. O pct é a fatia do tema DENTRO da disciplina: se o material " +
+    "der número de questões, converta para o percentual dentro da disciplina. Use o nome da disciplina como está no " +
+    "material. Se o texto não trouxer estatística de incidência, responda a lista vazia. Responda só JSON.";
+  const user = `DISCIPLINAS DO EDITAL (só referência; o material pode ter outras):\n${(disciplinas || []).join("\n")}\n\n` +
+    `MATERIAL:\n${texto}\n\nResponda EXATAMENTE: {"r":[{"disciplina":"Direito Constitucional","temas":[{"tema":"Organização dos Poderes","pct":21.25}]}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0 });
+  return r && Array.isArray(r.r) ? r.r : [];
+}
+
+// M5: confirma ou descarta, em lote, os vínculos suspeitos entre seção de apostila e tópico do edital.
+// itens: [{ secao, trecho, atual, sugerido }]. Devolve [{ i, v }] com v = "atual" | "sugerido" | "incerto".
+export async function conferirVinculosSuspeitos(cfg, { itens }) {
+  const system =
+    "Você confere a organização de um material de estudo pelo edital. Para cada seção de apostila, leia o título e o " +
+    "começo do texto e diga a qual dos dois tópicos do edital ela pertence: o ATUAL (o vínculo que existe) ou o " +
+    "SUGERIDO (o que o classificador propôs). Se a seção cobre os dois por igual ou nenhum, responda incerto. " +
+    "Responda só JSON.";
+  const user = itens.map((x, i) => `#${i + 1}\nSeção: ${x.secao}\nTrecho: ${corta(x.trecho, 700)}\nATUAL: ${x.atual}\nSUGERIDO: ${x.sugerido}`).join("\n\n") +
+    `\n\nResponda EXATAMENTE: {"r":[{"i":1,"v":"atual|sugerido|incerto"}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0 });
+  return r && Array.isArray(r.r) ? r.r : [];
 }
 
 // SUGERIR PALAVRAS-CHAVE (🟡) para a marcação tricromática: a IA identifica os termos/

@@ -1,7 +1,7 @@
 // Ponta a ponta v0.29 (auditoria de 07/12/2026). node e2e-v029.mjs <saida>
 // 1. «Sem classificação» separado de «Não cai»: registro antigo (peso 0, sem marca) aparece como
 //    Sem classificação; «Não cai» é escolha explícita (naoCai) e pode ser desfeita na pílula.
-// 2. Edital: aviso na faixa do Mentor com a contagem, «Sugerir com IA» e «Classificar por disciplina»
+// 2. Edital: aviso na faixa do Mentor com a contagem, «Relevância» (F73 E9) e «Classificar por disciplina»
 //    (Frente 73, E2: a pílula é um menu de itens marcados; «Sem classificação» aparece como «—»).
 // 3. Revisão em lote opcional: grupos recolhidos, nada marcado no início, «Marcar todos» por
 //    disciplina; só o escolhido vira «Não cai»; decisão tomada no meio-tempo não é sobrescrita.
@@ -69,7 +69,8 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   const n = await st(p, () => window.app.store.topicosSemClassificacao().length);
   const linha = (await p.locator(".ed-faixa").innerText()).replace(/\s+/g, " ");
   ok("Edital mostra a contagem dos sem classificação na faixa do Mentor", linha.includes(`${n} tópicos sem classificação`), linha);
-  ok("Dois caminhos, com os nomes iguais em todo lugar", (await p.locator('.ed-faixa [data-action="toggle-sug-ia"]').innerText()).trim() === "Sugerir com IA" && (await p.locator('.ed-faixa [data-action="semclass-revisar"]').innerText()).trim() === "Classificar por disciplina");
+  // F73 E9: «Sugerir com IA» virou a janela única «Relevância».
+  ok("Dois caminhos, com os nomes iguais em todo lugar", (await p.locator('.ed-faixa [data-action="abrir-relevancia"]').innerText()).trim() === "Relevância" && (await p.locator('.ed-faixa [data-action="semclass-revisar"]').innerText()).trim() === "Classificar por disciplina");
   await p.screenshot({ path: path.join(OUT, "v029-edital-1366.png") });
 
   // ---------- 3. Revisão em lote ----------
@@ -99,24 +100,19 @@ const isoMais = `(k) => { const x = new Date(); x.setDate(x.getDate() + k); retu
   const outrosIntactos = await st(p, (ids) => window.app.store.get().topicos.filter((t) => !ids.includes(t.id)).every((t) => !t.naoCai), idsGrupo);
   ok("Os demais tópicos ficaram sem classificação (nada automático)", outrosIntactos);
 
-  // ---------- 4. Sugestão de relevância ----------
-  await st(p, (ids) => {
-    const s = window.app.store; s.iaDisponivel = () => true;
-    s.sugerirRelevanciaPelaWeb = async () => ({ fonte: "web", fontesWeb: [], resumo: "", alvo: "", itens: [
-      { topicoId: ids[1], nome: s.get().topicos.find((t) => t.id === ids[1]).nome, atual: 0, pesoSugerido: 70, confianca: "alta" },
-      { topicoId: ids[3], nome: s.get().topicos.find((t) => t.id === ids[3]).nome, atual: 0, pesoSugerido: 70, confianca: "alta" } ] });
-  }, [...idsGrupo, await st(p, () => window.app.store.topicosSemClassificacao()[0].id)]);
+  // ---------- 4. Proposta de relevância (F73 E9: janela única; a escolha manual vence) ----------
+  const extra = await st(p, () => window.app.store.topicosSemClassificacao()[0].id);
+  const nomes = await st(p, (ids) => ids.map((id) => window.app.store.get().topicos.find((t) => t.id === id).nome), [idsGrupo[1], extra]);
+  await st(p, (txt) => window.app.store.guardarListaRelevancia(txt), nomes.join("\n"));
   await ir(p, "edital");
-  await p.locator('.ed-faixa [data-action="toggle-sug-ia"]').click(); await p.waitForTimeout(500);
-  await p.locator('[data-action="sug-web"]').click(); await p.waitForTimeout(800);
-  const m2 = p.locator(".mm-modal").last();
-  const linhas = await m2.locator(".pv-item").evaluateAll((els) => els.map((e) => ({ txt: e.innerText.replace(/\s+/g, " "), dentro: !e.classList.contains("is-fora") && !!e.querySelector('.pv-check[aria-pressed="true"], .pv-check:checked, [aria-checked="true"]') })));
-  const naoCaiLinha = linhas.find((l) => /Você marcou este tópico como Não cai/.test(l.txt));
-  const semLinha = linhas.find((l) => /Sobe de Sem classificação/.test(l.txt));
-  ok("Sugestão: tópico «Não cai» começa de fora e a linha diz que foi escolha sua", !!naoCaiLinha && !naoCaiLinha.dentro, JSON.stringify(linhas).slice(0, 300));
-  ok("Sugestão: tópico sem classificação vem marcado («Sobe de Sem classificação…»)", !!semLinha && semLinha.dentro);
+  const props = await st(p, () => window.app.store.propostasRelevancia().map((x) => x.topicoId));
+  ok("Proposta: o tópico que você marcou «Não cai» não recebe proposta (a sua escolha vence)", !props.includes(idsGrupo[1]), JSON.stringify(props));
+  ok("Proposta: o tópico sem classificação recebe a proposta, e nada é aplicado sem clique", props.includes(extra) && (await st(p, (id) => !window.app.store.get().topicos.find((t) => t.id === id).peso, extra)));
+  await p.locator('.ed-faixa [data-action="abrir-relevancia"]').first().click(); await p.waitForTimeout(600);
+  ok("A janela «Relevância» mostra a proposta", (await p.locator(`.rj-linha`).count()) >= 1);
   await p.screenshot({ path: path.join(OUT, "v029-sugestao-1366.png") });
   await p.keyboard.press("Escape"); await p.waitForTimeout(400);
+  await st(p, () => window.app.store.guardarListaRelevancia(""));
 
   // ---------- 5. Reta final ----------
   const r = await st(p, (isoSrc) => {

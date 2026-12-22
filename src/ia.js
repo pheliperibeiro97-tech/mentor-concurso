@@ -361,11 +361,15 @@ export function corrigirTexto(texto, tipo = "discursiva") {
 //   (b) TEXTO enumerado da análise qualitativa:  "1. Organização dos Poderes — 21,25%"
 //   (c) GRÁFICO com camada de texto: o PDF entrega a coluna de percentuais TODA JUNTA e, logo
 //       depois, a coluna de rótulos na mesma ordem — nunca lado a lado.
+// O nome do tema vai até 200 caracteres: material que copia o item inteiro do edital (enumerações longas,
+// como as do TJSP) também conta.
+// O percentual vale com ou sem casa decimal («21%» e «21,25%»): material que arredonda também conta.
 // Puro de propósito: entra texto, sai [{disciplina, temas:[{tema,pct}]}], sem tocar em estado.
 const RX_DISCIPLINA = /^\s*\d{1,2}\.\s+([A-ZÁÂÃÉÊÍÓÔÕÚÜÇ][A-ZÁÂÃÉÊÍÓÔÕÚÜÇ \-]{5,})\s*$/;
-const RX_PCT_SO = /^\s*(\d{1,2}[,.]\d{1,2})\s*%\s*$/;
-const RX_TABELA = /^\s*\|\s*([^|]{3,90}?)\s*\|\s*(\d{1,2}[,.]\d{1,2})\s*%\s*\|\s*$/;
-const RX_ENUM = /^\s*\d{1,2}\.\s+(.{3,90}?)\s*[—–-]\s*(\d{1,2}[,.]\d{1,2})\s*%\s*$/;
+const RX_PCT_SO = /^\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%\s*$/;
+const RX_TABELA = /^\s*\|\s*([^|]{3,200}?)\s*\|\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%\s*\|\s*$/;
+// A lista aceita também sem número e com dois-pontos («Contratos: 30%»), o jeito comum de quem digita.
+const RX_ENUM = /^\s*(?:\d{1,2}[.)]\s+)?(.{3,200}?)\s*[:—–-]\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%\s*$/;
 const num = (s) => parseFloat(String(s).replace(",", "."));
 const ehRuido = (s) => !s || /^\d+$/.test(s) || /^[\d,.%\s|—–-]+$/.test(s);
 
@@ -515,22 +519,29 @@ export function interpretarDestaques(texto) {
     .map((l) => l.trim())
     .filter((l) => l.length >= 2);
   const itens = [];
-  for (const linha of linhas) {
+  const CONTAGEM = "(?:quest(?:õ|o)es|questão|questao|pontos?|itens?|vezes)(?![\\p{L}])";
+  const SEP = "[\\s:\\-–—]";
+  for (const linhaBruta of linhas) {
+    // A numeração da lista («1.», «2)») não é peso nem nome.
+    const linha = linhaBruta.replace(/^\s*(?:[-*•·]\s*)?\d{1,3}\s*[.)\-–—]\s+/, "").replace(/^\s*[-*•·]\s*/, "");
     let peso = 0;
-    // percentual explícito
+    // Peso: percentual; senão contagem («12 questões»), número entre parênteses ou número solto no fim.
+    // Número no meio do nome («Lei 8.112/90») não é peso.
     const mPct = linha.match(/(\d{1,3}(?:[.,]\d+)?)\s*%/);
-    if (mPct) peso = Math.round(parseFloat(mPct[1].replace(",", ".")));
-    else {
-      // número solto no fim/início (ex.: "Tema: 12 questões", "(8)")
-      const mNum = linha.match(/(?:^|[\s(:])(\d{1,3})(?:\b|\))/);
-      if (mNum) peso = parseInt(mNum[1], 10);
-    }
-    // nome = linha sem marcadores, números, percentuais e palavras de contagem
+    const mCont = linha.match(new RegExp("\\b(\\d{1,3})\\s*" + CONTAGEM, "iu"));
+    const mPar = linha.match(/\(\s*(\d{1,3})\s*\)/);
+    const mFim = linha.match(new RegExp(SEP + "+(\\d{1,3})\\s*$"));
+    const m = mPct || mCont || mPar || mFim;
+    if (m) peso = Math.round(parseFloat(m[1].replace(",", ".")));
+    // Nome: a linha sem o percentual e a contagem. Só sai o que é contagem: «Sistema tributário»,
+    // «Lei 8.112/90» e «Tema de repercussão geral» ficam inteiros.
     const nome = linha
-      .replace(/\d{1,3}(?:[.,]\d+)?\s*%/g, "")
-      .replace(/\b\d{1,3}\b/g, "")
-      .replace(/quest(õ|o)es?|incid[êe]ncia|temas?|pontos?/gi, "")
-      .replace(/^[\s\-*•·:.()]+|[\s\-*•·:.()]+$/g, "")
+      .replace(/\(\s*(?:incid[êe]ncia\s*:?\s*)?\d{1,3}(?:[.,]\d+)?\s*%?\s*\)/giu, "")
+      .replace(/(?:incid[êe]ncia\s*:?\s*)?\d{1,3}(?:[.,]\d+)?\s*%/giu, "")
+      .replace(new RegExp("\\(?\\s*\\b\\d{1,3}\\s*" + CONTAGEM + "\\s*\\)?", "giu"), "")
+      .replace(new RegExp(SEP + "+\\d{1,3}\\s*$"), "")
+      .replace(/^[\s\-–—*•·:.()]+|[\s\-–—*•·:.(]+$/g, "")
+      .replace(/\s{2,}/g, " ")
       .trim();
     if (nome.length >= 2) itens.push({ nome, peso });
   }
