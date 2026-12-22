@@ -207,6 +207,13 @@ function tarefaDirecionada(state, t, dir) {
 function topicoCoberto(state, t) {
   return !!t.concluido;
 }
+// Frente 73 (R2-16): a regra única da cobertura. «Não cai» fica fora do total e dos concluídos.
+function coberturaDe(topicos, state) {
+  const conta = topicos.filter((t) => !t.naoCai);
+  const concluidos = conta.filter((t) => topicoCoberto(state, t)).length;
+  const total = conta.length;
+  return { total, cobertos: concluidos, concluidos, pct: total ? Math.round((concluidos / total) * 100) : 0, foraNaoCai: topicos.length - total };
+}
 
 // Fase 1 — material pode pertencer a VÁRIOS tópicos. `topicoIds` é canônico; `topicoId`
 // (legado) é mantido como o tópico PRIMÁRIO (o 1º), para os usos de contexto/geração.
@@ -1909,9 +1916,14 @@ let geracoesEmVoo = 0; // quantas gerações estão em curso (trava a sync autom
 // fora de Configurações, e redesenhar a cada sincronização (a cada 3 min e a cada foco na
 // janela) fazia a tela inteira piscar.
 let emitSoMeta = true;
+// `info.soLocal` (Frente 73, N14): todas as gravações desde o último aviso vieram de uma tela que já
+// atualizou o que mostra (o ✓ do tópico no Edital troca a linha e as contagens na hora). Quem desenha
+// a tela pode não redesenhar; os outros ouvintes (sync, Mentor) recebem o aviso normalmente.
+let emitSoLocal = true;
 function emit() {
-  const info = { soMeta: emitSoMeta };
+  const info = { soMeta: emitSoMeta, soLocal: emitSoLocal };
   emitSoMeta = true;
+  emitSoLocal = true;
   for (const fn of listeners) fn(state, info);
 }
 
@@ -2111,6 +2123,7 @@ function persist() {
 // mudança de dados — senão a máquina pareceria sempre a mais nova e nunca baixaria).
 function commit(opts) {
   if (!opts || !opts.soMeta) emitSoMeta = false;
+  if (!opts || !opts.soLocal) emitSoLocal = false;
   if (!opts || !opts.semCarimbo) state.modificadoEm = new Date().toISOString();
   recolherOrfas(); // nenhuma coleção escapa para o topo entre a escrita e o save
   persist();
@@ -2138,6 +2151,41 @@ function alternativaCorrespondente(alts, marcada, norm) {
 
 // Frente 73 (N1): número de questões a partir do qual o semáforo do aproveitamento ganha cor.
 export const APROV_MIN_COR = 3;
+
+// Frente 73 (F2): remover tópico, disciplina ou o edital inteiro REGISTRA o que foi solto, para o
+// «Desfazer» repor tudo como estava. O conteúdo vinculado nunca é apagado (vira «sem tópico»); o
+// registro guarda onde cada vínculo estava. Repor só devolve um vínculo que continua vazio: o que
+// o usuário mudou depois da remoção vence.
+const ARR_TOPICO = ["documentos", "questoes", "flashcards", "indicacoes", "missoes", "resumos", "sessoes", "errosManuais", "rotinas", "mapasMentais"];
+const ARR_DISC = ["questoes", "flashcards", "indicacoes", "errosManuais", "resumos"];
+function soltarTopicos(topSet, discSet) {
+  const reg = { refs: [], refsDisc: [], docIds: [], paginas: [], aulas: [], revisoes: [] };
+  for (const arr of ARR_TOPICO) (state[arr] || []).forEach((x) => { if (x.topicoId && topSet.has(x.topicoId)) { reg.refs.push([arr, x.id, x.topicoId]); x.topicoId = null; } });
+  if (discSet && discSet.size) for (const arr of ARR_DISC) (state[arr] || []).forEach((x) => { if (x.disciplinaId && discSet.has(x.disciplinaId)) { reg.refsDisc.push([arr, x.id, x.disciplinaId]); x.disciplinaId = null; } });
+  (state.documentos || []).forEach((d) => {
+    if (Array.isArray(d.topicoIds) && d.topicoIds.some((x) => topSet.has(x))) { reg.docIds.push([d.id, [...d.topicoIds]]); d.topicoIds = d.topicoIds.filter((x) => !topSet.has(x)); }
+    if (d.topicoPaginas) for (const k of Object.keys(d.topicoPaginas)) if (topSet.has(k)) { reg.paginas.push([d.id, k, d.topicoPaginas[k]]); delete d.topicoPaginas[k]; }
+  });
+  (state.aulas || []).forEach((a) => { if (Array.isArray(a.topicoIds) && a.topicoIds.some((x) => topSet.has(x))) { reg.aulas.push([a.id, [...a.topicoIds]]); a.topicoIds = a.topicoIds.filter((x) => !topSet.has(x)); } });
+  reg.revisoes = (state.revisoesTopico || []).filter((r) => topSet.has(r.topicoId));
+  state.revisoesTopico = (state.revisoesTopico || []).filter((r) => !topSet.has(r.topicoId));
+  return reg;
+}
+function reporVinculos(reg) {
+  const achar = (arr, id) => (state[arr] || []).find((x) => x.id === id);
+  for (const [arr, id, tid] of reg.refs) { const x = achar(arr, id); if (x && !x.topicoId) x.topicoId = tid; }
+  for (const [arr, id, did] of reg.refsDisc) { const x = achar(arr, id); if (x && !x.disciplinaId) x.disciplinaId = did; }
+  for (const [id, lista] of reg.docIds) { const d = achar("documentos", id); if (d) d.topicoIds = [...new Set([...lista, ...(d.topicoIds || [])])]; }
+  for (const [id, k, v] of reg.paginas) { const d = achar("documentos", id); if (d) { d.topicoPaginas = d.topicoPaginas || {}; if (d.topicoPaginas[k] === undefined) d.topicoPaginas[k] = v; } }
+  for (const [id, lista] of reg.aulas) { const a = achar("aulas", id); if (a) { const atual = new Set(a.topicoIds || []); a.topicoIds = [...lista.filter((x) => atual.has(x) || state.topicos.some((t) => t.id === x)), ...(a.topicoIds || []).filter((x) => !lista.includes(x))]; } }
+  const temRev = new Set((state.revisoesTopico || []).map((r) => r.id || r.topicoId));
+  state.revisoesTopico = [...(state.revisoesTopico || []), ...reg.revisoes.filter((r) => !temRev.has(r.id || r.topicoId))];
+}
+// Reinsere itens na posição original (ou no fim, se a lista encolheu), sem duplicar ids.
+function reinserir(lista, itens) {
+  const tem = new Set(lista.map((x) => x.id));
+  for (const [pos, item] of itens) if (!tem.has(item.id)) lista.splice(Math.min(pos, lista.length), 0, item);
+}
 // A19: paleta das disciplinas, na ordem em que as vizinhas ficam distantes (azul, laranja, verde…).
 const PALETA_DISC = ["#2563eb", "#ea580c", "#059669", "#db2777", "#7c3aed", "#ca8a04", "#0891b2", "#dc2626", "#65a30d", "#c026d3"];
 let _corDisc = null; // cache das cores por lista de disciplinas
@@ -2869,40 +2917,44 @@ export const store = {
     }
   },
   removerDisciplina(id) {
+    const di = state.disciplinas.findIndex((d) => d.id === id);
+    if (di < 0) return null;
+    const desfazer = { tipo: "disciplina", disciplinas: [[di, state.disciplinas[di]]], topicos: state.topicos.map((t, i) => [i, t]).filter(([, t]) => t.disciplinaId === id) };
     state.disciplinas = state.disciplinas.filter((d) => d.id !== id);
-    const topSet = new Set(state.topicos.filter((t) => t.disciplinaId === id).map((t) => t.id));
+    const topSet = new Set(desfazer.topicos.map(([, t]) => t.id));
     state.topicos = state.topicos.filter((t) => t.disciplinaId !== id);
-    // Desvincula conteúdo dos tópicos removidos (não apaga, vira "sem tópico").
-    for (const arr of ["documentos", "questoes", "flashcards", "indicacoes", "missoes", "resumos", "sessoes", "errosManuais", "rotinas"]) {
-      state[arr].forEach((x) => {
-        if (topSet.has(x.topicoId)) x.topicoId = null;
-      });
-    }
-    // Solta também a referência DIRETA à disciplina removida (vira "sem disciplina").
-    for (const arr of ["questoes", "flashcards", "indicacoes", "errosManuais", "resumos"]) {
-      state[arr].forEach((x) => {
-        if (x.disciplinaId === id) x.disciplinaId = null;
-      });
-    }
-    // A revisão de tópico (curva do esquecimento) é por tópico: sem o tópico, não faz sentido.
-    state.revisoesTopico = state.revisoesTopico.filter((r) => !topSet.has(r.topicoId));
+    // Desvincula conteúdo dos tópicos removidos (não apaga, vira "sem tópico") e solta a
+    // referência DIRETA à disciplina (vira "sem disciplina"). A revisão de tópico sai junto.
+    desfazer.reg = soltarTopicos(topSet, new Set([id]));
     commit();
+    return desfazer;
   },
 
   // Limpa TODA a estrutura do edital (disciplinas e tópicos). O conteúdo vinculado
   // (materiais, questões, flashcards, sessões, etc.) NÃO é apagado: fica "sem tópico".
   limparEdital() {
+    const desfazer = { tipo: "edital", disciplinas: state.disciplinas.map((d, i) => [i, d]), topicos: state.topicos.map((t, i) => [i, t]) };
+    desfazer.reg = soltarTopicos(new Set(state.topicos.map((t) => t.id)), new Set(state.disciplinas.map((d) => d.id)));
     state.disciplinas = [];
     state.topicos = [];
-    for (const arr of ["documentos", "questoes", "flashcards", "indicacoes", "missoes", "resumos", "sessoes", "errosManuais", "rotinas"]) {
-      (state[arr] || []).forEach((x) => { if (x.topicoId) x.topicoId = null; });
-    }
-    for (const arr of ["questoes", "flashcards", "indicacoes", "errosManuais", "resumos"]) {
-      (state[arr] || []).forEach((x) => { if (x.disciplinaId) x.disciplinaId = null; });
-    }
+    // Conteúdo que apontava para um tópico que já não existia (órfão) também fica sem tópico.
+    for (const arr of ARR_TOPICO) (state[arr] || []).forEach((x) => { if (x.topicoId) { desfazer.reg.refs.push([arr, x.id, x.topicoId]); x.topicoId = null; } });
+    for (const arr of ARR_DISC) (state[arr] || []).forEach((x) => { if (x.disciplinaId) { desfazer.reg.refsDisc.push([arr, x.id, x.disciplinaId]); x.disciplinaId = null; } });
     state.revisoesTopico = [];
-    (state.aulas || []).forEach((a) => { a.topicoIds = []; }); // aulas do cursinho mapeiam tópicos
+    (state.aulas || []).forEach((a) => { if ((a.topicoIds || []).length) { desfazer.reg.aulas.push([a.id, [...a.topicoIds]]); a.topicoIds = []; } });
     commit();
+    return desfazer;
+  },
+  // F2: repõe o que `removerTopico`, `removerDisciplina` ou `limparEdital` devolveram. Volta com o
+  // mesmo id, e a mesclagem do sync tira sozinha a marca de exclusão de um item que voltou a
+  // existir (mesclagem.js, `indiceFinal`): nada ressuscita nem some de novo nos outros aparelhos.
+  desfazerRemocao(desfazer) {
+    if (!desfazer || !desfazer.reg) return false;
+    reinserir(state.disciplinas, desfazer.disciplinas || []);
+    reinserir(state.topicos, desfazer.topicos || []);
+    reporVinculos(desfazer.reg);
+    commit();
+    return true;
   },
 
   // ---------- tópicos ----------
@@ -2953,22 +3005,15 @@ export const store = {
     commit();
   },
   removerTopico(id) {
+    const ti = state.topicos.findIndex((t) => t.id === id);
+    if (ti < 0) return null;
+    const desfazer = { tipo: "topico", topicos: [[ti, state.topicos[ti]]] };
     state.topicos = state.topicos.filter((t) => t.id !== id);
-    // Desvincula (não apaga) todo conteúdo que apontava para o tópico.
-    for (const arr of ["documentos", "questoes", "flashcards", "indicacoes", "missoes", "resumos", "sessoes", "errosManuais", "rotinas", "mapasMentais"]) {
-      state[arr].forEach((x) => {
-        if (x.topicoId === id) x.topicoId = null;
-      });
-    }
-    // Material multi-tópico (Fase 1) e aulas do cursinho (Fase 4): tira o id das listas.
-    state.documentos.forEach((d) => {
-      if (Array.isArray(d.topicoIds)) d.topicoIds = d.topicoIds.filter((x) => x !== id);
-      if (d.topicoPaginas) delete d.topicoPaginas[id]; // Fase 6
-    });
-    state.aulas.forEach((a) => { if (Array.isArray(a.topicoIds)) a.topicoIds = a.topicoIds.filter((x) => x !== id); });
-    // A revisão de tópico (curva do esquecimento) é por tópico: sem o tópico, não faz sentido.
-    state.revisoesTopico = state.revisoesTopico.filter((r) => r.topicoId !== id);
+    // Desvincula (não apaga) todo conteúdo que apontava para o tópico; tira o id das listas do
+    // material (Fase 1) e das aulas do cursinho (Fase 4); a revisão do tópico sai junto.
+    desfazer.reg = soltarTopicos(new Set([id]), null);
     commit();
+    return desfazer;
   },
   // Move um ou mais tópicos para outra disciplina (corrige erro de importação). Atualiza
   // também a referência DIRETA à disciplina no conteúdo vinculado.
@@ -3832,12 +3877,14 @@ export const store = {
     }
   },
   // Marca/desmarca o tópico como concluído (já estudado). Não apaga nada.
-  toggleTopicoConcluido(id) {
+  // `soLocal`: a tela já se atualizou (N14); grava e avisa sem pedir o redesenho da tela inteira.
+  toggleTopicoConcluido(id, { soLocal = false } = {}) {
     const t = state.topicos.find((x) => x.id === id);
     if (t) {
       t.concluido = !t.concluido;
-      commit();
+      commit(soLocal ? { soLocal: true } : undefined);
     }
+    return t ? t.concluido : null;
   },
 
   // ---------- documentos ----------
@@ -4810,6 +4857,17 @@ export const store = {
     lista.sort((a, b) => b.margem - a.margem);
     suspeitos = { lista, calculando: false };
     try { window.dispatchEvent(new CustomEvent("mentor:fila")); } catch (_) {}
+  },
+  // Frente 73 (A24): o começo do texto da seção da apostila, para o «ver trecho» do vínculo suspeito.
+  trechoDoVinculo(docId, idx, max = 600) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const b = d && d.estrutura && (d.estrutura.blocos || [])[idx];
+    if (!b || !b.pIni || !Array.isArray(d.paginas)) return "";
+    const porN = new Map(d.paginas.map((p) => [p.n, (p && p.texto) || ""]));
+    let t = "";
+    for (let p = b.pIni; p <= Math.min(b.pFim || b.pIni, b.pIni + 2) && t.length < max; p++) t += (porN.get(p) || "") + " ";
+    t = t.replace(/\s+/g, " ").trim();
+    return t.length > max ? t.slice(0, max).replace(/\s+\S*$/, "") + "…" : t;
   },
   // "Trocar" grava o tópico sugerido no bloco do sumário (e recalcula os vínculos do material);
   // "Manter" só marca como conferido. Os dois ficam no bloco: não voltam à fila.
@@ -10739,10 +10797,15 @@ export const store = {
   // telas o leem, mas é o mesmo `concluidos`: são um só conceito, não dois.
   // `pct` é sobre o TOTAL de tópicos, e não a média das disciplinas. A média não ponderada
   // (que o anel do Hoje calculava) faz uma disciplina de 2 tópicos pesar igual a uma de 200.
-  coberturaEdital() {
-    const total = state.topicos.length;
-    const concluidos = state.topicos.filter((t) => topicoCoberto(state, t)).length;
-    return { total, cobertos: concluidos, concluidos, pct: total ? Math.round((concluidos / total) * 100) : 0 };
+  // Frente 73 (R2-16): tópico marcado «Não cai» não entra na conta (nem no total, nem nos
+  // concluídos). `foraNaoCai` diz quantos ficaram fora, para o tooltip. `disciplinaId` dá a
+  // cobertura de uma disciplina só, pela MESMA regra (cabeçalho do Edital, diagnóstico).
+  coberturaEdital({ disciplinaId = null } = {}) {
+    return coberturaDe(disciplinaId ? state.topicos.filter((t) => t.disciplinaId === disciplinaId) : state.topicos, state);
+  },
+  // A mesma regra para uma lista de tópicos qualquer (cabeçalho de disciplina, grupo do cursinho).
+  coberturaDeTopicos(topicos) {
+    return coberturaDe(topicos || [], state);
   },
   // Reuso para a UI: um tópico está coberto?
   topicoCoberto(t) {
@@ -11620,7 +11683,8 @@ export const store = {
       const questoes = state.questoes.filter((q) => topicosIds.includes(q.topicoId));
       const questoesIds = questoes.map((q) => q.id);
       const tentativas = state.tentativas.filter((t) => questoesIds.includes(t.questaoId));
-      const comMaterial = topicos.filter((t) => topicoCoberto(state, t)).length;
+      const cobD = coberturaDe(topicos, state); // R2-16: a mesma regra da cobertura do edital
+      const comMaterial = cobD.concluidos;
       const sessoesDisc = state.sessoes.filter((s) => topicosIds.includes(s.topicoId));
       const tempoSeg = sessoesDisc.reduce((acc, s) => acc + (s.tempoSeg || 0), 0);
       // Questões = tentativas feitas AQUI + `qAcertos`/`qErros`, que são as feitas FORA do app
@@ -11649,7 +11713,7 @@ export const store = {
         // Nome legado: e o numero de topicos CONCLUIDOS (topicoCoberto = !!t.concluido).
         // Fica como esta para nao quebrar leitor externo; a copy deixou de dizer "material".
         topicosComMaterial: comMaterial,
-        cobertura: topicos.length ? Math.round((comMaterial / topicos.length) * 100) : 0,
+        cobertura: cobD.pct,
         totalTentativas: totalQ,
         acertos,
         percentAcerto: totalQ ? Math.round((acertos / totalQ) * 100) : null,

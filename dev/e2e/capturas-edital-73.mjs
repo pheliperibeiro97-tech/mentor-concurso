@@ -49,11 +49,12 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     };
     const capTela = (x) => p.screenshot({ path: path.join(SAIDA, `${pre}-${x}.png`) });
     await clicar(p, '[data-action="modo-estrutura"]'); await cap("1-estrutura");
-    await p.evaluate(() => document.querySelectorAll("details.ed-disc-acc").forEach((d) => (d.open = true))); await p.waitForTimeout(400); await cap("1b-estrutura-aberta");
-    await p.selectOption("#ed-top-sort", "relevancia").catch(() => console.log("  sem ordenar")); await p.waitForTimeout(500);
-    await p.evaluate(() => document.querySelectorAll("details.ed-disc-acc").forEach((d) => (d.open = true))); await p.waitForTimeout(300); await cap("1c-estrutura-relevancia", 2);
-    await p.selectOption("#ed-top-sort", "custom").catch(() => {}); await p.waitForTimeout(400);
-    if (await clicar(p, '.ed-barra-mais > summary')) { await capTela("1d-mais"); await fechar(p); }
+    const abrirEst = async () => { if (await p.locator('[data-action="ed-recolher"]').count()) await clicar(p, '[data-action="ed-recolher"]'); await clicar(p, '[data-action="ed-expandir"]'); };
+    const ordenarEst = async (v) => { if (await clicar(p, '[data-action="ed-ordenar"]')) await clicar(p, `.modal [data-v="${v}"]`); };
+    await abrirEst(); await cap("1b-estrutura-aberta");
+    await ordenarEst("relevancia"); await abrirEst(); await cap("1c-estrutura-relevancia", 2);
+    await ordenarEst("custom");
+    if (await clicar(p, '.ed-barra-est .ed-mais > summary')) { await capTela("1d-mais"); await fechar(p); }
     if (await clicar(p, '[data-action="toggle-selmode"]')) { await cap("1e-selecionar", 1); await clicar(p, '[data-action="toggle-selmode"]'); }
     await clicar(p, '[data-action="modo-cursinho"]'); await cap("2-cursinho-aula");
     await expandirTudo(p); await cap("2b-cursinho-aula-aberta");

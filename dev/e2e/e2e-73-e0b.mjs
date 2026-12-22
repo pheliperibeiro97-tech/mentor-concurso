@@ -61,7 +61,8 @@ const textosRuins = (p) => p.evaluate(() => {
   await p.mouse.move(cx, cy); await p.waitForTimeout(500); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(900);
   ok("N5: clicar e deixar o mouse parado não abre o balão do botão usado", (await balao(p)) === "", await balao(p));
   await p.mouse.move(5, 890); await p.waitForTimeout(300);
-  const bt2 = p.locator('[data-action="modo-estrutura"]').first();
+  // F73 E2 (N20): os botões das vistas não têm mais tooltip; o hover é conferido no Imprimir, que tem.
+  const bt2 = p.locator('[data-action="imprimir"]').first();
   const b2 = await bt2.boundingBox(); await p.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await p.waitForTimeout(700);
   ok("N5: o hover volta a abrir o balão quando o mouse sai e volta", (await balao(p)) !== "");
   await p.mouse.move(5, 890); await p.locator('[data-action="modo-estrutura"]').first().click(); await p.mouse.move(5, 890); await p.waitForTimeout(400);

@@ -2,12 +2,13 @@
 // edital. Cada item abre a respectiva tela já apontando para ele (deep-link via focarItem).
 // NÃO é rota própria: vive embutido no Edital. Exporta dossieResumoHTML (visão de todo o
 // edital) e renderDossieDetalhe (a pasta viva de um tópico).
+import { ligarAdiados } from "../adiado.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar } from "../ui.js";
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { progressRing } from "../viz.js";
-import { compararRelevancia, relLabel, relPillSelectHTML, aplicarRelNamed, relNamedValor, relNamedNome, abrirAnexarLink } from "./edital.js";
+import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, relNamedValor, relNamedNome, abrirAnexarLink } from "./edital.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
@@ -75,7 +76,7 @@ export function dossieCompactoHTML(store, abertas) {
   return st.disciplinas
     .map((d) => {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
-      const concl = tops.filter((t) => t.concluido).length;
+      const cobD = store.coberturaDeTopicos(tops); const concl = cobD.concluidos; // R2-16: «Não cai» fora
       const linhas = tops.map((t) => `<tr${t.concluido ? ` class="ddx-linha-ok"` : ""}>
             <td class="ddx-c-nome"><button type="button" class="ddx-top" data-action="ir-dossie" data-id="${t.id}" data-tip="Abrir o dossiê deste tópico">${t.concluido ? `<span class="ddx-ok" aria-label="Concluído">${icone("check")}</span>` : ""}${esc(t.nome)}</button></td>
             <td class="ddx-c-n">${num(mat.get(t.id) || 0)}</td>
@@ -89,7 +90,7 @@ export function dossieCompactoHTML(store, abertas) {
           <summary class="ddx-disc-tit">
             <span class="cur-dot" style="background:${store.corDisciplina(d.id)}"></span>
             <span class="ddx-disc-nome">${esc(d.nome)}</span>
-            <span class="ddx-disc-cont">${concl}/${tops.length}</span>
+            <span class="ddx-disc-cont">${concl}/${cobD.total}</span>
             <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
             <span class="cur-disc-chev">${icone("chevron-down")}</span>
           </summary>
@@ -121,14 +122,14 @@ export function dossieResumoHTML(store, abertas) {
     .map((d, i) => {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
       const cor = store.corDisciplina(d.id);
-      const concl = tops.filter((t) => t.concluido).length;
+      const cobD = store.coberturaDeTopicos(tops); const concl = cobD.concluidos; // R2-16: «Não cai» fora
       return `
         <div class="ddx-disc-wrap">
         <details class="dossie-disc" data-dossie-grupo="${d.id}" style="--acc:${cor}" ${(abertas ? abertas.has(d.id) : i === 0) ? "open" : ""}>
           <summary class="ddx-disc-tit">
             <span class="cur-dot" style="background:${cor}"></span>
             <span class="ddx-disc-nome">${esc(d.nome)}</span>
-            <span class="ddx-disc-cont">${concl}/${tops.length}</span>
+            <span class="ddx-disc-cont">${concl}/${cobD.total}</span>
             <span class="spacer"></span><span class="ddx-abrir-vaga" aria-hidden="true"></span>
             <span class="cur-disc-chev">${icone("chevron-down")}</span>
           </summary>
@@ -334,10 +335,10 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
 
     <div class="dossie-acoes-topo">
       <button class="chip ${t.concluido ? "on" : ""}" data-action="concluir" data-tip="${t.concluido ? "Tópico concluído. Toque para desmarcar." : "Marcar este tópico como concluído (já estudei)."}">${t.concluido ? `${icone("check")} Concluído` : "Concluir"}</button>
-      <label class="ed-nivel dossie-rel" data-tip="Relevância: o quanto o tema cai na sua banca. Sincronizada com o Edital.">
+      <span class="ed-nivel dossie-rel">
         <span class="muted">Relevância:</span>
-        ${relPillSelectHTML(t)}
-      </label>
+        ${relPillHTML(t)}
+      </span>
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="praticar" data-tip-pos="bottom" data-tip="Abre a tela de Questões já filtrada por este tópico, para treinar.">Praticar</button>
       <button class="btn btn-ghost btn-sm" data-action="estudar" data-tip-pos="bottom-dir" data-tip="Vai para o Hoje, onde você inicia o cronômetro ou registra uma sessão de estudo.">Estudar agora</button>
@@ -385,7 +386,9 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
 
     ${addStripHTML}`;
 
+  ligarAdiados(root); // o menu da pílula de relevância é montado ao abrir
   bindActions(root, {
+    "rel-set": (el) => { aplicarRelNamed(store, topicoId, el.getAttribute("data-v")); app.refresh(); },
     "dossie-mapa": () => gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeTopico(topicoId)),
     // Estúdio com as fontes do tópico já marcadas (e o resultado escolhido lá dentro).
     "dossie-gerar": () => {
@@ -549,10 +552,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   });
 
   // Relevância: sincronizada com o Edital (mesmo store.setRelevancia).
-  root.querySelector("select[data-nivel-named]")?.addEventListener("change", (e) => {
-    aplicarRelNamed(store, topicoId, e.target.value);
-    app.refresh();
-  });
+  // (F73: a pílula é um menu; a ação «rel-set» fica no bindActions abaixo.)
   root.querySelectorAll('[data-action="toggle-ind"]').forEach((el) =>
     el.addEventListener("change", () => store.toggleIndicacaoLida(el.getAttribute("data-id")))
   );

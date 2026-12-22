@@ -32,15 +32,18 @@ export function itemMarcado({ rotulo, on, acao, dados = {} }) {
 // ---------------------------------------------------------------- cabeçalho e grupo
 // `feitos`/`total`: a contagem «x/y» e a barra fina 56×4 (o % vai no tooltip). `meta`: HTML da vista
 // (Dossiê: «Painel»). `acoes`: HTML do menu (vira o ··· logo depois do nome, na ordem do Tab).
-export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = null, unidade = "", meta = "", acoes = "", rotuloAcoes = "", aberta = false, tipContagem = "" }) {
+// `contaAttrs`: `atributosConta(...)`, para o ✓ trocar a contagem sem refazer a tela (N14).
+// `foraNaoCai`: quantos «Não cai» ficaram fora da conta (R2-16), dito no tooltip.
+export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = null, unidade = "", meta = "", acoes = "", rotuloAcoes = "", aberta = false, tipContagem = "", contaAttrs = "", foraNaoCai = 0 }) {
   const temConta = total !== null && total !== undefined;
   const pct = temConta && total ? Math.round((feitos / total) * 100) : 0;
-  const tip = tipContagem || (temConta ? `${feitos} de ${total}${unidade ? " " + unidade : ""} concluídos (${pct}%)` : "");
+  const fora = foraNaoCai ? ` · ${foraNaoCai} ${foraNaoCai === 1 ? "tópico marcado como Não cai fica fora" : "tópicos marcados como Não cai ficam fora"}` : "";
+  const tip = tipContagem || (temConta ? `${feitos} de ${total}${unidade ? " " + unidade : ""} concluídos (${pct}%)${fora}` : "");
   return `<div class="ed-cab" style="--acc:${cor}">
     <button type="button" class="ed-cab-tog" data-ed-tog aria-expanded="${aberta}">
       <span class="ed-cab-dot" aria-hidden="true"></span>
       <span class="ed-cab-nome">${esc(nome)}</span>
-      ${temConta ? `<span class="ed-cab-conta" data-tip="${esc(tip)}"><span class="ed-num">${feitos}/${total}</span><span class="ed-cab-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></span>` : ""}
+      ${temConta ? `<span class="ed-cab-conta" data-tip="${esc(tip)}"${tipContagem ? ' data-conta-tip="fixo"' : ""}${contaAttrs}><span class="ed-num">${feitos}/${total}</span><span class="ed-cab-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></span>` : ""}
     </button>
     ${meta ? `<span class="ed-cab-meta">${meta}</span>` : ""}
     <span class="ed-col-acao">${acoes ? menuMais({ rotulo: rotuloAcoes || `Ações da disciplina ${nome}`, itens: acoes, adiado: true }) : ""}</span>
@@ -164,4 +167,58 @@ export function haQuanto(iso, hojeISO) {
 export function tipCobertura({ cobertos = 0, total = 0, linhas = [] } = {}) {
   const base = `${cobertos} de ${total} ${total === 1 ? "tópico concluído" : "tópicos concluídos"}`;
   return [base, ...linhas.filter(Boolean)].join("\n");
+}
+
+// ---------------------------------------------------------------- seleção (modo Selecionar)
+// Caixa quadrada VAZADA (A16: sempre na 1ª coluna, no lugar do ✓). Marcada = quadradinho primário
+// dentro, como as caixas de vincular do editor (A17): nunca se confunde com o ✓ de concluir.
+export function checkSelecao({ on = false, rotulo = "", id = "" } = {}) {
+  return `<button type="button" class="chk-sel${on ? " on" : ""}" data-action="sel-top" data-id="${esc(id)}" role="checkbox" aria-checked="${on}" aria-label="${esc(`Selecionar: ${rotulo}`)}"></button>`;
+}
+
+// ---------------------------------------------------------------- anel pequeno (D10)
+// O anel de 28 px do cabeçalho da página, sem número dentro: o «12% concluído» vem ao lado.
+export function anelMini(pct, { tamanho = 28, traco = 3 } = {}) {
+  const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  const r = (tamanho - traco) / 2, c = 2 * Math.PI * r, cx = tamanho / 2;
+  return `<svg class="ed-anel" viewBox="0 0 ${tamanho} ${tamanho}" width="${tamanho}" height="${tamanho}" aria-hidden="true">
+    <circle class="ed-anel-bg" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke-width="${traco}"></circle>
+    <circle class="ed-anel-val" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke-width="${traco}" stroke-linecap="round"
+      stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - p / 100)).toFixed(2)}" transform="rotate(-90 ${cx} ${cx})"></circle>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------- N14: contagens sem refazer a tela
+// Toda contagem «x/y» que depende de tópicos marca os ids em `data-conta-tops` (e a regra em
+// `data-conta-regra`: «cob» = a cobertura, sem os «Não cai»; «bruta» = todos). Depois do ✓, só
+// essas contagens e a linha do tópico são trocadas.
+export function atributosConta(topicos, regra = "cob") {
+  return ` data-conta-tops="${esc(topicos.map((t) => t.id).join(","))}" data-conta-regra="${regra}"`;
+}
+export function atualizarAposConcluir(raiz, store, id) {
+  const st = store.get();
+  const t = st.topicos.find((x) => x.id === id);
+  if (!t) return;
+  const on = !!t.concluido;
+  raiz.querySelectorAll(`.chk-concluir[data-action="done-top"][data-id="${CSS.escape(id)}"]`).forEach((b) => {
+    b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on));
+    b.setAttribute("aria-label", `${on ? "Reabrir" : "Concluir"}: ${t.nome}`);
+    if (on) b.setAttribute("data-on", ""); else b.removeAttribute("data-on");
+  });
+  raiz.querySelectorAll(`.ed-linha[data-id="${CSS.escape(id)}"]`).forEach((l) => l.classList.toggle("is-done", on));
+  const porId = new Map(st.topicos.map((x) => [x.id, x]));
+  raiz.querySelectorAll("[data-conta-tops]").forEach((el) => {
+    const ids = el.getAttribute("data-conta-tops").split(",");
+    if (!ids.includes(id)) return;
+    const tops = ids.map((x) => porId.get(x)).filter(Boolean);
+    const c = el.getAttribute("data-conta-regra") === "bruta"
+      ? { concluidos: tops.filter((x) => x.concluido).length, total: tops.length }
+      : store.coberturaDeTopicos(tops);
+    const pct = c.total ? Math.round((c.concluidos / c.total) * 100) : 0;
+    const num = el.querySelector(".ed-num") || el;
+    num.textContent = `${c.concluidos}/${c.total}`;
+    const barra = el.querySelector(".ed-cab-barra > i");
+    if (barra) barra.style.width = pct + "%";
+    if (el.hasAttribute("data-tip") && el.getAttribute("data-conta-tip") !== "fixo") el.setAttribute("data-tip", el.getAttribute("data-tip").replace(/^\d+ de \d+/, `${c.concluidos} de ${c.total}`).replace(/\(\d+%\)/, `(${pct}%)`));
+  });
 }

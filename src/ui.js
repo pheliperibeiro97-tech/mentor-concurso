@@ -1600,13 +1600,14 @@ export function escolherData(msg, { atual = "", min = "", max = "", limpar = tru
 }
 
 // Cabeçalho padrão de tela.
+// `opts.subHtml`: o subtítulo já vem montado (e escapado) por quem chama, com HTML (o anel do Edital).
 export function header(titulo, subtitulo = "", extra = "", opts = {}) {
   const clsH1 = opts.tituloClasse ? ` class="${opts.tituloClasse}"` : "";
   return `
     <div class="page-head">
       <div>
         <h1${clsH1}>${esc(titulo)}</h1>
-        ${subtitulo ? `<p class="sub">${esc(subtitulo)}</p>` : ""}
+        ${subtitulo ? `<p class="sub">${opts.subHtml ? subtitulo : esc(subtitulo)}</p>` : ""}
       </div>
       <div class="page-head-extra">${extra}</div>
     </div>`;

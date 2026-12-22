@@ -1005,35 +1005,9 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .ob-kpi b { display: block; font-size: 1.9rem; font-weight: var(--fw-black); letter-spacing: -0.02em; color: var(--text);
   font-variant-numeric: tabular-nums; line-height: 1.05; }
 .ob-kpi span { font-size: var(--fs-xs); color: var(--muted); }
-
-/* ===== Edital ===== */
-.ed-disc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.ed-disc-acoes { display: flex; gap: 8px; font-size: var(--fs-xs); }
-/* ===== Edital accordion (Etapa C) ===== */
-.ed-disc-acc { padding: 0; overflow: hidden; }
-.ed-disc-acc > summary.ed-disc-sum { list-style: none; cursor: pointer; user-select: none;
-  display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: var(--radius); }
-.ed-disc-acc > summary::-webkit-details-marker { display: none; }
-.ed-disc-acc > summary:hover { background: var(--surface-2); }
-.ed-disc-acc[open] > summary { border-radius: var(--radius) var(--radius) 0 0; border-bottom: 1px solid var(--border); }
-.ed-disc-nome { font-weight: var(--fw-bold); font-size: var(--fs-md); flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.ed-disc-prog { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .ed-prog-track { width: 84px; height: 6px; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; }
 .ed-prog-bar { display: block; height: 100%; border-radius: inherit;
   background: linear-gradient(90deg, var(--primary-l), var(--primary)); transition: width var(--dur-4) var(--ease-decel); }
-.ed-disc-prog b { font-size: var(--fs-xs); color: var(--text-2); }
-.ed-disc-sum .ed-sem { flex-shrink: 0; font-size: var(--fs-xs); }
-.ed-disc-cont { flex-shrink: 0; }
-.ed-disc-chev { display: inline-flex; color: var(--muted); flex-shrink: 0; transition: transform var(--dur-2) var(--ease-std); }
-.ed-disc-acc[open] > summary .ed-disc-chev { transform: rotate(180deg); }
-.ed-disc-acc > .ed-tops { padding: 4px 18px 10px; }
-/* .ed-disc-sum .ed-sem era seletor MORTO (nao ha .ed-sem dentro do <summary>) e
-   .ed-disc-cont ("3/12" concluidos) sumia sem alternativa — cabe, e e o unico lugar que
-   diz quantos faltam. Fica so a barra mais curta. */
-@media (max-width: 900px) { .ed-disc-prog .ed-prog-track { width: 56px; } }
-
-/* ===== Edital: tabela premium — reproduz o mockup (tamanhos exatos) ===== */
-.ed-disc-acc > .ed-tabwrap { padding: 0 14px 8px; overflow-x: auto; }
 .ed-semtop { padding: 8px 20px 14px; color: var(--muted); }
 .ed-tab { width: 100%; border-collapse: collapse; font-size: .9rem; min-width: 660px; }
 .ed-tab thead th { text-align: left; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase;
@@ -1053,12 +1027,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 /* "Ordenar" mais discreto */
 .ed-ord { font-size: var(--fs-xs); color: var(--muted); }
 .ed-ord-sel { height: 30px; min-height: 0; width: auto; margin: 0; padding: 3px 28px 3px 10px; font-size: var(--fs-xs); }
-/* Checkbox de concluído: 19px, ✓ centralizado (grid place-items) */
-.ed-chk { width: 19px; height: 19px; padding: 0; border: 1.7px solid var(--border-strong); background: var(--surface);
-  border-radius: 6px; cursor: pointer; display: grid; place-items: center; color: transparent; }
-.ed-chk svg { width: 12px; height: 12px; display: block; }
-.ed-chk:hover { border-color: var(--primary); }
-.ed-chk.on { background: var(--success); border-color: var(--success); color: #fff; }
 /* Relevância como pílula colorida nomeada (.7rem como no mockup; o select segue editável) */
 .rel-pill { appearance: none; -webkit-appearance: none; width: auto; min-height: 0; margin: 0;
   border: 0; border-radius: 20px; padding: 3px 12px; background-image: none;
@@ -1184,8 +1152,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 /* Título do tópico: ocupa o espaço ao lado do quadrinho e ENVOLVE (não cai para a linha
    de baixo); primeira linha alinhada à altura do checkbox; texto justificado. */
 .ed-top-link { flex: 1 1 0; min-width: 0; text-align: justify; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
-.ed-top-sel { margin: 3px 2px 0 0; flex-shrink: 0; cursor: pointer; accent-color: var(--accent); }
-.ed-sel-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; background: var(--surface-2); border: 1px solid var(--accent); }
 .ed-top-acoes { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 .ed-ultimo { font-size: var(--fs-2xs); }
 .ed-nivel { display: inline-flex; align-items: center; gap: 2px; margin: 0; }
@@ -1303,10 +1269,6 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
   font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
 .exportar-det > summary::-webkit-details-marker { display: none; }
 .exportar-det[open] > summary { color: var(--primary); }
-
-/* ===== Propagação premium: Edital (cobertura protagonista + "⋯ Mais") ===== */
-.cob-edital-barra-wrap { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.cob-edital-rotulo { font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .ed-barra-mais { display: inline-block; }
 .ed-barra-mais-sum { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-medium);
   color: var(--text-2); border: 1px solid var(--border-strong); background: var(--surface);
@@ -4867,11 +4829,6 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .rel-sel-b5 { border-color: #ef4444; }
 .rel-sel-b6 { border-color: #b91c1c; font-weight: var(--fw-medium); }
 .rel-sel-bmc { border-color: #a78bfa; }
-/* accent de relevância nos cards do resumo por tópico */
-
-/* Cobertura de todo o edital */
-.cobertura-edital { display: flex; flex-direction: column; gap: 8px; }
-.cob-edital-num { display: flex; align-items: center; gap: 14px; }
 
 /* Banner da prova (Hoje) */
 .prova-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); background: var(--primary-soft); border: 1px solid var(--primary-soft-border); margin-bottom: 14px; }
@@ -5048,11 +5005,6 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 .u-fw-regular{font-weight:var(--fw-regular)}
 /* selects dentro de label.inline respiram sem precisar de style= */
 label.inline > select{margin-left:6px}
-
-/* ===== Fase 5 — ganchos das dietas de tela ===== */
-/* CRÍTICO: o accordion da disciplina tem overflow:hidden e cortava o popover do novo
-   menu ··· do summary quando fechado. Libera o overflow enquanto o menu está aberto. */
-.ed-disc-acc:has(> summary .doc-mais[open]) { overflow: visible; }
 /* Coluna "Estudo" (funde Vezes + Última vez) com largura estável. */
 .edc-est { width: 118px; }
 /* Chip de SEQUÊNCIA no placar do foco (3+ acertos seguidos) — cor de chama. */
@@ -5432,7 +5384,6 @@ label.inline > select{margin-left:6px}
 [data-tema="escuro"] .ed-sem-ruim { border-color: rgba(248,113,113,.4); background: rgba(248,113,113,.14); }
 /* ===== Cor por disciplina (ponto identificador, consistente no app) ===== */
 .disc-cor { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; flex: 0 0 auto; }
-.ed-disc-head .disc-cor { margin-right: 8px; }
 .disc-ir-edital { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: var(--fs-sm); padding: 0 4px; border-radius: 6px; }
 .disc-ir-edital:hover { color: var(--primary); background: var(--surface-2); }
 
@@ -6343,7 +6294,6 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
 
 /* ===== Edital: tabela de tópicos vira CARTÕES em telas estreitas ===== */
 @media (max-width: 560px) {
-  .ed-disc-acc > .ed-tabwrap { overflow-x: visible; padding: 0 10px 10px; }
   .ed-tab { min-width: 0; display: block; font-size: .92rem; }
   .ed-tab thead { display: none; }
   .ed-tab tbody, .ed-tab tbody tr, .ed-tab tbody td { display: block; width: auto; }
@@ -6567,9 +6517,9 @@ button.hl-tit:hover { color: var(--primary-d); text-decoration: underline; text-
   /* -- ícones pequenos: desenho intacto, área de toque expandida pelo ::after -- */
   .ed-top-mais-sum, .cur-edit, .ler-art-marks .ler-ic, .ler-mais.ler-mais > summary,
   .ls-item .ls-mais > summary, .ls-acoes .lnk-ic, .rev-remover, .mm-ctrl, .mover-btn,
-  .dia-edit, .dia-del, .sess-chip-x, .lemc-acts button, .lemc-chk, .ed-chk, .pb-chk,
+  .dia-edit, .dia-del, .sess-chip-x, .lemc-acts button, .lemc-chk, .pb-chk,
   .prev-remover, .lf-x, .mm-close { position: relative; }
-  .ed-top-mais-sum::after, .cur-edit::after, .ler-art-marks .ler-ic::after, .ler-mais.ler-mais > summary::after, .ls-item .ls-mais > summary::after, .ls-acoes .lnk-ic::after, .rev-remover::after, .mm-ctrl::after, .mover-btn::after, .dia-edit::after, .dia-del::after, .sess-chip-x::after, .lemc-acts button::after, .lemc-chk::after, .ed-chk::after, .pb-chk::after, .prev-remover::after, .lf-x::after, .mm-close::after {
+  .ed-top-mais-sum::after, .cur-edit::after, .ler-art-marks .ler-ic::after, .ler-mais.ler-mais > summary::after, .ls-item .ls-mais > summary::after, .ls-acoes .lnk-ic::after, .rev-remover::after, .mm-ctrl::after, .mover-btn::after, .dia-edit::after, .dia-del::after, .sess-chip-x::after, .lemc-acts button::after, .lemc-chk::after, .pb-chk::after, .prev-remover::after, .lf-x::after, .mm-close::after {
     content: ""; position: absolute; top: 50%; left: 50%;
     width: 40px; height: 40px; transform: translate(-50%, -50%);
   }
@@ -7069,26 +7019,6 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
   .faixa-ia-selo { order: 0; }
   .faixa-ia-cta { order: 2; margin-left: auto; }
   .faixa-ia-x { order: 3; }
-}
-
-/* ----- 34. Edital: o nome da disciplina para de quebrar no meio da palavra -----
-   `.ed-disc-nome` tinha `flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere` e disputava a
-   linha com a barra de progresso (115px), o "⋯" e a seta. Em 390px sobravam 63px para o nome:
-   "Direito Administrativo" saia como "Direit / o / Admi / nistr / ativo" — cinco linhas, 96px
-   de cabecalho. Agora o nome ocupa a primeira linha com a seta no fim; progresso e "⋯" descem
-   para uma segunda linha compacta. E `break-word` no lugar de `anywhere`: so quebra palavra
-   se ela sozinha nao couber. */
-@media (max-width: 560px) {
-  /* O contêiner e o <summary class="ed-disc-sum"> do acordeao (o .ed-disc-head e a variante
-     sem acordeao) — sem os dois no seletor, o nome recebia as regras mas a linha continuava
-     `nowrap` e nada descia. */
-  .ed-disc-head, .ed-disc-sum { flex-wrap: wrap; row-gap: 6px; column-gap: 8px; }
-  .ed-disc-head .disc-cor, .ed-disc-sum .disc-cor { order: 0; margin-right: 0; }
-  .ed-disc-nome { order: 1; flex: 1 1 auto; overflow-wrap: break-word; }
-  .ed-disc-chev { order: 2; margin-left: auto; }
-  .ed-disc-prog { order: 3; }
-  .ed-disc-head .doc-mais, .ed-disc-sum .doc-mais { order: 4; margin-left: auto; }
-  .ed-disc-head .spacer, .ed-disc-sum .spacer { display: none; }
 }
 
 /* ----- 35. Celular: menus de reticencias nao podem sair da tela -----
@@ -8564,27 +8494,22 @@ span[class^="rt-mk-"] { border-radius: 3px; padding: 0 1px; } /* grifo legado (r
    0,95rem negrito, contagem discreta e chevron à direita. Estrutura e Dossiê passam a usar
    exatamente isso. As ações da disciplina (⋯ e «painel») saem de dentro do <summary>
    (um botão dentro de outro controle é inacessível) e ficam sobrepostas no cabeçalho. */
-.ed-disc-wrap, .ddx-disc-wrap { position: relative; margin-top: 14px; }
-.ed-disc-wrap:first-child, .ddx-disc-wrap:first-child { margin-top: 0; }
-.ed-disc-wrap > .ed-disc-acc, .ddx-disc-wrap > .dossie-disc {
+.ddx-disc-wrap { position: relative; margin-top: 14px; }
+.ddx-disc-wrap:first-child { margin-top: 0; }
+.ddx-disc-wrap > .dossie-disc {
   position: relative; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border);
   border-radius: 12px; box-shadow: var(--elev-1), var(--stroke-inner); overflow: hidden; }
-.ed-disc-wrap > .ed-disc-acc::before, .ddx-disc-wrap > .dossie-disc::before {
+.ddx-disc-wrap > .dossie-disc::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--acc); }
-.ed-disc-wrap > .ed-disc-acc > summary.ed-disc-sum, .ddx-disc-wrap > .dossie-disc > summary.ddx-disc-tit {
+.ddx-disc-wrap > .dossie-disc > summary.ddx-disc-tit {
   display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 16px 14px 19px; border-radius: 0; }
-.ed-disc-wrap > .ed-disc-acc > summary:hover, .ddx-disc-wrap > .dossie-disc > summary:hover { background: var(--surface-2); }
-.ed-disc-wrap > .ed-disc-acc[open] > summary { border-bottom: 1px solid var(--border); }
-.ed-disc-wrap .ed-disc-nome, .ddx-disc-wrap .ddx-disc-nome { font-size: .95rem; font-weight: var(--fw-bold); letter-spacing: -.01em; color: var(--text); }
-.ed-disc-wrap .disc-cor { width: 9px; height: 9px; border-radius: 50%; }
+.ddx-disc-wrap > .dossie-disc > summary:hover { background: var(--surface-2); }
+.ddx-disc-wrap .ddx-disc-nome { font-size: .95rem; font-weight: var(--fw-bold); letter-spacing: -.01em; color: var(--text); }
 .ddx-disc-wrap .ddx-disc-cont { color: var(--muted); font: var(--fw-medium) .75rem/1 var(--font-num); }
 .ddx-disc-wrap > .dossie-disc > summary::before { display: none; }
 .ddx-disc-wrap > .dossie-disc[open] > summary .cur-disc-chev { transform: rotate(180deg); }
 .ddx-disc-wrap > .dossie-disc > .dossie-tops, .ddx-disc-wrap > .dossie-disc > div { padding: 4px 16px 16px 19px; }
-/* Vagas no cabeçalho para as ações sobrepostas (mesma largura do controle). */
-.ed-disc-mais-vaga { width: 30px; flex: none; }
 .ddx-abrir-vaga { width: 64px; flex: none; }
-.ed-disc-wrap > .ed-disc-mais { position: absolute; top: 9px; right: 44px; z-index: 2; }
 .ddx-disc-wrap > .ddx-disc-abrir { position: absolute; top: 15px; right: 44px; z-index: 2; margin: 0; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
 .ddx-disc-wrap > .ddx-disc-abrir:hover { color: var(--primary-d); }
 .ddx-disc-wrap > .ddx-disc-abrir .ico { width: 13px; height: 13px; }
@@ -9321,9 +9246,9 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 /* v0.24i — Edital × Plano do cursinho: a MESMA linguagem visual, sem mudar a estrutura de cada um.
    Cabeçalho da disciplina, linhas, barra e «Mais» passam a ter as mesmas medidas nas duas vistas. */
 /* cabeçalho da disciplina: mesmo respiro, mesmo nome, contagem discreta, filete quando aberto */
-.ed-disc-acc > summary.ed-disc-sum, .cur-disc > summary.cur-disc-h { padding: 13px 18px 13px 19px; gap: 10px; min-height: 52px; }
-.ed-disc-nome, .cur-disc-nome { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: -.01em; }
-.ed-disc-prog b, .cur-grupo-n { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
+.cur-disc > summary.cur-disc-h { padding: 13px 18px 13px 19px; gap: 10px; min-height: 52px; }
+.cur-disc-nome { font-size: var(--fs-md); font-weight: var(--fw-bold); letter-spacing: -.01em; }
+.cur-grupo-n { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); }
 .cur-disc[open] > summary.cur-disc-h { border-bottom: 1px solid var(--border); }
 /* linhas: mesmo corpo de texto, mesma altura, mesmo recuo à esquerda */
 .ed-tab { font-size: .9rem; }
@@ -9331,7 +9256,6 @@ a[target="_blank"] > .ico:last-child { width: .95em; height: .95em; vertical-ali
 .edc-nome .ed-top-link, .cur-aula-nome { font-size: .9rem; line-height: 1.4; }
 .cur-aula-nome { font-weight: var(--fw-medium); }
 .edc-nome .ed-top-link { font-weight: var(--fw-regular); }
-.ed-disc-acc > .ed-tabwrap { padding: 0 16px 8px 7px; }
 .cur-aula-list { padding: 2px 16px 8px 19px; }
 /* barra: textos e links no mesmo tamanho; «Mais» com a aparência dos botões discretos */
 .ed-barra .lnk, .cursinho-barra .lnk, .cur-ctrl .lnk, .ed-ord-lbl, .cur-ctrl .filtro-lbl { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
@@ -10216,11 +10140,6 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 /* Sem classificação = ausência de decisão: contorno tracejado, sem cor. «Não cai» (relp-nd)
    segue com contorno cheio, porque é uma escolha. */
 .relp-sem { color: var(--muted); background-color: transparent; box-shadow: none; outline: 1px dashed var(--border-strong, var(--border)); outline-offset: -1px; }
-/* Linha discreta acima da estrutura do Edital: contagem + dois caminhos opcionais. */
-.ed-semclass { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 12px; color: var(--muted); }
-.ed-semclass-txt { display: inline-flex; align-items: center; gap: 6px; }
-.ed-semclass-txt b { color: var(--text); font-variant-numeric: tabular-nums; }
-.ed-semclass .ico { width: 15px; height: 15px; }
 /* Revisão em lote com grupos recolhidos (por disciplina). */
 .pv-grupo-rec > .pv-grupo-cab { align-items: center; padding: 4px 4px 4px 0; }
 .pv-grupo-abrir { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 40px; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm, 6px); }
@@ -10231,8 +10150,7 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 /* Toque: os links da linha do Edital e «Marcar todos» do grupo ganham área de 40 px, sem mudar o
    desenho (padding compensado na margem). */
 @media (pointer: coarse) {
-  .ed-semclass .lnk-acao, .pv-grupo-todos { min-height: 40px; padding: 0 6px; margin: 0 -6px; display: inline-flex; align-items: center; }
-  .ed-semclass { gap: 0 14px; }
+  .pv-grupo-todos { min-height: 40px; padding: 0 6px; margin: 0 -6px; display: inline-flex; align-items: center; }
 }
 
 /* Sugestões de avulsas (v0.29): linhas de leitura (o texto quebra, nada cortado em campo) e o
@@ -11442,3 +11360,108 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
   .ed-linha-aula .ed-l-chk:empty { width: 0; }
   .ed-linha-aula:has(.ed-l-chk:empty) { grid-template-columns: 0 minmax(0, 1fr) auto 0 var(--ed-col-acao); }
 }
+
+/* ======================================================================================
+   Frente 73, E2: Estrutura com as peças comuns
+   ====================================================================================== */
+/* Ordenar: o rótulo dentro do controle, na altura da barra */
+.ed-barra-73 .campo-escolha { height: var(--ed-ctl-h); min-height: var(--ed-ctl-h); padding: 0 10px 0 12px; font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+/* caixa de seleção (A16): quadrada e VAZADA, distinta do ✓ */
+.chk-sel { flex: none; position: relative; width: 20px; height: 20px; padding: 0; border-radius: 6px; border: 1.5px solid var(--border-strong); background: var(--surface); display: inline-grid; place-items: center; cursor: pointer; }
+.chk-sel.on { border-color: var(--primary); background: var(--primary-soft); }
+.chk-sel.on::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--primary); }
+.chk-sel:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+@media (pointer: coarse) { .chk-sel::after { content: ""; position: absolute; inset: -12px; } }
+/* barra da seleção (A5): só o que fazer com os marcados; a saída é «Sair da seleção», na barra */
+.ed-sel-73 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; margin: 0 0 12px; border-radius: 10px; background: var(--primary-soft); }
+.ed-sel-conta { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text); margin-right: 4px; }
+.ed-sel-73 .btn { height: var(--ed-ctl-h); min-height: var(--ed-ctl-h); font-size: var(--fs-xs); }
+/* pílula da relevância (D18, N16): botão com menu, sempre 104 px; «—» discreto quando sem classificação */
+.ed-rel { position: relative; width: 100%; }
+.ed-rel > summary.rel-pill { list-style: none; display: flex; align-items: center; justify-content: center; width: 100%; height: 24px; padding: 0 10px; box-sizing: border-box; white-space: nowrap; }
+.ed-rel > summary::-webkit-details-marker { display: none; }
+.ed-rel > summary.relp-sem { outline: 0; color: var(--muted); font-weight: var(--fw-regular); background: transparent; }
+.ed-rel > summary.relp-sem:hover { background: var(--surface-2); }
+.ed-rel > summary:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.ed-rel .doc-mais-pop { right: 0; left: auto; min-width: 180px; }
+.dossie-rel .ed-rel { width: 104px; display: inline-block; }
+/* aproveitamento (48 px): o semáforo compacto, sem a bolinha */
+.ed-d-ap .ed-sem { padding: 0; border: 0; background: none; font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.ed-d-ap .ed-sem-na { font-weight: var(--fw-regular); }
+.ed-vazio-disc { font-size: var(--fs-sm); color: var(--muted); padding: 12px 0; margin: 0; }
+/* cabeçalho da página (D10): anel de 28 px e «12% concluído» ao lado de «N disciplinas · N tópicos» */
+.ed-cob { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; vertical-align: middle; color: var(--text-2); border-radius: 6px; }
+.ed-cob:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.ed-cob .ed-num { color: var(--text); font-weight: var(--fw-semibold); }
+.ed-anel { flex: none; }
+.ed-anel-bg { stroke: var(--surface-3); }
+.ed-anel-val { stroke: var(--success); transition: stroke-dashoffset var(--dur-2) var(--ease-std); }
+/* seletor das vistas (D12): no celular, uma linha com os rótulos curtos */
+.ed-modos .seg-curto { display: none; }
+@media (max-width: 560px) {
+  .seg.ed-modos { display: flex; flex-wrap: nowrap; width: 100%; }
+  .seg.ed-modos > button { flex: 1 1 0; justify-content: center; padding-left: 6px; padding-right: 6px; min-width: 0; }
+  .ed-modos .seg-longo { display: none; }
+  .ed-modos .seg-curto { display: inline; }
+  /* N21: «Imprimir» só com o ícone, alinhado ao título */
+  .ed-imprimir-txt { display: none; }
+  .ed-cob { margin-left: 0; display: flex; margin-top: 6px; }
+}
+/* classificações (A24): o vínculo de hoje e a sugestão lado a lado, nomes inteiros */
+.fila-edital-73 .fila-resto > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.fila-edital-73 .fila-resto > summary::-webkit-details-marker { display: none; }
+.fila-edital-73 .fila-resto-corpo { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.fila-edital-73 .fila-item { padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.fila-lado { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fila-col { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); min-width: 0; }
+.fila-rot { font-size: var(--fs-xs); color: var(--muted); }
+.fila-col .fila-atual, .fila-col .fila-sug { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.fila-col .fila-sug { font-weight: var(--fw-semibold); }
+.fila-trecho > summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); width: fit-content; }
+.fila-trecho > p { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.5; }
+.fila-edital-73 .fila-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 560px) { .fila-lado { grid-template-columns: 1fr; } }
+/* a pílula é o resumo de um menu: as cores do nível vencem as do resumo genérico (.doc-mais > summary) */
+.ed-rel > summary.rel-pill { border-radius: 20px; font-size: .74rem; font-weight: var(--fw-bold); letter-spacing: .02em; line-height: 1; }
+.ed-rel > summary.relp-nd, .ed-rel[open] > summary.relp-nd { color: var(--muted); background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+.ed-rel > summary.relp-baixa, .ed-rel[open] > summary.relp-baixa { color: var(--text-2); background: var(--surface-3); }
+.ed-rel > summary.relp-media, .ed-rel[open] > summary.relp-media { color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.ed-rel > summary.relp-alta, .ed-rel[open] > summary.relp-alta { color: var(--danger); background: color-mix(in srgb, var(--danger) 15%, transparent); }
+.ed-rel > summary.relp-altissima, .ed-rel[open] > summary.relp-altissima { color: #fff; background: var(--danger); }
+.ed-rel > summary.relp-sem, .ed-rel[open] > summary.relp-sem { color: var(--muted); background: transparent; }
+.ed-rel > summary.rel-pill:hover { filter: brightness(1.05); }
+.ed-rel > summary.relp-sem:hover { background: var(--surface-2); filter: none; }
+.ed-anel-bg { stroke: var(--border); }
+/* celular (E2): o nome ganha a linha inteira; detalhe e dados (pílula, %, x/y) vão na segunda linha,
+   o ··· fica centrado nas duas. Vale para TODAS as linhas comuns (Estrutura e cursinho). */
+.rot-curto { display: none; }
+@media (max-width: 560px) {
+  .ed-linha, .ed-linha-aula:has(.ed-l-chk:empty) {
+    grid-template-columns: var(--ed-col-chk) minmax(0, 1fr) auto var(--ed-col-acao);
+    grid-template-areas: "chk nome nome acao" "chk det dados acao"; row-gap: 2px;
+  }
+  .ed-linha-aula:has(.ed-l-chk:empty) { grid-template-columns: 0 minmax(0, 1fr) auto var(--ed-col-acao); }
+  .ed-linha > .ed-l-txt { display: contents; }
+  .ed-linha > .ed-l-chk { grid-area: chk; align-self: center; }
+  .ed-linha .ed-l-nome { grid-area: nome; }
+  .ed-linha .ed-l-det { grid-area: det; align-self: center; white-space: normal; overflow: visible; } /* no celular o detalhe quebra entre as partes, nunca corta */
+  .ed-linha > .ed-l-dados { grid-area: dados; align-self: center; }
+  .ed-linha > .ed-col-acao { grid-area: acao; align-self: center; }
+  .ed-linha > .ed-l-sinal:empty { display: none; }
+  .ed-linha > .ed-l-sinal { grid-area: chk; align-self: end; }
+  .ed-l-dados .ed-d-rel { width: 88px; }
+  .ed-rel > summary.rel-pill { height: 22px; }
+  .ed-l-dados .ed-d-num { width: 40px; }
+  /* barra em no máximo duas linhas: rótulos curtos */
+  .rot-longo { display: none; }
+  .rot-curto { display: inline; }
+  /* N21: o ícone de imprimir na linha do TÍTULO (o subtítulo do Edital tem duas linhas: contagem e anel) */
+  .page-head:has(.ed-imprimir) h1 { grid-column: 1; grid-row: 1; }
+  .page-head:has(.ed-imprimir) > .page-head-extra { grid-column: 2; grid-row: 1; align-self: center; padding-bottom: 0; }
+  .page-head:has(.ed-imprimir) .sub { grid-column: 1 / -1; }
+}
+
+/* botões da faixa do Mentor: a altura dos controles (40 px no toque) */
+.ed-faixa .btn { height: var(--ed-ctl-h); min-height: var(--ed-ctl-h); font-size: var(--fs-xs); }
+/* F73 E2: a pílula tem 24 px de desenho; no toque, o alvo cresce para 42 px sem mudar o visual (como o ✓). */
+@media (pointer: coarse) { .ed-rel > summary.rel-pill { position: relative; } .ed-rel > summary.rel-pill::after { content: ""; position: absolute; inset: -9px 0; } }

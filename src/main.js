@@ -1103,6 +1103,8 @@ async function bootstrap() {
     // Só o status da sincronização mudou: nada visível fora de Configurações (redesenhar a
     // cada sincronização fazia a tela inteira piscar a cada poucos minutos).
     if (info && info.soMeta && rotaAtual !== "config") return;
+    // N14 (Frente 73): a tela já trocou o que mudou (o ✓ do tópico no Edital); não refaz tudo.
+    if (info && info.soLocal) return;
     if (document.querySelector(".fc-foco")) return;
     if (editando()) { renderPendente = true; return; }
     if (usuarioRolando()) return redesenharQuandoParar();
