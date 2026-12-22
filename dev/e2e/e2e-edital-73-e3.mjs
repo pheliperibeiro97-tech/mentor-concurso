@@ -92,7 +92,7 @@ const infos = (p, sel) => p.evaluate((sel) => Object.fromEntries([...document.qu
   ok("N22: «Abrir painel» no ··· da disciplina no cursinho", (await noMenu()) === 1);
   await clicar(p, '[data-action="modo-resumo"]');
   await clicar(p, '.ed-grupo-dossie .ed-cab [data-action="ir-dossie-disc"]');
-  ok("N22: «Painel» abre o painel da disciplina", (await p.locator(".ddx-head").count()) === 1);
+  ok("N22: «Painel» abre o painel da disciplina", (await p.locator(".ddx-topo").count()) === 1);
 
   // D14: a escolha fica no aparelho (volta depois de recarregar) e não vai no backup nem na nuvem.
   await ir(p, "edital"); await clicar(p, '[data-action="modo-cursinho"]'); await clicar(p, '[data-action="cur-view"][data-v="topico"]');

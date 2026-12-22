@@ -11,7 +11,7 @@ import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
 import { checkConcluido } from "../componentes.js";
 import { alternarAula, rotuloAula } from "./aula-concluir.js";
 import { estadoAula, contagemAulas } from "../aula-concluida.js";
-import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista } from "./edital-pecas.js";
+import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, apSeloHTML, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista } from "./edital-pecas.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
@@ -2024,6 +2024,11 @@ export default function renderEdital(root, app) {
     return renderDossieDetalhe(root, app, dossieTopicoId, () => {
       dossieTopicoId = null;
       app.refresh();
+    }, {
+      // A8 (Frente 73): o caminho «Edital › Disciplina › Tópico». «Edital» volta à vista em que o
+      // usuário estava (Estrutura, Dossiê ou cursinho); a disciplina abre o painel dela.
+      onIrEdital: () => { dossieTopicoId = null; dossieDiscId = null; app.refresh(); },
+      onIrDisciplina: (did) => { dossieTopicoId = null; dossieDiscId = did; app.refresh(); },
     });
   }
 
@@ -2607,7 +2612,7 @@ function filtroBarraHTML(st) {
       <input type="search" class="ed-busca" value="${esc(filtroEd.busca)}" placeholder="Filtrar tópicos" aria-label="Filtrar tópicos pelo nome" autocomplete="off" spellcheck="false" />
       <button type="button" class="ed-filtro-mais" data-ft="toggle" aria-expanded="${filtroEd.aberto}" aria-label="${esc(escolha ? `Filtro: ${escolha}. Mudar a escolha` : "Escolher tópicos, disciplinas ou lacunas")}" data-tip="Escolher tópicos, disciplinas inteiras ou uma lacuna.">${escolha ? `<span class="ed-filtro-escolha">${esc(escolha)}</span>` : ""}${icone(filtroEd.aberto ? "chevron-up" : "chevron-down")}</button>
     </div>${filtroAtivo() ? `<button type="button" class="btn btn-ghost btn-sm" data-ft="limpar">Limpar filtro</button>` : ""}
-    ${campoEscolhaHTML({ acao: "ed-ordenar", rotulo: "Ordenar", texto: `Ordenar: ${ord.nome}` })}`;
+    ${campoEscolhaHTML({ acao: "ed-ordenar", texto: `Ordenar: ${ord.nome}` })}`;
 }
 // O ▾ aberto: as lacunas prontas (com as contagens) e a escolha de tópicos e disciplinas.
 function filtroPainelHTML(st) {
@@ -2727,11 +2732,6 @@ function dossieDiscHTML(store, st, d, ix, densidade) {
   });
 }
 // Aproveitamento: o mesmo selo da Estrutura («—» sem questão, D18), com o tooltip.
-function apSeloHTML(ap) {
-  const erradas = ap.feitas - ap.acertos;
-  const tip = ap.pct === null ? "Sem questões respondidas neste tópico." : `Aproveitamento: ${ap.acertos} certas · ${erradas} erradas · ${ap.feitas} no total${ap.cor ? "" : `. Com ${APROV_MIN_COR} questões, a cor passa a valer`}`;
-  return `<span class="ed-ap ed-sem ed-sem-${ap.cor || "na"}" data-tip="${esc(tip)}">${ap.pct === null ? "—" : ap.pct + "%"}</span>`;
-}
 // Os números do acervo, cada um com o seu ícone e o seu tooltip (zero fica apagado).
 // O ícone é uma máscara CSS dos MESMOS SVGs do Lucide (montada uma vez), não um <svg> por número:
 // com 400 tópicos em lista eram 2.000 SVGs e o desenho subia de ~120 para ~500 ms no celular.

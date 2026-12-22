@@ -88,24 +88,24 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
   // Painel da disciplina
   const discPC = await discDe(p, "Direito Processual Civil");
   await ir(p, "edital", { dossieDiscId: discPC });
-  const pain = await p.evaluate((id) => { const l = document.querySelector(`.ddx-linha[data-id="${id}"] .ddx-linha-meio`); return l ? l.textContent.replace(/\s+/g, " ").trim() : null; }, idTut);
+  const pain = await p.evaluate((id) => { const l = document.querySelector(`.ddx-painel-lista .ed-linha[data-id="${id}"] .ddx-ap`); return l ? l.textContent.replace(/\s+/g, " ").trim() : null; }, idTut);
   ok("N1: painel mostra o mesmo % no tópico", pain !== null && pain.includes(String(esperado.pct)), String(pain));
-  const painNovo = await p.evaluate((id) => { const l = document.querySelector(`.ddx-linha[data-id="${id}"] .ddx-linha-meio`); return l ? l.textContent.replace(/\s+/g, " ").trim() : null; }, idNovo);
+  const painNovo = await p.evaluate((id) => { const l = document.querySelector(`.ddx-painel-lista .ed-linha[data-id="${id}"] .ddx-ap`); return l ? l.textContent.replace(/\s+/g, " ").trim() : null; }, idNovo);
   ok("N1: painel mostra o % desde a 1ª questão (sem «Resolva ≥3»)", painNovo !== null && painNovo.includes("50") && !/Resolva/.test(painNovo), String(painNovo));
 
   // A1: a navegação sai do painel
   await ir(p, "edital");
-  ok("A1: Edital pela navegação sai do painel", (await p.locator(".ddx-head").count()) === 0 && (await p.locator('[data-action="modo-resumo"]').count()) > 0);
+  ok("A1: Edital pela navegação sai do painel", (await p.locator(".ddx-topo").count()) === 0 && (await p.locator('[data-action="modo-resumo"]').count()) > 0);
   await clicar(p, '[data-action="modo-resumo"]'); await clicar(p, '[data-action="ir-dossie-disc"]');
-  ok("A1: o «painel» do Dossiê ainda abre o painel", (await p.locator(".ddx-head").count()) === 1);
+  ok("A1: o «painel» do Dossiê ainda abre o painel", (await p.locator(".ddx-topo").count()) === 1);
   await ir(p, "hoje"); await ir(p, "edital");
-  ok("A1: voltar ao Edital por outra tela também sai do painel", (await p.locator(".ddx-head").count()) === 0);
+  ok("A1: voltar ao Edital por outra tela também sai do painel", (await p.locator(".ddx-topo").count()) === 0);
   await ir(p, "edital", { dossieDiscId: discPC });
-  ok("A1: a navegação que pede o painel abre o painel", (await p.locator(".ddx-head").count()) === 1);
+  ok("A1: a navegação que pede o painel abre o painel", (await p.locator(".ddx-topo").count()) === 1);
 
   // Dossiê do tópico
   await ir(p, "edital", { dossieTopicoId: idTut });
-  const ds = await p.evaluate(() => (document.querySelector(".dossie-stats") || {}).textContent || "");
+  const ds = await p.evaluate(() => (document.querySelector(".scorecard.ddx-cards3") || {}).textContent || ""); // E6: os cartões comuns
   ok("N1: dossiê do tópico com o mesmo % e as mesmas questões feitas", ds.includes(pct) && ds.includes(String(esperado.feitas)), ds.replace(/\s+/g, " ").slice(0, 120));
 
   // A2: ordenação pela régua única
@@ -122,7 +122,7 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
   await ordenar(p, "custom");
   const discCivil = await discDe(p, "Direito Civil");
   await ir(p, "edital", { dossieDiscId: discCivil });
-  const oPainel = await p.evaluate(() => { const s = window.app.store.get(); return [...document.querySelectorAll(".ddx-linha[data-id]")].map((b) => s.topicos.find((t) => t.id === b.dataset.id).nome); });
+  const oPainel = await p.evaluate(() => { const s = window.app.store.get(); return [...document.querySelectorAll(".ddx-painel-lista .ed-linha[data-id]")].map((b) => s.topicos.find((t) => t.id === b.dataset.id).nome); });
   ok("A2: o painel ordena pela mesma régua", JSON.stringify(oPainel) === JSON.stringify(["Contratos em espécie", "Prescrição e decadência", "Responsabilidade civil"]), oPainel.join(" | "));
   await ir(p, "edital");
   ok("sem erro de página (computador)", erros.length === 0, erros.join(" | "));

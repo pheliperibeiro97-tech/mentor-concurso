@@ -11236,7 +11236,7 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
 .ed-rel > summary.rel-pill { list-style: none; display: flex; align-items: center; justify-content: center; width: 100%; height: 24px; padding: 0 10px; box-sizing: border-box; white-space: nowrap; }
 .ed-rel > summary::-webkit-details-marker { display: none; }
 .ed-rel > summary.relp-sem { outline: 0; color: var(--muted); font-weight: var(--fw-regular); background: transparent; }
-.ed-rel > summary.relp-sem:hover { background: var(--surface-2); }
+@media (hover: hover) { .ed-rel > summary.relp-sem:hover { background: var(--surface-2); } }
 .ed-rel > summary:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .ed-rel .doc-mais-pop { right: 0; left: auto; min-width: 180px; }
 .dossie-rel .ed-rel { width: 104px; display: inline-block; }
@@ -11285,7 +11285,7 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
 .ed-rel > summary.relp-altissima, .ed-rel[open] > summary.relp-altissima { color: #fff; background: var(--danger); }
 .ed-rel > summary.relp-sem, .ed-rel[open] > summary.relp-sem { color: var(--muted); background: transparent; }
 .ed-rel > summary.rel-pill:hover { filter: brightness(1.05); }
-.ed-rel > summary.relp-sem:hover { background: var(--surface-2); filter: none; }
+@media (hover: hover) { .ed-rel > summary.relp-sem:hover { background: var(--surface-2); filter: none; } }
 .ed-anel-bg { stroke: var(--border); }
 /* celular (E2): o nome ganha a linha inteira; detalhe e dados (pílula, %, x/y) vão na segunda linha,
    o ··· fica centrado nas duas. Vale para TODAS as linhas comuns (Estrutura e cursinho). */
@@ -11413,3 +11413,64 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
 .ac-top.is-off .ac-top-nome { color: var(--text-2); }
 .ac-tambem { font-size: var(--fs-xs); color: var(--muted); }
 .ac-ja { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+
+/* ===== Frente 73, E6: painel da disciplina e dossiê do tópico ===== */
+/* A8: o caminho, à esquerda, acima do título */
+.ed-caminho { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; margin: 0 0 6px; font-size: var(--fs-xs); color: var(--muted); min-width: 0; }
+.ed-caminho-item { background: none; border: 0; padding: 2px 4px; margin: 0 -4px; border-radius: var(--radius-xs); font: inherit; color: var(--text-2); cursor: pointer; }
+.ed-caminho-item:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.ed-caminho-item + .ed-caminho-sep, .ed-caminho-sep { display: inline-flex; margin: 0 4px; color: var(--muted); }
+.ed-caminho-sep .ico, .ed-caminho-sep svg { width: 12px; height: 12px; }
+.ed-caminho-atual { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
+.ddx-topo { margin: 0 0 18px; }
+/* Título longo: o ✓ e as ações ficam na altura da PRIMEIRA linha do título, e o título quebra no
+   meio, sem jogar o ✓ e o Imprimir para linhas próprias. */
+.ddx-titulo-linha { display: flex; align-items: flex-start; gap: 12px; --ddx-lh: calc(var(--fs-display-3) * 1.2); }
+.ddx-titulo { margin: 0; font-size: var(--fs-display-3); line-height: 1.2; letter-spacing: -0.028em; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ddx-titulo-linha > .spacer { flex: 1 0 0; }
+.ddx-titulo-linha > :not(.ddx-titulo):not(.spacer) { flex: none; align-self: flex-start; margin-top: max(0px, calc((var(--ddx-lh) - 32px) / 2)); }
+.ddx-titulo-linha > .ddx-titulo-chk.ddx-titulo-chk.ddx-titulo-chk { margin-top: max(0px, calc((var(--ddx-lh) - 24px) / 2)); }
+.ddx-titulo .info-dica { vertical-align: middle; }
+.ddx-titulo-chk { width: 24px; height: 24px; }
+.ddx-topo .ddx-head-chips { margin-top: 10px; }
+/* A10: três cartões (o scorecard das outras telas) */
+.scorecard.ddx-cards3 { grid-template-columns: repeat(3, 1fr); }
+button.sc-pilar { font: inherit; text-align: left; border: 0; cursor: pointer; transition: background var(--dur-2); }
+button.sc-pilar:hover { background: var(--surface-2); }
+@media (max-width: 1200px) { .scorecard.ddx-cards3 { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 760px) { .scorecard.ddx-cards3 { grid-template-columns: 1fr; } }
+/* A14: a linha comum no painel, com o anel de 20 px antes do % */
+.ddx-painel-lista { margin: 0 calc(-1 * var(--ed-pad-x, 16px)); }
+.ddx-ap { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.ed-anel-ruim .ed-anel-val { stroke: var(--danger); }
+.ed-anel-regular .ed-anel-val { stroke: var(--warn); }
+.ed-anel-bom .ed-anel-val { stroke: var(--success); }
+.ed-anel-na .ed-anel-val { stroke: var(--muted); }
+.ddx-sec-h h2 .info-dica { vertical-align: middle; }
+/* N19: a seta de ordenar só na coluna ordenada (as outras mostram ao passar o mouse) */
+.tabela-sessoes th.sortavel:not(.ativo) .sort-ar { visibility: hidden; }
+.tabela-sessoes th.sortavel:not(.ativo):hover .sort-ar, .tabela-sessoes th.sortavel:not(.ativo):focus-visible .sort-ar { visibility: visible; opacity: .5; }
+.dossie-secao-head .sess-fase-campo { height: var(--ed-ctl-h, 32px); font-size: var(--fs-xs); }
+/* No celular, o sc-pilar vira uma linha (ícone, número, rótulo). Aqui há também o subtítulo: ele vai
+   embaixo do rótulo, ao lado do número, sem sobrepor. */
+@media (max-width: 760px) {
+  .scorecard.ddx-cards3 .sc-pilar { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "ico num rot" "ico num sub"; column-gap: 12px; row-gap: 2px; align-items: center; text-align: left; padding: 12px 14px; }
+  .scorecard.ddx-cards3 .kpi-ico { grid-area: ico; margin: 0; }
+  .scorecard.ddx-cards3 .sc-num { grid-area: num; min-width: 0; font-size: 1.5rem; white-space: nowrap; }
+  .scorecard.ddx-cards3 .sc-rot { grid-area: rot; margin: 0; align-self: end; }
+  .scorecard.ddx-cards3 .sc-sub { grid-area: sub; align-self: start; }
+}
+.ddx-painel-lista { margin: 0; }
+.ddx-painel-lista .ed-linha { padding-left: 0; padding-right: 0; }
+/* No toque, o caminho e o ✓ do painel ganham área de 44 px sem mudar o desenho. */
+@media (pointer: coarse) {
+  .ed-caminho-item { position: relative; }
+  .ed-caminho-item::after { content: ""; position: absolute; inset: -12px -8px; }
+}
+/* No celular, o «Imprimir» do título vai para o ···: com o texto, ele espremia o título numa coluna
+   de uma palavra por linha. No computador, o botão fica no título e o item do menu some. */
+.doc-mais-pop .ddx-imprimir-menu { display: none; }
+@media (max-width: 560px) {
+  .ddx-titulo-linha > [data-action="imprimir"] { display: none; }
+  .doc-mais-pop .ddx-imprimir-menu { display: flex; }
+}
