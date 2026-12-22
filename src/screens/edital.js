@@ -530,7 +530,7 @@ function editalArvoreHTML(estado, st) {
         <span class="pv-sep">·</span><span><b class="pv-mono">${nt}</b> ${nt === 1 ? "tópico incluído" : "tópicos incluídos"}</span>
         ${nAtencao ? `<span class="pv-sep">·</span><span class="pv-atencao-txt">${icone("triangle-alert")} ${nAtencao} ${nAtencao === 1 ? "pede" : "pedem"} atenção</span>` : ""}
         <span class="pv-sp"></span>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA: útil quando o texto veio bagunçado (OCR, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="estruturar-edital-ia" data-tip="Reorganiza o edital com a IA: útil quando o texto veio bagunçado (PDF escaneado, 2 colunas, numeração). Não inventa tópicos.">${icone("sparkles")} Estruturar com IA</button>
       </div>
       <div class="pv-barra">
         ${filtro("todos", "Todas", discs.length)}
@@ -677,7 +677,7 @@ function abrirAddEdital(app) {
           const texto = await lerArquivoTexto(f, cfg, "");
           preencheCaixa(texto, { recortar: ehPdf });
           if (texto && texto.trim()) toast("Texto carregado. Use Revisar para conferir.");
-          else toast(ehPdf ? "PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente.", "erro");
+          else toast(ehPdf ? msgPdfImagem(cfg) : "Sem texto reconhecido. Cole manualmente.", "erro");
         } catch (err) { try { console.error(err); } catch (_) {} toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim(); }
       });
@@ -1305,7 +1305,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
           finally { fim(); }
         }
         const fim = toastCarregando("Lendo o arquivo…");
-        try { const texto = await lerArquivoTexto(f, cfg, ""); estado.texto = texto || ""; toast(texto && texto.trim() ? "Texto carregado." : (ehPdf ? "PDF escaneado: conecte a IA (Gemini) para OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente."), texto && texto.trim() ? "ok" : "erro"); }
+        try { const texto = await lerArquivoTexto(f, cfg, ""); estado.texto = texto || ""; toast(texto && texto.trim() ? "Texto carregado." : (ehPdf ? msgPdfImagem(cfg) : "Sem texto reconhecido. Cole manualmente."), texto && texto.trim() ? "ok" : "erro"); }
         catch (_) { toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim(); }
       }
@@ -1799,7 +1799,10 @@ function faixaDoEdital(store, st) {
     progMentor ? { tipo: "progresso", html: esc(progMentor) } : null,
   ]);
 }
-const cortaNome = (n) => { const x = String(n || ""); return x.length > 70 ? x.slice(0, 68) + "…" : x; };
+// PDF que é só imagem, sem texto (auditoria F73, L5: sem «OCR»). Com a IA ligada a leitura já foi tentada.
+function msgPdfImagem(cfg) {
+  return cfg && String(cfg.iaKey || "").trim() ? "Este PDF é uma imagem e não deu para ler o texto dele. Cole o texto." : "Este PDF é uma imagem. Com a IA ligada, eu leio; sem ela, cole o texto.";
+}
 // M9 (E11): um par por vez, confirmado pela IA, até o usuário responder.
 function avisoRepetidosFaixa(store) {
   const rp = store.avisoRepetidos();
@@ -1807,7 +1810,7 @@ function avisoRepetidosFaixa(store) {
   const disc = (t) => (store.get().disciplinas.find((d) => d.id === t.disciplinaId) || {}).nome || "";
   return {
     tipo: "repetidos",
-    html: `“${esc(cortaNome(nomeNaLinha(rp.a)))}” (${esc(disc(rp.a))}) e “${esc(cortaNome(nomeNaLinha(rp.b)))}” (${esc(disc(rp.b))}) parecem o mesmo assunto.${rp.total > 1 ? ` <span class="ed-faixa-n">${rp.total} pares</span>` : ""}`,
+    html: `“${esc(nomeNaLinha(rp.a))}” (${esc(disc(rp.a))}) e “${esc(nomeNaLinha(rp.b))}” (${esc(disc(rp.b))}) parecem o mesmo assunto.${rp.total > 1 ? ` <span class="ed-faixa-n">${rp.total} pares</span>` : ""}`,
     acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rep-unificar" data-id="${esc(rp.id)}">Unificar</button><button type="button" class="btn btn-ghost btn-sm" data-action="rep-nao" data-id="${esc(rp.id)}">Não são iguais</button>`,
   };
 }
@@ -1868,6 +1871,24 @@ export function faixaEditalMudou(store) {
   return faixaDoEdital(store, store.get()) !== faixaEdital;
 }
 
+// E8 (teclado): `app.refresh()` redesenha o app inteiro e o foco caía no <body> (Enter numa aba, num
+// «Expandir tudo», num item que fica): quem usa teclado recomeçava do topo. O `render()` do app (main.js)
+// anota, antes de redesenhar, o controle focado pelos dados que o identificam e, depois, devolve o foco ao
+// equivalente, sem rolar. Com o mouse nada muda na tela (o anel só aparece no foco por teclado).
+const ATRIBS_FOCO = ["data-action", "data-id", "data-v", "data-modo", "data-ed-tog", "data-aula", "data-disc"];
+export function anotarFoco(root) {
+  const a = document.activeElement;
+  if (!a || a === document.body || !root.contains(a) || a.closest(".ed-lista")) return null; // a lista tem o próprio foco móvel
+  // `data-foco`: o mesmo lugar com outra ação depois do clique (Recolher tudo ⇄ Expandir tudo).
+  if (a.hasAttribute("data-foco")) return `[data-foco="${CSS.escape(a.getAttribute("data-foco"))}"]`;
+  const sel = ATRIBS_FOCO.filter((k) => a.hasAttribute(k)).map((k) => `[${k}="${CSS.escape(a.getAttribute(k))}"]`).join("");
+  return sel ? a.tagName.toLowerCase() + sel : null;
+}
+export function devolverFoco(root, sel) {
+  if (!sel || (document.activeElement && document.activeElement !== document.body && root.contains(document.activeElement))) return;
+  const el = root.querySelector(sel);
+  if (el && el.offsetParent !== null) el.focus({ preventScroll: true });
+}
 export default function renderEdital(root, app) {
   limparAdiados();
   const { store } = app;
@@ -2065,7 +2086,7 @@ export default function renderEdital(root, app) {
         try {
           const texto = await lerArquivoTexto(f, null, "");
           preenche(texto);
-          toast(texto && texto.trim() ? "Texto extraído. Use Montar plano." : "Não consegui ler agora. Tente de novo ou cole o texto.", texto && texto.trim() ? "ok" : "erro");
+          toast(texto && texto.trim() ? "Texto extraído. Use Montar plano." : "Não deu para ler o texto deste arquivo. Cole o texto.", texto && texto.trim() ? "ok" : "erro");
         } catch (_) { toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
         finally { fim2(); }
         return;
@@ -2075,7 +2096,7 @@ export default function renderEdital(root, app) {
         const texto = await lerArquivoTexto(f, cfg, "");
         preenche(texto);
         if (texto && texto.trim()) toast("Texto carregado. Use Montar plano.");
-        else toast(ehPdf ? "PDF escaneado (imagem): conecte a IA (Gemini) em Configurações para extrair com OCR, ou cole o texto." : "Sem texto reconhecido. Cole manualmente.", "erro");
+        else toast(ehPdf ? msgPdfImagem(cfg) : "Sem texto reconhecido. Cole manualmente.", "erro");
       } catch (err) { try { console.error(err); } catch (_) {} toast("Não consegui ler o arquivo. Cole o texto.", "erro"); }
       finally { fim(); }
     });
@@ -2148,7 +2169,7 @@ export default function renderEdital(root, app) {
         app.refresh();
       } catch (e) {
         console.error(e);
-        toast(msgErro(e, "Não consegui compatibilizar agora. Tente de novo."), "erro");
+        toast(msgErro(e, "Não consegui compatibilizar agora. Os vínculos que já existem continuam valendo."), "erro");
       }
     },
     "limpar-edital": async () => {
@@ -2586,7 +2607,7 @@ function estruturaBarraHTML(st) {
     ${tem ? `<div class="menu-sep"></div>
     <button class="menu-item menu-item-danger" data-action="limpar-edital"><span class="menu-ico">${icone("trash-2")}</span> Limpar edital (estrutura)</button>` : ""}`;
   const rot = (longo, curto) => `<span class="rot-longo">${longo}</span><span class="rot-curto" aria-hidden="true">${curto}</span>`;
-  const direita = `${tem ? `<button type="button" class="btn btn-ghost btn-sm" data-action="${algumAberto ? "ed-recolher" : "ed-expandir"}" aria-label="${algumAberto ? "Recolher tudo" : "Expandir tudo"}">${algumAberto ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir")}</button>
+  const direita = `${tem ? `<button type="button" class="btn btn-ghost btn-sm" data-foco="ed-tudo" data-action="${algumAberto ? "ed-recolher" : "ed-expandir"}" aria-label="${algumAberto ? "Recolher tudo" : "Expandir tudo"}">${algumAberto ? rot("Recolher tudo", "Recolher") : rot("Expandir tudo", "Expandir")}</button>
       <button type="button" class="btn btn-ghost btn-sm${selMode ? " on" : ""}" data-action="toggle-selmode">${selMode ? rot("Sair da seleção", "Sair") : "Selecionar"}</button>` : ""}
     <button type="button" class="btn btn-add btn-sm" data-action="toggle-add-disc" aria-label="Adicionar ao edital">${rot("Adicionar ao edital", "Adicionar")}</button>
     ${menuMais({ rotulo: "Mais ações do edital", itens: mais, adiado: true })}`;

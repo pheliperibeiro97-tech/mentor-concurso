@@ -3156,7 +3156,8 @@ export async function procurarRetificacao(cfg, { nome, banca, orgao, cargo, ano 
   if (!j || !j.achou) return { achou: false, fontes };
   const data = /^\d{4}-\d{2}-\d{2}$/.test(String(j.data || "")) ? j.data : "";
   const url = String(j.url || (fontes[0] && fontes[0].uri) || "");
-  return { achou: !!(data || url), data, titulo: String(j.titulo || "").slice(0, 160), url, fontes: fontes.slice(0, 4) };
+  // Só com fonte (link da notícia ou da busca): uma data sozinha pode ser inventada (auditoria F73, L2).
+  return { achou: !!url, data, titulo: String(j.titulo || "").slice(0, 160), url, fontes: fontes.slice(0, 4) };
 }
 
 // M12: o peso de cada disciplina na prova (nº de questões), lido do texto do edital oficial.

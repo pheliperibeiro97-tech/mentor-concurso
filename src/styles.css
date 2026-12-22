@@ -4343,7 +4343,7 @@ mark.mk { border-radius: 3px; padding: 0 1px; color: inherit; cursor: default; }
 .dia-item > .dia-grip, .dia-item > .dia-grip-vazio { grid-column: 1; }
 .dia-chk { grid-column: 2; display: grid; place-items: center; width: 32px; height: 40px; cursor: pointer; }
 .dia-item > .dia-item-acoes, .dia-item > .dia-mais, .dia-item > .rot-badge { grid-column: 4; justify-self: end; }
-.dia-item .missao-check { width: 18px; height: 18px; margin: 0; flex-shrink: 0; cursor: pointer; }
+.dia-item .missao-check { margin: 0; flex-shrink: 0; cursor: pointer; } /* o tamanho é o do ✓ único (auditoria F73, V2) */
 .dia-item-corpo { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; grid-column: 3; }
 .dia-item-txt { line-height: 1.35; overflow-wrap: normal; word-break: normal; hyphens: auto; min-width: 0; font-weight: var(--fw-medium); }
 .dia-item-meta { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; }
@@ -9954,9 +9954,9 @@ details.chat-anexos-aviso.falta summary svg { color: var(--warning, #b7913f); }
 .reta-check-h .cnt { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .reta-check-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2px 20px; }
 .reta-check-item { display: flex; align-items: flex-start; gap: 10px; min-height: 36px; padding: 6px 0; font-size: var(--fs-sm); line-height: 1.4; font-weight: var(--fw-regular, 400); cursor: pointer; }
-.reta-check-item input { margin-top: 2px; width: 18px; height: 18px; }
-.reta-check-item:has(input:checked) span { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
-@media (pointer: coarse) { .reta-check-item { min-height: 44px; align-items: center; } .reta-check-item input { margin-top: 0; } }
+.reta-check-item .chk-concluir { margin-top: 1px; flex: none; }
+.reta-check-item:has(.chk-concluir.on) span { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+@media (pointer: coarse) { .reta-check-item { min-height: 44px; align-items: center; } .reta-check-item .chk-concluir { margin-top: 0; } }
 
 /* v0.30d — Configurações: quando a reta final começa (30/45/60/90 dias). */
 .cfg-reta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 16px; }
@@ -11624,3 +11624,14 @@ button.sc-pilar:hover { background: var(--surface-2); }
 .cd-chave-linha { display: flex; align-items: center; gap: 4px; margin-top: 14px; }
 .cd-chave { padding: 0; font-size: var(--fs-sm); color: var(--text); }
 @media (pointer: coarse) { .cd-chave { min-height: 44px; } }
+
+/* E8 (fechamento): no toque, o «+N avisos» da faixa, o «0/4» dos subitens e os botões do detalhe do cursinho ganham alvo maior sem mudar o desenho
+   (o mesmo recurso do N32). */
+@media (pointer: coarse) {
+  .ed-faixa-mais > summary, .doc-mais.ed-sub > summary.ed-sub-cont { position: relative; }
+  .ed-faixa-mais > summary::after { content: ""; position: absolute; inset: -4px -8px; } /* só o vão até o aviso de cima */
+  .doc-mais.ed-sub > summary.ed-sub-cont::after { content: ""; position: absolute; inset: -3px -6px; } /* sem cobrir o nome logo acima */
+  /* no Plano do cursinho, os botões da linha de detalhe: «2 tópicos do edital ⌄» e as aulas do tópico */
+  .ed-l-det .ed-det-btn, .ed-l-det .ed-chip-aula { position: relative; }
+  .ed-l-det .ed-det-btn::after, .ed-l-det .ed-chip-aula::after { content: ""; position: absolute; inset: -3px 0; }
+}

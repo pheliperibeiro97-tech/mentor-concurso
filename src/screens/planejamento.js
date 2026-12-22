@@ -751,8 +751,9 @@ export default function renderPlanejamento(root, app) {
     });
   });
   // Checklist da semana da prova: marca/desmarca na hora (sem redesenhar a tela inteira).
+  // O ✓ único do app (auditoria F73, V3: era a caixa nativa); o rótulo inteiro marca, como antes.
   root.querySelectorAll("[data-check-prova]").forEach((cb) =>
-    cb.addEventListener("change", () => store.marcarChecklistProva(cb.getAttribute("data-check-prova"), cb.checked))
+    cb.addEventListener("click", () => store.marcarChecklistProva(cb.getAttribute("data-check-prova"), cb.getAttribute("aria-checked") !== "true"))
   );
   // Ordem DENTRO do dia (v0.30c): soltar sobre outra tarefa do MESMO dia insere antes dela. Sobre
   // tarefa de outro dia, ou no espaço do dia, vale o arrastar de sempre (muda o dia).
@@ -1187,7 +1188,7 @@ function checklistProvaHTML(store) {
   return `<section class="reta-check" aria-labelledby="reta-check-h">
     <div class="reta-check-h"><h3 id="reta-check-h">Semana da prova</h3><span class="cnt" aria-label="${c.feitos} de ${c.total} itens marcados">${c.feitos}/${c.total}</span></div>
     <ul class="reta-check-lista">
-      ${c.itens.map((it) => `<li><label class="reta-check-item"><input type="checkbox" class="missao-check" data-check-prova="${it.id}" ${it.ok ? "checked" : ""} /> <span>${esc(it.txt)}</span></label></li>`).join("")}
+      ${c.itens.map((it) => `<li><label class="reta-check-item">${checkConcluido({ on: !!it.ok, rotulo: it.txt, dados: { "check-prova": it.id } })} <span>${esc(it.txt)}</span></label></li>`).join("")}
     </ul>
   </section>`;
 }

@@ -32,7 +32,7 @@ import { montarOrbs, setOrbsOffline } from "./orb.js";
 iniciarCapturaErros(); // captura erros não tratados desde o início (para o relatório de diagnóstico)
 
 import renderOnboarding, { iniciarFluxoNovoConcurso, onboardingEmCurso } from "./screens/onboarding.js";
-import renderEdital, { faixaEditalMudou } from "./screens/edital.js";
+import renderEdital, { faixaEditalMudou, anotarFoco as anotarFocoEdital, devolverFoco as devolverFocoEdital } from "./screens/edital.js";
 import { abrirDadosConcurso } from "./screens/concurso-dados.js";
 import renderHoje from "./screens/hoje.js";
 import renderPratica, { renderPraticaCE } from "./screens/pratica.js";
@@ -681,6 +681,8 @@ function ligarAutoOcultarFabs(content) {
 function render(preservarScroll = true) {
   esconderTooltip(); // re-render/navegação destrói a âncora — sem isto o portal fica "preso" visível
   const root = document.getElementById("app");
+  // E8 (F73): no Edital, o controle focado volta a ter o foco depois do redesenho (ver edital.js).
+  const focoEdital = rotaAtual === "edital" && rotaRenderizada === "edital" ? anotarFocoEdital(document.getElementById("content") || root) : null;
   // Preserva a posição de rolagem entre re-renders (ex.: expandir uma disciplina),
   // para a tela não "pular" para o topo. Ao navegar, preservarScroll=false.
   const scrollAnterior = preservarScroll ? document.getElementById("content")?.scrollTop || 0 : 0;
@@ -877,6 +879,7 @@ function render(preservarScroll = true) {
   }
   content.setAttribute("data-rota", rota.id); // redesign C13: largura máxima por tela (CSS)
   cleanupAtual = rota.render(content, app) || null;
+  if (focoEdital) devolverFocoEdital(content, focoEdital);
   ligarFaixasIA(content, app); // camada de IA contextual: ativa faixas de insight da tela
   ativarReveal(content); // FASE 0: revela seções [data-reveal] ao entrarem na viewport
   ativarCountUp(content); // FASE 0: anima números [data-count] (KPIs)
@@ -1010,7 +1013,12 @@ async function bootstrap() {
     // `data-fica`: a lista de subitens (F73 E10) fica aberta enquanto o usuário marca; fecha por fora e pelo Esc.
     if (pop && !pop.hasAttribute("data-fica")) pop.closest("details")?.removeAttribute("open");
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menusAbertos().forEach((d) => (d.open = false)); });
+  // Esc com o foco num item do menu (Tab entra nele): o foco volta ao ··· que o abriu, em vez de cair no <body>.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const ae = document.activeElement;
+    menusAbertos().forEach((d) => { const dentro = ae && d.contains(ae) && ae !== d.querySelector(":scope > summary"); d.open = false; if (dentro) d.querySelector(":scope > summary")?.focus({ preventScroll: true }); });
+  });
 
   ligarOcultarFabsAoDigitar();
   ligarSeletorDeArquivoNoToque();
@@ -1065,9 +1073,11 @@ async function bootstrap() {
   }, true);
   ligarLinksExternos(); // app de computador: links externos abrem no navegador padrão
   let renderPendente = false;
+  let pendenteDoFundo = false; // o redesenho pendente veio da rodada de fundo do Mentor
   // Campo marcado com [data-manter-foco] (busca do Caderno) volta a ter foco e cursor depois do
   // redesenho — senão o clique que tirou o foco da página caía num campo que deixava de existir.
   const renderMantendoFoco = () => {
+    renderPendente = false; pendenteDoFundo = false; // este desenho já leva o que estava pendente (L4 da auditoria F73)
     const ae = document.activeElement;
     const chave = ae && ae.getAttribute && ae.getAttribute("data-manter-foco");
     const pos = chave && typeof ae.selectionStart === "number" ? ae.selectionStart : null;
@@ -1080,10 +1090,17 @@ async function bootstrap() {
   // como edição: redesenhar ali recriava o editor e a seleção guardada apontava para o antigo.
   // v0.27: o painel de expressão matemática do editor (.rt-mat) também (no teclado o foco anda nele).
   const editando = () => { const ae = document.activeElement; return !!(ae && ae.closest && (ae.closest("[data-sem-rerender]") || (ae.closest(".modal-overlay, .rt-mat") && document.querySelector("[data-sem-rerender]")))); };
-  // Rodada de fundo do Mentor gravando com um ··· ou uma janela aberta no Edital: o redesenho espera fechar
-  // (antes, cada gravação do fundo redesenhava a tela e fechava o menu embaixo do clique).
-  const segurandoFundo = () => rotaAtual === "edital" && !!document.querySelector(".mm-overlay, .modal-overlay, details[open].doc-mais");
-  let pendenteDoFundo = false;
+  // Rodada de fundo do Mentor (F73, E9/E11; auditoria M1/M2): o que ela grava só aparece no Edital. Fora dele,
+  // as gravações do fundo não redesenham nada; no Edital (e na fila do Hoje), o redesenho espera o usuário
+  // terminar o que está fazendo: ··· ou janela aberta, campo com foco (o filtro perdia letras) ou o foco andando
+  // pela lista no teclado (só o foco de teclado: o clique do mouse num ✓ deixa o foco na lista e prendia a faixa,
+  // reauditoria F73, N1). Antes, cada gravação redesenhava a tela, fechava o menu e tirava o foco.
+  const ocupadoNaTela = () => {
+    const ae = document.activeElement;
+    return !!document.querySelector(".mm-overlay, .modal-overlay, details[open].doc-mais")
+      || !!(ae && ae.matches && (ae.matches("input, textarea, select, [contenteditable]") || (ae.closest(".ed-lista") && ae.matches(":focus-visible"))));
+  };
+  const segurandoFundo = ocupadoNaTela;
   const descarregar = () => { if (pendenteDoFundo && segurandoFundo()) return; if (renderPendente && !editando()) { pendenteDoFundo = false; renderPendente = false; if (!document.querySelector(".fc-foco")) renderMantendoFoco(); } };
   document.addEventListener("focusout", () => { if (renderPendente) setTimeout(descarregar, 900); });
   document.addEventListener("click", () => { if (renderPendente) setTimeout(descarregar, 0); });
@@ -1111,7 +1128,10 @@ async function bootstrap() {
     // N14 (Frente 73): a tela já trocou o que mudou (o ✓ do tópico no Edital); não refaz tudo.
     if (info && info.soLocal) return;
     if (document.querySelector(".fc-foco")) return;
-    if (info && info.fundo && segurandoFundo()) { renderPendente = true; pendenteDoFundo = true; return; }
+    if (info && info.fundo) {
+      if (rotaAtual !== "edital") return; // nada fora do Edital mostra o que a rodada grava
+      if (segurandoFundo()) { renderPendente = true; pendenteDoFundo = true; return; }
+    }
     if (editando()) { renderPendente = true; return; }
     if (usuarioRolando()) return redesenharQuandoParar();
     renderMantendoFoco();
@@ -1186,13 +1206,18 @@ async function bootstrap() {
   // Onda 3: "Classifiquei em X · mudar" em todo formulário conhecido (tela ou janela).
   observarClassificacao(store);
   // A fila "a confirmar" do Hoje ganha os vínculos suspeitos quando o cálculo de fundo termina.
-  window.addEventListener("mentor:fila", () => { if (rotaAtual === "hoje") render(); });
+  // Vem da rodada de fundo: espera o usuário terminar o que está fazendo, como no Edital.
+  window.addEventListener("mentor:fila", () => {
+    if (rotaAtual !== "hoje") return;
+    if (ocupadoNaTela()) { renderPendente = true; pendenteDoFundo = true; return; }
+    renderMantendoFoco();
+  });
   // Frente 73, E9: o progresso e a proposta do Mentor aparecem na faixa do Edital. Redesenha só quando o
-  // usuário não está no meio de algo (menu aberto, janela aberta, campo com foco); senão, fica para o
-  // próximo desenho.
-  const edLivre = () => rotaAtual === "edital" && !document.querySelector(".mm-overlay, .modal-overlay, details[open].doc-mais") && !(document.activeElement && document.activeElement.matches("input, textarea, [contenteditable]"));
+  // usuário não está no meio de algo (menu aberto, janela aberta, campo com foco); senão, fica pendente e sai
+  // quando ele termina (descarregar), sem esperar outro desenho (reauditoria F73, N1).
+  const edLivre = () => rotaAtual === "edital" && !ocupadoNaTela();
   let edRedesenho = null;
-  const pedirRedesenhoEdital = () => { if (edRedesenho) return; edRedesenho = setTimeout(() => { edRedesenho = null; if (edLivre() && faixaEditalMudou(store)) render(); }, 400); };
+  const pedirRedesenhoEdital = () => { if (edRedesenho) return; edRedesenho = setTimeout(() => { edRedesenho = null; if (rotaAtual !== "edital" || !faixaEditalMudou(store)) return; if (edLivre()) render(); else { renderPendente = true; pendenteDoFundo = true; } }, 400); };
   // Só redesenha se a faixa mudou (progresso, proposta nova, vínculo confirmado): o fundo sem novidade
   // não troca as linhas embaixo do clique.
   const seFaixaMudou = () => { if (rotaAtual === "edital" && faixaEditalMudou(store)) pedirRedesenhoEdital(); };
