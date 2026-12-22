@@ -4,6 +4,7 @@
 // medida do tamanho da letra e a foto do bloco em volta. As medidas vão para `_medidas-lnk.json`.
 import { abrirPerfil } from "./perfil.mjs"; import path from "node:path"; import fs from "node:fs";
 import { popular } from "./popular.mjs";
+import { montarPequeno } from "./editais-73.mjs";
 const APP = "http://localhost:1420"; const SAIDA = process.argv[2];
 if (!SAIDA) { console.error("informe a pasta de saída"); process.exit(1); }
 fs.mkdirSync(SAIDA, { recursive: true });
@@ -31,6 +32,11 @@ for (const cfg of [{ w: 1366, h: 1000, tema: "claro", n: "d-claro" }, { w: 1366,
       try { await el.scrollIntoViewIfNeeded({ timeout: 1500 }); await el.locator("xpath=..").screenshot({ path: path.join(SAIDA, `${pre}-lnk${l.i}.png`), timeout: 3000 }); } catch (_) {}
     }
   }
+  // E5: o registro de sessão com a aula escolhida e a opção «Concluí esta aula».
+  await p.evaluate(montarPequeno); await p.evaluate(() => window.app.store.setBaseEstudo("cursinho"));
+  await p.evaluate(async () => { const m = await import("/src/registro-sessao.js"); m.abrirRegistroSessao(window.app.store, window.app, { modo: "manual" }); }); await p.waitForTimeout(900);
+  const aId = await p.evaluate(() => window.app.store.get().aulas[1].id);
+  try { await p.locator("#rs-aula-sel").selectOption(aId); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SAIDA, `${cfg.n}-registro-aula.png`) }); } catch (_) {}
   await ctx.close(); console.log("ok", cfg.n);
 }
 fs.writeFileSync(path.join(SAIDA, "_medidas-lnk.json"), JSON.stringify(medidas, null, 1));

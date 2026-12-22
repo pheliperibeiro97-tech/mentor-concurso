@@ -57,6 +57,7 @@ import * as transc from "./transcricao.js";
 import * as comparacao from "./comparacao.js";
 transc.usarArmazenamento({ getBlob, setBlob, delBlob });
 import * as ciclo from "./ciclo.js";
+import { concluirAulaEm, desconcluirAulaEm, contagemAulas } from "./aula-concluida.js";
 import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
 import * as bancas from "./bancas.js";
@@ -3777,6 +3778,17 @@ export const store = {
   removerAula(id) {
     state.aulas = state.aulas.filter((x) => x.id !== id);
     commit();
+  },
+  // Frente 73, E5: aula concluída (regra em aula-concluida.js). Um commit só para a aula e os tópicos.
+  concluirAula(id, { topicos = [] } = {}) {
+    const r = concluirAulaEm(state, id, { topicos, agora: nowISO() });
+    if (r) commit();
+    return r;
+  },
+  desconcluirAula(id, { topicos = [] } = {}) {
+    const r = desconcluirAulaEm(state, id, { topicos });
+    if (r) commit();
+    return r;
   },
   // Sem reordenar aula à mão (arrastar/subir/descer, removidos em 19/08/2026): a ordem do plano é
   // derivada do NÚMERO da aula dentro da disciplina (ciclo.aulasEmOrdem). Mover à mão só criava a
@@ -11187,9 +11199,12 @@ export const store = {
               .map((a) => ({
                 aula: a.nome,
                 topicos: (a.topicoIds || []).map((id) => { const t = state.topicos.find((x) => x.id === id); return t ? t.nome : null; }).filter(Boolean),
+                ...(a.concluida ? { concluida: true } : {}),
               }))
               .filter((a) => a.topicos.length)
           : null,
+      // Frente 73 (E5, N13): quantas aulas do cursinho o aluno já marcou como concluídas («3/12»).
+      aulasConcluidas: state.aulas.length ? (() => { const c = contagemAulas(state.aulas); return `${c.concluidas}/${c.total}`; })() : null,
     };
   },
 
@@ -12920,7 +12935,8 @@ export const store = {
     let intercaladas;
     if (c.baseEstudo === "cursinho" && state.aulas.length) {
       const ordemAula = new Map();
-      state.aulas.forEach((a, ai) => (a.topicoIds || []).forEach((tid) => { if (!ordemAula.has(tid)) ordemAula.set(tid, ai); }));
+      // E5 (N13): a aula concluída sai da sequência; o tópico dela segue a próxima aula que o tenha.
+      state.aulas.forEach((a, ai) => { if (a.concluida) return; (a.topicoIds || []).forEach((tid) => { if (!ordemAula.has(tid)) ordemAula.set(tid, ai); }); });
       intercaladas = [...base].sort((x, y) => (ordemAula.has(x.topicoId) ? ordemAula.get(x.topicoId) : 9999) - (ordemAula.has(y.topicoId) ? ordemAula.get(y.topicoId) : 9999));
     } else {
       intercaladas = intercalarPorDisciplina(base); // interleaving entre disciplinas

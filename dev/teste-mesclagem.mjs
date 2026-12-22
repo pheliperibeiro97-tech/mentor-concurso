@@ -223,6 +223,32 @@ const mesclarCom = (base, local, remoto, agora = em(60)) => mesclar({ base, loca
   ok(!acha(P(r3.estado).topicos, "t2").naoCai, "naoCai) aparelho novo que voltou o tópico a «sem classificação» é respeitado");
 }
 
+// aulaConcluida) Frente 73, E5: a aula concluída é campo da aula (concluida, concluidaEm).
+{
+  const comAulas = () => { const p = perfilBase(); p.aulas = [{ id: "a1", nome: "Aula 01", topicoIds: ["t1"] }, { id: "a2", nome: "Aula 02", topicoIds: ["t2"] }]; return p; };
+  const base = snap(comAulas());
+  // Dois aparelhos concluem aulas DIFERENTES: as duas ficam concluídas, sem conflito.
+  const pc = clone(base); Object.assign(acha(P(pc).aulas, "a1"), { concluida: true, concluidaEm: em(5) }); pc._sync.atualizadoEm = em(5);
+  const cel = clone(base); Object.assign(acha(P(cel).aulas, "a2"), { concluida: true, concluidaEm: em(8) }); acha(P(cel).topicos, "t2").concluido = true; cel._sync.atualizadoEm = em(8);
+  const r = mesclarCom(base, pc, cel);
+  ok(acha(P(r.estado).aulas, "a1").concluida === true && acha(P(r.estado).aulas, "a2").concluida === true, "aulaConcluida) aulas diferentes concluídas em dois aparelhos: as duas ficam");
+  ok(acha(P(r.estado).topicos, "t2").concluido === true, "aulaConcluida) o tópico concluído junto com a aula no outro aparelho entra");
+  ok(r.conflitos.length === 0, "aulaConcluida) aulas diferentes não são conflito");
+  // Os dois concluem a MESMA aula (horários diferentes): fica concluída; a data é a do lado mais recente.
+  const pc2 = clone(base); Object.assign(acha(P(pc2).aulas, "a1"), { concluida: true, concluidaEm: em(5) }); pc2._sync.atualizadoEm = em(5);
+  const cel2 = clone(base); Object.assign(acha(P(cel2).aulas, "a1"), { concluida: true, concluidaEm: em(9) }); cel2._sync.atualizadoEm = em(9);
+  const r2 = mesclarCom(base, pc2, cel2);
+  const a1 = acha(P(r2.estado).aulas, "a1");
+  ok(a1.concluida === true && a1.concluidaEm === em(9), "aulaConcluida) a mesma aula concluída nos dois: fica concluída, com a data mais recente");
+  ok(r2.conflitos.every((c) => c.automatico) && !(r2.perguntas || []).length, "aulaConcluida) a mesma aula nos dois não vira pergunta ao usuário (só a data, resolvida sozinha)");
+  // Um aparelho reabre a aula e o outro só mexe em outra coisa: vale a reabertura.
+  const baseC = snap((() => { const p = comAulas(); Object.assign(p.aulas[0], { concluida: true, concluidaEm: em(1) }); return p; })());
+  const reab = clone(baseC); Object.assign(acha(P(reab).aulas, "a1"), { concluida: false, concluidaEm: null }); reab._sync.atualizadoEm = em(6);
+  const outro = clone(baseC); P(outro).questoes.push({ id: "q-x", enunciado: "nova" }); outro._sync.atualizadoEm = em(7);
+  const r3 = mesclarCom(baseC, reab, outro);
+  ok(acha(P(r3.estado).aulas, "a1").concluida === false && tem(P(r3.estado).questoes, "q-x"), "aulaConcluida) reabrir a aula num aparelho vale, e a edição do outro entra");
+}
+
 if (erros.length) {
   console.error("FALHOU:\n- " + erros.join("\n- "));
   process.exit(1);
