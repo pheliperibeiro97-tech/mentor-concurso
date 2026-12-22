@@ -51,6 +51,9 @@ const travessoes = (p) => p.evaluate(() => { const w = document.createTreeWalker
     const foco = await p.evaluate(() => ({ cls: document.activeElement && document.activeElement.className, val: document.activeElement && document.activeElement.value, pos: document.activeElement && document.activeElement.selectionStart }));
     ok(`F3 (${v}): «prescricao» acha «Prescrição e decadência», só ele, com o grupo aberto`, nomes.length === 1 && nomes[0] === "Prescrição e decadência", JSON.stringify(nomes));
     ok(`F3 (${v}): o foco e o cursor ficam no campo enquanto digita`, foco.cls === "ed-busca" && foco.val === "prescricao" && foco.pos === 10, JSON.stringify(foco));
+    // Defeito visto pelo usuário (22/12): ao digitar, aparecia o contorno do próprio input dentro da caixa. Só a caixa tem anel.
+    const anel = await p.evaluate(() => { const i = getComputedStyle(document.activeElement), f = getComputedStyle(document.activeElement.closest(".ed-filtro")); return { inOutline: i.outlineStyle, inSombra: i.boxShadow, inBorda: i.borderTopWidth, caixaSombra: f.boxShadow }; });
+    ok(`F3 (${v}): digitando, um anel só (o da caixa), sem contorno do campo por dentro`, anel.inOutline === "none" && anel.inSombra === "none" && anel.inBorda === "0px" && anel.caixaSombra !== "none", JSON.stringify(anel));
     await p.keyboard.press("Escape"); await p.waitForTimeout(500);
     ok(`F3 (${v}): Esc limpa a busca`, (await p.locator(".ed-busca").inputValue()) === "" && (await nomesVisiveis(p)).length > 1);
   }
