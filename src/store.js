@@ -2136,6 +2136,9 @@ function alternativaCorrespondente(alts, marcada, norm) {
   return max >= 0.6 && sims.filter((v) => v === max).length === 1 ? sims.indexOf(max) : -1;
 }
 
+// Frente 73 (N1): número de questões a partir do qual o semáforo do aproveitamento ganha cor.
+export const APROV_MIN_COR = 3;
+
 export const store = {
   // ---------- ciclo de vida ----------
   async init() {
@@ -11916,6 +11919,38 @@ export const store = {
 
   // Semáforo de desempenho conforme as faixas configuradas (config.perfRuim/perfBom).
   // Retorna "ruim" | "regular" | "bom" (ou null se percent for null).
+  // Frente 73 (N1): o aproveitamento de um tópico tem UMA conta em toda a tela Edital (Estrutura,
+  // Dossiê, painel da disciplina e dossiê do tópico): as tentativas feitas no app + as questões
+  // registradas na sessão (`qAcertos`/`qErros`, feitas fora dele), a mesma regra do `diagnostico()`.
+  // Antes havia quatro contas, e quem resolvia questões no app via «Sem dado» na Estrutura.
+  // Um índice numa passada só (Map topicoId → {feitas, acertos, pct, cor}); quem renderiza uma lista
+  // chama uma vez por render. Regra única de mínimo (decisão do usuário, 21/12): o % aparece desde a
+  // 1ª questão; a cor do semáforo só a partir de APROV_MIN_COR questões.
+  aproveitamentoTopicos() {
+    const topDaQ = new Map();
+    for (const q of state.questoes) if (q.topicoId) topDaQ.set(q.id, q.topicoId);
+    const idx = new Map();
+    const de = (id) => { let o = idx.get(id); if (!o) { o = { feitas: 0, acertos: 0, pct: null, cor: null }; idx.set(id, o); } return o; };
+    for (const t of state.tentativas) {
+      const tid = topDaQ.get(t.questaoId);
+      if (!tid) continue;
+      const o = de(tid); o.feitas++; if (t.acertou) o.acertos++;
+    }
+    for (const s of state.sessoes) {
+      const a = s.qAcertos || 0, e = s.qErros || 0;
+      if (!s.topicoId || (!a && !e)) continue;
+      const o = de(s.topicoId); o.feitas += a + e; o.acertos += a;
+    }
+    for (const o of idx.values()) {
+      o.pct = o.feitas ? Math.round((o.acertos / o.feitas) * 100) : null;
+      o.cor = o.feitas >= APROV_MIN_COR ? this.corDesempenho(o.pct) : null;
+    }
+    return idx;
+  },
+  aproveitamentoTopico(id, idx = null) {
+    return (idx || this.aproveitamentoTopicos()).get(id) || { feitas: 0, acertos: 0, pct: null, cor: null };
+  },
+
   corDesempenho(percent) {
     if (percent === null || percent === undefined) return null;
     const ruim = Number(state.config.perfRuim ?? 60);
