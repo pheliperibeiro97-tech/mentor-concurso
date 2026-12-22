@@ -4,10 +4,10 @@ import { filaHTML, ligarFila } from "../fila-confirmar.js";
 import { bindActions, toast, toastCarregando, comOcupado, header, seloBadge, vazio, confirmar, botaoImprimir, imprimir, ligarDropZone, escolher, avisoIA, pedirTexto, escolherTopico, abrirJanela, abrirJanelaFluxo, plural, dicaArquivo } from "../ui.js";
 import { pvFocoVisivel, pvHTML, novoPv, pvAcoes, pvTexto } from "../revisao-lote.js";
 import { progressRing } from "../viz.js";
-import { esc, fmtData, diaLocal, urlSegura, msgErro } from "../util.js";
+import { esc, fmtData, fmtTempo, diaLocal, urlSegura, msgErro } from "../util.js";
 import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
-import { estadoRelevancia } from "../store.js";
+import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
@@ -39,40 +39,10 @@ let edModoIniciado = false; // ao abrir pela 1ª vez na sessão, respeita config
 let edCompacto = null; // dossiê: null = automático pelo tamanho do edital; true/false = escolha do usuário
 let dossieTopicoId = null; // quando setado, o Edital mostra o DOSSIÊ do tópico (desdobramento)
 let dossieDiscId = null; // quando setado (e sem tópico aberto), mostra o PAINEL da disciplina
+let aprovIdx = null; // N1 (Frente 73): índice do aproveitamento, refeito a cada render
 let _lastParams = null; // identidade do objeto de params: distingue navegação de re-render
 let edCountAnimou = false; // count-up do anel de cobertura só na 1ª renderização da sessão (não re-anima a cada refresh)
 
-// Faixas de RELEVÂNCIA (incidência). Guardamos sempre o peso numérico (0–100), que
-// vem exato da importação; a UI seleciona por faixa. As faixas altas (81–90 e 91–100)
-// são separadas de propósito para destacar o que mais cai.
-const BANDAS = [
-  { rotulo: "Não definido", min: 0, max: 0, rep: 0 },
-  { rotulo: "0 a 20%", min: 1, max: 20, rep: 20 },
-  { rotulo: "21 a 40%", min: 21, max: 40, rep: 40 },
-  { rotulo: "41 a 60%", min: 41, max: 60, rep: 60 },
-  { rotulo: "61 a 80%", min: 61, max: 80, rep: 80 },
-  { rotulo: "81 a 90% (alta)", min: 81, max: 90, rep: 90 },
-  { rotulo: "91 a 100% (altíssima)", min: 91, max: 100, rep: 100 },
-];
-// Índice da faixa em que um peso cai (0 = sem relevância).
-function bandaIndex(peso) {
-  const p = peso || 0;
-  if (p <= 0) return 0;
-  for (let i = 1; i < BANDAS.length; i++) if (p <= BANDAS[i].max) return i;
-  return BANDAS.length - 1;
-}
-
-// ---- Relevância: helpers reutilizados pelo Edital E pelo Dossiê (mesma fonte) ----
-// Valor do <select>: "nd" (não definido) | "mc" (mais cai, sem %) | "1".."6" (faixa).
-export function relValor(t) {
-  if ((t.peso || 0) > 0) return String(bandaIndex(t.peso));
-  return t.maisCai ? "mc" : "nd";
-}
-// Classe de COR do item conforme a relevância (faixa, "mais cai" ou nenhuma).
-export function relBandClass(t) {
-  if ((t.peso || 0) > 0) return "rel-b" + bandaIndex(t.peso);
-  return t.maisCai ? "rel-bmc" : "rel-b0";
-}
 // Rótulo curto da relevância para exibição (chip): o NOME do nível da escala única
 // (Baixa · Média · Alta · Altíssima) ou "". O % de incidência fica só em tooltip.
 export function relLabel(t) {
@@ -100,6 +70,14 @@ export function relNamedValor(t) {
   if (p < 50) return "media"; // 50+ é Alta: a mesma fronteira da regra da reta final (pesoEfetivo >= 50)
   if (p <= 80) return "alta";
   return "altissima";
+}
+// A2 + A3 (Frente 73): ordenar por relevância usa a MESMA régua da pílula (REL_NIVEIS). Antes havia
+// duas (faixas de % e níveis nomeados), e o «mais cai» sem % dava NaN na conta. Ordem (decisão do
+// usuário, 21/12): Altíssima > Alta > Média > Baixa > Sem classificação > Não cai; dentro do nível, o
+// maior peso primeiro.
+const REL_ORDEM = { altissima: 5, alta: 4, media: 3, baixa: 2, sem: 1, nd: 0 };
+export function compararRelevancia(a, b) {
+  return REL_ORDEM[relNamedValor(b)] - REL_ORDEM[relNamedValor(a)] || (b.peso || 0) - (a.peso || 0);
 }
 export function relNamedNome(t) {
   return (REL_NIVEIS.find((n) => n.v === relNamedValor(t)) || REL_NIVEIS[0]).nome;
@@ -1522,6 +1500,8 @@ export function abrirAnexarLink(app, topicoId) {
 }
 
 // ---- Tópicos SEM CLASSIFICAÇÃO (v0.29) ----
+// A4 (Frente 73): o texto de cada botão vai num <span>. No celular o botão vira inline-flex, e
+// «Marcar», o <b> e «por disciplina» viravam itens soltos, sem os espaços («MarcarNão caipor»).
 // Linha discreta acima da estrutura: quantos estão sem relevância e dois caminhos, os dois
 // opcionais e revisáveis: sugerir (proposta que você confere e aplica) e marcar «Não cai» em
 // lote. Nada é classificado sozinho.
@@ -1531,8 +1511,8 @@ function semClassHTML(store) {
   if (!n) return "";
   return `<p class="ed-semclass small" role="note">
     <span class="ed-semclass-txt">${icone("circle-dashed")} <b>${n}</b> ${n === 1 ? "tópico sem classificação" : "tópicos sem classificação"} de relevância.</span>
-    <button class="lnk lnk-acao" data-action="toggle-sug-ia">Sugerir relevância</button>
-    <button class="lnk lnk-acao" data-action="semclass-revisar">Marcar <b>Não cai</b> por disciplina</button>
+    <button class="lnk lnk-acao" data-action="toggle-sug-ia"><span>Sugerir relevância</span></button>
+    <button class="lnk lnk-acao" data-action="semclass-revisar"><span>Marcar <b>Não cai</b> por disciplina</span></button>
   </p>`;
 }
 // Revisão em lote OPCIONAL: os sem classificação, por disciplina (grupos recolhidos), todos
@@ -2020,6 +2000,7 @@ export default function renderEdital(root, app) {
   limparAdiados();
   const { store } = app;
   const st = store.get();
+  aprovIdx = store.aproveitamentoTopicos(); // N1: um índice por render, usado por todas as linhas
 
   // Refino: na 1ª abertura da sessão, se a base de estudo é o cursinho e há aulas, abre direto
   // no "Plano do cursinho" (propaga config.baseEstudo). Depois disso respeita o que o usuário escolher.
@@ -2036,7 +2017,9 @@ export default function renderEdital(root, app) {
   if (app.params !== _lastParams) {
     _lastParams = app.params;
     dossieTopicoId = app.params && app.params.dossieTopicoId ? app.params.dossieTopicoId : null;
-    dossieDiscId = app.params && app.params.dossieDiscId ? app.params.dossieDiscId : dossieDiscId;
+    // A1 (Frente 73): navegação nova sai do painel da disciplina (a barra lateral voltava a ele),
+    // salvo quando a própria navegação pede o painel.
+    dossieDiscId = app.params && app.params.dossieDiscId ? app.params.dossieDiscId : null;
   }
   if (dossieTopicoId && st.topicos.find((t) => t.id === dossieTopicoId)) {
     return renderDossieDetalhe(root, app, dossieTopicoId, () => {
@@ -2359,9 +2342,12 @@ export default function renderEdital(root, app) {
         toast("Estrutura do edital apagada.");
       }
     },
+    // A23 (Frente 73, provisório até a E7): cada vista imprime o que mostra; o Dossiê imprimia a Estrutura.
     imprimir: () => edModo === "cursinho"
       ? imprimir("Plano do cursinho: Mentor Concurso", printCursinho(st, store))
-      : imprimir("Edital: Mentor Concurso", printEdital(st)),
+      : edModo === "resumo"
+        ? imprimir("Dossiê por tópico: Mentor Concurso", printDossie(st, store))
+        : imprimir("Edital: Mentor Concurso", printEdital(st)),
     "modo-estrutura": () => {
       edModo = "estrutura";
       app.refresh();
@@ -2606,7 +2592,7 @@ function discHTML(store, st, d) {
     tops = tops.filter((t) => filtroEd.sel.includes(t.id));
     if (!tops.length) return "";
   }
-  if (topSort === "relevancia") tops = [...tops].sort((a, b) => (b.peso || 0) - (a.peso || 0));
+  if (topSort === "relevancia") tops = [...tops].sort(compararRelevancia);
   const concluidos = tops.filter((t) => t.concluido).length;
   const cob = tops.length ? Math.round((concluidos / tops.length) * 100) : 0;
   // Aberta se: modo seleção OU há filtro ativo OU o usuário deixou aberta.
@@ -2675,7 +2661,7 @@ function acervoTag(st, topicoId) {
 }
 
 function topHTML(store, st, t, n) {
-  const s = statsTopico(st, t.id);
+  const s = statsTopico(store, st, t.id);
   // Links anexados: na tabela fica só um indicador discreto (contagem + tooltip);
   // ver/abrir/remover os links vive no dossiê do tópico.
   const links = Array.isArray(t.links) ? t.links : [];
@@ -2684,10 +2670,10 @@ function topHTML(store, st, t, n) {
     : "";
   // Aproveitamento: só o badge/pílula colorida com o % (o detalhamento vai no tooltip;
   // barra e contagem de questões ficam no dossiê).
-  const nivelSem = s.pct === null ? "na" : store.corDesempenho(s.pct) || "na";
-  const certas = s.pct === null ? 0 : Math.round((s.pct / 100) * s.questoes);
+  const nivelSem = s.cor || "na";
+  const certas = s.acertos;
   const erradas = (s.questoes || 0) - certas;
-  const apTip = s.pct === null ? "Sem questões respondidas neste tópico." : `${certas} certas · ${erradas} erradas · ${s.questoes} no total`;
+  const apTip = s.pct === null ? "Sem questões respondidas neste tópico." : `${certas} certas · ${erradas} erradas · ${s.questoes} no total${s.cor ? "" : `. Com ${APROV_MIN_COR} questões, a cor passa a valer`}`;
   const apCell = `<span class="ed-sem ed-sem-${nivelSem}" data-tip="${apTip}"><i class="ed-sem-dot"></i>${s.pct === null ? '<span class="sem-dado">Sem dado</span>' : s.pct + "%"}</span>`;
   // Estudo: célula única "vezes · há quanto tempo" (funde as antigas "Vezes"/"Última vez").
   const vezes = st.sessoes.filter((x) => x.topicoId === t.id).length;
@@ -2753,8 +2739,9 @@ function mostrarHoverTopico(el, store) {
   const id = el.getAttribute("data-id");
   const t = st.topicos.find((x) => x.id === id);
   if (!t) return;
-  const s = statsTopico(st, id);
-  const nivel = s.pct === null ? "na" : store.corDesempenho(s.pct) || "na";
+  aprovIdx = store.aproveitamentoTopicos(); // a prévia abre fora do render: índice do momento
+  const s = statsTopico(store, st, id);
+  const nivel = s.cor || "na";
   const rel = relLabel(t);
   const nMat = (st.documentos || []).filter((d) => d.topicoId === id || (d.topicoIds || []).includes(id)).length;
   const nFc = (st.flashcards || []).filter((f) => f.topicoId === id).length;
@@ -2778,18 +2765,13 @@ function mostrarHoverTopico(el, store) {
 // Com os nomes reais do edital (centenas de caracteres), o nome inteiro em negrito virava um bloco
 // que cobria a própria tabela, que já mostra o nome por extenso.
 function nomeCurtoHc(nome) { const n = String(nome || "").split(" · ")[0]; return n.length > 90 ? n.slice(0, 88).replace(/[\s,;:]+\S*$/, "") + "…" : n; }
-function statsTopico(st, topicoId) {
-  let questoes = 0;
-  let acertos = 0;
+// N1 (Frente 73): o aproveitamento vem do índice único do store (tentativas + questões da sessão);
+// antes só contava as da sessão, e quem resolvia no app via «Sem dado».
+function statsTopico(store, st, topicoId) {
   let ultima = "";
-  for (const s of st.sessoes) {
-    if (s.topicoId !== topicoId) continue;
-    questoes += (s.qAcertos || 0) + (s.qErros || 0);
-    acertos += s.qAcertos || 0;
-    if (s.data > ultima) ultima = s.data;
-  }
-  const pct = questoes ? Math.round((acertos / questoes) * 100) : null;
-  return { questoes, pct, ultima };
+  for (const s of st.sessoes) if (s.topicoId === topicoId && s.data > ultima) ultima = s.data;
+  const ap = store.aproveitamentoTopico(topicoId, aprovIdx);
+  return { questoes: ap.feitas, acertos: ap.acertos, pct: ap.pct, cor: ap.cor, ultima };
 }
 function haQuantoTempo(iso) {
   if (!iso) return "nunca";
@@ -2812,6 +2794,30 @@ function printEdital(st) {
         ? `<ul>${tops.map((t) => { const rv = relNamedValor(t); const rel = rv !== "nd" && rv !== "sem" ? ` <span class="print-meta">(${relNamedNome(t)})</span>` : ""; return `<li>${t.concluido ? "✓ " : ""}${t.destaque ? "★ " : ""}${esc(t.nome)}${rel}${t.previsaoAula ? ` <span class="print-meta">(aula prevista)</span>` : ""}</li>`; }).join("")}</ul>`
         : "<p>: </p>";
       return `<h2>${esc(d.nome)}</h2>${itens}`;
+    })
+    .join("");
+}
+// Impressão do DOSSIÊ POR TÓPICO (A23): por disciplina, uma tabela com os números de cada tópico,
+// o aproveitamento pela mesma conta da tela (N1).
+function printDossie(st, store) {
+  if (!st.disciplinas.length) return "<p>Nenhuma disciplina.</p>";
+  const idx = store.aproveitamentoTopicos();
+  const conta = (arr, chave) => { const m = new Map(); for (const it of arr) for (const k of [].concat(chave(it) || [])) if (k) m.set(k, (m.get(k) || 0) + 1); return m; };
+  const mat = conta(st.documentos || [], (d) => (Array.isArray(d.topicoIds) && d.topicoIds.length ? d.topicoIds : d.topicoId));
+  const qs = conta(st.questoes || [], (x) => x.topicoId);
+  const fcs = conta(st.flashcards || [], (x) => x.topicoId);
+  const tempo = new Map();
+  for (const x of st.sessoes) if (x.topicoId) tempo.set(x.topicoId, (tempo.get(x.topicoId) || 0) + (x.tempoSeg || 0));
+  return st.disciplinas
+    .map((d) => {
+      const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
+      if (!tops.length) return `<h2>${esc(d.nome)}</h2><p class="print-meta">Sem tópicos.</p>`;
+      const linhas = tops.map((t) => {
+        const ap = store.aproveitamentoTopico(t.id, idx);
+        const rv = relNamedValor(t);
+        return `<tr><td>${t.concluido ? "✓ " : ""}${esc(t.nome)}</td><td>${rv === "sem" ? "—" : relNamedNome(t)}</td><td class="n">${ap.pct === null ? "—" : ap.pct + "%"}</td><td class="n">${mat.get(t.id) || 0}</td><td class="n">${qs.get(t.id) || 0}</td><td class="n">${fcs.get(t.id) || 0}</td><td class="n">${tempo.get(t.id) ? fmtTempo(tempo.get(t.id)) : "0"}</td></tr>`;
+      }).join("");
+      return `<h2>${esc(d.nome)}</h2><table class="print-tab"><thead><tr><th>Tópico</th><th>Relevância</th><th class="n">Aproveitamento</th><th class="n">Materiais</th><th class="n">Questões</th><th class="n">Flashcards</th><th class="n">Tempo</th></tr></thead><tbody>${linhas}</tbody></table>`;
     })
     .join("");
 }

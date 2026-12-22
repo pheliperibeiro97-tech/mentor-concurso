@@ -4,15 +4,23 @@
 // edital) e renderDossieDetalhe (a pasta viva de um tópico).
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar } from "../ui.js";
-import { esc, fmtTempo, pct, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
+import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
 import { progressRing } from "../viz.js";
-import { relBandClass, relLabel, relValor, relPillSelectHTML, aplicarRelNamed, relNamedValor, relNamedNome, abrirAnexarLink } from "./edital.js";
+import { compararRelevancia, relLabel, relPillSelectHTML, aplicarRelNamed, relNamedValor, relNamedNome, abrirAnexarLink } from "./edital.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
 // (v0.24: a grade de estados saiu do Dossiê compacto; virou tabela.)
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
+import { APROV_MIN_COR } from "../store.js";
+// N1 (Frente 73): classe de cor do aproveitamento a partir do semáforo único do store.
+const COR_CLS = { ruim: "r", regular: "y", bom: "g" };
+function aprovTip(ap) {
+  if (!ap || ap.pct === null) return "Sem questões respondidas neste tópico.";
+  const base = `${ap.acertos} de ${ap.feitas} ${ap.feitas === 1 ? "questão certa" : "questões certas"}`;
+  return ap.cor ? base : `${base}. Com ${APROV_MIN_COR} questões, a cor passa a valer`;
+}
 
 // Tipos da Central de Revisões, em português (Dossiê, Onda 6).
 const ROTULO_REV = { topico: "Tópico", resumo: "Página do Caderno", mapa: "Mapa mental", lei: "Lei seca", juris: "Jurisprudência", flashcards: "Flashcards" };
@@ -107,6 +115,7 @@ export function dossieResumoHTML(store, abertas) {
     );
   // Disciplina = <details> recolhido (só a 1ª vem aberta) — mostrar os tópicos de TODAS as
   // disciplinas de uma vez era a poluição visual reclamada; igual ao accordion do Edital.
+  const aprovIdx = store.aproveitamentoTopicos(); // N1: um índice para todos os cards
   return st.disciplinas
     .map((d, i) => {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
@@ -128,8 +137,9 @@ export function dossieResumoHTML(store, abertas) {
                 ? tops
                     .map((t) => {
                       const dos = store.dossie(t.id);
-                      const aprov = dos.totalTentativas ? pct(dos.acertos, dos.totalTentativas) : null;
-                      const apCls = aprov === null ? "z" : aprov < 50 ? "r" : aprov < 75 ? "y" : "g";
+                      const ap = store.aproveitamentoTopico(t.id, aprovIdx);
+                      const aprov = ap.pct;
+                      const apCls = COR_CLS[ap.cor] || "z";
                       const relV = relNamedValor(t);
                       return `
                   <button class="dossie-card ${t.concluido ? "ddx-done" : ""}" data-action="ir-dossie" data-id="${t.id}">
@@ -139,7 +149,7 @@ export function dossieResumoHTML(store, abertas) {
                     </div>
                     <div class="dossie-card-stats">
                       ${relV !== "nd" && relV !== "sem" ? `<span class="rel-pill relp-${relV} ddx-relpill">${relNamedNome(t)}</span>` : ""}
-                      ${aprov !== null ? `<span class="ddx-ap ds-${apCls}" data-tip="Aproveitamento nas questões">${aprov}%</span>` : ""}
+                      ${aprov !== null ? `<span class="ddx-ap ds-${apCls}" data-tip="${aprovTip(ap)}">${aprov}%</span>` : ""}
                       <span data-tip="Materiais">${icone("file-text")} ${dos.documentos.length}</span>
                       <span data-tip="Questões">${icone("pencil-line")} ${dos.questoes.length}</span>
                       <span data-tip="Flashcards">${icone("layers")} ${dos.flashcards.length}</span>
@@ -186,7 +196,8 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   const dos = store.dossie(topicoId);
   const t = dos.topico;
   const disc = st.disciplinas.find((d) => d.id === t.disciplinaId);
-  const aproveitamento = dos.totalTentativas ? pct(dos.acertos, dos.totalTentativas) : null;
+  const apTop = store.aproveitamentoTopico(topicoId); // N1: a mesma conta da Estrutura e do painel
+  const aproveitamento = apTop.pct;
 
   // Caderno de Erros DESTE tópico (espelha a tela: respeita "fora do caderno").
   const meusErros = store
@@ -246,7 +257,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       corpo: corpoIndicacoes(memJuris, "juris") },
     questoes: { titulo: "Questões e desempenho", kpi: { val: dos.questoes.length, label: "questões", tip: "Ver as questões" }, print: "print-questoes",
       corpo: dos.questoes.length
-        ? `<div class="mini-resumo">${plural(dos.totalTentativas, "tentativa", "tentativas")} · ${plural(dos.acertos, "acerto", "acertos")}${aprov !== null ? ` · ${aprov}%` : ""}</div>` +
+        ? `<div class="mini-resumo">${plural(apTop.feitas, "questão feita", "questões feitas")} · ${plural(apTop.acertos, "acerto", "acertos")}${aprov !== null ? ` · ${aprov}%` : ""}</div>` +
           dos.questoes.map((q) => `<button class="mini-item mini-link" data-action="abrir-questao" data-id="${q.id}" data-tip-pos="cima-esq" data-tip="${esc(q.enunciado)}"><span class="mini-txt">${esc(corta(q.enunciado, 90))}</span> ${seloMini(q.selo, q.fonte)}${q.anulada ? ` <span class="selo selo-manual" data-tip="Questão anulada: fora da prática e da pontuação.">anulada</span>` : ""}</button>`).join("")
         : vazioMini("Nenhum registro nesta seção. Adicione em Questões.") },
     pq: { titulo: "Pontos prováveis (PQ)", kpi: { val: pqItens.length, label: "pontos PQ", tip: "Ver os pontos prováveis (PQ)" }, print: "",
@@ -286,11 +297,11 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   const vezesTop = st.sessoes.filter((s) => s.topicoId === topicoId);
   const nVezes = vezesTop.length;
   const ultimaData = vezesTop.reduce((m, s) => (s.data > m ? s.data : m), "");
-  const apClass = aprov === null ? "z" : aprov < 50 ? "r" : aprov < 75 ? "y" : "g";
+  const apClass = COR_CLS[apTop.cor] || "z";
   const dstat = (val, label, sec, cls = "") =>
     `<button class="dstat" data-action="ir-secao" data-sec="${sec}"><b class="${cls}">${val}</b><span>${label}</span></button>`;
   const painelHTML = `<div class="dossie-stats">
-    ${dstat(dos.totalTentativas || 0, "Questões feitas", "questoes")}
+    ${dstat(apTop.feitas || 0, "Questões feitas", "questoes")}
     ${dstat(aprov === null ? '<span class="sem-dado">Sem dado</span>' : aprov + "%", "Aproveitamento", "questoes", "ds-" + apClass)}
     ${dstat(fmtTempo(dos.tempoSeg), "Tempo estudado", "sessoes")}
     ${dstat(nVezes ? nVezes + "×" : "0", nVezes ? "Estudado · últ. " + fmtData(ultimaData) : "Nunca estudado", "sessoes")}
@@ -389,7 +400,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       const sel = await escolherSecoesImpressao(secoes);
       if (!sel) return;
       if (!sel.length) return toast("Selecione ao menos uma seção.", "erro");
-      imprimir(`Dossiê · ${t.nome}`, printDossieSelecionado(st, dos, secoes, sel));
+      imprimir(`Dossiê · ${t.nome}`, printDossieSelecionado(st, dos, secoes, sel, apTop.pct));
     },
     voltar: () => onVoltar && onVoltar(),
     concluir: () => store.toggleTopicoConcluido(topicoId),
@@ -716,10 +727,9 @@ function secoesDossieImprimir(st, dos, meusErros, marc) {
   ];
 }
 // Monta o HTML de impressão só com as seções selecionadas (sempre integrais), com o cabeçalho.
-function printDossieSelecionado(st, dos, secoes, sel) {
+function printDossieSelecionado(st, dos, secoes, sel, aproveitamento = null) {
   const t = dos.topico;
   const disc = st.disciplinas.find((d) => d.id === t.disciplinaId);
-  const aproveitamento = dos.totalTentativas ? pct(dos.acertos, dos.totalTentativas) : null;
   const meta = `<p class="print-meta">${disc ? esc(disc.nome) : ""} · ${dos.documentos.length} materiais · ${dos.questoes.length} questões · ${aproveitamento === null ? "sem dado de" : aproveitamento + "%"} aproveitamento · ${dos.flashcards.length} flashcards · ${fmtTempo(dos.tempoSeg)}</p>`;
   const corpo = secoes
     .filter((s) => sel.includes(s.key))
@@ -956,7 +966,7 @@ let ddxKpiAnimou = false; // count-up dos KPIs da disciplina só na 1ª renderiz
 const ddxAnaliseCache = {}; // { discId: { dia, texto } } — não re-consulta a IA à toa
 
 function ddxPerf(store, aprov, nTent) {
-  if (aprov === null || nTent < 3) return { cls: "", banda: "ddx-neutro" }; // semáforo justo
+  if (aprov === null || nTent < APROV_MIN_COR) return { cls: "", banda: "ddx-neutro" }; // N1: a cor só com o mínimo, como em toda a tela
   const cor = store.corDesempenho(aprov);
   return { cls: cor ? `perf-${cor}` : "", banda: cor ? `ddx-${cor}` : "ddx-neutro" };
 }
@@ -980,18 +990,17 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
   };
   const tops = st.topicos.filter((t) => t.disciplinaId === discId);
 
+  const aprovIdx = store.aproveitamentoTopicos(); // N1: a mesma conta da Estrutura e do Dossiê
   const infoTop = tops.map((t) => {
-    const qIds = st.questoes.filter((q) => q.topicoId === t.id).map((q) => q.id);
-    const tent = st.tentativas.filter((x) => qIds.includes(x.questaoId));
-    const ac = tent.filter((x) => x.acertou).length;
-    const aprov = tent.length ? Math.round((ac / tent.length) * 100) : null;
+    const ap = store.aproveitamentoTopico(t.id, aprovIdx);
+    const nQ = st.questoes.filter((q) => q.topicoId === t.id).length;
     const det = (linha.topicos || []).find((x) => x.id === t.id) || {};
-    return { t, aprov, nTent: tent.length, nQ: qIds.length, tempoSeg: det.tempoSeg || 0, ultimo: det.ultimoEstudo || null };
+    return { t, ap, aprov: ap.pct, nTent: ap.feitas, nQ, tempoSeg: det.tempoSeg || 0, ultimo: det.ultimoEstudo || null };
   });
   const ordenado = [...infoTop].sort((a, b) => {
     if (ddxOrd === "desempenho") return (a.aprov === null ? 101 : a.aprov) - (b.aprov === null ? 101 : b.aprov); // piores primeiro
     if (ddxOrd === "tempo") return a.tempoSeg - b.tempoSeg; // menos estudados primeiro
-    return relValor(b.t) - relValor(a.t); // mais relevantes primeiro
+    return compararRelevancia(a.t, b.t); // mais relevantes primeiro (a régua única da pílula)
   });
 
   const kpiPerf = ddxPerf(store, linha.percentAcerto, linha.totalTentativas);
@@ -1004,11 +1013,12 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     const p = ddxPerf(store, i.aprov, i.nTent);
     const rel = relLabel(i.t);
     const relTip = (i.t.peso || 0) > 0 ? ` data-tip="Incidência: ${i.t.peso}%"` : "";
-    const corAnel = { ruim: "var(--danger)", regular: "var(--warn)", bom: "var(--success)" }[store.corDesempenho(i.aprov)] || "var(--muted)";
+    const corAnel = { ruim: "var(--danger)", regular: "var(--warn)", bom: "var(--success)" }[i.ap.cor] || "var(--muted)";
+    // N1: o % aparece desde a 1ª questão (como no resto da tela); abaixo do mínimo, sem cor.
     const meio =
-      i.aprov === null || i.nTent < 3
-        ? `<span class="muted small">${i.nTent ? `${plural(i.nTent, "questão", "questões")}. Resolva ≥3 p/ medir` : i.nQ ? `${plural(i.nQ, "questão à espera", "questões à espera")}` : "não praticado"}</span>`
-        : progressRing(i.aprov, { size: 42, stroke: 5, cor: corAnel });
+      i.aprov === null
+        ? `<span class="muted small">${i.nQ ? `${plural(i.nQ, "questão à espera", "questões à espera")}` : "não praticado"}</span>`
+        : `<span data-tip="${aprovTip(i.ap)}">${progressRing(i.aprov, { size: 42, stroke: 5, cor: corAnel })}</span>`;
     return `
       <button class="ddx-linha ${p.banda}" data-action="ddx-topico" data-id="${i.t.id}">
         <div class="ddx-linha-nome">${i.t.concluido ? `${icone("check")} ` : ""}${esc(i.t.nome)}${rel ? ` <span class="dossie-card-rel"${relTip}>${esc(rel)}</span>` : ""}</div>

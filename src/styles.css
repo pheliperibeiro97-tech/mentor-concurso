@@ -4859,26 +4859,12 @@ body:has(.modal-overlay > .fc-decisao) #toasts .toast-load { display: none; }
 /* Cor por faixa de relevância (escala de calor: cinza → vermelho). */
 .ed-tops li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px dashed var(--border); padding: 4px 12px; border-left: 4px solid transparent; padding-left: 8px; transition: border-color var(--dur-2); }
 /* Fundo suave conforme a relevância (b0 = sem relevância = sem fundo). */
-.ed-tops li.rel-b1 { border-left-color: #cbd5e1; background: color-mix(in srgb, #cbd5e1 16%, var(--surface)); }
-.ed-tops li.rel-b2 { border-left-color: #fde047; background: color-mix(in srgb, #fde047 16%, var(--surface)); }
-.ed-tops li.rel-b3 { border-left-color: #facc15; background: color-mix(in srgb, #facc15 17%, var(--surface)); }
-.ed-tops li.rel-b4 { border-left-color: #fb923c; background: color-mix(in srgb, #fb923c 16%, var(--surface)); }
-.ed-tops li.rel-b5 { border-left-color: #f87171; background: color-mix(in srgb, #f87171 13%, var(--surface)); }
-.ed-tops li.rel-b6 { border-left-color: #991b1b; border-left-width: 5px; background: color-mix(in srgb, #b91c1c 34%, var(--surface)); font-weight: var(--fw-medium); }
-.ed-tops li.rel-bmc { border-left-color: #a78bfa; background: color-mix(in srgb, #a78bfa 13%, var(--surface)); }
 .rel-sel { border-radius: 6px; }
 .rel-sel-b4 { border-color: #fb923c; }
 .rel-sel-b5 { border-color: #ef4444; }
 .rel-sel-b6 { border-color: #b91c1c; font-weight: var(--fw-medium); }
 .rel-sel-bmc { border-color: #a78bfa; }
 /* accent de relevância nos cards do resumo por tópico */
-.dossie-card.rel-b1 { border-left: 3px solid #cbd5e1; }
-.dossie-card.rel-b2 { border-left: 3px solid #fde047; }
-.dossie-card.rel-b3 { border-left: 3px solid #facc15; }
-.dossie-card.rel-b4 { border-left: 3px solid #fb923c; }
-.dossie-card.rel-b5 { border-left: 3px solid #f87171; }
-.dossie-card.rel-b6 { border-left: 5px solid #991b1b; }
-.dossie-card.rel-bmc { border-left: 3px solid #a78bfa; }
 
 /* Cobertura de todo o edital */
 .cobertura-edital { display: flex; flex-direction: column; gap: 8px; }
@@ -5270,6 +5256,12 @@ label.inline > select{margin-left:6px}
   #print-area .resumo-corpo ul.rt-check > li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   #print-area .resumo-corpo :is(p, li, blockquote, table) { break-inside: avoid; }
   #print-area .print-cabec { color: #555; font-size: var(--fs-xs); margin-bottom: 14px; }
+  /* A23 (Frente 73): tabela de números do Dossiê por tópico */
+  #print-area table.print-tab { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
+  #print-area table.print-tab th, #print-area table.print-tab td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #ccc; vertical-align: top; }
+  #print-area table.print-tab th { border-bottom-color: #888; }
+  #print-area table.print-tab .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #print-area table.print-tab tr { break-inside: avoid; }
   #print-area .print-item { border: 1px solid #bbb; border-radius: 6px; padding: 8px 10px; margin: 8px 0; page-break-inside: avoid; }
   /* Impressão da LEI (crua ou grifada) — texto corrido, grifos coloridos preservados. */
   #print-area.pa-lei .print-art { margin: 0 0 12px; page-break-inside: avoid; }
