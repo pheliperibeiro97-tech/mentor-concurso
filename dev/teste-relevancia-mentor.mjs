@@ -145,5 +145,21 @@ ok(R.confiancaProvas(1) === "baixa" && R.confiancaProvas(2) === "media" && R.con
   }
 }
 
+// A estatística do cursinho (F73 E9): o raio-x com percentual inteiro, a tabela e o «Tema: 30%».
+{
+  const { interpretarIncidenciaPorDisciplina: inc } = await imp("src/ia.js");
+  const texto = [
+    "1. DIREITO CONSTITUCIONAL", "| Organização dos Poderes | 38% |", "| Controle de constitucionalidade | 27,5% |",
+    "2. DIREITO ADMINISTRATIVO", "Atos administrativos: 30%", "Licitações — 21%", "3) Improbidade: 9%",
+  ].join("\n");
+  const r = inc(texto);
+  ok(r.length === 2, `duas disciplinas lidas; veio ${r.length}`);
+  ok(r[0] && r[0].temas[0].tema === "Organização dos Poderes" && r[0].temas[0].pct === 38, `percentual inteiro na tabela: ${JSON.stringify(r[0] && r[0].temas[0])}`);
+  ok(r[1] && r[1].temas.length === 3 && r[1].temas.map((t) => t.tema).join("|") === "Atos administrativos|Licitações|Improbidade", `«Tema: 30%», «Tema — 21%» e «3) Tema: 9%»: ${JSON.stringify(r[1] && r[1].temas)}`);
+  const longo = "Disposições gerais e princípios informadores: conceito - natureza jurídica - classificação doutrinária - entendimento do STJ e do STF";
+  ok(inc(`1. DIREITO CIVIL\n| ${longo} | 38,50% |\n2. DIREITO PENAL\n${longo}: 20%`).map((x) => x.temas.length).join() === "1,1", "tema com o item inteiro do edital (mais de 90 caracteres) é lido");
+  ok(inc("1. DIREITO CIVIL\nCapítulo 2: exercícios de fixação\nTotal de páginas 120").length === 0, "texto sem percentual não vira estatística");
+}
+
 if (erros.length) { console.error("FALHOU:\n- " + erros.join("\n- ")); process.exit(1); }
 console.log("OK: relevância do Mentor (régua única, manual vence, sem evidência, divergência, teto, propostas, mesclagem, prioridade, lista colada)");

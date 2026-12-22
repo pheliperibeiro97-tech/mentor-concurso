@@ -361,11 +361,15 @@ export function corrigirTexto(texto, tipo = "discursiva") {
 //   (b) TEXTO enumerado da análise qualitativa:  "1. Organização dos Poderes — 21,25%"
 //   (c) GRÁFICO com camada de texto: o PDF entrega a coluna de percentuais TODA JUNTA e, logo
 //       depois, a coluna de rótulos na mesma ordem — nunca lado a lado.
+// O nome do tema vai até 200 caracteres: material que copia o item inteiro do edital (enumerações longas,
+// como as do TJSP) também conta.
+// O percentual vale com ou sem casa decimal («21%» e «21,25%»): material que arredonda também conta.
 // Puro de propósito: entra texto, sai [{disciplina, temas:[{tema,pct}]}], sem tocar em estado.
 const RX_DISCIPLINA = /^\s*\d{1,2}\.\s+([A-ZÁÂÃÉÊÍÓÔÕÚÜÇ][A-ZÁÂÃÉÊÍÓÔÕÚÜÇ \-]{5,})\s*$/;
-const RX_PCT_SO = /^\s*(\d{1,2}[,.]\d{1,2})\s*%\s*$/;
-const RX_TABELA = /^\s*\|\s*([^|]{3,90}?)\s*\|\s*(\d{1,2}[,.]\d{1,2})\s*%\s*\|\s*$/;
-const RX_ENUM = /^\s*\d{1,2}\.\s+(.{3,90}?)\s*[—–-]\s*(\d{1,2}[,.]\d{1,2})\s*%\s*$/;
+const RX_PCT_SO = /^\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%\s*$/;
+const RX_TABELA = /^\s*\|\s*([^|]{3,200}?)\s*\|\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%\s*\|\s*$/;
+// A lista aceita também sem número e com dois-pontos («Contratos: 30%»), o jeito comum de quem digita.
+const RX_ENUM = /^\s*(?:\d{1,2}[.)]\s+)?(.{3,200}?)\s*[:—–-]\s*(\d{1,2}(?:[,.]\d{1,2})?)\s*%\s*$/;
 const num = (s) => parseFloat(String(s).replace(",", "."));
 const ehRuido = (s) => !s || /^\d+$/.test(s) || /^[\d,.%\s|—–-]+$/.test(s);
 

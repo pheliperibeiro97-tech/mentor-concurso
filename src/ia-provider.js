@@ -3138,6 +3138,22 @@ export async function extrairPesoDasDisciplinas(cfg, { texto, disciplinas }) {
   return r && Array.isArray(r.r) ? r.r : [];
 }
 
+// F73 E9: a estatística de incidência de um material num formato que o leitor local não reconhece
+// (sem título numerado, número de questões em vez de percentual, gráfico desenhado, texto corrido).
+// A IA COPIA a estatística, não a inventa. Devolve [{ disciplina, temas:[{ tema, pct }] }].
+export async function extrairIncidencia(cfg, { texto, disciplinas }) {
+  const system =
+    "Você lê material de cursinho para concurso que traz a estatística de incidência da banca: os temas que mais " +
+    "caem, com o percentual ou o número de questões de cada um, separados por disciplina. Copie essa estatística " +
+    "exatamente como está, sem inventar tema nem número. O pct é a fatia do tema DENTRO da disciplina: se o material " +
+    "der número de questões, converta para o percentual dentro da disciplina. Use o nome da disciplina como está no " +
+    "material. Se o texto não trouxer estatística de incidência, responda a lista vazia. Responda só JSON.";
+  const user = `DISCIPLINAS DO EDITAL (só referência; o material pode ter outras):\n${(disciplinas || []).join("\n")}\n\n` +
+    `MATERIAL:\n${texto}\n\nResponda EXATAMENTE: {"r":[{"disciplina":"Direito Constitucional","temas":[{"tema":"Organização dos Poderes","pct":21.25}]}]}`;
+  const r = await chamar(cfg, { system, user, json: true, temperature: 0 });
+  return r && Array.isArray(r.r) ? r.r : [];
+}
+
 // M5: confirma ou descarta, em lote, os vínculos suspeitos entre seção de apostila e tópico do edital.
 // itens: [{ secao, trecho, atual, sugerido }]. Devolve [{ i, v }] com v = "atual" | "sugerido" | "incerto".
 export async function conferirVinculosSuspeitos(cfg, { itens }) {

@@ -51,6 +51,7 @@ let suspeitos = { lista: null, calculando: false };
 let relMentor = { rodando: false, perfil: null, fase: "", feito: 0, total: 0, pausaAte: 0, pausaMotivo: "" };
 let relMentorTimer = null;
 let relWebIndispAte = 0;
+const estatLendo = new Set(); // estatísticas que a IA está lendo agora (a janela e o fundo não leem a mesma duas vezes)
 const incidenciaCache = new Map(); // docId → { sig, r } (a estatística do material, sem IA)
 const VINC_IA_CHAVE = "mentor.vinculosIA.v1";
 const lerVincIA = () => { try { return JSON.parse(localStorage.getItem(VINC_IA_CHAVE) || "{}") || {}; } catch (_) { return {}; } };
@@ -3186,11 +3187,18 @@ export const store = {
   //    para "Baixa". Por isso a conversão é pelo ACUMULADO, do jeito que o próprio material lê os
   //    números ("quatro temas respondem por mais da metade"): os temas que somam os primeiros
   //    50% são Altíssima, até 75% Alta, até 90% Média, o rabo é Baixa.
+  // `docId` é um material da Biblioteca ou uma estatística escolhida/importada pelo usuário (F73 E9).
   async sugerirRelevanciaPorMaterial(docId) {
-    await this.exigirConteudoDoc(docId); // sem o texto do material isto seria um palpite
-    const doc = state.documentos.find((d) => d.id === docId);
-    if (!doc) return { fonte: "material", itens: [], naoEncontrados: [], disciplinasIgnoradas: [], titulo: "" };
-    const secoes = ia.interpretarIncidenciaPorDisciplina(doc.texto || "");
+    const escolhida = (state.relEstatisticas || []).find((e) => e.id === docId);
+    let secoes, titulo;
+    if (escolhida) { secoes = escolhida.secoes || []; titulo = escolhida.titulo; }
+    else {
+      await this.exigirConteudoDoc(docId); // sem o texto do material isto seria um palpite
+      const doc = state.documentos.find((d) => d.id === docId);
+      if (!doc) return { fonte: "material", itens: [], naoEncontrados: [], disciplinasIgnoradas: [], titulo: "" };
+      secoes = ia.interpretarIncidenciaPorDisciplina(doc.texto || "");
+      titulo = doc.titulo;
+    }
     const itens = [];
     const naoEncontrados = [];
     const disciplinasIgnoradas = [];
@@ -3221,13 +3229,127 @@ export const store = {
       }
     }
     itens.sort((a, b) => b.pesoSugerido - a.pesoSugerido || b.pct - a.pct);
-    return { fonte: "material", titulo: doc.titulo, itens, naoEncontrados, disciplinasIgnoradas, disciplinas: secoes.length, semDisciplina: disciplinasIgnoradas.length };
+    return { fonte: "material", titulo, itens, naoEncontrados, disciplinasIgnoradas, disciplinas: secoes.length, semDisciplina: disciplinasIgnoradas.length };
   },
-  // Materiais que TÊM estatística de incidência dentro (para a tela oferecer a opção).
+  // Materiais que TÊM estatística de incidência: os que o Mentor achou sozinho na Biblioteca (duas
+  // disciplinas ou mais no formato do raio-x) e os que o usuário escolheu ou importou (F73 E9). A escolha
+  // do usuário vence: o escolhido entra mesmo com uma disciplina só, e o que ele mandou não usar sai.
   materiaisComIncidencia() {
-    return (state.documentos || [])
-      .map((d) => ({ id: d.id, titulo: d.titulo, n: ia.interpretarIncidenciaPorDisciplina(d.texto || "").length }))
-      .filter((x) => x.n >= 2);
+    return this.estatisticasRelevancia().filter((e) => e.usada).map((e) => ({ id: e.id, docId: e.docId, titulo: e.titulo, n: e.n }));
+  },
+  // Todas as estatísticas que a janela «Relevância» lista: as achadas, as não usadas, as escolhidas,
+  // as que esperam a IA e as em que não havia estatística.
+  estatisticasRelevancia() {
+    const escolhidas = (state.relEstatisticas || []).map((e) => ({
+      id: e.id, docId: e.docId || null, titulo: e.titulo, n: (e.secoes || []).length, origem: e.docId ? "biblioteca" : "arquivo",
+      porIA: !!e.porIA, pendente: !!e.pendente, semEstatistica: !e.pendente && !(e.secoes || []).length, usada: !e.pendente && (e.secoes || []).length > 0,
+    }));
+    const naoUsar = new Set(state.relEstatIgnorar || []);
+    const jaEscolhidos = new Set(escolhidas.map((e) => e.docId).filter(Boolean));
+    const achadas = (state.documentos || [])
+      .filter((d) => !jaEscolhidos.has(d.id))
+      .map((d) => ({ id: d.id, docId: d.id, titulo: d.titulo, n: ia.interpretarIncidenciaPorDisciplina(d.texto || "").length, origem: "achada" }))
+      .filter((x) => x.n >= 2)
+      .map((x) => ({ ...x, usada: !naoUsar.has(x.docId), naoUsar: naoUsar.has(x.docId) }));
+    return [...achadas, ...escolhidas];
+  },
+  // F73 E9: o usuário escolhe um material da Biblioteca ou importa um arquivo com a estatística. Primeiro o
+  // leitor local (o raio-x, a tabela, «Tema: 30%»); se ele não reconhecer o formato, a IA lê. Sem a IA e sem
+  // formato reconhecido, nada é guardado e a janela explica o formato. Se a IA falhar agora, a escolha fica
+  // pendente e a rodada de fundo lê depois, sozinha.
+  // Devolve { ok, disciplinas, temas, porIA } | { ok:false, motivo: "sem-ia" | "sem-estatistica" | "pendente" }.
+  async adicionarEstatistica({ docId = "", texto = "", titulo = "" } = {}) {
+    if (docId) {
+      await this.exigirConteudoDoc(docId);
+      const d = state.documentos.find((x) => x.id === docId);
+      texto = (d && d.texto) || "";
+      titulo = (d && d.titulo) || titulo;
+    }
+    titulo = String(titulo || "").trim() || "Estatística";
+    const local = ia.interpretarIncidenciaPorDisciplina(texto);
+    if (!local.length && !this.iaDisponivel()) return { ok: false, motivo: "sem-ia" };
+    const lista = (state.relEstatisticas || []).filter((e) => (docId ? e.docId !== docId : e.docId || e.titulo !== titulo));
+    const ent = { id: uid("est"), docId: docId || null, titulo, secoes: local, porIA: false, em: nowISO() };
+    if (!local.length) { ent.pendente = true; if (!docId) ent.texto = String(texto || ""); }
+    state.relEstatisticas = [...lista, ent];
+    if (docId && state.relEstatIgnorar) state.relEstatIgnorar = state.relEstatIgnorar.filter((x) => x !== docId);
+    commit();
+    if (ent.pendente) {
+      estatLendo.add(ent.id);
+      try { await this._lerEstatisticaPelaIA(ent, state.config); } catch (e) {
+        console.warn("[estatística]", e);
+        relMentor.sigFeita = ""; this.agendarMentorRelevancia();
+        return { ok: false, motivo: "pendente" };
+      } finally { estatLendo.delete(ent.id); }
+    }
+    const n = (ent.secoes || []).length;
+    // Nem o leitor nem a IA acharam estatística: a escolha não fica guardada à toa (a janela diz por quê).
+    if (!n) { state.relEstatisticas = (state.relEstatisticas || []).filter((e) => e.id !== ent.id); commit(); return { ok: false, motivo: "sem-estatistica" }; }
+    await this.recalcularPropostasRelevancia();
+    return { ok: true, disciplinas: n, temas: ent.secoes.reduce((k, x) => k + x.temas.length, 0), porIA: ent.porIA };
+  },
+  // A IA lê o texto em partes (cortadas em fim de linha), para material grande não ficar pela metade. Se
+  // ela falhar mesmo depois de insistir, a escolha fica pendente para a rodada de fundo (princípio 5).
+  async _lerEstatisticaPelaIA(ent, cfg, vez = null) {
+    let texto = ent.texto || "";
+    if (ent.docId) { await this.exigirConteudoDoc(ent.docId); const d = state.documentos.find((x) => x.id === ent.docId); texto = (d && d.texto) || ""; }
+    const PARTE = 120000;
+    const partes = [];
+    for (let i = 0; i < texto.length; ) {
+      let fim = Math.min(texto.length, i + PARTE);
+      if (fim < texto.length) { const nl = texto.lastIndexOf("\n", fim); if (nl > i + PARTE / 2) fim = nl; }
+      partes.push(texto.slice(i, fim)); i = fim;
+    }
+    const porDisc = new Map();
+    for (const parte of partes) {
+      // A chamada já insiste sozinha (a escada de modelos, três passadas com espera): aqui não se repete.
+      if (vez) await vez();
+      const r = await iaProv.extrairIncidencia(cfg, { texto: parte, disciplinas: (state.disciplinas || []).map((d) => d.nome) });
+      for (const sec of r || []) {
+        const nome = String((sec && sec.disciplina) || "").replace(/\s+/g, " ").trim();
+        if (!nome) continue;
+        const ch = nome.toLowerCase();
+        if (!porDisc.has(ch)) porDisc.set(ch, { disciplina: nome, temas: new Map() });
+        const alvo = porDisc.get(ch).temas;
+        for (const t of (sec && sec.temas) || []) {
+          const tema = String((t && t.tema) || "").replace(/\s+/g, " ").trim().slice(0, 140);
+          const pct = Number(String(t && t.pct).replace(",", "."));
+          if (!tema || !(pct > 0) || pct > 100) continue;
+          const k = tema.toLowerCase();
+          if (!alvo.has(k) || alvo.get(k).pct < pct) alvo.set(k, { tema, pct: Math.round(pct * 100) / 100 });
+        }
+      }
+    }
+    ent.secoes = [...porDisc.values()].map((d) => ({ disciplina: d.disciplina, temas: [...d.temas.values()].sort((a, b) => b.pct - a.pct) })).filter((d) => d.temas.length);
+    ent.porIA = true;
+    delete ent.pendente; delete ent.texto;
+    ent.em = nowISO();
+    commit();
+  },
+  // As escolhas que esperam a IA (ela falhou na hora): lidas na rodada de fundo, no ritmo dela.
+  async _lerEstatisticasPendentesFundo(cfg, mesmo, vez) {
+    for (const ent of (state.relEstatisticas || []).filter((e) => e.pendente && !estatLendo.has(e.id))) {
+      if (!mesmo()) return;
+      estatLendo.add(ent.id);
+      try { await this._lerEstatisticaPelaIA(ent, cfg, vez); } catch (e) {
+        // A cota pausa a rodada inteira; outra falha só adia esta leitura (as outras fases seguem).
+        if (e && /COTA|QUOTA|429/i.test(String(e.code || "") + String(e.status || ""))) throw e;
+        console.warn("[estatística pendente]", e);
+      } finally { estatLendo.delete(ent.id); }
+    }
+  },
+  removerEstatistica(id) {
+    const antes = (state.relEstatisticas || []).length;
+    state.relEstatisticas = (state.relEstatisticas || []).filter((e) => e.id !== id);
+    if (state.relEstatisticas.length !== antes) { commit(); this.recalcularPropostasRelevancia().catch(() => {}); }
+  },
+  // Material achado sozinho que o usuário não quer usar (ou volta a querer).
+  usarEstatisticaAchada(docId, usar) {
+    const s = new Set(state.relEstatIgnorar || []);
+    if (usar) s.delete(docId); else s.add(docId);
+    state.relEstatIgnorar = [...s];
+    commit();
+    this.recalcularPropostasRelevancia().catch(() => {});
   },
   // ===== Frente 73, E9: a relevância que o Mentor PROPÕE (nada aplicado sem clique) =====
   // O que existe de cada fonte, para a janela «Relevância» dizer o que usou e o que falta.
@@ -3272,7 +3394,8 @@ export const store = {
     const ordem = { baixa: 0, media: 1, alta: 2, altissima: 3 };
     for (const m of this.materiaisComIncidencia()) {
       const d = state.documentos.find((x) => x.id === m.id);
-      const sig = `${d && d.modificadoEm}|${d && (d.texto || "").length}|${state.topicos.length}`;
+      const e = d ? null : (state.relEstatisticas || []).find((x) => x.id === m.id);
+      const sig = e ? `e|${e.em}|${state.topicos.length}` : `${d && d.modificadoEm}|${d && (d.texto || "").length}|${state.topicos.length}`;
       let c = incidenciaCache.get(m.id);
       if (!c || c.sig !== sig) {
         try { c = { sig, r: await this.sugerirRelevanciaPorMaterial(m.id) }; } catch (_) { continue; }
@@ -3401,6 +3524,8 @@ export const store = {
       (state.disciplinas || []).map((d) => d.pesoProva || 0).join(),
       (state.documentos || []).length,
       state.relLista ? state.relLista.em : "",
+      (state.relEstatisticas || []).map((e) => e.id + e.em + (e.pendente ? "p" : "")).join(), (state.relEstatIgnorar || []).join(),
+      (state.documentos || []).filter((d) => this.conteudoPendente(d)).length,
       suspeitos.lista ? suspeitos.lista.length : -1,
       (state.relPropostas || []).length,
     ].join("#");
@@ -3423,6 +3548,10 @@ export const store = {
     // a rodada pausou pela cota): uma rodada sem nada a fazer não redesenha o Edital à toa.
     let mudou = false;
     try {
+      // Material sincronizado de outro aparelho cujo conteúdo ainda não desceu: sem o texto, a estatística
+      // dele não seria achada. Baixa antes (não depende da IA); o que não descer fica para a próxima.
+      const semConteudo = (state.documentos || []).filter((d) => this.conteudoPendente(d)).map((d) => d.id);
+      if (semConteudo.length) { try { await this.garantirConteudoDocs(semConteudo); } catch (_) { /* sem rede: na próxima rodada */ } }
       if (this.iaDisponivel()) {
         const cfg = iaProv.deFundo(state.config);
         // Ritmo de fundo: deixa dois pedidos por minuto livres para o que o usuário pedir.
@@ -3430,7 +3559,8 @@ export const store = {
         const intervalo = typeof globalThis.__MENTOR_RITMO_MS === "number" ? globalThis.__MENTOR_RITMO_MS : Math.ceil(60000 / Math.max(1, rpm - 2)); // o e2e encurta o ritmo
         let ultimo = 0;
         const vez = async () => { const falta = ultimo + intervalo - Date.now(); if (falta > 0) await new Promise((r) => setTimeout(r, falta)); ultimo = Date.now(); };
-        await this._classificarProvasFundo(cfg, mesmo, vez);
+        await this._lerEstatisticasPendentesFundo(cfg, mesmo, vez);
+        if (mesmo()) await this._classificarProvasFundo(cfg, mesmo, vez);
         if (mesmo()) await this._pesquisarWebFundo(cfg, mesmo, vez);
         if (mesmo()) await this._conferirVinculosFundo(cfg, mesmo, vez);
       }

@@ -17,7 +17,7 @@ const esperar = (p, ms = 500) => p.waitForTimeout(ms);
 
 // IA simulada: classificação, disciplina, internet, vínculos e o chat do painel. `atraso` segura as
 // respostas de fundo para medir o pedido do usuário no meio da rodada.
-function simularIA(ctx, { atraso = 0, vinc = {} } = {}) {
+function simularIA(ctx, { atraso = 0, vinc = {}, estat = {} } = {}) {
   const pedidos = [];
   ctx.route("**/*", async (r) => {
     const u = r.request().url();
@@ -32,6 +32,12 @@ function simularIA(ctx, { atraso = 0, vinc = {} } = {}) {
       const n = (txt.match(/^Q\d+:/gm) || []).length;
       // Tudo no tópico 1 da disciplina (assim a contagem dele cresce com as provas).
       return resp(JSON.stringify({ r: Array.from({ length: n }, (_, i) => ({ q: i + 1, t: 1, c: "alta" })) }));
+    }
+    // A estatística do cursinho lida pela IA: `estat.modo` = "ok" (devolve `estat.r`), "falha" ou "vazio".
+    if (/estatística de incidência da banca/.test(sys)) {
+      pedidos.push({ t: "estat", em: Date.now() });
+      if (estat.modo === "falha") return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: 500, message: "interno" } }) });
+      return resp(JSON.stringify({ r: estat.modo === "vazio" ? [] : estat.r || [] }));
     }
     if (/disciplinas de um edital/.test(sys)) { pedidos.push({ t: "disc", em: Date.now() }); return resp(JSON.stringify({ r: [] })); }
     if (/BUSCA WEB/.test(sys)) {
@@ -49,15 +55,15 @@ function simularIA(ctx, { atraso = 0, vinc = {} } = {}) {
   });
   return pedidos;
 }
-async function sessao({ w = 1366, h = 900, ia = false, atraso = 0, vinc } = {}) {
+async function sessao({ w = 1366, h = 900, ia = false, atraso = 0, vinc, estat = {} } = {}) {
   const movel = w <= 560;
   const ctx = await abrirPerfil("f73e9-", { ...(CANAL === "chromium" ? {} : { channel: CANAL }), headless: true, serviceWorkers: "block", viewport: { width: w, height: h }, isMobile: movel, hasTouch: movel });
-  const pedidos = simularIA(ctx, { atraso, vinc });
+  const pedidos = simularIA(ctx, { atraso, vinc, estat });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await esperar(p, 2500);
   await popular(p); await p.evaluate(montarPequeno);
   await p.evaluate((ia) => { if (ia) window.app.store.setConfig({ iaProvider: "gemini", iaKey: "chave-simulada", iaKeyReserva: "" }); else window.app.store.setConfig({ iaProvider: "gemini", iaKey: "" }); }, ia);
-  return { ctx, p, erros, pedidos };
+  return { ctx, p, erros, pedidos, estat };
 }
 // Uma prova com N questões sem tópico, todas de Direito Civil.
 const criarProva = (p, { id, n, ano = "2023" }) => p.evaluate(({ id, n, ano }) => {
@@ -281,6 +287,111 @@ for (const v of ["sugerido", "atual"]) {
   await p.locator('[data-action="rj-aceitar"]').tap(); await esperar(p, 600);
   ok("Celular: «Aceitar tudo» no toque", (await p.evaluate(() => window.app.store.propostasRelevancia().length)) === 0);
   ok("Sem erro de página (celular)", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+
+// ── 6. Estatística do cursinho: achada sozinha, «Não usar», escolhida na Biblioteca, arquivo, IA ─────────
+{
+  const { ctx, p, erros } = await sessao();
+  const civ = await p.evaluate(() => { const st = window.app.store.get(); const d = st.disciplinas.find((x) => x.nome === "Direito Civil"); const pc = st.disciplinas.find((x) => x.nome === "Direito Processual Civil"); return { civ: st.topicos.filter((t) => t.disciplinaId === d.id).map((t) => t.nome), pc: st.topicos.filter((t) => t.disciplinaId === pc.id).map((t) => t.nome) }; });
+  await p.evaluate((c) => {
+    const st = window.app.store.get();
+    const raiox = `1. DIREITO CIVIL\n| ${c.civ[0]} | 41,50% |\n| ${c.civ[1]} | 20,00% |\n\n2. DIREITO PROCESSUAL CIVIL\n| ${c.pc[0]} | 35,10% |\n| ${c.pc[1]} | 12,40% |`;
+    st.documentos.push({ id: "doc_raiox", titulo: "Raio-x da banca", criadoEm: new Date().toISOString(), texto: raiox, paginas: [{ n: 1, texto: raiox }] });
+    const outro = "Apostila de revisão.\nCapítulo 1. Conceitos iniciais.";
+    st.documentos.push({ id: "doc_sem", titulo: "Apostila de revisão", criadoEm: new Date().toISOString(), texto: outro, paginas: [{ n: 1, texto: outro }] });
+  }, civ);
+  await abrirRel(p);
+  const linhaEstat = () => p.evaluate(() => { const l = [...document.querySelectorAll(".rj-fonte")].find((x) => /Estatística/.test(x.textContent)); return { det: l.querySelector(".rj-fonte-det").textContent.trim(), acao: l.querySelector(".rj-fonte-acao")?.textContent.trim() || "", info: l.querySelector(".info-dica")?.getAttribute("data-tip") || "" }; });
+  const l0 = await linhaEstat();
+  ok("Estatística: o material da Biblioteca é achado sozinho e aparece pelo título", l0.det === "“Raio-x da banca”", l0.det);
+  ok("Estatística: a linha tem ação e o «i» explica o formato", l0.acao === "Editar" && /Sem a IA, ele lê um título numerado por disciplina/.test(l0.info), JSON.stringify(l0));
+  await p.locator('[data-action="rj-estat"]').click(); await esperar(p, 300);
+  const it0 = await p.evaluate(() => [...document.querySelectorAll(".rj-estat-item")].map((x) => [x.querySelector(".rj-estat-nome"), x.querySelector(".rj-estat-det"), x.querySelector("button")].map((e) => e.textContent.trim()).join(" ")));
+  ok("Painel: o achado mostra quantas disciplinas e de onde veio", it0.length === 1 && /“Raio-x da banca” 2 disciplinas · achado pelo Mentor Não usar/.test(it0[0]), JSON.stringify(it0));
+  await p.locator('[data-action="rj-estat-usar"]').click(); await esperar(p, 500);
+  const nUsadas = await p.evaluate(() => window.app.store.materiaisComIncidencia().length);
+  const l1 = await linhaEstat();
+  ok("«Não usar» tira o material das fontes (a escolha do usuário vence)", nUsadas === 0 && /^Nenhum material/.test(l1.det), `${nUsadas} · ${l1.det}`);
+  await p.locator('[data-action="rj-estat-usar"]').click(); await esperar(p, 500);
+  ok("«Usar» devolve o material", (await p.evaluate(() => window.app.store.materiaisComIncidencia().length)) === 1);
+
+  // Da Biblioteca, sem IA, um material sem estatística: nada guardado, e o painel diz o formato.
+  await p.locator('[data-action="rj-estat-biblioteca"]').click(); await esperar(p, 400);
+  await p.evaluate(() => document.querySelectorAll(".modal .escolha-grupo").forEach((d) => (d.open = true)));
+  await p.locator('.modal [data-v="doc_sem"]').click(); await esperar(p, 900);
+  const msg = await p.evaluate(() => document.querySelector(".rj-estat-msg")?.textContent.trim() || "");
+  ok("Sem IA e sem formato reconhecido: diz o formato que lê, sem erro nem «tente de novo»", /^Não reconheci a estatística em “Apostila de revisão”\. Sem a IA, eu leio um título numerado/.test(msg) && !/tente/i.test(msg), msg);
+  ok("Nada guardado quando não reconheceu", (await p.evaluate(() => (window.app.store.get().relEstatisticas || []).length)) === 0);
+
+  // Um arquivo .txt com percentual inteiro e «Tema: 30%», uma disciplina só (escolha do usuário entra).
+  const arq = path.join(os.tmpdir(), "estatistica-civil.txt");
+  fs.writeFileSync(arq, `1. DIREITO CIVIL\n${civ.civ[2]}: 30%\n${civ.civ[3] || civ.civ[1]}: 18%\n`);
+  await p.locator(".rj-estat-arq").setInputFiles(arq); await esperar(p, 1500);
+  const t = await toastTxt(p);
+  ok("Arquivo importado: lido sem a IA, com o percentual inteiro", /Li a estatística de “estatistica-civil”: 1 disciplina, 2 temas\./.test(t), t);
+  const it1 = await p.evaluate(() => [...document.querySelectorAll(".rj-estat-item")].map((x) => [x.querySelector(".rj-estat-nome"), x.querySelector(".rj-estat-det"), x.querySelector("button")].map((e) => e.textContent.trim()).join(" ")));
+  ok("Painel: o arquivo aparece como importado, com «Remover»", it1.some((x) => /“estatistica-civil” 1 disciplina · arquivo importado Remover/.test(x)), JSON.stringify(it1));
+  const ev = await p.evaluate(async (nome) => { const st = window.app.store; const e = await st.evidenciasRelevancia(); const t = st.get().topicos.find((x) => x.nome === nome); return e.material.get(t.id) || null; }, civ.civ[2]);
+  ok("O arquivo vira evidência para a proposta do Mentor", ev && ev.titulo === "estatistica-civil", JSON.stringify(ev));
+  const idArq = await p.evaluate(() => window.app.store.get().relEstatisticas[0].id);
+  await p.locator(`[data-action="rj-estat-remover"][data-id="${idArq}"]`).click(); await esperar(p, 500);
+  ok("«Remover» tira o arquivo", (await p.evaluate(() => (window.app.store.get().relEstatisticas || []).length)) === 0);
+  ok("Sem erro de página (estatística sem IA)", erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+{
+  const { ctx, p, erros, pedidos, estat } = await sessao({ ia: true });
+  await p.evaluate(() => { globalThis.__MENTOR_RITMO_MS = 50; });
+  const nomes = await p.evaluate(() => { const st = window.app.store.get(); const d = st.disciplinas.find((x) => x.nome === "Direito Civil"); return st.topicos.filter((t) => t.disciplinaId === d.id).map((t) => t.nome); });
+  estat.modo = "ok"; estat.r = [{ disciplina: "Direito Civil", temas: [{ tema: nomes[0], pct: 40 }, { tema: nomes[1], pct: "25,5" }] }];
+  await p.evaluate(() => {
+    const st = window.app.store.get();
+    const t = "Gráfico de incidência. Os temas mais cobrados em Civil aparecem na figura da página 3.";
+    st.documentos.push({ id: "doc_graf", titulo: "Raio-x em gráfico", criadoEm: new Date().toISOString(), texto: t, paginas: [{ n: 1, texto: t }] });
+  });
+  await abrirRel(p);
+  const rot = await p.locator('[data-action="rj-estat"]').textContent();
+  ok("Sem estatística: o botão da linha é «Escolher material»", rot.trim() === "Escolher material", rot);
+  await p.locator('[data-action="rj-estat"]').click(); await esperar(p, 300);
+  const vazio = await p.evaluate(() => document.querySelector(".rj-estat-vazio")?.textContent.trim() || "");
+  ok("Painel vazio diz o que fazer", vazio === "Nenhuma estatística ainda. Escolha o material na Biblioteca ou importe o arquivo.", vazio);
+  const escolherDoc = async (id) => { await p.locator('[data-action="rj-estat-biblioteca"]').click(); await esperar(p, 400); await p.evaluate(() => document.querySelectorAll(".modal .escolha-grupo").forEach((d) => (d.open = true))); await p.locator(`.modal [data-v="${id}"]`).click(); };
+  await escolherDoc("doc_graf"); await esperar(p, 1500);
+  const t = await toastTxt(p);
+  ok("Formato não reconhecido + IA: a IA lê a estatística", pedidos.some((x) => x.t === "estat") && /Li a estatística de “Raio-x em gráfico”: 1 disciplina, 2 temas\./.test(t), t);
+  const it = await p.evaluate(() => [...document.querySelectorAll(".rj-estat-item")].map((x) => [x.querySelector(".rj-estat-nome"), x.querySelector(".rj-estat-det"), x.querySelector("button")].map((e) => e.textContent.trim()).join(" ")));
+  ok("Painel: «lido pela IA»", it.some((x) => /“Raio-x em gráfico” 1 disciplina · da Biblioteca · lido pela IA/.test(x)), JSON.stringify(it));
+  const sec = await p.evaluate(() => window.app.store.get().relEstatisticas[0].secoes[0].temas.map((x) => x.pct));
+  ok("O percentual com vírgula da IA vira número", sec.join(",") === "40,25.5", JSON.stringify(sec));
+
+  // A IA não acha nada: nada guardado, o painel diz por quê.
+  estat.modo = "vazio";
+  await p.evaluate(() => { const st = window.app.store.get(); const t = "Cronograma de estudos da semana."; st.documentos.push({ id: "doc_crono", titulo: "Cronograma", criadoEm: new Date().toISOString(), texto: t, paginas: [{ n: 1, texto: t }] }); });
+  await escolherDoc("doc_crono"); await esperar(p, 1500);
+  const m2 = await p.evaluate(() => document.querySelector(".rj-estat-msg")?.textContent.trim() || "");
+  ok("A IA não achou: diz que o material não tem estatística, e nada fica na lista", /^Não achei estatística de incidência em “Cronograma”/.test(m2) && (await p.evaluate(() => window.app.store.get().relEstatisticas.map((e) => e.titulo).join("|"))) === "Raio-x em gráfico", m2);
+
+  // A IA falha agora: a escolha fica pendente e a rodada de fundo lê sozinha depois.
+  estat.modo = "falha";
+  await p.evaluate(() => window.app.store.setConfig({ _esperasInsistir: [] }));
+  await p.evaluate(() => { const st = window.app.store.get(); const t = "Material com a estatística só em imagem."; st.documentos.push({ id: "doc_img", titulo: "Raio-x em imagem", criadoEm: new Date().toISOString(), texto: t, paginas: [{ n: 1, texto: t }] }); });
+  await escolherDoc("doc_img"); await esperar(p, 800);
+  const lendo = await p.evaluate(() => document.querySelector(".rj-edit .rj-prog")?.textContent.trim() || "");
+  ok("Enquanto a IA lê, o painel mostra o progresso", lendo === "Lendo “Raio-x em imagem”…", lendo);
+  // A chamada insiste sozinha (o mesmo modelo, o modelo seguinte, três passadas com espera de 20 s e 45 s):
+  // o teste encurta as esperas entre as passadas pelo ajuste que o app tem para isso.
+  await p.waitForFunction(() => !!document.querySelector(".rj-estat-msg"), null, { timeout: 180000 }).catch(() => {});
+  const m3 = await p.evaluate(() => document.querySelector(".rj-estat-msg")?.textContent.trim() || "");
+  ok("A IA falhou: a escolha fica e o sistema lê sozinho depois (nada de «tente de novo»)", /fica na lista e eu leio sozinho assim que ela voltar/.test(m3) && !/tente/i.test(m3), m3);
+  const det = await p.evaluate(() => { const l = [...document.querySelectorAll(".rj-fonte")].find((x) => /Estatística/.test(x.textContent)); return l.querySelector(".rj-fonte-det").textContent.trim(); });
+  ok("A linha diz que um material aguarda a IA", /1 aguardando a IA$/.test(det), det);
+  estat.modo = "ok"; estat.r = [{ disciplina: "Direito Civil", temas: [{ tema: nomes[2], pct: 33 }] }];
+  await p.waitForFunction(async () => { await window.app.store.rodarMentorRelevancia(); return !window.app.store.estatisticasRelevancia().some((e) => e.pendente); }, null, { timeout: 60000, polling: 1500 }).catch(() => {});
+  const pend = await p.evaluate(() => window.app.store.estatisticasRelevancia().filter((e) => e.titulo === "Raio-x em imagem").map((e) => ({ pendente: e.pendente, n: e.n, porIA: e.porIA })));
+  ok("A rodada de fundo leu a estatística pendente", pend.length === 1 && !pend[0].pendente && pend[0].n === 1 && pend[0].porIA, JSON.stringify(pend));
+  await p.screenshot({ path: path.join(OUT, "e9-estatistica.png") });
+  ok("Sem erro de página (estatística com IA)", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
 

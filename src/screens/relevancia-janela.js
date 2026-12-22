@@ -6,15 +6,17 @@
 // e uma linha diz o que a IA acrescentaria. Nada de mensagem de erro.
 import { esc } from "../util.js";
 import { icone } from "../icones.js";
-import { abrirJanelaFluxo, toast, plural, dicaInfo, escolher, dicaArquivo, ligarDropZone } from "../ui.js";
+import { abrirJanelaFluxo, toast, plural, dicaInfo, escolher, escolherMaterial, dicaArquivo, ligarDropZone } from "../ui.js";
 import { itemMarcado, checkSelecao } from "./edital-pecas.js";
 import { NIVEL_NOME, efeitoDasPropostas } from "../relevancia-mentor.js";
-import { ligarImportArquivo } from "../pdf.js";
+import { ligarImportArquivo, lerArquivoTexto } from "../pdf.js";
 import { abrirDadosConcurso } from "./concurso-dados.js";
 import { abrirAddQuestoes } from "./questoes-add.js";
 
 const FINALIDADE = "A relevância decide o que o Hoje sugere primeiro, o que entra na reta final e nos simulados. O Mentor propõe a partir das fontes abaixo; nada muda sem o seu clique, e a sua escolha sempre vence.";
 const DICA_LISTA = "Um tema por linha. Com o percentual, se tiver (“Atos administrativos: 30%”). Sem percentual, o tema entra como Alta.";
+const FORMATO_ESTAT = "um título numerado por disciplina (“1. DIREITO CIVIL”) e, embaixo, os temas com o percentual (“Contratos: 30%”)";
+const DICA_ESTAT = `O Mentor procura sozinho, nos seus materiais, a estatística de incidência do cursinho: por disciplina, os temas e o percentual de cada um. Se ele não achou, escolha o material na Biblioteca ou importe o arquivo. Sem a IA, ele lê ${FORMATO_ESTAT}; com a IA, lê também outros formatos.`;
 const DICA_PESOS = "Quantas questões cada disciplina tem na prova. Disciplina com menos de 5% das questões não passa de Média; com menos de 10%, não passa de Alta.";
 const FASE_TXT = { provas: (f, t) => `Classificando as provas: ${f} de ${plural(t, "questão", "questões")}`, web: (f, t) => `Pesquisando na internet: ${f} de ${plural(t, "disciplina", "disciplinas")}`, vinculos: (f, t) => `Conferindo vínculos da apostila: ${f} de ${t}` };
 
@@ -24,7 +26,7 @@ export function textoProgressoMentor(s) {
 
 export function abrirRelevancia(app) {
   const { store } = app;
-  const estado = { nivel: {}, fora: new Set(), editando: "", pesos: null, lendoPesos: false };
+  const estado = { nivel: {}, fora: new Set(), editando: "", pesos: null, lendoPesos: false, lendoEstat: "", estatMsg: "" };
   const ouvir = () => estado.rerender && estado.rerender();
   window.addEventListener("mentor:relevancia", ouvir);
   store.recalcularPropostasRelevancia().then(ouvir).catch(() => {});
@@ -43,7 +45,30 @@ export function abrirRelevancia(app) {
     const pv = f.provas;
     const provasDet = !pv.nProvas ? "Nenhuma prova importada ainda."
       : `${plural(pv.nProvas, "prova", "provas")} · ${plural(pv.nQuestoes, "questão", "questões")} · ${f.ia ? (pv.pendentes ? `${pv.comTopico} classificadas até agora` : "todas classificadas") : `${pv.comTopico} já com tópico`}`;
-    const matDet = f.materiais.length ? f.materiais.map((m) => `“${esc(m.titulo)}”`).join(", ") : "Nenhum material com estatística de incidência.";
+    const estats = store.estatisticasRelevancia();
+    const aguardando = estats.filter((e) => e.pendente).length;
+    const matDet = (f.materiais.length ? f.materiais.map((m) => `“${esc(m.titulo)}”`).join(", ") : "Nenhum material com estatística de incidência.") + (aguardando ? ` · ${aguardando === 1 ? "1 aguardando" : `${aguardando} aguardando`} a IA` : "");
+    const estatItem = (e) => {
+      const det = e.origem === "achada" ? (e.naoUsar ? "Não usado, por escolha sua" : `${plural(e.n, "disciplina", "disciplinas")} · achado pelo Mentor`)
+        : e.pendente ? "A IA lê sozinha assim que puder"
+        : e.semEstatistica ? "Não achei estatística de incidência"
+        : `${plural(e.n, "disciplina", "disciplinas")} · ${e.origem === "arquivo" ? "arquivo importado" : "da Biblioteca"}${e.porIA ? " · lido pela IA" : ""}`;
+      const btn = e.origem === "achada"
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-action="rj-estat-usar" data-doc="${esc(e.docId)}" data-v="${e.naoUsar ? 1 : 0}">${e.naoUsar ? "Usar" : "Não usar"}</button>`
+        : `<button type="button" class="btn btn-ghost btn-sm" data-action="rj-estat-remover" data-id="${esc(e.id)}">Remover</button>`;
+      return `<li class="rj-estat-item${e.usada ? "" : " is-off"}"><span class="rj-estat-txt"><span class="rj-estat-nome">“${esc(e.titulo)}”</span><span class="rj-estat-det">${esc(det)}</span></span>${btn}</li>`;
+    };
+    const estatEdit = estado.editando === "estat" ? `<div class="rj-edit">
+        ${estats.length ? `<ul class="rj-estat-lista">${estats.map(estatItem).join("")}</ul>` : `<p class="rj-estat-vazio">Nenhuma estatística ainda. Escolha o material na Biblioteca ou importe o arquivo.</p>`}
+        ${estado.lendoEstat ? `<p class="rj-prog"><span class="orb orb-sm" aria-hidden="true"></span>${esc(`Lendo “${estado.lendoEstat}”…`)}</p>` : ""}
+        ${estado.estatMsg ? `<p class="rj-estat-msg" role="status">${esc(estado.estatMsg)}</p>` : ""}
+        <div class="rj-edit-acoes">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="rj-estat-biblioteca"${estado.lendoEstat ? " disabled" : ""}>${icone("library")} Da Biblioteca</button>
+          <label class="btn btn-ghost btn-sm btn-file${estado.lendoEstat ? " is-disabled" : ""}" data-tip="${dicaArquivo("O arquivo com a estatística de incidência.")}">${icone("paperclip")} Importar arquivo<input class="rj-estat-arq" type="file" accept=".pdf,.txt,.md,.docx,application/pdf,text/plain"${estado.lendoEstat ? " disabled" : ""} hidden /></label>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="rj-fechar-edit">Fechar</button>
+        </div>
+      </div>` : "";
     const listaDet = f.lista.n ? plural(f.lista.n, "tema", "temas") : "Nenhuma lista.";
     let webDet, webAcao = "";
     if (!f.ia) webDet = "Precisa da IA ligada.";
@@ -54,7 +79,7 @@ export function abrirRelevancia(app) {
     const listaEdit = estado.editando === "lista" ? `<div class="rj-edit">
         <textarea class="rj-lista-txt" rows="6" placeholder="Atos administrativos: 30%&#10;Tutela provisória: 25%&#10;Direitos e garantias fundamentais">${esc(f.lista.texto)}</textarea>
         <div class="rj-edit-acoes">
-          <label class="btn btn-ghost btn-sm btn-file" data-tip="${dicaArquivo("Ler a lista de um PDF ou .txt.")}">${icone("paperclip")} De um arquivo<input class="rj-lista-arq" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
+          <label class="btn btn-ghost btn-sm btn-file" data-tip="${dicaArquivo("Ler a lista de um PDF ou .txt.")}">${icone("paperclip")} Importar arquivo<input class="rj-lista-arq" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
           <span class="spacer"></span>
           <button type="button" class="btn btn-ghost btn-sm" data-action="rj-fechar-edit">Cancelar</button>
           <button type="button" class="btn btn-primary btn-sm" data-action="rj-lista-usar">Usar a lista</button>
@@ -73,7 +98,7 @@ export function abrirRelevancia(app) {
       <h4 class="rj-h">De onde vem</h4>
       <div class="rj-fontes">
         ${linhaFonte({ ico: "file-text", nome: "Provas anteriores", detalhe: provasDet, acao: `<button type="button" class="btn btn-ghost btn-sm" data-action="rj-importar-prova">${pv.nProvas ? "Importar outra" : "Importar prova"}</button>` })}
-        ${linhaFonte({ ico: "bar-chart-3", nome: "Estatística do cursinho", detalhe: matDet })}
+        ${linhaFonte({ ico: "bar-chart-3", nome: "Estatística do cursinho", detalhe: matDet, dica: DICA_ESTAT, acao: estado.editando === "estat" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="rj-estat">${estats.length ? "Editar" : "Escolher material"}</button>`, extra: estatEdit })}
         ${linhaFonte({ ico: "list", nome: "Lista colada", detalhe: listaDet, dica: DICA_LISTA, acao: estado.editando === "lista" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="rj-lista">${f.lista.n ? "Editar a lista" : "Colar lista"}</button>`, extra: listaEdit })}
         ${linhaFonte({ ico: "globe", nome: "Internet", detalhe: webDet, acao: webAcao })}
         ${linhaFonte({ ico: "scale", nome: "Peso das disciplinas", detalhe: pesosDet, dica: DICA_PESOS, acao: estado.editando === "pesos" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="rj-pesos">${f.pesos.n ? "Editar" : "Informar"}</button>`, extra: pesosEdit })}
@@ -151,6 +176,14 @@ export function abrirRelevancia(app) {
           </div>
         </div>` : ""}
       </div>`;
+      const estArq = corpo.querySelector(".rj-estat-arq");
+      if (estArq) {
+        ligarDropZone(estArq);
+        estArq.addEventListener("change", () => {
+          const fl = estArq.files && estArq.files[0];
+          if (fl) estado.lerEstat({ arquivo: fl, titulo: fl.name.replace(/\.[a-z0-9]{2,4}$/i, "") });
+        });
+      }
       const arq = corpo.querySelector(".rj-lista-arq");
       if (arq) {
         ligarDropZone(arq);
@@ -163,6 +196,26 @@ export function abrirRelevancia(app) {
     },
     handlers: ({ rerender, fechar, corpo }) => {
       const props = () => store.propostasRelevancia();
+      // Lê a estatística de um material da Biblioteca ou de um arquivo; o retorno fica no painel.
+      estado.lerEstat = async ({ docId = "", arquivo = null, titulo = "" }) => {
+        estado.lendoEstat = titulo || "material"; estado.estatMsg = ""; rerender();
+        try {
+          const texto = arquivo ? await lerArquivoTexto(arquivo, store.get().config, "a estatística de incidência da banca: por disciplina, os temas e o percentual ou o número de questões de cada um") : "";
+          const r = await store.adicionarEstatistica({ docId, texto, titulo });
+          const nome = `“${titulo || "o material"}”`;
+          if (r.ok) toast(`Li a estatística de ${nome}: ${plural(r.disciplinas, "disciplina", "disciplinas")}, ${plural(r.temas, "tema", "temas")}.`);
+          else if (r.motivo === "sem-ia") estado.estatMsg = `Não reconheci a estatística em ${nome}. Sem a IA, eu leio ${FORMATO_ESTAT}. Com a IA ligada, leio também outros formatos.`;
+          else if (r.motivo === "sem-estatistica") estado.estatMsg = `Não achei estatística de incidência em ${nome}: nem temas com percentual nem com número de questões.`;
+          else if (r.motivo === "pendente") estado.estatMsg = `A IA não respondeu agora. ${nome} fica na lista e eu leio sozinho assim que ela voltar.`;
+        } catch (e) {
+          console.warn(e);
+          // Arquivo só na nuvem, PDF protegido, sem conexão para baixar o material: a mensagem do erro diz o que fazer.
+          estado.estatMsg = e && e.name === "NotReadableError" ? `O arquivo está só na nuvem (OneDrive/Drive). Abra-o uma vez para baixar e escolha de novo.`
+            : e && e.code === "PDF_PROTEGIDO" ? "O PDF está protegido por senha. Salve uma cópia sem senha para eu ler."
+            : (e && e.message) || "Não consegui abrir este arquivo.";
+        }
+        estado.lendoEstat = ""; app.refresh(); rerender();
+      };
       const aceitar = (lista) => {
         const n = store.aceitarPropostasRelevancia(lista);
         if (n) toast(`Relevância de ${plural(n, "tópico aceita", "tópicos aceita")}.`);
@@ -190,7 +243,16 @@ export function abrirRelevancia(app) {
         },
         "rj-lista": () => { estado.editando = "lista"; rerender(); setTimeout(() => corpo.querySelector(".rj-lista-txt")?.focus(), 30); },
         "rj-pesos": () => { estado.editando = "pesos"; estado.pesos = null; rerender(); setTimeout(() => corpo.querySelector(".rj-peso-in")?.focus(), 30); },
-        "rj-fechar-edit": () => { estado.editando = ""; estado.pesos = null; rerender(); },
+        "rj-fechar-edit": () => { estado.editando = ""; estado.pesos = null; estado.estatMsg = ""; rerender(); },
+        "rj-estat": () => { estado.editando = "estat"; estado.estatMsg = ""; rerender(); },
+        "rj-estat-biblioteca": async () => {
+          const id = await escolherMaterial(store.get(), "Qual material tem a estatística de incidência?");
+          if (!id) return;
+          const d = store.get().documentos.find((x) => x.id === id);
+          estado.lerEstat({ docId: id, titulo: (d && d.titulo) || "" });
+        },
+        "rj-estat-remover": (el) => { store.removerEstatistica(el.dataset.id); estado.estatMsg = ""; app.refresh(); rerender(); },
+        "rj-estat-usar": (el) => { store.usarEstatisticaAchada(el.dataset.doc, el.dataset.v === "1"); estado.estatMsg = ""; app.refresh(); rerender(); },
         "rj-lista-usar": async () => {
           const texto = corpo.querySelector(".rj-lista-txt").value;
           const r = await store.guardarListaRelevancia(texto);

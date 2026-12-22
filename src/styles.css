@@ -11501,6 +11501,16 @@ button.sc-pilar:hover { background: var(--surface-2); }
 .rj-peso-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rj-peso-in { width: 64px; text-align: right; flex: none; }
 .rj-semia { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+/* F73 E9: as estatísticas do cursinho (achadas, escolhidas, importadas), com a ação de cada uma à direita */
+.rj-estat-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.rj-estat-item { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px; min-height: 44px; }
+.rj-estat-item + .rj-estat-item { border-top: 1px solid var(--border); }
+.rj-estat-item.is-off .rj-estat-txt { opacity: .55; }
+.rj-estat-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rj-estat-nome { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.rj-estat-det { font-size: var(--fs-xs); color: var(--muted); }
+.rj-estat-vazio, .rj-estat-msg { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.btn-file.is-disabled { opacity: 0.45; pointer-events: none; }
 .rj-disc { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .rj-disc + .rj-disc { margin-top: 8px; }
 .rj-disc-sum { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; min-height: 44px; cursor: pointer; list-style: none; }
