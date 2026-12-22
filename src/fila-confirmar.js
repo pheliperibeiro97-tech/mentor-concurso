@@ -17,13 +17,14 @@ import * as crono from "./cronometro.js";
 import { escolherTopico } from "./ui.js";
 import { anotarClassificacao } from "./classificacao-origem.js";
 
-const nomeCurto = (nome) => { const n = String(nome || "").split(" · ")[0]; return n.length > 70 ? n.slice(0, 68).replace(/[\s,;:]+\S*$/, "") + "…" : n; };
+// A24 (Frente 73): o nome do tópico vai INTEIRO. O corte em 70 caracteres escondia justamente a parte
+// que diferencia dois itens do edital e, com o ponto final do nome, saía «dos….».
 const MAX_ITENS = 5;
 
 export function itensDaFila(store, { onde = "todos" } = {}) {
   const st = store.get();
   const itens = [];
-  const nomeTop = (id) => { const t = st.topicos.find((x) => x.id === id); if (!t) return "?"; const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return `${d ? d.nome + " · " : ""}${nomeCurto(t.nome)}`; };
+  const nomeTop = (id) => { const t = st.topicos.find((x) => x.id === id); if (!t) return "?"; const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return `${d ? d.nome + " · " : ""}${t.nome}`; };
 
   const sn = crono.snapshot();
   const tempo = Math.round(sn.modo === "pomodoro" ? sn.pomoEstudoSeg || 0 : sn.elapsed || 0);
@@ -52,7 +53,7 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
         <div class="fila-acoes classif-opcoes">${it.r.alternativas.map((a) => `<button type="button" class="classif-chip" data-fila="questao" data-q="${esc(it.q.id)}" data-top="${esc(a.topicoId)}">${esc(it.nomeTop(a.topicoId).split(" · ").slice(1).join(" · ") || it.nomeTop(a.topicoId))}</button>`).join("")}</div></div>`;
     }
     const v = it.v;
-    return `<div class="fila-item"><div class="fila-txt"><b>Vínculo suspeito</b> · a seção “${esc(String(v.titulo).slice(0, 70))}” <span class="muted">(${esc(String(v.docTitulo).slice(0, 50))})</span> está em <span class="fila-atual">${esc(it.nomeTop(v.atual))}</span>; pelo conteúdo, sugiro <b>${esc(it.nomeTop(v.sugerido))}</b>.</div>
+    return `<div class="fila-item"><div class="fila-txt"><b>Vínculo suspeito</b> · a seção “${esc(String(v.titulo))}” <span class="muted">(${esc(String(v.docTitulo))})</span> está em <span class="fila-atual">${esc(it.nomeTop(v.atual))}</span>; pelo conteúdo, sugiro <b>${esc(it.nomeTop(v.sugerido))}</b>.</div>
       <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="trocar" data-doc="${esc(v.docId)}" data-idx="${v.idx}" data-top="${esc(v.sugerido)}">Trocar</button><button type="button" class="btn btn-ghost btn-sm" data-fila="manter" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Manter</button><button type="button" class="btn btn-ghost btn-sm" data-fila="outro" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Outro tópico</button></div></div>`;
   });
   // Redesign C14 (PR 9): a fila não empurra mais o foco para baixo. A sessão por registrar
@@ -68,7 +69,7 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
     const nVinc = itens.filter((i) => i.tipo === "vinculo").length;
     return `<section class="fila-confirmar fila-edital" data-fila-sec aria-label="Revisar classificações">
       <details class="fila-resto"${filaAberta ? " open" : ""}>
-        <summary>${icone("check-check")} <b>Revise ${nResto === 1 ? "1 classificação" : `${nResto} classificações`}</b> <span class="muted">· ${esc(descr)}. O app classificou sozinho e pode ter se enganado.</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
+        <summary data-tip="${esc(`${descr.charAt(0).toUpperCase()}${descr.slice(1)}. O app classificou sozinho e pode ter se enganado.`)}">${icone("check-check")} <b>Revise ${nResto === 1 ? "1 classificação" : `${nResto} classificações`}</b> <span class="muted">· ${esc(descr)}. O app classificou sozinho e pode ter se enganado.</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
         <div class="fila-resto-corpo">${resto}
           ${nVinc > 1 ? `<div class="fila-todos"><button type="button" class="btn btn-ghost btn-sm" data-fila="manter-todos">Manter todos os vínculos como estão</button></div>` : ""}
         </div>
@@ -78,7 +79,7 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
   return `<section class="fila-confirmar" data-fila-sec aria-label="A confirmar">
     ${sessao}
     ${nResto ? `<details class="fila-resto"${filaAberta ? " open" : ""}>
-      <summary>${icone("check-check")} <b>${nResto} ${nResto === 1 ? "item" : "itens"} a confirmar</b> <span class="muted">· ${esc(descr)}</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
+      <summary data-tip="${esc(descr.charAt(0).toUpperCase() + descr.slice(1))}">${icone("check-check")} <b>${nResto} ${nResto === 1 ? "item" : "itens"} a confirmar</b> <span class="muted">· ${esc(descr)}</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
       <div class="fila-resto-corpo">${resto}</div>
     </details>` : ""}
   </section>`;

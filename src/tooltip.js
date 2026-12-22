@@ -127,9 +127,15 @@ function posicionar(alvo) {
 
 export function initTooltips() {
   // Delegação global: qualquer [data-tip] com texto dispara o balão.
+  // N5 (Frente 73): depois de um clique, a tela costuma ser refeita sob o mouse parado, e o hover
+  // abria o balão do botão que acabou de ser usado. Até o mouse sair dali, o hover não abre balão.
+  let cliqueEm = null;
+  document.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") cliqueEm = { x: e.clientX, y: e.clientY }; }, true);
+  document.addEventListener("pointermove", (e) => { if (cliqueEm && Math.hypot(e.clientX - cliqueEm.x, e.clientY - cliqueEm.y) > 6) cliqueEm = null; }, { passive: true });
   document.addEventListener("pointerover", (e) => {
     const alvo = e.target.closest?.("[data-tip]");
     if (!alvo || !alvo.getAttribute("data-tip")) return;
+    if (cliqueEm && !alvo.matches(".info-dica")) return;
     if (alvo === alvoAtual) return;
     // Atraso: só mostra se o mouse PARAR ~300ms sobre o alvo (evita "piscar" ao passar).
     if (hoverTimer) clearTimeout(hoverTimer);
@@ -144,9 +150,14 @@ export function initTooltips() {
     if (alvo === alvoAtual) esconder();
   });
   // teclado (acessibilidade)
+  // N5 (Frente 73): só o foco do TECLADO abre o balão. O foco que vem de um clique ou toque
+  // abria o balão e o deixava preso por cima do conteúdo («Editar a estrutura do edital.»).
   document.addEventListener("focusin", (e) => {
     const alvo = e.target.closest?.("[data-tip]");
-    if (alvo && alvo.getAttribute("data-tip")) posicionar(alvo);
+    if (!alvo || !alvo.getAttribute("data-tip")) return;
+    let visivel = true;
+    try { visivel = e.target.matches(":focus-visible"); } catch (_) {}
+    if (visivel) posicionar(alvo);
   });
   document.addEventListener("focusout", () => esconder());
   // Esc fecha o balão aberto (forma previsível de fechar a dica do «i», v0.30c).
@@ -160,6 +171,11 @@ export function initTooltips() {
   document.addEventListener("click", (e) => {
     if (ehToque()) {
       const alvo = e.target.closest?.("[data-tip]");
+      // N5 (decisão do usuário, 21/12): no toque, um controle que FAZ algo (botão, link, menu,
+      // seletor) não mostra o balão, que ficava preso por cima do que a ação abriu. O que só
+      // informa (o «i», uma pílula, um número, um nome) continua mostrando no toque.
+      const acionavel = alvo && !alvo.matches(".info-dica") && alvo.closest("button, a[href], summary, select, input, textarea, [data-action], [role='button'], [role='checkbox'], [role='menuitem']");
+      if (acionavel) { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; } esconder(); return; }
       if (alvo && alvo.getAttribute("data-tip")) {
         if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
         posicionar(alvo);

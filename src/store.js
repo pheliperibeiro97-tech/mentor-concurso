@@ -2138,6 +2138,9 @@ function alternativaCorrespondente(alts, marcada, norm) {
 
 // Frente 73 (N1): número de questões a partir do qual o semáforo do aproveitamento ganha cor.
 export const APROV_MIN_COR = 3;
+// A19: paleta das disciplinas, na ordem em que as vizinhas ficam distantes (azul, laranja, verde…).
+const PALETA_DISC = ["#2563eb", "#ea580c", "#059669", "#db2777", "#7c3aed", "#ca8a04", "#0891b2", "#dc2626", "#65a30d", "#c026d3"];
+let _corDisc = null; // cache das cores por lista de disciplinas
 
 export const store = {
   // ---------- ciclo de vida ----------
@@ -12108,12 +12111,28 @@ export const store = {
     };
   },
 
+  // A19 (Frente 73): 10 tons bem separados (legíveis nos dois temas) e SEM repetir entre as disciplinas
+  // presentes. A antiga tinha quatro azuis e roxos vizinhos e repetia por sorte do hash. Cada
+  // disciplina, na ordem de cadastro, fica com a cor que o hash do id indica; se já estiver tomada,
+  // com a próxima livre. Determinístico e sem migração: a mesma lista dá as mesmas cores em todos os
+  // aparelhos, e uma disciplina nova não muda a cor das que já existiam. Passando de 10, o ciclo recomeça.
   corDisciplina(id) {
-    const palette = ["#2563eb", "#7c3aed", "#059669", "#d97706", "#dc2626", "#0891b2", "#db2777", "#65a30d", "#9333ea", "#0d9488", "#ea580c", "#4f46e5"];
     const s = String(id || "");
-    let h = 0;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return palette[h % palette.length];
+    const hash = (x) => { let h = 0; for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) >>> 0; return h; };
+    const ids = state.disciplinas.map((d) => d.id);
+    const chave = ids.join("|");
+    if (!_corDisc || _corDisc.chave !== chave) {
+      const mapa = new Map();
+      let livres = new Set(PALETA_DISC.keys());
+      for (const d of ids) {
+        if (!livres.size) livres = new Set(PALETA_DISC.keys());
+        let k = hash(String(d)) % PALETA_DISC.length;
+        while (!livres.has(k)) k = (k + 1) % PALETA_DISC.length;
+        livres.delete(k); mapa.set(d, PALETA_DISC[k]);
+      }
+      _corDisc = { chave, mapa };
+    }
+    return _corDisc.mapa.get(id) || PALETA_DISC[hash(s) % PALETA_DISC.length];
   },
 
   // Links anexados a um tópico do edital (videoaula, PDF, caderno de questões…).

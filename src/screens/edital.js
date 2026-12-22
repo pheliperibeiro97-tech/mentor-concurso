@@ -186,7 +186,7 @@ function printSugRel(r) {
   const tabela = `<table class="tabela"><thead><tr><th>Tópico</th><th style="text-align:right">Relevância estimada</th><th>Confiança</th></tr></thead><tbody>${linhas}</tbody></table>`;
   const fontes = (r.fontesWeb || []).length
     ? `<ul>${r.fontesWeb.map((f) => `<li><a href="${esc(urlSegura(f.uri) || "#")}">${esc(f.titulo)}</a></li>`).join("")}</ul>`
-    : "<p>: </p>";
+    : `<p class="print-meta">A pesquisa não trouxe fontes.</p>`;
   const detalhe = r.resumo ? `<h2>Detalhamento</h2><div class="print-prosa">${esc(r.resumo).replace(/\n+/g, "<br>")}</div>` : "";
   return `
     <p class="print-meta">${r.alvo ? esc(r.alvo) + " · " : ""}Pesquisa de relevância (web)</p>
@@ -221,7 +221,7 @@ function oficialHTML(store, recolar = false, diff = null) {
   if (!r) {
     return `<div class="card oficial-card oficial-card-mini">
       <div class="plano-h"><h2>Checklist da banca</h2><span class="muted small">opcional</span></div>
-      <p class="muted small">Tem o <b>edital da banca</b>? Traga abaixo para <b>validar a sua cobertura</b> (o que o seu edital já cobre e o que ficou de fora). <b>Não muda a sua estrutura</b>; é só uma conferência. O casamento é pelo nome + sinônimos () de cada tópico.</p>
+      <p class="muted small">Tem o <b>edital da banca</b>? Traga abaixo para <b>validar a sua cobertura</b> (o que o seu edital já cobre e o que ficou de fora). <b>Não muda a sua estrutura</b>; é só uma conferência. O casamento é pelo nome e pelos sinônimos de cada tópico.</p>
       <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="${dicaArquivo("Importar de PDF ou .txt.")}">${icone("paperclip")} Importar de arquivo<input id="oficial-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>
       <textarea id="oficial-texto" rows="5" placeholder="${esc("Ex.:\nDIREITO CONSTITUCIONAL\nPrincípios fundamentais; Direitos e garantias fundamentais\nOrganização do Estado")}"></textarea>
       <div class="form-acoes"><button class="btn btn-ghost" data-action="toggle-oficial">Cancelar</button><button class="btn btn-primary" data-action="conferir-oficial">Validar cobertura</button></div>
@@ -1412,7 +1412,7 @@ function abrirAdicionarAulas(app, modoInicial = "acrescentar") {
 function destaquesPanelHTML() {
   return `
     <h3>${icone("star")} Temas que mais caem</h3>
-    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) após "<b>:</b>", "<b> a </b>" ou "<b>-</b>". Ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
+    <p class="muted small">Um tema <b>por linha</b>. Para preencher a <b>relevância sozinho</b>, inclua o percentual (ou número) depois de "<b>:</b>" ou "<b>-</b>". Ex.: "Atos administrativos: 30%". Sem percentual, o tema fica marcado como <b>"mais cai" (relevante, sem %)</b>. Os temas que casarem com tópicos do edital ficam em destaque, ordenados por incidência.</p>
     <label class="btn btn-ghost btn-sm btn-file u-mb-8" data-tip="${dicaArquivo("Importar de um PDF ou .txt.")}">${icone("paperclip")} Selecionar arquivo
       <input id="dest-file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden />
     </label>
@@ -2792,7 +2792,7 @@ function printEdital(st) {
       const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
       const itens = tops.length
         ? `<ul>${tops.map((t) => { const rv = relNamedValor(t); const rel = rv !== "nd" && rv !== "sem" ? ` <span class="print-meta">(${relNamedNome(t)})</span>` : ""; return `<li>${t.concluido ? "✓ " : ""}${t.destaque ? "★ " : ""}${esc(t.nome)}${rel}${t.previsaoAula ? ` <span class="print-meta">(aula prevista)</span>` : ""}</li>`; }).join("")}</ul>`
-        : "<p>: </p>";
+        : `<p class="print-meta">Sem tópicos.</p>`;
       return `<h2>${esc(d.nome)}</h2>${itens}`;
     })
     .join("");

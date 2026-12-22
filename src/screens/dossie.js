@@ -654,7 +654,7 @@ function addIndicacaoDossie(root, store, topicoId, tipo) {
 
 // ---- Construtores de impressão POR SEÇÃO ----
 function printSecLista(arr, fn) {
-  return arr.length ? `<ul>${arr.map((x) => `<li>${fn(x)}</li>`).join("")}</ul>` : "<p>: </p>";
+  return arr.length ? `<ul>${arr.map((x) => `<li>${fn(x)}</li>`).join("")}</ul>` : `<p class="print-meta">Nenhum registro.</p>`;
 }
 function letraAlt(i) {
   return String.fromCharCode(65 + i); // A, B, C...
@@ -697,7 +697,7 @@ function printSecSessoes(st, sessoes) {
 
 // Seções disponíveis para a impressão do dossiê (ordem da tela). Cada uma é INTEGRAL.
 function secoesDossieImprimir(st, dos, meusErros, marc) {
-  const lista = (arr, fn) => (arr.length ? `<ul>${arr.map(fn).join("")}</ul>` : "<p>: </p>");
+  const lista = (arr, fn) => (arr.length ? `<ul>${arr.map(fn).join("")}</ul>` : `<p class="print-meta">Nenhum registro.</p>`);
   const memLei = dos.indicacoes.filter((i) => i.tipo === "lei" && i.modo === "memoria");
   const memJuris = dos.indicacoes.filter((i) => i.tipo === "juris" && i.modo === "memoria");
   const pq = dos.indicacoes.filter((i) => i.pq).sort((a, b) => (b.pqIncidencia || 0) - (a.pqIncidencia || 0));
@@ -867,7 +867,7 @@ function opcoesMissaoSessao(st, sel) {
   );
 }
 function linhaSessaoDossie(st, s) {
-  const traco = `<span class="cel-vazia"> a </span>`;
+  const traco = `<span class="cel-vazia" aria-label="sem questões">—</span>`; // N2: célula vazia (era « a »)
   const tq = (s.qAcertos || 0) + (s.qErros || 0);
   const q = tq ? `${s.qAcertos}/${tq} (${Math.round((s.qAcertos / tq) * 100)}%)` : traco;
   const fi = FASES[s.fase];
