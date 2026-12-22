@@ -8,8 +8,8 @@
 import fs from "node:fs";
 
 export const TOLERANCIA_PX = 1;
-// Recipientes da tela Edital hoje; as peças da E1 (`ed-cab`, `ed-linha`, `ed-barra`) entram aqui.
-export const RECIPIENTES_EDITAL = [".ed-barra", ".ed-semclass", ".ed-disc-sum", ".ed-tab tbody tr", ".cur-ctrl", ".cur-aula-head", ".ddx-disc-tit", ".ddx-head", ".cur-disc-h", ".ed-cab", ".ed-linha", ".ed-barra-73"];
+// Recipientes da tela Edital: as peças comuns (E1/E2) e o que ainda resta das vistas antigas (Dossiê, E3).
+export const RECIPIENTES_EDITAL = [".ed-barra", ".ed-tab tbody tr", ".ed-faixa", ".cur-ctrl", ".cur-aula-head", ".ddx-disc-tit", ".ddx-head", ".cur-disc-h", ".ed-cab", ".ed-cab-tog", ".ed-linha", ".ed-barra-73", ".ed-barra-esq", ".ed-barra-dir"];
 
 // Devolve [{ recipiente, indice, itens: [{ txt, dy }], pior }] com dy em px (positivo = abaixo da mediana).
 export async function medirRegua(page, seletores = RECIPIENTES_EDITAL) {
@@ -77,7 +77,9 @@ if (process.argv[1] && process.argv[1].endsWith("regua.mjs")) {
     await p.evaluate(() => window.app.navigate("edital")); await p.waitForTimeout(1200);
     for (const vista of ["modo-estrutura", "modo-resumo", "modo-cursinho"]) {
       await p.locator(`[data-action="${vista}"]`).first().click(); await p.waitForTimeout(700);
-      await p.evaluate(() => document.querySelectorAll("details.ed-disc-acc, details.dossie-disc, details.cur-disc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
+      await p.evaluate(() => document.querySelectorAll("details.dossie-disc, details.cur-disc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
+      const exp = p.locator('[data-action="ed-expandir"], [data-action="cur-tudo"], [data-action="dossie-expandir"]').first();
+      if (await exp.count() && !/recolher/i.test(await exp.innerText())) { await exp.click(); await p.waitForTimeout(400); }
       tudo[`${n}-${vista}`] = resumoRegua(await medirRegua(p));
     }
     await ctx.close();

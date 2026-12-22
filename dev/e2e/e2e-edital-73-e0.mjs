@@ -4,7 +4,7 @@
 // A1  ir ao Edital pela navegação sai do painel da disciplina.
 // A2  «Mais relevantes» ordena pela régua única (Altíssima > Alta > Média > Baixa > Sem classificação >
 //     Não cai), com «mais cai» sem % como Alta; o mesmo no painel.
-// A4  aviso «sem classificação» com os espaços certos no celular.
+// A4  (superado por A7, E2) aviso dos sem classificação na faixa do Mentor, inteiro no celular.
 // A23 o Dossiê imprime o Dossiê (e a Estrutura continua imprimindo a Estrutura).
 import { abrirPerfil } from "./perfil.mjs"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { popular } from "./popular.mjs";
@@ -41,6 +41,12 @@ async function sessao({ w = 1366, h = 900 } = {}) {
 const ir = async (p, rota, params) => { await p.evaluate(([r, x]) => window.app.navigate(r, x || {}), [rota, params]); await p.waitForTimeout(800); };
 const clicar = async (p, sel) => { await p.locator(sel).first().click(); await p.waitForTimeout(600); };
 const idDe = (p, nome) => p.evaluate((n) => window.app.store.get().topicos.find((t) => t.nome === n).id, nome);
+// F73 (E2): a Estrutura usa grupos (section.ed-grupo[data-ed-grupo="e:<id>"]) e linhas (.ed-linha[data-id]).
+async function abrirTudo(p) {
+  if (await p.locator('[data-action="ed-recolher"]').count()) { await p.locator('[data-action="ed-recolher"]').first().click(); await p.waitForTimeout(400); }
+  if (await p.locator('[data-action="ed-expandir"]').count()) { await p.locator('[data-action="ed-expandir"]').first().click(); await p.waitForTimeout(400); }
+}
+async function ordenar(p, v) { await p.locator('[data-action="ed-ordenar"]').first().click(); await p.waitForTimeout(300); await p.locator(`.modal [data-v="${v}"]`).last().click(); await p.waitForTimeout(500); }
 const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas.find((d) => d.nome === n).id, nome);
 
 {
@@ -53,8 +59,8 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
 
   // Estrutura
   await ir(p, "edital"); await clicar(p, '[data-action="modo-estrutura"]');
-  await p.evaluate(() => document.querySelectorAll("details.ed-disc-acc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
-  const celEst = (id) => p.evaluate((id) => { const b = document.querySelector(`.ed-tab [data-action="ir-dossie"][data-id="${id}"]`); const tr = b && b.closest("tr"); const s = tr && tr.querySelector(".ed-sem"); return s ? { txt: s.textContent.trim(), cls: s.className } : null; }, id);
+  await abrirTudo(p);
+  const celEst = (id) => p.evaluate((id) => { const s = document.querySelector(`.ed-grupo-est .ed-linha[data-id="${id}"] .ed-d-ap .ed-sem`); return s ? { txt: s.textContent.trim(), cls: s.className } : null; }, id);
   const e1 = await celEst(idTut);
   ok("N1: Estrutura mostra o % do índice (não «Sem dado»)", e1 && e1.txt === pct, JSON.stringify(e1));
   const e2 = await celEst(idNovo);
@@ -62,13 +68,13 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
 
   // Dossiê (cards)
   await clicar(p, '[data-action="modo-resumo"]');
-  const comp = await p.locator('[data-action="ed-densidade"]').textContent();
-  if (/cards/i.test(comp || "")) await clicar(p, '[data-action="ed-densidade"]');
-  await p.evaluate(() => document.querySelectorAll("details.dossie-disc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
-  const card = await p.evaluate((id) => { const c = document.querySelector(`.dossie-card[data-id="${id}"] .ddx-ap`); return c ? c.textContent.trim() : null; }, idTut);
+  await clicar(p, '[data-action="ed-densidade"][data-v="cards"]'); // F73 E3: «Cards | Lista»
+  if (await p.locator('[data-action="dossie-recolher"]').count()) await clicar(p, '[data-action="dossie-recolher"]');
+  await clicar(p, '[data-action="dossie-expandir"]');
+  const card = await p.evaluate((id) => { const c = document.querySelector(`.ddx-card[data-id="${id}"] .ddx-card-ap .ed-sem`); return c ? c.textContent.trim() : null; }, idTut);
   ok("N1: card do Dossiê com o mesmo %", card === pct, String(card));
-  const cardNovo = await p.evaluate((id) => { const c = document.querySelector(`.dossie-card[data-id="${id}"] .ddx-ap`); return c ? c.className : null; }, idNovo);
-  ok("N1: card com 2 questões sem cor (ds-z)", cardNovo && cardNovo.includes("ds-z"), String(cardNovo));
+  const cardNovo = await p.evaluate((id) => { const c = document.querySelector(`.ddx-card[data-id="${id}"] .ddx-card-ap .ed-sem`); return c ? c.className : null; }, idNovo);
+  ok("N1: card com 2 questões sem cor (ed-sem-na)", cardNovo && cardNovo.includes("ed-sem-na"), String(cardNovo));
 
   // A23: o Dossiê imprime o Dossiê
   await clicar(p, '[data-action="imprimir"]');
@@ -104,16 +110,16 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
 
   // A2: ordenação pela régua única
   await ir(p, "edital"); await clicar(p, '[data-action="modo-estrutura"]');
-  await p.selectOption("#ed-top-sort", "relevancia"); await p.waitForTimeout(500);
-  await p.evaluate(() => document.querySelectorAll("details.ed-disc-acc").forEach((d) => (d.open = true))); await p.waitForTimeout(300);
-  const ordem = (disc) => p.evaluate((dn) => { const s = window.app.store.get(); const d = s.disciplinas.find((x) => x.nome === dn); const el = document.querySelector(`details.ed-disc-acc[data-disc-id="${d.id}"]`); return [...el.querySelectorAll('.ed-tab [data-action="ir-dossie"]')].map((b) => s.topicos.find((t) => t.id === b.dataset.id).nome); }, disc);
+  await ordenar(p, "relevancia");
+  await abrirTudo(p);
+  const ordem = (disc) => p.evaluate((dn) => { const s = window.app.store.get(); const d = s.disciplinas.find((x) => x.nome === dn); const el = document.querySelector(`[data-ed-grupo="e:${d.id}"]`); return [...el.querySelectorAll(".ed-linha[data-id]")].map((b) => s.topicos.find((t) => t.id === b.dataset.id).nome); }, disc);
   const oCivil = await ordem("Direito Civil");
   ok("A2: Baixa > Sem classificação > Não cai", JSON.stringify(oCivil) === JSON.stringify(["Contratos em espécie", "Prescrição e decadência", "Responsabilidade civil"]), oCivil.join(" | "));
   const oConst = await ordem("Direito Constitucional");
   ok("A2: «mais cai» sem % (Alta) antes de Média", oConst[0] === "Direitos fundamentais", oConst.join(" | "));
   const oPC = await ordem("Direito Processual Civil");
   ok("A2: dentro do nível, o maior peso primeiro", oPC[0] === "Recursos" && oPC[1] === "Tutela provisória", oPC.join(" | "));
-  await p.selectOption("#ed-top-sort", "custom"); await p.waitForTimeout(300);
+  await ordenar(p, "custom");
   const discCivil = await discDe(p, "Direito Civil");
   await ir(p, "edital", { dossieDiscId: discCivil });
   const oPainel = await p.evaluate(() => { const s = window.app.store.get(); return [...document.querySelectorAll(".ddx-linha[data-id]")].map((b) => s.topicos.find((t) => t.id === b.dataset.id).nome); });
@@ -127,13 +133,12 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
 {
   const { ctx, p, erros } = await sessao({ w: 390, h: 844 });
   await ir(p, "edital"); await clicar(p, '[data-action="modo-estrutura"]');
-  const av = await p.evaluate(() => [...document.querySelectorAll(".ed-semclass .lnk-acao")].map((b) => ({ txt: b.innerText.replace(/\s+/g, " ").trim(), filhos: b.children.length, tag: b.children[0] && b.children[0].tagName })));
-  ok("A4: «Marcar Não cai por disciplina» com os espaços", av.some((x) => x.txt === "Marcar Não cai por disciplina"), JSON.stringify(av));
-  ok("A4: o texto de cada botão vai num só <span>", av.length === 2 && av.every((x) => x.filhos === 1 && x.tag === "SPAN"));
-  // Medida: com o defeito, «Marcar» e «Não cai» ficavam colados (sem o espaço entre as caixas).
-  const colado = await p.evaluate(() => { const b = [...document.querySelectorAll(".ed-semclass .lnk-acao")].find((x) => /Marcar/.test(x.textContent)); const bold = b.querySelector("b"); const r = document.createRange(); const txt = b.querySelector("span").firstChild; r.setStart(txt, 0); r.setEnd(txt, txt.textContent.trimEnd().length); const a = r.getBoundingClientRect(); const c = bold.getBoundingClientRect(); return Math.round(c.left - a.right); });
-  ok("A4: há espaço visível entre «Marcar» e «Não cai»", colado >= 2, `${colado}px`);
-  await p.locator(".ed-semclass").first().screenshot({ path: path.join(OUT, "a4-semclass-390.png") });
+  // A4 foi superado por A7 (E2): o aviso dos sem classificação vive na faixa do Mentor, com botões
+  // de texto inteiro («Sugerir com IA», «Classificar por disciplina»), sem palavras coladas.
+  const av = await p.evaluate(() => [...document.querySelectorAll(".ed-faixa button")].map((b) => ({ txt: b.innerText.replace(/\s+/g, " ").trim(), alt: Math.round(b.getBoundingClientRect().height), dentro: b.getBoundingClientRect().right <= innerWidth + 0.5 })));
+  ok("A4/A7: botões da faixa com os nomes inteiros", av.some((x) => x.txt === "Sugerir com IA") && av.some((x) => x.txt === "Classificar por disciplina"), JSON.stringify(av));
+  ok("A4/A7: botões da faixa dentro da tela, alvo ≥ 40 px", av.length >= 2 && av.every((x) => x.dentro && x.alt >= 40), JSON.stringify(av));
+  await p.locator(".ed-faixa").first().screenshot({ path: path.join(OUT, "a4-faixa-390.png") });
   ok("sem erro de página (celular)", erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

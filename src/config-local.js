@@ -10,8 +10,10 @@
 // qualquer aparelho. Por isso a lista vive aqui, num módulo que os dois caminhos importam —
 // acrescentar uma chave nova de segredo passa a valer para o cofre e para o backup de uma vez.
 // O tipo da chave (gratuita/paga) e o aceite da transcrição andam com a CHAVE, que é do aparelho;
-// o limite de espaço para áudio é do disco deste aparelho (Onda 8).
-export const CONFIG_LOCAL = ["sync", "syncNuvem", "iaProvider", "iaKey", "iaKeyReserva", "iaKeyTerceira", "iaKeyNota", "iaKeyReservaNota", "iaKeyTerceiraNota", "iaModelo", "iaPlano", "transcricaoAceiteEm", "transcricaoChavePagaEm", "audioLimiteMB"];
+// o limite de espaço para áudio é do disco deste aparelho (Onda 8). As escolhas de vista do Edital
+// (cards ou lista no Dossiê; aula ou tópico no cursinho) são do aparelho (Frente 73, D14): cards no
+// computador e lista no celular é uso legítimo.
+export const CONFIG_LOCAL = ["sync", "syncNuvem", "iaProvider", "iaKey", "iaKeyReserva", "iaKeyTerceira", "iaKeyNota", "iaKeyReservaNota", "iaKeyTerceiraNota", "iaModelo", "iaPlano", "transcricaoAceiteEm", "transcricaoChavePagaEm", "audioLimiteMB", "edDensidade", "edCursinhoView"];
 
 // Tira as chaves locais do `config` de uma fatia JÁ CLONADA (não muta o estado vivo).
 // Devolve a mesma fatia, para encadear.

@@ -85,6 +85,43 @@ export function filaHTML(store, { onde = "hoje" } = {}) {
   </section>`;
 }
 
+// Frente 73 (A24, desenho): no Edital as classificações viram UM aviso da faixa do Mentor. O vínculo
+// suspeito mostra lado a lado o tópico de hoje e a sugestão (nomes inteiros), o trecho da seção sob
+// pedido e as três saídas: «Usar a sugestão», «Deixar como está», «Escolher outro».
+export function avisoClassificacoes(store) {
+  const itens = itensDaFila(store, { onde: "edital" });
+  if (!itens.length) return null;
+  const st = store.get();
+  const partes = itens.map((it) => {
+    if (it.tipo === "questao") {
+      const d = it.r.disciplinaId ? (st.disciplinas.find((x) => x.id === it.r.disciplinaId) || {}).nome : "";
+      return `<div class="fila-item"><div class="fila-txt"><b>Questão sem tópico</b>${d ? ` · ${esc(d)}` : ""} <span class="muted">“${esc(String(it.q.enunciado).slice(0, 90))}…” Em qual tópico?</span></div>
+        <div class="fila-acoes classif-opcoes">${it.r.alternativas.map((a) => `<button type="button" class="classif-chip" data-fila="questao" data-q="${esc(it.q.id)}" data-top="${esc(a.topicoId)}">${esc(it.nomeTop(a.topicoId).split(" · ").slice(1).join(" · ") || it.nomeTop(a.topicoId))}</button>`).join("")}</div></div>`;
+    }
+    const v = it.v;
+    const trecho = store.trechoDoVinculo ? store.trechoDoVinculo(v.docId, v.idx) : "";
+    return `<div class="fila-item fila-vinc"><div class="fila-txt"><b>Seção “${esc(String(v.titulo))}”</b> <span class="muted">· ${esc(String(v.docTitulo))}</span></div>
+      <div class="fila-lado">
+        <div class="fila-col"><span class="fila-rot">Hoje</span><span class="fila-atual">${esc(it.nomeTop(v.atual))}</span></div>
+        <div class="fila-col"><span class="fila-rot">Sugestão</span><span class="fila-sug">${esc(it.nomeTop(v.sugerido))}</span></div>
+      </div>
+      ${trecho ? `<details class="fila-trecho"><summary>ver trecho</summary><p>${esc(trecho)}</p></details>` : ""}
+      <div class="fila-acoes"><button type="button" class="btn btn-primary btn-sm" data-fila="trocar" data-doc="${esc(v.docId)}" data-idx="${v.idx}" data-top="${esc(v.sugerido)}">Usar a sugestão</button><button type="button" class="btn btn-ghost btn-sm" data-fila="manter" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Deixar como está</button><button type="button" class="btn btn-ghost btn-sm" data-fila="outro" data-doc="${esc(v.docId)}" data-idx="${v.idx}">Escolher outro</button></div></div>`;
+  });
+  const n = itens.length;
+  const nVinc = itens.filter((i) => i.tipo === "vinculo").length;
+  const descr = [...new Set(itens.map((i) => (i.tipo === "questao" ? "questões sem tópico" : "vínculos de apostila")))].join(" e ");
+  return {
+    tipo: "classificacoes",
+    html: `<div class="fila-edital-73" data-fila-sec><details class="fila-resto"${filaAberta ? " open" : ""}>
+      <summary><b>Revise ${n === 1 ? "1 classificação" : `${n} classificações`}</b> <span class="muted">· ${esc(descr)}. O Mentor classificou sozinho e pode ter se enganado.</span><span class="fila-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
+      <div class="fila-resto-corpo">${partes.join("")}
+        ${nVinc > 1 ? `<div class="fila-todos"><button type="button" class="btn btn-ghost btn-sm" data-fila="manter-todos">Deixar todos os vínculos como estão</button></div>` : ""}
+      </div>
+    </details></div>`,
+  };
+}
+
 let filaAberta = false;
 
 export function ligarFila(raiz, app, { abrirProposta }) {

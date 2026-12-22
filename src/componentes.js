@@ -119,3 +119,16 @@ export function gradeEstados({ itens = [], etapas = [], acao = "", legenda = fal
     <div class="ge-corpo">${linhas}</div>
   </div>`;
 }
+
+// ---------------------------------------------------------------------------
+// 5. ✓ DE CONCLUIR (Frente 73, A6): o quadrado do Hoje, peça ÚNICA do app para «concluir algo»
+// (tarefa no Hoje e no Planejamento, tópico e aula no Edital). Substitui três desenhos (o
+// quadrado do Hoje, a caixa nativa do Planejamento e o ✓ redondo do Edital).
+// `estado: "pronto"` (D4/M4, etapas futuras): contorno verde, à espera do clique.
+// `classe` acrescenta classes de posição de cada tela; `dados` vira data-* (o handler lê o id).
+// ---------------------------------------------------------------------------
+export function checkConcluido({ on = false, rotulo = "", acao = "", dados = {}, classe = "", estado = "", tip = "", desligado = false } = {}) {
+  const extras = Object.entries(dados).map(([k, v]) => ` data-${k}="${esc(String(v))}"`).join("");
+  const aria = `${on ? "Reabrir" : "Concluir"}: ${rotulo}`;
+  return `<button type="button" class="chk-concluir${on ? " on" : ""}${estado ? " is-" + estado : ""}${classe ? " " + classe : ""}"${acao ? ` data-action="${esc(acao)}"` : ""}${extras}${on ? " data-on" : ""} role="checkbox" aria-checked="${on}" aria-label="${esc(aria)}"${tip ? ` data-tip="${esc(tip)}"` : ""}${desligado ? " disabled" : ""}>${icone("check")}</button>`;
+}

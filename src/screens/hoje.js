@@ -2,6 +2,7 @@
 // Cronômetro com dois modos: REGRESSIVO (conta para baixo de um tempo definível) e
 // PROGRESSIVO (conta para cima até você interromper).
 import { bindActions, toast, header, escolher, faixaIA, celebrarMeta, plural, abrirJanela, ativarCountUp, revelarTexto, textoComLinks } from "../ui.js";
+import { checkConcluido } from "../componentes.js"; // F73 (A6): o ✓ único do app
 import { esc, fmtMMSS, fmtTempo, fmtData, fmtMin, todayISO, diaLocal } from "../util.js";
 import { icone } from "../icones.js";
 import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "../ciclo.js";
@@ -111,7 +112,7 @@ export default function renderHoje(root, app) {
     // Redesign C13: linha (não cartão). O título leva ao foco; o quadradinho conclui.
     void cor;
     return `<li class="hl${it.concluida ? " hl-feito" : ""}${emFoco ? " hl-foco" : ""}">
-        <button type="button" class="hl-chk pb-chk" data-action="th-toggle" data-tipo="${it.tipo}" data-id="${it.id}"${it.concluida ? " data-on" : ""} role="checkbox" aria-checked="${it.concluida ? "true" : "false"}" aria-label="${it.concluida ? "Reabrir" : "Concluir"}: ${esc(it.titulo)}"></button>
+        ${checkConcluido({ on: !!it.concluida, rotulo: it.titulo, acao: "th-toggle", dados: { tipo: it.tipo, id: it.id }, classe: "hl-chk" })}
         ${!it.concluida ? `<button type="button" class="hl-tit" data-action="focar-tarefa" data-tarefa="${it.id}" data-tarefa-tipo="${it.tipo}" data-tip="Pôr em foco">${esc(it.titulo)}</button>` : `<span class="hl-tit">${esc(it.titulo)}</span>`}
         ${emFoco ? `<span class="hl-emfoco">em foco</span>` : ""}
         <span class="hl-meta">${[tag !== "Tarefa" ? tag : "", it.estimMin ? fmtMin(it.estimMin) : ""].filter(Boolean).join(" · ")}</span>

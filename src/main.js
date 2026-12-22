@@ -168,6 +168,9 @@ function ligarDeteccaoDeRolagem() {
   document.addEventListener("keydown", (e) => {
     const t = e.target;
     if (!TECLAS_ROLAGEM.has(e.key) || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+    // F73: com Alt/Ctrl/Meta a seta é atalho (Alt+↑/↓ muda a ordem no dia), não rolagem; sem isto
+    // o redesenho do atalho, agora que o ✓ é botão e não caixa nativa, esperava a «rolagem» parar.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     // Espaço num botão, link ou controle aciona o controle (não rola): sem isto, o redesenho do
     // clique pelo teclado esperaria meio segundo.
     if (e.key === " " && t && t.closest && t.closest("button, a[href], summary, label, [role], [tabindex]:not(#content)")) return;
@@ -1100,6 +1103,8 @@ async function bootstrap() {
     // Só o status da sincronização mudou: nada visível fora de Configurações (redesenhar a
     // cada sincronização fazia a tela inteira piscar a cada poucos minutos).
     if (info && info.soMeta && rotaAtual !== "config") return;
+    // N14 (Frente 73): a tela já trocou o que mudou (o ✓ do tópico no Edital); não refaz tudo.
+    if (info && info.soLocal) return;
     if (document.querySelector(".fc-foco")) return;
     if (editando()) { renderPendente = true; return; }
     if (usuarioRolando()) return redesenharQuandoParar();
