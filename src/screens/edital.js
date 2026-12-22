@@ -12,7 +12,7 @@ import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
 import { checkConcluido } from "../componentes.js";
 import { alternarAula, rotuloAula } from "./aula-concluir.js";
 import { estadoAula, contagemAulas } from "../aula-concluida.js";
-import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, apSeloHTML, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista, PRINT_CHK, printTabela, printSecao, printRecorte } from "./edital-pecas.js";
+import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, apSeloHTML, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista, PRINT_CHK, printTabela, printSecao, printRecorte, checkTopico, nomeNaLinha, tipNomeLinha, detalheComSubitens, atualizarSubitens } from "./edital-pecas.js";
 import { separarEdital, contarItensNumerados } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
 import { aulasDoSumario, disciplinaDoNomeDeArquivo, recortarConteudoProgramatico } from "../estrutura.js";
@@ -1646,9 +1646,9 @@ function aulasListaHTML(store, st) {
   const discPorAula = store.disciplinaDePlano();
   const discDeAula = (a) => { const d = discPorAula.get(a.id); return d && d.nome ? d.nome : "Sem disciplina"; };
   const discNomeDe = (t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return d ? d.nome : ""; };
-  const check = (t) => checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } });
+  const check = (t) => checkTopico(t);
   // Linha de TÓPICO (dentro da aula, em «Ver por tópico» e em «Fora de qualquer aula»).
-  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: t.nome, tipNome: tipPrioridade(t, t.nome), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe, dados, check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
+  const linhaTop = (t, { detalhe = "", dados = "" } = {}) => linhaTopico({ id: t.id, nome: nomeNaLinha(t), tipNome: tipPrioridade(t, t.nome), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true, detalhe: detalheComSubitens(t, detalhe), dados, check: check(t), concluido: !!t.concluido, classe: "ed-hover-top" });
 
   const aulaGrupo = ({ a }, grupoNome) => {
     const tops = (a.topicoIds || []).map((id) => st.topicos.find((t) => t.id === id)).filter(Boolean);
@@ -1803,6 +1803,7 @@ export default function renderEdital(root, app) {
   // D14: a vista do cursinho guardada neste aparelho (config-local).
   if (st.config && (st.config.edCursinhoView === "aula" || st.config.edCursinhoView === "topico")) cursinhoView = st.config.edCursinhoView;
   aprovIdx = store.aproveitamentoTopicos(); // N1: um índice por render, usado por todas as linhas
+  iaLigadaEd = store.iaDisponivel(); // E10: «Dividir em subitens» só com a IA
 
   // Refino: na 1ª abertura da sessão, se a base de estudo é o cursinho e há aulas, abre direto
   // no "Plano do cursinho" (propaga config.baseEstudo). Depois disso respeita o que o usuário escolher.
@@ -1912,7 +1913,7 @@ export default function renderEdital(root, app) {
     </div>`;
 
   root.innerHTML = `
-    ${header("Edital", `${esc(plural(st.disciplinas.length, "disciplina", "disciplinas"))} · ${esc(plural(totalTopicos, "tópico", "tópicos"))}${st.topicos.length ? `<span class="ed-cob" tabindex="0" data-tip="${esc(tipCobertura({ cobertos: cob.cobertos, total: cob.total, linhas: [cob.foraNaoCai ? `${plural(cob.foraNaoCai, "tópico marcado como Não cai fica", "tópicos marcados como Não cai ficam")} fora` : "", cobOf && !cobOf.lacunas.length ? `Todos os ${cobOf.total} itens do edital oficial têm tópico` : cobOf ? `${cobOf.cobertos} de ${cobOf.total} itens do edital oficial têm tópico` : ""] }))}" aria-label="${esc(`${cob.pct}% concluído. ${cob.cobertos} de ${cob.total} tópicos`)}">${anelMini(cob.pct)}<span class="ed-cob-txt"><b class="ed-num">${cob.pct}%</b> concluído</span></span>` : ""}`, botaoImprimirEdital(), { subHtml: true })}
+    ${header("Edital", `${esc(plural(st.disciplinas.length, "disciplina", "disciplinas"))} · ${esc(plural(totalTopicos, "tópico", "tópicos"))}${st.topicos.length ? `<span class="ed-cob" tabindex="0" data-tip="${esc(tipCobertura({ cobertos: cob.cobertos, total: cob.total, linhas: [estudadosTxt(store.estudadosDeTopicos(st.topicos)), cob.foraNaoCai ? `${plural(cob.foraNaoCai, "tópico marcado como Não cai fica", "tópicos marcados como Não cai ficam")} fora` : "", cobOf && !cobOf.lacunas.length ? `Todos os ${cobOf.total} itens do edital oficial têm tópico` : cobOf ? `${cobOf.cobertos} de ${cobOf.total} itens do edital oficial têm tópico` : ""] }))}" aria-label="${esc(`${cob.pct}% concluído. ${cob.cobertos} de ${cob.total} tópicos`)}">${anelMini(cob.pct)}<span class="ed-cob-txt"><b class="ed-num">${cob.pct}%</b> concluído</span></span>` : ""}`, botaoImprimirEdital(), { subHtml: true })}
 
     ${edModosSeg}
 
@@ -2238,6 +2239,11 @@ export default function renderEdital(root, app) {
       atualizarCoberturaCab(root, store);
       if (edModo === "cursinho") atualizarAulasDoTopico(root, store, app, id);
     },
+    // E10 (M4): o subitem muda no lugar; a lista fica aberta. O último feito deixa o ✓ do tópico em
+    // «pronto» e um aviso discreto oferece concluir o tópico (padrão D4, sem janela).
+    "sub-marcar": (el) => marcarSubitemNaTela(root, store, app, el),
+    "sub-dividir": (el) => dividirTopicoNaTela(store, el.getAttribute("data-id")),
+    "sub-desfazer": (el) => { if (store.desfazerDivisaoTopico(el.getAttribute("data-id"))) toast("Divisão desfeita."); },
     "done-aula": (el) => alternarAula(store, el.getAttribute("data-id"), { aoMudar: () => app.refresh() }),
     "rel-set": (el) => { el.closest("details")?.removeAttribute("open"); aplicarRelNamed(store, el.getAttribute("data-id"), el.getAttribute("data-v")); },
     "sel-top": (el) => {
@@ -2342,6 +2348,31 @@ export default function renderEdital(root, app) {
 }
 
 // F2: toda remoção da estrutura oferece «Desfazer» (repõe com o mesmo id e os vínculos de volta).
+// E10: marca o subitem, atualiza a lista, o «3/9» e o ✓ do tópico no lugar e, ao completar, oferece
+// concluir o tópico. Também usado pelo painel e pelo dossiê do tópico.
+export function marcarSubitemNaTela(raiz, store, app, el) {
+  const topId = el.getAttribute("data-top");
+  const r = store.marcarSubitem(topId, el.getAttribute("data-sub"));
+  if (!r) return;
+  atualizarSubitens(raiz, store, topId);
+  const t = store.get().topicos.find((x) => x.id === topId);
+  if (r.todos && t && !t.concluido) {
+    toast(`Todos os subitens de “${nomeNaLinha(t)}” concluídos.`, "ok", { duracao: 8000, grupo: "topico-subitens", acaoLabel: "Concluir o tópico", onAcao: () => { const x = store.get().topicos.find((y) => y.id === topId); if (x && !x.concluido) store.toggleTopicoConcluido(topId); app.refresh(); } });
+  }
+}
+// E10: o Mentor divide o tópico (a chamada já insiste sozinha; se nem assim, o tópico segue inteiro).
+export async function dividirTopicoNaTela(store, id) {
+  const t = store.get().topicos.find((x) => x.id === id);
+  const fim = toastCarregando("O Mentor está dividindo o tópico…");
+  try {
+    const n = await store.dividirTopicoComIA(id);
+    fim();
+    toast(n ? `“${t ? t.nome : "Tópico"}” dividido em ${n} subitens.` : "O nome deste tópico é um assunto só: não há o que dividir.");
+  } catch (e) {
+    fim(); console.warn(e);
+    toast(e && e.code === "IA_OFFLINE" ? "Conecte a IA em Configurações para o Mentor dividir o tópico." : "A IA não respondeu agora, mesmo depois de insistir. O tópico segue inteiro, como estava.", "erro");
+  }
+}
 function avisarDesfazer(store, desfazer, msg) {
   if (!desfazer) return;
   toast(msg, "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { if (store.desfazerRemocao(desfazer)) toast("Desfeito."); } });
@@ -2566,10 +2597,10 @@ function dossieNumerosHTML(t, ix) {
 const TIP_ABRIR_DOSSIE = "Abrir o dossiê deste tópico";
 function dossieLinhaHTML(t, ix) {
   return linhaTopico({
-    id: t.id, nome: t.nome, tipNome: tipPrioridade(t, TIP_ABRIR_DOSSIE), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true,
-    detalhe: dossieNumerosHTML(t, ix),
+    id: t.id, nome: nomeNaLinha(t), tipNome: tipNomeLinha(t, tipPrioridade(t, TIP_ABRIR_DOSSIE)), acaoNome: "ir-dossie", dadosNome: { id: t.id }, abreDossie: true,
+    detalhe: detalheComSubitens(t, dossieNumerosHTML(t, ix)),
     dados: `<span class="ed-d-rel">${relPillHTML(t)}</span><span class="ed-d-num ed-d-ap">${apSeloHTML(ix.aprov(t.id))}</span>`,
-    check: checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } }),
+    check: checkTopico(t),
     concluido: !!t.concluido, classe: "ddx-linha-73",
   });
 }
@@ -2577,14 +2608,14 @@ function dossieCardHTML(t, ix) {
   const ap = ix.aprov(t.id);
   return `<div class="ddx-card${t.concluido ? " is-done" : ""}" data-id="${esc(t.id)}">
     <div class="ddx-card-top">
-      <span class="ed-l-chk">${checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } })}</span>
-      <button type="button" class="ed-l-nome ddx-card-nome" data-action="ir-dossie" data-id="${esc(t.id)}" data-tip="${TIP_ABRIR_DOSSIE}"><span class="ed-l-nome-txt">${esc(t.nome)}</span><span class="ed-l-abrir" aria-hidden="true">${icone("external-link")}</span></button>
+      <span class="ed-l-chk">${checkTopico(t)}</span>
+      <button type="button" class="ed-l-nome ddx-card-nome" data-action="ir-dossie" data-id="${esc(t.id)}" data-tip="${esc(tipNomeLinha(t, TIP_ABRIR_DOSSIE))}"><span class="ed-l-nome-txt">${esc(nomeNaLinha(t))}</span><span class="ed-l-abrir" aria-hidden="true">${icone("external-link")}</span></button>
     </div>
     <div class="ddx-card-dados">
       <span class="ed-d-rel">${relPillHTML(t)}</span>
       <span class="ddx-card-ap">${apSeloHTML(ap)}<span class="ddx-leg">aproveitamento</span></span>
     </div>
-    <div class="ddx-card-nums">${dossieNumerosHTML(t, ix)}</div>
+    <div class="ddx-card-nums">${detalheComSubitens(t, dossieNumerosHTML(t, ix))}</div>
   </div>`;
 }
 // «Expandir / Recolher tudo» do Dossiê acompanha os grupos abertos à mão.
@@ -2620,6 +2651,19 @@ function discHTML(store, st, d, ix) {
   });
 }
 
+// E10 (F1): os estudados (sessão de estudo ou questão respondida, pelo índice N1) no balão do anel.
+export function estudadosTxt(e) {
+  return `${e.estudados} de ${e.total} ${e.total === 1 ? "tópico estudado" : "tópicos estudados"} (com sessão de estudo ou questão respondida)`;
+}
+// E10 (M4): o Mentor divide o tópico cujo nome não traz as partes (com IA; sem ela, a opção some) e
+// desfaz a divisão que ele mesmo fez. A divisão que vem do nome não tem item: ela é o próprio edital.
+let iaLigadaEd = false;
+function itemDividir(t) {
+  if (Array.isArray(t.subitens) && t.subitens.some((x) => x.origem === "ia"))
+    return `<button class="menu-item" data-action="sub-desfazer" data-id="${t.id}"><span class="menu-ico">${icone("undo-2")}</span> Desfazer a divisão</button>`;
+  if (!iaLigadaEd || nomeNaLinha(t) !== t.nome || (Array.isArray(t.subitens) && t.subitens.length)) return "";
+  return `<button class="menu-item" data-action="sub-dividir" data-id="${t.id}"><span class="menu-ico">${icone("sparkles")}</span> Dividir em subitens</button>`;
+}
 // Linha do tópico na Estrutura. O aproveitamento é o do índice único (N1); «—» quando ainda não há
 // questão (D18), com a explicação no tooltip.
 function topLinhaHTML(t, ix) {
@@ -2635,15 +2679,17 @@ function topLinhaHTML(t, ix) {
   const apHTML = `<span class="ed-ap ed-sem ed-sem-${ap.cor || "na"}" data-tip="${esc(apTip)}">${ap.pct === null ? "—" : ap.pct + "%"}</span>`;
   const sel = topSel.has(t.id);
   return linhaTopico({
-    id: t.id, nome: t.nome, tipNome: tipPrioridade(t, t.nome),
+    id: t.id, nome: nomeNaLinha(t), tipNome: tipPrioridade(t, t.nome),
     acaoNome: selMode ? "sel-top" : "ir-dossie", dadosNome: { id: t.id }, abreDossie: !selMode,
-    // Cada parte fica inteira (espaço inseparável): no celular a quebra cai só entre as partes.
-    detalhe: partes.map((x) => esc(x).replace(/ /g, "&nbsp;")).join(" · "),
+    // Cada parte fica inteira (espaço inseparável): no celular a quebra cai só entre as partes. O «3/9»
+    // dos subitens vem na frente (E10); no modo Selecionar ele não aparece (o clique seleciona).
+    detalhe: selMode ? partes.map((x) => esc(x).replace(/ /g, "&nbsp;")).join(" · ") : detalheComSubitens(t, partes.map((x) => esc(x).replace(/ /g, "&nbsp;")).join(" · ")),
     dados: `<span class="ed-d-rel">${relPillHTML(t)}</span><span class="ed-d-num ed-d-ap">${apHTML}</span>`,
-    check: selMode ? checkSelecao({ on: sel, rotulo: t.nome, id: t.id }) : checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "done-top", dados: { id: t.id } }),
+    check: selMode ? checkSelecao({ on: sel, rotulo: t.nome, id: t.id }) : checkTopico(t),
     concluido: !!t.concluido, selecionado: selMode && sel, classe: selMode ? "" : "ed-hover-top",
     acoes: `<button class="menu-item" data-action="ren-top" data-id="${t.id}"><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
       <button class="menu-item" data-action="add-link-top" data-id="${t.id}"><span class="menu-ico">${icone("link")}</span> Anexar link</button>
+      ${itemDividir(t)}
       <div class="menu-sep"></div>
       <button class="menu-item menu-item-danger" data-action="del-top" data-id="${t.id}"><span class="menu-ico">${icone("x")}</span> Remover tópico</button>`,
     rotuloAcoes: `Ações do tópico ${t.nome}`,

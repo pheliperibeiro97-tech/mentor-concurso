@@ -5018,7 +5018,7 @@ label.inline > select{margin-left:6px}
    pseudo-elementos ::after/::before foi removido na Fase 0 (estava 100% anulado). */
 .tip-portal { position: fixed; z-index: var(--z-tooltip); pointer-events: none;
   background: var(--tooltip-bg); color: var(--tooltip-ink); font-size: var(--fs-2xs); font-weight: var(--fw-regular); line-height: 1.4;
-  text-align: center; white-space: normal; max-width: 260px; padding: 8px 10px; border-radius: 8px;
+  text-align: center; white-space: pre-line; max-width: 260px; padding: 8px 10px; border-radius: 8px;
   box-shadow: 0 10px 28px -10px rgba(10, 15, 25, 0.55); opacity: 0; transform: translateY(3px);
   transition: opacity var(--dur-1) ease, transform var(--dur-1) ease; }
 .tip-portal.tip-on { opacity: 1; transform: translateY(0); }
@@ -11586,3 +11586,28 @@ button.sc-pilar:hover { background: var(--surface-2); }
   #print-area .print-cartao { display: flex; flex-direction: column; gap: 1px; border: 1px solid #bbb; border-radius: 6px; padding: 6px 10px; }
   #print-area .print-cartao b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 }
+
+/* ===== F73 E10 (M4): subitens do tópico. O «3/9» no detalhe da linha abre a lista ali mesmo (o mesmo
+   ✓ do tópico em cada subitem); no dossiê do tópico, a mesma lista num cartão. ===== */
+.ed-sub { display: inline-block; vertical-align: top; }
+.doc-mais.ed-sub > summary.ed-sub-cont { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; margin-left: -4px; line-height: 18px;
+  font-weight: var(--fw-medium); color: var(--text-2); border-radius: 4px; }
+.doc-mais.ed-sub > summary.ed-sub-cont:hover, .doc-mais.ed-sub[open] > summary.ed-sub-cont { color: var(--primary-d); background: var(--surface-2); }
+.ed-sub-cont.is-todos { color: var(--success); }
+.ed-sub-cont .ico, .ed-sub-cont svg { width: 12px; height: 12px; transition: transform var(--dur-2) var(--ease-std); }
+.ed-sub[open] > .ed-sub-cont svg { transform: rotate(180deg); }
+.ed-sub-cont:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+.doc-mais-pop.ed-sub-pop { left: 0; right: auto; width: min(380px, calc(100vw - 32px)); white-space: normal; }
+.ed-sub-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; background: none; border: 0; box-shadow: none;
+  padding: 7px 8px; min-height: 36px; border-radius: var(--radius-xs); font: inherit; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
+.ed-sub-item:hover { background: var(--surface-2); }
+.ed-sub-item:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
+.ed-sub-item .chk-concluir { pointer-events: none; }
+.ed-sub-item.is-done .ed-sub-nome { color: var(--text-2); }
+.ed-sub-nome { flex: 1; min-width: 0; line-height: 20px; overflow-wrap: anywhere; font-weight: var(--fw-regular); }
+/* A lista sai do detalhe e do grupo (que cortam o que transborda) só enquanto está aberta. */
+.ed-l-det:has(.ed-sub[open]), .ed-grupo:has(.ed-sub[open]), .ddx-card:has(.ed-sub[open]), .ddx-card-nums:has(.ed-sub[open]) { overflow: visible; }
+.ddx-subitens-h { display: flex; align-items: center; gap: 8px; }
+.ddx-sub-cont { color: var(--muted); }
+.ddx-subitens-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 12px; margin: 0 -8px; }
+@media (pointer: coarse) { .ed-sub-item { min-height: 44px; align-items: center; } }
