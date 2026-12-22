@@ -86,7 +86,7 @@ const travessoes = (p) => p.evaluate(() => { const w = document.createTreeWalker
   // O painel da disciplina mostra as mesmas lacunas, só dela.
   const discK = await p.evaluate(() => window.app.store.get().disciplinas.find((d) => d.nome === "Direito Processual Civil").id); // tem tópicos Altíssima sem material
   await p.evaluate((id) => window.app.navigate("edital", { dossieDiscId: id }), discK); await p.waitForTimeout(800);
-  const chipsPainel = await p.locator(".ddx-head .chip-lacuna").allInnerTexts();
+  const chipsPainel = await p.locator(".ddx-topo .chip-lacuna").allInnerTexts();
   ok("M2: o painel da disciplina mostra as lacunas dela", chipsPainel.length > 0 && chipsPainel.every((t) => /^\d+ /.test(t)), JSON.stringify(chipsPainel));
 
   // A9/N27: glossário e ícone por conceito.

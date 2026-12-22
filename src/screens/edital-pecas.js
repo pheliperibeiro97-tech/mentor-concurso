@@ -15,6 +15,7 @@
 import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
 import { adiar, abrirAdiado } from "../adiado.js";
+import { APROV_MIN_COR } from "../store.js";
 
 // ---------------------------------------------------------------- «···»
 export function menuMais({ rotulo = "Mais ações", itens = "", adiado = false, classe = "" } = {}) {
@@ -185,10 +186,10 @@ export function checkSelecao({ on = false, rotulo = "", id = "" } = {}) {
 
 // ---------------------------------------------------------------- anel pequeno (D10)
 // O anel de 28 px do cabeçalho da página, sem número dentro: o «12% concluído» vem ao lado.
-export function anelMini(pct, { tamanho = 28, traco = 3 } = {}) {
+export function anelMini(pct, { tamanho = 28, traco = 3, cor = "" } = {}) {
   const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
   const r = (tamanho - traco) / 2, c = 2 * Math.PI * r, cx = tamanho / 2;
-  return `<svg class="ed-anel" viewBox="0 0 ${tamanho} ${tamanho}" width="${tamanho}" height="${tamanho}" aria-hidden="true">
+  return `<svg class="ed-anel${cor ? " ed-anel-" + cor : ""}" viewBox="0 0 ${tamanho} ${tamanho}" width="${tamanho}" height="${tamanho}" aria-hidden="true">
     <circle class="ed-anel-bg" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke-width="${traco}"></circle>
     <circle class="ed-anel-val" cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke-width="${traco}" stroke-linecap="round"
       stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - p / 100)).toFixed(2)}" transform="rotate(-90 ${cx} ${cx})"></circle>
@@ -322,4 +323,27 @@ export function ligarTecladoLista(raiz) {
       if (alvo) ativar(lista, alvo);
     });
   }
+}
+
+// ---------------------------------------------------------------- aproveitamento (Frente 73, E6)
+// O % de aproveitamento de um tópico, com a cor do semáforo único (N1: cor só com APROV_MIN_COR
+// questões). Mesma peça na Estrutura, no Dossiê e no painel da disciplina.
+export function apSeloHTML(ap) {
+  const erradas = ap.feitas - ap.acertos;
+  const tip = ap.pct === null ? "Sem questões respondidas neste tópico." : `Aproveitamento: ${ap.acertos} certas · ${erradas} erradas · ${ap.feitas} no total${ap.cor ? "" : `. Com ${APROV_MIN_COR} questões, a cor passa a valer`}`;
+  return `<span class="ed-ap ed-sem ed-sem-${ap.cor || "na"}" data-tip="${esc(tip)}">${ap.pct === null ? "—" : ap.pct + "%"}</span>`;
+}
+
+// ---------------------------------------------------------------- caminho (A8)
+// «Edital › Direito Civil › Tópico», à esquerda, acima do título. Cada nível com `acao` é clicável;
+// o último é a página atual. Mesma peça no painel da disciplina e no dossiê do tópico.
+export function caminhoHTML(niveis) {
+  const itens = niveis.filter(Boolean);
+  return `<nav class="ed-caminho" aria-label="Caminho">${itens.map((n, i) => {
+    const ultimo = i === itens.length - 1;
+    const el = ultimo || !n.acao
+      ? `<span class="ed-caminho-atual"${ultimo ? ' aria-current="page"' : ""}>${esc(n.rotulo)}</span>`
+      : `<button type="button" class="ed-caminho-item" data-action="${esc(n.acao)}"${n.tip ? ` data-tip="${esc(n.tip)}"` : ""}>${esc(n.rotulo)}</button>`;
+    return el + (ultimo ? "" : `<span class="ed-caminho-sep" aria-hidden="true">${icone("chevron-right")}</span>`);
+  }).join("")}</nav>`;
 }

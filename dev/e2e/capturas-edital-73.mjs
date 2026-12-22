@@ -97,6 +97,9 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     if (!(await p.locator('[data-action="modo-resumo"]').count())) await clicar(p, '[data-action="ddx-voltar"]');
     await clicar(p, '[data-action="modo-resumo"]');
     if (await clicar(p, '.dossie-lista [data-action="ir-dossie"]')) await cap("6-dossie-topico", 2);
+    // E6: o ··· do dossiê do tópico (Perguntar ao Mentor) e o ··· de uma seção (Subir e Descer).
+    if (await clicar(p, ".ddx-titulo-linha .ed-mais > summary")) { await capTela("6b-dossie-mais"); await fechar(p); }
+    if (await clicar(p, ".dossie-secoes .dossie-sec-mais > summary")) { await capTela("6c-secao-mais"); await fechar(p); }
     await ctx.close();
     console.log("ok", pre);
   }

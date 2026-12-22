@@ -4,12 +4,11 @@
 // um tópico) e renderDossieDisciplina (o painel da disciplina).
 import { ligarAdiados } from "../adiado.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
-import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, confirmar, escolher, iconImprimir, skeletonDoc , plural, defMetrica, ligarArrastar, dicaInfo, campoEscolhaHTML, ICO_MET } from "../ui.js";
 import { esc, fmtTempo, fmtData, todayISO, diaLocal, urlSegura } from "../util.js";
 import { icone } from "../icones.js";
-import { progressRing } from "../viz.js";
 import { compararRelevancia, relLabel, relPillHTML, aplicarRelNamed, abrirAnexarLink, relNamedValor } from "./edital.js";
-import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO } from "./edital-pecas.js";
+import { indiceTopicos, lacunasTopicos, LACUNAS_ROTULO, linhaTopico as linhaTopicoComum, barraControles, anelMini, apSeloHTML, caminhoHTML, ligarTecladoLista, menuMais } from "./edital-pecas.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
@@ -62,7 +61,7 @@ function corta(txt, n) {
 
 // Detalhe (pasta viva) de um tópico. Usado pelo Dossiê e EMBUTIDO no Edital.
 // onVoltar: o que fazer ao clicar em "voltar" (ex.: limpar o tópico aberto no Edital).
-export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
+export function renderDossieDetalhe(root, app, topicoId, onVoltar, { onIrEdital, onIrDisciplina } = {}) {
   const { store } = app;
   const st = store.get();
   const dos = store.dossie(topicoId);
@@ -83,12 +82,6 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   const marc = store.marcacoesDoTopico(topicoId);
   // Revisão de tópico (curva do esquecimento) deste tópico, se agendada.
   const revTop = store.revisaoTopicoDe(topicoId);
-  const revLabel = (() => {
-    if (!revTop) return "Não agendada";
-    const m = { 1: "24h", 7: "7d", 15: "15d", 30: "30d", 60: "60d", 120: "120d" };
-    const venc = revTop.proxima <= todayISO();
-    return `${venc ? `${icone("bell")} ` : ""}${m[revTop.intervalo] || revTop.intervalo + "d"}`;
-  })();
 
   // ---- Cards do dossiê: cada um = um KPI clicável + a seção correspondente. A ordem e a
   // visibilidade são personalizáveis (store.ordemDossie/dossieOculta) e ficam SINCRONIZADAS
@@ -164,20 +157,25 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   // "Ocultar" agora RETRAI o conteúdo no lugar (título + funções continuam); não some.
   const retraida = (k) => store.dossieOculta(k);
 
-  // Faixa COMPACTA de stats (no lugar dos ~14 tiles): só o essencial — aproveitamento,
-  // questões feitas, tempo e nº de vezes estudado. Cada uma rola até a seção relacionada.
+  // A10 (Frente 73): os MESMOS cartões do painel da disciplina (scorecard/sc-pilar), sem repetir o
+  // número: aproveitamento com «8 de 12» embaixo, tempo estudado e último estudo. Cada cartão leva à
+  // seção relacionada.
   const vezesTop = st.sessoes.filter((s) => s.topicoId === topicoId);
   const nVezes = vezesTop.length;
   const ultimaData = vezesTop.reduce((m, s) => (s.data > m ? s.data : m), "");
-  const apClass = COR_CLS[apTop.cor] || "z";
-  const dstat = (val, label, sec, cls = "") =>
-    `<button class="dstat" data-action="ir-secao" data-sec="${sec}"><b class="${cls}">${val}</b><span>${label}</span></button>`;
-  const painelHTML = `<div class="dossie-stats">
-    ${dstat(apTop.feitas || 0, "Questões feitas", "questoes")}
-    ${dstat(aprov === null ? '<span class="sem-dado">Sem dado</span>' : aprov + "%", "Aproveitamento", "questoes", "ds-" + apClass)}
-    ${dstat(fmtTempo(dos.tempoSeg), "Tempo estudado", "sessoes")}
-    ${dstat(nVezes ? nVezes + "×" : "0", nVezes ? "Estudado · últ. " + fmtData(ultimaData) : "Nunca estudado", "sessoes")}
-  </div>`;
+  const apClass = apTop.cor && apTop.feitas >= APROV_MIN_COR ? `perf-${apTop.cor}` : "";
+  const cartao = ({ sec, ico, num, numCls = "", rot, sub, tip }) =>
+    `<button type="button" class="sc-pilar sc-pilar-ir" data-action="ir-secao" data-sec="${sec}" data-tip="${esc(tip)}">
+      <span class="kpi-ico">${icone(ico)}</span>
+      <span class="sc-num ${numCls}">${num}</span>
+      <span class="sc-rot">${rot}</span>
+      <span class="sc-sub">${sub}</span>
+    </button>`;
+  const painelHTML = `<section class="scorecard ddx-cards3">
+    ${cartao({ sec: "questoes", ico: ICO_MET.aproveitamento, num: aprov === null ? '<span class="sem-dado">Sem dado</span>' : aprov + "%", numCls: apClass, rot: "Aproveitamento", sub: apTop.feitas ? `${apTop.acertos} de ${plural(apTop.feitas, "questão", "questões")}` : "nenhuma questão respondida", tip: "Ver as questões deste tópico" })}
+    ${cartao({ sec: "sessoes", ico: ICO_MET.estudado, num: fmtTempo(dos.tempoSeg), rot: "Estudado", sub: nVezes ? `em ${plural(nVezes, "sessão", "sessões")}` : "nenhuma sessão ainda", tip: "Ver o histórico de sessões" })}
+    ${cartao({ sec: "sessoes", ico: "calendar", num: ultimaData ? fmtData(ultimaData) : '<span class="sem-dado">Nunca</span>', rot: "Último estudo", sub: revTop ? (revTop.proxima <= todayISO() ? "revisão do tópico vencida" : `próxima revisão em ${fmtData(revTop.proxima)}`) : "revisão não agendada", tip: "Ver o histórico de sessões" })}
+  </section>`;
 
   // Só as seções COM conteúdo (ou reveladas) e NÃO escondidas viram cards. As demais ficam
   // dobradas num "Adicionar ao dossiê" — acaba o paredão de "Nenhum registro". "Histórico de
@@ -196,15 +194,24 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     ? `<div class="dossie-add"><span class="dossie-add-lbl">Adicionar ao dossiê</span>${escondidas.map((k) => `<button class="dossie-add-chip" data-action="dossie-revelar" data-key="${k}">${icone("plus")} ${tituloDe(k)}</button>`).join("")}</div>`
     : "";
 
+  // M7 (Frente 73): «Perguntar ao Mentor» com o resumo deste tópico indo junto, pela etiqueta
+  // «Conversando sobre» do chat (o mesmo mecanismo da proposta do Mentor).
+  const menuTopo = menuMais({ rotulo: `Mais ações do tópico ${t.nome}`, itens: `<button class="menu-item" data-action="dossie-perguntar"><span class="menu-ico">${icone("message-square")}</span> Perguntar ao Mentor</button>
+      <button class="menu-item" data-action="add-link-top"><span class="menu-ico">${icone("link")}</span> Anexar link</button>
+      <button class="menu-item ddx-imprimir-menu" data-action="imprimir"><span class="menu-ico">${icone("printer")}</span> Imprimir</button>` });
   root.innerHTML = `
-    ${header(
-      t.nome,
-      disc ? disc.nome : "",
-      `${botaoImprimir()} <button class="btn btn-ghost btn-sm" data-action="voltar">← Todos os tópicos</button>`
-    )}
+    <div class="ddx-topo">
+      ${caminhoHTML([{ rotulo: "Edital", acao: "nav-edital", tip: "Voltar ao Edital" }, disc ? { rotulo: disc.nome, acao: "nav-disc", tip: "Abrir o painel da disciplina" } : null, { rotulo: t.nome }])}
+      <div class="ddx-titulo-linha">
+        ${checkConcluido({ on: !!t.concluido, rotulo: t.nome, acao: "concluir", classe: "ddx-titulo-chk" })}
+        <h1 class="ddx-titulo">${esc(t.nome)} ${dicaInfo("Pasta viva do tópico: tudo o que você reuniu sobre o assunto. Toque ou clique em qualquer item para abri-lo; a relevância é a mesma do Edital.", { assunto: "o dossiê do tópico" })}</h1>
+        <span class="spacer"></span>
+        ${botaoImprimir()}
+        ${menuTopo}
+      </div>
+    </div>
 
     <div class="dossie-acoes-topo">
-      <button class="chip ${t.concluido ? "on" : ""}" data-action="concluir" data-tip="${t.concluido ? "Tópico concluído. Toque para desmarcar." : "Marcar este tópico como concluído (já estudei)."}">${t.concluido ? `${icone("check")} Concluído` : "Concluir"}</button>
       <span class="ed-nivel dossie-rel">
         <span class="muted">Relevância:</span>
         ${relPillHTML(t)}
@@ -227,8 +234,6 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
           </div>`
         : ""
     }
-
-    <p class="muted small dossie-ajuda">Pasta viva do tópico: tudo o que você reuniu sobre o assunto. <b>Toque em qualquer item</b> para abri-lo; a <b>relevância</b> fica sincronizada com o Edital.</p>
 
     ${(() => {
       const maps = st.mapasMentais.filter((m) => m.topicoId === topicoId);
@@ -277,7 +282,10 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       imprimir(`Dossiê · ${t.nome}`, printDossieSelecionado(st, dos, secoes, sel, apTop.pct));
     },
     voltar: () => onVoltar && onVoltar(),
+    "nav-edital": () => (onIrEdital ? onIrEdital() : onVoltar && onVoltar()),
+    "nav-disc": () => (onIrDisciplina ? onIrDisciplina(t.disciplinaId) : onVoltar && onVoltar()),
     concluir: () => store.toggleTopicoConcluido(topicoId),
+    "dossie-perguntar": () => perguntarSobreTopico(app, topicoId),
     "alias-toggle": () => {
       aliasAberto = !aliasAberto;
       app.refresh();
@@ -377,6 +385,12 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
       ]);
       if (v) imprimir(`Flashcards · ${t.nome}`, printSecFlashcards(dos.flashcards, v === "com"));
     },
+    "sess-fase": async () => {
+      const v = await escolher("Mostrar as sessões de qual fase?", [{ value: "todas", label: "Todas", cls: !sessFiltroFase ? "btn-soft" : "btn-ghost" }, ...ORDEM_FASES.map((f) => ({ value: f, label: FASES[f].nome, cls: sessFiltroFase === f ? "btn-soft" : "btn-ghost" }))]);
+      if (!v) return;
+      sessFiltroFase = v === "todas" ? "" : v;
+      app.refresh();
+    },
     "sort-sess": (el) => {
       const col = el.getAttribute("data-col");
       if (sessSort.col === col) sessSort.dir = sessSort.dir === "asc" ? "desc" : "asc";
@@ -416,10 +430,6 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
     },
   });
 
-  root.querySelector("#sess-fase")?.addEventListener("change", (e) => {
-    sessFiltroFase = e.target.value;
-    app.refresh();
-  });
 
   // Relevância: sincronizada com o Edital (mesmo store.setRelevancia).
   // (F73: a pílula é um menu; a ação «rel-set» fica no bindActions abaixo.)
@@ -438,6 +448,58 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar) {
   // Blocos altos do dossiê: recolhe à altura padrão com "ver mais/menos" na tela.
   // (A impressão usa printDossieSelecionado e ignora isso: conteúdo sempre integral.)
   ativarRecolhiveis(root);
+}
+
+// M7 (Frente 73): o chat abre com a etiqueta «Conversando sobre: o tópico X». Enquanto ela estiver
+// ativa, o resumo do tópico (contas locais, sem IA) vai junto com cada mensagem; o × a tira.
+const LIMITE_RESUMO_TOPICO = 900;
+function resumoTopicoParaChat(store, topicoId) {
+  const st = store.get();
+  const dos = store.dossie(topicoId);
+  if (!dos) return "";
+  const t = dos.topico;
+  const disc = st.disciplinas.find((d) => d.id === t.disciplinaId);
+  const ap = store.aproveitamentoTopico(topicoId);
+  const sess = st.sessoes.filter((x) => x.topicoId === topicoId);
+  const ult = sess.reduce((m, x) => (x.data > m ? x.data : m), "");
+  const erros = store.cadernoErros().filter((e) => (e.manual ? e.topicoId : e.questao && e.questao.topicoId) === topicoId).length;
+  const rev = store.revisaoTopicoDe(topicoId);
+  const partes = [
+    `Tópico: ${t.nome}${disc ? ` (disciplina ${disc.nome})` : ""}.`,
+    `Relevância: ${relLabel(t) || "sem classificação"}. ${t.concluido ? "Marcado como concluído." : "Ainda não concluído."}`,
+    ap.feitas ? `Aproveitamento: ${ap.acertos} de ${ap.feitas} questões (${ap.pct}%).` : "Nenhuma questão respondida.",
+    sess.length ? `Estudado ${fmtTempo(dos.tempoSeg)} em ${sess.length} ${sess.length === 1 ? "sessão" : "sessões"}, a última em ${fmtData(ult)}.` : "Nenhuma sessão de estudo registrada.",
+    `Acervo: ${dos.documentos.length} materiais, ${dos.resumos.length} páginas do caderno, ${dos.questoes.length} questões, ${erros} no caderno de erros, ${dos.flashcards.length} flashcards.`,
+    (dos.aulas || []).length ? `Aulas do cursinho: ${dos.aulas.map((a) => a.nome).slice(0, 4).join("; ")}.` : "",
+    rev ? `Revisão do tópico: próxima em ${fmtData(rev.proxima)}.` : "",
+  ].filter(Boolean);
+  return partes.join(" ").slice(0, LIMITE_RESUMO_TOPICO);
+}
+function perguntarSobreTopico(app, topicoId) {
+  const { store } = app;
+  const t = store.get().topicos.find((x) => x.id === topicoId);
+  if (!t) return;
+  if (!app.conversarSobre) { if (app.perguntarNoChat) app.perguntarNoChat(); return; }
+  const destino = store.get().config.iaProvider === "gemini" ? "ao Google" : "à IA";
+  const chip = (q, rot, ico) => `<button class="chat-chip" data-q="${esc(q)}">${icone(ico)}<span>${esc(rot)}</span></button>`;
+  app.conversarSobre({
+    id: "dossie-topico",
+    rotulo: `o tópico ${t.nome}`,
+    envia: "o resumo do tópico",
+    resumo: () => resumoTopicoParaChat(store, topicoId),
+    limite: LIMITE_RESUMO_TOPICO,
+    saudacao: () => `<div class="chat-boas chat-ctx">
+      <p class="chat-ctx-t">Sobre ${esc(t.nome)}</p>
+      <p class="chat-ctx-p">Vejo o dossiê deste tópico: o seu aproveitamento, o tempo estudado e o que você já reuniu. Pergunte o que quiser sobre ele.</p>
+      <p class="chat-ctx-s">Perguntas comuns</p>
+      <div class="chat-sugestoes">
+        ${chip(`Por onde começo a estudar ${t.nome}?`, "Por onde começo?", "list-ordered")}
+        ${chip(`O que mais cai em prova sobre ${t.nome}?`, "O que mais cai?", "target")}
+        ${chip(`Monte uma revisão rápida de ${t.nome} com o que eu já tenho.`, "Revisão rápida", "repeat-2")}
+      </div>
+      <p class="chat-ctx-n">Enquanto a etiqueta estiver ativa, vão ${destino} com cada mensagem: a sua pergunta, as últimas mensagens, o panorama do seu estudo e este resumo do tópico (cerca de ${LIMITE_RESUMO_TOPICO} caracteres). Tire a etiqueta no × para parar de enviar o resumo.</p>
+    </div>`,
+  });
 }
 
 // Recolhe os corpos de seção muito altos a uma altura padrão, com botão "ver mais/menos".
@@ -492,21 +554,21 @@ function corpoIndicacoes(itens, tipo) {
 // Reordenar é SÓ pelo drag (grip); o menu tem Imprimir + Tirar do dossiê.
 function secaoWrap(card, key, retraida, prevKey, nextKey) {
   const printItem = card.print ? `<button class="menu-item" data-action="${card.print}"><span class="menu-ico">${icone("printer")}</span> Imprimir seção</button><div class="menu-sep"></div>` : "";
-  // Botões de reordenar por TOQUE (o arrastar do grip não funciona no celular). Só aparecem
-  // em telas sem hover (CSS .toque-reord); no desktop o arrastar segue intacto.
-  const reordToque = `<button class="lnk toque-reord" data-action="dossie-sobe" data-key="${key}" data-alvo="${prevKey || ""}" ${prevKey ? "" : "disabled"} data-tip="Subir" data-tip-pos="cima-dir">${icone("chevron-up")}</button>
-      <button class="lnk toque-reord" data-action="dossie-desce" data-key="${key}" data-alvo="${nextKey || ""}" ${nextKey ? "" : "disabled"} data-tip="Descer" data-tip-pos="cima-dir">${icone("chevron-down")}</button>`;
+  // A12 (Frente 73): subir e descer ficam no ··· da seção (servem no toque e no teclado); a seta só
+  // recolhe. No computador, o arrastar pelo grip continua.
+  const reord = (prevKey ? `<button class="menu-item" data-action="dossie-sobe" data-key="${key}" data-alvo="${prevKey}"><span class="menu-ico">${icone("arrow-up")}</span> Subir</button>` : "")
+    + (nextKey ? `<button class="menu-item" data-action="dossie-desce" data-key="${key}" data-alvo="${nextKey}"><span class="menu-ico">${icone("arrow-down")}</span> Descer</button>` : "");
   return `<section class="dossie-secao ${retraida ? "dossie-retraida" : ""}" data-sec="${key}" data-drag-id="${key}">
     <div class="dossie-secao-head">
       <span class="drag-grip" data-tip="Arraste para reordenar" aria-hidden="true">${icone("grip-vertical")}</span>
-      ${reordToque}
       <button class="dossie-sec-chev" data-action="dossie-retrair" data-key="${key}" aria-label="${retraida ? "Expandir seção" : "Retrair seção"}">${icone("chevron-down")}</button>
       <h4>${card.titulo}</h4>
       <span class="spacer"></span>
       <details class="doc-mais dossie-sec-mais">
-        <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Mais ações desta seção.">${icone("ellipsis")}</summary>
+        <summary class="ed-top-mais-sum" data-tip-pos="cima-dir" data-tip="Mais ações desta seção." aria-label="Mais ações da seção ${esc(card.titulo)}">${icone("ellipsis")}</summary>
         <div class="doc-mais-pop" role="menu">
           ${printItem}
+          ${reord ? reord + '<div class="menu-sep"></div>' : ""}
           <button class="menu-item" data-action="remover-do-dossie" data-key="${key}"><span class="menu-ico">${icone("minus")}</span> Tirar do dossiê</button>
         </div>
       </details>
@@ -696,13 +758,9 @@ function sessoesSecaoHTML(st, dos, retraida) {
       </table>
       </div>`;
   const contagem = total ? ` <span class="muted small">(${sessoes.length}${sessFiltroFase ? ` de ${total}` : ""})</span>` : "";
+  // N19 (Frente 73): o campo de escolha do app no lugar do <select> nativo.
   const faseSel = total
-    ? `<label class="inline small sess-fase-sel">Fase
-        <select id="sess-fase">
-          <option value="">Todas</option>
-          ${ORDEM_FASES.map((f) => `<option value="${f}" ${sessFiltroFase === f ? "selected" : ""}>${FASES[f].nome}</option>`).join("")}
-        </select>
-      </label>`
+    ? campoEscolhaHTML({ acao: "sess-fase", texto: `Fase: ${sessFiltroFase && FASES[sessFiltroFase] ? FASES[sessFiltroFase].nome : "Todas"}`, dados: {} }).replace('class="campo-escolha', 'class="campo-escolha sess-fase-campo')
     : "";
   const printBtn = `<button class="lnk dossie-print" data-action="print-sessoes" data-tip-pos="cima-dir" data-tip="Imprimir esta seção">${iconImprimir}</button>`;
   return `<section class="dossie-secao dossie-sessoes ${retraida ? "dossie-retraida" : ""}" data-sec="sessoes">
@@ -883,28 +941,22 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
     .filter((s) => tops.some((t) => t.id === s.topicoId))
     .sort((a, b) => (a.data < b.data ? 1 : -1))
     .slice(0, 6);
+  const cob = store.coberturaDeTopicos(tops);
 
-  const linhaTopico = (i) => {
-    const p = ddxPerf(store, i.aprov, i.nTent);
-    const rel = relLabel(i.t);
-    const relTip = (i.t.peso || 0) > 0 ? ` data-tip="Incidência: ${i.t.peso}%"` : "";
-    const corAnel = { ruim: "var(--danger)", regular: "var(--warn)", bom: "var(--success)" }[i.ap.cor] || "var(--muted)";
-    // N1: o % aparece desde a 1ª questão (como no resto da tela); abaixo do mínimo, sem cor.
-    const meio =
-      i.aprov === null
-        ? `<span class="muted small">${i.nQ ? `${plural(i.nQ, "questão à espera", "questões à espera")}` : "não praticado"}</span>`
-        : `<span data-tip="${aprovTip(i.ap)}">${progressRing(i.aprov, { size: 42, stroke: 5, cor: corAnel })}</span>`;
-    return `
-      <button class="ddx-linha ${p.banda}" data-action="ddx-topico" data-id="${i.t.id}">
-        <div class="ddx-linha-nome">${i.t.concluido ? `${icone("check")} ` : ""}${esc(i.t.nome)}${rel ? ` <span class="dossie-card-rel"${relTip}>${esc(rel)}</span>` : ""}</div>
-        <div class="ddx-linha-meio">${meio}</div>
-        <div class="ddx-linha-stats muted small">
-          <span data-tip="tempo estudado">${icone("clock-3")} ${fmtTempo(i.tempoSeg)}</span>
-          <span data-tip="último estudo">${i.ultimo ? fmtData(i.ultimo) : "Ainda não"}</span>
-          <span class="ddx-chev">${icone("chevron-right")}</span>
-        </div>
-      </button>`;
+  // A14 (Frente 73): a LINHA COMUM do Edital (✓, nome que abre o dossiê, relevância editável e o
+  // aproveitamento), com o anel de 20 px à direita só aqui, onde o desempenho é o assunto.
+  const linhaTop = (i) => {
+    const anel = i.aprov === null ? "" : anelMini(i.aprov, { tamanho: 20, traco: 3, cor: i.ap.cor || "na" });
+    const detalhe = [`${fmtTempo(i.tempoSeg)} estudados`, i.ultimo ? `último estudo em ${fmtData(i.ultimo)}` : "ainda não estudado", i.aprov === null && i.nQ ? plural(i.nQ, "questão à espera", "questões à espera") : ""].filter(Boolean).join(" · ");
+    return linhaTopicoComum({
+      id: i.t.id, nome: i.t.nome, tipNome: "Abrir o dossiê deste tópico", acaoNome: "ddx-topico", dadosNome: { id: i.t.id }, abreDossie: true,
+      detalhe: esc(detalhe), concluido: !!i.t.concluido,
+      check: checkConcluido({ on: !!i.t.concluido, rotulo: i.t.nome, acao: "done-top", dados: { id: i.t.id } }),
+      dados: `<span class="ed-d-rel">${relPillHTML(i.t)}</span><span class="ed-d-num ed-d-ap ddx-ap">${anel}${apSeloHTML(i.ap)}</span>`,
+    });
   };
+  const ORD_PAINEL = [{ v: "relevancia", nome: "Relevância", tip: "Mais relevantes primeiro" }, { v: "desempenho", nome: "Desempenho", tip: "Piores aproveitamentos primeiro" }, { v: "tempo", nome: "Tempo", tip: "Menos estudados primeiro" }];
+  const ordAtual = ORD_PAINEL.find((o) => o.v === ddxOrd) || ORD_PAINEL[0];
 
   // Guarda: os KPIs contam 0→N só ao ENTRAR na disciplina; ao reordenar/gerar análise
   // exibem o valor final estático (evita re-animar a cada re-render).
@@ -918,59 +970,46 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
       : "";
 
   root.innerHTML = `
-    <div class="ddx-head">
-      <button class="btn btn-ghost btn-sm" data-action="ddx-voltar">← Edital</button>
-      <div class="ddx-head-tit">
-        <h1>${esc(d.nome)}</h1>
-        <div class="ddx-head-chips">
-          <span class="chip chip-count" style="cursor:default">${linha.cobertura}% do edital</span>
-          <span class="chip" style="cursor:default">${plural(tops.length, "tópico", "tópicos")}</span>
-          <span class="chip" style="cursor:default">${plural(linha.totalTentativas, "questão resolvida", "questões resolvidas")}</span>
-          ${chipsLacunas}
-        </div>
+    <div class="ddx-topo">
+      ${caminhoHTML([{ rotulo: "Edital", acao: "ddx-voltar", tip: "Voltar ao Edital" }, { rotulo: d.nome }])}
+      <div class="ddx-titulo-linha">
+        <h1 class="ddx-titulo">${esc(d.nome)}</h1>
+        <span class="spacer"></span>
+        <button class="btn btn-ia btn-sm" data-action="ddx-explicar" data-tip="O Mentor lê seus números desta disciplina e explica onde focar.">${icone("sparkles")} Explicar meu desempenho</button>
       </div>
-      <span class="spacer"></span>
-      <button class="btn btn-ia btn-sm" data-action="ddx-explicar" data-tip="O Mentor lê seus números desta disciplina e explica onde focar.">${icone("sparkles")} Explicar meu desempenho</button>
+      ${chipsLacunas ? `<div class="ddx-head-chips">${chipsLacunas}</div>` : ""}
     </div>
 
-    <section class="scorecard stagger">
+    <section class="scorecard ddx-cards3 stagger">
       <div class="sc-pilar">
-        <span class="kpi-ico">${icone("target")}</span>
+        <span class="kpi-ico">${icone(ICO_MET.aproveitamento)}</span>
         <span class="sc-num ${kpiPerf.cls}" ${linha.percentAcerto === null || !ddxAnima ? "" : `data-count="${linha.percentAcerto}" data-suf="%"`}>${linha.percentAcerto === null ? '<span class="sem-dado">Sem dado</span>' : linha.percentAcerto + "%"}</span>
         <span class="sc-rot">Aproveitamento ${defMetrica("aproveitamento")}</span>
+        <span class="sc-sub">${linha.totalTentativas ? `${linha.acertos || 0} de ${plural(linha.totalTentativas, "questão", "questões")}` : "nenhuma questão respondida"}</span>
       </div>
       <div class="sc-pilar">
-        <span class="kpi-ico">${icone("list-checks")}</span>
-        <span class="sc-num" ${ddxAnima ? `data-count="${linha.cobertura}" data-suf="%"` : ""}>${linha.cobertura}%</span>
-        <span class="sc-rot">Cobertura ${defMetrica("cobertura")}</span>
+        <span class="kpi-ico">${icone(ICO_MET.concluidos)}</span>
+        <span class="sc-num">${cob.concluidos}/${cob.total}</span>
+        <span class="sc-rot">Concluídos ${defMetrica("concluidos")}</span>
+        <span class="sc-sub">${cob.total ? Math.round((cob.concluidos / cob.total) * 100) : 0}% dos tópicos${cob.foraNaoCai ? ` · ${cob.foraNaoCai} Não cai fora da conta` : ""}</span>
       </div>
-      <div class="sc-pilar" data-tip="Tempo total em foco nesta disciplina.">
-        <span class="kpi-ico">${icone("clock-3")}</span>
+      <div class="sc-pilar">
+        <span class="kpi-ico">${icone(ICO_MET.estudado)}</span>
         <span class="sc-num">${_fmtTC(linha.tempoSeg || 0)}</span>
-        <span class="sc-rot">Tempo total</span>
-      </div>
-      <div class="sc-pilar" data-tip="Acertos / questões resolvidas.">
-        <span class="kpi-ico">${icone("check-check")}</span>
-        <span class="sc-num">${linha.acertos || 0}/${linha.totalTentativas || 0}</span>
-        <span class="sc-rot">Acertos</span>
+        <span class="sc-rot">Estudado ${defMetrica("estudado")}</span>
+        <span class="sc-sub">${sessDisc.length ? `última sessão em ${fmtData(sessDisc[0].data)}` : "nenhuma sessão ainda"}</span>
       </div>
     </section>
 
     <div id="ddx-analise-slot">${analiseHTML}</div>
 
-    <section class="card" data-reveal>
-      <div class="plano-h" style="margin-bottom:10px">
-        <h2>${icone("target")} Desempenho por tópico</h2>
-        <span class="sp"></span>
-        <div class="seg" role="tablist">
-          <button class="${ddxOrd === "relevancia" ? "on" : ""}" data-action="ddx-ord" data-ord="relevancia" data-tip="Mais relevantes primeiro.">Relevância</button>
-          <button class="${ddxOrd === "desempenho" ? "on" : ""}" data-action="ddx-ord" data-ord="desempenho" data-tip="Piores aproveitamentos primeiro.">Desempenho</button>
-          <button class="${ddxOrd === "tempo" ? "on" : ""}" data-action="ddx-ord" data-ord="tempo" data-tip="Menos estudados primeiro.">Tempo</button>
-        </div>
+    <section class="card ddx-painel-tops" data-reveal>
+      <div class="plano-h ddx-sec-h">
+        <h2>${icone(ICO_MET.aproveitamento)} Desempenho por tópico ${dicaInfo("Sem questões suficientes o tópico fica neutro: a cor do aproveitamento só vale com prática. O nome abre o dossiê do tópico.", { assunto: "o desempenho por tópico" })}</h2>
       </div>
-      <p class="muted small u-m-0 u-mb-12">Sem questões suficientes o tópico fica <b>neutro</b> (a régua só vale com prática). Abre a pasta viva do tópico.</p>
-      <div class="ddx-lista stagger">
-        ${ordenado.length ? ordenado.map(linhaTopico).join("") : `<p class="muted">Sem tópicos nesta disciplina.</p>`}
+      ${barraControles({ classe: "ddx-barra-painel", esquerda: campoEscolhaHTML({ acao: "ddx-ordenar", texto: `Ordenar: ${ordAtual.nome}` }) })}
+      <div class="ed-lista ddx-painel-lista">
+        ${ordenado.length ? ordenado.map(linhaTop).join("") : `<p class="muted">Sem tópicos nesta disciplina.</p>`}
       </div>
     </section>
 
@@ -989,13 +1028,17 @@ export function renderDossieDisciplina(root, app, discId, { onVoltar, onAbrirTop
       }
     </section>`;
 
+  ligarAdiados(root); // menus da pílula e do ··· montados ao abrir
+  ligarTecladoLista(root);
   bindActions(root, {
     "ddx-voltar": () => onVoltar && onVoltar(),
     "ddx-topico": (el) => onAbrirTopico && onAbrirTopico(el.getAttribute("data-id")),
-    "ddx-ord": (el) => {
-      ddxOrd = el.getAttribute("data-ord");
-      app.refresh();
+    "ddx-ordenar": async () => {
+      const v = await escolher("Ordenar os tópicos", ORD_PAINEL.map((o) => ({ value: o.v, label: o.nome, cls: o.v === ddxOrd ? "btn-soft" : "btn-ghost" })));
+      if (v && v !== ddxOrd) { ddxOrd = v; app.refresh(); }
     },
+    "done-top": (el) => { store.toggleTopicoConcluido(el.getAttribute("data-id")); },
+    "rel-set": (el) => { el.closest("details")?.removeAttribute("open"); aplicarRelNamed(store, el.getAttribute("data-id"), el.getAttribute("data-v")); },
     "ddx-explicar": async (el) => {
       if (!_iaOn(st.config)) return toast("Conecte uma IA em Configurações para a análise do Mentor.", "erro");
       el.disabled = true;
