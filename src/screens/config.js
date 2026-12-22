@@ -421,7 +421,7 @@ export default function renderConfig(root, app) {
         <input id="cfg-revtop" type="checkbox" ${cfg.revisaoTopicoAuto ? "checked" : ""} />
         <span>Agendar revisão dos tópicos que eu estudar (curva 24h · 7d · 30d...)</span>
       </label>
-      <p class="muted small u-m-0 u-mt-8">Cada sessão de <b>Estudo</b> de um tópico entra na curva do esquecimento. No registro da sessão você pode desmarcar caso não queira agendar. As revisões aparecem na tela <b>Revisão de Tópicos</b> e no Hoje.</p>
+      <p class="muted small u-m-0 u-mt-8">Cada sessão de <b>Estudo</b> de um tópico entra na curva do esquecimento. No registro da sessão você pode desmarcar caso não queira agendar. As revisões aparecem na <b>Central de Revisões</b> e no Hoje.</p>
     </section>
 
     <section class="card">
@@ -474,7 +474,7 @@ export default function renderConfig(root, app) {
       <p class="muted small">${AJUDA_IA[cfg.iaProvider] || ""}</p>
       <label class="cfg-opcao small">
         <input id="cfg-mentor-auto" type="checkbox" ${cfg.mentorAutoSemanal !== false ? "checked" : ""} />
-        <span>Deixar o <b>Mentor IA</b> agir sozinho: <b>analisar o seu progresso</b> uma vez por dia, quando você entra no app, e <b>explicar o resumo da semana</b> no Progresso. Desmarque para fazer isso só quando você pedir.</span>
+        <span>Deixar o <b>Mentor IA</b> agir sozinho: <b>analisar o seu progresso</b> uma vez por dia, quando você entra no app, e <b>explicar o resumo da semana</b> no Acompanhamento. Desmarque para fazer isso só quando você pedir.</span>
       </label>
       <label class="cfg-opcao small">
         <input id="cfg-coment-auto" type="checkbox" ${cfg.comentarioAutoErro !== false ? "checked" : ""} />

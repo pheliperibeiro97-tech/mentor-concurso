@@ -178,7 +178,7 @@ export default function renderFlashcards(root, app) {
     <div class="barra-acoes">
       <button class="btn btn-ia btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${icone("sparkles")} Gerar com IA</button>
       <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">Criar flashcards</button>
-      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações: usa o filtro atual. Espaço vira, 1 a 4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
+      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar no modo foco, sem distrações: usa o filtro atual. Espaço vira, 1 a 4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="toggle-lista" data-tip-pos="cima-dir" data-tip="Lista todos os seus flashcards em tabela.">${mostrarLista ? "Ocultar lista" : "Ver todos"}</button>
       <details class="doc-mais">

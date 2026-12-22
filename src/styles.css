@@ -11635,3 +11635,7 @@ button.sc-pilar:hover { background: var(--surface-2); }
   .ed-l-det .ed-det-btn, .ed-l-det .ed-chip-aula { position: relative; }
   .ed-l-det .ed-det-btn::after, .ed-l-det .ed-chip-aula::after { content: ""; position: absolute; inset: -3px 0; }
 }
+
+/* Frente 74: telas de estudo, revisão, prática e Configurações */
+/* E0 (§5): histórico da Escrita abre com as 10 mais recentes. */
+.cor-hist-mais { display: flex; justify-content: center; margin: 8px 0 4px; }

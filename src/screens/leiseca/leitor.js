@@ -634,7 +634,7 @@ export function abrirMarcarLidoBloco(app, store, lista, norma) {
 // Catálogo de botões da barra do leitor. NAV = navegação de leitura (padrão fixados);
 // AÇÕES = ficam sempre no menu ⋯ (Opções) e podem ser fixados na barra via "Personalizar".
 const LER_NAV_DEF = [
-  { k: "foco", ic: "book-open", lbl: "Foco", act: "ler-foco-modo", def: true, foco: true, tip: "Leitura em foco (tela cheia)" },
+  { k: "foco", ic: "book-open", lbl: "Foco", act: "ler-foco-modo", def: true, foco: true, tip: "Leitura no modo foco" },
   { k: "sumario", ic: "list-tree", lbl: "Sumário", act: "ler-indice", def: true, tip: "Sumário: recolher tudo e ver o índice" },
   { k: "aa", ic: "type", lbl: "Aparência (Aa)", def: true, popover: true, tip: "Aparência da leitura (fonte, tamanho, tema)" },
 ];
@@ -918,7 +918,7 @@ export function renderLeiComMarcas(rawTexto, marcas, opts = {}) {
 // não ficam aqui — este menu cuida de foco/estudo/revisão/nota/temas/editar/remover.
 function menuArtigoHTML(i, tipo) {
   return [
-    i.texto ? `<button class="lnk" data-action="ler-foco-art" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura em foco (tela cheia) neste artigo.">${icone("book-open")} Ler em foco</button>` : "",
+    i.texto ? `<button class="lnk" data-action="ler-foco-art" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura no modo foco neste artigo.">${icone("book-open")} Ler em foco</button>` : "",
     i.texto ? `<button class="lnk" data-action="estudar-artigo" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Certo/Errado só deste artigo: testa a letra (certo/errado).">${icone("repeat-2")} Estudar este artigo</button>` : "",
     i.texto ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas nos prazos e nas palavras que decidem a questão, continuação de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
     i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}">${icone("brain")} Marcar para revisar</button>` : "",
@@ -1131,7 +1131,7 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   // Menu "⋯" LEAN: só organizar/gerenciar (nada de treino/geração — isso é da aba Estudar).
   // Na juris, "Ler em foco" e "Marcar para revisar" já vivem no menu "Estudar" → não repetir aqui.
   const menu = [
-    i.texto && tipo !== "juris" ? `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura em foco (tela cheia) neste item.">${icone("book-open")} Ler em foco</button>` : "",
+    i.texto && tipo !== "juris" ? `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura no modo foco neste item.">${icone("book-open")} Ler em foco</button>` : "",
     i.fonteUrl ? `<button class="lnk" data-action="abrir-fonte" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir na fonte oficial (Planalto).">${icone("external-link")} Abrir no site oficial</button>` : "",
     i.texto && !i.revogado ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas, continuar de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
     i.texto && !i.promovido ? `<button class="lnk" data-action="promover-mem" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Entra na revisão espaçada (curva do esquecimento): aparece na hora certa no Revisar. Não estuda agora; só agenda.">${icone("brain")} Marcar para revisar</button>` : "",
@@ -1162,7 +1162,7 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
             <button class="lnk" data-action="card-ce" data-id="${i.id}" data-tip="${iaOn ? "Gerar Certo/Errado desta tese (você escolhe quantidade e nível) e treinar agora." : "Conecte a IA (Configurações) para gerar."}">${icone("check")} Certo/Errado</button>
             <button class="lnk" data-action="card-flash" data-id="${i.id}" data-tip="${iaOn ? "Gerar flashcards desta tese (você escolhe quantidade e nível)." : "Conecte a IA para gerar."}">${icone("layers")} Flashcard</button>
             <button class="lnk" data-action="card-questoes" data-id="${i.id}" data-tip="${iaOn ? "Gerar questões de múltipla escolha desta tese (você escolhe quantidade e nível)." : "Conecte a IA para gerar."}">${icone("list-checks")} Questões</button>
-            <button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip="Ler em foco (tela cheia).">${icone("book-open")} Foco</button>
+            <button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip="Ler no modo foco.">${icone("book-open")} Foco</button>
           </div>
         </details>
       </div>`

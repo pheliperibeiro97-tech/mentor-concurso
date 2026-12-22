@@ -202,7 +202,7 @@ function renderTreino(root, app, formato) {
     <div class="barra-acoes">
       ${addQuestoesBotaoHTML(s.addState.aberto, formato)}
       <button class="btn btn-ia btn-sm" data-action="pr-gerar" data-tip="A IA cria ${formato === "ce" ? "itens Certo/Errado" : "questões"} a partir de um material ou de várias fontes${s.filtroTop.sel.length === 1 ? " (já com o tópico do filtro)" : ""}.">${icone("sparkles")} Gerar com IA</button>
-      ${nPraticar ? "" : `<button class="btn btn-sm fc-foco-btn" data-action="entrar-foco" ${questoes.length ? "" : "disabled"} data-tip="Resolver uma a uma, em tela cheia, sem distração (respeita o filtro atual).">${icone("expand")} Modo foco</button>`}
+      ${nPraticar ? "" : `<button class="btn btn-sm fc-foco-btn" data-action="entrar-foco" ${questoes.length ? "" : "disabled"} data-tip="Resolver uma a uma, no modo foco, sem distração (respeita o filtro atual).">${icone("expand")} Modo foco</button>`}
       <button class="btn btn-sm btn-treinar" data-action="treinar-erradas" ${nErradas ? "" : "disabled"} data-tip="Refaz, em branco, todas as que você errou. Cada uma sai da lista quando você acerta.">Treinar erros (<span class="num">${nErradas}</span>)</button>
       <span class="spacer"></span>
       <details class="doc-mais prat-mais">

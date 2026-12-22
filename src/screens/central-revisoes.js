@@ -186,7 +186,7 @@ export default function renderCentralRevisoes(root, app) {
     </section>
 
     ${pendentesFoco.length ? `<div class="rev-foco-cta">
-      <button class="btn fc-foco-btn" data-action="rev-foco-tudo" data-tip="Revise tudo de hoje em sequência, em tela cheia. Ao final, emendamos os flashcards.">${icone("expand")} Revisar tudo em foco <span class="rev-foco-n">${pendentesFoco.length}</span></button>
+      <button class="btn fc-foco-btn" data-action="rev-foco-tudo" data-tip="Revise tudo de hoje em sequência, no modo foco. Ao final, emendamos os flashcards.">${icone("expand")} Revisar tudo em foco <span class="rev-foco-n">${pendentesFoco.length}</span></button>
     </div>` : ""}
 
     <section class="card rev-filtros">
@@ -536,7 +536,7 @@ function revConclusaoHTML(feitas, total) {
       <h2>Revisões em dia</h2>
       <p class="muted">Você concluiu <b>${feitas}</b> de ${total} ${total === 1 ? "revisão" : "revisões"} nesta sessão.</p>
       <div class="fq-conclusao-acoes">
-        ${fc ? `<button class="btn btn-primary btn-lg" data-action="rev-foco-flashcards" data-tip="Emenda a revisão de flashcards em tela cheia: fecha o dia num funil só.">${icone("layers")} Continuar com ${fc} ${fc === 1 ? "flashcard" : "flashcards"}</button>` : ""}
+        ${fc ? `<button class="btn btn-primary btn-lg" data-action="rev-foco-flashcards" data-tip="Emenda a revisão de flashcards no modo foco: fecha o dia num funil só.">${icone("layers")} Continuar com ${fc} ${fc === 1 ? "flashcard" : "flashcards"}</button>` : ""}
         ${feitas ? `<button class="btn btn-soft btn-lg" data-action="rev-foco-registrar" data-tip="Lança o tempo desta sessão de revisão (usa o cronômetro do foco).">${icone("clock-3")} Registrar tempo</button>` : ""}
         <button class="btn ${fc ? "btn-ghost" : "btn-primary"} btn-lg" data-action="sair-foco">${icone("check")} Concluir</button>
       </div>

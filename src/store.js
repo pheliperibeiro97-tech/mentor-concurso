@@ -3582,11 +3582,13 @@ export const store = {
         if (mesmo()) await this._procurarRetificacaoFundo(cfg, mesmo, vez);
         if (mesmo()) {
           const antesRep = this._repetidosPendentes().length;
-          await this._conferirRepetidosFundo(cfg, mesmo, vez);
+          const cedeu = await this._conferirRepetidosFundo(cfg, mesmo, vez);
           const depoisRep = this._repetidosPendentes().length;
           // M3: a fase confere todos os pares; se a IA deixou algum sem veredito e a rodada andou, uma rodada a
           // mais tenta esses (cada rodada resolve ao menos um, então termina).
-          if (depoisRep && depoisRep < antesRep) maisRepetidos = true;
+          // F74 (N4 da F73): a fase cedeu a vez a outro trabalho (prova importada, material novo): a rodada
+          // seguinte faz esse trabalho primeiro e depois continua os pares de onde parou.
+          if (depoisRep && (cedeu || depoisRep < antesRep)) maisRepetidos = true;
         }
       }
       if (mesmo()) {
@@ -3750,29 +3752,57 @@ export const store = {
     const vistos = new Set((state.mentorRepetidos || []).map((r) => r.id));
     return this.candidatosRepetidos().filter((c) => !vistos.has(c.id));
   },
+  // F74 (N4 da F73): há outro trabalho de fundo esperando? (questões de prova sem classificar, estatística a ler,
+  // material cujo conteúdo não desceu, vínculo suspeito sem conferir). A fase longa dos repetidos cede a vez a ele.
+  _outroTrabalhoDeFundo() {
+    if ((state.questoes || []).some((q) => q.provaId && q.enunciado && !q.topicoId && q.topicoSugerido === undefined)) return true;
+    if ((state.relEstatisticas || []).some((e) => e.pendente && !estatLendo.has(e.id))) return true;
+    if ((state.documentos || []).some((d) => this.conteudoPendente(d))) return true;
+    if (suspeitos.lista && suspeitos.lista.length) { const cache = lerVincIA(); if (suspeitos.lista.some((v) => !cache[hashVinc(v)])) return true; }
+    return false;
+  },
+  // Devolve true quando parou para ceder a vez (o que já foi conferido fica gravado; a rodada seguinte continua).
   async _conferirRepetidosFundo(cfg, mesmo, vez) {
     // Todos os pendentes na mesma fase, os mais parecidos primeiro, 20 por pedido no ritmo do plano grátis;
     // o progresso mostra o total real (reauditoria F73, N3: antes eram rodadas de 200 encadeadas, cada uma
     // refazendo todas as fases e recomeçando a contagem).
-    const pend = this._repetidosPendentes();
-    if (!pend.length) return;
-    const porId = new Map(state.topicos.map((t) => [t.id, t]));
-    const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };
+    let base = this.candidatosRepetidos();
+    let pend = this._repetidosPendentes();
+    if (!pend.length) return false;
     relMentor.fase = "repetidos"; relMentor.total = pend.length; relMentor.feito = 0; avisarRelMentor();
-    for (const lote of lotes(pend, 20)) {
-      if (!mesmo()) return;
+    while (pend.length) {
+      if (!mesmo()) return false;
+      // F74 (N4): a cada pedido, ver se outro trabalho chegou (prova importada no meio da fase, material novo).
+      if (this._outroTrabalhoDeFundo()) return true;
+      // Os tópicos mudaram no meio da fase (renomeado, apagado, novo): a lista de pares é refeita, e o nome que
+      // vai à IA é o de agora, não o do começo da fase.
+      if (this.candidatosRepetidos() !== base) {
+        base = this.candidatosRepetidos();
+        pend = this._repetidosPendentes();
+        relMentor.total = relMentor.feito + pend.length;
+        if (!pend.length) break;
+      }
+      const lote = pend.slice(0, 20);
+      const porId = new Map(state.topicos.map((t) => [t.id, t]));
+      const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };
       await vez();
+      if (!mesmo()) return false;
+      if (this.candidatosRepetidos() !== base) continue; // mudou durante a espera: refaz a lista antes de pedir
       const r = await iaProv.conferirRepetidos(cfg, { pares: lote.map((c) => ({ a: nome(c.a), b: nome(c.b) })) });
-      if (!mesmo()) return;
+      if (!mesmo()) return false;
       if (!state.mentorRepetidos) state.mentorRepetidos = [];
+      const vivos = new Set(state.topicos.map((t) => t.id));
       lote.forEach((c, i) => {
         const x = r.find((y) => Number(y.p) === i + 1);
         const v = x && ["sim", "nao", "incerto"].includes(x.v) ? x.v : null;
-        if (v) state.mentorRepetidos.push({ id: c.id, a: c.a, b: c.b, ia: v, em: nowISO() });
+        // Tópico apagado enquanto a IA respondia: o par não é gravado (a lista nova não o tem).
+        if (v && vivos.has(c.a) && vivos.has(c.b)) state.mentorRepetidos.push({ id: c.id, a: c.a, b: c.b, ia: v, em: nowISO() });
       });
       relMentor.feito += lote.length;
       commit({ fundo: true }); avisarRelMentor();
+      pend = pend.slice(20);
     }
+    return false;
   },
   // O par que a faixa mostra agora (o mais antigo confirmado e ainda sem resposta) e quantos há.
   avisoRepetidos() {
@@ -6370,7 +6400,10 @@ export const store = {
     q.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
     q.comentarioIA.conferencia = { status: "conferindo" };
     if (!ce && !temPorques && Array.isArray(r.porques)) q.porques = r.porques;
-    commit();
+    // F74 (pendência da F73): grava sem redesenhar o app inteiro. Quem mostra o comentário troca só o bloco da
+    // questão (pos-resposta.js, atualizarComentarioNaTela); antes, o comentário que chegava em segundo plano
+    // redesenhava a Prática e fechava o ··· aberto.
+    commit({ soLocal: true });
     this._conferirComentario(q.id, q.comentarioIA);
     return q.comentarioIA;
   },
@@ -6388,8 +6421,8 @@ export const store = {
     const q = state.questoes.find((x) => x.id === questaoId);
     if (!q || q.comentarioIA !== coment) return; // comentou de novo ou a questão mudou: esta conferência perdeu o objeto
     if (conf) q.comentarioIA.conferencia = conf; else delete q.comentarioIA.conferencia;
-    commit();
-    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo: "questao", id: questaoId, origem: "conferencia" } }));
+    commit({ soLocal: true });
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo: "questao", id: questaoId, origem: "comentario-conf" } }));
   },
   // Sua anotação (Onda 3a, A-2/D4): campo próprio, separado da pergunta à IA; aparece no Caderno de Erros.
   setAnotacaoQuestao(questaoId, texto) {
@@ -10141,6 +10174,19 @@ export const store = {
 
   // ---------- redações / correção de texto ----------
   // Reúne e sanitiza (cadeia D5) os materiais locais vinculados a um tópico para apoio da discursiva.
+  // F74 E0 (§5): quantos materiais estão ligados ao tópico, sem limpar o texto. A tela Escrita mostra a frase
+  // «N materiais vinculados» ao entrar; a limpeza pesada fica para materiaisDoTopicoParaDiscursiva, na geração.
+  contarMateriaisDoTopico(topicoId) {
+    if (!topicoId) return { qtdFontes: 0 };
+    let n = 0;
+    for (const d of state.documentos || []) {
+      const ligado = d.topicoId === topicoId || (Array.isArray(d.topicoIds) && d.topicoIds.includes(topicoId));
+      if (ligado && !this.conteudoPendente(d) && (d.texto || "").trim()) n++;
+    }
+    for (const r of state.resumos || []) if (r.topicoId === topicoId && (r.conteudoHTML || "").trim()) n++;
+    for (const ind of state.indicacoes || []) if (ind.topicoId === topicoId && (ind.texto || "").trim()) n++;
+    return { qtdFontes: n };
+  },
   materiaisDoTopicoParaDiscursiva(topicoId) {
     if (!topicoId) return { texto: "", qtdFontes: 0, titulos: [] };
     const nomesConc = (state.concursos || []).flatMap((c) => [c.nome, c.banca, c.orgao].filter(Boolean));

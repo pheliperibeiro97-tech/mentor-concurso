@@ -58,7 +58,7 @@ export const GUIA = [
       <ul>
         <li><b>Pontos de atenção</b> (offline): cobertura baixa, aproveitamento abaixo da meta, flashcards/erros acumulados, revisões vencidas; cada ponto tem um botão que leva à tela certa.</li>
         <li><b>Análise com IA</b>: sugere um <b>mix</b> para aprovar: metas, flashcards, questões, resumos e leituras de lei/jurisprudência.</li>
-        <li><b>Análise automática</b>: com a IA conectada, roda sozinha uma vez por dia, quando você entra no app, e explica o resumo da semana no Progresso; desligue em Configurações → IA.</li>
+        <li><b>Análise automática</b>: com a IA conectada, roda sozinha uma vez por dia, quando você entra no app, e explica o resumo da semana no Acompanhamento; desligue em Configurações → IA.</li>
         <li><b>KPIs clicáveis</b> e a indicação de há quanto tempo você não analisa.</li>
       </ul>
       <p>Diferença para o Planejamento: o Cronograma monta tarefas <b>datadas</b>; a Análise lê o progresso e propõe um mix para aprovar.</p>` },
@@ -98,7 +98,7 @@ export const GUIA = [
       <p>Telas gêmeas, cada uma com <b>três abas</b>: pense nelas como verbos: <b>Ler</b> (a letra), <b>Estudar</b> (praticar) e <b>Metas</b> (planejar).</p>
       <ul>
         <li><b>Ler</b>: a lista com o texto dos dispositivos. Para <b>grifar, selecione o trecho</b>: um menu flutuante aparece com as cores, comentar, copiar e perguntar à IA (não há painel de pincéis). A barra do leitor <b>se oculta ao rolar</b>, sobrando tela para o texto. O botão de estrela marca <b>"O que mais cai"</b> (incidência), que vira mini-barra no próprio artigo. No menu <b>⋯</b> de cada item: ler em foco, abrir na fonte oficial, marcar para revisar, editar, revogar/cancelar e remover.</li>
-        <li><b>Estudar</b>: lançador em tela cheia: <b>Certo/Errado</b> (na lei, com diff colorido), <b>Completar a letra</b> (lacunas), <b>Revisar o que vence</b> e <b>Refazer meus erros</b>; na jurisprudência, também a <b>Súmula-duelo</b> (número ou tribunal trocado). Escolha o escopo (tudo ou o que mais cai); <b>começa com um toque</b> no padrão e em <b>Opções…</b> você ajusta quantidade e dificuldade: dá ainda para gerar flashcards e questões do escopo.</li>
+        <li><b>Estudar</b>: lançador no modo foco: <b>Certo/Errado</b> (na lei, com diff colorido), <b>Completar a letra</b> (lacunas), <b>Revisar o que vence</b> e <b>Refazer meus erros</b>; na jurisprudência, também a <b>Súmula-duelo</b> (número ou tribunal trocado). Escolha o escopo (tudo ou o que mais cai); <b>começa com um toque</b> no padrão e em <b>Opções…</b> você ajusta quantidade e dificuldade: dá ainda para gerar flashcards e questões do escopo.</li>
         <li><b>Metas</b>: metas cruas de leitura (ex.: "ler art. 1º a 20"), sem transcrever a letra; cada meta vira <b>tarefa no Planejamento</b>, e dá para importar um cronograma inteiro e dividir em etapas.</li>
         <li><b>Referências citadas</b>: em Materiais › ⋯ › <b>Extrair leis e julgados citados</b>, o app acha o que o material cita; você revisa (explícita, incompleta, inferida pela IA, não localizada) e só o que confirmar entra aqui, numa seção à parte, sem o texto da norma ou do julgado e sem contar como artigo ou lido. Cada uma mostra de onde veio (material, página ou trecho) e tem <b>Importar o texto oficial</b>.</li>
         <li><b>Importar (aba Ler)</b>: um só botão: na lei, letra oficial (busca automática no Planalto, ou colar. O app detecta o que está revogado) ou lista/PDF; na jurisprudência, o <b>Informativo do STF ou do STJ</b> e a <b>Jurisprudência em Teses do STJ</b> direto do site oficial (pelo número, ou o mais recente), súmulas/teses coladas ou um PDF. No topo da Jurisprudência, a faixa <b>Informativos</b> avisa quando sai número novo (“Saiu o nº N · Importar”) e tem o botão <b>Verificar</b>. Tudo com preview editável.</li>
@@ -133,7 +133,7 @@ export const GUIA = [
         <li><b>Treino</b>: responda, veja o gabarito e o comentário; o erro vai para o <b>Caderno de Erros</b>.</li>
         <li><b>Filtros</b> por tópico e situação (pendentes/acertei/errei) e o botão <b>Treinar erros</b> (refaz as erradas em branco).</li>
         <li><b>Adicionar</b>: digitar/colar, importar de arquivo, ou extrair/gerar com IA a partir de um material.</li>
-        <li><b>Modo foco</b>: uma a uma, em tela cheia, com correção imediata, comentário da IA e placar; no computador, teclas 1 a 4 (ou C/E) respondem e Espaço avança.</li>
+        <li><b>Modo foco</b>: uma a uma, sem distração, com correção imediata, comentário da IA e placar; no computador, teclas 1 a 4 (ou C/E) respondem e Espaço avança.</li>
         <li>Para prova cronometrada com gabarito só no fim, use <b>Simulados</b>.</li>
       </ul>` },
 
@@ -161,7 +161,7 @@ export const GUIA = [
       <ul>
         <li><b>Filtros</b> por status (atrasadas/hoje/próximas/concluídas), disciplina e tipo; reprograme, conclua ou traga as atrasadas para hoje.</li>
         <li><b>Baixa graduada</b>: ao concluir, avalie: <b>Esqueci</b> (reinicia a curva, volta em 24h), <b>Lembrei</b> (sobe um degrau) ou <b>Fácil</b> (sobe dois).</li>
-        <li><b>Revisar tudo em foco</b>: percorre as vencidas uma a uma, em tela cheia: tente recordar, revele o conteúdo e avalie (no computador, teclas 1/2/3 e Espaço pula). Tem cronômetro e placar.</li>
+        <li><b>Revisar tudo em foco</b>: percorre as vencidas uma a uma, no modo foco: tente recordar, revele o conteúdo e avalie (no computador, teclas 1/2/3 e Espaço pula). Tem cronômetro e placar.</li>
         <li>Ao <b>final da sessão em foco</b>, dá para <b>emendar os flashcards</b> vencidos: fecha o dia num funil só.</li>
         <li>Mostra a <b>taxa de conclusão</b> (30 dias).</li>
       </ul>` },
@@ -172,7 +172,7 @@ export const GUIA = [
         <li>Ao revisar, avalie <b>Errei / Difícil / Bom / Fácil</b>: intervalos fixos por nota (1 / 7 / 15 / 30 dias).</li>
         <li>Crie manualmente (frente ; verso), importe de arquivo, ou gere: do material (IA) e das questões (offline).</li>
         <li>Na revisão dá para <b>comentar com IA</b> (explica o porquê) e mandar ao Caderno de Erros.</li>
-        <li><b>Modo foco</b>: revisão imersiva em tela cheia, com virada do card e placar; no computador, teclas 1 a 4 dão a nota, Espaço vira e as setas navegam.</li>
+        <li><b>Modo foco</b>: revisão imersiva, sem distração, com virada do card e placar; no computador, teclas 1 a 4 dão a nota, Espaço vira e as setas navegam.</li>
       </ul>` },
 
   { id: "revtopico", grupo: "Revisar", titulo: "Revisão de Tópicos", html: `

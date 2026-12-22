@@ -89,7 +89,7 @@ export default function renderErros(root, app) {
 
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-add" data-tip-pos="cima-esq" data-tip="Digite um erro ou cole vários (um por linha).">Adicionar erro</button>
-      <button class="btn btn-sm fc-foco-btn" data-action="refazer-erros-foco" ${refazerIds.length ? "" : "disabled"} data-tip="Refaz as questões erradas (deste filtro) uma a uma, em tela cheia, com correção item a item.">${icone("expand")} Refazer em foco (<span class="num">${refazerIds.length}</span>)</button>
+      <button class="btn btn-sm fc-foco-btn" data-action="refazer-erros-foco" ${refazerIds.length ? "" : "disabled"} data-tip="Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item.">${icone("expand")} Refazer em foco (<span class="num">${refazerIds.length}</span>)</button>
     </div>
 
     <div class="barra-acoes filtro-bar">
