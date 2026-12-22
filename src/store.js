@@ -28,7 +28,8 @@ import { limparTransitoriosRevisao } from "./revisao-ia.js";
 import { novaExplicacao, textoDaExplicacao } from "./explicacao-ia.js";
 import { contextoDaQuestao, migrarDuvidas, migrarNotasAntigas, idConversa } from "./conversa-questao.js";
 import { INDICE_AUTO, quantizar, cossenoItem, ordenarPorPrioridade, pesoDaFonte, orcamentoRestante, somarUso, msAteAmanha } from "./indice-auto.js";
-import { proximaViradaPacifico } from "./ia-cota.js";
+import { proximaViradaPacifico, rpmDe, escadaDe } from "./ia-cota.js";
+import { proporRelevancia, reconciliarPropostas, NIVEL_PESO, prioridadeMentor } from "./relevancia-mentor.js";
 import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
 import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
@@ -44,6 +45,21 @@ const nomeTopicoCurto = (nome) => { const n = String(nome || "").split(" · ")[0
 // Vínculos seção → tópico que o classificador contesta (fila "a confirmar" do Hoje). Calculados
 // uma vez por sessão, em segundo plano (~3 mil seções, alguns segundos em fatias).
 let suspeitos = { lista: null, calculando: false };
+// Frente 73, E9: o Mentor na relevância, em segundo plano. Um só por vez, preso ao perfil em que começou
+// (R2-18): se o usuário troca de concurso, a rodada para e a próxima abertura do Edital retoma de onde
+// parou (o que já foi classificado está gravado). Nada aqui aparece como erro para o usuário.
+let relMentor = { rodando: false, perfil: null, fase: "", feito: 0, total: 0, pausaAte: 0, pausaMotivo: "" };
+let relMentorTimer = null;
+let relWebIndispAte = 0;
+const incidenciaCache = new Map(); // docId → { sig, r } (a estatística do material, sem IA)
+const VINC_IA_CHAVE = "mentor.vinculosIA.v1";
+const lerVincIA = () => { try { return JSON.parse(localStorage.getItem(VINC_IA_CHAVE) || "{}") || {}; } catch (_) { return {}; } };
+const gravarVincIA = (o) => { try { localStorage.setItem(VINC_IA_CHAVE, JSON.stringify(o)); } catch (_) {} };
+const hashVinc = (v) => `${v.docId}|${v.idx}|${v.titulo}|${v.atual}|${v.sugerido}`;
+const avisarRelMentor = () => { try { window.dispatchEvent(new CustomEvent("mentor:relevancia")); } catch (_) {} };
+const lotes = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+const nomeCurtoIA = (nome) => { const n = String(nome || "").split(" · ")[0].trim(); return n.length > 140 ? n.slice(0, 138) + "…" : n; };
+const TRINTA_DIAS = 30 * 86400000;
 import * as arquivosLocais from "./arquivos-locais.js";
 import { loadState, saveState, resetState, getBlob, lerBlob, setBlob, delBlob, blobsDisponiveis, podeVincularArquivo, escolherArquivo, escolherPasta, abrirArquivoNoSistema, lerPdfOriginal, ultimoErroDeGravacao, ehErroDeEspaco, figurasNoBlob } from "./persistence.js";
 import { limparConfigLocal } from "./config-local.js";
@@ -2618,6 +2634,27 @@ export const store = {
     return state.concurso;
   },
 
+  // Frente 73, E9 (R2-19): os dados do concurso num lugar só (janela «Dados do concurso»). O nome é o do
+  // perfil (o que aparece no topo); banca, cargo, órgão e ano ficam no concurso do perfil.
+  dadosConcurso() {
+    const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
+    const c = state.concurso || {};
+    const rotulo = ((this.perfis() || []).find((x) => x.ativo) || {}).nome || "";
+    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "" };
+  },
+  atualizarConcurso({ nome, banca, cargo, orgao, ano } = {}) {
+    const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
+    if (p && nome != null) p.nome = String(nome).trim(); // vazio = o rótulo volta a vir do concurso (perfis())
+    if (!state.concurso) state.concurso = { id: uid("conc"), cargo: "", banca: "", status: "ativo", criadoEm: nowISO() };
+    const c = state.concurso;
+    if (banca != null) c.banca = String(banca).trim();
+    if (cargo != null) c.cargo = String(cargo).trim() || c.cargo;
+    if (orgao != null) c.orgao = String(orgao).trim();
+    if (ano != null) c.ano = String(ano).trim();
+    commit();
+    return this.dadosConcurso();
+  },
+
   // Aplica a estrutura vinda do parser de edital: [{nome, topicos:[str]}].
   // selo verde: é o material do próprio usuário, apenas estruturado.
   // Conta quantos tópicos da estrutura importada JÁ EXISTEM (mesma disciplina + nome),
@@ -3106,6 +3143,11 @@ export const store = {
     t.destaque = t.peso > 0 || t.maisCai;
     if (!t.destaque && naoCai) t.naoCai = true;
     else delete t.naoCai;
+    // Frente 73, E9: a escolha do usuário fica marcada como dele (o Mentor não a sobrescreve), e a
+    // proposta aberta para o tópico sai: ele acabou de decidir.
+    if (t.destaque || t.naoCai) { t.relOrigem = "manual"; t.relEm = nowISO(); } else delete t.relOrigem;
+    delete t.relMotivo; delete t.relConfianca;
+    if ((state.relPropostas || []).some((p) => !p.descartada && p.topicoId === id)) state.relPropostas = state.relPropostas.filter((p) => p.descartada || p.topicoId !== id);
     commit();
   },
   // Tópicos sem relevância informada (nem nível, nem «Não cai» explícito).
@@ -3119,81 +3161,11 @@ export const store = {
     for (const id of ids || []) {
       const t = state.topicos.find((x) => x.id === id);
       if (!t || estadoRelevancia(t) !== "sem") continue;
-      t.naoCai = true;
+      t.naoCai = true; t.relOrigem = "manual"; t.relEm = nowISO();
       n++;
     }
     if (n) commit();
     return n;
-  },
-  // Marca como destaque ("mais cai") os tópicos cujo nome casa com as linhas do texto
-  // (ex.: extraído de um PDF de pontos de destaque). Retorna o que casou e o que não.
-  marcarDestaquesPorTexto(texto) {
-    const itens = ia.interpretarDestaques(texto); // [{nome, peso}]
-    const marcados = [];
-    const naoEncontrados = [];
-    for (const item of itens) {
-      const alvo = item.nome.toLowerCase();
-      const match = state.topicos.find((t) => {
-        const n = t.nome.toLowerCase();
-        return n === alvo || n.includes(alvo) || alvo.includes(n);
-      });
-      if (match) {
-        // Com % na lista, grava o percentual; SEM %, marca "mais cai" (sem inventar número).
-        if (item.peso) match.peso = Math.max(match.peso || 0, item.peso);
-        else match.maisCai = true;
-        match.destaque = (match.peso || 0) > 0 || match.maisCai;
-        if (!marcados.find((m) => m.nome === match.nome))
-          marcados.push({ nome: match.nome, peso: match.peso || 0, maisCai: !!match.maisCai });
-      } else {
-        naoEncontrados.push(item.nome);
-      }
-    }
-    // ordena os marcados por peso (mais importante primeiro)
-    marcados.sort((a, b) => (b.peso || 0) - (a.peso || 0));
-    commit();
-    return { marcados, naoEncontrados };
-  },
-  // ---- Sugestão de RELEVÂNCIA ("temas que mais caem") — Fontes B (provas) e C (web) ----
-  // São ESTIMATIVAS para o usuário CONFERIR e aplicar (o Mentor sugere, não aplica sozinho).
-  // B: incidência real das suas provas importadas (a IA classifica cada questão num tópico).
-  async sugerirRelevanciaPorProvas() {
-    const qs = state.questoes.filter((q) => q.provaId && q.enunciado);
-    if (!qs.length) return { fonte: "provas", total: 0, itens: [] };
-    const enunciados = qs.slice(0, 250).map((q) => q.enunciado);
-    const contagens = await iaProv.sugerirRelevanciaProvas(state.config, {
-      questoes: enunciados,
-      topicos: state.topicos.map((t) => t.nome),
-      contexto: state.concurso ? `${state.concurso.banca || ""} ${state.concurso.cargo || ""}`.trim() : "concurso",
-    });
-    const total = enunciados.length;
-    const itens = [];
-    for (const c of contagens) {
-      const t = this.acharTopicoPorNome(c.topico);
-      const n = Math.max(0, Number(c.n) || 0);
-      if (!t || !n) continue;
-      itens.push({ topicoId: t.id, nome: t.nome, atual: t.peso || 0, pesoSugerido: Math.round((n / total) * 100), n });
-    }
-    itens.sort((a, b) => b.pesoSugerido - a.pesoSugerido);
-    return { fonte: "provas", total, itens };
-  },
-  // C: "raio-x" da banca/cargo pesquisado na web (com fontes). Estimativa.
-  async sugerirRelevanciaPelaWeb() {
-    const c = state.concurso || {};
-    const { sugestoes, fontesWeb, resumo } = await iaProv.sugerirRelevanciaWeb(state.config, {
-      topicos: state.topicos.map((t) => t.nome),
-      banca: c.banca,
-      cargo: c.cargo,
-    });
-    const itens = [];
-    for (const s of sugestoes) {
-      const t = this.acharTopicoPorNome(s.topico);
-      if (!t) continue;
-      const rel = Math.max(0, Math.min(100, Number(s.relevancia) || 0));
-      itens.push({ topicoId: t.id, nome: t.nome, atual: t.peso || 0, pesoSugerido: Math.round(rel), confianca: s.confianca || "media" });
-    }
-    itens.sort((a, b) => b.pesoSugerido - a.pesoSugerido);
-    const alvo = [c.banca, c.cargo].filter(Boolean).join(" · ");
-    return { fonte: "web", itens, fontesWeb: fontesWeb || [], resumo: resumo || "", alvo };
   },
   // Piso de casamento conforme o TAMANHO do tema. A nota é interseção/menor conjunto, e os itens
   // do edital são enumerações longas ("(8) Normas Constitucionais: Hermenêutica e Filosofia…"):
@@ -3257,17 +3229,352 @@ export const store = {
       .map((d) => ({ id: d.id, titulo: d.titulo, n: ia.interpretarIncidenciaPorDisciplina(d.texto || "").length }))
       .filter((x) => x.n >= 2);
   },
-  // Aplica as relevâncias escolhidas (marca "mais cai" com o peso sugerido).
-  aplicarRelevanciaSugerida(itens) {
-    let n = 0;
-    for (const it of itens || []) {
-      if (state.topicos.find((x) => x.id === it.topicoId)) {
-        this.setRelevancia(it.topicoId, { peso: it.peso, maisCai: true });
-        n++;
+  // ===== Frente 73, E9: a relevância que o Mentor PROPÕE (nada aplicado sem clique) =====
+  // O que existe de cada fonte, para a janela «Relevância» dizer o que usou e o que falta.
+  fontesRelevancia() {
+    const qs = (state.questoes || []).filter((q) => q.provaId && q.enunciado);
+    const c = state.concurso || {};
+    const web = state.relWeb || {};
+    const lista = state.relLista && state.relLista.texto ? ia.interpretarDestaques(state.relLista.texto) : [];
+    return {
+      ia: this.iaDisponivel(),
+      provas: {
+        nProvas: new Set(qs.map((q) => q.provaId)).size,
+        nQuestoes: qs.length,
+        comTopico: qs.filter((q) => q.topicoId || q.topicoSugerido).length,
+        pendentes: qs.filter((q) => !q.topicoId && q.topicoSugerido === undefined).length,
+      },
+      materiais: this.materiaisComIncidencia(),
+      lista: { n: lista.length, texto: (state.relLista && state.relLista.texto) || "", em: (state.relLista && state.relLista.em) || null },
+      web: {
+        falta: [!c.banca && "banca", !c.cargo && "cargo"].filter(Boolean),
+        prontas: (state.disciplinas || []).filter((d) => web[d.id] && Date.now() - Date.parse(web[d.id].em || 0) < TRINTA_DIAS).length,
+        total: (state.disciplinas || []).length,
+        indisponivel: relWebIndispAte > Date.now(),
+      },
+      pesos: { n: (state.disciplinas || []).filter((d) => d.pesoProva > 0).length, total: (state.disciplinas || []).length },
+    };
+  },
+  statusMentorRelevancia() { return { ...relMentor }; },
+  // As evidências de cada fonte, já no formato do módulo puro (relevancia-mentor.js).
+  async evidenciasRelevancia() {
+    const tops = new Map((state.topicos || []).map((t) => [t.id, t]));
+    const provas = new Map();
+    for (const q of state.questoes || []) {
+      if (!q.provaId) continue;
+      const tid = q.topicoId || q.topicoSugerido;
+      if (!tid || !tops.has(tid)) continue;
+      const x = provas.get(tid) || { n: 0, ps: new Set() };
+      x.n++; x.ps.add(q.provaId); provas.set(tid, x);
+    }
+    const material = new Map();
+    const NIV = { 95: "altissima", 70: "alta", 40: "media", 15: "baixa" };
+    const ordem = { baixa: 0, media: 1, alta: 2, altissima: 3 };
+    for (const m of this.materiaisComIncidencia()) {
+      const d = state.documentos.find((x) => x.id === m.id);
+      const sig = `${d && d.modificadoEm}|${d && (d.texto || "").length}|${state.topicos.length}`;
+      let c = incidenciaCache.get(m.id);
+      if (!c || c.sig !== sig) {
+        try { c = { sig, r: await this.sugerirRelevanciaPorMaterial(m.id) }; } catch (_) { continue; }
+        incidenciaCache.set(m.id, c);
+      }
+      for (const it of c.r.itens || []) {
+        const nivel = NIV[it.pesoSugerido];
+        if (!nivel || !tops.has(it.topicoId)) continue;
+        const ja = material.get(it.topicoId);
+        if (!ja || ordem[nivel] > ordem[ja.nivel]) material.set(it.topicoId, { nivel, titulo: c.r.titulo, pct: it.pct });
       }
     }
+    const lista = new Map();
+    if (state.relLista && state.relLista.texto) {
+      for (const it of ia.interpretarDestaques(state.relLista.texto)) {
+        const t = this._topicoDaLista(it.nome);
+        if (!t) continue;
+        const ja = lista.get(t.id);
+        if (!ja || (it.peso || 0) > (ja.pct || 0)) lista.set(t.id, { pct: it.peso || null });
+      }
+    }
+    const web = new Map();
+    for (const [, w] of Object.entries(state.relWeb || {})) for (const it of (w && w.itens) || []) if (tops.has(it.topicoId) && it.nota > 0) web.set(it.topicoId, { nota: it.nota, confianca: it.confianca });
+    const pesosDisciplina = new Map((state.disciplinas || []).filter((d) => d.pesoProva > 0).map((d) => [d.id, d.pesoProva]));
+    return { provas: new Map([...provas].map(([k, v]) => [k, { n: v.n, provas: v.ps.size }])), material, lista, web, pesosDisciplina };
+  },
+  // O casamento da lista colada (o mesmo do antigo «Importar temas»: nome igual ou contido).
+  _topicoDaLista(nome) {
+    const alvo = String(nome || "").toLowerCase().trim();
+    if (!alvo) return null;
+    return state.topicos.find((t) => t.nome.toLowerCase() === alvo) || state.topicos.find((t) => { const n = t.nome.toLowerCase(); return n.includes(alvo) || alvo.includes(n); }) || null;
+  },
+  // Refaz as propostas (conta local, sem IA). Só grava quando algo muda.
+  async recalcularPropostasRelevancia() {
+    const ev = await this.evidenciasRelevancia();
+    const novas = proporRelevancia({ topicos: state.topicos, ...ev });
+    const existe = new Set(state.topicos.map((t) => t.id));
+    const guardadas = (state.relPropostas || []).filter((p) => existe.has(p.topicoId));
+    const res = reconciliarPropostas(guardadas, novas, { agora: nowISO(), novoId: () => uid("rp") });
+    if (JSON.stringify(res) !== JSON.stringify(state.relPropostas || [])) { state.relPropostas = res; commit(); }
+    return res.filter((p) => !p.descartada);
+  },
+  propostasRelevancia() {
+    const tops = new Map(state.topicos.map((t) => [t.id, t]));
+    return (state.relPropostas || []).filter((p) => !p.descartada && tops.has(p.topicoId)).map((p) => ({ ...p, topico: tops.get(p.topicoId) }));
+  },
+  // Aceitar: itens [{ id, nivel? }]. O nível trocado pelo usuário na revisão vale como escolha dele.
+  aceitarPropostasRelevancia(itens) {
+    let n = 0;
+    const ids = new Set();
+    for (const it of itens || []) {
+      const p = (state.relPropostas || []).find((x) => x.id === it.id && !x.descartada);
+      const t = p && state.topicos.find((x) => x.id === p.topicoId);
+      if (!t) continue;
+      const nivel = it.nivel || p.nivel;
+      t.peso = NIVEL_PESO[nivel] || 0;
+      t.maisCai = t.peso > 0;
+      t.destaque = t.peso > 0;
+      delete t.naoCai;
+      t.relOrigem = nivel !== p.nivel ? "manual" : p.fonte;
+      t.relMotivo = nivel !== p.nivel ? "" : p.motivo;
+      t.relConfianca = nivel !== p.nivel ? "" : p.confianca;
+      t.relEm = nowISO();
+      ids.add(p.id);
+      n++;
+    }
+    if (n) { state.relPropostas = (state.relPropostas || []).filter((p) => !ids.has(p.id)); commit(); }
     return n;
   },
+  // Descartar fica guardado: a mesma proposta (tópico, nível, fonte) não volta.
+  descartarPropostasRelevancia(ids) {
+    const alvo = new Set(ids || []);
+    let n = 0;
+    for (const p of state.relPropostas || []) if (alvo.has(p.id) && !p.descartada) { p.descartada = true; p.descartadaEm = nowISO(); n++; }
+    if (n) commit();
+    return n;
+  },
+  // Lista colada (fonte local): guarda o texto e devolve o que casou, para a janela dizer.
+  async guardarListaRelevancia(texto) {
+    const limpo = String(texto || "").trim();
+    state.relLista = limpo ? { texto: limpo, em: nowISO() } : null;
+    commit();
+    const itens = limpo ? ia.interpretarDestaques(limpo) : [];
+    const casados = itens.filter((it) => this._topicoDaLista(it.nome)).length;
+    await this.recalcularPropostasRelevancia();
+    return { total: itens.length, casados, naoEncontrados: itens.filter((it) => !this._topicoDaLista(it.nome)).map((it) => it.nome) };
+  },
+  // M12: o peso de cada disciplina (nº de questões na prova), confirmado pelo usuário na tabela.
+  async definirPesosDisciplinas(pesos) {
+    for (const d of state.disciplinas || []) {
+      const v = Math.max(0, Math.round(Number(pesos[d.id]) || 0));
+      if (v) d.pesoProva = v; else delete d.pesoProva;
+    }
+    commit();
+    await this.recalcularPropostasRelevancia();
+  },
+  // M12: a IA lê o quadro de provas do edital e devolve { discId: n } para a tabela (não grava).
+  async lerPesosDoEdital(docId) {
+    await this.exigirConteudoDoc(docId);
+    const d = state.documentos.find((x) => x.id === docId);
+    const texto = (d && d.texto) || "";
+    const discs = state.disciplinas || [];
+    // O sistema insiste sozinho (princípio 5): três tentativas, com pausa, antes de dizer que não deu.
+    let r = [];
+    for (let i = 0; ; i++) {
+      try { r = await iaProv.extrairPesoDasDisciplinas(state.config, { texto, disciplinas: discs.map((x) => x.nome) }); break; } catch (e) {
+        if (i >= 2 || (e && e.code === "IA_OFFLINE")) throw e;
+        await new Promise((ok) => setTimeout(ok, 4000 * (i + 1)));
+      }
+    }
+    const out = {};
+    for (const it of r) { const disc = discs[(Number(it.d) || 0) - 1]; const n = Math.round(Number(it.n) || 0); if (disc && n > 0) out[disc.id] = n; }
+    return out;
+  },
+  // Chamado a cada desenho do Edital: agenda a rodada de fundo (uma por vez, sem repetir trabalho).
+  // Assinatura do que a rodada usa: igual à da última rodada completa = nada a fazer (nenhuma chamada
+  // repetida ao reabrir a tela).
+  _sigRelevancia() {
+    let np = 0, pend = 0;
+    for (const q of state.questoes || []) if (q.provaId) { np++; if (!q.topicoId && q.topicoSugerido === undefined) pend++; }
+    const c = state.concurso || {};
+    const partes = [
+      this.iaDisponivel() ? 1 : 0, np, pend, c.banca, c.cargo, c.orgao, c.ano,
+      (state.topicos || []).map((t) => `${t.id}:${t.peso || 0}${t.maisCai ? 1 : 0}${t.naoCai ? 1 : 0}${t.relOrigem || ""}`).join("|"),
+      Object.entries(state.relWeb || {}).map(([k, w]) => k + (w && w.em)).join(),
+      (state.disciplinas || []).map((d) => d.pesoProva || 0).join(),
+      (state.documentos || []).length,
+      state.relLista ? state.relLista.em : "",
+      suspeitos.lista ? suspeitos.lista.length : -1,
+      (state.relPropostas || []).length,
+    ].join("#");
+    let h = 5381;
+    for (let i = 0; i < partes.length; i++) h = ((h << 5) + h + partes.charCodeAt(i)) | 0;
+    return `${state.perfilAtivo}:${h}`;
+  },
+  agendarMentorRelevancia() {
+    if (relMentor.rodando || relMentorTimer) return;
+    if (relMentor.pausaAte > Date.now()) return;
+    if (relMentor.sigFeita && relMentor.sigFeita === this._sigRelevancia()) return;
+    relMentorTimer = setTimeout(() => { relMentorTimer = null; this.rodarMentorRelevancia().catch(() => {}); }, 2500);
+  },
+  async rodarMentorRelevancia() {
+    if (relMentor.rodando) return;
+    const perfil = state.perfilAtivo;
+    relMentor = { rodando: true, perfil, fase: "", feito: 0, total: 0, pausaAte: 0, pausaMotivo: "", sigFeita: relMentor.sigFeita || "" };
+    const mesmo = () => state.perfilAtivo === perfil;
+    // A tela só é avisada no fim se algo visível mudou (houve progresso na faixa, as propostas mudaram ou
+    // a rodada pausou pela cota): uma rodada sem nada a fazer não redesenha o Edital à toa.
+    let mudou = false;
+    try {
+      if (this.iaDisponivel()) {
+        const cfg = iaProv.deFundo(state.config);
+        // Ritmo de fundo: deixa dois pedidos por minuto livres para o que o usuário pedir.
+        const rpm = rpmDe(escadaDe("leve", (state.config.iaModelo || "").trim())[0]);
+        const intervalo = typeof globalThis.__MENTOR_RITMO_MS === "number" ? globalThis.__MENTOR_RITMO_MS : Math.ceil(60000 / Math.max(1, rpm - 2)); // o e2e encurta o ritmo
+        let ultimo = 0;
+        const vez = async () => { const falta = ultimo + intervalo - Date.now(); if (falta > 0) await new Promise((r) => setTimeout(r, falta)); ultimo = Date.now(); };
+        await this._classificarProvasFundo(cfg, mesmo, vez);
+        if (mesmo()) await this._pesquisarWebFundo(cfg, mesmo, vez);
+        if (mesmo()) await this._conferirVinculosFundo(cfg, mesmo, vez);
+      }
+      if (mesmo()) {
+        const antes = JSON.stringify(state.relPropostas || []);
+        await this.recalcularPropostasRelevancia();
+        if (JSON.stringify(state.relPropostas || []) !== antes) mudou = true;
+        relMentor.sigFeita = this._sigRelevancia();
+      }
+    } catch (e) {
+      // Cota do dia, sem rede, chave recusada: para em silêncio e tenta de novo mais tarde (a janela diz
+      // que está pausado quando é a cota). O que já foi feito fica gravado.
+      const cota = e && /COTA|QUOTA|429/i.test(String(e.code || "") + String(e.status || ""));
+      relMentor.pausaAte = Date.now() + (cota ? 60 * 60000 : 10 * 60000);
+      relMentor.pausaMotivo = cota ? "cota" : "erro";
+      if (cota) mudou = true;
+      console.warn("[mentor relevância]", e);
+    } finally {
+      if (relMentor.fase) mudou = true;
+      relMentor.rodando = false; relMentor.fase = ""; relMentor.feito = 0; relMentor.total = 0;
+      if (mudou) avisarRelMentor();
+    }
+  },
+  async _classificarProvasFundo(cfg, mesmo, vez) {
+    const pend = (state.questoes || []).filter((q) => q.provaId && q.enunciado && !q.topicoId && q.topicoSugerido === undefined);
+    if (!pend.length) return;
+    const discs = state.disciplinas || [];
+    relMentor.fase = "provas"; relMentor.total = pend.length; relMentor.feito = 0; avisarRelMentor();
+    const grupos = new Map(); // discId → [{ q, alt }]
+    const semDisc = [];
+    for (const q of pend) {
+      const r = this.classificarConteudo(String(q.enunciado).slice(0, 3000));
+      const ds = (r && r.disciplinas && r.disciplinas.length ? r.disciplinas.map((x) => x.disciplinaId) : r && r.disciplinaId ? [r.disciplinaId] : []).filter(Boolean);
+      if (!ds.length) { semDisc.push(q); continue; }
+      if (!grupos.has(ds[0])) grupos.set(ds[0], []);
+      grupos.get(ds[0]).push({ q, alt: ds.slice(1, 2) });
+      if (pend.length > 200) await new Promise((ok) => setTimeout(ok, 0));
+    }
+    const semTopico = (q) => { q.topicoSugerido = ""; q.topicoSugeridoEm = nowISO(); };
+    for (const lote of lotes(semDisc, 40)) {
+      if (!mesmo()) return;
+      await vez();
+      const r = await iaProv.escolherDisciplinaDasQuestoes(cfg, { disciplinas: discs.map((d) => d.nome), questoes: lote.map((q) => q.enunciado) });
+      lote.forEach((q, i) => {
+        const x = r.find((y) => Number(y.q) === i + 1);
+        const d = x && discs[(Number(x.d) || 0) - 1];
+        if (d) { if (!grupos.has(d.id)) grupos.set(d.id, []); grupos.get(d.id).push({ q, alt: [] }); }
+        else if (x) { semTopico(q); relMentor.feito++; }
+      });
+      commit(); avisarRelMentor();
+    }
+    const segunda = new Map();
+    const passar = async (mapa, ehSegunda) => {
+      for (const [discId, itens] of mapa) {
+        const d = discs.find((x) => x.id === discId);
+        const tops = state.topicos.filter((t) => t.disciplinaId === discId);
+        if (!d || !tops.length) { itens.forEach((it) => { semTopico(it.q); relMentor.feito++; }); continue; }
+        for (const lote of lotes(itens, 35)) {
+          if (!mesmo()) return;
+          await vez();
+          const r = await iaProv.classificarQuestoesNaDisciplina(cfg, { disciplina: d.nome, topicos: tops.map((t) => nomeCurtoIA(t.nome)), questoes: lote.map((it) => it.q.enunciado) });
+          lote.forEach((it, i) => {
+            const x = r.find((y) => Number(y.q) === i + 1);
+            if (!x) { it.q.topicoSugeridoTent = (it.q.topicoSugeridoTent || 0) + 1; if (it.q.topicoSugeridoTent >= 2) semTopico(it.q); return; }
+            const t = tops[(Number(x.t) || 0) - 1];
+            if (t) { it.q.topicoSugerido = t.id; it.q.topicoSugeridoConf = ["alta", "media", "baixa"].includes(x.c) ? x.c : "media"; it.q.topicoSugeridoEm = nowISO(); relMentor.feito++; return; }
+            if (!ehSegunda && it.alt.length) { if (!segunda.has(it.alt[0])) segunda.set(it.alt[0], []); segunda.get(it.alt[0]).push({ q: it.q, alt: [] }); return; }
+            semTopico(it.q); relMentor.feito++;
+          });
+          commit(); avisarRelMentor();
+        }
+      }
+    };
+    await passar(grupos, false);
+    if (mesmo() && segunda.size) await passar(segunda, true);
+  },
+  async _pesquisarWebFundo(cfg, mesmo, vez) {
+    const c = state.concurso || {};
+    if (!c.banca || !c.cargo || relWebIndispAte > Date.now()) return;
+    const alvo = [c.banca, c.cargo, c.orgao || "", c.ano || ""].join("|");
+    if (!state.relWeb) state.relWeb = {};
+    const sigDe = (tops) => tops.map((t) => t.id).join(",").length + ":" + tops.length;
+    const pend = (state.disciplinas || []).filter((d) => {
+      const tops = state.topicos.filter((t) => t.disciplinaId === d.id);
+      const w = state.relWeb[d.id];
+      return tops.length && (!w || w.alvo !== alvo || w.sig !== sigDe(tops) || Date.now() - Date.parse(w.em || 0) > TRINTA_DIAS);
+    });
+    if (!pend.length) return;
+    relMentor.fase = "web"; relMentor.total = pend.length; relMentor.feito = 0; avisarRelMentor();
+    for (const d of pend) {
+      if (!mesmo()) return;
+      const tops = state.topicos.filter((t) => t.disciplinaId === d.id);
+      await vez();
+      let r;
+      try {
+        r = await iaProv.pesquisarRelevanciaDaDisciplina(cfg, { disciplina: d.nome, topicos: tops.map((t) => nomeCurtoIA(t.nome)), banca: c.banca, cargo: c.cargo, orgao: c.orgao, ano: c.ano });
+      } catch (e) {
+        if (e && e.code === "WEB_INDISPONIVEL") { relWebIndispAte = Date.now() + 6 * 3600000; return; }
+        throw e;
+      }
+      state.relWeb[d.id] = {
+        em: nowISO(), alvo, sig: sigDe(tops),
+        itens: (r.itens || []).map((x) => { const t = tops[(Number(x.t) || 0) - 1]; return t ? { topicoId: t.id, nota: Math.max(0, Math.min(100, Number(x.nota) || 0)), confianca: x.confianca || "baixa" } : null; }).filter(Boolean),
+        fontes: (r.fontes || []).slice(0, 6),
+      };
+      relMentor.feito++;
+      commit(); avisarRelMentor();
+    }
+  },
+  // M5: a IA confirma ou descarta o vínculo suspeito ANTES de a faixa mostrá-lo.
+  async _conferirVinculosFundo(cfg, mesmo, vez) {
+    if (!suspeitos.lista || !suspeitos.lista.length) return;
+    const cache = lerVincIA();
+    const pend = suspeitos.lista.filter((v) => !cache[hashVinc(v)]);
+    if (!pend.length) return;
+    const nome = (id) => { const t = state.topicos.find((x) => x.id === id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${t.nome}` : "?"; };
+    relMentor.fase = "vinculos"; relMentor.total = pend.length; relMentor.feito = 0; avisarRelMentor();
+    for (const lote of lotes(pend, 8)) {
+      if (!mesmo()) return;
+      await vez();
+      const r = await iaProv.conferirVinculosSuspeitos(cfg, { itens: lote.map((v) => ({ secao: v.titulo, trecho: this.trechoDoVinculo(v.docId, v.idx, 700), atual: nome(v.atual), sugerido: nome(v.sugerido) })) });
+      const c2 = lerVincIA();
+      lote.forEach((v, i) => { const x = r.find((y) => Number(y.i) === i + 1); if (x && ["atual", "sugerido", "incerto"].includes(x.v)) c2[hashVinc(v)] = x.v; });
+      gravarVincIA(c2);
+      relMentor.feito += lote.length; avisarRelMentor();
+      try { window.dispatchEvent(new CustomEvent("mentor:fila")); } catch (_) {}
+    }
+  },
+  // M3: «Prioridade do Mentor» (conta local). Devolve Map(topicoId → { nota, motivo }).
+  prioridadesMentor() {
+    const hoje = Date.now();
+    const ultimo = new Map();
+    for (const s of state.sessoes || []) if (s.topicoId && (!ultimo.has(s.topicoId) || s.data > ultimo.get(s.topicoId))) ultimo.set(s.topicoId, s.data);
+    const aps = this.aproveitamentoTopicos ? this.aproveitamentoTopicos() : new Map();
+    const out = new Map();
+    for (const t of state.topicos || []) {
+      const u = ultimo.get(t.id);
+      const dias = u ? Math.max(0, Math.floor((hoje - Date.parse(u)) / 86400000)) : null;
+      const ap = aps.get ? aps.get(t.id) : aps[t.id];
+      out.set(t.id, prioridadeMentor(t, ap || null, dias));
+    }
+    return out;
+  },
+
   // ---- Fase 3: edital OFICIAL como checklist + cobertura dupla ----
   // Define o checklist oficial a partir da estrutura parseada (separarEdital): cada
   // tópico vira um item {ref, disciplina}. A correspondência com SEUS tópicos é por
@@ -4837,7 +5144,11 @@ export const store = {
       if (!suspeitos.calculando) setTimeout(() => this.calcularVinculosSuspeitos().catch(() => { suspeitos.calculando = false; }), 3000);
       return null;
     }
+    // M5 (Frente 73): com IA, só o que ela confirmou («sugerido»); o resto espera a conferência de fundo.
+    const vincIA = this.iaDisponivel() ? lerVincIA() : null;
+    if (vincIA && suspeitos.lista.some((v) => !vincIA[hashVinc(v)])) this.agendarMentorRelevancia();
     return suspeitos.lista.filter((v) => {
+      if (vincIA && vincIA[hashVinc(v)] !== "sugerido") return false;
       const d = state.documentos.find((x) => x.id === v.docId);
       const b = d && d.estrutura && (d.estrutura.blocos || [])[v.idx];
       return b && !b.vinculoConferido && b.topicoId === v.atual;

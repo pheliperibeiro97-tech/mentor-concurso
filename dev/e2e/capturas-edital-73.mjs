@@ -100,6 +100,25 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     // E6: o ··· do dossiê do tópico (Perguntar ao Mentor) e o ··· de uma seção (Subir e Descer).
     if (await clicar(p, ".ddx-titulo-linha .ed-mais > summary")) { await capTela("6b-dossie-mais"); await fechar(p); }
     if (await clicar(p, ".dossie-secoes .dossie-sec-mais > summary")) { await capTela("6c-secao-mais"); await fechar(p); }
+    // E9: a janela «Relevância» com propostas vindas de uma lista colada (sem IA: a captura não sai para a
+    // rede), o fim dela com as fontes, e «Dados do concurso» pelo menu do topo.
+    await p.evaluate(async (n) => {
+      const st = window.app.store; const s = st.get();
+      const linhas = s.disciplinas.flatMap((d) => s.topicos.filter((t) => t.disciplinaId === d.id).slice(0, n).map((t, i) => `${t.nome}${i % 3 === 2 ? "" : `: ${30 - i * 4}%`}`));
+      await st.guardarListaRelevancia(linhas.join("\n"));
+      window.app.navigate("edital");
+    }, edital === "g" ? 6 : 2);
+    await p.waitForTimeout(900);
+    if (!(await p.locator('[data-action="modo-estrutura"]').count())) await clicar(p, '[data-action="ddx-voltar"]');
+    await clicar(p, '[data-action="modo-estrutura"]');
+    if (await clicar(p, ".ed-barra-73 .ed-mais > summary") && (await clicar(p, '.doc-mais-pop [data-action="abrir-relevancia"]'))) {
+      await capTela("7-relevancia");
+      await p.evaluate(() => { const c = document.querySelector(".mm-corpo"); c.scrollTop = c.scrollHeight; }); await p.waitForTimeout(300);
+      await capTela("7b-relevancia-fontes");
+      await fechar(p);
+    }
+    if (cfg.w <= 560) await clicar(p, "[data-mbb-mais]"); // no celular, o menu do concurso fica no «Mais»
+    if (await clicar(p, ".tb-perfil > summary:visible") && (await clicar(p, "[data-perfil-dados]:visible"))) { await capTela("7c-dados-concurso"); await fechar(p); }
     await ctx.close();
     console.log("ok", pre);
   }

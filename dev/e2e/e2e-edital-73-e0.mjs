@@ -134,9 +134,9 @@ const discDe = (p, nome) => p.evaluate((n) => window.app.store.get().disciplinas
   const { ctx, p, erros } = await sessao({ w: 390, h: 844 });
   await ir(p, "edital"); await clicar(p, '[data-action="modo-estrutura"]');
   // A4 foi superado por A7 (E2): o aviso dos sem classificação vive na faixa do Mentor, com botões
-  // de texto inteiro («Sugerir com IA», «Classificar por disciplina»), sem palavras coladas.
+  // de texto inteiro («Relevância» (E9), «Classificar por disciplina»), sem palavras coladas.
   const av = await p.evaluate(() => [...document.querySelectorAll(".ed-faixa button")].map((b) => ({ txt: b.innerText.replace(/\s+/g, " ").trim(), alt: Math.round(b.getBoundingClientRect().height), dentro: b.getBoundingClientRect().right <= innerWidth + 0.5 })));
-  ok("A4/A7: botões da faixa com os nomes inteiros", av.some((x) => x.txt === "Sugerir com IA") && av.some((x) => x.txt === "Classificar por disciplina"), JSON.stringify(av));
+  ok("A4/A7: botões da faixa com os nomes inteiros", av.some((x) => x.txt === "Relevância") && av.some((x) => x.txt === "Classificar por disciplina"), JSON.stringify(av));
   ok("A4/A7: botões da faixa dentro da tela, alvo ≥ 40 px", av.length >= 2 && av.every((x) => x.dentro && x.alt >= 40), JSON.stringify(av));
   await p.locator(".ed-faixa").first().screenshot({ path: path.join(OUT, "a4-faixa-390.png") });
   ok("sem erro de página (celular)", erros.length === 0, erros.join(" | "));

@@ -688,9 +688,10 @@ export function abrirJanela({ titulo = "", corpoHTML = "", telaCheia = false, se
   document.addEventListener("keydown", onKey);
   if (telaCheia && fullBtn) fullBtn.click();
   if (aoMontar) aoMontar(overlay, fechar);
-  // Autofocus no 1º campo (poupa um clique). Espera o render do fluxo, se houver.
+  // Autofocus no 1º campo (poupa um clique), ou no campo que a janela marcou com `data-autofocus` (o que
+  // falta preencher). Espera o render do fluxo, se houver.
   setTimeout(() => {
-    const primeiro = overlay.querySelector(".mm-corpo input:not([type=hidden]):not([type=checkbox]):not([type=radio]), .mm-corpo textarea, .mm-corpo select");
+    const primeiro = overlay.querySelector(".mm-corpo [data-autofocus]") || overlay.querySelector(".mm-corpo input:not([type=hidden]):not([type=checkbox]):not([type=radio]), .mm-corpo textarea, .mm-corpo select");
     if (primeiro && document.body.contains(overlay)) primeiro.focus();
   }, 40);
   return { overlay, fechar };

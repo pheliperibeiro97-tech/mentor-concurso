@@ -6,7 +6,7 @@ import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import { store } from "./store.js";
 import { tentarSerAbaDona, pedirArmazenamentoPersistente } from "./persistence.js";
-import { toast, toastCarregando, plural, confirmar, pedirTexto, escolher } from "./ui.js";
+import { toast, toastCarregando, plural, confirmar, escolher } from "./ui.js";
 import { preencherEntradaUnica } from "./entrada-unica.js";
 import { esc, fmtMMSS } from "./util.js";
 import { montarChat, atualizarChatVisibilidade } from "./chat.js";
@@ -32,7 +32,8 @@ import { montarOrbs, setOrbsOffline } from "./orb.js";
 iniciarCapturaErros(); // captura erros não tratados desde o início (para o relatório de diagnóstico)
 
 import renderOnboarding, { iniciarFluxoNovoConcurso, onboardingEmCurso } from "./screens/onboarding.js";
-import renderEdital from "./screens/edital.js";
+import renderEdital, { faixaEditalMudou } from "./screens/edital.js";
+import { abrirDadosConcurso } from "./screens/concurso-dados.js";
 import renderHoje from "./screens/hoje.js";
 import renderPratica, { renderPraticaCE } from "./screens/pratica.js";
 import renderErros from "./screens/erros.js";
@@ -429,7 +430,7 @@ function perfilSeletorHTML(store, onde = "topo") {
         ${perfis.map(item).join("")}
         <div class="menu-sep"></div>
         <button class="menu-item" data-perfil-novo>Adicionar concurso</button>
-        <button class="menu-item" data-perfil-renomear>Renomear este concurso</button>
+        <button class="menu-item" data-perfil-dados>Dados do concurso</button>
         ${
           perfis.length > 1
             ? `<button class="menu-item menu-item-danger" data-perfil-remover>Remover este concurso</button>`
@@ -824,13 +825,10 @@ function render(preservarScroll = true) {
     iniciarFluxoNovoConcurso(); // o fluxo do concurso novo tem começo e fim próprios
     app.navigate("hoje");
   }));
-  root.querySelectorAll("[data-perfil-renomear]").forEach((b) => b.addEventListener("click", async () => {
-    const atual = store.perfis().find((p) => p.ativo);
-    if (!atual) return;
-    const nome = await pedirTexto("Renomear concurso:", { valor: atual.nome });
-    if (!nome) return;
-    store.renomearPerfil(atual.id, nome);
-    app.refresh();
+  // Frente 73, E9 (R2-19): nome, banca, cargo, órgão e ano num lugar só (antes, só «Renomear»).
+  root.querySelectorAll("[data-perfil-dados]").forEach((b) => b.addEventListener("click", () => {
+    b.closest("details")?.removeAttribute("open");
+    abrirDadosConcurso(app);
   }));
   root.querySelectorAll("[data-perfil-remover]").forEach((b) => b.addEventListener("click", async () => {
     const atual = store.perfis().find((p) => p.ativo);
@@ -1181,6 +1179,17 @@ async function bootstrap() {
   observarClassificacao(store);
   // A fila "a confirmar" do Hoje ganha os vínculos suspeitos quando o cálculo de fundo termina.
   window.addEventListener("mentor:fila", () => { if (rotaAtual === "hoje") render(); });
+  // Frente 73, E9: o progresso e a proposta do Mentor aparecem na faixa do Edital. Redesenha só quando o
+  // usuário não está no meio de algo (menu aberto, janela aberta, campo com foco); senão, fica para o
+  // próximo desenho.
+  const edLivre = () => rotaAtual === "edital" && !document.querySelector(".mm-overlay, .modal-overlay, details[open].doc-mais") && !(document.activeElement && document.activeElement.matches("input, textarea, [contenteditable]"));
+  let edRedesenho = null;
+  const pedirRedesenhoEdital = () => { if (edRedesenho) return; edRedesenho = setTimeout(() => { edRedesenho = null; if (edLivre() && faixaEditalMudou(store)) render(); }, 400); };
+  // Só redesenha se a faixa mudou (progresso, proposta nova, vínculo confirmado): o fundo sem novidade
+  // não troca as linhas embaixo do clique.
+  const seFaixaMudou = () => { if (rotaAtual === "edital" && faixaEditalMudou(store)) pedirRedesenhoEdital(); };
+  window.addEventListener("mentor:relevancia", seFaixaMudou);
+  window.addEventListener("mentor:fila", seFaixaMudou);
   // Espera pelo limite por minuto do Google (src/ia-cota.js): o Mentor espera sozinho e diz isso,
   // uma vez a cada 2 minutos, para a pessoa não achar que travou.
   let avisouEsperaEm = 0;
