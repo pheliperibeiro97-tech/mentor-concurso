@@ -34,7 +34,9 @@ export function itemMarcado({ rotulo, on, acao, dados = {} }) {
 // (Dossiê: «Painel»). `acoes`: HTML do menu (vira o ··· logo depois do nome, na ordem do Tab).
 // `contaAttrs`: `atributosConta(...)`, para o ✓ trocar a contagem sem refazer a tela (N14).
 // `foraNaoCai`: quantos «Não cai» ficaram fora da conta (R2-16), dito no tooltip.
-export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = null, unidade = "", meta = "", acoes = "", rotuloAcoes = "", aberta = false, tipContagem = "", contaAttrs = "", foraNaoCai = 0 }) {
+// `unidadeVisivel`: a unidade aparece ao lado do número («3/12 aulas»). Só onde a lista mistura unidades
+// (o Plano do cursinho «Ver por aula» conta aulas nas disciplinas e tópicos em «Fora de qualquer aula»).
+export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = null, unidade = "", unidadeVisivel = false, meta = "", acoes = "", rotuloAcoes = "", aberta = false, tipContagem = "", contaAttrs = "", foraNaoCai = 0 }) {
   const temConta = total !== null && total !== undefined;
   const pct = temConta && total ? Math.round((feitos / total) * 100) : 0;
   const fora = foraNaoCai ? ` · ${foraNaoCai} ${foraNaoCai === 1 ? "tópico marcado como Não cai fica fora" : "tópicos marcados como Não cai ficam fora"}` : "";
@@ -43,7 +45,7 @@ export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = n
     <button type="button" class="ed-cab-tog" data-ed-tog aria-expanded="${aberta}">
       <span class="ed-cab-dot" aria-hidden="true"></span>
       <span class="ed-cab-nome">${esc(nome)}</span>
-      ${temConta ? `<span class="ed-cab-conta" data-tip="${esc(tip)}"${tipContagem ? ' data-conta-tip="fixo"' : ""}${contaAttrs}><span class="ed-num">${feitos}/${total}</span><span class="ed-cab-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></span>` : ""}
+      ${temConta ? `<span class="ed-cab-conta" data-tip="${esc(tip)}"${tipContagem ? ' data-conta-tip="fixo"' : ""}${contaAttrs}><span class="ed-num">${feitos}/${total}</span>${unidadeVisivel && unidade ? `<span class="ed-cab-un">${esc(unidade)}</span>` : ""}<span class="ed-cab-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></span>` : ""}
     </button>
     ${meta ? `<span class="ed-cab-meta">${meta}</span>` : ""}
     <span class="ed-col-acao">${acoes ? menuMais({ rotulo: rotuloAcoes || `Ações da disciplina ${nome}`, itens: acoes, adiado: true }) : ""}</span>
@@ -216,6 +218,12 @@ export function atualizarAposConcluir(raiz, store, id) {
     const ids = el.getAttribute("data-conta-tops").split(",");
     if (!ids.includes(id)) return;
     const tops = ids.map((x) => porId.get(x)).filter(Boolean);
+    // E5 (D20): o cabeçalho conta AULAS; os tópicos estão só no balão, e só eles mudam com o ✓ do tópico.
+    if (el.hasAttribute("data-conta-so-tip")) {
+      const c = store.coberturaDeTopicos(tops); const pct = c.total ? Math.round((c.concluidos / c.total) * 100) : 0;
+      el.setAttribute("data-tip", (el.getAttribute("data-tip") || "").replace(/Tópicos: \d+ de \d+ concluídos \(\d+%\)/, `Tópicos: ${c.concluidos} de ${c.total} concluídos (${pct}%)`));
+      return;
+    }
     const c = el.getAttribute("data-conta-regra") === "bruta"
       ? { concluidos: tops.filter((x) => x.concluido).length, total: tops.length }
       : store.coberturaDeTopicos(tops);

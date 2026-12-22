@@ -9,6 +9,8 @@ import { adiar, limparAdiados, ligarAdiados } from "../adiado.js";
 import { icone } from "../icones.js";
 import { estadoRelevancia, APROV_MIN_COR } from "../store.js";
 import { checkConcluido } from "../componentes.js";
+import { alternarAula, rotuloAula } from "./aula-concluir.js";
+import { estadoAula, contagemAulas } from "../aula-concluida.js";
 import { cabecalhoDisciplina, grupo, linhaTopico, barraControles, menuMais, itemMarcado, ligarGrupos, alternarGrupo, faixaMentor, indiceTopicos, atributosConta, checkSelecao, anelMini, tipCobertura, atualizarAposConcluir, normBusca, lacunasTopicos, LACUNAS_ROTULO, ligarTecladoLista } from "./edital-pecas.js";
 import { separarEdital } from "../ia.js";
 import { lerArquivoTexto, ligarImportArquivo, arquivoParaBase64, extrairPdfPaginas } from "../pdf.js";
@@ -1741,14 +1743,14 @@ function abrirOficial(app) {
 
 // COMPARAÇÃO DA GRADE (v0.23), no mesmo molde da do edital: Renomeadas, Novas e Removidas.
 // Renomeação recusada = a aula nova entra separada e a antiga FICA (aula guarda vínculos).
-function itensDiffAulas(d, st) {
+export function itensDiffAulas(d, st) { // exportada para o e2e da E5
   const ren = d.renomeacoes || [];
   const deRen = new Set(ren.map((r) => r.aulaId)), paraRen = new Set(ren.map((r) => r.paraChave));
   const discDe = (a) => { const x = (st.disciplinas || []).find((y) => y.id === a.disciplinaId); return x ? x.nome : (a.disciplinaNome || ""); };
   return [
     ...ren.map((r) => ({ grp: "ren", ...r })),
     ...d.novas.filter((e) => !paraRen.has(e._n)).map((e) => ({ grp: "nova", nome: e.nome, disciplina: e.disciplina || "", assuntos: e.topicos || [], _n: e._n })),
-    ...d.removidas.filter((a) => !deRen.has(a.id)).map((a) => ({ grp: "rem", id: a.id, nome: a.nome, disciplina: discDe(a), nTopicos: (a.topicoIds || []).length })),
+    ...d.removidas.filter((a) => !deRen.has(a.id)).map((a) => ({ grp: "rem", id: a.id, nome: a.nome, disciplina: discDe(a), nTopicos: (a.topicoIds || []).length, concluida: !!a.concluida })),
   ];
 }
 function efeitoDiffAulas(itens, pv) {
@@ -1760,7 +1762,7 @@ function efeitoDiffAulas(itens, pv) {
   });
   return c;
 }
-function adDiffAulas(itens) {
+export function adDiffAulas(itens) {
   const ROT = { ren: "Renomeadas", nova: "Novas na grade", rem: "Saíram da grade" };
   const ORD = { ren: 0, nova: 1, rem: 2 };
   let pvAtual = null;
@@ -1788,8 +1790,10 @@ function adDiffAulas(itens) {
         return `${pvTexto(`<b>${esc(x.nome)}</b>`, i, modo)}<div class="pv-meta">${disc}${mostra}${x.assuntos.length > 4 ? `<span class="pv-muted">+${x.assuntos.length - 4}</span>` : ""}</div>
           <p class="pv-ju-efeito">${dentro ? `Entra na grade com ${plural(x.assuntos.length, "assunto", "assuntos")}, casados com os seus tópicos ao aplicar.` : "Desmarcada: não entra na grade."}</p>`;
       }
-      return `${pvTexto(`<s>${esc(x.nome)}</s>`, i, modo)}${disc ? `<div class="pv-meta">${disc}</div>` : ""}
-        <p class="pv-ju-efeito">${dentro ? `Sai da grade${x.nTopicos ? `, com o vínculo a ${plural(x.nTopicos, "tópico", "tópicos")}` : ""}. Os tópicos do edital e o seu progresso ficam.` : "Desmarcada: fica na grade."}</p>`;
+      // E5 (N13): a aula concluída que sai da grade leva a marca junto; o aviso diz isso antes de aplicar.
+      const concl = x.concluida ? `<span class="pv-chip">${icone("check")} aula concluída</span>` : "";
+      return `${pvTexto(`<s>${esc(x.nome)}</s>`, i, modo)}${disc || concl ? `<div class="pv-meta">${disc}${concl}</div>` : ""}
+        <p class="pv-ju-efeito">${dentro ? `Sai da grade${x.nTopicos ? `, com o vínculo a ${plural(x.nTopicos, "tópico", "tópicos")}` : ""}.${x.concluida ? " A marca de aula concluída sai junto." : ""} Os tópicos do edital e o seu progresso ficam.` : "Desmarcada: fica na grade."}</p>`;
     },
     editor: null,
   };
@@ -1831,6 +1835,7 @@ function aulaTopEditorHTML(st, a, discDaAula) {
 }
 // Frente 73, E1: o Plano do cursinho montado com as PEÇAS COMUNS (edital-pecas.js): cabeçalho de
 // disciplina, linha comum (aula e tópico), barra única e o ✓ quadrado. Referência visual da tela.
+const TIP_AULA_PRONTA = "Todos os tópicos concluídos: concluir a aula?";
 const CUR_INFO = "As aulas agrupam os seus tópicos na ordem do cursinho e não criam estrutura nova. O conteúdo, o progresso e a cobertura continuam os do seu edital.";
 const ORDEM_INFO = "Muda a ordem em que o Hoje sugere o estudo. O que já foi estudado não muda.";
 // Expandir/Recolher tudo (D7): o que está aberto agora e o que o próximo clique faz.
@@ -1885,7 +1890,10 @@ function aulasListaHTML(store, st) {
       <button class="menu-item" data-action="aula-disciplina" data-id="${a.id}"><span class="menu-ico">${icone("library")}</span> Definir disciplina</button>
       <div class="menu-sep"></div>
       <button class="menu-item menu-item-danger" data-action="aula-remover" data-id="${a.id}"><span class="menu-ico">${icone("x")}</span> Remover aula</button>`;
-    const cab = linhaTopico({ id: a.id, tipo: "aula", nome: nomeCurtoAula(a, grupoNome), tipNome: curTipAula(a, grupoNome, tops, naoCasados),
+    // E5 (D2–D4): o ✓ da aula. «Pronto» quando todos os tópicos já foram concluídos em outro lugar.
+    const ea = estadoAula(st, a);
+    const chkAula = checkConcluido({ on: ea.concluida, rotulo: nomeCurtoAula(a, grupoNome), acao: "done-aula", dados: { id: a.id }, estado: ea.pronta ? "pronto" : "", tip: ea.pronta ? TIP_AULA_PRONTA : "" });
+    const cab = linhaTopico({ id: a.id, tipo: "aula", nome: nomeCurtoAula(a, grupoNome), tipNome: curTipAula(a, grupoNome, tops, naoCasados), check: chkAula, concluido: ea.concluida,
       detalhe: partesDet.join(" · "), dados: tops.length ? `<span class="ed-d-num" data-tip="${concl} de ${tops.length} tópicos desta aula concluídos"${atributosConta(tops, "bruta")}>${concl}/${tops.length}</span>` : "",
       acoes, rotuloAcoes: `Ações da aula ${nomeCurtoAula(a, grupoNome)}`, attrs: `data-aula-id="${a.id}"` });
     const editor = aulaTopAberto === a.id ? aulaTopEditorHTML(st, a, discPorAula.get(a.id)) : "";
@@ -1917,10 +1925,17 @@ function aulasListaHTML(store, st) {
   const porAula = grupos.map((g) => {
     const d = st.disciplinas.find((x) => x.nome === g.disc);
     const cor = d ? store.corDisciplina(d.id) : "var(--muted)";
-    // D20: por ora a barra mede os TÓPICOS das aulas (na E5 passa a medir as aulas).
+    // D20 (E5): a barra mede as AULAS concluídas; os tópicos delas ficam no balão.
     const ids = new Set(g.itens.flatMap((it) => it.a.topicoIds || []));
     const tps = st.topicos.filter((t) => ids.has(t.id));
-    return grupoDisc(g.disc, cor, d, tps, () => g.itens.map((it) => aulaGrupo(it, g.disc)).join(""));
+    const ca = contagemAulas(g.itens.map((it) => it.a)); const ct = store.coberturaDeTopicos(tps);
+    const pa = ca.total ? Math.round((ca.concluidas / ca.total) * 100) : 0, pt = ct.total ? Math.round((ct.concluidos / ct.total) * 100) : 0;
+    const tip = `${ca.concluidas} de ${ca.total} ${ca.total === 1 ? "aula concluída" : "aulas concluídas"} (${pa}%). Tópicos: ${ct.concluidos} de ${ct.total} concluídos (${pt}%)`;
+    return grupo({
+      chave: "d:" + g.disc, aberta: abreDisc(g.disc),
+      cabecalho: cabecalhoDisciplina({ nome: g.disc, cor, feitos: ca.concluidas, total: ca.total, unidade: ca.total === 1 ? "aula" : "aulas", unidadeVisivel: true, aberta: abreDisc(g.disc), acoes: acoesDisc(d), rotuloAcoes: `Ações da disciplina ${g.disc}`, tipContagem: tip, contaAttrs: atributosConta(tps) + " data-conta-so-tip" }),
+      corpo: () => g.itens.map((it) => aulaGrupo(it, g.disc)).join(""),
+    });
   }).join("");
   // «Ver por tópico» (D9): a linha comum (✓, nome, relevância) com as aulas no detalhe (D15: clicáveis).
   const ordemGrupo = new Map(grupos.map((g, i) => [g.disc, i]));
@@ -1948,7 +1963,7 @@ function aulasListaHTML(store, st) {
   // «Fora de qualquer aula» (D21): o cabeçalho comum e as linhas comuns.
   const foraHTML = cursinhoView === "aula" && soltos.length ? grupo({
     chave: "solto", aberta: curSoltosAberto, classe: "ed-grupo-solto",
-    cabecalho: cabecalhoDisciplina({ nome: "Fora de qualquer aula", cor: "var(--border-strong)", feitos: store.coberturaDeTopicos(soltos).concluidos, total: store.coberturaDeTopicos(soltos).total, unidade: "tópicos", aberta: curSoltosAberto, contaAttrs: atributosConta(soltos), tipContagem: "Tópicos do edital sem aula do cursinho. Nem todo tópico precisa de uma." }),
+    cabecalho: cabecalhoDisciplina({ nome: "Fora de qualquer aula", cor: "var(--border-strong)", feitos: store.coberturaDeTopicos(soltos).concluidos, total: store.coberturaDeTopicos(soltos).total, unidade: "tópicos", unidadeVisivel: true, aberta: curSoltosAberto, contaAttrs: atributosConta(soltos), tipContagem: "Tópicos do edital sem aula do cursinho. Nem todo tópico precisa de uma." }),
     corpo: () => soltos.map((t) => linhaTop(t, { detalhe: esc(discNomeDe(t)) })).join(""),
   }) : "";
   const vinculosFora = store.vinculosForaDaDisciplina();
@@ -2419,7 +2434,9 @@ export default function renderEdital(root, app) {
       store.toggleTopicoConcluido(id, { soLocal: true });
       atualizarAposConcluir(root, store, id);
       atualizarCoberturaCab(root, store);
+      if (edModo === "cursinho") atualizarAulasDoTopico(root, store, app, id);
     },
+    "done-aula": (el) => alternarAula(store, el.getAttribute("data-id"), { aoMudar: () => app.refresh() }),
     "rel-set": (el) => { el.closest("details")?.removeAttribute("open"); aplicarRelNamed(store, el.getAttribute("data-id"), el.getAttribute("data-v")); },
     "sel-top": (el) => {
       const id = el.getAttribute("data-id");
@@ -2528,6 +2545,27 @@ function avisarDesfazer(store, desfazer, msg) {
   toast(msg, "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { if (store.desfazerRemocao(desfazer)) toast("Desfeito."); } });
 }
 // N14: o anel do cabeçalho acompanha o ✓.
+// E5 (D4): o ✓ do tópico no cursinho não redesenha a tela; o ✓ das aulas que têm o tópico passa a
+// «pronto» (ou deixa de estar) aqui. Se o tópico acabou de completar uma aula, um aviso discreto
+// oferece «Concluir a aula» (sem janela).
+function atualizarAulasDoTopico(root, store, app, topicoId) {
+  const st = store.get();
+  const t = st.topicos.find((x) => x.id === topicoId);
+  let completou = null;
+  for (const a of st.aulas || []) {
+    if (!(a.topicoIds || []).includes(topicoId)) continue;
+    const e = estadoAula(st, a);
+    root.querySelectorAll(`.chk-concluir[data-action="done-aula"][data-id="${CSS.escape(a.id)}"]`).forEach((b) => {
+      b.classList.toggle("is-pronto", e.pronta);
+      if (e.pronta) b.setAttribute("data-tip", TIP_AULA_PRONTA); else b.removeAttribute("data-tip");
+    });
+    if (e.pronta && t && t.concluido && !completou) completou = a;
+  }
+  if (completou) {
+    const a = completou;
+    toast(`Todos os tópicos da ${rotuloAula(a)} concluídos.`, "ok", { duracao: 8000, grupo: "aula-concluida", acaoLabel: "Concluir a aula", onAcao: () => { store.concluirAula(a.id); app.refresh(); } });
+  }
+}
 function atualizarCoberturaCab(root, store) {
   const el = root.querySelector(".ed-cob");
   if (!el) return;

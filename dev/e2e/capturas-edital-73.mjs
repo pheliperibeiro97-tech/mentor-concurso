@@ -72,6 +72,11 @@ for (const edital of ["p", "g"].filter((x) => !SO || x === SO)) {
     }
     await clicar(p, '[data-action="modo-cursinho"]'); await cap("2-cursinho-aula");
     await expandirTudo(p); await cap("2b-cursinho-aula-aberta");
+    // E5: a janela «Concluir a Aula NN» da primeira aula com tópico pendente.
+    {
+      const id = await p.evaluate(() => { const s = window.app.store.get(); const a = s.aulas.find((x) => !x.concluida && (x.topicoIds || []).some((t) => !s.topicos.find((y) => y.id === t).concluido)); return a && a.id; });
+      if (id && (await clicar(p, `.chk-concluir[data-action="done-aula"][data-id="${id}"]`))) { await capTela("2c-aula-janela"); await p.keyboard.press("Escape"); await p.waitForTimeout(400); }
+    }
     await clicar(p, '[data-action="cur-view"][data-v="topico"]'); await cap("3-cursinho-topico");
     await expandirTudo(p); await cap("3b-cursinho-topico-aberta");
     await clicar(p, '[data-action="cur-view"][data-v="aula"]');

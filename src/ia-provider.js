@@ -3253,7 +3253,7 @@ export async function analisarProgresso(cfg0, snapshot) {
     "aprovação considerando o tempo restante até a prova, as disciplinas fracas, a cobertura, os " +
     "erros e as observações do aluno. RESPEITE a BASE DE ESTUDO (campo baseEstudo): se for " +
     "'cursinho', PRIORIZE e ORDENE as sugestões e as missões seguindo a SEQUÊNCIA DAS AULAS " +
-    "(campo sequenciaCursinho: Aula 1 → 2 → ...), avançando a partir de onde o aluno parou; se for " +
+    "(campo sequenciaCursinho: Aula 1 → 2 → ...), avançando a partir de onde o aluno parou (aula com concluida: true já foi assistida; aulasConcluidas diz quantas de quantas); se for " +
     "'edital', priorize por matéria, relevância e cobertura (relevância só a do campo topicosPrioritarios; os tópicos não trazem relevância própria). " +
     "CONSIDERE a CENTRAL DE REVISÕES (campo revisao): se houver revisões atrasadas/para hoje (revisao.atrasadas, revisao.vencidasPorTipo por tópico/resumo/mapa/lei/juris/flashcards), TRATE-AS como prioridade e reflita isso em 'atencao' e nas missões de categoria 'Revisão'. " +
     "USE o desempenho POR TÓPICO (disciplinas[].topicos[].percentAcerto e questoes): mire os TÓPICOS específicos mais fracos, não só a disciplina. " +

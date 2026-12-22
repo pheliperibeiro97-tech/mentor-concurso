@@ -20,6 +20,7 @@ import { FASES, ORDEM_FASES, ordenarTopicosPorBase } from "./ciclo.js";
 import * as crono from "./cronometro.js";
 import { montarPropostaSessao } from "./proposta-sessao.js";
 import { atividadesDesde } from "./atividade.js";
+import { alternarAula } from "./screens/aula-concluir.js";
 
 const FASE_ICON = { E: "graduation-cap", A: "target", R: "repeat-2", Pl: "compass" };
 const MESES_ABREV = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -253,6 +254,9 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         <input id="rs-aula" list="rs-aula-list" type="text" maxlength="90" autocomplete="off" placeholder="Ex.: Aula 12. Controle difuso" />
         <datalist id="rs-aula-list">${(st.aulas || []).map((a) => `<option value="${esc(a.nome)}"></option>`).join("")}</datalist>
       </div>
+      <div id="rs-aula-concl-wrap" class="rsx-topfin" hidden>
+        <label class="rsx-check"><input type="checkbox" id="rs-concluir-aula" /> <span>Concluí esta aula</span></label>
+      </div>
     </section>`;
 
   // ── ETAPA 2 — Tempo ─────────────────────────────────────────────────────
@@ -446,6 +450,25 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         })
       );
 
+      // E5 (N13): «Concluí esta aula» aparece quando a sessão é de uma aula que existe e ainda não
+      // foi concluída. Ao gravar, segue o mesmo caminho do ✓ da aula no Plano do cursinho.
+      const aulaDaSessao = () => {
+        const sAtual = store.get();
+        const idSel = q("#rs-aula-sel")?.value;
+        if (idSel) return (sAtual.aulas || []).find((a) => a.id === idSel) || null;
+        const nome = (q("#rs-aula")?.value || "").trim().toLowerCase();
+        if (!nome || q("#rs-aula-wrap").hidden) return null;
+        const discId = (sAtual.topicos || []).find((t) => t.id === q("#rs-top")?.value)?.disciplinaId || null;
+        const mesmo = (sAtual.aulas || []).filter((a) => (a.nome || "").trim().toLowerCase() === nome);
+        return mesmo.find((a) => a.disciplinaId === discId) || (discId ? null : mesmo[0]) || null;
+      };
+      const atualizarAulaConcl = () => {
+        const a = aulaDaSessao();
+        const w = q("#rs-aula-concl-wrap");
+        if (w) w.hidden = !a || !!a.concluida;
+      };
+      q("#rs-aula")?.addEventListener("input", atualizarAulaConcl);
+
       // ---- Tópico (Disciplina·tópico num só seletor) controla Aula + finalização ----
       const top = q("#rs-top");
       const atualizarTopico = () => {
@@ -469,6 +492,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         const t = tid ? st.topicos.find((x) => x.id === tid) : null;
         const concWrap = q("#rs-concluir-wrap");
         concWrap.hidden = !tid;
+        atualizarAulaConcl();
         if (tid) {
           const chk = q("#rs-concluir-topico");
           chk.checked = !!(t && t.concluido);
@@ -511,6 +535,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         if (tid) top.value = tid;
         atualizarTopico();
         q("#rs-aula").value = a.nome;
+        atualizarAulaConcl();
       });
 
       // ---- Tempo manual: h:min:s → hint legível ----
@@ -719,6 +744,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
 
         const missaoId = q("#rs-missao")?.value || null;
         const concluirMissao = !!q("#rs-missao-concluir")?.checked;
+        const concluirAula = !!aulaId && !!q("#rs-concluir-aula")?.checked && !q("#rs-aula-concl-wrap")?.hidden;
         const metaAntes = store.metas();
         store.registrarSessao({
           fase,
@@ -761,6 +787,10 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
         toast(`Sessão registrada: ${partes.join(" · ")} em ${FASES[fase].nome}.`, "ok");
         celebrarMeta(store, metaAntes);
         fechar();
+        if (concluirAula) setTimeout(() => {
+          const a = (store.get().aulas || []).find((x) => x.id === aulaId);
+          if (a && !a.concluida) alternarAula(store, aulaId, { aoMudar: () => app && app.refresh && app.refresh() });
+        }, 350);
         if (missaoId && !concluirMissao && tarefaEmFocoPendente(store, missaoId)) { setTimeout(() => perguntarConcluirFoco(store, missaoId), 350); return; }
         // Fase 3 — micro-feedback do Mentor no momento certo: aproveitamento baixo com
         // amostra razoável → oferta imediata de reconstruir a base (1 toque, via chat).
@@ -814,7 +844,7 @@ export function abrirRegistroSessao(store, app, { modo = "manual", fasePadrao = 
       // Base "cursinho": se já veio um tópico, reflete a aula que o cobre no seletor.
       if (baseCursinho && topIni) {
         const a = (st.aulas || []).find((x) => (x.topicoIds || []).includes(topIni));
-        if (a) { const sel = q("#rs-aula-sel"); if (sel) sel.value = a.id; q("#rs-aula").value = a.nome; }
+        if (a) { const sel = q("#rs-aula-sel"); if (sel) sel.value = a.id; q("#rs-aula").value = a.nome; atualizarAulaConcl(); }
       }
       atualizarTopico();
       if (modo === "manual") atualizarTempoHint();

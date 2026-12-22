@@ -11397,3 +11397,19 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
 .ed-filtro { min-width: 180px; }
 .ed-pronto:disabled { opacity: .5; cursor: default; }
 @media (pointer: coarse) { .ed-cab > .ed-col-acao { margin-right: 8px; } } /* N32: ··· e seta do cabeçalho com 44 px cada, sem uma área cobrir a outra */
+
+/* ===== Frente 73, E5: aula concluída ===== */
+.ed-cab-un { margin-left: -4px; font-weight: var(--fw-regular); color: var(--muted); }
+/* janela «Concluir a Aula 01»: linhas com o ✓ comum; a linha inteira marca e desmarca */
+.ac-janela { display: flex; flex-direction: column; }
+.ac-nome-aula { margin: 0 0 4px; font-size: var(--fs-xs); color: var(--muted); }
+.ac-pergunta { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--text); }
+.ac-lista { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: min(50vh, 360px); overflow: auto; }
+.ac-top { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
+.ac-top + .ac-top { border-top: 1px solid var(--border); }
+.ac-top:hover { background: var(--surface-2); }
+.ac-top-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ac-top-nome { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.ac-top.is-off .ac-top-nome { color: var(--text-2); }
+.ac-tambem { font-size: var(--fs-xs); color: var(--muted); }
+.ac-ja { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--muted); }

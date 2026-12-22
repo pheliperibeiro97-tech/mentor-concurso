@@ -95,6 +95,7 @@ export function topicoSugerido(state, fase) {
   // Sugere o 1º tópico ainda NÃO concluído na ordem das aulas; se todas concluídas, cai no score.
   if (state.config && state.config.baseEstudo === "cursinho" && Array.isArray(state.aulas) && state.aulas.length) {
     for (const a of aulasEmOrdem(state)) {
+      if (a.concluida) continue; // E5 (N13): o Hoje pula a aula que o aluno marcou como concluída
       for (const tid of a.topicoIds || []) {
         const t = state.topicos.find((x) => x.id === tid);
         if (t && !t.concluido) return t;
