@@ -11336,7 +11336,7 @@ button.ed-l-nome:hover .ed-l-abrir, button.ed-l-nome:focus-visible .ed-l-abrir {
 .ddx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding: 12px 0 10px; }
 .ddx-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
 .ddx-card:hover { border-color: var(--border-hover); }
-.ddx-card-top { display: grid; grid-template-columns: var(--ed-col-chk) minmax(0, 1fr); column-gap: var(--ed-gap); align-items: start; }
+.ddx-card-top { display: grid; grid-template-columns: var(--ed-col-chk) minmax(0, 1fr) auto; column-gap: var(--ed-gap); align-items: start; }
 .ddx-card-top .ed-l-chk { padding-top: 1px; }
 .ddx-card-nome { text-align: left; }
 .ddx-card.is-done .ed-l-nome-txt { color: var(--text-2); }
@@ -11611,3 +11611,16 @@ button.sc-pilar:hover { background: var(--surface-2); }
 .ddx-sub-cont { color: var(--muted); }
 .ddx-subitens-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 12px; margin: 0 -8px; }
 @media (pointer: coarse) { .ed-sub-item { min-height: 44px; align-items: center; } }
+
+/* ---------------------------------------------------------------- Frente 73, E11: Mentor como presença */
+/* F4: revisão vencida. Ponto de 6 px no espaço de sinal (12 px); o espaço inteiro recebe o mouse. */
+.ed-sinal-rev { display: inline-flex; align-items: center; justify-content: center; width: var(--ed-col-sinal, 12px); height: 20px; cursor: default; }
+.ed-sinal-rev::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.ddx-card-top > .ed-l-sinal { height: 20px; }
+.ddx-card-top > .ed-l-sinal:empty { display: none; }
+/* M9: quantos pares ainda há, ao lado do aviso. */
+.ed-faixa-n { margin-left: 6px; color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; }
+/* M11: o interruptor da prova oral em Dados do concurso (o mesmo do leitor). */
+.cd-chave-linha { display: flex; align-items: center; gap: 4px; margin-top: 14px; }
+.cd-chave { padding: 0; font-size: var(--fs-sm); color: var(--text); }
+@media (pointer: coarse) { .cd-chave { min-height: 44px; } }

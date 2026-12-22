@@ -15,7 +15,7 @@
 import { esc, fmtData } from "../util.js";
 import { icone } from "../icones.js";
 import { adiar, abrirAdiado } from "../adiado.js";
-import { APROV_MIN_COR } from "../store.js";
+import { APROV_MIN_COR, pesoEfetivo } from "../store.js";
 import { checkConcluido } from "../componentes.js";
 import { subitensDe, progressoSubitens, nomeNaLinha } from "../subitens.js";
 
@@ -39,7 +39,7 @@ export function itemMarcado({ rotulo, on, acao, dados = {} }) {
 // `foraNaoCai`: quantos «Não cai» ficaram fora da conta (R2-16), dito no tooltip.
 // `unidadeVisivel`: a unidade aparece ao lado do número («3/12 aulas»). Só onde a lista mistura unidades
 // (o Plano do cursinho «Ver por aula» conta aulas nas disciplinas e tópicos em «Fora de qualquer aula»).
-export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = null, unidade = "", unidadeVisivel = false, meta = "", acoes = "", rotuloAcoes = "", aberta = false, tipContagem = "", contaAttrs = "", foraNaoCai = 0 }) {
+export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = null, unidade = "", unidadeVisivel = false, meta = "", acoes = "", rotuloAcoes = "", aberta = false, tipContagem = "", tipDisc = false, contaAttrs = "", foraNaoCai = 0 }) {
   const temConta = total !== null && total !== undefined;
   const pct = temConta && total ? Math.round((feitos / total) * 100) : 0;
   const fora = foraNaoCai ? ` · ${foraNaoCai} ${foraNaoCai === 1 ? "tópico marcado como Não cai fica fora" : "tópicos marcados como Não cai ficam fora"}` : "";
@@ -48,12 +48,29 @@ export function cabecalhoDisciplina({ chave, nome, cor, feitos = null, total = n
     <button type="button" class="ed-cab-tog" data-ed-tog aria-expanded="${aberta}">
       <span class="ed-cab-dot" aria-hidden="true"></span>
       <span class="ed-cab-nome">${esc(nome)}</span>
-      ${temConta ? `<span class="ed-cab-conta" data-tip="${esc(tip)}"${tipContagem ? ' data-conta-tip="fixo"' : ""}${contaAttrs}><span class="ed-num">${feitos}/${total}</span>${unidadeVisivel && unidade ? `<span class="ed-cab-un">${esc(unidade)}</span>` : ""}<span class="ed-cab-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></span>` : ""}
+      ${temConta ? `<span class="ed-cab-conta" data-tip="${esc(tip)}"${tipDisc ? ' data-conta-tip="disc"' : tipContagem ? ' data-conta-tip="fixo"' : ""}${contaAttrs}><span class="ed-num">${feitos}/${total}</span>${unidadeVisivel && unidade ? `<span class="ed-cab-un">${esc(unidade)}</span>` : ""}<span class="ed-cab-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></span>` : ""}
     </button>
     ${meta ? `<span class="ed-cab-meta">${meta}</span>` : ""}
     <span class="ed-col-acao">${acoes ? menuMais({ rotulo: rotuloAcoes || `Ações da disciplina ${nome}`, itens: acoes, adiado: true }) : ""}</span>
     <button type="button" class="ed-cab-seta" data-ed-tog tabindex="-1" aria-hidden="true">${icone("chevron-down")}</button>
   </div>`;
+}
+// M6 (E11): o balão do cabeçalho da disciplina, só com números, montado aqui (sem IA). A 1ª linha é a de
+// sempre («N de M tópicos concluídos (x%)»); as outras dizem onde a disciplina está. `ix`: o índice da
+// render (indiceTopicos). Remontado inteiro depois do ✓ (atualizarAposConcluir).
+export function tipDisciplina(store, tops, ix) {
+  const c = store.coberturaDeTopicos(tops);
+  const pct = c.total ? Math.round((c.concluidos / c.total) * 100) : 0;
+  const linhas = [`${c.concluidos} de ${c.total} ${c.total === 1 ? "tópico concluído" : "tópicos concluídos"} (${pct}%)`];
+  const e = store.estudadosDeTopicos(tops);
+  let acertos = 0, feitas = 0, rev = 0;
+  for (const t of tops) { const a = ix.aprov(t.id); acertos += a.acertos || 0; feitas += a.feitas || 0; const r = ix.revisao(t.id); if (r) rev += r.n; }
+  linhas.push(`${e.estudados} ${e.estudados === 1 ? "estudado" : "estudados"} · ${feitas ? `aproveitamento ${Math.round((acertos / feitas) * 100)}% em ${feitas} ${feitas === 1 ? "questão" : "questões"}` : "nenhuma questão respondida"}`);
+  const altos = tops.filter((t) => !t.naoCai && !t.concluido && pesoEfetivo(t) >= 50).length;
+  if (altos) linhas.push(`${altos} de relevância Alta ou Altíssima por concluir`);
+  if (rev) linhas.push(`${rev} ${rev === 1 ? "revisão vencida" : "revisões vencidas"}`);
+  if (c.foraNaoCai) linhas.push(`${c.foraNaoCai} ${c.foraNaoCai === 1 ? "tópico marcado como Não cai fica fora" : "tópicos marcados como Não cai ficam fora"}`);
+  return linhas.join("\n");
 }
 // Grupo = cabeçalho + corpo. Fechado, o corpo não entra no DOM (adiar): edital de 400 tópicos.
 export function grupo({ chave, aberta, cabecalho, corpo, classe = "" }) {
@@ -127,11 +144,29 @@ export function indiceTopicos(store) {
   const topDaQuestao = new Map(st.questoes.map((q) => [q.id, q.topicoId]));
   const erros = conta((st.tentativas || []).filter((t) => !t.acertou && !t.foraDoCaderno), (t) => topDaQuestao.get(t.questaoId));
   for (const e of st.errosManuais || []) if (e.topicoId) erros.set(e.topicoId, (erros.get(e.topicoId) || 0) + 1);
+  // F4 (E11): revisões vencidas por tópico, com `revisoesConsolidadas()` uma vez por render (não por linha).
+  const revVenc = new Map();
+  for (const r of store.revisoesConsolidadas()) {
+    if (r.status !== "atrasada" || !r.topicoId) continue;
+    const o = revVenc.get(r.topicoId) || { n: 0, dias: 0 };
+    o.n++; o.dias = Math.max(o.dias, r.diasAtraso || 0);
+    revVenc.set(r.topicoId, o);
+  }
   return {
+    revisao: (id) => revVenc.get(id) || null,
     aprov: (id) => store.aproveitamentoTopico(id, aprov),
     estudo: (id) => estudo.get(id) || { vezes: 0, ultima: "", tempoSeg: 0 },
     acervo: (id) => ({ materiais: mat.get(id) || 0, questoes: qs.get(id) || 0, flashcards: fcs.get(id) || 0, erros: erros.get(id) || 0 }),
   };
+}
+
+// F4 (E11): revisão vencida à vista. Um ponto de 6 px no espaço de sinal da linha (12 px), com o tooltip;
+// a área de passar o mouse é o espaço inteiro. Sem revisão vencida, o espaço fica vazio.
+export function sinalRevisao(rv) {
+  if (!rv || !rv.n) return "";
+  const quando = rv.dias <= 1 ? "desde ontem" : `há ${rv.dias} dias`;
+  const tip = rv.n === 1 ? `Revisão vencida ${quando}` : `${rv.n} revisões vencidas (a mais antiga ${quando})`;
+  return `<span class="ed-sinal-rev" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"></span>`;
 }
 
 // ---------------------------------------------------------------- abrir e fechar
@@ -218,6 +253,7 @@ export function atualizarAposConcluir(raiz, store, id) {
   raiz.querySelectorAll(`.ed-linha[data-id="${CSS.escape(id)}"], .ddx-card[data-id="${CSS.escape(id)}"]`).forEach((l) => l.classList.toggle("is-done", on));
   atualizarProntoTopico(raiz, t); // E10: concluído não fica «pronto»; reaberto com tudo feito volta a ficar
   const porId = new Map(st.topicos.map((x) => [x.id, x]));
+  let ix = null; // M6: o índice só é montado se algum cabeçalho de disciplina precisar do balão novo
   raiz.querySelectorAll("[data-conta-tops]").forEach((el) => {
     const ids = el.getAttribute("data-conta-tops").split(",");
     if (!ids.includes(id)) return;
@@ -236,6 +272,7 @@ export function atualizarAposConcluir(raiz, store, id) {
     num.textContent = `${c.concluidos}/${c.total}`;
     const barra = el.querySelector(".ed-cab-barra > i");
     if (barra) barra.style.width = pct + "%";
+    if (el.getAttribute("data-conta-tip") === "disc") { ix = ix || indiceTopicos(store); el.setAttribute("data-tip", tipDisciplina(store, tops, ix)); return; }
     if (el.hasAttribute("data-tip") && el.getAttribute("data-conta-tip") !== "fixo") el.setAttribute("data-tip", el.getAttribute("data-tip").replace(/^\d+ de \d+/, `${c.concluidos} de ${c.total}`).replace(/\(\d+%\)/, `(${pct}%)`));
   });
 }

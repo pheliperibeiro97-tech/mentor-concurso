@@ -30,6 +30,7 @@ import { contextoDaQuestao, migrarDuvidas, migrarNotasAntigas, idConversa } from
 import { INDICE_AUTO, quantizar, cossenoItem, ordenarPorPrioridade, pesoDaFonte, orcamentoRestante, somarUso, msAteAmanha } from "./indice-auto.js";
 import { proximaViradaPacifico, rpmDe, escadaDe } from "./ia-cota.js";
 import { proporRelevancia, reconciliarPropostas, NIVEL_PESO, prioridadeMentor } from "./relevancia-mentor.js";
+import { definirConcluido, projecaoEdital } from "./projecao.js";
 import { origemValida } from "./chat-origem.js";
 import { LIMITE_ESCOPO_INTEIRO_QUESTOES, limparFonteParaSelecao, selecionarEscopoQuestoes, consolidarBlocosDocParaQuestoes } from "./selecao-escopo.js";
 import { consolidarMultiParaQuestoes } from "./fontes-multi.js";
@@ -51,6 +52,7 @@ let suspeitos = { lista: null, calculando: false };
 let relMentor = { rodando: false, perfil: null, fase: "", feito: 0, total: 0, pausaAte: 0, pausaMotivo: "" };
 let relMentorTimer = null;
 let relWebIndispAte = 0;
+let repetidosMemo = { chave: null, lista: [] }; // M9: a pré-seleção local, refeita só quando os nomes mudam
 const estatLendo = new Set(); // estatísticas que a IA está lendo agora (a janela e o fundo não leem a mesma duas vezes)
 const incidenciaCache = new Map(); // docId → { sig, r } (a estatística do material, sem IA)
 const VINC_IA_CHAVE = "mentor.vinculosIA.v1";
@@ -1939,10 +1941,14 @@ let emitSoMeta = true;
 // atualizou o que mostra (o ✓ do tópico no Edital troca a linha e as contagens na hora). Quem desenha
 // a tela pode não redesenhar; os outros ouvintes (sync, Mentor) recebem o aviso normalmente.
 let emitSoLocal = true;
+// Só gravações da rodada de fundo do Mentor no lote (commit({ fundo: true })): a tela pode adiar o redesenho
+// enquanto o usuário está com um ··· ou uma janela aberta (o menu não fecha embaixo do clique).
+let emitSoFundo = true;
 function emit() {
-  const info = { soMeta: emitSoMeta, soLocal: emitSoLocal };
+  const info = { soMeta: emitSoMeta, soLocal: emitSoLocal, fundo: emitSoFundo };
   emitSoMeta = true;
   emitSoLocal = true;
+  emitSoFundo = true;
   for (const fn of listeners) fn(state, info);
 }
 
@@ -2143,6 +2149,7 @@ function persist() {
 function commit(opts) {
   if (!opts || !opts.soMeta) emitSoMeta = false;
   if (!opts || !opts.soLocal) emitSoLocal = false;
+  if (!opts || !opts.fundo) emitSoFundo = false;
   if (!opts || !opts.semCarimbo) state.modificadoEm = new Date().toISOString();
   recolherOrfas(); // nenhuma coleção escapa para o topo entre a escrita e o save
   persist();
@@ -3433,13 +3440,13 @@ export const store = {
     return state.topicos.find((t) => t.nome.toLowerCase() === alvo) || state.topicos.find((t) => { const n = t.nome.toLowerCase(); return n.includes(alvo) || alvo.includes(n); }) || null;
   },
   // Refaz as propostas (conta local, sem IA). Só grava quando algo muda.
-  async recalcularPropostasRelevancia() {
+  async recalcularPropostasRelevancia({ fundo = false } = {}) {
     const ev = await this.evidenciasRelevancia();
     const novas = proporRelevancia({ topicos: state.topicos, ...ev });
     const existe = new Set(state.topicos.map((t) => t.id));
     const guardadas = (state.relPropostas || []).filter((p) => existe.has(p.topicoId));
     const res = reconciliarPropostas(guardadas, novas, { agora: nowISO(), novoId: () => uid("rp") });
-    if (JSON.stringify(res) !== JSON.stringify(state.relPropostas || [])) { state.relPropostas = res; commit(); }
+    if (JSON.stringify(res) !== JSON.stringify(state.relPropostas || [])) { state.relPropostas = res; commit(fundo ? { fundo: true } : undefined); }
     return res.filter((p) => !p.descartada);
   },
   propostasRelevancia() {
@@ -3532,6 +3539,8 @@ export const store = {
       (state.documentos || []).filter((d) => this.conteudoPendente(d)).length,
       suspeitos.lista ? suspeitos.lista.length : -1,
       (state.relPropostas || []).length,
+      this.iaDisponivel() ? this._repetidosPendentes().length : 0, // M9: par novo faz a rodada voltar
+      this.iaDisponivel() && this._retificacaoVencida() ? 1 : 0, // M8: a busca da semana venceu
     ].join("#");
     let h = 5381;
     for (let i = 0; i < partes.length; i++) h = ((h << 5) + h + partes.charCodeAt(i)) | 0;
@@ -3567,10 +3576,12 @@ export const store = {
         if (mesmo()) await this._classificarProvasFundo(cfg, mesmo, vez);
         if (mesmo()) await this._pesquisarWebFundo(cfg, mesmo, vez);
         if (mesmo()) await this._conferirVinculosFundo(cfg, mesmo, vez);
+        if (mesmo()) await this._conferirRepetidosFundo(cfg, mesmo, vez);
+        if (mesmo()) await this._procurarRetificacaoFundo(cfg, mesmo, vez);
       }
       if (mesmo()) {
         const antes = JSON.stringify(state.relPropostas || []);
-        await this.recalcularPropostasRelevancia();
+        await this.recalcularPropostasRelevancia({ fundo: true });
         if (JSON.stringify(state.relPropostas || []) !== antes) mudou = true;
         relMentor.sigFeita = this._sigRelevancia();
       }
@@ -3614,7 +3625,7 @@ export const store = {
         if (d) { if (!grupos.has(d.id)) grupos.set(d.id, []); grupos.get(d.id).push({ q, alt: [] }); }
         else if (x) { semTopico(q); relMentor.feito++; }
       });
-      commit(); avisarRelMentor();
+      commit({ fundo: true }); avisarRelMentor();
     }
     const segunda = new Map();
     const passar = async (mapa, ehSegunda) => {
@@ -3634,7 +3645,7 @@ export const store = {
             if (!ehSegunda && it.alt.length) { if (!segunda.has(it.alt[0])) segunda.set(it.alt[0], []); segunda.get(it.alt[0]).push({ q: it.q, alt: [] }); return; }
             semTopico(it.q); relMentor.feito++;
           });
-          commit(); avisarRelMentor();
+          commit({ fundo: true }); avisarRelMentor();
         }
       }
     };
@@ -3671,7 +3682,7 @@ export const store = {
         fontes: (r.fontes || []).slice(0, 6),
       };
       relMentor.feito++;
-      commit(); avisarRelMentor();
+      commit({ fundo: true }); avisarRelMentor();
     }
   },
   // M5: a IA confirma ou descarta o vínculo suspeito ANTES de a faixa mostrá-lo.
@@ -3693,6 +3704,148 @@ export const store = {
       try { window.dispatchEvent(new CustomEvent("mentor:fila")); } catch (_) {}
     }
   },
+  // ---------- M9 (Frente 73, E11): tópicos repetidos entre disciplinas ----------
+  // Pré-seleção local (nomes parecidos em disciplinas diferentes), confirmação pela IA em lote na rodada de
+  // fundo, e o aviso na faixa uma vez por par. Dado no perfil (sincroniza, decisão do usuário em 22/12):
+  // `state.mentorRepetidos` [{ id, a, b, ia: "sim" | "nao" | "incerto", resposta?: "nao", em }].
+  candidatosRepetidos() {
+    const tops = state.topicos || [];
+    let h = 5381;
+    for (const t of tops) { const k = `${t.id}:${t.disciplinaId}:${t.nome}|`; for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0; }
+    if (repetidosMemo.chave === h) return repetidosMemo.lista;
+    const PARE = new Set(["de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas", "para", "por", "com", "sem", "aos", "uma", "um", "que", "sua", "seu", "suas", "seus", "the"]);
+    const toks = tops.map((t) => ({ t, k: new Set(String(t.nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^\(?\d{1,3}(?:\.\d{1,3})*[).]?\s+/, "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !PARE.has(w))) })).filter((x) => x.k.size >= 2);
+    const lista = [];
+    for (let i = 0; i < toks.length; i++) for (let j = i + 1; j < toks.length; j++) {
+      const A = toks[i], B = toks[j];
+      if (!A.t.disciplinaId || A.t.disciplinaId === B.t.disciplinaId) continue;
+      let comum = 0; for (const w of A.k) if (B.k.has(w)) comum++;
+      if (comum < 2) continue;
+      const menor = Math.min(A.k.size, B.k.size);
+      const sim = comum / (A.k.size + B.k.size - comum);
+      if (sim < 0.6 && comum < menor) continue; // parecidos: 60% em comum, ou um contido no outro
+      const [a, b] = [A.t.id, B.t.id].sort();
+      lista.push({ id: "rep_" + a + "_" + b, a, b, sim: comum === menor ? Math.max(sim, 0.8) : sim });
+    }
+    lista.sort((x, y) => y.sim - x.sim);
+    repetidosMemo = { chave: h, lista: lista.slice(0, 200) }; // os 200 mais parecidos por vez; os outros, nas próximas
+    return repetidosMemo.lista;
+  },
+  _repetidosPendentes() {
+    const vistos = new Set((state.mentorRepetidos || []).map((r) => r.id));
+    return this.candidatosRepetidos().filter((c) => !vistos.has(c.id));
+  },
+  async _conferirRepetidosFundo(cfg, mesmo, vez) {
+    const pend = this._repetidosPendentes();
+    if (!pend.length) return;
+    const porId = new Map(state.topicos.map((t) => [t.id, t]));
+    const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };
+    relMentor.fase = "repetidos"; relMentor.total = pend.length; relMentor.feito = 0; avisarRelMentor();
+    for (const lote of lotes(pend, 20)) {
+      if (!mesmo()) return;
+      await vez();
+      const r = await iaProv.conferirRepetidos(cfg, { pares: lote.map((c) => ({ a: nome(c.a), b: nome(c.b) })) });
+      if (!mesmo()) return;
+      if (!state.mentorRepetidos) state.mentorRepetidos = [];
+      lote.forEach((c, i) => {
+        const x = r.find((y) => Number(y.p) === i + 1);
+        const v = x && ["sim", "nao", "incerto"].includes(x.v) ? x.v : null;
+        if (v) state.mentorRepetidos.push({ id: c.id, a: c.a, b: c.b, ia: v, em: nowISO() });
+      });
+      relMentor.feito += lote.length;
+      commit({ fundo: true }); avisarRelMentor();
+    }
+  },
+  // O par que a faixa mostra agora (o mais antigo confirmado e ainda sem resposta) e quantos há.
+  avisoRepetidos() {
+    const porId = new Map(state.topicos.map((t) => [t.id, t]));
+    const lista = (state.mentorRepetidos || []).filter((r) => r.ia === "sim" && !r.resposta && porId.has(r.a) && porId.has(r.b) && porId.get(r.a).disciplinaId !== porId.get(r.b).disciplinaId);
+    if (!lista.length) return null;
+    const r = lista[0];
+    return { id: r.id, a: porId.get(r.a), b: porId.get(r.b), total: lista.length };
+  },
+  responderRepetido(id, resposta) {
+    const r = (state.mentorRepetidos || []).find((x) => x.id === id);
+    if (!r) return false;
+    r.resposta = resposta; r.respondidoEm = nowISO();
+    commit();
+    return true;
+  },
+
+  // ---------- M8 (Frente 73, E11): retificação do edital ----------
+  // Uma busca por semana na internet (só com IA, com pesquisa na web, e com concurso, banca e ano). Dado no
+  // perfil (sincroniza): `state.mentorRetificacao` { em, alvo, achou, data, titulo, url, dispensada }.
+  _retificacaoAlvo() {
+    const c = state.concurso || {};
+    const d = this.dadosConcurso();
+    const nome = d.nome || d.rotulo || "";
+    if (!c.banca || !c.ano || !(nome || c.cargo)) return null;
+    return { alvo: [nome, c.banca, c.orgao || "", c.cargo || "", c.ano].join("|"), dados: { nome, banca: c.banca, orgao: c.orgao || "", cargo: c.cargo || "", ano: c.ano } };
+  },
+  _retificacaoVencida() {
+    const a = this._retificacaoAlvo();
+    if (!a || relWebIndispAte > Date.now()) return false;
+    const r = state.mentorRetificacao;
+    return !r || r.alvo !== a.alvo || Date.now() - Date.parse(r.em || 0) > 7 * 86400000;
+  },
+  async _procurarRetificacaoFundo(cfg, mesmo, vez) {
+    if (!this._retificacaoVencida()) return;
+    if (iaProv.pesquisaWebIndisponivel(cfg)) { relWebIndispAte = Date.now() + 6 * 3600000; return; }
+    const a = this._retificacaoAlvo();
+    relMentor.fase = "retificacao"; relMentor.total = 1; relMentor.feito = 0; avisarRelMentor();
+    await vez();
+    let r;
+    try { r = await iaProv.procurarRetificacao(cfg, a.dados); } catch (e) {
+      if (e && e.code === "WEB_INDISPONIVEL") { relWebIndispAte = Date.now() + 6 * 3600000; return; }
+      throw e;
+    }
+    if (!mesmo()) return;
+    const antes = state.mentorRetificacao || {};
+    state.mentorRetificacao = { em: nowISO(), alvo: a.alvo, achou: !!r.achou, data: r.data || "", titulo: r.titulo || "", url: r.url || "", dispensada: antes.dispensada || "" };
+    relMentor.feito = 1;
+    commit({ fundo: true }); avisarRelMentor();
+  },
+  // A retificação que a faixa avisa: achada, mais nova que a última comparação com o edital oficial, e não
+  // dispensada (a dispensa vale para aquela retificação; uma nova volta a avisar).
+  avisoRetificacao() {
+    const r = state.mentorRetificacao;
+    if (!r || !r.achou || !this._retificacaoAlvo() || r.alvo !== this._retificacaoAlvo().alvo) return null;
+    const chave = `${r.data}|${r.url}`;
+    if (r.dispensada === chave) return null;
+    const conf = state.editalOficial && state.editalOficial.conferidoEm;
+    if (conf && r.data && r.data <= String(conf).slice(0, 10)) return null;
+    return r;
+  },
+  dispensarRetificacao() {
+    const r = state.mentorRetificacao;
+    if (!r) return;
+    r.dispensada = `${r.data}|${r.url}`;
+    commit();
+  },
+
+  // ---------- M11 (Frente 73, E11): sortear ponto da prova oral ----------
+  // Desligado por padrão (`concurso.provaOral` ausente). Liga-se em «Dados do concurso»; o Mentor sugere
+  // ligar uma vez quando o edital é por itens numerados (true/false = já decidido).
+  provaOral() { return (state.concurso || {}).provaOral; },
+  definirProvaOral(v) {
+    if (!state.concurso) state.concurso = { id: uid("conc"), cargo: "", banca: "", status: "ativo", criadoEm: nowISO() };
+    state.concurso.provaOral = !!v;
+    commit();
+  },
+  pontosDoEdital() { return (state.topicos || []).filter((t) => /^\(?\d{1,3}(?:\.\d{1,3})*[).]?\s+\S/.test(String(t.nome || "").trim())); },
+  editalPorItemNumerado() {
+    const n = (state.topicos || []).length;
+    return n >= 10 && this.pontosDoEdital().length / n >= 0.6;
+  },
+  // Sorteio como na oral: qualquer ponto do edital (os «Não cai» também), sem repetir os últimos sorteados.
+  sortearPonto(recentes = []) {
+    const pontos = this.pontosDoEdital();
+    if (!pontos.length) return null;
+    const livres = pontos.filter((t) => !recentes.includes(t.id));
+    const base = livres.length ? livres : pontos;
+    return base[Math.floor(Math.random() * base.length)];
+  },
+
   // M3: «Prioridade do Mentor» (conta local). Devolve Map(topicoId → { nota, motivo }).
   prioridadesMentor() {
     const hoje = Date.now();
@@ -4334,7 +4487,7 @@ export const store = {
   toggleTopicoConcluido(id, { soLocal = false } = {}) {
     const t = state.topicos.find((x) => x.id === id);
     if (t) {
-      t.concluido = !t.concluido;
+      definirConcluido(t, !t.concluido, nowISO()); // E11 (M10): grava o concluidoEm (o ritmo da projeção)
       commit(soLocal ? { soLocal: true } : undefined);
     }
     return t ? t.concluido : null;
@@ -7708,7 +7861,7 @@ export const store = {
     // mesmo campo `concluido` do toggle do edital.
     if (marcarConcluido && topicoId) {
       const t = state.topicos.find((x) => x.id === topicoId);
-      if (t) t.concluido = true;
+      if (t) definirConcluido(t, true, nowISO());
     }
     // Curva do esquecimento por TÓPICO (dir.2). A tela decide via toggle explícito
     // (agendarRevisao): se ligado, agenda pela escada escolhida (padrão = REV_TOP_ESCADA);
@@ -11317,6 +11470,11 @@ export const store = {
   // A mesma regra para uma lista de tópicos qualquer (cabeçalho de disciplina, grupo do cursinho).
   coberturaDeTopicos(topicos) {
     return coberturaDe(topicos || [], state);
+  },
+  // M10 (Frente 73, E11): projeção até a prova, local. Os mesmos tópicos da cobertura (sem os «Não cai»).
+  // Uma conta só: o anel do Edital (todos) e o painel da disciplina (os dela).
+  projecaoAteProva(topicos = state.topicos) {
+    return projecaoEdital({ topicos: (topicos || []).filter((t) => !t.naoCai), hoje: todayISO(), dataProva: (state.config || {}).dataProva || null });
   },
   // Reuso para a UI: um tópico está coberto?
   topicoCoberto(t) {

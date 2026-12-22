@@ -220,11 +220,10 @@ const abrirRel = async (p) => { await p.evaluate(() => window.app.navigate("edit
   await p.evaluate(() => window.app.navigate("edital")); await esperar(p, 4500);
   const rodando = await p.evaluate(() => window.app.store.statusMentorRelevancia());
   ok("A rodada de fundo está em curso, com progresso na faixa", rodando.rodando && (await p.evaluate(() => /Classificando as provas: \d+ de 160 questões/.test(document.querySelector(".ed-faixa")?.textContent || ""))), JSON.stringify(rodando));
-  // Pedido do usuário: «Explicar meu desempenho» no painel.
+  // Pedido do usuário: a análise do Mentor, que o painel faz sozinho ao abrir (M6, E11).
   const disc = await p.evaluate(() => window.app.store.get().disciplinas.find((d) => d.nome === "Direito Civil").id);
-  await p.evaluate((id) => window.app.navigate("edital", { dossieDiscId: id }), disc); await esperar(p, 800);
   const t0 = Date.now();
-  await p.locator('[data-action="ddx-explicar"]').click();
+  await p.evaluate((id) => window.app.navigate("edital", { dossieDiscId: id }), disc);
   await p.waitForSelector(".ddx-analise-txt", { timeout: 20000 }).catch(() => {});
   const dt = Date.now() - t0;
   ok("O pedido do usuário no meio da rodada não espera mais que alguns segundos", dt < 5000 && (await p.locator(".ddx-analise-txt").count()) === 1, `${dt} ms`);
