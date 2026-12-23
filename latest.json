@@ -1,11 +1,11 @@
 {
-  "version": "0.37.0",
-  "notes": "IA de verdade, que resolve sozinha: o material é a base da IA, não o limite; pediu 10, recebe 10; até três chaves da IA; o app tenta de novo sozinho quando o Google está sobrecarregado; leitor em tela cheia; comentário do simulado que lê os seus erros. Atualize todos os aparelhos antes de sincronizar (vale desde a 0.36.0).",
-  "pub_date": "2026-12-21T14:07:46Z",
+  "version": "0.38.0",
+  "notes": "Esta versão muda o formato dos dados: atualize todos os aparelhos antes de voltar a sincronizar. Novidades: Edital padronizado, aula concluída, subitens, relevância do Mentor, Dados do concurso, menu dos Materiais enxuto, nota rápida no material e no Caderno, Auto da Lei Seca em laranja e nota ponderada nos simulados.",
+  "pub_date": "2026-12-23T23:10:55Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITnE1elN1S2gyRTlBcDRzWXpqRzBaS1h5TVVZT2pJR2NkUGhQV25ZRVpFNjhYeTBuK05FYlFJdk93NER2NWh0Q0pDTkYyamwybml4QWVPRXdjM29GNWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODYxNjkwCWZpbGU6TWVudG9yIENvbmN1cnNvXzAuMzcuMF94NjQtc2V0dXAuZXhlCjNOSVEvdUxCQnVoMWE3dHY0b2RjWG82KzV4L2k0MU40UitzYU5DbUpUV1prbmthU1NyYVRqeml6M0pvNi9ZNGNXR1dCaENqNmZBekNWTHRzenM5SkJRPT0K",
-      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.37.0/Mentor.Concurso_0.37.0_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRNE9PeXI4L2FITmpwTFNYbGNOZ09YTUREQ0ZvMVdUWWs1M0VJSHc0OTRtVlBHMEtXYWtKZElTd2xnSmhwWk9DTGc0amNiRU4xQUNsOUltTDdRbVpXcVVZcEZEZEMzbGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDY3NDIwCWZpbGU6TWVudG9yLkNvbmN1cnNvXzAuMzguMF94NjQtc2V0dXAuZXhlCk1FTDdxWmpCOHRRSXd0VzFtQ1dOY0dOdjBDUGNEN3lMZ1JTNFpGNEpqVnc0ZHJNdU94NVp5ZGR0aU9lMTBqSXRNWk51NkdFSlo0enNnSXNWZlpwSUFnPT0K",
+      "url": "https://github.com/pheliperibeiro97-tech/mentor-concurso/releases/download/v0.38.0/Mentor.Concurso_0.38.0_x64-setup.exe"
     }
   }
 }
