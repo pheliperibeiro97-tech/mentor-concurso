@@ -98,9 +98,17 @@ for (const cfg of [CFGS[0], CFGS[2]]) {
   const art = p.locator(`.ler-art[data-id="${id}"]`);
   const explicar = async () => {
     await art.scrollIntoViewIfNeeded().catch(() => {});
-    await ev(p, () => document.querySelectorAll(".ler-mais[open], .ls-mais[open]").forEach((d) => d.removeAttribute("open"))); await esperar(p, 150);
-    await art.locator(".ler-mais > summary").click({ force: true }); await esperar(p, 300);
-    await art.locator('[data-action="ls-explicar"]').click(); await esperar(p, 2200);
+    const bt = art.locator('[data-action="ls-explicar"]');
+    for (let k = 0; k < 3 && !(await bt.isVisible()); k++) {
+      await ev(p, () => document.querySelectorAll(".ler-mais[open], .ls-mais[open]").forEach((d) => d.removeAttribute("open"))); await esperar(p, 250);
+      await ev(p, (id) => document.querySelector(`.ler-art[data-id="${id}"]`)?.scrollIntoView({ block: "center" }), id); await esperar(p, 300);
+      await art.locator(".ler-mais > summary").click(); await esperar(p, 500);
+    }
+    if (!(await bt.isVisible())) {
+      const diag = await ev(p, (id) => { const a = document.querySelector(`.ler-art[data-id="${id}"]`); const m = a && a.querySelector(".ler-mais"); const pop = m && m.querySelector(".ls-mais-pop"); const r = pop && pop.getBoundingClientRect(); return { art: !!a, open: !!(m && m.open), pop: !!pop, r: r && [r.x, r.y, r.width, r.height], overlays: document.querySelectorAll(".mm-overlay, .modal-overlay").length, disp: pop && getComputedStyle(pop).display }; }, id);
+      await p.screenshot({ path: "../fix-logs/dbg-explicar.png" }); throw new Error("explicar invisível: " + JSON.stringify(diag));
+    }
+    await bt.click(); await esperar(p, 2200);
   };
   await explicar();
   const tit1 = await ev(p, () => document.querySelector(".mm-overlay .mm-titulo, .mm-overlay h2, .mm-overlay h3")?.textContent.trim() || "");
