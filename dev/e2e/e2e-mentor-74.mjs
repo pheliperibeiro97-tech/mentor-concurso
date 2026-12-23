@@ -18,7 +18,7 @@ const ia = ({ sys, txt, stream }) => {
     return JSON.stringify({ cartoes: [{ frente: "Qual o prazo sintético?", verso: verso1 }, { frente: "Quem conta o prazo sintético?", verso: "A secretaria (art. 2º da Lei Sintética)." }], motivo: "O cartão juntava duas ideias.", manter: false });
   }
   if (/revisor jurídico/.test(sys)) { pedidos.push("revisor"); return /Dez dias/.test(txt) ? JSON.stringify({ erros: [{ trecho: "Dez dias", certo: "O prazo é de quinze dias (art. 1º da Lei Sintética).", certeza: "alta" }] }) : JSON.stringify({ erros: [] }); }
-  if (/análise do Caderno de Erros/.test(sys)) { pedidos.push("erros"); return "**Padrões**\n\nVocê troca prazo simples e prazo em dobro.\n\n**O que fazer**\n\nRevise os prazos."; }
+  if (/análise do Caderno de Erros/.test(sys)) { pedidos.push("erros"); globalThis.__analiseTxt = txt; return "**Padrões**\n\nVocê troca prazo simples e prazo em dobro.\n\n**O que fazer**\n\nRevise os prazos."; }
   if (/Você completa o mapa mental/.test(sys)) { pedidos.push("completar"); return JSON.stringify({ acrescimos: [{ pai: "", titulo: "Ramo novo do Mentor", ramos: [{ titulo: "Filho novo", ramos: [] }] }] }); }
   if (/pediu a explicação de um ramo/.test(sys)) { pedidos.push("ramo"); return "Explicação simulada do ramo."; }
   if (stream) { pedidos.push("conversa"); return "Explicação simulada do artigo, com a pegadinha."; }
@@ -100,10 +100,14 @@ for (const cfg of CFGS) {
   ok(T("«Usar os 2 cartões» grava o gabarito Certo no original e no novo (afirmação verdadeira não vira ERRADO)"), gravou.orig === true && gravou.novos.length === 1 && gravou.novos[0][0] === "afirmacao" && gravou.novos[0][1] === true, JSON.stringify(gravou));
 
   // ---------- Erros ----------
+  // Auditoria externa (X1): questão C/E de gabarito Certo, marcada Errado, vai à IA com «certo: Certo».
+  await ev(p, () => { const st = window.app.store, s0 = st.get(); const t = s0.topicos[0]; st.addQuestaoCE({ topicoId: t.id, disciplinaId: t.disciplinaId, enunciado: "Afirmação sintética X1 de gabarito certo.", certo: true, justificativa: "Certo." }); const q = st.get().questoes[st.get().questoes.length - 1]; st.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 5 }); });
   await ir(p, "erros");
   const bt = p.locator('[data-action="erros-analisar"]');
   ok(T("Erros: «Analisar meus erros ✦» discreto"), await bt.count() === 1 && await ev(p, () => document.querySelector('[data-action="erros-analisar"]').className.includes("btn-ghost")));
   await bt.click(); await esperar(p, 1200);
+  { const txt = globalThis.__analiseTxt || ""; const i = txt.indexOf("Afirmação sintética X1"); const trecho = i >= 0 ? txt.slice(i, i + 260) : "";
+    ok(T("análise dos erros: a C/E de gabarito Certo vai com certo «Certo» e marcou «Errado»"), /"certo":"Certo"/.test(trecho) && /"marcou":"Errado"/.test(trecho), trecho.slice(0, 200) || "(não achei a questão no pedido)"); }
   ok(T("a análise do Mentor aparece"), await ev(p, () => /Padrões/.test(document.querySelector(".mm-overlay .erros-analise")?.textContent || "")));
   await foto(p, cfg, "erros-analise");
   await p.keyboard.press("Escape"); await esperar(p, 400);

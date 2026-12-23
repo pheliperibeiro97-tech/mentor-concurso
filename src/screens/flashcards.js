@@ -184,7 +184,7 @@ export default function renderFlashcards(root, app) {
     ${memoriaRecordacaoHTML(store)}
 
     <div class="barra-acoes">
-      <button class="btn btn-ia btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${icone("sparkles")} Gerar com IA</button>
+      <button class="btn ${atual ? "btn-ghost" : "btn-ia"} btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${atual ? "Gerar com IA ✦" : `${icone("sparkles")} Gerar com IA`}</button>
       <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">Criar flashcards</button>
       ${atual ? botaoFoco({ acao: "entrar-foco", tip: "Estudar no modo foco, sem distrações: usa o filtro atual. Espaço vira, 1 a 4 nota, Esc sai." }) : ""}
       <span class="spacer"></span>
@@ -267,7 +267,7 @@ export default function renderFlashcards(root, app) {
     ${
       focoAtivo
         ? ""
-        : `<div class="revisao-area">
+        : `<div class="revisao-area${mostrarLista ? " com-lista" : ""}">
       ${
         cardMotivo
           ? motivoPanelHTML(st, cardMotivo)
@@ -1286,7 +1286,7 @@ function fcLinhaHTML(st, c, hojeISO) {
       <div class="doc-mais-pop" role="menu">
         <button class="menu-item" data-action="editar" data-id="${c.id}">${icone("square-pen")} Editar</button>
         <button class="menu-item" data-action="fc-melhorar" data-id="${c.id}">${icone("wand-sparkles")} Melhorar este cartão <span class="menu-ia" aria-hidden="true">✦</span></button>
-        <button class="menu-item" data-action="comentar-fc" data-id="${c.id}">${icone("sparkles")} Comentar com IA <span class="menu-ia" aria-hidden="true">✦</span></button>
+        <button class="menu-item" data-action="comentar-fc" data-id="${c.id}">${icone("message-square-quote")} Comentar com IA <span class="menu-ia" aria-hidden="true">✦</span></button>
         <button class="menu-item" data-action="fc-mover" data-id="${c.id}">${icone("folder-open")} Mover de tópico</button>
         <button class="menu-item" data-action="fc-suspender" data-id="${c.id}">${icone("ban")} ${c.suspenso ? "Reativar" : "Suspender"}</button>
         <button class="menu-item lnk-danger" data-action="del-card" data-id="${c.id}">${icone("trash-2")} Remover</button>

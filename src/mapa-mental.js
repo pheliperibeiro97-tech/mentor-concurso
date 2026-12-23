@@ -169,7 +169,12 @@ async function completarOMapa(store, app, mapa, ctx) {
         store.setArvoreMapa(mapa.id, nova);
         mapa.arvore = nova;
         fecharJ(); ctx.fechar();
-        toast(`${plural(acr.length, "ramo acrescentado", "ramos acrescentados")} ao mapa.`, "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.setArvoreMapa(mapa.id, antes); mapa.arvore = antes; toast("O mapa voltou ao que era."); app.refresh(); } });
+        toast(`${plural(acr.length, "ramo acrescentado", "ramos acrescentados")} ao mapa.`, "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => {
+          store.setArvoreMapa(mapa.id, antes); mapa.arvore = antes; toast("O mapa voltou ao que era.");
+          // Auditoria externa (X8): a janela aberta mostrava ainda os ramos novos. Fecha e reabre com a árvore de antes.
+          const titulo = mapa.titulo || (antes && antes.titulo) || "";
+          const aberta = [...document.querySelectorAll(".mm-overlay .mm-modal")].find((m) => (m.querySelector(".mm-titulo")?.textContent || "").trim() === String(titulo).trim());
+          if (aberta) { aberta.querySelector(".mm-close, [data-fechar]")?.click(); setTimeout(() => abrirMapaCompleto(store, app, mapa), 60); } app.refresh(); } });
         app.refresh();
         abrirMapaCompleto(store, app, mapa);
       });

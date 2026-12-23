@@ -12087,3 +12087,30 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
 .fcm-gab.is-errado { color: var(--danger); }
 .fcm-rot-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcm-gab { flex: 0 0 auto; }
+/* Auditoria externa (X3): simulado que não mediu todos os grupos da regra. */
+.sim-regra.is-parcial { background: var(--surface-2); color: var(--text-2); }
+/* Auditoria externa (X4): no celular, o número e o rótulo dos números compactos ficam um sobre o outro,
+   ao lado do ícone; rótulo longo («Aproveitamento médio») quebra entre palavras e não é cortado. */
+@media (max-width: 560px) {
+  .nc-item { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; row-gap: 0; align-items: center; align-content: center; }
+  .nc-item > .nc-ico { grid-row: 1 / 3; }
+  .nc-item > .nc-num, .nc-item > .nc-rot { grid-column: 2; }
+  .nc-item > .nc-rot { overflow-wrap: normal; word-break: normal; }
+}
+/* Etiquetas do cartão do simulado: descem inteiras, sem partir a palavra. */
+.sim-tag, .sim-regra { white-space: nowrap; }
+.sim-item .sim-titulo { flex-wrap: wrap; row-gap: 4px; }
+.sim-item .sim-titulo .sim-regra { margin-left: 0; }
+/* Registrar simulado externo: data e tipo com os controles do app. */
+.sim-ext-campo { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-2xs); color: var(--muted); font-weight: var(--fw-medium); min-width: 0; }
+.sim-ext-campo > .seg { align-self: flex-start; }
+@media (max-width: 560px) { .sim-ext-row { flex-direction: column; } }
+/* Auditoria externa (X10): no celular, «Ver todos» troca o cartão de estudo pela lista (os dois não cabem). */
+@media (max-width: 560px) { .revisao-area.com-lista { display: none; } }
+/* Auditoria externa (X10): Materiais no celular. «Adicionar material» sobe para a linha do «Gerar com IA»
+   (uma faixa a menos antes do primeiro material); no computador fica na barra, como antes. */
+.doc-add-cel { display: none; }
+@media (max-width: 560px) {
+  .doc-add-cel { display: inline-flex; }
+  .doc-barra-74 .doc-add-comp { display: none; }
+}

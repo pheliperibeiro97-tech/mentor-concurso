@@ -457,7 +457,7 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `${abasMateriaisHTML("documentos")}<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`, {
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `${abasMateriaisHTML("documentos")}<button class="btn btn-add btn-sm doc-add-cel" data-action="toggle-form" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button><button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`, {
       // F74 E2 (D-74g): a faixa fixa «Em Gerar com IA, junte…» virou o «i» do título.
       ajuda: ajudaTitulo("Cada material tem Ler, Gerar e o ···.\nGerar (no cartão): resumo, questões, flashcards ou mapa mental só deste material.\nGerar com IA (no alto): junta vários materiais, resumos, notas e aulas gravadas sobre um foco.\nNo ···: extrair o que já está no material (questões prontas, leis e julgados), corrigir o texto, o sumário e organizar.", { assunto: "os Materiais", guia: "materiais" }),
     })}
@@ -474,7 +474,7 @@ export default function renderDocumentos(root, app) {
 
     ${barraControles({
       classe: "doc-barra-74",
-      esquerda: `<button class="btn btn-add btn-sm" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button>`,
+      esquerda: `<button class="btn btn-add btn-sm doc-add-comp" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button>`,
       direita: (st.documentos || []).length ? `${campoEscolhaHTML({ acao: "doc-ordenar", rotulo: "Ordenar os materiais", texto: `Ordenar: ${(ORDEM_DOCS.find((o) => o.v === ordemDocs(st)) || ORDEM_DOCS[0]).nome}` })}
       ${agrup !== "nenhum" ? `<button class="btn btn-ghost btn-sm" data-action="doc-grupos-toggle" data-tip="${gruposRecolhidos.size ? "Abrir todas as disciplinas." : "Fechar todas as disciplinas e ver só os títulos dos grupos."}" data-tip-pos="cima-dir">${icone(gruposRecolhidos.size ? "chevron-down" : "chevron-up")} ${gruposRecolhidos.size ? "Expandir" : "Recolher"}</button>` : ""}
       <button type="button" class="btn btn-ghost btn-sm${selDocs ? " on" : ""}" data-action="doc-selmode" aria-pressed="${selDocs}" data-tip="${selDocs ? "Sair da seleção." : "Marcar vários materiais para vincular ao edital, definir a disciplina ou remover de uma vez."}" data-tip-pos="cima-dir">${selDocs ? "Sair da seleção" : "Selecionar"}</button>
@@ -2454,6 +2454,9 @@ function docHTML(store, st, d, busca, grupoNome = "") {
   const sp = `<span class="menu-ia" aria-hidden="true">${icone("sparkles")}</span>`;
   const temConteudo = (d.texto || "").trim() || (d.paginas || []).length || naNuvem;
   const nGrifos = store.anotacoesDoDoc(d.id).length;
+  // Auditoria externa (X7): o contador conta grifos e notas (as da página e as antigas ainda soltas).
+  const nNotas = store.notasDoMaterial(d.id).length + store.notasAntigasDoMaterial(d.id).length;
+  const nMarc = nGrifos + nNotas;
   const popGerar = `
                    <div class="doc-mais-pop" role="menu">
                      <div class="menu-rotulo">Deste material</div>
@@ -2506,7 +2509,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
               <button class="menu-item" data-action="doc-disciplina" data-id="${d.id}" data-tip="Define a disciplina deste material. É ela que agrupa a lista, organiza os seletores de Gerar com IA e limita a quais tópicos o sumário pode se vincular." data-tip-pos="cima-esq"><span class="menu-ico">${icone("library")}</span> Disciplina</button>
               <button class="menu-item" data-action="doc-renomear" data-id="${d.id}" data-tip="Muda só o nome do material (o arquivo e os vínculos continuam os mesmos)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
               <div class="menu-sep"></div>
-              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="doc-grifos" data-id="${d.id}" data-tip="Só o que você grifou e anotou neste material, página a página. Dá para filtrar por cor e imprimir." data-tip-pos="cima-esq"><span class="menu-ico">${icone("highlighter")}</span> Grifos e notas${nGrifos ? ` <span class="menu-n">${nGrifos}</span>` : ""}</button>` : ""}
+              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="doc-grifos" data-id="${d.id}" data-tip="Só o que você grifou e anotou neste material, página a página. Dá para filtrar por cor e imprimir." data-tip-pos="cima-esq"><span class="menu-ico">${icone("highlighter")}</span> Grifos e notas${nMarc ? ` <span class="menu-n">${nMarc}</span>` : ""}</button>` : ""}
               <button class="menu-item" data-action="doc-mentor" data-id="${d.id}" data-tip="Abre a conversa com o Mentor já sobre este material: o que ele cobre, por onde estudar, o que gerar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("message-circle-question")}</span> Perguntar ao Mentor</button>
               <div class="menu-sep"></div>
               <div class="menu-rotulo">Arquivo</div>
@@ -2534,7 +2537,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
           ${topicosVinculadosHTML(st, d)}
           ${pend ? `<button class="tag-ocr" data-action="ir-ocr" data-id="${d.id}" data-tip="Abrir o material e ler estas páginas com a Visão (elas vieram escaneadas, sem texto)." data-tip-pos="cima-dir">${icone("hourglass")} ${plural(pend, "página escaneada", "páginas escaneadas")}</button>` : ""}
           ${d.binarioDescartado ? `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>` : ""}
-          ${nGrifos ? `<button type="button" class="doc-chip-grifos" data-action="doc-grifos" data-id="${d.id}" data-tip="Ver só o que você grifou e anotou neste material." data-tip-pos="cima-dir">${icone("highlighter")} ${plural(nGrifos, "grifo", "grifos")}</button>` : ""}
+          ${nMarc ? `<button type="button" class="doc-chip-grifos" data-action="doc-grifos" data-id="${d.id}" data-tip="Ver só o que você grifou e anotou neste material." data-tip-pos="cima-dir">${icone("highlighter")} ${nGrifos && nNotas ? plural(nMarc, "marcação", "marcações") : nGrifos ? plural(nGrifos, "grifo", "grifos") : plural(nNotas, "nota", "notas")}</button>` : ""}
           ${(d.paginas || []).length || naNuvem ? `<button type="button" class="lnk doc-ler" data-action="ler-anotar" data-id="${d.id}" data-tip="Ler página a página, em texto ou no PDF, grifando e anotando." data-tip-pos="cima-dir">${icone("book-open")} Ler</button>` : ""}
           ${
             // No aparelho leve o material chega SEM texto — e a condição por texto escondia o

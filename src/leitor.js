@@ -135,6 +135,8 @@ export async function abrirLeitor(app, docId, pagina = null, { grifos = false } 
 
   const pg = () => paginas[idx];
   const anots = () => store.anotacoesDoDoc(docId);
+  // Auditoria externa (X7): o botão conta grifos e notas (da página e as antigas ainda soltas).
+  const nMarcacoes = () => anots().length + store.notasDoMaterial(docId).length + store.notasAntigasDoMaterial(docId).length;
 
   function desenhar() {
     // Página nova (ou redesenho): a barra da seleção anterior some — nunca se gera/grifa de uma
@@ -198,7 +200,7 @@ export async function abrirLeitor(app, docId, pagina = null, { grifos = false } 
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
           <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar, gerar ou perguntar à IA. Clique num grifo para mudar ou apagar.</p>
-          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-ver-grifos data-tip="Só o que você grifou, página a página, com os comentários e as notas. Dá para filtrar por cor e imprimir." data-tip-pos="bottom">${icone("highlighter")} Grifos e notas${anots().length ? ` <span class="leitor-imp-n">${anots().length}</span>` : ""}</button>
+          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-ver-grifos data-tip="Só o que você grifou, página a página, com os comentários e as notas. Dá para filtrar por cor e imprimir." data-tip-pos="bottom">${icone("highlighter")} Grifos e notas${nMarcacoes() ? ` <span class="leitor-imp-n">${nMarcacoes()}</span>` : ""}</button>
           <details class="leitor-atalhos"${atalhosAbertos ? " open" : ""}><summary class="small muted">${icone("keyboard")} Atalhos do teclado</summary>
             <dl class="small">
               <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / próxima</dd>

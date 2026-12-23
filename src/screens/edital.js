@@ -2439,6 +2439,8 @@ export default function renderEdital(root, app) {
       if (!r) return;
       edModo = "estrutura"; dossieTopicoId = null; dossieDiscId = null;
       selMode = true; topSel.clear(); topSel.add(r.a); topSel.add(r.b);
+      // Auditoria externa (X12): abre as disciplinas dos dois tópicos (fechadas, as linhas nem estão na tela).
+      for (const tid of [r.a, r.b]) { const t = store.get().topicos.find((x) => x.id === tid); if (t) discAcAberta.add(t.disciplinaId); }
       app.refresh();
       requestAnimationFrame(() => root.querySelector(`.ed-linha[data-id="${CSS.escape(r.a)}"]`)?.scrollIntoView({ block: "center" }));
       toast("Os dois tópicos estão marcados. Use “Unificar” na barra de seleção para escolher qual fica.", "ok");

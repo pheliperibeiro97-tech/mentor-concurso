@@ -5,6 +5,7 @@
 // para o bundle). O helper injeta classe + acessibilidade e remove width/height fixos,
 // deixando o tamanho por conta do CSS (.ico dimensiona em 1em e herda currentColor).
 import clock3 from "lucide-static/icons/clock-3.svg?raw";
+import bellOff from "lucide-static/icons/bell-off.svg?raw";
 import calendarDays from "lucide-static/icons/calendar-days.svg?raw";
 import trendingUp from "lucide-static/icons/trending-up.svg?raw";
 import compass from "lucide-static/icons/compass.svg?raw";
@@ -210,6 +211,10 @@ import ic_betweenVerticalStart from "lucide-static/icons/between-vertical-start.
 import ic_betweenVerticalEnd from "lucide-static/icons/between-vertical-end.svg?raw";
 
 const MAPA = {
+  // Auditoria externa: nomes que telas antigas pediam e que não existiam (o botão saía sem ícone).
+  "alert-triangle": triangleAlert,
+  filter: listFilter,
+  "bell-off": bellOff,
   "picture-in-picture-2": pictureInPicture2,
   "clock-3": clock3,
   "calendar-days": calendarDays,

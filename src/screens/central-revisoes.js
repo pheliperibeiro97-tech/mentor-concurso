@@ -2,7 +2,7 @@
 // lei/juris) + flashcards (item-lote) num lugar só. É uma VISÃO sobre o estado real
 // (store.revisoesConsolidadas()) — sincroniza sozinha: fez a revisão em qualquer tela,
 // some daqui; registrou sessão, aparece. Fase 1: ver/filtrar + Iniciar (roteia).
-import { bindActions, header, vazio, defMetrica, toast, abrirJanela, confirmar, confetti, campoEscolhaHTML, escolher } from "../ui.js";
+import { bindActions, header, vazio, defMetrica, toast, abrirJanela, confirmar, confetti, campoEscolhaHTML, escolher, escolherData } from "../ui.js";
 import { esc, fmtData, todayISO, addDays } from "../util.js";
 import { icone } from "../icones.js";
 import { numerosCompactos, botaoFoco } from "./pecas-comuns.js";
@@ -134,10 +134,13 @@ function faixaRevisoes(store) {
   const amanha = addDays(todayISO(), 1);
   const nAmanha = todas.filter((i) => i.status === "proxima" && i.proxima === amanha).length;
   const p = atr[0] || todas.find((i) => i.status === "hoje" && i.acoes);
+  // Auditoria externa (X14): o que vence hoje vem antes de amanhã; «Amanhã» só quando hoje está em dia.
+  const nHoje = todas.filter((i) => i.status === "hoje").length;
   return faixaMentor([
+    !p && nHoje ? { tipo: "classificacoes", html: `Hoje: <b>${nHoje}</b> ${nHoje === 1 ? "revisão vence" : "revisões vencem"}.` } : null,
     p ? { tipo: "classificacoes", html: `Comece por <b>${esc(p.titulo || "esta revisão")}</b>${p.status === "atrasada" && p.diasAtraso ? `: atrasada há ${p.diasAtraso} ${p.diasAtraso === 1 ? "dia" : "dias"}` : ": vence hoje"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rev-iniciar" data-id="${esc(p.id)}">Começar</button>` } : null,
     atr.length >= 3 ? { tipo: "proposta", html: `<b>${atr.length}</b> revisões atrasadas. Quer que eu espalhe pelos próximos 3 dias, as mais antigas primeiro?`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rev-redistribuir">Redistribuir</button>` } : null,
-    nAmanha ? { tipo: "progresso", html: `Amanhã: <b>${nAmanha}</b> ${nAmanha === 1 ? "revisão" : "revisões"}${nAmanha >= 15 ? ". Dia cheio: adiantar algumas hoje alivia." : "."}` } : null,
+    nAmanha && !nHoje && !atr.length ? { tipo: "progresso", html: `Amanhã: <b>${nAmanha}</b> ${nAmanha === 1 ? "revisão" : "revisões"}${nAmanha >= 15 ? ". Dia cheio: adiantar algumas hoje alivia." : "."}` } : null,
   ]);
 }
 
@@ -603,7 +606,7 @@ function abrirReprogramar(store, app, it) {
       <div class="rev-repro-chips">
         ${atalhos.map((a) => `<button type="button" class="rev-chip" data-d="${a.d}">${a.lbl}</button>`).join("")}
       </div>
-      <label class="rev-repro-cal">Ou escolha no calendário<input type="date" id="rev-repro-data" value="${hoje}" min="${addDays(hoje, -365)}" /></label>
+      <div class="rev-repro-cal">Ou escolha no calendário ${campoEscolhaHTML({ acao: "rr-data", rotulo: "Nova data", texto: fmtData(hoje), icone: "calendar-days", id: "rev-repro-data" })}</div>
       <div class="rev-repro-rodape">
         <button class="btn btn-ghost" data-rr-cancelar>Cancelar</button>
         <button class="btn btn-primary" data-rr-ok>Confirmar nova data</button>
@@ -614,7 +617,16 @@ function abrirReprogramar(store, app, it) {
     corpoHTML,
     aoMontar: (overlay, fechar) => {
       const scope = overlay.querySelector(".mm-corpo");
-      const inp = scope.querySelector("#rev-repro-data");
+      // Auditoria externa (X14): o seletor de data do app no lugar do calendário do sistema.
+      const campo = scope.querySelector("#rev-repro-data");
+      const inp = { _v: hoje, get value() { return this._v; }, set value(v) { this._v = v; const t = campo.querySelector(".campo-escolha-txt"); if (t) t.textContent = fmtData(v); } };
+      campo.addEventListener("click", () => {
+        escolherData("Nova data da revisão", { atual: inp.value, min: addDays(hoje, -365), limpar: false }).then((v) => {
+          if (!v) return;
+          inp.value = v;
+          scope.querySelectorAll(".rev-chip[data-d]").forEach((x) => x.classList.remove("on"));
+        });
+      });
       scope.querySelectorAll(".rev-chip[data-d]").forEach((b) =>
         b.addEventListener("click", () => {
           inp.value = addDays(hoje, parseInt(b.getAttribute("data-d"), 10));

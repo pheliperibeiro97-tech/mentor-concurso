@@ -198,6 +198,11 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
   await ev(p, () => window.app.navigate("config")); await esperar(p, 1000);
   const leg = await ev(p, () => document.querySelector("#content")?.textContent || "");
   ok(T("Configurações: legenda com os nomes únicos"), /Cai em prova/.test(leg) && /Entendi \/ revisar/.test(leg), "");
+  // Auditoria externa (X6): apagar o material leva as notas da página junto (nada órfão no backup nem na sincronização).
+  const x6 = await ev(p, () => { const st = window.app.store; const id = window.__d.id; st.addNotaMaterial({ docId: id, pagina: 1, texto: "Nota X6 sintética." });
+    const antes = st.get().notasMaterial.filter((n) => n.docId === id).length; st.removerDocumento(id);
+    return { antes, depois: (st.get().notasMaterial || []).filter((n) => n.docId === id).length }; });
+  ok(T("remover o material apaga as notas dele"), x6.antes > 0 && x6.depois === 0, JSON.stringify(x6));
   ok(T("sem erro de página"), erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

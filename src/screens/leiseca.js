@@ -65,14 +65,16 @@ function rotuloDispositivo(store, id) {
 
 // F74 E9 (§10): faixa do Mentor na Lei Seca e na Jurisprudência. O que mais cai e não foi lido, os erros ligados a
 // esta fonte, a meta de leitura atrasada e, na Jurisprudência, o informativo novo (antes era um aviso em todas as telas).
-function faixaLeiJuris(store, st, tipo, todas) {
+// Auditoria externa (X10): na aba Ler da Jurisprudência, o quadro «Informativos» já mostra o novo de cada tribunal com
+// «Importar»; a faixa não repete.
+function faixaLeiJuris(store, st, tipo, todas, { semInformativos = false } = {}) {
   const letra = todas.filter((i) => !i.metaLeitura && !i.revogado);
   const pqNaoLidos = letra.filter((i) => (i.pq || (i.pqIncidencia || 0) > 0) && !i.lido).sort((a, b) => (b.pqIncidencia || 0) - (a.pqIncidencia || 0));
   const erros = store.cadernoErros().filter((e) => e.questao && e.questao.fonte && e.questao.fonte.tipo === tipo).length;
   const hoje = todayISO();
   const metasAtr = (st.missoes || []).filter((m) => m.indicacaoId && !m.concluida && m.data && m.data < hoje && todas.some((i) => i.id === m.indicacaoId && i.metaLeitura && !i.lido)).length;
   const nome = tipo === "juris" ? ["tese", "teses"] : ["artigo", "artigos"];
-  const novos = tipo === "juris" ? informativosNovos(st) : [];
+  const novos = tipo === "juris" && !semInformativos ? informativosNovos(st) : [];
   return faixaMentor([
     // Auditoria F74 (melhoria 1): todos os informativos novos (STF e STJ juntos); os outros ficam em «+N avisos».
     ...novos.map((nv) => ({ tipo: "classificacoes", html: nv.trib === "JT" ? `Saiu a Jurisprudência em Teses <b>${nv.n}</b>${nv.titulo ? `: ${esc(nv.titulo)}` : ""}.` : `Saiu o Informativo <b>${nv.n}</b> do ${esc(rotuloFonte(nv.trib))}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="importar-informativo" data-trib="${esc(nv.trib)}" data-n="${nv.n}">Importar</button>` })),
@@ -207,7 +209,7 @@ function renderIndicacoes(root, app, tipo) {
       ? "Três abas, cada uma um passo.\nLer: as súmulas e teses; aqui você grifa, marca o que mais cai com a ★ e importa (texto, informativo ou PDF).\nTreinar: no modo foco (Certo/Errado, completar, súmula-duelo, revisar e refazer erros).\nPlano de leitura: as metas de leitura, que viram tarefa no Planejamento."
       : "Três abas, cada uma um passo.\nLer: a letra da lei; aqui você grifa, marca o que mais cai com a ★ e importa (do Planalto, colando ou de um PDF).\nTreinar: no modo foco (Certo/Errado, completar a letra, revisar e refazer erros).\nPlano de leitura: as metas de leitura, que viram tarefa no Planejamento.",
       { assunto: tipo === "juris" ? "a Jurisprudência" : "a Lei Seca", guia: "leijuris" }) })}
-    ${modo !== "metas" && !modoLeitor ? faixaLeiJuris(store, st, tipo, todasDoTipo) : ""}
+    ${modo !== "metas" && !modoLeitor ? faixaLeiJuris(store, st, tipo, todasDoTipo, { semInformativos: tipo === "juris" && modo === "ler" }) : ""}
 
 
     <div class="seg u-mb-16 ls-abas" role="tablist">

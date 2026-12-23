@@ -2186,11 +2186,13 @@ export const APROV_MIN_COR = 3;
 const ARR_TOPICO = ["documentos", "questoes", "flashcards", "indicacoes", "missoes", "resumos", "sessoes", "errosManuais", "rotinas", "mapasMentais"];
 const ARR_DISC = ["questoes", "flashcards", "indicacoes", "errosManuais", "resumos"];
 function soltarTopicos(topSet, discSet) {
-  const reg = { refs: [], refsDisc: [], docIds: [], paginas: [], aulas: [], revisoes: [] };
+  const reg = { refs: [], refsDisc: [], docIds: [], paginas: [], aulas: [], revisoes: [], primarios: [] };
   for (const arr of ARR_TOPICO) (state[arr] || []).forEach((x) => { if (x.topicoId && topSet.has(x.topicoId)) { reg.refs.push([arr, x.id, x.topicoId]); x.topicoId = null; } });
   if (discSet && discSet.size) for (const arr of ARR_DISC) (state[arr] || []).forEach((x) => { if (x.disciplinaId && discSet.has(x.disciplinaId)) { reg.refsDisc.push([arr, x.id, x.disciplinaId]); x.disciplinaId = null; } });
   (state.documentos || []).forEach((d) => {
     if (Array.isArray(d.topicoIds) && d.topicoIds.some((x) => topSet.has(x))) { reg.docIds.push([d.id, [...d.topicoIds]]); d.topicoIds = d.topicoIds.filter((x) => !topSet.has(x)); }
+    // Auditoria externa (X12): o primário saiu e o material ainda tem outro tópico; ele vira o primário (o Desfazer devolve).
+    if (!d.topicoId && Array.isArray(d.topicoIds) && d.topicoIds.length && reg.refs.some(([arr, id]) => arr === "documentos" && id === d.id)) { d.topicoId = d.topicoIds[0]; reg.primarios.push([d.id, d.topicoId]); }
     if (d.topicoPaginas) for (const k of Object.keys(d.topicoPaginas)) if (topSet.has(k)) { reg.paginas.push([d.id, k, d.topicoPaginas[k]]); delete d.topicoPaginas[k]; }
   });
   (state.aulas || []).forEach((a) => { if (Array.isArray(a.topicoIds) && a.topicoIds.some((x) => topSet.has(x))) { reg.aulas.push([a.id, [...a.topicoIds]]); a.topicoIds = a.topicoIds.filter((x) => !topSet.has(x)); } });
@@ -2200,6 +2202,7 @@ function soltarTopicos(topSet, discSet) {
 }
 function reporVinculos(reg) {
   const achar = (arr, id) => (state[arr] || []).find((x) => x.id === id);
+  for (const [id, promovido] of reg.primarios || []) { const d = achar("documentos", id); if (d && d.topicoId === promovido) d.topicoId = null; }
   for (const [arr, id, tid] of reg.refs) { const x = achar(arr, id); if (x && !x.topicoId) x.topicoId = tid; }
   for (const [arr, id, did] of reg.refsDisc) { const x = achar(arr, id); if (x && !x.disciplinaId) x.disciplinaId = did; }
   for (const [id, lista] of reg.docIds) { const d = achar("documentos", id); if (d) d.topicoIds = [...new Set([...lista, ...(d.topicoIds || [])])]; }
@@ -4871,6 +4874,8 @@ export const store = {
     state.marcacoes = state.marcacoes.filter(
       (m) => !(m.alvoTipo === "documento" && (m.alvoId === id || String(m.alvoId).startsWith(id + "#")))
     );
+    // Auditoria externa (X6): as notas da página (F74 E3) vão junto com o material.
+    if (Array.isArray(state.notasMaterial)) state.notasMaterial = state.notasMaterial.filter((n) => n.docId !== id);
     // Tira da busca semântica (índice) para não devolver trechos de material apagado.
     const idx = state.embeddings;
     if (idx) {
@@ -7407,6 +7412,8 @@ export const store = {
     if (verso !== undefined) f.verso = verso.trim();
     // Reauditoria F74 (R2): a afirmação reescrita pode mudar o gabarito; só o tipo afirmação o guarda.
     if (gabaritoCerto !== undefined && f.tipo === "afirmacao") f.gabaritoCerto = !!gabaritoCerto;
+    // Auditoria externa (X6): o comentário da IA era do cartão antigo; com o conteúdo mudado, ele sai.
+    if ((frente !== undefined || verso !== undefined || gabaritoCerto !== undefined) && f.comentarioIA) f.comentarioIA = null;
     if (topicoId !== undefined) { registrarClassificacao(f, topicoId || null); f.topicoId = topicoId || null; }
     commit();
   },

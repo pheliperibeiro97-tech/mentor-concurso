@@ -98,14 +98,14 @@ export default function renderErros(root, app) {
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-add" data-tip-pos="cima-esq" data-tip="Digite um erro ou cole vários (um por linha).">Adicionar erro</button>
       ${botaoFoco({ rotulo: "Refazer em foco", acao: "refazer-erros-foco", principal: true, n: refazerIds.length, desligado: !refazerIds.length, tip: "Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item." })}
-      ${erros.length >= 3 ? `<button class="btn btn-ghost btn-sm erros-analisar" data-action="erros-analisar" data-tip-pos="cima-dir" data-tip="O Mentor lê os seus erros e mostra os padrões e o que fazer.">${icone("sparkles")} Analisar meus erros <span class="menu-ia" aria-hidden="true">✦</span></button>` : ""}
+      ${erros.length >= 3 ? `<button class="btn btn-ghost btn-sm erros-analisar" data-action="erros-analisar" data-tip-pos="cima-dir" data-tip="O Mentor lê os seus erros e mostra os padrões e o que fazer.">Analisar meus erros <span class="menu-ia" aria-hidden="true">✦</span></button>` : ""}
     </div>
 
     <div class="barra-acoes filtro-bar">
       ${filtroTopicosBotaoHTML(st, filtroTop.sel, filtroTop.aberto)}
       ${campoEscolhaHTML({ acao: "erros-fonte", rotulo: "Fonte", texto: filtroFonte === "todas" ? "" : FONTES[filtroFonte], vazio: "Fonte: todas" })}
       ${campoEscolhaHTML({ acao: "erros-motivo", rotulo: "Motivo", texto: filtroMotivo === "todos" ? "" : filtroMotivo === "sem" ? "Sem motivo" : filtroMotivo, vazio: "Motivo: todos" })}
-      ${campoEscolhaHTML({ acao: "erros-ordem", rotulo: "Ordenar", texto: ORDENS[ordenar], icone: "arrow-up-down" })}
+      ${campoEscolhaHTML({ acao: "erros-ordem", rotulo: "Ordenar", texto: ORDENS[ordenar], icone: "chevron-down" })}
       <span class="spacer"></span>
       <div class="seg seg-sm" role="group" aria-label="Agrupar">${[["lista", "Lista"], ["topico", "Por tópico"], ["motivo", "Por motivo"]].map(([v, l]) => `<button type="button" class="${agrupar === v ? "on" : ""}" data-action="erros-agrupar" data-v="${v}" aria-pressed="${agrupar === v}">${l}</button>`).join("")}</div>
     </div>
@@ -532,6 +532,10 @@ function erroHTML(st, e) {
   }
 
   const emEdicaoComent = comentando && comentando.id === e.id;
+  // Auditoria externa (X13): as vezes, a data e o enunciado curto já estão na linha de cima (o tópico fica: é o
+  // link para o dossiê). O enunciado inteiro só quando a linha o cortou (ou quebrou parágrafos).
+  const enunTxt = String(enun || "");
+  const enunLongo = enunTxt.replace(/\s+/g, " ").trim().length > 150 || /\n/.test(enunTxt.trim());
   // Erro de QUESTÃO (Onda 3a): a mesma peça da prática. Motivo em chips (D9), Comentar com IA (Resumido |
   // Detalhado), Perguntar à IA, «Esta questão está errada?» e Sua anotação (o que era a «dúvida»).
   if (!e.manual) {
@@ -546,15 +550,13 @@ function erroHTML(st, e) {
     <div class="erro-item" data-foco-id="${e.id}">
       <div class="erro-head">
         ${vinculo}
-        ${e.vezes > 1 ? `<span class="mini-tag" data-tip="Você errou esta questão ${e.vezes} vezes; aqui aparece a resposta mais recente.">errou ${e.vezes} vezes</span>` : ""}
         <span class="spacer"></span>
-        <span class="muted">${fmtData(e.data)}</span>
         <button class="lnk lnk-danger" data-action="del-erro-questao" data-id="${e.id}" data-ids="${esc((e.idsGrupo || [e.id]).join(","))}" data-tip-pos="cima-dir" data-tip="Tirar do caderno (a questão e o histórico de acertos continuam).">${icone("x")}</button>
       </div>
-      <div class="erro-enun">${esc(enun)}</div>
+      ${enunLongo ? `<div class="erro-enun">${esc(enun)}</div>` : ""}
       <div class="erro-respostas">${respostasQ}</div>
       ${q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : ""}
-      ${pecaPosResposta(storeErros, q, e)}
+      ${pecaPosResposta(storeErros, q, e, { discreto: true })}
       <div class="erro-acoes-extra">
         <button class="btn btn-ghost btn-sm" data-action="gerar-flashcard" data-id="${e.id}" data-manual="false" data-tip="Cria um flashcard a partir deste erro, para revisar depois.">${icone("layers")} Flashcard deste erro</button>
       </div>
@@ -582,13 +584,11 @@ function erroHTML(st, e) {
     <div class="erro-item erro-manual" data-foco-id="${e.id}">
       <div class="erro-head">
         ${vinculo}
-        <span class="mini-tag">manual</span>
         <span class="spacer"></span>
-        <span class="muted">${fmtData(e.data)}</span>
         <button class="lnk" data-action="editar-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Editar este erro.">${icone("square-pen")}</button>
         <button class="lnk lnk-danger" data-action="del-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Remover este erro do caderno.">${icone("x")}</button>
       </div>
-      <div class="erro-enun">${esc(enun)}</div>
+      ${enunLongo ? `<div class="erro-enun">${esc(enun)}</div>` : ""}
       <div class="erro-respostas">${respostas}</div>
       <details class="erro-analise"${analiseAberta ? " open" : ""}>
         <summary>Análise${e.motivoErro ? ` · ${esc(e.motivoErro)}` : ""}</summary>
@@ -670,7 +670,8 @@ function abrirAnaliseErros(app, lista) {
   const recentes = [...lista].sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
   const dados = recentes.slice(0, 80).map((e) => {
     const q = e.questao || null;
-    const certo = q ? (q.formato === "ce" ? (q.certo ? "Certo" : "Errado") : (q.alternativas || [])[q.gabarito] || "") : e.correto || "";
+    // Auditoria externa (X1): a questão C/E guarda o gabarito como alternativas ["Certo","Errado"] + índice.
+    const certo = q ? ((q.alternativas || [])[q.gabarito] || (q.formato === "ce" ? (q.gabarito === 0 ? "Certo" : "Errado") : "")) : e.correto || "";
     return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
   });
   // A análise guardada vale para o MESMO conjunto de erros (chave pelo conteúdo, não pelo tamanho do texto).

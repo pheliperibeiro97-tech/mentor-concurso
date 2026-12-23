@@ -4274,7 +4274,9 @@ export async function melhorarFlashcardConferido(cfg, dados) {
   } catch (_) { return { ...p, corrigido: [], semConferencia: true }; }
   if (conf.ok) return { ...p, corrigido: [] };
   const p2 = await melhorarFlashcard(cfg, { ...dados, correcoes: conf.erros });
-  return p2.cartoes.length ? { ...p2, corrigido: conf.erros } : { ...p, corrigido: conf.erros };
+  // Auditoria externa (X2): a proposta com erro apontado nunca aparece como corrigida. Sem refação, a janela tenta de novo.
+  if (!p2.cartoes.length) { const e = new Error("A IA achou um erro na proposta e não conseguiu corrigir agora."); e.code = "SEM_CORRECAO"; throw e; }
+  return { ...p2, corrigido: conf.erros };
 }
 
 // «Analisar meus erros»: lê o Caderno de Erros (enunciado curto, o certo, a resposta dada, o motivo, o tópico) e

@@ -115,7 +115,7 @@ const semTagsMod = (h) => String(h || "").replace(/<[^>]+>/g, "");
 
 // ---- Conflitos da mesclagem (Onda 1) -------------------------------------------------------
 // Nome legível de um caminho de conflito ("perfis/p1.resumos/r1.html" → "Resumos › Contratos").
-const NOMES_COLECAO = { questoes: "Questões", resumos: "Páginas do Caderno", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
+const NOMES_COLECAO = { notasMaterial: "Notas dos materiais", questoes: "Questões", resumos: "Páginas do Caderno", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
 function descreverCaminho(st, caminho) {
   const partes = [];
   let alvo = st;
@@ -436,7 +436,7 @@ export default function renderConfig(root, app) {
     ${grupoCfg("Concurso",
       linha({ rot: "Dados do concurso", frase: resumoConcurso ? esc(resumoConcurso) : "Cargo, banca, órgão, ano, a prova e a regra de aprovação.", info: "É o concurso ativo. O mesmo cadastro abre pelo menu do concurso, no topo da tela. Para ter mais de um concurso, use o seletor do topo: cada um guarda o seu próprio edital, materiais, questões e histórico.", assunto: "os dados do concurso",
         ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-concurso">${icone("pencil-line")} Abrir</button>` }) +
-      linha({ rot: "Regra de aprovação", frase: resumoRegra(regra) ? esc(resumoRegra(regra)) : "Mínimo geral e por grupo de matérias, se o seu edital tiver.", info: "Fica nos dados do concurso. O Simulado e o Desempenho usam a regra para dizer se você passaria.", assunto: "a regra de aprovação",
+      linha({ rot: "Regra de aprovação", frase: resumoRegra(regra) ? esc(resumoRegra(regra)) : "Mínimo geral e por grupo de matérias, se o seu edital tiver.", info: "Fica nos dados do concurso. O Simulado e o Acompanhamento usam a regra para dizer se você passaria.", assunto: "a regra de aprovação",
         ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-regra">${icone("pencil-line")} Abrir</button>` })
     )}
     <h3 class="cfg-grp-tit">Sincronização ${dicaInfo("Use uma senha e tenha os mesmos dados no celular e nos computadores. Os dados ficam num cofre cifrado na nuvem; a senha cifra tudo de ponta a ponta e nunca sai do aparelho. Não há recuperação de senha, então escolha uma frase fácil de lembrar." + (listaPerfis.length > 1 ? " Uma senha só: o aparelho que a digitar recebe todos os seus concursos." : ""), { assunto: "a sincronização", pos: "baixo" })}</h3>

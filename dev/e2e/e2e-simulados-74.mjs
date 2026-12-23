@@ -59,13 +59,15 @@ for (const cfg of CFGS) {
   // Histórico
   await p.locator('[data-sub="historico"]').first().click(); await esperar(p, 800);
   const c2 = await cab(p);
-  ok(T("cabeçalho igual nas duas abas, sem botão verde"), c1.sub === c2.sub && c1.mais && c2.mais && c2.prim === 0, JSON.stringify([c1, c2]));
+  // Auditoria externa (X11): o Histórico não tem o ⋯ (a folha impressa é do simulado montado).
+  ok(T("cabeçalho igual nas duas abas, sem botão verde; o ⋯ só no Novo"), c1.sub === c2.sub && c1.mais && !c2.mais && c2.prim === 0, JSON.stringify([c1, c2]));
   const h = await ev(p, () => ({ nums: document.querySelectorAll(".sim-nums .nc-item").length, alt: Math.round(document.querySelector(".sim-nums")?.getBoundingClientRect().height || 0), graf: !!document.querySelector(".sim-grafico svg"), reg: !!document.querySelector('.sim-hist-h [data-action="sim-registrar-externo"]') }));
   ok(T("Histórico: números compactos, evolução e «Registrar» dentro da aba"), h.nums === 4 && h.graf && h.reg && h.alt <= (movel ? 120 : 64), JSON.stringify(h));
   const rg = await ev(p, () => [...document.querySelectorAll(".sim-item")].map((i) => ({ n: i.querySelector(".sim-titulo")?.textContent.trim().slice(0, 60), r: i.querySelector(".sim-regra")?.textContent.trim() || "", tip: i.querySelector(".sim-regra")?.getAttribute("data-tip") || "" })));
   const app_ = rg.find((r) => /no app sintético/.test(r.n)), ext = rg.find((r) => /externo sintético/.test(r.n));
   ok(T("simulado no app: reprovado pelo mínimo do grupo"), !!app_ && /Reprovado/.test(app_.r) && /Específicas|Básicas/.test(app_.tip), JSON.stringify(app_));
-  ok(T("simulado externo (70%): aprovado pelo mínimo geral"), !!ext && /Aprovado/.test(ext.r), JSON.stringify(ext));
+  // Auditoria externa (X3): sem nota por grupo, o externo cobre só o mínimo geral: «Regra em parte», nunca «Aprovado».
+  ok(T("simulado externo (70%) sem nota por grupo: Regra em parte, com os grupos de fora"), !!ext && /Regra em parte/.test(ext.r) && !/Aprovado/.test(ext.r) && /Fora dele/.test(ext.tip), JSON.stringify(ext));
   await foto(p, cfg, "sim-historico");
   await p.locator('.sim-hist-h [data-action="sim-registrar-externo"]').click(); await esperar(p, 600);
   ok(T("«Registrar simulado externo» abre a janela"), await p.locator(".mm-overlay #sim-nome").count() === 1);

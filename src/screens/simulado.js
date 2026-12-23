@@ -492,7 +492,7 @@ function renderSetup(root, app, st, formato) {
           <h3>${nRapido ? "Personalizar a prova" : "Monte sua prova"}</h3>
           <p class="muted small">Escolha <b>quantas questões de cada disciplina</b>, como numa prova real. É cronometrado e o gabarito só aparece ao finalizar.</p>
         </div>
-        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-ghost btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA ✦</button></div>` : ""}
+        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-ghost btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">Gerar com IA ✦</button></div>` : ""}
       </header>
 
       ${
@@ -821,9 +821,10 @@ function renderEmAndamento(root, app, st, formato) {
         const t = it.q && it.q.topicoId ? st.topicos.find((x) => x.id === it.q.topicoId) : null;
         const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null;
         const k = d ? d.id : "_sem";
-        if (!porDisc[k]) porDisc[k] = { nome: d ? d.nome : "Sem disciplina", total: 0, acertos: 0 };
+        if (!porDisc[k]) porDisc[k] = { ...(d ? { disciplinaId: d.id } : {}), nome: d ? d.nome : "Sem disciplina", total: 0, acertos: 0, erros: 0 };
         porDisc[k].total++;
         if (it.acertou) porDisc[k].acertos++;
+        else if (it.respondida) porDisc[k].erros++;
       }
       const respondidas = sim.resultado.respondidas;
       store.registrarSimulado({
@@ -1113,29 +1114,36 @@ function renderResultado(root, app, st, formato) {
     for (const it of r.itens) {
       const g = grupoDoTopico.get(it.q.topicoId);
       if (!g) continue;
-      if (!acc.has(g)) acc.set(g, { grupo: g, acertos: 0, total: 0 });
+      if (!acc.has(g)) acc.set(g, { grupo: g, acertos: 0, erros: 0, total: 0 });
       const x = acc.get(g);
       x.total += 1;
       if (it.acertou) x.acertos += 1;
+      else if (it.respondida) x.erros += 1;
     }
     if (!acc.size) return "";
+    // Auditoria externa (X3): com o desconto Cebraspe, o veredito usa a nota líquida, a mesma do número grande.
+    const notaRegra = cebraspeAtivo ? cebPctLiquido : aproveitamento;
     const regra = (st.concurso && st.concurso.regra) || {};
     const grupos = [...acc.values()]
       .map((x) => {
-        const p = Math.round((x.acertos / x.total) * 100);
+        const p = Math.round(((cebraspeAtivo ? x.acertos - x.erros : x.acertos) / x.total) * 100);
         const min = store.minimoDoGrupo(x.grupo);
         return { ...x, pct: p, min, abaixo: min != null && p < min };
       })
       .sort((a, b) => a.grupo.localeCompare(b.grupo));
     if (!grupos.some((g) => g.min != null) && regra.minGeral == null) return "";
     const reprovados = grupos.filter((g) => g.abaixo);
-    const geralAbaixo = regra.minGeral != null && aproveitamento < regra.minGeral;
+    const geralAbaixo = regra.minGeral != null && notaRegra < regra.minGeral;
     const passou = !reprovados.length && !geralAbaixo;
+    const fora = store.gruposDisciplinas().filter((g) => store.minimoDoGrupo(g) != null && !acc.has(g));
+    const rotNota = cebraspeAtivo ? "nota líquida" : "média";
     const frase = reprovados.length
       ? `Por esta prova, você <b>não passaria</b>: ${reprovados.map((g) => esc(g.grupo)).join(", ")} ${reprovados.length === 1 ? "ficou" : "ficaram"} abaixo do mínimo.`
       : geralAbaixo
-      ? `Todos os grupos atingiram o mínimo, mas a média (${aproveitamento}%) ficou abaixo dos ${regra.minGeral}% exigidos.`
-      : `Por esta prova, você <b>passaria</b>: todos os grupos atingiram o mínimo${regra.minGeral != null ? ` e a média (${aproveitamento}%) alcançou os ${regra.minGeral}%` : ""}.`;
+      ? `Os grupos atingiram o mínimo, mas a ${rotNota} (${notaRegra}%) ficou abaixo dos ${regra.minGeral}% exigidos.`
+      : fora.length
+      ? `Nos grupos que caíram nesta prova, você atingiu o mínimo${regra.minGeral != null ? ` e a ${rotNota} (${notaRegra}%) alcançou os ${regra.minGeral}%` : ""}. Fora dela: ${fora.map((g) => esc(g)).join(", ")}.`
+      : `Por esta prova, você <b>passaria</b>: todos os grupos atingiram o mínimo${regra.minGeral != null ? ` e a ${rotNota} (${notaRegra}%) alcançou os ${regra.minGeral}%` : ""}.`;
     const linhas = grupos
       .map(
         (g) => `<li class="rg-linha ${g.min == null ? "" : g.abaixo ? "rg-abaixo" : "rg-ok"}">
