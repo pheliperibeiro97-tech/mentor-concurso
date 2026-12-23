@@ -14,6 +14,14 @@ let subModo = "fazer"; // fazer | historico
 let formatoAtivo = "mc"; // mc | ce
 
 const FMT_NOME = { mc: "Múltipla escolha", ce: "Certo / errado" };
+// F74 E6: cabeçalho fixo nas duas abas; «Imprimir folha» no ⋯.
+const SUB_SIM = "Monte provas cronometradas com as suas questões e acompanhe a evolução.";
+const menuSim = () => `<details class="doc-mais sim-mais">
+    <summary class="btn btn-ghost btn-sm btn-icone" aria-label="Mais ações de Simulados">${icone("ellipsis")}</summary>
+    <div class="doc-mais-pop" role="menu">
+      <button class="menu-item" data-action="sim-imprimir" data-tip="Imprimir a folha do simulado (questões; com gabarito quando já corrigido)."><span class="menu-ico">${icone("printer")}</span> Imprimir folha</button>
+    </div>
+  </details>`;
 
 // Mini gráfico de evolução do aproveitamento por simulado (cronológico).
 function graficoSimulados(lista) {
@@ -38,15 +46,49 @@ function graficoSimulados(lista) {
     </svg></div>`;
 }
 
-function cardSimulado(s) {
+// F74 E6 (D-74m): o simulado pela regra de aprovação do concurso (Configurações › Dados ›
+// Concurso). Sem regra, nada. Mínimo geral sobre o aproveitamento; mínimo por grupo sobre as
+// disciplinas do simulado (só os feitos no app têm a divisão por disciplina).
+export function vereditoRegra(store, s) {
+  const st = store.get();
+  const regra = (st.concurso && st.concurso.regra) || {};
+  const temGrupo = regra.minGrupo != null || Object.keys(regra.minPorGrupo || {}).length > 0;
+  if (regra.minGeral == null && !temGrupo) return null;
+  const falhas = [];
+  if (regra.minGeral != null && s.aproveitamento < regra.minGeral) falhas.push(`geral ${s.aproveitamento}% (mínimo ${regra.minGeral}%)`);
+  let mediuGrupo = false;
+  if (temGrupo && Array.isArray(s.porDisciplina)) {
+    const grupoDe = new Map(st.disciplinas.map((d) => [d.nome, d.grupo || null]));
+    const acc = new Map();
+    for (const d of s.porDisciplina) {
+      const g = grupoDe.get(d.nome);
+      if (!g || !(d.total > 0)) continue;
+      if (!acc.has(g)) acc.set(g, { a: 0, t: 0 });
+      const x = acc.get(g); x.a += d.acertos || 0; x.t += d.total;
+    }
+    for (const [g, x] of acc) {
+      const min = store.minimoDoGrupo(g);
+      if (min == null) continue;
+      mediuGrupo = true;
+      const pct = Math.round((x.a / x.t) * 100);
+      if (pct < min) falhas.push(`${g} ${pct}% (mínimo ${min}%)`);
+    }
+  }
+  if (regra.minGeral == null && !mediuGrupo) return null;
+  return falhas.length ? { ok: false, texto: "Reprovado na regra", det: "Abaixo do mínimo: " + falhas.join("; ") + "." } : { ok: true, texto: "Aprovado na regra", det: mediuGrupo ? "Acima do mínimo geral e do mínimo de cada grupo." : "Acima do mínimo geral." };
+}
+
+function cardSimulado(s, store) {
   const fmt = FMT_NOME[s.formato] || "Múltipla escolha";
   const cor = s.aproveitamento >= 70 ? "var(--success)" : s.aproveitamento < 50 ? "var(--danger)" : "var(--warn)";
   const origem = s.origem === "app" ? `<span class="sim-tag sim-tag-app">no app</span>` : `<span class="sim-tag sim-tag-ext">externo</span>`;
   const temCorrecao = s.origem === "app" && Array.isArray(s.questaoIds) && s.questaoIds.length;
+  const v = vereditoRegra(store, s);
+  const regraHTML = v ? `<span class="sim-regra ${v.ok ? "is-ok" : "is-reprov"}" data-tip="${esc(v.det)}">${icone(v.ok ? "circle-check" : "triangle-alert")} ${v.texto}</span>` : "";
   return `<div class="sim-item" style="--cor:${cor}">
       <div class="sim-ring" style="background:conic-gradient(${cor} ${s.aproveitamento * 3.6}deg, var(--surface-3) 0)"><span>${s.aproveitamento}%</span></div>
       <div class="sim-corpo">
-        <div class="sim-titulo">${esc(s.nome)} ${origem}</div>
+        <div class="sim-titulo">${esc(s.nome)} ${origem} ${regraHTML}</div>
         <div class="sim-meta">${fmt} · <b class="sim-ac">${s.acertos} certas</b> · <b class="sim-er">${s.erros} erradas</b>${s.brancos ? ` · ${s.brancos} em branco` : ""} · ${s.total} questões · ${fmtData(s.data)}${s.tempoSeg ? ` · ${fmtTempoCurto(s.tempoSeg)}` : ""}</div>
       </div>
       ${temCorrecao ? `<button class="btn btn-ghost btn-sm sim-corr-btn" data-action="sim-ver-correcao" data-id="${s.id}">${icone("search")} Ver correção</button>` : ""}
@@ -75,7 +117,7 @@ export default function renderSimulados(root, app) {
 
   if (subModo === "fazer") {
     root.innerHTML = `
-      ${header("Simulados", "Monte uma prova cronometrada a partir das suas questões.", `<button class="btn btn-ghost btn-sm" data-action="sim-imprimir" data-tip="Imprimir a folha do simulado (questões; com gabarito quando já corrigido).">${icone("printer")} Imprimir folha</button>`)}
+      ${header("Simulados", SUB_SIM, menuSim())}
       ${subtabs}
       <div class="seg sim-fmt u-mb-16" role="group" aria-label="Formato do simulado">
         <button class="${formatoAtivo === "mc" ? "on" : ""}" data-fmt="mc">${icone("list-checks")}<span class="seg-txt">Múltipla escolha</span></button>
@@ -84,7 +126,7 @@ export default function renderSimulados(root, app) {
       <div id="sim-body"></div>`;
     ligarSubtabs(root, app);
     root.querySelectorAll("[data-fmt]").forEach((b) => b.addEventListener("click", () => { formatoAtivo = b.getAttribute("data-fmt"); app.refresh(); }));
-    root.querySelector('[data-action="sim-imprimir"]')?.addEventListener("click", () => imprimirSimulado(app));
+    root.querySelector('[data-action="sim-imprimir"]')?.addEventListener("click", () => { root.querySelector(".sim-mais")?.removeAttribute("open"); imprimirSimulado(app); });
     // Reaproveita o MOTOR existente (config → prova cronometrada → resultado).
     // IMPORTANTE: RETORNAR o cleanup do motor — no simulado em andamento ele remove o listener de
     // teclado (Esc) e para o timer. Sem o return, o cleanup se perdia: ao sair para outra tela o
@@ -96,7 +138,7 @@ export default function renderSimulados(root, app) {
   const resumo = store.simuladosResumo();
   const lista = store.simuladosLista();
   root.innerHTML = `
-    ${header("Simulados", "Acompanhe a evolução e registre simulados feitos fora do app.", `<button class="btn btn-primary btn-sm" data-action="sim-registrar-externo">Registrar simulado externo</button>`)}
+    ${header("Simulados", SUB_SIM, menuSim())}
     ${subtabs}
 
     ${numerosCompactos([
@@ -109,8 +151,8 @@ export default function renderSimulados(root, app) {
     ${
       lista.length
         ? `${lista.length >= 2 ? `<section class="card sim-grafico"><h3 class="grafico-tit">Evolução <span class="muted small">aproveitamento por simulado</span></h3>${graficoSimulados(lista)}</section>` : ""}
-           <section class="rev-secao"><h3 class="rev-secao-h">${icone("clipboard-list")} Seus simulados <span class="cnt">${lista.length}</span></h3>
-             <div class="sim-lista">${lista.map((s) => cardSimulado(s)).join("")}</div>
+           <section class="rev-secao"><div class="sim-hist-h"><h3 class="rev-secao-h">${icone("clipboard-list")} Seus simulados <span class="cnt">${lista.length}</span></h3><button class="btn btn-ghost btn-sm" data-action="sim-registrar-externo">${icone("square-pen")} Registrar simulado externo</button></div>
+             <div class="sim-lista">${lista.map((s) => cardSimulado(s, store)).join("")}</div>
            </section>`
         // Empty state com AÇÃO: mandava para outra aba por escrito e não oferecia nada.
         : vazio(
@@ -122,6 +164,7 @@ export default function renderSimulados(root, app) {
     }`;
   ligarSubtabs(root, app);
 
+  root.querySelector('[data-action="sim-imprimir"]')?.addEventListener("click", () => { root.querySelector(".sim-mais")?.removeAttribute("open"); imprimirSimulado(app); });
   bindActions(root, {
     "sim-registrar-externo": () => abrirRegistrarExterno(store, app),
     "sim-ver-correcao": (el) => {

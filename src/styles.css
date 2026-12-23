@@ -11834,3 +11834,90 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
 .estat-lei > summary .est-chev .ico { width: 16px; height: 16px; }
 .estat-lei[open] > summary .est-chev { transform: rotate(180deg); }
 .est-mais { margin-top: 12px; }
+
+/* ---------- F74 E5+E6: Revisões, Flashcards, Erros, Mapas e Simulados ---------- */
+/* Linha comum das listas (flashcards, mapas): texto que abre + meta + ⋯. */
+.fc-linhas, .mapa-lista { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: visible; }
+.fc-linha, .mapa-linha { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 10px; border-top: 1px solid var(--border); min-height: 52px; }
+.fc-linha:first-child, .mapa-linha:first-child { border-top: 0; }
+.fc-linha:hover, .mapa-linha:hover { background: var(--surface-2); }
+.fc-linha.is-sel { background: var(--primary-soft); }
+.fc-linha.is-suspenso .fc-linha-frente { color: var(--text-3); }
+.fc-linha-txt, .mapa-linha-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 2px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
+.fc-linha-txt:focus-visible, .mapa-linha-txt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.fc-linha-frente, .mapa-linha-tit { font-weight: var(--fw-medium); line-height: 1.35; overflow-wrap: anywhere; }
+.fc-linha-meta, .mapa-linha-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--fs-xs); color: var(--text-3); }
+.mapa-linha-meta .is-vence { color: var(--warn-d, var(--warn)); font-weight: var(--fw-medium); }
+.fc-mais > summary, .mapa-mais > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-sm); color: var(--text-2); }
+.fc-mais > summary::-webkit-details-marker, .mapa-mais > summary::-webkit-details-marker { display: none; }
+.fc-mais > summary:hover, .mapa-mais > summary:hover { background: var(--surface-3); color: var(--text); }
+.fc-mais, .mapa-mais { position: relative; flex: none; }
+.doc-mais-pop .menu-ia { margin-left: auto; padding-left: 8px; color: var(--text-3); font-size: var(--fs-xs); }
+/* Barra da lista: busca + Selecionar; barra de ações da seleção. */
+.fc-lista-barra { display: flex; align-items: center; gap: 8px; margin: 8px 0 10px; flex-wrap: wrap; }
+.fc-busca, .mapa-busca { position: relative; display: inline-flex; align-items: center; flex: 1 1 240px; max-width: 360px; }
+.fc-busca > .ico, .mapa-busca > .ico { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--text-3); pointer-events: none; }
+.fc-busca .busca-input, .mapa-busca .busca-input { width: 100%; max-width: none; padding-left: 32px; }
+.fc-sel-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.fc-sel-barra .spacer { flex: 1; }
+.fc-sel-n { font-size: var(--fs-sm); color: var(--text-2); }
+/* Cartão de estudo: a letra se ajusta ao tamanho do texto. */
+.fc-frente.fc-tam-medio { font-size: 1.3rem; }
+.fc-frente.fc-tam-longo { font-size: var(--fs-lg); font-weight: var(--fw-medium); text-align: left; line-height: 1.5; }
+.fc-verso.fc-tam-longo { font-size: var(--fs-md, 1rem); }
+@media (max-width: 760px) { .fc-frente { font-size: 1.35rem; } .fc-frente.fc-tam-medio { font-size: 1.15rem; } .fc-frente.fc-tam-longo { font-size: var(--fs-md, 1rem); } }
+/* Caderno de Erros: linha que abre no lugar do cartão grande. */
+.erro-linha { padding: 0; margin-bottom: 8px; }
+.erro-linha-sum { list-style: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; border-radius: var(--radius); }
+.erro-linha-sum::-webkit-details-marker { display: none; }
+.erro-linha-sum:hover { background: var(--surface-2); }
+.erro-linha-sum:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.erro-linha-chev { display: inline-flex; color: var(--text-3); transition: transform var(--dur-1) ease; }
+.erro-linha-chev .ico { width: 16px; height: 16px; }
+.erro-linha[open] > .erro-linha-sum .erro-linha-chev { transform: rotate(90deg); }
+.erro-linha-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.erro-linha-enun { font-weight: var(--fw-medium); line-height: 1.4; overflow-wrap: anywhere; }
+.erro-linha-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); color: var(--text-3); align-items: center; }
+.erro-linha-motivo { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.erro-linha-motivo.is-sem { background: transparent; border: 1px dashed var(--border); color: var(--text-3); }
+.erro-linha-data { font-size: var(--fs-xs); white-space: nowrap; }
+.erro-linha-corpo { padding: 0 14px 14px; border-top: 1px solid var(--border); }
+.erro-linha-corpo > .erro-item { padding-top: 12px; }
+.erros-grupo-h, .mapa-grupo-h { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-2); }
+.erros-grupo-h .cnt, .mapa-grupo-h .cnt { font-weight: var(--fw-medium); color: var(--text-3); }
+.erros-sem-motivo { border: 0; background: none; padding: 0; font: inherit; color: var(--primary-d); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+@media (max-width: 760px) {
+  .erro-linha-sum { grid-template-columns: auto minmax(0, 1fr); }
+  .erro-linha-motivo, .erro-linha-data { grid-column: 2; justify-self: start; }
+  .erro-linha-data { display: none; }
+}
+/* Mapas: caixa de seleção do app (só no modo Imprimir). */
+.mapa-linha .mapa-chk { display: none; flex: none; width: 22px; height: 22px; padding: 0; align-items: center; justify-content: center; border: 1.5px solid var(--border-strong, var(--border)); border-radius: 6px; background: var(--surface); color: transparent; cursor: pointer; }
+.mapas-sel .mapa-linha .mapa-chk { display: inline-flex; }
+.mapa-linha .mapa-chk .ico { width: 14px; height: 14px; }
+.mapa-linha .mapa-chk.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.mapa-linha .mapa-chk:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.mapa-linha > .vinc-chip, .mapa-linha > .chip { flex: none; max-width: 34%; }
+@media (max-width: 760px) { .mapa-linha > .vinc-chip, .mapa-linha > .chip { display: none; } }
+/* Janela do mapa: ação de IA discreta. */
+.mm-acao-ia .menu-ia, .mm-acao-ia .ia-marca { color: var(--text-3); }
+/* Revisões: «Iniciar» discreto (o verde forte é do foco). */
+.rev-iniciar { flex: none; }
+/* Simulados: três escolhas do mesmo tamanho. */
+.sim-escolhas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.sim-escolha { display: flex; flex-direction: column; gap: 8px; padding: 16px; margin: 0; }
+.sim-escolha.on { border-color: var(--primary-soft-border); }
+.sim-escolha-tit { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-md, 1rem); font-weight: var(--fw-semibold); }
+.sim-escolha-tit .ico { width: 18px; height: 18px; color: var(--primary-d); }
+.sim-escolha-desc { margin: 0 0 auto; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.sim-escolha > .btn { align-self: flex-start; margin-top: 4px; }
+@media (max-width: 760px) { .sim-escolhas { grid-template-columns: 1fr; gap: 8px; } .sim-escolha { padding: 12px 14px; } }
+.sim-situacao { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.sim-hist-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.sim-hist-h .rev-secao-h { margin: 0; }
+.sim-mais > summary { list-style: none; }
+.sim-mais > summary::-webkit-details-marker { display: none; }
+.sim-regra { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: var(--fw-medium); vertical-align: middle; }
+.sim-regra .ico { width: 13px; height: 13px; }
+.sim-regra.is-ok { background: var(--primary-soft); color: var(--primary-d); }
+.sim-regra.is-reprov { background: var(--danger-soft, rgba(200, 60, 50, .1)); color: var(--danger); }

@@ -1,6 +1,6 @@
 // Tela "Mapas mentais": cria (Gerar / import), lista (com filtro por tópico), abre,
 // imprime (individual ou seleção), revisa (escada da memória) e gera flashcards/questões.
-import { bindActions, toast, header, vazio, confirmar, escolher, escolherTopico, escolherTopicos, pedirTexto, avisoIA, imprimir, iconMapa, plural } from "../ui.js";
+import { bindActions, toast, header, vazio, confirmar, escolher, escolherTopico, escolherTopicos, pedirTexto, avisoIA, imprimir, iconMapa, plural, campoEscolhaHTML } from "../ui.js";
 import { esc, fmtData, todayISO } from "../util.js";
 import { icone } from "../icones.js";
 import { abrirMapaCompleto, gerarEAbrirMapa } from "../mapa-mental.js";
@@ -9,6 +9,13 @@ import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { disciplinaDoDocumento, tituloCurtoDoc, ordenarDocumentos, GRUPO_AVULSOS } from "../estrutura.js";
 
 let filtroTop = ""; // "" = todos · id de tópico · "sem" = sem tópico
+let buscaMapa = ""; // F74 E6: busca no título e no tópico
+const contarRamos = (n) => (n && n.ramos ? n.ramos.reduce((t, r) => t + 1 + contarRamos(r), 0) : 0);
+function quandoRevisar(m, hoje) {
+  if (!m.revisao || !m.revisao.proxima) return "";
+  const d = Math.round((new Date(m.revisao.proxima + "T00:00:00") - new Date(hoje + "T00:00:00")) / 86400000);
+  return d < 0 ? "revisão atrasada" : d === 0 ? "revisar hoje" : d === 1 ? "revisar amanhã" : `revisar em ${d} dias`;
+}
 
 function nomeTop(st, m) {
   if (!m.topicoId) return "";
@@ -69,7 +76,8 @@ export default function renderMapas(root, app) {
   const hoje = todayISO();
   const maps = st.mapasMentais.slice().sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || ""));
   const due = maps.filter((m) => m.revisao && m.revisao.proxima <= hoje);
-  const filtrados = maps.filter((m) => {
+  const qB = buscaMapa.trim().toLowerCase();
+  const filtrados = maps.filter((m) => !qB || ((m.titulo || "") + " " + nomeTop(st, m)).toLowerCase().includes(qB)).filter((m) => {
     if (filtroTop === "") return true;
     if (filtroTop === "sem") return !m.topicoId;
     if (filtroTop.startsWith("disc:")) { // toda a disciplina
@@ -96,24 +104,35 @@ export default function renderMapas(root, app) {
       </div>
     </div>`;
 
-  const cardMapa = (m) => `<div class="card mapa-card">
-      <div class="mapa-card-top">
-        <input type="checkbox" class="mapa-chk" data-id="${m.id}" data-tip="Selecionar para imprimir" aria-label="Selecionar para imprimir" />
-        <b class="mapa-titulo" data-action="abrir" data-id="${m.id}" role="button" tabindex="0" data-tip="Abrir o mapa (imprimir, agendar revisão, gerar flashcards/questões).">${esc(m.titulo)}<span class="mapa-abrir-ico">${icone("external-link")}</span></b>${seloOrig(m)}${m.revisao ? ` <span class="muted small">· próxima revisão ${fmtData(m.revisao.proxima)}</span>` : ""}
-      </div>
-      <div class="barra-acoes">
-        ${vincChip(m)}
-        <span class="spacer"></span>
-        <details class="doc-mais mapa-mais">
-          <summary class="lnk" data-tip="Mais ações para este mapa.">${icone("ellipsis")}</summary>
-          <div class="doc-mais-pop" role="menu">
-            <button class="menu-item" data-action="abrir" data-id="${m.id}"><span class="menu-ico">${icone("external-link")}</span> Abrir mapa</button>
-            <button class="menu-item lnk-danger" data-action="remover" data-id="${m.id}"><span class="menu-ico">${icone("x")}</span> Remover</button>
-          </div>
-        </details>
-      </div>
+  // F74 E6: linha comum (título, tópico, nº de ramos, revisão, data), agrupada por disciplina.
+  const cardMapa = (m) => {
+    const ramos = contarRamos(m.arvore);
+    const rev = quandoRevisar(m, hoje);
+    return `<div class="mapa-linha" data-foco-id="${m.id}">
+      <button type="button" class="mapa-chk" role="checkbox" aria-checked="false" data-id="${m.id}" aria-label="Selecionar para imprimir: ${esc(m.titulo)}">${icone("check")}</button>
+      <button type="button" class="mapa-linha-txt" data-action="abrir" data-id="${m.id}" data-tip-pos="cima" data-tip="Abrir o mapa (revisar, imprimir, gerar flashcards e questões).">
+        <span class="mapa-linha-tit">${esc(m.titulo)}${store.temOriginalMapa(m) ? ` <span class="muted small">${icone("image")} original</span>` : ""}</span>
+        <span class="mapa-linha-meta">${ramos ? `<span>${plural(ramos, "ramo", "ramos")}</span>` : ""}${rev ? `<span class="${rev.startsWith("revisão atrasada") || rev === "revisar hoje" ? "is-vence" : ""}">${rev}</span>` : ""}<span>${fmtData((m.criadoEm || "").slice(0, 10))}</span></span>
+      </button>
+      ${vincChip(m)}
+      <details class="doc-mais mapa-mais">
+        <summary class="lnk" aria-label="Mais ações para este mapa">${icone("ellipsis")}</summary>
+        <div class="doc-mais-pop" role="menu">
+          <button class="menu-item" data-action="abrir" data-id="${m.id}"><span class="menu-ico">${icone("external-link")}</span> Abrir mapa</button>
+          <button class="menu-item" data-action="vincular-topico" data-id="${m.id}"><span class="menu-ico">${icone("link")}</span> Vincular a tópico</button>
+          <button class="menu-item lnk-danger" data-action="remover" data-id="${m.id}"><span class="menu-ico">${icone("trash-2")}</span> Remover</button>
+        </div>
+      </details>
     </div>`;
-
+  };
+  const discDoMapa = (m) => { const t = m.topicoId ? st.topicos.find((x) => x.id === m.topicoId) : null; return t ? st.disciplinas.find((d) => d.id === t.disciplinaId) : null; };
+  const listaMapas = (lista) => {
+    const g = new Map();
+    for (const m of lista) { const d = discDoMapa(m); const k = d ? d.nome : "Sem tópico"; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }
+    const ks = [...g.keys()].sort((a, b) => (a === "Sem tópico") - (b === "Sem tópico") || a.localeCompare(b, "pt"));
+    if (ks.length === 1) return `<div class="mapa-lista">${lista.map(cardMapa).join("")}</div>`;
+    return ks.map((k) => `<h3 class="mapa-grupo-h">${esc(k)} <span class="cnt">${g.get(k).length}</span></h3><div class="mapa-lista">${g.get(k).map(cardMapa).join("")}</div>`).join("");
+  };
   // Filtro por tópico (multitópico, como nas demais telas), agrupado por disciplina.
   const porDisc = {};
   st.topicos.forEach((t) => { (porDisc[t.disciplinaId] = porDisc[t.disciplinaId] || []).push(t); });
@@ -124,24 +143,19 @@ export default function renderMapas(root, app) {
       return `<optgroup label="${esc(d.nome)}"><option value="disc:${d.id}" ${filtroTop === "disc:" + d.id ? "selected" : ""}>Toda a disciplina (${esc(d.nome)})</option>${tops.map((t) => `<option value="${t.id}" ${filtroTop === t.id ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</optgroup>`;
     })
     .join("");
-  const filtroHTML = `<label class="inline mapa-filtro-lbl"><span class="mapa-filtro-txt">Filtrar:</span>
-      <select id="mapa-filtro" aria-label="Filtrar mapas por tópico">
-        <option value="" ${filtroTop === "" ? "selected" : ""}>Todos os tópicos</option>
-        ${grupos}
-        <option value="sem" ${filtroTop === "sem" ? "selected" : ""}>Sem tópico</option>
-      </select>
-    </label>`;
-
+  const nomeFiltro = filtroTop === "" ? "" : filtroTop === "sem" ? "Sem tópico" : filtroTop.startsWith("disc:") ? (st.disciplinas.find((d) => d.id === filtroTop.slice(5)) || {}).nome || "" : (st.topicos.find((t) => t.id === filtroTop) || {}).nome || "";
+  const filtroHTML = `<label class="mapa-busca">${icone("search")}<input type="search" class="busca-input" data-mapa-busca value="${esc(buscaMapa)}" placeholder="Buscar mapa" aria-label="Buscar mapa pelo título ou tópico" /></label>
+    ${campoEscolhaHTML({ acao: "mapa-filtro", rotulo: "Filtrar por tópico", texto: nomeFiltro, vazio: "Todos os tópicos" })}`;
   // Topo: IMPRIMIR — abre o MODO SELEÇÃO (os checkboxes só aparecem aí; fora disso ficam ocultos).
   const btnImprimirPadrao = `<button class="btn btn-ghost btn-sm" data-action="imprimir-modo" data-tip-pos="bottom" data-tip="Selecionar mapas para imprimir (ou todos do filtro).">${icone("printer")} Imprimir</button>`;
   const imprimirBtn = `<span class="mapa-print-actions">${btnImprimirPadrao}</span>
 `;
   // Gerar fica na MESMA LINHA de "Todos os mapas".
-  const gerarBtn = `<button class="btn btn-add btn-sm" data-action="gerar-mapa" data-tip="Criar um mapa mental: por IA (tópico/material/resumo/tema/arquivo) ou colando uma estrutura escrita.">${icone("sparkles")} Gerar mapa mental</button>`;
+  const gerarBtn = `<button class="btn btn-ia btn-sm" data-action="gerar-mapa" data-tip="Criar um mapa mental: por IA (tópico/material/resumo/tema/arquivo) ou colando uma estrutura escrita.">${icone("sparkles")} Gerar mapa mental</button>`;
 
   root.innerHTML = `
     ${header("Mapas mentais", "Suas ideias em árvore. Crie a partir de tópico, material, resumo, tema, arquivo ou do zero; revise na escada da memória e gere flashcards e questões a partir deles.", imprimirBtn)}
-    ${due.length ? `<div class="card u-flex u-between u-wrap u-mb-16"><span>${icone("calendar-check")} <b>${due.length}</b> ${due.length === 1 ? "mapa vence" : "mapas vencem"} hoje. A fila do dia vive na Central de Revisões.</span><button class="btn btn-primary btn-sm" data-action="ir-central-mapas">Abrir a Central</button></div>` : ""}
+    ${due.length ? `<div class="card u-flex u-between u-wrap u-mb-16"><span>${icone("calendar-check")} <b>${due.length}</b> ${due.length === 1 ? "mapa vence" : "mapas vencem"} hoje. A fila do dia vive na Central de Revisões.</span><button class="btn btn-soft btn-sm" data-action="ir-central-mapas">Abrir a Central</button></div>` : ""}
     <div class="plano-h mapa-listhead" style="align-items:center">
       <h2>Todos os mapas</h2>
       <span class="cnt">${filtrados.length}${filtroTop ? ` de ${maps.length}` : ""}</span>
@@ -151,7 +165,7 @@ export default function renderMapas(root, app) {
     </div>
     ${
       filtrados.length
-        ? filtrados.map(cardMapa).join("")
+        ? listaMapas(filtrados)
         // O 2º parâmetro de vazio() é o slot do BOTÃO — aqui ia texto de instrução, que saía
         // como frase solta onde as outras telas mostram uma ação. A instrução passou para a
         // 2ª linha da mensagem (subtítulo) e o slot recebeu o mesmo botão da barra.
@@ -167,16 +181,32 @@ export default function renderMapas(root, app) {
 
   const abrir = (id) => { const m = store.get().mapasMentais.find((x) => x.id === id); if (m) abrirMapaCompleto(store, app, m); };
 
-  root.querySelector("#mapa-filtro")?.addEventListener("change", (e) => { filtroTop = e.target.value; app.refresh(); });
+  // Caixa de seleção (para imprimir): o ✓ do app, um botão com aria-checked.
+  root.querySelectorAll(".mapa-chk").forEach((b) => b.addEventListener("click", () => { const on = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", String(on)); b.classList.toggle("on", on); }));
+  const busca = root.querySelector("[data-mapa-busca]");
+  if (busca) { let tm = null; busca.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => { buscaMapa = busca.value; const pos = busca.selectionStart; app.refresh(); const nb = document.querySelector("[data-mapa-busca]"); if (nb) { nb.focus(); try { nb.setSelectionRange(pos, pos); } catch (_) {} } }, 180); }); }
 
   const sairSelecao = () => {
     root.classList.remove("mapas-sel");
-    root.querySelectorAll(".mapa-chk:checked").forEach((c) => (c.checked = false));
+    root.querySelectorAll(".mapa-chk.on").forEach((c) => { c.classList.remove("on"); c.setAttribute("aria-checked", "false"); });
     const cont = root.querySelector(".mapa-print-actions");
     if (cont) cont.innerHTML = btnImprimirPadrao;
   };
   bindActions(root, {
     "ir-central-mapas": () => app.navigate("revisoes"),
+    "mapa-filtro": async () => {
+      const opcoes = [{ value: "", label: "Todos os tópicos" }];
+      for (const d of st.disciplinas) {
+        const tops = st.topicos.filter((t) => t.disciplinaId === d.id);
+        if (!tops.length) continue;
+        opcoes.push({ value: "disc:" + d.id, label: `Toda a disciplina: ${d.nome}` });
+        tops.forEach((t) => opcoes.push({ value: t.id, label: t.nome, desc: d.nome }));
+      }
+      opcoes.push({ value: "sem", label: "Sem tópico" });
+      const v = await escolher("Filtrar mapas por tópico", opcoes, { lista: true });
+      if (v == null) return;
+      filtroTop = v; app.refresh();
+    },
     abrir: (el) => abrir(el.getAttribute("data-id")),
     "print-um": (el) => { const m = store.get().mapasMentais.find((x) => x.id === el.getAttribute("data-id")); if (m) imprimir(`Mapa mental: ${m.titulo}`, arvoreParaHTML(m)); },
     // MODO SELEÇÃO: 1º clique revela os checkboxes; depois "Imprimir marcados" (ou Cancelar).
@@ -187,7 +217,7 @@ export default function renderMapas(root, app) {
       toast("Marque os mapas e toque em Imprimir marcados (nenhum marcado = todos do filtro).");
     },
     "imprimir-fazer": () => {
-      const marcados = [...root.querySelectorAll(".mapa-chk:checked")].map((c) => c.getAttribute("data-id"));
+      const marcados = [...root.querySelectorAll(".mapa-chk.on")].map((c) => c.getAttribute("data-id"));
       const alvo = marcados.length ? filtrados.filter((m) => marcados.includes(m.id)) : filtrados;
       if (!alvo.length) return toast("Nada para imprimir.", "erro");
       imprimir(`Mapas mentais (${alvo.length})`, alvo.map(arvoreParaHTML).join('<hr class="print-sep"/>'));
@@ -196,8 +226,8 @@ export default function renderMapas(root, app) {
     "imprimir-cancelar": () => sairSelecao(),
     "marcar-todos": (el) => {
       const chks = [...root.querySelectorAll(".mapa-chk")];
-      const todosMarcados = chks.length > 0 && chks.every((c) => c.checked);
-      chks.forEach((c) => (c.checked = !todosMarcados));
+      const todosMarcados = chks.length > 0 && chks.every((c) => c.classList.contains("on"));
+      chks.forEach((c) => { c.classList.toggle("on", !todosMarcados); c.setAttribute("aria-checked", String(!todosMarcados)); });
       el.textContent = todosMarcados ? "Marcar todos" : "Desmarcar todos";
     },
     "vincular-topico": async (el) => {

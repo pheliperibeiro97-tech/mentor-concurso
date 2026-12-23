@@ -1108,7 +1108,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
         </div>
         <div class="mm-arvore" hidden>${mapaMentalArvoreHTML(arv)}</div>
         ${temOriginal ? `<div class="mm-original" hidden>${originalHTML}</div>` : ""}
-        ${lista.length ? `<div class="mm-acoes">${lista.map((a, i) => `<button class="btn btn-soft btn-sm mm-acao" data-i="${i}">${esc(a.label)}</button>`).join("")}</div>` : ""}
+        ${lista.length ? `<div class="mm-acoes">${lista.map((a, i) => `<button class="btn ${a.principal ? "btn-primary" : a.ia ? "btn-ghost" : "btn-soft"} btn-sm mm-acao${a.ia ? " mm-acao-ia" : ""}" data-i="${i}">${a.ico ? icone(a.ico) + " " : ""}${esc(a.label)}${a.ia ? ` <span class="menu-ia" aria-hidden="true">✦</span>` : ""}</button>`).join("")}</div>` : ""}
         ${onSalvarObs ? `<div class="mm-obs">
           <label class="muted small">${icone("notebook-pen")} Observação / comentário</label>
           <textarea class="mm-obs-txt" rows="2" placeholder="Suas anotações sobre este mapa…">${esc(mapa.observacao || "")}</textarea>

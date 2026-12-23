@@ -7866,6 +7866,40 @@ export const store = {
     }
   },
   // Dispensa/reativa o card (suspenso não aparece nas revisões até ser reativado).
+  // F74 E5: remover com Desfazer (um ou vários). Volta com o mesmo id e na mesma posição; a mesclagem tira a
+  // marca de exclusão de um item que voltou a existir (como no desfazerRemocao da F73).
+  removerFlashcards(ids) {
+    const alvo = new Set(ids || []);
+    const desfazer = { cards: [], erros: [] };
+    state.flashcards.forEach((f, i) => { if (alvo.has(f.id)) desfazer.cards.push([i, f]); });
+    if (!desfazer.cards.length) return null;
+    state.errosManuais.forEach((e, i) => { if (alvo.has(e.flashcardId) && e.auto) desfazer.erros.push([i, e]); });
+    state.flashcards = state.flashcards.filter((f) => !alvo.has(f.id));
+    state.errosManuais = state.errosManuais.filter((e) => !(alvo.has(e.flashcardId) && e.auto));
+    commit();
+    return desfazer;
+  },
+  restaurarFlashcards(desfazer) {
+    if (!desfazer || !desfazer.cards) return false;
+    reinserir(state.flashcards, desfazer.cards);
+    reinserir(state.errosManuais, desfazer.erros || []);
+    commit();
+    return true;
+  },
+  moverFlashcards(ids, topicoId) {
+    const alvo = new Set(ids || []);
+    let n = 0;
+    for (const f of state.flashcards) if (alvo.has(f.id)) { registrarClassificacao(f, topicoId || null); f.topicoId = topicoId || null; n++; }
+    if (n) commit();
+    return n;
+  },
+  suspenderFlashcards(ids, suspenso) {
+    const alvo = new Set(ids || []);
+    let n = 0;
+    for (const f of state.flashcards) if (alvo.has(f.id) && !!f.suspenso !== !!suspenso) { f.suspenso = !!suspenso; n++; }
+    if (n) commit();
+    return n;
+  },
   suspenderFlashcard(id) {
     const f = state.flashcards.find((x) => x.id === id);
     if (f) {

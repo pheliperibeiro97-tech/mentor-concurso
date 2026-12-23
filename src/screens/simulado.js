@@ -3,7 +3,7 @@
 // final e é COMPOSTO POR MATÉRIA (cotas: X questões de cada disciplina), como uma prova
 // real. Tem modos rápidos, tempo sugerido, embaralho das alternativas e resultado por
 // matéria. Cada resposta vira tentativa (Caderno de Erros + Diagnóstico).
-import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md, abrirJanelaFluxo, escolherTopico } from "../ui.js";
+import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md, abrirJanelaFluxo, escolherTopico, campoEscolhaHTML } from "../ui.js";
 import { esc, fmtMMSS, fmtTempo, pct } from "../util.js";
 import { icone } from "../icones.js";
 import { comentarSimulado } from "../ia-provider.js";
@@ -26,6 +26,7 @@ function novoSS() {
   return { cfg: { status: "todas", material: "", topico: "", prova: "", cotas: {}, tempoMin: 0, embaralhar: false }, addState: { aberto: false }, sim: null };
 }
 const SS = { mc: novoSS(), ce: novoSS() };
+const STATUS_NOME = { todas: "Todas as questões", pendente: "Só as pendentes", errei: "Só as que errei", acertei: "Só as que acertei", fracos: "Pontos fracos (errei + pendentes)" };
 let formatoAtivo = "mc";
 
 // A prova em andamento vivia SÓ em variável de módulo: um F5 no meio, ou o recarregamento
@@ -175,7 +176,7 @@ function abrirRevisaoSimulado(app, formato, ss, lote) {
       const tagNivel = q.nivel ? `<span class="pv-chip">${esc(q.nivel)}</span>` : "";
       const rc = q.geracao && q.geracao.revisaoCega;
       const tagRev = rc && rc.status === "sinalizada"
-        ? `<span class="pv-chip pv-chip-aviso" data-tip="${esc(rc.motivo || "Ponto sinalizado pela revisão cruzada heurística")}">${icone("alert-triangle")} Conferir (revisão heurística)</span>`
+        ? `<span class="pv-chip pv-chip-aviso" data-tip="${esc(rc.motivo || "Ponto sinalizado pela revisão cruzada heurística")}">${icone("triangle-alert")} Conferir (revisão heurística)</span>`
         : "";
       let resposta = "";
       if (!ce) {
@@ -413,6 +414,18 @@ function renderSetup(root, app, st, formato) {
   const nRapido = Math.min(20, dispTotal);
   const minRapido = tempoSugerido(nRapido, formato);
   const temPesoEdital = comp.some((c) => c.peso > 0);
+  // F74 E6 (D-74m): «Formato da prova». O concurso não guarda o tamanho da prova; o modelo é a
+  // prova importada: a não feita vai inteira; senão, o tamanho da prova mais recente neste
+  // formato, distribuído pelos pesos do edital, com o tempo sugerido do motor.
+  const provaModelo = (() => {
+    if (provaNFaqui) return { prova: provaNFaqui.prova, qs: provaNFaqui.qs.filter((q) => ehDoFormato(q, formato)), inteira: true };
+    const provas = [...(st.provas || [])].sort((a, b) => String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
+    for (const p of provas) { const qs = st.questoes.filter((q) => q.provaId === p.id && !q.anulada && ehDoFormato(q, formato)); if (qs.length) return { prova: p, qs, inteira: false }; }
+    return null;
+  })();
+  const nFormato = provaModelo ? (provaModelo.inteira ? provaModelo.qs.length : Math.min(provaModelo.qs.length, dispTotal)) : 0;
+  const minFormato = nFormato ? tempoSugerido(nFormato, formato) : 0;
+  const mostrarTabela = !!(cfg.personalizar || pi || provaAtual || !nRapido);
 
   const totalFormato = st.questoes.filter((q) => ehDoFormato(q, formato)).length;
   const abrirEstudioDoSimulado = () => {
@@ -428,25 +441,38 @@ function renderSetup(root, app, st, formato) {
     });
   };
 
+  const escolhasHTML = nRapido
+    ? `<div class="sim-escolhas" role="group" aria-label="Como montar o simulado">
+        <section class="card sim-escolha">
+          <h3 class="sim-escolha-tit">${icone("zap")} Rápido</h3>
+          <p class="sim-escolha-desc"><b>${nRapido}</b> ${rotTotal(nRapido)} ${temPesoEdital ? "pela relevância do seu edital" : "pelas suas disciplinas"} · ~<b>${minRapido} min</b>. Sem configurar nada.</p>
+          <button class="btn btn-primary" data-action="sim-rapido" data-tip="Monta e inicia a prova num toque.">${icone("play")} Começar</button>
+        </section>
+        <section class="card sim-escolha">
+          <h3 class="sim-escolha-tit">${icone("file-text")} Formato da prova</h3>
+          ${provaModelo
+            ? `<p class="sim-escolha-desc">${provaModelo.inteira ? `A prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b> inteira, que você ainda não fez: <b>${nFormato}</b> ${rotTotal(nFormato)}` : `<b>${nFormato}</b> ${rotTotal(nFormato)}, o tamanho da prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b>, pelos pesos do edital`} · ~<b>${minFormato} min</b>.</p>
+               <button class="btn btn-soft" data-action="sim-formato">${icone("play")} Começar</button>`
+            : `<p class="sim-escolha-desc">Importe uma prova anterior em Questões: o simulado copia o tamanho dela e distribui pelos pesos do edital.</p>
+               <button class="btn btn-ghost" data-action="sim-ir-importar">Importar uma prova</button>`}
+        </section>
+        <section class="card sim-escolha${mostrarTabela ? " on" : ""}">
+          <h3 class="sim-escolha-tit">${icone("sliders-horizontal")} Personalizado</h3>
+          <p class="sim-escolha-desc">Você escolhe quantas questões de cada disciplina, o filtro e o tempo.</p>
+          <button class="btn btn-ghost" data-action="sim-personalizar" aria-expanded="${mostrarTabela}">${mostrarTabela ? "Esconder a tabela" : "Montar"}</button>
+        </section>
+      </div>`
+    : "";
+
   root.innerHTML = `
-    ${
-      nRapido
-        ? `<section class="card foco-hero sim-rapido-hero">
-            <div class="foco-eyebrow">Simulado rápido</div>
-            <p class="foco-desc"><b>${nRapido}</b> ${rotTotal(nRapido)} distribuídas ${temPesoEdital ? "pela relevância do seu edital" : "pelas suas disciplinas"} · ~<b>${minRapido} min</b>. Sem configurar nada: a prova começa agora.</p>
-            <div class="foco-acoes">
-              <button class="btn btn-primary btn-lg" data-action="sim-rapido" data-tip="Monta e inicia a prova num toque. Para escolher as cotas, use Personalizar abaixo.">${icone("play")} Começar</button>
-            </div>
-          </section>`
-        : ""
-    }
-    <section class="card sim-setup-card">
+    ${escolhasHTML}
+    <section class="card sim-setup-card"${mostrarTabela ? "" : " hidden"}>
       <header class="sim-setup-head">
         <div>
           <h3>${nRapido ? "Personalizar a prova" : "Monte sua prova"}</h3>
           <p class="muted small">Escolha <b>quantas questões de cada disciplina</b>, como numa prova real. É cronometrado e o gabarito só aparece ao finalizar.</p>
         </div>
-        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-add btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA</button></div>` : ""}
+        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-ia btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA</button></div>` : ""}
       </header>
 
       ${
@@ -468,35 +494,10 @@ function renderSetup(root, app, st, formato) {
             <details class="sim-filtros"${cfg.status !== "todas" || cfg.material ? " open" : ""}>
             <summary>${icone("list-filter")} Filtrar: <b>${esc({ todas: "todas as questões", pendente: "só pendentes", errei: "só as que errei", acertei: "só as que acertei", fracos: "pontos fracos" }[cfg.status] || "todas as questões")}</b>${cfg.material ? ` · <b>${esc((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "material")}</b>` : ""}</summary>
             <div class="sim-situacao">
-              <label for="sim-status">Considerar</label>
-              <select id="sim-status">
-                <option value="todas" ${cfg.status === "todas" ? "selected" : ""}>Todas as questões</option>
-                <option value="pendente" ${cfg.status === "pendente" ? "selected" : ""}>Só as pendentes</option>
-                <option value="errei" ${cfg.status === "errei" ? "selected" : ""}>Só as que errei</option>
-                <option value="acertei" ${cfg.status === "acertei" ? "selected" : ""}>Só as que acertei</option>
-                <option value="fracos" ${cfg.status === "fracos" ? "selected" : ""}>Pontos fracos (errei + pendentes)</option>
-              </select>
+              ${campoEscolhaHTML({ acao: "sim-status", rotulo: "Considerar", texto: STATUS_NOME[cfg.status] || STATUS_NOME.todas })}
+              ${matComQ.length ? campoEscolhaHTML({ acao: "sim-material", rotulo: "Material", texto: cfg.material ? ((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "") : "", vazio: "Todos os materiais" }) : ""}
+              ${cfg.material && topsMat.length ? campoEscolhaHTML({ acao: "sim-mat-topico", rotulo: "Tópico", texto: cfg.topico ? ((topsMat.find((t) => t.id === cfg.topico) || {}).nome || "") : "", vazio: "Todos do material" }) : ""}
             </div>
-            ${
-              matComQ.length
-                ? `<div class="sim-situacao">
-                    <label for="sim-material">Material</label>
-                    <select id="sim-material" data-tip="Monta a prova só com as questões geradas/extraídas de um material.">
-                      <option value="">Todos os materiais</option>
-                      ${matComQ.map((d) => `<option value="${d.id}" ${cfg.material === d.id ? "selected" : ""}>${esc(d.titulo)}</option>`).join("")}
-                    </select>
-                    ${
-                      cfg.material && topsMat.length
-                        ? `<label for="sim-mat-topico" style="margin-left:10px">Tópico</label>
-                           <select id="sim-mat-topico">
-                             <option value="">Todos do material</option>
-                             ${topsMat.map((t) => { const disc = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}" ${cfg.topico === t.id ? "selected" : ""}>${esc((disc ? disc.nome + " · " : "") + t.nome)}</option>`; }).join("")}
-                           </select>`
-                        : ""
-                    }
-                  </div>`
-                : ""
-            }
             </details>`
           : ""
       }
@@ -553,19 +554,6 @@ function renderSetup(root, app, st, formato) {
       }
     </section>`;
 
-  root.querySelector("#sim-status")?.addEventListener("change", (e) => {
-    cfg.status = e.target.value;
-    app.refresh();
-  });
-  // Filtro por MATERIAL/TÓPICO de origem das questões (simulado a partir de um material).
-  root.querySelector("#sim-material")?.addEventListener("change", (e) => {
-    cfg.material = e.target.value; cfg.topico = ""; cfg.cotas = {};
-    app.refresh();
-  });
-  root.querySelector("#sim-mat-topico")?.addEventListener("change", (e) => {
-    cfg.topico = e.target.value; cfg.cotas = {};
-    app.refresh();
-  });
   // Cotas: salvar sem re-render (evita perder o foco enquanto digita); atualiza o total ao vivo.
   root.querySelectorAll(".sim-cota").forEach((inp) =>
     inp.addEventListener("input", () => {
@@ -646,6 +634,33 @@ function renderSetup(root, app, st, formato) {
       const escolhidas = montarPorCotas(st, formato, ss);
       if (!escolhidas.length) return toast("Defina ao menos uma cota maior que zero.", "erro");
       iniciarProva(escolhidas, cfg.tempoMin);
+    },
+    "sim-status": async () => {
+      const v = await escolher("Quais questões considerar", Object.entries(STATUS_NOME).map(([value, label]) => ({ value, label })), { semBusca: true });
+      if (v == null) return;
+      cfg.status = v; app.refresh();
+    },
+    "sim-material": async () => {
+      const v = await escolher("Montar a prova com as questões de qual material?", [{ value: "", label: "Todos os materiais" }, ...matComQ.map((d) => ({ value: d.id, label: d.titulo }))], { lista: true });
+      if (v == null) return;
+      cfg.material = v; cfg.topico = ""; cfg.cotas = {}; app.refresh();
+    },
+    "sim-mat-topico": async () => {
+      const v = await escolher("Qual tópico do material?", [{ value: "", label: "Todos do material" }, ...topsMat.map((t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return { value: t.id, label: t.nome, desc: d ? d.nome : "" }; })], { lista: true });
+      if (v == null) return;
+      cfg.topico = v; cfg.cotas = {}; app.refresh();
+    },
+    "sim-personalizar": () => { cfg.personalizar = !mostrarTabela; app.refresh(); },
+    "sim-ir-importar": () => app.navigate("questoes"),
+    "sim-formato": () => {
+      if (!provaModelo || !nFormato) return toast("Nenhuma prova importada neste formato.", "erro");
+      if (provaModelo.inteira) { cfg.tempoMin = minFormato; return iniciarProva(provaModelo.qs, minFormato); }
+      const salvo = cfg.cotas;
+      cfg.cotas = distribuir(nFormato, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+      const escolhidas = montarPorCotas(st, formato, ss);
+      if (!escolhidas.length) { cfg.cotas = salvo; return toast("Nada disponível para montar o simulado.", "erro"); }
+      cfg.tempoMin = minFormato;
+      iniciarProva(escolhidas, minFormato);
     },
     // 1 clique: cotas pelo edital (distribuir) + tempo sugerido, e a prova já começa.
     "sim-rapido": () => {
