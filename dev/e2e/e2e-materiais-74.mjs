@@ -90,18 +90,58 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
     return {
       grupos: [...pop.querySelectorAll(".menu-rotulo")].map((x) => x.textContent.trim()),
       acoes: [...pop.querySelectorAll("[data-action]")].map((b) => b.getAttribute("data-action")),
-      itens: [...pop.querySelectorAll(".menu-item")].map((b) => b.textContent.trim().replace(/\s+/g, " ")),
+      itens: [...pop.querySelectorAll(".menu-item:not(.menu-sub .menu-item)")].map((b) => b.textContent.trim().replace(/\s+/g, " ")),
       ia: [...pop.querySelectorAll(".menu-item")].filter((b) => b.querySelector(".menu-ia")).map((b) => b.textContent.trim()),
       cabe: r.top >= Math.max(0, movel ? 0 : cont.top) - 1 && r.bottom <= fundo + 1 && (movel || pop.scrollHeight <= pop.clientHeight + 1), // no celular é uma folha de baixo, com rolagem própria
       dim: [Math.round(r.top), Math.round(r.bottom), Math.round(r.width), fundo],
     };
   }, { sel: card, movel });
-  const esperados = ["Extrair do material", "Abrir", "Corrigir o texto", "Sumário", "Organizar", "Arquivo"];
-  ok(T("···: grupos Extrair do material, Abrir, Corrigir o texto, Sumário, Organizar, Arquivo"), m && esperados.every((x) => m.grupos.some((y) => y.toLowerCase() === x.toLowerCase())), m && m.grupos.join(" | "));
-  const faltam = m ? ACOES_ANTES.filter((a) => a !== "doc-estudio" && !m.acoes.includes(a)) : ACOES_ANTES;
-  ok(T("···: toda ação de antes continua no menu (menos «Ler e anotar», que é o botão Ler)"), m && !faltam.length && !m.acoes.includes("ler-anotar"), faltam.length ? "faltam " + faltam.join(", ") : `${m.acoes.length} ações`);
+  // F75 (D5): o ⋯ enxuto. Até 8 itens (9 com a Visão, só em material escaneado); o resto em «Organizar…» e «Gerenciar…».
+  ok(T("···: enxuto, até 9 itens, com Organizar, Gerenciar arquivo e sumário e Remover por último"), m && m.itens.length <= 9 && m.itens.includes("Organizar") && m.itens.includes("Gerenciar arquivo e sumário") && m.itens[m.itens.length - 1] === "Remover", m && m.itens.join(" | "));
+  // Pedido do usuário: os grupos expandem dentro do ⋯ (sem janela), um de cada vez; o item é a própria ação.
+  const abrirGrupo = async (g) => {
+    if (!(await p.locator(`${card} details.doc-mais[open]:not(.doc-gerar-menu)`).count())) { await p.locator(`${card} details.doc-mais:not(.doc-gerar-menu) > summary`).click(); await esperar(p, 400); }
+    await p.locator(`${card} .doc-mais-pop .menu-grupo[data-g="${g}"]`).click(); await esperar(p, 300);
+  };
+  await abrirGrupo("gerenciar");
+  const grG = await p.evaluate((sel) => { const pop = document.querySelector(`${sel} details.doc-mais[open] .doc-mais-pop`); const vis = (x) => x && !x.closest("[hidden]");
+    return { aberto: vis(pop.querySelector('.menu-sub[data-sub="gerenciar"]')), outro: vis(pop.querySelector('.menu-sub[data-sub="organizar"]')), janela: !!document.querySelector(".mm-overlay"),
+      visaoIA: [...pop.querySelectorAll('.menu-sub[data-sub="gerenciar"] .menu-item')].some((b) => /Visão/.test(b.textContent) && b.querySelector(".menu-ia")),
+      botoesExtras: pop.querySelectorAll(".menu-sub .btn").length }; }, card);
+  ok(T("Gerenciar abre dentro do ⋯, sem janela e sem botão repetido"), grG.aberto && !grG.outro && !grG.janela && grG.botoesExtras === 0, JSON.stringify(grG));
+  ok(T("Gerenciar: Ler página com a Visão marcada com ✦"), grG.visaoIA);
+  const caber = await p.evaluate((sel) => { const pop = document.querySelector(`${sel} details.doc-mais[open] .doc-mais-pop`); const r = pop.getBoundingClientRect(); const nav = document.querySelector(".mobile-bottombar"); const fundo = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : innerHeight; const u = pop.querySelector('.menu-sub:not([hidden]) .menu-item:last-child').getBoundingClientRect(); return { ok: u.bottom <= fundo + 1 && u.top >= 0, u: Math.round(u.bottom), fundo: Math.round(fundo) }; }, card);
+  ok(T("Gerenciar aberto: o último item fica à vista, acima da borda"), caber.ok, JSON.stringify(caber));
+  await foto(p, cfg, "menu-gerenciar");
+  await abrirGrupo("organizar");
+  const um = await p.evaluate((sel) => { const pop = document.querySelector(`${sel} details.doc-mais[open] .doc-mais-pop`); return [...pop.querySelectorAll(".menu-sub")].filter((x) => !x.hidden).map((x) => x.dataset.sub); }, card);
+  ok(T("um grupo de cada vez: abrir Organizar fecha Gerenciar"), um.length === 1 && um[0] === "organizar", um.join(","));
+  await foto(p, cfg, "menu-organizar");
+  // O item é a própria ação: Renomear abre o pedido do nome.
+  await p.locator(`${card} .menu-sub[data-sub="organizar"] [data-action="doc-renomear"]`).click(); await esperar(p, 700);
+  const ren = await p.evaluate(() => !!document.querySelector(".modal-overlay input[type=text], .modal-overlay input:not([type]), .modal-overlay textarea"));
+  ok(T("Organizar › Renomear abre o pedido do nome novo"), ren);
+  await p.keyboard.press("Escape"); await esperar(p, 400);
+  // Auditoria R6-3: com o material aberto no cartão, o item diz «Fechar material».
+  await abrirGrupo("gerenciar");
+  await p.locator(`${card} .menu-sub[data-sub="gerenciar"] [data-action="abrir"]`).click(); await esperar(p, 700);
+  await abrirGrupo("gerenciar");
+  const rotAbrir = await p.evaluate((sel) => document.querySelector(`${sel} .menu-sub[data-sub="gerenciar"] [data-action="abrir"]`)?.textContent.trim() || "", card);
+  ok(T("R6-3: com o material aberto, o item vira «Fechar material»"), rotAbrir === "Fechar material", rotAbrir);
+  await p.locator(`${card} .menu-sub[data-sub="gerenciar"] [data-action="abrir"]`).click(); await esperar(p, 700);
+  // Auditoria R6-2: fechar o ⋯ com um grupo aberto e reabrir: volta enxuto.
+  const sumMais = `${card} details.doc-mais:not(.doc-gerar-menu) > summary`;
+  await abrirGrupo("organizar");
+  await p.locator(sumMais).click(); await esperar(p, 300); await p.locator(sumMais).click(); await esperar(p, 400);
+  const reab = await p.evaluate((sel) => { const pop = document.querySelector(`${sel} details.doc-mais[open] .doc-mais-pop`); return pop ? [...pop.querySelectorAll(".menu-sub")].filter((x) => !x.hidden).length + [...pop.querySelectorAll('.menu-grupo[aria-expanded="true"]')].length : -1; }, card);
+  ok(T("R6-2: fechar e reabrir o ⋯ recolhe os grupos"), reab === 0, String(reab));
+  await p.locator(sumMais).click(); await esperar(p, 300);
+  const nasJanelas = [];
+  const todas = new Set([...(m ? m.acoes : []), ...nasJanelas]);
+  const faltam = ACOES_ANTES.filter((a) => a !== "doc-estudio" && !todas.has(a));
+  ok(T("···: toda ação de antes continua no ⋯ ou numa das duas janelas (menos «Ler e anotar», que é o botão Ler)"), !faltam.length && !todas.has("ler-anotar"), faltam.length ? "faltam " + faltam.join(", ") : `${todas.size} ações`);
   ok(T("···: Grifos e notas (com a contagem) e Perguntar ao Mentor"), m && m.itens.some((x) => /^Grifos e notas 2$/.test(x)) && m.itens.includes("Perguntar ao Mentor"), m && m.itens.filter((x) => /Grifos|Mentor/.test(x)).join(" | "));
-  ok(T("···: Ler página com a Visão marcada com ✦"), m && m.ia.some((x) => /Visão/.test(x)), m && m.ia.join(" | "));
+  await p.locator(`${card} details.doc-mais:not(.doc-gerar-menu) > summary`).click(); await esperar(p, 400);
   ok(T("···: o menu cabe inteiro na tela, sem rolagem"), m && m.cabe, m && JSON.stringify(m.dim));
   await foto(p, cfg, "menu-mais");
   // Grifos e notas pelo ···

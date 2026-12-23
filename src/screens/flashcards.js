@@ -95,6 +95,9 @@ const NOTAS = [
 ];
 
 export default function renderFlashcards(root, app) {
+  // F75 (visto no teste de largura): «Ver todos» no celular troca o cartão pela lista; ao voltar à tela vinda de
+  // outra, ela começa pelo cartão de estudo (a lista aberta da visita anterior escondia o cartão).
+  if (!document.body.classList.contains("redesenho")) mostrarLista = false;
   const { store } = app;
   const st = store.get();
   podeDesfazer = store.podeDesfazerRevisao(); // mostra "desfazer a última" só quando há o que desfazer

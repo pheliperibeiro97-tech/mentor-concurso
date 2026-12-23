@@ -12125,3 +12125,14 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
 /* D3: o seletor do formato da prova tem a largura dos botões (no computador a faixa esticava vazia). */
 .cd-fmt { align-self: flex-start; width: fit-content; max-width: 100%; }
 @media (max-width: 560px) { .cd-fmt { width: 100%; } .cd-fmt > button { flex: 1; } }
+/* F75 (pedido do usuário): «Organizar» e «Gerenciar arquivo e sumário» expandem dentro do ⋯, sem janela. */
+.doc-mais-pop .menu-grupo { position: relative; }
+.doc-mais-pop .menu-grupo .menu-seta { margin-left: auto; display: inline-flex; color: var(--text-3); transition: transform .15s ease; }
+.doc-mais-pop .menu-grupo .menu-seta svg { width: 14px; height: 14px; }
+.doc-mais-pop .menu-grupo[aria-expanded="true"] { background: var(--surface-2); }
+.doc-mais-pop .menu-grupo[aria-expanded="true"] .menu-seta { transform: rotate(90deg); }
+.doc-mais-pop .menu-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px 14px; padding-left: 8px; border-left: 1px solid var(--border); }
+.doc-mais-pop .menu-sub[hidden] { display: none; }
+.doc-mais-pop .menu-subitem { font-size: var(--fs-sm); padding-top: 5px; padding-bottom: 5px; }
+.doc-mais-pop .menu-sep-sub { margin: 3px 0; }
+@media (prefers-reduced-motion: reduce) { .doc-mais-pop .menu-grupo .menu-seta { transition: none; } }

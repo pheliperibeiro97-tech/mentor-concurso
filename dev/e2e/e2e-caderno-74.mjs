@@ -213,6 +213,18 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
       s = await ev(p, (id) => { const st = window.app.store; const pid = st.get().documentos.find((x) => x.id === id).paginaCadernoId; const h = st.get().resumos.find((x) => x.id === pid).conteudoHTML;
         return { fim: /Nota nesta página sintética<\/p>\s*$/.test(h), dig: /DIGITADO/.test(h), ed: /Nota nesta página sintética/.test(document.querySelector("[data-cad-editor]")?.textContent || "") }; }, D.id);
       ok(T("«Nesta página»: a nota entra no fim da página, o que foi digitado fica"), s.fim && s.dig && s.ed, JSON.stringify(s));
+      // Auditoria R6-1: foco fora do editor, a escolha anterior era «Página nova» e o clique em Guardar. A nota
+      // tem de estar na loja logo depois (o redesenho que vem a seguir lê a loja) e na tela depois dele.
+      await ev(p, () => window.app.store.setConfig({ notaRapidaDestinoCaderno: "nova" })); await esperar(p, 500);
+      await p.locator(".cad-arvore").first().click({ position: { x: 4, y: 4 } }); await esperar(p, 300);
+      await p.keyboard.press("Alt+KeyN"); await esperar(p, 600);
+      await p.locator(".nota-destino button", { hasText: "Nesta página" }).click(); await esperar(p, 200);
+      await p.locator("#nota-texto").fill("Segunda nota pelo Guardar"); await p.locator('[data-c="ok"]').click(); await esperar(p, 150);
+      const naHora = await ev(p, (id) => { const st = window.app.store; const pid = st.get().documentos.find((x) => x.id === id).paginaCadernoId; return /Segunda nota pelo Guardar/.test(st.get().resumos.find((x) => x.id === pid).conteudoHTML); }, D.id);
+      await esperar(p, 1200);
+      s = await ev(p, (id) => { const st = window.app.store; const pid = st.get().documentos.find((x) => x.id === id).paginaCadernoId; const h = st.get().resumos.find((x) => x.id === pid).conteudoHTML;
+        return { loja: /Segunda nota pelo Guardar/.test(h), primeira: /Nota nesta página sintética/.test(h), tela: /Segunda nota pelo Guardar/.test(document.querySelector("[data-cad-editor]")?.textContent || ""), cfg: st.get().config.notaRapidaDestinoCaderno }; }, D.id);
+      ok(T("R6-1: «Nesta página» pelo Guardar com o foco fora: na loja na hora, na tela após o redesenho, escolha lembrada"), naHora && s.loja && s.primeira && s.tela && s.cfg === "estapag", JSON.stringify({ naHora, ...s }));
     }
   } else ok(T("atalho da pág. 3 no bloco"), false);
   // Organizar em resumo

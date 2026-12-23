@@ -95,11 +95,14 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
     const texto = ta.value.trim();
     if (!texto) { toast("Escreva algo na nota.", "erro"); ta.focus(); return; }
     if (leitor && destino !== st.config.notaRapidaDestinoLeitor) store.setConfig({ notaRapidaDestinoLeitor: destino });
-    if (!leitor && rCad && destino !== st.config.notaRapidaDestinoCaderno) store.setConfig({ notaRapidaDestinoCaderno: destino });
+    // A escolha do Caderno só é guardada DEPOIS da nota gravada: guardar a config redesenha a tela.
+    const lembrarCad = () => { if (!leitor && rCad && destino !== store.get().config.notaRapidaDestinoCaderno) store.setConfig({ notaRapidaDestinoCaderno: destino }); };
     const paraHTML = (t) => { const escH = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); return t.split(/\n{2,}/).map((p) => `<p>${escH(p).replace(/\n/g, "<br>")}</p>`).join(""); };
     if (destino === "estapag" && rCad && edCad.isConnected) {
       edCad.insertAdjacentHTML("beforeend", paraHTML(texto));
       edCad.dispatchEvent(new Event("input", { bubbles: true })); // o editor grava pelo caminho de sempre
+      edCad.dispatchEvent(new Event("cad-gravar-agora")); // e na hora, sem esperar o salvamento automático
+      lembrarCad();
       fechar();
       return toast(`Nota acrescentada ao fim de “${rCad.titulo || "Sem título"}”.`, "ok");
     }
@@ -113,9 +116,11 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
       const html = texto.split(/\n{2,}/).map((p) => `<p>${escH(p).replace(/\n/g, "<br>")}</p>`).join("");
       const atual = (store.get().resumos.find((r) => r.id === rPagMat.id) || {}).conteudoHTML || "";
       store.editarResumo(rPagMat.id, { conteudoHTML: atual + html });
+      lembrarCad();
       fechar();
       return toast(`Nota acrescentada a “${rPagMat.titulo}”.`, "ok");
     }
+    lembrarCad();
     const r = store.addNotaRapida({ texto, topicoId: topId || null, cadernoId, tela: app.rotaAtual || null });
     if (cadernoId && cadernoId !== st.config.notaRapidaCaderno) store.setConfig({ notaRapidaCaderno: cadernoId });
     fechar();
