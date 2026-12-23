@@ -1,6 +1,6 @@
 // Helpers de UI (vanilla JS): seleção, eventos, toast, modal de confirmação, selos.
 import { SELO } from "./ia.js";
-import { esc, humanizarErroIA, ehErroDaIA } from "./util.js";
+import { esc, humanizarErroIA, ehErroDaIA, msgErro } from "./util.js";
 import { md } from "./md.js";
 import { explicacaoV2 } from "./explicacao-ia.js";
 import { icone } from "./icones.js";
@@ -1854,4 +1854,26 @@ export function textoComLinks(texto) {
       return `<a href="${href}" target="_blank" rel="noopener">${u}</a>${bruto.slice(u.length)}`;
     }))
     .join("<br>");
+}
+
+
+// Auditoria F74 (defeito 7, princípio 5): a IA dentro de uma janela. `executar` faz o pedido e desenha o resultado;
+// se falhar (já depois dos fallbacks do `chamar`), o app tenta de novo sozinho uma vez, com uma pausa no ritmo do plano
+// grátis; se falhar de novo, mostra o motivo e «Tentar de novo» ali mesmo, sem o aluno refazer o caminho do menu.
+export function iaNaJanela(corpo, executar, { carregando = "", antesDoBotao = "", espera = 6000 } = {}) {
+  const tentar = async (n) => {
+    try { await executar(); }
+    catch (e) {
+      if (!corpo.isConnected) return;
+      if (n === 0) {
+        corpo.innerHTML = `<p class="muted small ia-tentando">${icone("refresh-cw")} A IA não respondeu. O Mentor está tentando de novo…</p>`;
+        await new Promise((r) => setTimeout(r, espera));
+        if (corpo.isConnected) await tentar(1);
+        return;
+      }
+      corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}).</p>${antesDoBotao}<div class="rsx-rodape"><button type="button" class="btn btn-soft" data-ia-tentar>${icone("refresh-cw")} Tentar de novo</button></div>`;
+      corpo.querySelector("[data-ia-tentar]").addEventListener("click", () => { if (carregando) corpo.innerHTML = carregando; tentar(1); });
+    }
+  };
+  return tentar(0);
 }

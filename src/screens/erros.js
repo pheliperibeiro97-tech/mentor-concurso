@@ -1,9 +1,9 @@
 // Caderno de Erros: erros de questões respondidas + erros incluídos/importados
 // manualmente (vinculados a disciplina e/ou tópico). Permite classificar motivo,
 // editar o comentário e (para manuais) editar/remover.
-import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher, campoEscolhaHTML, md } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher, campoEscolhaHTML, md, iaNaJanela } from "../ui.js";
 import { analisarErros } from "../ia-provider.js";
-import { esc, fmtData, msgErro, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
+import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
 import { botaoFoco } from "./pecas-comuns.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
@@ -98,7 +98,7 @@ export default function renderErros(root, app) {
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-add" data-tip-pos="cima-esq" data-tip="Digite um erro ou cole vários (um por linha).">Adicionar erro</button>
       ${botaoFoco({ rotulo: "Refazer em foco", acao: "refazer-erros-foco", principal: true, n: refazerIds.length, desligado: !refazerIds.length, tip: "Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item." })}
-      ${todos.length >= 3 ? `<button class="btn btn-ghost btn-sm erros-analisar" data-action="erros-analisar" data-tip-pos="cima-dir" data-tip="O Mentor lê os seus erros e mostra os padrões e o que fazer.">${icone("sparkles")} Analisar meus erros <span class="menu-ia" aria-hidden="true">✦</span></button>` : ""}
+      ${erros.length >= 3 ? `<button class="btn btn-ghost btn-sm erros-analisar" data-action="erros-analisar" data-tip-pos="cima-dir" data-tip="O Mentor lê os seus erros e mostra os padrões e o que fazer.">${icone("sparkles")} Analisar meus erros <span class="menu-ia" aria-hidden="true">✦</span></button>` : ""}
     </div>
 
     <div class="barra-acoes filtro-bar">
@@ -666,27 +666,31 @@ function abrirAnaliseErros(app, lista) {
   const st = store.get();
   const nomeTop = (id) => { const t = id ? st.topicos.find((x) => x.id === id) : null; const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null; return { topico: t ? t.nome : "", disciplina: d ? d.nome : "" }; };
   const curto = (x, n) => { const t = String(x || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
-  const dados = lista.slice(0, 80).map((e) => {
+  // Auditoria F74 (defeito 6): os mais recentes primeiro, qualquer que seja a ordem da tela.
+  const recentes = [...lista].sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+  const dados = recentes.slice(0, 80).map((e) => {
     const q = e.questao || null;
     const certo = q ? (q.formato === "ce" ? (q.certo ? "Certo" : "Errado") : (q.alternativas || [])[q.gabarito] || "") : e.correto || "";
     return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
   });
-  const chave = JSON.stringify(dados).length + ":" + dados.length;
-  const corpoRes = (t) => `<div class="erros-analise">${md(t)}</div><p class="muted small u-mt-12">Análise de ${plural(dados.length, "erro", "erros")} do filtro atual.</p>`;
+  // A análise guardada vale para o MESMO conjunto de erros (chave pelo conteúdo, não pelo tamanho do texto).
+  const chave = (() => { const t = JSON.stringify(dados); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + ":" + dados.length; })();
+  const deQuantos = lista.length > dados.length ? `os ${dados.length} mais recentes dos ${lista.length} erros` : plural(dados.length, "erro", "erros");
+  const corpoRes = (t) => `<div class="erros-analise">${md(t)}</div><div class="erros-analise-pe"><p class="muted small u-m-0">Análise de ${deQuantos} do filtro atual.</p><button type="button" class="btn btn-ghost btn-sm" data-ea-refazer>${icone("refresh-cw")} Refazer a análise</button></div>`;
+  const carregando = `<p class="muted small" data-ea>${icone("sparkles")} O Mentor está lendo ${deQuantos}…</p>`;
   abrirJanela({
     titulo: "Análise dos seus erros",
     tamanho: "md",
-    corpoHTML: ultimaAnalise && ultimaAnalise.chave === chave ? corpoRes(ultimaAnalise.texto) : `<p class="muted small" data-ea>${icone("sparkles")} O Mentor está lendo ${plural(dados.length, "erro", "erros")}…</p>`,
-    aoMontar: async (ov) => {
-      if (ultimaAnalise && ultimaAnalise.chave === chave) return;
+    corpoHTML: ultimaAnalise && ultimaAnalise.chave === chave ? corpoRes(ultimaAnalise.texto) : carregando,
+    aoMontar: (ov) => {
       const alvo = ov.querySelector(".mm-corpo") || ov;
-      try {
+      const rodar = () => iaNaJanela(alvo, async () => {
         const t = await analisarErros(st.config, { erros: dados });
         ultimaAnalise = { chave, texto: t };
         if (alvo.isConnected) alvo.innerHTML = corpoRes(t);
-      } catch (e) {
-        if (alvo.isConnected) alvo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>`;
-      }
+      }, { carregando });
+      alvo.addEventListener("click", (ev) => { if (ev.target.closest("[data-ea-refazer]")) { ultimaAnalise = null; alvo.innerHTML = carregando; rodar(); } });
+      if (!(ultimaAnalise && ultimaAnalise.chave === chave)) rodar();
     },
   });
 }

@@ -60,6 +60,8 @@ export async function sessao(prefixo, cfg, { extra = true, ia = null } = {}) {
       if (u.includes(":embedContent") || u.includes(":batchEmbedContents")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ embedding: { values: [] }, embeddings: [] }) });
       const stream = u.includes("streamGenerateContent");
       const t = ia({ sys, txt, stream }) ?? "Resposta simulada.";
+      // Falha simulada: a função devolve { status: 429 | 503 } (auditoria F74, melhoria 6).
+      if (t && typeof t === "object" && t.status) return r.fulfill({ status: t.status, contentType: "application/json", body: JSON.stringify({ error: { code: t.status, message: t.status === 429 ? "Resource has been exhausted (e.g. check quota)." : "The model is overloaded. Please try again later.", status: t.status === 429 ? "RESOURCE_EXHAUSTED" : "UNAVAILABLE" } }) });
       return stream ? r.fulfill({ status: 200, contentType: "text/event-stream", body: sse(t) }) : r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] } }] }) });
     }
     return (u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")) ? r.continue() : r.abort();

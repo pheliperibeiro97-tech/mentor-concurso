@@ -2,12 +2,12 @@
 // sm2.js: NÃO é o algoritmo SM-2) + exportação para o Anki (.txt).
 // Criar cards em abas (um cartão, vários/Anki, das minhas questões); gerar com IA pelo Estúdio
 // de geração (botão próprio na barra). Revisão filtrável por disciplina/tópicos.
-import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico, md } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico, md, iaNaJanela } from "../ui.js";
 import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { botaoFoco } from "./pecas-comuns.js";
 import { checkSelecao, faixaMentor } from "./edital-pecas.js";
-import { melhorarFlashcard } from "../ia-provider.js";
+import { melhorarFlashcardConferido } from "../ia-provider.js";
 import * as sm2 from "../sm2.js";
 import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, Onda 7)
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
@@ -1215,28 +1215,34 @@ function abrirMelhorar(app, id) {
     titulo: "Melhorar este cartão",
     tamanho: "md",
     corpoHTML: `<div class="fcm" data-fcm><p class="muted small fcm-carregando">${icone("sparkles")} O Mentor está reescrevendo o cartão…</p>${bloco("O seu cartão", c.frente, c.verso)}</div>`,
-    aoMontar: async (ov, fechar) => {
+    aoMontar: (ov, fechar) => {
       const corpo = ov.querySelector("[data-fcm]");
-      try {
-        const p = await melhorarFlashcard(store.get().config, { frente: c.frente, verso: c.verso, erros, tipo: c.tipo, topico: t ? t.nome : "" });
+      const carregando = corpo.innerHTML;
+      iaNaJanela(corpo, async () => {
+        const p = await melhorarFlashcardConferido(store.get().config, { frente: c.frente, verso: c.verso, erros, tipo: c.tipo, topico: t ? t.nome : "" });
         if (!corpo.isConnected) return;
-        if (p.manter || !p.frente) {
-          corpo.innerHTML = `${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-motivo">${md(p.motivo || "O cartão já está bom: uma ideia, pergunta direta e resposta exata.")}</div><div class="rsx-rodape"><button class="btn btn-primary" data-fcm-fechar>Entendi</button></div>`;
+        const conferiu = p.corrigido && p.corrigido.length
+          ? `<p class="fcm-conf small">${icone("shield-check")} O Mentor conferiu o conteúdo e corrigiu: ${p.corrigido.map((e) => esc(e.certo)).join("; ")}</p>`
+          : p.semConferencia ? "" : `<p class="fcm-conf small muted">${icone("shield-check")} Conteúdo conferido pelo Mentor.</p>`;
+        if (p.manter || !p.cartoes.length) {
+          corpo.innerHTML = `${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-motivo">${md(p.motivo || "O cartão já está bom: uma ideia, pergunta direta e resposta exata.")}</div><div class="rsx-rodape"><button class="btn btn-primary" data-fcm-fechar>Fechar</button></div>`;
         } else {
-          corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso)}${bloco("A proposta do Mentor ✦", p.frente, p.verso)}</div>
-            ${p.motivo ? `<div class="fcm-motivo">${md(p.motivo)}</div>` : ""}
-            <div class="rsx-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button><button class="btn btn-primary" data-fcm-usar>Usar a proposta</button></div>`;
-          corpo.querySelector("[data-fcm-usar]").addEventListener("click", () => {
+          const n = p.cartoes.length;
+          const varios = n > 1;
+          corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-props">${p.cartoes.map((x, i) => bloco(varios ? `A proposta do Mentor ✦ · ${i + 1} de ${n}` : "A proposta do Mentor ✦", x.frente, x.verso)).join("")}</div></div>
+            ${p.motivo ? `<div class="fcm-motivo">${md(p.motivo)}</div>` : ""}${conferiu}
+            <div class="rsx-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button>${varios ? `<button class="btn btn-soft" data-fcm-usar="1">Usar só o primeiro</button>` : ""}<button class="btn btn-primary" data-fcm-usar="${n}">${varios ? `Usar os ${n} cartões` : "Usar a proposta"}</button></div>`;
+          corpo.querySelectorAll("[data-fcm-usar]").forEach((b) => b.addEventListener("click", () => {
+            const quantos = +b.getAttribute("data-fcm-usar");
             const antes = { frente: c.frente, verso: c.verso };
-            store.editarFlashcard(id, { frente: p.frente, verso: p.verso });
+            store.editarFlashcard(id, { frente: p.cartoes[0].frente, verso: p.cartoes[0].verso });
+            const novos = p.cartoes.slice(1, quantos).map((x) => store.addFlashcard({ topicoId: c.topicoId || null, disciplinaId: c.disciplinaId || null, frente: x.frente, verso: x.verso, selo: c.selo || "manual", tipo: c.tipo })).filter(Boolean).map((f) => f.id);
             fechar();
-            toast("Cartão reescrito.", "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.editarFlashcard(id, antes); toast("O cartão voltou ao que era."); } });
-          });
+            toast(novos.length ? `Cartão reescrito e ${novos.length === 1 ? "1 cartão novo" : `${novos.length} cartões novos`} no mesmo tópico.` : "Cartão reescrito.", "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.editarFlashcard(id, antes); if (novos.length) store.removerFlashcards(novos); toast("O cartão voltou ao que era."); } });
+          }));
         }
         corpo.querySelector("[data-fcm-fechar]")?.addEventListener("click", fechar);
-      } catch (e) {
-        if (corpo.isConnected) corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>${bloco("O seu cartão", c.frente, c.verso)}`;
-      }
+      }, { carregando, antesDoBotao: bloco("O seu cartão", c.frente, c.verso) });
     },
   });
 }

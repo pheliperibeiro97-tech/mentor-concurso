@@ -7,7 +7,13 @@ import { CFGS, sessao, placar, ir, foto, ev, esperar, escolha } from "./f74-base
 const { ok, fim } = placar();
 const pedidos = [];
 const ia = ({ sys, txt, stream }) => {
-  if (/Você revisa UM flashcard/.test(sys)) { pedidos.push("melhorar"); return JSON.stringify({ frente: "Qual o prazo sintético?", verso: "Quinze dias (art. 1º da Lei Sintética).", motivo: "Uma ideia só, pergunta direta.", manter: false }); }
+  // Auditoria F74 (defeito 3): o cartão vira dois; a 1ª versão tem um erro que o revisor aponta; a 2ª vem corrigida.
+  if (/Você revisa UM flashcard/.test(sys)) {
+    pedidos.push(/CORREÇÕES OBRIGATÓRIAS/.test(txt) ? "melhorar-corrigido" : "melhorar");
+    const verso1 = /CORREÇÕES OBRIGATÓRIAS/.test(txt) ? "Quinze dias (art. 1º da Lei Sintética)." : "Dez dias (art. 1º da Lei Sintética).";
+    return JSON.stringify({ cartoes: [{ frente: "Qual o prazo sintético?", verso: verso1 }, { frente: "Quem conta o prazo sintético?", verso: "A secretaria (art. 2º da Lei Sintética)." }], motivo: "O cartão juntava duas ideias.", manter: false });
+  }
+  if (/revisor jurídico/.test(sys)) { pedidos.push("revisor"); return /Dez dias/.test(txt) ? JSON.stringify({ erros: [{ trecho: "Dez dias", certo: "O prazo é de quinze dias (art. 1º da Lei Sintética).", certeza: "alta" }] }) : JSON.stringify({ erros: [] }); }
   if (/análise do Caderno de Erros/.test(sys)) { pedidos.push("erros"); return "**Padrões**\n\nVocê troca prazo simples e prazo em dobro.\n\n**O que fazer**\n\nRevise os prazos."; }
   if (/Você completa o mapa mental/.test(sys)) { pedidos.push("completar"); return JSON.stringify({ acrescimos: [{ pai: "", titulo: "Ramo novo do Mentor", ramos: [{ titulo: "Filho novo", ramos: [] }] }] }); }
   if (/pediu a explicação de um ramo/.test(sys)) { pedidos.push("ramo"); return "Explicação simulada do ramo."; }
@@ -60,14 +66,18 @@ for (const cfg of CFGS) {
   await p.locator('[data-action="toggle-lista"]').first().click(); await esperar(p, 600);
   const linha = p.locator(`.fc-linha:has([data-id="${await ev(p, () => window.__fcErrado)}"])`).first();
   await linha.locator(".fc-mais > summary").click(); await esperar(p, 250);
-  await linha.locator('[data-action="fc-melhorar"]').click(); await esperar(p, 1200);
+  await linha.locator('[data-action="fc-melhorar"]').click(); await esperar(p, 2000);
   const prop = await ev(p, () => document.querySelector(".mm-overlay .fcm")?.textContent.replace(/\s+/g, " ") || "");
-  ok(T("Melhorar este cartão: mostra o seu e a proposta, sem gravar"), /O seu cartão/.test(prop) && /Qual o prazo sintético/.test(prop) && await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Pergunta sintética 5?", prop.slice(0, 160));
+  ok(T("Melhorar este cartão: mostra o seu e os dois cartões propostos, sem gravar"), /O seu cartão/.test(prop) && /1 de 2/.test(prop) && /Quem conta o prazo sintético/.test(prop) && await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Pergunta sintética 5?", prop.slice(0, 200));
+  ok(T("a proposta passou pela conferência jurídica e veio corrigida"), /conferiu o conteúdo e corrigiu/.test(prop) && /Quinze dias/.test(prop) && !/Dez dias/.test(prop), prop.slice(0, 300));
   await foto(p, cfg, "flashcards-melhorar");
-  await p.locator(".mm-overlay [data-fcm-usar]").click(); await esperar(p, 600);
-  ok(T("Usar a proposta grava o cartão"), await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Qual o prazo sintético?");
+  const nAntes = await ev(p, () => window.app.store.get().flashcards.length);
+  await p.locator('.mm-overlay [data-fcm-usar="2"]').click(); await esperar(p, 600);
+  const usou = await ev(p, () => ({ frente: window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente, n: window.app.store.get().flashcards.length, novo: window.app.store.get().flashcards.some((x) => x.frente === "Quem conta o prazo sintético?") }));
+  ok(T("«Usar os 2 cartões» reescreve o cartão e cria o segundo (nada se perde)"), usou.frente === "Qual o prazo sintético?" && usou.n === nAntes + 1 && usou.novo, JSON.stringify(usou));
   await p.locator(".toast button", { hasText: "Desfazer" }).first().click(); await esperar(p, 500);
-  ok(T("Desfazer devolve o cartão"), await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Pergunta sintética 5?");
+  const desf = await ev(p, () => ({ frente: window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente, n: window.app.store.get().flashcards.length }));
+  ok(T("Desfazer devolve o cartão e tira o cartão novo"), desf.frente === "Pergunta sintética 5?" && desf.n === nAntes, JSON.stringify(desf));
 
   // ---------- Erros ----------
   await ir(p, "erros");

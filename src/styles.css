@@ -11996,7 +11996,10 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
 .fcm-par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 760px) { .fcm-par { grid-template-columns: 1fr; } }
 .fcm-bloco { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); }
-.fcm-par .fcm-bloco:last-child { border-color: var(--primary-soft-border); background: var(--primary-soft); }
+.fcm-props { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fcm-props .fcm-bloco { border-color: var(--primary-soft-border); background: var(--primary-soft); }
+.fcm-conf { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; color: var(--text-2); }
+.fcm-conf .ico { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--primary); }
 .fcm-rot { font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .fcm-frente { font-weight: var(--fw-semibold); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fcm-verso { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); color: var(--text-2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -12042,3 +12045,27 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
   .cd-grupo-linha { grid-template-columns: 1fr 120px; }
   .cd-grupos-num .cd-grupo-linha { grid-template-columns: 1fr 64px 64px; }
 }
+.erros-analise-pe { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+/* Auditoria F74 (melhoria 2): no celular, as três abas da Lei Seca e da Jurisprudência numa linha só. */
+@media (max-width: 560px) {
+  .seg.ls-abas { flex-wrap: nowrap; }
+  .seg.ls-abas > button { flex: 1 1 auto; padding: 6px 8px; gap: 5px; min-width: 0; }
+}
+/* Auditoria F74 (melhoria 3): janela do mapa no celular. Linha 1: título, ⋯ e fechar (o ⋯ não fica
+   sozinho numa linha); linha 2: as abas, a tela cheia e o imprimir. */
+@media (max-width: 560px) {
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-titulo { order: 0; flex: 1 1 calc(100% - 110px); min-width: 0; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .spacer { display: none; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-mais { order: 1; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-close { order: 2; margin-left: 0; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-tabs { order: 3; flex: 1 1 auto; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-full { order: 4; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-print { order: 5; }
+  .mm-modal > .mm-head:has(.mm-tabs) > .mm-mais ~ .mm-close { margin-left: 0; }
+}
+/* Auditoria F74 (melhoria 4): «Anotações em outras páginas» com a seta do app, não o ▶ do navegador. */
+.ann-outras > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--text-2); }
+.ann-outras > summary::-webkit-details-marker { display: none; }
+.ann-outras > summary .est-chev { margin-left: auto; display: inline-flex; color: var(--text-3); transition: transform var(--dur-1) ease; }
+.ann-outras > summary .est-chev .ico { width: 15px; height: 15px; }
+.ann-outras[open] > summary .est-chev { transform: rotate(180deg); }

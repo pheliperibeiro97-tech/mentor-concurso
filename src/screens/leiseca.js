@@ -74,7 +74,8 @@ function faixaLeiJuris(store, st, tipo, todas) {
   const nome = tipo === "juris" ? ["tese", "teses"] : ["artigo", "artigos"];
   const novos = tipo === "juris" ? informativosNovos(st) : [];
   return faixaMentor([
-    ...novos.slice(0, 1).map((nv) => ({ tipo: "classificacoes", html: nv.trib === "JT" ? `Saiu a Jurisprudência em Teses <b>${nv.n}</b>${nv.titulo ? `: ${esc(nv.titulo)}` : ""}.` : `Saiu o Informativo <b>${nv.n}</b> do ${esc(rotuloFonte(nv.trib))}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="importar-informativo" data-trib="${esc(nv.trib)}" data-n="${nv.n}">Importar</button>` })),
+    // Auditoria F74 (melhoria 1): todos os informativos novos (STF e STJ juntos); os outros ficam em «+N avisos».
+    ...novos.map((nv) => ({ tipo: "classificacoes", html: nv.trib === "JT" ? `Saiu a Jurisprudência em Teses <b>${nv.n}</b>${nv.titulo ? `: ${esc(nv.titulo)}` : ""}.` : `Saiu o Informativo <b>${nv.n}</b> do ${esc(rotuloFonte(nv.trib))}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="importar-informativo" data-trib="${esc(nv.trib)}" data-n="${nv.n}">Importar</button>` })),
     pqNaoLidos.length ? { tipo: "proposta", html: `<b>${pqNaoLidos.length}</b> ${pqNaoLidos.length === 1 ? nome[0] : nome[1]} do que mais cai ainda ${tipo === "juris" ? (pqNaoLidos.length === 1 ? "não lida" : "não lidas") : (pqNaoLidos.length === 1 ? "não lido" : "não lidos")}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="faixa-ler-pq" data-id="${pqNaoLidos[0].id}">Ler ${pqNaoLidos.length === 1 ? "" : "o primeiro"}</button>` } : null,
     erros ? { tipo: "relevancia", html: `<b>${erros}</b> ${erros === 1 ? "erro seu vem" : "erros seus vêm"} de questões de ${tipo === "juris" ? "jurisprudência" : "lei seca"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="faixa-erros-fonte">Ver os erros</button>` } : null,
     metasAtr ? { tipo: "lacunas", html: `<b>${metasAtr}</b> ${metasAtr === 1 ? "meta de leitura atrasada" : "metas de leitura atrasadas"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="modo" data-modo="metas">Abrir o plano</button>` } : null,
@@ -209,7 +210,7 @@ function renderIndicacoes(root, app, tipo) {
     ${modo !== "metas" && !modoLeitor ? faixaLeiJuris(store, st, tipo, todasDoTipo) : ""}
 
 
-    <div class="seg u-mb-16" role="tablist">
+    <div class="seg u-mb-16 ls-abas" role="tablist">
       <button class="${modo === "ler" ? "on" : ""}" data-action="modo" data-modo="ler" data-tip="A letra: ler, grifar e organizar cada dispositivo. É o seu acervo.">${icone("book-open")}<span class="seg-txt">Ler</span></button>
       <button class="${modo === "estudar" ? "on" : ""}" data-action="modo" data-modo="estudar" data-tip="Treinar: Certo/Errado, completar a letra, revisar o que vence e refazer erros. No modo foco.">${icone("target")}<span class="seg-txt">Treinar</span>${revN ? `<span class="seg-badge seg-badge-due">${revN}</span>` : ""}</button>
       <button class="${modo === "metas" ? "on" : ""}" data-action="modo" data-modo="metas" data-tip="Plano de leitura: metas por nome (ex.: 'ler art. 1º a 20'), importáveis, que viram tarefa.">${icone("calendar-check")}<span class="seg-txt">Plano de leitura</span>${metasPend ? `<span class="seg-badge">${metasPend}</span>` : ""}</button>
@@ -832,7 +833,7 @@ function renderIndicacoes(root, app, tipo) {
     // F74 E9 (§10): conversa por artigo ou súmula e «Explicar» ✦, na janela de conversa que já existia.
     "faixa-ler-pq": (el) => app.navigate(tipo === "juris" ? "jurisprudencia" : "leiseca", { focoIndicacaoId: el.getAttribute("data-id") }),
     "faixa-erros-fonte": () => app.navigate("erros", { fonteFiltro: tipo }),
-    "ls-explicar": (el) => { const i = store.get().indicacoes.find((x) => x.id === el.getAttribute("data-id")); el.closest("details")?.removeAttribute("open"); if (i) perguntarIASobreTrecho({ store, app }, i.id, i.texto || "", { explicar: true }); },
+    "ls-explicar": (el) => { const i = store.get().indicacoes.find((x) => x.id === el.getAttribute("data-id")); el.closest("details")?.removeAttribute("open"); if (i) perguntarIASobreTrecho({ store, app }, i.id, i.texto || "", { explicar: true, titulo: i.tipo === "juris" ? "Explicar a tese" : "Explicar o artigo" }); },
     "ls-conversar": (el) => { const i = store.get().indicacoes.find((x) => x.id === el.getAttribute("data-id")); el.closest("details")?.removeAttribute("open"); if (i) perguntarIASobreTrecho({ store, app }, i.id, i.texto || ""); },
     "ler-foco": (el) => {
       const id = el.getAttribute("data-id");

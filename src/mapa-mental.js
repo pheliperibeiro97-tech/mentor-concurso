@@ -1,6 +1,6 @@
 // Helpers de mapa mental: abrir um mapa salvo com TODAS as ações (observação, remover,
 // gerar flashcards/questões a partir dele) e gerar+abrir a partir de uma fonte.
-import { abrirMapaMental, toast, avisoIA, pedirNumero, plural, abrirJanela, skeletonDoc, comOcupado, escolher, md } from "./ui.js";
+import { abrirMapaMental, toast, avisoIA, pedirNumero, plural, abrirJanela, skeletonDoc, comOcupado, escolher, md, iaNaJanela } from "./ui.js";
 import { completarMapa, explicarRamo } from "./ia-provider.js";
 import { acrescimosNoMapa } from "./mm-tree.js";
 import { icone } from "./icones.js";
@@ -126,14 +126,13 @@ async function explicarUmRamo(store, app, mapa, ctx) {
     titulo: `Explicar: ${alvo.ramo.titulo}`.slice(0, 90),
     tamanho: "md",
     corpoHTML: `<p class="muted small">${icone("sparkles")} O Mentor está explicando o ramo…</p>`,
-    aoMontar: async (ov) => {
+    aoMontar: (ov) => {
       const corpo = ov.querySelector(".mm-corpo") || ov;
-      try {
+      const carregando = corpo.innerHTML;
+      iaNaJanela(corpo, async () => {
         const t = await explicarRamo(store.get().config, { mapa: mapa.titulo || arv.titulo || "", caminho: alvo.caminho, ramo: alvo.ramo });
         if (corpo.isConnected) corpo.innerHTML = `<p class="muted small">${esc(alvo.caminho.split(" > ").join(" › "))}</p><div class="mapa-expl">${md(t)}</div>`;
-      } catch (e) {
-        if (corpo.isConnected) corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>`;
-      }
+      }, { carregando });
     },
   });
 }
@@ -146,11 +145,11 @@ async function completarOMapa(store, app, mapa, ctx) {
     titulo: "Completar o mapa",
     tamanho: "md",
     corpoHTML: `<p class="muted small">${icone("sparkles")} O Mentor está procurando o que falta no mapa…</p>`,
-    aoMontar: async (ov, fecharJ) => {
+    aoMontar: (ov, fecharJ) => {
       const corpo = ov.querySelector(".mm-corpo") || ov;
-      let acr;
-      try { acr = acrescimosNoMapa(arv, await completarMapa(store.get().config, { arvore: arv, topico: t ? t.nome : "" })); }
-      catch (e) { if (corpo.isConnected) corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>`; return; }
+      const carregando = corpo.innerHTML;
+      iaNaJanela(corpo, async () => {
+      const acr = acrescimosNoMapa(arv, await completarMapa(store.get().config, { arvore: arv, topico: t ? t.nome : "" }));
       if (!corpo.isConnected) return;
       if (!acr.length) { corpo.innerHTML = `<p>O Mentor não achou nada importante faltando neste mapa.</p>`; return; }
       corpo.innerHTML = `<p class="small">O Mentor propõe ${plural(acr.length, "acréscimo", "acréscimos")}. Os seus ramos não mudam.</p>
@@ -174,6 +173,7 @@ async function completarOMapa(store, app, mapa, ctx) {
         app.refresh();
         abrirMapaCompleto(store, app, mapa);
       });
+      }, { carregando });
     },
   });
 }

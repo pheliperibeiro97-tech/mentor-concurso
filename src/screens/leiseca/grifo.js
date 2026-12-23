@@ -306,7 +306,7 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
       ${conversaHTML(store, alvo, { placeholder: opts.oQue ? "Pergunte sobre este trecho…" : "Pergunte sobre este dispositivo…" })}
     </div>`;
   abrirJanela({
-    titulo: "Perguntar à IA",
+    titulo: opts.titulo || "Perguntar à IA",
     corpoHTML: `<div data-ia-trecho>${corpoHTML()}</div>`,
     aoMontar: (overlay) => {
       const corpo = overlay.querySelector("[data-ia-trecho]");
@@ -324,8 +324,14 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
         corpo.querySelector('[data-action="pr-enviar"]')?.click();
       });
       setTimeout(() => corpo.querySelector(".pr-campo")?.focus({ preventScroll: true }), 30);
-      // F74 E9: «Explicar o artigo ✦» abre a mesma conversa e já faz a pergunta (só se ela ainda não começou).
-      if (opts.explicar) setTimeout(() => corpo.querySelector("[data-ia-sug]")?.click(), 60);
+      // F74 E9: «Explicar o artigo ✦» abre a mesma conversa e já faz a pergunta. Auditoria F74 (defeito 8): também
+      // quando a conversa já começou (aí o chip de sugestão não existe, e a pergunta vai direto pelo campo).
+      if (opts.explicar) setTimeout(() => {
+        const campo = corpo.querySelector(".pr-campo");
+        if (!campo) return;
+        campo.value = explicar;
+        corpo.querySelector('[data-action="pr-enviar"]')?.click();
+      }, 60);
     },
   });
 }

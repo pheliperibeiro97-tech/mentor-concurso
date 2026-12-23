@@ -10632,11 +10632,50 @@ export const store = {
     const agora = nowISO();
     for (const { r, pagina } of antigas) {
       const texto = textoDeHTML(r.conteudoHTML || "") || String(r.titulo || "");
-      if (!lista.some((x) => x.legadoId === r.id)) lista.push({ id: uid("nmat"), docId, pagina, texto: texto.slice(0, 8000), criadoEm: r.data || agora, legadoId: r.id });
+      // Auditoria F74 (defeito 9): id derivado da página antiga. Juntar em dois aparelhos antes de sincronizar gera
+      // o MESMO id, e a mesclagem item a item une os dois em vez de duplicar a nota.
+      const idNota = "nmat_" + r.id;
+      if (!lista.some((x) => x.legadoId === r.id || x.id === idNota)) lista.push({ id: idNota, docId, pagina, texto: texto.slice(0, 8000), criadoEm: r.data || agora, legadoId: r.id });
       r.origem = { ...(r.origem || {}), juntadaEm: agora };
     }
     commit();
     return { n: antigas.length, paginas: antigas.map((x) => x.r.id) };
+  },
+  // Auditoria F74 (defeito 4): só a página antiga INTACTA pode ser apagada depois de juntar: sem edição depois de
+  // criada, sem grifo e sem formatação além do texto. O resto fica no Caderno (só o texto puro foi para a nota).
+  paginaAntigaApagavel(id) {
+    const r = (state.resumos || []).find((x) => x.id === id);
+    if (!r || r.editadoEm) return false;
+    if ((state.marcacoes || []).some((m) => m.alvoTipo === "resumo" && m.alvoId === id)) return false;
+    const html = String(r.conteudoHTML || "");
+    return !/<(img|a|table|ul|ol|h[1-6]|strong|b|em|i|u|mark|span|pre|blockquote)\b/i.test(html);
+  },
+  // Apaga as páginas antigas já juntadas, devolvendo o necessário para o Desfazer (páginas, grifos e o índice).
+  removerPaginasAntigas(ids) {
+    const alvo = new Set(ids || []);
+    const desfazer = { resumos: [], marcacoes: [], embeddings: [] };
+    state.resumos.forEach((r, i) => { if (alvo.has(r.id)) desfazer.resumos.push([i, r]); });
+    if (!desfazer.resumos.length) return null;
+    state.marcacoes.forEach((m, i) => { if (m.alvoTipo === "resumo" && alvo.has(m.alvoId)) desfazer.marcacoes.push([i, m]); });
+    const idx = state.embeddings;
+    if (idx && Array.isArray(idx.itens)) idx.itens.forEach((it, i) => { if (alvo.has(it.fonteId)) desfazer.embeddings.push([i, it]); });
+    desfazer.fontes = {};
+    if (idx && idx.fontes) for (const id of alvo) if (idx.fontes[id]) desfazer.fontes[id] = idx.fontes[id];
+    state.resumos = state.resumos.filter((r) => !alvo.has(r.id));
+    state.marcacoes = state.marcacoes.filter((m) => !(m.alvoTipo === "resumo" && alvo.has(m.alvoId)));
+    if (idx && Array.isArray(idx.itens)) { idx.itens = idx.itens.filter((it) => !alvo.has(it.fonteId)); if (idx.fontes) for (const id of alvo) delete idx.fontes[id]; }
+    for (const id of alvo) if (resumosParaCompletar.has(id)) esquecerParaCompletar(id);
+    commit();
+    return desfazer;
+  },
+  restaurarPaginasAntigas(desfazer) {
+    if (!desfazer || !desfazer.resumos) return false;
+    reinserir(state.resumos, desfazer.resumos);
+    reinserir(state.marcacoes, desfazer.marcacoes || []);
+    const idx = state.embeddings;
+    if (idx && Array.isArray(idx.itens)) { idx.itens.push(...(desfazer.embeddings || []).map(([, it]) => it)); idx.fontes = { ...(idx.fontes || {}), ...(desfazer.fontes || {}) }; }
+    commit();
+    return true;
   },
   // ---- F74 E3: vínculo do material com UMA página do Caderno (D-74b) ----
   paginaCadernoDoMaterial(docId) {

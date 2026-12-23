@@ -129,8 +129,9 @@ function relevanciaDisc(st, key) {
 }
 
 // Monta a lista final de questões a partir das cotas (X de cada matéria), embaralhada.
-function montarPorCotas(st, formato, ss) {
-  const base = poolBase(st, formato, ss.cfg);
+// `c`: a configuração a usar (o Rápido e o Formato da prova passam a própria, sem o filtro do Personalizado).
+function montarPorCotas(st, formato, ss, c = ss.cfg) {
+  const base = poolBase(st, formato, c);
   const porDisc = new Map();
   for (const q of base) {
     const k = discKey(st, q);
@@ -139,7 +140,7 @@ function montarPorCotas(st, formato, ss) {
   }
   let escolhidas = [];
   for (const [k, qs] of porDisc) {
-    const cota = Math.max(0, ss.cfg.cotas[k] || 0);
+    const cota = Math.max(0, c.cotas[k] || 0);
     if (cota > 0) escolhidas = escolhidas.concat(embaralhar(qs).slice(0, cota));
   }
   return embaralhar(escolhidas);
@@ -412,10 +413,14 @@ function renderSetup(root, app, st, formato) {
 
   // Simulado RÁPIDO (1 clique): N = min(20, disponível) distribuídas pela relevância do
   // edital (mesmos helpers do "Pelo edital": distribuir + tempoSugerido), início direto.
-  const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
+  // Auditoria F74 (defeito 1): o Rápido e o Formato da prova são «sem configurar nada». Usam o banco todo,
+  // nunca o filtro do Personalizado (que fica escondido quando a tabela fecha).
+  const cfgLivre = { ...cfg, status: "todas", material: "", topico: "", prova: "", cotas: {} };
+  const compLivre = composicaoDisponivel(st, formato, cfgLivre);
+  const dispTotal = compLivre.reduce((a, c) => a + c.disp, 0);
   const nRapido = Math.min(20, dispTotal);
   const minRapido = tempoSugerido(nRapido, formato);
-  const temPesoEdital = comp.some((c) => c.peso > 0);
+  const temPesoEdital = compLivre.some((c) => c.peso > 0);
   // F74 E6 (D-74m) e decisão de 23/12/2026: «Formato da prova». Vale o número de questões e a duração dos
   // dados do concurso, distribuídos pelos pesos do edital. Vazios, a reserva é a prova importada: a não feita
   // vai inteira; senão, o tamanho da prova mais recente neste formato. Sem duração, o tempo sugerido do motor.
@@ -460,7 +465,7 @@ function renderSetup(root, app, st, formato) {
         <section class="card sim-escolha">
           <h3 class="sim-escolha-tit">${icone("zap")} Rápido</h3>
           <p class="sim-escolha-desc"><b>${nRapido}</b> ${rotTotal(nRapido)} ${temPesoEdital ? "pela relevância do seu edital" : "pelas suas disciplinas"} · ~<b>${minRapido} min</b>. Sem configurar nada.</p>
-          <button class="btn btn-primary" data-action="sim-rapido" data-tip="Monta e inicia a prova num toque.">${icone("play")} Começar</button>
+          <button class="btn ${mostrarTabela ? "btn-soft" : "btn-primary"}" data-action="sim-rapido" data-tip="Monta e inicia a prova num toque.">${icone("play")} Começar</button>
         </section>
         <section class="card sim-escolha">
           <h3 class="sim-escolha-tit">${icone("file-text")} Formato da prova</h3>
@@ -487,7 +492,7 @@ function renderSetup(root, app, st, formato) {
           <h3>${nRapido ? "Personalizar a prova" : "Monte sua prova"}</h3>
           <p class="muted small">Escolha <b>quantas questões de cada disciplina</b>, como numa prova real. É cronometrado e o gabarito só aparece ao finalizar.</p>
         </div>
-        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-ia btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA</button></div>` : ""}
+        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-ghost btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA ✦</button></div>` : ""}
       </header>
 
       ${
@@ -623,7 +628,11 @@ function renderSetup(root, app, st, formato) {
       app.refresh();
     },
     "modo-aleatorio": async () => {
-      const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
+      // Auditoria F74 (defeito 1): o Rápido e o Formato da prova são «sem configurar nada». Usam o banco todo,
+  // nunca o filtro do Personalizado (que fica escondido quando a tabela fecha).
+  const cfgLivre = { ...cfg, status: "todas", material: "", topico: "", prova: "", cotas: {} };
+  const compLivre = composicaoDisponivel(st, formato, cfgLivre);
+  const dispTotal = compLivre.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const n = await pedirNumero("Quantas questões no simulado (sorteadas entre as disciplinas)?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });
       if (!n) return;
@@ -632,7 +641,11 @@ function renderSetup(root, app, st, formato) {
       app.refresh();
     },
     "modo-edital": async () => {
-      const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
+      // Auditoria F74 (defeito 1): o Rápido e o Formato da prova são «sem configurar nada». Usam o banco todo,
+  // nunca o filtro do Personalizado (que fica escondido quando a tabela fecha).
+  const cfgLivre = { ...cfg, status: "todas", material: "", topico: "", prova: "", cotas: {} };
+  const compLivre = composicaoDisponivel(st, formato, cfgLivre);
+  const dispTotal = compLivre.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const temPeso = comp.some((c) => c.peso > 0);
       const n = await pedirNumero(temPeso ? "Quantas questões (distribuídas pela relevância do edital)?" : "Sem relevância no edital ainda: vou distribuir pelo disponível. Quantas questões?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });
@@ -679,19 +692,18 @@ function renderSetup(root, app, st, formato) {
     "sim-formato": () => {
       if (!nFormato) return toast("Nada disponível para montar o simulado.", "erro");
       if (provaModelo && provaModelo.inteira) { cfg.tempoMin = minFormato; return iniciarProva(provaModelo.qs, minFormato); }
-      const salvo = cfg.cotas;
-      cfg.cotas = distribuir(nFormato, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
-      const escolhidas = montarPorCotas(st, formato, ss);
-      if (!escolhidas.length) { cfg.cotas = salvo; return toast("Nada disponível para montar o simulado.", "erro"); }
+      cfgLivre.cotas = distribuir(nFormato, compLivre.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+      const escolhidas = montarPorCotas(st, formato, ss, cfgLivre);
+      if (!escolhidas.length) return toast("Nada disponível para montar o simulado.", "erro");
       cfg.tempoMin = minFormato;
       iniciarProva(escolhidas, minFormato);
     },
     // 1 clique: cotas pelo edital (distribuir) + tempo sugerido, e a prova já começa.
     "sim-rapido": () => {
       if (!nRapido) return toast("Nada disponível para montar o simulado.", "erro");
-      cfg.cotas = distribuir(nRapido, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+      cfgLivre.cotas = distribuir(nRapido, compLivre.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
       cfg.tempoMin = minRapido;
-      const escolhidas = montarPorCotas(st, formato, ss);
+      const escolhidas = montarPorCotas(st, formato, ss, cfgLivre);
       if (!escolhidas.length) return toast("Nada disponível para montar o simulado.", "erro");
       iniciarProva(escolhidas, minRapido);
     },

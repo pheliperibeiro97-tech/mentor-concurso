@@ -20,12 +20,28 @@ for (const cfg of CFGS) {
   await foto(p, cfg, "sim-novo");
   await p.locator('[data-action="sim-personalizar"]').click(); await esperar(p, 600);
   ok(T("Personalizado abre a tabela"), await ev(p, () => document.querySelector(".sim-setup-card")?.hidden === false && !!document.querySelector(".sim-cotas")));
-  ok(T("«Gerar com IA» é ação de IA; filtro sem select nativo"), await ev(p, () => document.querySelector('.sim-setup-acoes [data-action="sim-gerar-ia"]')?.classList.contains("btn-ia")) && (await nativos(p)).select === 0);
+  // Auditoria F74 (defeito 5): com a tabela aberta continua um verde forte só (o Iniciar da tabela).
+  ok(T("«Gerar com IA ✦» discreto; filtro sem select nativo"), await ev(p, () => { const b = document.querySelector('.sim-setup-acoes [data-action="sim-gerar-ia"]'); return !!b && b.classList.contains("btn-ghost") && /✦/.test(b.textContent); }) && (await nativos(p)).select === 0);
+  const vdAberto = await verdes(p);
+  ok(T("tabela aberta: um verde forte (Iniciar)"), vdAberto.length === 1 && /Iniciar/.test(vdAberto[0]), vdAberto.join(" | "));
+  const nRap = () => ev(p, () => parseInt((document.querySelector(".sim-escolha")?.textContent.match(/(\d+) quest/) || [])[1] || "0", 10));
+  const rap0 = await nRap();
   await p.locator(".sim-filtros > summary").click(); await esperar(p, 300);
   await p.locator('.campo-escolha[data-action="sim-status"]').click(); await esperar(p, 400);
   await p.locator('.modal-overlay button[data-v="errei"]').last().click(); await esperar(p, 600);
   ok(T("Considerar pelo campo do app"), await ev(p, () => /que errei/.test(document.querySelector('.campo-escolha[data-action="sim-status"]')?.textContent || "")));
   await foto(p, cfg, "sim-personalizado");
+  // Auditoria F74 (defeito 1): o filtro do Personalizado não vale no Rápido nem no Formato da prova.
+  ok(T("o filtro do Personalizado não muda o Rápido"), (await nRap()) === rap0, `${rap0} → ${await nRap()}`);
+  await p.locator('[data-action="sim-personalizar"]').click(); await esperar(p, 500);
+  const fp0 = await ev(p, () => window.app.store.get().questoes.filter((q) => q.formato !== "ce" && !q.anulada).length);
+  await p.locator('[data-action="sim-rapido"]').click(); await esperar(p, 900);
+  const nProva = await ev(p, () => parseInt((document.querySelector(".fq-simresp")?.textContent.match(/\/(\d+)/) || [])[1] || "0", 10));
+  ok(T("tabela escondida com filtro: o Rápido começa com o banco todo"), nProva === rap0, `${nProva} de ${rap0} (banco ${fp0})`);
+  await p.keyboard.press("Escape"); await esperar(p, 400);
+  await p.locator('.modal-overlay button[data-v="descartar"]').last().click(); await esperar(p, 800);
+  if (await p.locator(".sim-setup-card[hidden]").count()) { await p.locator('[data-action="sim-personalizar"]').click(); await esperar(p, 500); }
+  if (!(await p.locator(".sim-filtros[open]").count())) { await p.locator(".sim-filtros > summary").click(); await esperar(p, 300); }
   await p.locator('.campo-escolha[data-action="sim-status"]').click(); await esperar(p, 400);
   await p.locator('.modal-overlay button[data-v="todas"]').last().click(); await esperar(p, 600);
   // ⋯ do cabeçalho

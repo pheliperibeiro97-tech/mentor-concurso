@@ -220,7 +220,7 @@ export async function abrirLeitor(app, docId, pagina = null, { grifos = false } 
           <label class="small u-mt-8 leitor-nota-rot"><b>${editandoNota ? "Corrigir a nota" : "Nota"}</b> sobre esta página <span class="muted">(fica com o material, em <b>Grifos e notas</b>; dá para levar ao Caderno)</span>
             <textarea class="input leitor-nota-pag" rows="3" placeholder="Ex.: o prazo da apelação conta em dias úteis">${esc(rascunho)}</textarea></label>
           <div class="leitor-nota-bts"><button type="button" class="btn btn-soft btn-sm u-mt-4" data-nota-pagina>${editandoNota ? "Guardar a correção" : "Guardar nota"}</button>${editandoNota ? `<button type="button" class="btn btn-ghost btn-sm u-mt-4" data-nota-cancelar>Cancelar</button>` : ""}</div>
-          ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> “${esc(a.citacao.slice(0, 90))}”${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
+          ${outras.length ? `<details class="u-mt-8 ann-outras"><summary class="small">Anotações em outras páginas (${outras.length})<span class="est-chev" aria-hidden="true">${icone("chevron-down")}</span></summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> “${esc(a.citacao.slice(0, 90))}”${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
         </aside>
       </div>`;
     // O redesenho tira do DOM o que tinha o foco (o foco cai no <body>): devolve à página. Sem isso
@@ -651,10 +651,20 @@ export async function abrirLeitor(app, docId, pagina = null, { grifos = false } 
     const r = store.juntarNotasAntigas(docId);
     if (caixa.isConnected && !grifosAbertos()) desenhar();
     if (grifosAbertos()) pintarGrifos();
-    const apagar = await confirmar(`${r.n === 1 ? "Nota juntada" : `${r.n} notas juntadas`} ao material. Apagar ${r.n === 1 ? "a página solta" : `as ${r.n} páginas soltas`} do Caderno? O texto já está no material.`, { perigo: true, ok: "Apagar as páginas", detalheHTML: "" });
+    // Auditoria F74 (defeito 4): só oferece apagar as páginas intactas, com Desfazer; as editadas, grifadas ou
+    // formatadas ficam no Caderno (só o texto puro foi para a nota), e a pergunta diz isso.
+    const apagaveis = r.paginas.filter((id) => store.paginaAntigaApagavel(id));
+    const ficam = r.paginas.length - apagaveis.length;
+    const juntou = r.n === 1 ? "Nota juntada ao material." : `${r.n} notas juntadas ao material.`;
+    if (!apagaveis.length) {
+      toast(`${juntou} ${r.n === 1 ? "A página antiga continua" : "As páginas antigas continuam"} no Caderno${ficam ? " (têm edição, grifo ou formatação que a nota não leva)" : ""}.`, "ok");
+      return;
+    }
+    const aviso = ficam ? ` ${ficam === 1 ? "Uma página fica" : `${ficam} páginas ficam`}, porque ${ficam === 1 ? "tem" : "têm"} edição, grifo ou formatação que a nota não leva.` : "";
+    const apagar = await confirmar(`${juntou} Apagar ${apagaveis.length === 1 ? "a página solta" : `as ${apagaveis.length} páginas soltas`} do Caderno? O texto já está no material.${aviso}`, { perigo: true, ok: apagaveis.length === 1 ? "Apagar a página" : "Apagar as páginas" });
     if (apagar) {
-      for (const id of r.paginas) store.removerResumo(id);
-      toast(r.n === 1 ? "Página solta apagada." : `${r.n} páginas soltas apagadas.`, "ok");
+      const desfazer = store.removerPaginasAntigas(apagaveis);
+      toast(apagaveis.length === 1 ? "Página solta apagada." : `${apagaveis.length} páginas soltas apagadas.`, "ok", { duracao: 10000, acaoLabel: "Desfazer", onAcao: () => { store.restaurarPaginasAntigas(desfazer); toast(apagaveis.length === 1 ? "A página voltou ao Caderno." : "As páginas voltaram ao Caderno."); } });
     } else toast(r.n === 1 ? "A página antiga continua no Caderno." : "As páginas antigas continuam no Caderno.", "ok");
   }
   async function imprimirGrifos() {

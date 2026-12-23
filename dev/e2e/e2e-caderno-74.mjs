@@ -103,6 +103,24 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
   s = await ev(p, (id) => { const st = window.app.store; const r = st.get().resumos.find((x) => x.origem && x.origem.tipo === "nota-rapida" && x.origem.docId === id); return { n: st.notasDoMaterial(id).length, antiga: !!r, juntada: !!(r && r.origem.juntadaEm), aviso: document.querySelectorAll("[data-juntar-notas]").length }; }, D.id);
   ok(T("juntou sem apagar a página antiga; o aviso some"), s.antiga && s.juntada && s.n === (movel ? 2 : 3) && s.aviso === 0, JSON.stringify(s));
 
+  // Auditoria F74 (defeitos 4 e 9): apagar a página antiga tem Desfazer (com os grifos); a página editada não é
+  // oferecida; a nota juntada tem id fixo pelo legado (dois aparelhos juntando dão a mesma nota).
+  s = await ev(p, (id) => {
+    const st = window.app.store; const r = st.get().resumos.find((x) => x.origem && x.origem.tipo === "nota-rapida" && x.origem.docId === id);
+    const nota = st.notasDoMaterial(id).find((n) => n.legadoId === r.id);
+    const apagavel = st.paginaAntigaApagavel(r.id);
+    st.get().marcacoes.push({ id: "mk_teste_antiga", alvoTipo: "resumo", alvoId: r.id, cor: "amarelo", texto: "x" });
+    const comGrifo = st.paginaAntigaApagavel(r.id);
+    const desf = st.removerPaginasAntigas([r.id]);
+    const sumiu = !st.get().resumos.some((x) => x.id === r.id) && !st.get().marcacoes.some((m) => m.id === "mk_teste_antiga");
+    st.restaurarPaginasAntigas(desf);
+    const voltou = st.get().resumos.some((x) => x.id === r.id) && st.get().marcacoes.some((m) => m.id === "mk_teste_antiga");
+    st.get().marcacoes = st.get().marcacoes.filter((m) => m.id !== "mk_teste_antiga");
+    r.editadoEm = Date.now(); const editada = st.paginaAntigaApagavel(r.id); delete r.editadoEm;
+    return { idFixo: !!nota && nota.id === "nmat_" + r.id, apagavel, comGrifo, sumiu, voltou, editada };
+  }, D.id);
+  ok(T("página antiga: apagar tem Desfazer com os grifos; a editada ou grifada não é oferecida; nota com id fixo"), s.idFixo && s.apagavel && !s.comGrifo && s.sumiu && s.voltou && !s.editada, JSON.stringify(s));
+
   // Levar ao Caderno: página nova.
   await p.locator("[data-ver-grifos]").click(); await esperar(p, 700);
   await foto(p, cfg, "grifos-e-notas");
