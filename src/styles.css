@@ -12114,3 +12114,11 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
   .doc-add-cel { display: inline-flex; }
   .doc-barra-74 .doc-add-comp { display: none; }
 }
+/* Achado nas capturas da apresentação (F74): no celular, o chip do tópico espremia o título do mapa numa coluna
+   de poucas letras. O título ocupa a linha (com o ⋯ ao lado) e o tópico desce para baixo dele. */
+@media (max-width: 560px) {
+  .mapa-linha { flex-wrap: wrap; row-gap: 0; }
+  .mapa-linha .mapa-linha-txt { flex: 1 1 calc(100% - 52px); }
+  .mapa-linha .mapa-mais { order: 2; }
+  .mapa-linha .mapa-vinc { order: 3; flex: 1 1 100%; justify-content: flex-start; text-align: left; margin: -4px 0 8px 2px; white-space: normal; }
+}
