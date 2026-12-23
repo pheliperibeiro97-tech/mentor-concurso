@@ -11926,3 +11926,65 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
 .sim-regra .ico { width: 13px; height: 13px; }
 .sim-regra.is-ok { background: var(--primary-soft); color: var(--primary-d); }
 .sim-regra.is-reprov { background: var(--danger-soft, rgba(200, 60, 50, .1)); color: var(--danger); }
+
+/* ===== Configurações (F74 E7): linhas de ajuste no lugar de cartões com parágrafos ===== */
+.cfg-grp-tit { display: flex; align-items: center; gap: 6px; margin: 22px 0 8px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.cfg-aba > .cfg-grp-tit:first-child { margin-top: 4px; }
+.cfg-grp-tit .info-dica { text-transform: none; letter-spacing: 0; }
+.cfg-grp-tit-risco { color: var(--danger-ink, var(--danger)); }
+.cfg-grp.card { padding: 4px 18px; }
+.cfg-lin { display: flex; align-items: center; justify-content: space-between; gap: 8px 18px; padding: 13px 0; margin: 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text); font-weight: var(--fw-regular); cursor: default; }
+.cfg-lin:first-child { border-top: 0; }
+label.cfg-lin { cursor: pointer; }
+.cfg-lin-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.cfg-lin-rot { font-weight: var(--fw-medium); font-size: var(--fs-sm); color: var(--text); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cfg-lin-rot .info-dica { width: 24px; height: 24px; }
+.cfg-lin-frase { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
+.cfg-lin-ctrl { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; }
+.cfg-lin-largo { flex-direction: column; align-items: stretch; }
+.cfg-lin-largo .cfg-lin-txt { flex: 0 0 auto; }
+.cfg-lin-largo .cfg-lin-ctrl { justify-content: flex-start; width: 100%; }
+.cfg-lin-bloco { display: block; padding: 13px 0; }
+.cfg-lin-bloco .cfg-chave { margin-bottom: 12px; }
+.cfg-lin .campo-escolha { min-width: 180px; max-width: 320px; margin: 0; }
+.cfg-lin .hm-campo, .cfg-lin .dias-estudo-grid { margin: 0; }
+.cfg-lin .cfg-reta { margin: 0; }
+.cfg-lin .pal-opcoes { margin: 0; }
+.cfg-lin .mk-legenda { margin: 8px 0 0; }
+.cfg-lin .dados-stats { margin: 0; }
+.cfg-lin .num-estado, .cfg-estado { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.cfg-estado .ico { width: 15px; height: 15px; }
+.cfg-estado.ok { color: var(--success-ink, var(--success)); }
+.cfg-estado.off { color: var(--muted); }
+.cfg-sync-erro .cfg-estado { color: var(--danger-ink, var(--danger)); }
+.cfg-par { display: inline-flex; align-items: center; gap: 10px; }
+.cfg-par-c { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.cfg-par-c input, .cfg-hora { width: 68px; min-height: 36px; margin: 0; text-align: center; }
+.cfg-cota-lista { margin: 6px 0 0; padding-left: 18px; }
+.cfg-lin .btn-file { margin: 0; }
+/* Interruptor: o input continua sendo um checkbox (teclado, foco, leitor de tela), só o desenho é do app.
+   Especificidade acima da caixa única do app (input[type="checkbox"]), que também tem ::after. */
+input[type="checkbox"].cfg-sw, .botao-linha input[type="checkbox"][data-bv] { width: 36px !important; height: 20px !important; min-width: 36px; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 22%, transparent); vertical-align: middle; }
+input[type="checkbox"].cfg-sw::after, .botao-linha input[type="checkbox"][data-bv]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transform: none; transition: transform var(--dur-1); }
+input[type="checkbox"].cfg-sw:hover, .botao-linha input[type="checkbox"][data-bv]:hover { border: 0; }
+input[type="checkbox"].cfg-sw:checked, .botao-linha input[type="checkbox"][data-bv]:checked { background: var(--primary); border: 0; }
+input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"][data-bv]:checked::after { left: 2px; top: 2px; width: 16px; height: 16px; border: 0; transform: translateX(16px); background: var(--surface); }
+.botao-linha label.inline { gap: 8px; }
+/* Dias de estudo: o chip inteiro é o controle; a caixa fica só para teclado e leitor de tela. */
+.dia-estudo-chip { position: relative; }
+.dia-estudo-chip input { position: absolute; opacity: 0; width: 100%; height: 100%; inset: 0; margin: 0; cursor: pointer; }
+.dia-estudo-chip:focus-within { box-shadow: var(--ring); }
+/* Amostras da paleta com as cores reais: metade clara, metade escura, com o tom principal. */
+.pal-dupla { display: grid; grid-template-columns: 1fr 1fr; width: 44px; height: 30px; overflow: hidden; padding: 0; }
+.pal-dupla i { position: relative; display: block; background: var(--c); }
+.pal-dupla i::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--p); }
+@media (max-width: 560px) {
+  .cfg-grp.card { padding: 2px 14px; }
+  .cfg-lin { flex-wrap: wrap; }
+  .cfg-lin-txt { flex-basis: 100%; }
+  .cfg-lin-ctrl { width: 100%; justify-content: flex-start; }
+  .cfg-lin .campo-escolha { width: 100%; max-width: none; }
+  label.cfg-lin:has(> .cfg-lin-ctrl > input.cfg-sw) { flex-wrap: nowrap; }
+  label.cfg-lin:has(> .cfg-lin-ctrl > input.cfg-sw) .cfg-lin-txt { flex-basis: auto; }
+  label.cfg-lin:has(> .cfg-lin-ctrl > input.cfg-sw) .cfg-lin-ctrl { width: auto; }
+}

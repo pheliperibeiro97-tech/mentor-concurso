@@ -496,7 +496,8 @@ function topbarHTML(store) {
 // ENCAIXADOS à direita desta barra (CSS, fim do styles.css) em vez de flutuarem por cima da
 // leitura; a tela "Mentor IA" segue no "Mais", e o botão do Mentor abre o chat. Rótulos curtos
 // para caber em 360 px junto com os três botões.
-const ROTULO_CURTO = { planejamento: "Plano", diagnostico: "Progresso" };
+// D-74r (F74 E7): um nome só em todos os aparelhos: "Planejamento" e "Acompanhamento" (sem rótulo curto).
+const ROTULO_CURTO = {};
 function bottomBarHTML() {
   const AREAS = ["hoje", "planejamento", "diagnostico"];
   const itens = AREAS.map((id) => {
