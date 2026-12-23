@@ -1012,7 +1012,8 @@ async function bootstrap() {
   document.addEventListener("click", (e) => {
     const pop = e.target.closest?.(".doc-mais-pop, .ls-mais-pop, .resumo-menu-pop");
     // `data-fica`: a lista de subitens (F73 E10) fica aberta enquanto o usuário marca; fecha por fora e pelo Esc.
-    if (pop && !pop.hasAttribute("data-fica")) pop.closest("details")?.removeAttribute("open");
+    // F75: o grupo que expande dentro do ⋯ («Organizar», «Gerenciar arquivo e sumário») não é uma opção: o menu fica.
+    if (pop && !pop.hasAttribute("data-fica") && !e.target.closest(".menu-grupo")) pop.closest("details")?.removeAttribute("open");
   });
   // Esc com o foco num item do menu (Tab entra nele): o foco volta ao ··· que o abriu, em vez de cair no <body>.
   document.addEventListener("keydown", (e) => {

@@ -459,7 +459,7 @@ export default function renderDocumentos(root, app) {
   root.innerHTML = `
     ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `${abasMateriaisHTML("documentos")}<button class="btn btn-add btn-sm doc-add-cel" data-action="toggle-form" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button><button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`, {
       // F74 E2 (D-74g): a faixa fixa «Em Gerar com IA, junte…» virou o «i» do título.
-      ajuda: ajudaTitulo("Cada material tem Ler, Gerar e o ···.\nGerar (no cartão): resumo, questões, flashcards ou mapa mental só deste material.\nGerar com IA (no alto): junta vários materiais, resumos, notas e aulas gravadas sobre um foco.\nNo ···: extrair o que já está no material (questões prontas, leis e julgados), corrigir o texto, o sumário e organizar.", { assunto: "os Materiais", guia: "materiais" }),
+      ajuda: ajudaTitulo("Cada material tem Ler, Gerar e o ···.\nGerar (no cartão): resumo, questões, flashcards ou mapa mental só deste material.\nGerar com IA (no alto): junta vários materiais, resumos, notas e aulas gravadas sobre um foco.\nNo ···: grifos e notas, perguntar ao Mentor, extrair o que já está no material (questões prontas, leis e julgados) e dois grupos que abrem ali mesmo: Organizar (edital, disciplina, nome) e Gerenciar arquivo e sumário.", { assunto: "os Materiais", guia: "materiais" }),
     })}
 
     ${faixaMateriais(st)}
@@ -712,6 +712,25 @@ export default function renderDocumentos(root, app) {
 
   ligarAbasMateriais(root, app, "documentos");
   bindActions(root, {
+    // F75: os dois grupos do ⋯ enxuto.
+    // Abre um grupo do ⋯ (e fecha o outro), sem redesenhar: o menu continua aberto.
+    "doc-grupo-menu": (el) => {
+      const pop = el.closest(".doc-mais-pop");
+      const abrir = el.getAttribute("aria-expanded") !== "true";
+      pop.querySelectorAll(".menu-grupo").forEach((g) => g.setAttribute("aria-expanded", "false"));
+      pop.querySelectorAll(".menu-sub").forEach((x) => { x.hidden = true; });
+      if (abrir) {
+        el.setAttribute("aria-expanded", "true");
+        const sub = pop.querySelector(`.menu-sub[data-sub="${el.getAttribute("data-g")}"]`);
+        if (sub) {
+          sub.hidden = false;
+          // O grupo aberto não pode passar da borda de baixo: rola só o necessário (o menu da folha do celular rola por dentro).
+          requestAnimationFrame(() => { const r = pop.getBoundingClientRect(); const nav = document.querySelector(".mobile-bottombar"); const fundo = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : innerHeight;
+            if (r.bottom > fundo - 8) { const c = document.getElementById("content"); const passo = r.bottom - fundo + 16; if (c && c.scrollHeight > c.clientHeight) c.scrollBy({ top: passo }); else scrollBy({ top: passo }); }
+            sub.lastElementChild?.scrollIntoView({ block: "nearest" }); });
+        }
+      }
+    },
     // Várias fontes → resumo/questões/C-E/flashcards/mapa (src/fontes-multi.js).
     // Estúdio direto: o resultado (resumo, questões, flashcards, mapa) é escolhido dentro dele.
     "gerar-varias": () => abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", varias: true, escolherTipo: true }),
@@ -2414,6 +2433,54 @@ function visaoNudgeHTML(store, st) {
   </div>`;
 }
 
+// F75 (D5, D-75b): grupos «Organizar» e «Gerenciar arquivo e sumário», que expandem dentro do ⋯. Cada linha é a própria ação (o nome
+// clicável, o que faz na dica), dentro do ⋯ do cartão: dispara a MESMA ação de sempre. Sem verde forte.
+function linhasDoMaterial(store, d, qual) {
+  const ia = store.iaDisponivel();
+  const sp = ` <span class="menu-ia" aria-hidden="true">${icone("sparkles")}</span>`;
+  const L = (acao, rot, frase, { ico = "", attr = "data-id", perigo = false, comIA = false } = {}) => ({ acao, rot, frase, ico, attr, perigo, comIA });
+  if (qual === "organizar") return [{ titulo: "", linhas: [
+    L("editar-topicos", "Vincular ao edital", "Escolher quais tópicos do edital este material cobre (a IA pode sugerir lá dentro).", { ico: "link" }),
+    L("doc-disciplina", "Disciplina", "Agrupa a lista, organiza o Gerar com IA e limita os tópicos do sumário.", { ico: "library" }),
+    L("doc-renomear", "Renomear", "Muda só o nome; o arquivo e os vínculos continuam.", { ico: "square-pen" }),
+  ] }];
+  const nTop = d.estrutura && d.estrutura.blocos ? d.estrutura.blocos.length : 0;
+  const temPag = (d.paginas || []).length && !d.binarioDescartado;
+  const nFig = store.figurasPendentes(d).length;
+  const pdf = store.temPdfDoc(d);
+  const vinc = store.podeVincularArquivo();
+  const arquivo = [
+    vinc && d.caminhoOriginal && store.pdfConferidoAqui(d.id) !== false && pdf ? L("abrir-original", "Arquivo original", "Abre o arquivo vinculado no programa padrão do computador.", { ico: "external-link" }) : null,
+    L("atualizar-doc", "Atualizar com arquivo novo", "Traz a versão nova do arquivo. Questões, flashcards, mapas e vínculos continuam; o texto e o sumário são substituídos.", { ico: "refresh-cw" }),
+    vinc ? L("vincular-original", d.caminhoOriginal ? (store.pdfConferidoAqui(d.id) === false ? "Vincular o arquivo neste computador" : "Trocar arquivo vinculado") : "Vincular original", "O app guarda só o caminho do arquivo, sem outra cópia. Vale neste computador.", { ico: "paperclip" }) : null,
+    pdf ? L("descartar-pdf", "Descartar PDF", "Apaga só o PDF para liberar espaço; o texto, o sumário e as anotações ficam.", { ico: "file-text", perigo: true }) : null,
+  ].filter(Boolean);
+  const texto = [
+    L("abrir", nTop ? "Sumário no cartão" : "Texto extraído", nTop ? "Abre o material no cartão, no sumário navegável." : "Abre no cartão o texto que o app leu do arquivo.", { ico: "chevron-right" }),
+    nTop && (d.texto || "").trim() ? L("menu-texto-corrido", "Texto extraído", "O texto que o app leu do arquivo. É ele que alimenta a busca e a IA.", { ico: "file-text" }) : null,
+    temPag ? L("menu-reprocessar-pagina", "Ler página com a Visão", "Para a página escaneada (sem texto) ou a que saiu fora de ordem.", { ico: "search", comIA: true }) : null,
+    temPag && nFig && ia ? L("descrever-figuras", `Descrever ${plural(nFig, "figura", "figuras")}`, "A IA escreve o que as figuras e tabelas mostram; entra na busca e nas gerações.", { ico: "image", comIA: true }) : null,
+  ].filter(Boolean);
+  const sumario = [
+    nTop ? L("menu-revisar-estrutura", "Editar o sumário", "Títulos, tópicos do edital e faixas de páginas.", { ico: "list-tree" }) : null,
+    nTop ? L("redetectar-estrutura", "Refazer o sumário", "Monta de novo a partir do texto que já está aqui, sem reler o arquivo.", { ico: "refresh-cw" }) : null,
+    pdf && ia ? L("caprichar-estrutura", "Montar o sumário com IA", "A IA lê a página de sumário do próprio PDF.", { ico: "wand-sparkles", attr: "data-doc", comIA: true }) : null,
+  ].filter(Boolean);
+  return [{ titulo: "Arquivo", linhas: arquivo }, { titulo: "Texto", linhas: texto }, { titulo: "Sumário", linhas: sumario }].filter((g) => g.linhas.length);
+}
+// Pedido do usuário (23/12/2026): nada de janela nem de botão repetindo o nome. «Organizar» e «Gerenciar arquivo e
+// sumário» expandem DENTRO do ⋯ (um de cada vez); cada item é a própria ação, com a explicação na dica.
+function grupoMenuHTML(store, d, qual) {
+  const grupos = linhasDoMaterial(store, d, qual).filter((g) => g.linhas.length);
+  if (!grupos.length) return "";
+  const sp = ` <span class="menu-ia" aria-hidden="true">${icone("sparkles")}</span>`;
+  const item = (l) => `<button class="menu-item menu-subitem${l.perigo ? " menu-item-danger" : ""}" data-action="${l.acao}" ${l.attr}="${d.id}" data-tip="${esc(l.frase)}" data-tip-pos="cima-esq"><span class="menu-ico">${l.ico ? icone(l.ico) : ""}</span> ${esc(l.rot)}${l.comIA ? sp : ""}</button>`;
+  const corpo = grupos.map((g) => g.linhas.map(item).join("")).join(`<div class="menu-sep menu-sep-sub"></div>`);
+  const rot = qual === "organizar" ? "Organizar" : "Gerenciar arquivo e sumário";
+  const tip = qual === "organizar" ? "Vincular ao edital, disciplina e nome do material." : "Atualizar o arquivo, texto extraído, Visão e sumário.";
+  return `<button type="button" class="menu-item menu-grupo" data-action="doc-grupo-menu" data-g="${qual}" aria-expanded="false" data-tip="${tip}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(qual === "organizar" ? "link" : "sliders-horizontal")}</span> ${rot}<span class="menu-seta" aria-hidden="true">${icone("chevron-right")}</span></button>
+              <div class="menu-sub" data-sub="${qual}" hidden>${corpo}</div>`;
+}
 function docHTML(store, st, d, busca, grupoNome = "") {
   const topicosDoc = (d.topicoIds && d.topicoIds.length ? d.topicoIds : d.topicoId ? [d.topicoId] : [])
     .map((id) => st.topicos.find((t) => t.id === id))
@@ -2467,57 +2534,24 @@ function docHTML(store, st, d, busca, grupoNome = "") {
                      <div class="menu-sep"></div>
                      <button class="menu-item" data-action="doc-com-outros" data-id="${d.id}" data-tip="Abre o Gerar com IA de vários materiais já com este marcado: junte outros materiais, resumos, notas e aulas." data-tip-pos="cima-esq"><span class="menu-ico">${icone("library")}</span> Com outros materiais…</button>
                    </div>`;
+  // F75 (D5, D-75a, D-75b): o ⋯ fica com o que se usa estudando (até 8 itens). Vincular, Disciplina e Renomear vão
+  // para «Organizar…»; arquivo, texto e sumário para «Gerenciar arquivo e sumário…» (grupos expansíveis do ⋯).
+  // Exceção (D-75a): com páginas escaneadas sem texto, «Ler página com a Visão» sobe para o ⋯.
+  const temPaginas = (d.paginas || []).length || naNuvem;
   const popMais = `
-            <div class="doc-mais-pop doc-mais-pop-74" role="menu">
-              <div class="menu-col">
-              ${temConteudo ? `<div class="menu-rotulo">Extrair do material</div>
-              <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Questões prontas ${sp}</button>
-              <button class="menu-item" data-action="extrair-citacoes" data-id="${d.id}" data-tip="Procura artigos de lei, súmulas, temas e processos citados no texto. Você revisa cada um antes de entrar em Lei Seca/Jurisprudência." data-tip-pos="cima-esq"><span class="menu-ico">${icone("scale")}</span> Leis e julgados citados</button>
-              <div class="menu-sep"></div>` : ""}
-              <div class="menu-rotulo">Abrir</div>
-              ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="O PDF inteiro no leitor completo: busca, zoom, miniaturas, imprimir e baixar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> PDF</button>` : ""}
-              ${store.podeVincularArquivo() && d.caminhoOriginal && store.pdfConferidoAqui(d.id) !== false ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Arquivo original</button>` : ""}
-              <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Sumário no cartão" : "Texto extraído"}</button>
-              ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo. É ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Sumário no cartão" : "Texto extraído"}</button>` : ""}
-              ${
-                // Figuras: caminho MANUAL (na importação em fila isso não roda mais: 17 apostilas
-                // seguidas estouram a cota da IA).
-                (d.paginas || []).length && !d.binarioDescartado
-                  ? `<div class="menu-sep"></div>
-              <div class="menu-rotulo">Corrigir o texto</div>
-              <button class="menu-item" data-action="menu-reprocessar-pagina" data-id="${d.id}" data-tip="Passa a Visão numa página específica: serve tanto para a que veio escaneada (sem texto) quanto para a que saiu fora de ordem (tabela/organograma)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("search")}</span> Ler página com a Visão ${sp}</button>
-              ${store.figurasPendentes(d).length && ia ? `<button class="menu-item" data-action="descrever-figuras" data-id="${d.id}" data-tip="A IA lê as páginas com figura/tabela deste material e escreve o que elas mostram; as descrições entram na busca e nas gerações. Um clique faz todas as que faltam." data-tip-pos="cima-esq"><span class="menu-ico">${icone("image")}</span> Descrever ${plural(store.figurasPendentes(d).length, "figura", "figuras")} ${sp}</button>` : ""}`
-                  : ""
-              }
-              ${
-                d.estrutura && d.estrutura.blocos && d.estrutura.blocos.length
-                  ? `<div class="menu-sep"></div>
-              <div class="menu-rotulo">Sumário</div>
-              <button class="menu-item" data-action="menu-revisar-estrutura" data-id="${d.id}" data-tip="Corrigir o sumário: títulos, tópicos do edital e faixas de páginas. Lá dentro dá para refazer com IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("list-tree")}</span> Editar</button>
-              <button class="menu-item" data-action="redetectar-estrutura" data-id="${d.id}" data-tip="Monta o sumário de novo a partir do texto que já está aqui. Use depois de ler páginas com a Visão, ou quando uma versão do app melhorar a detecção: ao contrário de Atualizar material, não relê o arquivo e não perde o que a Visão transcreveu." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Refazer</button>
-              ${store.temPdfDoc(d) && ia ? `<button class="menu-item" data-action="caprichar-estrutura" data-doc="${d.id}" data-tip="A IA lê a página de sumário do próprio PDF e monta os tópicos do material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("wand-sparkles")}</span> Montar com IA ${sp}</button>` : ""}`
-                  : store.temPdfDoc(d) && ia
-                    ? `<div class="menu-sep"></div>
-              <div class="menu-rotulo">Sumário</div>
-              <button class="menu-item" data-action="caprichar-estrutura" data-doc="${d.id}" data-tip="A IA lê a página de sumário do próprio PDF e monta os tópicos do material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("wand-sparkles")}</span> Montar com IA ${sp}</button>`
-                    : ""
-              }
-              </div>
-              <div class="menu-col">
-              <div class="menu-rotulo">Organizar</div>
-              <button class="menu-item" data-action="editar-topicos" data-id="${d.id}" data-tip="Escolher quais tópicos do edital este material cobre (dentro do painel, a IA pode sugerir)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("link")}</span> Vincular ao edital</button>
-              <button class="menu-item" data-action="doc-disciplina" data-id="${d.id}" data-tip="Define a disciplina deste material. É ela que agrupa a lista, organiza os seletores de Gerar com IA e limita a quais tópicos o sumário pode se vincular." data-tip-pos="cima-esq"><span class="menu-ico">${icone("library")}</span> Disciplina</button>
-              <button class="menu-item" data-action="doc-renomear" data-id="${d.id}" data-tip="Muda só o nome do material (o arquivo e os vínculos continuam os mesmos)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
-              <div class="menu-sep"></div>
-              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="doc-grifos" data-id="${d.id}" data-tip="Só o que você grifou e anotou neste material, página a página. Dá para filtrar por cor e imprimir." data-tip-pos="cima-esq"><span class="menu-ico">${icone("highlighter")}</span> Grifos e notas${nMarc ? ` <span class="menu-n">${nMarc}</span>` : ""}</button>` : ""}
+            <div class="doc-mais-pop doc-mais-pop-75" role="menu">
+              ${temPaginas ? `<button class="menu-item" data-action="doc-grifos" data-id="${d.id}" data-tip="Só o que você grifou e anotou neste material, página a página. Dá para filtrar por cor e imprimir." data-tip-pos="cima-esq"><span class="menu-ico">${icone("highlighter")}</span> Grifos e notas${nMarc ? ` <span class="menu-n">${nMarc}</span>` : ""}</button>` : ""}
               <button class="menu-item" data-action="doc-mentor" data-id="${d.id}" data-tip="Abre a conversa com o Mentor já sobre este material: o que ele cobre, por onde estudar, o que gerar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("message-circle-question")}</span> Perguntar ao Mentor</button>
+              ${temConteudo ? `<button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Questões prontas ${sp}</button>
+              <button class="menu-item" data-action="extrair-citacoes" data-id="${d.id}" data-tip="Procura artigos de lei, súmulas, temas e processos citados no texto. Você revisa cada um antes de entrar em Lei Seca/Jurisprudência." data-tip-pos="cima-esq"><span class="menu-ico">${icone("scale")}</span> Leis e julgados citados</button>` : ""}
+              ${pend && (d.paginas || []).length && !d.binarioDescartado ? `<button class="menu-item" data-action="menu-reprocessar-pagina" data-id="${d.id}" data-tip="Este material tem páginas escaneadas, sem texto: a Visão lê a página escolhida." data-tip-pos="cima-esq"><span class="menu-ico">${icone("search")}</span> Ler página com a Visão ${sp}</button>` : ""}
+              ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="O PDF inteiro no leitor completo: busca, zoom, miniaturas, imprimir e baixar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir o PDF</button>`
+                : store.podeVincularArquivo() && d.caminhoOriginal && store.pdfConferidoAqui(d.id) !== false ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir o arquivo original</button>` : ""}
               <div class="menu-sep"></div>
-              <div class="menu-rotulo">Arquivo</div>
-              <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar com arquivo novo</button>
-              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia, e o vínculo vale só neste computador: em outro, indique a pasta dos materiais em Configurações." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? (store.pdfConferidoAqui(d.id) === false ? "Vincular o arquivo neste computador" : "Trocar arquivo vinculado") : "Vincular original"}</button>` : ""}
-              ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído, o sumário e as anotações permanecem. A vista PDF do Ler some, a menos que você vincule o arquivo original." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF</button>` : ""}
+              ${grupoMenuHTML(store, d, "organizar")}
+              ${grupoMenuHTML(store, d, "gerenciar")}
+              <div class="menu-sep"></div>
               <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover</button>
-              </div>
             </div>`;
   // «parou na pág. N» (último lugar lido NESTE aparelho; o leitor reabre ali).
   const parou = (d.paginas || []).length ? ultimaPaginaDoc(d.id) : null;

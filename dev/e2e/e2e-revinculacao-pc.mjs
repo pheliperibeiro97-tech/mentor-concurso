@@ -136,8 +136,12 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", nome: "desktop-claro" }, { 
     const cartao = p.locator(".doc-item", { hasText: trecho }).first();
     await cartao.scrollIntoViewIfNeeded();
     await cartao.locator('summary[data-tip="Mais ações para este material."]').click(); await p.waitForTimeout(400);
+    // F75: o vínculo do arquivo foi para a janela «Gerenciar arquivo e sumário…»; «Abrir o arquivo original» fica no ⋯ quando não há PDF.
+    // O vínculo do arquivo fica no grupo «Gerenciar arquivo e sumário» do próprio ⋯.
+    await cartao.locator('.menu-grupo[data-g="gerenciar"]').click(); await p.waitForTimeout(300);
     const r = await cartao.evaluate((el) => ({ vincular: [...el.querySelectorAll('[data-action="vincular-original"]')].map((b) => b.textContent.trim()), abrir: el.querySelectorAll('[data-action="abrir-original"]').length }));
-    await cartao.locator('summary[data-tip="Mais ações para este material."]').click(); await p.waitForTimeout(200);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+    await cartao.evaluate((el) => el.querySelectorAll("details.doc-mais[open]").forEach((d) => { d.open = false; })); await p.waitForTimeout(300);
     return r;
   };
   const aula09 = await lerMenu("Aula 09"); const aula07 = await lerMenu("Aula 07");
