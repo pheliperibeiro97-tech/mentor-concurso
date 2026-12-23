@@ -425,7 +425,9 @@ function renderSetup(root, app, st, formato) {
   // dados do concurso, distribuídos pelos pesos do edital. Vazios, a reserva é a prova importada: a não feita
   // vai inteira; senão, o tamanho da prova mais recente neste formato. Sem duração, o tempo sugerido do motor.
   const dadosC = st.concurso || {};
-  const numConc = Number(dadosC.numQuestoes) || 0, durConc = Number(dadosC.duracaoMin) || 0;
+  // D3 (usuário, 23/12/2026): com o formato da prova escolhido, o número e a duração só valem na aba dele.
+  const fmtConcOk = !dadosC.formatoProva || dadosC.formatoProva === formato;
+  const numConc = fmtConcOk ? Number(dadosC.numQuestoes) || 0 : 0, durConc = fmtConcOk ? Number(dadosC.duracaoMin) || 0 : 0;
   const provaModelo = numConc ? null : (() => {
     if (provaNFaqui) return { prova: provaNFaqui.prova, qs: provaNFaqui.qs.filter((q) => ehDoFormato(q, formato)), inteira: true };
     const provas = [...(st.provas || [])].sort((a, b) => String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
@@ -1122,7 +1124,6 @@ function renderResultado(root, app, st, formato) {
     }
     if (!acc.size) return "";
     // Auditoria externa (X3): com o desconto Cebraspe, o veredito usa a nota líquida, a mesma do número grande.
-    const notaRegra = cebraspeAtivo ? cebPctLiquido : aproveitamento;
     const regra = (st.concurso && st.concurso.regra) || {};
     const grupos = [...acc.values()]
       .map((x) => {
@@ -1132,11 +1133,14 @@ function renderResultado(root, app, st, formato) {
       })
       .sort((a, b) => a.grupo.localeCompare(b.grupo));
     if (!grupos.some((g) => g.min != null) && regra.minGeral == null) return "";
+    // D1: com pesos, o mínimo geral vale sobre a nota ponderada (dos grupos desta prova; líquida no Cebraspe).
+    const pond = store.ponderarGrupos(grupos);
+    const notaRegra = pond != null ? pond : cebraspeAtivo ? cebPctLiquido : aproveitamento;
     const reprovados = grupos.filter((g) => g.abaixo);
     const geralAbaixo = regra.minGeral != null && notaRegra < regra.minGeral;
     const passou = !reprovados.length && !geralAbaixo;
     const fora = store.gruposDisciplinas().filter((g) => store.minimoDoGrupo(g) != null && !acc.has(g));
-    const rotNota = cebraspeAtivo ? "nota líquida" : "média";
+    const rotNota = pond != null ? (cebraspeAtivo ? "nota líquida ponderada" : "nota ponderada") : cebraspeAtivo ? "nota líquida" : "média";
     const frase = reprovados.length
       ? `Por esta prova, você <b>não passaria</b>: ${reprovados.map((g) => esc(g.grupo)).join(", ")} ${reprovados.length === 1 ? "ficou" : "ficaram"} abaixo do mínimo.`
       : geralAbaixo

@@ -2655,9 +2655,9 @@ export const store = {
     const rotulo = ((this.perfis() || []).find((x) => x.ativo) || {}).nome || "";
     // F74 (decisão de 23/12/2026): número de questões e duração (minutos) da prova; o «Formato da prova» do
     // Simulado usa estes dois e só cai na prova importada quando estão vazios.
-    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "", numQuestoes: c.numQuestoes || null, duracaoMin: c.duracaoMin || null };
+    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "", numQuestoes: c.numQuestoes || null, duracaoMin: c.duracaoMin || null, formatoProva: c.formatoProva || null };
   },
-  atualizarConcurso({ nome, banca, cargo, orgao, ano, numQuestoes, duracaoMin } = {}) {
+  atualizarConcurso({ nome, banca, cargo, orgao, ano, numQuestoes, duracaoMin, formatoProva } = {}) {
     const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
     if (p && nome != null) p.nome = String(nome).trim(); // vazio = o rótulo volta a vir do concurso (perfis())
     if (!state.concurso) state.concurso = { id: uid("conc"), cargo: "", banca: "", status: "ativo", criadoEm: nowISO() };
@@ -2669,6 +2669,8 @@ export const store = {
     const inteiro = (v, max) => { const x = Math.round(Number(String(v).replace(",", "."))); return v === "" || v === null || !Number.isFinite(x) || x <= 0 ? null : Math.min(x, max); };
     if (numQuestoes !== undefined) { const v = inteiro(numQuestoes, 500); if (v) c.numQuestoes = v; else delete c.numQuestoes; }
     if (duracaoMin !== undefined) { const v = inteiro(duracaoMin, 24 * 60); if (v) c.duracaoMin = v; else delete c.duracaoMin; }
+    // D3 (usuário, 23/12/2026): o formato da prova objetiva diz a qual aba do Simulado o número e a duração valem.
+    if (formatoProva !== undefined) { if (formatoProva === "mc" || formatoProva === "ce") c.formatoProva = formatoProva; else delete c.formatoProva; }
     commit();
     return this.dadosConcurso();
   },
@@ -13050,6 +13052,18 @@ export const store = {
     const p = r.pesoPorGrupo && r.pesoPorGrupo[nome];
     return p === undefined || p === null ? 1 : p;
   },
+  // D1 (usuário, 23/12/2026): havendo peso diferente de 1 em algum grupo, o mínimo geral vale sobre a nota
+  // ponderada pelos pesos, no app inteiro (Acompanhamento, resultado do simulado e Histórico). Sem pesos, o aproveitamento.
+  temPesoRegra() {
+    return this.gruposDisciplinas().some((g) => this.pesoDoGrupo(g) !== 1);
+  },
+  // [{ grupo, pct }] → média ponderada pelos pesos da regra; null sem pesos ou sem grupo medido.
+  ponderarGrupos(lista) {
+    if (!this.temPesoRegra()) return null;
+    const v = (lista || []).filter((g) => g && g.grupo && g.pct != null);
+    const soma = v.reduce((a, g) => a + this.pesoDoGrupo(g.grupo), 0);
+    return soma > 0 ? Math.round(v.reduce((a, g) => a + g.pct * this.pesoDoGrupo(g.grupo), 0) / soma) : null;
+  },
   gruposDisciplinas() {
     return [...new Set(state.disciplinas.map((d) => d.grupo).filter(Boolean))].sort();
   },
@@ -13099,7 +13113,7 @@ export const store = {
     // MÉDIA PONDERADA — só faz sentido quando há peso diferente de 1 em algum grupo, e
     // só entram grupos COM amostra suficiente (senão a ponderação carrega o ruído dos
     // grupos ainda não medidos e devolve uma nota final inventada).
-    const temPeso = grupos.some((g) => g.peso !== 1);
+    const temPeso = grupos.some((g) => g.peso !== 1) || this.temPesoRegra();
     const comDado = grupos.filter((g) => g.suficiente && g.pct !== null);
     const somaPesos = comDado.reduce((a, g) => a + g.peso, 0);
     const ponderada =
@@ -13114,7 +13128,13 @@ export const store = {
       // ponderada incompleta = há grupo com peso mas ainda sem amostra; a nota estimada
       // ainda vai mudar, e a tela precisa dizer isso em vez de exibir número redondo.
       ponderadaParcial: temPeso && comDado.length < grupos.length,
-      geralAbaixo: geralSuficiente && regra.minGeral != null && geralPct != null && geralPct < regra.minGeral,
+      // D1: com pesos, a nota que o mínimo geral mede é a ponderada (só os grupos com amostra entram nela).
+      notaGeral: temPeso ? ponderada : geralPct,
+      notaGeralPonderada: temPeso,
+      notaGeralSuficiente: temPeso ? ponderada != null : geralSuficiente,
+      geralAbaixo: temPeso
+        ? ponderada != null && regra.minGeral != null && ponderada < regra.minGeral
+        : geralSuficiente && regra.minGeral != null && geralPct != null && geralPct < regra.minGeral,
       // Sem DATA DE PROVA a regra é referência de um certame passado, não a regra do seu.
       // O painel muda de tom por causa disto: pré-edital ele informa, não sentencia.
       referencia: !state.config.dataProva,

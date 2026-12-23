@@ -38,7 +38,7 @@ function porGrupoHTML(grupos, regra, valores = null) {
   return `<p class="cd-sub">Por grupo <span class="muted small">(mínimo em branco usa o padrão; peso em branco vale 1)</span></p>
     <div class="cd-grupos cd-grupos-num"><div class="cd-grupo-linha cd-grupo-cab"><span></span><b>Mínimo</b><b>Peso</b></div>
     ${grupos.map((g) => `<div class="cd-grupo-linha"><span>${esc(g)}</span><input type="text" inputmode="numeric" maxlength="3" data-min-grupo="${esc(g)}" placeholder="${num(regra.minGrupo) || "%"}" value="${esc(String(min(g) ?? ""))}" aria-label="Mínimo de ${esc(g)}" /><input type="text" inputmode="decimal" maxlength="4" data-peso-grupo="${esc(g)}" placeholder="1" value="${esc(String(peso(g) ?? ""))}" aria-label="Peso de ${esc(g)}" /></div>`).join("")}</div>
-    <p class="muted small u-m-0">O mínimo elimina. O peso entra na nota ponderada do Acompanhamento; o mínimo geral é sobre o aproveitamento.</p>`;
+    <p class="muted small u-m-0">O mínimo do grupo elimina. Com pesos, o mínimo geral vale sobre a nota ponderada por eles; sem pesos, sobre o aproveitamento.</p>`;
 }
 function regraHTML(store, st, regra) {
   const grupos = store.gruposDisciplinas();
@@ -55,6 +55,11 @@ function regraHTML(store, st, regra) {
          <div class="cd-por-grupo">${porGrupoHTML(grupos, regra)}</div>`
       : `<p class="muted small u-m-0">Monte o edital primeiro para atribuir os grupos.</p>`}`;
 }
+
+// D3: o número e a duração valem para o formato escolhido; a outra aba do Simulado usa a prova importada.
+const fmtAjuda = (f) => f
+  ? `O “Formato da prova” do Simulado usa o número de questões e a duração em ${f === "ce" ? "Certo / errado" : "Múltipla escolha"}. Na outra aba, vale o tamanho da prova importada.`
+  : "Escolha o formato para o “Formato da prova” do Simulado saber em qual aba usar o número de questões e a duração.";
 
 export function abrirDadosConcurso(app, { motivo = "", foco = "", aoSalvar } = {}) {
   const { store } = app;
@@ -82,12 +87,17 @@ export function abrirDadosConcurso(app, { motivo = "", foco = "", aoSalvar } = {
         <div class="cd-campo"><span class="cd-rot" id="cd-prova-rot">Data da prova</span>
           <span class="cd-data">${campoEscolhaHTML({ acao: "cd-data", id: "cd-prova", rotulo: "Data da prova", texto: dataProva ? fmtData(dataProva) : "", vazio: "Ainda sem data", icone: "calendar-days", dados: { valor: dataProva } })}</span>
           <span class="muted small">Define a reta final e a contagem de dias.</span></div>
+        <div class="cd-campo"><span class="cd-rot" id="cd-fmt-rot">Formato da prova objetiva</span>
+          <span class="seg seg-sm cd-fmt" role="group" aria-labelledby="cd-fmt-rot">
+            <button type="button" data-cd-fmt="mc" class="${d.formatoProva === "mc" ? "on" : ""}" aria-pressed="${d.formatoProva === "mc"}">Múltipla escolha</button>
+            <button type="button" data-cd-fmt="ce" class="${d.formatoProva === "ce" ? "on" : ""}" aria-pressed="${d.formatoProva === "ce"}">Certo / errado</button>
+          </span></div>
         <div class="cd-linha2">
           <label class="cd-campo"><span class="cd-rot">Número de questões</span><input type="text" inputmode="numeric" maxlength="3" class="cd-num" id="cd-num-questoes" value="${num(d.numQuestoes)}" placeholder="Ex.: 100" autocomplete="off" /></label>
           <div class="cd-campo"><span class="cd-rot" id="cd-dur-rot">Duração</span>
             <span class="cd-dur" role="group" aria-labelledby="cd-dur-rot"><input type="text" inputmode="numeric" maxlength="2" class="cd-num" id="cd-dur-h" value="${num(durH)}" placeholder="4" aria-label="Horas" autocomplete="off" /><span>h</span><input type="text" inputmode="numeric" maxlength="2" class="cd-num" id="cd-dur-m" value="${num(durM)}" placeholder="30" aria-label="Minutos" autocomplete="off" /><span>min</span></span></div>
         </div>
-        <p class="muted small u-m-0">O “Formato da prova” do Simulado usa o número de questões e a duração.</p>
+        <p class="muted small u-m-0 cd-fmt-ajuda">${fmtAjuda(d.formatoProva)}</p>
       </div>
       <details class="ed-ajuda cd-regra" ${foco === "regra" ? "open" : ""}>
         <summary>Regra de aprovação${resumoRegra(regra) ? ` <span class="muted small">· ${esc(resumoRegra(regra))}</span>` : ""}</summary>
@@ -104,6 +114,14 @@ export function abrirDadosConcurso(app, { motivo = "", foco = "", aoSalvar } = {
       const alvo = (foco && (corpo.querySelector(FOCOS[foco] || `.cd-input[data-k="${foco}"]`))) || [...corpo.querySelectorAll(".cd-input:not([data-k=nome])")].find((i) => !i.value) || corpo.querySelector(".cd-input");
       if (foco && FOCOS[foco]) setTimeout(() => corpo.querySelector(FOCOS[foco])?.scrollIntoView({ block: "center" }), 80);
       if (alvo) alvo.setAttribute("data-autofocus", ""); // a janela põe o foco nele
+      let formatoProva = d.formatoProva || null;
+      corpo.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-cd-fmt]");
+        if (!b) return;
+        formatoProva = b.getAttribute("data-cd-fmt");
+        corpo.querySelectorAll("[data-cd-fmt]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); });
+        corpo.querySelector(".cd-fmt-ajuda").textContent = fmtAjuda(formatoProva);
+      });
       const porGrupoEl = corpo.querySelector(".cd-por-grupo");
       if (porGrupoEl) corpo.addEventListener("input", (ev) => {
         if (!ev.target.matches("[data-grupo-disc]")) return;
@@ -127,7 +145,7 @@ export function abrirDadosConcurso(app, { motivo = "", foco = "", aoSalvar } = {
         const hTxt = corpo.querySelector("#cd-dur-h").value.trim(), mTxt = corpo.querySelector("#cd-dur-m").value.trim();
         if ((hTxt && !/^\d{1,2}$/.test(hTxt)) || (mTxt && (!/^\d{1,2}$/.test(mTxt) || +mTxt > 59))) { const i = corpo.querySelector(hTxt && !/^\d{1,2}$/.test(hTxt) ? "#cd-dur-h" : "#cd-dur-m"); i.classList.add("is-error"); i.focus(); return toast("A duração vai em horas e minutos, com os minutos de 0 a 59.", "erro"); }
         const h = parseInt(hTxt, 10) || 0, m = parseInt(mTxt, 10) || 0;
-        v.numQuestoes = nq; v.duracaoMin = h * 60 + m || "";
+        v.numQuestoes = nq; v.duracaoMin = h * 60 + m || ""; v.formatoProva = formatoProva;
         store.atualizarConcurso(v);
         const dp = corpo.querySelector("#cd-prova").getAttribute("data-valor") || null;
         if (dp !== (store.get().config.dataProva || null)) store.setConfig({ dataProva: dp });

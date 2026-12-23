@@ -48,7 +48,7 @@ function graficoSimulados(lista) {
 }
 
 // F74 E6 (D-74m): o simulado pela regra de aprovação do concurso (janela Dados do concurso;
-// atalho em Configurações › Dados). Sem regra, nada. Mínimo geral sobre o aproveitamento; mínimo por grupo sobre as
+// atalho em Configurações › Dados). Sem regra, nada. Mínimo geral sobre o aproveitamento (com pesos, sobre a nota ponderada: D1); mínimo por grupo sobre as
 // disciplinas do simulado (só os feitos no app têm a divisão por disciplina).
 export function vereditoRegra(store, s) {
   const st = store.get();
@@ -60,10 +60,11 @@ export function vereditoRegra(store, s) {
   const pctDe = (a, e, t) => Math.round(((ceb ? a - (e || 0) : a) / t) * 100);
   const geral = ceb && s.total > 0 ? pctDe(s.acertos || 0, s.erros || 0, s.total) : s.aproveitamento;
   const falhas = [];
-  if (regra.minGeral != null && geral < regra.minGeral) falhas.push(`geral ${geral}% (mínimo ${regra.minGeral}%)`);
   let mediuGrupo = false;
   const medidos = new Set();
-  if (temGrupo && Array.isArray(s.porDisciplina)) {
+  const pcts = [];
+  const comPeso = store.temPesoRegra();
+  if ((temGrupo || comPeso) && Array.isArray(s.porDisciplina)) {
     // Pelo id da disciplina (renomear não perde o grupo); o nome fica de reserva para os registros antigos.
     const porId = new Map(st.disciplinas.map((d) => [d.id, d.grupo || null]));
     const porNome = new Map(st.disciplinas.map((d) => [d.nome, d.grupo || null]));
@@ -75,17 +76,24 @@ export function vereditoRegra(store, s) {
       const x = acc.get(g); x.a += d.acertos || 0; x.e += d.erros || 0; x.t += d.total;
     }
     for (const [g, x] of acc) {
-      const min = store.minimoDoGrupo(g);
-      if (min == null) continue;
-      mediuGrupo = true; medidos.add(g);
       const pct = pctDe(x.a, x.e, x.t);
+      pcts.push({ grupo: g, pct });
+      const min = store.minimoDoGrupo(g);
+      if (min == null || !temGrupo) continue;
+      mediuGrupo = true; medidos.add(g);
       if (pct < min) falhas.push(`${g} ${pct}% (mínimo ${min}%)`);
     }
   }
+  // D1: com pesos, o mínimo geral é sobre a nota ponderada. Sem a nota por grupo (externo), não dá para ponderar.
+  const pond = comPeso ? store.ponderarGrupos(pcts) : null;
+  const semPonderar = comPeso && pond == null && regra.minGeral != null;
+  const notaGeral = pond != null ? pond : geral;
+  if (regra.minGeral != null && !semPonderar && notaGeral < regra.minGeral) falhas.unshift(`${pond != null ? "nota ponderada" : "geral"} ${notaGeral}% (mínimo ${regra.minGeral}%)`);
   if (regra.minGeral == null && !mediuGrupo) return null;
   if (falhas.length) return { ok: false, texto: "Reprovado na regra", det: "Abaixo do mínimo: " + falhas.join("; ") + "." };
   // Simulado parcial: grupo da regra que não caiu nele não foi medido. Não dá para dizer «aprovado na regra».
   const fora = temGrupo ? store.gruposDisciplinas().filter((g) => store.minimoDoGrupo(g) != null && !medidos.has(g)) : [];
+  if (semPonderar) return { ok: null, texto: "Regra em parte", det: `Sem a nota por grupo, não deu para ponderar pelos pesos: o mínimo geral (${regra.minGeral}%) não foi medido.${mediuGrupo ? " Os grupos medidos atingiram o mínimo." : ""}` };
   if (fora.length) return { ok: null, texto: "Regra em parte", det: `Acima do mínimo ${regra.minGeral != null ? "geral e " : ""}nos grupos que caíram neste simulado. Fora dele: ${fora.join(", ")}.` };
   return { ok: true, texto: "Aprovado na regra", det: mediuGrupo ? "Acima do mínimo geral e do mínimo de cada grupo." : "Acima do mínimo geral." };
 }

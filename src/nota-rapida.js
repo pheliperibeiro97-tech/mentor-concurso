@@ -32,7 +32,10 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   const leitor = leitorAberto();
   const pagMat = leitor ? store.paginaCadernoDoMaterial(leitor.docId) : null;
   const rPagMat = pagMat ? st.resumos.find((r) => r.id === pagMat) : null;
-  let destino = leitor ? "material" : "nova";
+  // D2 (usuário, 23/12/2026): com o leitor aberto, vale a última escolha feita no leitor; na primeira vez, a nota
+  // fica com o material. Fora do leitor, «Página nova» (o caminho de sempre).
+  const ultimo = st.config.notaRapidaDestinoLeitor;
+  let destino = !leitor ? "nova" : ultimo === "nova" || (ultimo === "pagmat" && rPagMat) ? ultimo : "material";
   let cadernoId = st.config.notaRapidaCaderno && store.cadernos().some((c) => c.id === st.config.notaRapidaCaderno) ? st.config.notaRapidaCaderno : entrada.id;
   let topId = topicoId || "";
   const nomeCad = () => (store.cadernos().find((c) => c.id === cadernoId) || entrada).nome;
@@ -84,6 +87,7 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   const guardar = () => {
     const texto = ta.value.trim();
     if (!texto) { toast("Escreva algo na nota.", "erro"); ta.focus(); return; }
+    if (leitor && destino !== st.config.notaRapidaDestinoLeitor) store.setConfig({ notaRapidaDestinoLeitor: destino });
     if (destino === "material" && leitor) {
       const n = leitor.guardarNota ? leitor.guardarNota(texto) : store.addNotaMaterial({ docId: leitor.docId, pagina: leitor.pagina, texto });
       fechar();

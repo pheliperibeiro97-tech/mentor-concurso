@@ -91,6 +91,25 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
     await p.keyboard.press("Control+Enter"); await esperar(p, 600);
     s = await ev(p, (id) => ({ n: window.app.store.notasDoMaterial(id).length, res: window.app.store.get().resumos.length }), D.id);
     ok(T("Alt+N guarda com o material"), s.n === 2 && s.res === nRes0, JSON.stringify(s));
+    // D2: escolher «Página nova» no leitor fica lembrado na próxima vez; voltar a «Nota da pág.» também.
+    await p.locator(".leitor-texto").click(); await esperar(p, 200);
+    await p.keyboard.press("Alt+KeyN"); await esperar(p, 600);
+    await p.locator(".nota-destino button", { hasText: "Página nova" }).click(); await esperar(p, 200);
+    await p.locator("#nota-texto").fill("Nota D2 sintética"); await p.keyboard.press("Control+Enter"); await esperar(p, 600);
+    await p.locator(".leitor-texto").click(); await esperar(p, 200);
+    await p.keyboard.press("Alt+KeyN"); await esperar(p, 600);
+    let d2 = await ev(p, () => document.querySelector(".nota-destino button.on")?.textContent.trim() || "");
+    ok(T("D2: o Alt+N no leitor lembra a última escolha («Página nova»)"), d2 === "Página nova", d2);
+    await p.locator(".nota-destino button", { hasText: "Nota da pág." }).click(); await esperar(p, 200);
+    await p.locator("#nota-texto").fill("Nota D2 de volta ao material"); await p.keyboard.press("Control+Enter"); await esperar(p, 600);
+    await p.locator(".leitor-texto").click(); await esperar(p, 200);
+    await p.keyboard.press("Alt+KeyN"); await esperar(p, 600);
+    d2 = await ev(p, () => document.querySelector(".nota-destino button.on")?.textContent.trim() || "");
+    ok(T("D2: feita no material, a próxima começa no material"), d2.startsWith("Nota da pág."), d2);
+    await p.keyboard.press("Escape"); await esperar(p, 300);
+    // Desfaz o que o D2 criou, para as contagens seguintes continuarem as de antes.
+    await ev(p, (id) => { const st = window.app.store; const n = st.notasDoMaterial(id).find((x) => x.texto === "Nota D2 de volta ao material"); if (n) st.removerNotaMaterial(n.id);
+      const r = st.get().resumos.find((x) => /Nota D2 sintética/.test(x.titulo || "") || /Nota D2 sintética/.test(x.conteudoHTML || "")); if (r) st.removerResumo ? st.removerResumo(r.id) : null; }, D.id);
   }
 
   // Juntar a nota antiga: duas perguntas; não apagar.

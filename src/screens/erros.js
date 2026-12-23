@@ -667,16 +667,26 @@ function abrirAnaliseErros(app, lista) {
   const nomeTop = (id) => { const t = id ? st.topicos.find((x) => x.id === id) : null; const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null; return { topico: t ? t.nome : "", disciplina: d ? d.nome : "" }; };
   const curto = (x, n) => { const t = String(x || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
   // Auditoria F74 (defeito 6): os mais recentes primeiro, qualquer que seja a ordem da tela.
-  const recentes = [...lista].sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+  // D4 (usuário, 23/12/2026): os erros repetidos vêm antes (são o padrão que mais pesa) e com enunciado de até
+  // 1.000 caracteres; os demais, 400. A lista inteira vai resumida em números (por disciplina, tópico e motivo).
+  const recentes = [...lista].sort((a, b) => ((b.vezes || 1) > 1) - ((a.vezes || 1) > 1) || String(b.data || "").localeCompare(String(a.data || "")));
+  const conta = (f) => { const m = new Map(); for (const e of lista) { const k = f(e); if (k) m.set(k, (m.get(k) || 0) + 1); } return Object.fromEntries([...m].sort((a, b) => b[1] - a[1]).slice(0, 30)); };
+  const resumo = {
+    totalErros: lista.length,
+    repetidos: lista.filter((e) => (e.vezes || 1) > 1).length,
+    porDisciplina: conta((e) => nomeTop(e.topicoId || (e.questao && e.questao.topicoId)).disciplina || "Sem disciplina"),
+    porTopico: conta((e) => nomeTop(e.topicoId || (e.questao && e.questao.topicoId)).topico || "Sem tópico"),
+    porMotivo: conta((e) => e.motivoErro || "sem motivo"),
+  };
   const dados = recentes.slice(0, 80).map((e) => {
     const q = e.questao || null;
     // Auditoria externa (X1): a questão C/E guarda o gabarito como alternativas ["Certo","Errado"] + índice.
     const certo = q ? ((q.alternativas || [])[q.gabarito] || (q.formato === "ce" ? (q.gabarito === 0 ? "Certo" : "Errado") : "")) : e.correto || "";
-    return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
+    return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, (e.vezes || 1) > 1 ? 1000 : 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
   });
   // A análise guardada vale para o MESMO conjunto de erros (chave pelo conteúdo, não pelo tamanho do texto).
   const chave = (() => { const t = JSON.stringify(dados); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + ":" + dados.length; })();
-  const deQuantos = lista.length > dados.length ? `os ${dados.length} mais recentes dos ${lista.length} erros` : plural(dados.length, "erro", "erros");
+  const deQuantos = lista.length > dados.length ? `${lista.length} erros (os números de todos; o texto de ${dados.length}, os repetidos e os mais recentes)` : plural(dados.length, "erro", "erros");
   const corpoRes = (t) => `<div class="erros-analise">${md(t)}</div><div class="erros-analise-pe"><p class="muted small u-m-0">Análise de ${deQuantos} do filtro atual.</p><button type="button" class="btn btn-ghost btn-sm" data-ea-refazer>${icone("refresh-cw")} Refazer a análise</button></div>`;
   const carregando = `<p class="muted small" data-ea>${icone("sparkles")} O Mentor está lendo ${deQuantos}…</p>`;
   abrirJanela({
@@ -686,7 +696,7 @@ function abrirAnaliseErros(app, lista) {
     aoMontar: (ov) => {
       const alvo = ov.querySelector(".mm-corpo") || ov;
       const rodar = () => iaNaJanela(alvo, async () => {
-        const t = await analisarErros(st.config, { erros: dados });
+        const t = await analisarErros(st.config, { erros: dados, resumo });
         ultimaAnalise = { chave, texto: t };
         if (alvo.isConnected) alvo.innerHTML = corpoRes(t);
       }, { carregando });

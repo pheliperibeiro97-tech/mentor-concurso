@@ -108,6 +108,8 @@ for (const cfg of CFGS) {
   await bt.click(); await esperar(p, 1200);
   { const txt = globalThis.__analiseTxt || ""; const i = txt.indexOf("Afirmação sintética X1"); const trecho = i >= 0 ? txt.slice(i, i + 260) : "";
     ok(T("análise dos erros: a C/E de gabarito Certo vai com certo «Certo» e marcou «Errado»"), /"certo":"Certo"/.test(trecho) && /"marcou":"Errado"/.test(trecho), trecho.slice(0, 200) || "(não achei a questão no pedido)"); }
+  { const txt = globalThis.__analiseTxt || "";
+    ok(T("D4: a análise leva o resumo da lista inteira (total, por disciplina e por motivo)"), /RESUMO DA LISTA INTEIRA/.test(txt) && /"totalErros":\d+/.test(txt) && /"porMotivo"/.test(txt), txt.slice(0, 160)); }
   ok(T("a análise do Mentor aparece"), await ev(p, () => /Padrões/.test(document.querySelector(".mm-overlay .erros-analise")?.textContent || "")));
   await foto(p, cfg, "erros-analise");
   await p.keyboard.press("Escape"); await esperar(p, 400);

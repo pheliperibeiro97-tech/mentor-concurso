@@ -45,7 +45,9 @@ for (const cfg of CFGS) {
   }, cfg.tema);
   await esperar(p, 800);
   // Lê também as chaves por-concurso (acessores não enumeráveis: dataProva, metas, retaDias…).
-  const snap = () => p.evaluate(() => { const c = window.app.store.get().config; return JSON.parse(JSON.stringify(Object.fromEntries(Object.getOwnPropertyNames(c).map((k) => [k, c[k]])))); });
+  const snap = () => p.evaluate(() => { const c = window.app.store.get().config; const o = JSON.parse(JSON.stringify(Object.fromEntries(Object.getOwnPropertyNames(c).map((k) => [k, c[k]]))));
+    // «ultimoDiario» é gravado pelo próprio app ao abrir, se o horário do aviso já passou: depende da hora do relógio, não do ajuste.
+    if (o.notificacoes) delete o.notificacoes.ultimoDiario; return o; });
   const aba = async (a) => { await p.evaluate((x) => window.app.navigate("config", { aba: x }), a); await esperar(p, 700); };
   const foto = async (nome) => { if (!SAIDA) return; await p.screenshot({ path: path.join(SAIDA, `${cfg.n}-${nome}.png`) }); };
 

@@ -203,11 +203,11 @@ function riscoGrupoHTML(d) {
         ? `<b>${esc(pior.grupo)}</b> está <b>${pior.gap} ${pior.gap === 1 ? "ponto" : "pontos"}</b> abaixo do mínimo. É o que decide a aprovação antes da média.`
         : `${abaixo.length} grupos estão abaixo do mínimo. O mais distante é <b>${esc(pior.grupo)}</b>, a <b>${pior.gap} pontos</b>: comece por ele.`;
   } else if (d.geralAbaixo) {
-    frase = `Nenhum grupo abaixo do mínimo, mas a média geral (${d.geral.pct}%) ainda não alcança os ${d.regra.minGeral}%.`;
+    frase = `Nenhum grupo abaixo do mínimo, mas a ${d.notaGeralPonderada ? "nota ponderada" : "média geral"} (${d.notaGeral}%) ainda não alcança os ${d.regra.minGeral}%.`;
   } else if (d.grupos.every((g) => !g.suficiente)) {
     frase = `Ainda sem questões suficientes para medir os grupos.`;
   } else {
-    frase = `Nenhum grupo abaixo do mínimo${d.regra.minGeral != null && d.geral.suficiente ? ` e a média geral (${d.geral.pct}%) atende aos ${d.regra.minGeral}%` : ""}.`;
+    frase = `Nenhum grupo abaixo do mínimo${d.regra.minGeral != null && d.notaGeralSuficiente ? ` e a ${d.notaGeralPonderada ? "nota ponderada" : "média geral"} (${d.notaGeral}%) atende aos ${d.regra.minGeral}%` : ""}.`;
   }
   const ressalva = semAmostra.length && !d.grupos.every((g) => !g.suficiente)
     ? ` <span class="muted">${semAmostra.length === 1 ? "Um grupo ainda não tem" : `${semAmostra.length} grupos ainda não têm`} questões suficientes para medir.</span>`

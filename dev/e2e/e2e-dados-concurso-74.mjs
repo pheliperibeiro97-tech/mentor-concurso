@@ -99,6 +99,34 @@ for (const cfg of CFGS) {
     ok(T("Acompanhamento: «Definir a data» abre a janela no campo da data"), await ev(p, () => !!document.querySelector(".mm-corpo #cd-prova")));
     await p.keyboard.press("Escape"); await esperar(p, 300);
   } else ok(T("Acompanhamento: «Definir a data» aparece sem data de prova"), false);
+  // ---------- D3: o formato da prova objetiva ----------
+  await abrirPeloTopo(p);
+  await p.locator('.mm-corpo [data-cd-fmt="ce"]').click(); await esperar(p, 200);
+  const aj = await ev(p, () => document.querySelector(".mm-corpo .cd-fmt-ajuda")?.textContent || "");
+  await p.locator('.mm-corpo [data-action="cd-salvar"]').click(); await esperar(p, 800);
+  ok(T("D3: «Formato da prova objetiva» grava Certo / errado e explica a outra aba"), (await ev(p, () => window.app.store.get().concurso.formatoProva)) === "ce" && /Certo \/ errado/.test(aj) && /outra aba/.test(aj), aj);
+  await ir(p, "simulados");
+  const cardMc = await ev(p, () => [...document.querySelectorAll(".sim-escolha")].find((c) => /Formato da prova/.test(c.textContent))?.innerText.replace(/\s+/g, " ") || "");
+  ok(T("D3: na aba Múltipla escolha, o número da prova C/E não vale (usa a reserva)"), !/como a sua prova|a sua prova tem 40/.test(cardMc), cardMc.slice(0, 200));
+
+  // ---------- D1: com pesos, o mínimo geral é sobre a nota ponderada ----------
+  const d1 = await ev(p, async () => {
+    const st = window.app.store; const ds = st.get().disciplinas;
+    ds[0].grupo = "Grupo A"; ds[1].grupo = "Grupo B";
+    st.setRegraAprovacao({ minGeral: 60, minGrupo: "", pesoPorGrupo: { "Grupo A": 3, "Grupo B": 1 } });
+    const m = await import("/src/screens/simulados.js");
+    const sim = (a1, a2) => ({ formato: "mc", origem: "app", total: 20, acertos: a1 + a2, erros: 20 - a1 - a2, aproveitamento: Math.round(((a1 + a2) / 20) * 100),
+      porDisciplina: [{ disciplinaId: ds[0].id, nome: ds[0].nome, acertos: a1, erros: 10 - a1, total: 10 }, { disciplinaId: ds[1].id, nome: ds[1].nome, acertos: a2, erros: 10 - a2, total: 10 }] });
+    const baixo = m.vereditoRegra(st, sim(4, 9)); // aproveitamento 65%, ponderada (40×3 + 90)/4 = 53%
+    const alto = m.vereditoRegra(st, sim(7, 5));  // aproveitamento 60%, ponderada (70×3 + 50)/4 = 65%
+    const ext = m.vereditoRegra(st, { formato: "mc", origem: "externo", total: 20, acertos: 15, aproveitamento: 75 });
+    const dg = st.desempenhoPorGrupo();
+    return { baixo, alto, ext, pond: dg.notaGeralPonderada };
+  });
+  ok(T("D1: aproveitamento 65% mas ponderada 53% → reprovado pela nota ponderada"), d1.baixo && d1.baixo.ok === false && /nota ponderada 53%/.test(d1.baixo.det), JSON.stringify(d1.baixo));
+  ok(T("D1: aproveitamento 60% e ponderada 65% → aprovado"), d1.alto && d1.alto.ok === true, JSON.stringify(d1.alto));
+  ok(T("D1: externo sem nota por grupo não é ponderável → Regra em parte"), d1.ext && d1.ext.ok === null && /ponderar/.test(d1.ext.det), JSON.stringify(d1.ext));
+  ok(T("D1: o Acompanhamento também passa a medir pela ponderada"), d1.pond === true, JSON.stringify(d1));
   ok(T("sem erro de página"), erros.length === 0, erros.join(" | "));
   await ctx.close();
 }
