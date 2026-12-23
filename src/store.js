@@ -90,6 +90,7 @@ import { limparRuidoDePaginas, detectarEstrutura, montarEstruturaDeTopicos, acha
 import { buscarNoGuia, perguntaSobreApp } from "./guia.js";
 import { consolidarCitadasEm } from "./citacoes.js";
 import { separarRelatorioLegado } from "./relatorio-resumo.js";
+import { montarBlocoGrifos, contarBloco, porBlocoNaPagina, acharBloco, textoDeHTML } from "./grifos-caderno.js";
 
 function defaultState() {
   return {
@@ -10509,6 +10510,119 @@ export const store = {
   },
   anotacoesDoDoc(docId) {
     return (state.anotacoes || []).filter((a) => a.docId === docId);
+  },
+  // ---- F74 E3 (D-74a): NOTA DA PÁGINA é do material, não uma página do Caderno ----
+  // `state.notasMaterial` (do perfil, sincroniza item a item pelo id): { id, docId, pagina, texto,
+  // criadoEm, editadoEm, legadoId? }. Coleção própria, e não um grifo sem trecho, porque um aparelho
+  // com versão anterior lê `anotacao.citacao` sem conferir e quebraria com um grifo sem citação.
+  _notasMaterial() {
+    const p = perfilAtivo();
+    if (p && !Array.isArray(p.notasMaterial)) { p.notasMaterial = []; definirAcessor("notasMaterial"); }
+    if (!Array.isArray(state.notasMaterial)) state.notasMaterial = [];
+    return state.notasMaterial;
+  },
+  notasDoMaterial(docId) {
+    return (Array.isArray(state.notasMaterial) ? state.notasMaterial : []).filter((n) => n.docId === docId);
+  },
+  addNotaMaterial({ docId, pagina, texto }) {
+    const t = String(texto || "").replace(/\r/g, "").trim().slice(0, 8000);
+    if (!t || !docId) return null;
+    const n = { id: uid("nmat"), docId, pagina: Number(pagina) || null, texto: t, criadoEm: nowISO() };
+    this._notasMaterial().push(n);
+    commit();
+    return n;
+  },
+  editarNotaMaterial(id, texto) {
+    const n = this._notasMaterial().find((x) => x.id === id);
+    if (!n) return null;
+    const t = String(texto || "").replace(/\r/g, "").trim().slice(0, 8000);
+    if (!t) { this.removerNotaMaterial(id); return null; }
+    if (t !== n.texto) { n.texto = t; n.editadoEm = nowISO(); commit(); }
+    return n;
+  },
+  removerNotaMaterial(id) {
+    const lista = this._notasMaterial();
+    const i = lista.findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const [n] = lista.splice(i, 1);
+    commit();
+    return n;
+  },
+  restaurarNotaMaterial(n) {
+    if (!n || !n.id) return;
+    const lista = this._notasMaterial();
+    if (!lista.some((x) => x.id === n.id)) { lista.push(n); commit(); }
+  },
+  // Notas de página ANTIGAS (antes da F74): páginas do Caderno com origem «nota-rapida» do leitor.
+  // As novas levam docId; as mais antigas só o título «<material> (pág. N)». As já juntadas ao
+  // material (`origem.juntadaEm`) não contam: viraram nota do material e não aparecem em dobro.
+  notasAntigasDoMaterial(docId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return [];
+    const prefixo = `${d.titulo} (pág. `;
+    return (state.resumos || []).map((r) => {
+      const o = r.origem || {};
+      if (o.tipo !== "nota-rapida" || o.juntadaEm) return null;
+      if (o.docId) return o.docId === docId ? { r, pagina: Number(o.pagina) || null } : null;
+      if (o.tela !== "leitor" || !String(r.titulo || "").startsWith(prefixo)) return null;
+      const m = String(r.titulo).slice(prefixo.length).match(/^(\d+)\)$/);
+      return m ? { r, pagina: Number(m[1]) } : null;
+    }).filter(Boolean);
+  },
+  // Migração opcional (com pergunta na tela): as notas antigas deste material viram notas do
+  // material. NADA é apagado: a página antiga só ganha `origem.juntadaEm` (some da conta de
+  // notas antigas); quem apaga as páginas soltas é o aluno, se quiser, numa segunda pergunta.
+  juntarNotasAntigas(docId) {
+    const antigas = this.notasAntigasDoMaterial(docId);
+    if (!antigas.length) return { n: 0, paginas: [] };
+    const lista = this._notasMaterial();
+    const agora = nowISO();
+    for (const { r, pagina } of antigas) {
+      const texto = textoDeHTML(r.conteudoHTML || "") || String(r.titulo || "");
+      if (!lista.some((x) => x.legadoId === r.id)) lista.push({ id: uid("nmat"), docId, pagina, texto: texto.slice(0, 8000), criadoEm: r.data || agora, legadoId: r.id });
+      r.origem = { ...(r.origem || {}), juntadaEm: agora };
+    }
+    commit();
+    return { n: antigas.length, paginas: antigas.map((x) => x.r.id) };
+  },
+  // ---- F74 E3: vínculo do material com UMA página do Caderno (D-74b) ----
+  paginaCadernoDoMaterial(docId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const id = d && d.paginaCadernoId;
+    return id && (state.resumos || []).find((r) => r.id === id) ? id : null;
+  },
+  vincularPaginaCaderno(docId, resumoId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return;
+    d.paginaCadernoId = resumoId || null;
+    commit();
+  },
+  // Monta o bloco e o põe na página: `destino` = { resumoId } (página que existe) ou
+  // { cadernoId } (página nova). Devolve { resumoId, trocou, grifos, notas } ou null.
+  levarGrifosAoCaderno(docId, { destino = {}, filtro = { cor: "todas", comNotas: true }, quando = "" } = {}) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return null;
+    const grifos = this.anotacoesDoDoc(docId);
+    const notas = [...this.notasDoMaterial(docId), ...this.notasAntigasDoMaterial(docId).map(({ r, pagina }) => ({ pagina, texto: textoDeHTML(r.conteudoHTML || "") }))];
+    const bloco = montarBlocoGrifos({ docId, titulo: d.titulo, grifos, notas, filtro, quando });
+    const conta = contarBloco({ grifos, notas, filtro });
+    let r = destino.resumoId ? (state.resumos || []).find((x) => x.id === destino.resumoId) : null;
+    let trocou = false;
+    if (r) {
+      const res = porBlocoNaPagina(r.conteudoHTML || "", docId, bloco);
+      trocou = res.trocou;
+      this.editarResumo(r.id, { conteudoHTML: res.html });
+    } else {
+      const top = d.topicoId || ((d.topicoIds || [])[0]) || null;
+      const cad = destino.cadernoId && (state.cadernos || []).some((x) => x.id === destino.cadernoId) ? destino.cadernoId : this.garantirCaixaEntrada().id;
+      r = this.addResumo({ topicoId: top, titulo: `Grifos e notas: ${d.titulo}`.slice(0, 140), conteudoHTML: bloco + "<p><br></p>", cadernoId: cad, origem: { tipo: "grifos-material", docId } });
+    }
+    if (d.paginaCadernoId !== r.id) { d.paginaCadernoId = r.id; commit(); }
+    return { resumoId: r.id, trocou, ...conta };
+  },
+  paginaTemBlocoDoMaterial(resumoId, docId) {
+    const r = (state.resumos || []).find((x) => x.id === resumoId);
+    return !!(r && acharBloco(r.conteudoHTML || "", docId));
   },
   // Confere as âncoras de uma página com o texto de HOJE: a que mudou de lugar é atualizada; a
   // que não foi achada com segurança fica "revalidar" (aparece na lista, não é pintada).

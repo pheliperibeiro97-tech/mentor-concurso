@@ -9,7 +9,7 @@ import { nomeTopico } from "./pickers.js";
 // Barra superior do LEITOR (F1a): lei atual, "ir para artigo", continuar, progresso e estatísticas.
 // Impressão dos grifos da lei (agrupados por artigo, na ordem), reutilizando o helper global.
 function imprimirGrifosLeiHTML(store, arts, norma) {
-  const CORNOME = { amarelo: "palavras-chave", azul: "prazos e valores", vermelho: "restritivas", verde: "livre", roxo: "livre", laranja: "livre", comentario: "comentário" };
+  const CORNOME = { amarelo: "Importante", azul: "prazos e valores", vermelho: "Cai em prova", verde: "Entendi / revisar", roxo: "livre", laranja: "livre", comentario: "comentário" }; // F74 E3 (D-74c): os nomes de marcacao.js
   let html = `<h2 style="margin:0 0 8px">${esc(nomeAmigavelLei(norma))}. Grifos e comentários</h2>`, algo = false;
   for (const i of arts) {
     const ms = store.marcasDe("indicacao", i.id);

@@ -11759,3 +11759,36 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
 .doc-sel-74 .doc-sel-del { color: var(--danger); }
 .doc-barra-74 { margin-top: 4px; }
 @media (pointer: coarse) { .doc-chip-grifos { height: 36px; padding: 0 12px; border-radius: 18px; } }
+
+/* ---------- F74 E3: Nota × Caderno ---------- */
+/* Bloco «Grifos e notas» levado ao Caderno (grifos-caderno.js). */
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos > h3 { margin: 0 0 2px; font-size: 1.05em; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos > h4 { margin: 14px 0 6px; font-size: .95em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos .rt-grifos-meta { margin: 0 0 8px; color: var(--text-3); }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos blockquote.rt-callout { margin: 6px 0; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos blockquote.rt-callout > p { margin: 2px 0; }
+:is(.rt-editor, .resumo-corpo, .cad-editor) .rt-grifos > h4 .rt-doc-link { font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+/* Notas da página no painel do leitor. */
+.nota-pag-lista { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nota-pag-item { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 8px; background: var(--surface); }
+.nota-pag-item.is-editando { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.nota-pag-txt { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+.nota-pag-txt p { margin: 0 0 4px; } .nota-pag-txt p:last-child { margin: 0; }
+.nota-pag-acoes { display: flex; gap: 12px; margin-top: 4px; font-size: var(--fs-xs); }
+.leitor-nota-bts { display: flex; gap: 6px; flex-wrap: wrap; }
+.leitor-antigas { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--primary-soft); color: var(--text-2); }
+.leitor-antigas .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--primary-d); }
+.leitor-antigas span { flex: 1 1 180px; }
+.lr-antigas { margin: 0 16px 8px; }
+.lr-levar { white-space: nowrap; }
+@media (max-width: 560px) { .lr-levar > span { display: none; } .lr-levar { width: var(--ed-ctl-h); padding: 0; justify-content: center; } }
+/* Nota rápida: onde guardar e os campos de escolha (sem <select>). */
+.nota-destino { display: inline-flex; margin: 0 0 4px; }
+.nota-destino-ajuda { margin: 0 0 8px; }
+.nota-campos { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; margin-top: 10px; }
+.nota-campos .campo-escolha { width: 100%; justify-content: space-between; }
+/* Faixa da página que recebeu grifos. */
+.cad-faixa-grifos { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 8px 0 4px; padding: 8px 12px; border-radius: 10px; background: var(--primary-soft); font-size: var(--fs-sm); color: var(--text-2); }
+.cad-faixa-grifos-txt { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 260px; }
+.cad-faixa-grifos-txt .ico { width: 15px; height: 15px; color: var(--primary-d); flex: none; }

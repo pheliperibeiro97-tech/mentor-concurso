@@ -15,6 +15,7 @@ import { esc } from "../util.js";
 import { icone } from "../icones.js";
 import { toolbarHTML, ligarEditor, htmlDoEditor } from "../editor-rico.js";
 import { sanitize, previaTexto } from "./resumos.js";
+import { materiaisComBloco } from "../grifos-caderno.js";
 
 const CHAVE_ABERTOS = "mentor_caderno_abertos_v1";
 let paginaSel = null; // id do resumo aberto
@@ -123,6 +124,20 @@ function comoFoiFeitoHTML(r) {
   </details>`;
 }
 
+// F74 E3 (item 8 do §1): página que recebeu grifos de um material. O Mentor sugere organizar em
+// resumo (só abre o Estúdio com esta página como fonte; nada roda sem o clique) e leva aos grifos.
+function faixaGrifosHTML(st, r) {
+  const ids = materiaisComBloco(r && r.conteudoHTML).filter((id) => (st.documentos || []).some((d) => d.id === id));
+  if (!ids.length) return "";
+  const d = st.documentos.find((x) => x.id === ids[0]);
+  const nome = ids.length === 1 ? `“${esc(d.titulo.length > 70 ? d.titulo.slice(0, 68) + "…" : d.titulo)}”` : `${ids.length} materiais`;
+  return `<div class="cad-faixa-grifos" role="note">
+      <span class="cad-faixa-grifos-txt">${icone("highlighter")} Esta página tem os grifos e as notas de ${nome}. Quer que eu organize em um resumo?</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="cad-grifos-organizar">${icone("sparkles")} Organizar em resumo</button>
+      <button type="button" class="lnk small" data-action="cad-grifos-abrir" data-doc="${esc(ids[0])}">Ver no material</button>
+    </div>`;
+}
+
 function paginaHTML(st, r, podeCompletar = false) {
   if (!r) {
     return `<div class="cad-pag-vazia">
@@ -163,6 +178,7 @@ function paginaHTML(st, r, podeCompletar = false) {
       <button type="button" class="cad-chip-vinc${top || disc ? "" : " vazio"}" data-action="cad-vincular" ${top ? `data-tip="${esc((disc ? disc.nome + " · " : "") + top.nome)}"` : ""}>${icone("tag")} <span class="cad-chip-txt">${top ? esc((disc ? disc.nome + " · " : "") + nomeTopicoCurto(top.nome)) : disc ? esc(disc.nome) : "Vincular a um tópico"}</span></button>
       ${selo}
     </div>
+    ${faixaGrifosHTML(st, r)}
     <div class="cad-aux">${indiceHTML()}${comoFoiFeitoHTML(r)}</div>
     ${toolbarHTML({ arquivo: true })}
     <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
@@ -212,20 +228,26 @@ export function renderCaderno(cont, app) {
     const salvoEl = cont.querySelector("[data-cad-salvo]");
     let tm = null;
     let indice = { atualizar() {} };
+    // F74 E3: o que este editor sabe da página. Uma janela por cima (o leitor com «Levar ao Caderno», a
+    // nota rápida com «Página do material») pode gravar na MESMA página enquanto o redesenho espera: ao
+    // voltar o foco, o editor recarrega antes de o aluno digitar, senão gravaria a versão antiga por cima.
+    const daLoja = () => ((store.get().resumos || []).find((x) => x.id === r.id) || {}).conteudoHTML || "";
+    let conhecido = daLoja();
     const salvar = () => {
       clearTimeout(tm);
       tm = setTimeout(() => {
         indice.atualizar(); // o índice acompanha o texto (títulos e blocos novos ou apagados)
         store.editarResumo(r.id, { titulo: tit.value.trim() || "Sem título", conteudoHTML: sanitize(htmlDoEditor(ed)) });
+        conhecido = daLoja();
         if (salvoEl) salvoEl.innerHTML = salvoHTML(new Date().toISOString());
       }, 600);
       if (salvoEl) salvoEl.innerHTML = `<span class="cad-salvando">Salvando…</span>`;
     };
     // Etapa 4 (M5): o chip abre o leitor do material; excluído, avisa e a página continua aberta.
-    const abrirMaterial = (docId) => {
+    const abrirMaterial = (docId, pagina = null) => {
       if (!store.get().documentos.some((d) => d.id === docId)) return toast("Este material foi excluído.", "erro");
       pendentePagina.descarregar();
-      import("../leitor.js").then(({ abrirLeitor }) => abrirLeitor(app, docId));
+      import("../leitor.js").then(({ abrirLeitor }) => abrirLeitor(app, docId, pagina || null));
     };
     const tituloDoc = (docId) => { const d = store.get().documentos.find((x) => x.id === docId); return d ? d.titulo : null; };
     // B4: clicar no atalho do material abre um menu: ler e anotar, ou gerar a partir dele (o seletor já vem com
@@ -375,12 +397,16 @@ export function renderCaderno(cont, app) {
     let aGravar = null;
     // Gravação fora do temporizador (focusout ou ação do menu): o indicador também volta a
     // «Salvo às…»; senão ficava em «Salvando…» (ex.: abrir o menu e cancelar).
-    const gravarAgora = () => { if (!aGravar) return; const g = aGravar; aGravar = null; store.editarResumo(r.id, g); if (salvoEl && salvoEl.isConnected) salvoEl.innerHTML = salvoHTML(new Date().toISOString()); };
+    const gravarAgora = () => { if (!aGravar) return; const g = aGravar; aGravar = null; store.editarResumo(r.id, g); conhecido = daLoja(); if (salvoEl && salvoEl.isConnected) salvoEl.innerHTML = salvoHTML(new Date().toISOString()); };
     cont.querySelector(".cad-pagina").addEventListener("focusout", () => {
       if (!tm) return;
       clearTimeout(tm); tm = null;
       aGravar = { titulo: tit.value.trim() || "Sem título", conteudoHTML: sanitize(htmlDoEditor(ed)) };
       setTimeout(gravarAgora, 0);
+    });
+    cont.querySelector(".cad-pagina").addEventListener("focusin", () => {
+      if (tm || aGravar || daLoja() === conhecido) return;
+      setTimeout(() => { app.refresh(); document.querySelector("[data-cad-editor]")?.focus({ preventScroll: true }); }, 0);
     });
     pendentePagina = {
       descarregar() { if (tm) { clearTimeout(tm); tm = null; aGravar = { titulo: tit.value.trim() || "Sem título", conteudoHTML: sanitize(htmlDoEditor(ed)) }; } gravarAgora(); },
@@ -452,6 +478,20 @@ export function renderCaderno(cont, app) {
       const docsPag = r ? docsDaPagina(store.get(), r) : [];
       const pre = docsPag.length === 1 ? { docId: docsPag[0] } : docsPag.length > 1 ? { varias: true, preSel: docsPag.map((id) => "doc:" + id) } : {};
       abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", escolherTipo: true, cadernoId: cadAtual() || "", ...pre });
+    },
+    // F74 E3: «Organizar em resumo» a página que recebeu os grifos (o Estúdio já com ela como fonte).
+    "cad-grifos-organizar": async () => {
+      if (!r) return;
+      pendentePagina.descarregar();
+      const { abrirSeletorEscopo } = await import("./seletor-escopo.js");
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Organizar os grifos em resumo", varias: true, preSel: ["res:" + r.id], cadernoId: r.cadernoId || cadAtual() || "" });
+    },
+    "cad-grifos-abrir": async (el) => {
+      const id = el.getAttribute("data-doc");
+      if (!store.get().documentos.some((d) => d.id === id)) return toast("Este material foi excluído.", "erro");
+      pendentePagina.descarregar();
+      const { abrirLeitor } = await import("../leitor.js");
+      abrirLeitor(app, id, null, { grifos: true });
     },
     // Onda 4 (A12): refaz só as partes que faltaram, no MESMO resumo (as prontas não são pedidas de novo).
     "cad-completar": async (el) => {

@@ -8,7 +8,8 @@
 
 import { esc } from "./util.js";
 import { icone } from "./icones.js";
-import { toast, prenderFoco, fecharAnimado } from "./ui.js";
+import { toast, prenderFoco, fecharAnimado, escolher, campoEscolhaHTML } from "./ui.js";
+import { leitorAberto } from "./leitor-estado.js";
 
 let aberta = false;
 
@@ -26,18 +27,36 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   const { store } = app;
   const entrada = store.garantirCaixaEntrada();
   const st = store.get();
-  const ultimo = st.config.notaRapidaCaderno && store.cadernos().some((c) => c.id === st.config.notaRapidaCaderno) ? st.config.notaRapidaCaderno : entrada.id;
-  const opcTop = st.topicos.map((t) => `<option value="${esc(t.id)}"${t.id === topicoId ? " selected" : ""}>${esc(t.nome)}</option>`).join("");
+  // F74 E3: aberta de dentro do leitor, a nota pode ficar com o material (a nota da página, D-74a) ou
+  // ir para a página deste material no Caderno; «Página nova» é o caminho de sempre.
+  const leitor = leitorAberto();
+  const pagMat = leitor ? store.paginaCadernoDoMaterial(leitor.docId) : null;
+  const rPagMat = pagMat ? st.resumos.find((r) => r.id === pagMat) : null;
+  let destino = leitor ? "material" : "nova";
+  let cadernoId = st.config.notaRapidaCaderno && store.cadernos().some((c) => c.id === st.config.notaRapidaCaderno) ? st.config.notaRapidaCaderno : entrada.id;
+  let topId = topicoId || "";
+  const nomeCad = () => (store.cadernos().find((c) => c.id === cadernoId) || entrada).nome;
+  const nomeTop = () => (st.topicos.find((t) => t.id === topId) || {}).nome || "Sem tópico";
   const ov = document.createElement("div");
   ov.className = "modal-overlay";
+  const destinosHTML = () => !leitor ? "" : `<div class="seg seg-sm nota-destino" role="group" aria-label="Onde guardar a nota">
+      <button type="button" data-dest="material" class="${destino === "material" ? "on" : ""}" aria-pressed="${destino === "material"}">Nota da pág. ${leitor.pagina}</button>
+      ${rPagMat ? `<button type="button" data-dest="pagmat" class="${destino === "pagmat" ? "on" : ""}" aria-pressed="${destino === "pagmat"}">Página do material</button>` : ""}
+      <button type="button" data-dest="nova" class="${destino === "nova" ? "on" : ""}" aria-pressed="${destino === "nova"}">Página nova</button>
+    </div>
+    <p class="small muted nota-destino-ajuda">${destino === "material" ? `Fica com o material “${esc(leitor.titulo)}”, em Grifos e notas.` : destino === "pagmat" ? `Entra no fim de “${esc(rPagMat.titulo)}”, a página deste material no Caderno.` : "Vira uma página do Caderno (a 1ª linha é o título)."}</p>`;
+  const camposHTML = () => destino !== "nova" ? "" : `<div class="nota-campos">
+      <span class="small nota-campo-rot">Tópico</span>${campoEscolhaHTML({ acao: "nota-top", rotulo: "Tópico", texto: nomeTop() })}
+      <span class="small nota-campo-rot">Caderno</span>${campoEscolhaHTML({ acao: "nota-cad", rotulo: "Caderno", texto: nomeCad() })}
+    </div>`;
   ov.innerHTML = `
     <div class="modal nota-rapida" role="dialog" aria-modal="true" aria-labelledby="nota-titulo">
-      <p class="modal-msg" id="nota-titulo">${icone("notebook-pen")} <b>Nota rápida</b> <span class="muted small">: a 1ª linha vira o título</span></p>
+      <p class="modal-msg" id="nota-titulo">${icone("notebook-pen")} <b>Nota rápida</b> <span class="muted small nota-sub">${destino === "nova" ? ": a 1ª linha vira o título" : ""}</span></p>
       <div class="mm-corpo">
+      <div class="nota-destino-area">${destinosHTML()}</div>
       <label class="sr-only" for="nota-texto">Texto da nota</label>
       <textarea id="nota-texto" class="num-input" rows="6" placeholder="Escreva a nota… (Ctrl+Enter guarda)" style="width:100%;box-sizing:border-box;resize:vertical;min-height:130px"></textarea>
-      <label class="small" style="display:block;margin-top:6px">Tópico <select id="nota-top" class="input"><option value="">Sem tópico</option>${opcTop}</select></label>
-      <label class="small nota-cad">Caderno <select id="nota-caderno" class="input">${opcoesCadernos(store.cadernos(), ultimo)}</select></label>
+      <div class="nota-campos-area">${camposHTML()}</div>
       </div>
       <div class="modal-acoes">
         <button class="btn btn-ghost" data-c="cancel">Cancelar</button>
@@ -48,9 +67,16 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   const soltarFoco = prenderFoco(ov);
   const ta = ov.querySelector("#nota-texto");
   ta.focus();
+  const redesenhar = () => {
+    ov.querySelector(".nota-destino-area").innerHTML = destinosHTML();
+    ov.querySelector(".nota-campos-area").innerHTML = camposHTML();
+    ov.querySelector(".nota-sub").textContent = destino === "nova" ? ": a 1ª linha vira o título" : "";
+  };
   // Teclas no DOCUMENTO enquanto a janela está aberta: clicar numa sugestão de tópico redesenha
   // os botões e o foco sai da janela; o Ctrl+Enter tem de continuar guardando.
+  let escolhendo = false;
   const teclas = (e) => {
+    if (escolhendo) return; // a janela de escolha por cima trata as próprias teclas
     if (e.key === "Escape") { e.preventDefault(); fechar(); }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); guardar(); }
   };
@@ -58,17 +84,42 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   const guardar = () => {
     const texto = ta.value.trim();
     if (!texto) { toast("Escreva algo na nota.", "erro"); ta.focus(); return; }
-    const cadernoId = ov.querySelector("#nota-caderno").value || null;
-    const top = ov.querySelector("#nota-top").value || null;
-    const r = store.addNotaRapida({ texto, topicoId: top, cadernoId, tela: app.rotaAtual || null });
+    if (destino === "material" && leitor) {
+      const n = leitor.guardarNota ? leitor.guardarNota(texto) : store.addNotaMaterial({ docId: leitor.docId, pagina: leitor.pagina, texto });
+      fechar();
+      return toast(n ? `Nota guardada com o material, na pág. ${leitor.pagina}.` : "Não consegui guardar a nota.", n ? "ok" : "erro");
+    }
+    if (destino === "pagmat" && rPagMat) {
+      const escH = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const html = texto.split(/\n{2,}/).map((p) => `<p>${escH(p).replace(/\n/g, "<br>")}</p>`).join("");
+      const atual = (store.get().resumos.find((r) => r.id === rPagMat.id) || {}).conteudoHTML || "";
+      store.editarResumo(rPagMat.id, { conteudoHTML: atual + html });
+      fechar();
+      return toast(`Nota acrescentada a “${rPagMat.titulo}”.`, "ok");
+    }
+    const r = store.addNotaRapida({ texto, topicoId: topId || null, cadernoId, tela: app.rotaAtual || null });
     if (cadernoId && cadernoId !== st.config.notaRapidaCaderno) store.setConfig({ notaRapidaCaderno: cadernoId });
     fechar();
     const cad = store.cadernos().find((c) => c.id === (r && r.cadernoId));
     toast(`Nota guardada${cad ? ` em “${cad.nome}”` : ""}.`, "ok");
     if (app.rotaAtual === "resumos") app.refresh();
   };
+  const escolherCom = async (fn) => { escolhendo = true; try { return await fn(); } finally { escolhendo = false; } };
   document.addEventListener("keydown", teclas, true);
-  ov.addEventListener("click", (e) => {
+  ov.addEventListener("click", async (e) => {
+    const dest = e.target.closest("[data-dest]");
+    if (dest) { destino = dest.dataset.dest; redesenhar(); ta.focus(); return; }
+    const acao = e.target.closest("[data-action]");
+    if (acao && acao.dataset.action === "nota-top") {
+      const v = await escolherCom(() => escolher("Tópico da nota", [{ value: "__sem", label: "Sem tópico" }, ...st.topicos.map((t) => ({ value: t.id, label: t.nome, desc: (st.disciplinas.find((x) => x.id === t.disciplinaId) || {}).nome || "" }))], { lista: true }));
+      if (v) { topId = v === "__sem" ? "" : v; redesenhar(); }
+      return;
+    }
+    if (acao && acao.dataset.action === "nota-cad") {
+      const v = await escolherCom(() => escolher("Caderno da nota", store.cadernos().map((c) => ({ value: c.id, label: c.nome, cls: c.id === cadernoId ? "btn-soft" : "" })), { lista: true }));
+      if (v) { cadernoId = v; redesenhar(); }
+      return;
+    }
     const b = e.target.closest("[data-c]");
     if (!b && e.target !== ov) return;
     if (b && b.dataset.c === "ok") guardar();

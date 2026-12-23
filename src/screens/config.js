@@ -340,12 +340,13 @@ export default function renderConfig(root, app) {
         </select>
       </label>
       <div class="mk-legenda u-mt-12">
-        <span class="mk-leg"><i class="mk-dot mk-amarelo"></i>palavras-chave</span>
-        <span class="mk-leg"><i class="mk-dot mk-azul"></i>prazos/valores</span>
-        <span class="mk-leg"><i class="mk-dot mk-vermelho"></i>restritivas</span>
-        <span class="mk-leg"><i class="mk-dot mk-verde"></i><i class="mk-dot mk-roxo"></i><i class="mk-dot mk-laranja"></i>livres</span>
+        <span class="mk-leg"><i class="mk-dot mk-amarelo"></i>Importante</span>
+        <span class="mk-leg"><i class="mk-dot mk-verde"></i>Entendi / revisar</span>
+        <span class="mk-leg"><i class="mk-dot mk-vermelho"></i>Cai em prova</span>
+        <span class="mk-leg"><i class="mk-dot mk-azul"></i>prazos e valores (Lei Seca)</span>
+        <span class="mk-leg"><i class="mk-dot mk-roxo"></i><i class="mk-dot mk-laranja"></i>livres (Lei Seca)</span>
       </div>
-      <p class="muted small u-m-0 u-mt-8">Ajusta as cores dos grifos em Lei Seca, Jurisprudência, Resumos e Material.</p>
+      <p class="muted small u-m-0 u-mt-8">As três primeiras cores querem dizer o mesmo no leitor do material, na Lei Seca, na Jurisprudência e nos Resumos. A paleta muda só o tom.</p>
     </section>
 
     </div>

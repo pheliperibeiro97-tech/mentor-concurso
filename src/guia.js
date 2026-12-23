@@ -181,7 +181,7 @@ export const GUIA = [
         <li>Cada sessão de Estudo entra na fila em 24h.</li>
         <li>Ao revisar, escolha <b>só reler</b> as palavras-chave ou <b>escrever de memória</b> (recordação ativa, com avaliação por IA opcional).</li>
         <li>Depois, <b>Esqueci/Lembrei/Fácil</b> reagendam na escada 1·7·15·30·60·120.</li>
-        <li>O que se relê vem das palavras-chave grifadas em amarelo, do resumo ou do material.</li>
+        <li>O que se relê vem dos grifos amarelos (Importante), do resumo ou do material.</li>
       </ul>` },
 
   { id: "caderno", grupo: "Revisar", titulo: "Caderno de Erros", html: `
@@ -202,12 +202,12 @@ export const GUIA = [
       </ul>` },
 
   { id: "marcacao", grupo: "Recursos que atravessam as telas", titulo: "Marcação tricromática", html: `
-      <p>Grifos com significado <b>fixo</b>: <b>amarelo</b> = palavras-chave · <b>azul</b> = prazos e valores · <b>vermelho</b> = restritivas (salvo, exceto, vedado…). Há também cores de uso livre (verde, roxo, laranja) e <b>comentários</b> em trechos.</p>
+      <p>Grifos com significado <b>fixo</b>, o mesmo em todo o app: <b>amarelo</b> = Importante · <b>verde</b> = Entendi / revisar · <b>vermelho</b> = Cai em prova. Na Lei Seca e na Jurisprudência há ainda o <b>azul</b> (prazos e valores), cores de uso livre (roxo, laranja) e <b>comentários</b> em trechos.</p>
       <ul>
         <li>Funciona em <b>Lei Seca, Jurisprudência, Resumos e Material</b>: <b>selecione o texto</b> e o menu flutuante aparece.</li>
-        <li><b>Auto</b> marca prazos/restritivas offline; a IA pode sugerir as palavras-chave.</li>
+        <li><b>Auto</b> marca prazos (azul) e palavras restritivas (vermelho) offline; a IA pode sugerir os trechos importantes (amarelo).</li>
         <li>Modos de leitura: texto completo, só as marcas e Recordar (lacunas).</li>
-        <li>As palavras-chave (amarelo) alimentam a Revisão de Tópicos; tudo se agrega no Dossiê do tópico.</li>
+        <li>Os grifos amarelos (Importante) alimentam a Revisão de Tópicos; tudo se agrega no Dossiê do tópico.</li>
         <li>As cores são configuráveis (daltonismo).</li>
       </ul>` },
 
@@ -262,7 +262,7 @@ export const GUIA = [
         <li><b>Deep-links do Dossiê</b>: selecionar um item abre a tela dele já apontando para ele.</li>
         <li><b>Meta de lei/juris e Tarefa</b>: criar a meta gera a tarefa no Planejamento; concluir de um lado conclui do outro; remover apaga o par.</li>
         <li><b>Sessão e Tarefa</b>: ao registrar/editar uma sessão você pode vinculá-la a uma tarefa (e concluí-la).</li>
-        <li><b>Marcações → Dossiê</b>: os grifos de todas as fontes do tópico aparecem agregados; as palavras-chave (amarelo) viram material da Revisão de Tópicos.</li>
+        <li><b>Marcações → Dossiê</b>: os grifos de todas as fontes do tópico aparecem agregados; os grifos amarelos (Importante) viram material da Revisão de Tópicos.</li>
         <li><b>Relevância e cobertura</b>: a relevância é a mesma no Edital e no Dossiê; cobertura = tópicos concluídos (vale para Edital, Acompanhamento e Mentor).</li>
         <li>Ao <b>apagar</b>, os vínculos são limpos: remover tópico/disciplina desvincula (não apaga) o conteúdo; remover material/resumo limpa as marcações e o tira da busca por significado.</li>
       </ul>` },

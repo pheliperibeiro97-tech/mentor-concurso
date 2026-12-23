@@ -77,7 +77,7 @@ const novaPagina = (p, titulo, html) => p.evaluate(([t, h, base]) => {
   return st.addResumo({ titulo: t, cadernoId: c ? c.id : null, conteudoHTML: h || base }).id;
 }, [titulo, html || null, HTML_PAG]);
 async function abrirPagina(p, id) {
-  await p.evaluate(async (id) => { (await import("/src/screens/caderno.js")).abrirPaginaNoCaderno(id); window.app.navigate("hoje"); window.app.navigate("resumos"); }, id);
+  await p.evaluate((id) => { window.app.navigate("hoje"); window.app.navigate("resumos", { abrirPagina: id }); }, id);
   await p.waitForSelector("[data-cad-editor]");
   await p.waitForTimeout(350);
 }
