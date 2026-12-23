@@ -8481,6 +8481,20 @@ export const store = {
     if (!ind.pq) ind.pqIncidencia = null;
     commit();
   },
+  // F74 E4: «Incidência › Limpar». Devolve o que havia, para o Desfazer.
+  limparPQ(ids) {
+    const alvo = new Set(ids || []);
+    const antes = [];
+    for (const ind of state.indicacoes) if (alvo.has(ind.id) && (ind.pq || ind.pqIncidencia != null)) { antes.push({ id: ind.id, pq: !!ind.pq, pqIncidencia: ind.pqIncidencia ?? null }); ind.pq = false; ind.pqIncidencia = null; }
+    if (antes.length) commit();
+    return antes;
+  },
+  restaurarPQ(antes) {
+    let n = 0;
+    for (const a of antes || []) { const ind = state.indicacoes.find((x) => x.id === a.id); if (ind) { ind.pq = a.pq; ind.pqIncidencia = a.pqIncidencia; n++; } }
+    if (n) commit();
+    return n;
+  },
   // Quantas PQ existem (total, por tipo ou por tópico).
   contarPQ({ tipo = null, topicoId = null } = {}) {
     return state.indicacoes.filter((i) => i.pq && (!tipo || i.tipo === tipo) && (!topicoId || i.topicoId === topicoId)).length;

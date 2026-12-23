@@ -85,14 +85,16 @@ export function ligarIndiceLateral(raiz, store) {
       if (rec) return fecharFolha();
       aside.classList.add("is-folha"); document.body.classList.add("idx-folha-aberta");
       const fundo = document.createElement("div"); fundo.className = "idx-folha-fundo"; fundo.addEventListener("click", fecharFolha);
-      document.body.appendChild(fundo);
+      // O fundo vai ao lado do índice, no mesmo contexto de empilhamento (o #app tem z-index): no <body>,
+      // ficava por cima da própria folha e a escurecia (achado na F74 E4).
+      aside.before(fundo);
       aside.querySelector(".idx-lat-fechar")?.focus();
       return;
     }
     // Computador: recolher/mostrar sem redesenhar a tela (a lista e a rolagem ficam onde estão).
     const recolhido = alternarIndice(store, chave);
     aside.classList.toggle("is-recolhido", recolhido);
-    raiz.querySelectorAll(`[data-idx-abrir="${CSS.escape(chave)}"]`).forEach((b) => b.classList.toggle("is-recolhido", recolhido));
+    raiz.querySelectorAll(`[data-idx-abrir="${CSS.escape(chave)}"]`).forEach((b) => { b.classList.toggle("is-recolhido", recolhido); if (b.hasAttribute("data-idx-sempre")) b.setAttribute("aria-pressed", String(!recolhido)); });
     aside.closest(".idx-lat-layout")?.classList.toggle("is-recolhido", recolhido);
     (recolhido ? raiz.querySelector(`[data-idx-abrir="${CSS.escape(chave)}"]`) : aside.querySelector(".idx-lat-recolher"))?.focus();
   });

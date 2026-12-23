@@ -7,7 +7,8 @@ import { situacaoEntendimento } from "../../atualidade.js";
 import { esc, fmtData, todayISO } from "../../util.js";
 import { progressRing } from "../../viz.js";
 import { icone } from "../../icones.js";
-import { indiceLateral } from "../pecas-comuns.js";
+import { checkConcluido } from "../../componentes.js";
+import { indiceLateral, botaoIndice } from "../pecas-comuns.js";
 import { CATALOGO_LEIS } from "../../legis.js";
 import { lerEstado as lerInformativosOficiais, chipNovidadeHTML } from "../../informativos.js";
 import { S, rotuloRevogado } from "./estado.js";
@@ -47,6 +48,7 @@ export function garantirScrollSpy(root) {
     const linha = linhaTopo();
     let cur = null;
     for (const s of sums) { const r = s.getBoundingClientRect(); if (r.height === 0) continue; if (r.top <= linha) cur = s; else break; }
+    marcarIndiceLei(root, cur ? cur.closest(".ls-estr")?.getAttribute("data-estr-key") : null);
     if (!cur) { agora.hidden = true; return; }
     const partes = [];
     let el = cur.closest(".ls-estr");
@@ -351,6 +353,63 @@ function renderItensGrupo(itens, tipo, renderItem) {
   return comDivisoriasEstrutura(itens.slice().sort((a, b) => numArtigo(a.referencia) - numArtigo(b.referencia)), renderItem);
 }
 
+// F74 E4 (D-74j): índice lateral da lei aberta (peça comum, como na Jurisprudência). Mesmas chaves de seção
+// da árvore abaixo (data-estr-key): o clique abre a seção (e as de cima) e rola até ela; ao rolar, a seção
+// atual fica marcada. Lei sem Livro/Título/Capítulo não tem índice.
+export function indiceLeiHTML(itens, { recolhido = false } = {}) {
+  const arts = itens.filter((i) => !i.revogado);
+  const raiz = { filhos: [], mapa: new Map(), artigos: [] };
+  for (const it of arts) {
+    let cur = raiz;
+    for (const p of (Array.isArray(it.estrutura) ? it.estrutura : [])) {
+      const k = p.rotulo + "|" + (p.titulo || "");
+      let ch = cur.mapa.get(k);
+      if (!ch) { ch = { filhos: [], mapa: new Map(), artigos: [], node: p }; cur.mapa.set(k, ch); cur.filhos.push(ch); }
+      cur = ch;
+    }
+    cur.artigos.push(it);
+  }
+  if (!raiz.filhos.length) return "";
+  const todos = (n) => n.artigos.concat(...n.filhos.map(todos));
+  const linhas = [];
+  const rec = (n, pk, prof) => {
+    for (const ch of n.filhos) {
+      const nd = ch.node;
+      const key = (pk ? pk + ">" : "") + nd.rotulo + "|" + (nd.titulo || "");
+      const a = todos(ch); const lidos = a.filter((x) => x.lido).length;
+      linhas.push(`<button type="button" class="li-no${lidos === a.length ? " is-lido" : ""}" data-li-key="${esc(key)}" style="--prof:${prof}" title="${esc(nd.rotulo + (nd.titulo ? " · " + nd.titulo : ""))}"><span class="li-rot">${esc(nd.rotulo)}</span>${nd.titulo ? `<span class="li-tit">${esc(nd.titulo)}</span>` : ""}<span class="li-n">${lidos}/${a.length}</span></button>`);
+      rec(ch, key, prof + 1);
+    }
+  };
+  rec(raiz, "", 0);
+  const lidosT = arts.filter((x) => x.lido).length;
+  return indiceLateral({ chave: "lei", corpo: `<nav class="li-arvore" aria-label="Estrutura da lei">${linhas.join("")}</nav>`, contagem: `${lidosT}/${arts.length} lidos`, rodape: "Toque numa parte para ir até ela.", recolhido });
+}
+export function marcarIndiceLei(root, key) {
+  const nav = root.querySelector(".li-arvore");
+  if (!nav) return;
+  const antes = nav.querySelector(".li-no.on");
+  const agora = key ? nav.querySelector(`.li-no[data-li-key="${CSS.escape(key)}"]`) : null;
+  if (antes === agora) return;
+  if (antes) { antes.classList.remove("on"); antes.removeAttribute("aria-current"); }
+  if (agora) {
+    agora.classList.add("on"); agora.setAttribute("aria-current", "location");
+    const c = nav.closest(".idx-lat-corpo");
+    if (c) { const r = agora.getBoundingClientRect(), rc = c.getBoundingClientRect(); if (r.top < rc.top || r.bottom > rc.bottom) c.scrollTop += r.top - rc.top - rc.height / 3; }
+  }
+}
+// Ir até a seção: abre a seção e as de cima (inclusive com «Recolher tudo» ligado) e rola.
+export function irParaSecaoLei(root, key) {
+  const sec = root.querySelector(`details.ls-estr[data-estr-key="${CSS.escape(key)}"]`);
+  if (!sec) return false;
+  for (let el = sec; el; el = el.parentElement && el.parentElement.closest("details.ls-estr")) el.open = true;
+  const sm = sec.querySelector(":scope > summary");
+  sm.scrollIntoView({ block: "start" });
+  sm.focus({ preventScroll: true });
+  marcarIndiceLei(root, key);
+  return true;
+}
+
 // ÍNDICE RECOLHÍVEL do leitor: em vez de migalhas soltas, aninha a estrutura (Livro › Título ›
 // Capítulo › Seção…) em <details> nativos. Recolher um Título recolhe tudo dentro dele; o botão
 // "Índice" recolhe todos → sobra só o esqueleto da lei (o índice), e o usuário expande o que quer.
@@ -420,7 +479,7 @@ export function configLeituraRowsHTML(cfg, temaGlobal) {
 // muda atrás enquanto se ajusta. Reaproveita as linhas de controle.
 function configLeituraToolHTML(cfg, temaGlobal) {
   return `<details class="ler-config ls-mais">
-    <summary class="ler-tool" data-tip="Aparência da leitura (fonte, tamanho, tema)"><span class="lcfg-aa">Aa</span></summary>
+    <summary class="ler-tool" aria-label="Aparência do texto" data-tip="Aparência da leitura (fonte, tamanho, tema)"><span class="lcfg-aa">Aa</span><span class="ler-tool-rot">Texto</span></summary>
     <div class="ls-mais-pop lcfg-pop">${configLeituraRowsHTML(cfg, temaGlobal)}</div>
   </details>`;
 }
@@ -635,12 +694,13 @@ export function abrirMarcarLidoBloco(app, store, lista, norma) {
 // Catálogo de botões da barra do leitor. NAV = navegação de leitura (padrão fixados);
 // AÇÕES = ficam sempre no menu ⋯ (Opções) e podem ser fixados na barra via "Personalizar".
 const LER_NAV_DEF = [
-  { k: "foco", ic: "book-open", lbl: "Foco", act: "ler-foco-modo", def: true, foco: true, tip: "Leitura no modo foco" },
-  { k: "sumario", ic: "list-tree", lbl: "Sumário", act: "ler-indice", def: true, tip: "Sumário: recolher tudo e ver o índice" },
-  { k: "aa", ic: "type", lbl: "Aparência (Aa)", def: true, popover: true, tip: "Aparência da leitura (fonte, tamanho, tema)" },
+  { k: "foco", ic: "book-open", lbl: "Foco", curto: "Foco", act: "ler-foco-modo", def: true, foco: true, tip: "Leitura no modo foco" },
+  { k: "sumario", ic: "list-tree", lbl: "Índice", curto: "Índice", indice: true, def: true, tip: "Índice da lei ao lado do texto (Livro, Título, Capítulo)" },
+  { k: "aa", ic: "type", lbl: "Aparência (Aa)", curto: "Texto", def: true, popover: true, tip: "Aparência da leitura (fonte, tamanho, tema)" },
 ];
 const LER_ACOES_DEF = [
-  { k: "incidencia", ic: "star", lbl: "Marcar o que mais cai", act: "toggle-pq-import", grupo: "prep", tip: "Marca os artigos que MAIS CAEM em prova (por incidência): a IA sugere ou você cola a estatística. Diferente de grifar. Aqui você ranqueia os artigos de maior peso." },
+  { k: "recolher", ic: "list-collapse", lbl: "Recolher tudo (só os títulos)", act: "ler-indice", grupo: "bloco", tip: "Fecha todos os Livros, Títulos e Capítulos: sobra o esqueleto da lei. De novo, abre tudo." },
+  { k: "incidencia", ic: "star", lbl: "Incidência: o que mais cai", act: "toggle-pq-import", grupo: "prep", tip: "Marca os artigos que MAIS CAEM em prova (por incidência): a IA sugere ou você cola a estatística. Diferente de grifar. Aqui você ranqueia os artigos de maior peso." },
   { k: "buscaIA", ic: "sparkles", lbl: "Busca por significado (IA)", act: "abrir-indice", grupo: "prep", ia: true, tip: "Separa os artigos para a Busca por significado (IA) do chat: encontra pelo sentido, não só pela palavra exata. Só deste módulo." },
   { k: "grifar", ic: "highlighter", lbl: "Grifar prazos e restritivas", act: "ler-grifar-auto", grupo: "prep", tip: "Grifa dentro do texto os prazos e valores e os termos restritivos, cada grupo com uma cor própria (offline)." },
   { k: "grifarIA", ic: "sparkles", lbl: "Grifar palavras-chave (IA)", act: "ler-grifar-ia", grupo: "prep", ia: true, tip: "A IA grifa as palavras-chave de cada artigo." },
@@ -691,7 +751,7 @@ export function leitorBarraHTML(st, store, norma, normas, lista, opts = {}) {
   // desabilitados (com o "0"), para o usuário ver que existem sem cair num leitor vazio ao clicar.
   const filtroIt = (d) => { const vazio = d.n === 0 && fAtivo !== d.key; return `<button class="ler-menu-it ler-filtro-it ${fAtivo === d.key ? "on" : ""}" ${vazio ? "disabled" : ""} data-action="ler-stat-filtro" data-f="${d.key}" data-tip="${vazio ? `Nenhum artigo ${d.lbl} ainda` : (fAtivo === d.key ? "Toque para limpar o filtro" : `Mostrar só os ${d.lbl}`)}">${icone(d.ic)} ${d.lbl[0].toUpperCase() + d.lbl.slice(1)}<span class="ler-filtro-n">${d.n}</span></button>`; };
   const menuFiltro = (filtrosDef.length || fAtivo)
-    ? `<details class="ls-mais ler-filtro-tool"><summary class="ler-tool ${fAtivo ? "on" : ""}" data-tip="Filtrar os artigos (lidos, favoritos, grifos…)">${icone("list-filter")}${fAtivo ? `<span class="ler-filtro-badge">1</span>` : ""}</summary><div class="ls-mais-pop ler-mais-menu">
+    ? `<details class="ls-mais ler-filtro-tool"><summary class="ler-tool ${fAtivo ? "on" : ""}" aria-label="Filtrar os artigos" data-tip="Filtrar os artigos (lidos, favoritos, grifos…)">${icone("list-filter")}<span class="ler-tool-rot">Filtrar</span>${fAtivo ? `<span class="ler-filtro-badge">1</span>` : ""}</summary><div class="ls-mais-pop ler-mais-menu">
         <div class="ler-menu-lbl">Filtrar artigos</div>
         ${filtrosDef.map(filtroIt).join("")}
         ${fAtivo ? `<div class="ler-menu-sep"></div><button class="ler-menu-it" data-action="ler-limpar-filtro" data-tip="Mostrar todos os artigos">${icone("x")} Limpar filtro</button>` : ""}
@@ -705,10 +765,12 @@ export function leitorBarraHTML(st, store, norma, normas, lista, opts = {}) {
   // Um botão da barra (ícone). Aa é popover ancorado; os demais são ação direta.
   const toolBtn = (d) => {
     if (d.popover) return configLeituraToolHTML(st.config.leitura, st.config.tema);
-    const tip = d.k === "foco" ? `${d.tip}${ult ? ", começando do último artigo lido" : ""}`
-      : d.k === "sumario" ? (S._indiceColapsado ? "Expandir a lei" : d.tip) : d.tip;
-    const cls = (d.foco ? "ler-tool-foco" : "") + (d.k === "sumario" && S._indiceColapsado ? " on" : "");
-    return `<button class="ler-tool ${cls}" data-action="${d.act}" data-tip="${esc(tip)}">${icone(d.ic)}</button>`;
+    const tip = d.k === "foco" ? `${d.tip}${ult ? ", começando do último artigo lido" : ""}` : d.tip;
+    const rot = d.curto ? `<span class="ler-tool-rot">${esc(d.curto)}</span>` : "";
+    // F74 E4: «Índice» mostra/esconde o índice lateral (no celular, abre a folha). Sem estrutura, não aparece.
+    if (d.indice) return opts.temIndice ? `<button class="ler-tool ler-tool-idx${opts.idxRecolhido ? " is-recolhido" : ""}" data-idx-abrir="lei" data-idx-sempre aria-pressed="${!opts.idxRecolhido}" aria-label="Índice da lei" data-tip="${esc(tip)}">${icone(d.ic)}${rot}</button>` : "";
+    const cls = (d.foco ? "ler-tool-foco" : "") + (d.k === "recolher" && S._indiceColapsado ? " on" : "");
+    return `<button class="ler-tool ${cls}" data-action="${d.act}" aria-label="${esc(d.lbl)}" data-tip="${esc(tip)}">${icone(d.ic)}${rot}</button>`;
   };
   const barTools = [...LER_NAV_DEF, ...LER_ACOES_DEF]
     .filter((d) => lerAcaoDisponivel(d, store, temFonte) && fixado(d))
@@ -716,7 +778,7 @@ export function leitorBarraHTML(st, store, norma, normas, lista, opts = {}) {
   // Menu ⋯ = catálogo completo de Opções (sempre tem tudo, independente do que está fixado).
   const menuIt = (d) => `<button class="ler-menu-it ${d.danger ? "lnk-danger" : ""}" data-action="${d.act}" data-tip="${esc(d.tip)}">${icone(d.ic)} ${d.lbl}</button>`;
   const grupoMenu = (g) => LER_ACOES_DEF.filter((d) => d.grupo === g && lerAcaoDisponivel(d, store, temFonte)).map(menuIt).join("");
-  const menuMais = `<details class="ls-mais ler-mais-tool"><summary class="ler-tool" data-tip="Opções da lei">${icone("ellipsis")}</summary><div class="ls-mais-pop ler-mais-menu">
+  const menuMais = `<details class="ls-mais ler-mais-tool"><summary class="ler-tool" aria-label="Opções da lei" data-tip="Opções da lei">${icone("ellipsis")}</summary><div class="ls-mais-pop ler-mais-menu">
       <button class="ler-menu-it" data-action="ler-renomear" data-tip="Corrigir o nome exibido desta lei.">${icone("square-pen")} Renomear lei</button>
       <button class="ler-menu-it" data-action="conferir-atualizacao" data-tip="Reconsulta a fonte oficial e mostra o que mudou/foi incluído/revogado (e carimba a vigência).">${icone("refresh-cw")} Conferir atualização</button>
       <button class="ler-menu-it" data-action="ler-aleatorio" data-tip="Abre um artigo desta lei ao acaso: bom para revisar sem viés.">${icone("shuffle")} Artigo aleatório</button>
@@ -1117,12 +1179,12 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
     (i.revogado ? `<span class="mini-tag rev-tag" data-tip="Fora do estudo${i.revogadoEm ? ` (${fmtData(i.revogadoEm)})` : ""}.">${icone("ban")} ${rotRev.adj}</span>` : "") +
     (i.novidadeEm && !i.revogado ? `<span class="mini-tag nov-tag" data-tip="Novidade legislativa (${fmtData(i.novidadeEm)}): mudou ou entrou na última conferência.">${icone("sparkles")} novidade</span>` : "") +
     (tipo === "juris" && i.ano ? `<span class="mini-tag ${anoVelho ? "ano-velho" : "ano-tag"}" data-tip="Entendimento de ${i.ano}.${anoVelho ? " Pode ser antigo. Confira se ainda está mantido." : ""}">${anoVelho ? icone("alarm-clock") + " " : ""}${i.ano}</span>` : "") +
-    (i.promovido ? `<span class="mini-tag" data-tip="Está na sua revisão espaçada (aba Estudar → Revisar).">${icone("brain")} revisando</span>` : "") +
+    (i.promovido ? `<span class="mini-tag" data-tip="Está na sua revisão espaçada (aba Treinar › Revisar).">${icone("brain")} revisando</span>` : "") +
     (i.tribunal ? `<span class="mini-tag trib-tag">${esc(i.tribunal)}</span>` : "") +
     (tipo === "juris" && i.categoria ? `<span class="mini-tag cat-tag">${esc(i.categoria)}</span>` : "");
   // Incidência inline (a "lente"): mini-barra + número quando marcada.
   const incHTML = i.pqIncidencia != null
-    ? `<span class="ls-inc ${i.pqIncidencia >= 70 ? "alta" : i.pqIncidencia >= 40 ? "media" : "baixa"}" data-tip="Incidência ${i.pqIncidencia}. O quanto cai. Prioriza no Estudar."><span class="ls-inc-bar"><span style="width:${Math.max(8, Math.min(100, i.pqIncidencia))}%"></span></span>${i.pqIncidencia}</span>`
+    ? `<span class="ls-inc ${i.pqIncidencia >= 70 ? "alta" : i.pqIncidencia >= 40 ? "media" : "baixa"}" data-tip="Incidência ${i.pqIncidencia}. O quanto cai. Prioriza no Treinar."><span class="ls-inc-bar"><span style="width:${Math.max(8, Math.min(100, i.pqIncidencia))}%"></span></span>${i.pqIncidencia}</span>`
     : "";
   // Ação principal visível: ★ (marcar como o que mais cai) + revisar marcas (se houver texto).
   // Fase 5 (grifo único): o botão NÃO arma mais pincéis — abre o painel de revisão (modos +
@@ -1132,7 +1194,17 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   // "Revisar as marcas" (por-card) saiu daqui por ser redundante (as marcas já aparecem no texto).
   // Menu "⋯" LEAN: só organizar/gerenciar (nada de treino/geração — isso é da aba Estudar).
   // Na juris, "Ler em foco" e "Marcar para revisar" já vivem no menu "Estudar" → não repetir aqui.
+  // F74 E4: o «Estudar» de cada súmula (um botão igual em todo item) virou o primeiro grupo do ⋯.
+  const estudarNoMenu = (tipo === "juris" && (i.texto || "").trim() && !i.revogado) ? [
+    `<span class="ls-menu-rot">Estudar esta tese</span>`,
+    `<button class="lnk" data-action="card-ce" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="${store && store.iaDisponivel() ? "Gerar Certo/Errado desta tese (você escolhe quantidade e nível) e treinar agora." : "Conecte a IA (Configurações) para gerar."}">${icone("check")} Certo/Errado <span class="menu-ia" aria-hidden="true">✦</span></button>`,
+    `<button class="lnk" data-action="card-flash" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Gerar flashcards desta tese (você escolhe quantidade e nível).">${icone("layers")} Flashcards <span class="menu-ia" aria-hidden="true">✦</span></button>`,
+    `<button class="lnk" data-action="card-questoes" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Gerar questões de múltipla escolha desta tese.">${icone("list-checks")} Questões <span class="menu-ia" aria-hidden="true">✦</span></button>`,
+    `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Ler no modo foco.">${icone("book-open")} Ler em foco</button>`,
+    `<span class="ls-menu-sep" role="separator"></span>`,
+  ] : [];
   const menu = [
+    ...estudarNoMenu,
     i.texto && tipo !== "juris" ? `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura no modo foco neste item.">${icone("book-open")} Ler em foco</button>` : "",
     i.fonteUrl ? `<button class="lnk" data-action="abrir-fonte" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir na fonte oficial (Planalto).">${icone("external-link")} Abrir no site oficial</button>` : "",
     i.texto && !i.revogado ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas, continuar de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
@@ -1152,27 +1224,10 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   const vincHTML = vinculos.length
     ? `<div class="ls-vinculos">${icone("link")} <span class="muted small">${tipo === "juris" ? "Interpreta" : "Relacionada"}:</span> ${vinculos.slice(0, 5).map((v) => `<button class="lnk ls-vinc-chip" data-action="ir-vinculo" data-id="${v.id}" data-tipo="${v.tipo}" data-tip="Abrir ${esc(v.referencia)}">${esc(v.referencia)}</button>`).join(" · ")}</div>`
     : "";
-  // F2 (#4) — ESTUDO ATIVO por card (o diferencial do Mentor): gera/treina direto do julgado.
-  const iaOn = store && store.iaDisponivel();
-  // Fase 5 (leitor sereno): a fileira de 5 botões vira UM botão "Estudar" com menu pop —
-  // mesmos data-action/handlers de antes, só a apresentação muda.
-  const estudarAcoes = (tipo === "juris" && (i.texto || "").trim() && !i.revogado)
-    ? `<div class="ls-estudar-acoes">
-        <details class="ls-mais ls-estudar-menu">
-          <summary class="btn btn-soft btn-sm" data-tip="Estudar esta tese agora: Certo/Errado, flashcards, questões ou ler em foco.">${icone("graduation-cap")} Estudar</summary>
-          <div class="ls-mais-pop">
-            <button class="lnk" data-action="card-ce" data-id="${i.id}" data-tip="${iaOn ? "Gerar Certo/Errado desta tese (você escolhe quantidade e nível) e treinar agora." : "Conecte a IA (Configurações) para gerar."}">${icone("check")} Certo/Errado</button>
-            <button class="lnk" data-action="card-flash" data-id="${i.id}" data-tip="${iaOn ? "Gerar flashcards desta tese (você escolhe quantidade e nível)." : "Conecte a IA para gerar."}">${icone("layers")} Flashcard</button>
-            <button class="lnk" data-action="card-questoes" data-id="${i.id}" data-tip="${iaOn ? "Gerar questões de múltipla escolha desta tese (você escolhe quantidade e nível)." : "Conecte a IA para gerar."}">${icone("list-checks")} Questões</button>
-            <button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip="Ler no modo foco.">${icone("book-open")} Foco</button>
-          </div>
-        </details>
-      </div>`
-    : "";
   return `
     <div class="card ls-item ${i.lido ? "lido" : ""} ${i.revogado ? "ls-revogado" : ""}" data-foco-id="${i.id}">
       <div class="ls-top">
-        <input type="checkbox" data-action="toggle-lido" data-id="${i.id}" ${i.lido ? "checked" : ""} data-tip="Marcar como lido" aria-label="Marcar como lido" />
+        ${checkConcluido({ on: !!i.lido, rotulo: i.referencia, acao: "toggle-lido", dados: { id: i.id }, classe: "ls-chk-lido", tip: i.lido ? "Lido. Toque para desmarcar." : "Marcar como lido" }).replace(/aria-label="[^"]*"/, `aria-label="${i.lido ? "Lido" : "Marcar como lido"}: ${esc(i.referencia)}"`)}
         <span class="ls-ref">${i.revogado || i.lido ? `<s>${esc(i.referencia)}</s>` : esc(i.referencia)}</span>
         ${incHTML}
         ${badges}
@@ -1191,6 +1246,5 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
       ${i.texto && S.marcarAberto.has(i.id) ? `<div class="mk-host" data-mk-host="${i.id}"></div>` : ""}
       ${i.observacao ? `<div class="ls-obs muted small">${icone("notebook-pen")} ${esc(i.observacao)}</div>` : ""}
       ${vincHTML}
-      ${estudarAcoes}
     </div>`;
 }

@@ -6,6 +6,7 @@ import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao } from ".
 import { ligarImportArquivo } from "../../pdf.js";
 import { esc, fmtData } from "../../util.js";
 import { icone } from "../../icones.js";
+import { checkConcluido } from "../../componentes.js";
 import { S } from "./estado.js";
 import { normaDeRef, numArtigo, nomeAmigavelLei } from "./leitor.js";
 import { nomeTopico, bindCascata } from "./pickers.js";
@@ -359,7 +360,7 @@ export function metasCorpoHTML(st, tipo, lista, r, store) {
       : `<span class="tag-topico">${disc ? esc(disc.nome) : "Geral"}</span>`;
     return `<div class="card ls-item ls-meta-crua ${i.lido ? "lido" : ""}" data-foco-id="${i.id}">
       <div class="ls-top">
-        <input type="checkbox" data-action="toggle-lido" data-id="${i.id}" ${i.lido ? "checked" : ""} data-tip="Concluir meta" aria-label="Concluir meta" />
+        ${checkConcluido({ on: !!i.lido, rotulo: i.referencia, acao: "toggle-lido", dados: { id: i.id }, classe: "ls-chk-lido", tip: i.lido ? "Meta concluída. Toque para reabrir." : "Concluir a meta" })}
         <span class="ls-ref">${i.lido ? `<s>${esc(i.referencia)}</s>` : esc(i.referencia)}</span>
         <span class="spacer"></span>
         ${vinc}

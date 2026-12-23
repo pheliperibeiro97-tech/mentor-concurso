@@ -26,7 +26,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
 
   if (!comTexto.length && !dueRev) {
     return vazio(
-      `Nada para estudar ainda\nNa aba Ler, importe ${r.itemVazio} COM o texto: o Estudar transforma a letra em Certo/Errado, lacunas e revisão.`,
+      `Nada para estudar ainda\nNa aba Ler, importe ${r.itemVazio} COM o texto: o Treinar transforma a letra em Certo/Errado, lacunas e revisão.`,
       `<button class="btn btn-add" data-action="modo" data-modo="ler">${icone("book-open")} Ir para Ler</button>`,
       icone("target")
     );
@@ -192,7 +192,7 @@ export function estudarCorpoHTML(store, st, tipo, r) {
   const maxDia = Math.max(1, ...lidosPorDia);
   const temStats = statsBase.length && (lidosEsc > 0 || temaPerf.length > 0); // F3: stats p/ juris também
   const statsHTML = temStats ? `<details class="estat-lei">
-      <summary class="plan-sec-head"><span class="eg-ic">${icone("bar-chart-3")}</span><b>Estatísticas ${tipo === "juris" ? "da jurisprudência" : "da lei"}</b><span class="muted small">${tipo === "lei" ? "no escopo atual" : ""}</span></summary>
+      <summary class="plan-sec-head"><span class="eg-ic">${icone("bar-chart-3")}</span><b>Estatísticas ${tipo === "juris" ? "da jurisprudência" : "da lei"}</b><span class="muted small">${tipo === "lei" ? "no escopo atual" : ""}</span><span class="est-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
       <div class="estat-corpo">
         <div class="estat-topo">
           <div class="estat-ring">${progressRing(pctLido, { size: 88, sub: "lido" })}</div>
@@ -297,9 +297,10 @@ export function estudarCorpoHTML(store, st, tipo, r) {
   // Fase 5 — Estudar como LANÇADOR: acima da dobra só o que dispara ação (chips do Mentor,
   // escopo e os cards Revisar/Treinar/Gerar). Contexto (números do dia) e o atalho "Memorizar
   // por tema" ficam num <details> recolhido no fim — abre expandido se um tema está ativo.
-  const maisHTML = `<details class="ed-ajuda est-mais"${S.estudarTemaSel ? " open" : ""}>
-      <summary>Números do dia${temTemas ? " e memorizar por tema" : ""}</summary>
-      <div class="ed-ajuda-corpo">${tiraDia}${temaChipsHTML}</div>
+  // F74 E4: o expansível do app (cartão com a seta do app), como «Estatísticas»; sem o ▶ do navegador.
+  const maisHTML = `<details class="estat-lei est-mais"${S.estudarTemaSel ? " open" : ""}>
+      <summary class="plan-sec-head"><span class="eg-ic">${icone("calendar-days")}</span><b>Números do dia</b>${temTemas ? `<span class="muted small">e memorizar por tema</span>` : ""}<span class="est-chev" aria-hidden="true">${icone("chevron-down")}</span></summary>
+      <div class="estat-corpo">${tiraDia}${temaChipsHTML}</div>
     </details>`;
   return `
     ${sugereHTML}

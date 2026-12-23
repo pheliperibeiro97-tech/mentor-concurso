@@ -14,7 +14,7 @@ import { S, parseIntervaloArt, rotulos, rotuloRevogado } from "./leiseca/estado.
 import { CATEGORIAS_JURIS, tribunaisDe, tribAdminHTML, topicoOptions, bindCascata, tribunalPickerHTML, categoriaPickerHTML, ligarTribunalPicker, ligarCategoriaPicker } from "./leiseca/pickers.js";
 import { garantirGrifoFlutuante, garantirPopoverMarca } from "./leiseca/grifo.js";
 import { abrirLeituraFoco, abrirCompletarArtigo } from "./leiseca/foco.js";
-import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
+import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, indiceLeiHTML, irParaSecaoLei, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
 import { estudarCorpoHTML } from "./leiseca/estudar.js";
 import { referenciasCitadasHTML } from "./leiseca/citadas.js";
 import { metasCorpoHTML, abrirNovaMeta, abrirQuebrarMeta, abrirImportarMetas } from "./leiseca/metas.js";
@@ -44,6 +44,18 @@ export function renderJurisprudencia(root, app) {
 
 // Rótulo do lote de geração a partir de UM dispositivo (artigo/súmula): é o que a tela de
 // destino mostra na faixa "só os recém-gerados" (ex.: «Lei 8.112/1990, art. 2º»).
+// F74 E4 (D-74i): marcar «o que mais cai» em lote. A ★ de cada item e o chip de filtro ficam à parte.
+function incidenciaMenuHTML(store, pqN) {
+  return `<details class="ls-mais ls-inc-menu">
+      <summary class="btn btn-ghost btn-sm" data-tip-pos="cima-esq" data-tip="Marcar o que mais cai em lote: a IA sugere pela incidência ou você importa uma estatística.">${icone("star")} Incidência ${icone("chevron-down")}</summary>
+      <div class="ls-mais-pop">
+        <button type="button" class="lnk" data-action="pq-sugerir" data-tip-pos="cima-dir" data-tip="A IA estima o que mais cai nas suas referências. Você confere antes de marcar.">${icone("sparkles")} Sugerir com a IA</button>
+        <button type="button" class="lnk" data-action="pq-importar" data-tip-pos="cima-dir" data-tip="Arquivo ou texto colado com “referência ; número” por linha.">${icone("download")} Importar estatística</button>
+        ${pqN ? `<button type="button" class="lnk lnk-danger" data-action="pq-limpar" data-tip-pos="cima-dir" data-tip="Tira a ★ e a incidência de tudo (pede confirmação; dá para desfazer).">${icone("eraser")} Limpar as marcas</button>` : ""}
+      </div>
+    </details>`;
+}
+
 function rotuloDispositivo(store, id) {
   const ind = store.get().indicacoes.find((x) => x.id === id);
   const ref = String((ind && (ind.referencia || ind.artigo)) || "").split(",")[0].trim();
@@ -164,27 +176,34 @@ function renderIndicacoes(root, app, tipo) {
   const listaLerVisivel = modoLeitor && S.leiFiltro.lei ? listaLerFinal.filter(passaFiltroLei) : listaLerFinal;
 
   const idxJurisRec = indiceRecolhido(store, "juris");
+  // F74 E4 (D-74j): índice lateral da lei aberta (só quando a lei tem estrutura).
+  const idxLeiRec = indiceRecolhido(store, "lei");
+  const idxLeiHTML = modoLeitor && tipo === "lei" ? indiceLeiHTML(listaLerFinal, { recolhido: idxLeiRec }) : "";
+  // F74 E4 (D-74i): «O que mais cai» separado: ★ no item, chip «Só o que mais cai» (filtro) e «Incidência ▾» (marcar em lote).
+  const ehPQ = (i) => !i.revogado && (!!i.pq || (i.pqIncidencia || 0) > 0);
+  const pqN = modoLeitor ? 0 : listaLerFinal.filter(ehPQ).length;
   root.innerHTML = `
     ${header(r.titulo, `${lerN} ${lerN === 1 ? r.item : r.itemPlural}${metasN ? ` · ${plural(metasN, "meta", "metas")}` : ""}${revN ? ` · ${revN} para revisar` : ""}`, botaoImprimir(), { ajuda: ajudaTitulo(tipo === "juris"
-      ? "Três abas, cada uma um passo.\nLer: as súmulas e teses; aqui você grifa, marca o que mais cai com a ★ e importa (texto, informativo ou PDF).\nEstudar: treino no modo foco (Certo/Errado, completar, súmula-duelo, revisar e refazer erros).\nMetas: o plano de leitura, que vira tarefa no Planejamento."
-      : "Três abas, cada uma um passo.\nLer: a letra da lei; aqui você grifa, marca o que mais cai com a ★ e importa (do Planalto, colando ou de um PDF).\nEstudar: treino no modo foco (Certo/Errado, completar a letra, revisar e refazer erros).\nMetas: o plano de leitura, que vira tarefa no Planejamento.",
+      ? "Três abas, cada uma um passo.\nLer: as súmulas e teses; aqui você grifa, marca o que mais cai com a ★ e importa (texto, informativo ou PDF).\nTreinar: no modo foco (Certo/Errado, completar, súmula-duelo, revisar e refazer erros).\nPlano de leitura: as metas de leitura, que viram tarefa no Planejamento."
+      : "Três abas, cada uma um passo.\nLer: a letra da lei; aqui você grifa, marca o que mais cai com a ★ e importa (do Planalto, colando ou de um PDF).\nTreinar: no modo foco (Certo/Errado, completar a letra, revisar e refazer erros).\nPlano de leitura: as metas de leitura, que viram tarefa no Planejamento.",
       { assunto: tipo === "juris" ? "a Jurisprudência" : "a Lei Seca", guia: "leijuris" }) })}
 
 
     <div class="seg u-mb-16" role="tablist">
       <button class="${modo === "ler" ? "on" : ""}" data-action="modo" data-modo="ler" data-tip="A letra: ler, grifar e organizar cada dispositivo. É o seu acervo.">${icone("book-open")}<span class="seg-txt">Ler</span></button>
-      <button class="${modo === "estudar" ? "on" : ""}" data-action="modo" data-modo="estudar" data-tip="Fazer: Certo/Errado, completar a letra, revisar o que vence e refazer erros. No modo foco.">${icone("target")}<span class="seg-txt">Estudar</span>${revN ? `<span class="seg-badge seg-badge-due">${revN}</span>` : ""}</button>
-      <button class="${modo === "metas" ? "on" : ""}" data-action="modo" data-modo="metas" data-tip="Planejar a leitura: metas por nome (ex.: 'ler art. 1º a 20'), importáveis, que viram tarefa.">${icone("calendar-check")}<span class="seg-txt">Metas</span>${metasPend ? `<span class="seg-badge">${metasPend}</span>` : ""}</button>
+      <button class="${modo === "estudar" ? "on" : ""}" data-action="modo" data-modo="estudar" data-tip="Treinar: Certo/Errado, completar a letra, revisar o que vence e refazer erros. No modo foco.">${icone("target")}<span class="seg-txt">Treinar</span>${revN ? `<span class="seg-badge seg-badge-due">${revN}</span>` : ""}</button>
+      <button class="${modo === "metas" ? "on" : ""}" data-action="modo" data-modo="metas" data-tip="Plano de leitura: metas por nome (ex.: 'ler art. 1º a 20'), importáveis, que viram tarefa.">${icone("calendar-check")}<span class="seg-txt">Plano de leitura</span>${metasPend ? `<span class="seg-badge">${metasPend}</span>` : ""}</button>
     </div>
 
     <div class="barra-acoes">
       ${tipo === "juris" && modo === "ler" && !modoLeitor ? botaoIndice("juris", { recolhido: idxJurisRec }) : ""}
       ${modo === "ler" && !mostrarBiblioteca ? `<button class="btn btn-add btn-sm" data-action="importar" data-tip-pos="cima-esq" data-tip="${tipo === "lei" ? "Trazer a lei: do site oficial (Planalto), colando o texto, ou de um PDF." : "Trazer súmulas/teses: colando o texto/informativo ou de um PDF."}">${icone("download")} Importar</button>` : ""}
       ${tipo === "lei" && modo === "ler" && !modoLeitor && !mostrarBiblioteca && store.normasComFonte("lei").length ? `<button class="btn btn-ghost btn-sm" data-action="conferir-atualizacao" data-tip-pos="cima-esq" data-tip="Recompara com a fonte oficial e mostra o que mudou, entrou ou foi revogado. Você decide o que aplicar.">${icone("refresh-cw")} Conferir atualização</button>` : ""}
-      ${modo === "ler" && !modoLeitor && !mostrarBiblioteca ? `<button class="btn btn-ghost btn-sm" data-action="toggle-pq-import" data-tip-pos="cima-esq" data-tip="Marque o que mais cai (incidência): a IA sugere ou você importa uma estatística.">${icone("star")} O que mais cai</button>` : ""}
+      ${modo === "ler" && !modoLeitor && !mostrarBiblioteca ? incidenciaMenuHTML(store, pqN) : ""}
       ${modo === "ler" && !modoLeitor && !mostrarBiblioteca && tipo === "juris" && st.indicacoes.some((i) => i.tipo === "juris" && (i.texto || "").trim().length >= 10) ? `<button class="btn btn-ghost btn-sm" data-action="buscar-juris" data-tip-pos="cima-esq" data-tip="Buscar nas súmulas e teses por palavra, tribunal, número ou significado (IA).">${icone("search")} Buscar</button>` : ""}
       ${modo === "metas" ? `<button class="btn btn-add btn-sm" data-action="nova-meta" data-tip-pos="cima-esq" data-tip="Criar uma meta de leitura (ex.: 'ler art. 1º a 20'). Dá para dividir em etapas; vira tarefa no Planejamento.">${icone("calendar-check")} Nova meta</button>` : ""}
       <span class="spacer"></span>
+      ${modo === "ler" && !modoLeitor && !mostrarBiblioteca && (pqN || S.lerFiltroPQ[tipo]) ? `<button class="btn ${S.lerFiltroPQ[tipo] ? "btn-soft" : "btn-ghost"} btn-sm ls-chip-pq" data-action="filtro-pq" aria-pressed="${!!S.lerFiltroPQ[tipo]}" data-tip-pos="cima-dir" data-tip="${S.lerFiltroPQ[tipo] ? "Mostrar tudo de novo" : "Mostrar só o que você marcou com a ★ (o que mais cai)"}">${icone("star")} Só o que mais cai <span class="mini-tag">${pqN}</span></button>` : ""}
       ${modo === "ler" && !modoLeitor && !mostrarBiblioteca && novidadesN ? `<button class="btn ${S.lerFiltroNov[tipo] ? "btn-soft" : "btn-ghost"} btn-sm" data-action="filtro-novidades" data-tip-pos="cima-dir" data-tip="Mostrar só os dispositivos com novidade legislativa (mudaram/entraram na última conferência).">${icone("file-clock")} Novidades <span class="mini-tag nov-tag">${novidadesN}</span></button>` : ""}
       ${modo !== "estudar" && !mostrarBiblioteca && tipo !== "juris" ? filtroTopicosBotaoHTML(st, S.filtroTop[tipo].sel, S.filtroTop[tipo].aberto) : ""}
       ${
@@ -234,17 +253,19 @@ function renderIndicacoes(root, app, tipo) {
 
     ${mostrarBiblioteca ? bibliotecaLeisHTML(st, store, normasLei) : ""}
 
-    ${modoLeitor ? leitorBarraHTML(st, store, S.leiAtiva.lei, normasLei, listaLerFinal, { comGrifo, comNota, filtro: S.leiFiltro.lei }) : ""}
+    ${modoLeitor ? leitorBarraHTML(st, store, S.leiAtiva.lei, normasLei, listaLerFinal, { comGrifo, comNota, filtro: S.leiFiltro.lei, temIndice: !!idxLeiHTML, idxRecolhido: idxLeiRec }) : ""}
+    ${idxLeiHTML ? `<div class="lei-layout idx-lat-layout${idxLeiRec ? " is-recolhido" : ""}">${idxLeiHTML}<div class="lei-main">` : ""}
 
     ${tipo === "juris" && modo === "ler" && !modoLeitor ? `<div class="juris-layout idx-lat-layout${idxJurisRec ? " is-recolhido" : ""}">${indiceJurisHTML(st, { recolhido: idxJurisRec })}<div class="juris-main">` : ""}
     ${mostrarBiblioteca ? "" : `<div class="lista-leiseca"${modoLeitor ? ` data-ler-fonte="${(st.config.leitura || {}).fonte || "inter"}" data-ler-tam="${(st.config.leitura || {}).tamanho || "media"}" data-ler-esp="${(st.config.leitura || {}).espacamento || "normal"}" data-ler-align="${(st.config.leitura || {}).align || "esquerda"}" data-ler-tema="${(st.config.leitura || {}).tema || "auto"}"` : ""}>
       ${
         modo === "estudar" ? estudarCorpoHTML(store, st, tipo, r)
         : modo === "metas" ? metasCorpoHTML(st, tipo, listaMetas, r, store)
-        : lerCorpoHTML(st, tipo, S.lerFiltroNov[tipo] ? listaLerVisivel.filter((i) => i.novidadeEm) : listaLerVisivel, r, store, vincMap, modoLeitor, modoLeitor ? S.leiFiltro.lei : null)
+        : lerCorpoHTML(st, tipo, (S.lerFiltroNov[tipo] ? listaLerVisivel.filter((i) => i.novidadeEm) : listaLerVisivel).filter((i) => modoLeitor || !S.lerFiltroPQ[tipo] || ehPQ(i)), r, store, vincMap, modoLeitor, modoLeitor ? S.leiFiltro.lei : null)
       }
     </div>`}
     ${tipo === "juris" && modo === "ler" && !modoLeitor ? `</div></div>` : ""}
+    ${idxLeiHTML ? `</div></div>` : ""}
     ${modoLeitor ? `<button class="ler-continuar-pill" data-action="ler-continuar" hidden>${icone("corner-down-right")} Continuar de onde parou<span class="lcp-art"></span></button>` : ""}`;
 
   // filtros
@@ -442,12 +463,15 @@ function renderIndicacoes(root, app, tipo) {
   });
 
   // marcar lido
-  root.querySelectorAll('[data-action="toggle-lido"]').forEach((el) =>
-    el.addEventListener("change", () => store.toggleIndicacaoLida(el.getAttribute("data-id")))
-  );
+  // (F74 E4: o lido é o ✓ comum, um botão; a ação está no bindActions, «toggle-lido».)
 
   root.querySelector("[data-cit-sec]")?.addEventListener("toggle", (e) => { citAberta = e.target.open; });
-  ligarIndiceLateral(root, store);
+  const fecharFolhaIdx = ligarIndiceLateral(root, store);
+  root.querySelector(".li-arvore")?.addEventListener("click", (e) => {
+    const b = e.target.closest(".li-no[data-li-key]"); if (!b) return;
+    fecharFolhaIdx();
+    if (!irParaSecaoLei(root, b.getAttribute("data-li-key"))) toast("Esta parte está escondida pelo filtro.");
+  });
   bindActions(root, {
     imprimir: async () => {
       // Com uma lei aberta no leitor, o Imprimir é CONTEXTUAL (lei inteira / filtro / grifados;
@@ -541,6 +565,22 @@ function renderIndicacoes(root, app, tipo) {
       else app.refresh();
     },
     "filtro-novidades": () => { S.lerFiltroNov[tipo] = !S.lerFiltroNov[tipo]; app.refresh(); },
+    "toggle-lido": (el) => store.toggleIndicacaoLida(el.getAttribute("data-id")),
+    "filtro-pq": () => { S.lerFiltroPQ[tipo] = !S.lerFiltroPQ[tipo]; app.refresh(); },
+    "pq-sugerir": (el) => { el.closest("details")?.removeAttribute("open"); abrirMarcarPQ(app, tipo, { aba: "ia" }); },
+    "pq-importar": (el) => { el.closest("details")?.removeAttribute("open"); abrirMarcarPQ(app, tipo, { aba: "est" }); },
+    "pq-limpar": async (el) => {
+      el.closest("details")?.removeAttribute("open");
+      const st0 = store.get();
+      const ids = st0.indicacoes.filter((i) => i.tipo === tipo && !i.metaLeitura && (i.pq || i.pqIncidencia != null)).map((i) => i.id);
+      if (!ids.length) return toast("Nada marcado como o que mais cai.");
+      const nome = tipo === "juris" ? plural(ids.length, "súmula ou tese", "súmulas e teses") : plural(ids.length, "artigo", "artigos");
+      if (!(await confirmar(`Tirar a marca de “o que mais cai” (★ e incidência) de ${nome}? Os grifos, as notas e o lido ficam como estão.`, { ok: "Limpar", perigo: true }))) return;
+      const antes = store.limparPQ(ids);
+      S.lerFiltroPQ[tipo] = false;
+      app.refresh();
+      toast(`Marca tirada de ${nome}.`, "ok", { acaoLabel: "Desfazer", onAcao: () => { store.restaurarPQ(antes); app.refresh(); } });
+    },
     "conferir-atualizacao": () => abrirConferirAtualizacao(app),
     "art-temas": (el) => abrirEditarTemas(app, el.getAttribute("data-id")), // F3: editar temas do artigo
     // Onda 7: o aluno conferiu na fonte oficial que o entendimento continua valendo.
@@ -874,7 +914,7 @@ function renderIndicacoes(root, app, tipo) {
     // Promover para revisão espaçada (não move: o dispositivo continua no Ler).
     "promover-mem": (el) => {
       if (store.promoverIndicacao(el.getAttribute("data-id"))) {
-        toast("Na revisão espaçada. Aparece em Estudar → Revisar (continua no Ler).");
+        toast("Na revisão espaçada. Aparece em Treinar › Revisar (continua no Ler).");
         app.refresh();
       }
     },

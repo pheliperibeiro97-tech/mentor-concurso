@@ -7,6 +7,7 @@ export const S = {
   // "memorizar" (promovidos, revisão espaçada) · "treinar" · "raiox".
   modoAtivo: { lei: "ler", juris: "ler" },
   lerFiltroNov: { lei: false, juris: false }, // filtro "só novidades" na aba Ler
+  lerFiltroPQ: { lei: false, juris: false }, // F74 E4: chip «Só o que mais cai» na aba Ler
   estudarEscopo: { lei: "tudo", juris: "tudo" }, // intensidade do escopo: "tudo" | "incidencia"
   estudarLeiSel: null, // OBJETO do estudo: norma escolhida (null = a lei ativa do leitor)
   estudarSecaoSel: null, // seção estrutural "rotulo|titulo" (null = a lei inteira) — delimita p/ a IA

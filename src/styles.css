@@ -11792,3 +11792,45 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
 .cad-faixa-grifos { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 8px 0 4px; padding: 8px 12px; border-radius: 10px; background: var(--primary-soft); font-size: var(--fs-sm); color: var(--text-2); }
 .cad-faixa-grifos-txt { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 260px; }
 .cad-faixa-grifos-txt .ico { width: 15px; height: 15px; color: var(--primary-d); flex: none; }
+
+/* ---------- F74 E4: Lei Seca e Jurisprudência ---------- */
+/* Incidência ▾ (marcar em lote) e o chip «Só o que mais cai». */
+.ls-inc-menu > summary { list-style: none; }
+.ls-inc-menu > summary::-webkit-details-marker { display: none; }
+.ls-inc-menu > summary .ico:last-child { width: 14px; height: 14px; margin-left: 2px; opacity: .7; transition: transform var(--dur-1) ease; }
+.ls-inc-menu[open] > summary .ico:last-child { transform: rotate(180deg); }
+.ls-chip-pq .mini-tag { margin-left: 2px; }
+/* ✓ comum no lugar da caixa nativa (lido / meta concluída). */
+.ls-top .ls-chk-lido { flex: none; }
+/* ⋯ da súmula: o grupo «Estudar esta tese». */
+.ls-mais-pop .ls-menu-rot { display: block; padding: 6px 10px 2px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.ls-mais-pop .ls-menu-sep { display: block; height: 1px; margin: 4px 6px; background: var(--border); }
+.ls-mais-pop .menu-ia { margin-left: auto; padding-left: 8px; color: var(--text-3); font-size: var(--fs-xs); }
+/* Barra da lei aberta: ícone + rótulo curto no computador; só ícone no celular. */
+.ler-tool .ler-tool-rot { font-size: var(--fs-xs); font-weight: var(--fw-medium); margin-left: 5px; }
+@media (min-width: 761px) {
+  .ler-tools { gap: 4px; }
+  .ler-tools .ler-tool:has(.ler-tool-rot), .ler-tools .ls-mais > summary.ler-tool:has(.ler-tool-rot) { width: auto; padding: 0 10px; }
+}
+@media (max-width: 760px) { .ler-tool .ler-tool-rot { display: none; } }
+.ler-tool-idx:not(.is-recolhido) { background: var(--surface-2); color: var(--primary-d); }
+@media (max-width: 900px) { .ler-tool-idx:not(.is-recolhido) { background: transparent; color: var(--text-2); } }
+/* Índice lateral da lei aberta. */
+.lei-layout .lista-leiseca { min-width: 0; }
+.li-arvore { display: flex; flex-direction: column; gap: 1px; }
+.li-no { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; width: 100%; padding: 5px 8px 5px calc(8px + var(--prof, 0) * 12px);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.li-no:hover { background: var(--surface-2); color: var(--text); }
+.li-no:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.li-no.on { background: var(--primary-soft); color: var(--primary-d); }
+.li-rot { font-weight: var(--fw-semibold); white-space: nowrap; }
+.li-tit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; opacity: .85; }
+.li-n { font-variant-numeric: tabular-nums; color: var(--muted); font-size: var(--fs-2xs); }
+.li-no.is-lido .li-n { color: var(--primary-d); }
+.ls-estr > summary { scroll-margin-top: 96px; }
+/* Expansíveis do Treinar com a seta do app. */
+.estat-lei > summary { display: flex; align-items: center; gap: 8px; }
+.estat-lei > summary .est-chev { margin-left: auto; display: inline-flex; color: var(--text-3); transition: transform var(--dur-1) ease; }
+.estat-lei > summary .est-chev .ico { width: 16px; height: 16px; }
+.estat-lei[open] > summary .est-chev { transform: rotate(180deg); }
+.est-mais { margin-top: 12px; }
