@@ -128,6 +128,14 @@ for (const cfg of CFGS) {
     await p.locator("#cfg-key3").fill("chave-ficticia-terceira-2222222222222222222222222");
     await p.locator('[data-action="salvar-ia"]').click();
   }, ["iaKeyReservaNota", "iaKeyTerceira", "iaKeyTerceiraNota", "iaModelo"]); // Salvar IA grava as três observações, como antes
+  // Defeito antigo (achado na E7): a observação gravava ao sair do campo e o redesenho apagava a chave digitada.
+  await mudar("Chave digitada + observação: a chave não se perde e Salvar grava as duas", "ia", async () => {
+    await p.locator("#cfg-key2").fill("chave-ficticia-reserva-3333333333333333333333333");
+    await p.locator('.cfg-chave-nota[data-nota="iaKeyReservaNota"]').fill("conta reserva"); await p.locator('.cfg-chave-nota[data-nota="iaKeyReservaNota"]').press("Tab");
+    await esperar(p, 700);
+    ok(`[${cfg.n}] a chave digitada continua no campo depois da observação`, (await p.locator("#cfg-key2").inputValue()) !== "");
+    await p.locator('[data-action="salvar-ia"]').click();
+  }, ["iaKeyReserva", "iaKeyReservaNota"]);
   await mudar("Tipo da chave: gratuita", "ia", async () => { await p.locator("#cfg-ia-plano").click(); await escolha("gratuito"); }, ["iaPlano", "transcricaoAceiteEm", "transcricaoChavePagaEm"]);
   await mudar("Remover a chave reserva", "ia", async () => { await p.locator('[data-action="limpar-chave"][data-alvo="iaKeyReserva"]').click(); await confirma(true); }, ["iaKeyReserva"]);
   await mudar("Mentor IA age sozinho", "ia", async () => { await p.locator("#cfg-mentor-auto").click(); }, ["mentorAutoSemanal"]);

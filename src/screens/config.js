@@ -662,7 +662,11 @@ export default function renderConfig(root, app) {
   });
 
   // Observação de cada chave: grava ao sair do campo, sem redesenhar a tela.
+  // F74 E7: gravar redesenha a tela; com uma chave digitada e ainda não salva, ela se perderia. Nesse caso a
+  // observação espera o «Salvar IA», que grava as duas juntas (notasDasChaves).
   root.querySelectorAll(".cfg-chave-nota").forEach((el) => el.addEventListener("change", () => {
+    const digitada = [...root.querySelectorAll('.cfg-chave-linha input[type="password"]')].some((i) => i.value.trim());
+    if (digitada) return;
     store.setConfig({ [el.getAttribute("data-nota")]: el.value.trim() });
   }));
   root.querySelector("#cfg-ia-roteador")?.addEventListener("change", (e) => {
