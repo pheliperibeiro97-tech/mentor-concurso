@@ -251,9 +251,9 @@ function abrirRegistrarExterno(store, app) {
       q("[data-se-cancelar]").addEventListener("click", fechar);
       q("[data-se-ok]").addEventListener("click", () => {
         const nome = q("#sim-nome").value.trim();
-        const ac = parseInt(q("#sim-ac").value, 10) || 0;
-        const er = parseInt(q("#sim-er").value, 10) || 0;
-        const br = parseInt(q("#sim-br").value, 10) || 0;
+        const ac = Math.max(0, parseInt(q("#sim-ac").value, 10) || 0);
+        const er = Math.max(0, parseInt(q("#sim-er").value, 10) || 0);
+        const br = Math.max(0, parseInt(q("#sim-br").value, 10) || 0);
         if (ac + er + br < 1) { toast("Informe o resultado (certas/erradas/branco).", "erro"); return; }
         store.registrarSimulado({ origem: "externo", nome, formato: tipo, acertos: ac, erros: er, brancos: br, data: campoData.getAttribute("data-valor") || null });
         toast("Simulado registrado no histórico.");

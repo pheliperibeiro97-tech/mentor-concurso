@@ -1173,7 +1173,7 @@ function listaHTML(st) {
     <div class="lista-flashcards">
       <div class="plano-h"><h2>Todos os flashcards</h2><span class="cnt">${contagem}</span></div>
       <div class="fc-lista-barra">
-        <label class="fc-busca">${icone("search")}<input type="search" class="busca-input" data-fc-busca value="${esc(buscaLista)}" placeholder="Buscar na frente, no verso ou no tópico" aria-label="Buscar flashcards" /></label>
+        <label class="fc-busca">${icone("search")}<input type="search" class="busca-input" data-fc-busca value="${esc(buscaLista)}" placeholder="Buscar nos flashcards…" aria-label="Buscar flashcards" /></label>
         <button type="button" class="btn ${selModoFc ? "btn-soft" : "btn-ghost"} btn-sm" data-action="fc-selmode" aria-pressed="${selModoFc}">${icone("list-checks")} ${selModoFc ? "Concluir seleção" : "Selecionar"}</button>
       </div>
       ${selModoFc ? `<div class="ed-sel-73 fc-sel-barra" role="toolbar" aria-label="Ações nos selecionados">
