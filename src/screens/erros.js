@@ -485,8 +485,8 @@ function linhaErro(st, e) {
     <summary class="erro-linha-sum">
       <span class="erro-linha-chev" aria-hidden="true">${icone("chevron-right")}</span>
       <span class="erro-linha-txt"><span class="erro-linha-enun">${esc(curto.length > 150 ? curto.slice(0, 148) + "…" : curto)}</span>
-        <span class="erro-linha-meta"><span>${esc(onde)}</span>${e.manual ? `<span class="mini-tag">manual</span>` : ""}${e.vezes > 1 ? `<span class="mini-tag">errou ${e.vezes} vezes</span>` : ""}</span></span>
-      <span class="erro-linha-motivo${e.motivoErro ? "" : " is-sem"}">${esc(e.motivoErro || "sem motivo")}</span>
+        <span class="erro-linha-meta"><span>${esc(onde)}</span></span></span>
+      <span class="erro-linha-selos">${e.manual ? `<span class="mini-tag">manual</span>` : ""}${e.vezes > 1 ? `<span class="mini-tag">errou ${e.vezes} vezes</span>` : ""}<span class="erro-linha-motivo${e.motivoErro ? "" : " is-sem"}">${esc(e.motivoErro || "sem motivo")}</span></span>
       <span class="erro-linha-data muted">${fmtData(e.data)}</span>
     </summary>
     <div class="erro-linha-corpo">${erroHTML(st, e)}</div>

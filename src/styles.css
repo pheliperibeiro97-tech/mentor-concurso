@@ -11883,6 +11883,7 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
 .erro-linha-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .erro-linha-enun { font-weight: var(--fw-medium); line-height: 1.4; overflow-wrap: anywhere; }
 .erro-linha-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); color: var(--text-3); align-items: center; }
+.erro-linha-selos { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .erro-linha-motivo { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
 .erro-linha-motivo.is-sem { background: transparent; border: 1px dashed var(--border); color: var(--text-3); }
 .erro-linha-data { font-size: var(--fs-xs); white-space: nowrap; }
@@ -11893,7 +11894,7 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
 .erros-sem-motivo { border: 0; background: none; padding: 0; font: inherit; color: var(--primary-d); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 @media (max-width: 760px) {
   .erro-linha-sum { grid-template-columns: auto minmax(0, 1fr); }
-  .erro-linha-motivo, .erro-linha-data { grid-column: 2; justify-self: start; }
+  .erro-linha-selos, .erro-linha-data { grid-column: 2; justify-self: start; justify-content: flex-start; }
   .erro-linha-data { display: none; }
 }
 /* Mapas: caixa de seleção do app (só no modo Imprimir). */
