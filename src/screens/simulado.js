@@ -628,11 +628,8 @@ function renderSetup(root, app, st, formato) {
       app.refresh();
     },
     "modo-aleatorio": async () => {
-      // Auditoria F74 (defeito 1): o Rápido e o Formato da prova são «sem configurar nada». Usam o banco todo,
-  // nunca o filtro do Personalizado (que fica escondido quando a tabela fecha).
-  const cfgLivre = { ...cfg, status: "todas", material: "", topico: "", prova: "", cotas: {} };
-  const compLivre = composicaoDisponivel(st, formato, cfgLivre);
-  const dispTotal = compLivre.reduce((a, c) => a + c.disp, 0);
+      // O filtro do Personalizado vale para a tabela: conta e distribui pelo que ele deixa (reauditoria F74, R1).
+      const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const n = await pedirNumero("Quantas questões no simulado (sorteadas entre as disciplinas)?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });
       if (!n) return;
@@ -641,11 +638,8 @@ function renderSetup(root, app, st, formato) {
       app.refresh();
     },
     "modo-edital": async () => {
-      // Auditoria F74 (defeito 1): o Rápido e o Formato da prova são «sem configurar nada». Usam o banco todo,
-  // nunca o filtro do Personalizado (que fica escondido quando a tabela fecha).
-  const cfgLivre = { ...cfg, status: "todas", material: "", topico: "", prova: "", cotas: {} };
-  const compLivre = composicaoDisponivel(st, formato, cfgLivre);
-  const dispTotal = compLivre.reduce((a, c) => a + c.disp, 0);
+      // O filtro do Personalizado vale para a tabela: conta e distribui pelo que ele deixa (reauditoria F74, R1).
+      const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const temPeso = comp.some((c) => c.peso > 0);
       const n = await pedirNumero(temPeso ? "Quantas questões (distribuídas pela relevância do edital)?" : "Sem relevância no edital ainda: vou distribuir pelo disponível. Quantas questões?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });

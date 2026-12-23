@@ -8,6 +8,10 @@ const { ok, fim } = placar();
 const pedidos = [];
 const ia = ({ sys, txt, stream }) => {
   // Auditoria F74 (defeito 3): o cartão vira dois; a 1ª versão tem um erro que o revisor aponta; a 2ª vem corrigida.
+  if (/Você revisa UM flashcard/.test(sys) && /GABARITO ATUAL DA AFIRMAÇÃO: CERTO/.test(txt)) {
+    pedidos.push("melhorar-afirmacao");
+    return JSON.stringify({ cartoes: [{ frente: "A revogação tem efeitos ex nunc.", verso: "Certo: não retroage.", certo: true }, { frente: "Só a própria Administração pode revogar os seus atos.", verso: "Certo: o Judiciário só anula.", certo: true }], motivo: "Duas ideias, dois cartões.", manter: false });
+  }
   if (/Você revisa UM flashcard/.test(sys)) {
     pedidos.push(/CORREÇÕES OBRIGATÓRIAS/.test(txt) ? "melhorar-corrigido" : "melhorar");
     const verso1 = /CORREÇÕES OBRIGATÓRIAS/.test(txt) ? "Quinze dias (art. 1º da Lei Sintética)." : "Dez dias (art. 1º da Lei Sintética).";
@@ -78,6 +82,22 @@ for (const cfg of CFGS) {
   await p.locator(".toast button", { hasText: "Desfazer" }).first().click(); await esperar(p, 500);
   const desf = await ev(p, () => ({ frente: window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente, n: window.app.store.get().flashcards.length }));
   ok(T("Desfazer devolve o cartão e tira o cartão novo"), desf.frente === "Pergunta sintética 5?" && desf.n === nAntes, JSON.stringify(desf));
+
+  // Reauditoria F74 (R2): afirmação Certo/Errado. Cada proposta mostra o gabarito, e os cartões novos o gravam.
+  const idAf = await ev(p, () => { const st = window.app.store, s0 = st.get(); const f = s0.flashcards.find((x) => x.id === window.__fcErrado); const n = st.addFlashcard({ topicoId: f.topicoId, disciplinaId: f.disciplinaId, frente: "A revogação tem efeitos ex nunc e só a Administração pode revogar.", verso: "Certo.", tipo: "afirmacao", gabaritoCerto: true, selo: "manual" }); return (n && n.id) || st.get().flashcards[st.get().flashcards.length - 1].id; });
+  await ir(p, "flashcards");
+  if (!(await p.locator(".fc-linha").count())) { await p.locator('[data-action="toggle-lista"]').first().click(); await esperar(p, 600); }
+  const linAf = p.locator(`.fc-linha:has([data-id="${idAf}"])`).first();
+  await linAf.scrollIntoViewIfNeeded();
+  await linAf.locator(".fc-mais > summary").click(); await esperar(p, 250);
+  await linAf.locator('[data-action="fc-melhorar"]').click(); await esperar(p, 2000);
+  const gabs = await ev(p, () => [...document.querySelectorAll(".mm-overlay .fcm-gab")].map((x) => x.textContent.trim()));
+  ok(T("afirmação: o gabarito aparece no seu cartão e em cada proposta"), gabs.length === 3 && gabs.every((g) => g === "Certo"), gabs.join(" | "));
+  await foto(p, cfg, "flashcards-melhorar-afirmacao");
+  const nAf = await ev(p, () => window.app.store.get().flashcards.length);
+  await p.locator('.mm-overlay [data-fcm-usar="2"]').click(); await esperar(p, 600);
+  const gravou = await ev(p, ([id, n0]) => { const fs = window.app.store.get().flashcards; return { orig: fs.find((x) => x.id === id).gabaritoCerto, novos: fs.slice(n0).map((x) => [x.tipo, x.gabaritoCerto]) }; }, [idAf, nAf]);
+  ok(T("«Usar os 2 cartões» grava o gabarito Certo no original e no novo (afirmação verdadeira não vira ERRADO)"), gravou.orig === true && gravou.novos.length === 1 && gravou.novos[0][0] === "afirmacao" && gravou.novos[0][1] === true, JSON.stringify(gravou));
 
   // ---------- Erros ----------
   await ir(p, "erros");

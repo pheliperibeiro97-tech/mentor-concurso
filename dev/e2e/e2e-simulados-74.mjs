@@ -41,6 +41,14 @@ for (const cfg of CFGS) {
   await p.keyboard.press("Escape"); await esperar(p, 400);
   await p.locator('.modal-overlay button[data-v="descartar"]').last().click(); await esperar(p, 800);
   if (await p.locator(".sim-setup-card[hidden]").count()) { await p.locator('[data-action="sim-personalizar"]').click(); await esperar(p, 500); }
+  // Reauditoria F74 (R1): na tabela, o filtro vale. «Pelo edital» oferece e distribui só o que o filtro deixa.
+  const dispFiltro = await ev(p, () => [...document.querySelectorAll(".sim-cotas .sim-cota-disp .num")].reduce((a, e) => a + (parseInt(e.textContent, 10) || 0), 0));
+  await p.locator('[data-action="modo-edital"]').click(); await esperar(p, 500);
+  const maxEdital = await ev(p, () => +(document.querySelector(".modal-overlay .num-input")?.getAttribute("max") || 0));
+  await p.locator(".modal-overlay .num-input").last().fill(String(maxEdital)); await esperar(p, 150);
+  await p.locator(".modal-overlay button", { hasText: "Distribuir" }).last().click(); await esperar(p, 700);
+  const totalTab = await ev(p, () => [...document.querySelectorAll(".sim-cotas input.sim-cota")].reduce((a, e) => a + (parseInt(e.value, 10) || 0), 0));
+  ok(T("com o filtro «Só as que errei», «Pelo edital» oferece só o que o filtro deixa e distribui tudo"), maxEdital > 0 && maxEdital < fp0 && totalTab === maxEdital && (!dispFiltro || dispFiltro === maxEdital), `máximo ${maxEdital}, distribuídas ${totalTab}, disponível no filtro ${dispFiltro}, banco ${fp0}`);
   if (!(await p.locator(".sim-filtros[open]").count())) { await p.locator(".sim-filtros > summary").click(); await esperar(p, 300); }
   await p.locator('.campo-escolha[data-action="sim-status"]').click(); await esperar(p, 400);
   await p.locator('.modal-overlay button[data-v="todas"]').last().click(); await esperar(p, 600);

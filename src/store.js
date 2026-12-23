@@ -7400,11 +7400,13 @@ export const store = {
     commit();
     return f.comentarioIA;
   },
-  editarFlashcard(id, { frente, verso, topicoId }) {
+  editarFlashcard(id, { frente, verso, topicoId, gabaritoCerto }) {
     const f = state.flashcards.find((x) => x.id === id);
     if (!f) return;
     if (frente !== undefined) f.frente = frente.trim();
     if (verso !== undefined) f.verso = verso.trim();
+    // Reauditoria F74 (R2): a afirmação reescrita pode mudar o gabarito; só o tipo afirmação o guarda.
+    if (gabaritoCerto !== undefined && f.tipo === "afirmacao") f.gabaritoCerto = !!gabaritoCerto;
     if (topicoId !== undefined) { registrarClassificacao(f, topicoId || null); f.topicoId = topicoId || null; }
     commit();
   },

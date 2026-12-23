@@ -1210,39 +1210,42 @@ function abrirMelhorar(app, id) {
   if (!store.iaDisponivel()) return avisoIA(app, "Melhorar este cartão");
   const erros = (store.get().revisoes || []).filter((r) => r.flashcardId === id && r.nota === 0).length;
   const t = c.topicoId ? store.get().topicos.find((x) => x.id === c.topicoId) : null;
-  const bloco = (rot, f, v) => `<div class="fcm-bloco"><div class="fcm-rot">${rot}</div><div class="fcm-frente">${esc(f)}</div><div class="fcm-verso">${esc(v)}</div></div>`;
+  const afirm = c.tipo === "afirmacao";
+  // Reauditoria F74 (R2): na afirmação Certo/Errado, o gabarito aparece em cada bloco (o do aluno e o de cada proposta).
+  const gabHTML = (certo) => (afirm && certo != null ? `<span class="fcm-gab ${certo ? "is-certo" : "is-errado"}">${certo ? "Certo" : "Errado"}</span>` : "");
+  const bloco = (rot, f, v, certo) => `<div class="fcm-bloco"><div class="fcm-rot"><span class="fcm-rot-txt">${rot}</span>${gabHTML(certo)}</div><div class="fcm-frente">${esc(f)}</div><div class="fcm-verso">${esc(v)}</div></div>`;
   abrirJanela({
     titulo: "Melhorar este cartão",
     tamanho: "md",
-    corpoHTML: `<div class="fcm" data-fcm><p class="muted small fcm-carregando">${icone("sparkles")} O Mentor está reescrevendo o cartão…</p>${bloco("O seu cartão", c.frente, c.verso)}</div>`,
+    corpoHTML: `<div class="fcm" data-fcm><p class="muted small fcm-carregando">${icone("sparkles")} O Mentor está reescrevendo o cartão…</p>${bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto)}</div>`,
     aoMontar: (ov, fechar) => {
       const corpo = ov.querySelector("[data-fcm]");
       const carregando = corpo.innerHTML;
       iaNaJanela(corpo, async () => {
-        const p = await melhorarFlashcardConferido(store.get().config, { frente: c.frente, verso: c.verso, erros, tipo: c.tipo, topico: t ? t.nome : "" });
+        const p = await melhorarFlashcardConferido(store.get().config, { frente: c.frente, verso: c.verso, erros, tipo: c.tipo, topico: t ? t.nome : "", gabaritoCerto: afirm ? !!c.gabaritoCerto : null });
         if (!corpo.isConnected) return;
         const conferiu = p.corrigido && p.corrigido.length
           ? `<p class="fcm-conf small">${icone("shield-check")} O Mentor conferiu o conteúdo e corrigiu: ${p.corrigido.map((e) => esc(e.certo)).join("; ")}</p>`
-          : p.semConferencia ? "" : `<p class="fcm-conf small muted">${icone("shield-check")} Conteúdo conferido pelo Mentor.</p>`;
+          : p.semConferencia ? `<p class="fcm-conf small muted">${icone("triangle-alert")} Não deu para conferir o conteúdo agora: revise antes de usar.</p>` : `<p class="fcm-conf small muted">${icone("shield-check")} Conteúdo conferido pelo Mentor.</p>`;
         if (p.manter || !p.cartoes.length) {
-          corpo.innerHTML = `${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-motivo">${md(p.motivo || "O cartão já está bom: uma ideia, pergunta direta e resposta exata.")}</div><div class="rsx-rodape"><button class="btn btn-primary" data-fcm-fechar>Fechar</button></div>`;
+          corpo.innerHTML = `${bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto)}<div class="fcm-motivo">${md(p.motivo || "O cartão já está bom: uma ideia, pergunta direta e resposta exata.")}</div><div class="rsx-rodape"><button class="btn btn-primary" data-fcm-fechar>Fechar</button></div>`;
         } else {
           const n = p.cartoes.length;
           const varios = n > 1;
-          corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-props">${p.cartoes.map((x, i) => bloco(varios ? `A proposta do Mentor ✦ · ${i + 1} de ${n}` : "A proposta do Mentor ✦", x.frente, x.verso)).join("")}</div></div>
+          corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto)}<div class="fcm-props">${p.cartoes.map((x, i) => bloco(varios ? `Proposta do Mentor ✦ · ${i + 1} de ${n}` : "A proposta do Mentor ✦", x.frente, x.verso, x.certo)).join("")}</div></div>
             ${p.motivo ? `<div class="fcm-motivo">${md(p.motivo)}</div>` : ""}${conferiu}
             <div class="rsx-rodape fcm-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button>${varios ? `<button class="btn btn-soft" data-fcm-usar="1">Usar só o primeiro</button>` : ""}<button class="btn btn-primary" data-fcm-usar="${n}">${varios ? `Usar os ${n} cartões` : "Usar a proposta"}</button></div>`;
           corpo.querySelectorAll("[data-fcm-usar]").forEach((b) => b.addEventListener("click", () => {
             const quantos = +b.getAttribute("data-fcm-usar");
-            const antes = { frente: c.frente, verso: c.verso };
-            store.editarFlashcard(id, { frente: p.cartoes[0].frente, verso: p.cartoes[0].verso });
-            const novos = p.cartoes.slice(1, quantos).map((x) => store.addFlashcard({ topicoId: c.topicoId || null, disciplinaId: c.disciplinaId || null, frente: x.frente, verso: x.verso, selo: c.selo || "manual", tipo: c.tipo })).filter(Boolean).map((f) => f.id);
+            const antes = { frente: c.frente, verso: c.verso, ...(afirm ? { gabaritoCerto: !!c.gabaritoCerto } : {}) };
+            store.editarFlashcard(id, { frente: p.cartoes[0].frente, verso: p.cartoes[0].verso, ...(afirm ? { gabaritoCerto: p.cartoes[0].certo } : {}) });
+            const novos = p.cartoes.slice(1, quantos).map((x) => store.addFlashcard({ topicoId: c.topicoId || null, disciplinaId: c.disciplinaId || null, frente: x.frente, verso: x.verso, selo: c.selo || "manual", tipo: c.tipo, ...(afirm ? { gabaritoCerto: x.certo } : {}) })).filter(Boolean).map((f) => f.id);
             fechar();
             toast(novos.length ? `Cartão reescrito e ${novos.length === 1 ? "1 cartão novo" : `${novos.length} cartões novos`} no mesmo tópico.` : "Cartão reescrito.", "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.editarFlashcard(id, antes); if (novos.length) store.removerFlashcards(novos); toast("O cartão voltou ao que era."); } });
           }));
         }
         corpo.querySelector("[data-fcm-fechar]")?.addEventListener("click", fechar);
-      }, { carregando, antesDoBotao: bloco("O seu cartão", c.frente, c.verso) });
+      }, { carregando, antesDoBotao: bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto) });
     },
   });
 }

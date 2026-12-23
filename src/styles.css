@@ -12080,3 +12080,10 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
 .ia-falha > p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.45; }
 .ia-falha > .btn { flex: 0 0 auto; }
 @media (max-width: 560px) { .ia-falha { flex-wrap: wrap; } .ia-falha > .btn { flex: 1 1 100%; justify-content: center; } }
+/* Reauditoria F74 (R2): gabarito da afirmação em cada bloco do «Melhorar este cartão». */
+.fcm-rot { display: flex; align-items: center; gap: 8px; }
+.fcm-gab { margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-2xs); letter-spacing: .02em; text-transform: none; font-weight: var(--fw-semibold); border: 1px solid currentColor; }
+.fcm-gab.is-certo { color: var(--primary-d); }
+.fcm-gab.is-errado { color: var(--danger); }
+.fcm-rot-txt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcm-gab { flex: 0 0 auto; }
