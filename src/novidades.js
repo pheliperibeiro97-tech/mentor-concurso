@@ -8,6 +8,26 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.38.0",
+    data: "dezembro/2026",
+    titulo: "Edital, materiais e revisão mais limpos",
+    itens: [
+      "**Atualize todos os aparelhos antes de voltar a sincronizar.** Esta versão guarda dados novos (aula concluída, subitens, notas no material, formato da prova, cor do Auto). Um aparelho na versão antiga não sabe lê-los.",
+      "Edital com as mesmas peças em todas as vistas: Estrutura, Dossiê, Plano do cursinho e painel da disciplina têm a mesma linha, o mesmo ✓, o mesmo filtro e o mesmo Ordenar. Listas grandes abrem bem mais rápido, e o teclado navega por elas com as setas.",
+      "Aula concluída: o ✓ na linha da aula conclui a aula, com a opção de concluir também os tópicos pendentes. O Hoje e o plano do dia pulam a aula concluída.",
+      "Subitens do ponto: o tópico com partes (separadas por ponto ou ponto e vírgula) mostra o contador 0/6 e a lista para marcar cada parte. Com tudo feito, o app oferece concluir o tópico.",
+      "Relevância numa janela só: a proposta do Mentor por disciplina, com as fontes usadas. Nada é aplicado sem o seu clique, e a sua escolha manual vence. Novo **Dados do concurso**, com o peso das disciplinas, o formato da prova objetiva e a prova oral.",
+      "O Mentor no Edital: revisão vencida na linha do tópico, projeção do que você conclui até a prova, análise da disciplina ao abrir o painel, tópicos repetidos entre disciplinas e busca semanal de retificação do edital.",
+      "Impressão por vista no Edital, com o filtro e a ordem que estão na tela.",
+      "Materiais: o **⋯** do cartão traz o que se usa estudando (grifos e notas, perguntar ao Mentor, questões prontas, leis e julgados). **Organizar** e **Gerenciar arquivo e sumário** abrem ali mesmo, com um clique no nome. O cartão mostra os grifos e onde você parou.",
+      "Nota rápida (Alt+N): no leitor, a nota pode ficar no próprio material, na página; no Caderno, **Nesta página** acrescenta a nota ao fim da página aberta. O app lembra a sua última escolha.",
+      "Lei Seca: o Auto marca as restrições em laranja, e o vermelho fica só para o que você marca como **Cai em prova**. Os grifos antigos do Auto só mudam de cor se você aceitar, e dá para desfazer.",
+      "Simulados: com pesos por grupo, a nota é ponderada no app inteiro, e o simulado que não traz todos os grupos diz **Regra em parte**.",
+      "Caderno de Erros: a análise da IA lê o resumo da lista inteira, e os erros repetidos vão com mais texto.",
+      "Revisões, Flashcards, Mapas e Simulados com visual mais enxuto, um verde forte por tela e símbolo com mais contraste no tema escuro.",
+    ],
+  },
+  {
     v: "0.37.0",
     data: "dezembro/2026",
     titulo: "IA de verdade, que resolve sozinha",
