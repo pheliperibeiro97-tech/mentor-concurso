@@ -981,6 +981,8 @@ export function renderLeiComMarcas(rawTexto, marcas, opts = {}) {
 // não ficam aqui — este menu cuida de foco/estudo/revisão/nota/temas/editar/remover.
 function menuArtigoHTML(i, tipo) {
   return [
+    i.texto && !i.revogado ? `<button class="lnk" data-action="ls-explicar" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor explica em outras palavras, com as pegadinhas e as palavras-chave. A conversa fica guardada neste item.">${icone("sparkles")} Explicar ${tipo === "juris" ? "a tese" : "o artigo"} <span class="menu-ia" aria-hidden="true">✦</span></button>` : "",
+    i.texto ? `<button class="lnk" data-action="ls-conversar" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Conversar com o Mentor sobre este item. A conversa fica guardada e continua depois.">${icone("message-square")} Conversar sobre ${tipo === "juris" ? "a tese" : "o artigo"}</button>` : "",
     i.texto ? `<button class="lnk" data-action="ler-foco-art" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura no modo foco neste artigo.">${icone("book-open")} Ler em foco</button>` : "",
     i.texto ? `<button class="lnk" data-action="estudar-artigo" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Certo/Errado só deste artigo: testa a letra (certo/errado).">${icone("repeat-2")} Estudar este artigo</button>` : "",
     i.texto ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas nos prazos e nas palavras que decidem a questão, continuação de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",
@@ -1205,6 +1207,8 @@ function itemHTML(st, tipo, i, store, contexto = "ler", vincMap = null) {
   ] : [];
   const menu = [
     ...estudarNoMenu,
+    i.texto && !i.revogado ? `<button class="lnk" data-action="ls-explicar" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor explica em outras palavras, com as pegadinhas e as palavras-chave. A conversa fica guardada neste item.">${icone("sparkles")} Explicar ${tipo === "juris" ? "a tese" : "o artigo"} <span class="menu-ia" aria-hidden="true">✦</span></button>` : "",
+    i.texto ? `<button class="lnk" data-action="ls-conversar" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="Conversar com o Mentor sobre este item. A conversa fica guardada e continua depois.">${icone("message-square")} Conversar sobre ${tipo === "juris" ? "a tese" : "o artigo"}</button>` : "",
     i.texto && tipo !== "juris" ? `<button class="lnk" data-action="ler-foco" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir a leitura no modo foco neste item.">${icone("book-open")} Ler em foco</button>` : "",
     i.fonteUrl ? `<button class="lnk" data-action="abrir-fonte" data-id="${i.id}" data-tip-pos="cima-esq" data-tip="Abrir na fonte oficial (Planalto).">${icone("external-link")} Abrir no site oficial</button>` : "",
     i.texto && !i.revogado ? `<button class="lnk" data-action="gerar-unidades" data-id="${i.id}" data-tip-pos="cima-dir" data-tip="O Mentor propõe cartões a partir do TEXTO LITERAL (lacunas, continuar de memória, pergunta direta, palavra que muda o sentido). Você aceita em lote.">${icone("layers")} Gerar cartões de memorização</button>` : "",

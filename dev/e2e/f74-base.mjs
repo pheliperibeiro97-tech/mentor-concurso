@@ -46,14 +46,29 @@ export async function dadosE56(p) {
   await esperar(p, 400);
 }
 
-export async function sessao(prefixo, cfg, { extra = true } = {}) {
+// `ia`: IA simulada (E9). Recebe { sys, txt, stream } e devolve o texto da resposta (ou null para a resposta padrão).
+export const sse = (txt) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: txt }] } }] })}\n\n`;
+export async function sessao(prefixo, cfg, { extra = true, ia = null } = {}) {
   const movel = cfg.w <= 560;
   const ctx = await abrirPerfil(prefixo, { channel: "msedge", headless: true, serviceWorkers: "block", viewport: { width: cfg.w, height: cfg.h }, isMobile: movel, hasTouch: movel });
-  await ctx.route("**/*", (r) => { const u = r.request().url(); return (u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")) ? r.continue() : r.abort(); });
+  await ctx.route("**/*", (r) => {
+    const u = r.request().url();
+    if (ia && u.startsWith("https://generativelanguage.googleapis.com/")) {
+      let b = {}; try { b = JSON.parse(r.request().postData() || "{}"); } catch (_) {}
+      const sys = ((b.systemInstruction || {}).parts || []).map((x) => x.text).join("");
+      const txt = (b.contents || []).map((c) => (c.parts || []).map((x) => x.text).join("")).join("\n");
+      if (u.includes(":embedContent") || u.includes(":batchEmbedContents")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ embedding: { values: [] }, embeddings: [] }) });
+      const stream = u.includes("streamGenerateContent");
+      const t = ia({ sys, txt, stream }) ?? "Resposta simulada.";
+      return stream ? r.fulfill({ status: 200, contentType: "text/event-stream", body: sse(t) }) : r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] } }] }) });
+    }
+    return (u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")) ? r.continue() : r.abort();
+  });
   const p = ctx.pages()[0]; const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
   await p.goto(APP + "/"); await esperar(p, 2500);
   await popular(p); await popularCheio(p);
   if (extra) await dadosE56(p);
+  if (ia) await ev(p, () => window.app.store.setConfig({ iaProvider: "gemini", iaKey: "chave-simulada", iaKeyReserva: "" }));
   await ev(p, (tema) => { window.app.store.setConfig({ tema }); }, cfg.tema);
   await esperar(p, 400);
   return { ctx, p, erros, movel };

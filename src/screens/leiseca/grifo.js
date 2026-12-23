@@ -324,6 +324,8 @@ export function perguntarIASobreTrecho(ctx, id, trecho, opts = {}) {
         corpo.querySelector('[data-action="pr-enviar"]')?.click();
       });
       setTimeout(() => corpo.querySelector(".pr-campo")?.focus({ preventScroll: true }), 30);
+      // F74 E9: «Explicar o artigo ✦» abre a mesma conversa e já faz a pergunta (só se ela ainda não começou).
+      if (opts.explicar) setTimeout(() => corpo.querySelector("[data-ia-sug]")?.click(), 60);
     },
   });
 }

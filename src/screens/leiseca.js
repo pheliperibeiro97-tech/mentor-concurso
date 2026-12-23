@@ -12,14 +12,15 @@ import { montarMarcacao } from "../marcacao.js";
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, itemNoFiltro } from "./questoes-filtro.js";
 import { S, parseIntervaloArt, rotulos, rotuloRevogado } from "./leiseca/estado.js";
 import { CATEGORIAS_JURIS, tribunaisDe, tribAdminHTML, topicoOptions, bindCascata, tribunalPickerHTML, categoriaPickerHTML, ligarTribunalPicker, ligarCategoriaPicker } from "./leiseca/pickers.js";
-import { garantirGrifoFlutuante, garantirPopoverMarca } from "./leiseca/grifo.js";
+import { garantirGrifoFlutuante, garantirPopoverMarca, perguntarIASobreTrecho } from "./leiseca/grifo.js";
 import { abrirLeituraFoco, abrirCompletarArtigo } from "./leiseca/foco.js";
 import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, indiceLeiHTML, irParaSecaoLei, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
 import { estudarCorpoHTML } from "./leiseca/estudar.js";
 import { referenciasCitadasHTML } from "./leiseca/citadas.js";
 import { metasCorpoHTML, abrirNovaMeta, abrirQuebrarMeta, abrirImportarMetas } from "./leiseca/metas.js";
 import { abrirImportarLei, abrirConferirAtualizacao, abrirAdicionarIndicacao, abrirMarcarPQ } from "./leiseca/importar.js";
-import { verificarNovidades, importarInformativoUI } from "../informativos.js";
+import { verificarNovidades, importarInformativoUI, novidadesPendentes as informativosNovos, rotuloFonte } from "../informativos.js";
+import { faixaMentor } from "./edital-pecas.js";
 import { imprimirLeiHTML, imprimirLeiContexto, printLista, acaoImprimirGrifos } from "./leiseca/impressao.js";
 
 // Fecha o menu "..." (details.ls-mais) ao clicar fora ou apertar Esc — o <details> nativo não faz.
@@ -60,6 +61,24 @@ function rotuloDispositivo(store, id) {
   const ind = store.get().indicacoes.find((x) => x.id === id);
   const ref = String((ind && (ind.referencia || ind.artigo)) || "").split(",")[0].trim();
   return ref ? `de “${ref.slice(0, 40)}”` : "do dispositivo";
+}
+
+// F74 E9 (§10): faixa do Mentor na Lei Seca e na Jurisprudência. O que mais cai e não foi lido, os erros ligados a
+// esta fonte, a meta de leitura atrasada e, na Jurisprudência, o informativo novo (antes era um aviso em todas as telas).
+function faixaLeiJuris(store, st, tipo, todas) {
+  const letra = todas.filter((i) => !i.metaLeitura && !i.revogado);
+  const pqNaoLidos = letra.filter((i) => (i.pq || (i.pqIncidencia || 0) > 0) && !i.lido).sort((a, b) => (b.pqIncidencia || 0) - (a.pqIncidencia || 0));
+  const erros = store.cadernoErros().filter((e) => e.questao && e.questao.fonte && e.questao.fonte.tipo === tipo).length;
+  const hoje = todayISO();
+  const metasAtr = (st.missoes || []).filter((m) => m.indicacaoId && !m.concluida && m.data && m.data < hoje && todas.some((i) => i.id === m.indicacaoId && i.metaLeitura && !i.lido)).length;
+  const nome = tipo === "juris" ? ["tese", "teses"] : ["artigo", "artigos"];
+  const novos = tipo === "juris" ? informativosNovos(st) : [];
+  return faixaMentor([
+    ...novos.slice(0, 1).map((nv) => ({ tipo: "classificacoes", html: nv.trib === "JT" ? `Saiu a Jurisprudência em Teses <b>${nv.n}</b>${nv.titulo ? `: ${esc(nv.titulo)}` : ""}.` : `Saiu o Informativo <b>${nv.n}</b> do ${esc(rotuloFonte(nv.trib))}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="importar-informativo" data-trib="${esc(nv.trib)}" data-n="${nv.n}">Importar</button>` })),
+    pqNaoLidos.length ? { tipo: "proposta", html: `<b>${pqNaoLidos.length}</b> ${pqNaoLidos.length === 1 ? nome[0] : nome[1]} do que mais cai ainda ${tipo === "juris" ? (pqNaoLidos.length === 1 ? "não lida" : "não lidas") : (pqNaoLidos.length === 1 ? "não lido" : "não lidos")}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="faixa-ler-pq" data-id="${pqNaoLidos[0].id}">Ler ${pqNaoLidos.length === 1 ? "" : "o primeiro"}</button>` } : null,
+    erros ? { tipo: "relevancia", html: `<b>${erros}</b> ${erros === 1 ? "erro seu vem" : "erros seus vêm"} de questões de ${tipo === "juris" ? "jurisprudência" : "lei seca"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="faixa-erros-fonte">Ver os erros</button>` } : null,
+    metasAtr ? { tipo: "lacunas", html: `<b>${metasAtr}</b> ${metasAtr === 1 ? "meta de leitura atrasada" : "metas de leitura atrasadas"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="modo" data-modo="metas">Abrir o plano</button>` } : null,
+  ]);
 }
 
 function renderIndicacoes(root, app, tipo) {
@@ -187,6 +206,7 @@ function renderIndicacoes(root, app, tipo) {
       ? "Três abas, cada uma um passo.\nLer: as súmulas e teses; aqui você grifa, marca o que mais cai com a ★ e importa (texto, informativo ou PDF).\nTreinar: no modo foco (Certo/Errado, completar, súmula-duelo, revisar e refazer erros).\nPlano de leitura: as metas de leitura, que viram tarefa no Planejamento."
       : "Três abas, cada uma um passo.\nLer: a letra da lei; aqui você grifa, marca o que mais cai com a ★ e importa (do Planalto, colando ou de um PDF).\nTreinar: no modo foco (Certo/Errado, completar a letra, revisar e refazer erros).\nPlano de leitura: as metas de leitura, que viram tarefa no Planejamento.",
       { assunto: tipo === "juris" ? "a Jurisprudência" : "a Lei Seca", guia: "leijuris" }) })}
+    ${modo !== "metas" && !modoLeitor ? faixaLeiJuris(store, st, tipo, todasDoTipo) : ""}
 
 
     <div class="seg u-mb-16" role="tablist">
@@ -809,6 +829,11 @@ function renderIndicacoes(root, app, tipo) {
     // Antes abria um modal simples homônimo (texto ~70ch); agora delega ao MESMO overlay
     // premium de tela cheia do "ler-foco-art", começando no item clicado. Para juris a lista
     // fica na ordem exibida (numArtigo não se aplica a "Súmula NNN"); só itens com texto entram.
+    // F74 E9 (§10): conversa por artigo ou súmula e «Explicar» ✦, na janela de conversa que já existia.
+    "faixa-ler-pq": (el) => app.navigate(tipo === "juris" ? "jurisprudencia" : "leiseca", { focoIndicacaoId: el.getAttribute("data-id") }),
+    "faixa-erros-fonte": () => app.navigate("erros", { fonteFiltro: tipo }),
+    "ls-explicar": (el) => { const i = store.get().indicacoes.find((x) => x.id === el.getAttribute("data-id")); el.closest("details")?.removeAttribute("open"); if (i) perguntarIASobreTrecho({ store, app }, i.id, i.texto || "", { explicar: true }); },
+    "ls-conversar": (el) => { const i = store.get().indicacoes.find((x) => x.id === el.getAttribute("data-id")); el.closest("details")?.removeAttribute("open"); if (i) perguntarIASobreTrecho({ store, app }, i.id, i.texto || ""); },
     "ler-foco": (el) => {
       const id = el.getAttribute("data-id");
       const ids = listaLerFinal.filter((i) => (i.texto || "").trim()).map((i) => i.id);

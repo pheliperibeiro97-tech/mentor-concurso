@@ -6,7 +6,7 @@ import { bindActions, header, vazio, defMetrica, toast, abrirJanela, confirmar, 
 import { esc, fmtData, todayISO, addDays } from "../util.js";
 import { icone } from "../icones.js";
 import { numerosCompactos, botaoFoco } from "./pecas-comuns.js";
-import { barraControles } from "./edital-pecas.js";
+import { barraControles, faixaMentor } from "./edital-pecas.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import { sanitize } from "./resumos.js"; // sanitiza conteudoHTML também na LEITURA (sync/import antigo pode não ter passado pelo save)
@@ -126,6 +126,21 @@ function cardConcluida(c) {
     </div>`;
 }
 
+// F74 E9 (§10): faixa do Mentor. Prioridade de hoje, carga de amanhã e, com várias atrasadas, a proposta de
+// espalhar pelos próximos dias (só com o OK do aluno, com Desfazer). Sem filtro: olha a fila inteira.
+function faixaRevisoes(store) {
+  const todas = store.revisoesConsolidadas();
+  const atr = todas.filter((i) => i.status === "atrasada" && i.acoes).sort((a, b) => (b.diasAtraso || 0) - (a.diasAtraso || 0));
+  const amanha = addDays(todayISO(), 1);
+  const nAmanha = todas.filter((i) => i.status === "proxima" && i.proxima === amanha).length;
+  const p = atr[0] || todas.find((i) => i.status === "hoje" && i.acoes);
+  return faixaMentor([
+    p ? { tipo: "classificacoes", html: `Comece por <b>${esc(p.titulo || "esta revisão")}</b>${p.status === "atrasada" && p.diasAtraso ? `: atrasada há ${p.diasAtraso} ${p.diasAtraso === 1 ? "dia" : "dias"}` : ": vence hoje"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rev-iniciar" data-id="${esc(p.id)}">Começar</button>` } : null,
+    atr.length >= 3 ? { tipo: "proposta", html: `<b>${atr.length}</b> revisões atrasadas. Quer que eu espalhe pelos próximos 3 dias, as mais antigas primeiro?`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rev-redistribuir">Redistribuir</button>` } : null,
+    nAmanha ? { tipo: "progresso", html: `Amanhã: <b>${nAmanha}</b> ${nAmanha === 1 ? "revisão" : "revisões"}${nAmanha >= 15 ? ". Dia cheio: adiantar algumas hoje alivia." : "."}` } : null,
+  ]);
+}
+
 export default function renderCentralRevisoes(root, app) {
   const { store } = app;
   const st = store.get();
@@ -177,6 +192,7 @@ export default function renderCentralRevisoes(root, app) {
 
   root.innerHTML = `
     ${header("Central de Revisões", "O que sua memória pede hoje: cada item no ponto ideal da curva do esquecimento.")}
+    ${faixaRevisoes(store)}
 
     ${numerosCompactos([
       { ico: "triangle-alert", num: cont.atrasadas, rot: "Atrasadas", alerta: cont.atrasadas > 0, acao: "rev-num", dados: { v: "atrasada" }, on: filtroStatus === "atrasada", tip: "Mostrar só as atrasadas (de novo: volta às pendentes)" },
@@ -384,6 +400,13 @@ export default function renderCentralRevisoes(root, app) {
       if (!(await confirmar(`Remover a revisão de "${it.titulo}" da fila?\n\nO ${it.tipo === "topico" ? "tópico" : it.tipo} em si NÃO é apagado. Só deixa de estar agendado para revisão.`))) return;
       store.removerRevisao(it.id);
       toast("Revisão removida da fila.", "ok");
+      app.refresh();
+    },
+    "rev-redistribuir": async () => {
+      if (!(await confirmar("Espalhar as revisões atrasadas pelos próximos 3 dias, começando hoje, as mais antigas primeiro?", { ok: "Redistribuir", perigo: false }))) return;
+      const r = store.redistribuirAtrasadas(3);
+      if (!r) return toast("Nenhuma atrasada.");
+      toast(`${r.n} ${r.n === 1 ? "revisão redistribuída" : "revisões redistribuídas"}: até ${r.porDia} por dia.`, "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.restaurarDatasRevisao(r.antes); toast("Datas de volta."); app.refresh(); } });
       app.refresh();
     },
     "rev-lote-atrasadas": async () => {

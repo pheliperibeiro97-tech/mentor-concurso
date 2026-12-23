@@ -19,6 +19,7 @@ let notaAnimou = false;
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { focoShellHTML, focoChromeKey, teclaDoControle } from "./foco-quiz.js";
 import { letrasNaOrdem } from "../letras-ordem.js";
+import { faixaMentor } from "./edital-pecas.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 
 // Estado independente por formato.
@@ -426,6 +427,10 @@ function renderSetup(root, app, st, formato) {
   const nFormato = provaModelo ? (provaModelo.inteira ? provaModelo.qs.length : Math.min(provaModelo.qs.length, dispTotal)) : 0;
   const minFormato = nFormato ? tempoSugerido(nFormato, formato) : 0;
   const mostrarTabela = !!(cfg.personalizar || pi || provaAtual || !nRapido);
+  // F74 E9 (§10): o Mentor sugere o próximo simulado pelos pontos fracos (errei + pendentes). Só monta: o aluno começa.
+  const compFracos = composicaoDisponivel(st, formato, { ...cfg, status: "fracos", prova: "" });
+  const nFracos = Math.min(20, compFracos.reduce((a, c) => a + c.disp, 0));
+  const faixaSim = nFracos >= 5 && !provaAtual && !pi ? faixaMentor([{ tipo: "proposta", html: `Próximo simulado sugerido: <b>${nFracos}</b> ${rotTotal(nFracos)} dos seus pontos fracos (as que você errou e as que ainda não respondeu) · ~<b>${tempoSugerido(nFracos, formato)} min</b>.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="sim-sugerido">Montar</button>` }]) : "";
 
   const totalFormato = st.questoes.filter((q) => ehDoFormato(q, formato)).length;
   const abrirEstudioDoSimulado = () => {
@@ -465,6 +470,7 @@ function renderSetup(root, app, st, formato) {
     : "";
 
   root.innerHTML = `
+    ${faixaSim}
     ${escolhasHTML}
     <section class="card sim-setup-card"${mostrarTabela ? "" : " hidden"}>
       <header class="sim-setup-head">
@@ -649,6 +655,14 @@ function renderSetup(root, app, st, formato) {
       const v = await escolher("Qual tópico do material?", [{ value: "", label: "Todos do material" }, ...topsMat.map((t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return { value: t.id, label: t.nome, desc: d ? d.nome : "" }; })], { lista: true });
       if (v == null) return;
       cfg.topico = v; cfg.cotas = {}; app.refresh();
+    },
+    "sim-sugerido": () => {
+      cfg.status = "fracos"; cfg.material = ""; cfg.topico = ""; cfg.prova = "";
+      cfg.cotas = distribuir(nFracos, compFracos.map((c) => ({ key: c.key, peso: c.peso || c.disp, max: c.disp })));
+      cfg.tempoMin = tempoSugerido(nFracos, formato);
+      cfg.personalizar = true;
+      app.refresh();
+      setTimeout(() => document.querySelector(".sim-setup-card")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
     },
     "sim-personalizar": () => { cfg.personalizar = !mostrarTabela; app.refresh(); },
     "sim-ir-importar": () => app.navigate("questoes"),

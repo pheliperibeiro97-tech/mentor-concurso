@@ -11988,3 +11988,33 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
   label.cfg-lin:has(> .cfg-lin-ctrl > input.cfg-sw) .cfg-lin-txt { flex-basis: auto; }
   label.cfg-lin:has(> .cfg-lin-ctrl > input.cfg-sw) .cfg-lin-ctrl { width: auto; }
 }
+/* ---------- F74 E9: o Mentor nas telas ---------- */
+.ed-faixa + .sim-escolhas, .page-head + .ed-faixa { margin-top: 0; }
+#content .ed-faixa { margin-bottom: 14px; }
+/* Melhorar este cartão: o seu × a proposta. */
+.fcm-par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 760px) { .fcm-par { grid-template-columns: 1fr; } }
+.fcm-bloco { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); }
+.fcm-par .fcm-bloco:last-child { border-color: var(--primary-soft-border); background: var(--primary-soft); }
+.fcm-rot { font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.fcm-frente { font-weight: var(--fw-semibold); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fcm-verso { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); color: var(--text-2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fcm-motivo { margin: 12px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.fcm-carregando { margin: 0 0 10px; }
+/* Análise dos erros e explicação do ramo. */
+.erros-analise, .mapa-expl { line-height: 1.6; }
+.erros-analise p, .mapa-expl p { margin: 0 0 10px; }
+.erros-analise .menu-ia, .erros-analisar .menu-ia { color: var(--text-3); }
+/* Completar o mapa: a lista do que entra. */
+.mapa-acr { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.mapa-acr > li { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; }
+.mapa-acr ul { margin: 4px 0 0; padding-left: 18px; }
+/* Modo de recordação no mapa (vista Lista). */
+.mm-rec-aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text-2); }
+.mm-rec-aviso .ico { width: 16px; height: 16px; color: var(--primary-d); }
+.mm-rec-n { margin-left: 8px; font-size: var(--fs-2xs); color: var(--text-3); font-weight: var(--fw-medium); }
+.mm-recordando details[open] > summary .mm-rec-n { display: none; }
+/* O ⋯ do mapa (mais longo com as ações do Mentor) fica acima do corpo da janela. No celular ele volta a ser a
+   folha de baixo do app: a regra do computador (top 100%, camada 5) jogava a folha para fora da tela (defeito da E1). */
+.mm-head { position: relative; z-index: 6; }
+@media (max-width: 560px) { .mm-mais .doc-mais-pop { top: auto; left: 12px; right: 12px; z-index: var(--z-modal); } }

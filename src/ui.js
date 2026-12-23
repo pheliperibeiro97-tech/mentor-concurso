@@ -1046,13 +1046,14 @@ export function explicacaoIAHTML(c, selo = "amarelo") {
 }
 
 // --- Mapa mental: árvore recolhível (indentada) num overlay ---
-function mmRamoHTML(ramo, nivel) {
+function mmRamoHTML(ramo, nivel, recordar = false) {
   const filhos = Array.isArray(ramo.ramos) ? ramo.ramos : [];
   if (!filhos.length) return `<li class="mm-folha">${esc(ramo.titulo)}</li>`;
-  return `<li><details ${nivel <= 1 ? "open" : ""}><summary>${esc(ramo.titulo)}</summary><ul>${filhos.map((f) => mmRamoHTML(f, nivel + 1)).join("")}</ul></details></li>`;
+  return `<li><details ${nivel <= 1 && !recordar ? "open" : ""}><summary>${esc(ramo.titulo)}${recordar ? `<span class="mm-rec-n">${filhos.length} ${filhos.length === 1 ? "item" : "itens"}</span>` : ""}</summary><ul>${filhos.map((f) => mmRamoHTML(f, nivel + 1, recordar)).join("")}</ul></details></li>`;
 }
-export function mapaMentalArvoreHTML(arv) {
-  return `<ul class="mm-arvore"><li><details open><summary class="mm-raiz-tit">${esc((arv && arv.titulo) || "Mapa mental")}</summary><ul>${((arv && arv.ramos) || []).map((r) => mmRamoHTML(r, 1)).join("")}</ul></details></li></ul>`;
+// F74 E9: `recordar` fecha todos os ramos (menos a raiz) e diz quantos itens há em cada: o aluno tenta lembrar e abre.
+export function mapaMentalArvoreHTML(arv, { recordar = false } = {}) {
+  return `<ul class="mm-arvore"><li><details open><summary class="mm-raiz-tit">${esc((arv && arv.titulo) || "Mapa mental")}</summary><ul>${((arv && arv.ramos) || []).map((r) => mmRamoHTML(r, 1, recordar)).join("")}</ul></details></li></ul>`;
 }
 // Abre o mapa mental num overlay. Opções:
 //  onRemover()        → habilita "Remover".
@@ -1087,7 +1088,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
         ${lista.length || onRemover ? `<details class="doc-mais mm-mais">
           <summary class="mm-ico" aria-label="Mais ações do mapa">${icone("ellipsis")}</summary>
           <div class="doc-mais-pop" role="menu">
-            ${lista.map((a, i) => `<button type="button" class="menu-item mm-acao-menu" role="menuitem" data-i="${i}">${esc(a.label)}</button>`).join("")}
+            ${lista.map((a, i) => `<button type="button" class="menu-item mm-acao-menu" role="menuitem" data-i="${i}">${a.menuIco ? `<span class="menu-ico">${icone(a.menuIco)}</span> ` : ""}${esc(a.label)}${a.ia ? ` <span class="menu-ia" aria-hidden="true">✦</span>` : ""}</button>`).join("")}
             ${onRemover ? `${lista.length ? `<div class="menu-sep" role="separator"></div>` : ""}<button type="button" class="menu-item menu-item-danger mm-del" role="menuitem"><span class="menu-ico">${icone("trash-2")}</span> Remover o mapa</button>` : ""}
           </div>
         </details>` : ""}
@@ -1108,7 +1109,7 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
         </div>
         <div class="mm-arvore" hidden>${mapaMentalArvoreHTML(arv)}</div>
         ${temOriginal ? `<div class="mm-original" hidden>${originalHTML}</div>` : ""}
-        ${lista.length ? `<div class="mm-acoes">${lista.map((a, i) => `<button class="btn ${a.principal ? "btn-primary" : a.ia ? "btn-ghost" : "btn-soft"} btn-sm mm-acao${a.ia ? " mm-acao-ia" : ""}" data-i="${i}">${a.ico ? icone(a.ico) + " " : ""}${esc(a.label)}${a.ia ? ` <span class="menu-ia" aria-hidden="true">✦</span>` : ""}</button>`).join("")}</div>` : ""}
+        ${lista.some((a) => !a.soMenu) ? `<div class="mm-acoes">${lista.map((a, i) => a.soMenu ? "" : `<button class="btn ${a.principal ? "btn-primary" : a.ia ? "btn-ghost" : "btn-soft"} btn-sm mm-acao${a.ia ? " mm-acao-ia" : ""}" data-i="${i}">${a.ico ? icone(a.ico) + " " : ""}${esc(a.label)}${a.ia ? ` <span class="menu-ia" aria-hidden="true">✦</span>` : ""}</button>`).join("")}</div>` : ""}
         ${onSalvarObs ? `<div class="mm-obs">
           <label class="muted small">${icone("notebook-pen")} Observação / comentário</label>
           <textarea class="mm-obs-txt" rows="2" placeholder="Suas anotações sobre este mapa…">${esc(mapa.observacao || "")}</textarea>
@@ -1120,7 +1121,8 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
   const soltarFoco = prenderFoco(overlay); // Fase 8: focus-trap do overlay do mapa
   const fechar = () => { soltarFoco(); fecharAnimado(overlay); document.removeEventListener("keydown", onKey); };
   // Esc não fecha durante a edição. F74 E1: na tela cheia, o primeiro Esc volta ao tamanho normal.
-  const onKey = (e) => { if (e.key !== "Escape" || work) return; const fb = overlay.querySelector(".mm-full"); if (overlay.classList.contains("mm-overlay--full") && fb) { e.stopPropagation(); fb.click(); return; } fechar(); };
+  // F74 E9: com outra janela aberta por cima (explicar o ramo, completar), o Esc fecha só a de cima.
+  const onKey = (e) => { if (e.key !== "Escape" || work) return; const ovs = document.querySelectorAll(".mm-overlay, .modal-overlay"); if (ovs.length && ovs[ovs.length - 1] !== overlay) return; const fb = overlay.querySelector(".mm-full"); if (overlay.classList.contains("mm-overlay--full") && fb) { e.stopPropagation(); fb.click(); return; } fechar(); };
   overlay.addEventListener("click", (e) => { if (e.target === overlay && !work) fechar(); });
   overlay.querySelector(".mm-close").addEventListener("click", fechar);
   const arvEl = overlay.querySelector(".mm-arvore");
@@ -1325,12 +1327,25 @@ export function abrirMapaMental(mapa, { onRemover, onSalvarObs, onSalvarArvore, 
   const del = overlay.querySelector(".mm-del");
   if (del && onRemover) del.addEventListener("click", () => { onRemover(); fechar(); });
   // F74 E1: as ações do mapa também no ··· do cabeçalho (a barra de baixo some na tela cheia).
+  // F74 E9: a ação recebe o contexto da janela (fechar, a árvore atual e o modo de recordação).
+  const ctxAcao = {
+    overlay, fechar, arvore: () => arv,
+    recordar: () => {
+      if (work) return;
+      const host = overlay.querySelector(".mm-corpo > .mm-arvore");
+      if (!host) return;
+      host.innerHTML = `<div class="mm-rec-aviso">${icone("eye-off")} <span><b>Recordação:</b> antes de abrir cada ramo, tente lembrar o que há nele. O número diz quantos itens são.</span> <button type="button" class="lnk mm-rec-sair">Mostrar tudo</button></div>${mapaMentalArvoreHTML(arv, { recordar: true })}`;
+      host.classList.add("mm-recordando");
+      host.querySelector(".mm-rec-sair").addEventListener("click", () => { host.classList.remove("mm-recordando"); host.innerHTML = mapaMentalArvoreHTML(arv); });
+      vista("lista");
+    },
+  };
   overlay.querySelectorAll(".mm-acao-menu").forEach((b) => b.addEventListener("click", () => {
     b.closest("details")?.removeAttribute("open");
-    const a = lista[+b.getAttribute("data-i")]; if (a && a.fn) a.fn();
+    const a = lista[+b.getAttribute("data-i")]; if (a && a.fn) a.fn(ctxAcao);
   }));
   overlay.querySelectorAll(".mm-acao").forEach((b) =>
-    b.addEventListener("click", () => { const a = lista[+b.getAttribute("data-i")]; if (a && a.fn) a.fn(); })
+    b.addEventListener("click", () => { const a = lista[+b.getAttribute("data-i")]; if (a && a.fn) a.fn(ctxAcao); })
   );
   const obsSalvar = overlay.querySelector(".mm-obs-salvar");
   if (obsSalvar && onSalvarObs) obsSalvar.addEventListener("click", () => {

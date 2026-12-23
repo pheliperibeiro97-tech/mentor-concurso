@@ -1198,8 +1198,8 @@ async function bootstrap() {
       const e = await inf.verificarNovidades();
       for (const nv of inf.novidadesPendentes(store.get())) {
         if ((e.avisados || {})[nv.trib] >= nv.n) continue;
+        // F74 E9 (§9, D23): o aviso foi para a faixa do Mentor da Jurisprudência; aqui só registra que já foi visto.
         inf.marcarAvisado(nv.trib, nv.n);
-        toast(nv.trib === "JT" ? `Saiu a Jurisprudência em Teses ${nv.n}${nv.titulo ? `: ${nv.titulo}` : ""}.` : `Saiu o Informativo ${nv.n} do ${nv.trib}.`, "ok", { acaoLabel: "Importar", duracao: 12000, onAcao: () => inf.importarInformativoUI(app, nv.trib, nv.n) });
       }
       if (app.rotaAtual === "jurisprudencia") app.refresh();
     } catch (_) { /* sem rede: tenta na próxima abertura */ }

@@ -2,11 +2,12 @@
 // sm2.js: NÃO é o algoritmo SM-2) + exportação para o Anki (.txt).
 // Criar cards em abas (um cartão, vários/Anki, das minhas questões); gerar com IA pelo Estúdio
 // de geração (botão próprio na barra). Revisão filtrável por disciplina/tópicos.
-import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico, md } from "../ui.js";
 import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario, msgErro } from "../util.js";
 import { icone } from "../icones.js";
 import { botaoFoco } from "./pecas-comuns.js";
-import { checkSelecao } from "./edital-pecas.js";
+import { checkSelecao, faixaMentor } from "./edital-pecas.js";
+import { melhorarFlashcard } from "../ia-provider.js";
 import * as sm2 from "../sm2.js";
 import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, Onda 7)
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
@@ -179,6 +180,7 @@ export default function renderFlashcards(root, app) {
 
   root.innerHTML = `
     ${header("Flashcards", `Recordação ativa e repetição espaçada · ${st.flashcards.length} ${st.flashcards.length === 1 ? "cartão" : "cartões"}`, botaoImprimir())}
+    ${faixaFlashcards(store)}
     ${memoriaRecordacaoHTML(store)}
 
     <div class="barra-acoes">
@@ -397,6 +399,15 @@ export default function renderFlashcards(root, app) {
       app.refresh();
     },
     "fc-gerar": () => abrirSeletorEscopo(app, { tipo: "flashcards", titulo: "Gerar flashcards" }),
+    // F74 E9 (§10): «Melhorar este cartão» ✦. A IA propõe; o aluno escolhe (com Desfazer).
+    "fc-melhorar": (el) => { el.closest("details")?.removeAttribute("open"); abrirMelhorar(app, el.getAttribute("data-id")); },
+    "fc-mais-erra": () => {
+      focoFila = store.flashcardsMaisErrados(2).map((c) => c.id);
+      if (!focoFila.length) return;
+      focoIdx = 0; focoPlacar = {}; focoAtivo = true; revelado = false; perguntandoMotivoId = null;
+      app.refresh();
+    },
+    "fc-ver-longo": (el) => { revisarId = el.getAttribute("data-id"); revelado = false; app.refresh(); },
     "comentar-fc": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Comentar este flashcard com IA");
       const r = await comOcupado(() => store.comentarFlashcardIA(el.getAttribute("data-id")), { botao: el, msg: "Explicando este cartão com a IA…" });
@@ -1099,6 +1110,7 @@ function cardRevisaoHTML(st, c) {
           <summary class="lnk" aria-label="Mais ações do cartão" data-tip-pos="cima-dir" data-tip="Editar ou remover este cartão">${icone("ellipsis")}</summary>
           <div class="doc-mais-pop" role="menu">
             <button class="menu-item" data-action="editar" data-id="${c.id}">${icone("square-pen")} Editar</button>
+            <button class="menu-item" data-action="fc-melhorar" data-id="${c.id}">${icone("wand-sparkles")} Melhorar este cartão <span class="menu-ia" aria-hidden="true">✦</span></button>
             <button class="menu-item lnk-danger" data-action="del-card" data-id="${c.id}">${icone("trash-2")} Remover</button>
           </div>
         </details>
@@ -1180,6 +1192,55 @@ function listaHTML(st) {
     </div>`;
 }
 
+// F74 E9 (§10): faixa do Mentor. Os cartões que mais erra (estudar em foco) e os de frente longa (melhorar).
+function faixaFlashcards(store) {
+  const st = store.get();
+  const mais = store.flashcardsMaisErrados(2);
+  const longos = st.flashcards.filter((f) => !f.suspenso && String(f.frente || "").length > 220);
+  return faixaMentor([
+    mais.length ? { tipo: "classificacoes", html: `Você errou <b>${mais.length}</b> ${mais.length === 1 ? "cartão" : "cartões"} duas vezes ou mais. Estudar ${mais.length === 1 ? "esse" : "esses"} agora, em foco?`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="fc-mais-erra">Estudar ${mais.length === 1 ? "esse" : "esses"}</button>` } : null,
+    longos.length ? { tipo: "relevancia", html: `<b>${longos.length}</b> ${longos.length === 1 ? "cartão tem" : "cartões têm"} a frente longa. Cartão curto se lembra melhor: no ⋯ do cartão, “Melhorar este cartão” ✦.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="fc-ver-longo" data-id="${longos[0].id}">Ver o primeiro</button>` } : null,
+  ]);
+}
+
+function abrirMelhorar(app, id) {
+  const { store } = app;
+  const c = store.get().flashcards.find((x) => x.id === id);
+  if (!c) return;
+  if (!store.iaDisponivel()) return avisoIA(app, "Melhorar este cartão");
+  const erros = (store.get().revisoes || []).filter((r) => r.flashcardId === id && r.nota === 0).length;
+  const t = c.topicoId ? store.get().topicos.find((x) => x.id === c.topicoId) : null;
+  const bloco = (rot, f, v) => `<div class="fcm-bloco"><div class="fcm-rot">${rot}</div><div class="fcm-frente">${esc(f)}</div><div class="fcm-verso">${esc(v)}</div></div>`;
+  abrirJanela({
+    titulo: "Melhorar este cartão",
+    tamanho: "md",
+    corpoHTML: `<div class="fcm" data-fcm><p class="muted small fcm-carregando">${icone("sparkles")} O Mentor está reescrevendo o cartão…</p>${bloco("O seu cartão", c.frente, c.verso)}</div>`,
+    aoMontar: async (ov, fechar) => {
+      const corpo = ov.querySelector("[data-fcm]");
+      try {
+        const p = await melhorarFlashcard(store.get().config, { frente: c.frente, verso: c.verso, erros, tipo: c.tipo, topico: t ? t.nome : "" });
+        if (!corpo.isConnected) return;
+        if (p.manter || !p.frente) {
+          corpo.innerHTML = `${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-motivo">${md(p.motivo || "O cartão já está bom: uma ideia, pergunta direta e resposta exata.")}</div><div class="rsx-rodape"><button class="btn btn-primary" data-fcm-fechar>Entendi</button></div>`;
+        } else {
+          corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso)}${bloco("A proposta do Mentor ✦", p.frente, p.verso)}</div>
+            ${p.motivo ? `<div class="fcm-motivo">${md(p.motivo)}</div>` : ""}
+            <div class="rsx-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button><button class="btn btn-primary" data-fcm-usar>Usar a proposta</button></div>`;
+          corpo.querySelector("[data-fcm-usar]").addEventListener("click", () => {
+            const antes = { frente: c.frente, verso: c.verso };
+            store.editarFlashcard(id, { frente: p.frente, verso: p.verso });
+            fechar();
+            toast("Cartão reescrito.", "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.editarFlashcard(id, antes); toast("O cartão voltou ao que era."); } });
+          });
+        }
+        corpo.querySelector("[data-fcm-fechar]")?.addEventListener("click", fechar);
+      } catch (e) {
+        if (corpo.isConnected) corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>${bloco("O seu cartão", c.frente, c.verso)}`;
+      }
+    },
+  });
+}
+
 // Prazo relativo da próxima revisão (semáforo suave): atrasado / hoje / em N dias.
 function vencimentoFc(dueDate, hojeISO) {
   if (!dueDate) return { txt: "sem data", cls: "" };
@@ -1215,6 +1276,7 @@ function fcLinhaHTML(st, c, hojeISO) {
       <summary class="lnk" aria-label="Mais ações do cartão">${icone("ellipsis")}</summary>
       <div class="doc-mais-pop" role="menu">
         <button class="menu-item" data-action="editar" data-id="${c.id}">${icone("square-pen")} Editar</button>
+        <button class="menu-item" data-action="fc-melhorar" data-id="${c.id}">${icone("wand-sparkles")} Melhorar este cartão <span class="menu-ia" aria-hidden="true">✦</span></button>
         <button class="menu-item" data-action="comentar-fc" data-id="${c.id}">${icone("sparkles")} Comentar com IA <span class="menu-ia" aria-hidden="true">✦</span></button>
         <button class="menu-item" data-action="fc-mover" data-id="${c.id}">${icone("folder-open")} Mover de tópico</button>
         <button class="menu-item" data-action="fc-suspender" data-id="${c.id}">${icone("ban")} ${c.suspenso ? "Reativar" : "Suspender"}</button>

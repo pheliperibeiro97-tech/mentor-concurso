@@ -1,7 +1,8 @@
 // Caderno de Erros: erros de questões respondidas + erros incluídos/importados
 // manualmente (vinculados a disciplina e/ou tópico). Permite classificar motivo,
 // editar o comentário e (para manuais) editar/remover.
-import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher, campoEscolhaHTML } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher, campoEscolhaHTML, md } from "../ui.js";
+import { analisarErros } from "../ia-provider.js";
 import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
 import { botaoFoco } from "./pecas-comuns.js";
@@ -97,6 +98,7 @@ export default function renderErros(root, app) {
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-add" data-tip-pos="cima-esq" data-tip="Digite um erro ou cole vários (um por linha).">Adicionar erro</button>
       ${botaoFoco({ rotulo: "Refazer em foco", acao: "refazer-erros-foco", principal: true, n: refazerIds.length, desligado: !refazerIds.length, tip: "Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item." })}
+      ${todos.length >= 3 ? `<button class="btn btn-ghost btn-sm erros-analisar" data-action="erros-analisar" data-tip-pos="cima-dir" data-tip="O Mentor lê os seus erros e mostra os padrões e o que fazer.">${icone("sparkles")} Analisar meus erros <span class="menu-ia" aria-hidden="true">✦</span></button>` : ""}
     </div>
 
     <div class="barra-acoes filtro-bar">
@@ -212,6 +214,8 @@ export default function renderErros(root, app) {
       comentando = null;
       toast("Comentário salvo.");
     },
+    // F74 E9 (§10): «Analisar meus erros» ✦ (padrões e ações), sobre os erros do filtro atual.
+    "erros-analisar": () => abrirAnaliseErros(app, erros),
     "erros-sem-motivo": () => { filtroMotivo = filtroMotivo === "sem" ? "todos" : "sem"; app.refresh(); },
     "erros-agrupar": (el) => { agrupar = el.getAttribute("data-v"); app.refresh(); },
     "erros-fonte": async () => { const v = await escolher("Fonte do erro", Object.entries(FONTES).map(([value, label]) => ({ value, label })), { lista: true, semBusca: true }); if (v) { filtroFonte = v; app.refresh(); } },
@@ -651,4 +655,38 @@ function bindCascata(root, st, discSel, topSel) {
 function nomeTopico(st, t) {
   const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
   return `${d ? d.nome + " · " : ""}${t.nome}`;
+}
+
+// F74 E9 (§10): a análise do Mentor sobre o Caderno de Erros. Vai à IA o essencial de cada erro (até 80, os mais
+// recentes), com o motivo e quantas vezes errou. A última análise fica na sessão para reabrir sem nova chamada.
+let ultimaAnalise = null;
+function abrirAnaliseErros(app, lista) {
+  const { store } = app;
+  if (!store.iaDisponivel()) return avisoIA(app, "Analisar meus erros");
+  const st = store.get();
+  const nomeTop = (id) => { const t = id ? st.topicos.find((x) => x.id === id) : null; const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null; return { topico: t ? t.nome : "", disciplina: d ? d.nome : "" }; };
+  const curto = (x, n) => { const t = String(x || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+  const dados = lista.slice(0, 80).map((e) => {
+    const q = e.questao || null;
+    const certo = q ? (q.formato === "ce" ? (q.certo ? "Certo" : "Errado") : (q.alternativas || [])[q.gabarito] || "") : e.correto || "";
+    return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
+  });
+  const chave = JSON.stringify(dados).length + ":" + dados.length;
+  const corpoRes = (t) => `<div class="erros-analise">${md(t)}</div><p class="muted small u-mt-12">Análise de ${plural(dados.length, "erro", "erros")} do filtro atual.</p>`;
+  abrirJanela({
+    titulo: "Análise dos seus erros",
+    tamanho: "md",
+    corpoHTML: ultimaAnalise && ultimaAnalise.chave === chave ? corpoRes(ultimaAnalise.texto) : `<p class="muted small" data-ea>${icone("sparkles")} O Mentor está lendo ${plural(dados.length, "erro", "erros")}…</p>`,
+    aoMontar: async (ov) => {
+      if (ultimaAnalise && ultimaAnalise.chave === chave) return;
+      const alvo = ov.querySelector(".mm-corpo") || ov;
+      try {
+        const t = await analisarErros(st.config, { erros: dados });
+        ultimaAnalise = { chave, texto: t };
+        if (alvo.isConnected) alvo.innerHTML = corpoRes(t);
+      } catch (e) {
+        if (alvo.isConnected) alvo.innerHTML = `<p class="chat-nota">A IA não respondeu agora. Tente de novo em instantes.</p>`;
+      }
+    },
+  });
 }

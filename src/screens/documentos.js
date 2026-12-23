@@ -10,7 +10,7 @@ import { ehDocx, docxParaTexto } from "../docx.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
 import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, abrirJanela, iconMapa, plural, comOcupado, campoEscolhaHTML } from "../ui.js";
 import { ajudaTitulo } from "./pecas-comuns.js";
-import { barraControles, checkSelecao } from "./edital-pecas.js";
+import { barraControles, checkSelecao, faixaMentor } from "./edital-pecas.js";
 import { esc, fmtData, msgErro } from "../util.js";
 import { abasMateriaisHTML, ligarAbasMateriais } from "../materiais-abas.js";
 import { icone } from "../icones.js";
@@ -410,6 +410,19 @@ function lerEstruturaDoDOM(root, est) {
 let ultimaConferenciaPdfs = 0;
 const assinaturaPdfs = (store) => store.get().documentos.map((d) => (d.caminhoOriginal ? store.pdfConferidoAqui(d.id) : "-")).join("");
 
+// F74 E9 (§10): faixa do Mentor em Materiais. Material sem tópico (o plano e o Mentor não sabem o que ele cobre) e
+// material com páginas escaneadas sem texto (o Mentor só lê o que tem texto). Cada aviso leva à ação.
+function faixaMateriais(st) {
+  const docs = st.documentos || [];
+  const semTop = docs.filter((d) => !(Array.isArray(d.topicoIds) && d.topicoIds.length) && !d.topicoId);
+  const semTexto = docs.filter((d) => Array.isArray(d.paginas) && d.paginas.some((p) => p.vazia && !p.ocr));
+  if (!st.topicos.length && !semTexto.length) return "";
+  return faixaMentor([
+    st.topicos.length && semTop.length ? { tipo: "relevancia", html: `<b>${semTop.length}</b> ${semTop.length === 1 ? "material está" : "materiais estão"} sem tópico do edital. Sem o vínculo, o plano e o Mentor não sabem o que ${semTop.length === 1 ? "ele cobre" : "eles cobrem"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="faixa-vincular" data-id="${semTop[0].id}">Vincular ${semTop.length === 1 ? "" : "o primeiro"}</button>` } : null,
+    semTexto.length ? { tipo: "lacunas", html: `<b>${semTexto.length}</b> ${semTexto.length === 1 ? "material tem" : "materiais têm"} páginas escaneadas, sem texto. O Mentor só lê o que tem texto.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="ir-ocr" data-id="${semTexto[0].id}">Ver</button>` } : null,
+  ]);
+}
+
 export default function renderDocumentos(root, app) {
   const { store } = app;
   const st = store.get();
@@ -449,6 +462,7 @@ export default function renderDocumentos(root, app) {
       ajuda: ajudaTitulo("Cada material tem Ler, Gerar e o ···.\nGerar (no cartão): resumo, questões, flashcards ou mapa mental só deste material.\nGerar com IA (no alto): junta vários materiais, resumos, notas e aulas gravadas sobre um foco.\nNo ···: extrair o que já está no material (questões prontas, leis e julgados), corrigir o texto, o sumário e organizar.", { assunto: "os Materiais", guia: "materiais" }),
     })}
 
+    ${faixaMateriais(st)}
     <details class="card buscas-card buscas-recolhida"${busca || semResultados !== null ? " open" : ""}>
       <summary class="buscas-summary">${icone("search")} Buscar nos materiais</summary>
       <div class="buscas-corpo">
@@ -966,6 +980,13 @@ export default function renderDocumentos(root, app) {
       if (!d) return;
       const nome = await pedirTexto("Renomear material:", { valor: d.titulo });
       if (nome && nome.trim()) { store.renomearDocumento(id, nome); app.refresh(); }
+    },
+    // F74 E9 (§10): da faixa do Mentor, abre o vínculo do material (com a sugestão da IA) e rola até ele.
+    "faixa-vincular": (el) => {
+      const id = el.getAttribute("data-id");
+      topicosDocAberto = id;
+      app.refresh();
+      setTimeout(() => document.querySelector(`[data-foco-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
     },
     "editar-topicos": (el) => {
       const id = el.getAttribute("data-id");

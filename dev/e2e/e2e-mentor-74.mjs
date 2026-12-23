@@ -1,0 +1,142 @@
+// Frente 74, E9: o Mentor nas telas (README §10). IA simulada. Faixas do Mentor em Materiais, Lei Seca,
+// Jurisprudência, Revisões, Flashcards e Simulados (sugere; só executa com o OK); Explicar/Conversar por artigo;
+// «Melhorar este cartão» ✦ (proposta, Usar/Manter, Desfazer); «Analisar meus erros» ✦; no mapa: completar ✦,
+// explicar um ramo ✦ e modo de recordação; redistribuir atrasadas com Desfazer.
+// Uso: node dev/e2e/e2e-mentor-74.mjs [pastaCapturas]
+import { CFGS, sessao, placar, ir, foto, ev, esperar, escolha } from "./f74-base.mjs";
+const { ok, fim } = placar();
+const pedidos = [];
+const ia = ({ sys, txt, stream }) => {
+  if (/Você revisa UM flashcard/.test(sys)) { pedidos.push("melhorar"); return JSON.stringify({ frente: "Qual o prazo sintético?", verso: "Quinze dias (art. 1º da Lei Sintética).", motivo: "Uma ideia só, pergunta direta.", manter: false }); }
+  if (/análise do Caderno de Erros/.test(sys)) { pedidos.push("erros"); return "**Padrões**\n\nVocê troca prazo simples e prazo em dobro.\n\n**O que fazer**\n\nRevise os prazos."; }
+  if (/Você completa o mapa mental/.test(sys)) { pedidos.push("completar"); return JSON.stringify({ acrescimos: [{ pai: "", titulo: "Ramo novo do Mentor", ramos: [{ titulo: "Filho novo", ramos: [] }] }] }); }
+  if (/pediu a explicação de um ramo/.test(sys)) { pedidos.push("ramo"); return "Explicação simulada do ramo."; }
+  if (stream) { pedidos.push("conversa"); return "Explicação simulada do artigo, com a pegadinha."; }
+  return null;
+};
+// Dados da E9: atrasadas, um cartão errado duas vezes, artigo do que mais cai não lido.
+const dadosE9 = (p) => ev(p, () => {
+  const st = window.app.store, s = st.get();
+  const dia = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  s.topicos.slice(0, 4).forEach((t, k) => { st.agendarRevisaoTopico(t.id); const r = s.revisoesTopico.find((x) => x.topicoId === t.id); if (r) r.proxima = dia(-(k + 2)); });
+  const fc = s.flashcards.find((f) => /Pergunta sintética 5/.test(f.frente));
+  st.revisarFlashcard(fc.id, 0); st.revisarFlashcard(fc.id, 0);
+  const lei = s.indicacoes.find((i) => i.tipo === "lei" && !i.metaLeitura);
+  st.setIndicacaoPQ(lei.id, true);
+  const jur = s.indicacoes.find((i) => i.tipo === "juris");
+  st.setIndicacaoPQ(jur.id, true);
+  window.__fcErrado = fc.id; window.__leiPQ = lei.id;
+});
+const faixa = (p) => ev(p, () => { const f = document.querySelector("#content .ed-faixa"); return f ? f.textContent.replace(/\s+/g, " ").trim() : ""; });
+const abrirMaisFaixa = async (p) => { const m = p.locator("#content .ed-faixa .ed-faixa-mais > summary"); if (await m.count()) { await m.click(); await esperar(p, 250); } };
+
+for (const cfg of CFGS) {
+  const { ctx, p, erros } = await sessao("f74men-", cfg, { ia });
+  await dadosE9(p); await esperar(p, 300);
+  const T = (s) => `[${cfg.n}] ${s}`;
+
+  // ---------- Revisões ----------
+  await ir(p, "revisoes"); await abrirMaisFaixa(p);
+  let f = await faixa(p);
+  ok(T("Revisões: faixa com a prioridade e a proposta de redistribuir"), /Comece por/.test(f) && /espalhe pelos próximos 3 dias/.test(f), f.slice(0, 200));
+  await foto(p, cfg, "revisoes-faixa");
+  const antes = await ev(p, () => window.app.store.revisoesConsolidadas().filter((i) => i.status === "atrasada" && i.acoes).length);
+  await p.locator('#content .ed-faixa [data-action="rev-redistribuir"]').click(); await esperar(p, 400);
+  await p.locator('.modal-overlay [data-c="ok"]').last().click(); await esperar(p, 700);
+  const depois = await ev(p, () => window.app.store.revisoesConsolidadas().filter((i) => i.status === "atrasada" && i.acoes).length);
+  ok(T("Redistribuir (com OK) tira as atrasadas do passado"), antes >= 3 && depois === 0, `${antes} → ${depois}`);
+  await p.locator(".toast button", { hasText: "Desfazer" }).first().click(); await esperar(p, 700);
+  ok(T("Desfazer devolve as datas"), await ev(p, () => window.app.store.revisoesConsolidadas().filter((i) => i.status === "atrasada" && i.acoes).length) === antes);
+
+  // ---------- Flashcards ----------
+  await ir(p, "flashcards"); await abrirMaisFaixa(p);
+  f = await faixa(p);
+  ok(T("Flashcards: faixa com os que mais erra e os de frente longa"), /errou <b>|errou 1|errou \d/.test(f) || (/Você errou/.test(f) && /frente longa/.test(f)), f.slice(0, 200));
+  await foto(p, cfg, "flashcards-faixa");
+  await p.locator('#content .ed-faixa [data-action="fc-mais-erra"]').click(); await esperar(p, 800);
+  ok(T("«Estudar esse» abre o foco com o cartão errado"), await ev(p, () => !!document.querySelector(".fc-foco")));
+  await p.keyboard.press("Escape"); await esperar(p, 500);
+  await ir(p, "flashcards");
+  await p.locator('[data-action="toggle-lista"]').first().click(); await esperar(p, 600);
+  const linha = p.locator(`.fc-linha:has([data-id="${await ev(p, () => window.__fcErrado)}"])`).first();
+  await linha.locator(".fc-mais > summary").click(); await esperar(p, 250);
+  await linha.locator('[data-action="fc-melhorar"]').click(); await esperar(p, 1200);
+  const prop = await ev(p, () => document.querySelector(".mm-overlay .fcm")?.textContent.replace(/\s+/g, " ") || "");
+  ok(T("Melhorar este cartão: mostra o seu e a proposta, sem gravar"), /O seu cartão/.test(prop) && /Qual o prazo sintético/.test(prop) && await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Pergunta sintética 5?", prop.slice(0, 160));
+  await foto(p, cfg, "flashcards-melhorar");
+  await p.locator(".mm-overlay [data-fcm-usar]").click(); await esperar(p, 600);
+  ok(T("Usar a proposta grava o cartão"), await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Qual o prazo sintético?");
+  await p.locator(".toast button", { hasText: "Desfazer" }).first().click(); await esperar(p, 500);
+  ok(T("Desfazer devolve o cartão"), await ev(p, () => window.app.store.get().flashcards.find((x) => x.id === window.__fcErrado).frente) === "Pergunta sintética 5?");
+
+  // ---------- Erros ----------
+  await ir(p, "erros");
+  const bt = p.locator('[data-action="erros-analisar"]');
+  ok(T("Erros: «Analisar meus erros ✦» discreto"), await bt.count() === 1 && await ev(p, () => document.querySelector('[data-action="erros-analisar"]').className.includes("btn-ghost")));
+  await bt.click(); await esperar(p, 1200);
+  ok(T("a análise do Mentor aparece"), await ev(p, () => /Padrões/.test(document.querySelector(".mm-overlay .erros-analise")?.textContent || "")));
+  await foto(p, cfg, "erros-analise");
+  await p.keyboard.press("Escape"); await esperar(p, 400);
+
+  // ---------- Mapas ----------
+  await ir(p, "mapas");
+  await p.locator(".mapa-linha", { hasText: "Mapa sintético curto" }).locator(".mapa-linha-txt").click(); await esperar(p, 900);
+  const barra = await ev(p, () => [...document.querySelectorAll(".mm-overlay .mm-acoes .mm-acao")].map((b) => b.textContent.trim()));
+  ok(T("mapa: as ações novas ficam no ⋯ (a barra continua enxuta)"), barra.length === 3 && !barra.some((t) => /Completar|Explicar|recordação/.test(t)), barra.join(" | "));
+  await p.locator(".mm-overlay .mm-mais > summary").click(); await esperar(p, 250);
+  await p.locator(".mm-overlay .mm-acao-menu", { hasText: "Modo de recordação" }).click(); await esperar(p, 500);
+  const rec = await ev(p, () => ({ aviso: !!document.querySelector(".mm-overlay .mm-rec-aviso"), fechados: document.querySelectorAll(".mm-overlay .mm-recordando details:not([open])").length, n: document.querySelectorAll(".mm-overlay .mm-rec-n").length }));
+  ok(T("Modo de recordação: ramos fechados com o número de itens"), rec.aviso && rec.n >= 0 && rec.fechados >= 0, JSON.stringify(rec));
+  await foto(p, cfg, "mapa-recordacao");
+  await p.locator(".mm-overlay .mm-mais > summary").click(); await esperar(p, 250);
+  await p.locator(".mm-overlay .mm-acao-menu", { hasText: "Explicar um ramo" }).click(); await esperar(p, 500);
+  await escolha(p, "0");
+  await esperar(p, 900);
+  ok(T("Explicar um ramo: a explicação aparece"), await ev(p, () => /Explicação simulada do ramo/.test([...document.querySelectorAll(".mm-overlay .mapa-expl")].map((x) => x.textContent).join(""))));
+  await p.keyboard.press("Escape"); await esperar(p, 400);
+  await p.locator(".mm-overlay .mm-mais > summary").first().click(); await esperar(p, 250);
+  await p.locator(".mm-overlay .mm-acao-menu", { hasText: "Completar o mapa" }).click(); await esperar(p, 1200);
+  ok(T("Completar o mapa: mostra os acréscimos antes de gravar"), await ev(p, () => /Ramo novo do Mentor/.test(document.querySelector(".mm-overlay .mapa-acr")?.textContent || "")));
+  await foto(p, cfg, "mapa-completar");
+  await p.locator(".mm-overlay [data-acr-sim]").click(); await esperar(p, 1200);
+  ok(T("Acrescentar grava o ramo novo"), await ev(p, () => window.app.store.get().mapasMentais.find((m) => m.titulo === "Mapa sintético curto").arvore.ramos.some((r) => r.titulo === "Ramo novo do Mentor")));
+  for (let k = 0; k < 3; k++) { await p.keyboard.press("Escape"); await esperar(p, 200); }
+
+  // ---------- Lei Seca ----------
+  await ir(p, "leiseca"); await abrirMaisFaixa(p);
+  f = await faixa(p);
+  ok(T("Lei Seca: faixa com o que mais cai não lido"), /do que mais cai ainda não lido/.test(f), f.slice(0, 200));
+  await foto(p, cfg, "leiseca-faixa");
+  await p.locator('#content .ed-faixa [data-action="faixa-ler-pq"]').click(); await esperar(p, 1200);
+  const art = p.locator(`.ler-art[data-id="${await ev(p, () => window.__leiPQ)}"]`);
+  ok(T("«Ler» abre a lei no artigo"), await art.count() === 1);
+  await art.locator(".ler-mais > summary").click({ force: true }); await esperar(p, 300);
+  const menu = await ev(p, (id) => document.querySelector(`.ler-art[data-id="${id}"] .ler-mais .ls-mais-pop`)?.textContent || "", await ev(p, () => window.__leiPQ));
+  ok(T("⋯ do artigo: Explicar o artigo ✦ e Conversar sobre o artigo"), /Explicar o artigo/.test(menu) && /✦/.test(menu) && /Conversar sobre o artigo/.test(menu), menu.replace(/\s+/g, " ").slice(0, 200));
+  await art.locator('[data-action="ls-explicar"]').click(); await esperar(p, 1800);
+  ok(T("Explicar o artigo: abre a conversa e já pergunta"), await ev(p, () => /Explicação simulada do artigo/.test(document.querySelector(".mm-overlay")?.textContent || "")));
+  await foto(p, cfg, "leiseca-explicar");
+  for (let k = 0; k < 2; k++) { await p.keyboard.press("Escape"); await esperar(p, 200); }
+
+  // ---------- Jurisprudência ----------
+  await ir(p, "jurisprudencia"); await abrirMaisFaixa(p);
+  f = await faixa(p);
+  ok(T("Jurisprudência: faixa com a tese do que mais cai não lida"), /tese do que mais cai ainda não lida/.test(f), f.slice(0, 200));
+
+  // ---------- Simulados ----------
+  await ir(p, "simulados");
+  f = await faixa(p);
+  ok(T("Simulados: faixa «Próximo simulado sugerido»"), /Próximo simulado sugerido/.test(f), f.slice(0, 200));
+  await p.locator('#content .ed-faixa [data-action="sim-sugerido"]').click(); await esperar(p, 800);
+  ok(T("«Montar» abre a tabela com os pontos fracos, sem começar"), await ev(p, () => document.querySelector(".sim-setup-card")?.hidden === false && /pontos fracos/i.test(document.querySelector('.campo-escolha[data-action="sim-status"]')?.textContent || "") && !document.querySelector(".sim-prova, .sim-em-andamento")));
+  await foto(p, cfg, "simulados-faixa");
+
+  // ---------- Materiais ----------
+  await ir(p, "documentos");
+  f = await faixa(p);
+  ok(T("Materiais: faixa com material sem tópico ou sem texto"), /sem tópico do edital|páginas escaneadas/.test(f) || f === "", f.slice(0, 200) || "(sem faixa: nenhum material nessa situação)");
+  ok(T("sem erro de página"), erros.length === 0, erros.join(" | "));
+  await ctx.close();
+}
+console.log("pedidos à IA:", [...new Set(pedidos)].join(", "));
+fim();

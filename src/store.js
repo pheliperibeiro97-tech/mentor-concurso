@@ -13427,6 +13427,26 @@ export const store = {
     if (o) { o.revisao = null; commit(); }
   },
   // Ação em lote: traz TODAS as revisões atrasadas para hoje (só move a data).
+  // F74 E9 (§10): o Mentor propõe espalhar as atrasadas pelos próximos `dias` dias (as mais antigas primeiro,
+  // no máximo ceil(n/dias) por dia). Só roda com o OK do aluno; devolve as datas antigas para o Desfazer.
+  redistribuirAtrasadas(dias = 3) {
+    const hoje = todayISO();
+    const atr = this.revisoesConsolidadas().filter((it) => it.status === "atrasada" && it.acoes).sort((a, b) => (b.diasAtraso || 0) - (a.diasAtraso || 0));
+    if (!atr.length) return null;
+    const porDia = Math.ceil(atr.length / Math.max(1, dias));
+    const antes = atr.map((it) => ({ id: it.id, data: it.proxima }));
+    atr.forEach((it, k) => this.reprogramarRevisao(it.id, addDays(hoje, Math.floor(k / porDia))));
+    return { n: atr.length, porDia, antes };
+  },
+  restaurarDatasRevisao(antes) {
+    for (const a of antes || []) if (a.data) this.reprogramarRevisao(a.id, a.data);
+  },
+  // F74 E9: os cartões que o aluno mais erra (notas «Errei» no histórico), dos que estão ativos.
+  flashcardsMaisErrados(min = 2) {
+    const n = new Map();
+    for (const r of state.revisoes || []) if (r.flashcardId && r.nota === 0) n.set(r.flashcardId, (n.get(r.flashcardId) || 0) + 1);
+    return state.flashcards.filter((f) => !f.suspenso && (n.get(f.id) || 0) >= min).sort((a, b) => n.get(b.id) - n.get(a.id));
+  },
   trazerAtrasadasParaHoje() {
     const hoje = todayISO();
     let n = 0;
