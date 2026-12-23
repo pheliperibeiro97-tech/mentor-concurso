@@ -1497,12 +1497,14 @@ bootstrap();
 document.addEventListener("toggle", (e) => {
   const d = e.target;
   if (!(d instanceof HTMLDetailsElement) || !d.open) return;
-  d.classList.remove("abre-cima");
+  const estavaNoMeio = d.classList.contains("abre-meio");
+  d.classList.remove("abre-cima", "abre-meio");
   // O conteúdo de alguns menus só é montado ao abrir (src/adiado.js): mede no quadro seguinte.
   requestAnimationFrame(() => {
     const pop = [...d.children].find((c) => c.tagName !== "SUMMARY" && getComputedStyle(c).position === "absolute");
     if (!pop || !d.open) return;
     pop.style.maxHeight = "";
+    if (estavaNoMeio) { pop.style.removeProperty("top"); pop.style.removeProperty("bottom"); }
     const r = pop.getBoundingClientRect();
     const s = d.querySelector(":scope > summary").getBoundingClientRect();
     const margem = 8;
@@ -1517,6 +1519,16 @@ document.addEventListener("toggle", (e) => {
     const cont = d.closest("#content");
     const teto = cont ? Math.max(0, cont.getBoundingClientRect().top) : 0;
     const acima = s.top - teto - margem, abaixo = fundo - s.bottom - margem;
+    // F74 E2: o menu não cabe nem embaixo nem em cima do botão, mas cabe na área visível: desliza
+    // na vertical até caber inteiro (antes ganhava rolagem e o fim ficava escondido, ex.: o ··· do
+    // material em 1366 × 900, com o grupo Arquivo cortado).
+    if (r.height > Math.max(acima, abaixo) && r.height <= fundo - teto - 2 * margem) {
+      const alvo = Math.max(teto + margem, fundo - margem - r.height);
+      pop.style.setProperty("top", `${Math.round(alvo - d.getBoundingClientRect().top)}px`, "important");
+      pop.style.setProperty("bottom", "auto", "important");
+      d.classList.add("abre-meio");
+      return;
+    }
     if (acima > abaixo) d.classList.add("abre-cima");
     const espaco = Math.max(acima, abaixo) - 6;
     if (r.height > espaco) { pop.style.maxHeight = espaco + "px"; pop.style.overflowY = "auto"; }

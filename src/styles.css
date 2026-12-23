@@ -11729,3 +11729,33 @@ details.ed-ajuda[open] > summary::before { transform: rotate(45deg); }
   .idx-lat.is-folha .idx-lat-fechar { display: inline-grid; width: 40px; height: 40px; }
   .idx-folha-fundo { position: fixed; inset: 0; z-index: calc(var(--z-modal) - 11); background: color-mix(in srgb, #000 38%, transparent); }
 }
+
+/* ---------- F74 E2: Materiais ---------- */
+/* ··· do material em duas colunas no computador: 7 grupos cabem sem rolagem em 1366 × 900. */
+.doc-mais-pop.doc-mais-pop-74 { flex-direction: row; align-items: flex-start; gap: 0; max-height: min(86vh, 720px); min-width: 0; width: max-content; max-width: min(560px, calc(100vw - 32px)); }
+.doc-mais-pop-74 .menu-col { display: flex; flex-direction: column; gap: 1px; min-width: 232px; padding: 0 2px; }
+.doc-mais-pop-74 .menu-col + .menu-col { border-left: 1px solid var(--border); padding-left: 6px; margin-left: 4px; }
+.doc-mais-pop-74 .menu-item { padding: 6px 10px; }
+.doc-mais-pop .menu-ia { display: inline-flex; margin-left: auto; padding-left: 8px; color: var(--text-3); }
+.doc-mais-pop .menu-ia .ico { width: 13px; height: 13px; }
+.doc-mais-pop .menu-n { margin-left: auto; padding: 0 6px; min-width: 20px; height: 18px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .doc-mais-pop.doc-mais-pop-74 { flex-direction: column; align-items: stretch; width: auto; max-width: none; max-height: 70dvh; }
+  .doc-mais-pop-74 .menu-col { min-width: 0; padding: 0; }
+  .doc-mais-pop-74 .menu-col + .menu-col { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+  .doc-mais-pop-74 .menu-item { padding: 10px; }
+}
+/* Chip «N grifos» e «parou na pág. N» no cartão. */
+.doc-chip-grifos { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; }
+.doc-chip-grifos .ico { width: 13px; height: 13px; color: rgb(214, 165, 20); }
+.doc-chip-grifos:hover { background: var(--surface-2); color: var(--text); }
+.doc-chip-grifos:focus-visible { outline: none; box-shadow: var(--ring); }
+.doc-sub .doc-parou { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: var(--primary-d); cursor: pointer; }
+.doc-sub .doc-parou .ico { width: 12px; height: 12px; }
+.doc-sub .doc-parou:hover { text-decoration: underline; }
+/* Seleção em lote. */
+.doc-item .chk-sel { margin: 0 4px 0 6px; }
+.doc-item.is-sel { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.doc-sel-74 .doc-sel-del { color: var(--danger); }
+.doc-barra-74 { margin-top: 4px; }
+@media (pointer: coarse) { .doc-chip-grifos { height: 36px; padding: 0 12px; border-radius: 18px; } }

@@ -63,7 +63,8 @@ function avisarPdfNoOutroAparelho(docId) {
 }
 
 // `pagina` omitida (botão «Ler» dos Materiais): abre na última página lida neste aparelho.
-export async function abrirLeitor(app, docId, pagina = null) {
+// `grifos` (F74 E2, «Grifos e notas» do cartão do material): abre já na camada dos grifos.
+export async function abrirLeitor(app, docId, pagina = null, { grifos = false } = {}) {
   const { store } = app;
   // Outro material por cima do atual (Dossiê, gravação, Materiais): a nota não guardada do
   // leitor aberto passa pela mesma pergunta; «Continuar escrevendo» mantém o atual e não abre o novo.
@@ -84,7 +85,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
   if (!paginas.length) return toast(MSG_LEITOR.semTexto, "erro");
   const retomada = pagina == null ? ultimaPaginaLida(docId) : null;
   let idx = Math.max(0, paginas.findIndex((p) => p.n === (pagina == null ? retomada || paginas[0].n : pagina)));
-  if (retomada && idx > 0) setTimeout(() => toast(`Abri na pág. ${paginas[idx].n}, onde você parou.`, "ok"), 300);
+  if (retomada && idx > 0 && !grifos) setTimeout(() => toast(`Abri na pág. ${paginas[idx].n}, onde você parou.`, "ok"), 300);
   let aba = "texto"; // celular: "texto" (a página, em qualquer vista) | "notas"
   let reancorandoId = null;
   const temPdf = store.podeTerPdf(d);
@@ -1227,5 +1228,6 @@ export async function abrirLeitor(app, docId, pagina = null) {
   const tirarGuardaDeSaida = registrarGuardaDeSaida(() => podeSairDaPagina());
   aberto = { fechar };
   desenhar();
+  if (grifos) abrirGrifos(null);
   return aberto;
 }

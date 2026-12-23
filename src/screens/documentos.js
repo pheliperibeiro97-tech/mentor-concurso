@@ -8,7 +8,9 @@
 // registrada até a IA estar conectada.
 import { ehDocx, docxParaTexto } from "../docx.js";
 import { abrirSeletorEscopo } from "./seletor-escopo.js";
-import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, faixaIA, abrirJanela, iconMapa, plural, comOcupado } from "../ui.js";
+import { bindActions, toast, toastCarregando, header, seloBadge, vazio, confirmar, escolher, escolherVarios, avisoIA, ligarDropZone, focarItem, pedirNumero, pedirTexto, abrirJanela, iconMapa, plural, comOcupado, campoEscolhaHTML } from "../ui.js";
+import { ajudaTitulo } from "./pecas-comuns.js";
+import { barraControles, checkSelecao } from "./edital-pecas.js";
 import { esc, fmtData, msgErro } from "../util.js";
 import { abasMateriaisHTML, ligarAbasMateriais } from "../materiais-abas.js";
 import { icone } from "../icones.js";
@@ -86,6 +88,30 @@ let ocrEmCurso = false;
 let semQuery = ""; // busca semântica
 let semResultados = null; // null = ainda não buscou; [] = buscou e nada
 let semBuscando = false;
+// F74 E2: modo Selecionar (ações em lote) e a ordem da lista.
+let selDocs = false;
+const docSel = new Set();
+const ORDEM_DOCS = [
+  { v: "titulo", nome: "Título", tip: "Pelo título, com a numeração em ordem (Aula 2 antes de Aula 10)." },
+  { v: "recentes", nome: "Mais recentes", tip: "Os importados ou atualizados por último primeiro." },
+  { v: "topico", nome: "Tópico do edital", tip: "Pelo primeiro tópico do edital vinculado; os sem tópico no fim." },
+];
+function ordemDocs(st) { const v = st.config && st.config.materialOrdem; return ORDEM_DOCS.some((o) => o.v === v) ? v : "titulo"; }
+function ordenarLista(st, docs) {
+  const ordem = ordemDocs(st);
+  const natural = (a, b) => String(a.titulo || "").localeCompare(String(b.titulo || ""), "pt", { numeric: true });
+  if (ordem === "recentes") return [...docs].sort((a, b) => String(b.atualizadoEm || b.criadoEm || "").localeCompare(String(a.atualizadoEm || a.criadoEm || "")) || natural(a, b));
+  if (ordem === "topico") {
+    const nome = (d) => { const id = (d.topicoIds && d.topicoIds[0]) || d.topicoId; const t = id && st.topicos.find((x) => x.id === id); return t ? nomeTopico(st, t) : null; };
+    return [...docs].sort((a, b) => { const na = nome(a), nb = nome(b); if (!na !== !nb) return na ? -1 : 1; return (na && nb ? na.localeCompare(nb, "pt", { numeric: true }) : 0) || natural(a, b); });
+  }
+  return [...docs].sort(natural);
+}
+// Última página lida neste aparelho (a mesma chave do leitor, src/leitor.js: CHAVE_ULTIMA). Lida
+// aqui direto para não carregar o leitor inteiro só para mostrar «parou na pág. N» no cartão.
+function ultimaPaginaDoc(docId) {
+  try { const u = (JSON.parse(localStorage.getItem("mentor_leitor_ultima_v1") || "{}") || {})[docId]; return u && Number(u.n) > 0 ? Number(u.n) : null; } catch (_) { return null; }
+}
 // Fase 6 — Materiais indexa só material/resumo; Lei Seca/Jurisprudência têm índice no próprio módulo.
 const SEM_ESCOPO_MAT = { tipos: ["material", "resumo"] };
 
@@ -418,16 +444,10 @@ export default function renderDocumentos(root, app) {
   }
 
   root.innerHTML = `
-    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `${abasMateriaisHTML("documentos")}<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`)}
-
-    ${
-      docs.length
-        ? faixaIA({
-            texto: "Em <b>Gerar com IA</b>, junte um ou vários materiais (e resumos, notas e aulas gravadas) e gere <b>resumo</b>, <b>questões</b>, <b>flashcards</b> ou <b>mapa mental</b> sobre um foco.",
-            key: "materiais-gerar-v024",
-          })
-        : ""
-    }
+    ${header("Materiais", "Importe o conteúdo das aulas (PDF, Word, imagem ou texto), leia, anote e pesquise por dentro dele.", `${abasMateriaisHTML("documentos")}<button class="btn btn-ia btn-sm" data-action="gerar-varias" data-tip="Juntar vários materiais, resumos, notas e aulas (ou arquivos do computador) e gerar um resumo, questões, flashcards ou um mapa sobre um foco.">${icone("sparkles")} Gerar com IA</button>`, {
+      // F74 E2 (D-74g): a faixa fixa «Em Gerar com IA, junte…» virou o «i» do título.
+      ajuda: ajudaTitulo("Cada material tem Ler, Gerar e o ···.\nGerar (no cartão): resumo, questões, flashcards ou mapa mental só deste material.\nGerar com IA (no alto): junta vários materiais, resumos, notas e aulas gravadas sobre um foco.\nNo ···: extrair o que já está no material (questões prontas, leis e julgados), corrigir o texto, o sumário e organizar.", { assunto: "os Materiais", guia: "materiais" }),
+    })}
 
     <details class="card buscas-card buscas-recolhida"${busca || semResultados !== null ? " open" : ""}>
       <summary class="buscas-summary">${icone("search")} Buscar nos materiais</summary>
@@ -438,15 +458,18 @@ export default function renderDocumentos(root, app) {
       </div>
     </details>
 
-    <div class="barra-acoes">
-      <button class="btn btn-add btn-sm" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button>
-      <span class="spacer"></span>
+    ${barraControles({
+      classe: "doc-barra-74",
+      esquerda: `<button class="btn btn-add btn-sm" data-action="toggle-form" data-tip-pos="cima-esq" data-tip="Adicionar uma aula ou conteúdo à sua base de estudo.">Adicionar material</button>`,
+      direita: (st.documentos || []).length ? `${campoEscolhaHTML({ acao: "doc-ordenar", rotulo: "Ordenar os materiais", texto: `Ordenar: ${(ORDEM_DOCS.find((o) => o.v === ordemDocs(st)) || ORDEM_DOCS[0]).nome}` })}
       ${agrup !== "nenhum" ? `<button class="btn btn-ghost btn-sm" data-action="doc-grupos-toggle" data-tip="${gruposRecolhidos.size ? "Abrir todas as disciplinas." : "Fechar todas as disciplinas e ver só os títulos dos grupos."}" data-tip-pos="cima-dir">${icone(gruposRecolhidos.size ? "chevron-down" : "chevron-up")} ${gruposRecolhidos.size ? "Expandir" : "Recolher"}</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm${selDocs ? " on" : ""}" data-action="doc-selmode" aria-pressed="${selDocs}" data-tip="${selDocs ? "Sair da seleção." : "Marcar vários materiais para vincular ao edital, definir a disciplina ou remover de uma vez."}" data-tip-pos="cima-dir">${selDocs ? "Sair da seleção" : "Selecionar"}</button>
       <span class="seg seg-sm" role="group" aria-label="Agrupar os materiais">
         <button type="button" data-action="doc-agrupar" data-v="disciplina" class="${agrup === "disciplina" ? "on" : ""}" aria-pressed="${agrup === "disciplina"}" data-tip="Materiais separados por disciplina." data-tip-pos="cima-dir">Por disciplina</button>
         <button type="button" data-action="doc-agrupar" data-v="nenhum" class="${agrup === "nenhum" ? "on" : ""}" aria-pressed="${agrup === "nenhum"}" data-tip="Todos os materiais numa lista só, sem separar por disciplina." data-tip-pos="cima-dir">Lista única</button>
-      </span>
-    </div>
+      </span>` : "",
+    })}
+    ${selBarDocsHTML(st, docs)}
     ${figurasNudgeHTML(store, st)}
     ${buscaParcialHTML(store)}
     ${visaoNudgeHTML(store, st)}
@@ -679,6 +702,83 @@ export default function renderDocumentos(root, app) {
     // Estúdio direto: o resultado (resumo, questões, flashcards, mapa) é escolhido dentro dele.
     "gerar-varias": () => abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", varias: true, escolherTipo: true }),
     "toggle-form": () => abrirImportarMaterial(app),
+    // F74 E2: «Gerar ▾ › Com outros materiais…» abre o Estúdio de vários já com este marcado.
+    "doc-com-outros": (el) => {
+      el.closest("details.doc-mais")?.removeAttribute("open");
+      abrirSeletorEscopo(app, { tipo: "resumo", titulo: "Gerar com IA", varias: true, escolherTipo: true, preSel: ["doc:" + el.getAttribute("data-id")] });
+    },
+    "doc-grifos": async (el) => {
+      el.closest("details.doc-mais")?.removeAttribute("open");
+      const { abrirLeitor } = await import("../leitor.js");
+      abrirLeitor(app, el.getAttribute("data-id"), null, { grifos: true });
+    },
+    "doc-mentor": (el) => {
+      el.closest("details.doc-mais")?.removeAttribute("open");
+      perguntarSobreMaterial(app, el.getAttribute("data-id"));
+    },
+    "doc-ordenar": async () => {
+      const atual = ordemDocs(store.get());
+      const v = await escolher("Ordenar os materiais", ORDEM_DOCS.map((o) => ({ value: o.v, label: o.nome, desc: o.tip, cls: o.v === atual ? "btn-soft" : "btn-ghost" })));
+      if (v && v !== atual) { store.setConfig({ materialOrdem: v }); app.refresh(); }
+    },
+    "doc-selmode": () => { selDocs = !selDocs; if (!selDocs) docSel.clear(); app.refresh(); },
+    "doc-sel": (el) => {
+      const id = el.getAttribute("data-id");
+      if (docSel.has(id)) docSel.delete(id); else docSel.add(id);
+      // Sem refazer a tela: troca a caixa, o cartão e a barra.
+      const on = docSel.has(id);
+      const item = el.closest(".doc-item");
+      const chk = item && item.querySelector(".chk-sel");
+      if (chk) { chk.classList.toggle("on", on); chk.setAttribute("aria-checked", String(on)); }
+      item?.classList.toggle("is-sel", on);
+      const bar = root.querySelector(".doc-sel-74");
+      if (bar) { const t = document.createElement("div"); t.innerHTML = selBarDocsHTML(store.get(), docsFiltrados(store, store.get())); bar.replaceWith(t.firstElementChild); }
+    },
+    "docsel-todos": () => {
+      const vis = docsFiltrados(store, store.get());
+      if (vis.length && vis.every((d) => docSel.has(d.id))) docSel.clear(); else vis.forEach((d) => docSel.add(d.id));
+      app.refresh();
+    },
+    "docsel-disciplina": async () => {
+      if (!docSel.size) return;
+      const st0 = store.get();
+      if (!st0.disciplinas.length) return toast("Cadastre as disciplinas do edital primeiro.", "erro");
+      const r = await escolherDisciplinaMaterial(st0, `Disciplina de ${plural(docSel.size, "material", "materiais")}:`);
+      if (!r) return;
+      for (const id of docSel) store.setDocumentoDisciplina(id, r.discId, r.curso);
+      toast(`${plural(docSel.size, "material atualizado", "materiais atualizados")}.`, "ok");
+      app.refresh();
+    },
+    "docsel-vincular": async () => {
+      if (!docSel.size) return;
+      const st0 = store.get();
+      if (!st0.topicos.length) return toast("Cadastre o edital primeiro (Edital › Adicionar ao edital).", "erro");
+      const disc = st0.disciplinas.length > 1
+        ? await escolher("Tópicos de qual disciplina?", st0.disciplinas.map((x) => ({ value: x.id, label: x.nome })), { lista: true })
+        : (st0.disciplinas[0] || {}).id;
+      if (!disc) return;
+      const tops = st0.topicos.filter((t) => t.disciplinaId === disc);
+      if (!tops.length) return toast("Esta disciplina ainda não tem tópicos.", "erro");
+      const vals = await escolherVarios(`Vincular ${plural(docSel.size, "material", "materiais")} a quais tópicos? Os vínculos que já existem continuam.`, tops.map((t) => ({ value: t.id, label: t.nome })));
+      if (!vals || !vals.length) return;
+      for (const id of docSel) {
+        const d = store.get().documentos.find((x) => x.id === id);
+        if (!d) continue;
+        const atuais = d.topicoIds && d.topicoIds.length ? d.topicoIds : d.topicoId ? [d.topicoId] : [];
+        store.setDocumentoTopicos(id, [...new Set([...atuais, ...vals])]);
+      }
+      toast(`${plural(docSel.size, "material vinculado", "materiais vinculados")} a ${plural(vals.length, "tópico", "tópicos")}.`, "ok");
+      app.refresh();
+    },
+    "docsel-remover": async () => {
+      if (!docSel.size) return;
+      const n = docSel.size;
+      if (!(await confirmar(`Remover ${plural(n, "material", "materiais")} da base? O texto, o sumário e os grifos deles saem junto. Questões, flashcards e resumos já gerados continuam.`, { perigo: true, ok: `Remover ${n}` }))) return;
+      for (const id of [...docSel]) store.removerDocumento(id);
+      docSel.clear();
+      toast(`${plural(n, "material removido", "materiais removidos")}.`);
+      app.refresh();
+    },
     // Baixar em LOTE: tudo, ou só a matéria que está sendo estudada.
     "baixar-todos-conteudos": async (el) => baixarLote(el, store.pendentesParaBaixar(), "todos os materiais"),
     "baixar-disciplina": async (el) => {
@@ -771,7 +871,7 @@ export default function renderDocumentos(root, app) {
         else { toast("Não encontrei um sumário legível neste material (ou a IA não retornou tópicos). Os tópicos atuais foram mantidos.", "erro"); el.disabled = false; el.textContent = rotulo; }
       } catch (e) {
         fim(); console.error(e);
-        toast(msgErro(e, "A IA não conseguiu refazer os tópicos agora. Tente de novo em instantes."), "erro");
+        toast(msgErro(e, "A IA não conseguiu refazer os tópicos agora. Os tópicos atuais foram mantidos."), "erro");
         el.disabled = false; el.textContent = rotulo;
       }
     },
@@ -826,7 +926,7 @@ export default function renderDocumentos(root, app) {
     // Recolher/expandir TODOS os grupos de uma vez. O estado de cada um também é lembrado
     // quando o usuário abre ou fecha à mão (listener logo abaixo do render).
     "ler-anotar": async (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       const { abrirLeitor } = await import("../leitor.js");
       abrirLeitor(app, el.getAttribute("data-id")); // v0.27: na última página lida neste aparelho
     },
@@ -846,20 +946,9 @@ export default function renderDocumentos(root, app) {
       const d = st0.documentos.find((x) => x.id === id);
       if (!d) return;
       if (!st0.disciplinas.length) return toast("Cadastre as disciplinas do edital primeiro.", "erro");
-      const cursos = cursosConhecidos(st0);
-      const grupos = [
-        { rotulo: "Disciplinas do edital", aberto: true, itens: st0.disciplinas.map((x) => ({ label: x.nome, value: x.id })) },
-        ...(cursos.length ? [{ rotulo: "Cursos fora do edital", itens: cursos.map((c) => ({ label: c, value: `curso:${c}` })) }] : []),
-        { rotulo: "Outros", itens: [{ label: "Outro curso (digitar o nome)…", value: "__outro" }, { label: `${GRUPO_AVULSOS}`, value: "" }] },
-      ];
-      const escolhida = await escolher(`Disciplina de "${d.titulo}":`, [], { grupos });
-      if (escolhida === null) return;
-      let discId = null, curso = null;
-      if (escolhida === "__outro") {
-        curso = (await pedirTexto("Nome do curso (fora do edital):", { valor: (disciplinaDoDocumento(st0, d) || {}).nome || "" }) || "").trim();
-        if (!curso) return;
-      } else if (escolhida.startsWith("curso:")) curso = escolhida.slice(6);
-      else if (escolhida) discId = escolhida;
+      const r = await escolherDisciplinaMaterial(st0, `Disciplina de "${d.titulo}":`, (disciplinaDoDocumento(st0, d) || {}).nome || "");
+      if (!r) return;
+      const { discId, curso } = r;
       store.setDocumentoDisciplina(id, discId, curso);
       const n = (store.get().documentos.find((x) => x.id === id) || {}).topicoIds || [];
       toast(discId
@@ -1100,13 +1189,13 @@ export default function renderDocumentos(root, app) {
 
     // Gerar a partir do material (pergunta o escopo: inteiro × tópico do sumário × faixa de páginas).
     "doc-estudio": (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       const tipo = el.getAttribute("data-tipo");
       const tit = { resumo: "Resumo do material", questoes: "Questões do material", flashcards: "Flashcards do material", mapa: "Mapa mental do material" }[tipo] || "Gerar com IA";
       abrirSeletorEscopo(app, { tipo, titulo: tit, docId: el.getAttribute("data-id") });
     },
     "doc-mapa": exigeConteudo(async (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar mapa mental");
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
@@ -1124,7 +1213,7 @@ export default function renderDocumentos(root, app) {
       gerarEAbrirMapa(store, app, () => store.gerarMapaMentalDeMaterial(id, escopo.bloco));
     }),
     "doc-flashcards": exigeConteudo(async (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar flashcards");
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
@@ -1146,7 +1235,7 @@ export default function renderDocumentos(root, app) {
       if (cards.length) app.navigate("flashcards", { lote, loteRotulo: rot }); // abre mostrando SÓ os recém-gerados
     }),
     "doc-questoes": exigeConteudo(async (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar questões");
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
@@ -1169,7 +1258,7 @@ export default function renderDocumentos(root, app) {
       if (qs.length) app.navigate(ce ? "pratica-ce" : "pratica", { lote, loteRotulo: rot });
     }),
     "doc-questoes-ce": exigeConteudo(async (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       if (!store.iaDisponivel()) return avisoIA(app, "Gerar itens Certo/Errado");
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
@@ -1190,7 +1279,7 @@ export default function renderDocumentos(root, app) {
       if (itens.length) app.navigate("pratica-ce", { lote, loteRotulo: rot });
     }),
     "doc-extrair": exigeConteudo(async (el) => {
-      el.closest("details")?.removeAttribute("open");
+      el.closest("details.doc-mais")?.removeAttribute("open");
       if (!store.iaDisponivel()) return avisoIA(app, "Extrair questões do material");
       const id = el.getAttribute("data-id");
       const escopo = await escolherEscopoGeracao(id);
@@ -1463,6 +1552,89 @@ function buscaSemanticaHTML(store) {
     ${semResultados !== null ? resultadosSemHTML(semResultados) : ""}`;
 }
 
+// Escolha da disciplina (ou curso fora do edital) de um ou mais materiais. Devolve { discId, curso } ou null.
+async function escolherDisciplinaMaterial(st0, titulo, valorOutro = "") {
+  const cursos = cursosConhecidos(st0);
+  const grupos = [
+    { rotulo: "Disciplinas do edital", aberto: true, itens: st0.disciplinas.map((x) => ({ label: x.nome, value: x.id })) },
+    ...(cursos.length ? [{ rotulo: "Cursos fora do edital", itens: cursos.map((c) => ({ label: c, value: `curso:${c}` })) }] : []),
+    { rotulo: "Outros", itens: [{ label: "Outro curso (digitar o nome)…", value: "__outro" }, { label: `${GRUPO_AVULSOS}`, value: "" }] },
+  ];
+  const escolhida = await escolher(titulo, [], { grupos });
+  if (escolhida === null || escolhida === undefined) return null;
+  let discId = null, curso = null;
+  if (escolhida === "__outro") {
+    curso = (await pedirTexto("Nome do curso (fora do edital):", { valor: valorOutro }) || "").trim();
+    if (!curso) return null;
+  } else if (escolhida.startsWith("curso:")) curso = escolhida.slice(6);
+  else if (escolhida) discId = escolhida;
+  return { discId, curso };
+}
+
+// F74 E2: modo Selecionar. Uma barra com o que fazer com os marcados (como a do Edital, F73 A5).
+function selBarDocsHTML(st, docs) {
+  for (const id of [...docSel]) if (!(st.documentos || []).some((d) => d.id === id)) docSel.delete(id);
+  if (!selDocs) return "";
+  const n = docSel.size;
+  return `<div class="ed-sel-73 doc-sel-74" role="toolbar" aria-label="Materiais selecionados">
+    <span class="ed-sel-conta">${n ? plural(n, "material selecionado", "materiais selecionados") : "Marque os materiais na caixa à esquerda do nome"}</span>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="docsel-todos">${n && docs.every((d) => docSel.has(d.id)) ? "Desmarcar todos" : "Marcar todos"}</button>
+    ${n ? `<button type="button" class="btn btn-ghost btn-sm" data-action="docsel-vincular">Vincular ao edital</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="docsel-disciplina">Definir disciplina</button>
+    <button type="button" class="btn btn-ghost btn-sm doc-sel-del" data-action="docsel-remover">${icone("x")} Remover</button>` : ""}
+  </div>`;
+}
+
+// «Perguntar ao Mentor» do ··· (F74 E2): o que vai junto com cada mensagem enquanto a etiqueta está ativa.
+const LIMITE_RESUMO_MATERIAL = 1800;
+function resumoMaterialParaChat(store, docId) {
+  const st = store.get();
+  const d = (st.documentos || []).find((x) => x.id === docId);
+  if (!d) return "";
+  const disc = disciplinaDoDocumento(st, d);
+  const tops = (d.topicoIds && d.topicoIds.length ? d.topicoIds : d.topicoId ? [d.topicoId] : []).map((id) => st.topicos.find((t) => t.id === id)).filter(Boolean);
+  const blocos = (d.estrutura && d.estrutura.blocos) || [];
+  const nPag = (d.paginas || []).length || (d.conteudo && d.conteudo.n) || 0;
+  const nGrifos = store.anotacoesDoDoc(docId).length;
+  const parou = ultimaPaginaDoc(docId);
+  const partes = [
+    `Material: ${d.titulo}${disc ? ` (disciplina ${disc.nome})` : ""}.`,
+    nPag ? `${nPag} ${nPag === 1 ? "página" : "páginas"}.` : "",
+    tops.length ? `Tópicos do edital vinculados: ${tops.slice(0, 8).map((t) => t.nome).join("; ")}${tops.length > 8 ? ` e mais ${tops.length - 8}` : ""}.` : "Sem tópico do edital vinculado.",
+    blocos.length ? `Sumário: ${blocos.slice(0, 30).map((b) => `${b.numero ? b.numero + " " : ""}${b.titulo}`.trim()).join("; ")}${blocos.length > 30 ? "…" : ""}.` : "",
+    nGrifos ? `O aluno fez ${nGrifos} ${nGrifos === 1 ? "grifo" : "grifos"} neste material.` : "",
+    parou ? `Parou a leitura na página ${parou}.` : "",
+  ].filter(Boolean);
+  return partes.join(" ").slice(0, LIMITE_RESUMO_MATERIAL);
+}
+function perguntarSobreMaterial(app, docId) {
+  const { store } = app;
+  const d = (store.get().documentos || []).find((x) => x.id === docId);
+  if (!d) return;
+  if (!app.conversarSobre) { if (app.perguntarNoChat) app.perguntarNoChat(); return; }
+  const destino = store.get().config.iaProvider === "gemini" ? "ao Google" : "à IA";
+  const nome = tituloCurtoDoc(d.titulo, "");
+  const chip = (q, rot, ico) => `<button class="chat-chip" data-q="${esc(q)}">${icone(ico)}<span>${esc(rot)}</span></button>`;
+  app.conversarSobre({
+    id: "material-" + docId,
+    rotulo: `o material ${nome}`,
+    envia: "o resumo do material",
+    resumo: () => resumoMaterialParaChat(store, docId),
+    limite: LIMITE_RESUMO_MATERIAL,
+    saudacao: () => `<div class="chat-boas chat-ctx">
+      <p class="chat-ctx-t">Sobre ${esc(nome)}</p>
+      <p class="chat-ctx-p">Vejo o que este material cobre: os tópicos do edital, o sumário e onde você parou. Pergunte o que quiser sobre ele.</p>
+      <p class="chat-ctx-s">Perguntas comuns</p>
+      <div class="chat-sugestoes">
+        ${chip(`Por onde começo a estudar o material ${nome}?`, "Por onde começo?", "list-ordered")}
+        ${chip(`Quais partes do material ${nome} mais caem em prova?`, "O que mais cai?", "target")}
+        ${chip(`O que vale gerar do material ${nome}: questões, flashcards ou resumo?`, "O que gerar?", "sparkles")}
+      </div>
+      <p class="chat-ctx-n">Enquanto a etiqueta estiver ativa, vão ${destino} com cada mensagem: a sua pergunta, as últimas mensagens, o panorama do seu estudo e este resumo do material (cerca de ${LIMITE_RESUMO_MATERIAL} caracteres). Tire a etiqueta no × para parar de enviar o resumo.</p>
+    </div>`,
+  });
+}
+
 // Lista de materiais agrupada (por disciplina/tópico) ou plana.
 function listaDocsHTML(store, st, docs, modo, busca) {
   limparAdiados(); // a lista anterior saiu do DOM: o que ela guardava não serve mais
@@ -1478,7 +1650,8 @@ function listaDocsHTML(store, st, docs, modo, busca) {
   }
   const grupos = agruparDocs(st, docs, modo);
   if (grupos.length === 1 && grupos[0].titulo === null) {
-    // Sem agrupar: 60 por vez; o material aberto sempre entra.
+    // Sem agrupar: 60 por vez; o material aberto sempre entra. Na ordem escolhida (F74 E2).
+    docs = grupos[0].docs;
     let lim = limiteLista;
     const iAberto = abertoId ? docs.findIndex((d) => d.id === abertoId) : -1;
     if (iAberto >= lim) lim = iAberto + 1;
@@ -1521,7 +1694,7 @@ function disciplinaDoDoc(st, d) {
 }
 
 function agruparDocs(st, docs, modo) {
-  if (modo === "nenhum") return [{ titulo: null, docs }];
+  if (modo === "nenhum") return [{ titulo: null, docs: ordenarLista(st, docs) }];
   const grupos = new Map();
   for (const d of docs) {
     const t = d.topicoId ? st.topicos.find((x) => x.id === d.topicoId) : null;
@@ -1537,7 +1710,7 @@ function agruparDocs(st, docs, modo) {
   }
   // Dentro do grupo, ordem natural pelo título ("Aula 2" antes de "Aula 10") — e não a ordem
   // de importação, que espalhava os PDFs de uma mesma matéria conforme a data de cada lote.
-  for (const [k, v] of grupos) grupos.set(k, ordenarDocumentos(st, v));
+  for (const [k, v] of grupos) grupos.set(k, ordenarLista(st, v));
   return [...grupos.entries()]
     .sort((a, b) => {
       const sa = a[0] === GRUPO_AVULSOS || /^Sem /.test(a[0]);
@@ -2254,61 +2427,85 @@ function docHTML(store, st, d, busca, grupoNome = "") {
     : "";
   // Conteúdo dos dois menus: só vai ao DOM quando o menu é aberto (ver `adiar`).
   // Cada saída abre o Estúdio de geração já com ESTE material (um passo só, com ajustes recolhidos).
+  // F74 E2 (D-74f): «Gerar ▾» só gera (deste material ou com outros); o que TRANSCREVE o que já existe
+  // foi para «Extrair do material», no ···. IA marcada com ✦ em todo item que a usa.
+  const ia = store.iaDisponivel();
+  const sp = `<span class="menu-ia" aria-hidden="true">${icone("sparkles")}</span>`;
+  const temConteudo = (d.texto || "").trim() || (d.paginas || []).length || naNuvem;
+  const nGrifos = store.anotacoesDoDoc(d.id).length;
   const popGerar = `
                    <div class="doc-mais-pop" role="menu">
+                     <div class="menu-rotulo">Deste material</div>
                      <button class="menu-item" data-action="doc-estudio" data-tipo="resumo" data-id="${d.id}" data-tip="Um resumo deste material, que abre como página editável no Caderno." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Resumo</button>
                      <button class="menu-item" data-action="doc-estudio" data-tipo="questoes" data-id="${d.id}" data-tip="Questões novas a partir do conteúdo: múltipla escolha ou Certo/Errado." data-tip-pos="cima-esq"><span class="menu-ico">${icone("notebook-pen")}</span> Questões</button>
                      <button class="menu-item" data-action="doc-estudio" data-tipo="flashcards" data-id="${d.id}" data-tip="Flashcards (frente/verso) a partir do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${icone("layers")}</span> Flashcards</button>
                      <button class="menu-item" data-action="doc-estudio" data-tipo="mapa" data-id="${d.id}" data-tip="Um mapa mental do conteúdo." data-tip-pos="cima-esq"><span class="menu-ico">${iconMapa}</span> Mapa mental</button>
-                     <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Extrair questões prontas</button>
+                     <div class="menu-sep"></div>
+                     <button class="menu-item" data-action="doc-com-outros" data-id="${d.id}" data-tip="Abre o Gerar com IA de vários materiais já com este marcado: junte outros materiais, resumos, notas e aulas." data-tip-pos="cima-esq"><span class="menu-ico">${icone("library")}</span> Com outros materiais…</button>
                    </div>`;
   const popMais = `
-            <div class="doc-mais-pop" role="menu">
-              <div class="menu-rotulo">Ler</div>
-              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="ler-anotar" data-id="${d.id}" data-tip="Página a página, em texto ou no PDF, com as suas anotações ao lado: grife em 3 cores, anote e gere questões de um trecho." data-tip-pos="cima-esq"><span class="menu-ico">${icone("book-open")}</span> Ler e anotar${(st.anotacoes || []).some((a) => a.docId === d.id) ? ` <span class="muted small">(${(st.anotacoes || []).filter((a) => a.docId === d.id).length})</span>` : ""}</button>` : ""}
-              <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Ver sumário" : "Ver texto extraído"}</button>
-              ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="O PDF inteiro no leitor completo: busca, zoom, miniaturas, imprimir e baixar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Abrir PDF</button>` : ""}
-              ${store.podeVincularArquivo() && d.caminhoOriginal && store.pdfConferidoAqui(d.id) !== false ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Abrir no programa do computador</button>` : ""}
-              ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo. É ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Ver sumário" : "Ver texto extraído"}</button>` : ""}
-              <div class="menu-sep"></div>
-              <div class="menu-rotulo">Conteúdo</div>
-              ${(d.paginas || []).length && !d.binarioDescartado ? `<button class="menu-item" data-action="menu-reprocessar-pagina" data-id="${d.id}" data-tip="Passa a Visão numa página específica: serve tanto para a que veio escaneada (sem texto) quanto para a que saiu fora de ordem (tabela/organograma)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("search")}</span> Ler página com a Visão</button>` : ""}
+            <div class="doc-mais-pop doc-mais-pop-74" role="menu">
+              <div class="menu-col">
+              ${temConteudo ? `<div class="menu-rotulo">Extrair do material</div>
+              <button class="menu-item" data-action="doc-extrair" data-id="${d.id}" data-tip="TRANSCREVE as questões que JÁ existem no material (ex.: 'Questões Comentadas'), com o gabarito quando está no texto. Não inventa." data-tip-pos="cima-esq"><span class="menu-ico">${icone("clipboard-list")}</span> Questões prontas ${sp}</button>
+              <button class="menu-item" data-action="extrair-citacoes" data-id="${d.id}" data-tip="Procura artigos de lei, súmulas, temas e processos citados no texto. Você revisa cada um antes de entrar em Lei Seca/Jurisprudência." data-tip-pos="cima-esq"><span class="menu-ico">${icone("scale")}</span> Leis e julgados citados</button>
+              <div class="menu-sep"></div>` : ""}
+              <div class="menu-rotulo">Abrir</div>
+              ${store.temPdfDoc(d) ? `<button class="menu-item" data-action="ler-pdf" data-id="${d.id}" data-tip="O PDF inteiro no leitor completo: busca, zoom, miniaturas, imprimir e baixar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> PDF</button>` : ""}
+              ${store.podeVincularArquivo() && d.caminhoOriginal && store.pdfConferidoAqui(d.id) !== false ? `<button class="menu-item" data-action="abrir-original" data-id="${d.id}" data-tip="Abre o arquivo vinculado, onde ele está, no programa padrão do computador (fora do app)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("external-link")}</span> Arquivo original</button>` : ""}
+              <button class="menu-item" data-action="abrir" data-id="${d.id}" data-tip="${nTop ? "Abre o material no cartão, no sumário navegável." : "Abre o material no cartão, no texto extraído do arquivo."}" data-tip-pos="cima-esq"><span class="menu-ico">${icone(aberto ? "chevron-down" : "chevron-right")}</span> ${aberto ? "Fechar material" : nTop ? "Sumário no cartão" : "Texto extraído"}</button>
+              ${nTop && (d.texto || "").trim() ? `<button class="menu-item" data-action="menu-texto-corrido" data-id="${d.id}" data-tip="Troca a visão do cartão: em vez do sumário, o texto que o app leu do arquivo. É ele que alimenta a busca e a IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> ${textoBrutoAberto.has(d.id) ? "Sumário no cartão" : "Texto extraído"}</button>` : ""}
               ${
-                // Figuras: caminho MANUAL (na importação em fila isso não roda mais — 17
-                // apostilas seguidas estouram a cota da IA).
-                store.figurasPendentes(d).length && !d.binarioDescartado && store.iaDisponivel()
-                  ? `<button class="menu-item" data-action="descrever-figuras" data-id="${d.id}" data-tip="A IA lê as páginas com figura/tabela deste material e escreve o que elas mostram; as descrições entram na busca e nas gerações. Um clique faz todas as que faltam." data-tip-pos="cima-esq"><span class="menu-ico">${icone("image")}</span> Descrever ${plural(store.figurasPendentes(d).length, "figura", "figuras")}</button>`
+                // Figuras: caminho MANUAL (na importação em fila isso não roda mais: 17 apostilas
+                // seguidas estouram a cota da IA).
+                (d.paginas || []).length && !d.binarioDescartado
+                  ? `<div class="menu-sep"></div>
+              <div class="menu-rotulo">Corrigir o texto</div>
+              <button class="menu-item" data-action="menu-reprocessar-pagina" data-id="${d.id}" data-tip="Passa a Visão numa página específica: serve tanto para a que veio escaneada (sem texto) quanto para a que saiu fora de ordem (tabela/organograma)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("search")}</span> Ler página com a Visão ${sp}</button>
+              ${store.figurasPendentes(d).length && ia ? `<button class="menu-item" data-action="descrever-figuras" data-id="${d.id}" data-tip="A IA lê as páginas com figura/tabela deste material e escreve o que elas mostram; as descrições entram na busca e nas gerações. Um clique faz todas as que faltam." data-tip-pos="cima-esq"><span class="menu-ico">${icone("image")}</span> Descrever ${plural(store.figurasPendentes(d).length, "figura", "figuras")} ${sp}</button>` : ""}`
                   : ""
               }
-              ${(d.texto || "").trim() || (d.paginas || []).length || (store.conteudoPendente && store.conteudoPendente(d)) ? `<button class="menu-item" data-action="extrair-citacoes" data-id="${d.id}" data-tip="Procura artigos de lei, súmulas, temas e processos citados no texto. Você revisa cada um antes de entrar em Lei Seca/Jurisprudência." data-tip-pos="cima-esq"><span class="menu-ico">${icone("scale")}</span> Extrair leis e julgados citados</button>` : ""}
-              <div class="menu-sep"></div>
-              <div class="menu-rotulo">Organizar</div>
               ${
                 d.estrutura && d.estrutura.blocos && d.estrutura.blocos.length
-                  ? `<button class="menu-item" data-action="menu-revisar-estrutura" data-id="${d.id}" data-tip="Corrigir o sumário: títulos, tópicos do edital e faixas de páginas. Lá dentro dá para refazer com IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("list-tree")}</span> Editar sumário</button>
-                     <button class="menu-item" data-action="redetectar-estrutura" data-id="${d.id}" data-tip="Monta o sumário de novo a partir do texto que já está aqui. Use depois de ler páginas com a Visão, ou quando uma versão do app melhorar a detecção: ao contrário de Atualizar material, não relê o arquivo e não perde o que a Visão transcreveu." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Refazer sumário</button>`
-                  : store.temPdfDoc(d) && store.iaDisponivel()
-                    ? `<button class="menu-item" data-action="caprichar-estrutura" data-doc="${d.id}" data-tip="A IA lê a página de sumário do próprio PDF e monta os tópicos do material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("wand-sparkles")}</span> Montar sumário (IA)</button>`
+                  ? `<div class="menu-sep"></div>
+              <div class="menu-rotulo">Sumário</div>
+              <button class="menu-item" data-action="menu-revisar-estrutura" data-id="${d.id}" data-tip="Corrigir o sumário: títulos, tópicos do edital e faixas de páginas. Lá dentro dá para refazer com IA." data-tip-pos="cima-esq"><span class="menu-ico">${icone("list-tree")}</span> Editar</button>
+              <button class="menu-item" data-action="redetectar-estrutura" data-id="${d.id}" data-tip="Monta o sumário de novo a partir do texto que já está aqui. Use depois de ler páginas com a Visão, ou quando uma versão do app melhorar a detecção: ao contrário de Atualizar material, não relê o arquivo e não perde o que a Visão transcreveu." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Refazer</button>
+              ${store.temPdfDoc(d) && ia ? `<button class="menu-item" data-action="caprichar-estrutura" data-doc="${d.id}" data-tip="A IA lê a página de sumário do próprio PDF e monta os tópicos do material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("wand-sparkles")}</span> Montar com IA ${sp}</button>` : ""}`
+                  : store.temPdfDoc(d) && ia
+                    ? `<div class="menu-sep"></div>
+              <div class="menu-rotulo">Sumário</div>
+              <button class="menu-item" data-action="caprichar-estrutura" data-doc="${d.id}" data-tip="A IA lê a página de sumário do próprio PDF e monta os tópicos do material." data-tip-pos="cima-esq"><span class="menu-ico">${icone("wand-sparkles")}</span> Montar com IA ${sp}</button>`
                     : ""
               }
+              </div>
+              <div class="menu-col">
+              <div class="menu-rotulo">Organizar</div>
               <button class="menu-item" data-action="editar-topicos" data-id="${d.id}" data-tip="Escolher quais tópicos do edital este material cobre (dentro do painel, a IA pode sugerir)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("link")}</span> Vincular ao edital</button>
-              <button class="menu-item" data-action="doc-disciplina" data-id="${d.id}" data-tip="Define a disciplina deste material. É ela que agrupa a lista, organiza os seletores de Gerar com IA e limita a quais tópicos o sumário pode se vincular." data-tip-pos="cima-esq"><span class="menu-ico">${icone("library")}</span> Definir disciplina</button>
+              <button class="menu-item" data-action="doc-disciplina" data-id="${d.id}" data-tip="Define a disciplina deste material. É ela que agrupa a lista, organiza os seletores de Gerar com IA e limita a quais tópicos o sumário pode se vincular." data-tip-pos="cima-esq"><span class="menu-ico">${icone("library")}</span> Disciplina</button>
               <button class="menu-item" data-action="doc-renomear" data-id="${d.id}" data-tip="Muda só o nome do material (o arquivo e os vínculos continuam os mesmos)." data-tip-pos="cima-esq"><span class="menu-ico">${icone("square-pen")}</span> Renomear</button>
               <div class="menu-sep"></div>
+              ${(d.paginas || []).length || naNuvem ? `<button class="menu-item" data-action="doc-grifos" data-id="${d.id}" data-tip="Só o que você grifou e anotou neste material, página a página. Dá para filtrar por cor e imprimir." data-tip-pos="cima-esq"><span class="menu-ico">${icone("highlighter")}</span> Grifos e notas${nGrifos ? ` <span class="menu-n">${nGrifos}</span>` : ""}</button>` : ""}
+              <button class="menu-item" data-action="doc-mentor" data-id="${d.id}" data-tip="Abre a conversa com o Mentor já sobre este material: o que ele cobre, por onde estudar, o que gerar." data-tip-pos="cima-esq"><span class="menu-ico">${icone("message-circle-question")}</span> Perguntar ao Mentor</button>
+              <div class="menu-sep"></div>
               <div class="menu-rotulo">Arquivo</div>
-              <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar material</button>
-              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia, e o vínculo vale só neste computador: em outro, indique a pasta dos materiais em Configurações." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? (store.pdfConferidoAqui(d.id) === false ? "Vincular o arquivo neste computador" : "Trocar arquivo vinculado") : "Vincular arquivo original"}</button>` : ""}
-              ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído, o sumário e as anotações permanecem. A vista PDF do Ler some, a menos que você vincule o arquivo original." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF original</button>` : ""}
-              <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover material</button>
+              <button class="menu-item" data-action="atualizar-doc" data-id="${d.id}" data-tip="Traga a versão nova do arquivo. Questões, flashcards, mapas, vínculos com o edital e histórico continuam valendo; o texto e o sumário são substituídos." data-tip-pos="cima-esq"><span class="menu-ico">${icone("refresh-cw")}</span> Atualizar com arquivo novo</button>
+              ${store.podeVincularArquivo() ? `<button class="menu-item" data-action="vincular-original" data-id="${d.id}" data-tip="Aponta para o arquivo onde ele já está (OneDrive, pasta do cursinho). O app guarda só o caminho, não outra cópia, e o vínculo vale só neste computador: em outro, indique a pasta dos materiais em Configurações." data-tip-pos="cima-esq"><span class="menu-ico">${icone("paperclip")}</span> ${d.caminhoOriginal ? (store.pdfConferidoAqui(d.id) === false ? "Vincular o arquivo neste computador" : "Trocar arquivo vinculado") : "Vincular original"}</button>` : ""}
+              ${store.temPdfDoc(d) ? `<button class="menu-item menu-item-danger" data-action="descartar-pdf" data-id="${d.id}" data-tip="Apaga só o arquivo PDF para liberar espaço; o texto extraído, o sumário e as anotações permanecem. A vista PDF do Ler some, a menos que você vincule o arquivo original." data-tip-pos="cima-esq"><span class="menu-ico">${icone("file-text")}</span> Descartar PDF</button>` : ""}
+              <button class="menu-item menu-item-danger" data-action="del-doc" data-id="${d.id}"><span class="menu-ico">${icone("x")}</span> Remover</button>
+              </div>
             </div>`;
-  const sub = [tipo.lb, nPag ? `${nPag} ${nPag === 1 ? "página" : "páginas"}` : "", nTop ? `${nTop} ${nTop === 1 ? "tópico" : "tópicos"}` : "", nFig ? `${nFig} ${nFig === 1 ? "figura" : "figuras"}` : "", selo, dataTxt].filter(Boolean).join(" · ");
+  // «parou na pág. N» (último lugar lido NESTE aparelho; o leitor reabre ali).
+  const parou = (d.paginas || []).length ? ultimaPaginaDoc(d.id) : null;
+  const parouTxt = parou && parou > 1 ? `<button type="button" class="doc-data doc-parou lnk" data-action="ler-anotar" data-id="${d.id}" data-tip="Última página lida neste aparelho: o Ler abre nela." data-tip-pos="cima-esq">${icone("bookmark")} parou na pág. ${parou}</button>` : "";
+  const sub = [tipo.lb, nPag ? `${nPag} ${nPag === 1 ? "página" : "páginas"}` : "", nTop ? `${nTop} ${nTop === 1 ? "tópico" : "tópicos"}` : "", nFig ? `${nFig} ${nFig === 1 ? "figura" : "figuras"}` : "", selo, parouTxt, dataTxt].filter(Boolean).join(" · ");
   return `
-    <div class="card doc-item" data-foco-id="${d.id}">
+    <div class="card doc-item${selDocs && docSel.has(d.id) ? " is-sel" : ""}" data-foco-id="${d.id}">
       <div class="doc-head">
         <div class="doc-ident">
-          <span class="doc-tipo-ico" data-tip="${tipo.lb}">${icone(tipo.ic)}</span>
+          ${selDocs ? checkSelecao({ on: docSel.has(d.id), rotulo: d.titulo, id: d.id }).replace('data-action="sel-top"', 'data-action="doc-sel"') : `<span class="doc-tipo-ico" data-tip="${tipo.lb}">${icone(tipo.ic)}</span>`}
           <div class="doc-ident-txt">
-            <span class="doc-titulo" data-action="abrir" data-id="${d.id}" role="button" tabindex="0" data-tip="${esc(d.titulo)}">${esc(tituloCurtoDoc(d.titulo, grupoNome))}</span>
+            <span class="doc-titulo" data-action="${selDocs ? "doc-sel" : "abrir"}" data-id="${d.id}" role="button" tabindex="0" data-tip="${esc(d.titulo)}">${esc(tituloCurtoDoc(d.titulo, grupoNome))}</span>
             <div class="doc-sub muted small">${sub}</div>
           </div>
         </div>
@@ -2316,6 +2513,7 @@ function docHTML(store, st, d, busca, grupoNome = "") {
           ${topicosVinculadosHTML(st, d)}
           ${pend ? `<button class="tag-ocr" data-action="ir-ocr" data-id="${d.id}" data-tip="Abrir o material e ler estas páginas com a Visão (elas vieram escaneadas, sem texto)." data-tip-pos="cima-dir">${icone("hourglass")} ${plural(pend, "página escaneada", "páginas escaneadas")}</button>` : ""}
           ${d.binarioDescartado ? `<span class="muted small" data-tip="O PDF original foi descartado; o texto extraído foi mantido." data-tip-pos="cima-dir">${icone("file-text")} PDF descartado</span>` : ""}
+          ${nGrifos ? `<button type="button" class="doc-chip-grifos" data-action="doc-grifos" data-id="${d.id}" data-tip="Ver só o que você grifou e anotou neste material." data-tip-pos="cima-dir">${icone("highlighter")} ${plural(nGrifos, "grifo", "grifos")}</button>` : ""}
           ${(d.paginas || []).length || naNuvem ? `<button type="button" class="lnk doc-ler" data-action="ler-anotar" data-id="${d.id}" data-tip="Ler página a página, em texto ou no PDF, grifando e anotando." data-tip-pos="cima-dir">${icone("book-open")} Ler</button>` : ""}
           ${
             // No aparelho leve o material chega SEM texto — e a condição por texto escondia o
@@ -2323,12 +2521,12 @@ function docHTML(store, st, d, busca, grupoNome = "") {
             // que ele tem. O conteúdo desce sozinho quando ele escolhe uma das opções.
             (d.texto || "").trim() || naNuvem
               ? `<details class="doc-mais doc-gerar-menu" data-adiado="${adiar(popGerar)}">
-                   <summary class="lnk" data-tip-pos="cima-dir" data-tip="Criar resumo, questões, flashcards ou mapa mental a partir deste material.">${icone("sparkles")} Gerar com IA ${icone("chevron-down")}</summary>
+                   <summary class="lnk" data-tip-pos="cima-dir" data-tip="Criar resumo, questões, flashcards ou mapa mental a partir deste material (ou dele com outros).">${icone("sparkles")} Gerar ${icone("chevron-down")}</summary>
                  </details>`
               : ""
           }
           <details class="doc-mais" data-adiado="${adiar(popMais)}">
-            <summary class="lnk" data-tip-pos="cima-dir" data-tip="Mais ações para este material.">${icone("ellipsis")}</summary>
+            <summary class="lnk" data-tip-pos="cima-dir" data-tip="Mais ações para este material." aria-label="Mais ações: ${esc(d.titulo)}">${icone("ellipsis")}</summary>
           </details>
         </div>
       </div>
