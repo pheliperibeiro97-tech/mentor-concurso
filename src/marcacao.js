@@ -1,7 +1,8 @@
 // Marcação tricromática (dir.4): grifo com significado FIXO sobre um texto.
 // F74 E3 (D-74c): um significado só no app inteiro, o do leitor do material:
 // 🟡 amarelo = Importante · 🟢 verde = Entendi / revisar · 🔴 vermelho = Cai em prova.
-// O azul (prazos e valores, que o «Auto» marca) e o roxo e o laranja (livres) continuam como eram.
+// O «Auto» da Lei Seca usa o azul (prazos e valores) e o laranja (restrições): D-74c, sugestão aceita em 23/12/2026,
+// para o vermelho ficar só com a marca do aluno. O roxo é livre.
 // Componente autônomo: gerencia seu próprio subtree e listeners; persiste via store.
 // Modos de leitura ativa: normal · só as marcas · recordar (marcas viram lacunas).
 import { esc } from "./util.js";
@@ -19,7 +20,7 @@ export const CORES_FIXAS = [
 export const CORES_LIVRES = [
   { id: "azul", nome: "prazos e valores" },
   { id: "roxo", nome: "livre" },
-  { id: "laranja", nome: "livre" },
+  { id: "laranja", nome: "restrições" },
 ];
 
 // Estado transitório da UI por alvo (pincel, modo de leitura, editor de nota aberto).

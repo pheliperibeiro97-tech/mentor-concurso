@@ -126,6 +126,32 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
   if (await desf.count()) { await desf.click(); await esperar(p, 600); }
   ok(T("Desfazer devolve a ★"), await ev(p, (id) => !!window.app.store.get().indicacoes.find((i) => i.id === id).pq, ids[0]));
   await foto(p, cfg, "juris-ler");
+  // D-74c (sugestão aceita em 23/12): o Auto grifa as restritivas em laranja; os vermelhos antigos dele só mudam com o OK.
+  const auto = await ev(p, () => { const st = window.app.store; const ind = st.get().indicacoes.find((i) => i.tipo === "lei" && (i.texto || "").length > 20);
+    const n = st.autoMarcar("indicacao", ind.id, "O prazo é de 15 dias, salvo disposição em contrário.");
+    const novas = st.get().marcacoes.filter((m) => m.alvoId === ind.id && m.origem === "auto");
+    st.get().marcacoes.push({ id: "mk_auto_antigo", alvoTipo: "indicacao", alvoId: ind.id, cor: "vermelho", inicio: 0, fim: 2, texto: "O ", origem: "auto", criadoEm: "2026-11-01T10:00:00Z" });
+    st.get().marcacoes.push({ id: "mk_meu_vermelho", alvoTipo: "indicacao", alvoId: ind.id, cor: "vermelho", inicio: 3, fim: 8, texto: "prazo", criadoEm: "2026-11-01T10:00:00Z" });
+    st.setConfig({});
+    return { n, cores: novas.map((m) => m.cor).sort().join(",") }; });
+  ok(T("D-74c: o Auto grifa prazo em azul e restritiva em laranja"), /azul/.test(auto.cores) && /laranja/.test(auto.cores) && !/vermelho/.test(auto.cores), JSON.stringify(auto));
+  await ir(p, "leiseca");
+  await p.locator('[data-action="modo"][data-modo="ler"]').first().click(); await esperar(p, 600);
+  // A faixa fica fora da lei aberta (o leitor da lei esconde as faixas): volta à lista de leis.
+  for (let k = 0; k < 3 && await p.locator('[data-action="voltar-biblioteca"]').count(); k++) { await p.locator('[data-action="voltar-biblioteca"]').first().click(); await esperar(p, 500); }
+  const dbg = await ev(p, () => ({ antigos: window.app.store.autoVermelhosAntigos().length, faixa: !!document.querySelector(".ed-faixa"), rota: window.app.rotaAtual, abas: [...document.querySelectorAll('[data-action="modo"].on, [data-action="modo"][aria-pressed="true"]')].map((b) => b.dataset.modo).join(","), h1: document.querySelector("#content h1, #content h2")?.textContent }));
+  const btnTroca = p.locator('[data-action="auto-laranja"]');
+  if (!(await btnTroca.isVisible())) { const mais = p.locator(".ed-faixa-mais > summary"); if (await mais.count()) { await mais.click(); await esperar(p, 200); } }
+  ok(T("D-74c: a faixa pergunta se troca os vermelhos antigos do Auto"), await btnTroca.isVisible(), JSON.stringify(dbg));
+  if (!(await btnTroca.isVisible())) throw new Error("faixa ausente " + JSON.stringify(dbg));
+  await foto(p, cfg, "auto-laranja-faixa");
+  await btnTroca.click(); await esperar(p, 600);
+  let cs = await ev(p, () => { const ms = window.app.store.get().marcacoes; return { auto: ms.find((m) => m.id === "mk_auto_antigo").cor, meu: ms.find((m) => m.id === "mk_meu_vermelho").cor }; });
+  ok(T("D-74c: «Trocar para laranja» muda só o grifo do Auto; o seu vermelho fica"), cs.auto === "laranja" && cs.meu === "vermelho", JSON.stringify(cs));
+  await p.locator(".toast-acao", { hasText: "Desfazer" }).last().click(); await esperar(p, 500);
+  cs = await ev(p, () => window.app.store.get().marcacoes.find((m) => m.id === "mk_auto_antigo").cor);
+  ok(T("D-74c: Desfazer devolve o vermelho"), cs === "vermelho", cs);
+  await ev(p, () => { const st = window.app.store; st.get().marcacoes = st.get().marcacoes.filter((m) => !["mk_auto_antigo", "mk_meu_vermelho"].includes(m.id)); st.setConfig({}); });
   ok(T("sem erro de página"), erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

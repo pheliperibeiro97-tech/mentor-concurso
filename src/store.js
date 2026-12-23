@@ -9038,14 +9038,33 @@ export const store = {
     const reAzul = /R\$\s?\d[\d.,]*|\b\d+(?:[.,]\d+)?\s?(?:%|dias?|meses|m[êe]s|anos?|horas?|UFESP|sal[áa]rios?\s+m[íi]nimos?)\b/gi;
     let mm;
     while ((mm = reAzul.exec(texto)) !== null) push(mm.index, mm.index + mm[0].length, "azul");
-    // 🔴 restritivas
-    const reVermelho = /\b(salvo|exclusivamente|somente|vedad[oa]|exceto|ressalvad[oa]|apenas|desde que|sob pena|in[ck]onstitucional)\b/gi;
-    while ((mm = reVermelho.exec(texto)) !== null) push(mm.index, mm.index + mm[0].length, "vermelho");
+    // 🟠 restritivas (D-74c: eram vermelhas; o vermelho ficou só para «Cai em prova», a marca do aluno)
+    const reRestr = /\b(salvo|exclusivamente|somente|vedad[oa]|exceto|ressalvad[oa]|apenas|desde que|sob pena|in[ck]onstitucional)\b/gi;
+    while ((mm = reRestr.exec(texto)) !== null) push(mm.index, mm.index + mm[0].length, "laranja");
     achados.forEach((a) => {
       state.marcacoes.push({ id: uid("mk"), alvoTipo, alvoId, cor: a.cor, inicio: a.inicio, fim: a.fim, texto: a.texto, origem: "auto", criadoEm: nowISO() });
     });
     if (achados.length) commit();
     return achados.length;
+  },
+  // D-74c (23/12/2026): os grifos vermelhos que o «Auto» fez antes da troca. Passam ao laranja só com o OK do aluno
+  // (faixa na Lei Seca e na Jurisprudência); os grifos que ele mesmo fez não entram. Com Desfazer.
+  autoVermelhosAntigos() {
+    return (state.marcacoes || []).filter((m) => m.origem === "auto" && m.cor === "vermelho");
+  },
+  recolorirAutoVermelhos() {
+    const ms = this.autoVermelhosAntigos();
+    if (!ms.length) return [];
+    for (const m of ms) { m.cor = "laranja"; }
+    commit();
+    return ms.map((m) => m.id);
+  },
+  desfazerRecolorirAuto(ids) {
+    const set = new Set(ids || []);
+    let n = 0;
+    for (const m of state.marcacoes || []) if (set.has(m.id) && m.origem === "auto" && m.cor === "laranja") { m.cor = "vermelho"; n++; }
+    if (n) commit();
+    return n;
   },
   // DOSSIÊ DE MARCAÇÕES por tópico: agrega TODAS as marcas (lei seca, juris, resumos,
   // material) do tópico, agrupadas por cor + os comentários, cada uma com a fonte.

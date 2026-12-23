@@ -205,7 +205,7 @@ export const GUIA = [
       <p>Grifos com significado <b>fixo</b>, o mesmo em todo o app: <b>amarelo</b> = Importante · <b>verde</b> = Entendi / revisar · <b>vermelho</b> = Cai em prova. Na Lei Seca e na Jurisprudência há ainda o <b>azul</b> (prazos e valores), cores de uso livre (roxo, laranja) e <b>comentários</b> em trechos.</p>
       <ul>
         <li>Funciona em <b>Lei Seca, Jurisprudência, Resumos e Material</b>: <b>selecione o texto</b> e o menu flutuante aparece.</li>
-        <li><b>Auto</b> marca prazos (azul) e palavras restritivas (vermelho) offline; a IA pode sugerir os trechos importantes (amarelo).</li>
+        <li><b>Auto</b> marca prazos (azul) e palavras restritivas (laranja) offline; a IA pode sugerir os trechos importantes (amarelo).</li>
         <li>Modos de leitura: texto completo, só as marcas e Recordar (lacunas).</li>
         <li>Os grifos amarelos (Importante) alimentam a Revisão de Tópicos; tudo se agrega no Dossiê do tópico.</li>
         <li>As cores são configuráveis (daltonismo).</li>

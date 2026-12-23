@@ -35,19 +35,26 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
   // D2 (usuário, 23/12/2026): com o leitor aberto, vale a última escolha feita no leitor; na primeira vez, a nota
   // fica com o material. Fora do leitor, «Página nova» (o caminho de sempre).
   const ultimo = st.config.notaRapidaDestinoLeitor;
-  let destino = !leitor ? "nova" : ultimo === "nova" || (ultimo === "pagmat" && rPagMat) ? ultimo : "material";
+  // Sugestão aceita pelo usuário (23/12/2026): com uma página do Caderno aberta (e o leitor fechado), «Nesta página»
+  // acrescenta a nota ao fim dela, pelo próprio editor (que grava e não perde o que está sendo digitado).
+  const edCad = !leitor && app.rotaAtual === "resumos" ? document.querySelector("[data-cad-editor][data-resumo-id]") : null;
+  const rCad = edCad && edCad.isConnected ? st.resumos.find((r) => r.id === edCad.getAttribute("data-resumo-id")) : null;
+  let destino = leitor
+    ? (ultimo === "nova" || (ultimo === "pagmat" && rPagMat) ? ultimo : "material")
+    : rCad ? (st.config.notaRapidaDestinoCaderno === "nova" ? "nova" : "estapag") : "nova";
   let cadernoId = st.config.notaRapidaCaderno && store.cadernos().some((c) => c.id === st.config.notaRapidaCaderno) ? st.config.notaRapidaCaderno : entrada.id;
   let topId = topicoId || "";
   const nomeCad = () => (store.cadernos().find((c) => c.id === cadernoId) || entrada).nome;
   const nomeTop = () => (st.topicos.find((t) => t.id === topId) || {}).nome || "Sem tópico";
   const ov = document.createElement("div");
   ov.className = "modal-overlay";
-  const destinosHTML = () => !leitor ? "" : `<div class="seg seg-sm nota-destino" role="group" aria-label="Onde guardar a nota">
-      <button type="button" data-dest="material" class="${destino === "material" ? "on" : ""}" aria-pressed="${destino === "material"}">Nota da pág. ${leitor.pagina}</button>
-      ${rPagMat ? `<button type="button" data-dest="pagmat" class="${destino === "pagmat" ? "on" : ""}" aria-pressed="${destino === "pagmat"}">Página do material</button>` : ""}
-      <button type="button" data-dest="nova" class="${destino === "nova" ? "on" : ""}" aria-pressed="${destino === "nova"}">Página nova</button>
+  const btnDest = (v, rot) => `<button type="button" data-dest="${v}" class="${destino === v ? "on" : ""}" aria-pressed="${destino === v}">${rot}</button>`;
+  const destinosHTML = () => !leitor && !rCad ? "" : `<div class="seg seg-sm nota-destino" role="group" aria-label="Onde guardar a nota">
+      ${leitor ? btnDest("material", `Nota da pág. ${leitor.pagina}`) : btnDest("estapag", "Nesta página")}
+      ${leitor && rPagMat ? btnDest("pagmat", "Página do material") : ""}
+      ${btnDest("nova", "Página nova")}
     </div>
-    <p class="small muted nota-destino-ajuda">${destino === "material" ? `Fica com o material “${esc(leitor.titulo)}”, em Grifos e notas.` : destino === "pagmat" ? `Entra no fim de “${esc(rPagMat.titulo)}”, a página deste material no Caderno.` : "Vira uma página do Caderno (a 1ª linha é o título)."}</p>`;
+    <p class="small muted nota-destino-ajuda">${destino === "material" ? `Fica com o material “${esc(leitor.titulo)}”, em Grifos e notas.` : destino === "pagmat" ? `Entra no fim de “${esc(rPagMat.titulo)}”, a página deste material no Caderno.` : destino === "estapag" ? `Entra no fim de “${esc(rCad.titulo || "Sem título")}”, a página aberta.` : "Vira uma página do Caderno (a 1ª linha é o título)."}</p>`;
   const camposHTML = () => destino !== "nova" ? "" : `<div class="nota-campos">
       <span class="small nota-campo-rot">Tópico</span>${campoEscolhaHTML({ acao: "nota-top", rotulo: "Tópico", texto: nomeTop() })}
       <span class="small nota-campo-rot">Caderno</span>${campoEscolhaHTML({ acao: "nota-cad", rotulo: "Caderno", texto: nomeCad() })}
@@ -88,6 +95,14 @@ export function abrirNotaRapida(app, { topicoId = null } = {}) {
     const texto = ta.value.trim();
     if (!texto) { toast("Escreva algo na nota.", "erro"); ta.focus(); return; }
     if (leitor && destino !== st.config.notaRapidaDestinoLeitor) store.setConfig({ notaRapidaDestinoLeitor: destino });
+    if (!leitor && rCad && destino !== st.config.notaRapidaDestinoCaderno) store.setConfig({ notaRapidaDestinoCaderno: destino });
+    const paraHTML = (t) => { const escH = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); return t.split(/\n{2,}/).map((p) => `<p>${escH(p).replace(/\n/g, "<br>")}</p>`).join(""); };
+    if (destino === "estapag" && rCad && edCad.isConnected) {
+      edCad.insertAdjacentHTML("beforeend", paraHTML(texto));
+      edCad.dispatchEvent(new Event("input", { bubbles: true })); // o editor grava pelo caminho de sempre
+      fechar();
+      return toast(`Nota acrescentada ao fim de “${rCad.titulo || "Sem título"}”.`, "ok");
+    }
     if (destino === "material" && leitor) {
       const n = leitor.guardarNota ? leitor.guardarNota(texto) : store.addNotaMaterial({ docId: leitor.docId, pagina: leitor.pagina, texto });
       fechar();

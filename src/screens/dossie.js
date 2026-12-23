@@ -856,12 +856,13 @@ function secao(titulo, conteudo, sec = "", printAcao = "") {
 // Conteúdo da seção "Marcações" do dossiê: grifos agrupados por cor + comentários,
 // cada item com a fonte (Lei Seca / Jurisprudência / Resumo / Material). `print`=versão simples.
 const MK_ROTULOS = {
-  amarelo: { nome: "palavras-chave" },
+  // D-74c: os mesmos nomes de marcacao.js (o dossiê tinha ficado com os antigos).
+  amarelo: { nome: "Importante" },
   azul: { nome: "prazos e valores" },
-  vermelho: { nome: "restritivas" },
-  verde: { nome: "marcações livres" },
-  roxo: { nome: "marcações livres" },
-  laranja: { nome: "marcações livres" },
+  vermelho: { nome: "Cai em prova" },
+  verde: { nome: "Entendi / revisar" },
+  roxo: { nome: "livre" },
+  laranja: { nome: "restrições" },
 };
 function marcacoesDossieHTML(marc, print = false) {
   if (!marc.total) {

@@ -75,7 +75,10 @@ function faixaLeiJuris(store, st, tipo, todas, { semInformativos = false } = {})
   const metasAtr = (st.missoes || []).filter((m) => m.indicacaoId && !m.concluida && m.data && m.data < hoje && todas.some((i) => i.id === m.indicacaoId && i.metaLeitura && !i.lido)).length;
   const nome = tipo === "juris" ? ["tese", "teses"] : ["artigo", "artigos"];
   const novos = tipo === "juris" && !semInformativos ? informativosNovos(st) : [];
+  // D-74c (23/12/2026): o «Auto» passou do vermelho ao laranja nas restritivas. Os grifos antigos dele só mudam com o OK.
+  const autoVerm = st.config.autoLaranjaRecusado ? 0 : store.autoVermelhosAntigos().length;
   return faixaMentor([
+    autoVerm ? { tipo: "proposta", html: `O vermelho agora é só <b>Cai em prova</b>, a sua marca. O Auto passou a grifar as restritivas em laranja. Trocar para laranja os <b>${autoVerm}</b> ${autoVerm === 1 ? "grifo antigo" : "grifos antigos"} que ele fez em vermelho? Os seus grifos não mudam.`, acoes: `<button type="button" class="btn btn-soft btn-sm" data-action="auto-laranja">Trocar para laranja</button><button type="button" class="btn btn-ghost btn-sm" data-action="auto-laranja-nao">Deixar como está</button>` } : null,
     // Auditoria F74 (melhoria 1): todos os informativos novos (STF e STJ juntos); os outros ficam em «+N avisos».
     ...novos.map((nv) => ({ tipo: "classificacoes", html: nv.trib === "JT" ? `Saiu a Jurisprudência em Teses <b>${nv.n}</b>${nv.titulo ? `: ${esc(nv.titulo)}` : ""}.` : `Saiu o Informativo <b>${nv.n}</b> do ${esc(rotuloFonte(nv.trib))}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="importar-informativo" data-trib="${esc(nv.trib)}" data-n="${nv.n}">Importar</button>` })),
     pqNaoLidos.length ? { tipo: "proposta", html: `<b>${pqNaoLidos.length}</b> ${pqNaoLidos.length === 1 ? nome[0] : nome[1]} do que mais cai ainda ${tipo === "juris" ? (pqNaoLidos.length === 1 ? "não lida" : "não lidas") : (pqNaoLidos.length === 1 ? "não lido" : "não lidos")}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="faixa-ler-pq" data-id="${pqNaoLidos[0].id}">Ler ${pqNaoLidos.length === 1 ? "" : "o primeiro"}</button>` } : null,
@@ -532,6 +535,16 @@ function renderIndicacoes(root, app, tipo) {
         return imprimir(titulo, html, { cls: "pa-lei" });
       }
       imprimir(titulo, printLista(st, sel, r, op.trecho === "com"));
+    },
+    "auto-laranja": () => {
+      const ids = store.recolorirAutoVermelhos();
+      app.refresh();
+      toast(`${ids.length} ${ids.length === 1 ? "grifo do Auto passou" : "grifos do Auto passaram"} para laranja.`, "ok", { acaoLabel: "Desfazer", onAcao: () => { store.desfazerRecolorirAuto(ids); app.refresh(); } });
+    },
+    "auto-laranja-nao": () => {
+      store.setConfig({ autoLaranjaRecusado: true });
+      app.refresh();
+      toast("Ficam como estão. O Auto continua grifando em laranja daqui em diante.", "ok", { acaoLabel: "Desfazer", onAcao: () => { store.setConfig({ autoLaranjaRecusado: false }); app.refresh(); } });
     },
     modo: (el) => {
       S.modoAtivo[tipo] = el.getAttribute("data-modo");

@@ -203,6 +203,17 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
     await esperar(p, 1600);
     s = await ev(p, (id) => { const st = window.app.store; const pid = st.get().documentos.find((x) => x.id === id).paginaCadernoId; const h = st.get().resumos.find((x) => x.id === pid).conteudoHTML; return { nova: /nota com o caderno aberto/.test(h), dig: /DIGITADO/.test(h) }; }, D.id);
     ok(T("digitar depois não grava a versão antiga por cima do bloco"), s.nova && s.dig, JSON.stringify(s));
+    // Sugestão aceita (23/12): com a página do Caderno aberta, o Alt+N oferece «Nesta página» (padrão) e grava no fim dela.
+    if (!movel) {
+      await p.keyboard.press("Alt+KeyN"); await esperar(p, 600);
+      const dp = await ev(p, () => [...document.querySelectorAll(".nota-destino button")].map((b) => (b.classList.contains("on") ? "*" : "") + b.textContent.trim()));
+      ok(T("Alt+N na página do Caderno: «Nesta página» já escolhida, e «Página nova»"), dp[0] === "*Nesta página" && dp.includes("Página nova"), dp.join(" | "));
+      await foto(p, cfg, "nota-rapida-nesta-pagina");
+      await p.locator("#nota-texto").fill("Nota nesta página sintética"); await p.keyboard.press("Control+Enter"); await esperar(p, 1600);
+      s = await ev(p, (id) => { const st = window.app.store; const pid = st.get().documentos.find((x) => x.id === id).paginaCadernoId; const h = st.get().resumos.find((x) => x.id === pid).conteudoHTML;
+        return { fim: /Nota nesta página sintética<\/p>\s*$/.test(h), dig: /DIGITADO/.test(h), ed: /Nota nesta página sintética/.test(document.querySelector("[data-cad-editor]")?.textContent || "") }; }, D.id);
+      ok(T("«Nesta página»: a nota entra no fim da página, o que foi digitado fica"), s.fim && s.dig && s.ed, JSON.stringify(s));
+    }
   } else ok(T("atalho da pág. 3 no bloco"), false);
   // Organizar em resumo
   await p.locator('[data-action="cad-grifos-organizar"]').click(); await esperar(p, 1000);

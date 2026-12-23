@@ -181,7 +181,7 @@ function paginaHTML(st, r, podeCompletar = false) {
     ${faixaGrifosHTML(st, r)}
     <div class="cad-aux">${indiceHTML()}${comoFoiFeitoHTML(r)}</div>
     ${toolbarHTML({ arquivo: true })}
-    <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
+    <div class="cad-editor rt-editor" contenteditable="true" data-cad-editor data-resumo-id="${esc(r.id)}" spellcheck="true" aria-label="Conteúdo da página">${sanitize(r.conteudoHTML || "")}</div>`;
 }
 
 const ROT_FONTE = { doc: "Material", res: "Página do Caderno", aula: "Aula gravada", fc: "Flashcards", err: "Caderno de erros", lei: "Lei seca", jur: "Jurisprudência", arq: "Arquivo do computador (não guardado)" };

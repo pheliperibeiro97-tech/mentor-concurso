@@ -355,8 +355,9 @@ export default function renderConfig(root, app) {
             <span class="mk-leg"><i class="mk-dot mk-amarelo"></i>Importante</span>
             <span class="mk-leg"><i class="mk-dot mk-verde"></i>Entendi / revisar</span>
             <span class="mk-leg"><i class="mk-dot mk-vermelho"></i>Cai em prova</span>
-            <span class="mk-leg"><i class="mk-dot mk-azul"></i>prazos e valores (Lei Seca)</span>
-            <span class="mk-leg"><i class="mk-dot mk-roxo"></i><i class="mk-dot mk-laranja"></i>livres (Lei Seca)</span>
+            <span class="mk-leg"><i class="mk-dot mk-azul"></i>prazos e valores (Auto da Lei Seca)</span>
+            <span class="mk-leg"><i class="mk-dot mk-laranja"></i>restrições (Auto da Lei Seca)</span>
+            <span class="mk-leg"><i class="mk-dot mk-roxo"></i>livre (Lei Seca)</span>
           </div>` })
     )}
     <h3 class="cfg-grp-tit">Barra lateral</h3>
