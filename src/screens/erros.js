@@ -685,7 +685,7 @@ function abrirAnaliseErros(app, lista) {
     return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, (e.vezes || 1) > 1 ? 1000 : 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
   });
   // A análise guardada vale para o MESMO conjunto de erros (chave pelo conteúdo, não pelo tamanho do texto).
-  const chave = (() => { const t = JSON.stringify(dados); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + ":" + dados.length; })();
+  const chave = (() => { const t = JSON.stringify({ resumo, dados }); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + ":" + dados.length; })();
   const deQuantos = lista.length > dados.length ? `${lista.length} erros (os números de todos; o texto de ${dados.length}, os repetidos e os mais recentes)` : plural(dados.length, "erro", "erros");
   const corpoRes = (t) => `<div class="erros-analise">${md(t)}</div><div class="erros-analise-pe"><p class="muted small u-m-0">Análise de ${deQuantos} do filtro atual.</p><button type="button" class="btn btn-ghost btn-sm" data-ea-refazer>${icone("refresh-cw")} Refazer a análise</button></div>`;
   const carregando = `<p class="muted small" data-ea>${icone("sparkles")} O Mentor está lendo ${deQuantos}…</p>`;

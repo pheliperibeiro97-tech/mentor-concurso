@@ -92,9 +92,11 @@ export function vereditoRegra(store, s) {
   if (regra.minGeral == null && !mediuGrupo) return null;
   if (falhas.length) return { ok: false, texto: "Reprovado na regra", det: "Abaixo do mínimo: " + falhas.join("; ") + "." };
   // Simulado parcial: grupo da regra que não caiu nele não foi medido. Não dá para dizer «aprovado na regra».
-  const fora = temGrupo ? store.gruposDisciplinas().filter((g) => store.minimoDoGrupo(g) != null && !medidos.has(g)) : [];
+  // Rodada 4 (Antigravity): com pesos e mínimo geral, o grupo que não caiu deixa a nota ponderada incompleta.
+  const presentes = new Set(pcts.map((x) => x.grupo));
+  const fora = store.gruposDisciplinas().filter((g) => (temGrupo && store.minimoDoGrupo(g) != null && !medidos.has(g)) || (comPeso && regra.minGeral != null && !presentes.has(g) && !medidos.has(g)));
   if (semPonderar) return { ok: null, texto: "Regra em parte", det: `Sem a nota por grupo, não deu para ponderar pelos pesos: o mínimo geral (${regra.minGeral}%) não foi medido.${mediuGrupo ? " Os grupos medidos atingiram o mínimo." : ""}` };
-  if (fora.length) return { ok: null, texto: "Regra em parte", det: `Acima do mínimo ${regra.minGeral != null ? "geral e " : ""}nos grupos que caíram neste simulado. Fora dele: ${fora.join(", ")}.` };
+  if (fora.length) return { ok: null, texto: "Regra em parte", det: `Acima do mínimo ${regra.minGeral != null ? (pond != null ? "geral (nota ponderada dos grupos que caíram) e " : "geral e ") : ""}nos grupos que caíram neste simulado. Fora dele: ${fora.join(", ")}.` };
   return { ok: true, texto: "Aprovado na regra", det: mediuGrupo ? "Acima do mínimo geral e do mínimo de cada grupo." : "Acima do mínimo geral." };
 }
 

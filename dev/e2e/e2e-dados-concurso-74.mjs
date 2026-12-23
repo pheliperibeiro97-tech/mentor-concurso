@@ -112,7 +112,7 @@ for (const cfg of CFGS) {
   // ---------- D1: com pesos, o mínimo geral é sobre a nota ponderada ----------
   const d1 = await ev(p, async () => {
     const st = window.app.store; const ds = st.get().disciplinas;
-    ds[0].grupo = "Grupo A"; ds[1].grupo = "Grupo B";
+    ds.forEach((d, i) => { d.grupo = i === 0 ? "Grupo A" : i === 1 ? "Grupo B" : null; });
     st.setRegraAprovacao({ minGeral: 60, minGrupo: "", pesoPorGrupo: { "Grupo A": 3, "Grupo B": 1 } });
     const m = await import("/src/screens/simulados.js");
     const sim = (a1, a2) => ({ formato: "mc", origem: "app", total: 20, acertos: a1 + a2, erros: 20 - a1 - a2, aproveitamento: Math.round(((a1 + a2) / 20) * 100),
@@ -120,12 +120,15 @@ for (const cfg of CFGS) {
     const baixo = m.vereditoRegra(st, sim(4, 9)); // aproveitamento 65%, ponderada (40×3 + 90)/4 = 53%
     const alto = m.vereditoRegra(st, sim(7, 5));  // aproveitamento 60%, ponderada (70×3 + 50)/4 = 65%
     const ext = m.vereditoRegra(st, { formato: "mc", origem: "externo", total: 20, acertos: 15, aproveitamento: 75 });
+    // Rodada 4 (Antigravity): só o Grupo A caiu (70%); o B, com peso, ficou fora: não dá para dizer «aprovado».
+    const soA = m.vereditoRegra(st, { formato: "mc", origem: "app", total: 10, acertos: 7, erros: 3, aproveitamento: 70, porDisciplina: [{ disciplinaId: ds[0].id, nome: ds[0].nome, acertos: 7, erros: 3, total: 10 }] });
     const dg = st.desempenhoPorGrupo();
-    return { baixo, alto, ext, pond: dg.notaGeralPonderada };
+    return { baixo, alto, ext, soA, pond: dg.notaGeralPonderada };
   });
   ok(T("D1: aproveitamento 65% mas ponderada 53% → reprovado pela nota ponderada"), d1.baixo && d1.baixo.ok === false && /nota ponderada 53%/.test(d1.baixo.det), JSON.stringify(d1.baixo));
   ok(T("D1: aproveitamento 60% e ponderada 65% → aprovado"), d1.alto && d1.alto.ok === true, JSON.stringify(d1.alto));
   ok(T("D1: externo sem nota por grupo não é ponderável → Regra em parte"), d1.ext && d1.ext.ok === null && /ponderar/.test(d1.ext.det), JSON.stringify(d1.ext));
+  ok(T("D1: simulado só com um grupo, com pesos: Regra em parte, com o grupo de fora"), d1.soA && d1.soA.ok === null && /Grupo B/.test(d1.soA.det), JSON.stringify(d1.soA));
   ok(T("D1: o Acompanhamento também passa a medir pela ponderada"), d1.pond === true, JSON.stringify(d1));
   ok(T("sem erro de página"), erros.length === 0, erros.join(" | "));
   await ctx.close();

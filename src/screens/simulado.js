@@ -1139,7 +1139,8 @@ function renderResultado(root, app, st, formato) {
     const reprovados = grupos.filter((g) => g.abaixo);
     const geralAbaixo = regra.minGeral != null && notaRegra < regra.minGeral;
     const passou = !reprovados.length && !geralAbaixo;
-    const fora = store.gruposDisciplinas().filter((g) => store.minimoDoGrupo(g) != null && !acc.has(g));
+    // Rodada 4 (Antigravity): com pesos e mínimo geral, o grupo que não caiu também deixa a nota ponderada incompleta.
+    const fora = store.gruposDisciplinas().filter((g) => !acc.has(g) && (store.minimoDoGrupo(g) != null || (pond != null && regra.minGeral != null)));
     const rotNota = pond != null ? (cebraspeAtivo ? "nota líquida ponderada" : "nota ponderada") : cebraspeAtivo ? "nota líquida" : "média";
     const frase = reprovados.length
       ? `Por esta prova, você <b>não passaria</b>: ${reprovados.map((g) => esc(g.grupo)).join(", ")} ${reprovados.length === 1 ? "ficou" : "ficaram"} abaixo do mínimo.`
