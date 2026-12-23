@@ -12018,3 +12018,26 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
    folha de baixo do app: a regra do computador (top 100%, camada 5) jogava a folha para fora da tela (defeito da E1). */
 .mm-head { position: relative; z-index: 6; }
 @media (max-width: 560px) { .mm-mais .doc-mais-pop { top: auto; left: 12px; right: 12px; z-index: var(--z-modal); } }
+.sim-escolha-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* F74, decisões de 23/12/2026: a prova e a regra de aprovação na janela «Dados do concurso». */
+.cd-sec { margin: 8px 0 -2px; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--text); }
+.cd-linha2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cd-linha3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+.cd-num { width: 100%; box-sizing: border-box; }
+.cd-dur { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); }
+.cd-dur .cd-num { width: 64px; text-align: center; }
+.cd-data .campo-escolha { width: 100%; }
+.cd-regra { margin-top: 4px; }
+.cd-regra > summary .muted { font-weight: var(--fw-regular); }
+.cd-sub { margin: 12px 0 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.cd-grupos { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.cd-grupo-linha { display: grid; grid-template-columns: 1fr 160px; align-items: center; gap: 10px; font-size: var(--fs-sm); }
+.cd-grupos-num .cd-grupo-linha { grid-template-columns: 1fr 80px 80px; }
+.cd-grupo-cab b { font-size: var(--fs-xs); color: var(--text-2); font-weight: var(--fw-medium); }
+.cd-grupo-linha input { width: 100%; box-sizing: border-box; }
+@media (max-width: 560px) {
+  .cd-linha3 { grid-template-columns: 1fr 1fr; }
+  .cd-grupo-linha { grid-template-columns: 1fr 120px; }
+  .cd-grupos-num .cd-grupo-linha { grid-template-columns: 1fr 64px 64px; }
+}

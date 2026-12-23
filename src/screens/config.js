@@ -3,8 +3,8 @@
 // (inclusive quando uma sincronização termina), e um bloco montado à mão sumia sozinho.
 let senhaVisivel = false;
 let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
-import { dicaInfo, bindActions, toast, header, confirmar, ligarDropZone, escolher, escolherData, campoEscolhaHTML, abrirAjudaSenha } from "../ui.js";
-import { abrirDadosConcurso } from "./concurso-dados.js";
+import { dicaInfo, bindActions, toast, header, confirmar, ligarDropZone, escolher, campoEscolhaHTML, abrirAjudaSenha } from "../ui.js";
+import { abrirDadosConcurso, resumoRegra } from "./concurso-dados.js";
 import { pesoTexto, encolheriaTexto, guardarCopiaObrigatoria, montarCopiaProtegida, dispositivoId } from "../sync.js";
 import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
@@ -197,11 +197,6 @@ function haQuanto(iso) {
 
 // Aba ativa das Configurações (persiste entre re-renders desta sessão).
 let abaCfg = "estudo";
-// O autosave re-renderiza a tela, e <details open> volta ao default no HTML novo. Sem
-// guardar isto, o painel FECHAVA no meio da digitação (e levava o foco junto): dava para
-// digitar o "3" de "30" e ver o campo sumir. Mesmo padrão dos outros estados de abertura
-// do app (filtros, alias do dossiê).
-let regraAberta = false;
 
 // Texto de ajuda por provedor (onde pegar a chave grátis).
 const AJUDA_IA = {
@@ -295,8 +290,8 @@ export default function renderConfig(root, app) {
 
     <div class="cfg-aba" data-aba="estudo" ${abaCfg === "estudo" ? "" : "hidden"}>
     ${grupoCfg("Metas e prova",
-      linha({ rot: "Data da prova", frase: "Define a reta final e a contagem de dias.", ctrl: campoEscolhaHTML({ acao: "cfg-esc-prova", id: "cfg-prova", rotulo: "Data da prova", texto: cfg.dataProva ? fmtData(cfg.dataProva) : "", vazio: "Escolher a data", icone: "calendar-days", dados: { valor: cfg.dataProva || "", vazio: "Escolher a data" } }).replace("<button ", cfg.dataProva ? "<button " : "<button disabled ") }) +
-      linhaChk("cfg-prova-pre", !cfg.dataProva, "Ainda sem data de prova") +
+      linha({ rot: "Data da prova", frase: cfg.dataProva ? `${esc(fmtData(cfg.dataProva))}. Define a reta final e a contagem de dias.` : "Ainda sem data. Define a reta final e a contagem de dias.", info: "A data da prova fica nos dados do concurso, junto com o número de questões, a duração e a regra de aprovação.", assunto: "a data da prova",
+        ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-prova" id="cfg-prova">${icone("calendar-days")} ${cfg.dataProva ? "Alterar" : "Definir"}</button>` }) +
       linha({ rot: "Meta diária", frase: "Tudo opcional. As metas são comparadas com o tempo realizado no Acompanhamento.", ctrl: campoHM("cfg-meta-dia", cfg.metaDiariaMin, semMetas) }) +
       linha({ rot: "Meta semanal", ctrl: campoHM("cfg-meta-sem", cfg.metaSemanalMin, semMetas) }) +
       linha({ rot: "Meta mensal", ctrl: campoHM("cfg-meta-mes", cfg.metaMensalMin, semMetas) }) +
@@ -342,7 +337,7 @@ export default function renderConfig(root, app) {
       linhaChk("cfg-mentor-auto", cfg.mentorAutoSemanal !== false, "Mentor IA age sozinho", "Analisa o seu progresso uma vez por dia e explica o resumo da semana no Acompanhamento.", "Quando você entra no app, o Mentor analisa o seu progresso (uma vez por dia) e explica o resumo da semana no Acompanhamento. Desligado, isso só acontece quando você pedir.") +
       linhaChk("cfg-coment-auto", cfg.comentarioAutoErro !== false, "Explicar sozinha cada erro", "Ao errar uma questão ou esquecer um flashcard, sem precisar clicar.", "Quando você erra uma questão ou esquece um flashcard, a IA explica sozinha, sem precisar clicar. Desligado, você pede só pelo botão.") +
       (ehGemini ? linhaChk("cfg-ia-roteador", cfg.iaRoteador !== false, "Usar a IA mais forte no que pede raciocínio", "Recomendado.", "Gerar e revisar questões e flashcards, corrigir discursivas e redações, comentar e conversar sobre a questão e analisar o progresso começam no Gemini 3 Flash e, quando a cota dele acaba no dia, passam ao 3.5 Flash Lite com raciocínio alto. O resto fica na IA rápida.") : "") +
-      linha({ rot: "Quanto o Mentor faz sozinho", frase: "O nível de autonomia fica na tela do Mentor.", ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="ir-autonomia">Abrir o Mentor ${icone("chevron-right")}</button>` })
+      linha({ rot: "Quanto o Mentor faz sozinho", frase: "O nível de autonomia fica na tela do Mentor.", ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="ir-autonomia">Ajustar ${icone("chevron-right")}</button>` })
     )}
     ${cartaoCotaIA(cfg)}
     ${cartaoClassificacao(store)}
@@ -439,52 +434,10 @@ export default function renderConfig(root, app) {
 
     <div class="cfg-aba" data-aba="conta" ${abaCfg === "conta" ? "" : "hidden"}>
     ${grupoCfg("Concurso",
-      linha({ rot: "Dados do concurso", frase: resumoConcurso ? esc(resumoConcurso) : "Cargo, banca, órgão, ano e prova oral.", info: "É o concurso ativo. O mesmo cadastro abre pelo menu do concurso, no topo da tela. Para ter mais de um concurso, use o seletor do topo: cada um guarda o seu próprio edital, materiais, questões e histórico.", assunto: "os dados do concurso",
+      linha({ rot: "Dados do concurso", frase: resumoConcurso ? esc(resumoConcurso) : "Cargo, banca, órgão, ano, a prova e a regra de aprovação.", info: "É o concurso ativo. O mesmo cadastro abre pelo menu do concurso, no topo da tela. Para ter mais de um concurso, use o seletor do topo: cada um guarda o seu próprio edital, materiais, questões e histórico.", assunto: "os dados do concurso",
         ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-concurso">${icone("pencil-line")} Abrir</button>` }) +
-      `<div class="cfg-lin cfg-lin-bloco"><details class="ed-ajuda" id="cfg-regra-det" ${regraAberta ? "open" : ""}>
-        <summary>Regra de aprovação (grupos de matérias)</summary>
-        <div class="ed-ajuda-corpo">
-          <p class="u-mt-0">Muitos concursos reprovam por <b>piso em um grupo</b>, não pela média: dá para ter média boa e ser eliminado por ficar abaixo do mínimo num bloco só. Preencha se o seu edital tiver essa regra; deixe em branco se não tiver.</p>
-          <div class="form-row">
-            <label class="u-w-120">Mínimo padrão <input id="cfg-min-grupo" type="number" min="0" max="100" placeholder="%" value="${regra.minGrupo ?? ""}" /></label>
-            <label class="u-w-120">Mínimo geral <input id="cfg-min-geral" type="number" min="0" max="100" placeholder="%" value="${regra.minGeral ?? ""}" /></label>
-            <label class="u-w-120" data-tip="Quantas questões um grupo precisa ter para o app dar veredito. Abaixo disso ele só informa quanto falta para medir. Menor = fala antes e erra mais.">Medir a partir de <input id="cfg-min-amostra" type="number" min="1" placeholder="30" value="${regra.minAmostra ?? ""}" /></label>
-          </div>
-          <p class="muted small u-mb-8">Ex.: no 192º do TJSP são <b>30%</b> em cada bloco e <b>60%</b> de média. Se o seu edital pedir percentuais <b>diferentes por grupo</b>, use os campos abaixo.</p>
-          ${
-            st.disciplinas.length
-              ? `<p class="u-mb-4"><b>A que grupo pertence cada disciplina</b></p>
-                 <div class="cfg-grupos">${st.disciplinas
-                   .map(
-                     (d) => `<label class="cfg-grupo-linha"><span>${esc(d.nome)}</span>
-                       <input type="text" id="cfg-grupo-${d.id}" data-grupo-disc="${d.id}" value="${esc(d.grupo || "")}" placeholder="sem grupo" /></label>`
-                   )
-                   .join("")}</div>
-                 <p class="muted small u-m-0 u-mt-8 u-mb-12">O nome do grupo é livre: "Bloco I", "Eixo 2", o que o seu edital usar. Disciplinas sem grupo ficam de fora do cálculo.</p>
-                 ${
-                   store.gruposDisciplinas().length
-                     ? `<p class="u-mb-4"><b>Por grupo</b> <span class="muted small">(opcional: mínimo em branco usa o padrão; peso em branco vale 1)</span></p>
-                        <div class="cfg-grupos cfg-grupos-num">
-                          <div class="cfg-grupo-linha cfg-grupo-cab"><span></span><b>Mínimo</b><b>Peso</b></div>
-                          ${store
-                            .gruposDisciplinas()
-                            .map((g) => {
-                              const k = esc(g).replace(/\W/g, "_");
-                              return `<div class="cfg-grupo-linha"><span>${esc(g)}</span>
-                              <input type="number" min="0" max="100" id="cfg-mg-${k}" data-min-grupo="${esc(g)}"
-                                placeholder="${regra.minGrupo ?? "%"}" value="${(regra.minPorGrupo && regra.minPorGrupo[g]) ?? ""}" />
-                              <input type="number" min="0" step="0.5" id="cfg-pg-${k}" data-peso-grupo="${esc(g)}"
-                                placeholder="1" value="${(regra.pesoPorGrupo && regra.pesoPorGrupo[g]) ?? ""}" /></div>`;
-                            })
-                            .join("")}
-                        </div>
-                        <p class="muted small u-m-0 u-mt-8">O <b>mínimo</b> elimina; o <b>peso</b> muda quanto o grupo vale na nota final. São coisas diferentes, e alguns editais têm as duas.</p>`
-                     : ""
-                 }`
-              : `<p class="muted small u-m-0">Monte o edital primeiro para atribuir os grupos.</p>`
-          }
-        </div>
-      </details></div>`
+      linha({ rot: "Regra de aprovação", frase: resumoRegra(regra) ? esc(resumoRegra(regra)) : "Mínimo geral e por grupo de matérias, se o seu edital tiver.", info: "Fica nos dados do concurso. O Simulado e o Desempenho usam a regra para dizer se você passaria.", assunto: "a regra de aprovação",
+        ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-regra">${icone("pencil-line")} Abrir</button>` })
     )}
     <h3 class="cfg-grp-tit">Sincronização ${dicaInfo("Use uma senha e tenha os mesmos dados no celular e nos computadores. Os dados ficam num cofre cifrado na nuvem; a senha cifra tudo de ponta a ponta e nunca sai do aparelho. Não há recuperação de senha, então escolha uma frase fácil de lembrar." + (listaPerfis.length > 1 ? " Uma senha só: o aparelho que a digitar recebe todos os seus concursos." : ""), { assunto: "a sincronização", pos: "baixo" })}</h3>
     <section class="card cfg-grp">
@@ -783,7 +736,9 @@ export default function renderConfig(root, app) {
   };
   bindActions(root, {
     "abrir-dados-concurso": () => abrirDadosConcurso(app),
-    "ir-autonomia": () => app.navigate("mentor"),
+    "abrir-dados-prova": () => abrirDadosConcurso(app, { foco: "dataProva" }),
+    "abrir-dados-regra": () => abrirDadosConcurso(app, { foco: "regra" }),
+    "ir-autonomia": () => app.navigate("mentor", { secao: "autonomia" }),
     "cfg-esc-ia": async (el) => {
       const r = await escolherEm(el, "Provedor de IA", [{ label: "Offline (sem IA)", value: "offline" }, { label: "Google Gemini (chave grátis)", value: "gemini" }]);
       if (!r || r.valor === (el.getAttribute("data-valor") || "")) return;
@@ -818,12 +773,6 @@ export default function renderConfig(root, app) {
       store.setConfig({ somAlarme: r.valor });
       setEstiloAlarme(r.valor);
       toast("Salvo.");
-    },
-    "cfg-esc-prova": async (el) => {
-      const v = await escolherData("Data da prova", { atual: el.getAttribute("data-valor") || "" });
-      if (v === null || v === undefined) return;
-      pintarEscolha(el, v, v ? fmtData(v) : "");
-      salvarMetas();
     },
     "atl-esc-tipo": async (el) => {
       const r = await escolherEm(el, "Tipo do atalho", [{ label: "Tela", value: "tela" }, { label: "Disciplina (edital)", value: "disciplina" }, { label: "Tópico (dossiê)", value: "topico" }, { label: "Questões (por tópico)", value: "questoes" }]);
@@ -1191,7 +1140,6 @@ export default function renderConfig(root, app) {
       });
     });
   };
-  ligarNaoDef("#cfg-prova-pre", ["#cfg-prova"], "");
   ligarNaoDef("#cfg-meta-pre", ["#cfg-meta-dia-h", "#cfg-meta-dia-m", "#cfg-meta-sem-h", "#cfg-meta-sem-m", "#cfg-meta-mes-h", "#cfg-meta-mes-m"], "0");
 
   // ---------- Autosave (metas/prova, alarme, semáforo e concurso salvam on-change) ----------
@@ -1227,43 +1175,6 @@ export default function renderConfig(root, app) {
     return () => { clearTimeout(t); t = setTimeout(fn, ms); };
   };
 
-  // Regra de aprovação + grupos das disciplinas: mesmo autosave dos demais campos.
-  const salvarRegra = () => {
-    const g = root.querySelector("#cfg-min-grupo");
-    if (!g) return; // a tela mudou antes do debounce disparar
-    // O mapa vai INTEIRO: campo esvaziado precisa chegar como "" para o store apagar a
-    // exceção daquele grupo e ele voltar a seguir o padrão.
-    const porGrupo = {};
-    root.querySelectorAll("[data-min-grupo]").forEach((el) => {
-      porGrupo[el.getAttribute("data-min-grupo")] = el.value;
-    });
-    const pesos = {};
-    root.querySelectorAll("[data-peso-grupo]").forEach((el) => {
-      pesos[el.getAttribute("data-peso-grupo")] = el.value;
-    });
-    salvarPreservandoFoco(() => {
-      store.setRegraAprovacao({
-        minGrupo: g.value,
-        minGeral: root.querySelector("#cfg-min-geral")?.value,
-        minAmostra: root.querySelector("#cfg-min-amostra")?.value,
-        minPorGrupo: porGrupo,
-        pesoPorGrupo: pesos,
-      });
-      toast("Salvo.");
-    });
-  };
-  root.querySelector("#cfg-regra-det")?.addEventListener("toggle", (e) => { regraAberta = e.target.open; });
-  const salvarRegraDeb = debounce(salvarRegra, 600);
-  root
-    .querySelectorAll("#cfg-min-grupo, #cfg-min-geral, #cfg-min-amostra, [data-min-grupo], [data-peso-grupo]")
-    .forEach((el) => el.addEventListener("input", salvarRegraDeb));
-  root.querySelectorAll("[data-grupo-disc]").forEach((el) => {
-    el.addEventListener(
-      "input",
-      debounce(() => salvarPreservandoFoco(() => store.setGrupoDisciplina(el.getAttribute("data-grupo-disc"), el.value)), 600)
-    );
-  });
-
   // Metas e prova: mesma lógica de parse (h/min -> minutos; NaN vira 0) do antigo "Salvar metas/prova".
   const salvarMetas = () => {
     if (!root.querySelector("#cfg-meta-pre")) return; // a tela mudou antes do debounce disparar
@@ -1274,7 +1185,6 @@ export default function renderConfig(root, app) {
     };
     const metaPre = root.querySelector("#cfg-meta-pre").checked;
     const patch = {
-      dataProva: root.querySelector("#cfg-prova-pre").checked ? null : (valorDe("#cfg-prova") || null),
       metaDiariaMin: metaPre ? 0 : hm("cfg-meta-dia"),
       metaSemanalMin: metaPre ? 0 : hm("cfg-meta-sem"),
       metaMensalMin: metaPre ? 0 : hm("cfg-meta-mes"),
@@ -1283,7 +1193,6 @@ export default function renderConfig(root, app) {
     patch.dispDiariaMin = patch.metaDiariaMin;
     const atual = store.get().config;
     if (
-      patch.dataProva === (atual.dataProva || null) &&
       patch.metaDiariaMin === (atual.metaDiariaMin || 0) &&
       patch.metaSemanalMin === (atual.metaSemanalMin || 0) &&
       patch.metaMensalMin === (atual.metaMensalMin || 0)
@@ -1301,7 +1210,6 @@ export default function renderConfig(root, app) {
   // campos). DESMARCAR não salva nada (os dados continuam vazios): só libera os campos, e o
   // save acontece quando o usuário preencher a data/meta.
   const aoMudarPre = (e) => { if (e.target.checked) salvarMetas(); };
-  root.querySelector("#cfg-prova-pre")?.addEventListener("change", aoMudarPre);
   root.querySelector("#cfg-meta-pre")?.addEventListener("change", aoMudarPre);
 
 

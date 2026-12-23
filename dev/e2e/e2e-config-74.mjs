@@ -100,10 +100,16 @@ for (const cfg of CFGS) {
   }
 
   // ---------------------------------------------------------------- ESTUDO
-  await mudar("«Ainda sem data de prova» limpa a data", "estudo", async () => { await p.locator("#cfg-prova-pre").click(); }, ["dataProva"]);
-  await mudar("Data da prova (campo)", "estudo", async () => {
-    await p.locator("#cfg-prova-pre").click(); await esperar(p, 300); // desmarcar não grava; só libera o campo
-    await p.locator("#cfg-prova").click(); await p.locator(".dp-dia:not([disabled])").nth(12).click();
+  // Decisão de 23/12/2026: a data da prova mora na janela «Dados do concurso»; a linha da aba Estudo abre a janela.
+  await mudar("Data da prova (pela janela Dados do concurso)", "estudo", async () => {
+    await p.locator("#cfg-prova").click(); await esperar(p, 600);
+    await p.locator("#cd-prova").click(); await p.locator(".dp-dia:not([disabled])").nth(12).click(); await esperar(p, 300);
+    await p.locator('.mm-corpo [data-action="cd-salvar"]').click();
+  }, ["dataProva"]);
+  await mudar("Limpar a data da prova na janela", "estudo", async () => {
+    await p.locator("#cfg-prova").click(); await esperar(p, 600);
+    await p.locator("#cd-prova").click(); await p.locator('.modal-overlay [data-x="limpar"]').click(); await esperar(p, 300);
+    await p.locator('.mm-corpo [data-action="cd-salvar"]').click();
   }, ["dataProva"]);
   await mudar("Meta diária (h)", "estudo", async () => { await p.locator("#cfg-meta-dia-h").fill("3"); }, ["dispDiariaMin", "metaDiariaMin"]);
   await mudar("Meta semanal (min)", "estudo", async () => { await p.locator("#cfg-meta-sem-m").fill("30"); }, ["metaSemanalMin"]);
@@ -142,8 +148,8 @@ for (const cfg of CFGS) {
   await mudar("Explicar sozinha cada erro", "ia", async () => { await p.locator("#cfg-coment-auto").click(); }, ["comentarioAutoErro"]);
   await mudar("IA mais forte no raciocínio", "ia", async () => { await p.locator("#cfg-ia-roteador").click(); }, ["iaRoteador"]);
   await aba("ia");
-  await p.locator('[data-action="ir-autonomia"]').click(); await esperar(p, 900);
-  ok(T("«Quanto o Mentor faz sozinho» leva à tela do Mentor"), await p.evaluate(() => !!document.querySelector(".mentor-head, .mt-corpo, [data-sec=\"autonomia\"]")));
+  await p.locator('[data-action="ir-autonomia"]').click(); await esperar(p, 1100);
+  ok(T("«Quanto o Mentor faz sozinho» abre a seção da autonomia no Mentor"), await p.evaluate(() => { const d = document.querySelector('details.mentor-sec[data-sec="autonomia"]'); if (!d || !d.open) return false; const r = d.getBoundingClientRect(); return r.top >= -2 && (r.top < innerHeight / 2 || r.bottom <= innerHeight + 1); }));
   await foto("ia-mentor");
 
   // ---------------------------------------------------------------- APARÊNCIA
@@ -187,8 +193,11 @@ for (const cfg of CFGS) {
   ok(T("Dados: cargo e banca não se repetem na aba"), (await p.locator("#cfg-cargo, #cfg-banca").count()) === 0);
   await mudar("Descartar o PDF ao importar", "conta", async () => { await p.locator("#cfg-descartar-pdf").click(); }, ["descartarPdfAposImport"]);
   await aba("conta");
-  await p.locator("#cfg-regra-det > summary").click(); await p.locator("#cfg-min-grupo").fill("30"); await esperar(p, 1200);
+  await p.locator('[data-action="abrir-dados-regra"]').click(); await esperar(p, 600);
+  ok(T("«Regra de aprovação» abre a janela Dados do concurso com a regra aberta"), await p.evaluate(() => !!document.querySelector(".mm-corpo details.cd-regra[open] #cd-min-grupo")));
+  await p.locator("#cd-min-grupo").fill("30"); await p.locator('.mm-corpo [data-action="cd-salvar"]').click(); await esperar(p, 1000);
   ok(T("Regra de aprovação grava em concurso.regra (mínimo padrão)"), (await p.evaluate(() => window.app.store.get().concurso.regra?.minGrupo)) === 30);
+  ok(T("a linha da regra mostra o resumo"), /30% em cada grupo/.test(await p.locator('.cfg-aba[data-aba="conta"]').innerText()));
   const sync = await p.evaluate(() => ({ conectar: !!document.querySelector('[data-action="nuvem-conectar"]'), estado: document.querySelector('.cfg-aba[data-aba="conta"] .cfg-estado')?.textContent.trim(), conectado: !!window.app.store.get().config.syncNuvem?.conectado }));
   ok(T("Sincronização: estado em uma linha e botão Conectar (só inspecionado, nunca clicado)"), sync.conectar && /Não conectado/.test(sync.estado) && !sync.conectado, JSON.stringify(sync));
   await foto("conta-regra");

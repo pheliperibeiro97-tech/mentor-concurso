@@ -2650,9 +2650,11 @@ export const store = {
     const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
     const c = state.concurso || {};
     const rotulo = ((this.perfis() || []).find((x) => x.ativo) || {}).nome || "";
-    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "" };
+    // F74 (decisão de 23/12/2026): número de questões e duração (minutos) da prova; o «Formato da prova» do
+    // Simulado usa estes dois e só cai na prova importada quando estão vazios.
+    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "", numQuestoes: c.numQuestoes || null, duracaoMin: c.duracaoMin || null };
   },
-  atualizarConcurso({ nome, banca, cargo, orgao, ano } = {}) {
+  atualizarConcurso({ nome, banca, cargo, orgao, ano, numQuestoes, duracaoMin } = {}) {
     const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
     if (p && nome != null) p.nome = String(nome).trim(); // vazio = o rótulo volta a vir do concurso (perfis())
     if (!state.concurso) state.concurso = { id: uid("conc"), cargo: "", banca: "", status: "ativo", criadoEm: nowISO() };
@@ -2661,6 +2663,9 @@ export const store = {
     if (cargo != null) c.cargo = String(cargo).trim() || c.cargo;
     if (orgao != null) c.orgao = String(orgao).trim();
     if (ano != null) c.ano = String(ano).trim();
+    const inteiro = (v, max) => { const x = Math.round(Number(String(v).replace(",", "."))); return v === "" || v === null || !Number.isFinite(x) || x <= 0 ? null : Math.min(x, max); };
+    if (numQuestoes !== undefined) { const v = inteiro(numQuestoes, 500); if (v) c.numQuestoes = v; else delete c.numQuestoes; }
+    if (duracaoMin !== undefined) { const v = inteiro(duracaoMin, 24 * 60); if (v) c.duracaoMin = v; else delete c.duracaoMin; }
     commit();
     return this.dadosConcurso();
   },

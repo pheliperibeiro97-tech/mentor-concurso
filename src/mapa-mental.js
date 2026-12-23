@@ -2,6 +2,7 @@
 // gerar flashcards/questões a partir dele) e gerar+abrir a partir de uma fonte.
 import { abrirMapaMental, toast, avisoIA, pedirNumero, plural, abrirJanela, skeletonDoc, comOcupado, escolher, md } from "./ui.js";
 import { completarMapa, explicarRamo } from "./ia-provider.js";
+import { acrescimosNoMapa } from "./mm-tree.js";
 import { icone } from "./icones.js";
 import { msgErro, esc } from "./util.js";
 
@@ -148,25 +149,24 @@ async function completarOMapa(store, app, mapa, ctx) {
     aoMontar: async (ov, fecharJ) => {
       const corpo = ov.querySelector(".mm-corpo") || ov;
       let acr;
-      try { acr = await completarMapa(store.get().config, { arvore: arv, topico: t ? t.nome : "" }); }
+      try { acr = acrescimosNoMapa(arv, await completarMapa(store.get().config, { arvore: arv, topico: t ? t.nome : "" })); }
       catch (e) { if (corpo.isConnected) corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>`; return; }
       if (!corpo.isConnected) return;
       if (!acr.length) { corpo.innerHTML = `<p>O Mentor não achou nada importante faltando neste mapa.</p>`; return; }
       corpo.innerHTML = `<p class="small">O Mentor propõe ${plural(acr.length, "acréscimo", "acréscimos")}. Os seus ramos não mudam.</p>
-        <ul class="mapa-acr">${acr.map((a) => `<li><span class="muted small">em ${esc(a.pai ? a.pai.split(">").map((x) => x.trim()).join(" › ") : "raiz")}</span><ul>${ramoHTML(a)}</ul></li>`).join("")}</ul>
+        <ul class="mapa-acr">${acr.map((a) => `<li><span class="muted small">em ${esc(a.pai ? a.pai.split(" > ").join(" › ") : "raiz")}</span><ul>${ramoHTML(a)}</ul></li>`).join("")}</ul>
         <div class="rsx-rodape"><button class="btn btn-ghost" data-acr-nao>Agora não</button><button class="btn btn-primary" data-acr-sim>Acrescentar ao mapa</button></div>`;
       corpo.querySelector("[data-acr-nao]").addEventListener("click", fecharJ);
       corpo.querySelector("[data-acr-sim]").addEventListener("click", () => {
         const antes = JSON.parse(JSON.stringify(arv));
         const nova = JSON.parse(JSON.stringify(arv));
-        const limpa = (r) => ({ titulo: String(r.titulo || "").trim().slice(0, 160), ramos: (r.ramos || []).map(limpa).filter((x) => x.titulo) });
+        // Os caminhos já vêm resolvidos (acrescimosNoMapa): casam exatamente com os títulos do mapa.
         const achar = (cam) => {
-          if (!cam) return nova;
           let n = nova;
-          for (const parte of cam.split(">").map((x) => x.trim()).filter(Boolean)) { const f = (n.ramos || []).find((r) => r.titulo.trim().toLowerCase() === parte.toLowerCase()); if (!f) return nova; n = f; }
+          for (const parte of (cam ? cam.split(" > ") : [])) { const f = (n.ramos || []).find((r) => r.titulo === parte); if (!f) return n; n = f; }
           return n;
         };
-        for (const a of acr) { const pai = achar(a.pai || ""); pai.ramos = pai.ramos || []; pai.ramos.push(limpa(a)); }
+        for (const a of acr) { const pai = achar(a.pai || ""); pai.ramos = pai.ramos || []; pai.ramos.push({ titulo: a.titulo, ramos: a.ramos }); }
         store.setArvoreMapa(mapa.id, nova);
         mapa.arvore = nova;
         fecharJ(); ctx.fechar();

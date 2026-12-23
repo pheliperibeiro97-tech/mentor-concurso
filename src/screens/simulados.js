@@ -46,8 +46,8 @@ function graficoSimulados(lista) {
     </svg></div>`;
 }
 
-// F74 E6 (D-74m): o simulado pela regra de aprovação do concurso (Configurações › Dados ›
-// Concurso). Sem regra, nada. Mínimo geral sobre o aproveitamento; mínimo por grupo sobre as
+// F74 E6 (D-74m): o simulado pela regra de aprovação do concurso (janela Dados do concurso;
+// atalho em Configurações › Dados). Sem regra, nada. Mínimo geral sobre o aproveitamento; mínimo por grupo sobre as
 // disciplinas do simulado (só os feitos no app têm a divisão por disciplina).
 export function vereditoRegra(store, s) {
   const st = store.get();

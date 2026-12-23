@@ -386,7 +386,7 @@ export default function renderHoje(root, app) {
     "ck-desligar": () => {
       store.setConfig({ mentorCheckinDesligado: true });
       app.refresh();
-      toast("Check-in desligado. Para religar: Mentor ▸ Quanto o Mentor faz sozinho.");
+      toast("Check-in desligado. Para religar: Mentor ▸ Quanto o Mentor faz sozinho.", "ok", { acaoLabel: "Abrir", onAcao: () => app.navigate("mentor", { secao: "autonomia" }) });
     },
     "ir-pratica": async () => {
       sel.fase = "A";

@@ -3,7 +3,7 @@
 // editar o comentário e (para manuais) editar/remover.
 import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher, campoEscolhaHTML, md } from "../ui.js";
 import { analisarErros } from "../ia-provider.js";
-import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
+import { esc, fmtData, msgErro, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
 import { botaoFoco } from "./pecas-comuns.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
@@ -685,7 +685,7 @@ function abrirAnaliseErros(app, lista) {
         ultimaAnalise = { chave, texto: t };
         if (alvo.isConnected) alvo.innerHTML = corpoRes(t);
       } catch (e) {
-        if (alvo.isConnected) alvo.innerHTML = `<p class="chat-nota">A IA não respondeu agora. Tente de novo em instantes.</p>`;
+        if (alvo.isConnected) alvo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}). Tente de novo em instantes.</p>`;
       }
     },
   });

@@ -249,6 +249,30 @@ const mesclarCom = (base, local, remoto, agora = em(60)) => mesclar({ base, loca
   ok(acha(P(r3.estado).aulas, "a1").concluida === false && tem(P(r3.estado).questoes, "q-x"), "aulaConcluida) reabrir a aula num aparelho vale, e a edição do outro entra");
 }
 
+// Frente 74 (decisões de 23/12/2026): número de questões e duração da prova moram em `concurso`, ao lado da
+// regra de aprovação. Um aparelho preenche um, o outro preenche o outro: os dois ficam.
+{
+  const comConc = () => { const p = perfilBase(); p.concurso = { id: "c1", cargo: "Analista", banca: "X", regra: { minGeral: 60 } }; return p; };
+  const base = snap(comConc());
+  const pc = clone(base); P(pc).concurso.numQuestoes = 100; pc._sync.atualizadoEm = em(5);
+  const cel = clone(base); P(cel).concurso.duracaoMin = 270; P(cel).concurso.regra = { minGeral: 60, minGrupo: 30 }; cel._sync.atualizadoEm = em(8);
+  const r = mesclarCom(base, pc, cel);
+  const c = P(r.estado).concurso;
+  ok(c.numQuestoes === 100 && c.duracaoMin === 270, "F74 concurso) número de questões num aparelho e duração no outro: os dois ficam");
+  ok(c.regra && c.regra.minGrupo === 30 && c.regra.minGeral === 60, "F74 concurso) a regra de aprovação editada no outro aparelho entra junto");
+  ok(r.conflitos.length === 0, "F74 concurso) campos diferentes do concurso não são conflito");
+  // Os dois mudam o número de questões: vence o mais recente, sem pergunta.
+  const a = clone(base); P(a).concurso.numQuestoes = 80; a._sync.atualizadoEm = em(5);
+  const b = clone(base); P(b).concurso.numQuestoes = 120; b._sync.atualizadoEm = em(9);
+  const r2 = mesclarCom(base, a, b);
+  ok(P(r2.estado).concurso.numQuestoes === 120 && !(r2.perguntas || []).length, "F74 concurso) o mesmo campo nos dois: vale o mais recente, sem pergunta");
+  // Aparelho com versão antiga (sem os campos) não apaga o que o novo preencheu.
+  const novo = clone(base); P(novo).concurso.numQuestoes = 60; P(novo).concurso.duracaoMin = 240; novo._sync.atualizadoEm = em(5);
+  const velho = clone(base); P(velho).concurso.banca = "Y"; velho._sync.atualizadoEm = em(9);
+  const r3 = mesclarCom(base, novo, velho);
+  ok(P(r3.estado).concurso.numQuestoes === 60 && P(r3.estado).concurso.duracaoMin === 240 && P(r3.estado).concurso.banca === "Y", "F74 concurso) aparelho sem os campos novos não os apaga");
+}
+
 if (erros.length) {
   console.error("FALHOU:\n- " + erros.join("\n- "));
   process.exit(1);

@@ -599,3 +599,38 @@ export function renderTidyTree(svg, arv, opts = {}) {
     },
   };
 }
+
+// F74 (uso real com IA real, 23/12/2026): os acréscimos que a IA propõe para o mapa vêm com o caminho do pai
+// como ela o escreveu: às vezes começando pelo título da raiz, com outra caixa ou sem acento. Resolve cada
+// caminho para um ramo que existe (o mais fundo que casar), devolve o caminho com os títulos do mapa e
+// descarta o que já existe nesse pai. Puro: não altera a árvore recebida.
+export function acrescimosNoMapa(arvore, acrescimos) {
+  const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const limpa = (r) => ({ titulo: String(r.titulo || "").trim().slice(0, 160), ramos: (r.ramos || []).map(limpa).filter((x) => x.titulo) });
+  const raiz = arvore || { titulo: "", ramos: [] };
+  const vistos = new Map(); // caminho resolvido → títulos já presentes (do mapa e dos acréscimos aceitos)
+  const presentes = (no, chave) => { if (!vistos.has(chave)) vistos.set(chave, new Set((no.ramos || []).map((r) => norm(r.titulo)))); return vistos.get(chave); };
+  const novosPorCaminho = new Map(); // acréscimo aceito pode ser pai de outro acréscimo
+  const out = [];
+  for (const a of acrescimos || []) {
+    const item = limpa(a);
+    if (!item.titulo) continue;
+    let partes = String(a.pai || "").split(/>|›/).map((x) => x.trim()).filter(Boolean);
+    if (partes.length && norm(partes[0]) === norm(raiz.titulo)) partes = partes.slice(1);
+    let no = raiz; const cam = [];
+    for (const parte of partes) {
+      const filhos = [...(no.ramos || []), ...(novosPorCaminho.get(cam.join(" > ")) || [])];
+      const f = filhos.find((r) => norm(r.titulo) === norm(parte));
+      if (!f) break;
+      no = f; cam.push(f.titulo);
+    }
+    const chave = cam.join(" > ");
+    const ja = presentes(no, chave);
+    if (ja.has(norm(item.titulo))) continue;
+    ja.add(norm(item.titulo));
+    if (!novosPorCaminho.has(chave)) novosPorCaminho.set(chave, []);
+    novosPorCaminho.get(chave).push(item);
+    out.push({ ...item, pai: chave });
+  }
+  return out;
+}

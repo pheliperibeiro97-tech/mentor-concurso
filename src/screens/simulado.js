@@ -3,6 +3,7 @@
 // final e é COMPOSTO POR MATÉRIA (cotas: X questões de cada disciplina), como uma prova
 // real. Tem modos rápidos, tempo sugerido, embaralho das alternativas e resultado por
 // matéria. Cada resposta vira tentativa (Caderno de Erros + Diagnóstico).
+import { abrirDadosConcurso } from "./concurso-dados.js";
 import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md, abrirJanelaFluxo, escolherTopico, campoEscolhaHTML } from "../ui.js";
 import { esc, fmtMMSS, fmtTempo, pct } from "../util.js";
 import { icone } from "../icones.js";
@@ -415,17 +416,25 @@ function renderSetup(root, app, st, formato) {
   const nRapido = Math.min(20, dispTotal);
   const minRapido = tempoSugerido(nRapido, formato);
   const temPesoEdital = comp.some((c) => c.peso > 0);
-  // F74 E6 (D-74m): «Formato da prova». O concurso não guarda o tamanho da prova; o modelo é a
-  // prova importada: a não feita vai inteira; senão, o tamanho da prova mais recente neste
-  // formato, distribuído pelos pesos do edital, com o tempo sugerido do motor.
-  const provaModelo = (() => {
+  // F74 E6 (D-74m) e decisão de 23/12/2026: «Formato da prova». Vale o número de questões e a duração dos
+  // dados do concurso, distribuídos pelos pesos do edital. Vazios, a reserva é a prova importada: a não feita
+  // vai inteira; senão, o tamanho da prova mais recente neste formato. Sem duração, o tempo sugerido do motor.
+  const dadosC = st.concurso || {};
+  const numConc = Number(dadosC.numQuestoes) || 0, durConc = Number(dadosC.duracaoMin) || 0;
+  const provaModelo = numConc ? null : (() => {
     if (provaNFaqui) return { prova: provaNFaqui.prova, qs: provaNFaqui.qs.filter((q) => ehDoFormato(q, formato)), inteira: true };
     const provas = [...(st.provas || [])].sort((a, b) => String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
     for (const p of provas) { const qs = st.questoes.filter((q) => q.provaId === p.id && !q.anulada && ehDoFormato(q, formato)); if (qs.length) return { prova: p, qs, inteira: false }; }
     return null;
   })();
-  const nFormato = provaModelo ? (provaModelo.inteira ? provaModelo.qs.length : Math.min(provaModelo.qs.length, dispTotal)) : 0;
-  const minFormato = nFormato ? tempoSugerido(nFormato, formato) : 0;
+  const nFormato = numConc ? Math.min(numConc, dispTotal) : provaModelo ? (provaModelo.inteira ? provaModelo.qs.length : Math.min(provaModelo.qs.length, dispTotal)) : 0;
+  const minFormato = nFormato ? (durConc ? (numConc && nFormato < numConc ? Math.max(1, Math.round((durConc * nFormato) / numConc)) : durConc) : tempoSugerido(nFormato, formato)) : 0;
+  const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `${m} min`);
+  const descFormato = numConc
+    ? `<b>${nFormato}</b> ${rotTotal(nFormato)}${nFormato < numConc ? ` (a sua prova tem ${numConc}; é o que há disponível)` : ", como a sua prova"}, pelos pesos do edital · <b>${durConc ? fmtDur(minFormato) : `~${minFormato} min`}</b>.`
+    : provaModelo
+      ? `${provaModelo.inteira ? `A prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b> inteira, que você ainda não fez: <b>${nFormato}</b> ${rotTotal(nFormato)}` : `<b>${nFormato}</b> ${rotTotal(nFormato)}, o tamanho da prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b>, pelos pesos do edital`} · <b>${durConc ? fmtDur(minFormato) : `~${minFormato} min`}</b>. <button type="button" class="lnk" data-action="sim-formato-dados">Informar o tamanho da sua prova</button>`
+      : "";
   const mostrarTabela = !!(cfg.personalizar || pi || provaAtual || !nRapido);
   // F74 E9 (§10): o Mentor sugere o próximo simulado pelos pontos fracos (errei + pendentes). Só monta: o aluno começa.
   const compFracos = composicaoDisponivel(st, formato, { ...cfg, status: "fracos", prova: "" });
@@ -455,11 +464,11 @@ function renderSetup(root, app, st, formato) {
         </section>
         <section class="card sim-escolha">
           <h3 class="sim-escolha-tit">${icone("file-text")} Formato da prova</h3>
-          ${provaModelo
-            ? `<p class="sim-escolha-desc">${provaModelo.inteira ? `A prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b> inteira, que você ainda não fez: <b>${nFormato}</b> ${rotTotal(nFormato)}` : `<b>${nFormato}</b> ${rotTotal(nFormato)}, o tamanho da prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b>, pelos pesos do edital`} · ~<b>${minFormato} min</b>.</p>
+          ${nFormato
+            ? `<p class="sim-escolha-desc">${descFormato}</p>
                <button class="btn btn-soft" data-action="sim-formato">${icone("play")} Começar</button>`
-            : `<p class="sim-escolha-desc">Importe uma prova anterior em Questões: o simulado copia o tamanho dela e distribui pelos pesos do edital.</p>
-               <button class="btn btn-ghost" data-action="sim-ir-importar">Importar uma prova</button>`}
+            : `<p class="sim-escolha-desc">Informe o número de questões e a duração da sua prova nos dados do concurso, ou importe uma prova anterior em Questões.</p>
+               <div class="sim-escolha-acoes"><button class="btn btn-ghost" data-action="sim-formato-dados">Informar a prova</button><button class="btn btn-ghost" data-action="sim-ir-importar">Importar uma prova</button></div>`}
         </section>
         <section class="card sim-escolha${mostrarTabela ? " on" : ""}">
           <h3 class="sim-escolha-tit">${icone("sliders-horizontal")} Personalizado</h3>
@@ -666,9 +675,10 @@ function renderSetup(root, app, st, formato) {
     },
     "sim-personalizar": () => { cfg.personalizar = !mostrarTabela; app.refresh(); },
     "sim-ir-importar": () => app.navigate("questoes"),
+    "sim-formato-dados": () => abrirDadosConcurso(app, { foco: "numQuestoes", motivo: "O “Formato da prova” do Simulado usa o número de questões e a duração." }),
     "sim-formato": () => {
-      if (!provaModelo || !nFormato) return toast("Nenhuma prova importada neste formato.", "erro");
-      if (provaModelo.inteira) { cfg.tempoMin = minFormato; return iniciarProva(provaModelo.qs, minFormato); }
+      if (!nFormato) return toast("Nada disponível para montar o simulado.", "erro");
+      if (provaModelo && provaModelo.inteira) { cfg.tempoMin = minFormato; return iniciarProva(provaModelo.qs, minFormato); }
       const salvo = cfg.cotas;
       cfg.cotas = distribuir(nFormato, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
       const escolhidas = montarPorCotas(st, formato, ss);

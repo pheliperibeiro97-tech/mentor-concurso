@@ -23,6 +23,7 @@ let memoriaAtualizadaEm = "";
 let memEditando = null; // v0.24: item da memória em edição na linha
 // Redesign C13 (PR 7): quais seções recolhidas estão abertas (sobrevive a app.refresh()).
 const secoesAbertas = new Set();
+let secaoAlvo = null;
 // Tela nova: «inicio» ou «ajustar». Volta ao início a cada navegação (não a cada refresh).
 let vista = "inicio";
 let paramsVistos = null;
@@ -42,6 +43,8 @@ export default function renderMentor(root, app) {
     paramsVistos = app.params;
     vista = (app.params && app.params.vista) === "ajustar" ? "ajustar" : "inicio";
     menuAberto = null; diaAberto = null;
+    // Decisão de 23/12/2026: os atalhos (ex.: Configurações › «Quanto o Mentor faz sozinho») abrem a seção certa.
+    if (app.params && app.params.secao) { secaoAlvo = app.params.secao; secoesAbertas.add(secaoAlvo); }
   }
   // Memória do aluno: o que os dados mostram e o que venceu, recalculado 1x por dia de uso.
   const hojeMem = new Date().toISOString().slice(0, 10);
@@ -276,6 +279,18 @@ export default function renderMentor(root, app) {
     document.addEventListener("pointerdown", onFora, true);
   }
   aplicarFoco(root);
+
+  if (secaoAlvo) {
+    // Depois do «volta ao topo» da navegação e de algum redesenho logo em seguida: procura a seção na hora.
+    const alvoSec = secaoAlvo; secaoAlvo = null;
+    setTimeout(() => {
+      const sec = document.querySelector(`#content details.mentor-sec[data-sec="${alvoSec}"]`) || document.querySelector(`details.mentor-sec[data-sec="${alvoSec}"]`);
+      if (!sec) return;
+      sec.open = true;
+      sec.scrollIntoView({ block: "start" });
+      sec.querySelector("summary")?.focus({ preventScroll: true });
+    }, 200);
+  }
 
   // Auto-disparo da reanálise quando se chega aqui pelo "Refazer meu plano" (Hoje).
   if (app.params && app.params.autoAnalisar) {

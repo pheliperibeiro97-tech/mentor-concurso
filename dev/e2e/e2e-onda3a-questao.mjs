@@ -196,7 +196,7 @@ ok("C9: a reavaliação fica registrada na questão", c9.reav && c9.reav.mudaram
 // 7) Caderno: a mesma peça e a anotação; a questão errada 2 vezes aparece uma vez.
 await p.evaluate((q1) => { const s = window.app.store; s.registrarTentativa({ questaoId: q1, escolha: s.get().questoes.find((x) => x.id === q1).alternativas.indexOf("Livre para julgar a causa"), tempoSeg: 5 }); }, ids.q1);
 await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(800);
-for (const s of await p.locator("details.erro-linha:not([open]) > summary").all()) { await s.click(); } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
+{ const fech = p.locator("details.erro-linha:not([open]) > summary"); for (let k = await fech.count(); k > 0; k--) { await fech.first().click(); } } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
 const cad = await p.evaluate((q1) => {
   const cards = [...document.querySelectorAll(".erro-item")].filter((c) => c.querySelector(`[data-pr-q="${q1}"]`));
   const c = cards[0];
@@ -295,7 +295,7 @@ ok("Assistente: o link reabre a mesma conversa", await p.evaluate(() => /Convers
 await p.locator(".chat-vinculo-sair").click(); await p.evaluate(() => window.app.fecharChat()); await p.waitForTimeout(200);
 // O ícone da peça abre o painel vinculado.
 await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(700);
-for (const s of await p.locator("details.erro-linha:not([open]) > summary").all()) { await s.click(); } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
+{ const fech = p.locator("details.erro-linha:not([open]) > summary"); for (let k = await fech.count(); k > 0; k--) { await fech.first().click(); } } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
 const ico = p.locator('[data-action="pr-no-assistente"]').first();
 if (await ico.count()) { await ico.click(); await p.waitForTimeout(400); ok("peça: o ícone «abrir no Assistente» abre o painel vinculado", await p.evaluate(() => !document.querySelector("#chat-panel").classList.contains("oculto") && /Conversando sobre/.test(document.querySelector(".chat-vinculo")?.innerText || ""))); await p.evaluate(() => window.app.fecharChat()); }
 else ok("peça: há o ícone «abrir no Assistente» na conversa", false);
@@ -306,7 +306,7 @@ await p.setViewportSize({ width: 1366, height: 860 });
 // 11b) L9 (auditoria F70–F72): questão sem conserto pode ser excluída (com confirmação); as respostas saem das contas.
 const [qL9, tL9] = await p.evaluate(() => { const s = window.app.store, st = s.get(); const q = s.addQuestao({ topicoId: st.topicos[0].id, enunciado: "L9: questão sem resposta única", alternativas: ["x1", "x2", "x3", "x4"], gabarito: 0 }); const t = s.registrarTentativa({ questaoId: q.id, escolha: 1, tempoSeg: 5 }); return [q.id, t.id]; });
 await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(800);
-for (const s of await p.locator("details.erro-linha:not([open]) > summary").all()) { await s.click(); } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
+{ const fech = p.locator("details.erro-linha:not([open]) > summary"); for (let k = await fech.count(); k > 0; k--) { await fech.first().click(); } } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
 modoRev = "descartar";
 const cardL9 = p.locator(`[data-foco-id="${tL9}"]`);
 await cardL9.scrollIntoViewIfNeeded().catch(() => {});
