@@ -1231,7 +1231,7 @@ function abrirMelhorar(app, id) {
           const varios = n > 1;
           corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso)}<div class="fcm-props">${p.cartoes.map((x, i) => bloco(varios ? `A proposta do Mentor ✦ · ${i + 1} de ${n}` : "A proposta do Mentor ✦", x.frente, x.verso)).join("")}</div></div>
             ${p.motivo ? `<div class="fcm-motivo">${md(p.motivo)}</div>` : ""}${conferiu}
-            <div class="rsx-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button>${varios ? `<button class="btn btn-soft" data-fcm-usar="1">Usar só o primeiro</button>` : ""}<button class="btn btn-primary" data-fcm-usar="${n}">${varios ? `Usar os ${n} cartões` : "Usar a proposta"}</button></div>`;
+            <div class="rsx-rodape fcm-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button>${varios ? `<button class="btn btn-soft" data-fcm-usar="1">Usar só o primeiro</button>` : ""}<button class="btn btn-primary" data-fcm-usar="${n}">${varios ? `Usar os ${n} cartões` : "Usar a proposta"}</button></div>`;
           corpo.querySelectorAll("[data-fcm-usar]").forEach((b) => b.addEventListener("click", () => {
             const quantos = +b.getAttribute("data-fcm-usar");
             const antes = { frente: c.frente, verso: c.verso };

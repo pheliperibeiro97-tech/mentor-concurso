@@ -12069,3 +12069,14 @@ input[type="checkbox"].cfg-sw:checked::after, .botao-linha input[type="checkbox"
 .ann-outras > summary .est-chev { margin-left: auto; display: inline-flex; color: var(--text-3); transition: transform var(--dur-1) ease; }
 .ann-outras > summary .est-chev .ico { width: 15px; height: 15px; }
 .ann-outras[open] > summary .est-chev { transform: rotate(180deg); }
+/* Melhorar este cartão: com três botões, o rodapé quebra em vez de cortar o primeiro (celular). */
+.fcm-rodape { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .fcm-rodape > .btn { flex: 1 1 auto; justify-content: center; }
+  .fcm-rodape > .btn-primary { flex-basis: 100%; order: -1; }
+}
+/* Auditoria F74 (defeito 7): falha da IA numa janela, com o aviso e «Tentar de novo» juntos. */
+.ia-falha { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.ia-falha > p { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.45; }
+.ia-falha > .btn { flex: 0 0 auto; }
+@media (max-width: 560px) { .ia-falha { flex-wrap: wrap; } .ia-falha > .btn { flex: 1 1 100%; justify-content: center; } }

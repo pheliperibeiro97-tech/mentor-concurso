@@ -1871,7 +1871,8 @@ export function iaNaJanela(corpo, executar, { carregando = "", antesDoBotao = ""
         if (corpo.isConnected) await tentar(1);
         return;
       }
-      corpo.innerHTML = `<p class="chat-nota">A IA não respondeu agora (${esc(msgErro(e))}).</p>${antesDoBotao}<div class="rsx-rodape"><button type="button" class="btn btn-soft" data-ia-tentar>${icone("refresh-cw")} Tentar de novo</button></div>`;
+      // O aviso e o botão ficam juntos, numa caixa só, no topo (no celular, um cartão longo não os esconde).
+      corpo.innerHTML = `<div class="ia-falha" role="status"><p>A IA não respondeu agora. ${esc(msgErro(e))}</p><button type="button" class="btn btn-soft btn-sm" data-ia-tentar>${icone("refresh-cw")} Tentar de novo</button></div>${antesDoBotao}`;
       corpo.querySelector("[data-ia-tentar]").addEventListener("click", () => { if (carregando) corpo.innerHTML = carregando; tentar(1); });
     }
   };
