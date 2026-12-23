@@ -122,6 +122,20 @@ for (const cfg of [{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 1366, 
   const ren = await p.evaluate(() => !!document.querySelector(".modal-overlay input[type=text], .modal-overlay input:not([type]), .modal-overlay textarea"));
   ok(T("Organizar › Renomear abre o pedido do nome novo"), ren);
   await p.keyboard.press("Escape"); await esperar(p, 400);
+  // Auditoria R6-3: com o material aberto no cartão, o item diz «Fechar material».
+  await abrirGrupo("gerenciar");
+  await p.locator(`${card} .menu-sub[data-sub="gerenciar"] [data-action="abrir"]`).click(); await esperar(p, 700);
+  await abrirGrupo("gerenciar");
+  const rotAbrir = await p.evaluate((sel) => document.querySelector(`${sel} .menu-sub[data-sub="gerenciar"] [data-action="abrir"]`)?.textContent.trim() || "", card);
+  ok(T("R6-3: com o material aberto, o item vira «Fechar material»"), rotAbrir === "Fechar material", rotAbrir);
+  await p.locator(`${card} .menu-sub[data-sub="gerenciar"] [data-action="abrir"]`).click(); await esperar(p, 700);
+  // Auditoria R6-2: fechar o ⋯ com um grupo aberto e reabrir: volta enxuto.
+  const sumMais = `${card} details.doc-mais:not(.doc-gerar-menu) > summary`;
+  await abrirGrupo("organizar");
+  await p.locator(sumMais).click(); await esperar(p, 300); await p.locator(sumMais).click(); await esperar(p, 400);
+  const reab = await p.evaluate((sel) => { const pop = document.querySelector(`${sel} details.doc-mais[open] .doc-mais-pop`); return pop ? [...pop.querySelectorAll(".menu-sub")].filter((x) => !x.hidden).length + [...pop.querySelectorAll('.menu-grupo[aria-expanded="true"]')].length : -1; }, card);
+  ok(T("R6-2: fechar e reabrir o ⋯ recolhe os grupos"), reab === 0, String(reab));
+  await p.locator(sumMais).click(); await esperar(p, 300);
   const nasJanelas = [];
   const todas = new Set([...(m ? m.acoes : []), ...nasJanelas]);
   const faltam = ACOES_ANTES.filter((a) => a !== "doc-estudio" && !todas.has(a));

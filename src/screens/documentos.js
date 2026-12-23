@@ -498,6 +498,12 @@ export default function renderDocumentos(root, app) {
   // Um ouvinte na lista (fase de captura: `toggle` não borbulha) serve aos grupos e aos menus,
   // inclusive aos que a busca reescreve. Abrir: põe no DOM o conteúdo adiado.
   ligarAdiados(root.querySelector(".lista-docs"), (det) => {
+    // Auditoria R6-2: fechar o ⋯ recolhe os grupos; ao reabrir, o menu volta enxuto.
+    if (!det.open && det.matches("details.doc-mais")) {
+      det.querySelectorAll(".menu-grupo").forEach((g) => g.setAttribute("aria-expanded", "false"));
+      det.querySelectorAll(".menu-sub").forEach((x) => { x.hidden = true; });
+      return;
+    }
     if (!det.matches("details.doc-grupo[data-grupo]")) return;
     const nome = det.getAttribute("data-grupo");
     if (det.open) gruposRecolhidos.delete(nome);
@@ -2456,9 +2462,14 @@ function linhasDoMaterial(store, d, qual) {
     pdf ? L("descartar-pdf", "Descartar PDF", "Apaga só o PDF para liberar espaço; o texto, o sumário e as anotações ficam.", { ico: "file-text", perigo: true }) : null,
   ].filter(Boolean);
   const texto = [
-    L("abrir", nTop ? "Sumário no cartão" : "Texto extraído", nTop ? "Abre o material no cartão, no sumário navegável." : "Abre no cartão o texto que o app leu do arquivo.", { ico: "chevron-right" }),
-    nTop && (d.texto || "").trim() ? L("menu-texto-corrido", "Texto extraído", "O texto que o app leu do arquivo. É ele que alimenta a busca e a IA.", { ico: "file-text" }) : null,
-    temPag ? L("menu-reprocessar-pagina", "Ler página com a Visão", "Para a página escaneada (sem texto) ou a que saiu fora de ordem.", { ico: "search", comIA: true }) : null,
+    abertoId === d.id
+      ? L("abrir", "Fechar material", "Fecha o material aberto no cartão.", { ico: "chevron-down" })
+      : L("abrir", nTop ? "Sumário no cartão" : "Texto extraído", nTop ? "Abre o material no cartão, no sumário navegável." : "Abre no cartão o texto que o app leu do arquivo.", { ico: "chevron-right" }),
+    nTop && (d.texto || "").trim() ? (textoBrutoAberto.has(d.id)
+      ? L("menu-texto-corrido", "Sumário no cartão", "Volta o cartão para o sumário navegável.", { ico: "list-tree" })
+      : L("menu-texto-corrido", "Texto extraído", "O texto que o app leu do arquivo. É ele que alimenta a busca e a IA.", { ico: "file-text" })) : null,
+    // Com páginas escaneadas, a Visão já sobe para o topo do ⋯ (D-75a): aqui não repete.
+    temPag && !store.paginasPendentes(d).length ? L("menu-reprocessar-pagina", "Ler página com a Visão", "Para a página escaneada (sem texto) ou a que saiu fora de ordem.", { ico: "search", comIA: true }) : null,
     temPag && nFig && ia ? L("descrever-figuras", `Descrever ${plural(nFig, "figura", "figuras")}`, "A IA escreve o que as figuras e tabelas mostram; entra na busca e nas gerações.", { ico: "image", comIA: true }) : null,
   ].filter(Boolean);
   const sumario = [

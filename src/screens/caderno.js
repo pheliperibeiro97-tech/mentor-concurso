@@ -408,6 +408,9 @@ export function renderCaderno(cont, app) {
       if (tm || aGravar || daLoja() === conhecido) return;
       setTimeout(() => { app.refresh(); document.querySelector("[data-cad-editor]")?.focus({ preventScroll: true }); }, 0);
     });
+    // F74: a nota rápida «Nesta página» insere no editor e pede a gravação imediata (o redesenho que vem
+    // depois lê a loja, e o salvamento de 600 ms ainda não teria rodado).
+    ed.addEventListener("cad-gravar-agora", () => pendentePagina.descarregar());
     pendentePagina = {
       descarregar() { if (tm) { clearTimeout(tm); tm = null; aGravar = { titulo: tit.value.trim() || "Sem título", conteudoHTML: sanitize(htmlDoEditor(ed)) }; } gravarAgora(); },
       cancelar() { clearTimeout(tm); tm = null; aGravar = null; },
