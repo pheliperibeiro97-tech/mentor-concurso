@@ -41,6 +41,9 @@ const novoRascunho = () => ({
 let rascunho = novoRascunho();
 // Stream ("digitando") do feedback do Mentor só na 1ª pintura por sessão (não re-anima a cada refresh).
 let feedbackRevelou = false;
+// F74 E0 (§5): o histórico abre com as 10 correções mais recentes; «Ver mais» mostra outras 20 (vale na sessão).
+const HIST_INICIAL = 10;
+let histMostrar = HIST_INICIAL;
 
 const NOTA_CLS = { boa: "nota-boa", média: "nota-media", baixa: "nota-baixa" };
 const ROTULO_TIPO = {
@@ -67,8 +70,10 @@ export default function renderCorrecao(root, app) {
     return `${p} palavras`;
   };
   const infoMateriaisTopico = (topicoId) => {
-    if (!topicoId || !store.materiaisDoTopicoParaDiscursiva) return "";
-    const m = store.materiaisDoTopicoParaDiscursiva(topicoId);
+    // F74 E0 (§5): só a contagem, barata. A limpeza do texto (que levava ~50 ms por apostila na entrada da tela)
+    // fica para a hora de gerar, em materiaisDoTopicoParaDiscursiva.
+    if (!topicoId || !store.contarMateriaisDoTopico) return "";
+    const m = store.contarMateriaisDoTopico(topicoId);
     return m.qtdFontes
       ? `${plural(m.qtdFontes, "material vinculado", "materiais vinculados")} ao tópico (limpeza D5 aplicada antes do envio).`
       : "Sem material local vinculado a este tópico: gera pelo nome do tópico, sem texto de apoio.";
@@ -222,7 +227,12 @@ export default function renderCorrecao(root, app) {
       <div class="plano-h"><h2>Seu histórico</h2>${st.redacoes.length ? `<span class="cnt">${st.redacoes.length}</span>` : ""}<span class="sp"></span></div>
       ${
         st.redacoes.length
-          ? [...st.redacoes].reverse().map((r) => correcaoHTML(r)).join("")
+          ? (() => {
+              const todas = [...st.redacoes].reverse();
+              const resto = todas.length - histMostrar;
+              return todas.slice(0, histMostrar).map((r) => correcaoHTML(r)).join("")
+                + (resto > 0 ? `<div class="cor-hist-mais"><button class="btn btn-ghost btn-sm" data-action="cor-ver-mais">${icone("chevron-down")} Ver mais (${resto})</button></div>` : "");
+            })()
           : vazio(
               ehSentenca
                 ? "Sua primeira sentença\nEscreva e receba a correção por itens esperados, como no espelho da banca."
@@ -536,6 +546,7 @@ export default function renderCorrecao(root, app) {
       });
       toast("Registrado no Caderno de Erros.");
     },
+    "cor-ver-mais": () => { histMostrar += 20; app.refresh(); },
     "del-cor": async (el) => {
       if (await confirmar("Excluir esta correção?")) {
         store.removerRedacao(el.getAttribute("data-id"));

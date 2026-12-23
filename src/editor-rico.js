@@ -1477,7 +1477,7 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
   const noDocDe = (n) => { const o = noObjDe(n); return o && o.matches(SELETOR_DOC) ? o : null; };
   ed.addEventListener("click", (e) => {
     const c = e.target.closest && e.target.closest(SELETOR_DOC);
-    if (c && ed.contains(c)) { e.preventDefault(); const id = c.getAttribute("data-doc-id"); if (docs && docs.menu) docs.menu(id, c); else if (docs && docs.abrir) docs.abrir(id); return; }
+    if (c && ed.contains(c)) { e.preventDefault(); const id = c.getAttribute("data-doc-id"); const pag = Number(c.getAttribute("data-doc-pag")) || null; if (pag && docs && docs.abrir) docs.abrir(id, pag); else if (docs && docs.menu) docs.menu(id, c); else if (docs && docs.abrir) docs.abrir(id); return; }
     const m = e.target.closest && e.target.closest(SELETOR_MAT);
     if (!m || !ed.contains(m)) return;
     e.preventDefault();
@@ -1504,7 +1504,7 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
     if (!c) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (docs && docs.abrir) docs.abrir(c.getAttribute("data-doc-id"));
+    if (docs && docs.abrir) docs.abrir(c.getAttribute("data-doc-id"), Number(c.getAttribute("data-doc-pag")) || null);
   });
   // Backspace logo depois da fórmula (ou Delete logo antes) apaga a fórmula inteira em UM passo do
   // histórico; Ctrl+Z a traz de volta.
@@ -1937,7 +1937,8 @@ export function limparColagem(html) {
     for (const at of [...n.attributes]) {
       const nome = at.name.toLowerCase();
       const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value)) || (nome === "data-tex" && noMat)
-        || (nome === "data-doc-id" && tag === "SPAN" && n.classList.contains("rt-doc-link") && docIdValido(at.value));
+        || (nome === "data-doc-id" && tag === "SPAN" && n.classList.contains("rt-doc-link") && docIdValido(at.value))
+        || (nome === "data-doc-pag" && tag === "SPAN" && n.classList.contains("rt-doc-link") && /^\d{1,5}$/.test(at.value));
       if (!fica) n.removeAttribute(at.name);
     }
     if (tag === "SPAN" && !n.attributes.length) n.replaceWith(...n.childNodes);

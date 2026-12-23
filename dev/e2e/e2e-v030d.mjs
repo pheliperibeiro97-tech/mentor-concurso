@@ -306,14 +306,14 @@ for (const [w, h, tema] of [[1366, 900, "claro"], [390, 844, "escuro"]]) {
   await itens.nth(0).click(); await itens.nth(3).click(); await p.waitForTimeout(500);
   ok(`${w}: marcar grava presa à data da prova`, await p.evaluate((d) => { const c = window.app.store.get().config.checklistProva; return c && c.data === d && c.marcados.length === 2; }, dp));
   await ir(p, "hoje"); await ir(p, "planejamento");
-  ok(`${w}: marcas continuam depois de sair e voltar`, (await p.locator(".reta-check-item input:checked").count()) === 2 && (await p.locator(".reta-check-h .cnt").innerText()).trim() === "2/6");
+  ok(`${w}: marcas continuam depois de sair e voltar`, (await p.locator(".reta-check-item .chk-concluir[aria-checked=\"true\"]").count()) === 2 && (await p.locator(".reta-check-h .cnt").innerText()).trim() === "2/6");
   const lado = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   ok(`${w}: sem vazamento lateral`, !lado);
   await p.locator(".reta-aviso").scrollIntoViewIfNeeded();
   const b1 = await p.locator(".reta-aviso").boundingBox(), b2 = await p.locator(".reta-check").boundingBox();
   await p.screenshot({ path: path.join(OUT, `v030d-semana-prova-${w}-${tema}.png`), clip: { x: 0, y: Math.max(0, b1.y - 10), width: w, height: Math.min(h - Math.max(0, b1.y - 10), b2.y + b2.height - b1.y + 30) } });
   await provaEm(p, 6); await p.waitForTimeout(400);
-  ok(`${w}: data da prova mudou: checklist recomeça`, (await p.locator(".reta-check-item input:checked").count()) === 0);
+  ok(`${w}: data da prova mudou: checklist recomeça`, (await p.locator(".reta-check-item .chk-concluir[aria-checked=\"true\"]").count()) === 0);
   ok(`${w}: semana da prova sem erro de página`, erros.length === 0, erros.join(" | "));
   await ctx.close();
 }

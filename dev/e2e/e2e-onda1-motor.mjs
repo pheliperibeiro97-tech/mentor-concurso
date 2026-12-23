@@ -61,7 +61,7 @@ for (const [w, h, movel] of TAMANHOS) for (const tema of FOTOS ? ["claro", "escu
   const txt = await aba.innerText().catch(() => "");
   ok(`${T}: sem Claude Code local`, !/Claude/i.test(txt) && !(await p.locator('#cfg-ia option[value="claude-cli"]').count()));
   ok(`${T}: sem custo nem teto`, !/US\$|teto de gasto|Teto por/i.test(txt), (txt.match(/.{0,40}(US\$|teto).{0,40}/i) || [""])[0]);
-  ok(`${T}: cartão Cota da IA com o que está esgotado`, /Cota da IA/.test(txt) && /Gemini 3 Flash · chave principal: cota de hoje usada/.test(txt) && /Gemini 2\.5 Flash Lite · chave reserva: não disponível/.test(txt));
+  ok(`${T}: cartão Cota da IA com o que está esgotado`, /Cota da IA/i.test(txt) && /Gemini 3 Flash · chave principal: cota de hoje usada/.test(txt) && /Gemini 2\.5 Flash Lite · chave reserva: não disponível/.test(txt));
   ok(`${T}: modelo automático por tarefa`, /Automático \(o Mentor escolhe por tarefa\)/.test(await p.locator("#cfg-modelo").innerText()));
   ok(`${T}: chave nenhuma aparece na página`, !(await p.content()).includes("chave-ficticia"));
   // Três chaves, cada uma com uma observação discreta (de qual conta é), só deste aparelho.

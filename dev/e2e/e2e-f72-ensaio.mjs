@@ -154,6 +154,7 @@ const g2b = await p.evaluate(async (ids) => {
   const st = window.app.store;
   const q = st.get().questoes.find((x) => x.id === ids.q), t = st.get().tentativas.find((x) => x.id === ids.t);
   window.app.navigate("erros"); await new Promise((r) => setTimeout(r, 1200));
+  document.querySelectorAll("details.erro-linha").forEach((d) => { d.open = true; }); // F74 E5: linhas fechadas; aqui só se lê o conteúdo
   const card = document.querySelector(`[data-foco-id="${ids.t}"]`);
   const cardM = document.querySelector(`[data-foco-id="${ids.m}"]`);
   return {

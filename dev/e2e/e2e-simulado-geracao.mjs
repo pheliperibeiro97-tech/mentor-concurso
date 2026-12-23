@@ -152,13 +152,18 @@ await p.evaluate(({ docA, t1 }) => {
   return s.gravarAgora();
 }, ids);
 await p.evaluate(() => window.app.refresh());
+// F74 E6: a tabela abre pelo cartão «Personalizado».
+if (await p.locator('[data-action="sim-personalizar"][aria-expanded="false"]').count()) { await p.click('[data-action="sim-personalizar"]'); await p.waitForTimeout(400); }
 await p.waitForSelector(".sim-setup-acoes");
 
-// Filtrar por Material A + Tópico t1
+// Filtrar por Material A + Tópico t1 (campos do app, F74 E6)
 await p.evaluate(() => { const d = document.querySelector(".sim-filtros"); if (d) d.open = true; });
-await p.selectOption("#sim-material", ids.docA);
-await p.waitForSelector("#sim-mat-topico");
-await p.selectOption("#sim-mat-topico", ids.t1);
+await p.click('.campo-escolha[data-action="sim-material"]');
+await p.click(`.mm-overlay button[data-v="${ids.docA}"], .modal-overlay button[data-v="${ids.docA}"]`);
+await p.waitForSelector('.campo-escolha[data-action="sim-mat-topico"]');
+await p.click('.campo-escolha[data-action="sim-mat-topico"]');
+await p.click(`.mm-overlay button[data-v="${ids.t1}"], .modal-overlay button[data-v="${ids.t1}"]`);
+await p.waitForTimeout(400);
 
 await p.click('.sim-setup-acoes [data-action="sim-gerar-ia"]');
 await p.waitForSelector(".est-ajustes");

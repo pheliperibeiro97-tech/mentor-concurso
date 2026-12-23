@@ -2,9 +2,12 @@
 // sm2.js: NÃO é o algoritmo SM-2) + exportação para o Anki (.txt).
 // Criar cards em abas (um cartão, vários/Anki, das minhas questões); gerar com IA pelo Estúdio
 // de geração (botão próprio na barra). Revisão filtrável por disciplina/tópicos.
-import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, imprimir, botaoImprimir, opcoesImpressao, avisoIA, confirmar, ligarDropZone, focarItem, pedirNumero, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, confetti , plural, comOcupado, dicaArquivo, escolherTopico, md, iaNaJanela } from "../ui.js";
 import { esc, fmtData, todayISO, addDays, MOTIVOS_ERRO, textoComentario, msgErro } from "../util.js";
 import { icone } from "../icones.js";
+import { botaoFoco } from "./pecas-comuns.js";
+import { checkSelecao, faixaMentor } from "./edital-pecas.js";
+import { melhorarFlashcardConferido } from "../ia-provider.js";
 import * as sm2 from "../sm2.js";
 import { store } from "../store.js"; // prévia dos intervalos (agendador FSRS, Onda 7)
 import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, questaoNoFiltro } from "./questoes-filtro.js";
@@ -21,6 +24,10 @@ let focoFila = [];     // ids da sessão de foco (snapshot da fila filtrada) —
 let focoIdx = 0;       // posição atual na sessão
 let focoPlacar = {};   // id -> nota dada nesta sessão (para o placar ✓/✗/%)
 let mostrarLista = false;
+// F74 E5: lista «Ver todos» em linhas, com busca e seleção em lote.
+let buscaLista = "";
+let selModoFc = false;
+let selFc = new Set();
 let editandoId = null;
 const filtroRev = { sel: [], aberto: false }; // multi-tópico da revisão
 let filtroTipo = "todos"; // todos | qa | afirmacao (C/E)
@@ -173,12 +180,13 @@ export default function renderFlashcards(root, app) {
 
   root.innerHTML = `
     ${header("Flashcards", `Recordação ativa e repetição espaçada · ${st.flashcards.length} ${st.flashcards.length === 1 ? "cartão" : "cartões"}`, botaoImprimir())}
+    ${faixaFlashcards(store)}
     ${memoriaRecordacaoHTML(store)}
 
     <div class="barra-acoes">
-      <button class="btn btn-ia btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${icone("sparkles")} Gerar com IA</button>
+      <button class="btn ${atual ? "btn-ghost" : "btn-ia"} btn-sm" data-action="fc-gerar" data-tip-pos="cima-esq" data-tip="A IA cria flashcards a partir de um material ou de várias fontes.">${atual ? "Gerar com IA ✦" : `${icone("sparkles")} Gerar com IA`}</button>
       <button class="btn btn-add btn-sm" data-action="toggle-criar" data-tip-pos="cima-esq" data-tip="Um cartão, vários de uma vez (colar ou arquivo do Anki) ou a partir das suas questões.">Criar flashcards</button>
-      ${atual ? `<button class="btn btn-primary btn-sm fc-foco-btn" data-action="entrar-foco" data-tip-pos="cima-esq" data-tip="Estudar em tela cheia, sem distrações: usa o filtro atual. Espaço vira, 1 a 4 nota, Esc sai.">${icone("expand")} Modo foco</button>` : ""}
+      ${atual ? botaoFoco({ acao: "entrar-foco", tip: "Estudar no modo foco, sem distrações: usa o filtro atual. Espaço vira, 1 a 4 nota, Esc sai." }) : ""}
       <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" data-action="toggle-lista" data-tip-pos="cima-dir" data-tip="Lista todos os seus flashcards em tabela.">${mostrarLista ? "Ocultar lista" : "Ver todos"}</button>
       <details class="doc-mais">
@@ -259,7 +267,7 @@ export default function renderFlashcards(root, app) {
     ${
       focoAtivo
         ? ""
-        : `<div class="revisao-area">
+        : `<div class="revisao-area${mostrarLista ? " com-lista" : ""}">
       ${
         cardMotivo
           ? motivoPanelHTML(st, cardMotivo)
@@ -391,6 +399,15 @@ export default function renderFlashcards(root, app) {
       app.refresh();
     },
     "fc-gerar": () => abrirSeletorEscopo(app, { tipo: "flashcards", titulo: "Gerar flashcards" }),
+    // F74 E9 (§10): «Melhorar este cartão» ✦. A IA propõe; o aluno escolhe (com Desfazer).
+    "fc-melhorar": (el) => { el.closest("details")?.removeAttribute("open"); abrirMelhorar(app, el.getAttribute("data-id")); },
+    "fc-mais-erra": () => {
+      focoFila = store.flashcardsMaisErrados(2).map((c) => c.id);
+      if (!focoFila.length) return;
+      focoIdx = 0; focoPlacar = {}; focoAtivo = true; revelado = false; perguntandoMotivoId = null;
+      app.refresh();
+    },
+    "fc-ver-longo": (el) => { revisarId = el.getAttribute("data-id"); revelado = false; app.refresh(); },
     "comentar-fc": async (el) => {
       if (!store.iaDisponivel()) return avisoIA(app, "Comentar este flashcard com IA");
       const r = await comOcupado(() => store.comentarFlashcardIA(el.getAttribute("data-id")), { botao: el, msg: "Explicando este cartão com a IA…" });
@@ -561,12 +578,54 @@ export default function renderFlashcards(root, app) {
       });
       toast("Cartões dispensados reativados.");
     },
-    "del-card": async (el) => {
-      if (await confirmar("Excluir este flashcard? Não dá para desfazer.")) {
-        revelado = false;
-        store.removerFlashcard(el.getAttribute("data-id"));
-        toast("Flashcard excluído.");
-      }
+    // F74 E5: remover sem pergunta, com Desfazer (o cartão volta com o mesmo id e o mesmo agendamento).
+    "del-card": (el) => {
+      el.closest("details")?.removeAttribute("open");
+      revelado = false;
+      const d = store.removerFlashcards([el.getAttribute("data-id")]);
+      if (d) toast("Flashcard removido.", "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { if (store.restaurarFlashcards(d)) toast("Flashcard de volta."); } });
+    },
+    "fc-mover": async (el) => {
+      el.closest("details")?.removeAttribute("open");
+      const id = el.getAttribute("data-id");
+      const c = store.get().flashcards.find((f) => f.id === id);
+      const top = await escolherTopico(store.get(), "Mover para qual tópico?", { atual: c ? c.topicoId : "", incluirVazio: true });
+      if (top == null) return;
+      store.moverFlashcards([id], top || null);
+      toast(top ? "Cartão movido." : "Cartão sem tópico.");
+    },
+    "fc-suspender": (el) => {
+      el.closest("details")?.removeAttribute("open");
+      const id = el.getAttribute("data-id");
+      const c = store.get().flashcards.find((f) => f.id === id);
+      store.suspenderFlashcard(id);
+      toast(c && !c.suspenso ? "Cartão suspenso das revisões." : "Cartão reativado.");
+    },
+    "fc-selmode": () => { selModoFc = !selModoFc; if (!selModoFc) selFc.clear(); app.refresh(); },
+    "fc-sel": (el) => { const id = el.getAttribute("data-id"); if (selFc.has(id)) selFc.delete(id); else selFc.add(id); app.refresh(); },
+    "fc-sel-todos": () => {
+      const q = buscaLista.trim().toLowerCase();
+      const vis = store.get().flashcards.filter((c) => !q || (c.frente + " " + c.verso + " " + (vinculoFlashcard(store.get(), c) || "")).toLowerCase().includes(q)).map((c) => c.id);
+      if (vis.every((id) => selFc.has(id))) vis.forEach((id) => selFc.delete(id)); else vis.forEach((id) => selFc.add(id));
+      app.refresh();
+    },
+    "fc-sel-mover": async () => {
+      const ids = [...selFc]; if (!ids.length) return;
+      const top = await escolherTopico(store.get(), `Mover ${plural(ids.length, "cartão", "cartões")} para qual tópico?`, { incluirVazio: true });
+      if (top == null) return;
+      store.moverFlashcards(ids, top || null); selFc.clear();
+      toast(`${plural(ids.length, "cartão movido", "cartões movidos")}.`);
+    },
+    "fc-sel-suspender": () => {
+      const ids = [...selFc]; if (!ids.length) return;
+      const n = store.suspenderFlashcards(ids, true); selFc.clear();
+      toast(n ? `${plural(n, "cartão suspenso", "cartões suspensos")} das revisões.` : "Já estavam suspensos.");
+    },
+    "fc-sel-remover": async () => {
+      const ids = [...selFc]; if (!ids.length) return;
+      if (!(await confirmar(`Remover ${plural(ids.length, "flashcard", "flashcards")}? Dá para desfazer logo em seguida.`, { ok: "Remover" }))) return;
+      const d = store.removerFlashcards(ids); selFc.clear();
+      if (d) toast(`${plural(d.cards.length, "flashcard removido", "flashcards removidos")}.`, "ok", { duracao: 10000, acaoLabel: "Desfazer", onAcao: () => { if (store.restaurarFlashcards(d)) toast("Flashcards de volta."); } });
     },
     "toggle-export": () => {
       mostrarExport = !mostrarExport;
@@ -621,6 +680,20 @@ export default function renderFlashcards(root, app) {
     else if (e.key === " " || e.key === "Enter") { e.preventDefault(); root.querySelector('[data-action="voltar-pergunta"]')?.click(); } // Espaço alterna: volta à pergunta
   }
   document.addEventListener("keydown", onKey);
+  // F74 E5: busca da lista; redesenha e devolve o foco e o cursor ao campo.
+  const busca = root.querySelector("[data-fc-busca]");
+  if (busca) {
+    let tmB = null;
+    busca.addEventListener("input", () => {
+      clearTimeout(tmB);
+      tmB = setTimeout(() => {
+        buscaLista = busca.value; const pos = busca.selectionStart;
+        app.refresh();
+        const nb = document.querySelector("[data-fc-busca]");
+        if (nb) { nb.focus(); try { nb.setSelectionRange(pos, pos); } catch (_) {} }
+      }, 180);
+    });
+  }
   // Cronômetro no foco: mantém o tempo do chip vivo (por segundo) sem re-renderizar a tela.
   const offTick = focoAtivo ? ligarTickCrono(root) : null;
   return () => { document.removeEventListener("keydown", onKey); if (offTick) offTick(); };
@@ -1023,6 +1096,8 @@ function motivoPanelHTML(st, c) {
     </div>`;
 }
 
+// F74 E5: a letra do cartão acompanha o tamanho do texto (curto, médio, longo); o longo alinha à esquerda.
+function tamTexto(t) { const n = String(t || "").length; return n <= 90 ? "curto" : n <= 260 ? "medio" : "longo"; }
 function cardRevisaoHTML(st, c) {
   const vinc = vinculoFlashcard(st, c);
   return `
@@ -1031,15 +1106,21 @@ function cardRevisaoHTML(st, c) {
         ${vinc ? `<span class="tag-topico">${esc(vinc)}</span>` : ""}
         ${seloBadge(c.selo, c.fonte)}
         <span class="spacer"></span>
-        <button class="lnk fc-editar" data-action="editar" data-id="${c.id}" data-tip-pos="cima-dir" data-tip="Editar este flashcard.">${icone("square-pen")}</button>
-        <button class="lnk lnk-danger" data-action="del-card" data-id="${c.id}" data-tip-pos="cima-dir" data-tip="Excluir este flashcard de vez.">${icone("x")}</button>
+        <details class="doc-mais fc-mais">
+          <summary class="lnk" aria-label="Mais ações do cartão" data-tip-pos="cima-dir" data-tip="Editar ou remover este cartão">${icone("ellipsis")}</summary>
+          <div class="doc-mais-pop" role="menu">
+            <button class="menu-item" data-action="editar" data-id="${c.id}">${icone("square-pen")} Editar</button>
+            <button class="menu-item" data-action="fc-melhorar" data-id="${c.id}">${icone("wand-sparkles")} Melhorar este cartão <span class="menu-ia" aria-hidden="true">✦</span></button>
+            <button class="menu-item lnk-danger" data-action="del-card" data-id="${c.id}">${icone("trash-2")} Remover</button>
+          </div>
+        </details>
       </div>
       ${c.tipo === "afirmacao" ? '<div class="fc-tipo-tag">Afirmação · Certo ou Errado?</div>' : ""}
-      <div class="fc-frente">${esc(c.frente)}</div>
+      <div class="fc-frente fc-tam-${tamTexto(c.frente)}">${esc(c.frente)}</div>
       ${
         revelado
           ? `${c.tipo === "afirmacao" ? `<div class="fc-gabarito ${c.gabaritoCerto ? "certo" : "errado"}">${c.gabaritoCerto ? `${icone("check")} CERTO` : `${icone("x")} ERRADO`}</div>` : ""}
-             <div class="fc-verso">${esc(c.verso)}</div>
+             <div class="fc-verso fc-tam-${tamTexto(c.verso)}">${esc(c.verso)}</div>
              ${explicacaoIAHTML(c.comentarioIA)}
              <div class="fc-notas">
                ${NOTAS.map((n, i) => {
@@ -1083,19 +1164,90 @@ function listaHTML(st) {
       ? (a.sm2.dueDate || "").localeCompare(b.sm2.dueDate || "")
       : (b.criadoEm || "").localeCompare(a.criadoEm || "")
   );
-  const contagem = cards.length === st.flashcards.length ? `${cards.length}` : `${cards.length} de ${st.flashcards.length}`;
+  const q = buscaLista.trim().toLowerCase();
+  const vis = q ? cards.filter((c) => (c.frente + " " + c.verso + " " + (vinculoFlashcard(st, c) || "")).toLowerCase().includes(q)) : cards;
+  const contagem = vis.length === st.flashcards.length ? `${vis.length}` : `${vis.length} de ${st.flashcards.length}`;
   const hojeISO = todayISO();
+  const nSel = [...selFc].filter((id) => vis.some((c) => c.id === id)).length;
   return `
     <div class="lista-flashcards">
       <div class="plano-h"><h2>Todos os flashcards</h2><span class="cnt">${contagem}</span></div>
+      <div class="fc-lista-barra">
+        <label class="fc-busca">${icone("search")}<input type="search" class="busca-input" data-fc-busca value="${esc(buscaLista)}" placeholder="Buscar nos flashcards…" aria-label="Buscar flashcards" /></label>
+        <button type="button" class="btn ${selModoFc ? "btn-soft" : "btn-ghost"} btn-sm" data-action="fc-selmode" aria-pressed="${selModoFc}">${icone("list-checks")} ${selModoFc ? "Concluir seleção" : "Selecionar"}</button>
+      </div>
+      ${selModoFc ? `<div class="ed-sel-73 fc-sel-barra" role="toolbar" aria-label="Ações nos selecionados">
+          <span class="fc-sel-n"><b>${nSel}</b> ${nSel === 1 ? "selecionado" : "selecionados"}</span>
+          <button type="button" class="lnk" data-action="fc-sel-todos">${nSel === vis.length && vis.length ? "Desmarcar todos" : "Marcar todos"}</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="fc-sel-mover" ${nSel ? "" : "disabled"}>${icone("folder-open")} Mover de tópico</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="fc-sel-suspender" ${nSel ? "" : "disabled"}>${icone("ban")} Suspender</button>
+          <button type="button" class="btn btn-ghost btn-sm lnk-danger" data-action="fc-sel-remover" ${nSel ? "" : "disabled"}>${icone("trash-2")} Remover</button>
+        </div>` : ""}
       ${
-        cards.length
-          ? `<div class="fc-grid stagger">
-          ${cards.map((c) => fcTileHTML(st, c, hojeISO)).join("")}
-        </div>`
-          : `<p class="muted small u-m-0 u-mt-8">Nenhum flashcard corresponde ao filtro de tópico/tipo atual. Ajuste a barra acima.</p>`
+        vis.length
+          ? `<div class="fc-linhas" role="list">${vis.map((c) => fcLinhaHTML(st, c, hojeISO)).join("")}</div>`
+          : `<p class="muted small u-m-0 u-mt-8">Nenhum flashcard com “${esc(buscaLista)}”.</p>`
       }
     </div>`;
+}
+
+// F74 E9 (§10): faixa do Mentor. Os cartões que mais erra (estudar em foco) e os de frente longa (melhorar).
+function faixaFlashcards(store) {
+  const st = store.get();
+  const mais = store.flashcardsMaisErrados(2);
+  const longos = st.flashcards.filter((f) => !f.suspenso && String(f.frente || "").length > 220);
+  return faixaMentor([
+    mais.length ? { tipo: "classificacoes", html: `Você errou <b>${mais.length}</b> ${mais.length === 1 ? "cartão" : "cartões"} duas vezes ou mais. Estudar ${mais.length === 1 ? "esse" : "esses"} agora, em foco?`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="fc-mais-erra">Estudar ${mais.length === 1 ? "esse" : "esses"}</button>` } : null,
+    longos.length ? { tipo: "relevancia", html: `<b>${longos.length}</b> ${longos.length === 1 ? "cartão tem" : "cartões têm"} a frente longa. Cartão curto se lembra melhor: no ⋯ do cartão, “Melhorar este cartão” ✦.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="fc-ver-longo" data-id="${longos[0].id}">Ver o primeiro</button>` } : null,
+  ]);
+}
+
+function abrirMelhorar(app, id) {
+  const { store } = app;
+  const c = store.get().flashcards.find((x) => x.id === id);
+  if (!c) return;
+  if (!store.iaDisponivel()) return avisoIA(app, "Melhorar este cartão");
+  const erros = (store.get().revisoes || []).filter((r) => r.flashcardId === id && r.nota === 0).length;
+  const t = c.topicoId ? store.get().topicos.find((x) => x.id === c.topicoId) : null;
+  const afirm = c.tipo === "afirmacao";
+  // Reauditoria F74 (R2): na afirmação Certo/Errado, o gabarito aparece em cada bloco (o do aluno e o de cada proposta).
+  const gabHTML = (certo) => (afirm && certo != null ? `<span class="fcm-gab ${certo ? "is-certo" : "is-errado"}">${certo ? "Certo" : "Errado"}</span>` : "");
+  const bloco = (rot, f, v, certo) => `<div class="fcm-bloco"><div class="fcm-rot"><span class="fcm-rot-txt">${rot}</span>${gabHTML(certo)}</div><div class="fcm-frente">${esc(f)}</div><div class="fcm-verso">${esc(v)}</div></div>`;
+  abrirJanela({
+    titulo: "Melhorar este cartão",
+    tamanho: "md",
+    corpoHTML: `<div class="fcm" data-fcm><p class="muted small fcm-carregando">${icone("sparkles")} O Mentor está reescrevendo o cartão…</p>${bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto)}</div>`,
+    aoMontar: (ov, fechar) => {
+      const corpo = ov.querySelector("[data-fcm]");
+      const carregando = corpo.innerHTML;
+      iaNaJanela(corpo, async () => {
+        const p = await melhorarFlashcardConferido(store.get().config, { frente: c.frente, verso: c.verso, erros, tipo: c.tipo, topico: t ? t.nome : "", gabaritoCerto: afirm ? !!c.gabaritoCerto : null });
+        if (!corpo.isConnected) return;
+        const conferiu = p.corrigido && p.corrigido.length
+          ? `<p class="fcm-conf small">${icone("shield-check")} O Mentor conferiu o conteúdo e corrigiu: ${p.corrigido.map((e) => esc(e.certo)).join("; ")}</p>`
+          : p.semConferencia ? `<p class="fcm-conf small muted">${icone("triangle-alert")} Não deu para conferir o conteúdo agora: revise antes de usar.</p>` : `<p class="fcm-conf small muted">${icone("shield-check")} Conteúdo conferido pelo Mentor.</p>`;
+        if (p.manter || !p.cartoes.length) {
+          corpo.innerHTML = `${bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto)}<div class="fcm-motivo">${md(p.motivo || "O cartão já está bom: uma ideia, pergunta direta e resposta exata.")}</div><div class="rsx-rodape"><button class="btn btn-primary" data-fcm-fechar>Fechar</button></div>`;
+        } else {
+          const n = p.cartoes.length;
+          const varios = n > 1;
+          corpo.innerHTML = `<div class="fcm-par">${bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto)}<div class="fcm-props">${p.cartoes.map((x, i) => bloco(varios ? `Proposta do Mentor ✦ · ${i + 1} de ${n}` : "A proposta do Mentor ✦", x.frente, x.verso, x.certo)).join("")}</div></div>
+            ${p.motivo ? `<div class="fcm-motivo">${md(p.motivo)}</div>` : ""}${conferiu}
+            <div class="rsx-rodape fcm-rodape"><button class="btn btn-ghost" data-fcm-fechar>Manter o meu</button>${varios ? `<button class="btn btn-soft" data-fcm-usar="1">Usar só o primeiro</button>` : ""}<button class="btn btn-primary" data-fcm-usar="${n}">${varios ? `Usar os ${n} cartões` : "Usar a proposta"}</button></div>`;
+          corpo.querySelectorAll("[data-fcm-usar]").forEach((b) => b.addEventListener("click", () => {
+            const quantos = +b.getAttribute("data-fcm-usar");
+            const antes = { frente: c.frente, verso: c.verso, ...(afirm ? { gabaritoCerto: !!c.gabaritoCerto } : {}) };
+            store.editarFlashcard(id, { frente: p.cartoes[0].frente, verso: p.cartoes[0].verso, ...(afirm ? { gabaritoCerto: p.cartoes[0].certo } : {}) });
+            const novos = p.cartoes.slice(1, quantos).map((x) => store.addFlashcard({ topicoId: c.topicoId || null, disciplinaId: c.disciplinaId || null, frente: x.frente, verso: x.verso, selo: c.selo || "manual", tipo: c.tipo, ...(afirm ? { gabaritoCerto: x.certo } : {}) })).filter(Boolean).map((f) => f.id);
+            fechar();
+            toast(novos.length ? `Cartão reescrito e ${novos.length === 1 ? "1 cartão novo" : `${novos.length} cartões novos`} no mesmo tópico.` : "Cartão reescrito.", "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.editarFlashcard(id, antes); if (novos.length) store.removerFlashcards(novos); toast("O cartão voltou ao que era."); } });
+          }));
+        }
+        corpo.querySelector("[data-fcm-fechar]")?.addEventListener("click", fechar);
+      }, { carregando, antesDoBotao: bloco("O seu cartão", c.frente, c.verso, c.gabaritoCerto) });
+    },
+  });
 }
 
 // Prazo relativo da próxima revisão (semáforo suave): atrasado / hoje / em N dias.
@@ -1118,22 +1270,28 @@ function truncarPalavra(s, max = 120) {
   return (i > 0 ? corte.slice(0, i) : corte).replace(/[\s.,;:]+$/, "") + "…";
 }
 
-// Card premium de flashcard (substitui a linha de tabela). O card inteiro = "estudar";
-// os botões do rodapé (editar/remover) resolvem antes via closest de bindActions.
-function fcTileHTML(st, c, hojeISO) {
+// F74 E5 (D-74l): linha da lista. O clique no texto estuda o cartão; o ⋯ tem Editar, Comentar com IA ✦,
+// Mover de tópico, Suspender e Remover (com Desfazer). No modo seleção, a caixa da F73 entra no começo.
+function fcLinhaHTML(st, c, hojeISO) {
   const vinc = vinculoFlashcard(st, c);
   const v = vencimentoFc(c.sm2.dueDate, hojeISO);
-  return `<div class="card card-click fc-tile" data-foco-id="${c.id}" data-action="revisar-este" data-id="${c.id}" data-tip-pos="cima" data-tip="Estudar este cartão agora (abre na área de revisão, no topo).">
-    <div class="fc-tile-frente">${esc(truncarPalavra(c.frente, 120))}</div>
-    <div class="fc-tile-chips">
-      ${vinc ? `<span class="chip chip-sm">${esc(vinc)}</span>` : ""}
-      <span class="chip chip-sm ${v.cls}">${v.txt}</span>
-      ${seloBadge(c.selo, c.fonte, { compacto: true })}
-    </div>
-    <div class="fc-tile-acoes">
-      <button class="lnk fc-editar" data-action="editar" data-id="${c.id}" data-tip-pos="cima-dir" data-tip="Editar este flashcard.">${icone("square-pen")} editar</button>
-      <button class="lnk lnk-danger" data-action="del-card" data-id="${c.id}" data-tip-pos="cima-dir" data-tip="Remover este flashcard.">${icone("x")} remover</button>
-    </div>
+  return `<div class="fc-linha${c.suspenso ? " is-suspenso" : ""}${selFc.has(c.id) ? " is-sel" : ""}" role="listitem" data-foco-id="${c.id}">
+    ${selModoFc ? checkSelecao({ on: selFc.has(c.id), rotulo: truncarPalavra(c.frente, 60), id: c.id }).replace('data-action="sel-top"', 'data-action="fc-sel"') : ""}
+    <button type="button" class="fc-linha-txt" data-action="${selModoFc ? "fc-sel" : "revisar-este"}" data-id="${c.id}" data-tip-pos="cima" data-tip="${selModoFc ? "Marcar ou desmarcar" : "Estudar este cartão agora (abre no topo)"}">
+      <span class="fc-linha-frente">${esc(truncarPalavra(c.frente, 140))}</span>
+      <span class="fc-linha-meta">${vinc ? `<span>${esc(vinc)}</span>` : ""}<span class="${v.cls}">${c.suspenso ? "suspenso" : v.txt}</span>${seloBadge(c.selo, c.fonte, { compacto: true })}</span>
+    </button>
+    <details class="doc-mais fc-mais">
+      <summary class="lnk" aria-label="Mais ações do cartão">${icone("ellipsis")}</summary>
+      <div class="doc-mais-pop" role="menu">
+        <button class="menu-item" data-action="editar" data-id="${c.id}">${icone("square-pen")} Editar</button>
+        <button class="menu-item" data-action="fc-melhorar" data-id="${c.id}">${icone("wand-sparkles")} Melhorar este cartão <span class="menu-ia" aria-hidden="true">✦</span></button>
+        <button class="menu-item" data-action="comentar-fc" data-id="${c.id}">${icone("message-square-quote")} Comentar com IA <span class="menu-ia" aria-hidden="true">✦</span></button>
+        <button class="menu-item" data-action="fc-mover" data-id="${c.id}">${icone("folder-open")} Mover de tópico</button>
+        <button class="menu-item" data-action="fc-suspender" data-id="${c.id}">${icone("ban")} ${c.suspenso ? "Reativar" : "Suspender"}</button>
+        <button class="menu-item lnk-danger" data-action="del-card" data-id="${c.id}">${icone("trash-2")} Remover</button>
+      </div>
+    </details>
   </div>`;
 }
 

@@ -7,6 +7,7 @@
 //   6. histórico de sessões, com as anotações dentro (filtro «Com anotação»)
 // Nenhum controle do sistema: períodos em segmentos, disciplina/tópico pelo campo de escolha do
 // app, datas pelo seletor de data do app. SEM "previsão de aprovação" (decisão do plano).
+import { abrirDadosConcurso } from "./concurso-dados.js";
 import { bindActions, header, vazio, toast, confirmar, focarItem, abrirJanela, imprimir, botaoImprimir, plural, defMetrica, dicaInfo, campoEscolhaHTML, escolher, escolherData, avisoIA } from "../ui.js";
 import { esc, fmtTempo, fmtTempoCurto, fmtMin, fmtData, todayISO, daysBetween, diaLocal, LEITURA_MOTIVO, urlSegura, msgErro } from "../util.js";
 import { padroesPorDisciplina } from "./erros.js";
@@ -202,11 +203,11 @@ function riscoGrupoHTML(d) {
         ? `<b>${esc(pior.grupo)}</b> está <b>${pior.gap} ${pior.gap === 1 ? "ponto" : "pontos"}</b> abaixo do mínimo. É o que decide a aprovação antes da média.`
         : `${abaixo.length} grupos estão abaixo do mínimo. O mais distante é <b>${esc(pior.grupo)}</b>, a <b>${pior.gap} pontos</b>: comece por ele.`;
   } else if (d.geralAbaixo) {
-    frase = `Nenhum grupo abaixo do mínimo, mas a média geral (${d.geral.pct}%) ainda não alcança os ${d.regra.minGeral}%.`;
+    frase = `Nenhum grupo abaixo do mínimo, mas a ${d.notaGeralPonderada ? "nota ponderada" : "média geral"} (${d.notaGeral}%) ainda não alcança os ${d.regra.minGeral}%.`;
   } else if (d.grupos.every((g) => !g.suficiente)) {
     frase = `Ainda sem questões suficientes para medir os grupos.`;
   } else {
-    frase = `Nenhum grupo abaixo do mínimo${d.regra.minGeral != null && d.geral.suficiente ? ` e a média geral (${d.geral.pct}%) atende aos ${d.regra.minGeral}%` : ""}.`;
+    frase = `Nenhum grupo abaixo do mínimo${d.regra.minGeral != null && d.notaGeralSuficiente ? ` e a ${d.notaGeralPonderada ? "nota ponderada" : "média geral"} (${d.notaGeral}%) atende aos ${d.regra.minGeral}%` : ""}.`;
   }
   const ressalva = semAmostra.length && !d.grupos.every((g) => !g.suficiente)
     ? ` <span class="muted">${semAmostra.length === 1 ? "Um grupo ainda não tem" : `${semAmostra.length} grupos ainda não têm`} questões suficientes para medir.</span>`
@@ -280,7 +281,7 @@ function kpisHTML(store, { diag, r, m, kpiAnima }) {
   const reta = r.prova.reta;
   let prova;
   if (!m.dataProva) {
-    prova = `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num sc-num-vazio">${semDado}</span><span class="sc-rot">Data da prova</span>${ir("ir-config-prova", "Definir em Configurações")}`;
+    prova = `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num sc-num-vazio">${semDado}</span><span class="sc-rot">Data da prova</span>${ir("ir-config-prova", "Definir a data")}`;
   } else if (m.diasProva < 0) {
     prova = `<span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num sc-num-vazio">${semDado}</span><span class="sc-rot">A prova de ${fmtData(m.dataProva)} já passou</span>${ir("ir-config-prova", "Mudar a data")}`;
   } else {
@@ -538,7 +539,8 @@ export default function renderDiagnostico(root, app) {
     "ir-erros": () => app.navigate("erros"),
     "ir-erros-disc": (el) => app.navigate("erros", { disciplinaId: el.getAttribute("data-id") }),
     "ir-reta": () => app.navigate("planejamento", { focoReta: true }),
-    "ir-config-prova": () => app.navigate("config", { aba: "estudo", focoCampo: "cfg-prova" }),
+    // Decisão de 23/12/2026: a data da prova mora nos dados do concurso.
+    "ir-config-prova": () => abrirDadosConcurso(app, { foco: "dataProva" }),
     "ir-config-metas": () => app.navigate("config", { aba: "estudo", focoCampo: "cfg-meta-dia-h" }),
     "ir-central-revisoes": () => app.navigate("revisoes"),
     "ir-flashcards-venc": () => app.navigate("flashcards"),

@@ -695,6 +695,8 @@ export function sanitize(html) {
       if (nome === "data-tex" && ((tag === "span" && n.classList.contains("rt-math")) || (tag === "div" && n.classList.contains("rt-math-block")))) continue;
       // data-doc-id: só no chip (já validado por normalizarChips). contenteditable nunca passa.
       if (nome === "data-doc-id" && tag === "span" && n.classList.contains("rt-doc-link")) continue;
+      // F74 E3: página do material no atalho («abrir na pág. N» do bloco de grifos), só número.
+      if (nome === "data-doc-pag" && tag === "span" && n.classList.contains("rt-doc-link") && /^\d{1,5}$/.test(a.value)) continue;
       // Frente 67 (D-67g): a nota «também está no seu material», só no complemento e só com números de artigo.
       if (nome === "data-artigos-fonte" && tag === "blockquote" && n.classList.contains("rt-complemento") && RE_ARTIGOS_FONTE.test(a.value)) continue;
       if (!ATTRS_OK.has(nome)) { n.removeAttribute(a.name); continue; }

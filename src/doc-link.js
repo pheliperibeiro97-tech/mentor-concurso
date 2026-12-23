@@ -25,10 +25,13 @@ export function desenharChips(raiz, tituloDe) {
     const id = c.getAttribute("data-doc-id");
     if (c.tagName !== "SPAN" || !docIdValido(id)) continue;
     const t = tituloDe ? tituloDe(id) : null;
-    const titulo = t || c.textContent || "Material";
-    if (t && c.textContent !== t) c.textContent = t;
+    // F74 E3: atalho para uma PÁGINA do material (bloco de grifos): o texto é «abrir na pág. N».
+    const pag = /^\d{1,5}$/.test(c.getAttribute("data-doc-pag") || "") ? Number(c.getAttribute("data-doc-pag")) : null;
+    const titulo = t || (pag ? "" : c.textContent) || "Material";
+    const texto = pag ? `abrir na pág. ${pag}` : t;
+    if (texto && c.textContent !== texto) c.textContent = texto;
     const noEditor = !!(c.parentElement && c.parentElement.closest('[contenteditable="true"]'));
-    const rotulo = t ? `Material: ${titulo} (Alt+Enter para abrir)` : `Material excluído: ${titulo}`;
+    const rotulo = t ? (pag ? `Abrir ${titulo} na pág. ${pag}` : `Material: ${titulo} (Alt+Enter para abrir)`) : `Material excluído: ${titulo}`;
     if (noEditor && c.getAttribute("contenteditable") !== "false") c.setAttribute("contenteditable", "false");
     if (c.getAttribute("role") !== "link") c.setAttribute("role", "link");
     if (c.getAttribute("aria-label") !== rotulo) c.setAttribute("aria-label", rotulo);

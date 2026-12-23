@@ -1,5 +1,8 @@
 // Marcação tricromática (dir.4): grifo com significado FIXO sobre um texto.
-// 🟡 amarelo = palavras-chave · 🔵 azul = prazos/valores · 🔴 vermelho = restritivas.
+// F74 E3 (D-74c): um significado só no app inteiro, o do leitor do material:
+// 🟡 amarelo = Importante · 🟢 verde = Entendi / revisar · 🔴 vermelho = Cai em prova.
+// O «Auto» da Lei Seca usa o azul (prazos e valores) e o laranja (restrições): D-74c, sugestão aceita em 23/12/2026,
+// para o vermelho ficar só com a marca do aluno. O roxo é livre.
 // Componente autônomo: gerencia seu próprio subtree e listeners; persiste via store.
 // Modos de leitura ativa: normal · só as marcas · recordar (marcas viram lacunas).
 import { esc } from "./util.js";
@@ -10,14 +13,14 @@ import { toast, imprimir, iconImprimir, plural, pontoCor } from "./ui.js";
 // FONTE ÚNICA das cores de grifo do app (Fase 5): o menu flutuante da Lei Seca importa estas
 // listas (leiseca.js → CORES_GRIFO) — nunca duplicar ids/nomes em outra tela.
 export const CORES_FIXAS = [
-  { id: "amarelo", nome: "palavras-chave" },
-  { id: "azul", nome: "prazos e valores" },
-  { id: "vermelho", nome: "restritivas" },
+  { id: "amarelo", nome: "Importante" },
+  { id: "verde", nome: "Entendi / revisar" },
+  { id: "vermelho", nome: "Cai em prova" },
 ];
 export const CORES_LIVRES = [
-  { id: "verde", nome: "livre" },
+  { id: "azul", nome: "prazos e valores" },
   { id: "roxo", nome: "livre" },
-  { id: "laranja", nome: "livre" },
+  { id: "laranja", nome: "restrições" },
 ];
 
 // Estado transitório da UI por alvo (pincel, modo de leitura, editor de nota aberto).

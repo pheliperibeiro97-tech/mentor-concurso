@@ -2,9 +2,11 @@
 // lei/juris) + flashcards (item-lote) num lugar só. É uma VISÃO sobre o estado real
 // (store.revisoesConsolidadas()) — sincroniza sozinha: fez a revisão em qualquer tela,
 // some daqui; registrou sessão, aparece. Fase 1: ver/filtrar + Iniciar (roteia).
-import { bindActions, header, vazio, defMetrica, toast, abrirJanela, confirmar, confetti } from "../ui.js";
+import { bindActions, header, vazio, defMetrica, toast, abrirJanela, confirmar, confetti, campoEscolhaHTML, escolher, escolherData } from "../ui.js";
 import { esc, fmtData, todayISO, addDays } from "../util.js";
 import { icone } from "../icones.js";
+import { numerosCompactos, botaoFoco } from "./pecas-comuns.js";
+import { barraControles, faixaMentor } from "./edital-pecas.js";
 import { focoShellHTML, bindFocoCrono, focoChromeKey, ligarTickCrono } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import { sanitize } from "./resumos.js"; // sanitiza conteudoHTML também na LEITURA (sync/import antigo pode não ter passado pelo save)
@@ -87,7 +89,7 @@ function cardItem(it) {
       </div>
       <div class="rev-acoes">
         ${acoes}
-        <button class="btn btn-primary btn-sm" data-action="rev-iniciar" data-id="${it.id}">${icone("play")} Iniciar</button>
+        <button class="btn btn-ghost btn-sm rev-iniciar" data-action="rev-iniciar" data-id="${it.id}">${icone("play")} Iniciar</button>
       </div>
     </div>`;
 }
@@ -124,6 +126,24 @@ function cardConcluida(c) {
     </div>`;
 }
 
+// F74 E9 (§10): faixa do Mentor. Prioridade de hoje, carga de amanhã e, com várias atrasadas, a proposta de
+// espalhar pelos próximos dias (só com o OK do aluno, com Desfazer). Sem filtro: olha a fila inteira.
+function faixaRevisoes(store) {
+  const todas = store.revisoesConsolidadas();
+  const atr = todas.filter((i) => i.status === "atrasada" && i.acoes).sort((a, b) => (b.diasAtraso || 0) - (a.diasAtraso || 0));
+  const amanha = addDays(todayISO(), 1);
+  const nAmanha = todas.filter((i) => i.status === "proxima" && i.proxima === amanha).length;
+  const p = atr[0] || todas.find((i) => i.status === "hoje" && i.acoes);
+  // Auditoria externa (X14): o que vence hoje vem antes de amanhã; «Amanhã» só quando hoje está em dia.
+  const nHoje = todas.filter((i) => i.status === "hoje").length;
+  return faixaMentor([
+    !p && nHoje ? { tipo: "classificacoes", html: `Hoje: <b>${nHoje}</b> ${nHoje === 1 ? "revisão vence" : "revisões vencem"}.` } : null,
+    p ? { tipo: "classificacoes", html: `Comece por <b>${esc(p.titulo || "esta revisão")}</b>${p.status === "atrasada" && p.diasAtraso ? `: atrasada há ${p.diasAtraso} ${p.diasAtraso === 1 ? "dia" : "dias"}` : ": vence hoje"}.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rev-iniciar" data-id="${esc(p.id)}">Começar</button>` } : null,
+    atr.length >= 3 ? { tipo: "proposta", html: `<b>${atr.length}</b> revisões atrasadas. Quer que eu espalhe pelos próximos 3 dias, as mais antigas primeiro?`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="rev-redistribuir">Redistribuir</button>` } : null,
+    nAmanha && !nHoje && !atr.length ? { tipo: "progresso", html: `Amanhã: <b>${nAmanha}</b> ${nAmanha === 1 ? "revisão" : "revisões"}${nAmanha >= 15 ? ". Dia cheio: adiantar algumas hoje alivia." : "."}` } : null,
+  ]);
+}
+
 export default function renderCentralRevisoes(root, app) {
   const { store } = app;
   const st = store.get();
@@ -144,6 +164,7 @@ export default function renderCentralRevisoes(root, app) {
     pendentesFoco = [...ordem("atrasada"), ...ordem("hoje")];
   }
 
+  const fcVencidos = store.flashcardsVencidos().length;
   let itens = store.revisoesConsolidadas();
   // Filtros
   if (filtroDisc) itens = itens.filter((i) => i.disciplinaId === filtroDisc);
@@ -161,50 +182,42 @@ export default function renderCentralRevisoes(root, app) {
   const hoje = itens.filter((i) => i.status === "hoje");
   const proximas = itens.filter((i) => i.status === "proxima").sort((a, b) => a.proxima.localeCompare(b.proxima));
 
-  // Opções de filtro
-  const opcoesDisc = st.disciplinas.map((d) => `<option value="${d.id}" ${d.id === filtroDisc ? "selected" : ""}>${esc(d.nome)}</option>`).join("");
-  const opcoesTop = st.topicos
-    .filter((t) => !filtroDisc || t.disciplinaId === filtroDisc)
-    .map((t) => `<option value="${t.id}" ${t.id === filtroTop ? "selected" : ""}>${esc(t.nome)}</option>`)
-    .join("");
-  const opcoesTipo = Object.entries(TIPO_INFO).map(([k, v]) => `<option value="${k}" ${k === filtroTipo ? "selected" : ""}>${esc(v.nome)}</option>`).join("");
-  const chip = (v, lbl, n) => `<button class="rev-chip ${filtroStatus === v ? "on" : ""}" data-action="rev-status" data-v="${v}">${esc(lbl)}${n != null ? ` <span class="rev-chip-n">${n}</span>` : ""}</button>`;
-
+  // F74 E5: os números são o filtro de situação (os chips saíram); Disciplina, Tópico e Tipo vão na barra comum,
+  // com o campo de escolha do app (sem <select> nativo).
+  const nomeDisc = filtroDisc ? (st.disciplinas.find((d) => d.id === filtroDisc) || {}).nome || "" : "";
+  const nomeTop = filtroTop ? (st.topicos.find((t) => t.id === filtroTop) || {}).nome || "" : "";
+  const nomeTipo = filtroTipo ? (TIPO_INFO[filtroTipo] || {}).nome || "" : "";
+  const segSit = (v, lbl) => `<button type="button" class="${filtroStatus === v ? "on" : ""}" data-action="rev-status" data-v="${v}" aria-pressed="${filtroStatus === v}">${lbl}</button>`;
+  const algumFiltro = filtroDisc || filtroTop || filtroTipo || filtroStatus !== "pendentes";
   const modoConcluidas = filtroStatus === "concluidas";
   const concluidas = store.revisoesConcluidasLog(30);
   const listaVazia = !atrasadas.length && !hoje.length && !proximas.length;
 
   root.innerHTML = `
     ${header("Central de Revisões", "O que sua memória pede hoje: cada item no ponto ideal da curva do esquecimento.")}
+    ${faixaRevisoes(store)}
 
-    <section class="scorecard rev-cards">
-      <div class="sc-pilar ${cont.atrasadas ? "rev-alerta" : ""}"><span class="kpi-ico">${icone("triangle-alert")}</span><span class="sc-num">${cont.atrasadas}</span><span class="sc-rot">Atrasadas</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("calendar-check")}</span><span class="sc-num">${cont.hoje}</span><span class="sc-rot">Para hoje</span></div>
-      <div class="sc-pilar"><span class="kpi-ico">${icone("calendar-days")}</span><span class="sc-num">${cont.proximas7}</span><span class="sc-rot">Próximos 7 dias</span></div>
-      <div class="sc-pilar" data-tip="Das revisões que exigiram atenção nos últimos 30 dias (concluídas + ainda atrasadas), quantas você fez. Alto = em dia.">
-        <span class="kpi-ico">${icone("trending-up")}</span><span class="sc-num ${cont.taxaConclusao == null ? "" : cont.taxaConclusao >= 70 ? "rev-taxa-ok" : cont.taxaConclusao < 50 ? "rev-taxa-baixo" : ""}">${cont.taxaConclusao == null ? '<span class="sem-dado">Sem dado</span>' : cont.taxaConclusao + "%"}</span><span class="sc-rot">Em dia (últimos 30 dias)</span></div>
-    </section>
+    ${numerosCompactos([
+      { ico: "triangle-alert", num: cont.atrasadas, rot: "Atrasadas", alerta: cont.atrasadas > 0, acao: "rev-num", dados: { v: "atrasada" }, on: filtroStatus === "atrasada", tip: "Mostrar só as atrasadas (de novo: volta às pendentes)" },
+      { ico: "calendar-check", num: cont.hoje, rot: "Para hoje", acao: "rev-num", dados: { v: "hoje" }, on: filtroStatus === "hoje", tip: "Mostrar só as de hoje" },
+      { ico: "calendar-days", num: cont.proximas7, rot: "Próximos 7 dias", acao: "rev-num", dados: { v: "proxima" }, on: filtroStatus === "proxima", tip: "Mostrar as próximas" },
+      { ico: "trending-up", num: cont.taxaConclusao == null ? "" : cont.taxaConclusao + "%", semDado: cont.taxaConclusao == null, rot: "Concluídas (30 dias)", acao: "rev-num", dados: { v: "concluidas" }, on: filtroStatus === "concluidas", tom: cont.taxaConclusao == null ? "" : cont.taxaConclusao >= 70 ? "ok" : cont.taxaConclusao < 50 ? "baixo" : "", tip: "Das revisões que exigiram atenção nos últimos 30 dias (concluídas + ainda atrasadas), quantas você fez. Alto = em dia. Toque para ver a lista das concluídas." },
+    ], { rotulo: "Revisões em números", classe: "rev-nums" })}
 
     ${pendentesFoco.length ? `<div class="rev-foco-cta">
-      <button class="btn fc-foco-btn" data-action="rev-foco-tudo" data-tip="Revise tudo de hoje em sequência, em tela cheia. Ao final, emendamos os flashcards.">${icone("expand")} Revisar tudo em foco <span class="rev-foco-n">${pendentesFoco.length}</span></button>
+      ${botaoFoco({ rotulo: "Revisar tudo em foco", acao: "rev-foco-tudo", principal: true, n: pendentesFoco.length, tip: "Revise tudo de hoje em sequência, no modo foco. Ao final, emendamos os flashcards." })}
+    </div>` : fcVencidos ? `<div class="rev-foco-cta">
+      ${botaoFoco({ rotulo: "Revisar tudo em foco", acao: "rev-foco-flashcards", principal: true, n: fcVencidos, tip: "Hoje só vencem flashcards: revise todos em sequência, no modo foco." })}
     </div>` : ""}
 
-    <section class="card rev-filtros">
-      <div class="rev-chips">
-        ${chip("pendentes", "Pendentes", cont.atrasadas + cont.hoje)}
-        ${chip("atrasada", "Atrasadas", cont.atrasadas)}
-        ${chip("hoje", "Hoje", cont.hoje)}
-        ${chip("proxima", "Próximas", null)}
-        ${chip("concluidas", "Concluídas", cont.concluidas30)}
-        ${chip("todas", "Todas", null)}
-      </div>
-      <div class="rev-selects">
-        <label class="inline">Disciplina <select id="rev-f-disc"><option value="">Todas</option>${opcoesDisc}</select></label>
-        <label class="inline">Tópico <select id="rev-f-top"><option value="">Todos</option>${opcoesTop}</select></label>
-        <label class="inline">Tipo <select id="rev-f-tipo"><option value="">Todos</option>${opcoesTipo}</select></label>
-        ${filtroDisc || filtroTop || filtroTipo || filtroStatus !== "pendentes" ? `<button class="lnk rev-limpar" data-action="rev-limpar">limpar filtros</button>` : ""}
-      </div>
-    </section>
+    ${barraControles({
+      classe: "rev-barra-74",
+      esquerda: `<div class="seg seg-sm" role="group" aria-label="Situação">${segSit("pendentes", "Pendentes")}${segSit("todas", "Todas")}</div>`,
+      direita: `${campoEscolhaHTML({ acao: "rev-f-disc", rotulo: "Disciplina", texto: nomeDisc, vazio: "Disciplina: todas" })}
+        ${campoEscolhaHTML({ acao: "rev-f-top", rotulo: "Tópico", texto: nomeTop, vazio: "Tópico: todos" })}
+        ${campoEscolhaHTML({ acao: "rev-f-tipo", rotulo: "Tipo", texto: nomeTipo, vazio: "Tipo: todos" })}
+        ${algumFiltro ? `<button class="lnk rev-limpar" data-action="rev-limpar">limpar filtros</button>` : ""}`,
+    })}
 
     ${
       modoConcluidas
@@ -328,6 +341,25 @@ export default function renderCentralRevisoes(root, app) {
       abrirRegistroSessao(store, app, { modo: temTempo ? "crono" : "manual", fasePadrao: "R" });
     },
     "rev-status": (el) => { filtroStatus = el.getAttribute("data-v"); app.refresh(); },
+    "rev-num": (el) => { const v = el.getAttribute("data-v"); filtroStatus = filtroStatus === v ? "pendentes" : v; app.refresh(); },
+    "rev-f-disc": async () => {
+      const v = await escolher("Filtrar por disciplina", [{ value: "", label: "Todas" }, ...st.disciplinas.map((d) => ({ value: d.id, label: d.nome }))], { lista: true });
+      if (v == null) return;
+      filtroDisc = v;
+      if (filtroTop && filtroDisc) { const t = st.topicos.find((x) => x.id === filtroTop); if (!t || t.disciplinaId !== filtroDisc) filtroTop = ""; }
+      app.refresh();
+    },
+    "rev-f-top": async () => {
+      const tops = st.topicos.filter((t) => !filtroDisc || t.disciplinaId === filtroDisc);
+      const v = await escolher("Filtrar por tópico", [{ value: "", label: "Todos" }, ...tops.map((t) => ({ value: t.id, label: t.nome, desc: (st.disciplinas.find((d) => d.id === t.disciplinaId) || {}).nome || "" }))], { lista: true });
+      if (v == null) return;
+      filtroTop = v; app.refresh();
+    },
+    "rev-f-tipo": async () => {
+      const v = await escolher("Filtrar por tipo", [{ value: "", label: "Todos" }, ...Object.entries(TIPO_INFO).map(([k, x]) => ({ value: k, label: x.nome }))], { lista: true, semBusca: true });
+      if (v == null) return;
+      filtroTipo = v; app.refresh();
+    },
     "rev-limpar": () => { filtroStatus = "pendentes"; filtroDisc = ""; filtroTop = ""; filtroTipo = ""; app.refresh(); },
     // CTA do estado vazio "nenhuma revisão agendada": é o registro da sessão que liga a curva.
     "rev-registrar-estudo": () => abrirRegistroSessao(store, app, { modo: "manual" }),
@@ -373,6 +405,13 @@ export default function renderCentralRevisoes(root, app) {
       toast("Revisão removida da fila.", "ok");
       app.refresh();
     },
+    "rev-redistribuir": async () => {
+      if (!(await confirmar("Espalhar as revisões atrasadas pelos próximos 3 dias, começando hoje, as mais antigas primeiro?", { ok: "Redistribuir", perigo: false }))) return;
+      const r = store.redistribuirAtrasadas(3);
+      if (!r) return toast("Nenhuma atrasada.");
+      toast(`${r.n} ${r.n === 1 ? "revisão redistribuída" : "revisões redistribuídas"}: até ${r.porDia} por dia.`, "ok", { duracao: 8000, acaoLabel: "Desfazer", onAcao: () => { store.restaurarDatasRevisao(r.antes); toast("Datas de volta."); app.refresh(); } });
+      app.refresh();
+    },
     "rev-lote-atrasadas": async () => {
       if (!(await confirmar("Trazer TODAS as revisões atrasadas para hoje?"))) return;
       const n = store.trazerAtrasadasParaHoje();
@@ -380,19 +419,6 @@ export default function renderCentralRevisoes(root, app) {
       app.refresh();
     },
   });
-
-  // Selects de filtro
-  root.querySelector("#rev-f-disc")?.addEventListener("change", (e) => {
-    filtroDisc = e.target.value;
-    // se o tópico selecionado não pertence mais à disciplina, limpa
-    if (filtroTop && filtroDisc) {
-      const t = st.topicos.find((x) => x.id === filtroTop);
-      if (!t || t.disciplinaId !== filtroDisc) filtroTop = "";
-    }
-    app.refresh();
-  });
-  root.querySelector("#rev-f-top")?.addEventListener("change", (e) => { filtroTop = e.target.value; app.refresh(); });
-  root.querySelector("#rev-f-tipo")?.addEventListener("change", (e) => { filtroTipo = e.target.value; app.refresh(); });
 
   // ===== Sessão única em foco: teclado + cronômetro vivo =====
   if (!focoRev.ativo) return;
@@ -536,7 +562,7 @@ function revConclusaoHTML(feitas, total) {
       <h2>Revisões em dia</h2>
       <p class="muted">Você concluiu <b>${feitas}</b> de ${total} ${total === 1 ? "revisão" : "revisões"} nesta sessão.</p>
       <div class="fq-conclusao-acoes">
-        ${fc ? `<button class="btn btn-primary btn-lg" data-action="rev-foco-flashcards" data-tip="Emenda a revisão de flashcards em tela cheia: fecha o dia num funil só.">${icone("layers")} Continuar com ${fc} ${fc === 1 ? "flashcard" : "flashcards"}</button>` : ""}
+        ${fc ? `<button class="btn btn-primary btn-lg" data-action="rev-foco-flashcards" data-tip="Emenda a revisão de flashcards no modo foco: fecha o dia num funil só.">${icone("layers")} Continuar com ${fc} ${fc === 1 ? "flashcard" : "flashcards"}</button>` : ""}
         ${feitas ? `<button class="btn btn-soft btn-lg" data-action="rev-foco-registrar" data-tip="Lança o tempo desta sessão de revisão (usa o cronômetro do foco).">${icone("clock-3")} Registrar tempo</button>` : ""}
         <button class="btn ${fc ? "btn-ghost" : "btn-primary"} btn-lg" data-action="sair-foco">${icone("check")} Concluir</button>
       </div>
@@ -580,7 +606,7 @@ function abrirReprogramar(store, app, it) {
       <div class="rev-repro-chips">
         ${atalhos.map((a) => `<button type="button" class="rev-chip" data-d="${a.d}">${a.lbl}</button>`).join("")}
       </div>
-      <label class="rev-repro-cal">Ou escolha no calendário<input type="date" id="rev-repro-data" value="${hoje}" min="${addDays(hoje, -365)}" /></label>
+      <div class="rev-repro-cal">Ou escolha no calendário ${campoEscolhaHTML({ acao: "rr-data", rotulo: "Nova data", texto: fmtData(hoje), icone: "calendar-days", id: "rev-repro-data" })}</div>
       <div class="rev-repro-rodape">
         <button class="btn btn-ghost" data-rr-cancelar>Cancelar</button>
         <button class="btn btn-primary" data-rr-ok>Confirmar nova data</button>
@@ -591,7 +617,16 @@ function abrirReprogramar(store, app, it) {
     corpoHTML,
     aoMontar: (overlay, fechar) => {
       const scope = overlay.querySelector(".mm-corpo");
-      const inp = scope.querySelector("#rev-repro-data");
+      // Auditoria externa (X14): o seletor de data do app no lugar do calendário do sistema.
+      const campo = scope.querySelector("#rev-repro-data");
+      const inp = { _v: hoje, get value() { return this._v; }, set value(v) { this._v = v; const t = campo.querySelector(".campo-escolha-txt"); if (t) t.textContent = fmtData(v); } };
+      campo.addEventListener("click", () => {
+        escolherData("Nova data da revisão", { atual: inp.value, min: addDays(hoje, -365), limpar: false }).then((v) => {
+          if (!v) return;
+          inp.value = v;
+          scope.querySelectorAll(".rev-chip[data-d]").forEach((x) => x.classList.remove("on"));
+        });
+      });
       scope.querySelectorAll(".rev-chip[data-d]").forEach((b) =>
         b.addEventListener("click", () => {
           inp.value = addDays(hoje, parseInt(b.getAttribute("data-d"), 10));

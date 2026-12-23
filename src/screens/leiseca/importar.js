@@ -772,12 +772,13 @@ function adPQ(estado) {
 
 // Janela modal "Marcar Prováveis Questões (PQ)" — IA sugere OU importa estatística →
 // lista com checkboxes → aplicar. Render-loop próprio (abrirJanelaFluxo).
-export function abrirMarcarPQ(app, tipo) {
+export function abrirMarcarPQ(app, tipo, { aba = null } = {}) {
   const { store } = app;
   // Abas (02/12/2026, auditorias): «Sugerir com IA» | «Estatística» (arquivo ou colar).
-  const estado = { analise: null, corte: 30, sugerindo: false, aba: store.iaDisponivel() ? "ia" : "est" };
+  // F74 E4: o menu «Incidência ▾» já diz qual aba abrir.
+  const estado = { analise: null, corte: 30, sugerindo: false, aba: aba || (store.iaDisponivel() ? "ia" : "est") };
   abrirJanelaFluxo({
-    titulo: "O que mais cai",
+    titulo: "Incidência: o que mais cai",
     tamanho: "md",
     semTelaCheia: true,
     render: (corpo, { rerender }) => {

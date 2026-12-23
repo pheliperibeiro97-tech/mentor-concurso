@@ -34,6 +34,7 @@ export function respostaRecente(ultima, agora = Date.now()) {
 }
 let filaComentAuto = Promise.resolve();
 function iniciarComentarioAuto(store, qId, escolha) {
+  storeDaTela = storeDaTela || store;
   autoComent.set(qId, "comentando");
   filaComentAuto = filaComentAuto.then(() => store.comentarQuestaoProfessor(qId, { escolha })
     .then(() => autoComent.set(qId, "feito"))
@@ -113,7 +114,7 @@ export function conversaHTML(store, alvo, { placeholder = "Pergunte sobre esta q
 
 // ---------- Peça inteira da questão ----------
 // `ultima`: a tentativa mostrada (pode ser null no Caderno de erro manual). `foco`: atalho C no rótulo.
-export function posRespostaHTML(store, q, ultima, { foco = false, motivo = true, ordem = null } = {}) {
+export function posRespostaHTML(store, q, ultima, { foco = false, motivo = true, ordem = null, discreto = false } = {}) {
   const atalho = foco ? " (atalho C)" : "";
   const errou = !!(ultima && !ultima.acertou);
   // A da tentativa é legado (D3); texto puro ali é nota do aluno da 0.36, nunca comentário da IA (auditoria G2).
@@ -134,7 +135,7 @@ export function posRespostaHTML(store, q, ultima, { foco = false, motivo = true,
   return `<div class="pos-resp" data-pr-q="${esc(q.id)}"${ordem ? ` data-pr-ordem="${esc(ordem.join(","))}"` : ""}${escolhaVista !== null ? ` data-pr-escolha="${escolhaVista}"` : ""}>
     ${errou && motivo && ultima.id ? chipsEscolha({ rotulo: "Por que errou?", opcoes: MOTIVOS, valor: ultima.motivoErro || "", acao: "pr-motivo", nome: "Motivo do erro", dados: { t: ultima.id } }) : ""}
     <div class="pr-acoes">
-      <button type="button" class="btn ${coment || auto === "comentando" ? "btn-ghost" : "btn-ia"} btn-sm" data-action="pr-comentar"${auto === "comentando" && !coment ? " disabled" : ""} data-q="${esc(q.id)}" ${ultima && ultima.id ? `data-t="${esc(ultima.id)}"` : ""}${ultima && !ultima.id && Number.isInteger(ultima.escolha) ? ` data-e="${ultima.escolha}"` : ""} data-tip="${coment ? "Refaz o comentário do professor" : "O professor comenta o gabarito, com o artigo, a pegadinha e as conexões"}.${atalho}">${icone("sparkles")} ${coment ? "Comentar de novo" : auto === "comentando" ? "Comentando…" : "Comentar com IA"}</button>
+      <button type="button" class="btn ${coment || auto === "comentando" || discreto ? "btn-ghost" : "btn-ia"} btn-sm" data-action="pr-comentar"${auto === "comentando" && !coment ? " disabled" : ""} data-q="${esc(q.id)}" ${ultima && ultima.id ? `data-t="${esc(ultima.id)}"` : ""}${ultima && !ultima.id && Number.isInteger(ultima.escolha) ? ` data-e="${ultima.escolha}"` : ""} data-tip="${coment ? "Refaz o comentário do professor" : "O professor comenta o gabarito, com o artigo, a pegadinha e as conexões"}.${atalho}">${icone("sparkles")} ${coment ? "Comentar de novo" : auto === "comentando" ? "Comentando…" : "Comentar com IA"}</button>
       <button type="button" class="btn btn-ghost btn-sm${abertas.has(k) ? " is-on" : ""}" data-action="pr-perguntar" data-q="${esc(q.id)}" aria-expanded="${abertas.has(k) || nConv > 0}" data-tip="Converse com a IA sobre esta questão. A conversa fica guardada com ela.">${icone("message-square")} Perguntar à IA${nConv ? ` <span class="pr-badge">${nConv}</span>` : ""}</button>
       <button type="button" class="lnk pr-errada" data-action="pr-errada" data-q="${esc(q.id)}" data-tip="A IA confere o gabarito e a correção jurídica. Se achar erro, propõe a correção e você decide.">${icone("flag")} Esta questão está errada?</button>
     </div>
@@ -171,6 +172,7 @@ function conferenciaHTML(q, r) {
 // para conversas que não são de questão (flashcard, dispositivo, trecho), o alvo completo com contexto.
 export function acoesPosResposta(store, app, { repintar = () => app.refresh(), alvoDe = null } = {}) {
   repintarDaTela = repintar;
+  storeDaTela = store;
   const enviar = async (tipo, id, root, extra = {}) => {
     const k = chaveAlvo(tipo, id);
     const campo = root.querySelector(`[data-pr-campo="${CSS.escape(k)}"]`);
@@ -329,8 +331,39 @@ export function ligarPosResposta(root, store) {
 // A conversa mudou no Assistente (painel vinculado): a tela que mostra a mesma conversa repinta (inclusive no foco,
 // onde o render global fica suspenso). Uma escuta só; vale o repintar da última tela ligada.
 let repintarDaTela = null;
+let storeDaTela = null;
+// F74 (pendência da F73): o comentário do professor que chega em segundo plano (automático, ou a segunda leitura dele)
+// troca só o bloco do comentário e o botão «Comentar» de cada questão na tela. Não redesenha a tela: o ··· aberto
+// continua aberto, o campo com foco continua com o texto e o lugar da rolagem não muda. Devolve false quando a
+// questão não está na tela.
+export function atualizarComentarioNaTela(store, qId) {
+  const q = store && (store.get().questoes || []).find((x) => x.id === qId);
+  const blocos = [...document.querySelectorAll(`.pos-resp[data-pr-q="${CSS.escape(String(qId))}"]`)];
+  if (!q || !blocos.length) return false;
+  const auto = autoComent.get(qId);
+  for (const b of blocos) {
+    const ordem = b.getAttribute("data-pr-ordem") ? b.getAttribute("data-pr-ordem").split(",").map(Number) : null;
+    const coment = q.comentarioIA || null;
+    const html = coment ? comentarioHTML(coment, qId, ordem)
+      : auto === "comentando" ? comentandoHTML()
+      : auto && auto.erro ? `<p class="small pr-coment-falhou">${icone("triangle-alert")} ${esc(auto.erro)} Use <b>Comentar com IA</b> quando quiser.</p>`
+      : "";
+    const velho = b.querySelector(":scope > .pr-coment, :scope > .pr-coment-falhou");
+    if (velho) { if (html) velho.outerHTML = html; else velho.remove(); }
+    else if (html) (b.querySelector(":scope > .pr-conf") || b.querySelector(":scope > .pr-acoes")).insertAdjacentHTML("afterend", html);
+    const bt = b.querySelector('[data-action="pr-comentar"]');
+    if (bt && coment) {
+      bt.classList.remove("btn-ia"); bt.classList.add("btn-ghost"); bt.disabled = false;
+      bt.setAttribute("data-tip", `Refaz o comentário do professor.${/\(atalho C\)/.test(bt.getAttribute("data-tip") || "") ? " (atalho C)" : ""}`);
+      bt.innerHTML = `${icone("sparkles")} Comentar de novo`;
+    } else if (bt && auto && auto.erro) { bt.disabled = false; bt.innerHTML = `${icone("sparkles")} Comentar com IA`; }
+    b.closest(".fq-qcard")?.classList.toggle("fq-qcard--ia", !!coment);
+  }
+  return true;
+}
 if (typeof window !== "undefined") window.addEventListener("mentor:conversa-atualizada", (e) => {
   const d = (e && e.detail) || {};
+  if ((d.origem === "comentario-auto" || d.origem === "comentario-conf") && d.tipo === "questao") { atualizarComentarioNaTela(storeDaTela, d.id); return; }
   if (d.origem === "peca" || !repintarDaTela) return;
   if (document.querySelector(`[data-pr-alvo="${CSS.escape(chaveAlvo(d.tipo, d.id))}"], [data-pr-q="${CSS.escape(String(d.id))}"]`)) repintarPreservando(repintarDaTela);
 });

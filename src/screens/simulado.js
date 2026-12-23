@@ -3,7 +3,8 @@
 // final e é COMPOSTO POR MATÉRIA (cotas: X questões de cada disciplina), como uma prova
 // real. Tem modos rápidos, tempo sugerido, embaralho das alternativas e resultado por
 // matéria. Cada resposta vira tentativa (Caderno de Erros + Diagnóstico).
-import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md, abrirJanelaFluxo, escolherTopico } from "../ui.js";
+import { abrirDadosConcurso } from "./concurso-dados.js";
+import { dicaInfo, bindActions, toast, vazio, confirmar, escolher, seloBadge, imprimir, pedirNumero , plural, ativarCountUp, skeletonDoc, md, abrirJanelaFluxo, escolherTopico, campoEscolhaHTML } from "../ui.js";
 import { esc, fmtMMSS, fmtTempo, pct } from "../util.js";
 import { icone } from "../icones.js";
 import { comentarSimulado } from "../ia-provider.js";
@@ -19,6 +20,7 @@ let notaAnimou = false;
 import { addQuestoesBotaoHTML, addQuestoesPanelHTML, ligarAddQuestoesArquivo, addQuestoesHandlers, statusQuestao } from "./questoes-add.js";
 import { focoShellHTML, focoChromeKey, teclaDoControle } from "./foco-quiz.js";
 import { letrasNaOrdem } from "../letras-ordem.js";
+import { faixaMentor } from "./edital-pecas.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 
 // Estado independente por formato.
@@ -26,6 +28,7 @@ function novoSS() {
   return { cfg: { status: "todas", material: "", topico: "", prova: "", cotas: {}, tempoMin: 0, embaralhar: false }, addState: { aberto: false }, sim: null };
 }
 const SS = { mc: novoSS(), ce: novoSS() };
+const STATUS_NOME = { todas: "Todas as questões", pendente: "Só as pendentes", errei: "Só as que errei", acertei: "Só as que acertei", fracos: "Pontos fracos (errei + pendentes)" };
 let formatoAtivo = "mc";
 
 // A prova em andamento vivia SÓ em variável de módulo: um F5 no meio, ou o recarregamento
@@ -126,8 +129,9 @@ function relevanciaDisc(st, key) {
 }
 
 // Monta a lista final de questões a partir das cotas (X de cada matéria), embaralhada.
-function montarPorCotas(st, formato, ss) {
-  const base = poolBase(st, formato, ss.cfg);
+// `c`: a configuração a usar (o Rápido e o Formato da prova passam a própria, sem o filtro do Personalizado).
+function montarPorCotas(st, formato, ss, c = ss.cfg) {
+  const base = poolBase(st, formato, c);
   const porDisc = new Map();
   for (const q of base) {
     const k = discKey(st, q);
@@ -136,7 +140,7 @@ function montarPorCotas(st, formato, ss) {
   }
   let escolhidas = [];
   for (const [k, qs] of porDisc) {
-    const cota = Math.max(0, ss.cfg.cotas[k] || 0);
+    const cota = Math.max(0, c.cotas[k] || 0);
     if (cota > 0) escolhidas = escolhidas.concat(embaralhar(qs).slice(0, cota));
   }
   return embaralhar(escolhidas);
@@ -175,7 +179,7 @@ function abrirRevisaoSimulado(app, formato, ss, lote) {
       const tagNivel = q.nivel ? `<span class="pv-chip">${esc(q.nivel)}</span>` : "";
       const rc = q.geracao && q.geracao.revisaoCega;
       const tagRev = rc && rc.status === "sinalizada"
-        ? `<span class="pv-chip pv-chip-aviso" data-tip="${esc(rc.motivo || "Ponto sinalizado pela revisão cruzada heurística")}">${icone("alert-triangle")} Conferir (revisão heurística)</span>`
+        ? `<span class="pv-chip pv-chip-aviso" data-tip="${esc(rc.motivo || "Ponto sinalizado pela revisão cruzada heurística")}">${icone("triangle-alert")} Conferir (revisão heurística)</span>`
         : "";
       let resposta = "";
       if (!ce) {
@@ -409,10 +413,40 @@ function renderSetup(root, app, st, formato) {
 
   // Simulado RÁPIDO (1 clique): N = min(20, disponível) distribuídas pela relevância do
   // edital (mesmos helpers do "Pelo edital": distribuir + tempoSugerido), início direto.
-  const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
+  // Auditoria F74 (defeito 1): o Rápido e o Formato da prova são «sem configurar nada». Usam o banco todo,
+  // nunca o filtro do Personalizado (que fica escondido quando a tabela fecha).
+  const cfgLivre = { ...cfg, status: "todas", material: "", topico: "", prova: "", cotas: {} };
+  const compLivre = composicaoDisponivel(st, formato, cfgLivre);
+  const dispTotal = compLivre.reduce((a, c) => a + c.disp, 0);
   const nRapido = Math.min(20, dispTotal);
   const minRapido = tempoSugerido(nRapido, formato);
-  const temPesoEdital = comp.some((c) => c.peso > 0);
+  const temPesoEdital = compLivre.some((c) => c.peso > 0);
+  // F74 E6 (D-74m) e decisão de 23/12/2026: «Formato da prova». Vale o número de questões e a duração dos
+  // dados do concurso, distribuídos pelos pesos do edital. Vazios, a reserva é a prova importada: a não feita
+  // vai inteira; senão, o tamanho da prova mais recente neste formato. Sem duração, o tempo sugerido do motor.
+  const dadosC = st.concurso || {};
+  // D3 (usuário, 23/12/2026): com o formato da prova escolhido, o número e a duração só valem na aba dele.
+  const fmtConcOk = !dadosC.formatoProva || dadosC.formatoProva === formato;
+  const numConc = fmtConcOk ? Number(dadosC.numQuestoes) || 0 : 0, durConc = fmtConcOk ? Number(dadosC.duracaoMin) || 0 : 0;
+  const provaModelo = numConc ? null : (() => {
+    if (provaNFaqui) return { prova: provaNFaqui.prova, qs: provaNFaqui.qs.filter((q) => ehDoFormato(q, formato)), inteira: true };
+    const provas = [...(st.provas || [])].sort((a, b) => String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
+    for (const p of provas) { const qs = st.questoes.filter((q) => q.provaId === p.id && !q.anulada && ehDoFormato(q, formato)); if (qs.length) return { prova: p, qs, inteira: false }; }
+    return null;
+  })();
+  const nFormato = numConc ? Math.min(numConc, dispTotal) : provaModelo ? (provaModelo.inteira ? provaModelo.qs.length : Math.min(provaModelo.qs.length, dispTotal)) : 0;
+  const minFormato = nFormato ? (durConc ? (numConc && nFormato < numConc ? Math.max(1, Math.round((durConc * nFormato) / numConc)) : durConc) : tempoSugerido(nFormato, formato)) : 0;
+  const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `${m} min`);
+  const descFormato = numConc
+    ? `<b>${nFormato}</b> ${rotTotal(nFormato)}${nFormato < numConc ? ` (a sua prova tem ${numConc}; é o que há disponível)` : ", como a sua prova"}, pelos pesos do edital · <b>${durConc ? fmtDur(minFormato) : `~${minFormato} min`}</b>.`
+    : provaModelo
+      ? `${provaModelo.inteira ? `A prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b> inteira, que você ainda não fez: <b>${nFormato}</b> ${rotTotal(nFormato)}` : `<b>${nFormato}</b> ${rotTotal(nFormato)}, o tamanho da prova <b>${esc(app.store._tituloProva(provaModelo.prova))}</b>, pelos pesos do edital`} · <b>${durConc ? fmtDur(minFormato) : `~${minFormato} min`}</b>. <button type="button" class="lnk" data-action="sim-formato-dados">Informar o tamanho da sua prova</button>`
+      : "";
+  const mostrarTabela = !!(cfg.personalizar || pi || provaAtual || !nRapido);
+  // F74 E9 (§10): o Mentor sugere o próximo simulado pelos pontos fracos (errei + pendentes). Só monta: o aluno começa.
+  const compFracos = composicaoDisponivel(st, formato, { ...cfg, status: "fracos", prova: "" });
+  const nFracos = Math.min(20, compFracos.reduce((a, c) => a + c.disp, 0));
+  const faixaSim = nFracos >= 5 && !provaAtual && !pi ? faixaMentor([{ tipo: "proposta", html: `Próximo simulado sugerido: <b>${nFracos}</b> ${rotTotal(nFracos)} dos seus pontos fracos (as que você errou e as que ainda não respondeu) · ~<b>${tempoSugerido(nFracos, formato)} min</b>.`, acoes: `<button type="button" class="btn btn-ghost btn-sm" data-action="sim-sugerido">Montar</button>` }]) : "";
 
   const totalFormato = st.questoes.filter((q) => ehDoFormato(q, formato)).length;
   const abrirEstudioDoSimulado = () => {
@@ -428,25 +462,39 @@ function renderSetup(root, app, st, formato) {
     });
   };
 
+  const escolhasHTML = nRapido
+    ? `<div class="sim-escolhas" role="group" aria-label="Como montar o simulado">
+        <section class="card sim-escolha">
+          <h3 class="sim-escolha-tit">${icone("zap")} Rápido</h3>
+          <p class="sim-escolha-desc"><b>${nRapido}</b> ${rotTotal(nRapido)} ${temPesoEdital ? "pela relevância do seu edital" : "pelas suas disciplinas"} · ~<b>${minRapido} min</b>. Sem configurar nada.</p>
+          <button class="btn ${mostrarTabela ? "btn-soft" : "btn-primary"}" data-action="sim-rapido" data-tip="Monta e inicia a prova num toque.">${icone("play")} Começar</button>
+        </section>
+        <section class="card sim-escolha">
+          <h3 class="sim-escolha-tit">${icone("file-text")} Formato da prova</h3>
+          ${nFormato
+            ? `<p class="sim-escolha-desc">${descFormato}</p>
+               <button class="btn btn-soft" data-action="sim-formato">${icone("play")} Começar</button>`
+            : `<p class="sim-escolha-desc">Informe o número de questões e a duração da sua prova nos dados do concurso, ou importe uma prova anterior em Questões.</p>
+               <div class="sim-escolha-acoes"><button class="btn btn-ghost" data-action="sim-formato-dados">Informar a prova</button><button class="btn btn-ghost" data-action="sim-ir-importar">Importar uma prova</button></div>`}
+        </section>
+        <section class="card sim-escolha${mostrarTabela ? " on" : ""}">
+          <h3 class="sim-escolha-tit">${icone("sliders-horizontal")} Personalizado</h3>
+          <p class="sim-escolha-desc">Você escolhe quantas questões de cada disciplina, o filtro e o tempo.</p>
+          <button class="btn btn-ghost" data-action="sim-personalizar" aria-expanded="${mostrarTabela}">${mostrarTabela ? "Esconder a tabela" : "Montar"}</button>
+        </section>
+      </div>`
+    : "";
+
   root.innerHTML = `
-    ${
-      nRapido
-        ? `<section class="card foco-hero sim-rapido-hero">
-            <div class="foco-eyebrow">Simulado rápido</div>
-            <p class="foco-desc"><b>${nRapido}</b> ${rotTotal(nRapido)} distribuídas ${temPesoEdital ? "pela relevância do seu edital" : "pelas suas disciplinas"} · ~<b>${minRapido} min</b>. Sem configurar nada: a prova começa agora.</p>
-            <div class="foco-acoes">
-              <button class="btn btn-primary btn-lg" data-action="sim-rapido" data-tip="Monta e inicia a prova num toque. Para escolher as cotas, use Personalizar abaixo.">${icone("play")} Começar</button>
-            </div>
-          </section>`
-        : ""
-    }
-    <section class="card sim-setup-card">
+    ${faixaSim}
+    ${escolhasHTML}
+    <section class="card sim-setup-card"${mostrarTabela ? "" : " hidden"}>
       <header class="sim-setup-head">
         <div>
           <h3>${nRapido ? "Personalizar a prova" : "Monte sua prova"}</h3>
           <p class="muted small">Escolha <b>quantas questões de cada disciplina</b>, como numa prova real. É cronometrado e o gabarito só aparece ao finalizar.</p>
         </div>
-        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-add btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">${icone("sparkles")} Gerar com IA</button></div>` : ""}
+        ${totalFormato ? `<div class="sim-setup-acoes">${addQuestoesBotaoHTML(ss.addState.aberto, formato)}<button class="btn btn-ghost btn-sm" data-action="sim-gerar-ia" data-tip="Abre o Estúdio no formato e contexto deste simulado, com revisão antes de incluir.">Gerar com IA ✦</button></div>` : ""}
       </header>
 
       ${
@@ -468,35 +516,10 @@ function renderSetup(root, app, st, formato) {
             <details class="sim-filtros"${cfg.status !== "todas" || cfg.material ? " open" : ""}>
             <summary>${icone("list-filter")} Filtrar: <b>${esc({ todas: "todas as questões", pendente: "só pendentes", errei: "só as que errei", acertei: "só as que acertei", fracos: "pontos fracos" }[cfg.status] || "todas as questões")}</b>${cfg.material ? ` · <b>${esc((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "material")}</b>` : ""}</summary>
             <div class="sim-situacao">
-              <label for="sim-status">Considerar</label>
-              <select id="sim-status">
-                <option value="todas" ${cfg.status === "todas" ? "selected" : ""}>Todas as questões</option>
-                <option value="pendente" ${cfg.status === "pendente" ? "selected" : ""}>Só as pendentes</option>
-                <option value="errei" ${cfg.status === "errei" ? "selected" : ""}>Só as que errei</option>
-                <option value="acertei" ${cfg.status === "acertei" ? "selected" : ""}>Só as que acertei</option>
-                <option value="fracos" ${cfg.status === "fracos" ? "selected" : ""}>Pontos fracos (errei + pendentes)</option>
-              </select>
+              ${campoEscolhaHTML({ acao: "sim-status", rotulo: "Considerar", texto: STATUS_NOME[cfg.status] || STATUS_NOME.todas })}
+              ${matComQ.length ? campoEscolhaHTML({ acao: "sim-material", rotulo: "Material", texto: cfg.material ? ((matComQ.find((d) => d.id === cfg.material) || {}).titulo || "") : "", vazio: "Todos os materiais" }) : ""}
+              ${cfg.material && topsMat.length ? campoEscolhaHTML({ acao: "sim-mat-topico", rotulo: "Tópico", texto: cfg.topico ? ((topsMat.find((t) => t.id === cfg.topico) || {}).nome || "") : "", vazio: "Todos do material" }) : ""}
             </div>
-            ${
-              matComQ.length
-                ? `<div class="sim-situacao">
-                    <label for="sim-material">Material</label>
-                    <select id="sim-material" data-tip="Monta a prova só com as questões geradas/extraídas de um material.">
-                      <option value="">Todos os materiais</option>
-                      ${matComQ.map((d) => `<option value="${d.id}" ${cfg.material === d.id ? "selected" : ""}>${esc(d.titulo)}</option>`).join("")}
-                    </select>
-                    ${
-                      cfg.material && topsMat.length
-                        ? `<label for="sim-mat-topico" style="margin-left:10px">Tópico</label>
-                           <select id="sim-mat-topico">
-                             <option value="">Todos do material</option>
-                             ${topsMat.map((t) => { const disc = st.disciplinas.find((x) => x.id === t.disciplinaId); return `<option value="${t.id}" ${cfg.topico === t.id ? "selected" : ""}>${esc((disc ? disc.nome + " · " : "") + t.nome)}</option>`; }).join("")}
-                           </select>`
-                        : ""
-                    }
-                  </div>`
-                : ""
-            }
             </details>`
           : ""
       }
@@ -553,19 +576,6 @@ function renderSetup(root, app, st, formato) {
       }
     </section>`;
 
-  root.querySelector("#sim-status")?.addEventListener("change", (e) => {
-    cfg.status = e.target.value;
-    app.refresh();
-  });
-  // Filtro por MATERIAL/TÓPICO de origem das questões (simulado a partir de um material).
-  root.querySelector("#sim-material")?.addEventListener("change", (e) => {
-    cfg.material = e.target.value; cfg.topico = ""; cfg.cotas = {};
-    app.refresh();
-  });
-  root.querySelector("#sim-mat-topico")?.addEventListener("change", (e) => {
-    cfg.topico = e.target.value; cfg.cotas = {};
-    app.refresh();
-  });
   // Cotas: salvar sem re-render (evita perder o foco enquanto digita); atualiza o total ao vivo.
   root.querySelectorAll(".sim-cota").forEach((inp) =>
     inp.addEventListener("input", () => {
@@ -620,6 +630,7 @@ function renderSetup(root, app, st, formato) {
       app.refresh();
     },
     "modo-aleatorio": async () => {
+      // O filtro do Personalizado vale para a tabela: conta e distribui pelo que ele deixa (reauditoria F74, R1).
       const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const n = await pedirNumero("Quantas questões no simulado (sorteadas entre as disciplinas)?", { padrao: Math.min(20, dispTotal), min: 1, max: dispTotal, rotuloOk: "Distribuir" });
@@ -629,6 +640,7 @@ function renderSetup(root, app, st, formato) {
       app.refresh();
     },
     "modo-edital": async () => {
+      // O filtro do Personalizado vale para a tabela: conta e distribui pelo que ele deixa (reauditoria F74, R1).
       const dispTotal = comp.reduce((a, c) => a + c.disp, 0);
       if (!dispTotal) return toast("Nada disponível para sortear.", "erro");
       const temPeso = comp.some((c) => c.peso > 0);
@@ -647,12 +659,47 @@ function renderSetup(root, app, st, formato) {
       if (!escolhidas.length) return toast("Defina ao menos uma cota maior que zero.", "erro");
       iniciarProva(escolhidas, cfg.tempoMin);
     },
+    "sim-status": async () => {
+      const v = await escolher("Quais questões considerar", Object.entries(STATUS_NOME).map(([value, label]) => ({ value, label })), { semBusca: true });
+      if (v == null) return;
+      cfg.status = v; app.refresh();
+    },
+    "sim-material": async () => {
+      const v = await escolher("Montar a prova com as questões de qual material?", [{ value: "", label: "Todos os materiais" }, ...matComQ.map((d) => ({ value: d.id, label: d.titulo }))], { lista: true });
+      if (v == null) return;
+      cfg.material = v; cfg.topico = ""; cfg.cotas = {}; app.refresh();
+    },
+    "sim-mat-topico": async () => {
+      const v = await escolher("Qual tópico do material?", [{ value: "", label: "Todos do material" }, ...topsMat.map((t) => { const d = st.disciplinas.find((x) => x.id === t.disciplinaId); return { value: t.id, label: t.nome, desc: d ? d.nome : "" }; })], { lista: true });
+      if (v == null) return;
+      cfg.topico = v; cfg.cotas = {}; app.refresh();
+    },
+    "sim-sugerido": () => {
+      cfg.status = "fracos"; cfg.material = ""; cfg.topico = ""; cfg.prova = "";
+      cfg.cotas = distribuir(nFracos, compFracos.map((c) => ({ key: c.key, peso: c.peso || c.disp, max: c.disp })));
+      cfg.tempoMin = tempoSugerido(nFracos, formato);
+      cfg.personalizar = true;
+      app.refresh();
+      setTimeout(() => document.querySelector(".sim-setup-card")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+    },
+    "sim-personalizar": () => { cfg.personalizar = !mostrarTabela; app.refresh(); },
+    "sim-ir-importar": () => app.navigate("questoes"),
+    "sim-formato-dados": () => abrirDadosConcurso(app, { foco: "numQuestoes", motivo: "O “Formato da prova” do Simulado usa o número de questões e a duração." }),
+    "sim-formato": () => {
+      if (!nFormato) return toast("Nada disponível para montar o simulado.", "erro");
+      if (provaModelo && provaModelo.inteira) { cfg.tempoMin = minFormato; return iniciarProva(provaModelo.qs, minFormato); }
+      cfgLivre.cotas = distribuir(nFormato, compLivre.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+      const escolhidas = montarPorCotas(st, formato, ss, cfgLivre);
+      if (!escolhidas.length) return toast("Nada disponível para montar o simulado.", "erro");
+      cfg.tempoMin = minFormato;
+      iniciarProva(escolhidas, minFormato);
+    },
     // 1 clique: cotas pelo edital (distribuir) + tempo sugerido, e a prova já começa.
     "sim-rapido": () => {
       if (!nRapido) return toast("Nada disponível para montar o simulado.", "erro");
-      cfg.cotas = distribuir(nRapido, comp.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
+      cfgLivre.cotas = distribuir(nRapido, compLivre.map((c) => ({ key: c.key, peso: c.peso, max: c.disp })));
       cfg.tempoMin = minRapido;
-      const escolhidas = montarPorCotas(st, formato, ss);
+      const escolhidas = montarPorCotas(st, formato, ss, cfgLivre);
       if (!escolhidas.length) return toast("Nada disponível para montar o simulado.", "erro");
       iniciarProva(escolhidas, minRapido);
     },
@@ -776,9 +823,10 @@ function renderEmAndamento(root, app, st, formato) {
         const t = it.q && it.q.topicoId ? st.topicos.find((x) => x.id === it.q.topicoId) : null;
         const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null;
         const k = d ? d.id : "_sem";
-        if (!porDisc[k]) porDisc[k] = { nome: d ? d.nome : "Sem disciplina", total: 0, acertos: 0 };
+        if (!porDisc[k]) porDisc[k] = { ...(d ? { disciplinaId: d.id } : {}), nome: d ? d.nome : "Sem disciplina", total: 0, acertos: 0, erros: 0 };
         porDisc[k].total++;
         if (it.acertou) porDisc[k].acertos++;
+        else if (it.respondida) porDisc[k].erros++;
       }
       const respondidas = sim.resultado.respondidas;
       store.registrarSimulado({
@@ -1068,29 +1116,39 @@ function renderResultado(root, app, st, formato) {
     for (const it of r.itens) {
       const g = grupoDoTopico.get(it.q.topicoId);
       if (!g) continue;
-      if (!acc.has(g)) acc.set(g, { grupo: g, acertos: 0, total: 0 });
+      if (!acc.has(g)) acc.set(g, { grupo: g, acertos: 0, erros: 0, total: 0 });
       const x = acc.get(g);
       x.total += 1;
       if (it.acertou) x.acertos += 1;
+      else if (it.respondida) x.erros += 1;
     }
     if (!acc.size) return "";
+    // Auditoria externa (X3): com o desconto Cebraspe, o veredito usa a nota líquida, a mesma do número grande.
     const regra = (st.concurso && st.concurso.regra) || {};
     const grupos = [...acc.values()]
       .map((x) => {
-        const p = Math.round((x.acertos / x.total) * 100);
+        const p = Math.round(((cebraspeAtivo ? x.acertos - x.erros : x.acertos) / x.total) * 100);
         const min = store.minimoDoGrupo(x.grupo);
         return { ...x, pct: p, min, abaixo: min != null && p < min };
       })
       .sort((a, b) => a.grupo.localeCompare(b.grupo));
     if (!grupos.some((g) => g.min != null) && regra.minGeral == null) return "";
+    // D1: com pesos, o mínimo geral vale sobre a nota ponderada (dos grupos desta prova; líquida no Cebraspe).
+    const pond = store.ponderarGrupos(grupos);
+    const notaRegra = pond != null ? pond : cebraspeAtivo ? cebPctLiquido : aproveitamento;
     const reprovados = grupos.filter((g) => g.abaixo);
-    const geralAbaixo = regra.minGeral != null && aproveitamento < regra.minGeral;
+    const geralAbaixo = regra.minGeral != null && notaRegra < regra.minGeral;
     const passou = !reprovados.length && !geralAbaixo;
+    // Rodada 4 (Antigravity): com pesos e mínimo geral, o grupo que não caiu também deixa a nota ponderada incompleta.
+    const fora = store.gruposDisciplinas().filter((g) => !acc.has(g) && (store.minimoDoGrupo(g) != null || (pond != null && regra.minGeral != null)));
+    const rotNota = pond != null ? (cebraspeAtivo ? "nota líquida ponderada" : "nota ponderada") : cebraspeAtivo ? "nota líquida" : "média";
     const frase = reprovados.length
       ? `Por esta prova, você <b>não passaria</b>: ${reprovados.map((g) => esc(g.grupo)).join(", ")} ${reprovados.length === 1 ? "ficou" : "ficaram"} abaixo do mínimo.`
       : geralAbaixo
-      ? `Todos os grupos atingiram o mínimo, mas a média (${aproveitamento}%) ficou abaixo dos ${regra.minGeral}% exigidos.`
-      : `Por esta prova, você <b>passaria</b>: todos os grupos atingiram o mínimo${regra.minGeral != null ? ` e a média (${aproveitamento}%) alcançou os ${regra.minGeral}%` : ""}.`;
+      ? `Os grupos atingiram o mínimo, mas a ${rotNota} (${notaRegra}%) ficou abaixo dos ${regra.minGeral}% exigidos.`
+      : fora.length
+      ? `Nos grupos que caíram nesta prova, você atingiu o mínimo${regra.minGeral != null ? ` e a ${rotNota} (${notaRegra}%) alcançou os ${regra.minGeral}%` : ""}. Fora dela: ${fora.map((g) => esc(g)).join(", ")}.`
+      : `Por esta prova, você <b>passaria</b>: todos os grupos atingiram o mínimo${regra.minGeral != null ? ` e a ${rotNota} (${notaRegra}%) alcançou os ${regra.minGeral}%` : ""}.`;
     const linhas = grupos
       .map(
         (g) => `<li class="rg-linha ${g.min == null ? "" : g.abaixo ? "rg-abaixo" : "rg-ok"}">

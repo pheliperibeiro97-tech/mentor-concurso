@@ -22,6 +22,7 @@ import { icone } from "./icones.js";
 import { toast, confirmar, escolher, prenderFoco, fecharAnimado } from "./ui.js";
 import { segmentos, compactar, selecaoPdfNaPagina, trechoNaCamada, ancoraPdfNaCamada } from "./ancoras.js";
 import { textoVisivelDaPagina } from "./pdf-invisivel.js";
+import { marcarLeitorAberto } from "./leitor-estado.js";
 
 const CORES = { amarelo: "Importante", verde: "Entendi / revisar", vermelho: "Cai em prova" };
 const CHAVE_MODO = "mentor_leitor_modo_v1";
@@ -63,7 +64,8 @@ function avisarPdfNoOutroAparelho(docId) {
 }
 
 // `pagina` omitida (botão «Ler» dos Materiais): abre na última página lida neste aparelho.
-export async function abrirLeitor(app, docId, pagina = null) {
+// `grifos` (F74 E2, «Grifos e notas» do cartão do material): abre já na camada dos grifos.
+export async function abrirLeitor(app, docId, pagina = null, { grifos = false } = {}) {
   const { store } = app;
   // Outro material por cima do atual (Dossiê, gravação, Materiais): a nota não guardada do
   // leitor aberto passa pela mesma pergunta; «Continuar escrevendo» mantém o atual e não abre o novo.
@@ -84,7 +86,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
   if (!paginas.length) return toast(MSG_LEITOR.semTexto, "erro");
   const retomada = pagina == null ? ultimaPaginaLida(docId) : null;
   let idx = Math.max(0, paginas.findIndex((p) => p.n === (pagina == null ? retomada || paginas[0].n : pagina)));
-  if (retomada && idx > 0) setTimeout(() => toast(`Abri na pág. ${paginas[idx].n}, onde você parou.`, "ok"), 300);
+  if (retomada && idx > 0 && !grifos) setTimeout(() => toast(`Abri na pág. ${paginas[idx].n}, onde você parou.`, "ok"), 300);
   let aba = "texto"; // celular: "texto" (a página, em qualquer vista) | "notas"
   let reancorandoId = null;
   const temPdf = store.podeTerPdf(d);
@@ -94,6 +96,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
   let modo = "texto";
   try { if (temPdf && localStorage.getItem(CHAVE_MODO) === "pdf") modo = "pdf"; } catch (_) { /* sem armazenamento */ }
   let rascunho = ""; // nota da página em edição (sobrevive aos redesenhos)
+  let editandoNota = null; // F74 E3: id da nota do material sendo corrigida no campo (null = nota nova)
   // Zoom da vista PDF: «largura» (ajusta à janela), «pagina» (página inteira) ou «livre» (fator
   // sobre o tamanho real). Lembrado entre aberturas.
   let zoomModo = "largura", zoomFator = 1, zoomAtual = 1, rolagemRel = null;
@@ -132,6 +135,8 @@ export async function abrirLeitor(app, docId, pagina = null) {
 
   const pg = () => paginas[idx];
   const anots = () => store.anotacoesDoDoc(docId);
+  // Auditoria externa (X7): o botão conta grifos e notas (da página e as antigas ainda soltas).
+  const nMarcacoes = () => anots().length + store.notasDoMaterial(docId).length + store.notasAntigasDoMaterial(docId).length;
 
   function desenhar() {
     // Página nova (ou redesenho): a barra da seleção anterior some — nunca se gera/grifa de uma
@@ -146,6 +151,10 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const seg = segmentos(p.texto || "", loc);
     const textoHTML = seg.map((s) => (s.id ? `<mark class="ann cor-${esc(porId.get(s.id)?.cor || "amarelo")}" data-ann="${esc(s.id)}">${esc(s.texto)}</mark>` : esc(s.texto))).join("");
     const outras = anots().filter((a) => a.pagina !== p.n).sort((a, b) => a.pagina - b.pagina);
+    // F74 E3 (D-74a): as notas desta página ficam com o material (e as antigas, que estão em páginas
+    // do Caderno, aparecem aqui também, com a oferta de juntá-las ao material).
+    const notasPag = notasDoMaterial().filter((x) => x.pagina === p.n);
+    const nAntigas = store.notasAntigasDoMaterial(docId).length;
     // Lista enxuta: a citação (com a cor), o comentário discreto (cresce conforme se escreve) e
     // o «⋯», que abre o mesmo menu do clique no grifo.
     const item = (a) => `<li class="ann-item${a.estado === "revalidar" ? " ann-revalidar" : ""}" data-ann-item="${esc(a.id)}">
@@ -180,7 +189,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
         </span>
         <span class="leitor-abas" role="tablist">
           <button type="button" role="tab" aria-selected="${aba === "texto"}" class="${aba === "texto" ? "on" : ""}" data-aba="texto">Página</button>
-          <button type="button" role="tab" aria-selected="${aba === "notas"}" class="${aba === "notas" ? "on" : ""}" data-aba="notas">Notas (${daPagina.length})</button>
+          <button type="button" role="tab" aria-selected="${aba === "notas"}" class="${aba === "notas" ? "on" : ""}" data-aba="notas">Notas (${daPagina.length + notasPag.length})</button>
         </span>
         <button type="button" class="btn btn-ghost btn-sm leitor-cheia-btn" data-cheia aria-pressed="${cheia}" aria-label="${cheia ? "Sair da tela cheia" : "Tela cheia"}" data-tip="${cheia ? "Voltar à janela (Esc)" : "Tela cheia: o mesmo leitor, ocupando a tela toda"}" data-tip-pos="bottom">${icone(cheia ? "minimize" : "maximize")}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-fechar aria-label="Fechar">${icone("x")}</button>
@@ -191,7 +200,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
           : `<article class="leitor-texto" tabindex="0">${textoHTML || '<span class="muted">(página sem texto)</span>'}</article>`}
         <aside class="leitor-notas">
           <p class="small muted u-m-0">Selecione um trecho ${vistaPdf ? "sobre o PDF" : "do texto"} para grifar, anotar, gerar ou perguntar à IA. Clique num grifo para mudar ou apagar.</p>
-          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-ver-grifos data-tip="Só o que você grifou, página a página, com os comentários e as notas. Dá para filtrar por cor e imprimir." data-tip-pos="bottom">${icone("highlighter")} Grifos e notas${anots().length ? ` <span class="leitor-imp-n">${anots().length}</span>` : ""}</button>
+          <button type="button" class="btn btn-ghost btn-sm leitor-imp-grifos" data-ver-grifos data-tip="Só o que você grifou, página a página, com os comentários e as notas. Dá para filtrar por cor e imprimir." data-tip-pos="bottom">${icone("highlighter")} Grifos e notas${nMarcacoes() ? ` <span class="leitor-imp-n">${nMarcacoes()}</span>` : ""}</button>
           <details class="leitor-atalhos"${atalhosAbertos ? " open" : ""}><summary class="small muted">${icone("keyboard")} Atalhos do teclado</summary>
             <dl class="small">
               <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Página anterior / próxima</dd>
@@ -207,10 +216,13 @@ export async function abrirLeitor(app, docId, pagina = null) {
             </dl>
           </details>
           <ul class="ann-lista">${daPagina.map(item).join("") || ""}</ul>
-          <label class="small u-mt-8 leitor-nota-rot"><b>Nota</b> sobre esta página <span class="muted">(fica no Caderno, em <b>Caixa de entrada</b>, ligada ao tópico da página)</span>
+          ${notasPag.length ? `<ul class="nota-pag-lista" aria-label="Notas desta página">${notasPag.map((x) => `<li class="nota-pag-item${editandoNota === x.id ? " is-editando" : ""}"><div class="nota-pag-txt">${corpoNota(x)}</div>
+              <div class="nota-pag-acoes">${x.antiga ? `<span class="small muted">numa página do Caderno</span>` : `<button type="button" class="lnk" data-nota-editar="${esc(x.id)}">Corrigir</button><button type="button" class="lnk lnk-danger" data-nota-apagar="${esc(x.id)}">Apagar</button>`}</div></li>`).join("")}</ul>` : ""}
+          ${nAntigas ? `<div class="leitor-antigas small">${icone("info")}<span>${nAntigas === 1 ? "1 nota antiga deste material está numa página solta" : `${nAntigas} notas antigas deste material estão em páginas soltas`} do Caderno.</span> <button type="button" class="lnk" data-juntar-notas>Juntar ao material</button></div>` : ""}
+          <label class="small u-mt-8 leitor-nota-rot"><b>${editandoNota ? "Corrigir a nota" : "Nota"}</b> sobre esta página <span class="muted">(fica com o material, em <b>Grifos e notas</b>; dá para levar ao Caderno)</span>
             <textarea class="input leitor-nota-pag" rows="3" placeholder="Ex.: o prazo da apelação conta em dias úteis">${esc(rascunho)}</textarea></label>
-          <button type="button" class="btn btn-soft btn-sm u-mt-4" data-nota-pagina>Guardar nota</button>
-          ${outras.length ? `<details class="u-mt-8"><summary class="small">Anotações em outras páginas (${outras.length})</summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> “${esc(a.citacao.slice(0, 90))}”${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
+          <div class="leitor-nota-bts"><button type="button" class="btn btn-soft btn-sm u-mt-4" data-nota-pagina>${editandoNota ? "Guardar a correção" : "Guardar nota"}</button>${editandoNota ? `<button type="button" class="btn btn-ghost btn-sm u-mt-4" data-nota-cancelar>Cancelar</button>` : ""}</div>
+          ${outras.length ? `<details class="u-mt-8 ann-outras"><summary class="small">Anotações em outras páginas (${outras.length})<span class="est-chev" aria-hidden="true">${icone("chevron-down")}</span></summary><ul class="ann-lista">${outras.map((a) => `<li class="small"><button type="button" class="lnk" data-ir-pag="${a.pagina}">pág. ${a.pagina}</button> “${esc(a.citacao.slice(0, 90))}”${a.nota ? ` · ${esc(a.nota.slice(0, 80))}` : ""}</li>`).join("")}</ul></details>` : ""}
         </aside>
       </div>`;
     // O redesenho tira do DOM o que tinha o foco (o foco cai no <body>): devolve à página. Sem isso
@@ -436,17 +448,15 @@ export async function abrirLeitor(app, docId, pagina = null) {
   }
   // Notas de página escritas neste leitor (ficam no Caderno). As novas levam o material e a página;
   // as antigas são reconhecidas pelo título «<material> (pág. N)», que é como sempre foram gravadas.
+  // F74 E3: as notas do material (store.notasMaterial) e as antigas, que ainda estão em páginas do
+  // Caderno (store.notasAntigasDoMaterial), numa lista só: { id, pagina, texto } ou { id, pagina, html, antiga }.
   function notasDoMaterial() {
-    const prefixo = `${d.titulo} (pág. `;
-    return (store.get().resumos || []).map((r) => {
-      const o = r.origem || {};
-      if (o.tipo !== "nota-rapida") return null;
-      if (o.docId) return o.docId === docId ? { r, pagina: Number(o.pagina) || null } : null;
-      if (o.tela !== "leitor" || !String(r.titulo || "").startsWith(prefixo)) return null;
-      const m = String(r.titulo).slice(prefixo.length).match(/^(\d+)\)$/);
-      return m ? { r, pagina: Number(m[1]) } : null;
-    }).filter(Boolean);
+    return [
+      ...store.notasDoMaterial(docId).map((n) => ({ id: n.id, pagina: n.pagina, texto: n.texto })),
+      ...store.notasAntigasDoMaterial(docId).map(({ r, pagina }) => ({ id: r.id, pagina, html: r.conteudoHTML || "", antiga: true })),
+    ];
   }
+  const corpoNota = (x, san = sanitizar) => (x.antiga ? (san ? san(x.html) : esc(String(x.html).replace(/<[^>]+>/g, " "))) : String(x.texto || "").split(/\n{2,}/).map((t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`).join(""));
   // GRIFOS E NOTAS (v0.27b; pedido do usuário: «há como visualizar apenas grifos e comentários e
   // notas?»). Uma camada sobre o leitor com só o que o aluno marcou, página a página: o trecho na cor
   // do grifo, o comentário e a nota da página. Filtra por cor, mostra ou esconde comentários e notas,
@@ -470,7 +480,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     for (const a of grifos) da(a.pagina).grifos.push(a);
     // Com uma cor escolhida, a nota de página só vem junto dos grifos daquela cor: uma página sem
     // grifo «cai em prova» não entra num filtro «só os que caem em prova».
-    if (comNotas) for (const x of notasDoMaterial()) if (cor === "todas" || porPagina.has(x.pagina || 0)) da(x.pagina || 0).notas.push(x.r);
+    if (comNotas) for (const x of notasDoMaterial()) if (cor === "todas" || porPagina.has(x.pagina || 0)) da(x.pagina || 0).notas.push(x);
     const paginasG = [...porPagina.entries()].sort((a, b) => (a[0] || 1e9) - (b[0] || 1e9));
     paginasG.forEach(([, g]) => g.grifos.sort(ordemNaPagina));
     return paginasG;
@@ -513,11 +523,12 @@ export async function abrirLeitor(app, docId, pagina = null) {
               <p class="lr-cit">${esc(a.citacao)}</p>
               ${comNotas && (a.nota || "").trim() ? `<p class="lr-com"><b>Comentário:</b> ${esc(a.nota.trim())}</p>` : ""}
             </article>`).join("")}
-          ${g.notas.map((r) => `<article class="lr-nota"><span class="lr-rot">Nota da página</span><div class="lr-nota-corpo">${sanitizar(r.conteudoHTML || "")}</div></article>`).join("")}
+          ${g.notas.map((x) => `<article class="lr-nota"><span class="lr-rot">Nota da página</span><div class="lr-nota-corpo">${corpoNota(x)}</div></article>`).join("")}
         </section>`).join("");
     camadaG.innerHTML = `
       <header class="lr-topo">
         <div class="lr-tit"><h2>Grifos e notas</h2><span class="small muted">${todas.length} ${todas.length === 1 ? "grifo" : "grifos"} · ${nNotas} ${nNotas === 1 ? "nota" : "notas"} de página</span></div>
+        <button type="button" class="btn btn-soft btn-sm lr-levar" data-lr-levar aria-label="Levar ao Caderno" ${vazio ? "disabled" : ""} data-tip="${store.paginaCadernoDoMaterial(docId) ? "Atualiza o bloco de grifos na página deste material no Caderno (ou escolha outra)." : "Põe o que está à vista numa página do Caderno: a deste material, outra que já existe ou uma nova."}" data-tip-pos="bottom">${icone("notebook-pen")} <span>Levar ao Caderno</span></button>
         <button type="button" class="btn btn-primary btn-sm lr-imprimir" data-lr-imprimir ${vazio ? "disabled" : ""}${cor === "todas" ? "" : ` aria-label="Imprimir ${IMPRIMIR_SO[cor]}" title="Imprimir ${IMPRIMIR_SO[cor]}"`}>${icone("printer")} <span>Imprimir${cor === "todas" ? "" : `<span class="lr-imprimir-so"> ${IMPRIMIR_SO[cor]}</span>`}</span></button>
         <button type="button" class="btn btn-ghost btn-sm" data-lr-fechar aria-label="Voltar à leitura" title="Voltar à leitura (Esc)">${icone("x")}</button>
       </header>
@@ -528,6 +539,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
         </div>
         <button type="button" class="lr-chave" role="switch" aria-checked="${comNotas}" data-lr-notas><span class="lr-trilho" aria-hidden="true"><i></i></span>Comentários e notas</button>
       </div>
+      ${store.notasAntigasDoMaterial(docId).length ? `<div class="leitor-antigas lr-antigas small">${icone("info")}<span>${store.notasAntigasDoMaterial(docId).length === 1 ? "1 nota antiga deste material está numa página solta" : `${store.notasAntigasDoMaterial(docId).length} notas antigas deste material estão em páginas soltas`} do Caderno. Elas já aparecem aqui.</span> <button type="button" class="lnk" data-juntar-notas>Juntar ao material</button></div>` : ""}
       <div class="lr-lista" tabindex="0" aria-label="Grifos por página">${lista}</div>`;
   }
   camadaG.addEventListener("click", (e) => {
@@ -535,6 +547,8 @@ export async function abrirLeitor(app, docId, pagina = null) {
     if (!t || t.disabled) return;
     if (t.hasAttribute("data-lr-fechar")) return fecharGrifos(true);
     if (t.hasAttribute("data-lr-imprimir")) return imprimirGrifos();
+    if (t.hasAttribute("data-lr-levar")) return levarAoCaderno(t);
+    if (t.hasAttribute("data-juntar-notas")) return juntarAntigas();
     if (t.dataset.lrCor) { vistaGrifos.cor = t.dataset.lrCor; pintarGrifos(); camadaG.querySelector(`[data-lr-cor="${t.dataset.lrCor}"]`)?.focus({ preventScroll: true }); return; }
     if (t.hasAttribute("data-lr-notas")) { vistaGrifos.notas = !vistaGrifos.notas; pintarGrifos(); camadaG.querySelector("[data-lr-notas]")?.focus({ preventScroll: true }); return; }
     if (t.dataset.lrIr) {
@@ -565,7 +579,11 @@ export async function abrirLeitor(app, docId, pagina = null) {
   });
   // Se o foco escapar mesmo assim (clique fora, programa externo), volta para a janela.
   const prenderFocoG = (e) => {
-    if (grifosAbertos() && !camadaG.contains(e.target)) (focaveisG()[0] || camadaG).focus({ preventScroll: true });
+    if (!grifosAbertos() || camadaG.contains(e.target)) return;
+    // Uma janela do app por cima («Levar ao Caderno» pergunta o destino) não é foco fugindo.
+    const outra = e.target.closest && e.target.closest(".modal-overlay");
+    if (outra && outra !== ov) return;
+    (focaveisG()[0] || camadaG).focus({ preventScroll: true });
   };
   document.addEventListener("focusin", prenderFocoG);
   // Setas dentro do grupo de cores (padrão de botões de opção).
@@ -577,6 +595,80 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const prox = chips[(i + (e.key === "ArrowRight" ? 1 : -1) + chips.length) % chips.length];
     if (prox) { e.preventDefault(); prox.click(); }
   });
+  // F74 E3 (D-74b, D-74d): «Levar ao Caderno» o que está à vista (o filtro da janela vale). Destinos: a
+  // página deste material (atualiza só o bloco), uma página que já existe ou uma página nova.
+  async function levarAoCaderno(botao) {
+    if (!vistaGrifos) return;
+    const st = store.get();
+    const vinc = store.paginaCadernoDoMaterial(docId);
+    const rVinc = vinc && st.resumos.find((r) => r.id === vinc);
+    const nomeCad = (id) => (store.cadernos().find((c) => c.id === id) || {}).nome || "Sem caderno";
+    const opcoes = [
+      ...(rVinc ? [{ value: "vinc", label: `A página deste material: “${rVinc.titulo}”`, desc: `Em ${nomeCad(rVinc.cadernoId)}. O bloco de grifos é refeito; o resto da página fica como está.`, ico: "refresh-cw", cls: "btn-soft" }] : []),
+      { value: "existente", label: "Uma página que já existe…", desc: "Escolha a página; o bloco entra no fim dela (ou é refeito, se já estiver lá).", ico: "file-text" },
+      { value: "nova", label: "Uma página nova…", desc: "Escolha o caderno; a página nasce com o bloco e fica sendo a página deste material.", ico: "file-plus" },
+    ];
+    const op = await escolher("Levar ao Caderno: para onde?", opcoes, { lista: true, semBusca: true });
+    if (!op) return;
+    let destino = null;
+    if (op === "vinc") destino = { resumoId: vinc };
+    else if (op === "existente") {
+      const paginasCad = [...st.resumos].sort((a, b) => String(b.editadoEm || b.data || "").localeCompare(String(a.editadoEm || a.data || "")));
+      if (!paginasCad.length) return toast("O Caderno ainda não tem páginas. Escolha “Uma página nova”.", "erro");
+      const id = await escolher("Em qual página?", paginasCad.map((r) => ({ value: r.id, label: r.titulo, desc: nomeCad(r.cadernoId) })), { lista: true });
+      if (!id) return;
+      destino = { resumoId: id };
+    } else {
+      // Padrão: o caderno onde o aluno mais guardou páginas dos tópicos deste material; senão, a Caixa de entrada.
+      const tops = new Set([d.topicoId, ...(d.topicoIds || [])].filter(Boolean));
+      const conta = new Map();
+      for (const r of st.resumos) if (r.cadernoId && tops.has(r.topicoId)) conta.set(r.cadernoId, (conta.get(r.cadernoId) || 0) + 1);
+      const sugerido = [...conta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || store.garantirCaixaEntrada().id;
+      const cads = [...store.cadernos()].sort((a, b) => (a.id === sugerido ? -1 : b.id === sugerido ? 1 : a.entrada ? -1 : b.entrada ? 1 : a.nome.localeCompare(b.nome, "pt")));
+      const id = await escolher("Página nova em qual caderno?", cads.map((c) => ({ value: c.id, label: c.nome, desc: c.id === sugerido ? (conta.size ? "Onde você mais guardou páginas destes tópicos" : "Padrão") : "", cls: c.id === sugerido ? "btn-soft" : "" })), { lista: true });
+      if (!id) return;
+      destino = { cadernoId: id };
+    }
+    salvarComentarios();
+    const quando = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    const r = store.levarGrifosAoCaderno(docId, { destino, filtro: { cor: vistaGrifos.cor, comNotas: vistaGrifos.notas }, quando });
+    if (!r) return toast("Não consegui pôr os grifos na página.", "erro");
+    const pagina = store.get().resumos.find((x) => x.id === r.resumoId);
+    const oQue = [r.grifos ? `${r.grifos} ${r.grifos === 1 ? "grifo" : "grifos"}` : "", r.notas ? `${r.notas} ${r.notas === 1 ? "nota" : "notas"}` : ""].filter(Boolean).join(" e ") || "O bloco";
+    pintarGrifos();
+    camadaG.querySelector("[data-lr-levar]")?.focus({ preventScroll: true });
+    const plural = (r.grifos || 0) + (r.notas || 0) > 1;
+    toast(`${oQue} ${r.trocou ? (plural ? "atualizados no" : "atualizado no") : (plural ? "levados ao" : "levado ao")} Caderno, em “${pagina ? pagina.titulo : "página"}”.`, "ok", {
+      acaoLabel: "Abrir a página",
+      onAcao: async () => { if (await fechar()) app.navigate("resumos", { abrirPagina: r.resumoId }); },
+    });
+  }
+  // Migração opcional (F74 E3): as notas antigas viram notas do material. Nada se apaga sem pergunta.
+  async function juntarAntigas() {
+    const antigas = store.notasAntigasDoMaterial(docId);
+    if (!antigas.length) return;
+    const n = antigas.length;
+    const ok = await confirmar(`Juntar ${n === 1 ? "a nota antiga" : `as ${n} notas antigas`} de “${d.titulo}” ao material? ${n === 1 ? "Ela passa" : "Elas passam"} a ficar com o material, em Grifos e notas, e dá para levar ao Caderno numa página só. ${n === 1 ? "A página antiga continua" : "As páginas antigas continuam"} no Caderno até você decidir.`, { perigo: false, ok: "Juntar" });
+    if (!ok) return;
+    const r = store.juntarNotasAntigas(docId);
+    if (caixa.isConnected && !grifosAbertos()) desenhar();
+    if (grifosAbertos()) pintarGrifos();
+    // Auditoria F74 (defeito 4): só oferece apagar as páginas intactas, com Desfazer; as editadas, grifadas ou
+    // formatadas ficam no Caderno (só o texto puro foi para a nota), e a pergunta diz isso.
+    const apagaveis = r.paginas.filter((id) => store.paginaAntigaApagavel(id));
+    const ficam = r.paginas.length - apagaveis.length;
+    const juntou = r.n === 1 ? "Nota juntada ao material." : `${r.n} notas juntadas ao material.`;
+    if (!apagaveis.length) {
+      toast(`${juntou} ${r.n === 1 ? "A página antiga continua" : "As páginas antigas continuam"} no Caderno${ficam ? " (têm edição, grifo ou formatação que a nota não leva)" : ""}.`, "ok");
+      return;
+    }
+    const aviso = ficam ? ` ${ficam === 1 ? "Uma página fica" : `${ficam} páginas ficam`}, porque ${ficam === 1 ? "tem" : "têm"} edição, grifo ou formatação que a nota não leva.` : "";
+    const apagar = await confirmar(`${juntou} Apagar ${apagaveis.length === 1 ? "a página solta" : `as ${apagaveis.length} páginas soltas`} do Caderno? O texto já está no material.${aviso}`, { perigo: true, ok: apagaveis.length === 1 ? "Apagar a página" : "Apagar as páginas" });
+    if (apagar) {
+      const desfazer = store.removerPaginasAntigas(apagaveis);
+      toast(apagaveis.length === 1 ? "Página solta apagada." : `${apagaveis.length} páginas soltas apagadas.`, "ok", { duracao: 10000, acaoLabel: "Desfazer", onAcao: () => { store.restaurarPaginasAntigas(desfazer); toast(apagaveis.length === 1 ? "A página voltou ao Caderno." : "As páginas voltaram ao Caderno."); } });
+    } else toast(r.n === 1 ? "A página antiga continua no Caderno." : "As páginas antigas continuam no Caderno.", "ok");
+  }
   async function imprimirGrifos() {
     if (!vistaGrifos) return;
     const comNotas = vistaGrifos.notas;
@@ -586,7 +678,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     const paginasHTML = paginasG.map(([n, g]) => `
       <section class="pag"><h2>${n ? `Página ${n}` : "Notas sem página"}</h2>
         ${g.grifos.map((a) => `<div class="grifo ${esc(a.cor)}"><span class="rot">${esc(CORES[a.cor] || a.cor)}</span><p class="cit">${esc(a.citacao)}</p>${comNotas && (a.nota || "").trim() ? `<p class="com"><b>Comentário:</b> ${esc(a.nota.trim())}</p>` : ""}</div>`).join("")}
-        ${g.notas.map((r) => `<div class="nota"><span class="rot">Nota da página</span>${sanitize(r.conteudoHTML || "")}</div>`).join("")}
+        ${g.notas.map((x) => `<div class="nota"><span class="rot">Nota da página</span>${corpoNota(x, sanitize)}</div>`).join("")}
       </section>`).join("");
     const filtroTxt = vistaGrifos.cor === "todas" ? "" : ` · só ${FILTRO_COR[vistaGrifos.cor].toLowerCase()}`;
     const quando = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -1011,11 +1103,13 @@ export async function abrirLeitor(app, docId, pagina = null) {
   function guardarNota() {
     const texto = rascunho.trim();
     if (!texto) { toast("Escreva a nota.", "erro"); return false; }
-    store.addNotaRapida({ texto: `${d.titulo} (pág. ${pg().n})\n${texto}`, topicoId: store.topicoDaPagina(d, pg().n), tela: "leitor", docId, pagina: pg().n });
-    rascunho = "";
-    const ta = caixa.querySelector(".leitor-nota-pag");
-    if (ta) ta.value = "";
-    toast("Nota guardada no Caderno, em Caixa de entrada.", "ok");
+    // F74 E3 (D-74a): a nota é do material (não cria página no Caderno).
+    if (editandoNota) store.editarNotaMaterial(editandoNota, texto);
+    else store.addNotaMaterial({ docId, pagina: pg().n, texto });
+    const corrigiu = !!editandoNota;
+    rascunho = ""; editandoNota = null;
+    toast(corrigiu ? "Nota corrigida." : "Nota guardada com o material. Ela aparece em Grifos e notas.", "ok");
+    if (caixa.isConnected) desenhar();
     return true;
   }
   // Antes de sair da página (ou fechar): nota escrita e não guardada → pergunta.
@@ -1109,6 +1203,24 @@ export async function abrirLeitor(app, docId, pagina = null) {
     // Clique num grifo do texto: o mesmo menu do grifo (sem atrapalhar quem está selecionando).
     if (t.matches("mark[data-ann]")) { if (window.getSelection().isCollapsed && !reancorandoId) abrirMenuGrifo(t.dataset.ann, e.clientX, e.clientY); return; }
     if (t.matches("[data-nota-pagina]")) guardarNota();
+    if (t.matches("[data-nota-cancelar]")) { editandoNota = null; rascunho = ""; return desenhar(); }
+    if (t.dataset.notaEditar) {
+      const n = store.notasDoMaterial(docId).find((x) => x.id === t.dataset.notaEditar);
+      if (!n) return;
+      if (rascunho.trim() && rascunho.trim() !== n.texto && !(await confirmar("Trocar o texto que está no campo pela nota a corrigir? O que está escrito no campo se perde.", { ok: "Trocar" }))) return;
+      editandoNota = n.id; rascunho = n.texto; desenhar();
+      const ta = caixa.querySelector(".leitor-nota-pag"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      return;
+    }
+    if (t.dataset.notaApagar) {
+      if (!(await confirmar("Apagar esta nota da página?", { ok: "Apagar" }))) return;
+      const n = store.removerNotaMaterial(t.dataset.notaApagar);
+      if (editandoNota === t.dataset.notaApagar) { editandoNota = null; rascunho = ""; }
+      desenhar();
+      if (n) toast("Nota apagada.", "ok", { acaoLabel: "Desfazer", onAcao: () => { store.restaurarNotaMaterial(n); if (caixa.isConnected) desenhar(); } });
+      return;
+    }
+    if (t.hasAttribute("data-juntar-notas")) return juntarAntigas();
   });
   // Comentário: grava ao sair do campo.
   caixa.addEventListener("change", (e) => { const id = e.target.dataset && e.target.dataset.nota; if (id) store.editarAnotacao(id, { nota: e.target.value }); });
@@ -1217,7 +1329,7 @@ export async function abrirLeitor(app, docId, pagina = null) {
     fecharAnimado(ov);
     window.removeEventListener("beforeunload", aoSairDaJanela);
     tirarGuardaDeSaida();
-    if (aberto && aberto.fechar === fechar) aberto = null;
+    if (aberto && aberto.fechar === fechar) { aberto = null; marcarLeitorAberto(null); }
     return true;
   }
   // Fechar a janela ou recarregar a página com nota escrita: o navegador pede confirmação.
@@ -1226,6 +1338,8 @@ export async function abrirLeitor(app, docId, pagina = null) {
   // App de computador: o X da janela passa por aqui antes de gravar e encerrar (ver saida.js).
   const tirarGuardaDeSaida = registrarGuardaDeSaida(() => podeSairDaPagina());
   aberto = { fechar };
+  marcarLeitorAberto(() => ({ docId, pagina: pg().n, titulo: d.titulo, guardarNota: (texto) => { const n = store.addNotaMaterial({ docId, pagina: pg().n, texto }); if (n && caixa.isConnected && !grifosAbertos()) desenhar(); return n; } }));
   desenhar();
+  if (grifos) abrirGrifos(null);
   return aberto;
 }

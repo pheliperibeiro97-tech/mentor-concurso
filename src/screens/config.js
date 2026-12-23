@@ -3,7 +3,8 @@
 // (inclusive quando uma sincronização termina), e um bloco montado à mão sumia sozinho.
 let senhaVisivel = false;
 let codigoVisivel = false; // código do cofre (Onda 4), oculto até pedir
-import { dicaInfo, bindActions, toast, header, confirmar, ligarDropZone, escolher, abrirAjudaSenha } from "../ui.js";
+import { dicaInfo, bindActions, toast, header, confirmar, ligarDropZone, escolher, campoEscolhaHTML, abrirAjudaSenha } from "../ui.js";
+import { abrirDadosConcurso, resumoRegra } from "./concurso-dados.js";
 import { pesoTexto, encolheriaTexto, guardarCopiaObrigatoria, montarCopiaProtegida, dispositivoId } from "../sync.js";
 import { analisarRestauracao } from "../restauracao.js";
 import { baixarRelatorio, compartilharRelatorio, EMAIL_SUPORTE, APP_VERSION } from "../erro-log.js";
@@ -65,19 +66,9 @@ function cartaoCotaIA(cfg) {
     .map((x) => ({ ...x, quem: rotuloChave(x.chave) }))
     .filter((x) => x.quem)
     .map((x) => `<li>${esc(nomeModelo(x.modelo))} · ${x.quem}: ${x.motivo === "404" ? "não disponível para esta chave" : x.web || x.motivo === "pesquisa" ? "pesquisa na web sem cota" : "cota de hoje usada"} <span class="muted">(${x.motivo === "404" ? `tento de novo em ${esc(dia(x.ate))}` : `volta em ${esc(hora(x.ate))}`})</span></li>`);
-  return `<section class="card">
-    <h3>${icone("gauge")} Cota da IA ${dicaInfo(`Limites do plano grátis do Google AI Studio, por chave e por modelo. O Mentor espaça os pedidos para caber no limite por minuto e, quando um modelo acaba no dia, usa a outra chave ou o modelo seguinte.`)}</h3>
-    <p class="small u-m-0">O Mentor escolhe a IA por tarefa. O que pede raciocínio (gerar e revisar questões e flashcards, corrigir discursivas, comentar e conversar sobre a questão, comentar o simulado, analisar o progresso) começa no <b>Gemini 3 Flash</b>; quando a cota dele acaba no dia, passa sozinho ao <b>3.5 Flash Lite</b> com raciocínio alto. O resto começa no <b>Gemini 3.1 Flash Lite</b>. O limite por minuto ele espera sozinho; a cota do dia volta por volta das 5h (horário de Brasília).</p>
-    ${itens.length ? `<p class="small u-mt-8 u-m-0"><b>Esgotado hoje neste aparelho:</b></p><ul class="small u-m-0">${itens.join("")}</ul>` : `<p class="muted small u-mt-8 u-m-0">Nada esgotado hoje neste aparelho.</p>`}
-    <label class="u-mt-8">Sua chave do Gemini
-      <select id="cfg-ia-plano">
-        <option value="" ${!planoAtual(cfg) ? "selected" : ""}>Não informado</option>
-        <option value="gratuito" ${planoAtual(cfg) === "gratuito" ? "selected" : ""}>Gratuita (Google AI Studio): sem cobrança, o Google pode usar os dados, cota diária</option>
-        <option value="pago" ${planoAtual(cfg) === "pago" ? "selected" : ""}>Paga (faturamento ativo): o Google não usa os dados para treino</option>
-      </select>
-    </label>
-    <p class="muted small u-m-0">O app funciona com as duas. Na gratuita, funções que mandam muitos pedidos (como a transcrição de aulas) vão mais devagar para caber na cota.</p>
-  </section>`;
+  const infoCota = "Limites do plano grátis do Google AI Studio, por chave e por modelo. O Mentor escolhe a IA por tarefa: o que pede raciocínio (gerar e revisar questões e flashcards, corrigir discursivas, comentar e conversar sobre a questão, comentar o simulado, analisar o progresso) começa no Gemini 3 Flash e, quando a cota dele acaba no dia, passa sozinho ao 3.5 Flash Lite com raciocínio alto. O resto começa no Gemini 3.1 Flash Lite. O limite por minuto ele espera sozinho; a cota do dia volta por volta das 5h (horário de Brasília).";
+  return grupoCfg(`Cota da IA ${dicaInfo(infoCota, { assunto: "a cota da IA", pos: "baixo" })}`,
+    linha({ rot: "Esgotado hoje neste aparelho", frase: itens.length ? "" : "Nada esgotado hoje.", ctrl: "", largo: true }).replace("</span></div>", `</span>${itens.length ? `<ul class="small u-m-0 cfg-cota-lista">${itens.join("")}</ul>` : ""}</div>`));
 }
 
 // ---- PDFs dos materiais neste computador (só desktop) -------------------------------------
@@ -97,9 +88,7 @@ function cartaoPdfsNoComputador(store) {
   if (!store.podeVincularArquivo()) return "";
   if (!store.get().documentos.some((d) => d.caminhoOriginal && /\.pdf$/i.test(d.caminhoOriginal))) return "";
   const pastas = store.raizesMateriais();
-  return `<section class="card" id="cfg-pdfs-pc">
-    <h3>${icone("folder-open")} PDFs dos materiais neste computador</h3>
-    <p class="muted small">Para ler e grifar o PDF, o Mentor precisa achar o arquivo original aqui. Indique a pasta onde estão os seus materiais (OneDrive, disco…). Vale só para <b>este computador</b>: em outro, você indica a pasta de lá e um não atrapalha o outro.</p>
+  return `<h3 class="cfg-grp-tit">PDFs dos materiais neste computador ${dicaInfo("Para ler e grifar o PDF, o Mentor precisa achar o arquivo original aqui. Indique a pasta onde estão os seus materiais (OneDrive, disco…). Vale só para este computador: em outro, você indica a pasta de lá e um não atrapalha o outro. Se os arquivos estão no OneDrive, marque a pasta como “Sempre manter neste dispositivo” para abrirem na hora e sem internet.", { assunto: "as pastas dos PDFs", pos: "baixo" })}</h3><section class="card cfg-grp cfg-pdfs" id="cfg-pdfs-pc">
     <p class="small u-m-0" id="cfg-pdfs-status" role="status">Conferindo os arquivos…</p>
     ${pastas.length ? `<ul class="cfg-pastas">${pastas.map((x) => `<li><span class="cfg-pasta-nome" title="${esc(x)}">${icone("folder")}<span class="cfg-pasta-txt"><bdi>${esc(x)}</bdi></span></span><button type="button" class="btn btn-ghost btn-sm" data-action="remover-pasta-materiais" data-pasta="${esc(x)}" aria-label="Remover a pasta ${esc(x)}">${icone("x")}</button></li>`).join("")}</ul>` : ""}
     <div class="form-acoes u-mt-8">
@@ -107,7 +96,6 @@ function cartaoPdfsNoComputador(store) {
       <button type="button" class="btn btn-ghost btn-sm" data-action="reencontrar-pdfs" ${pastas.length ? "" : "disabled"} data-tip="${pastas.length ? "Procura nas pastas acima os PDFs que ainda não foram encontrados, pelo nome do arquivo." : "Adicione uma pasta de materiais primeiro."}">${icone("search")} Reencontrar os PDFs</button>
     </div>
     <div id="cfg-pdfs-resultado" class="small u-mt-8" role="status">${resultadoReencontroHTML()}</div>
-    <p class="muted small u-mt-8 u-m-0">Dica: se os arquivos estão no OneDrive, marque a pasta como <b>Sempre manter neste dispositivo</b> para abrirem na hora e sem internet.</p>
   </section>`;
 }
 
@@ -120,16 +108,14 @@ function cartaoClassificacao(store) {
   if (!total) return "";
   const pct = (n) => Math.round((n / total) * 100) + "%";
   const mentor = e.mentor ? `o Mentor classificou sozinho <b>${e.mentor}</b> (${pct(e.mentor)}), e você mudou <b>${e.mentorCorrigido}</b> dessas depois (${Math.round((e.mentorCorrigido / e.mentor) * 100)}%).` : "o Mentor ainda não classificou nenhum sozinho.";
-  return `<section class="card">
-    <h3>${icone("tag")} Classificação automática</h3>
-    <p class="small u-m-0">De ${total} ${total === 1 ? "item classificado" : "itens classificados"} desde 29/11/2026: ${mentor} Você escolheu entre as sugestões dele em <b>${e.sugestao}</b>, na lista completa em <b>${e.usuario}</b>, e <b>${e.contexto}</b> vieram do lugar de origem (tópico aberto, material, importação).</p>
-    <p class="muted small u-mt-4 u-m-0">Se a parte corrigida passar de 1 em 5, o Mentor deveria perguntar mais antes de aplicar.</p>
-  </section>`;
+  return grupoCfg("Classificação automática",
+    linha({ rot: "Quem classificou os seus itens", frase: `De ${total} ${total === 1 ? "item classificado" : "itens classificados"} desde 29/11/2026: ${mentor}`, info: `${semTagsMod(mentor)} Você escolheu entre as sugestões dele em ${e.sugestao}, na lista completa em ${e.usuario}, e ${e.contexto} vieram do lugar de origem (tópico aberto, material, importação). Se a parte corrigida passar de 1 em 5, o Mentor deveria perguntar mais antes de aplicar.`, assunto: "a classificação automática" }));
 }
+const semTagsMod = (h) => String(h || "").replace(/<[^>]+>/g, "");
 
 // ---- Conflitos da mesclagem (Onda 1) -------------------------------------------------------
 // Nome legível de um caminho de conflito ("perfis/p1.resumos/r1.html" → "Resumos › Contratos").
-const NOMES_COLECAO = { questoes: "Questões", resumos: "Páginas do Caderno", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
+const NOMES_COLECAO = { notasMaterial: "Notas dos materiais", questoes: "Questões", resumos: "Páginas do Caderno", flashcards: "Flashcards", topicos: "Tópicos", disciplinas: "Disciplinas", sessoes: "Sessões", documentos: "Materiais", aulas: "Aulas", missoes: "Missões", revisoes: "Revisões", tentativas: "Tentativas", errosManuais: "Erros", mapasMentais: "Mapas mentais", redacoes: "Redações", indicacoes: "Lei seca", notas: "Notas", config: "Configurações" };
 function descreverCaminho(st, caminho) {
   const partes = [];
   let alvo = st;
@@ -211,11 +197,6 @@ function haQuanto(iso) {
 
 // Aba ativa das Configurações (persiste entre re-renders desta sessão).
 let abaCfg = "estudo";
-// O autosave re-renderiza a tela, e <details open> volta ao default no HTML novo. Sem
-// guardar isto, o painel FECHAVA no meio da digitação (e levava o foco junto): dava para
-// digitar o "3" de "30" e ver o campo sumir. Mesmo padrão dos outros estados de abertura
-// do app (filtros, alias do dossiê).
-let regraAberta = false;
 
 // Texto de ajuda por provedor (onde pegar a chave grátis).
 const AJUDA_IA = {
@@ -223,6 +204,18 @@ const AJUDA_IA = {
   offline: "Sem IA: o núcleo do app funciona, mas a geração de questões/flashcards, o comentário de erros, a correção de mérito e o chat elaborado ficam bloqueados.",
 };
 
+// ---- Linhas de ajuste (F74 E7) -----------------------------------------------------------------
+// Rótulo e frase curta à esquerda, controle à direita; o detalhe vai no «i» (`dicaInfo`).
+// `largo`: o controle é grande (grade de dias, paleta) e desce para baixo do texto.
+// `tag: "label"` + `para`: a linha inteira alterna a chave ligada ao `id`.
+function linha({ rot, rotId = "", frase = "", info = "", assunto = "", ctrl = "", largo = false, tag = "div", para = "" }) {
+  const abre = tag === "label" ? `<label class="cfg-lin${largo ? " cfg-lin-largo" : ""}" for="${esc(para)}">` : `<div class="cfg-lin${largo ? " cfg-lin-largo" : ""}">`;
+  return `${abre}<span class="cfg-lin-txt"><span class="cfg-lin-rot">${rotId ? `<span id="${esc(rotId)}">${rot}</span>` : rot}${info ? " " + dicaInfo(info, { assunto, pos: "baixo" }) : ""}</span>${frase ? `<span class="cfg-lin-frase">${frase}</span>` : ""}</span>${ctrl ? `<span class="cfg-lin-ctrl">${ctrl}</span>` : ""}${tag === "label" ? "</label>" : "</div>"}`;
+}
+// Interruptor do app (input de verdade, desenhado pelo CSS `.cfg-sw`): mantém teclado, foco e leitor de tela.
+const chave = (id, on, rot, extra = "") => `<input id="${id}" type="checkbox" class="cfg-sw" role="switch" aria-label="${esc(rot)}" ${on ? "checked" : ""} ${extra} />`;
+const linhaChk = (id, on, rot, frase = "", info = "") => linha({ tag: "label", para: id, rot, frase, info, assunto: rot.toLowerCase(), ctrl: chave(id, on, rot) });
+const grupoCfg = (titulo, corpo) => `<h3 class="cfg-grp-tit">${titulo}</h3><section class="card cfg-grp">${corpo}</section>`;
 export default function renderConfig(root, app) {
   const { store } = app;
   // Atalho de outra tela para uma aba (v0.30d: «mudar» no aviso de reta final abre «Estudo»).
@@ -266,242 +259,111 @@ export default function renderConfig(root, app) {
     ? `Sincronizado ${icone("check")} ` + haQuanto(sn.ultimaSync)
     : "Ainda não sincronizado";
 
-  root.innerHTML = `
-    ${header("Configurações", "Ajuste a IA, o ritmo de estudo e seus dados")}
+  // ---- Linhas de ajuste (F74 E7): rótulo, frase curta, controle à direita, detalhe no «i» ----
+  const tipoChave = planoAtual(cfg);
+  const iaOn = iaDisponivel(cfg);
+  const modeloAtual = (cfg.iaModelo || "").trim();
+  const ehGemini = cfg.iaProvider === "gemini";
+  const semTags = (h) => String(h || "").replace(/<[^>]+>/g, "");
+  const rotaCampoIA = (id, acao, rotulo, texto, valor) => campoEscolhaHTML({ acao, id, rotulo, texto, dados: { valor } });
+  const quando = (iso) => (iso ? fmtData(iso) : "");
+  const concDados = store.dadosConcurso();
+  const resumoConcurso = [concDados.cargo, concDados.banca, concDados.ano].filter(Boolean).join(" · ");
+  const PAL = { floresta: [["#F4F3EB", "#176B58"], ["#111916", "#4FA88A"]], azul: [["rgb(241, 244, 249)", "rgb(29, 78, 216)"], ["rgb(10, 15, 27)", "rgb(122, 167, 255)"]], neutra: [["rgb(246, 246, 247)", "rgb(32, 32, 36)"], ["rgb(12, 12, 13)", "rgb(230, 230, 233)"]], ameixa: [["rgb(246, 243, 250)", "rgb(109, 40, 217)"], ["rgb(16, 12, 26)", "rgb(180, 152, 255)"]] };
+  const amostraPaleta = (v) => `<span class="pal-amostra pal-dupla" aria-hidden="true">${PAL[v].map(([bg, pr]) => `<i style="--c:${bg};--p:${pr}"></i>`).join("")}</span>`;
+  const modeloOpcoes = ehGemini ? GEMINI_FALLBACKS : [];
+  const nomeAlarme = { curto: "Curto (1 toque)", longo: "Longo (3 toques)", insistente: "Insistente (6 toques)" };
+  const alarmeAtual = cfg.somAlarme || "longo";
+  const marcAtual = cfg.paletaMarcacao || "padrao";
+  const nomeMarc = { padrao: "Padrão", daltonismo: "Daltonismo (Okabe-Ito)", contraste: "Alto contraste" };
 
-    <section class="card guia-card">
-      <button class="btn btn-primary" data-action="abrir-guia">${icone("book-open")} Guia do sistema</button>
-      <p class="muted small u-m-0 u-mt-8">Manual completo: o que cada tela faz, como o Mentor IA funciona e como tudo se conecta.</p>
-    </section>
+  root.innerHTML = `
+    ${header("Configurações", "Ajuste a IA, o ritmo de estudo e seus dados", `<button type="button" class="btn btn-ghost btn-sm" data-action="abrir-guia" data-tip="Manual completo: o que cada tela faz, como o Mentor IA funciona e como tudo se conecta.">${icone("book-open")} Guia</button>`)}
 
     <div class="seg u-mb-16" role="tablist">
       <button data-aba-btn="estudo">${icone("target")} Estudo</button>
       <button data-aba-btn="ia">${icone("bot")} IA</button>
       <button data-aba-btn="aparencia">${icone("palette")} Aparência</button>
-      <button data-aba-btn="conta">${icone("graduation-cap")} Dados</button>
-    </div>
-
-    <div class="cfg-aba" data-aba="aparencia" ${abaCfg === "aparencia" ? "" : "hidden"}>
-    <h2 class="cfg-grupo-titulo">Aparência &amp; experiência</h2>
-    <p class="cfg-grupo-sub">Como o app se mostra para você: tema, lembretes e as cores dos seus grifos.</p>
-
-    <section class="card">
-      <h3>${icone("palette")} Aparência</h3>
-      <div class="tema-opcoes">
-        <button class="tema-opt ${cfg.tema !== "escuro" ? "on" : ""}" data-action="set-tema" data-tema="claro" data-tip="Fundo claro, ideal para ambientes iluminados.">
-          <span class="tema-amostra tema-amostra-claro"></span>
-          <span>Claro</span>
-        </button>
-        <button class="tema-opt ${cfg.tema === "escuro" ? "on" : ""}" data-action="set-tema" data-tema="escuro" data-tip="Fundo escuro, reduz o brilho à noite.">
-          <span class="tema-amostra tema-amostra-escuro"></span>
-          <span>Escuro</span>
-        </button>
-      </div>
-      <div class="pal-opcoes" role="group" aria-label="Paleta de cores">
-        ${[["floresta", "Floresta"], ["azul", "Azul"], ["neutra", "Neutra"], ["ameixa", "Ameixa"]].map(([v, rot]) => `<button class="pal-opt ${(cfg.paletaCores || "floresta") === v ? "on" : ""}" data-action="set-paleta" data-paleta="${v}" aria-pressed="${(cfg.paletaCores || "floresta") === v}"><span class="pal-amostra pal-amostra-${v}"></span><span>${rot}</span></button>`).join("")}
-      </div>
-      <p class="muted small u-m-0 u-mt-8">Cada paleta tem versão clara e escura: vale o tema escolhido acima.</p>
-    </section>
-
-    <section class="card">
-      <h3>${icone("bell")} Notificações</h3>
-      <label class="inline" style="font-weight:600; display:flex; width:fit-content; gap:8px; margin-bottom:6px">
-        <input id="cfg-not-ativar" type="checkbox" ${nt.ativar ? "checked" : ""} /> Ativar lembretes
-      </label>
-      <p class="muted small u-m-0 u-mb-12">${
-        ehDesktop
-          ? "As notificações são <b>facultativas</b> e só disparam no <b>aplicativo desktop</b>. Escolha quais quer receber:"
-          : "Neste aparelho o app não envia notificação do sistema: só o <b>aviso dentro do app</b>, quando ele está aberto. As demais opções aparecem no <b>aplicativo instalado</b> (desktop)."
-      }</p>
-      <div class="not-opcoes" ${nt.ativar ? "" : "data-desativado"}>
-        <label class="inline small not-linha"><input id="cfg-not-diario" type="checkbox" ${nt.diario ? "checked" : ""} /> ${ehDesktop ? "Lembrete diário no horário:" : "Aviso diário dentro do app, no horário:"}
-          <input id="cfg-not-horario" type="time" value="${nt.horario || "08:00"}" style="width:auto; margin:0 0 0 6px" /></label>
-        ${
-          // Fora do Tauri, dispararNotificacoesDevidas sai cedo: estas 5 caixas ficariam
-          // clicáveis e inertes. Só o "aviso diário" acima funciona (é um toast no app).
-          !ehDesktop
-            ? ""
-            : `<label class="inline small not-linha"><input id="cfg-not-revisoes" type="checkbox" ${nt.revisoes ? "checked" : ""} /> Revisões vencidas (flashcards e tópicos)</label>
-        <label class="inline small not-linha"><input id="cfg-not-tarefas" type="checkbox" ${nt.tarefasDia ? "checked" : ""} /> Tarefas planejadas do dia <span class="muted">(só um lembrete; é sugestão, nunca cobrança)</span></label>
-        <label class="inline small not-linha"><input id="cfg-not-mentor" type="checkbox" ${nt.mentorPlano ? "checked" : ""} /> Revisar o progresso com o Mentor IA <span class="muted">(lembra a cada ~7 dias; você decide quando rodar)</span></label>
-        <label class="inline small not-linha"><input id="cfg-not-inatividade" type="checkbox" ${nt.inatividade ? "checked" : ""} /> Aviso de inatividade (“faz N dias…”)</label>
-        <label class="inline small not-linha"><input id="cfg-not-marcos" type="checkbox" ${nt.marcos ? "checked" : ""} /> Marcos e conquistas (streak, simulado, reta final)</label>`
-        }
-      </div>
-    </section>
-
-    <section class="card">
-      <h3>${icone("highlighter")} Cores da marcação (acessibilidade)</h3>
-      <label class="inline">Paleta:
-        <select id="cfg-paleta" style="width:auto; margin-left:6px">
-          <option value="padrao" ${cfg.paletaMarcacao === "padrao" ? "selected" : ""}>Padrão</option>
-          <option value="daltonismo" ${cfg.paletaMarcacao === "daltonismo" ? "selected" : ""}>Daltonismo (Okabe-Ito)</option>
-          <option value="contraste" ${cfg.paletaMarcacao === "contraste" ? "selected" : ""}>Alto contraste</option>
-        </select>
-      </label>
-      <div class="mk-legenda u-mt-12">
-        <span class="mk-leg"><i class="mk-dot mk-amarelo"></i>palavras-chave</span>
-        <span class="mk-leg"><i class="mk-dot mk-azul"></i>prazos/valores</span>
-        <span class="mk-leg"><i class="mk-dot mk-vermelho"></i>restritivas</span>
-        <span class="mk-leg"><i class="mk-dot mk-verde"></i><i class="mk-dot mk-roxo"></i><i class="mk-dot mk-laranja"></i>livres</span>
-      </div>
-      <p class="muted small u-m-0 u-mt-8">Ajusta as cores dos grifos em Lei Seca, Jurisprudência, Resumos e Material.</p>
-    </section>
-
+      <button data-aba-btn="conta">${icone("database")} Dados</button>
+      <button data-aba-btn="sobre">${icone("info")} Sobre</button>
     </div>
 
     <div class="cfg-aba" data-aba="estudo" ${abaCfg === "estudo" ? "" : "hidden"}>
-    <h2 class="cfg-grupo-titulo">Estudo</h2>
-    <p class="cfg-grupo-sub">Seu ritmo e a memória de longo prazo: metas, dias de estudo e a curva de revisão.</p>
-
-    <section class="card">
-      <h3>${icone("target")} Metas e prova</h3>
-      <p class="muted small">Tudo opcional. As metas são comparadas com o tempo realizado no Acompanhamento.</p>
-      <div style="max-width:240px; margin-bottom:16px">
-        <label class="u-mb-8">Data da prova
-          <input id="cfg-prova" type="date" value="${esc(cfg.dataProva || "")}" ${cfg.dataProva ? "" : "disabled"} />
-        </label>
-        <label class="inline small u-fw-regular"><input id="cfg-prova-pre" type="checkbox" ${cfg.dataProva ? "" : "checked"} /> Ainda sem data de prova</label>
-      </div>
-      <div class="cfg-reta">
-        <span class="cfg-reta-rot" id="cfg-reta-rot">Reta final começa</span>
-        <span class="seg seg-sm" role="group" aria-labelledby="cfg-reta-rot">
-          ${RETA_OPCOES.map((n) => `<button type="button" data-action="cfg-reta-dias" data-v="${n}" class="${retaDiasDe(cfg) === n ? "on" : ""}" aria-pressed="${retaDiasDe(cfg) === n}">${n} dias</button>`).join("")}
-        </span>
-        <span class="cfg-reta-depois">antes da prova</span>
-        <span class="muted small cfg-reta-ajuda">O mesmo início vale para o aviso, <b>Montar a semana</b>, as sugestões de avulsas e o refino com IA.</span>
-      </div>
-      <div class="form-row">
-        <label>Meta diária ${campoHM("cfg-meta-dia", cfg.metaDiariaMin, semMetas)}</label>
-        <label>Meta semanal ${campoHM("cfg-meta-sem", cfg.metaSemanalMin, semMetas)}</label>
-        <label>Meta mensal ${campoHM("cfg-meta-mes", cfg.metaMensalMin, semMetas)}</label>
-      </div>
-      <label class="inline small" style="font-weight:400; margin-bottom:12px; display:flex; width:fit-content"><input id="cfg-meta-pre" type="checkbox" ${semMetas ? "checked" : ""} /> Sem meta por enquanto</label>
-    </section>
-
-    <section class="card">
-      <h3>${icone("list-ordered")} Ordem do estudo ${dicaInfo("Muda a ordem em que o Hoje sugere o estudo. O que já foi estudado não muda. “Pelas aulas do cursinho” só tem efeito com o Plano do cursinho montado, no Edital. A mesma escolha fica no ··· do Plano do cursinho.", { assunto: "a ordem do estudo" })}</h3>
-      <span class="seg seg-sm" role="group" aria-label="Ordem do estudo">
-        ${[["edital", "Pelo edital"], ["cursinho", "Pelas aulas do cursinho"]].map(([v, rot]) => `<button type="button" data-action="cfg-ordem-estudo" data-v="${v}" class="${(cfg.baseEstudo || "edital") === v ? "on" : ""}" aria-pressed="${(cfg.baseEstudo || "edital") === v}">${rot}</button>`).join("")}
-      </span>
-    </section>
-
-    <section class="card">
-      <h3>${icone("alarm-clock")} Som do alarme do cronômetro</h3>
-      <p class="muted small">Quando o tempo do bloco termina, o cronômetro toca um sinal e segue contando o tempo extra. Escolha a duração do som.</p>
-      <label class="inline">Alarme:
-        <select id="cfg-alarme" style="width:auto; margin-left:6px">
-          <option value="curto" ${cfg.somAlarme === "curto" ? "selected" : ""}>Curto (1 toque)</option>
-          <option value="longo" ${(cfg.somAlarme || "longo") === "longo" ? "selected" : ""}>Longo (3 toques)</option>
-          <option value="insistente" ${cfg.somAlarme === "insistente" ? "selected" : ""}>Insistente (6 toques)</option>
-        </select>
-      </label>
-      <div class="form-acoes u-mt-12">
-        <button class="btn btn-ghost btn-sm" data-action="testar-alarme">${icone("bell")} Testar</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3>${icone("calendar-check")} Dias de estudo</h3>
-      <p class="muted small">Marque os dias da semana em que você pretende estudar. Os dias desmarcados são considerados <b>folga</b>: somem da agenda do Planejamento e não interrompem a sua sequência de dias seguidos. O contador "${esc("X/N")}" do Hoje usa o total de dias marcados aqui.</p>
-      <div class="dias-estudo-grid">
-        ${DIAS_SEMANA.map((nome, d) => {
+    ${grupoCfg("Metas e prova",
+      linha({ rot: "Data da prova", frase: cfg.dataProva ? `${esc(fmtData(cfg.dataProva))}. Define a reta final e a contagem de dias.` : "Ainda sem data. Define a reta final e a contagem de dias.", info: "A data da prova fica nos dados do concurso, junto com o número de questões, a duração e a regra de aprovação.", assunto: "a data da prova",
+        ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-prova" id="cfg-prova">${icone("calendar-days")} ${cfg.dataProva ? "Alterar" : "Definir"}</button>` }) +
+      linha({ rot: "Meta diária", frase: "Tudo opcional. As metas são comparadas com o tempo realizado no Acompanhamento.", ctrl: campoHM("cfg-meta-dia", cfg.metaDiariaMin, semMetas) }) +
+      linha({ rot: "Meta semanal", ctrl: campoHM("cfg-meta-sem", cfg.metaSemanalMin, semMetas) }) +
+      linha({ rot: "Meta mensal", ctrl: campoHM("cfg-meta-mes", cfg.metaMensalMin, semMetas) }) +
+      linhaChk("cfg-meta-pre", semMetas, "Sem meta por enquanto") +
+      linha({ rotId: "cfg-reta-rot", rot: "Reta final começa", frase: "Quantos dias antes da prova.", info: "O mesmo início vale para o aviso, Montar a semana, as sugestões de avulsas e o refino com IA.", assunto: "a reta final",
+        ctrl: `<span class="cfg-reta"><span class="seg seg-sm" role="group" aria-labelledby="cfg-reta-rot">${RETA_OPCOES.map((n) => `<button type="button" data-action="cfg-reta-dias" data-v="${n}" class="${retaDiasDe(cfg) === n ? "on" : ""}" aria-pressed="${retaDiasDe(cfg) === n}">${n} dias</button>`).join("")}</span></span>` })
+    )}
+    ${grupoCfg("Rotina",
+      linha({ rot: "Dias de estudo", frase: `<b class="num">${7 - (cfg.diasFolga || []).length}</b> ${7 - (cfg.diasFolga || []).length === 1 ? "dia" : "dias"} por semana. Os desmarcados são folga.`, info: "Os dias desmarcados são considerados folga: somem da agenda do Planejamento e não interrompem a sua sequência de dias seguidos. O contador “X/N” do Hoje usa o total de dias marcados aqui.", assunto: "os dias de estudo", largo: true,
+        ctrl: `<div class="dias-estudo-grid">${DIAS_SEMANA.map((nome, d) => {
           const estuda = !store.diaEhFolga(d);
-          return `<label class="dia-estudo-chip ${estuda ? "on" : "off"}">
-            <input type="checkbox" data-dia-estudo="${d}" ${estuda ? "checked" : ""} /> ${esc(nome)}
-          </label>`;
-        }).join("")}
-      </div>
-      <p class="muted small u-m-0 u-mt-12"><b class="num">${7 - (cfg.diasFolga || []).length}</b> ${7 - (cfg.diasFolga || []).length === 1 ? "dia" : "dias"} de estudo por semana.</p>
-    </section>
-
-    <section class="card">
-      <h3>${icone("repeat-2")} Revisão de Tópicos</h3>
-      <label class="inline" style="font-weight:500; display:flex; width:fit-content; align-items:flex-start; gap:8px">
-        <input id="cfg-revtop" type="checkbox" ${cfg.revisaoTopicoAuto ? "checked" : ""} />
-        <span>Agendar revisão dos tópicos que eu estudar (curva 24h · 7d · 30d...)</span>
-      </label>
-      <p class="muted small u-m-0 u-mt-8">Cada sessão de <b>Estudo</b> de um tópico entra na curva do esquecimento. No registro da sessão você pode desmarcar caso não queira agendar. As revisões aparecem na tela <b>Revisão de Tópicos</b> e no Hoje.</p>
-    </section>
-
-    <section class="card">
-      <h3>${icone("bar-chart-3")} Desempenho (semáforo)</h3>
-      <p class="muted small">Define as faixas de cor do aproveitamento (% de acertos) no Acompanhamento. Abaixo de <b>"ruim"</b> = vermelho; a partir de <b>"bom"</b> = verde; entre os dois = amarelo.</p>
-      <div class="form-row" style="max-width:360px">
-        <label>Limite "ruim" (%)
-          <input id="cfg-perf-ruim" type="number" min="0" max="100" value="${Number(cfg.perfRuim ?? 60)}" />
-        </label>
-        <label>Limite "bom" (%)
-          <input id="cfg-perf-bom" type="number" min="0" max="100" value="${Number(cfg.perfBom ?? 80)}" />
-        </label>
-      </div>
-    </section>
-
+          return `<label class="dia-estudo-chip ${estuda ? "on" : "off"}"><input type="checkbox" data-dia-estudo="${d}" ${estuda ? "checked" : ""} /> ${esc(nome)}</label>`;
+        }).join("")}</div>` }) +
+      linha({ rot: "Ordem do estudo", frase: "O que o Hoje sugere primeiro.", info: "Muda a ordem em que o Hoje sugere o estudo. O que já foi estudado não muda. “Pelas aulas do cursinho” só tem efeito com o Plano do cursinho montado, no Edital. A mesma escolha fica no ··· do Plano do cursinho.", assunto: "a ordem do estudo",
+        ctrl: `<span class="seg seg-sm" role="group" aria-label="Ordem do estudo">${[["edital", "Pelo edital"], ["cursinho", "Pelas aulas do cursinho"]].map(([v, rot]) => `<button type="button" data-action="cfg-ordem-estudo" data-v="${v}" class="${(cfg.baseEstudo || "edital") === v ? "on" : ""}" aria-pressed="${(cfg.baseEstudo || "edital") === v}">${rot}</button>`).join("")}</span>` })
+    )}
+    ${grupoCfg("Revisão e desempenho",
+      linhaChk("cfg-revtop", !!cfg.revisaoTopicoAuto, "Agendar a revisão dos tópicos que eu estudar", "Curva do esquecimento: 24 h, 7 dias, 30 dias.", "Cada sessão de Estudo de um tópico entra na curva do esquecimento. No registro da sessão você pode desmarcar caso não queira agendar. As revisões aparecem na Central de Revisões e no Hoje.") +
+      linha({ rot: "Semáforo do desempenho", frase: "Abaixo de “ruim”, vermelho; a partir de “bom”, verde; entre os dois, amarelo.", info: "Define as faixas de cor do aproveitamento (% de acertos) no Acompanhamento.", assunto: "o semáforo",
+        ctrl: `<span class="cfg-par"><label class="cfg-par-c">ruim <input id="cfg-perf-ruim" type="number" min="0" max="100" value="${Number(cfg.perfRuim ?? 60)}" aria-label="Limite ruim, em porcentagem" /></label><label class="cfg-par-c">bom <input id="cfg-perf-bom" type="number" min="0" max="100" value="${Number(cfg.perfBom ?? 80)}" aria-label="Limite bom, em porcentagem" /></label><span class="muted small">%</span></span>` })
+    )}
+    ${grupoCfg("Cronômetro",
+      linha({ rot: "Som do alarme", frase: "Quando o bloco termina, o cronômetro toca e segue contando o tempo extra.",
+        ctrl: `${campoEscolhaHTML({ acao: "cfg-esc-alarme", id: "cfg-alarme", rotulo: "Som do alarme", texto: nomeAlarme[alarmeAtual] || nomeAlarme.longo, dados: { valor: alarmeAtual } })}<button class="btn btn-ghost btn-sm" data-action="testar-alarme">${icone("bell")} Testar</button>` })
+    )}
     </div>
 
     <div class="cfg-aba" data-aba="ia" ${abaCfg === "ia" ? "" : "hidden"}>
-    <h2 class="cfg-grupo-titulo">Inteligência</h2>
-    <p class="cfg-grupo-sub">A IA do Mentor gera questões e flashcards, corrige, explica e conversa com você. O núcleo do app funciona sem ela.</p>
-
-    <section class="card">
-      <h3>${icone("bot")} Camada de IA ${dicaInfo(`O essencial funciona offline. Com a chave, a IA gera, corrige, explica e conversa como um professor, e o que ela produz leva o selo de origem. A chave fica salva apenas na sua máquina.`)}</h3>
-      <p class="muted small">Conecte uma chave para liberar os recursos de IA.</p>
-      <p class="small">Status: ${iaDisponivel(cfg) ? '<b style="color:var(--success)">IA conectada</b> ' : '<b>Offline</b> (funções de IA bloqueadas)'}</p>
-      <div class="form-row">
-        <label>Provedor
-          <select id="cfg-ia">
-            <option value="offline" ${cfg.iaProvider === "offline" ? "selected" : ""}>Offline (sem IA)</option>
-            <option value="gemini" ${cfg.iaProvider === "gemini" ? "selected" : ""}>Google Gemini (chave grátis)</option>
-          </select>
-        </label>
-        <label>Modelo das tarefas comuns (automático recomendado)
-          <select id="cfg-modelo" ${iaInativa ? "disabled" : ""}>
-            ${(() => {
-              const ehGemini = cfg.iaProvider === "gemini";
-              const opts = ehGemini ? GEMINI_FALLBACKS : [];
-              const atual = (cfg.iaModelo || "").trim();
-              // Só prepõe o modelo salvo no GEMINI (onde IDs personalizados são comuns); no Offline não há modelo.
-              const lista = ehGemini && atual && !opts.includes(atual) ? [atual, ...opts] : opts;
-              return (
-                `<option value="" ${!atual ? "selected" : ""}>Automático (o Mentor escolhe por tarefa)</option>` +
-                lista.map((m) => `<option value="${esc(m)}" ${atual === m ? "selected" : ""}>${esc(nomeModelo(m))}</option>`).join("")
-              );
-            })()}
-          </select>
-        </label>
-      </div>
-      ${(cfg.iaProvider === "gemini" ? CHAVES_IA : CHAVES_IA.slice(0, 1)).map((c) => campoChaveIA(cfg, c, iaInativa)).join("")}
-      <p class="muted small">${AJUDA_IA[cfg.iaProvider] || ""}</p>
-      <label class="cfg-opcao small">
-        <input id="cfg-mentor-auto" type="checkbox" ${cfg.mentorAutoSemanal !== false ? "checked" : ""} />
-        <span>Deixar o <b>Mentor IA</b> agir sozinho: <b>analisar o seu progresso</b> uma vez por dia, quando você entra no app, e <b>explicar o resumo da semana</b> no Progresso. Desmarque para fazer isso só quando você pedir.</span>
-      </label>
-      <label class="cfg-opcao small">
-        <input id="cfg-coment-auto" type="checkbox" ${cfg.comentarioAutoErro !== false ? "checked" : ""} />
-        <span>Quando você <b>errar</b> uma questão ou <b>esquecer</b> um flashcard, a IA <b>explica sozinha</b>, sem precisar clicar. Desmarque para pedir só pelo botão.</span>
-      </label>
-      ${cfg.iaProvider === "gemini" ? `<label class="cfg-opcao small">
-        <input id="cfg-ia-roteador" type="checkbox" ${cfg.iaRoteador !== false ? "checked" : ""} />
-        <span>Usar a <b>IA mais forte</b> no que pede raciocínio (gerar e revisar questões e flashcards, corrigir discursivas e redações, comentar e conversar sobre a questão, analisar o progresso): começa no Gemini 3 Flash e, quando a cota dele acaba no dia, passa ao 3.5 Flash Lite com raciocínio alto. O resto fica na IA rápida. Recomendado.</span>
-      </label>` : ""}
-      <div class="form-acoes">
+    ${grupoCfg("Conexão",
+      linha({ rot: "Estado", frase: iaOn ? "" : "As funções de IA ficam bloqueadas.", info: "O essencial funciona offline. Com a chave, a IA gera, corrige, explica e conversa como um professor, e o que ela produz leva o selo de origem. A chave fica salva apenas na sua máquina.", assunto: "a camada de IA",
+        ctrl: `<span class="cfg-estado ${iaOn ? "ok" : "off"}">${icone(iaOn ? "check" : "x")} ${iaOn ? "IA conectada" : "Offline"}</span>` }) +
+      linha({ rot: "Provedor", info: semTags(AJUDA_IA[cfg.iaProvider] || ""), assunto: "o provedor", ctrl: rotaCampoIA("cfg-ia", "cfg-esc-ia", "Provedor", ehGemini ? "Google Gemini (chave grátis)" : "Offline (sem IA)", cfg.iaProvider === "gemini" ? "gemini" : "offline") }) +
+      linha({ rot: "Modelo das tarefas comuns", frase: "Automático é o recomendado.", ctrl: campoEscolhaHTML({ acao: "cfg-esc-modelo", id: "cfg-modelo", rotulo: "Modelo das tarefas comuns", texto: modeloAtual ? nomeModelo(modeloAtual) : "Automático (o Mentor escolhe por tarefa)", dados: { valor: modeloAtual } }).replace("<button ", iaInativa ? "<button disabled " : "<button ") }) +
+      `<div class="cfg-lin cfg-lin-bloco">${(ehGemini ? CHAVES_IA : CHAVES_IA.slice(0, 1)).map((c) => campoChaveIA(cfg, c, iaInativa)).join("")}</div>` +
+      (ehGemini ? linha({ rot: "Tipo da sua chave do Gemini", frase: "O app funciona com as duas.", info: "Na gratuita, funções que mandam muitos pedidos (como a transcrição de aulas) vão mais devagar para caber na cota.", assunto: "o tipo da chave",
+        ctrl: campoEscolhaHTML({ acao: "cfg-esc-plano", id: "cfg-ia-plano", rotulo: "Tipo da chave do Gemini", texto: { "": "Não informado", gratuito: "Gratuita (Google AI Studio)", pago: "Paga (faturamento ativo)" }[tipoChave], dados: { valor: tipoChave } }) }) : "") +
+      `<div class="cfg-lin cfg-lin-bloco"><div class="form-acoes u-m-0">
         <button class="btn btn-primary btn-sm" data-action="salvar-ia">Salvar IA</button>
-        ${cfg.iaProvider === "gemini" ? `<button class="btn btn-ghost btn-sm" data-action="testar-ia">${icone("plug-zap")} Testar conexão</button>` : ""}
-      </div>
-      <p class="small u-m-0 u-mt-12" id="ia-msg"></p>
-    </section>
+        ${ehGemini ? `<button class="btn btn-ghost btn-sm" data-action="testar-ia">${icone("plug-zap")} Testar conexão</button>` : ""}
+      </div><p class="small u-m-0 u-mt-8" id="ia-msg"></p></div>`
+    )}
+    ${grupoCfg("O que a IA faz sozinha",
+      linhaChk("cfg-mentor-auto", cfg.mentorAutoSemanal !== false, "Mentor IA age sozinho", "Analisa o seu progresso uma vez por dia e explica o resumo da semana no Acompanhamento.", "Quando você entra no app, o Mentor analisa o seu progresso (uma vez por dia) e explica o resumo da semana no Acompanhamento. Desligado, isso só acontece quando você pedir.") +
+      linhaChk("cfg-coment-auto", cfg.comentarioAutoErro !== false, "Explicar sozinha cada erro", "Ao errar uma questão ou esquecer um flashcard, sem precisar clicar.", "Quando você erra uma questão ou esquece um flashcard, a IA explica sozinha, sem precisar clicar. Desligado, você pede só pelo botão.") +
+      (ehGemini ? linhaChk("cfg-ia-roteador", cfg.iaRoteador !== false, "Usar a IA mais forte no que pede raciocínio", "Recomendado.", "Gerar e revisar questões e flashcards, corrigir discursivas e redações, comentar e conversar sobre a questão e analisar o progresso começam no Gemini 3 Flash e, quando a cota dele acaba no dia, passam ao 3.5 Flash Lite com raciocínio alto. O resto fica na IA rápida.") : "") +
+      linha({ rot: "Quanto o Mentor faz sozinho", frase: "O nível de autonomia fica na tela do Mentor.", ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="ir-autonomia">Ajustar ${icone("chevron-right")}</button>` })
+    )}
     ${cartaoCotaIA(cfg)}
     ${cartaoClassificacao(store)}
-
     </div>
 
     <div class="cfg-aba" data-aba="aparencia" ${abaCfg === "aparencia" ? "" : "hidden"}>
-    <h2 class="cfg-grupo-titulo">Navegação</h2>
-    <p class="cfg-grupo-sub">Personalize a barra lateral e crie atalhos para o que você mais acessa. Itens de ajuste fino, recolhidos por padrão.</p>
-
+    ${grupoCfg("Tema e cores",
+      linha({ rot: "Tema", frase: "Claro para ambientes iluminados; escuro reduz o brilho à noite.",
+        ctrl: `<span class="seg seg-sm" role="group" aria-label="Tema">${[["claro", "Claro"], ["escuro", "Escuro"]].map(([v, rot]) => `<button type="button" class="tema-opt-seg ${(v === "escuro") === (cfg.tema === "escuro") ? "on" : ""}" data-action="set-tema" data-tema="${v}" aria-pressed="${(v === "escuro") === (cfg.tema === "escuro")}">${rot}</button>`).join("")}</span>` }) +
+      linha({ rot: "Paleta", frase: "Cada paleta tem versão clara e escura: vale o tema escolhido.", largo: true,
+        ctrl: `<div class="pal-opcoes" role="group" aria-label="Paleta de cores">${[["floresta", "Floresta"], ["azul", "Azul"], ["neutra", "Neutra"], ["ameixa", "Ameixa"]].map(([v, rot]) => `<button class="pal-opt ${(cfg.paletaCores || "floresta") === v ? "on" : ""}" data-action="set-paleta" data-paleta="${v}" aria-pressed="${(cfg.paletaCores || "floresta") === v}">${amostraPaleta(v)}<span>${rot}</span></button>`).join("")}</div>` }) +
+      linha({ rot: "Cores dos grifos", frase: "Acessibilidade: a paleta muda só o tom.", info: "As três primeiras cores querem dizer o mesmo no leitor do material, na Lei Seca, na Jurisprudência e nos Resumos.", assunto: "as cores dos grifos", largo: true,
+        ctrl: `${campoEscolhaHTML({ acao: "cfg-esc-marcacao", id: "cfg-paleta", rotulo: "Paleta dos grifos", texto: nomeMarc[marcAtual] || nomeMarc.padrao, dados: { valor: marcAtual in nomeMarc ? marcAtual : "padrao" } })}
+          <div class="mk-legenda">
+            <span class="mk-leg"><i class="mk-dot mk-amarelo"></i>Importante</span>
+            <span class="mk-leg"><i class="mk-dot mk-verde"></i>Entendi / revisar</span>
+            <span class="mk-leg"><i class="mk-dot mk-vermelho"></i>Cai em prova</span>
+            <span class="mk-leg"><i class="mk-dot mk-azul"></i>prazos e valores (Auto da Lei Seca)</span>
+            <span class="mk-leg"><i class="mk-dot mk-laranja"></i>restrições (Auto da Lei Seca)</span>
+            <span class="mk-leg"><i class="mk-dot mk-roxo"></i>livre (Lei Seca)</span>
+          </div>` })
+    )}
+    <h3 class="cfg-grp-tit">Barra lateral</h3>
     <details class="cfg-acordeao">
       <summary>${icone("puzzle")} Botões da barra (ordem e visibilidade)</summary>
-      <p class="muted small">Reordene os botões com as <b>setas</b> dentro de cada grupo e desmarque <b>"visível"</b> para ocultar os que não usa. Ocultar não apaga nada: é só esconder, e você reexibe quando quiser. A ordem dos grupos é fixa (<b>HOJE</b> sempre no topo, <b>Configurações</b> sempre por último).</p>
+      <p class="muted small">Reordene com as <b>setas</b> dentro de cada grupo e desligue <b>“visível”</b> para ocultar o que não usa. Ocultar não apaga nada. A ordem dos grupos é fixa (<b>HOJE</b> no topo, <b>Configurações</b> por último).</p>
       <div class="botoes-ordem">
         ${gruposNav(cfg)
           .map((g) => {
@@ -519,20 +381,14 @@ export default function renderConfig(root, app) {
       </div>
     </details>
 
+    <h3 class="cfg-grp-tit">Atalhos</h3>
     <details class="cfg-acordeao">
       <summary>${icone("star")} Atalhos rápidos</summary>
-      <p class="muted small">Crie botões de acesso rápido para o que você mais usa: uma <b>tela</b> (inclusive Acompanhamento e Central de Revisões), uma <b>disciplina</b> do edital, o <b>dossiê de um tópico</b> ou <b>Questões filtradas por tópico</b> (treinar um tema num toque). Defina o <b>nome</b>, o <b>ícone</b> e o <b>destino</b>. O atalho aparece na <b>barra lateral</b>.</p>
+      <p class="muted small">Botões de acesso rápido, na barra lateral, para uma <b>tela</b>, uma <b>disciplina</b> do edital, o <b>dossiê de um tópico</b> ou <b>Questões filtradas por tópico</b>. Defina o nome, o ícone e o destino.</p>
       <div class="form-row">
         <label class="u-grow">Nome <input id="atl-nome" type="text" placeholder="Ex.: Português" /></label>
-        <label>Tipo
-          <select id="atl-tipo">
-            <option value="tela">Tela</option>
-            <option value="disciplina">Disciplina (edital)</option>
-            <option value="topico">Tópico (dossiê)</option>
-            <option value="questoes">Questões (por tópico)</option>
-          </select>
-        </label>
-        <label class="u-grow">Destino <select id="atl-alvo">${alvoOptions("tela", st)}</select></label>
+        <label>Tipo ${campoEscolhaHTML({ acao: "atl-esc-tipo", id: "atl-tipo", rotulo: "Tipo do atalho", texto: "Tela", dados: { valor: "tela" } })}</label>
+        <label class="u-grow">Destino ${campoEscolhaHTML({ acao: "atl-esc-alvo", id: "atl-alvo", rotulo: "Destino do atalho", texto: (alvoOpcoes("tela", st)[0] || {}).label || "", dados: { valor: (alvoOpcoes("tela", st)[0] || {}).value || "" } })}</label>
       </div>
       <input id="atl-icone" type="hidden" value="star" />
       <div class="atl-ico-lbl muted small">Ícone</div>
@@ -561,94 +417,35 @@ export default function renderConfig(root, app) {
       </div>
     </details>
 
+    ${grupoCfg("Lembretes",
+      linhaChk("cfg-not-ativar", !!nt.ativar, "Ativar lembretes", ehDesktop ? "Facultativos. Disparam no aplicativo desktop." : "Neste aparelho, só o aviso dentro do app, com ele aberto.", ehDesktop ? "As notificações são facultativas e só disparam no aplicativo desktop. Escolha abaixo quais quer receber." : "Neste aparelho o app não envia notificação do sistema: só o aviso dentro do app, quando ele está aberto. As demais opções aparecem no aplicativo instalado (desktop).") +
+      `<div class="not-opcoes" ${nt.ativar ? "" : "data-desativado"}>` +
+        linha({ tag: "label", para: "cfg-not-diario", rot: ehDesktop ? "Lembrete diário" : "Aviso diário dentro do app", ctrl: `<input id="cfg-not-horario" type="text" class="cfg-hora" inputmode="numeric" maxlength="5" autocomplete="off" value="${esc(nt.horario || "08:00")}" aria-label="Horário do lembrete, no formato 08:00" />${chave("cfg-not-diario", !!nt.diario, "Lembrete diário")}` }) +
+        // Fora do Tauri, dispararNotificacoesDevidas sai cedo: estas 5 caixas ficariam
+        // clicáveis e inertes. Só o "aviso diário" acima funciona (é um toast no app).
+        (!ehDesktop ? "" :
+          linhaChk("cfg-not-revisoes", !!nt.revisoes, "Revisões vencidas", "Flashcards e tópicos.") +
+          linhaChk("cfg-not-tarefas", !!nt.tarefasDia, "Tarefas planejadas do dia", "Só um lembrete; é sugestão, nunca cobrança.") +
+          linhaChk("cfg-not-mentor", !!nt.mentorPlano, "Revisar o progresso com o Mentor IA", "Lembra a cada cerca de 7 dias; você decide quando rodar.") +
+          linhaChk("cfg-not-inatividade", !!nt.inatividade, "Aviso de inatividade", "“Faz N dias que você não estuda”.") +
+          linhaChk("cfg-not-marcos", !!nt.marcos, "Marcos e conquistas", "Sequência de dias, simulado, reta final.")) +
+      `</div>`
+    )}
     </div>
 
     <div class="cfg-aba" data-aba="conta" ${abaCfg === "conta" ? "" : "hidden"}>
-    <h2 class="cfg-grupo-titulo">Dados &amp; concurso</h2>
-    <p class="cfg-grupo-sub">Seu concurso-alvo, backup dos dados e a zona de risco (apagar tudo).</p>
-
-    <section class="card">
-      <h3>${icone("graduation-cap")} Concurso</h3>
-      <div class="form-row">
-        <label class="u-grow-2">Cargo <input id="cfg-cargo" type="text" value="${esc(c ? c.cargo : "")}" /></label>
-        <label class="u-grow">Banca <input id="cfg-banca" type="text" value="${esc(c ? c.banca : "")}" /></label>
-      </div>
-      <p class="muted small">Aqui é o concurso <b>ativo</b>. Para ter mais de um, use o seletor no topo da tela: cada concurso guarda o seu próprio edital, materiais, questões e histórico.</p>
-
-      <details class="ed-ajuda u-mt-12" id="cfg-regra-det" ${regraAberta ? "open" : ""}>
-        <summary>Regra de aprovação (grupos de matérias)</summary>
-        <div class="ed-ajuda-corpo">
-          <p class="u-mt-0">Muitos concursos reprovam por <b>piso em um grupo</b>, não pela média: dá para ter média boa e ser eliminado por ficar abaixo do mínimo num bloco só. Preencha se o seu edital tiver essa regra; deixe em branco se não tiver.</p>
-          <div class="form-row">
-            <label class="u-w-120">Mínimo padrão <input id="cfg-min-grupo" type="number" min="0" max="100" placeholder="%" value="${regra.minGrupo ?? ""}" /></label>
-            <label class="u-w-120">Mínimo geral <input id="cfg-min-geral" type="number" min="0" max="100" placeholder="%" value="${regra.minGeral ?? ""}" /></label>
-            <label class="u-w-120" data-tip="Quantas questões um grupo precisa ter para o app dar veredito. Abaixo disso ele só informa quanto falta para medir. Menor = fala antes e erra mais.">Medir a partir de <input id="cfg-min-amostra" type="number" min="1" placeholder="30" value="${regra.minAmostra ?? ""}" /></label>
-          </div>
-          <p class="muted small u-mb-8">Ex.: no 192º do TJSP são <b>30%</b> em cada bloco e <b>60%</b> de média. Se o seu edital pedir percentuais <b>diferentes por grupo</b>, use os campos abaixo.</p>
-          ${
-            st.disciplinas.length
-              ? `<p class="u-mb-4"><b>A que grupo pertence cada disciplina</b></p>
-                 <div class="cfg-grupos">${st.disciplinas
-                   .map(
-                     (d) => `<label class="cfg-grupo-linha"><span>${esc(d.nome)}</span>
-                       <input type="text" id="cfg-grupo-${d.id}" data-grupo-disc="${d.id}" value="${esc(d.grupo || "")}" placeholder="sem grupo" /></label>`
-                   )
-                   .join("")}</div>
-                 <p class="muted small u-m-0 u-mt-8 u-mb-12">O nome do grupo é livre: "Bloco I", "Eixo 2", o que o seu edital usar. Disciplinas sem grupo ficam de fora do cálculo.</p>
-                 ${
-                   store.gruposDisciplinas().length
-                     ? `<p class="u-mb-4"><b>Por grupo</b> <span class="muted small">(opcional: mínimo em branco usa o padrão; peso em branco vale 1)</span></p>
-                        <div class="cfg-grupos cfg-grupos-num">
-                          <div class="cfg-grupo-linha cfg-grupo-cab"><span></span><b>Mínimo</b><b>Peso</b></div>
-                          ${store
-                            .gruposDisciplinas()
-                            .map((g) => {
-                              const k = esc(g).replace(/\W/g, "_");
-                              return `<div class="cfg-grupo-linha"><span>${esc(g)}</span>
-                              <input type="number" min="0" max="100" id="cfg-mg-${k}" data-min-grupo="${esc(g)}"
-                                placeholder="${regra.minGrupo ?? "%"}" value="${(regra.minPorGrupo && regra.minPorGrupo[g]) ?? ""}" />
-                              <input type="number" min="0" step="0.5" id="cfg-pg-${k}" data-peso-grupo="${esc(g)}"
-                                placeholder="1" value="${(regra.pesoPorGrupo && regra.pesoPorGrupo[g]) ?? ""}" /></div>`;
-                            })
-                            .join("")}
-                        </div>
-                        <p class="muted small u-m-0 u-mt-8">O <b>mínimo</b> elimina; o <b>peso</b> muda quanto o grupo vale na nota final. São coisas diferentes, e alguns editais têm as duas.</p>`
-                     : ""
-                 }`
-              : `<p class="muted small u-m-0">Monte o edital primeiro para atribuir os grupos.</p>`
-          }
-        </div>
-      </details>
-    </section>
-
-    <section class="card">
-      <h3>${icone("life-buoy")} Suporte e atualizações</h3>
-      <div class="u-row u-wrap">
-        <button class="btn btn-soft btn-sm" data-action="enviar-sugestao" data-tip="Abre seu e-mail com uma mensagem pronta para enviar.">${icone("lightbulb")} Enviar sugestão</button>
-        <button class="btn btn-ghost btn-sm" data-action="gerar-diagnostico" data-tip="Gera um arquivo com informações técnicas (versão, sistema, erros recentes) para você anexar num e-mail de suporte. Não inclui o conteúdo dos seus estudos.">${icone("life-buoy")} Relatar um problema (gerar diagnóstico)</button>
-        ${ehDesktop ? `<button class="btn btn-ghost btn-sm" data-action="buscar-update" data-tip="Verifica se há uma versão mais nova (só no aplicativo instalado).">${icone("refresh-cw")} Procurar atualizações</button>` : ""}
-      </div>
-      <p class="muted small u-m-0 u-mt-8">Versão ${esc(APP_VERSION)} · Desenvolvido por <b>Phelipe Ribeiro da Silva</b></p>
-    </section>
-
-    <section class="card">
-      <h3>${icone("smartphone")} Sincronização <span class="muted small">(celular e computadores)</span></h3>
-      <p class="muted small">
-        Use uma <b>senha</b> e tenha os mesmos dados no <b>celular</b> e nos <b>computadores</b>.
-        ${
-          // Uma senha para a conta inteira: o aparelho que a digitar recebe TODOS os
-          // concursos. Dizer isso evita a dúvida de "preciso repetir para cada concurso?".
-          listaPerfis.length > 1
-            ? "<br>Uma senha só: o aparelho que a digitar recebe <b>todos os seus concursos</b>."
-            : ""
-        }
-      </p>
+    ${grupoCfg("Concurso",
+      linha({ rot: "Dados do concurso", frase: resumoConcurso ? esc(resumoConcurso) : "Cargo, banca, órgão, ano, a prova e a regra de aprovação.", info: "É o concurso ativo. O mesmo cadastro abre pelo menu do concurso, no topo da tela. Para ter mais de um concurso, use o seletor do topo: cada um guarda o seu próprio edital, materiais, questões e histórico.", assunto: "os dados do concurso",
+        ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-concurso">${icone("pencil-line")} Abrir</button>` }) +
+      linha({ rot: "Regra de aprovação", frase: resumoRegra(regra) ? esc(resumoRegra(regra)) : "Mínimo geral e por grupo de matérias, se o seu edital tiver.", info: "Fica nos dados do concurso. O Simulado e o Acompanhamento usam a regra para dizer se você passaria.", assunto: "a regra de aprovação",
+        ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-dados-regra">${icone("pencil-line")} Abrir</button>` })
+    )}
+    <h3 class="cfg-grp-tit">Sincronização ${dicaInfo("Use uma senha e tenha os mesmos dados no celular e nos computadores. Os dados ficam num cofre cifrado na nuvem; a senha cifra tudo de ponta a ponta e nunca sai do aparelho. Não há recuperação de senha, então escolha uma frase fácil de lembrar." + (listaPerfis.length > 1 ? " Uma senha só: o aparelho que a digitar recebe todos os seus concursos." : ""), { assunto: "a sincronização", pos: "baixo" })}</h3>
+    <section class="card cfg-grp">
       ${
         nuvemSuporta
-          ? `<div class="sync-status ${sn.ultimoResultado === "erro" ? "erro" : sn.conectado ? "ok" : ""}">
-              <span>${sn.conectado ? `Conectado ${icone("lock")}` : "Não conectado"}</span>
-              ${sn.conectado ? `<span class="sync-status-sep">·</span><span>${nuvemStatus}</span>` : ""}
-            </div>
+          ? `<div class="cfg-lin ${sn.ultimoResultado === "erro" ? "cfg-sync-erro" : ""}"><span class="cfg-lin-txt"><span class="cfg-lin-rot">Estado</span></span><span class="cfg-lin-ctrl"><span class="cfg-estado ${sn.conectado && sn.ultimoResultado !== "erro" ? "ok" : "off"}">${sn.conectado ? `${icone(sn.ultimoResultado === "erro" ? "x" : "check")} Conectado ${icone("lock")}<span class="sync-status-sep">·</span>${nuvemStatus}` : `${icone("x")} Não conectado`}</span></span></div>
+            <div class="cfg-lin-bloco cfg-sync-corpo">
             ${
               sn.conectado
                 ? `<div class="form-acoes">
@@ -699,23 +496,20 @@ export default function renderConfig(root, app) {
                        : ""
                    }
                    <div class="form-linha u-mt-8">
-                     <label class="small" for="nuvem-frase">Senha</label>
+                     <label class="small" for="nuvem-frase">Senha ${dicaInfo("Esta senha é o endereço e a chave dos seus dados na nuvem: não há conta, nem e-mail de recuperação. Quem a adivinhar lê e sobrescreve o seu estudo, então ela precisa ser difícil de adivinhar e você precisa conseguir lembrar.", { assunto: "a senha" })} <button type="button" class="lnk" data-action="sugerir-frase">${icone("sparkles")} sugerir uma frase</button></label>
                      <div class="campo-senha">
                        <input id="nuvem-frase" type="password" class="input" autocomplete="off" placeholder="uma frase sua, com 3 ou 4 palavras" />
                        <button type="button" class="ver-senha" data-action="ver-senha" data-alvo="nuvem-frase" aria-label="Mostrar a senha" data-tip="Mostrar/ocultar a senha">${icone("eye")}</button>
                      </div>
                    </div>
-                   <p class="muted small u-m-0 u-mt-4">Esta senha é o <b>endereço e a chave</b> dos seus dados na nuvem: não há conta, nem e-mail de recuperação. Quem a adivinhar lê e sobrescreve o seu estudo, então ela precisa ser difícil de adivinhar e você precisa conseguir lembrar. <button type="button" class="lnk" data-action="sugerir-frase">${icone("sparkles")} sugerir uma frase</button></p>
                    <div class="form-linha u-mt-8">
-                     <label class="small" for="nuvem-dica">Dica <span class="muted">(opcional)</span></label>
+                     <label class="small" for="nuvem-dica">Dica <span class="muted">(opcional)</span> ${dicaInfo("A dica fica neste aparelho e aparece aqui quando você voltar a conectar. Ela não vai para a nuvem nem para os outros aparelhos.", { assunto: "a dica" })}</label>
                      <input id="nuvem-dica" type="text" class="input" autocomplete="off" maxlength="80" value="${esc(sn.dica || "")}" placeholder="algo que lembre a frase: não escreva a senha aqui" />
                    </div>
-                   <p class="muted small u-m-0 u-mt-8">A dica fica <b>neste aparelho</b> e aparece aqui quando você voltar a conectar. Ela não vai para a nuvem nem para os outros aparelhos.</p>
                    <div class="form-linha u-mt-8">
-                     <label class="small" for="nuvem-codigo">Código do cofre <span class="muted">(se você já tem um cofre)</span></label>
+                     <label class="small" for="nuvem-codigo">Código do cofre <span class="muted">(se você já tem um cofre)</span> ${dicaInfo("Sem o código, o app procura o cofre pela senha; isso deixa de funcionar quando o endereço antigo for fechado. Você o vê em Configurações, Dados, Sincronização, no aparelho já conectado.", { assunto: "o código do cofre" })}</label>
                      <input id="nuvem-codigo" type="text" class="input" autocomplete="off" spellcheck="false" placeholder="MC1-… (em Configurações › Sincronização, no aparelho já conectado)" />
                    </div>
-                   <p class="muted small u-m-0 u-mt-4">Sem o código, o app procura o cofre pela senha; isso deixa de funcionar quando o endereço antigo for fechado.</p>
                    <p class="muted small u-m-0 u-mt-8"><button type="button" class="lnk" data-action="ajuda-senha">Não sei a minha senha</button></p>
                    <div class="form-acoes u-mt-8">
                      <button class="btn btn-primary btn-sm" data-action="nuvem-conectar">${icone("lock")} Conectar</button>
@@ -756,47 +550,35 @@ export default function renderConfig(root, app) {
               <div class="ed-ajuda-corpo">
                 <p>Você escolhe uma <b>senha</b> (a mesma em todo aparelho) e o app guarda seus dados num <b>cofre cifrado</b> na nuvem. Digite a senha <b>uma vez por aparelho</b> e depois ele sincroniza sozinho: ao <b>abrir</b>, poucos segundos <b>depois de cada alteração</b>, quando você <b>sai do app</b> (troca de aba/aplicativo no celular), quando <b>volta</b> a ele e a cada poucos minutos com ele aberto. A senha cifra tudo de ponta a ponta (nem nós nem o serviço de nuvem conseguem ler) e <b>nunca sai do aparelho</b>. Não há recuperação de senha, então escolha uma frase fácil de lembrar. Os <b>PDFs originais</b> não sobem (ficam em cada aparelho); já o <b>texto extraído</b> sincroniza. Pode usar <b>mais de um aparelho</b>: o que cada um faz se <b>junta</b> na sincronização, item por item. Só quando os dois mudam <b>a mesma coisa</b> (o mesmo resumo, o mesmo campo) o app guarda as duas versões e mostra aqui para você escolher.</p>
               </div>
-            </details>`
+            </details>
+            </div>`
           : `<p class="muted small">A sincronização segura não está disponível aqui (falta o Web Crypto). Ela exige um navegador atual (Chrome, Edge, Safari, Firefox) <b>e</b> um endereço <b>https://</b>. Abrir o app por <code>http://</code> num IP da rede local desliga esse recurso do navegador.</p>`
       }
     </section>
 
+    ${grupoCfg("Materiais",
+      linhaChk("cfg-descartar-pdf", !!cfg.descartarPdfAposImport, "Descartar o PDF original ao importar", "Guarda só o texto extraído.", "Economiza espaço e não guarda a cópia do arquivo; mantém o texto. Você perde o visualizador de PDF e o OCR posterior. Não se aplica a páginas que ainda precisam de OCR.")
+    )}
 
     ${cartaoPdfsNoComputador(store)}
 
-    <section class="card">
-      <h3>${icone("database")} Dados</h3>
-      <p class="muted small">Armazenamento: <b>${esc(backendName())}</b> <span id="cfg-espaco"></span></p>
-      ${
-        // Multi-concurso: estes números são do concurso ATIVO. Sem dizer isso, a seção
-        // "Dados" parece mostrar o total do app e engana quem tem mais de um.
-        listaPerfis.length > 1
-          ? `<p class="muted small u-m-0">No concurso <b>${esc((listaPerfis.find((p) => p.ativo) || {}).nome || "")}</b>: os outros ${listaPerfis.length - 1} têm os seus próprios:</p>`
-          : ""
-      }
-      <div class="dados-stats">
-        <span><span class="num">${st.disciplinas.length}</span> disciplinas</span>
-        <span><span class="num">${st.topicos.length}</span> tópicos</span>
-        <span><span class="num">${st.documentos.length}</span> materiais</span>
-        <span><span class="num">${st.questoes.length}</span> questões</span>
-        <span><span class="num">${st.flashcards.length}</span> flashcards</span>
-      </div>
-      <div class="form-acoes">
-        <button class="btn btn-ghost btn-sm" data-action="exportar-completo" data-tip="Inclui TUDO: seus materiais (PDF/texto), a chave da IA e a senha do cofre. Use só localmente: NÃO compartilhe.">${icone("download")} Backup completo (local)</button>
-        <button class="btn btn-ghost btn-sm" data-action="exportar-compartilhavel" data-tip="Remove o conteúdo dos materiais, a chave da IA e a senha do cofre (mantém seus flashcards/questões/resumos/marcações). Seguro para compartilhar.">${icone("download")} Backup compartilhável (sem materiais)</button>
-        <label class="btn btn-ghost btn-sm btn-file">${icone("upload")} Importar backup (JSON)
-          <input id="cfg-import" type="file" accept=".json,application/json" hidden />
-        </label>
-      </div>
-      <p class="muted small"><b>Backup completo</b> inclui seus materiais (com o conteúdo), a chave da sua IA e a senha do seu cofre. Serve para restaurar no seu aparelho e <b>não deve ser enviado a ninguém</b>. <b>Backup compartilhável</b> tira as três coisas: o conteúdo dos materiais (que podem ser protegidos por direito autoral), a chave da IA e a senha do cofre, mantendo o que é seu (questões, flashcards, resumos, marcações). Importar <b>substitui todos os dados atuais</b>, de todos os concursos.</p>
-      <label class="inline small" style="display:flex; width:fit-content; gap:8px; margin-top:10px; font-weight:400">
-        <input id="cfg-descartar-pdf" type="checkbox" ${cfg.descartarPdfAposImport ? "checked" : ""} />
-        <span>Ao importar material, <b>descartar o PDF original</b> após extrair o texto (economiza espaço e não guarda a cópia do arquivo; mantém o texto. Você perde o visualizador de PDF e o OCR posterior). Não se aplica a páginas que ainda precisam de OCR.</span>
-      </label>
+    ${grupoCfg("Cópias de segurança",
+      linha({ rot: "Armazenamento", frase: `<b>${esc(backendName())}</b> <span id="cfg-espaco"></span>` }) +
+      linha({ rot: listaPerfis.length > 1 ? `No concurso ${esc((listaPerfis.find((p) => p.ativo) || {}).nome || "")}` : "No concurso ativo",
+        frase: listaPerfis.length > 1 ? `Os outros ${listaPerfis.length - 1} têm os seus próprios.` : "",
+        ctrl: `<div class="dados-stats"><span><span class="num">${st.disciplinas.length}</span> disciplinas</span><span><span class="num">${st.topicos.length}</span> tópicos</span><span><span class="num">${st.documentos.length}</span> materiais</span><span><span class="num">${st.questoes.length}</span> questões</span><span><span class="num">${st.flashcards.length}</span> flashcards</span></div>`, largo: true }) +
+      linha({ rot: "Backup completo (local)", frase: "Inclui tudo. Só para você: não envie a ninguém.", info: "Inclui seus materiais (com o conteúdo), a chave da sua IA e a senha do seu cofre. Serve para restaurar no seu aparelho e não deve ser enviado a ninguém.", assunto: "o backup completo",
+        ctrl: `<button class="btn btn-ghost btn-sm" data-action="exportar-completo">${icone("download")} Baixar</button>` }) +
+      linha({ rot: "Backup compartilhável", frase: "Sem o conteúdo dos materiais, a chave da IA e a senha do cofre.", info: "Tira o conteúdo dos materiais (que podem ser protegidos por direito autoral), a chave da IA e a senha do cofre, mantendo o que é seu: questões, flashcards, resumos e marcações. É o seguro para compartilhar.", assunto: "o backup compartilhável",
+        ctrl: `<button class="btn btn-ghost btn-sm" data-action="exportar-compartilhavel">${icone("download")} Baixar</button>` }) +
+      linha({ rot: "Importar backup", frase: "Substitui todos os dados atuais, de todos os concursos.",
+        ctrl: `<label class="btn btn-ghost btn-sm btn-file">${icone("upload")} Escolher arquivo (JSON)<input id="cfg-import" type="file" accept=".json,application/json" hidden /></label>` })
+    )}
 
+    <h3 class="cfg-grp-tit cfg-grp-tit-risco">Zona de risco</h3>
+    <section class="card cfg-grp">
       <div class="cfg-zona-risco">
-        <span class="cfg-zona-risco-tag">${icone("triangle-alert")} Zona de risco</span>
-        <p class="muted small u-m-0 u-mt-8 u-mb-12">Esta ação é <b>irreversível</b> e apaga ${
+        <p class="muted small u-m-0 u-mb-12">Esta ação é <b>irreversível</b> e apaga ${
           listaPerfis.length > 1
             ? `<b>os seus ${listaPerfis.length} concursos</b>: o edital, os tópicos, as questões, os flashcards e os materiais de cada um`
             : "concurso, tópicos, questões, flashcards e materiais"
@@ -804,6 +586,18 @@ export default function renderConfig(root, app) {
         <button class="btn btn-danger btn-sm" data-action="reset" data-tip="Apaga TODOS os dados e reinicia o onboarding. Não há como desfazer.">${icone("trash-2")} Apagar tudo e recomeçar</button>
       </div>
     </section>
+    </div>
+
+    <div class="cfg-aba" data-aba="sobre" ${abaCfg === "sobre" ? "" : "hidden"}>
+    ${grupoCfg("Ajuda",
+      linha({ rot: "Guia do sistema", frase: "O que cada tela faz, como o Mentor IA funciona e como tudo se conecta.", ctrl: `<button type="button" class="btn btn-soft btn-sm" data-action="abrir-guia">${icone("book-open")} Abrir o Guia</button>` }) +
+      linha({ rot: "Enviar sugestão", frase: "Abre o seu e-mail com uma mensagem pronta.", ctrl: `<button class="btn btn-ghost btn-sm" data-action="enviar-sugestao">${icone("lightbulb")} Enviar</button>` }) +
+      linha({ rot: "Relatar um problema", frase: "Gera um arquivo para anexar ao e-mail de suporte.", info: "O arquivo traz informações técnicas (versão, sistema, erros recentes). Não inclui o conteúdo dos seus estudos.", assunto: "o relato de problema", ctrl: `<button class="btn btn-ghost btn-sm" data-action="gerar-diagnostico">${icone("life-buoy")} Gerar diagnóstico</button>` })
+    )}
+    ${grupoCfg("Versão",
+      linha({ rot: `Versão ${esc(APP_VERSION)}`, frase: ehDesktop ? "Confere se há uma versão mais nova." : "", ctrl: ehDesktop ? `<button class="btn btn-ghost btn-sm" data-action="buscar-update">${icone("refresh-cw")} Procurar atualização</button>` : "" }) +
+      linha({ rot: "Créditos", frase: "Desenvolvido por <b>Phelipe Ribeiro da Silva</b>." })
+    )}
     </div>`;
 
   // Abas das Configurações: alterna a visibilidade SEM re-render (preserva edições nos campos).
@@ -821,14 +615,12 @@ export default function renderConfig(root, app) {
     toast(e.target.checked ? "Revisão automática de tópicos ligada." : "Revisão automática de tópicos desligada.");
   });
 
-  root.querySelector("#cfg-ia-plano")?.addEventListener("change", (e) => {
-    const v = e.target.value;
-    // Trocar o tipo da chave pede de novo o aceite da transcrição (as consequências mudam).
-    store.setConfig({ iaPlano: v || null, transcricaoAceiteEm: null, transcricaoChavePagaEm: null });
-    toast(v === "gratuito" ? "Chave gratuita: sem cobrança, dentro da cota do Google." : v === "pago" ? "Chave paga: o Google não usa os dados para treino." : "Tipo da chave: não informado.");
-  });
   // Observação de cada chave: grava ao sair do campo, sem redesenhar a tela.
+  // F74 E7: gravar redesenha a tela; com uma chave digitada e ainda não salva, ela se perderia. Nesse caso a
+  // observação espera o «Salvar IA», que grava as duas juntas (notasDasChaves).
   root.querySelectorAll(".cfg-chave-nota").forEach((el) => el.addEventListener("change", () => {
+    const digitada = [...root.querySelectorAll('.cfg-chave-linha input[type="password"]')].some((i) => i.value.trim());
+    if (digitada) return;
     store.setConfig({ [el.getAttribute("data-nota")]: el.value.trim() });
   }));
   root.querySelector("#cfg-ia-roteador")?.addEventListener("change", (e) => {
@@ -849,12 +641,6 @@ export default function renderConfig(root, app) {
     toast(e.target.checked ? "Materiais: PDF original será descartado após importar (mantém o texto)." : "Materiais: PDF original será mantido.");
   });
 
-  root.querySelector("#cfg-paleta")?.addEventListener("change", (e) => {
-    store.setConfig({ paletaMarcacao: e.target.value });
-    toast("Paleta da marcação atualizada.");
-    app.refresh();
-  });
-
   // Notificações: salva o objeto inteiro a cada mudança (e re-renderiza só ao ligar/desligar o mestre).
   const salvarNotif = (rerender) => {
     // As caixas de notificação do SISTEMA não são renderizadas fora do desktop (lá elas são
@@ -867,7 +653,7 @@ export default function renderConfig(root, app) {
       notificacoes: {
         ativar: ler("#cfg-not-ativar", "ativar"),
         diario: ler("#cfg-not-diario", "diario"),
-        horario: root.querySelector("#cfg-not-horario")?.value || atual.horario || "08:00",
+        horario: normHora(root.querySelector("#cfg-not-horario")?.value) || atual.horario || "08:00",
         revisoes: ler("#cfg-not-revisoes", "revisoes"),
         tarefasDia: ler("#cfg-not-tarefas", "tarefasDia"),
         mentorPlano: ler("#cfg-not-mentor", "mentorPlano"),
@@ -877,6 +663,13 @@ export default function renderConfig(root, app) {
     });
     if (rerender) app.refresh();
   };
+  // O horário é um campo de texto do app (sem o seletor de hora do sistema): aceita 8:00, 08:00, 0800 e 8h30.
+  const horaEl = root.querySelector("#cfg-not-horario");
+  horaEl?.addEventListener("change", () => {
+    const h = normHora(horaEl.value);
+    if (!h) { horaEl.value = (store.get().config.notificacoes || {}).horario || "08:00"; toast("Use o formato 08:00.", "erro"); return; }
+    horaEl.value = h;
+  }, true);
   root.querySelector("#cfg-not-ativar")?.addEventListener("change", () => salvarNotif(true));
   ["#cfg-not-diario", "#cfg-not-horario", "#cfg-not-revisoes", "#cfg-not-tarefas", "#cfg-not-mentor", "#cfg-not-inatividade", "#cfg-not-marcos"].forEach((sel) =>
     root.querySelector(sel)?.addEventListener("change", () => salvarNotif(false))
@@ -934,7 +727,68 @@ export default function renderConfig(root, app) {
       if (!el.disabled) el.focus({ preventScroll: true });
     }));
   }
+  // Campos de escolha do app guardam o valor em data-valor (no lugar do <select>).
+  const valorDe = (sel) => (root.querySelector(sel)?.getAttribute("data-valor")) || "";
+  const pintarEscolha = (el, valor, texto) => { el.setAttribute("data-valor", valor); const s = el.querySelector(".campo-escolha-txt"); if (s) s.textContent = texto || el.getAttribute("data-vazio") || ""; el.classList.toggle("is-vazio", !texto); };
+  const escolherEm = async (el, msg, opcoes) => {
+    const atual = el.getAttribute("data-valor") || "";
+    const v = await escolher(msg, opcoes.map((o) => ({ ...o, cls: String(o.value) === atual ? "btn-primary" : "btn-ghost" })), { lista: true });
+    return v === null || v === undefined ? null : { valor: v, texto: (opcoes.find((o) => String(o.value) === v) || {}).label || "" };
+  };
   bindActions(root, {
+    "abrir-dados-concurso": () => abrirDadosConcurso(app),
+    "abrir-dados-prova": () => abrirDadosConcurso(app, { foco: "dataProva" }),
+    "abrir-dados-regra": () => abrirDadosConcurso(app, { foco: "regra" }),
+    "ir-autonomia": () => app.navigate("mentor", { secao: "autonomia" }),
+    "cfg-esc-ia": async (el) => {
+      const r = await escolherEm(el, "Provedor de IA", [{ label: "Offline (sem IA)", value: "offline" }, { label: "Google Gemini (chave grátis)", value: "gemini" }]);
+      if (!r || r.valor === (el.getAttribute("data-valor") || "")) return;
+      pintarEscolha(el, r.valor, r.texto);
+      store.setConfig({ iaProvider: r.valor, ...chaveOuMantem("#cfg-key", "iaKey"), iaModelo: valorDe("#cfg-modelo") });
+      app.refresh();
+    },
+    "cfg-esc-modelo": async (el) => {
+      const atual = (store.get().config.iaModelo || "").trim();
+      const lista = cfg.iaProvider === "gemini" && atual && !GEMINI_FALLBACKS.includes(atual) ? [atual, ...GEMINI_FALLBACKS] : (cfg.iaProvider === "gemini" ? GEMINI_FALLBACKS : []);
+      const r = await escolherEm(el, "Modelo das tarefas comuns", [{ label: "Automático (o Mentor escolhe por tarefa)", value: "" }, ...lista.map((m) => ({ label: nomeModelo(m), value: m }))]);
+      if (r) pintarEscolha(el, r.valor, r.texto);
+    },
+    "cfg-esc-plano": async (el) => {
+      const r = await escolherEm(el, "Tipo da sua chave do Gemini", [{ label: "Não informado", value: "" }, { label: "Gratuita (Google AI Studio): sem cobrança, o Google pode usar os dados, cota diária", value: "gratuito" }, { label: "Paga (faturamento ativo): o Google não usa os dados para treino", value: "pago" }]);
+      if (!r) return;
+      const v = r.valor;
+      // Trocar o tipo da chave pede de novo o aceite da transcrição (as consequências mudam).
+      store.setConfig({ iaPlano: v || null, transcricaoAceiteEm: null, transcricaoChavePagaEm: null });
+      toast(v === "gratuito" ? "Chave gratuita: sem cobrança, dentro da cota do Google." : v === "pago" ? "Chave paga: o Google não usa os dados para treino." : "Tipo da chave: não informado.");
+    },
+    "cfg-esc-marcacao": async (el) => {
+      const r = await escolherEm(el, "Paleta dos grifos", [{ label: "Padrão", value: "padrao" }, { label: "Daltonismo (Okabe-Ito)", value: "daltonismo" }, { label: "Alto contraste", value: "contraste" }]);
+      if (!r) return;
+      store.setConfig({ paletaMarcacao: r.valor });
+      toast("Paleta da marcação atualizada.");
+      app.refresh();
+    },
+    "cfg-esc-alarme": async (el) => {
+      const r = await escolherEm(el, "Som do alarme do cronômetro", [{ label: "Curto (1 toque)", value: "curto" }, { label: "Longo (3 toques)", value: "longo" }, { label: "Insistente (6 toques)", value: "insistente" }]);
+      if (!r) return;
+      store.setConfig({ somAlarme: r.valor });
+      setEstiloAlarme(r.valor);
+      toast("Salvo.");
+    },
+    "atl-esc-tipo": async (el) => {
+      const r = await escolherEm(el, "Tipo do atalho", [{ label: "Tela", value: "tela" }, { label: "Disciplina (edital)", value: "disciplina" }, { label: "Tópico (dossiê)", value: "topico" }, { label: "Questões (por tópico)", value: "questoes" }]);
+      if (!r) return;
+      pintarEscolha(el, r.valor, r.texto);
+      const primeiro = alvoOpcoes(r.valor, store.get())[0] || { label: "", value: "" };
+      const alvo = root.querySelector("#atl-alvo");
+      if (alvo) pintarEscolha(alvo, primeiro.value, primeiro.label);
+    },
+    "atl-esc-alvo": async (el) => {
+      const ops = alvoOpcoes(valorDe("#atl-tipo") || "tela", store.get());
+      if (!ops.length || !ops[0].value) return toast("Não há destinos para este tipo ainda.", "erro");
+      const r = await escolherEm(el, "Destino do atalho", ops);
+      if (r) pintarEscolha(el, r.valor, r.texto);
+    },
     // Reta final (v0.30d): um valor só para o app inteiro.
     // A22 (F73 E7): «Ordem do estudo», a mesma escolha do ··· do Plano do cursinho. Muda o Hoje na hora.
     "cfg-ordem-estudo": (el) => {
@@ -1167,14 +1021,14 @@ export default function renderConfig(root, app) {
     },
     "salvar-ia": () => {
       store.setConfig({
-        iaProvider: root.querySelector("#cfg-ia").value,
+        iaProvider: valorDe("#cfg-ia"),
         // Campo vazio = MANTER a chave salva (ela não é renderizada no HTML, então "vazio" não
         // significa "o usuário apagou"). Para apagar existe o botão "remover a chave salva".
         ...chaveOuMantem("#cfg-key", "iaKey"),
         ...chaveOuMantem("#cfg-key2", "iaKeyReserva"),
         ...chaveOuMantem("#cfg-key3", "iaKeyTerceira"),
         ...notasDasChaves(),
-        iaModelo: root.querySelector("#cfg-modelo")?.value.trim() || "",
+        iaModelo: valorDe("#cfg-modelo"),
       });
       const conectada = store.iaDisponivel();
       toast(conectada ? "IA conectada" : "Configuração de IA salva.");
@@ -1183,9 +1037,9 @@ export default function renderConfig(root, app) {
     "testar-ia": async (el) => {
       // Usa os valores atuais do formulário (sem precisar salvar antes).
       const cfgTeste = {
-        iaProvider: root.querySelector("#cfg-ia").value,
+        iaProvider: valorDe("#cfg-ia"),
         iaKey: chaveEmUso("#cfg-key", "iaKey"), // testar sem redigitar usa a chave já salva
-        iaModelo: root.querySelector("#cfg-modelo")?.value.trim() || "",
+        iaModelo: valorDe("#cfg-modelo"),
       };
       const msg = root.querySelector("#ia-msg");
       const setMsg = (html, cor) => { if (msg) { msg.innerHTML = html; msg.style.color = cor || ""; } };
@@ -1209,14 +1063,14 @@ export default function renderConfig(root, app) {
       }
     },
     "testar-alarme": () => {
-      const v = root.querySelector("#cfg-alarme").value;
+      const v = valorDe("#cfg-alarme") || "longo";
       setEstiloAlarme(v);
       tocarAlarmeTeste();
     },
     "add-atalho": () => {
       const nome = root.querySelector("#atl-nome").value.trim();
-      const tipo = root.querySelector("#atl-tipo").value;
-      const alvo = root.querySelector("#atl-alvo").value;
+      const tipo = valorDe("#atl-tipo") || "tela";
+      const alvo = valorDe("#atl-alvo");
       const icone = root.querySelector("#atl-icone").value.trim() || "star";
       if (!nome) return toast("Dê um nome ao atalho.", "erro");
       if (!alvo) return toast("Escolha o destino.", "erro");
@@ -1280,11 +1134,13 @@ export default function renderConfig(root, app) {
     root.querySelector(chkSel)?.addEventListener("change", (e) => {
       inputSels.forEach((s) => {
         const el = root.querySelector(s);
-        if (el) { el.disabled = e.target.checked; if (e.target.checked) el.value = vazio; }
+        if (el) {
+          el.disabled = e.target.checked;
+          if (e.target.checked) { if (el.hasAttribute("data-valor")) pintarEscolha(el, "", ""); else el.value = vazio; }
+        }
       });
     });
   };
-  ligarNaoDef("#cfg-prova-pre", ["#cfg-prova"], "");
   ligarNaoDef("#cfg-meta-pre", ["#cfg-meta-dia-h", "#cfg-meta-dia-m", "#cfg-meta-sem-h", "#cfg-meta-sem-m", "#cfg-meta-mes-h", "#cfg-meta-mes-m"], "0");
 
   // ---------- Autosave (metas/prova, alarme, semáforo e concurso salvam on-change) ----------
@@ -1320,43 +1176,6 @@ export default function renderConfig(root, app) {
     return () => { clearTimeout(t); t = setTimeout(fn, ms); };
   };
 
-  // Regra de aprovação + grupos das disciplinas: mesmo autosave dos demais campos.
-  const salvarRegra = () => {
-    const g = root.querySelector("#cfg-min-grupo");
-    if (!g) return; // a tela mudou antes do debounce disparar
-    // O mapa vai INTEIRO: campo esvaziado precisa chegar como "" para o store apagar a
-    // exceção daquele grupo e ele voltar a seguir o padrão.
-    const porGrupo = {};
-    root.querySelectorAll("[data-min-grupo]").forEach((el) => {
-      porGrupo[el.getAttribute("data-min-grupo")] = el.value;
-    });
-    const pesos = {};
-    root.querySelectorAll("[data-peso-grupo]").forEach((el) => {
-      pesos[el.getAttribute("data-peso-grupo")] = el.value;
-    });
-    salvarPreservandoFoco(() => {
-      store.setRegraAprovacao({
-        minGrupo: g.value,
-        minGeral: root.querySelector("#cfg-min-geral")?.value,
-        minAmostra: root.querySelector("#cfg-min-amostra")?.value,
-        minPorGrupo: porGrupo,
-        pesoPorGrupo: pesos,
-      });
-      toast("Salvo.");
-    });
-  };
-  root.querySelector("#cfg-regra-det")?.addEventListener("toggle", (e) => { regraAberta = e.target.open; });
-  const salvarRegraDeb = debounce(salvarRegra, 600);
-  root
-    .querySelectorAll("#cfg-min-grupo, #cfg-min-geral, #cfg-min-amostra, [data-min-grupo], [data-peso-grupo]")
-    .forEach((el) => el.addEventListener("input", salvarRegraDeb));
-  root.querySelectorAll("[data-grupo-disc]").forEach((el) => {
-    el.addEventListener(
-      "input",
-      debounce(() => salvarPreservandoFoco(() => store.setGrupoDisciplina(el.getAttribute("data-grupo-disc"), el.value)), 600)
-    );
-  });
-
   // Metas e prova: mesma lógica de parse (h/min -> minutos; NaN vira 0) do antigo "Salvar metas/prova".
   const salvarMetas = () => {
     if (!root.querySelector("#cfg-meta-pre")) return; // a tela mudou antes do debounce disparar
@@ -1367,7 +1186,6 @@ export default function renderConfig(root, app) {
     };
     const metaPre = root.querySelector("#cfg-meta-pre").checked;
     const patch = {
-      dataProva: root.querySelector("#cfg-prova-pre").checked ? null : (root.querySelector("#cfg-prova").value || null),
       metaDiariaMin: metaPre ? 0 : hm("cfg-meta-dia"),
       metaSemanalMin: metaPre ? 0 : hm("cfg-meta-sem"),
       metaMensalMin: metaPre ? 0 : hm("cfg-meta-mes"),
@@ -1376,7 +1194,6 @@ export default function renderConfig(root, app) {
     patch.dispDiariaMin = patch.metaDiariaMin;
     const atual = store.get().config;
     if (
-      patch.dataProva === (atual.dataProva || null) &&
       patch.metaDiariaMin === (atual.metaDiariaMin || 0) &&
       patch.metaSemanalMin === (atual.metaSemanalMin || 0) &&
       patch.metaMensalMin === (atual.metaMensalMin || 0)
@@ -1390,22 +1207,12 @@ export default function renderConfig(root, app) {
   ["cfg-meta-dia", "cfg-meta-sem", "cfg-meta-mes"].forEach((base) =>
     ["-h", "-m"].forEach((suf) => root.querySelector(`#${base}${suf}`)?.addEventListener("input", salvarMetasDeb))
   );
-  root.querySelector("#cfg-prova")?.addEventListener("change", salvarMetas);
   // Checkboxes "sem data/meta": MARCAR limpa e salva na hora (o ligarNaoDef acima já zerou os
   // campos). DESMARCAR não salva nada (os dados continuam vazios): só libera os campos, e o
   // save acontece quando o usuário preencher a data/meta.
   const aoMudarPre = (e) => { if (e.target.checked) salvarMetas(); };
-  root.querySelector("#cfg-prova-pre")?.addEventListener("change", aoMudarPre);
   root.querySelector("#cfg-meta-pre")?.addEventListener("change", aoMudarPre);
 
-
-  // Som do alarme: select salva na hora (o "Testar" continua como botão).
-  root.querySelector("#cfg-alarme")?.addEventListener("change", (e) => {
-    const v = e.target.value;
-    store.setConfig({ somAlarme: v });
-    setEstiloAlarme(v);
-    toast("Salvo.");
-  });
 
   // Semáforo: mesma validação do antigo "Salvar limites" (NaN -> padrão, clamp 0-100,
   // "ruim" < "bom"). No meio da digitação (debounce), campo vazio só espera; no blur
@@ -1434,35 +1241,6 @@ export default function renderConfig(root, app) {
     const el = root.querySelector(sel);
     el?.addEventListener("input", salvarPerfDeb);
     el?.addEventListener("change", () => salvarPerf(true));
-  });
-
-  // Concurso: cargo obrigatório (como no antigo "Salvar concurso") — sem cargo, o
-  // debounce só espera; no blur, avisa.
-  const salvarConc = (aoSair) => {
-    const inpCargo = root.querySelector("#cfg-cargo");
-    if (!inpCargo) return;
-    const cargo = inpCargo.value.trim();
-    const banca = root.querySelector("#cfg-banca")?.value.trim() || "";
-    if (!cargo) { if (aoSair) toast("Informe o cargo.", "erro"); return; }
-    const conc = store.get().concurso;
-    if (!conc) return;
-    if (conc.cargo === cargo && conc.banca === banca) return; // nada mudou
-    salvarPreservandoFoco(() => {
-      conc.cargo = cargo;
-      conc.banca = banca;
-      store.setConfig({}); // força persistência + re-render
-      toast("Salvo.");
-    });
-  };
-  const salvarConcDeb = debounce(() => salvarConc(false), 500);
-  ["#cfg-cargo", "#cfg-banca"].forEach((sel) => {
-    const el = root.querySelector(sel);
-    el?.addEventListener("input", salvarConcDeb);
-    el?.addEventListener("change", () => salvarConc(true));
-  });
-
-  root.querySelector("#atl-tipo")?.addEventListener("change", (e) => {
-    root.querySelector("#atl-alvo").innerHTML = alvoOptions(e.target.value, store.get());
   });
 
   root.querySelectorAll("[data-bv]").forEach((el) =>
@@ -1547,14 +1325,6 @@ export default function renderConfig(root, app) {
     }
   });
 
-  root.querySelector("#cfg-ia").addEventListener("change", (e) => {
-    store.setConfig({
-      iaProvider: e.target.value,
-      ...chaveOuMantem("#cfg-key", "iaKey"), // vazio = mantém (o campo não traz a chave salva)
-      iaModelo: root.querySelector("#cfg-modelo")?.value.trim() || "",
-    });
-    app.refresh();
-  });
 }
 
 // Emojis sugeridos para os atalhos (clique para preencher; ou digite o seu).
@@ -1612,27 +1382,29 @@ function campoHM(idBase, totalMin, disabled) {
   </span>`;
 }
 
+// "8:00", "08:00", "0800", "8h30" -> "08:00"; inválido -> "".
+function normHora(v) {
+  const m = String(v || "").trim().match(/^(\d{1,2})\s*[:hH]?\s*(\d{2})$/);
+  if (!m) return "";
+  const h = +m[1], mi = +m[2];
+  return h > 23 || mi > 59 ? "" : String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0");
+}
+
 function rotuloTipo(t) {
   return t === "disciplina" ? "disciplina" : t === "topico" ? "tópico" : t === "questoes" ? "questões" : t === "simulado" ? "simulado" : "tela";
 }
 
-// Opções de destino do atalho conforme o tipo.
-function alvoOptions(tipo, st) {
+// Opções de destino do atalho conforme o tipo: [{ label, value }].
+function alvoOpcoes(tipo, st) {
   // Simulado: o usuário escolhe abrir o simulado de Questões (MC) ou de Questões Certo/Errado.
-  if (tipo === "simulado") return `<option value="pratica">Simulado · Questões (múltipla escolha)</option><option value="pratica-ce">Simulado · Questões Certo/Errado</option>`;
-  if (tipo === "disciplina")
-    return st.disciplinas.map((d) => `<option value="${d.id}">${esc(d.nome)}</option>`).join("") || `<option value="">(sem disciplinas)</option>`;
+  if (tipo === "simulado") return [{ label: "Simulado · Questões (múltipla escolha)", value: "pratica" }, { label: "Simulado · Questões Certo/Errado", value: "pratica-ce" }];
+  if (tipo === "disciplina") return st.disciplinas.map((d) => ({ label: d.nome, value: d.id }));
   if (tipo === "topico" || tipo === "questoes")
-    return (
-      st.topicos
-        .map((t) => {
-          const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
-          return `<option value="${t.id}">${esc((d ? d.nome + " · " : "") + t.nome)}</option>`;
-        })
-        .join("") || `<option value="">(sem tópicos)</option>`
-    );
-  // tela
-  return NAV_ITENS.map((it) => `<option value="${it.id}">${esc(it.label)}</option>`).join("");
+    return st.topicos.map((t) => {
+      const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
+      return { label: (d ? d.nome + " · " : "") + t.nome, value: t.id };
+    });
+  return NAV_ITENS.map((it) => ({ label: it.label, value: it.id }));
 }
 
 function exportarJSON(state, sufixo) {

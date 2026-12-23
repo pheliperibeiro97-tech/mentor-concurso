@@ -90,6 +90,7 @@ import { limparRuidoDePaginas, detectarEstrutura, montarEstruturaDeTopicos, acha
 import { buscarNoGuia, perguntaSobreApp } from "./guia.js";
 import { consolidarCitadasEm } from "./citacoes.js";
 import { separarRelatorioLegado } from "./relatorio-resumo.js";
+import { montarBlocoGrifos, contarBloco, porBlocoNaPagina, acharBloco, textoDeHTML } from "./grifos-caderno.js";
 
 function defaultState() {
   return {
@@ -2185,11 +2186,13 @@ export const APROV_MIN_COR = 3;
 const ARR_TOPICO = ["documentos", "questoes", "flashcards", "indicacoes", "missoes", "resumos", "sessoes", "errosManuais", "rotinas", "mapasMentais"];
 const ARR_DISC = ["questoes", "flashcards", "indicacoes", "errosManuais", "resumos"];
 function soltarTopicos(topSet, discSet) {
-  const reg = { refs: [], refsDisc: [], docIds: [], paginas: [], aulas: [], revisoes: [] };
+  const reg = { refs: [], refsDisc: [], docIds: [], paginas: [], aulas: [], revisoes: [], primarios: [] };
   for (const arr of ARR_TOPICO) (state[arr] || []).forEach((x) => { if (x.topicoId && topSet.has(x.topicoId)) { reg.refs.push([arr, x.id, x.topicoId]); x.topicoId = null; } });
   if (discSet && discSet.size) for (const arr of ARR_DISC) (state[arr] || []).forEach((x) => { if (x.disciplinaId && discSet.has(x.disciplinaId)) { reg.refsDisc.push([arr, x.id, x.disciplinaId]); x.disciplinaId = null; } });
   (state.documentos || []).forEach((d) => {
     if (Array.isArray(d.topicoIds) && d.topicoIds.some((x) => topSet.has(x))) { reg.docIds.push([d.id, [...d.topicoIds]]); d.topicoIds = d.topicoIds.filter((x) => !topSet.has(x)); }
+    // Auditoria externa (X12): o primário saiu e o material ainda tem outro tópico; ele vira o primário (o Desfazer devolve).
+    if (!d.topicoId && Array.isArray(d.topicoIds) && d.topicoIds.length && reg.refs.some(([arr, id]) => arr === "documentos" && id === d.id)) { d.topicoId = d.topicoIds[0]; reg.primarios.push([d.id, d.topicoId]); }
     if (d.topicoPaginas) for (const k of Object.keys(d.topicoPaginas)) if (topSet.has(k)) { reg.paginas.push([d.id, k, d.topicoPaginas[k]]); delete d.topicoPaginas[k]; }
   });
   (state.aulas || []).forEach((a) => { if (Array.isArray(a.topicoIds) && a.topicoIds.some((x) => topSet.has(x))) { reg.aulas.push([a.id, [...a.topicoIds]]); a.topicoIds = a.topicoIds.filter((x) => !topSet.has(x)); } });
@@ -2199,6 +2202,7 @@ function soltarTopicos(topSet, discSet) {
 }
 function reporVinculos(reg) {
   const achar = (arr, id) => (state[arr] || []).find((x) => x.id === id);
+  for (const [id, promovido] of reg.primarios || []) { const d = achar("documentos", id); if (d && d.topicoId === promovido) d.topicoId = null; }
   for (const [arr, id, tid] of reg.refs) { const x = achar(arr, id); if (x && !x.topicoId) x.topicoId = tid; }
   for (const [arr, id, did] of reg.refsDisc) { const x = achar(arr, id); if (x && !x.disciplinaId) x.disciplinaId = did; }
   for (const [id, lista] of reg.docIds) { const d = achar("documentos", id); if (d) d.topicoIds = [...new Set([...lista, ...(d.topicoIds || [])])]; }
@@ -2649,9 +2653,11 @@ export const store = {
     const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
     const c = state.concurso || {};
     const rotulo = ((this.perfis() || []).find((x) => x.ativo) || {}).nome || "";
-    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "" };
+    // F74 (decisão de 23/12/2026): número de questões e duração (minutos) da prova; o «Formato da prova» do
+    // Simulado usa estes dois e só cai na prova importada quando estão vazios.
+    return { nome: p ? p.nome : "", rotulo, banca: c.banca || "", cargo: c.cargo || "", orgao: c.orgao || "", ano: c.ano || "", numQuestoes: c.numQuestoes || null, duracaoMin: c.duracaoMin || null, formatoProva: c.formatoProva || null };
   },
-  atualizarConcurso({ nome, banca, cargo, orgao, ano } = {}) {
+  atualizarConcurso({ nome, banca, cargo, orgao, ano, numQuestoes, duracaoMin, formatoProva } = {}) {
     const p = (state.perfis || []).find((x) => x.id === state.perfilAtivo);
     if (p && nome != null) p.nome = String(nome).trim(); // vazio = o rótulo volta a vir do concurso (perfis())
     if (!state.concurso) state.concurso = { id: uid("conc"), cargo: "", banca: "", status: "ativo", criadoEm: nowISO() };
@@ -2660,6 +2666,11 @@ export const store = {
     if (cargo != null) c.cargo = String(cargo).trim() || c.cargo;
     if (orgao != null) c.orgao = String(orgao).trim();
     if (ano != null) c.ano = String(ano).trim();
+    const inteiro = (v, max) => { const x = Math.round(Number(String(v).replace(",", "."))); return v === "" || v === null || !Number.isFinite(x) || x <= 0 ? null : Math.min(x, max); };
+    if (numQuestoes !== undefined) { const v = inteiro(numQuestoes, 500); if (v) c.numQuestoes = v; else delete c.numQuestoes; }
+    if (duracaoMin !== undefined) { const v = inteiro(duracaoMin, 24 * 60); if (v) c.duracaoMin = v; else delete c.duracaoMin; }
+    // D3 (usuário, 23/12/2026): o formato da prova objetiva diz a qual aba do Simulado o número e a duração valem.
+    if (formatoProva !== undefined) { if (formatoProva === "mc" || formatoProva === "ce") c.formatoProva = formatoProva; else delete c.formatoProva; }
     commit();
     return this.dadosConcurso();
   },
@@ -3582,11 +3593,13 @@ export const store = {
         if (mesmo()) await this._procurarRetificacaoFundo(cfg, mesmo, vez);
         if (mesmo()) {
           const antesRep = this._repetidosPendentes().length;
-          await this._conferirRepetidosFundo(cfg, mesmo, vez);
+          const cedeu = await this._conferirRepetidosFundo(cfg, mesmo, vez);
           const depoisRep = this._repetidosPendentes().length;
           // M3: a fase confere todos os pares; se a IA deixou algum sem veredito e a rodada andou, uma rodada a
           // mais tenta esses (cada rodada resolve ao menos um, então termina).
-          if (depoisRep && depoisRep < antesRep) maisRepetidos = true;
+          // F74 (N4 da F73): a fase cedeu a vez a outro trabalho (prova importada, material novo): a rodada
+          // seguinte faz esse trabalho primeiro e depois continua os pares de onde parou.
+          if (depoisRep && (cedeu || depoisRep < antesRep)) maisRepetidos = true;
         }
       }
       if (mesmo()) {
@@ -3750,29 +3763,57 @@ export const store = {
     const vistos = new Set((state.mentorRepetidos || []).map((r) => r.id));
     return this.candidatosRepetidos().filter((c) => !vistos.has(c.id));
   },
+  // F74 (N4 da F73): há outro trabalho de fundo esperando? (questões de prova sem classificar, estatística a ler,
+  // material cujo conteúdo não desceu, vínculo suspeito sem conferir). A fase longa dos repetidos cede a vez a ele.
+  _outroTrabalhoDeFundo() {
+    if ((state.questoes || []).some((q) => q.provaId && q.enunciado && !q.topicoId && q.topicoSugerido === undefined)) return true;
+    if ((state.relEstatisticas || []).some((e) => e.pendente && !estatLendo.has(e.id))) return true;
+    if ((state.documentos || []).some((d) => this.conteudoPendente(d))) return true;
+    if (suspeitos.lista && suspeitos.lista.length) { const cache = lerVincIA(); if (suspeitos.lista.some((v) => !cache[hashVinc(v)])) return true; }
+    return false;
+  },
+  // Devolve true quando parou para ceder a vez (o que já foi conferido fica gravado; a rodada seguinte continua).
   async _conferirRepetidosFundo(cfg, mesmo, vez) {
     // Todos os pendentes na mesma fase, os mais parecidos primeiro, 20 por pedido no ritmo do plano grátis;
     // o progresso mostra o total real (reauditoria F73, N3: antes eram rodadas de 200 encadeadas, cada uma
     // refazendo todas as fases e recomeçando a contagem).
-    const pend = this._repetidosPendentes();
-    if (!pend.length) return;
-    const porId = new Map(state.topicos.map((t) => [t.id, t]));
-    const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };
+    let base = this.candidatosRepetidos();
+    let pend = this._repetidosPendentes();
+    if (!pend.length) return false;
     relMentor.fase = "repetidos"; relMentor.total = pend.length; relMentor.feito = 0; avisarRelMentor();
-    for (const lote of lotes(pend, 20)) {
-      if (!mesmo()) return;
+    while (pend.length) {
+      if (!mesmo()) return false;
+      // F74 (N4): a cada pedido, ver se outro trabalho chegou (prova importada no meio da fase, material novo).
+      if (this._outroTrabalhoDeFundo()) return true;
+      // Os tópicos mudaram no meio da fase (renomeado, apagado, novo): a lista de pares é refeita, e o nome que
+      // vai à IA é o de agora, não o do começo da fase.
+      if (this.candidatosRepetidos() !== base) {
+        base = this.candidatosRepetidos();
+        pend = this._repetidosPendentes();
+        relMentor.total = relMentor.feito + pend.length;
+        if (!pend.length) break;
+      }
+      const lote = pend.slice(0, 20);
+      const porId = new Map(state.topicos.map((t) => [t.id, t]));
+      const nome = (id) => { const t = porId.get(id); const d = t && state.disciplinas.find((x) => x.id === t.disciplinaId); return t ? `${d ? d.nome + " · " : ""}${nomeCurtoIA(t.nome)}` : "?"; };
       await vez();
+      if (!mesmo()) return false;
+      if (this.candidatosRepetidos() !== base) continue; // mudou durante a espera: refaz a lista antes de pedir
       const r = await iaProv.conferirRepetidos(cfg, { pares: lote.map((c) => ({ a: nome(c.a), b: nome(c.b) })) });
-      if (!mesmo()) return;
+      if (!mesmo()) return false;
       if (!state.mentorRepetidos) state.mentorRepetidos = [];
+      const vivos = new Set(state.topicos.map((t) => t.id));
       lote.forEach((c, i) => {
         const x = r.find((y) => Number(y.p) === i + 1);
         const v = x && ["sim", "nao", "incerto"].includes(x.v) ? x.v : null;
-        if (v) state.mentorRepetidos.push({ id: c.id, a: c.a, b: c.b, ia: v, em: nowISO() });
+        // Tópico apagado enquanto a IA respondia: o par não é gravado (a lista nova não o tem).
+        if (v && vivos.has(c.a) && vivos.has(c.b)) state.mentorRepetidos.push({ id: c.id, a: c.a, b: c.b, ia: v, em: nowISO() });
       });
       relMentor.feito += lote.length;
       commit({ fundo: true }); avisarRelMentor();
+      pend = pend.slice(20);
     }
+    return false;
   },
   // O par que a faixa mostra agora (o mais antigo confirmado e ainda sem resposta) e quantos há.
   avisoRepetidos() {
@@ -4835,6 +4876,8 @@ export const store = {
     state.marcacoes = state.marcacoes.filter(
       (m) => !(m.alvoTipo === "documento" && (m.alvoId === id || String(m.alvoId).startsWith(id + "#")))
     );
+    // Auditoria externa (X6): as notas da página (F74 E3) vão junto com o material.
+    if (Array.isArray(state.notasMaterial)) state.notasMaterial = state.notasMaterial.filter((n) => n.docId !== id);
     // Tira da busca semântica (índice) para não devolver trechos de material apagado.
     const idx = state.embeddings;
     if (idx) {
@@ -6370,7 +6413,10 @@ export const store = {
     q.comentarioIA = novaExplicacao(r, { temTrecho: !!String(q.trecho || "").trim() });
     q.comentarioIA.conferencia = { status: "conferindo" };
     if (!ce && !temPorques && Array.isArray(r.porques)) q.porques = r.porques;
-    commit();
+    // F74 (pendência da F73): grava sem redesenhar o app inteiro. Quem mostra o comentário troca só o bloco da
+    // questão (pos-resposta.js, atualizarComentarioNaTela); antes, o comentário que chegava em segundo plano
+    // redesenhava a Prática e fechava o ··· aberto.
+    commit({ soLocal: true });
     this._conferirComentario(q.id, q.comentarioIA);
     return q.comentarioIA;
   },
@@ -6388,8 +6434,8 @@ export const store = {
     const q = state.questoes.find((x) => x.id === questaoId);
     if (!q || q.comentarioIA !== coment) return; // comentou de novo ou a questão mudou: esta conferência perdeu o objeto
     if (conf) q.comentarioIA.conferencia = conf; else delete q.comentarioIA.conferencia;
-    commit();
-    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo: "questao", id: questaoId, origem: "conferencia" } }));
+    commit({ soLocal: true });
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("mentor:conversa-atualizada", { detail: { tipo: "questao", id: questaoId, origem: "comentario-conf" } }));
   },
   // Sua anotação (Onda 3a, A-2/D4): campo próprio, separado da pergunta à IA; aparece no Caderno de Erros.
   setAnotacaoQuestao(questaoId, texto) {
@@ -7361,11 +7407,15 @@ export const store = {
     commit();
     return f.comentarioIA;
   },
-  editarFlashcard(id, { frente, verso, topicoId }) {
+  editarFlashcard(id, { frente, verso, topicoId, gabaritoCerto }) {
     const f = state.flashcards.find((x) => x.id === id);
     if (!f) return;
     if (frente !== undefined) f.frente = frente.trim();
     if (verso !== undefined) f.verso = verso.trim();
+    // Reauditoria F74 (R2): a afirmação reescrita pode mudar o gabarito; só o tipo afirmação o guarda.
+    if (gabaritoCerto !== undefined && f.tipo === "afirmacao") f.gabaritoCerto = !!gabaritoCerto;
+    // Auditoria externa (X6): o comentário da IA era do cartão antigo; com o conteúdo mudado, ele sai.
+    if ((frente !== undefined || verso !== undefined || gabaritoCerto !== undefined) && f.comentarioIA) f.comentarioIA = null;
     if (topicoId !== undefined) { registrarClassificacao(f, topicoId || null); f.topicoId = topicoId || null; }
     commit();
   },
@@ -7832,6 +7882,40 @@ export const store = {
     }
   },
   // Dispensa/reativa o card (suspenso não aparece nas revisões até ser reativado).
+  // F74 E5: remover com Desfazer (um ou vários). Volta com o mesmo id e na mesma posição; a mesclagem tira a
+  // marca de exclusão de um item que voltou a existir (como no desfazerRemocao da F73).
+  removerFlashcards(ids) {
+    const alvo = new Set(ids || []);
+    const desfazer = { cards: [], erros: [] };
+    state.flashcards.forEach((f, i) => { if (alvo.has(f.id)) desfazer.cards.push([i, f]); });
+    if (!desfazer.cards.length) return null;
+    state.errosManuais.forEach((e, i) => { if (alvo.has(e.flashcardId) && e.auto) desfazer.erros.push([i, e]); });
+    state.flashcards = state.flashcards.filter((f) => !alvo.has(f.id));
+    state.errosManuais = state.errosManuais.filter((e) => !(alvo.has(e.flashcardId) && e.auto));
+    commit();
+    return desfazer;
+  },
+  restaurarFlashcards(desfazer) {
+    if (!desfazer || !desfazer.cards) return false;
+    reinserir(state.flashcards, desfazer.cards);
+    reinserir(state.errosManuais, desfazer.erros || []);
+    commit();
+    return true;
+  },
+  moverFlashcards(ids, topicoId) {
+    const alvo = new Set(ids || []);
+    let n = 0;
+    for (const f of state.flashcards) if (alvo.has(f.id)) { registrarClassificacao(f, topicoId || null); f.topicoId = topicoId || null; n++; }
+    if (n) commit();
+    return n;
+  },
+  suspenderFlashcards(ids, suspenso) {
+    const alvo = new Set(ids || []);
+    let n = 0;
+    for (const f of state.flashcards) if (alvo.has(f.id) && !!f.suspenso !== !!suspenso) { f.suspenso = !!suspenso; n++; }
+    if (n) commit();
+    return n;
+  },
   suspenderFlashcard(id) {
     const f = state.flashcards.find((x) => x.id === id);
     if (f) {
@@ -8447,6 +8531,20 @@ export const store = {
     if (!ind.pq) ind.pqIncidencia = null;
     commit();
   },
+  // F74 E4: «Incidência › Limpar». Devolve o que havia, para o Desfazer.
+  limparPQ(ids) {
+    const alvo = new Set(ids || []);
+    const antes = [];
+    for (const ind of state.indicacoes) if (alvo.has(ind.id) && (ind.pq || ind.pqIncidencia != null)) { antes.push({ id: ind.id, pq: !!ind.pq, pqIncidencia: ind.pqIncidencia ?? null }); ind.pq = false; ind.pqIncidencia = null; }
+    if (antes.length) commit();
+    return antes;
+  },
+  restaurarPQ(antes) {
+    let n = 0;
+    for (const a of antes || []) { const ind = state.indicacoes.find((x) => x.id === a.id); if (ind) { ind.pq = a.pq; ind.pqIncidencia = a.pqIncidencia; n++; } }
+    if (n) commit();
+    return n;
+  },
   // Quantas PQ existem (total, por tipo ou por tópico).
   contarPQ({ tipo = null, topicoId = null } = {}) {
     return state.indicacoes.filter((i) => i.pq && (!tipo || i.tipo === tipo) && (!topicoId || i.topicoId === topicoId)).length;
@@ -8940,14 +9038,33 @@ export const store = {
     const reAzul = /R\$\s?\d[\d.,]*|\b\d+(?:[.,]\d+)?\s?(?:%|dias?|meses|m[êe]s|anos?|horas?|UFESP|sal[áa]rios?\s+m[íi]nimos?)\b/gi;
     let mm;
     while ((mm = reAzul.exec(texto)) !== null) push(mm.index, mm.index + mm[0].length, "azul");
-    // 🔴 restritivas
-    const reVermelho = /\b(salvo|exclusivamente|somente|vedad[oa]|exceto|ressalvad[oa]|apenas|desde que|sob pena|in[ck]onstitucional)\b/gi;
-    while ((mm = reVermelho.exec(texto)) !== null) push(mm.index, mm.index + mm[0].length, "vermelho");
+    // 🟠 restritivas (D-74c: eram vermelhas; o vermelho ficou só para «Cai em prova», a marca do aluno)
+    const reRestr = /\b(salvo|exclusivamente|somente|vedad[oa]|exceto|ressalvad[oa]|apenas|desde que|sob pena|in[ck]onstitucional)\b/gi;
+    while ((mm = reRestr.exec(texto)) !== null) push(mm.index, mm.index + mm[0].length, "laranja");
     achados.forEach((a) => {
       state.marcacoes.push({ id: uid("mk"), alvoTipo, alvoId, cor: a.cor, inicio: a.inicio, fim: a.fim, texto: a.texto, origem: "auto", criadoEm: nowISO() });
     });
     if (achados.length) commit();
     return achados.length;
+  },
+  // D-74c (23/12/2026): os grifos vermelhos que o «Auto» fez antes da troca. Passam ao laranja só com o OK do aluno
+  // (faixa na Lei Seca e na Jurisprudência); os grifos que ele mesmo fez não entram. Com Desfazer.
+  autoVermelhosAntigos() {
+    return (state.marcacoes || []).filter((m) => m.origem === "auto" && m.cor === "vermelho");
+  },
+  recolorirAutoVermelhos() {
+    const ms = this.autoVermelhosAntigos();
+    if (!ms.length) return [];
+    for (const m of ms) { m.cor = "laranja"; }
+    commit();
+    return ms.map((m) => m.id);
+  },
+  desfazerRecolorirAuto(ids) {
+    const set = new Set(ids || []);
+    let n = 0;
+    for (const m of state.marcacoes || []) if (set.has(m.id) && m.origem === "auto" && m.cor === "laranja") { m.cor = "vermelho"; n++; }
+    if (n) commit();
+    return n;
   },
   // DOSSIÊ DE MARCAÇÕES por tópico: agrega TODAS as marcas (lei seca, juris, resumos,
   // material) do tópico, agrupadas por cor + os comentários, cada uma com a fonte.
@@ -10141,6 +10258,19 @@ export const store = {
 
   // ---------- redações / correção de texto ----------
   // Reúne e sanitiza (cadeia D5) os materiais locais vinculados a um tópico para apoio da discursiva.
+  // F74 E0 (§5): quantos materiais estão ligados ao tópico, sem limpar o texto. A tela Escrita mostra a frase
+  // «N materiais vinculados» ao entrar; a limpeza pesada fica para materiaisDoTopicoParaDiscursiva, na geração.
+  contarMateriaisDoTopico(topicoId) {
+    if (!topicoId) return { qtdFontes: 0 };
+    let n = 0;
+    for (const d of state.documentos || []) {
+      const ligado = d.topicoId === topicoId || (Array.isArray(d.topicoIds) && d.topicoIds.includes(topicoId));
+      if (ligado && !this.conteudoPendente(d) && (d.texto || "").trim()) n++;
+    }
+    for (const r of state.resumos || []) if (r.topicoId === topicoId && (r.conteudoHTML || "").trim()) n++;
+    for (const ind of state.indicacoes || []) if (ind.topicoId === topicoId && (ind.texto || "").trim()) n++;
+    return { qtdFontes: n };
+  },
   materiaisDoTopicoParaDiscursiva(topicoId) {
     if (!topicoId) return { texto: "", qtdFontes: 0, titulos: [] };
     const nomesConc = (state.concursos || []).flatMap((c) => [c.nome, c.banca, c.orgao].filter(Boolean));
@@ -10463,6 +10593,158 @@ export const store = {
   },
   anotacoesDoDoc(docId) {
     return (state.anotacoes || []).filter((a) => a.docId === docId);
+  },
+  // ---- F74 E3 (D-74a): NOTA DA PÁGINA é do material, não uma página do Caderno ----
+  // `state.notasMaterial` (do perfil, sincroniza item a item pelo id): { id, docId, pagina, texto,
+  // criadoEm, editadoEm, legadoId? }. Coleção própria, e não um grifo sem trecho, porque um aparelho
+  // com versão anterior lê `anotacao.citacao` sem conferir e quebraria com um grifo sem citação.
+  _notasMaterial() {
+    const p = perfilAtivo();
+    if (p && !Array.isArray(p.notasMaterial)) { p.notasMaterial = []; definirAcessor("notasMaterial"); }
+    if (!Array.isArray(state.notasMaterial)) state.notasMaterial = [];
+    return state.notasMaterial;
+  },
+  notasDoMaterial(docId) {
+    return (Array.isArray(state.notasMaterial) ? state.notasMaterial : []).filter((n) => n.docId === docId);
+  },
+  addNotaMaterial({ docId, pagina, texto }) {
+    const t = String(texto || "").replace(/\r/g, "").trim().slice(0, 8000);
+    if (!t || !docId) return null;
+    const n = { id: uid("nmat"), docId, pagina: Number(pagina) || null, texto: t, criadoEm: nowISO() };
+    this._notasMaterial().push(n);
+    commit();
+    return n;
+  },
+  editarNotaMaterial(id, texto) {
+    const n = this._notasMaterial().find((x) => x.id === id);
+    if (!n) return null;
+    const t = String(texto || "").replace(/\r/g, "").trim().slice(0, 8000);
+    if (!t) { this.removerNotaMaterial(id); return null; }
+    if (t !== n.texto) { n.texto = t; n.editadoEm = nowISO(); commit(); }
+    return n;
+  },
+  removerNotaMaterial(id) {
+    const lista = this._notasMaterial();
+    const i = lista.findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const [n] = lista.splice(i, 1);
+    commit();
+    return n;
+  },
+  restaurarNotaMaterial(n) {
+    if (!n || !n.id) return;
+    const lista = this._notasMaterial();
+    if (!lista.some((x) => x.id === n.id)) { lista.push(n); commit(); }
+  },
+  // Notas de página ANTIGAS (antes da F74): páginas do Caderno com origem «nota-rapida» do leitor.
+  // As novas levam docId; as mais antigas só o título «<material> (pág. N)». As já juntadas ao
+  // material (`origem.juntadaEm`) não contam: viraram nota do material e não aparecem em dobro.
+  notasAntigasDoMaterial(docId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return [];
+    const prefixo = `${d.titulo} (pág. `;
+    return (state.resumos || []).map((r) => {
+      const o = r.origem || {};
+      if (o.tipo !== "nota-rapida" || o.juntadaEm) return null;
+      if (o.docId) return o.docId === docId ? { r, pagina: Number(o.pagina) || null } : null;
+      if (o.tela !== "leitor" || !String(r.titulo || "").startsWith(prefixo)) return null;
+      const m = String(r.titulo).slice(prefixo.length).match(/^(\d+)\)$/);
+      return m ? { r, pagina: Number(m[1]) } : null;
+    }).filter(Boolean);
+  },
+  // Migração opcional (com pergunta na tela): as notas antigas deste material viram notas do
+  // material. NADA é apagado: a página antiga só ganha `origem.juntadaEm` (some da conta de
+  // notas antigas); quem apaga as páginas soltas é o aluno, se quiser, numa segunda pergunta.
+  juntarNotasAntigas(docId) {
+    const antigas = this.notasAntigasDoMaterial(docId);
+    if (!antigas.length) return { n: 0, paginas: [] };
+    const lista = this._notasMaterial();
+    const agora = nowISO();
+    for (const { r, pagina } of antigas) {
+      const texto = textoDeHTML(r.conteudoHTML || "") || String(r.titulo || "");
+      // Auditoria F74 (defeito 9): id derivado da página antiga. Juntar em dois aparelhos antes de sincronizar gera
+      // o MESMO id, e a mesclagem item a item une os dois em vez de duplicar a nota.
+      const idNota = "nmat_" + r.id;
+      if (!lista.some((x) => x.legadoId === r.id || x.id === idNota)) lista.push({ id: idNota, docId, pagina, texto: texto.slice(0, 8000), criadoEm: r.data || agora, legadoId: r.id });
+      r.origem = { ...(r.origem || {}), juntadaEm: agora };
+    }
+    commit();
+    return { n: antigas.length, paginas: antigas.map((x) => x.r.id) };
+  },
+  // Auditoria F74 (defeito 4): só a página antiga INTACTA pode ser apagada depois de juntar: sem edição depois de
+  // criada, sem grifo e sem formatação além do texto. O resto fica no Caderno (só o texto puro foi para a nota).
+  paginaAntigaApagavel(id) {
+    const r = (state.resumos || []).find((x) => x.id === id);
+    if (!r || r.editadoEm) return false;
+    if ((state.marcacoes || []).some((m) => m.alvoTipo === "resumo" && m.alvoId === id)) return false;
+    const html = String(r.conteudoHTML || "");
+    return !/<(img|a|table|ul|ol|h[1-6]|strong|b|em|i|u|mark|span|pre|blockquote)\b/i.test(html);
+  },
+  // Apaga as páginas antigas já juntadas, devolvendo o necessário para o Desfazer (páginas, grifos e o índice).
+  removerPaginasAntigas(ids) {
+    const alvo = new Set(ids || []);
+    const desfazer = { resumos: [], marcacoes: [], embeddings: [] };
+    state.resumos.forEach((r, i) => { if (alvo.has(r.id)) desfazer.resumos.push([i, r]); });
+    if (!desfazer.resumos.length) return null;
+    state.marcacoes.forEach((m, i) => { if (m.alvoTipo === "resumo" && alvo.has(m.alvoId)) desfazer.marcacoes.push([i, m]); });
+    const idx = state.embeddings;
+    if (idx && Array.isArray(idx.itens)) idx.itens.forEach((it, i) => { if (alvo.has(it.fonteId)) desfazer.embeddings.push([i, it]); });
+    desfazer.fontes = {};
+    if (idx && idx.fontes) for (const id of alvo) if (idx.fontes[id]) desfazer.fontes[id] = idx.fontes[id];
+    state.resumos = state.resumos.filter((r) => !alvo.has(r.id));
+    state.marcacoes = state.marcacoes.filter((m) => !(m.alvoTipo === "resumo" && alvo.has(m.alvoId)));
+    if (idx && Array.isArray(idx.itens)) { idx.itens = idx.itens.filter((it) => !alvo.has(it.fonteId)); if (idx.fontes) for (const id of alvo) delete idx.fontes[id]; }
+    for (const id of alvo) if (resumosParaCompletar.has(id)) esquecerParaCompletar(id);
+    commit();
+    return desfazer;
+  },
+  restaurarPaginasAntigas(desfazer) {
+    if (!desfazer || !desfazer.resumos) return false;
+    reinserir(state.resumos, desfazer.resumos);
+    reinserir(state.marcacoes, desfazer.marcacoes || []);
+    const idx = state.embeddings;
+    if (idx && Array.isArray(idx.itens)) { idx.itens.push(...(desfazer.embeddings || []).map(([, it]) => it)); idx.fontes = { ...(idx.fontes || {}), ...(desfazer.fontes || {}) }; }
+    commit();
+    return true;
+  },
+  // ---- F74 E3: vínculo do material com UMA página do Caderno (D-74b) ----
+  paginaCadernoDoMaterial(docId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    const id = d && d.paginaCadernoId;
+    return id && (state.resumos || []).find((r) => r.id === id) ? id : null;
+  },
+  vincularPaginaCaderno(docId, resumoId) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return;
+    d.paginaCadernoId = resumoId || null;
+    commit();
+  },
+  // Monta o bloco e o põe na página: `destino` = { resumoId } (página que existe) ou
+  // { cadernoId } (página nova). Devolve { resumoId, trocou, grifos, notas } ou null.
+  levarGrifosAoCaderno(docId, { destino = {}, filtro = { cor: "todas", comNotas: true }, quando = "" } = {}) {
+    const d = state.documentos.find((x) => x.id === docId);
+    if (!d) return null;
+    const grifos = this.anotacoesDoDoc(docId);
+    const notas = [...this.notasDoMaterial(docId), ...this.notasAntigasDoMaterial(docId).map(({ r, pagina }) => ({ pagina, texto: textoDeHTML(r.conteudoHTML || "") }))];
+    const bloco = montarBlocoGrifos({ docId, titulo: d.titulo, grifos, notas, filtro, quando });
+    const conta = contarBloco({ grifos, notas, filtro });
+    let r = destino.resumoId ? (state.resumos || []).find((x) => x.id === destino.resumoId) : null;
+    let trocou = false;
+    if (r) {
+      const res = porBlocoNaPagina(r.conteudoHTML || "", docId, bloco);
+      trocou = res.trocou;
+      this.editarResumo(r.id, { conteudoHTML: res.html });
+    } else {
+      const top = d.topicoId || ((d.topicoIds || [])[0]) || null;
+      const cad = destino.cadernoId && (state.cadernos || []).some((x) => x.id === destino.cadernoId) ? destino.cadernoId : this.garantirCaixaEntrada().id;
+      r = this.addResumo({ topicoId: top, titulo: `Grifos e notas: ${d.titulo}`.slice(0, 140), conteudoHTML: bloco + "<p><br></p>", cadernoId: cad, origem: { tipo: "grifos-material", docId } });
+    }
+    if (d.paginaCadernoId !== r.id) { d.paginaCadernoId = r.id; commit(); }
+    return { resumoId: r.id, trocou, ...conta };
+  },
+  paginaTemBlocoDoMaterial(resumoId, docId) {
+    const r = (state.resumos || []).find((x) => x.id === resumoId);
+    return !!(r && acharBloco(r.conteudoHTML || "", docId));
   },
   // Confere as âncoras de uma página com o texto de HOJE: a que mudou de lugar é atualizada; a
   // que não foi achada com segurança fica "revalidar" (aparece na lista, não é pintada).
@@ -12789,6 +13071,18 @@ export const store = {
     const p = r.pesoPorGrupo && r.pesoPorGrupo[nome];
     return p === undefined || p === null ? 1 : p;
   },
+  // D1 (usuário, 23/12/2026): havendo peso diferente de 1 em algum grupo, o mínimo geral vale sobre a nota
+  // ponderada pelos pesos, no app inteiro (Acompanhamento, resultado do simulado e Histórico). Sem pesos, o aproveitamento.
+  temPesoRegra() {
+    return this.gruposDisciplinas().some((g) => this.pesoDoGrupo(g) !== 1);
+  },
+  // [{ grupo, pct }] → média ponderada pelos pesos da regra; null sem pesos ou sem grupo medido.
+  ponderarGrupos(lista) {
+    if (!this.temPesoRegra()) return null;
+    const v = (lista || []).filter((g) => g && g.grupo && g.pct != null);
+    const soma = v.reduce((a, g) => a + this.pesoDoGrupo(g.grupo), 0);
+    return soma > 0 ? Math.round(v.reduce((a, g) => a + g.pct * this.pesoDoGrupo(g.grupo), 0) / soma) : null;
+  },
   gruposDisciplinas() {
     return [...new Set(state.disciplinas.map((d) => d.grupo).filter(Boolean))].sort();
   },
@@ -12838,7 +13132,7 @@ export const store = {
     // MÉDIA PONDERADA — só faz sentido quando há peso diferente de 1 em algum grupo, e
     // só entram grupos COM amostra suficiente (senão a ponderação carrega o ruído dos
     // grupos ainda não medidos e devolve uma nota final inventada).
-    const temPeso = grupos.some((g) => g.peso !== 1);
+    const temPeso = grupos.some((g) => g.peso !== 1) || this.temPesoRegra();
     const comDado = grupos.filter((g) => g.suficiente && g.pct !== null);
     const somaPesos = comDado.reduce((a, g) => a + g.peso, 0);
     const ponderada =
@@ -12853,7 +13147,13 @@ export const store = {
       // ponderada incompleta = há grupo com peso mas ainda sem amostra; a nota estimada
       // ainda vai mudar, e a tela precisa dizer isso em vez de exibir número redondo.
       ponderadaParcial: temPeso && comDado.length < grupos.length,
-      geralAbaixo: geralSuficiente && regra.minGeral != null && geralPct != null && geralPct < regra.minGeral,
+      // D1: com pesos, a nota que o mínimo geral mede é a ponderada (só os grupos com amostra entram nela).
+      notaGeral: temPeso ? ponderada : geralPct,
+      notaGeralPonderada: temPeso,
+      notaGeralSuficiente: temPeso ? ponderada != null : geralSuficiente,
+      geralAbaixo: temPeso
+        ? ponderada != null && regra.minGeral != null && ponderada < regra.minGeral
+        : geralSuficiente && regra.minGeral != null && geralPct != null && geralPct < regra.minGeral,
       // Sem DATA DE PROVA a regra é referência de um certame passado, não a regra do seu.
       // O painel muda de tom por causa disto: pré-edital ele informa, não sentencia.
       referencia: !state.config.dataProva,
@@ -13219,6 +13519,26 @@ export const store = {
     if (o) { o.revisao = null; commit(); }
   },
   // Ação em lote: traz TODAS as revisões atrasadas para hoje (só move a data).
+  // F74 E9 (§10): o Mentor propõe espalhar as atrasadas pelos próximos `dias` dias (as mais antigas primeiro,
+  // no máximo ceil(n/dias) por dia). Só roda com o OK do aluno; devolve as datas antigas para o Desfazer.
+  redistribuirAtrasadas(dias = 3) {
+    const hoje = todayISO();
+    const atr = this.revisoesConsolidadas().filter((it) => it.status === "atrasada" && it.acoes).sort((a, b) => (b.diasAtraso || 0) - (a.diasAtraso || 0));
+    if (!atr.length) return null;
+    const porDia = Math.ceil(atr.length / Math.max(1, dias));
+    const antes = atr.map((it) => ({ id: it.id, data: it.proxima }));
+    atr.forEach((it, k) => this.reprogramarRevisao(it.id, addDays(hoje, Math.floor(k / porDia))));
+    return { n: atr.length, porDia, antes };
+  },
+  restaurarDatasRevisao(antes) {
+    for (const a of antes || []) if (a.data) this.reprogramarRevisao(a.id, a.data);
+  },
+  // F74 E9: os cartões que o aluno mais erra (notas «Errei» no histórico), dos que estão ativos.
+  flashcardsMaisErrados(min = 2) {
+    const n = new Map();
+    for (const r of state.revisoes || []) if (r.flashcardId && r.nota === 0) n.set(r.flashcardId, (n.get(r.flashcardId) || 0) + 1);
+    return state.flashcards.filter((f) => !f.suspenso && (n.get(f.id) || 0) >= min).sort((a, b) => n.get(b.id) - n.get(a.id));
+  },
   trazerAtrasadasParaHoje() {
     const hoje = todayISO();
     let n = 0;
@@ -14025,13 +14345,14 @@ export const store = {
   },
 
   // ---------- configurações ----------
-  setConfig(patch) {
+  setConfig(patch, { soLocal = false } = {}) {
     // MUTAÇÃO, não reatribuição. `state.config = {...}` copiaria só as chaves enumeráveis
     // e destruiria os acessores por-perfil — metas, data da prova e o plano do Mentor
     // sumiriam em silêncio. Object.assign passa pelos setters, então cada chave vai para
     // o seu lugar (global ou perfil ativo).
     Object.assign(state.config, patch);
-    commit();
+    // F74: `soLocal` = a tela já mostrou a mudança (ex.: recolher o índice); grava sem redesenhar tudo.
+    commit(soLocal ? { soLocal: true } : undefined);
   },
   // Atualiza só os metadados de sincronização (config.sync) SEM carimbar modificadoEm —
   // status/última-sync não são "mudança de dados". Usado por src/sync.js.

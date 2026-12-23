@@ -41,6 +41,7 @@ const ids = await p.evaluate(() => {
   return { q: q.id, t: t.id };
 });
 await p.evaluate(() => window.app.navigate("erros")); await p.waitForTimeout(1200);
+{ const fech = p.locator("details.erro-linha:not([open]) > summary"); for (let k = await fech.count(); k > 0; k--) { await fech.first().click(); } } await p.waitForTimeout(200); // F74 E5: os erros vêm em linhas fechadas
 const card = p.locator(`[data-foco-id="${ids.t}"]`);
 await card.locator('[data-action="pr-perguntar"]').click(); await p.waitForTimeout(400);
 await card.locator("textarea.pr-campo").fill("Explique em detalhe, com o fundamento.");

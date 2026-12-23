@@ -1,9 +1,11 @@
 // Caderno de Erros: erros de questões respondidas + erros incluídos/importados
 // manualmente (vinculados a disciplina e/ou tópico). Permite classificar motivo,
 // editar o comentário e (para manuais) editar/remover.
-import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher } from "../ui.js";
+import { bindActions, toast, header, seloBadge, vazio, confirmar, imprimir, botaoImprimir, opcoesImpressao, avisoIA, focarItem, explicacaoIAHTML, abrirJanela, abrirJanelaFluxo, plural, comOcupado, escolher, campoEscolhaHTML, md, iaNaJanela } from "../ui.js";
+import { analisarErros } from "../ia-provider.js";
 import { esc, fmtData, MOTIVOS_ERRO as MOTIVOS, LEITURA_MOTIVO, textoComentario } from "../util.js";
 import { icone } from "../icones.js";
+import { botaoFoco } from "./pecas-comuns.js";
 import { posRespostaHTML as pecaPosResposta, acoesPosResposta, ligarPosResposta } from "../pos-resposta.js";
 import { chipsEscolha } from "../componentes.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../revisao-lote.js";
@@ -14,6 +16,11 @@ let filtroFonte = "todas"; // "todas" | "lei" | "juris" | "outras" — achar err
 const filtroTop = { sel: [], aberto: false }; // multi-tópico (disciplinas/tópicos)
 let ordenar = "recente"; // recente | antigo | motivo | disciplina
 let comentando = null; // { id, manual } comentário em edição
+// F74 E5 (D-74l): cada erro é uma linha que abre o detalhe; o que está aberto sobrevive ao redesenho.
+const abertos = new Set();
+let agrupar = "lista"; // lista | topico | motivo
+const FONTES = { todas: "Todas", lei: "Lei Seca", juris: "Jurisprudência", outras: "Outras" };
+const ORDENS = { recente: "Mais recentes", antigo: "Mais antigos", motivo: "Por motivo", disciplina: "Por disciplina" };
 
 export default function renderErros(root, app) {
   const { store } = app;
@@ -23,6 +30,7 @@ export default function renderErros(root, app) {
   if (app.params && app.params.focoErroId) {
     focoErro = app.params.focoErroId;
     app.params.focoErroId = null;
+    abertos.add(focoErro);
     filtroMotivo = "todos";
     filtroTop.sel = [];
     ordenar = "recente";
@@ -82,48 +90,31 @@ export default function renderErros(root, app) {
     ${header("Caderno de Erros", `${plural(todos.length, "erro", "erros")} em todas as disciplinas`, botaoImprimir())}
 
     <div class="erros-resumo muted small">
-      <b class="num">${todos.length}</b> ${todos.length === 1 ? "erro" : "erros"}${MOTIVOS.map((m) => (porMotivo[m] ? ` · <span class="num">${porMotivo[m]}</span> ${esc(m).toLowerCase()}` : "")).join("")}${semMotivo ? ` · <span class="num">${semMotivo}</span> não definido` : ""}
+      <b class="num">${todos.length}</b> ${todos.length === 1 ? "erro" : "erros"}${MOTIVOS.map((m) => (porMotivo[m] ? ` · <span class="num">${porMotivo[m]}</span> ${esc(m).toLowerCase()}` : "")).join("")}${semMotivo ? ` · <button type="button" class="lnk erros-sem-motivo${filtroMotivo === "sem" ? " on" : ""}" data-action="erros-sem-motivo" aria-pressed="${filtroMotivo === "sem"}" data-tip="${filtroMotivo === "sem" ? "Mostrar todos de novo" : "Mostrar só os erros sem motivo escolhido"}"><span class="num">${semMotivo}</span> sem motivo</button>` : ""}
     </div>
 
     ${padroesHTML(padroes)}
 
     <div class="barra-acoes">
       <button class="btn btn-add btn-sm" data-action="toggle-add" data-tip-pos="cima-esq" data-tip="Digite um erro ou cole vários (um por linha).">Adicionar erro</button>
-      <button class="btn btn-sm fc-foco-btn" data-action="refazer-erros-foco" ${refazerIds.length ? "" : "disabled"} data-tip="Refaz as questões erradas (deste filtro) uma a uma, em tela cheia, com correção item a item.">${icone("expand")} Refazer em foco (<span class="num">${refazerIds.length}</span>)</button>
+      ${botaoFoco({ rotulo: "Refazer em foco", acao: "refazer-erros-foco", principal: true, n: refazerIds.length, desligado: !refazerIds.length, tip: "Refaz as questões erradas (deste filtro) uma a uma, no modo foco, com correção item a item." })}
+      ${erros.length >= 3 ? `<button class="btn btn-ghost btn-sm erros-analisar" data-action="erros-analisar" data-tip-pos="cima-dir" data-tip="O Mentor lê os seus erros e mostra os padrões e o que fazer.">Analisar meus erros <span class="menu-ia" aria-hidden="true">✦</span></button>` : ""}
     </div>
 
     <div class="barra-acoes filtro-bar">
       ${filtroTopicosBotaoHTML(st, filtroTop.sel, filtroTop.aberto)}
-      <label class="inline">Fonte:
-        <select id="filtro-fonte">
-          <option value="todas" ${filtroFonte === "todas" ? "selected" : ""}>Todas</option>
-          <option value="lei" ${filtroFonte === "lei" ? "selected" : ""}>Lei Seca</option>
-          <option value="juris" ${filtroFonte === "juris" ? "selected" : ""}>Jurisprudência</option>
-          <option value="outras" ${filtroFonte === "outras" ? "selected" : ""}>Outras</option>
-        </select>
-      </label>
-      <label class="inline">Motivo:
-        <select id="filtro-motivo">
-          <option value="todos">Todos</option>
-          ${MOTIVOS.map((m) => `<option value="${m}" ${filtroMotivo === m ? "selected" : ""}>${m}</option>`).join("")}
-          <option value="sem" ${filtroMotivo === "sem" ? "selected" : ""}>Não definido</option>
-        </select>
-      </label>
-      <label class="inline">Ordenar:
-        <select id="ordenar">
-          <option value="recente" ${ordenar === "recente" ? "selected" : ""}>Mais recentes</option>
-          <option value="antigo" ${ordenar === "antigo" ? "selected" : ""}>Mais antigos</option>
-          <option value="motivo" ${ordenar === "motivo" ? "selected" : ""}>Por motivo</option>
-          <option value="disciplina" ${ordenar === "disciplina" ? "selected" : ""}>Por disciplina</option>
-        </select>
-      </label>
+      ${campoEscolhaHTML({ acao: "erros-fonte", rotulo: "Fonte", texto: filtroFonte === "todas" ? "" : FONTES[filtroFonte], vazio: "Fonte: todas" })}
+      ${campoEscolhaHTML({ acao: "erros-motivo", rotulo: "Motivo", texto: filtroMotivo === "todos" ? "" : filtroMotivo === "sem" ? "Sem motivo" : filtroMotivo, vazio: "Motivo: todos" })}
+      ${campoEscolhaHTML({ acao: "erros-ordem", rotulo: "Ordenar", texto: ORDENS[ordenar], icone: "chevron-down" })}
+      <span class="spacer"></span>
+      <div class="seg seg-sm" role="group" aria-label="Agrupar">${[["lista", "Lista"], ["topico", "Por tópico"], ["motivo", "Por motivo"]].map(([v, l]) => `<button type="button" class="${agrupar === v ? "on" : ""}" data-action="erros-agrupar" data-v="${v}" aria-pressed="${agrupar === v}">${l}</button>`).join("")}</div>
     </div>
     ${filtroTopicosPainelHTML(st, filtroTop.sel, filtroTop.aberto)}
 
     <div class="lista-erros">
       ${
         erros.length
-          ? erros.map((e) => erroHTML(st, e)).join("")
+          ? listaAgrupada(st, erros)
           : todos.length
             ? vazio("Nenhum erro com esse filtro\nAjuste o motivo, a disciplina ou os tópicos para ver seus erros.", "", icone("search"))
             : vazio(
@@ -134,18 +125,7 @@ export default function renderErros(root, app) {
       }
     </div>`;
 
-  root.querySelector("#filtro-fonte")?.addEventListener("change", (e) => {
-    filtroFonte = e.target.value;
-    app.refresh();
-  });
-  root.querySelector("#filtro-motivo")?.addEventListener("change", (e) => {
-    filtroMotivo = e.target.value;
-    app.refresh();
-  });
-  root.querySelector("#ordenar")?.addEventListener("change", (e) => {
-    ordenar = e.target.value;
-    app.refresh();
-  });
+  root.querySelectorAll("details.erro-linha").forEach((d) => d.addEventListener("toggle", () => { if (d.open) abertos.add(d.dataset.fid); else abertos.delete(d.dataset.fid); }));
   ligarFiltroTopicos(root, app, filtroTop);
   focarItem(root, focoErro);
 
@@ -234,6 +214,13 @@ export default function renderErros(root, app) {
       comentando = null;
       toast("Comentário salvo.");
     },
+    // F74 E9 (§10): «Analisar meus erros» ✦ (padrões e ações), sobre os erros do filtro atual.
+    "erros-analisar": () => abrirAnaliseErros(app, erros),
+    "erros-sem-motivo": () => { filtroMotivo = filtroMotivo === "sem" ? "todos" : "sem"; app.refresh(); },
+    "erros-agrupar": (el) => { agrupar = el.getAttribute("data-v"); app.refresh(); },
+    "erros-fonte": async () => { const v = await escolher("Fonte do erro", Object.entries(FONTES).map(([value, label]) => ({ value, label })), { lista: true, semBusca: true }); if (v) { filtroFonte = v; app.refresh(); } },
+    "erros-motivo": async () => { const v = await escolher("Motivo do erro", [{ value: "todos", label: "Todos" }, ...MOTIVOS.map((m) => ({ value: m, label: m })), { value: "sem", label: "Sem motivo" }], { lista: true, semBusca: true }); if (v) { filtroMotivo = v; app.refresh(); } },
+    "erros-ordem": async () => { const v = await escolher("Ordenar os erros", Object.entries(ORDENS).map(([value, label]) => ({ value, label })), { lista: true, semBusca: true }); if (v) { ordenar = v; app.refresh(); } },
     "ir-dossie": (el) => app.navigate("edital", { dossieTopicoId: el.getAttribute("data-top") }),
   });
 }
@@ -488,6 +475,35 @@ function padroesHTML(padroes) {
 }
 
 let storeErros = null;
+function linhaErro(st, e) {
+  const topico = st.topicos.find((t) => t.id === e.topicoId);
+  const disc = topico ? st.disciplinas.find((d) => d.id === topico.disciplinaId) : e.disciplinaId ? st.disciplinas.find((d) => d.id === e.disciplinaId) : null;
+  const onde = topico ? nomeTopico(st, topico) : disc ? disc.nome : "Sem tópico";
+  const enun = e.manual ? e.descricao : (e.questao && e.questao.enunciado) || "";
+  const curto = String(enun || "").replace(/\s+/g, " ").trim();
+  return `<details class="card erro-linha" data-fid="${esc(e.id)}"${abertos.has(e.id) ? " open" : ""}>
+    <summary class="erro-linha-sum">
+      <span class="erro-linha-chev" aria-hidden="true">${icone("chevron-right")}</span>
+      <span class="erro-linha-txt"><span class="erro-linha-enun">${esc(curto.length > 150 ? curto.slice(0, 148) + "…" : curto)}</span>
+        <span class="erro-linha-meta"><span>${esc(onde)}</span></span></span>
+      <span class="erro-linha-selos">${e.manual ? `<span class="mini-tag">manual</span>` : ""}${e.vezes > 1 ? `<span class="mini-tag">errou ${e.vezes} vezes</span>` : ""}<span class="erro-linha-motivo${e.motivoErro ? "" : " is-sem"}">${esc(e.motivoErro || "sem motivo")}</span></span>
+      <span class="erro-linha-data muted">${fmtData(e.data)}</span>
+    </summary>
+    <div class="erro-linha-corpo">${erroHTML(st, e)}</div>
+  </details>`;
+}
+function listaAgrupada(st, erros) {
+  if (agrupar === "lista") return erros.map((e) => linhaErro(st, e)).join("");
+  const chave = (e) => {
+    if (agrupar === "motivo") return e.motivoErro || "Sem motivo";
+    const t = st.topicos.find((x) => x.id === e.topicoId);
+    return t ? nomeTopico(st, t) : "Sem tópico";
+  };
+  const grupos = new Map();
+  for (const e of erros) { const k = chave(e); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(e); }
+  const ordem = [...grupos.entries()].sort((a, b) => (a[0].startsWith("Sem ") ? 1 : 0) - (b[0].startsWith("Sem ") ? 1 : 0) || b[1].length - a[1].length || a[0].localeCompare(b[0], "pt"));
+  return ordem.map(([k, lista]) => `<h3 class="erros-grupo-h">${esc(k)} <span class="cnt">${lista.length}</span></h3>${lista.map((e) => linhaErro(st, e)).join("")}`).join("");
+}
 function erroHTML(st, e) {
   const topico = st.topicos.find((t) => t.id === e.topicoId);
   const disc = topico
@@ -516,6 +532,10 @@ function erroHTML(st, e) {
   }
 
   const emEdicaoComent = comentando && comentando.id === e.id;
+  // Auditoria externa (X13): as vezes, a data e o enunciado curto já estão na linha de cima (o tópico fica: é o
+  // link para o dossiê). O enunciado inteiro só quando a linha o cortou (ou quebrou parágrafos).
+  const enunTxt = String(enun || "");
+  const enunLongo = enunTxt.replace(/\s+/g, " ").trim().length > 150 || /\n/.test(enunTxt.trim());
   // Erro de QUESTÃO (Onda 3a): a mesma peça da prática. Motivo em chips (D9), Comentar com IA (Resumido |
   // Detalhado), Perguntar à IA, «Esta questão está errada?» e Sua anotação (o que era a «dúvida»).
   if (!e.manual) {
@@ -527,18 +547,16 @@ function erroHTML(st, e) {
          <div class="muted small">${icone("shield-check")} A questão foi corrigida depois desta resposta. Gabarito atual: <b>${esc(q.alternativas[q.gabarito] ?? "")}</b></div>`
       : respostas;
     return `
-    <div class="card erro-item" data-foco-id="${e.id}">
+    <div class="erro-item" data-foco-id="${e.id}">
       <div class="erro-head">
         ${vinculo}
-        ${e.vezes > 1 ? `<span class="mini-tag" data-tip="Você errou esta questão ${e.vezes} vezes; aqui aparece a resposta mais recente.">errou ${e.vezes} vezes</span>` : ""}
         <span class="spacer"></span>
-        <span class="muted">${fmtData(e.data)}</span>
         <button class="lnk lnk-danger" data-action="del-erro-questao" data-id="${e.id}" data-ids="${esc((e.idsGrupo || [e.id]).join(","))}" data-tip-pos="cima-dir" data-tip="Tirar do caderno (a questão e o histórico de acertos continuam).">${icone("x")}</button>
       </div>
-      <div class="erro-enun">${esc(enun)}</div>
+      ${enunLongo ? `<div class="erro-enun">${esc(enun)}</div>` : ""}
       <div class="erro-respostas">${respostasQ}</div>
       ${q.justificativa ? `<div class="ce-justif"><b>Justificativa:</b> ${esc(q.justificativa)}</div>` : ""}
-      ${pecaPosResposta(storeErros, q, e)}
+      ${pecaPosResposta(storeErros, q, e, { discreto: true })}
       <div class="erro-acoes-extra">
         <button class="btn btn-ghost btn-sm" data-action="gerar-flashcard" data-id="${e.id}" data-manual="false" data-tip="Cria um flashcard a partir deste erro, para revisar depois.">${icone("layers")} Flashcard deste erro</button>
       </div>
@@ -563,16 +581,14 @@ function erroHTML(st, e) {
   const analiseAberta = !!e.motivoErro || !!e.comentarioIA || emEdicaoComent;
 
   return `
-    <div class="card erro-item erro-manual" data-foco-id="${e.id}">
+    <div class="erro-item erro-manual" data-foco-id="${e.id}">
       <div class="erro-head">
         ${vinculo}
-        <span class="mini-tag">manual</span>
         <span class="spacer"></span>
-        <span class="muted">${fmtData(e.data)}</span>
         <button class="lnk" data-action="editar-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Editar este erro.">${icone("square-pen")}</button>
         <button class="lnk lnk-danger" data-action="del-erro" data-id="${e.id}" data-tip-pos="cima-dir" data-tip="Remover este erro do caderno.">${icone("x")}</button>
       </div>
-      <div class="erro-enun">${esc(enun)}</div>
+      ${enunLongo ? `<div class="erro-enun">${esc(enun)}</div>` : ""}
       <div class="erro-respostas">${respostas}</div>
       <details class="erro-analise"${analiseAberta ? " open" : ""}>
         <summary>Análise${e.motivoErro ? ` · ${esc(e.motivoErro)}` : ""}</summary>
@@ -639,4 +655,53 @@ function bindCascata(root, st, discSel, topSel) {
 function nomeTopico(st, t) {
   const d = st.disciplinas.find((x) => x.id === t.disciplinaId);
   return `${d ? d.nome + " · " : ""}${t.nome}`;
+}
+
+// F74 E9 (§10): a análise do Mentor sobre o Caderno de Erros. Vai à IA o essencial de cada erro (até 80, os mais
+// recentes), com o motivo e quantas vezes errou. A última análise fica na sessão para reabrir sem nova chamada.
+let ultimaAnalise = null;
+function abrirAnaliseErros(app, lista) {
+  const { store } = app;
+  if (!store.iaDisponivel()) return avisoIA(app, "Analisar meus erros");
+  const st = store.get();
+  const nomeTop = (id) => { const t = id ? st.topicos.find((x) => x.id === id) : null; const d = t ? st.disciplinas.find((x) => x.id === t.disciplinaId) : null; return { topico: t ? t.nome : "", disciplina: d ? d.nome : "" }; };
+  const curto = (x, n) => { const t = String(x || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+  // Auditoria F74 (defeito 6): os mais recentes primeiro, qualquer que seja a ordem da tela.
+  // D4 (usuário, 23/12/2026): os erros repetidos vêm antes (são o padrão que mais pesa) e com enunciado de até
+  // 1.000 caracteres; os demais, 400. A lista inteira vai resumida em números (por disciplina, tópico e motivo).
+  const recentes = [...lista].sort((a, b) => ((b.vezes || 1) > 1) - ((a.vezes || 1) > 1) || String(b.data || "").localeCompare(String(a.data || "")));
+  const conta = (f) => { const m = new Map(); for (const e of lista) { const k = f(e); if (k) m.set(k, (m.get(k) || 0) + 1); } return Object.fromEntries([...m].sort((a, b) => b[1] - a[1]).slice(0, 30)); };
+  const resumo = {
+    totalErros: lista.length,
+    repetidos: lista.filter((e) => (e.vezes || 1) > 1).length,
+    porDisciplina: conta((e) => nomeTop(e.topicoId || (e.questao && e.questao.topicoId)).disciplina || "Sem disciplina"),
+    porTopico: conta((e) => nomeTop(e.topicoId || (e.questao && e.questao.topicoId)).topico || "Sem tópico"),
+    porMotivo: conta((e) => e.motivoErro || "sem motivo"),
+  };
+  const dados = recentes.slice(0, 80).map((e) => {
+    const q = e.questao || null;
+    // Auditoria externa (X1): a questão C/E guarda o gabarito como alternativas ["Certo","Errado"] + índice.
+    const certo = q ? ((q.alternativas || [])[q.gabarito] || (q.formato === "ce" ? (q.gabarito === 0 ? "Certo" : "Errado") : "")) : e.correto || "";
+    return { ...nomeTop(e.topicoId || (q && q.topicoId)), enunciado: curto(q ? q.enunciado : e.descricao, (e.vezes || 1) > 1 ? 1000 : 400), certo: curto(certo, 200), marcou: curto(e.suaResposta || (q && Number.isInteger(e.escolha) ? (q.alternativas || [])[e.escolha] : ""), 200), motivo: e.motivoErro || "", vezes: e.vezes || 1 };
+  });
+  // A análise guardada vale para o MESMO conjunto de erros (chave pelo conteúdo, não pelo tamanho do texto).
+  const chave = (() => { const t = JSON.stringify({ resumo, dados }); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + ":" + dados.length; })();
+  const deQuantos = lista.length > dados.length ? `${lista.length} erros (os números de todos; o texto de ${dados.length}, os repetidos e os mais recentes)` : plural(dados.length, "erro", "erros");
+  const corpoRes = (t) => `<div class="erros-analise">${md(t)}</div><div class="erros-analise-pe"><p class="muted small u-m-0">Análise de ${deQuantos} do filtro atual.</p><button type="button" class="btn btn-ghost btn-sm" data-ea-refazer>${icone("refresh-cw")} Refazer a análise</button></div>`;
+  const carregando = `<p class="muted small" data-ea>${icone("sparkles")} O Mentor está lendo ${deQuantos}…</p>`;
+  abrirJanela({
+    titulo: "Análise dos seus erros",
+    tamanho: "md",
+    corpoHTML: ultimaAnalise && ultimaAnalise.chave === chave ? corpoRes(ultimaAnalise.texto) : carregando,
+    aoMontar: (ov) => {
+      const alvo = ov.querySelector(".mm-corpo") || ov;
+      const rodar = () => iaNaJanela(alvo, async () => {
+        const t = await analisarErros(st.config, { erros: dados, resumo });
+        ultimaAnalise = { chave, texto: t };
+        if (alvo.isConnected) alvo.innerHTML = corpoRes(t);
+      }, { carregando });
+      alvo.addEventListener("click", (ev) => { if (ev.target.closest("[data-ea-refazer]")) { ultimaAnalise = null; alvo.innerHTML = carregando; rodar(); } });
+      if (!(ultimaAnalise && ultimaAnalise.chave === chave)) rodar();
+    },
+  });
 }

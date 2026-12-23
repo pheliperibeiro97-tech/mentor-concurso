@@ -61,7 +61,7 @@ ok("Exibição: um botão só na barra (a letra foi para dentro dele)", exib.btn
 ok("Exibição: largura padrão «Ampla» neste aparelho", (await largura()) === "ampla");
 await p.locator(".fq-exib-btn").click(); await p.waitForTimeout(200);
 const pop = await p.evaluate(() => { const e = document.querySelector(".fq-exib-pop"); const r = e.getBoundingClientRect(); return { aberto: !e.hidden, dentro: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, letra: !!e.querySelector(".fq-fonte"), larguras: [...e.querySelectorAll("[data-foco-largura]")].map((b) => b.innerText), switch: !!e.querySelector("[data-foco-telacheia]") }; });
-ok("Exibição: painel com Letra, Largura (Leitura | Ampla | Tela inteira) e Tela cheia, inteiro na tela", pop.aberto && pop.dentro && pop.letra && pop.larguras.join("|") === "Leitura|Ampla|Tela inteira" && pop.switch, JSON.stringify(pop));
+ok("Exibição: painel com Letra, Largura (Leitura | Ampla | Largura total) e Tela cheia, inteiro na tela", pop.aberto && pop.dentro && pop.letra && pop.larguras.join("|") === "Leitura|Ampla|Largura total" && pop.switch, JSON.stringify(pop));
 for (const tema of ["claro", "escuro"]) { await p.evaluate((t) => document.documentElement.setAttribute("data-tema", t), tema); await p.waitForTimeout(150); await p.screenshot({ path: `${OUT}/exibicao-painel-1366-${tema}.png` }); }
 await p.evaluate(() => document.documentElement.setAttribute("data-tema", "claro"));
 await p.locator('.fq-exib-pop [data-foco-fonte="1"]').click(); await p.waitForTimeout(150);
