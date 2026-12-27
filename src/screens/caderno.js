@@ -13,6 +13,7 @@ import { avisarCompatibilidade } from "../matematica.js";
 import { bindActions, toast, toastCarregando, escolher, escolherMaterial, pedirTexto, pedirNumero, confirmar, imprimir, avisoIA, comOcupado, plural, escolherTopico } from "../ui.js";
 import { esc } from "../util.js";
 import { icone } from "../icones.js";
+import { ehImagem } from "../imagem-pagina.js";
 import { toolbarHTML, ligarEditor, htmlDoEditor } from "../editor-rico.js";
 import { sanitize, previaTexto } from "./resumos.js";
 import { materiaisComBloco } from "../grifos-caderno.js";
@@ -357,6 +358,7 @@ export function renderCaderno(cont, app) {
       const f = e.dataTransfer.files && e.dataTransfer.files[0];
       if (!f) return;
       const rg = pontoDoSoltar(e.clientX, e.clientY);
+      if ([...e.dataTransfer.files].every(ehImagem)) { ed._rtImport.inserirImagens(e.dataTransfer.files, rg && ed.contains(rg.startContainer) ? rg : null); return; }
       importar(f, rg && ed.contains(rg.startContainer) ? rg : null);
     });
     // Frente 60 (P1): o título é um <textarea> de várias linhas que cresce com o texto (o título

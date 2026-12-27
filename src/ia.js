@@ -589,8 +589,9 @@ export function buscarNoConteudo(state, query) {
     if (sc) out.push({ sc, origem: `Material: ${rotuloDocumento(state, d)}`, trecho: trechoRelevante(d.texto) });
   }
   for (const r of state.resumos || []) {
-    const sc = score(r.titulo + " " + r.conteudoHTML);
-    if (sc) out.push({ sc, origem: `Resumo: ${r.titulo}`, trecho: trechoRelevante(r.conteudoHTML) });
+    const txt = String(r.conteudoHTML || "").replace(/<[^>]+>/g, " "); // sem tags: a imagem da página é um data: enorme
+    const sc = score(r.titulo + " " + txt);
+    if (sc) out.push({ sc, origem: `Resumo: ${r.titulo}`, trecho: trechoRelevante(txt) });
   }
   for (const i of state.indicacoes || []) {
     if (i.citada) {

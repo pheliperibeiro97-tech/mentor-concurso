@@ -7,6 +7,7 @@ import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
 import { selecaoComComplementos, textoSimplesDaCopia, tirarRotulosCopiados, RE_ARTIGOS_FONTE } from "../complementos.js";
+import { RE_IMG_PAGINA } from "../imagem-pagina.js";
 import { matParaLeve } from "../matematica.js";
 import { icone } from "../icones.js";
 import { lerArquivoTexto } from "../pdf.js";
@@ -647,6 +648,7 @@ const TAGS_OK = new Set([
   "p", "br", "hr", "div", "span", "b", "strong", "i", "em", "u", "s", "mark", "small", "sub", "sup",
   "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
   "blockquote", "pre", "code", "kbd", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "a",
+  "img", // só data:image (F76), conferida abaixo
   "details", "summary", // bloco recolhível do editor (01/12/2026)
 ]);
 // Classes: só as do editor (rt-*: blocos, rt-mk-* marca-texto, rt-tx-* cor do texto). Uma classe
@@ -688,8 +690,11 @@ export function sanitize(html) {
       n.replaceWith(...n.childNodes); // desembrulha: perde a tag, mantém o texto
       continue;
     }
+    // Imagem da página: só a embutida (data:). Endereço de fora avisaria um site a cada leitura.
+    if (tag === "img" && !RE_IMG_PAGINA.test(n.getAttribute("src") || "")) { n.remove(); continue; }
     for (const a of [...n.attributes]) {
       const nome = a.name.toLowerCase();
+      if (tag === "img" && (nome === "src" || nome === "alt")) continue;
       if (nome === "open" && tag === "details") continue;
       // data-tex: só no nó de fórmula (já validado acima); em qualquer outra tag, some.
       if (nome === "data-tex" && ((tag === "span" && n.classList.contains("rt-math")) || (tag === "div" && n.classList.contains("rt-math-block")))) continue;

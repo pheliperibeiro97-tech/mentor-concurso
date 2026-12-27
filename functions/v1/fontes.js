@@ -10,6 +10,7 @@ const HOSTS = new Set([
   "www.planalto.gov.br", "planalto.gov.br",
   "processo.stj.jus.br", "ww2.stj.jus.br", "www.stj.jus.br", "scon.stj.jus.br",
   "www.stf.jus.br", "portal.stf.jus.br",
+  "www.al.sp.gov.br", "esaj.tjsp.jus.br", "www.tjsp.jus.br", "api.tjsp.jus.br", // leis de SP e normas do TJSP (F76)
 ]);
 
 const erro = (status, msg) => new Response(msg, {

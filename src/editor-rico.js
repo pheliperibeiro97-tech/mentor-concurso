@@ -17,6 +17,7 @@
 import { icone } from "./icones.js";
 import { esc } from "./util.js";
 import { ommlParaHTML, mathmlParaHTML, normalizarLetrasMat, textoComFormulasParaHTML, formulasEmLinha, texValido, noMatHTML, semFormulasDesenhadas, formulasLongas, MAX_TEX } from "./colar-matematica.js";
+import { RE_IMG_PAGINA, ehImagem, imagemParaPagina } from "./imagem-pagina.js";
 import { matParaLeve, hidratarMat, carregarKatex, OPCOES_KATEX, avisarCompatibilidade, SELETOR_MAT } from "./matematica.js";
 import { SELETOR_DOC, desenharChips, chipParaLeve, normalizarChips, docIdValido } from "./doc-link.js";
 import { complementoDaSelecao, rotularComplementos, textoSimplesDaCopia, tirarRotulosCopiados } from "./complementos.js";
@@ -45,6 +46,7 @@ export const BLOCOS = [
   { id: "toggle", rot: "Bloco recolhível", ico: "list-collapse", chave: "recolhivel toggle sanfona esconder resposta" },
   { id: "hr", rot: "Divisória", ico: "separator-horizontal", chave: "divisoria linha separador" },
   { id: "table", rot: "Tabela", ico: "table", chave: "tabela quadro comparativo" },
+  { id: "image", rot: "Imagem", ico: "image", chave: "imagem foto print figura esquema" },
   { id: "code", rot: "Bloco de código", ico: "code", chave: "codigo code monoespacado" },
   { id: "math", rot: "Expressão matemática", ico: "sigma", chave: "matematica conta formula expressao equacao simbolo expoente potencia indice raiz fracao menos sinal" },
 ];
@@ -104,6 +106,10 @@ export function toolbarHTML({ arquivo = false } = {}) {
     <span class="rt-grupo rt-ctx rt-ctx-tabela" data-rt-ctx="tabela" role="group" aria-label="Linhas e colunas da tabela" hidden>
       ${btn("tab-linha-acima", "between-horizontal-start", "Inserir linha acima")}${btn("tab-linha-abaixo", "between-horizontal-end", "Inserir linha abaixo")}${btn("tab-col-esq", "between-vertical-start", "Inserir coluna à esquerda")}${btn("tab-col-dir", "between-vertical-end", "Inserir coluna à direita")}
       <button type="button" class="rt-btn rt-btn-txt" data-rt="tab-excl-linha" data-tip="Excluir a linha do cursor" aria-label="Excluir a linha do cursor">− linha</button><button type="button" class="rt-btn rt-btn-txt" data-rt="tab-excl-col" data-tip="Excluir a coluna do cursor" aria-label="Excluir a coluna do cursor">− coluna</button>${btn("tab-excl-tabela", "trash-2", "Excluir a tabela")}
+    </span>
+    ${btn("image", "image", "Imagem: escolha o arquivo, cole um print (Ctrl+V) ou arraste para a página. Clique na imagem para mudar o tamanho.")}
+    <span class="rt-grupo rt-ctx rt-ctx-imagem" data-rt-ctx="imagem" role="group" aria-label="Tamanho da imagem" hidden>
+      ${[["p", "Pequena"], ["m", "Média"], ["g", "Inteira"]].map(([v, r]) => `<button type="button" class="rt-btn rt-btn-txt" data-rt="img-${v}" aria-pressed="false" data-tip="Imagem ${r.toLowerCase()}">${r}</button>`).join("")}${btn("img-excl", "trash-2", "Remover a imagem")}
     </span>
     ${btn("link", "link", "Link (Ctrl+K). Clique num link do texto para abrir no navegador; com o cursor nele, Ctrl+K edita.")}${btn("math", "sigma", "Expressão matemática: expoente (x²), índice (x₂) e símbolos como − × ÷ √ π ≤ ≥. Atalhos: Ctrl + . (expoente) e Ctrl + , (índice).", 'aria-haspopup="dialog"')}
     <span class="rt-sep"></span>
@@ -193,6 +199,7 @@ export function aplicarBloco(ed, id) {
     case "hr": document.execCommand("insertHTML", false, "<hr><p><br></p>"); break;
     case "toggle": document.execCommand("insertHTML", false, `<details class="rt-toggle" open><summary>Título do bloco</summary><p>Conteúdo (fica escondido ao recolher)</p></details><p><br></p>`); break;
     case "table": document.execCommand("insertHTML", false, `<table class="rt-tabela"><tbody><tr><th>Coluna 1</th><th>Coluna 2</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>`); break;
+    case "image": if (ed._rtEscolherImagem) ed._rtEscolherImagem(); break; // janela de arquivos (ligarEditor)
     case "math": if (ed._rtAbrirMat) ed._rtAbrirMat(null); break; // painel, não bloco (ligarEditor)
     default: break;
   }
@@ -650,6 +657,7 @@ export function htmlDoEditor(ed) {
   normalizarCores(c);
   semZwsp(c);
   c.querySelectorAll(".rt-slash").forEach((x) => x.remove());
+  c.querySelectorAll("img[data-img-sel]").forEach((x) => x.removeAttribute("data-img-sel"));
   return c.innerHTML;
 }
 
@@ -924,18 +932,23 @@ function porCursor(ed, pos) {
   if (ultimo) s.collapse(ultimo, ultimo.length); else s.collapse(ed, ed.childNodes.length);
 }
 function criarHistorico(ed, aoRestaurar) {
-  const pilha = [{ html: ed.innerHTML, pos: null }];
+  // A imagem mora no HTML (data:): guardar até 300 cópias dela encheria a memória. O histórico guarda uma marca
+  // curta, e cada imagem uma vez só.
+  const imgs = [], idImg = new Map();
+  const ler = () => ed.innerHTML.replace(/ data-img-sel=""/g, "").replace(/data:image\/[^"]+/g, (d) => { if (!idImg.has(d)) { idImg.set(d, imgs.length); imgs.push(d); } return `rt-img:${idImg.get(d)}:`; });
+  const inteiro = (h) => h.replace(/rt-img:(\d+):/g, (m, n) => imgs[n] || m);
+  const pilha = [{ html: ler(), pos: null }];
   let i = 0, tm = null;
   const gravar = () => {
     clearTimeout(tm); tm = null;
-    const html = ed.innerHTML;
+    const html = ler();
     if (html === pilha[i].html) { pilha[i].pos = posicaoCursor(ed); return; }
     pilha.splice(i + 1);
     pilha.push({ html, pos: posicaoCursor(ed) });
     if (pilha.length > 300) pilha.shift();
     i = pilha.length - 1;
   };
-  const restaurar = () => { ed.innerHTML = pilha[i].html; ed.focus(); porCursor(ed, pilha[i].pos); aoRestaurar(); };
+  const restaurar = () => { ed.innerHTML = inteiro(pilha[i].html); ed.focus(); porCursor(ed, pilha[i].pos); aoRestaurar(); };
   return {
     digitou() { clearTimeout(tm); tm = setTimeout(gravar, 500); },
     marco: gravar, // antes e depois de uma operação estrutural
@@ -1079,6 +1092,16 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
   ed.addEventListener("focus", () => { try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (_) { /* navegador antigo */ } });
   // Etapa 4 (M5): o chip do material vinculado ganha contenteditable=false, papel de link e o título
   // atual a cada mudança (colagem, importação, desfazer). `docs`: { titulo(id), abrir(id) }.
+  let imgSel = null; // imagem clicada: mostra o grupo de tamanho na barra
+  const marcarImg = (im) => {
+    ed.querySelectorAll("img[data-img-sel]").forEach((x) => x !== im && x.removeAttribute("data-img-sel"));
+    imgSel = im || null;
+    if (im) im.setAttribute("data-img-sel", "");
+  };
+  function imagemAtual() {
+    if (imgSel && !ed.contains(imgSel)) imgSel = null;
+    return imgSel;
+  }
   const desenharDocs = () => { if (ed.querySelector(".rt-doc-link")) desenharChips(ed, docs && docs.titulo); };
   const mudou = () => { desenharDocs(); atualizarSeletorBloco(); aoMudar && aoMudar(); };
   desenharDocs();
@@ -1117,6 +1140,13 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
       }
       const gT = barra.querySelector('[data-rt-ctx="tabela"]');
       if (gT) { const era = gT.hidden; gT.hidden = !celulaAtual(ed); if (era && !gT.hidden) gT.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+      const gI = barra.querySelector('[data-rt-ctx="imagem"]');
+      if (gI) {
+        const im = imagemAtual(), era = gI.hidden; gI.hidden = !im;
+        const tam = im ? (im.classList.contains("rt-img-p") ? "p" : im.classList.contains("rt-img-m") ? "m" : "g") : "";
+        gI.querySelectorAll("[aria-pressed]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.rt === `img-${tam}`)));
+        if (era && im) gI.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
       compensar();
     }
     // v0.24c: o seletor de tamanho mostra o tamanho ONDE está o cursor (antes voltava sempre a
@@ -1137,6 +1167,57 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
   // Etapa 4 (M2): ponto do cursor para a importação. Vale o do momento do clique no botão (pointerdown)
   // ou o da saída do editor pelo teclado; foco em outro campo da página (título, busca) o descarta.
   let selImport = null;
+  // F76: imagem na página. Converte tudo primeiro e insere de uma vez, no ponto guardado antes da janela de arquivos.
+  async function inserirImagens(arquivos, rg) {
+    const fs = [...(arquivos || [])].filter(ehImagem);
+    if (!fs.length) return 0;
+    const { toast, toastCarregando } = await import("./ui.js");
+    const fim = toastCarregando(fs.length > 1 ? `Preparando ${fs.length} imagens…` : "Preparando a imagem…");
+    const htmls = [], erros = [];
+    try {
+      for (const f of fs) {
+        try {
+          const nome = String(f.name || "").replace(/\.[a-z0-9]+$/i, "");
+          htmls.push(`<p><img class="rt-img" src="${await imagemParaPagina(f)}" alt="${esc(!nome || /^image$/i.test(nome) ? "Imagem" : nome)}"></p>`);
+        } catch (e) { erros.push(`“${f.name || "imagem"}”: ${(e && e.message) || "não consegui ler"}`); }
+      }
+    } finally { fim(); }
+    if (htmls.length && ed.isConnected) {
+      ed.focus({ preventScroll: true });
+      op(() => {
+        inserirBlocosNoPonto(ed, htmls.join(""), rg && ed.contains(rg.startContainer) ? rg : null);
+        // Sempre há onde continuar escrevendo depois da imagem.
+        const b = blocoDoTopo(ed, getSelection().rangeCount ? getSelection().getRangeAt(0) : null) || ed.lastChild;
+        let prox = b && b.nextSibling;
+        if (!prox) { prox = document.createElement("p"); prox.appendChild(document.createElement("br")); ed.append(prox); }
+        const r = document.createRange(); r.setStart(prox, 0); r.collapse(true);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      });
+      const ims = ed.querySelectorAll("img"); ims.length && getSelection().anchorNode?.parentElement?.scrollIntoView?.({ block: "nearest" });
+      import("./store.js").then((m) => avisarCompatibilidade(m.store && m.store.get ? m.store.get().config : null, "material")).catch(() => {});
+    }
+    if (erros.length) toast(`Não consegui pôr ${erros.join("; ")}.`, "erro", { duracao: 7000 });
+    return htmls.length;
+  }
+  function escolherImagem() {
+    const rg = selNoEditor() || (ultimaSel && ed.contains(ultimaSel.startContainer) ? ultimaSel : null);
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.hidden = true; inp.setAttribute("data-rt-imagem", "");
+    document.body.appendChild(inp);
+    const sair = () => inp.remove();
+    inp.addEventListener("change", () => { inserirImagens(inp.files, rg); sair(); });
+    inp.addEventListener("cancel", sair);
+    inp.click();
+  }
+  ed._rtEscolherImagem = escolherImagem;
+  ed.addEventListener("click", (e) => {
+    const im = e.target && e.target.tagName === "IMG" && ed.contains(e.target) ? e.target : null;
+    if (im === imgSel && !im) return;
+    marcarImg(im);
+    if (im) { const r = document.createRange(); r.selectNode(im); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    atualizarSeletorBloco();
+  });
+  ed.addEventListener("keydown", (e) => { if (imgSel && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) { marcarImg(null); setTimeout(atualizarSeletorBloco, 0); } });
   const selNoEditor = () => { const s = getSelection(); return s.rangeCount && ed.contains(s.anchorNode) && ed.contains(s.focusNode) ? s.getRangeAt(0).cloneRange() : null; };
   ed.addEventListener("focusout", () => { selImport = selNoEditor(); });
   const aoFocoFora = (ev) => {
@@ -1159,6 +1240,16 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
       }
       const cmd = b.dataset.rt;
       const val = b.dataset.val;
+      if (cmd === "image") return escolherImagem();
+      if (cmd.startsWith("img-")) {
+        const im = imagemAtual();
+        if (!im) return;
+        return op(() => {
+          if (cmd !== "img-excl") { im.classList.remove("rt-img-p", "rt-img-m"); if (cmd !== "img-g") im.classList.add("rt-" + cmd); return; }
+          const pai = im.parentElement; marcarImg(null); im.remove();
+          if (pai && pai !== ed && !pai.childNodes.length) pai.appendChild(document.createElement("br"));
+        });
+      }
       if (cmd === "math") return abrirMat(b);
       if (cmd === "undo") return hist.desfazer();
       if (cmd === "redo") return hist.refazer();
@@ -1181,6 +1272,8 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
       });
     };
     barra.querySelectorAll("[data-rt]").forEach((b) => {
+      // A janela de arquivos só abre com segurança no «click» (no iPhone, o «mousedown» não vale como gesto).
+      if (b.dataset.rt === "image") { b.addEventListener("mousedown", (ev) => ev.preventDefault()); b.addEventListener("click", () => acionarBotaoBarra(b)); return; }
       b.addEventListener("mousedown", (ev) => { ev.preventDefault(); acionarBotaoBarra(b); });
       b.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); acionarBotaoBarra(b); } });
     });
@@ -1575,6 +1668,7 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
     // Devolve o ponto guardado antes de uma janela (a escolha da origem rouba o foco e o descartaria).
     guardar: (r) => { if (r && ed.contains(r.startContainer)) selImport = r; },
     inserirBlocos: (html, rg) => { let res = null; op(() => { res = inserirBlocosNoPonto(ed, html, rg); }); return res; },
+    inserirImagens: (arquivos, rg) => inserirImagens(arquivos, rg),
     inserirChip: (id, titulo, rg) => { let res = null; op(() => { res = inserirChipNoPonto(ed, id, titulo, rg); }); return res; },
   };
 
@@ -1748,6 +1842,13 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
   ed.addEventListener("paste", (e) => {
     const dt = e.clipboardData;
     const htmlColado = dt && dt.getData("text/html");
+    // Print ou imagem copiada: o navegador manda o arquivo (e às vezes um HTML só com o <img> do site).
+    const imagens = dt ? [...(dt.files || [])].filter(ehImagem) : [];
+    if (imagens.length && !(dt.getData("text/plain") || "").trim() && !textoDoHTML(htmlColado)) {
+      e.preventDefault();
+      inserirImagens(imagens, selNoEditor());
+      return;
+    }
     if (!htmlColado) {
       const txt = dt && dt.getData("text/plain");
       const comFormula = textoComFormulasParaHTML(txt, { desenhar: true });
@@ -1880,7 +1981,8 @@ export function ligarEditor(ed, barra, { aoMudar, docs = null, aoImportar = null
 
 // HTML colado → estrutura limpa. Cores e realces viram as classes do editor quando casam com a
 // paleta (normalizarCores); o resto de estilo cai.
-const COLAR_TAGS = /^(P|BR|H1|H2|H3|H4|H5|H6|UL|OL|LI|B|STRONG|I|EM|U|S|A|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|BLOCKQUOTE|PRE|CODE|HR|SUB|SUP|MARK|SPAN)$/;
+const textoDoHTML = (h) => { if (!h) return ""; const t = document.createElement("template"); t.innerHTML = h; t.content.querySelectorAll("style, script, title").forEach((n) => n.remove()); return t.content.textContent.trim(); };
+const COLAR_TAGS = /^(P|IMG|BR|H1|H2|H3|H4|H5|H6|UL|OL|LI|B|STRONG|I|EM|U|S|A|TABLE|THEAD|TBODY|TFOOT|TR|TH|TD|BLOCKQUOTE|PRE|CODE|HR|SUB|SUP|MARK|SPAN)$/;
 export function limparColagem(html) {
   const tpl = document.createElement("template");
   const novoTpl = () => document.createElement("template");
@@ -1933,10 +2035,12 @@ export function limparColagem(html) {
   for (const n of [...tpl.content.querySelectorAll("*")].reverse()) {
     const tag = n.tagName.toUpperCase();
     const noMat = n.hasAttribute("data-tex") && ((tag === "SPAN" && n.classList.contains("rt-math")) || (tag === "DIV" && n.classList.contains("rt-math-block")));
+    // Só a imagem já guardada numa página (data:); a de um site ficaria presa ao site e à internet.
+    if (tag === "IMG" && !RE_IMG_PAGINA.test(n.getAttribute("src") || "")) { n.remove(); continue; }
     if (!COLAR_TAGS.test(tag) && !noMat) { n.replaceWith(...n.childNodes); continue; }
     for (const at of [...n.attributes]) {
       const nome = at.name.toLowerCase();
-      const fica = (nome === "href" && tag === "A") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value)) || (nome === "data-tex" && noMat)
+      const fica = (nome === "href" && tag === "A") || ((nome === "src" || nome === "alt") && tag === "IMG") || ((nome === "colspan" || nome === "rowspan") && /^T[DH]$/.test(tag)) || (nome === "class" && /^rt-/.test(at.value)) || (nome === "data-tex" && noMat)
         || (nome === "data-doc-id" && tag === "SPAN" && n.classList.contains("rt-doc-link") && docIdValido(at.value))
         || (nome === "data-doc-pag" && tag === "SPAN" && n.classList.contains("rt-doc-link") && /^\d{1,5}$/.test(at.value));
       if (!fica) n.removeAttribute(at.name);

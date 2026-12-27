@@ -77,7 +77,7 @@ function resumoPorAssunto(store, alvo) {
   const minimo = chaves.length <= 2 ? chaves.length : Math.max(2, Math.ceil(chaves.length * 0.6));
   return (store.get().resumos || []).find((r) => {
     const txt = normalizarTexto(`${r.titulo} 
- ${r.conteudo || r.conteudoHTML || ""}`);
+ ${r.conteudo || String(r.conteudoHTML || "").replace(/<[^>]+>/g, " ")}`);
     return chaves.reduce((n, k) => n + (txt.includes(k) ? 1 : 0), 0) >= minimo;
   }) || null;
 }
@@ -156,9 +156,9 @@ function outraLei(texto, lei) {
   return !!n && !lei.re.test(n[0]);
 }
 export function trechoDoDispositivo(store, alvo) {
-  const m = String(alvo || "").match(/art(?:igo)?\.?\s*(\d+)/i) || String(alvo || "").match(/s[uú]mula\s*(?:vinculante\s*)?(\d+)/i);
+  const m = String(alvo || "").match(/art(?:igo)?\.?\s*(\d{1,3}\.\d{3}(?!\d)|\d+)/i) || String(alvo || "").match(/s[uú]mula\s*(?:vinculante\s*)?(\d+)/i);
   if (!m) return null;
-  const num = m[1], ehSumula = /s[uú]mula/i.test(m[0]);
+  const num = m[1].replace(/\D/g, "").replace(/\B(?=(\d{3})+$)/g, "\\.?"), ehSumula = /s[uú]mula/i.test(m[0]);
   const re = ehSumula ? new RegExp(`s[uú]mula\\s*(?:vinculante\\s*)?(?:n[º°o.]*\\s*)?${num}(?!\\d)`, "gi") : new RegExp(`art(?:igo)?\\.?\\s*${num}(?!\\d)`, "gi");
   const lei = ehSumula ? null : leiCitada(alvo);
   let melhor = null;

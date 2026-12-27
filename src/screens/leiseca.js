@@ -14,7 +14,7 @@ import { S, parseIntervaloArt, rotulos, rotuloRevogado } from "./leiseca/estado.
 import { CATEGORIAS_JURIS, tribunaisDe, tribAdminHTML, topicoOptions, bindCascata, tribunalPickerHTML, categoriaPickerHTML, ligarTribunalPicker, ligarCategoriaPicker } from "./leiseca/pickers.js";
 import { garantirGrifoFlutuante, garantirPopoverMarca, perguntarIASobreTrecho } from "./leiseca/grifo.js";
 import { abrirLeituraFoco, abrirCompletarArtigo } from "./leiseca/foco.js";
-import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, indiceLeiHTML, irParaSecaoLei, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
+import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, indiceLeiHTML, irParaSecaoLei, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirRetirarArtigos, apagarLei, toastRetirados, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
 import { estudarCorpoHTML } from "./leiseca/estudar.js";
 import { referenciasCitadasHTML } from "./leiseca/citadas.js";
 import { metasCorpoHTML, abrirNovaMeta, abrirQuebrarMeta, abrirImportarMetas } from "./leiseca/metas.js";
@@ -781,6 +781,9 @@ function renderIndicacoes(root, app, tipo) {
     "ler-buscar": () => abrirBuscaLei(app, store, S.leiAtiva.lei, listaLerFinal),
     // Renomear a lei (corrigir nome detectado errado). Só muda a exibição, não as citações.
     "ler-renomear": () => abrirRenomearLei(app, store, S.leiAtiva.lei),
+    // F76: retirar artigos da lei importada (vários de uma vez) ou apagar a lei inteira, com Desfazer.
+    "lei-retirar": (el) => abrirRetirarArtigos(app, store, el.getAttribute("data-norma")),
+    "lei-apagar": (el) => apagarLei(app, store, el.getAttribute("data-norma")),
     "ler-personalizar": () => abrirPersonalizarBarra(app, store),
     // Ações em lote (antes no modal "Ferramentas"; agora itens diretos do menu Opções ⋯).
     "ler-grifar-auto": () => acaoGrifarAuto(app, store, listaLerFinal),
@@ -887,10 +890,12 @@ function renderIndicacoes(root, app, tipo) {
       });
     },
     remover: async (el) => {
-      if (await confirmar("Remover este item?")) {
-        store.removerIndicacao(el.getAttribute("data-id"));
-        toast("Removido.");
-      }
+      const id = el.getAttribute("data-id");
+      const i = store.get().indicacoes.find((x) => x.id === id);
+      if (!i) return;
+      const d = store.removerIndicacao(id);
+      app.refresh();
+      toastRetirados(app, store, d, tipo === "juris" ? "Removido." : `${i.referencia} saiu do acervo.`);
     },
     "ir-dossie": (el) => app.navigate("edital", { dossieTopicoId: el.getAttribute("data-top") }),
     // F2 — índice navegável (ramo → assunto): clicar filtra a lista.

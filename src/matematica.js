@@ -158,7 +158,7 @@ export function matParaLeve(raiz) {
 // o aviso antigo (só de fórmulas, chave v1) vê o novo uma vez, no 1º chip.
 const CHAVE_AVISO = "mentor_mat_aviso_sync_v1";
 const CHAVE_AVISO_2 = "mentor_compat_aviso_sync_v2";
-export const TEXTO_AVISO_COMPAT = "Fórmulas desenhadas e materiais vinculados: atualize todos os seus aparelhos para esta versão antes de sincronizar. Uma versão anterior que editar a página os transforma em texto comum.";
+export const TEXTO_AVISO_COMPAT = "Fórmulas desenhadas, imagens e materiais vinculados: atualize todos os seus aparelhos para esta versão antes de sincronizar. Uma versão anterior que editar a página transforma fórmulas e vínculos em texto comum e tira as imagens.";
 export function syncLigado(config) {
   if (typeof window !== "undefined" && window.__MAT_TESTE_SYNC != null) return !!window.__MAT_TESTE_SYNC;
   return !!(config && config.syncNuvem && config.syncNuvem.conectado);

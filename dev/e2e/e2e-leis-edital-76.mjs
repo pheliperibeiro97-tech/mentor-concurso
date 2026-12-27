@@ -1,0 +1,112 @@
+// Frente 76: Lei Seca — leis do edital, retirar artigos e apagar a lei.
+// - Importar abre em «Do edital»: uma linha por lei, com o recorte cobrado; «Trazer» importa só o recorte;
+// - fonte que falha tenta de novo sozinha e, se não der, mostra o erro na linha e segue para a próxima;
+// - Completar com «Lei inteira» traz só o que falta; Desfazer desfaz a importação;
+// - retirar 1 artigo, vários (por intervalo) e apagar a lei, sempre com Desfazer que devolve grifo e lido;
+// - o que foi retirado não volta como «novo» no Conferir atualização; «Art. 1.003» não vira «Art. 1º».
+// As fontes são simuladas (nada sai para a internet). Uso: node dev/e2e/e2e-leis-edital-76.mjs [pastaCapturas]
+import fs from "node:fs";
+import path from "node:path";
+import { abrirPerfil } from "./perfil.mjs";
+import { popular } from "./popular.mjs";
+const APP = process.env.E2E_APP || "http://localhost:1420";
+const SAIDA = process.argv[2] || "";
+if (SAIDA) fs.mkdirSync(SAIDA, { recursive: true });
+let falhas = 0, total = 0;
+const ok = (n, c, x = "") => { total++; if (!c) falhas++; console.log(`${c ? "OK   " : "FALHA"} ${n}${x ? " · " + x : ""}`); };
+const mil = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ".");
+const lei = (n, extra = "") => `<html><head><meta charset="utf-8"></head><body><p>LEI DE TESTE</p>${Array.from({ length: n }, (_, k) => `<p>Art. ${mil(k + 1)}${k < 9 ? "º" : "."} Texto do dispositivo número ${k + 1}, com prazo de quinze dias.</p>`).join("")}${extra}<p>Brasília, 1º de janeiro de 2015; 194º da Independência.</p><p>FULANO DE TAL</p></body></html>`;
+const fonte = (u, pedidos) => {
+  pedidos.push(u);
+  if (/l13105/.test(u)) return { body: lei(1072) };
+  if (/l12153/.test(u)) return { status: 503, body: "" };
+  if (/find\/196070/.test(u)) return { json: { nuNorma: 850, nuAno: 2021, deNormaHtml: "<p>Compilada</p><p>CAPÍTULO I</p><p>DO TELETRABALHO</p><p>Art. 1º. Entende-se por teletrabalho.</p><p>DAS DISPOSIÇÕES FINAIS</p><p>Art. 2º. Vigora hoje.</p><p>Original</p><p>Art. 1º. Texto antigo.</p>" } };
+  return { body: lei(400) };
+};
+const esperar = (p, ms) => p.waitForTimeout(ms);
+const arts = (p, norma) => p.evaluate((n) => window.app.store.get().indicacoes.filter((i) => i.tipo === "lei" && i.referencia.endsWith(", " + n)).map((i) => i.referencia.split(",")[0]), norma);
+
+await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h: 844, tema: "escuro", n: "cel-escuro" }].map(async (cfg) => {
+  const movel = cfg.w <= 560, T = (s) => `[${cfg.n}] ${s}`;
+  const pedidos = [];
+  const ctx = await abrirPerfil("f76-", { channel: "msedge", headless: true, serviceWorkers: "block", viewport: { width: cfg.w, height: cfg.h }, isMobile: movel, hasTouch: movel });
+  await ctx.route("**/*", (r) => {
+    const u = r.request().url();
+    if (u.includes("/v1/fontes")) { const f = fonte(decodeURIComponent(u.split("u=")[1]), pedidos); return r.fulfill({ status: f.status || 200, contentType: f.json ? "application/json" : "text/html; charset=utf-8", body: f.json ? JSON.stringify(f.json) : f.body }); }
+    return u.startsWith(APP) || /^(data|blob):/.test(u) ? r.continue() : r.abort();
+  });
+  const p = ctx.pages()[0]; p.setDefaultTimeout(10000); const erros = []; p.on("pageerror", (e) => erros.push(String(e).slice(0, 200)));
+  await p.goto(APP + "/"); await esperar(p, 2500); await popular(p);
+  await p.evaluate((tema) => window.app.store.setConfig({ tema }), cfg.tema);
+  const foto = async (nome) => { if (SAIDA) await p.screenshot({ path: path.join(SAIDA, `${cfg.n}-${nome}.png`) }); };
+  await p.evaluate(() => window.app.navigate("leiseca")); await esperar(p, 900);
+  const importar = async () => { await p.locator('[data-action="importar"], [data-action="importar-lei"]').first().click(); await esperar(p, 500); };
+  await importar();
+  const linhas = await p.locator(".le-linha").count();
+  ok(T("Importar abre em «Do edital», uma linha por lei"), linhas === 14 && await p.locator('[data-imp-aba="edital"].on').count() === 1, String(linhas));
+  await foto("edital");
+  const vaza = await p.evaluate(() => { const c = document.querySelector(".mm-corpo"); return c.scrollWidth - c.clientWidth; });
+  ok(T("sem rolagem lateral na janela"), vaza <= 1, String(vaza));
+  const trazer = (n) => p.locator(`[data-action="le-trazer"][data-nome="${n}"]`).click();
+  await trazer("CPC"); await p.waitForSelector(".le-sit.is-ok", { timeout: 30000 });
+  let a = await arts(p, "CPC");
+  ok(T("CPC: só o recorte, com os artigos de milhar"), a.length === 372 && a.includes("Art. 1.003") && !a.includes("Art. 1º") && !a.includes("Art. 1.027"), `${a.length}`);
+  await p.locator('[data-action="le-recorte"][data-v="false"]').click(); await trazer("CPC");
+  await p.waitForFunction(() => window.app.store.contarArtigosPorNorma().get("CPC") === 1072, null, { timeout: 30000 }).catch(() => {});
+  a = await arts(p, "CPC");
+  ok(T("Completar com a lei inteira traz só o que falta"), a.length === 1072 && new Set(a).size === 1072, String(a.length));
+  await p.locator(".toast-acao").last().click(); await esperar(p, 500);
+  ok(T("Desfazer a importação tira só o que ela trouxe"), (await arts(p, "CPC")).length === 372);
+  await p.locator('[data-action="le-recorte"][data-v="true"]').click();
+  const antes = pedidos.length;
+  await trazer("Lei 12.153/2009"); await p.waitForSelector(".le-sit.is-erro", { timeout: 30000 });
+  ok(T("fonte fora do ar: insiste 3 vezes e avisa na linha"), pedidos.length - antes === 3 && /503/.test(await p.locator(".le-sit.is-erro").textContent()), String(pedidos.length - antes));
+  await trazer("Res. TJSP 850/2021"); await p.waitForFunction(() => window.app.store.contarArtigosPorNorma().get("Res. TJSP 850/2021"), null, { timeout: 15000 });
+  const res = await p.evaluate(() => window.app.store.get().indicacoes.filter((i) => /850\/2021/.test(i.referencia)).map((i) => [i.referencia, i.texto, (i.estrutura || []).map((e) => e.rotulo).join(">")]));
+  ok(T("Resolução: só a versão compilada, com os títulos"), res.length === 2 && !res.some((x) => /antigo/.test(x[1])) && /Das disposi/i.test(res[1][2]), JSON.stringify(res));
+  await foto("edital-depois");
+  await p.locator('[data-imp-aba="planalto"]').click(); await esperar(p, 200); await foto("outras-leis");
+  await p.keyboard.press("Escape"); await esperar(p, 500);
+
+  // Retirar pelo cartão da biblioteca
+  const alvo = await p.evaluate(() => { const s = window.app.store, i = s.get().indicacoes.find((x) => x.referencia === "Art. 150, CPC"); s.marcarLidosIds([i.id], true); return i.id; });
+  await esperar(p, 300);
+  const mais = p.locator(".lb-cel", { hasText: "Processo Civil" }).locator(".lb-mais > summary");
+  await mais.click(); await esperar(p, 250); await foto("cartao-menu");
+  const cabe = await p.evaluate(() => { const r = document.querySelector(".lb-mais[open] .ls-mais-pop").getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + 20); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!e.closest(".lb-mais"); });
+  ok(T("menu do cartão inteiro na tela e por cima"), cabe);
+  await p.locator('.lb-mais[open] [data-action="lei-retirar"]').click(); await esperar(p, 500);
+  await p.fill("#ret-busca", "150"); await esperar(p, 200);
+  ok(T("busca por número acha só o artigo"), await p.locator(".ret-lista li:not([hidden])").count() === 1);
+  await p.locator(".ret-lista li:not([hidden]) .ret-it").click();
+  await p.fill("#ret-busca", "188-190, 1.003"); await esperar(p, 200); await p.click("#ret-todos"); await esperar(p, 100); await foto("retirar");
+  ok(T("botão diz quantos saem"), /Retirar 5 artigos/.test(await p.locator("#ret-ok").textContent()), await p.locator("#ret-ok").textContent());
+  await p.click("#ret-ok"); await esperar(p, 300);
+  ok(T("avisa o que vai junto quando há marca do aluno"), /marcação de lido/.test(await p.locator(".modal").last().textContent()));
+  await p.locator('.modal [data-c="ok"]').click(); await esperar(p, 700);
+  a = await arts(p, "CPC");
+  ok(T("retirou os 5"), a.length === 367 && !a.includes("Art. 150") && !a.includes("Art. 1.003"), String(a.length));
+  const comp = await p.evaluate(async () => { const r = await window.app.store.compararLeiComFonte({ norma: "CPC", url: "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm" }); return [r.alterados.length, r.novos.length, r.deFora]; });
+  ok(T("Conferir atualização não traz de volta o que foi retirado nem o que ficou fora do recorte"), comp[0] === 0 && comp[1] === 0 && comp[2] === 705, JSON.stringify(comp));
+  await p.locator(".toast-acao").last().click(); await esperar(p, 600);
+  const volta = await p.evaluate((id) => { const s = window.app.store.get(); const i = s.indicacoes.find((x) => x.id === id); return { n: s.indicacoes.filter((x) => x.referencia.endsWith(", CPC")).length, lido: !!(i && i.lido) }; }, alvo);
+  ok(T("Desfazer devolve os 5, com o lido"), volta.n === 372 && volta.lido, JSON.stringify(volta));
+
+  // Um só, pelo ⋯ do artigo, e a lei inteira pelo ⋯ do leitor
+  await p.locator(".lb-card", { hasText: "Processo Civil" }).click(); await esperar(p, 1200);
+  await p.evaluate(() => document.querySelector('.ler-art [data-action="remover"]').click()); await esperar(p, 500);
+  ok(T("retirar um artigo pelo ⋯ dele"), (await arts(p, "CPC")).length === 371);
+  await p.locator(".toast-acao").last().click(); await esperar(p, 500);
+  ok(T("e desfazer"), (await arts(p, "CPC")).length === 372);
+  await p.evaluate(() => document.querySelector(".ler-mais-tool > summary").click()); await esperar(p, 200); await foto("leitor-menu");
+  await p.evaluate(() => document.querySelector('.ler-mais-tool [data-action="lei-apagar"]').click()); await esperar(p, 400); await foto("apagar");
+  await p.locator('.modal [data-c="ok"]').click(); await esperar(p, 700);
+  ok(T("apagar a lei tira tudo e volta para Minhas leis"), (await arts(p, "CPC")).length === 0 && await p.locator(".lei-biblioteca").count() === 1);
+  ok(T("e as outras leis ficam"), (await arts(p, "Res. TJSP 850/2021")).length === 2);
+  await p.locator(".toast-acao").last().click(); await esperar(p, 600);
+  ok(T("Desfazer devolve a lei"), (await arts(p, "CPC")).length === 372);
+  await foto("biblioteca");
+  ok(T("sem erros de página"), !erros.length, erros[0] || "");
+  await ctx.close();
+}));
+console.log(`\n${total - falhas}/${total} OK`); process.exit(falhas ? 1 : 0);

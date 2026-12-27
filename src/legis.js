@@ -1,8 +1,19 @@
-import { buscarFonteOficial } from "./fonte-oficial.js";
 // Legislação: parser do HTML oficial (Planalto) → artigos com a LETRA EXATA e detecção de
 // REVOGADO (o Planalto marca revogado com <strike>/<s>/<del>, e às vezes zero texto "(Revogado)",
 // então SÓ o HTML revela). Nada de OCR nem IA adivinhando a letra. Também busca a página no
 // app desktop (Tauri, sem CORS); na web, CORS bloqueia → o usuário cola o texto.
+
+// Número de artigo: «5», «1003» ou «1.003» (o milhar com ponto é UM número: o CPC, o CC e as Normas da
+// CGJ passam de mil). Antes «Art. 1.003» era lido como «Art. 1», e o CPC importado parava no art. 999.
+export const NUM_ART = String.raw`\d{1,3}(?:\.\d{3})+(?!\d)|\d+`;
+const RE_NUM_REF = new RegExp(String.raw`\bart(?:igo)?s?\.?\s*(${NUM_ART})`, "i");
+// Número (inteiro) do artigo de uma referência: «Art. 1.003, CPC» → 1003; null se não houver.
+export function numeroDoArtigo(ref) {
+  const m = String(ref || "").match(RE_NUM_REF);
+  return m ? +m[1].replace(/\./g, "") : null;
+}
+// Prefixo «Art. 5º-A - » / «Artigo 5° - » (São Paulo) no começo do texto do artigo.
+export const RE_PREFIXO_ART = new RegExp(String.raw`^\s*Art(?:igo)?\.?\s*(?:${NUM_ART})\s*\.?[ºo°]?(?:-[A-Z](?![A-Za-zÀ-ÿ]))?\s*[-–—.:]*\s*`, "i");
 
 // Detecta o nome curto da norma a partir do cabeçalho/título do documento.
 function detectarNormaTexto(t) {
@@ -21,6 +32,8 @@ function detectarNormaTexto(t) {
     { nome: "CC", re: /c[óo]digo\s+civil\b/i },
   ];
   for (const c of CODIGOS) if (c.re.test(h)) return c.nome;
+  const res = h.match(/resolu[çc][ãa]o\s+n[ºo°.]*\s*(\d+)\/(\d{4})/i);
+  if (res && /tribunal\s+de\s+justi[çc]a\s+do\s+estado\s+de\s+s[ãa]o\s+paulo/i.test(h)) return `Res. TJSP ${res[1]}/${res[2]}`;
   const m = h.match(/lei\s+(?:complementar\s+)?n[ºo°.]*\s*([\d.]+)(?:[^\n]*?\bde\b[^\n]*?(\d{4}))?/i);
   if (m) return `Lei ${m[1]}${m[2] ? "/" + m[2] : ""}`;
   return null;
@@ -81,6 +94,9 @@ function corrigirOrfaos(corpo) {
     .replace(/\s+/g, " ").trim();
 }
 
+// Marca de linha (caractere de controle, nunca existe no texto da lei) para título sem palavra-chave.
+export const TITULO_SOLTO = "\u0001";
+
 // Detecta os cabeçalhos de ESTRUTURA (Livro/Parte/Título/Capítulo/Seção/Subseção) no início da
 // linha e devolve: heads [{idx, nivel, rotulo, titulo}] em ordem, e snaps [{idx, path}] com a
 // trilha hierárquica vigente a cada cabeçalho (os níveis mais profundos zeram a cada novo bloco).
@@ -100,7 +116,7 @@ function detectarEstrutura(texto) {
   // "parte,"/"seção" minúsculos no meio de uma frase (que quebra no início de uma linha) geravam
   // cabeçalhos falsos — ex.: "parte, fato...;\nII - o" virava "Parte II o" e cortava a Parte Especial.
   const reKw = /^[ \t]*(LIVRO|PARTE|T[ÍI]TULO|CAP[ÍI]TULO|SUBSE[ÇC][ÃA]O|SE[ÇC][ÃA]O)\b[ \t]*(.*)/;
-  const ehParada = (l) => /^(LIVRO|PARTE|T[ÍI]TULO|CAP[ÍI]TULO|SUBSE[ÇC]|SE[ÇC]|Art(?:igo)?\.?\s)/i.test(l);
+  const ehParada = (l) => l.startsWith(TITULO_SOLTO) || /^(LIVRO|PARTE|T[ÍI]TULO|CAP[ÍI]TULO|SUBSE[ÇC]|SE[ÇC]|Art(?:igo)?\.?\s)/i.test(l);
 
   // Scan LINHA-A-LINHA (o Planalto quebra "CAPÍTULO\nII-A" e nomes em várias linhas ALL CAPS,
   // intercalando linhas só com "\r"). Guardo o offset de cada linha para posicionar heads/corte.
@@ -109,6 +125,8 @@ function detectarEstrutura(texto) {
   for (let i = 0, acc = 0; i < linhas.length; i++) { off[i] = acc; acc += linhas[i].length + 1; }
   const heads = [];
   for (let i = 0; i < linhas.length; i++) {
+    // Título solto, sem «Capítulo»/«Seção» (Resolução 963, Normas da CGJ): a fonte o marca com TITULO_SOLTO.
+    if (linhas[i].startsWith(TITULO_SOLTO)) { heads.push({ idx: off[i], nivel: 6, rotulo: bonito(linhas[i].slice(1).trim()), titulo: "" }); continue; }
     const mk = linhas[i].match(reKw);
     if (!mk) continue;
     const kw = semAcento(mk[1]);
@@ -209,7 +227,65 @@ export function parsearLeiHTML(html, opts = {}) {
     for (let i = 0; i < raw.length; i++) { texto += raw[i]; struck.push(s); }
   }
 
+  if (opts.estadual) return parsearLeiTexto(...semNotasEstaduais(texto, struck), norma);
   return parsearLeiTexto(texto, struck, norma);
+}
+
+// ASSEMBLEIA LEGISLATIVA DE SP: cada mudança vem numa linha própria («- Inciso IV com redação dada pela
+// Lei Complementar…», «- Vide…»), que não é letra da lei. Sai a linha inteira, e também o «(NR)». O título
+// antigo de capítulo, riscado, sai para não virar o nome do capítulo.
+function semNotasEstaduais(texto, struck) {
+  const nota = /^\s*-\s*["“”']?(?:Vide|Caput|Artigos?|Par[aá]gr?[aá]?|§|Incisos?|Al[íi]neas?|Ite(?:m|ns)|Anexos?|Denomina|Suspens|Express|T[íi]tulo|Cap[íi]tulo|Se[çc]|Subse[çc]|Com\s|Reda[çc]|Revogad|Acrescentad|Regulament|Ver\s)/i;
+  let out = ""; const st = [];
+  let p = 0;
+  for (const l of texto.split("\n")) {
+    const riscada = l.trim() && [...l].every((c, k) => /\s/.test(c) || struck[p + k]);
+    if (!nota.test(l) && !(riscada && !/^\s*Art/i.test(l))) {
+      const nr = [...l.matchAll(/\s*\(NR\)/g)];
+      for (let k = 0; k < l.length; k++) {
+        if (nr.some((m) => k >= m.index && k < m.index + m[0].length)) continue;
+        out += l[k]; st.push(!!struck[p + k]);
+      }
+      out += "\n"; st.push(false);
+    }
+    p += l.length + 1;
+  }
+  return [out, st];
+}
+
+// A SEQUÊNCIA dos artigos da própria lei: a maior subsequência em ordem não decrescente. Um artigo de
+// OUTRA lei transcrito no fim («Art. 1.783-A» do Código Civil, no Estatuto da Pessoa com Deficiência) fica de
+// fora: antes ele disputava o lugar do artigo de mesmo número. Se a sequência não cobrir quase tudo (texto
+// colado fora de ordem), nada é descartado.
+function sequenciaDosArtigos(marks) {
+  const chave = (m) => +m.num * 100 + (m.letra ? m.letra.charCodeAt(0) - 64 : 0);
+  const fim = [], ant = new Array(marks.length).fill(-1);
+  marks.forEach((m, i) => {
+    const k = chave(m);
+    let lo = 0, hi = fim.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (chave(marks[fim[mid]]) <= k) lo = mid + 1; else hi = mid; }
+    ant[i] = lo ? fim[lo - 1] : -1;
+    fim[lo] = i;
+  });
+  const dentro = new Set();
+  for (let i = fim.length ? fim[fim.length - 1] : -1; i >= 0; i = ant[i]) dentro.add(i);
+  // Número que salta muito e é o último da sequência (nada depois dele a confirma) também é citação.
+  const ord = [...dentro].sort((a, b) => a - b);
+  while (ord.length > 5 && +marks[ord[ord.length - 1]].num > 2 * +marks[ord[ord.length - 2]].num) dentro.delete(ord.pop());
+  return dentro.size >= marks.length * 0.6 ? marks.filter((_, i) => dentro.has(i)) : marks;
+}
+
+// Fecho da lei (local e data, assinaturas, anexos): vem depois do último artigo e não faz parte dele.
+const FECHO = /^\s*(?:Bras[íi]lia|Rio de Janeiro|S[ãa]o Paulo|Pal[áa]cio d[oae]s?\s|Registre-se|REGISTRE-SE|Publicad[ao]\s+na|ANEXO\b|Este texto n[ãa]o substitui)/;
+function semFecho(vivo) {
+  const ls = vivo.split("\n");
+  const k = ls.findIndex((l, i) => i > 0 && FECHO.test(l));
+  return k > 0 ? ls.slice(0, k).join("\n") : vivo;
+}
+// A redação guardada só tem a mais o fecho que a leitura antiga deixava no último artigo?
+export function soMudouOFecho(antigo, novo) {
+  const a = String(antigo || "").trim(), n = String(novo || "").trim();
+  return n.length > 20 && a.length > n.length && a.startsWith(n) && FECHO.test(a.slice(n.length));
 }
 
 // NOME JURÍDICO / tipo penal (rubrica marginal ANTES do "Art. N": "Homicídio simples", "Anterioridade
@@ -239,10 +315,10 @@ export function parsearLeiTexto(texto, struck, norma = null) {
   // Marcadores de artigo NO INÍCIO da linha/bloco (evita "art. 170" citado no meio do texto).
   // Sufixo de letra (Art. 5º-A) só vale se for UMA letra isolada — não "Art. 124 - Provocar…"
   // (formato antigo com hífen antes da descrição). Lookahead: a letra não pode iniciar palavra.
-  const re = /(?:^|\n)[ \t]*Art(?:igo)?\.?\s*(\d+)(?:\s*[ºo°])?(?:-([A-Z])(?![A-Za-zÀ-ÿ]))?/g;
-  const marks = [];
+  const re = new RegExp(String.raw`(?:^|\n)[ \t]*Art(?:igo)?\.?\s*(${NUM_ART})(?:\s*[ºo°])?(?:-([A-Z])(?![A-Za-zÀ-ÿ]))?`, "g");
+  let marks = [];
   let m;
-  while ((m = re.exec(texto))) marks.push({ idx: m.index, num: m[1], letra: m[2] || "" });
+  while ((m = re.exec(texto))) marks.push({ idx: m.index, num: m[1].replace(/\./g, ""), letra: m[2] || "" });
   if (marks.length < 2) return { norma, artigos: [] };
 
   // ADCT (Constituição): a numeração REINICIA em "Art. 1º" depois do corpo principal. Sinal
@@ -256,10 +332,20 @@ export function parsearLeiTexto(texto, struck, norma = null) {
     for (const mk of marks) if (mk.idx > posMax && mk.num === "1" && !mk.letra) { adctIdx = mk.idx; break; }
   }
 
+  // Só a Constituição tem ADCT. Nas outras leis, a numeração que recomeça (1º, 2º…) é a das DISPOSIÇÕES
+  // TRANSITÓRIAS (LC 1.111/2010); um «Art. 1º» sozinho depois do fim é outra lei transcrita.
+  let transitorias = false;
+  if (adctIdx < Infinity && !/^(CF|ADCT)/i.test(norma || "") && !/ato\s+das\s+disposi[çc][õo]es\s+constitucionais\s+transit/i.test(texto)) {
+    const resto = marks.filter((k) => k.idx >= adctIdx);
+    if (resto.length > 1 && resto[1].num === "2") transitorias = true;
+    else { marks = marks.filter((k) => k.idx < adctIdx); adctIdx = Infinity; }
+  }
+  marks = [...sequenciaDosArtigos(marks.filter((k) => k.idx < adctIdx)), ...sequenciaDosArtigos(marks.filter((k) => k.idx >= adctIdx))];
+
   // Estrutura hierárquica: cada artigo herda a trilha (Livro/…/Seção) vigente na sua posição.
   const estrut = detectarEstrutura(texto);
   const estruturaEm = (idx) => {
-    if (idx >= adctIdx) return []; // ADCT recomeça — a estrutura do corpo principal não vale ali
+    if (idx >= adctIdx) return transitorias ? [{ nivel: 2, rotulo: "Disposições Transitórias", titulo: "" }] : []; // ADCT recomeça — a estrutura do corpo principal não vale ali
     let best = null;
     for (const s of estrut.snaps) { if (s.idx <= idx) best = s; else break; }
     return best ? best.path : [];
@@ -278,12 +364,20 @@ export function parsearLeiTexto(texto, struck, norma = null) {
     // Texto do artigo = SÓ o NÃO-riscado (a versão vigente; descarta a redação antiga/revogada).
     let vivo = "";
     for (let k = ini; k < fim; k++) if (!struck[k]) vivo += texto[k];
+    const ultimo = i + 1 === marks.length || (ini < adctIdx && marks[i + 1].idx >= adctIdx);
+    if (ultimo) vivo = semFecho(vivo);
     const corpo = corrigirOrfaos(limparCorpo(limparRubricas(vivo)));
-    const semRef = corpo.replace(/^Art\.?\s*\d+\s*[ºo°]?(?:\s*[-–]\s*[A-Z])?\.?\s*/i, "").trim();
-    const revogado = semRef.length < 6 || (/\(\s*revogad/i.test(texto.slice(ini, fim)) && semRef.length < 30);
+    const semRef = corpo.replace(RE_PREFIXO_ART, "").trim();
+    const revogado = semRef.length < 6 || (/\(\s*revogad/i.test(texto.slice(ini, fim)) && semRef.length < 30)
+      // «Art. 556. a Art. 560» e «Art. 561. e Art. 562.» (CPP): sobrou só o intervalo dos revogados.
+      || /^(?:a|e)\s+(?:Art\.?\s*)?\d+\s*\.?$/i.test(semRef)
+      // São Paulo escreve «Artigo 56 - Revogado.» e «Artigos 188 e 189 - Revogados.», sem parênteses.
+      || /^(?:Artigos\s[\d\s,.eaº°-]+[-–—]\s*)?Revogad[oa]s?\.?$/i.test(semRef);
     const ord = /^[1-9]$/.test(marks[i].num) ? "º" : "";
-    const norm2 = marks[i].idx >= adctIdx ? "ADCT" : norma;
-    const ref = `Art. ${marks[i].num}${ord}${marks[i].letra ? "-" + marks[i].letra : ""}${norm2 ? ", " + norm2 : ""}`;
+    const trans = transitorias && marks[i].idx >= adctIdx;
+    const norm2 = marks[i].idx >= adctIdx && !trans ? "ADCT" : norma;
+    const numero = marks[i].num.replace(/\B(?=(\d{3})+$)/g, "."); // «1003» → «1.003», como na lei
+    const ref = `Art. ${numero}${ord}${marks[i].letra ? "-" + marks[i].letra : ""}${trans ? " (Disp. Transitórias)" : ""}${norm2 ? ", " + norm2 : ""}`;
     const nomeJuridico = extrairRubrica(texto, struck, i > 0 ? marks[i - 1].idx : 0, ini);
     const cand = { referencia: ref, texto: corpo || "(revogado)", revogado, estrutura: estruturaEm(marks[i].idx), nomeJuridico, _len: semRef.length, _ord: i };
     const cur = porRef.get(ref);
@@ -296,49 +390,30 @@ export function parsearLeiTexto(texto, struck, norma = null) {
 // Seleciona só PARTE dos artigos por intervalo/lista informada pelo usuário.
 // Aceita "121-127", "121 a 127", "121-127, 155, 213-217", "art. 5, 121-124". Artigos com letra
 // (5-A) entram pela base numérica. Vazio → devolve todos.
-export function selecionarArtigos(artigos, spec) {
+// `estrito` (recorte do edital): «337» é só o 337, sem o 337-A, e o ADCT nunca entra. Um artigo com letra
+// («311-A») vale só para ele, sempre.
+export function selecionarArtigos(artigos, spec, { estrito = false } = {}) {
   const s = String(spec || "").trim();
   if (!s) return artigos;
-  const faixas = [];
+  const faixas = [], exatos = new Set();
   for (const tok of s.split(/[,;\n]+/)) {
-    const t = tok.replace(/\bart(?:igos?)?\.?/gi, "").replace(/\s+a\s+/gi, "-").replace(/\s+/g, "");
+    const t = tok.replace(/\bart(?:igos?)?\.?/gi, "").replace(/\s+a\s+/gi, "-").replace(/\s+/g, "").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
+    const ml = t.match(/^(\d+)[ºo°]?-([A-Za-z])$/);
+    if (ml) { exatos.add(`${ml[1]}-${ml[2].toUpperCase()}`); continue; }
     const mr = t.match(/^(\d+)-(\d+)$/);
     if (mr) { faixas.push([+mr[1], +mr[2]]); continue; }
     const mn = t.match(/(\d+)/);
-    if (mn) faixas.push([+mn[1], +mn[1]]);
+    if (mn && estrito) exatos.add(mn[1]);
+    else if (mn) faixas.push([+mn[1], +mn[1]]);
   }
-  if (!faixas.length) return artigos;
-  const numDe = (ref) => { const m = String(ref).match(/Art\.\s*(\d+)/i); return m ? +m[1] : null; };
-  return artigos.filter((a) => { const n = numDe(a.referencia); return n != null && faixas.some(([lo, hi]) => n >= lo && n <= hi); });
-}
-
-// Busca a página oficial (Planalto) e devolve o HTML. Só no app DESKTOP (Tauri) — na web o
-// CORS bloqueia, então lança SEM_DESKTOP para a UI orientar o usuário a colar o texto.
-// Usa o plugin-http do TAURI v2 (fetch → Response). A URL precisa estar na allowlist da
-// capability http:default (planalto.gov.br). O Planalto é ISO-8859-1 → decodifica pelo charset.
-export async function buscarLeiPlanalto(url) {
-  // App: comando `buscar_fonte`; web: /v1/fontes (src/fonte-oficial.js).
-  const fetchTauri = (u) => buscarFonteOficial(u);
-
-  let res;
-  try {
-    res = await fetchTauri(url, { method: "GET", headers: { "User-Agent": "Mozilla/5.0" } });
-  } catch (err) {
-    const e = new Error("Não consegui acessar o site do Planalto (sem internet ou o link mudou). Você pode colar o texto da lei.");
-    e.code = "REDE"; e.cause = err;
-    throw e;
-  }
-  if (res && res.ok === false) { const e = new Error(`O site do Planalto respondeu ${res.status}. Confira o link ou cole o texto.`); e.code = "HTTP"; throw e; }
-  // Decodifica pelo charset (Planalto = ISO-8859-1/windows-1252; leis novas às vezes UTF-8).
-  const buf = new Uint8Array(await res.arrayBuffer());
-  let charset = ((res.headers?.get && res.headers.get("content-type")) || "").match(/charset=([\w-]+)/i)?.[1];
-  if (!charset) charset = new TextDecoder("latin1").decode(buf.slice(0, 4096)).match(/charset=["']?\s*([\w-]+)/i)?.[1];
-  charset = (charset || "windows-1252").toLowerCase();
-  if (charset === "iso-8859-1") charset = "windows-1252";
-  let html = "";
-  try { html = new TextDecoder(charset).decode(buf); } catch { html = new TextDecoder("windows-1252").decode(buf); }
-  if (!html.trim()) { const e = new Error("Recebi uma página vazia do Planalto. Confira o link."); e.code = "VAZIO"; throw e; }
-  return html;
+  if (!faixas.length && !exatos.size) return artigos;
+  const letraDe = (ref) => (String(ref).match(/^Art\.\s*[\d.]+[ºo°]?-([A-Z])\b/) || [])[1];
+  return artigos.filter((a) => {
+    if (estrito && /ADCT$|Disp\. Transit/.test(a.referencia)) return false;
+    const n = numeroDoArtigo(a.referencia);
+    if (n == null) return false;
+    const l = letraDe(a.referencia);
+    return exatos.has(l ? `${n}-${l}` : String(n)) || faixas.some(([lo, hi]) => n >= lo && n <= hi); });
 }
 
 // Catálogo de leis mais cobradas (nome curto + URL oficial). Fica atrás do botão "Importar lei".
@@ -354,4 +429,58 @@ export const CATALOGO_LEIS = [
   { nome: "Lei 8.112/1990", titulo: "Regime Jurídico dos Servidores da União", url: "https://www.planalto.gov.br/ccivil_03/leis/l8112cons.htm" },
   { nome: "Lei 14.133/2021", titulo: "Nova Lei de Licitações", url: "https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2021/lei/l14133.htm" },
   { nome: "Lei 8.666/1993", titulo: "Licitações (antiga)", url: "https://www.planalto.gov.br/ccivil_03/leis/l8666cons.htm" },
+  { nome: "Lei 9.099/1995", titulo: "Juizados Especiais Cíveis e Criminais", url: "https://www.planalto.gov.br/ccivil_03/leis/l9099.htm" },
+  { nome: "Lei 12.153/2009", titulo: "Juizados Especiais da Fazenda Pública", url: "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/lei/l12153.htm" },
+  { nome: "Lei 8.429/1992", titulo: "Lei de Improbidade Administrativa", url: "https://www.planalto.gov.br/ccivil_03/leis/l8429.htm" },
+  { nome: "Lei 13.146/2015", titulo: "Estatuto da Pessoa com Deficiência", url: "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm" },
+  { nome: "Lei 10.261/1968", titulo: "Estatuto dos Funcionários Públicos Civis de São Paulo", url: "https://www.al.sp.gov.br/repositorio/legislacao/lei/1968/compilacao-lei-10261-28.10.1968.html" },
+  { nome: "LC 1.111/2010", titulo: "Plano de Cargos e Carreiras do TJSP", url: "https://www.al.sp.gov.br/repositorio/legislacao/lei.complementar/2010/compilacao-lei.complementar-1111-25.05.2010.html" },
+  { nome: "Res. TJSP 850/2021", titulo: "Teletrabalho no TJSP", url: "https://esaj.tjsp.jus.br/gcn-frontend-vue/legislacao/find/196070" },
+  { nome: "Res. TJSP 963/2025", titulo: "Sistema eproc no TJSP", url: "https://esaj.tjsp.jus.br/gcn-frontend-vue/legislacao/find/229313" },
+  { nome: "Regimento Interno TJSP", titulo: "Regimento Interno do TJSP", url: "https://www.tjsp.jus.br/Download/Portal/Biblioteca/Biblioteca/Legislacao/RegimentoInternoTJSP.pdf" },
+  { nome: "NSCGJ", titulo: "Normas da Corregedoria Geral da Justiça (Tomo I)", url: "https://www.tjsp.jus.br/Corregedoria/Comunicados/NormasJudiciais" },
 ];
+
+// LEIS DO EDITAL: um recorte pronto por concurso, cada lei separada. Capacidade genérica: outro concurso é
+// outra entrada nesta lista. `artigos`: o intervalo cobrado (vazio = a lei inteira); `partes`: o recorte por
+// capítulo e seção, para norma citada assim (as Normas da CGJ); `disc`: acha a disciplina do aluno pelo nome.
+export const EDITAIS_LEIS = [
+  {
+    id: "tjsp", nome: "Edital do TJSP",
+    leis: [
+      { nome: "CP", grupo: "Direito Penal", disc: /^(?!.*process).*penal/, artigos: "293-305, 307, 308, 311-A, 312-317, 319-333, 336, 337, 339-347, 357, 359" },
+      { nome: "CPP", grupo: "Direito Processual Penal", disc: /process.*penal/, artigos: "251-258, 261-267, 274, 351-372, 394-497, 531-538, 541-548, 574-667" },
+      { nome: "CPC", grupo: "Direito Processual Civil", disc: /process.*civil/, artigos: "144-155, 188-275, 294-311, 318-538, 994-1026" },
+      { nome: "Lei 9.099/1995", grupo: "Direito Processual Civil e Penal", disc: /process.*civil/, artigos: "3-19, 60-83, 88, 89" },
+      { nome: "Lei 12.153/2009", grupo: "Direito Processual Civil", disc: /process.*civil/ },
+      { nome: "CF", grupo: "Direito Constitucional", disc: /constitucional/, artigos: "5-13, 37-41, 92" },
+      { nome: "Lei 10.261/1968", grupo: "Direito Administrativo", disc: /administrativ/, artigos: "1-86, 171-175, 239-323" },
+      { nome: "Lei 8.429/1992", grupo: "Direito Administrativo", disc: /administrativ/ },
+      { nome: "Res. TJSP 850/2021", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/ },
+      { nome: "Res. TJSP 963/2025", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/ },
+      { nome: "LC 1.111/2010", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/ },
+      { nome: "Regimento Interno TJSP", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/ },
+      { nome: "NSCGJ", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/, resumo: "Cap. II, Seção I; Cap. III, Seções I, II, V a XIX (na VIII, só as subseções I a III); Cap. XI, Seções I a VII",
+        partes: [
+          { cap: "II", secoes: ["I"], sub: ["I", "II"] },
+          { cap: "III", secoes: ["I", "II", "V", "VI", "VII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX"] },
+          { cap: "III", secoes: ["VIII"], sub: ["I", "II", "III"] },
+          { cap: "XI", secoes: ["I", "II", "III", "IV", "V", "VI", "VII"] },
+        ] },
+      { nome: "Lei 13.146/2015", grupo: "Atualidades", disc: /atualidades|defici[eê]ncia|inclus/, artigos: "1-13, 34-38" },
+    ],
+  },
+];
+
+// Só o que o edital cobra desta lei. Sem recorte, a lei inteira.
+export function recortarEdital(artigos, lei) {
+  if (lei && lei.partes) {
+    const rot = (a, nivel) => { const n = (a.estrutura || []).find((x) => x.nivel === nivel); return n ? n.rotulo.replace(/^\S+\s+/, "") : null; };
+    return artigos.filter((a) => lei.partes.some((p) => {
+      if (rot(a, 3) !== p.cap || !p.secoes.includes(rot(a, 4))) return false;
+      const s = rot(a, 5);
+      return !p.sub || !s || p.sub.includes(s); // artigo da seção antes da primeira subseção: entra
+    }));
+  }
+  return selecionarArtigos(artigos, (lei && lei.artigos) || "", { estrito: true });
+}
