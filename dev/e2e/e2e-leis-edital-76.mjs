@@ -73,6 +73,7 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   await p.locator('[data-imp-aba="planalto"]').click(); await esperar(p, 200);
   ok(T("disciplina do colar não vaza para «Outras leis»"), await p.locator("#imp-disc").inputValue() === "");
   await p.locator("#imp-cat").selectOption({ index: 1 }); await p.locator('[data-imp-aba="colar"]').click(); await esperar(p, 200);
+  ok(T("nome de «Outras leis» não vaza para «Colar o texto»"), await p.locator("#imp-norma").inputValue() === "");
   await p.fill("#imp-norma", "Lei 9.509/1997"); await p.fill("#imp-html", "Art. 1º Primeiro dispositivo.\nArt. 2º Segundo dispositivo.\nArt. 3º Terceiro dispositivo.");
   await p.locator('[data-action="imp-preparar"]').click(); await esperar(p, 700); await p.locator('[data-action="imp-gravar"]').click(); await esperar(p, 700);
   const colada = await p.evaluate(() => window.app.store.get().indicacoes.filter((i) => /9\.509/.test(i.referencia)).map((i) => i.fonteUrl));
@@ -89,13 +90,14 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   await trazer("CPC"); await p.waitForSelector(".le-sit.is-ok", { timeout: 30000 });
   let a = await arts(p, "CPC");
   ok(T("CPC: só o recorte, com os artigos de milhar"), a.length === 372 && a.includes("Art. 1.003") && !a.includes("Art. 1º") && !a.includes("Art. 1.027"), `${a.length}`);
-  await p.locator('[data-action="le-recorte"]').uncheck(); await trazer("CPC");
+  await p.locator('#le-recorte').uncheck(); await trazer("CPC");
   await p.waitForFunction(() => window.app.store.contarArtigosPorNorma().get("CPC") === 1072, null, { timeout: 30000 }).catch(() => {});
   a = await arts(p, "CPC");
   ok(T("Completar com a lei inteira traz só o que falta"), a.length === 1072 && new Set(a).size === 1072, String(a.length));
   await p.locator(".toast-acao").last().click(); await esperar(p, 500);
   ok(T("Desfazer a importação tira só o que ela trouxe"), (await arts(p, "CPC")).length === 372);
-  await p.locator('[data-action="le-recorte"]').check();
+  await p.locator("#le-recorte").focus(); await p.keyboard.press("Space"); await esperar(p, 200);
+  ok(T("interruptor pelo teclado muda e mantém o foco"), await p.evaluate(() => document.activeElement?.id === "le-recorte" && document.activeElement.checked));
   const antes = pedidos.length;
   await trazer("Lei 12.153/2009"); await p.waitForSelector(".le-sit.is-erro", { timeout: 30000 });
   ok(T("fonte fora do ar: insiste 3 vezes e avisa na linha"), pedidos.length - antes === 3 && /503/.test(await p.locator(".le-sit.is-erro").textContent()), String(pedidos.length - antes));
@@ -117,6 +119,10 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   await p.fill("#ret-busca", "150"); await esperar(p, 200);
   ok(T("busca por número acha só o artigo"), await p.locator(".ret-lista li:not([hidden])").count() === 1);
   await p.locator(".ret-lista li:not([hidden]) .ret-it").click();
+  const vistos = () => p.locator(".ret-it:visible").count();
+  await p.fill("#ret-busca", "188 até 190"); await esperar(p, 150); const v1 = await vistos();
+  await p.fill("#ret-busca", "arts. 188 ao 190"); await esperar(p, 150);
+  ok(T("busca aceita «188 até 190» e «188 ao 190»"), v1 === 3 && await vistos() === 3, `${v1}`);
   await p.fill("#ret-busca", "188-190, 1.003"); await esperar(p, 200); await p.click("#ret-todos"); await esperar(p, 100); await foto("retirar");
   ok(T("botão diz quantos saem"), /Retirar 5 artigos/.test(await p.locator("#ret-ok").textContent()), await p.locator("#ret-ok").textContent());
   await p.click("#ret-ok"); await esperar(p, 300);

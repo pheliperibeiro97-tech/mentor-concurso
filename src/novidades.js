@@ -8,6 +8,20 @@ import { abrirJanela } from "./ui.js";
 // Changelog (mais recente primeiro). Cada versão: { v, data, itens:[...] }.
 export const NOVIDADES = [
   {
+    v: "0.39.0",
+    data: "dezembro/2026",
+    titulo: "As leis do seu edital e imagem no Caderno",
+    itens: [
+      "**Atualize todos os aparelhos antes de voltar a sincronizar.** Esta versão guarda dados novos (imagem na página do Caderno e os artigos que você retirou de cada lei). Um aparelho na versão antiga não sabe lê-los.",
+      "Lei Seca, em Importar: a aba **Do edital** lista as leis que o edital do seu concurso cita. Cada uma entra separada, só com os artigos cobrados ou inteira. Para o Escrevente do TJSP há uma lista pronta, com as normas internas do Tribunal.",
+      "Retirar artigos e apagar a lei: no **⋯** do cartão ou da lei aberta. Dá para retirar um artigo, um intervalo (188-190) ou a lei toda, e desfazer logo depois.",
+      "Quem já importou o CPC, a Constituição ou outra lei longa: abra a lei e use **Conferir atualização**. A leitura da fonte foi corrigida (artigos a partir do 1.000 e títulos que ficavam no fim do artigo anterior).",
+      "Caderno: imagem na página pelo botão da barra, colando um print, arrastando o arquivo ou digitando **/imagem**. Três tamanhos: pequena, média e inteira.",
+      "O símbolo do Mentor voltou a aparecer no tema Neutra escuro.",
+      "No celular, o menu da lei aparece inteiro e o aviso não cobre mais os botões das janelas.",
+    ],
+  },
+  {
     v: "0.38.0",
     data: "dezembro/2026",
     titulo: "Edital, materiais e revisão mais limpos",

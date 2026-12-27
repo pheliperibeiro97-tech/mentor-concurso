@@ -714,8 +714,9 @@ export function abrirRetirarArtigos(app, store, norma) {
       };
       q("#ret-busca").addEventListener("input", (e) => {
         const t = e.target.value.trim();
-        const porNumero = /^(?:arts?\.?\s*)?\d[\d.\sa-z,;º°-]*$/i.test(t) && !/[a-z]{3,}/i.test(t.replace(/^arts?\.?/i, ""));
-        const achou = porNumero ? new Set(selecionarArtigos(lista, t.replace(/^arts?\.?\s*/i, "")).map((i) => i.id)) : null;
+        const num = t.replace(/(\d\S*)\s+(?:ao?|at[ée])\s+(?=\d)/gi, "$1-"); // «188 até 190» = «188-190»
+        const porNumero = /^(?:arts?\.?\s*)?\d[\d.\sa-z,;º°-]*$/i.test(num) && !/[a-z]{3,}/i.test(num.replace(/^arts?\.?/i, ""));
+        const achou = porNumero ? new Set(selecionarArtigos(lista, num.replace(/^arts?\.?\s*/i, "")).map((i) => i.id)) : null;
         its.forEach((b, k) => { b.parentElement.hidden = t ? !(achou ? achou.has(b.dataset.id) : norm(`${lista[k].referencia} ${lista[k].nomeJuridico || ""} ${lista[k].texto || ""}`).includes(norm(t))) : false; });
         pintar();
       });

@@ -430,7 +430,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     for (const l of leis) { const nomeG = l.sugerida ? "Sugeridas pelas disciplinas" : l.grupo; let g = grupos.find((x) => x.g === nomeG); if (!g) grupos.push((g = { g: nomeG, sug: l.sugerida, l: [] })); g.l.push(l); }
     return `<p class="muted small le-intro">${estado.lista === "meu" ? "Leis citadas no edital deste concurso." : `Lista pronta: ${esc(pronta().nome)}. Confira com o seu edital.`} Cada uma entra separada em Minhas leis, com a <b>letra exata</b> da fonte oficial. ${trocaListaHTML()}</p>
       <div class="le-topo">
-        ${leis.some(temRecorte) ? `<label class="le-so"><input type="checkbox" class="cfg-sw" role="switch" data-action="le-recorte" ${estado.recorte ? "checked" : ""} ${ocupado ? "disabled" : ""} /> <span>Só os artigos que o edital cobra</span></label>` : `<span></span>`}
+        ${leis.some(temRecorte) ? `<label class="le-so"><input type="checkbox" class="cfg-sw" role="switch" id="le-recorte" ${estado.recorte ? "checked" : ""} ${ocupado ? "disabled" : ""} /> <span>Só os artigos que o edital cobra</span></label>` : `<span></span>`}
         ${ocupado ? `<button type="button" class="btn btn-ghost btn-sm" data-action="le-parar" ${estado.fila.parar ? "disabled" : ""}>${estado.fila.parar ? "Parando…" : "Parar"}</button>`
           : faltam.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" data-action="le-todas">${icone("download")} Trazer as ${faltam.length} que faltam</button>` : ""}
       </div>
@@ -498,7 +498,9 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
       const st = store.get();
       corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", estado.etapa === "preview");
       corpo.innerHTML = estado.etapa === "preview" ? previewHTML() : formHTML(st);
-      corpo.querySelectorAll("[data-imp-aba]").forEach((b) => b.addEventListener("click", () => { lerForm(corpo); if (estado.aba === "colar" && b.dataset.impAba !== "colar") { estado.form.norma = (CATALOGO_LEIS.find((c) => c.url === estado.form.url) || {}).nome || ""; estado.form.intervalo = ""; estado.form.disciplinaId = ""; } estado.aba = b.dataset.impAba; estado.msg = ""; rerender(); }));
+      corpo.querySelectorAll("[data-imp-aba]").forEach((b) => b.addEventListener("click", () => { lerForm(corpo); if (estado.aba !== b.dataset.impAba) { estado.form.norma = b.dataset.impAba === "planalto" ? (CATALOGO_LEIS.find((c) => c.url === estado.form.url) || {}).nome || "" : ""; estado.form.intervalo = ""; estado.form.disciplinaId = ""; } // nome, artigos e disciplina de uma aba não passam para a outra
+        estado.aba = b.dataset.impAba; estado.msg = ""; rerender(); }));
+      corpo.querySelector("#le-recorte")?.addEventListener("change", (e) => { estado.recorte = e.target.checked; rerender(); corpo.querySelector("#le-recorte")?.focus({ preventScroll: true }); });
       // Catálogo → preenche URL (o listener é recriado a cada render, no elemento novo).
       corpo.querySelector("#imp-cat")?.addEventListener("change", (e) => {
         estado.form.url = e.target.value || "";
@@ -508,7 +510,6 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
       });
     },
     handlers: ({ rerender, fechar, corpo }) => ({
-      "le-recorte": (el) => { estado.recorte = el.checked; rerender(); },
       "le-trazer": (el) => { if (!estado.fila) trazerDoEdital([el.dataset.nome], vivo(corpo, rerender)); },
       "le-todas": () => { if (estado.fila) return; trazerDoEdital(queFaltam().map((l) => l.nome), vivo(corpo, rerender)); },
       "le-lista": (el) => { if (estado.fila) return; estado.lista = el.dataset.v; estado.linha = {}; rerender(); },
@@ -553,7 +554,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
           if (!r.artigos.length) { estado.msg = "Não encontrei artigos nesse conteúdo. Confira o link/texto ou o intervalo informado."; toast(estado.msg, "erro"); return rerender(); }
           estado.norma = r.norma; estado.artigos = r.artigos; estado.revogados = r.revogados; estado.fora = r.fora || [];
           estado.pv = null; estado.etapa = "preview"; rerender();
-          toast(`${r.artigos.length} ${r.artigos.length === 1 ? "artigo encontrado" : "artigos encontrados"}. Confira e importe.`, "ok");
+          toast(`${r.artigos.length} ${r.artigos.length === 1 ? "artigo encontrado" : "artigos encontrados"}. Confira e importe.`, "ok", { grupo: "imp-lei" });
         } catch (e) {
           console.error("[importar-lei]", e);
           estado.processando = false;
@@ -582,7 +583,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
           fora: (() => { const f = new Set(final.map((a) => a.referencia)); return [...(estado.fora || []), ...estado.artigos.filter((a) => !ad.travado(a) && !f.has(a.referencia)).map((a) => a.referencia)]; })(),
           fonteUrl: estado.aba === "colar" ? null : estado.form.url || null, // texto colado não herda o link de outra lei; guarda a origem p/ "Conferir atualização" depois
         });
-        toast(`${res.n} ${res.n === 1 ? "artigo importado" : "artigos importados"}.`, "ok");
+        toast(`${res.n} ${res.n === 1 ? "artigo importado" : "artigos importados"}.`, "ok", { grupo: "imp-lei" });
         fechar();
         app.refresh();
       },
