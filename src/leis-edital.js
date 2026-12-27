@@ -206,7 +206,12 @@ export function leisNoTexto(texto, { sp = false } = {}) {
     // «Artigos 1º a 13 da Lei 13.146»: vale a lei que vem logo depois; senão, a última citada antes.
     const depois = leis.find((l) => l.i >= m.f && /^\)?,? ?(?:tod[oa]s )?(?:d[aeo]s? )(?:estatuto )?$/.test(t.slice(m.f, l.i)));
     const lei = depois || [...leis].reverse().find((l) => l.f <= m.i);
-    if (!lei || lei.oculta) continue;
+    if (!lei) continue;
+    if (lei.oculta) { // «CF, arts. 5º a 17; Súmula 11; arts. 37 a 41»: não é da súmula nem se sabe de quem é
+      const v = [...leis].reverse().find((l) => l.f <= m.i && !l.oculta);
+      if (v) res.get(v.nome).solto = true;
+      continue;
+    }
     const r = res.get(lei.nome);
     const de = Math.max(lei.f, fimDe.get(lei) || 0);
     if (!depois && (assuntoNovo(t.slice(de, m.i)) || outraNorma(T.slice(de, m.i), de > lei.f))) { r.solto = true; continue; }

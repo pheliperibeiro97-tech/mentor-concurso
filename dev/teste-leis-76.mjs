@@ -115,6 +115,7 @@ console.log("leis-76 recorte ok");
     ["DIREITO: Lei nº 9.784/1999 (Processo Administrativo Federal), arts. 1º a 5º; Lei nº 8.112/1990 – Regime Jurídico Único, arts. 116 a 142.", { "Lei 9.784/1999": "Arts. 1 a 5", "Lei 8.112/1990": "Arts. 116 a 142" }],
     ["DIREITO: Constituição Federal: Dos direitos fundamentais, arts. 5º a 17; Da organização do Estado, arts. 18 a 43.", { CF: "Arts. 5 a 17, 18 a 43" }],
     ["DIREITO: CF, arts. 5º (caput e incisos) a 17; CP, arts. 312 a 327 e respectivos parágrafos, 329 a 333; CPC, art. 926 e ss.", { CF: "Arts. 5 a 17", CP: "Arts. 312 a 327, 329 a 333", CPC: "Arts. 926 !" }],
+    ["DIREITO: CF, arts. 5º a 17; Súmula Vinculante 11; arts. 37 a 41.", { CF: "Arts. 5 a 17 !" }],
     ["INFORMÁTICA: Sistemas operacionais: CP/M, Windows; cf. artigo 3 da apostila.", {}],
   ];
   for (const [t, quer] of casos) assert.deepEqual(le(t), quer, t);
