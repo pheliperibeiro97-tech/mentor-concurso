@@ -82,7 +82,7 @@ import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
 import * as bancas from "./bancas.js";
 import * as areas from "./areas.js";
-import { parsearLeiHTML, buscarLeiPlanalto, selecionarArtigos, limparScriptColado } from "./legis.js";
+import { parsearLeiHTML, recortarEdital, partesSemArtigo, selecionarArtigos, limparScriptColado, numeroDoArtigo, soMudouOFecho } from "./legis.js";
 import * as provas from "./provas.js";
 import * as pdf from "./pdf.js";
 import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
@@ -137,6 +137,8 @@ function defaultState() {
       ultimaLeitura: {}, // { [norma]: { indicacaoId, pct, em } } — "continuar leitura" por lei
       diasFeriado: [], // datas ISO sem estudo (feriados) — além de diasFolga semanal
       metasLeitura: { artigosDia: 0, questoesDia: 0 }, // F6: metas quantitativas diárias da Lei Seca (0 = sem meta)
+      leiRetirada: {}, // { [norma]: [referências] } — só o que o aluno RETIROU: «Completar» não traz de volta (F76)
+      leiFora: {}, // { [norma]: [referências] } — artigos que o aluno não trouxe ou retirou (F76)
       nomesLeis: {}, // apelido de exibição por norma ({ "Lei 8.078/1990": "Código de Defesa do Consumidor" }) — corrige detecção errada
     },
     concurso: null,
@@ -1283,7 +1285,7 @@ function dividirPorMarcador(texto, re) {
 }
 // C1: lei em texto corrido → um item por artigo (texto = corpo com §/incisos/alíneas).
 function fatiarLeiEmArtigos(texto) {
-  const re = /(?:^|\n)\s*(Art(?:igo)?\.?\s*\d+\s*[ºo°]?(?:\s*[-.]\s*[A-Z])?)/gi;
+  const re = /(?:^|\n)\s*(Art(?:igo)?\.?\s*(?:\d{1,3}(?:\.\d{3})+(?!\d)|\d+)\s*[ºo°]?(?:\s*[-.]\s*[A-Z])?)/gi;
   const partes = dividirPorMarcador(texto, re);
   if (partes.length < 2) return [];
   const lei = detectarNomeLei(texto);
@@ -8362,11 +8364,63 @@ export const store = {
     return r.removidas.length;
   },
   removerIndicacao(id) {
-    state.indicacoes = state.indicacoes.filter((x) => x.id !== id);
-    state.missoes = state.missoes.filter((m) => m.indicacaoId !== id);
-    // Remove as marcações feitas sobre o trecho desta lei/jurisprudência.
-    state.marcacoes = state.marcacoes.filter((m) => !(m.alvoTipo === "indicacao" && m.alvoId === id));
+    // Item avulso: as questões de treino e o histórico de respostas ficam, como sempre ficaram.
+    return this.removerIndicacoes([id], { manterTreino: true });
+  },
+  // Retira vários de uma vez (artigos de uma lei, ou a lei inteira), com o que só existe por causa deles: tarefa de
+  // leitura, grifos e o treino. Cartões gerados continuam: são do aluno. Devolve o que `desfazerIndicacoes` precisa.
+  // `leiInteira`: a norma apagada; ela deixa de ter artigos «de fora», para uma nova importação começar do zero.
+  removerIndicacoes(ids, { leiInteira = null, manterTreino = false, daImportacao = false } = {}) {
+    const fora = new Set(ids || []);
+    const desfazer = { n: 0, reg: {}, leiFora: state.config.leiFora ? { ...state.config.leiFora } : null, leiRetirada: { ...(state.config.leiRetirada || {}) }, leiInteira, perfil: state.perfilAtivo };
+    const tirar = (arr, sai) => {
+      const reg = [], fica = [];
+      (state[arr] || []).forEach((x, i) => (sai(x) ? reg.push([i, x]) : fica.push(x)));
+      if (reg.length) { state[arr] = fica; desfazer.reg[arr] = reg; }
+      return reg;
+    };
+    const inds = tirar("indicacoes", (x) => fora.has(x.id)).map(([, x]) => x);
+    desfazer.n = inds.length;
+    if (!inds.length) return desfazer;
+    tirar("missoes", (m) => fora.has(m.indicacaoId));
+    tirar("marcacoes", (m) => m.alvoTipo === "indicacao" && fora.has(m.alvoId));
+    const qs = new Set(manterTreino ? [] : tirar("questoes", (q) => q.treino && fora.has(q.treino.indicacaoId)).map(([, q]) => q.id));
+    if (qs.size) tirar("tentativas", (t) => qs.has(t.questaoId));
+    // Lei que ficou sem nenhum artigo (apagada, ou retirada um a um): a lista «de fora» dela perde o sentido.
+    const saiu = [...new Set(inds.filter((i) => i.tipo === "lei").map((i) => normaDaReferencia(i.referencia)).filter(Boolean))];
+    const tem = this.contarArtigosPorNorma();
+    desfazer.limpas = leiInteira ? [leiInteira] : saiu.filter((n) => !tem.get(n));
+    if (!leiInteira) {
+      const refs = inds.filter((i) => i.tipo === "lei" && i.fonteUrl && !i.metaLeitura && !i.citada).map((i) => i.referencia);
+      this._anotarLeiFora(refs);
+      if (!daImportacao) this._anotarLeiFora(refs, [], "leiRetirada"); // desfazer a importação não é retirar
+    }
+    for (const k of ["leiFora", "leiRetirada"]) { const m = { ...(state.config[k] || {}) }; for (const n of desfazer.limpas) delete m[n]; state.config[k] = m; }
     commit();
+    return desfazer;
+  },
+  desfazerIndicacoes(desfazer) {
+    if (!desfazer || !desfazer.reg || desfazer.perfil !== state.perfilAtivo) return false; // trocou de concurso: não é aqui
+    for (const arr of Object.keys(desfazer.reg)) reinserir(state[arr], desfazer.reg[arr]);
+    // Só devolve a lista «de fora» do que voltou; o que mudou de lá para cá em outras leis fica.
+    const volta = (desfazer.reg.indicacoes || []).map(([, i]) => i.referencia);
+    for (const n of desfazer.limpas || []) for (const k of ["leiFora", "leiRetirada"]) if ((desfazer[k] || {})[n]) this._anotarLeiFora(desfazer[k][n], [], k);
+    this._anotarLeiFora([], volta);
+    this._anotarLeiFora([], volta, "leiRetirada");
+    commit();
+    return true;
+  },
+  // O que vai junto ao retirar estes artigos, para a confirmação dizer antes.
+  contarPerdaIndicacoes(ids) {
+    const s = new Set(ids || []);
+    const q = new Set(state.questoes.filter((x) => x.treino && s.has(x.treino.indicacaoId)).map((x) => x.id));
+    const inds = state.indicacoes.filter((i) => s.has(i.id));
+    return {
+      lidos: inds.filter((i) => i.lido).length,
+      notas: inds.filter((i) => (i.observacao || "").trim()).length,
+      grifos: state.marcacoes.filter((m) => m.alvoTipo === "indicacao" && s.has(m.alvoId)).length,
+      treino: q.size,
+    };
   },
   // PROMOVER para Memorizar (modelo v3): o dispositivo CONTINUA no "Ler" (não é movido) e
   // passa a aparecer também em "Memorizar", com revisão espaçada. Não mexe na missão nem no modo.
@@ -9340,7 +9394,7 @@ export const store = {
         continue;
       }
       if (existente && it._acao === "substituir") this.removerIndicacao(existente.id);
-      this.addIndicacao({
+      const nova = this.addIndicacao({
         tipo: opts.tipo,
         modo: opts.modo,
         disciplinaId: opts.disciplinaId || null,
@@ -9354,6 +9408,8 @@ export const store = {
         dataJulgamento: it.dataJulgamento, dataDivulgacao: it.dataDivulgacao, nInformativo: it.nInformativo,
         grupoId, status: it.status,
       });
+      // O treino da tese substituída passa para a nova.
+      if (existente && nova && nova.id) for (const q of state.questoes) if (q.treino && q.treino.indicacaoId === existente.id) q.treino = { ...q.treino, indicacaoId: nova.id };
       n++;
     }
     return n + enriquecidos; // total processado (retrocompat: número)
@@ -9394,22 +9450,63 @@ export const store = {
   // Importar LEI do texto/HTML oficial (Planalto) — letra EXATA, sem OCR. Só prepara o preview.
   // {html} (colado, com formatação p/ pegar revogado) OU {url} (busca no desktop/Tauri).
   // intervalo (opcional): "121-127, 155" → só esses artigos. Devolve { norma, artigos, revogados }.
-  async prepararLei({ html, url, norma, intervalo } = {}) {
-    let h = html;
-    if (!h && url) h = await buscarLeiPlanalto(url); // Tauri; lança SEM_DESKTOP na web
-    if (!h || !h.trim()) return { norma: norma || null, artigos: [], revogados: 0 };
-    const r = parsearLeiHTML(h, { norma });
-    const arts = selecionarArtigos(r.artigos, intervalo);
-    return { norma: r.norma || norma || null, artigos: arts, revogados: arts.filter((a) => a.revogado).length };
+  // `edital`: a entrada de EDITAIS_LEIS, para trazer só o que o edital cobra.
+  async prepararLei({ html, url, norma, intervalo, edital, onProgresso } = {}) {
+    let r = null;
+    if (html && html.trim()) r = parsearLeiHTML(html, { norma });
+    else if (url) r = await (await import("./legis-fontes.js")).buscarLeiOficial(url, { norma, onProgresso });
+    if (!r) return { norma: norma || null, artigos: [], revogados: 0 };
+    let arts = edital ? recortarEdital(r.artigos, edital) : selecionarArtigos(r.artigos, intervalo);
+    // O recorte do edital não existe com esse nome no texto: vem a lei inteira, e quem chamou avisa.
+    const naoAchadas = edital ? partesSemArtigo(r.artigos, edital) : [], semRecorte = !!edital && !arts.length && r.artigos.length > 0;
+    if (semRecorte) arts = r.artigos;
+    const dentro = new Set(arts);
+    // `fora`: o que a lei tem e o recorte não trouxe (para o «Conferir atualização» não chamar de novo).
+    return { trilhas: new Map(r.artigos.map((a) => [a.referencia, a.estrutura || null])), norma: r.norma || norma || null, semRecorte, naoAchadas, artigos: arts, revogados: arts.filter((a) => a.revogado).length, fora: r.artigos.filter((a) => !dentro.has(a)).map((a) => a.referencia) };
+  },
+  // Artigos que existem na lei e o aluno não quis (recorte do edital, intervalo ou retirados depois), por norma.
+  leiForaDoAcervo(norma) { return ((state.config.leiFora || {})[norma] || []).slice(); },
+  _anotarLeiFora(fora, dentro = [], campo = "leiFora") {
+    const mapa = { ...(state.config[campo] || {}) };
+    const por = (refs) => { const m = new Map(); for (const r of refs || []) { const n = normaDaReferencia(r); if (n) m.set(n, [...(m.get(n) || []), r]); } return m; };
+    for (const [n, refs] of por(fora)) mapa[n] = [...new Set([...(mapa[n] || []), ...refs])];
+    for (const [n, refs] of por(dentro)) { if (!mapa[n]) continue; const s = new Set(refs); mapa[n] = mapa[n].filter((r) => !s.has(r)); if (!mapa[n].length) delete mapa[n]; }
+    state.config[campo] = mapa;
+  },
+  // Quantos artigos com texto há no acervo, por norma (lista «Do edital»).
+  contarArtigosPorNorma() {
+    const m = new Map();
+    for (const i of state.indicacoes) if (i.tipo === "lei" && !i.metaLeitura && !i.citada) { const n = normaDaReferencia(i.referencia) || "Outros"; m.set(n, (m.get(n) || 0) + 1); }
+    return m;
+  },
+  // Traz uma lei direto da fonte, sem repetir o que já está no acervo. Devolve { n, jaTinha, ids }.
+  async trazerLei({ url, norma, edital, disciplinaId, onProgresso } = {}) {
+    const perfil = state.perfilAtivo;
+    if (!url) url = await (await import("./legis-fontes.js")).acharLeiFederal(norma);
+    const r = await this.prepararLei({ url, norma, edital, onProgresso });
+    if (state.perfilAtivo !== perfil) throw Object.assign(new Error("Você trocou de concurso durante a busca; a lei não foi gravada."), { code: "CONCURSO" });
+    if (!r.artigos.length) throw new Error("Não encontrei os artigos no texto oficial. Tente mais tarde ou cole o texto da lei.");
+    const chave = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const tem = new Set(state.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada).map((i) => chave(i.referencia)));
+    // O que o aluno retirou desta lei fica de fora, enquanto houver algo dela no acervo.
+    const saiu = new Set(this.contarArtigosPorNorma().get(norma) ? ((state.config.leiRetirada || {})[norma] || []).map(chave) : []);
+    const retirados = r.artigos.filter((a) => saiu.has(chave(a.referencia)) && !tem.has(chave(a.referencia))).length;
+    const novos = r.artigos.filter((a) => !tem.has(chave(a.referencia)) && !saiu.has(chave(a.referencia)));
+    // O que já estava no acervo ganha a trilha atual (Parte, Livro, Seção): sem isso o índice abriria dois ramos.
+    // O texto, os grifos e o lido não mudam.
+    for (const i of state.indicacoes) if (i.tipo === "lei" && !i.metaLeitura && !i.citada && r.trilhas.get(i.referencia)) i.estrutura = r.trilhas.get(i.referencia);
+    const res = this.aceitarLei(novos, { incluirRevogados: true, disciplinaId: disciplinaId || null, fonteUrl: url, fora: r.fora.filter((x) => !tem.has(chave(x))) });
+    return { retirados, semRecorte: r.semRecorte, naoAchadas: r.naoAchadas, n: res.n, jaTinha: r.artigos.length - novos.length - retirados, ids: res.ids };
   },
   // Grava os artigos escolhidos como indicações de LEI (com texto). Importar NÃO cria tarefa
   // (semTarefa). Revogados ficam FORA por padrão. Devolve { n, revogados }.
   aceitarLei(artigos, opts = {}) {
     let n = 0, rev = 0;
+    const ids = [];
     for (const a of artigos || []) {
       if (!(a.referencia || "").trim()) continue;
       if (a.revogado && !opts.incluirRevogados) { rev++; continue; }
-      this.addIndicacao({
+      const ind = this.addIndicacao({
         tipo: "lei",
         modo: "meta",
         semTarefa: !opts.comMeta, // comMeta → também vira tarefa de leitura no Planejamento
@@ -9423,10 +9520,13 @@ export const store = {
         fonteUrl: opts.fonteUrl || null, // origem oficial p/ conferir novidade depois
         leiHash: hashLei(a.texto), // identidade do texto na importação
       });
+      if (ind && ind.id) ids.push(ind.id);
       n++;
     }
+    this._anotarLeiFora(opts.fora, (artigos || []).map((a) => a.referencia));
+    this._anotarLeiFora([], (artigos || []).map((a) => a.referencia), "leiRetirada");
     commit();
-    return { n, revogados: rev };
+    return { n, revogados: rev, ids };
   },
   // NOVIDADE LEGISLATIVA — diff MECÂNICO (por hash de artigo) entre o texto GUARDADO e a fonte
   // reconsultada (Planalto ou colado). Determinístico, sem IA. Classifica cada artigo em:
@@ -9445,18 +9545,23 @@ export const store = {
     const porRef = new Map(guardados.map((i) => [i.referencia, i]));
     const alterados = [], novos = [], revogados = [];
     const refsFresh = new Set();
+    const naoQuis = new Set([...normasDoTexto].flatMap((n) => this.leiForaDoAcervo(n)));
+    let deFora = 0;
     for (const a of prep.artigos) {
       refsFresh.add(a.referencia);
       const g = porRef.get(a.referencia);
+      if (!g && naoQuis.has(a.referencia)) { deFora++; continue; }
       if (!g) { if (!a.revogado) novos.push({ referencia: a.referencia, texto: a.texto, estrutura: a.estrutura || null }); continue; }
       if (a.revogado && !g.revogado) { revogados.push({ referencia: a.referencia, indId: g.id }); continue; }
       if (!a.revogado) {
         const hNovo = hashLei(a.texto);
         const hVelho = g.leiHash || hashLei(g.texto);
+        // A leitura antiga deixava data, assinaturas e anexos no último artigo: não é mudança da lei.
+        if (hNovo !== hVelho && soMudouOFecho(g.texto, a.texto)) continue;
         if (hNovo !== hVelho) alterados.push({ referencia: a.referencia, textoNovo: a.texto, textoAntigo: g.texto, indId: g.id });
       }
     }
-    return { norma: normaAlvo, url: url || null, alterados, novos, revogados, semMudanca: prep.artigos.length - alterados.length - novos.length - revogados.length };
+    return { norma: normaAlvo, url: url || null, alterados, novos, revogados, deFora, semMudanca: prep.artigos.length - alterados.length - novos.length - revogados.length - deFora };
   },
   // Aplica as novidades ESCOLHIDAS (o usuário decide item a item). Marca tudo como "novidade"
   // (selo + data) para virar treino. decisoes = { alterados:[{indId,texto}], novos:[{referencia,texto}],
@@ -9653,8 +9758,8 @@ export const store = {
   vinculosDaIndicacao(id) {
     const i = state.indicacoes.find((x) => x.id === id);
     if (!i) return [];
-    const artsDe = (txt) => { const out = []; const re = /\bart(?:igo)?\.?\s*(\d+)/gi; let m; while ((m = re.exec(txt || ""))) out.push(m[1]); return [...new Set(out)]; };
-    const numDe = (ref) => { const m = String(ref || "").match(/\bart(?:igo)?\.?\s*(\d+)/i); return m ? m[1] : null; };
+    const artsDe = (txt) => { const out = []; const re = /\bart(?:igo)?\.?\s*(\d{1,3}(?:\.\d{3})+(?!\d)|\d+)/gi; let m; while ((m = re.exec(txt || ""))) out.push(m[1].replace(/\./g, "")); return [...new Set(out)]; };
+    const numDe = (ref) => { const n = numeroDoArtigo(ref); return n == null ? null : String(n); };
     const normaDe = (s) => { const m = String(s || "").match(/\b(CF|CPC|CPP|CTN|CLT|CDC|CP|CC)\b|lei\s*(?:complementar\s*)?n?[ºo°.]*\s*[\d.]+/i); return m ? m[0].toUpperCase().replace(/\s+/g, " ") : null; };
     if (i.tipo === "juris") {
       const nums = new Set(artsDe(i.texto));
@@ -9675,8 +9780,8 @@ export const store = {
   // chamava vinculosDaIndicacao por item). Indexa leis por número de artigo e casa com os números
   // citados no texto de cada jurisprudência. Devolve { indId: [indicações vinculadas] }.
   mapaVinculos() {
-    const numDe = (ref) => { const m = String(ref || "").match(/\bart(?:igo)?\.?\s*(\d+)/i); return m ? m[1] : null; };
-    const artsDe = (txt) => { const out = []; const re = /\bart(?:igo)?\.?\s*(\d+)/gi; let m; while ((m = re.exec(txt || ""))) out.push(m[1]); return [...new Set(out)]; };
+    const numDe = (ref) => { const n = numeroDoArtigo(ref); return n == null ? null : String(n); };
+    const artsDe = (txt) => { const out = []; const re = /\bart(?:igo)?\.?\s*(\d{1,3}(?:\.\d{3})+(?!\d)|\d+)/gi; let m; while ((m = re.exec(txt || ""))) out.push(m[1].replace(/\./g, "")); return [...new Set(out)]; };
     const normaDe = (s) => { const m = String(s || "").match(/\b(CF|CPC|CPP|CTN|CLT|CDC|CP|CC)\b|lei\s*(?:complementar\s*)?n?[ºo°.]*\s*[\d.]+/i); return m ? m[0].toUpperCase().replace(/\s+/g, " ") : null; };
     const leiPorNum = new Map();
     for (const l of state.indicacoes) {

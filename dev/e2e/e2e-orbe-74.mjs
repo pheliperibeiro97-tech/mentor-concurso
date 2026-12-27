@@ -32,7 +32,7 @@ const medir = (pal, tema) => p.evaluate(({ pal, tema, TAMANHOS }) => {
   const sond = (css, prop) => { const e = document.createElement("i"); e.style[prop] = css; f.appendChild(e); const v = getComputedStyle(e)[prop]; e.remove(); return rgb(v); };
   const orb = f.querySelector(".orb"), cs = getComputedStyle(orb);
   const disco = rgb(cs.backgroundColor);
-  const ponto = sond("var(--side-active)", "color");
+  const ponto = rgb((cs.backgroundImage.match(/(?:rgba?|color)\([^)]*\)/) || [""])[0]); // F76: a cor de verdade do ponto (na Neutra escura ele é escuro)
   const fundo = sond("var(--bg)", "color"), surf = sond("var(--surface)", "color");
   // anel: primeira cor do box-shadow inset (se houver); sem anel a silhueta é o próprio disco
   const mS = cs.boxShadow.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/), mA = cs.boxShadow.match(/rgba?\([^)]*\)/);

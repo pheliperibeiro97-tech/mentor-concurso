@@ -13,6 +13,7 @@ import { progressoSubitens } from "../subitens.js";
 import { textoProjecao } from "../projecao.js";
 import { FASES, ORDEM_FASES } from "../ciclo.js";
 import { gerarEAbrirMapa, abrirMapaCompleto } from "../mapa-mental.js";
+import { toastRetirados } from "./leiseca/leitor.js";
 import { sanitize } from "./resumos.js"; // conteudoHTML pode vir de sync/import antigo sem passar pelo save
 // (v0.24: a grade de estados saiu do Dossiê compacto; virou tabela.)
 import { disciplinaDoDocumento, tituloCurtoDoc } from "../estrutura.js";
@@ -372,7 +373,7 @@ export function renderDossieDetalhe(root, app, topicoId, onVoltar, { onIrEdital,
     "abrir-tarefa": (el) => app.navigate("planejamento", { focoMissaoId: el.getAttribute("data-id") }),
     "add-ind-lei": () => addIndicacaoDossie(root, store, topicoId, "lei"),
     "add-ind-juris": () => addIndicacaoDossie(root, store, topicoId, "juris"),
-    "del-ind": (el) => store.removerIndicacao(el.getAttribute("data-id")),
+    "del-ind": (el) => { const d = store.removerIndicacao(el.getAttribute("data-id")); app.refresh(); if (d.n) toastRetirados(app, store, d, "Removido do tópico e do acervo."); },
     // Impressão POR SEÇÃO (cada uma imprime só o seu conteúdo).
     "print-material": () => imprimir(`Material · ${t.nome}`, printSecLista(dos.documentos, (d) => esc(d.titulo))),
     "print-resumos": () => imprimir(`Resumos · ${t.nome}`, dos.resumos.map((r) => `<h2>${esc(r.titulo)}</h2><div>${sanitize(r.conteudoHTML || "")}</div>`).join("")),

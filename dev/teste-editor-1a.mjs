@@ -20,7 +20,7 @@ ok(html.includes('data-rt="ul"') && html.includes("Lista com tópicos  ( * )"), 
 ok(!html.includes("Lista com tópicos  ( - )"), "dica antiga ( - ) não deve permanecer");
 ok(html.includes('data-rt="callout"') && html.includes('data-tip="Destaque"'), "dica de Destaque não deve anunciar atalho ( ! )");
 ok(!html.includes("Destaque  ( ! )"), "dica antiga ( ! ) não deve permanecer");
-ok(BLOCOS.length === 14 && BLOCOS[BLOCOS.length - 1].id === "math", "BLOCOS deve manter os 14 itens até Expressão matemática");
+ok(BLOCOS.length === 15 && BLOCOS[BLOCOS.length - 1].id === "math", "BLOCOS deve manter os 15 itens (Imagem entrou na F76) até Expressão matemática");
 
 if (erros.length) {
   console.error("FALHOU:\n- " + erros.join("\n- "));

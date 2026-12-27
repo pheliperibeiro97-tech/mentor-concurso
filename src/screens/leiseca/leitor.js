@@ -9,7 +9,8 @@ import { progressRing } from "../../viz.js";
 import { icone } from "../../icones.js";
 import { checkConcluido } from "../../componentes.js";
 import { indiceLateral, botaoIndice } from "../pecas-comuns.js";
-import { CATALOGO_LEIS } from "../../legis.js";
+import { tituloDaLei } from "../../leis-edital.js";
+import { numeroDoArtigo, RE_PREFIXO_ART, selecionarArtigos } from "../../legis.js";
 import { lerEstado as lerInformativosOficiais, chipNovidadeHTML } from "../../informativos.js";
 import { S, rotuloRevogado } from "./estado.js";
 import { nomeTopico } from "./pickers.js";
@@ -265,7 +266,7 @@ function chaveGrupo(tipo, i) {
   return tipo === "juris" ? (i.tribunal || "Outros") : (normaDeRef(i.referencia) || "Outros");
 }
 // Cor de destaque por lei (leitura visual dos cards de "Minhas Leis"). Conhecidas fixas; resto por hash estável.
-function corLei(norma) {
+export function corLei(norma) {
   const n = String(norma || "").toUpperCase();
   const map = { CF: "#4f5bd5", CP: "#c4456b", CPP: "#2f6bd0", CC: "#7a4bd0", CPC: "#0f8f8f", CDC: "#0d9488", CTN: "#b07a12", CLT: "#b5642a" };
   if (map[n]) return map[n];
@@ -291,7 +292,7 @@ export function bibliotecaLeisHTML(st, store, normas) {
     ? `<button class="btn btn-add" data-action="continuar-leitura" data-tip="Voltar à última lei e artigo que você estava lendo.">${icone("corner-down-right")} Continuar de onde parou<span class="lb-cont-lei">${esc(ultimo.nome)}</span></button>`
     : "";
   const card = (x) => `
-    <button class="lb-card" data-action="abrir-lei" data-norma="${esc(x.norma)}" style="--lc:${corLei(x.norma)}" data-tip="Abrir ${esc(x.nome)} para ler">
+    <div class="lb-cel"><button class="lb-card" data-action="abrir-lei" data-norma="${esc(x.norma)}" style="--lc:${corLei(x.norma)}" data-tip="Abrir ${esc(x.nome)} para ler">
       <span class="lb-card-accent"></span>
       <span class="lb-ring">${progressRing(x.pct, { size: 58, stroke: 6, cor: corLei(x.norma) })}</span>
       <span class="lb-card-main">
@@ -299,12 +300,15 @@ export function bibliotecaLeisHTML(st, store, normas) {
         <span class="lb-card-sub">${x.total ? `${x.lidos}/${x.total} lidos · ${x.pct}%` : "sem artigos"}${x.difs ? ` · ${x.difs} difíceis` : ""}</span>
         <span class="lb-card-bar"><span style="width:${x.pct}%"></span></span>
       </span>
-      <span class="lb-card-go">${icone("chevron-right")}</span>
-    </button>`;
+    </button>
+    <details class="ls-mais lb-mais"><summary aria-label="Opções de ${esc(x.nome)}" data-tip="Opções da lei">${icone("ellipsis")}</summary><div class="ls-mais-pop ler-mais-menu">
+      <button class="ler-menu-it" data-action="lei-retirar" data-norma="${esc(x.norma)}">${icone("list-checks")} Retirar artigos…</button>
+      <button class="ler-menu-it lnk-danger" data-action="lei-apagar" data-norma="${esc(x.norma)}">${icone("trash-2")} Apagar esta lei…</button>
+    </div></details></div>`;
   return `<section class="lei-biblioteca">
     <div class="lb-head">
       <div class="lb-titulo"><h2>${icone("library")} Minhas leis</h2><span class="muted small">${plural(info.length, "lei cadastrada", "leis cadastradas")} · escolha uma para ler</span></div>
-      <div class="lb-acoes">${continuar}<button class="btn btn-ghost" data-action="importar" data-tip="Trazer outra lei: do Planalto, colando o texto ou de um PDF.">${icone("download")} Importar outra lei</button></div>
+      <div class="lb-acoes">${continuar}<button class="btn btn-ghost" data-action="importar" data-tip="Trazer outra lei: as do edital, uma do catálogo ou colando o texto.">${icone("download")} Importar outra lei</button></div>
     </div>
     <div class="lb-grid">${info.map(card).join("")}</div>
   </section>`;
@@ -315,14 +319,13 @@ export function nomeAmigavelLei(norma) {
   if (S._nomesLeis[norma]) return S._nomesLeis[norma]; // apelido do usuário tem prioridade
   // O ADCT vem junto com a CF (não está no catálogo): nome completo, não a sigla solta.
   if (norma === "ADCT") return "ADCT: Ato das Disposições Constitucionais Transitórias";
-  const c = CATALOGO_LEIS.find((l) => l.nome === norma);
-  return c ? c.titulo : norma;
+  return tituloDaLei(norma) || norma;
 }
 
 // Número do artigo — ordena a lei na ordem natural (não por data de importação).
 export function numArtigo(ref) {
-  const m = String(ref || "").match(/Art\.?\s*(\d+)/i);
-  return m ? +m[1] : 1e9;
+  const n = numeroDoArtigo(ref);
+  return n == null ? 1e9 : n;
 }
 // Divisória de estrutura (Opção A): UMA linha em migalha (breadcrumb) juntando só os níveis que
 // mudaram — ex.: "Título II › Capítulo I · Do furto" — em vez de várias linhas empilhadas.
@@ -657,6 +660,87 @@ export async function acaoLimparGrifos(app, store, lista) {
   for (const i of _comTextoLei(lista)) store.limparMarcas("indicacao", i.id);
   toast("Grifos removidos."); app.refresh();
 }
+// ---------- Retirar artigos e apagar a lei (F76) ----------
+const daNorma = (store, norma) => store.get().indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada && (normaDeRef(i.referencia) || "Outros") === norma);
+// O que vai junto, dito antes; os cartões gerados ficam.
+export function perdaTexto(p) {
+  const x = [p.grifos ? plural(p.grifos, "grifo", "grifos") : "", p.notas ? plural(p.notas, "anotação", "anotações") : "", p.treino ? plural(p.treino, "item de treino", "itens de treino") : "", p.lidos ? plural(p.lidos, "marcação de lido", "marcações de lido") : ""].filter(Boolean);
+  return x.length ? `Vai junto: ${x.join(", ")}. ` : "";
+}
+export function toastRetirados(app, store, desfazer, msg) {
+  toast(msg, "ok", { duracao: 10000, acaoLabel: "Desfazer", onAcao: () => { if (!store.desfazerIndicacoes(desfazer)) return toast("Volte ao concurso em que você retirou para desfazer.", "erro"); toast(desfazer.n === 1 ? "O item voltou." : "Os artigos voltaram."); app.refresh(); } });
+}
+export async function apagarLei(app, store, norma) {
+  const ids = daNorma(store, norma).map((i) => i.id);
+  if (!ids.length) return;
+  const nome = nomeAmigavelLei(norma);
+  if (!(await confirmar(`Apagar “${nome}”?`, { ok: "Apagar a lei", detalheHTML: `<p class="muted small">${plural(ids.length, "artigo sai", "artigos saem")} do acervo. ${perdaTexto(store.contarPerdaIndicacoes(ids))}Você pode importar a lei de novo quando quiser.</p>` }))) return;
+  const d = store.removerIndicacoes(ids, { leiInteira: norma });
+  if (S.leiAtiva.lei === norma) { S.leiAtiva.lei = null; S.leiFiltro.lei = null; }
+  app.refresh();
+  toastRetirados(app, store, d, `“${nome}” foi apagada.`);
+}
+// Janela com todos os artigos da lei: marca um a um, ou digita o intervalo («10», «121-127, 155»).
+export function abrirRetirarArtigos(app, store, norma) {
+  const lista = daNorma(store, norma).sort((a, b) => numArtigo(a.referencia) - numArtigo(b.referencia) || a.referencia.localeCompare(b.referencia, "pt-BR"));
+  if (!lista.length) return;
+  const sel = new Set();
+  const curto = (r) => { const n = normaDeRef(r); return n && r.endsWith(", " + n) ? r.slice(0, -(n.length + 2)) : r; };
+  abrirJanela({
+    titulo: "Retirar artigos",
+    tamanho: "md", semTelaCheia: true,
+    corpoHTML: `<div class="ret-lei">
+      <p class="muted small u-m-0">${esc(nomeAmigavelLei(norma))}</p>
+      <input type="search" class="busca-input" id="ret-busca" placeholder="Artigos (10 ou 121-127, 155) ou uma palavra" aria-label="Achar artigos por número, intervalo ou palavra" autocomplete="off">
+      <div class="ret-barra"><span class="muted small" id="ret-achados" aria-live="polite"></span><button type="button" class="lnk" id="ret-todos"></button></div>
+      <ul class="ret-lista" data-rolagem="ret">${lista.map((i) => `<li><button type="button" class="ret-it" role="checkbox" aria-checked="false" data-id="${i.id}"><span class="chk-sel" aria-hidden="true"></span><span class="ret-txt"><b>${esc(curto(i.referencia))}</b>${i.revogado ? ` <span class="pv-chip is-revogado">revogado</span>` : ""}<span class="ret-previa">${esc(String(i.texto || "").replace(RE_PREFIXO_ART, "").trim().slice(0, 110))}</span></span></button></li>`).join("")}</ul>
+      <p class="muted small ret-vazio" hidden>Nenhum artigo encontrado.</p>
+      <div class="form-acoes"><button class="btn btn-ghost" id="ret-cancelar">Cancelar</button><button class="btn btn-danger" id="ret-ok" disabled>Retirar</button></div>
+    </div>`,
+    aoMontar: (jan, fechar) => {
+      const q = (s) => jan.querySelector(s);
+      const its = [...jan.querySelectorAll(".ret-it")];
+      const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const visiveis = () => its.filter((b) => !b.parentElement.hidden);
+      const pintar = () => {
+        its.forEach((b) => { const on = sel.has(b.dataset.id); b.setAttribute("aria-checked", on); b.firstElementChild.classList.toggle("on", on); });
+        const v = visiveis(), todosOn = v.length && v.every((b) => sel.has(b.dataset.id));
+        q("#ret-achados").textContent = `${plural(v.length, "artigo", "artigos")}${v.length < its.length ? " na busca" : ""}${sel.size ? ` · ${plural(sel.size, "marcado", "marcados")} no total` : ""}`;
+        q("#ret-todos").textContent = todosOn ? "Desmarcar estes" : v.length === its.length ? "Marcar todos" : `Marcar ${v.length === 1 ? "este" : `estes ${v.length}`}`;
+        q("#ret-todos").hidden = !v.length;
+        q(".ret-vazio").hidden = !!v.length;
+        q("#ret-ok").disabled = !sel.size;
+        q("#ret-ok").textContent = sel.size ? `Retirar ${plural(sel.size, "artigo", "artigos")}` : "Retirar";
+      };
+      q("#ret-busca").addEventListener("input", (e) => {
+        const t = e.target.value.trim();
+        const num = t.replace(/(\d\S*)\s+(?:ao?|at[ée])\s+(?=\d)/gi, "$1-"); // «188 até 190» = «188-190»
+        const porNumero = /^(?:arts?\.?\s*)?\d[\d.\sa-z,;º°-]*$/i.test(num) && !/[a-z]{3,}/i.test(num.replace(/^arts?\.?/i, ""));
+        const achou = porNumero ? new Set(selecionarArtigos(lista, num.replace(/^arts?\.?\s*/i, "")).map((i) => i.id)) : null;
+        its.forEach((b, k) => { b.parentElement.hidden = t ? !(achou ? achou.has(b.dataset.id) : norm(`${lista[k].referencia} ${lista[k].nomeJuridico || ""} ${lista[k].texto || ""}`).includes(norm(t))) : false; });
+        pintar();
+      });
+      jan.addEventListener("click", (e) => {
+        const b = e.target.closest(".ret-it"); if (!b) return;
+        const id = b.dataset.id; if (sel.has(id)) sel.delete(id); else sel.add(id);
+        pintar();
+      });
+      q("#ret-todos").addEventListener("click", () => { const v = visiveis(); const tira = v.every((b) => sel.has(b.dataset.id)); v.forEach((b) => (tira ? sel.delete(b.dataset.id) : sel.add(b.dataset.id))); pintar(); });
+      q("#ret-cancelar").addEventListener("click", () => fechar());
+      q("#ret-ok").addEventListener("click", async () => {
+        const ids = [...sel];
+        if (ids.length === lista.length) { fechar(); return apagarLei(app, store, norma); }
+        const perda = perdaTexto(store.contarPerdaIndicacoes(ids));
+        // Só pergunta quando algo do aluno vai junto; retirar o texto puro já tem Desfazer.
+        if (perda && !(await confirmar(`Retirar ${plural(ids.length, "artigo", "artigos")}?`, { ok: "Retirar", detalheHTML: `<p class="muted small">${perda}</p>` }))) return;
+        const d = store.removerIndicacoes(ids);
+        fechar(); app.refresh();
+        toastRetirados(app, store, d, `${plural(d.n, "artigo retirado", "artigos retirados")} de ${nomeAmigavelLei(norma)}.`);
+      });
+      pintar();
+    },
+  });
+}
 // Marcar lido em bloco: precisa de um intervalo (de/até) → painel compacto e focado.
 export function abrirMarcarLidoBloco(app, store, lista, norma) {
   const comTexto = _comTextoLei(lista);
@@ -790,6 +874,9 @@ export function leitorBarraHTML(st, store, norma, normas, lista, opts = {}) {
       <div class="ler-menu-lbl">Em bloco e grifos</div>
       ${grupoMenu("bloco")}
       <div class="ler-menu-sep"></div>
+      <button class="ler-menu-it" data-action="lei-retirar" data-norma="${esc(norma)}">${icone("list-checks")} Retirar artigos…</button>
+      <button class="ler-menu-it lnk-danger" data-action="lei-apagar" data-norma="${esc(norma)}">${icone("trash-2")} Apagar esta lei…</button>
+      <div class="ler-menu-sep"></div>
       <button class="ler-menu-it" data-action="ler-personalizar" data-tip="Escolher quais botões ficam na barra e quais filtros aparecem.">${icone("sliders-horizontal")} Personalizar barra…</button>
     </div></details>`;
   return `<div class="ler-topo">
@@ -863,7 +950,7 @@ export function corpoArtigoLimpo(texto) {
   const t = String(texto || "");
   // "Art. 1º - Não..." → "Não..."; "Art. 121. Matar" → "Matar"; "Art. 5º-A - Texto" → "Texto".
   // Sufixo de letra só ATADO ("5º-A"), nunca "\s*-\s*[A-Z]" (isso comia o início da frase, ex.: "- Não").
-  const sem = t.replace(/^\s*Art\.?\s*\d+\s*[ºo°]?(?:-[A-Z])?\s*[-–—.:]?\s*/i, "").trim();
+  const sem = t.replace(RE_PREFIXO_ART, "").trim();
   return sem || t;
 }
 
@@ -910,7 +997,7 @@ function formatarTextoLei(texto) {
 // Contíguo por construção (nunca apaga caractere) → os offsets batem com os das marcas.
 function segmentosLei(rawTexto) {
   const raw = String(rawTexto || "");
-  const mPref = raw.match(/^\s*Art\.?\s*\d+\s*[ºo°]?(?:-[A-Z])?\s*[-–—.:]?\s*/i);
+  const mPref = raw.match(RE_PREFIXO_ART);
   const base = mPref && raw.slice(mPref[0].length).trim() ? mPref[0].length : 0;
   const body = raw.slice(base);
   const bnds = [];
@@ -996,7 +1083,7 @@ function menuArtigoHTML(i, tipo) {
     i.revogado
       ? `<button class="lnk" data-action="reativar-rev" data-id="${i.id}">${icone("rotate-ccw")} Reativar</button>`
       : `<button class="lnk lnk-danger" data-action="marcar-rev" data-id="${i.id}">${icone("ban")} ${rotuloRevogado(tipo, i.categoria).acao}</button>`,
-    `<button class="lnk lnk-danger" data-action="remover" data-id="${i.id}">${icone("x")} Remover</button>`,
+    `<button class="lnk lnk-danger" data-action="remover" data-id="${i.id}">${icone("x")} ${tipo === "juris" ? "Remover" : "Retirar este artigo"}</button>`,
   ].filter(Boolean).join("");
 }
 

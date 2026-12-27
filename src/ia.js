@@ -61,6 +61,54 @@ export function contarItensNumerados(texto) {
 // `porItem`: cada item NUMERADO do edital vira UM tópico, com a numeração preservada
 // ("(39) Propriedade · Função social · …"). Sem ele (padrão), o item é fatiado frase a
 // frase — bom para edital em texto corrido, ruim para edital numerado.
+// Cabeçalhos como o edital do TJSP os escreve, um por linha:
+// - «Atualidades» + «04 questões:» é a disciplina Atualidades (a contagem abria uma «Geral»);
+// - «6. LEGISLAÇÃO INTERNA», sem dois-pontos, é disciplina como «5. DIREITO ADMINISTRATIVO:»;
+// - o timbre repetido em cada página («P O D E R …», o nome do tribunal) e o número da página não são conteúdo.
+function arrumarCabecalhos(linhas) {
+  const letreiro = (l) => /^(?:\p{Lu}\s){4,}\p{Lu}$/u.test(l);
+  const vezes = new Map();
+  for (const l of linhas) vezes.set(l, (vezes.get(l) || 0) + 1);
+  const timbre = (l) => letreiro(l) || (vezes.get(l) > 1 && /^(?:TRIBUNAL|PODER|MINISTÉRIO|GOVERNO|ESTADO|PREFEITURA|DEFENSORIA|PROCURADORIA)\s/.test(l) && l === l.toUpperCase());
+  const limpas = linhas.filter((l, k) => !timbre(l) && !(/^\d{1,4}$/.test(l) && linhas[k + 1] && timbre(linhas[k + 1])));
+  const semNumero = limpas.some((l) => MATERIA_ABERTA.test(l) && l === l.toUpperCase());
+  const out = [];
+  for (const l of limpas) {
+    const ant = out[out.length - 1];
+    if (/^\(?\d{1,3}\s+quest(?:ões|oes|ão)\)?\s*:?$/i.test(l)) {
+      const nome = (ant || "").replace(/^(?:BLOCO|M[ÓO]DULO|GRUPO|PARTE)\s+[IVXL\d]+\s*[:–-]\s*/i, "").replace(/\s*:$/, "");
+      if (/^\p{Lu}/u.test(nome) && nome.split(/\s+/).length <= 7 && !/[.;,:]/.test(nome)) out[out.length - 1] = nome.toUpperCase() + ":";
+      continue;
+    }
+    out.push(!semNumero && /^\d{1,2}\s*[.)–-]\s+(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[A-ZÀ-Ÿ\s/-]*$/.test(l) ? l + ":" : l);
+  }
+  return out;
+}
+// Matéria aberta sem número («DIREITO EMPRESARIAL»): aí «1. DIREITO SOCIETÁRIO: …» é ponto dela.
+const MATERIA_ABERTA = /^(?:NOÇÕES (?:DE|SOBRE) )?DIREITO\s+[A-ZÀ-Ý]/;
+
+// Marca com \u0002 o ponto que fecha uma lista de artigos, para o número não virar numeração de tópico. Só olha
+// dentro da lista aberta por «art.»; na dúvida («art. 1; 2. Posse», número que não cresce) é item novo.
+function fecharListasDeArtigos(txt) {
+  const marcar = [];
+  for (const m of txt.matchAll(/\b(?:arts?\b\.?|artigos?\b)/gi)) {
+    let p = m.index + m[0].length, ns = [], sep = "", x;
+    const come = (re) => { re.lastIndex = p; const r = re.exec(txt); if (r) p = re.lastIndex; return r; };
+    for (;;) {
+      if (come(/\s+/y)) continue;
+      if ((x = come(/[,;-]|(?:e|a|ao|até|do|os?)\b/iy))) { if (x[0] === ";") sep = ";"; continue; }
+      if (come(/caput\b|incisos?\b|§+\s*\d+[ºo°]?|[IVXL]+\b/y)) continue;
+      if ((x = come(/(\d{1,3}\.\d{3}(?!\d)|\d{1,4}(?!\d|\.\d|\/))(?:-[A-Z]\b)?[ºo°]?/y))) { ns.push([+x[1].replace(/\D/g, ""), sep]); sep = ""; continue; }
+      break;
+    }
+    const k = ns.length, fim = k && /\d[ºo°]?(?:-[A-Z])?$/.test(txt.slice(0, p)) && /^\.(?:\s|$)/.test(txt.slice(p));
+    if (fim && (k === 1 || (ns[k - 1][0] > ns[k - 2][0] && !(k === 2 && ns[1][1] === ";")))) marcar.push(p);
+  }
+  let out = txt;
+  for (const p of marcar) out = out.slice(0, p) + "\u0002" + out.slice(p + 1);
+  return out;
+}
+
 export function separarEdital(texto, { porItem = false } = {}) {
   const disciplinas = [];
   let atual = null;
@@ -72,7 +120,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
     return atual;
   };
 
-  let linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  let linhas = arrumarCabecalhos(texto.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0));
 
   // Abreviações que NÃO encerram um tópico (evitam corte errado em ". ").
   // A palavra INTEIRA (com um parêntese antes, se houver): sem a âncora no começo, «nacional», «penal» e
@@ -92,7 +140,12 @@ export function separarEdital(texto, { porItem = false } = {}) {
   };
 
   // Cabeçalho INLINE: "DIREITO CONSTITUCIONAL: <tópicos…>" (nome em MAIÚSCULAS antes do ":").
+  // Também NUMERADO («1. DIREITO PENAL: Código Penal, artigos…», edital do TJSP), mas só com nome de matéria
+  // conhecido: «1. CONSTITUIÇÃO: conceito» é item, não disciplina.
+  const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?!DIREITOS?\s+(?:DAS?|DOS?|DE)\s+(?!TRABALHO|CONSUMIDOR|CRIAN|PESSOAS COM))(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
+  const materiaSemNumero = linhas.some((l) => l === l.toUpperCase() && MATERIA_ABERTA.test(l));
   const cabecalhoInline = (l) => {
+    if (!materiaSemNumero) l = l.replace(MATERIA_NUM, "");
     const m = l.match(/^\s*((?:BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*)?[A-ZÀ-Ÿ][A-ZÀ-Ÿ0-9º°\s.\-\/]{2,60}?)\s*:\s*(.*)$/);
     if (!m) return null;
     const nome = m[1].replace(/^BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*/i, "").trim();
@@ -125,6 +178,10 @@ export function separarEdital(texto, { porItem = false } = {}) {
   const juntadas = [];
   let acumulando = false;
   for (const l of linhas) {
+    // «…; e Título» / «III – Capítulo VII»: o romano completa a linha de cima, não abre item.
+    if (juntadas.length && /^[IVXLCDM]+(?![A-Za-zÀ-ÿ])/.test(l) && !cabecalhoInline(l) && /(?:^|\s)(?:t[íi]tulos?|cap[íi]tulos?|se[çc](?:ão|ões)|livros?)$/i.test(juntadas[juntadas.length - 1])) { juntadas[juntadas.length - 1] += " " + l; continue; }
+    // «arts. 239 a» / «323. Lei…»: o intervalo quebrado na linha também continua.
+    if (juntadas.length && /^\d/.test(l) && /\d[ºo°]?(?:-[A-Z])?\s+(?:a|ao|até)$/i.test(juntadas[juntadas.length - 1])) { juntadas[juntadas.length - 1] += " " + l; continue; }
     if (abreItem(l)) { juntadas.push(l.replace(/\.$/, ". ")); acumulando = true; continue; }
     // A parada usa o MESMO teste da abertura: com um `^\d{1,3}[.)]` frouxo, a citação legal
     // "5.903/2006, …" interrompia a colagem e virava um tópico solto começando em "903/2006".
@@ -151,6 +208,8 @@ export function separarEdital(texto, { porItem = false } = {}) {
   // "art. 5º" —, então deve recolar no tópico anterior em vez de virar um tópico solto.
   const ehContinuacao = (seg) => {
     const s = seg.trim();
+    // «574 a 667 e Lei 9.099…» e «e Título III…» seguem a lista, por mais texto que tenham.
+    if (/^\d{1,4}[ºo°]?\s+(?:a|ao|e)\s+\d/.test(s) || /^e\s/.test(s)) return true;
     // dígito, OU marcador de dispositivo (art./§/inciso/lei/título/cap/seção/tomo) seguido de
     // número, OU algarismo romano ISOLADO (\b evita casar a 1ª letra de palavras como
     // "Licitações"/"Vícios"). Combinado com POUCAS letras (fragmento, não um conceito novo).
@@ -195,7 +254,9 @@ export function separarEdital(texto, { porItem = false } = {}) {
     // A captura preserva o número: no modo POR ITEM ele volta como prefixo "(N)", porque num
     // edital de magistratura o item numerado é o PONTO sorteado na prova oral (art. 65 da
     // Resolução CNJ 75/2009) — perder a numeração custa caro.
-    const partes = txt.split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/);
+    // O «)» que fecha um parêntese não é numeração: «(artigos 3º ao 19) e…» perdia o 19.
+    // Nem o ponto depois do último artigo («arts. 966 a 1.195. Prescrição», «arts. 241, 242, 243.»).
+    const partes = fecharListasDeArtigos(txt).replace(/\([^()]*\)/g, (p) => p.slice(0, -1) + "\u0001").split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/).map((p) => p.replace(/\u0001/g, ")"));
     const blocos = [];
     for (let i = 0; i < partes.length; i++) {
       // partes[0] é o trecho antes do 1º número (sem numeração); depois vêm pares (nº, texto).
@@ -207,6 +268,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
       // que é sobra da própria separação. Um número seguido de espaço e travessão é rótulo de
       // subitem do edital ("1 – Parte Geral") e tem de continuar aparecendo.
       let b = String(bloco.txt || "").replace(/^[0-9]+(?:\.\d+)?[).\-]\s*/, "").trim();
+      if (porItem) b = b.replace(/\u0002/g, ".");
       if (b.length < 2) continue;
       const marca = bloco.num ? `(${bloco.num}) ` : "";
       // POR ITEM: o item do edital fica inteiro, com a numeração de volta. Sem esta opção,
@@ -219,12 +281,13 @@ export function separarEdital(texto, { porItem = false } = {}) {
       }
       // 2) corta por ". " quando a frase anterior não termina em abreviação/número e a próxima
       //    começa com Maiúscula (tópicos em texto corrido — edital 1).
-      const tokens = b.split(/(\.\s+)/); // mantém os ". " como separadores
+      const tokens = b.split(/([.\u0002]\s+)/); // mantém os ". " como separadores
       const frases = [];
       let buf = "";
       for (let i = 0; i < tokens.length; i++) {
         const tk = tokens[i];
-        if (/^\.\s+$/.test(tk)) {
+        if (/^\u0002\s+$/.test(tk) && /[A-ZÀ-Ý]/.test((tokens[i + 1] || "")[0] || "")) { frases.push(buf.trim()); buf = ""; } // fim da lista de artigos: assunto novo
+        else if (/^[.\u0002]\s+$/.test(tk)) {
           const ult = buf.trim().split(/\s+/).pop() || "";
           const prox = tokens[i + 1] || "";
           if (/[A-ZÀ-Ý]/.test(prox[0] || "") && !ABREV.test(ult) && !/\d$/.test(ult)) { frases.push(buf.trim()); buf = ""; }
@@ -235,7 +298,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
       // 3) cada frase: o ';' é tratado como SUBTÓPICO (não fragmenta), e limpa o ruído.
       for (const frase of frases) {
         for (const p of dividirPontoEVirgula(frase)) {
-          const t = tituloPt(limparRuidoTopico(p.replace(/[.;:]\s*$/, "")));
+          const t = tituloPt(limparRuidoTopico(p.replace(/\u0002/g, ".").replace(/[.;:]\s*$/, "")));
           if (t.length >= 2) atual.topicos.push(t);
         }
       }
@@ -589,8 +652,9 @@ export function buscarNoConteudo(state, query) {
     if (sc) out.push({ sc, origem: `Material: ${rotuloDocumento(state, d)}`, trecho: trechoRelevante(d.texto) });
   }
   for (const r of state.resumos || []) {
-    const sc = score(r.titulo + " " + r.conteudoHTML);
-    if (sc) out.push({ sc, origem: `Resumo: ${r.titulo}`, trecho: trechoRelevante(r.conteudoHTML) });
+    const txt = String(r.conteudoHTML || "").replace(/<[^>]+>/g, " "); // sem tags: a imagem da página é um data: enorme
+    const sc = score(r.titulo + " " + txt);
+    if (sc) out.push({ sc, origem: `Resumo: ${r.titulo}`, trecho: trechoRelevante(txt) });
   }
   for (const i of state.indicacoes || []) {
     if (i.citada) {

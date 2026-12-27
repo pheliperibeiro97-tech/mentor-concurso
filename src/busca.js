@@ -50,7 +50,7 @@ export function referenciasDaPergunta(q) {
   let m;
   const rSum = /s[uú]m(?:ula)?\.?\s*(vinculante\s*)?(?:n[º°o.]*\s*)?(\d{1,4})/gi;
   while ((m = rSum.exec(s))) add(`Súmula ${m[1] ? "Vinculante " : ""}${m[2]}`, new RegExp(`s[uú]m(?:ula)?\\.?\\s*${m[1] ? "vinculante\\s*" : "(?:vinculante\\s*)?"}(?:n[º°o.]*\\s*)?${num(m[2])}(?!\\d)`, "i"));
-  const rArt = /\bart(?:igo)?s?\.?\s*(\d{1,4})\s*(?:[º°o])?(?:\s*[-–]\s*([a-z]))?/gi;
+  const rArt = /\bart(?:igo)?s?\.?\s*(\d{1,3}\.\d{3}(?!\d)|\d{1,4})\s*(?:[º°o])?(?:\s*[-–]\s*([a-z]))?/gi;
   while ((m = rArt.exec(s))) add(`art. ${m[1]}${m[2] ? "-" + m[2].toUpperCase() : ""}`, new RegExp(`\\bart(?:igo)?s?\\.?\\s*${num(m[1])}\\s*(?:[º°o])?${m[2] ? `\\s*[-–]\\s*${m[2]}` : "(?![\\d\\-–])"}`, "i"));
   const rTema = /\btema\s*(?:n[º°o.]*\s*)?(\d{1,4}(?:\.\d{3})?)/gi;
   while ((m = rTema.exec(s))) add(`Tema ${m[1]}`, new RegExp(`\\btema\\s*(?:n[º°o.]*\\s*)?${num(m[1])}(?!\\d)`, "i"));

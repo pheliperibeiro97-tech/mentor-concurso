@@ -191,11 +191,14 @@ export function abrirQuebrarMeta(app, tipo, id) {
 // uma tarefa genérica): mostra a referência na ORDEM do cronograma (etapa 1, 2, …) com a norma e
 // o intervalo de artigos reconhecidos; ✎ corrige só aquela. Atenção sem bloqueio: referência
 // sem norma nem artigos, vazia; já é meta / repetida na lista começam de fora.
+// «arts. 1.003 a 1.010» → «arts. 1003 a 1010», para ler o intervalo.
+const semMilhar = (s) => String(s || "").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
 function adMetas(st, disciplinaNome, lista = []) {
   const norm = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
   const jaMetas = new Set(st.indicacoes.filter((i) => i.metaLeitura).map((i) => norm(i.referencia)));
   const intervalo = (s) => {
-    const m = String(s || "").match(/art(?:igos?|s)?\.?\s*(\d+)\s*[ºo°]?\s*(?:a|at[ée]|[-–—])\s*(\d+)/i);
+    s = semMilhar(s);
+    const m = s.match(/art(?:igos?|s)?\.?\s*(\d+)\s*[ºo°]?\s*(?:a|at[ée]|[-–—])\s*(\d+)/i);
     return m ? `arts. ${Math.min(+m[1], +m[2])} a ${Math.max(+m[1], +m[2])}` : (String(s || "").match(/art(?:igo)?\.?\s*(\d+)\s*[ºo°]?/i) ? `art. ${String(s).match(/art(?:igo)?\.?\s*(\d+)/i)[1]}` : "");
   };
   const dup = (ref, i, itens) => {
@@ -311,7 +314,8 @@ function normaDoTextoMeta(ref) {
 // lei determinável (e >1 lei importada) ou sem artigo casado → null (a meta fica sem barra).
 function progressoMeta(st, ref) {
   const s = String(ref || "");
-  const m = s.match(/art(?:igos?|s)?\.?\s*(\d+)\s*[ºo°]?\s*(?:a|at[ée]|[-–—])\s*(\d+)/i) || s.match(/\b(\d+)\s*[ºo°]?\s*(?:a|[-–—])\s*(\d+)\b/);
+  const sn = semMilhar(s);
+  const m = sn.match(/art(?:igos?|s)?\.?\s*(\d+)\s*[ºo°]?\s*(?:a|at[ée]|[-–—])\s*(\d+)/i) || sn.match(/\b(\d+)\s*[ºo°]?\s*(?:a|[-–—])\s*(\d+)\b/);
   if (!m) return null;
   const de = Math.min(+m[1], +m[2]), ate = Math.max(+m[1], +m[2]);
   if (ate - de > 800) return null; // sanidade

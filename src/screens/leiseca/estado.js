@@ -49,7 +49,7 @@ export const S = {
 
 // Interpreta o filtro de artigo: número único ou intervalo. Devolve {de,ate} ou null.
 export function parseIntervaloArt(s) {
-  const m = String(s || "").trim().match(/^(\d+)\s*(?:[-–—a\s]+\s*(\d+))?$/i);
+  const m = String(s || "").trim().replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1").match(/^(\d+)\s*(?:[-–—a\s]+\s*(\d+))?$/i);
   if (!m) return null;
   const de = +m[1], ate = m[2] ? +m[2] : de;
   return { de: Math.min(de, ate), ate: Math.max(de, ate) };

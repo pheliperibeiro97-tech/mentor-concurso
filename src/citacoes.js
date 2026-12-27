@@ -63,8 +63,8 @@ function trechoEm(texto, ini, fim) {
 
 // ---------------------------------------------------------------- regras (sem IA)
 const RX_ART = new RegExp(
-  String.raw`\b(arts?\.|artigos?)\s*(\d+[º°o]?(?:-[A-Z])?)` + // art. 186 / arts. 186
-    String.raw`((?:\s*(?:,|e|a|ao|até)\s*\d+[º°o]?(?:-[A-Z])?)*)` + // , 187 e 188 / a 302
+  String.raw`\b(arts?\.|artigos?)\s*((?:\d{1,3}\.\d{3}(?!\d)|\d+)[º°o]?(?:-[A-Z])?)` + // art. 186 / arts. 186
+    String.raw`((?:\s*(?:,|e|a|ao|até)\s*(?:\d{1,3}\.\d{3}(?!\d)|\d+)[º°o]?(?:-[A-Z])?)*)` + // , 187 e 188 / a 302
     String.raw`((?:\s*,?\s*(?:§\s*\d+[º°o]?|§§\s*[\d,º°\se]+|par[áa]grafo\s+[úu]nico|caput|inc(?:iso)?s?\.?\s*[IVXLCDM]+|al[íi]nea\s*["“]?[a-z]["”]?))*)` + // § 2º, inciso IV
     String.raw`(?:\s*,?\s*(?:d[aoe]s?|desta|dessa|na|no)?\s*(` + NORMA_RX + String.raw`))?`,
   "gi"
@@ -80,10 +80,10 @@ const TRIB_PROC = { REsp: "STJ", AREsp: "STJ", EREsp: "STJ", HC: "", RHC: "", MS
 function expandirArtigos(primeiro, resto) {
   const r = String(resto || "");
   if (/\b(a|ao|até)\b/.test(r)) {
-    const fim = (r.match(/\d+[º°o]?(?:-[A-Z])?/g) || []).pop();
+    const fim = (r.match(/(?:\d{1,3}\.\d{3}(?!\d)|\d+)[º°o]?(?:-[A-Z])?/g) || []).pop();
     return [{ dispositivo: `arts. ${ordArt(primeiro)} a ${ordArt(fim)}`, faixa: true }];
   }
-  const outros = r.match(/\d+[º°o]?(?:-[A-Z])?/g) || [];
+  const outros = r.match(/(?:\d{1,3}\.\d{3}(?!\d)|\d+)[º°o]?(?:-[A-Z])?/g) || [];
   return [primeiro, ...outros].map((n) => ({ dispositivo: `art. ${ordArt(n)}` }));
 }
 function complemento(s) {

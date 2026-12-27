@@ -7,6 +7,7 @@ import { ligarImportArquivo } from "../pdf.js";
 import { gerarEAbrirMapa } from "../mapa-mental.js";
 import { esc, fmtData, todayISO, urlSegura } from "../util.js";
 import { selecaoComComplementos, textoSimplesDaCopia, tirarRotulosCopiados, RE_ARTIGOS_FONTE } from "../complementos.js";
+import { RE_IMG_PAGINA } from "../imagem-pagina.js";
 import { matParaLeve } from "../matematica.js";
 import { icone } from "../icones.js";
 import { lerArquivoTexto } from "../pdf.js";
@@ -447,6 +448,7 @@ function resumoHTML(st, r) {
   const revelado = revRevelado.has(r.id);
   const ocultar = vencida && modo === "recordar" && !revelado; // active recall: esconde até revelar
   const temTexto = !!textoPuro(r.conteudoHTML).trim();
+  const nImg = (String(r.conteudoHTML || "").match(/<img\b/gi) || []).length; // página só com imagem não é vazia
   // Prévia compacta do conteúdo (2-3 linhas via line-clamp); o texto completo abre num <details>.
   const previa = temTexto ? esc(previaTexto(r.conteudoHTML, { separarTitulos: true })) : "";
   return `
@@ -462,7 +464,7 @@ function resumoHTML(st, r) {
           <summary class="lnk" data-tip="Mais ações">${icone("ellipsis")}</summary>
           <div class="resumo-menu-pop">
             ${
-              !r.revisao && temTexto
+              !r.revisao && (temTexto || nImg)
                 ? `<button class="lnk" data-action="prog-rev-resumo" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Programar revisão espaçada deste resumo (curva do esquecimento: 24h/7d/15d/30d…).">${icone("alarm-clock")} Revisar (espaçada)</button>`
                 : r.revisao && !vencida
                   ? `<button class="lnk" data-action="cancelar-rev-resumo" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Tirar esta página do ciclo de revisão.">${icone("alarm-clock-off")} Cancelar revisão</button>`
@@ -487,9 +489,9 @@ function resumoHTML(st, r) {
           ? `<div class="resumo-marcar"><p class="muted small u-m-0 u-mb-8">Marcação sobre o <b>texto extraído</b> do resumo (a formatação rica fica preservada na edição).</p><div class="mk-host" data-mk-host="${r.id}"></div></div>`
           : ocultar
             ? `<div class="resumo-conteudo resumo-oculto muted"><i>Conteúdo oculto: tente recordar o que este resumo traz e toque em “Revelar conteúdo”.</i></div>`
-            : temTexto
+            : temTexto || nImg
               ? `<div class="resumo-conteudo">
-                  <p class="resumo-previa">${previa}</p>
+                  <p class="resumo-previa">${previa || `<span class="muted">${plural(nImg, "imagem", "imagens")}</span>`}</p>
                   <details class="resumo-leia">
                     <summary class="lnk">Ler resumo</summary>
                     <div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>
@@ -647,6 +649,7 @@ const TAGS_OK = new Set([
   "p", "br", "hr", "div", "span", "b", "strong", "i", "em", "u", "s", "mark", "small", "sub", "sup",
   "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd",
   "blockquote", "pre", "code", "kbd", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "a",
+  "img", // só data:image (F76), conferida abaixo
   "details", "summary", // bloco recolhível do editor (01/12/2026)
 ]);
 // Classes: só as do editor (rt-*: blocos, rt-mk-* marca-texto, rt-tx-* cor do texto). Uma classe
@@ -688,8 +691,11 @@ export function sanitize(html) {
       n.replaceWith(...n.childNodes); // desembrulha: perde a tag, mantém o texto
       continue;
     }
+    // Imagem da página: só a embutida (data:). Endereço de fora avisaria um site a cada leitura.
+    if (tag === "img" && !RE_IMG_PAGINA.test(n.getAttribute("src") || "")) { n.remove(); continue; }
     for (const a of [...n.attributes]) {
       const nome = a.name.toLowerCase();
+      if (tag === "img" && (nome === "src" || nome === "alt")) continue;
       if (nome === "open" && tag === "details") continue;
       // data-tex: só no nó de fórmula (já validado acima); em qualquer outra tag, some.
       if (nome === "data-tex" && ((tag === "span" && n.classList.contains("rt-math")) || (tag === "div" && n.classList.contains("rt-math-block")))) continue;

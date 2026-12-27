@@ -335,13 +335,15 @@ mod testes_varredura {
 // não. Só GET, só HTTPS e só estes domínios (inclusive depois de redirecionamento).
 // Devolve «status», quebra de linha, «content-type», quebra de linha e o corpo em bytes (o
 // charset é decodificado no app).
-const HOSTS_FONTES: [&str; 8] = [
+const HOSTS_FONTES: [&str; 12] = [
     "www.planalto.gov.br", "planalto.gov.br",
     "processo.stj.jus.br", "ww2.stj.jus.br", "www.stj.jus.br", "scon.stj.jus.br",
     "www.stf.jus.br", "portal.stf.jus.br",
+    // Leis do Estado de São Paulo e normas do TJSP (F76).
+    "www.al.sp.gov.br", "esaj.tjsp.jus.br", "www.tjsp.jus.br", "api.tjsp.jus.br",
 ];
 fn host_fonte_ok(u: &tauri::Url) -> bool {
-    u.scheme() == "https" && u.host_str().map(|h| HOSTS_FONTES.contains(&h)).unwrap_or(false)
+    u.scheme() == "https" && u.port().is_none() && u.host_str().map(|h| HOSTS_FONTES.contains(&h)).unwrap_or(false)
 }
 #[tauri::command]
 async fn buscar_fonte(url: String) -> Result<tauri::ipc::Response, String> {

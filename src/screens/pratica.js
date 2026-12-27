@@ -41,6 +41,7 @@ import { filtroTopicosBotaoHTML, filtroTopicosPainelHTML, ligarFiltroTopicos, qu
 import { focoShellHTML, bindFocoCrono, focoChromeKey, teclaDoControle, ligarTickCrono, streakChipHTML } from "./foco-quiz.js";
 import { abrirRegistroSessao } from "../registro-sessao.js";
 import * as crono from "../cronometro.js";
+import { RE_PREFIXO_ART } from "../legis.js";
 
 // Estado independente por formato (Questões e Questões C/E não se misturam).
 function novoEstado() {
@@ -821,7 +822,7 @@ function diffTreinoHTML(q, st) {
     ? `<span class="ce-inc" data-tip="O quanto este artigo cai em prova (incidência).">${Array.from({ length: 5 }, (_, k) => `<span class="${k < nEstrelas ? "on" : ""}">${icone("star")}</span>`).join("")}</span>`
     : "";
   const ref = String(ind.referencia || "").split(",")[0].trim();
-  const texto = String(ind.texto || "").replace(/^\s*Art\.?\s*\d+\s*[ºo°]?(?:-[A-Z])?\s*[-–—.:]?\s*/i, "").trim() || ind.texto || "";
+  const texto = String(ind.texto || "").replace(RE_PREFIXO_ART, "").trim() || ind.texto || "";
   return diff + `<div class="ce-artigo">
       <div class="ce-artigo-h"><b>${esc(ref)}</b>${estrelas}<span class="spacer"></span><button class="lnk" data-action="abrir-artigo-lei" data-id="${ind.id}" data-tip="Abrir este artigo na Lei Seca (com grifos e ações).">${icone("book-open")} Abrir artigo</button></div>
       <div class="ce-artigo-txt">${esc(texto)}</div>

@@ -213,6 +213,22 @@ function reconstruirLinhas(items) {
   return { texto, linhas };
 }
 
+// Itens de texto de cada página com posição e tamanho da letra (sem figuras nem lista de operadores: rápido
+// até em 434 páginas). Usado para ler a LEI de um PDF oficial (legis-fontes.js), onde o tamanho separa o texto
+// das notas de rodapé e o recuo mostra onde começa cada parágrafo.
+export async function itensDoPdf(source, { onProgresso } = {}) {
+  const pdf = await abrirPdf(source);
+  try {
+    const paginas = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const { items } = await (await pdf.getPage(i)).getTextContent();
+      paginas.push(items.filter((x) => typeof x.str === "string").map((x) => ({ s: x.str, x: x.transform[4], y: x.transform[5], t: Math.abs(x.transform[3]), l: x.width || 0 })));
+      if (onProgresso && (i % 20 === 0 || i === pdf.numPages)) { onProgresso(i, pdf.numPages); await new Promise((r) => setTimeout(r, 0)); }
+    }
+    return paginas;
+  } finally { await fecharPdf(pdf); }
+}
+
 // `ate` limita a leitura às N primeiras páginas. Serve para quem só precisa do SUMÁRIO: numa
 // apostila de 1.289 páginas, ler 15 é instantâneo e ler tudo leva minutos.
 // `onProgresso(feita, total)` avisa a cada página — sem isso, a leitura das 1.289 páginas do
