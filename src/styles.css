@@ -2179,11 +2179,12 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .lb-mais > summary { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: var(--muted); }
 .lb-mais > summary svg { width: 18px; height: 18px; }
 .lb-mais > summary:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
-@media (min-width: 561px) { .lb-mais .ls-mais-pop { left: auto; right: 0; } }
+.lb-mais .ls-mais-pop { left: auto; right: 0; }
 @media (pointer: coarse) { .lb-mais > summary { width: 44px; height: 44px; } .lb-cel > .lb-mais { right: 4px; height: 44px; } }
 /* F76: importar, aba «Do edital» */
 .le-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.le-fonte { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.le-intro { margin: 0 0 10px; }
+.le-so { display: inline-flex; align-items: center; gap: 9px; margin: 0; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
 .le-vazio { margin-bottom: 14px; } .le-vazio p { margin: 4px 0 0; }
 .le-sug { margin: 0 0 8px; }
 .le-grupo { margin-top: 16px; }
@@ -2192,14 +2193,14 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .le-linha { display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; box-shadow: inset 3px 0 0 var(--lc); }
 .le-linha + .le-linha { border-top: 1px solid var(--border); }
 .le-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.le-nome { font-size: var(--fs-sm); color: var(--fg); }
-.le-sigla { font-weight: 400; color: var(--muted); }
+.le-nome { font-size: var(--fs-sm); color: var(--text); }
+.le-sigla { font-weight: 400; color: var(--muted); white-space: nowrap; }
 .le-cobra { font-size: var(--fs-xs); color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
 .le-sit { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .le-sit svg { width: 13px; height: 13px; }
 .le-sit.is-ok { color: var(--success); }
 .le-sit.is-erro { color: var(--danger); }
-.le-sit.is-aviso { color: var(--warning-text, var(--warn, var(--muted))); }
+.le-sit.is-aviso { color: var(--warn-ink); }
 .le-acao { flex: none; }
 /* F76: janela «Retirar artigos» */
 .ret-lei { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
@@ -2208,7 +2209,7 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .ret-lista { list-style: none; margin: 0; padding: 0; max-height: 50dvh; overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
 .ret-lista li { content-visibility: auto; contain-intrinsic-size: auto 58px; }
 .ret-lista li + li { border-top: 1px solid var(--border); }
-.ret-it { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; background: none; border: 0; color: var(--fg); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.ret-it { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .ret-it:hover, .ret-it[aria-checked="true"] { background: var(--surface-2); }
 .ret-it:focus-visible { outline: 2px solid var(--foco); outline-offset: -2px; }
 .ret-txt { min-width: 0; flex: 1; }
@@ -2871,7 +2872,7 @@ button.fq-tag-topico.expandido { max-width: 100%; white-space: normal; text-alig
 .ler-tools .ls-mais > summary:hover, .ler-tools .ls-mais[open] > summary { background: var(--surface-2); }
 .ler-tools .ls-mais[open] > summary.ler-tool { background: var(--surface-2); color: var(--primary-d); }
 .ler-tools .ler-config .lcfg-pop, .ler-tools .ler-mais-menu { right: 0; left: auto; }
-.ler-tools .ler-mais-menu { min-width: 232px; }
+.ler-tools .ler-mais-menu { min-width: 232px; max-height: calc(100dvh - 190px); overflow-y: auto; overscroll-behavior: contain; }
 .ler-menu-it { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; white-space: nowrap; padding: 8px 10px; border-radius: var(--radius-xs); font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--text); }
 .ler-menu-it:hover { background: var(--surface-2); color: var(--primary-d); }
 .ler-menu-it svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--muted); }
@@ -7001,6 +7002,12 @@ body:has(.fc-foco) #toasts { bottom: calc(var(--foco-avisos-base, 68px) + 4px); 
     max-height: 60dvh;
     z-index: var(--z-modal);
   }
+  /* ⋯ da lei: a folha usa a tela quase toda, para «Retirar artigos» e «Apagar» aparecerem sem procurar. */
+  .ler-tools .ler-mais-menu { left: 12px; right: 12px; top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); min-width: 0; max-height: calc(100dvh - 100px); }
+  /* ⋯ do cartão: dois itens, sempre junto do cartão a que pertencem. */
+  .lb-mais .ls-mais-pop { position: absolute; left: auto; right: 0; top: calc(100% + 4px); bottom: auto; width: max-content; }
+  /* Com janela aberta, o aviso vai para o alto: embaixo ele cobria os botões e o texto da confirmação. */
+  body:has(.modal-overlay, .mm-overlay, .ler-mais-tool[open]) #toasts { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
 }
 
 /* ----- 37. Edital: a barra de acoes cabe em menos linhas -----

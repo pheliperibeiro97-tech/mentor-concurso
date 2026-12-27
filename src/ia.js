@@ -61,6 +61,32 @@ export function contarItensNumerados(texto) {
 // `porItem`: cada item NUMERADO do edital vira UM tópico, com a numeração preservada
 // ("(39) Propriedade · Função social · …"). Sem ele (padrão), o item é fatiado frase a
 // frase — bom para edital em texto corrido, ruim para edital numerado.
+// Cabeçalhos como o edital do TJSP os escreve, um por linha:
+// - «Atualidades» + «04 questões:» é a disciplina Atualidades (a contagem abria uma «Geral»);
+// - «6. LEGISLAÇÃO INTERNA», sem dois-pontos, é disciplina como «5. DIREITO ADMINISTRATIVO:»;
+// - o timbre repetido em cada página («P O D E R …», o nome do tribunal) e o número da página não são conteúdo.
+function arrumarCabecalhos(linhas) {
+  const letreiro = (l) => /^(?:\p{Lu}\s){4,}\p{Lu}$/u.test(l);
+  const vezes = new Map();
+  for (const l of linhas) vezes.set(l, (vezes.get(l) || 0) + 1);
+  const timbre = (l) => letreiro(l) || (vezes.get(l) > 1 && /^(?:TRIBUNAL|PODER|MINISTÉRIO|GOVERNO|ESTADO|PREFEITURA|DEFENSORIA|PROCURADORIA)\s/.test(l) && l === l.toUpperCase());
+  const limpas = linhas.filter((l, k) => !timbre(l) && !(/^\d{1,4}$/.test(l) && linhas[k + 1] && timbre(linhas[k + 1])));
+  const semNumero = limpas.some((l) => MATERIA_ABERTA.test(l) && l === l.toUpperCase());
+  const out = [];
+  for (const l of limpas) {
+    const ant = out[out.length - 1];
+    if (/^\(?\d{1,3}\s+quest(?:ões|oes|ão)\)?\s*:?$/i.test(l)) {
+      const nome = (ant || "").replace(/^(?:BLOCO|M[ÓO]DULO|GRUPO|PARTE)\s+[IVXL\d]+\s*[:–-]\s*/i, "").replace(/\s*:$/, "");
+      if (/^\p{Lu}/u.test(nome) && nome.split(/\s+/).length <= 7 && !/[.;,:]/.test(nome)) out[out.length - 1] = nome.toUpperCase() + ":";
+      continue;
+    }
+    out.push(!semNumero && /^\d{1,2}\s*[.)–-]\s+(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[A-ZÀ-Ÿ\s/-]*$/.test(l) ? l + ":" : l);
+  }
+  return out;
+}
+// Matéria aberta sem número («DIREITO EMPRESARIAL»): aí «1. DIREITO SOCIETÁRIO: …» é ponto dela.
+const MATERIA_ABERTA = /^(?:NOÇÕES (?:DE|SOBRE) )?DIREITO\s+[A-ZÀ-Ý]/;
+
 // Marca com \u0002 o ponto que fecha uma lista de artigos, para o número não virar numeração de tópico. Só olha
 // dentro da lista aberta por «art.»; na dúvida («art. 1; 2. Posse», número que não cresce) é item novo.
 function fecharListasDeArtigos(txt) {
@@ -94,7 +120,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
     return atual;
   };
 
-  let linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  let linhas = arrumarCabecalhos(texto.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0));
 
   // Abreviações que NÃO encerram um tópico (evitam corte errado em ". ").
   // A palavra INTEIRA (com um parêntese antes, se houver): sem a âncora no começo, «nacional», «penal» e
@@ -117,8 +143,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
   // Também NUMERADO («1. DIREITO PENAL: Código Penal, artigos…», edital do TJSP), mas só com nome de matéria
   // conhecido: «1. CONSTITUIÇÃO: conceito» é item, não disciplina.
   const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?!DIREITOS?\s+(?:DAS?|DOS?|DE)\s+(?!TRABALHO|CONSUMIDOR|CRIAN|PESSOAS COM))(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
-  // Se o edital abre as matérias SEM número («DIREITO EMPRESARIAL»), «1. DIREITO SOCIETÁRIO: …» é ponto dela.
-  const materiaSemNumero = linhas.some((l) => l === l.toUpperCase() && /^(?:NOÇÕES (?:DE|SOBRE) )?DIREITO\s+[A-ZÀ-Ý]/.test(l));
+  const materiaSemNumero = linhas.some((l) => l === l.toUpperCase() && MATERIA_ABERTA.test(l));
   const cabecalhoInline = (l) => {
     if (!materiaSemNumero) l = l.replace(MATERIA_NUM, "");
     const m = l.match(/^\s*((?:BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*)?[A-ZÀ-Ÿ][A-ZÀ-Ÿ0-9º°\s.\-\/]{2,60}?)\s*:\s*(.*)$/);

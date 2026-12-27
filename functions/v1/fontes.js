@@ -13,6 +13,7 @@ const HOSTS = new Set([
   "www.al.sp.gov.br", "esaj.tjsp.jus.br", "www.tjsp.jus.br", "api.tjsp.jus.br", // leis de SP e normas do TJSP (F76)
 ]);
 
+const permitida = (u) => u.protocol === "https:" && !u.port && HOSTS.has(u.hostname);
 const erro = (status, msg) => new Response(msg, {
   status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
 });
@@ -21,7 +22,7 @@ export async function onRequestGet(context) {
   const alvo = new URL(context.request.url).searchParams.get("u") || "";
   let u;
   try { u = new URL(alvo); } catch { return erro(400, "Endereço inválido."); }
-  if (u.protocol !== "https:" || u.port || !HOSTS.has(u.hostname)) return erro(403, "Fonte não permitida.");
+  if (!permitida(u)) return erro(403, "Fonte não permitida.");
 
   let r;
   try {
@@ -34,7 +35,7 @@ export async function onRequestGet(context) {
     return erro(502, "Não consegui acessar a fonte.");
   }
   // O destino final do redirecionamento também tem de ser permitido.
-  try { if (!HOSTS.has(new URL(r.url).hostname)) return erro(403, "Fonte não permitida."); } catch { /* sem url final: segue */ }
+  if (r.url) { let fim = null; try { fim = new URL(r.url); } catch { /* recusa abaixo */ } if (!fim || !permitida(fim)) return erro(403, "Fonte não permitida."); }
   return new Response(r.body, {
     status: r.status,
     headers: {

@@ -75,7 +75,7 @@ export function textoDaLeiEmPdf(paginas) {
   paginas.forEach((p) => {
     let l = null;
     for (const i of p) {
-      if (i.s.trim() && i.t < corpo * 0.9) continue;
+      if (i.s.trim() && i.t < corpo * 0.9 && !/^[ºo°ª]$/.test(i.s.trim())) continue; // o «º» sobrescrito fica
       if (!i.s.trim()) { if (l && Math.abs(l.y - i.y) <= 3) l.s += " "; continue; }
       if (!l || Math.abs(l.y - i.y) > 3) { l = { s: "", x: i.x, fim: i.x, y: i.y }; linhas.push(l); }
       else if (i.x - l.fim > corpo * 0.18 && !/\s$/.test(l.s)) l.s += " ";

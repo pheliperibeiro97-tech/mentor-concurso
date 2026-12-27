@@ -69,6 +69,15 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   await p.locator('[data-action="le-colar"]').click(); await esperar(p, 300);
   ok(T("lei estadual sem fonte: leva ao colar com nome e artigos prontos"), await p.locator("#imp-norma").inputValue() === "Lei 9.509/1997" && await p.locator("#imp-intervalo").inputValue() === "1-3");
   await foto("colar");
+  // Texto colado não herda o link de outra lei escolhida antes em «Outras leis», nem a disciplina vaza para lá.
+  await p.locator('[data-imp-aba="planalto"]').click(); await esperar(p, 200);
+  ok(T("disciplina do colar não vaza para «Outras leis»"), await p.locator("#imp-disc").inputValue() === "");
+  await p.locator("#imp-cat").selectOption({ index: 1 }); await p.locator('[data-imp-aba="colar"]').click(); await esperar(p, 200);
+  await p.fill("#imp-norma", "Lei 9.509/1997"); await p.fill("#imp-html", "Art. 1º Primeiro dispositivo.\nArt. 2º Segundo dispositivo.\nArt. 3º Terceiro dispositivo.");
+  await p.locator('[data-action="imp-preparar"]').click(); await esperar(p, 700); await p.locator('[data-action="imp-gravar"]').click(); await esperar(p, 700);
+  const colada = await p.evaluate(() => window.app.store.get().indicacoes.filter((i) => /9\.509/.test(i.referencia)).map((i) => i.fonteUrl));
+  ok(T("lei colada entra sem o link de outra lei"), colada.length === 3 && colada.every((u) => !u), JSON.stringify(colada));
+  await importar();
   await p.locator('[data-imp-aba="edital"]').click(); await esperar(p, 200);
   await p.locator('[data-action="le-lista"][data-v="tjsp"]').click(); await esperar(p, 200);
   const linhas = await p.locator(".le-linha").count();
@@ -80,13 +89,13 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   await trazer("CPC"); await p.waitForSelector(".le-sit.is-ok", { timeout: 30000 });
   let a = await arts(p, "CPC");
   ok(T("CPC: só o recorte, com os artigos de milhar"), a.length === 372 && a.includes("Art. 1.003") && !a.includes("Art. 1º") && !a.includes("Art. 1.027"), `${a.length}`);
-  await p.locator('[data-action="le-recorte"][data-v="false"]').click(); await trazer("CPC");
+  await p.locator('[data-action="le-recorte"]').uncheck(); await trazer("CPC");
   await p.waitForFunction(() => window.app.store.contarArtigosPorNorma().get("CPC") === 1072, null, { timeout: 30000 }).catch(() => {});
   a = await arts(p, "CPC");
   ok(T("Completar com a lei inteira traz só o que falta"), a.length === 1072 && new Set(a).size === 1072, String(a.length));
   await p.locator(".toast-acao").last().click(); await esperar(p, 500);
   ok(T("Desfazer a importação tira só o que ela trouxe"), (await arts(p, "CPC")).length === 372);
-  await p.locator('[data-action="le-recorte"][data-v="true"]').click();
+  await p.locator('[data-action="le-recorte"]').check();
   const antes = pedidos.length;
   await trazer("Lei 12.153/2009"); await p.waitForSelector(".le-sit.is-erro", { timeout: 30000 });
   ok(T("fonte fora do ar: insiste 3 vezes e avisa na linha"), pedidos.length - antes === 3 && /503/.test(await p.locator(".le-sit.is-erro").textContent()), String(pedidos.length - antes));
@@ -145,7 +154,15 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   ok(T("retirar um artigo pelo ⋯ dele"), (await arts(p, "CPC")).length === 371);
   await p.locator(".toast-acao").last().click(); await esperar(p, 500);
   ok(T("e desfazer"), (await arts(p, "CPC")).length === 372);
-  await p.evaluate(() => document.querySelector(".ler-mais-tool > summary").click()); await esperar(p, 200); await foto("leitor-menu");
+  // Com anotação, o mesmo botão pergunta antes; cancelar não tira nada.
+  await p.evaluate(() => { const b = document.querySelector('.ler-art [data-action="remover"]'); window.app.store.get().indicacoes.find((i) => i.id === b.dataset.id).observacao = "minha nota"; b.click(); }); await esperar(p, 400);
+  ok(T("retirar artigo anotado pergunta antes"), /anota/i.test(await p.locator(".modal").last().innerText()) && (await arts(p, "CPC")).length === 372);
+  await p.keyboard.press("Escape"); await esperar(p, 400);
+  ok(T("cancelar mantém o artigo e a anotação"), (await arts(p, "CPC")).length === 372 && await p.evaluate(() => window.app.store.get().indicacoes.some((i) => i.observacao === "minha nota")));
+  await p.evaluate(() => document.querySelector(".ler-mais-tool > summary").click()); await esperar(p, 200); await esperar(p, 250);
+  await foto("leitor-menu");
+  const menuOk = await p.evaluate(() => { const m = document.querySelector(".ler-mais-tool[open] .ler-mais-menu:has([data-action=lei-apagar])"), r = m.getBoundingClientRect(), b = m.querySelector('[data-action="lei-apagar"]').getBoundingClientRect(); return { dentro: r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, apagar: b.bottom <= r.bottom + 1 && !!document.elementFromPoint(b.left + 40, b.top + b.height / 2)?.closest('[data-action="lei-apagar"]') && [...m.children].at(-1).getBoundingClientRect().bottom <= r.bottom + 1 && !!document.elementFromPoint(r.left + 40, r.bottom - 14)?.closest(".ler-mais-menu"), r: [r.top | 0, r.bottom | 0, b.bottom | 0] }; });
+  ok(T("⋯ da lei: cabe na tela, com «Apagar» à vista"), menuOk.dentro && menuOk.apagar, JSON.stringify(menuOk));
   await p.evaluate(() => document.querySelector('.ler-mais-tool [data-action="lei-apagar"]').click()); await esperar(p, 400); await foto("apagar");
   await p.locator('.modal [data-c="ok"]').click(); await esperar(p, 700);
   ok(T("apagar a lei tira tudo e volta para Minhas leis"), (await arts(p, "CPC")).length === 0 && await p.locator(".lei-biblioteca").count() === 1);

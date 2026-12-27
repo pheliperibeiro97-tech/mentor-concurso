@@ -663,7 +663,7 @@ export async function acaoLimparGrifos(app, store, lista) {
 // ---------- Retirar artigos e apagar a lei (F76) ----------
 const daNorma = (store, norma) => store.get().indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada && (normaDeRef(i.referencia) || "Outros") === norma);
 // O que vai junto, dito antes; os cartões gerados ficam.
-function perdaTexto(p) {
+export function perdaTexto(p) {
   const x = [p.grifos ? plural(p.grifos, "grifo", "grifos") : "", p.notas ? plural(p.notas, "anotação", "anotações") : "", p.treino ? plural(p.treino, "item de treino", "itens de treino") : "", p.lidos ? plural(p.lidos, "marcação de lido", "marcações de lido") : ""].filter(Boolean);
   return x.length ? `Vai junto: ${x.join(", ")}. ` : "";
 }
@@ -705,7 +705,7 @@ export function abrirRetirarArtigos(app, store, norma) {
       const pintar = () => {
         its.forEach((b) => { const on = sel.has(b.dataset.id); b.setAttribute("aria-checked", on); b.firstElementChild.classList.toggle("on", on); });
         const v = visiveis(), todosOn = v.length && v.every((b) => sel.has(b.dataset.id));
-        q("#ret-achados").textContent = `${plural(v.length, "artigo", "artigos")}${sel.size ? ` · ${plural(sel.size, "marcado", "marcados")}` : ""}`;
+        q("#ret-achados").textContent = `${plural(v.length, "artigo", "artigos")}${v.length < its.length ? " na busca" : ""}${sel.size ? ` · ${plural(sel.size, "marcado", "marcados")} no total` : ""}`;
         q("#ret-todos").textContent = todosOn ? "Desmarcar estes" : v.length === its.length ? "Marcar todos" : `Marcar ${v.length === 1 ? "este" : `estes ${v.length}`}`;
         q("#ret-todos").hidden = !v.length;
         q(".ret-vazio").hidden = !!v.length;

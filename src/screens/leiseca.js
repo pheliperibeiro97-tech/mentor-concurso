@@ -14,7 +14,7 @@ import { S, parseIntervaloArt, rotulos, rotuloRevogado } from "./leiseca/estado.
 import { CATEGORIAS_JURIS, tribunaisDe, tribAdminHTML, topicoOptions, bindCascata, tribunalPickerHTML, categoriaPickerHTML, ligarTribunalPicker, ligarCategoriaPicker } from "./leiseca/pickers.js";
 import { garantirGrifoFlutuante, garantirPopoverMarca, perguntarIASobreTrecho } from "./leiseca/grifo.js";
 import { abrirLeituraFoco, abrirCompletarArtigo } from "./leiseca/foco.js";
-import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, indiceLeiHTML, irParaSecaoLei, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirRetirarArtigos, apagarLei, toastRetirados, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
+import { garantirScrollSpy, garantirBarraAutoOculta, desligarBarraAutoOculta, abrirBuscaLei, abrirBuscaJuris, normaDeRef, numArtigo, nomeAmigavelLei, bibliotecaLeisHTML, leitorBarraHTML, lerCorpoHTML, ultimoInfoBadgeHTML, indiceJurisHTML, indiceLeiHTML, irParaSecaoLei, abrirRenomearLei, abrirPersonalizarBarra, acaoGrifarAuto, acaoGrifarIA, acaoClassificarTemas, acaoRefinarTemasIA, acaoLimparGrifos, abrirMarcarLidoBloco, abrirRetirarArtigos, apagarLei, toastRetirados, perdaTexto, abrirEditarTemas, animarFlagsLeitor } from "./leiseca/leitor.js";
 import { estudarCorpoHTML } from "./leiseca/estudar.js";
 import { referenciasCitadasHTML } from "./leiseca/citadas.js";
 import { metasCorpoHTML, abrirNovaMeta, abrirQuebrarMeta, abrirImportarMetas } from "./leiseca/metas.js";
@@ -893,6 +893,9 @@ function renderIndicacoes(root, app, tipo) {
       const id = el.getAttribute("data-id");
       const i = store.get().indicacoes.find((x) => x.id === id);
       if (!i) return;
+      // Grifo ou anotação vai junto: pergunta antes, como na janela «Retirar artigos» (o treino fica).
+      const p = store.contarPerdaIndicacoes([id]);
+      if ((p.grifos || p.notas) && !(await confirmar(tipo === "juris" ? "Remover do acervo?" : `Retirar ${i.referencia}?`, { ok: tipo === "juris" ? "Remover" : "Retirar", detalheHTML: `<p class="muted small">${perdaTexto({ ...p, treino: 0 })}</p>` }))) return;
       const d = store.removerIndicacao(id);
       app.refresh();
       toastRetirados(app, store, d, tipo === "juris" ? "Removido." : `${i.referencia} saiu do acervo.`);

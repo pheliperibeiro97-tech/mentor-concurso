@@ -448,6 +448,7 @@ function resumoHTML(st, r) {
   const revelado = revRevelado.has(r.id);
   const ocultar = vencida && modo === "recordar" && !revelado; // active recall: esconde até revelar
   const temTexto = !!textoPuro(r.conteudoHTML).trim();
+  const nImg = (String(r.conteudoHTML || "").match(/<img\b/gi) || []).length; // página só com imagem não é vazia
   // Prévia compacta do conteúdo (2-3 linhas via line-clamp); o texto completo abre num <details>.
   const previa = temTexto ? esc(previaTexto(r.conteudoHTML, { separarTitulos: true })) : "";
   return `
@@ -463,7 +464,7 @@ function resumoHTML(st, r) {
           <summary class="lnk" data-tip="Mais ações">${icone("ellipsis")}</summary>
           <div class="resumo-menu-pop">
             ${
-              !r.revisao && temTexto
+              !r.revisao && (temTexto || nImg)
                 ? `<button class="lnk" data-action="prog-rev-resumo" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Programar revisão espaçada deste resumo (curva do esquecimento: 24h/7d/15d/30d…).">${icone("alarm-clock")} Revisar (espaçada)</button>`
                 : r.revisao && !vencida
                   ? `<button class="lnk" data-action="cancelar-rev-resumo" data-id="${r.id}" data-tip-pos="cima-dir" data-tip="Tirar esta página do ciclo de revisão.">${icone("alarm-clock-off")} Cancelar revisão</button>`
@@ -488,9 +489,9 @@ function resumoHTML(st, r) {
           ? `<div class="resumo-marcar"><p class="muted small u-m-0 u-mb-8">Marcação sobre o <b>texto extraído</b> do resumo (a formatação rica fica preservada na edição).</p><div class="mk-host" data-mk-host="${r.id}"></div></div>`
           : ocultar
             ? `<div class="resumo-conteudo resumo-oculto muted"><i>Conteúdo oculto: tente recordar o que este resumo traz e toque em “Revelar conteúdo”.</i></div>`
-            : temTexto
+            : temTexto || nImg
               ? `<div class="resumo-conteudo">
-                  <p class="resumo-previa">${previa}</p>
+                  <p class="resumo-previa">${previa || `<span class="muted">${plural(nImg, "imagem", "imagens")}</span>`}</p>
                   <details class="resumo-leia">
                     <summary class="lnk">Ler resumo</summary>
                     <div class="resumo-corpo">${sanitize(r.conteudoHTML || "")}</div>

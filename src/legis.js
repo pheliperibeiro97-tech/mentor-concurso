@@ -408,7 +408,7 @@ export function selecionarArtigos(artigos, spec, { estrito = false } = {}) {
   if (!s) return artigos;
   const faixas = [], exatos = new Set();
   for (const tok of s.split(/[,;\n]+/)) {
-    const t = tok.replace(/\bart(?:igos?)?\.?/gi, "").replace(/\s+a\s+/gi, "-").replace(/\s+/g, "").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
+    const t = tok.replace(/\bart(?:igos?)?\.?/gi, "").replace(/\s+(?:ao?|at[ée])\s+/gi, "-").replace(/\s+/g, "").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
     const ml = t.match(/^(\d+)[ºo°]?-([A-Za-z])$/);
     if (ml) { exatos.add(`${ml[1]}-${ml[2].toUpperCase()}`); continue; }
     const mr = t.match(/^(\d+)[ºo°]?(?:-([A-Za-z]))?-(\d+)[ºo°]?(?:-([A-Za-z]))?$/);

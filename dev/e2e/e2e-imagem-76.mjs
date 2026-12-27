@@ -92,6 +92,12 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   await p.waitForTimeout(900); await abrir();
   ok(T("sair e voltar: as 6 continuam e carregam"), await n() === 6 && await ed.locator("img").evaluateAll((x) => x.every((i) => i.complete && i.naturalWidth > 100)));
   await foto("reaberta");
+  // Página só com imagem, na lista: não é «vazia» e pode ser lida.
+  await p.evaluate(async (x) => { const s = window.app.store; const im = document.querySelector("[data-cad-editor] img").outerHTML; s.addResumo({ titulo: "Só imagem", conteudoHTML: `<p>${im}</p>` }); await s.gravarAgora(); localStorage.setItem("mentor_resumos_visao", "lista"); }, id);
+  await p.reload(); await p.waitForTimeout(1500); await p.evaluate(() => window.app.navigate("resumos")); await p.waitForTimeout(700);
+  const soImg = await p.evaluate(() => [...document.querySelectorAll(".resumo-previa")].map((e) => e.textContent.trim()));
+  ok(T("página só com imagem aparece como «1 imagem»"), soImg.includes("1 imagem"), JSON.stringify(soImg));
+  await foto("lista");
   const larg = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   ok(T("nada alarga a tela"), larg <= 1, String(larg));
   const san = await p.evaluate(async () => (await import("/src/screens/resumos.js")).sanitize('<p>a<img src="https://x.y/z.png" onerror="alert(1)"><img src="data:image/svg+xml;base64,AAAA"><img src="data:image/png;base64,AAAA" onload="x()" style="position:fixed" class="modal rt-img"></p>'));

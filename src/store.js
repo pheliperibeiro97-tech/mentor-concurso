@@ -8386,12 +8386,16 @@ export const store = {
     tirar("marcacoes", (m) => m.alvoTipo === "indicacao" && fora.has(m.alvoId));
     const qs = new Set(manterTreino ? [] : tirar("questoes", (q) => q.treino && fora.has(q.treino.indicacaoId)).map(([, q]) => q.id));
     if (qs.size) tirar("tentativas", (t) => qs.has(t.questaoId));
-    if (leiInteira) for (const k of ["leiFora", "leiRetirada"]) { const m = { ...(state.config[k] || {}) }; delete m[leiInteira]; state.config[k] = m; }
-    else {
+    // Lei que ficou sem nenhum artigo (apagada, ou retirada um a um): a lista «de fora» dela perde o sentido.
+    const saiu = [...new Set(inds.filter((i) => i.tipo === "lei").map((i) => normaDaReferencia(i.referencia)).filter(Boolean))];
+    const tem = this.contarArtigosPorNorma();
+    desfazer.limpas = leiInteira ? [leiInteira] : saiu.filter((n) => !tem.get(n));
+    if (!leiInteira) {
       const refs = inds.filter((i) => i.tipo === "lei" && i.fonteUrl && !i.metaLeitura && !i.citada).map((i) => i.referencia);
       this._anotarLeiFora(refs);
       if (!daImportacao) this._anotarLeiFora(refs, [], "leiRetirada"); // desfazer a importação não é retirar
     }
+    for (const k of ["leiFora", "leiRetirada"]) { const m = { ...(state.config[k] || {}) }; for (const n of desfazer.limpas) delete m[n]; state.config[k] = m; }
     commit();
     return desfazer;
   },
@@ -8400,8 +8404,7 @@ export const store = {
     for (const arr of Object.keys(desfazer.reg)) reinserir(state[arr], desfazer.reg[arr]);
     // Só devolve a lista «de fora» do que voltou; o que mudou de lá para cá em outras leis fica.
     const volta = (desfazer.reg.indicacoes || []).map(([, i]) => i.referencia);
-    if (desfazer.leiInteira && desfazer.leiFora && desfazer.leiFora[desfazer.leiInteira]) this._anotarLeiFora(desfazer.leiFora[desfazer.leiInteira]);
-    if (desfazer.leiInteira && (desfazer.leiRetirada || {})[desfazer.leiInteira]) this._anotarLeiFora(desfazer.leiRetirada[desfazer.leiInteira], [], "leiRetirada");
+    for (const n of desfazer.limpas || []) for (const k of ["leiFora", "leiRetirada"]) if ((desfazer[k] || {})[n]) this._anotarLeiFora(desfazer[k][n], [], k);
     this._anotarLeiFora([], volta);
     this._anotarLeiFora([], volta, "leiRetirada");
     commit();

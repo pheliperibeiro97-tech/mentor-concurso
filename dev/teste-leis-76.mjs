@@ -135,3 +135,21 @@ console.log("leis-76 recorte ok");
   assert.ok(performance.now() - t0 < 500, "texto sujo não pode travar");
 }
 console.log("leis-76 auditoria ok");
+
+// O edital REAL do escrevente, como sai do PDF, separado sem IA (auditoria externa, X1).
+{
+  const { readFileSync } = await import("node:fs");
+  const texto = readFileSync(new URL("./fixtures-edital/tjsp-escrevente.txt", import.meta.url), "utf8");
+  for (const porItem of [false, true]) {
+    const est = separarEdital(texto, { porItem });
+    const r = leisDoEdital({ disciplinas: est.map((d, i) => ({ id: "d" + i, nome: d.nome })), topicos: est.flatMap((d, i) => d.topicos.map((nome) => ({ disciplinaId: "d" + i, nome }))) });
+    const grupo = (g) => r.citadas.filter((l) => l.grupo === g).map((l) => l.nome);
+    assert.deepEqual(grupo("Legislação Interna"), ["Res. TJSP 850/2021", "Res. TJSP 963/2025", "LC 1.111/2010", "Regimento Interno TJSP", "NSCGJ"]);
+    assert.deepEqual(grupo("Direito Administrativo"), ["Lei 10.261/1968", "Lei 8.429/1992"]);
+    assert.deepEqual(grupo("Atualidades"), ["Lei 13.146/2015"]);
+    assert.equal(r.citadas.length, 14); assert.ok(r.citadas.every((l) => !l.aviso)); assert.equal(r.sugeridas.length, 0);
+    for (const n of ["Matemática", "Informática"]) assert.ok(est.some((d) => d.nome === n), n);
+    assert.ok(!est.some((d) => d.nome === "Geral"));
+  }
+}
+console.log("leis-76 edital real ok");
