@@ -100,7 +100,7 @@ export const TITULO_SOLTO = "\u0001";
 // Detecta os cabeçalhos de ESTRUTURA (Livro/Parte/Título/Capítulo/Seção/Subseção) no início da
 // linha e devolve: heads [{idx, nivel, rotulo, titulo}] em ordem, e snaps [{idx, path}] com a
 // trilha hierárquica vigente a cada cabeçalho (os níveis mais profundos zeram a cada novo bloco).
-function detectarEstrutura(texto) {
+function detectarEstrutura(texto, struck = null) {
   const NIV = { LIVRO: 1, PARTE: 1, TITULO: 2, CAPITULO: 3, SECAO: 4, SUBSECAO: 5 };
   const NOME = { LIVRO: "Livro", PARTE: "Parte", TITULO: "Título", CAPITULO: "Capítulo", SECAO: "Seção", SUBSECAO: "Subseção" };
   const semAcento = (s) => s.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -116,6 +116,8 @@ function detectarEstrutura(texto) {
   // "parte,"/"seção" minúsculos no meio de uma frase (que quebra no início de uma linha) geravam
   // cabeçalhos falsos — ex.: "parte, fato...;\nII - o" virava "Parte II o" e cortava a Parte Especial.
   const reKw = /^[ \t]*(LIVRO|PARTE|T[ÍI]TULO|CAP[ÍI]TULO|SUBSE[ÇC][ÃA]O|SE[ÇC][ÃA]O)\b[ \t]*(.*)/;
+  // Exceção: a linha que é SÓ «Seção I» / «Capítulo II» (a Constituição escreve assim), nunca no meio de frase.
+  const reKwMista = /^[ \t]*(T[íi]tulo|Cap[íi]tulo|Subse[çc][ãa]o|Se[çc][ãa]o)[ \t]+([IVXLC]+(?:-[A-Z])?)[ \t\r]*$/;
   const ehParada = (l) => l.startsWith(TITULO_SOLTO) || /^(LIVRO|PARTE|T[ÍI]TULO|CAP[ÍI]TULO|SUBSE[ÇC]|SE[ÇC]|Art(?:igo)?\.?\s)/i.test(l);
 
   // Scan LINHA-A-LINHA (o Planalto quebra "CAPÍTULO\nII-A" e nomes em várias linhas ALL CAPS,
@@ -127,7 +129,7 @@ function detectarEstrutura(texto) {
   for (let i = 0; i < linhas.length; i++) {
     // Título solto, sem «Capítulo»/«Seção» (Resolução 963, Normas da CGJ): a fonte o marca com TITULO_SOLTO.
     if (linhas[i].startsWith(TITULO_SOLTO)) { heads.push({ idx: off[i], nivel: 6, rotulo: bonito(linhas[i].slice(1).trim()), titulo: "" }); continue; }
-    const mk = linhas[i].match(reKw);
+    const mk = linhas[i].match(reKw) || linhas[i].match(reKwMista);
     if (!mk) continue;
     const kw = semAcento(mk[1]);
     const nivel = NIV[kw];
@@ -145,19 +147,28 @@ function detectarEstrutura(texto) {
         break;
       }
     }
+    if (!numero) { const o = resto.match(/^(PRIMEIRO|SEGUNDO|TERCEIRO|QUARTO|QUINTO|SEXTO)\b/); if (o) numero = o[0]; } // CTN: «LIVRO PRIMEIRO»
     if (!numero) continue;
     // Título: resto da linha do número após ele ("CAPÍTULO II - DOS CRIMES"), OU as linhas
     // seguintes em CAIXA ALTA (o nome pode quebrar em várias); pula linhas em branco e notas "(…)".
     let titulo = resto.slice(resto.indexOf(numero) + numero.length).replace(/^\s*[-–—:.]\s*/, "").trim();
     if (!titulo) {
       const partes = [];
-      for (let k = jNum + 1; k < linhas.length && k <= jNum + 10; k++) {
+      // Nome antigo tachado seguido do nome vigente (CF, Seção II do Cap. VII): vale só o vigente.
+      const riscada = (k) => !!struck && [...linhas[k]].every((c, x) => /\s/.test(c) || struck[off[k] + x]);
+      const viva = (de) => { for (let k = de; k < linhas.length && k <= jNum + 30; k++) { const t = linhas[k].trim(); if (!t || /^\(/.test(t)) continue; if (ehParada(t)) return false; if (!riscada(k)) return true; } return false; };
+      for (let k = jNum + 1; k < linhas.length && k <= jNum + 30; k++) {
         const t = linhas[k].trim();
         if (!t) continue;
         if (/^\(/.test(t)) { if (partes.length) break; else continue; } // nota antes do nome: pula; depois: encerra
         if (ehParada(t)) break;
+        if (!partes.length && riscada(k) && viva(k + 1)) continue;
         const temMinuscula = /[a-zà-ÿ]/.test(t);
-        if (!partes.length) { partes.push(t); if (temMinuscula) break; } // nome de 1 linha (misto) ou início ALL CAPS
+        // Nome misto partido no meio («…Contra os Princípios da» / «Administração Pública»): segue enquanto a linha pedir complemento.
+        const pede = partes.length > 0 && /[a-zà-ÿ]/.test(partes[partes.length - 1]) && /(?:\s|^)(?:d[aeo]s?|e|a|o|as|os|em|n[ao]s?|ao|aos|à|às|por|para|com|que|ou)$/.test(partes[partes.length - 1]);
+        if (pede) { partes.push(t); continue; }
+        if (partes.length && /[a-zà-ÿ]/.test(partes[partes.length - 1])) break;
+        if (!partes.length) { partes.push(t); } // nome de 1 linha (misto) ou início ALL CAPS
         else { if (temMinuscula) break; partes.push(t); } // continua só enquanto CAIXA ALTA
       }
       titulo = partes.join(" ");
@@ -343,7 +354,7 @@ export function parsearLeiTexto(texto, struck, norma = null) {
   marks = [...sequenciaDosArtigos(marks.filter((k) => k.idx < adctIdx)), ...sequenciaDosArtigos(marks.filter((k) => k.idx >= adctIdx))];
 
   // Estrutura hierárquica: cada artigo herda a trilha (Livro/…/Seção) vigente na sua posição.
-  const estrut = detectarEstrutura(texto);
+  const estrut = detectarEstrutura(texto, struck);
   const estruturaEm = (idx) => {
     if (idx >= adctIdx) return transitorias ? [{ nivel: 2, rotulo: "Disposições Transitórias", titulo: "" }] : []; // ADCT recomeça — a estrutura do corpo principal não vale ali
     let best = null;
@@ -400,8 +411,8 @@ export function selecionarArtigos(artigos, spec, { estrito = false } = {}) {
     const t = tok.replace(/\bart(?:igos?)?\.?/gi, "").replace(/\s+a\s+/gi, "-").replace(/\s+/g, "").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
     const ml = t.match(/^(\d+)[ºo°]?-([A-Za-z])$/);
     if (ml) { exatos.add(`${ml[1]}-${ml[2].toUpperCase()}`); continue; }
-    const mr = t.match(/^(\d+)-(\d+)$/);
-    if (mr) { faixas.push([+mr[1], +mr[2]]); continue; }
+    const mr = t.match(/^(\d+)[ºo°]?(?:-([A-Za-z]))?-(\d+)[ºo°]?(?:-([A-Za-z]))?$/);
+    if (mr) { faixas.push([+mr[1], +mr[3], (mr[2] || "").toUpperCase(), (mr[4] || "").toUpperCase()]); continue; }
     const mn = t.match(/(\d+)/);
     if (mn && estrito) exatos.add(mn[1]);
     else if (mn) faixas.push([+mn[1], +mn[1]]);
@@ -413,7 +424,7 @@ export function selecionarArtigos(artigos, spec, { estrito = false } = {}) {
     const n = numeroDoArtigo(a.referencia);
     if (n == null) return false;
     const l = letraDe(a.referencia);
-    return exatos.has(l ? `${n}-${l}` : String(n)) || faixas.some(([lo, hi]) => n >= lo && n <= hi); });
+    return exatos.has(l ? `${n}-${l}` : String(n)) || faixas.some(([lo, hi, li, lf]) => n >= lo && n <= hi && !(li && n === lo && (l || "") < li) && !(lf && n === hi && (l || "") > lf)); });
 }
 
 // Catálogo de leis mais cobradas (nome curto + URL oficial). Fica atrás do botão "Importar lei".
@@ -441,12 +452,12 @@ export const CATALOGO_LEIS = [
   { nome: "NSCGJ", titulo: "Normas da Corregedoria Geral da Justiça (Tomo I)", url: "https://www.tjsp.jus.br/Corregedoria/Comunicados/NormasJudiciais" },
 ];
 
-// LEIS DO EDITAL: um recorte pronto por concurso, cada lei separada. Capacidade genérica: outro concurso é
-// outra entrada nesta lista. `artigos`: o intervalo cobrado (vazio = a lei inteira); `partes`: o recorte por
-// capítulo e seção, para norma citada assim (as Normas da CGJ); `disc`: acha a disciplina do aluno pelo nome.
+// LISTAS PRONTAS: para quem ainda não cadastrou o edital. O normal é a lista sair do edital do aluno
+// (leis-edital.js); aqui, um recorte por concurso, cada lei separada. `artigos`: o intervalo cobrado (vazio = a lei inteira); `partes`: o recorte por
+// divisão (nível da estrutura: 2 título, 3 capítulo, 4 seção, 5 subseção), para norma citada assim; `disc`: acha a disciplina do aluno pelo nome.
 export const EDITAIS_LEIS = [
   {
-    id: "tjsp", nome: "Edital do TJSP",
+    id: "tjsp", nome: "Escrevente do TJSP",
     leis: [
       { nome: "CP", grupo: "Direito Penal", disc: /^(?!.*process).*penal/, artigos: "293-305, 307, 308, 311-A, 312-317, 319-333, 336, 337, 339-347, 357, 359" },
       { nome: "CPP", grupo: "Direito Processual Penal", disc: /process.*penal/, artigos: "251-258, 261-267, 274, 351-372, 394-497, 531-538, 541-548, 574-667" },
@@ -462,10 +473,10 @@ export const EDITAIS_LEIS = [
       { nome: "Regimento Interno TJSP", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/ },
       { nome: "NSCGJ", grupo: "Legislação Interna", disc: /interna|corregedoria|regimento/, resumo: "Cap. II, Seção I; Cap. III, Seções I, II, V a XIX (na VIII, só as subseções I a III); Cap. XI, Seções I a VII",
         partes: [
-          { cap: "II", secoes: ["I"], sub: ["I", "II"] },
-          { cap: "III", secoes: ["I", "II", "V", "VI", "VII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX"] },
-          { cap: "III", secoes: ["VIII"], sub: ["I", "II", "III"] },
-          { cap: "XI", secoes: ["I", "II", "III", "IV", "V", "VI", "VII"] },
+          { 3: ["II"], 4: ["I"], 5: ["I", "II"] },
+          { 3: ["III"], 4: ["I", "II", "V", "VI", "VII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX"] },
+          { 3: ["III"], 4: ["VIII"], 5: ["I", "II", "III"] },
+          { 3: ["XI"], 4: ["I", "II", "III", "IV", "V", "VI", "VII"] },
         ] },
       { nome: "Lei 13.146/2015", grupo: "Atualidades", disc: /atualidades|defici[eê]ncia|inclus/, artigos: "1-13, 34-38" },
     ],
@@ -473,14 +484,17 @@ export const EDITAIS_LEIS = [
 ];
 
 // Só o que o edital cobra desta lei. Sem recorte, a lei inteira.
+// «Livro Segundo» (CTN) e «Livro II» são o mesmo; a comparação é por uma forma só.
+const ORDINAIS = { primeiro: "I", segundo: "II", terceiro: "III", quarto: "IV", quinto: "V", sexto: "VI" };
+const umaForma = (r) => String(r).replace(/^Livro (\S+)$/i, (m, o) => "Livro " + (ORDINAIS[o.toLowerCase()] || o));
+// Divisões que o edital pede e que o texto da lei não tem com esse nome (para avisar, nunca calar).
+export const partesSemArtigo = (artigos, lei) => ((lei && lei.partes) || []).filter((p) => !recortarEdital(artigos, { partes: [p] }).length);
 export function recortarEdital(artigos, lei) {
-  if (lei && lei.partes) {
-    const rot = (a, nivel) => { const n = (a.estrutura || []).find((x) => x.nivel === nivel); return n ? n.rotulo.replace(/^\S+\s+/, "") : null; };
-    return artigos.filter((a) => lei.partes.some((p) => {
-      if (rot(a, 3) !== p.cap || !p.secoes.includes(rot(a, 4))) return false;
-      const s = rot(a, 5);
-      return !p.sub || !s || p.sub.includes(s); // artigo da seção antes da primeira subseção: entra
-    }));
+  if (!lei || (!lei.partes && !lei.artigos)) return artigos.slice();
+  const dentro = new Set(lei.artigos ? selecionarArtigos(artigos, lei.artigos, { estrito: true }) : []);
+  if (lei.partes) for (const a of artigos) {
+    const rot = (n) => { const x = (a.estrutura || []).find((e) => e.nivel === n); return x ? (n === 1 ? umaForma(x.rotulo) : x.rotulo.replace(/^\S+\s+/, "")) : null; };
+    if (lei.partes.some((p) => Object.keys(p).every((n) => { const r = rot(+n); return r == null ? +n === 5 : p[n].includes(r); }))) dentro.add(a); // sem subseção: é o começo da seção, entra
   }
-  return selecionarArtigos(artigos, (lei && lei.artigos) || "", { estrito: true });
+  return artigos.filter((a) => dentro.has(a));
 }

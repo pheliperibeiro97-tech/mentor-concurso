@@ -21,6 +21,9 @@ const fonte = (u, pedidos) => {
   if (/l13105/.test(u)) return { body: lei(1072) };
   if (/l12153/.test(u)) return { status: 503, body: "" };
   if (/find\/196070/.test(u)) return { json: { nuNorma: 850, nuAno: 2021, deNormaHtml: "<p>Compilada</p><p>CAPÍTULO I</p><p>DO TELETRABALHO</p><p>Art. 1º. Entende-se por teletrabalho.</p><p>DAS DISPOSIÇÕES FINAIS</p><p>Art. 2º. Vigora hoje.</p><p>Original</p><p>Art. 1º. Texto antigo.</p>" } };
+  if (/l11340/.test(u)) return { body: lei(46).replace("LEI DE TESTE", "LEI Nº 11.340, DE 7 DE AGOSTO DE 2006.") };
+  if (/l8245compilado/.test(u)) return { body: lei(90).replace("LEI DE TESTE", "LEI Nº 8.245, DE 18 DE OUTUBRO DE 1991") };
+  if (/l8245\.htm/.test(u)) return { body: lei(10).replace("LEI DE TESTE", "LEI Nº 9.999, DE 1 DE MARÇO DE 1999") };
   return { body: lei(400) };
 };
 const esperar = (p, ms) => p.waitForTimeout(ms);
@@ -41,9 +44,35 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   const foto = async (nome) => { if (SAIDA) await p.screenshot({ path: path.join(SAIDA, `${cfg.n}-${nome}.png`) }); };
   await p.evaluate(() => window.app.navigate("leiseca")); await esperar(p, 900);
   const importar = async () => { await p.locator('[data-action="importar"], [data-action="importar-lei"]').first().click(); await esperar(p, 500); };
+  // Edital de magistratura (genérico): a lista sai do que o ALUNO cadastrou, não de um concurso fixo.
+  await p.evaluate(() => {
+    const st = window.app.store, d = (n) => st.get().disciplinas.find((x) => x.nome === n).id;
+    st.addTopico(d("Direito Penal"), "Lei Maria da Penha (Lei nº 11.340/2006), artigos 1º a 7º e 22", true);
+    st.addTopico(d("Direito Civil"), "Locação: Lei nº 8.245, de 18 de outubro de 1991", true);
+    const amb = st.addDisciplina("Direito Ambiental", true); st.addTopico(amb.id, "Política estadual: Lei Estadual nº 9.509/97, arts. 1 a 3", true);
+    st.setConfig({});
+  });
   await importar();
+  const nomesL = () => p.locator(".le-linha .le-nome").evaluateAll((x) => x.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
+  const meus = await nomesL(), secoes = await p.locator(".le-grupo-h").allTextContents();
+  ok(T("a lista sai do edital do aluno"), meus.some((x) => /Maria da Penha/.test(x)) && meus.some((x) => /Inquilinato/.test(x)) && !meus.some((x) => /Regimento|Corregedoria|10\.261/.test(x)), meus.join(" | "));
+  ok(T("códigos não citados ficam à parte, como sugestão"), secoes.at(-1) === "Sugeridas pelas disciplinas" && await p.locator(".le-grupo").last().locator(".le-linha").count() === 4, secoes.join(" | "));
+  ok(T("o botão geral conta só as citadas que têm fonte"), /Trazer as 2 que faltam/.test(await p.locator('[data-action="le-todas"]').textContent()));
+  await foto("meu-edital");
+  await p.locator('[data-action="le-todas"]').click();
+  await p.waitForFunction(() => { const c = window.app.store.contarArtigosPorNorma(); return c.get("Lei 11.340/2006") && c.get("Lei 8.245/1991"); }, null, { timeout: 30000 }).catch(() => {});
+  const mp = await arts(p, "Lei 11.340/2006"), inq = await arts(p, "Lei 8.245/1991");
+  ok(T("lei fora do catálogo: acha o endereço, confere que é ela e traz o recorte"), mp.length === 8 && mp.includes("Art. 22") && inq.length === 90, `${mp.length} ${inq.length}`);
+  ok(T("página de OUTRA lei no primeiro endereço é recusada"), pedidos.some((u) => /l8245\.htm/.test(u)) && pedidos.some((u) => /l8245compilado\.htm/.test(u)));
+  const discOk = await p.evaluate(() => { const s = window.app.store.get(); const i = s.indicacoes.find((x) => /11\.340/.test(x.referencia)); return (s.disciplinas.find((d) => d.id === i.disciplinaId) || {}).nome; });
+  ok(T("entra na disciplina que a cita"), discOk === "Direito Penal", String(discOk));
+  await p.locator('[data-action="le-colar"]').click(); await esperar(p, 300);
+  ok(T("lei estadual sem fonte: leva ao colar com nome e artigos prontos"), await p.locator("#imp-norma").inputValue() === "Lei 9.509/1997" && await p.locator("#imp-intervalo").inputValue() === "1-3");
+  await foto("colar");
+  await p.locator('[data-imp-aba="edital"]').click(); await esperar(p, 200);
+  await p.locator('[data-action="le-lista"][data-v="tjsp"]').click(); await esperar(p, 200);
   const linhas = await p.locator(".le-linha").count();
-  ok(T("Importar abre em «Do edital», uma linha por lei"), linhas === 14 && await p.locator('[data-imp-aba="edital"].on').count() === 1, String(linhas));
+  ok(T("lista pronta do escrevente, uma linha por lei"), linhas === 14 && await p.locator('[data-imp-aba="edital"].on').count() === 1, String(linhas));
   await foto("edital");
   const vaza = await p.evaluate(() => { const c = document.querySelector(".mm-corpo"); return c.scrollWidth - c.clientWidth; });
   ok(T("sem rolagem lateral na janela"), vaza <= 1, String(vaza));

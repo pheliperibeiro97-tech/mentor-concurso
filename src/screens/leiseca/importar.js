@@ -8,6 +8,7 @@ import { esc } from "../../util.js";
 import { novoPv, pvHTML, pvTexto, pvAcoes, pvIncluidos, pvSalvarEdicao, pvOpcoesHTML, pvValorOpcao } from "../../revisao-lote.js";
 import { icone } from "../../icones.js";
 import { CATALOGO_LEIS, EDITAIS_LEIS } from "../../legis.js";
+import { resumoPartes, leisDoEdital, enderecosDaLei, tituloDaLei } from "../../leis-edital.js";
 import { rotulos } from "./estado.js";
 import { normaDeRef, corLei } from "./leitor.js";
 import { CATEGORIAS_JURIS, datalistTribunais, tribunalPickerHTML, categoriaPickerHTML, topicoOptions, bindCascata, ligarTribunalPicker, ligarCategoriaPicker, sincronizarTribPicker } from "./pickers.js";
@@ -323,7 +324,10 @@ function adNovidades(store) {
 // Nada de OCR nem IA adivinhando a letra — só parsing do texto oficial.
 export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
   const { store } = app;
-  // F76: «Do edital» vem primeiro — as leis que o concurso cobra, cada uma separada e já no recorte.
+  // F76: «Do edital» vem primeiro: as leis que o edital CADASTRADO no concurso cita, cada uma separada e já no recorte.
+  // Sem edital cadastrado, o aluno pode usar uma lista pronta (EDITAIS_LEIS).
+  const meu = leisDoEdital(store.get());
+  const temMeu = meu.citadas.length + meu.sugeridas.length > 0;
   // Abas (02/12/2026, auditorias): «Outras leis» (catálogo ou link; busca automática em todo
   // aparelho — desktop pelo Tauri, web pela função /v1/fontes) e «Colar o texto».
   // `buscaInicial` (entrada única do Hoje): pré-escolhe a lei do catálogo que casar com o texto.
@@ -347,7 +351,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
   })();
   const estado = {
     etapa: "form", processando: false, msg: "", aba: buscaInicial ? "planalto" : "edital",
-    edital: EDITAIS_LEIS[0], recorte: true, linha: {}, fila: null, fechada: false,
+    lista: temMeu ? "meu" : "", recorte: true, linha: {}, fila: null, fechada: false,
     norma: "", artigos: [], revogados: 0, decis: {},
     form: { catalogo: "", url: achada ? achada.url : "", norma: achada ? achada.nome : "", html: "", intervalo: "", disciplinaId: "", comMeta: false },
   };
@@ -361,7 +365,8 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     const abas = `<div class="seg mb-abas" role="group" aria-label="De onde vem a lei">${b("edital", "Do edital")}${b("planalto", "Outras leis")}${b("colar", "Colar o texto")}</div>`;
     if (estado.aba === "edital") return `<div class="card form-leiseca">${abas}${editalHTML()}</div>`;
     const corpoAba = estado.aba === "colar"
-      ? `<label class="mb-campo">Texto ou HTML da página oficial (Ctrl+A, Ctrl+C na página do Planalto)
+      ? `<label class="mb-campo">Nome da lei (opcional)<input id="imp-norma" value="${esc(estado.form.norma)}" placeholder="ex.: Lei 9.509/1997" autocomplete="off" /></label>
+        <label class="mb-campo">Texto ou HTML da página oficial (Ctrl+A, Ctrl+C na página do Planalto)
           <textarea id="imp-html" rows="7" placeholder="Art. 1º …">${esc(estado.form.html)}</textarea></label>`
       : `<label class="mb-campo">Lei mais cobrada (catálogo)<select id="imp-cat">${opcCat}</select></label>
         <label class="mb-campo">Ou o link da página oficial<input id="imp-url" value="${esc(estado.form.url)}" placeholder="https://www.planalto.gov.br/…" /></label>`;
@@ -385,12 +390,26 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
   };
 
   // Aba «Do edital»: uma linha por lei, com o que o edital cobra, o que já está no acervo e o botão de trazer.
-  const leisEdital = () => estado.edital.leis.map((l) => ({ ...l, cat: CATALOGO_LEIS.find((c) => c.nome === l.nome) })).filter((l) => l.cat);
+  const pronta = () => EDITAIS_LEIS.find((e) => e.id === estado.lista);
+  const leisEdital = () => {
+    const base = estado.lista === "meu" ? [...meu.citadas, ...meu.sugeridas.map((l) => ({ ...l, sugerida: true }))] : pronta() ? pronta().leis : [];
+    return base.map((l) => ({ ...l, titulo: l.titulo || tituloDaLei(l.nome) || l.nome, url: (CATALOGO_LEIS.find((c) => c.nome === l.nome) || {}).url || null, semFonte: !!l.local && !CATALOGO_LEIS.some((c) => c.nome === l.nome) || !enderecosDaLei(l.nome).length }));
+  };
   const temRecorte = (l) => !!(l.artigos || l.partes);
+  // As que faltam, para o botão geral: as citadas; se o edital não cita nenhuma, as sugeridas.
+  const queFaltam = () => {
+    const tem = store.contarArtigosPorNorma(), leis = leisEdital().filter((l) => !l.semFonte && !tem.get(l.nome)), citadas = leis.filter((l) => !l.sugerida);
+    return leisEdital().some((l) => !l.sugerida) ? citadas : leis;
+  };
+  const seletorListaHTML = () => {
+    const op = [...(temMeu ? [["meu", "Do meu edital"]] : []), ...EDITAIS_LEIS.map((e) => [e.id, e.nome])];
+    return `<div class="le-fonte"><span class="muted small">Lista</span><div class="seg le-seg" role="group" aria-label="De onde sai a lista de leis">${op.map(([v, r]) => `<button type="button" data-action="le-lista" data-v="${v}" class="${estado.lista === v ? "on" : ""}" aria-pressed="${estado.lista === v}" ${estado.fila ? "disabled" : ""}>${esc(r)}</button>`).join("")}</div></div>`;
+  };
   const editalHTML = () => {
+    if (!estado.lista) return `<div class="le-vazio"><b>Este concurso ainda não tem edital com leis</b><p class="muted small">Cadastre as disciplinas e os tópicos em Edital: as leis citadas lá aparecem aqui, com os artigos cobrados. Ou comece por uma lista pronta.</p></div>${seletorListaHTML()}`;
     const tem = store.contarArtigosPorNorma();
     const leis = leisEdital();
-    const faltam = leis.filter((l) => !tem.get(l.nome));
+    const faltam = queFaltam();
     const ocupado = !!estado.fila;
     const linha = (l) => {
       const n = tem.get(l.nome) || 0, s = estado.linha[l.nome] || {};
@@ -398,25 +417,26 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
       const sit = s.fase === "indo" ? `<span class="le-sit is-indo"><span class="mini-spin"></span> ${esc(s.txt || "Buscando no site oficial…")}</span>`
         : s.fase === "espera" ? `<span class="le-sit">Na fila</span>`
         : s.fase === "erro" ? `<span class="le-sit is-erro">${esc(s.txt)}</span>`
+        : l.semFonte && !n ? `<span class="le-sit">Sem busca automática para esta norma: traga pelo texto.</span>`
         : n ? `<span class="le-sit is-ok">${icone("check")} ${plural(n, "artigo no acervo", "artigos no acervo")}${s.txt ? ` · ${esc(s.txt)}` : ""}</span>` : "";
-      const acao = s.fase === "indo" || s.fase === "espera" ? "" : n && s.fase !== "erro"
-        ? `<button type="button" class="btn btn-ghost btn-sm" data-action="le-trazer" data-nome="${esc(l.nome)}" ${ocupado ? "disabled" : ""} data-tip="Busca na fonte oficial e traz só os artigos que faltam. Os seus ficam como estão." aria-label="Completar ${esc(l.cat.titulo)}">Completar</button>`
-        : `<button type="button" class="btn btn-soft btn-sm" data-action="le-trazer" data-nome="${esc(l.nome)}" ${ocupado ? "disabled" : ""} aria-label="${s.fase === "erro" ? "Tentar de novo" : "Trazer"} ${esc(l.cat.titulo)}">${s.fase === "erro" ? "Tentar de novo" : "Trazer"}</button>`;
+      const acao = s.fase === "indo" || s.fase === "espera" ? "" : l.semFonte ? (n ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-action="le-colar" data-nome="${esc(l.nome)}" ${ocupado ? "disabled" : ""}>Colar o texto</button>`) : n && s.fase !== "erro"
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-action="le-trazer" data-nome="${esc(l.nome)}" ${ocupado ? "disabled" : ""} data-tip="Busca na fonte oficial e traz só os artigos que faltam. Os seus ficam como estão." aria-label="Completar ${esc(l.titulo)}">Completar</button>`
+        : `<button type="button" class="btn btn-soft btn-sm" data-action="le-trazer" data-nome="${esc(l.nome)}" ${ocupado ? "disabled" : ""} aria-label="${s.fase === "erro" ? "Tentar de novo" : "Trazer"} ${esc(l.titulo)}">${s.fase === "erro" ? "Tentar de novo" : "Trazer"}</button>`;
       return `<li class="le-linha" style="--lc:${corLei(l.nome)}">
-        <div class="le-txt"><b class="le-nome">${esc(l.cat.titulo)} ${/^Regimento/.test(l.nome) ? "" : `<span class="le-sigla">${esc(l.nome)}</span>`}</b>
+        <div class="le-txt"><b class="le-nome">${esc(l.titulo)} ${/^Regimento/.test(l.nome) || l.titulo === l.nome ? "" : `<span class="le-sigla">${esc(l.nome)}</span>`}</b>
           <span class="le-cobra">${esc(cobra)}</span>${sit}</div>
         <div class="le-acao">${acao}</div></li>`;
     };
     const grupos = [];
-    for (const l of leis) { let g = grupos.find((x) => x.g === l.grupo); if (!g) grupos.push((g = { g: l.grupo, l: [] })); g.l.push(l); }
+    for (const l of leis) { const nomeG = l.sugerida ? "Sugeridas pelas disciplinas" : l.grupo; let g = grupos.find((x) => x.g === nomeG); if (!g) grupos.push((g = { g: nomeG, sug: l.sugerida, l: [] })); g.l.push(l); }
     const seg = (v, rot) => `<button type="button" data-action="le-recorte" data-v="${v}" class="${String(estado.recorte) === v ? "on" : ""}" aria-pressed="${String(estado.recorte) === v}" ${ocupado ? "disabled" : ""}>${rot}</button>`;
-    return `<div class="le-topo">
-        <div class="seg le-seg" role="group" aria-label="Quanto trazer de cada lei">${seg("true", "Só o que o edital cobra")}${seg("false", "Lei inteira")}</div>
+    return `${seletorListaHTML()}<div class="le-topo">
+        ${leis.some(temRecorte) ? `<div class="seg le-seg" role="group" aria-label="Quanto trazer de cada lei">${seg("true", "Só o que o edital cobra")}${seg("false", "Lei inteira")}</div>` : `<span></span>`}
         ${ocupado ? `<button type="button" class="btn btn-ghost btn-sm" data-action="le-parar" ${estado.fila.parar ? "disabled" : ""}>${estado.fila.parar ? "Parando…" : "Parar"}</button>`
           : faltam.length > 1 ? `<button type="button" class="btn btn-primary btn-sm" data-action="le-todas">${icone("download")} Trazer as ${faltam.length} que faltam</button>` : ""}
       </div>
-      <p class="muted small u-m-0">${esc(estado.edital.nome)}. Cada lei entra separada em Minhas leis, com a <b>letra exata</b> da fonte oficial.</p>
-      ${grupos.map((g) => `<section class="le-grupo"><h4 class="le-grupo-h">${esc(g.g)}</h4><ul class="le-lista">${g.l.map(linha).join("")}</ul></section>`).join("")}`;
+      <p class="muted small u-m-0">${estado.lista === "meu" ? "Leis citadas no edital que você cadastrou neste concurso." : `Lista pronta: ${esc(pronta().nome)}. Confira com o seu edital.`} Cada lei entra separada em Minhas leis, com a <b>letra exata</b> da fonte oficial.</p>
+      ${grupos.map((g) => `<section class="le-grupo"><h4 class="le-grupo-h">${esc(g.g)}</h4>${g.sug ? `<p class="muted small le-sug">O edital não cita a lei nestas disciplinas; estas são as básicas de cada uma.</p>` : ""}<ul class="le-lista">${g.l.map(linha).join("")}</ul></section>`).join("")}`;
   };
   // Traz as leis pedidas, uma por vez. O que já está no acervo nunca é tocado.
   const trazerDoEdital = async (nomes, rerender) => {
@@ -427,17 +447,17 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
       if (fila.parar || estado.fechada) { delete estado.linha[nome]; continue; }
       const l = leisEdital().find((x) => x.nome === nome);
       estado.linha[nome] = { fase: "indo" }; rerender();
-      const disc = l.disc && store.get().disciplinas.find((d) => l.disc.test(norm(d.nome)));
+      const disc = l.disciplinaId ? { id: l.disciplinaId } : l.disc && store.get().disciplinas.find((d) => l.disc.test(norm(d.nome)));
       try {
         const r = await store.trazerLei({
-          url: l.cat.url, norma: l.nome, edital: estado.recorte && temRecorte(l) ? l : null, disciplinaId: disc ? disc.id : null,
+          url: l.url, norma: l.nome, edital: estado.recorte && temRecorte(l) ? l : null, disciplinaId: disc ? disc.id : null,
           onProgresso: (i, n) => { estado.linha[nome] = { fase: "indo", txt: `Lendo a página ${i} de ${n}…` }; if (!estado.fechada) rerender(); },
         });
-        estado.linha[nome] = { txt: r.n ? "" : "nada a completar" };
+        estado.linha[nome] = { txt: r.semRecorte ? "o recorte do edital não aparece neste texto: veio a lei inteira" : r.naoAchadas.length ? `confira, não achei no texto: ${resumoPartes(r.naoAchadas)}` : r.n ? "" : "nada a completar" };
         total += r.n; ids.push(...r.ids); if (r.n) leisOk++;
       } catch (e) {
         console.error("[leis-do-edital]", nome, e);
-        erros.push(l.cat.titulo);
+        erros.push(l.titulo);
         estado.linha[nome] = { fase: "erro", txt: (e && e.message) || "Não consegui buscar agora." };
       }
     }
@@ -465,6 +485,8 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     if (u) estado.form.url = u.value.trim();
     if (h) estado.form.html = h.value;
     const iv = corpo.querySelector("#imp-intervalo"), di = corpo.querySelector("#imp-disc");
+    const nm = corpo.querySelector("#imp-norma");
+    if (nm) estado.form.norma = nm.value.trim();
     if (iv) estado.form.intervalo = iv.value.trim();
     if (di) estado.form.disciplinaId = di.value || "";
   };
@@ -477,7 +499,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
       const st = store.get();
       corpo.closest(".mm-modal")?.classList.toggle("mm-modal--pv", estado.etapa === "preview");
       corpo.innerHTML = estado.etapa === "preview" ? previewHTML() : formHTML(st);
-      corpo.querySelectorAll("[data-imp-aba]").forEach((b) => b.addEventListener("click", () => { lerForm(corpo); estado.aba = b.dataset.impAba; estado.msg = ""; rerender(); }));
+      corpo.querySelectorAll("[data-imp-aba]").forEach((b) => b.addEventListener("click", () => { lerForm(corpo); if (estado.aba === "colar" && b.dataset.impAba !== "colar") { estado.form.norma = (CATALOGO_LEIS.find((c) => c.url === estado.form.url) || {}).nome || ""; estado.form.intervalo = ""; } estado.aba = b.dataset.impAba; estado.msg = ""; rerender(); }));
       // Catálogo → preenche URL (o listener é recriado a cada render, no elemento novo).
       corpo.querySelector("#imp-cat")?.addEventListener("change", (e) => {
         estado.form.url = e.target.value || "";
@@ -489,7 +511,9 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     handlers: ({ rerender, fechar, corpo }) => ({
       "le-recorte": (el) => { estado.recorte = el.dataset.v === "true"; rerender(); },
       "le-trazer": (el) => { if (!estado.fila) trazerDoEdital([el.dataset.nome], vivo(corpo, rerender)); },
-      "le-todas": () => { if (estado.fila) return; const tem = store.contarArtigosPorNorma(); trazerDoEdital(leisEdital().filter((l) => !tem.get(l.nome)).map((l) => l.nome), vivo(corpo, rerender)); },
+      "le-todas": () => { if (estado.fila) return; trazerDoEdital(queFaltam().map((l) => l.nome), vivo(corpo, rerender)); },
+      "le-lista": (el) => { if (estado.fila) return; estado.lista = el.dataset.v; estado.linha = {}; rerender(); },
+      "le-colar": (el) => { estado.aba = "colar"; estado.form.norma = el.dataset.nome; const l = leisEdital().find((x) => x.nome === el.dataset.nome); estado.form.disciplinaId = (l && l.disciplinaId) || ""; estado.form.intervalo = (l && estado.recorte && l.artigos) || ""; estado.msg = ""; rerender(); },
       "le-parar": () => { if (estado.fila) { estado.fila.parar = true; rerender(); } },
       ...pvAcoes({ get: () => (estado.etapa === "preview" && estado.pv ? { itens: estado.artigos, pv: estado.pv, ad: adLeiDo() } : null), rerender, corpo }),
       // Revogado: Excluir (= de fora) | Manter riscado | Está vigente.

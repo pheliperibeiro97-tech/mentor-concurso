@@ -7,6 +7,7 @@
 //  - Regimento Interno e Normas da CGJ: PDF, com notas de rodapé e texto quebrado em linhas.
 import { buscarFonteOficial } from "./fonte-oficial.js";
 import { parsearLeiHTML, parsearLeiTexto, TITULO_SOLTO, CATALOGO_LEIS } from "./legis.js";
+import { enderecosDaLei } from "./leis-edital.js";
 
 const falha = (msg, code, causa) => Object.assign(new Error(msg), { code, cause: causa });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,6 +124,22 @@ export function linkDasNormas(html) {
   const as = [...new DOMParser().parseFromString(String(html || ""), "text/html").querySelectorAll("a[href]")];
   const a = as.find((x) => /TOMO\s+I\b/i.test(x.textContent) && /atualizado/i.test(x.textContent) && !/tachad|anotad|vigorou/i.test(x.textContent));
   return a ? a.getAttribute("href") : null;
+}
+
+// Lei federal fora do catálogo: experimenta os endereços prováveis, um de cada vez, e só aceita a página que diz ser
+// daquela lei (número e ano no cabeçalho). Devolve também o endereço que valeu.
+export async function acharLeiFederal(nome) {
+  const [, , num, ano] = nome.match(/^(Lei|LC|DL) ([\d.]+)\/(\d{4})$/) || [];
+  const re = new RegExp(`N\\s*[.ºo°]*\\s*${String(num).replace(/\D/g, "").replace(/\B(?=(\d{3})+$)/g, "\\.?")}\\b[\\s\\S]{0,60}?\\b${ano}(?!\\d)`, "i");
+  let erro = null;
+  for (const url of enderecosDaLei(nome)) {
+    try {
+      const doc = new DOMParser().parseFromString(decodificar(await baixar(url)), "text/html");
+      const txt = doc.body.textContent.replace(/\s+/g, " ");
+      if (re.test(txt.slice(0, 4000)) && /Art(?:igo)?\.? ?1/i.test(txt)) return url;
+    } catch (e) { if (e.code !== "HTTP" || !/404/.test(e.message)) { erro = e; break; } }
+  }
+  throw erro || falha("Não achei esta lei no site do Planalto. Cole o texto na outra aba.", "FORMATO");
 }
 
 export async function buscarLeiOficial(url, { norma, onProgresso } = {}) {

@@ -92,7 +92,11 @@ export function separarEdital(texto, { porItem = false } = {}) {
   };
 
   // Cabeçalho INLINE: "DIREITO CONSTITUCIONAL: <tópicos…>" (nome em MAIÚSCULAS antes do ":").
+  // Também NUMERADO («1. DIREITO PENAL: Código Penal, artigos…», edital do TJSP), mas só com nome de matéria
+  // conhecido: «1. CONSTITUIÇÃO: conceito» é item, não disciplina.
+  const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
   const cabecalhoInline = (l) => {
+    l = l.replace(MATERIA_NUM, "");
     const m = l.match(/^\s*((?:BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*)?[A-ZÀ-Ÿ][A-ZÀ-Ÿ0-9º°\s.\-\/]{2,60}?)\s*:\s*(.*)$/);
     if (!m) return null;
     const nome = m[1].replace(/^BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*/i, "").trim();
@@ -125,6 +129,8 @@ export function separarEdital(texto, { porItem = false } = {}) {
   const juntadas = [];
   let acumulando = false;
   for (const l of linhas) {
+    // «…; e Título» / «III – Capítulo VII»: o romano completa a linha de cima, não abre item.
+    if (juntadas.length && /^[IVXLCDM]/.test(l) && /(?:^|\s)(?:t[íi]tulos?|cap[íi]tulos?|se[çc](?:ão|ões)|livros?)$/i.test(juntadas[juntadas.length - 1])) { juntadas[juntadas.length - 1] += " " + l; continue; }
     if (abreItem(l)) { juntadas.push(l.replace(/\.$/, ". ")); acumulando = true; continue; }
     // A parada usa o MESMO teste da abertura: com um `^\d{1,3}[.)]` frouxo, a citação legal
     // "5.903/2006, …" interrompia a colagem e virava um tópico solto começando em "903/2006".
@@ -151,6 +157,8 @@ export function separarEdital(texto, { porItem = false } = {}) {
   // "art. 5º" —, então deve recolar no tópico anterior em vez de virar um tópico solto.
   const ehContinuacao = (seg) => {
     const s = seg.trim();
+    // «574 a 667 e Lei 9.099…» e «e Título III…» seguem a lista, por mais texto que tenham.
+    if (/^\d{1,4}[ºo°]?\s+(?:a|ao|e)\s+\d/.test(s) || /^e\s/.test(s)) return true;
     // dígito, OU marcador de dispositivo (art./§/inciso/lei/título/cap/seção/tomo) seguido de
     // número, OU algarismo romano ISOLADO (\b evita casar a 1ª letra de palavras como
     // "Licitações"/"Vícios"). Combinado com POUCAS letras (fragmento, não um conceito novo).
@@ -195,7 +203,8 @@ export function separarEdital(texto, { porItem = false } = {}) {
     // A captura preserva o número: no modo POR ITEM ele volta como prefixo "(N)", porque num
     // edital de magistratura o item numerado é o PONTO sorteado na prova oral (art. 65 da
     // Resolução CNJ 75/2009) — perder a numeração custa caro.
-    const partes = txt.split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/);
+    // O «)» que fecha um parêntese não é numeração: «(artigos 3º ao 19) e…» perdia o 19.
+    const partes = txt.replace(/\([^()]*\)/g, (p) => p.slice(0, -1) + "\u0001").split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/).map((p) => p.replace(/\u0001/g, ")"));
     const blocos = [];
     for (let i = 0; i < partes.length; i++) {
       // partes[0] é o trecho antes do 1º número (sem numeração); depois vêm pares (nº, texto).

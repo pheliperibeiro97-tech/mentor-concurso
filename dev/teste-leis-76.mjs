@@ -25,3 +25,69 @@ const txt = textoDaLeiEmPdf([
 assert.equal(txt.split("\n").slice(0, 3).join("|"), "CAPÍTULO I|Das disposições gerais e finais|Art. 1º O serviço é público e gratuito.");
 assert.ok(!/Prov\. CGJ|Aprova|\n12$/.test(txt));
 console.log("leis-76 ok");
+
+// As leis saem do edital do ALUNO (disciplinas e tópicos do concurso ativo), em qualquer concurso.
+const { leisDoEdital, enderecosDaLei } = await import("../src/leis-edital.js");
+const { separarEdital } = await import("../src/ia.js");
+const doTexto = (texto, concurso) => {
+  const est = separarEdital(texto);
+  return leisDoEdital({ concurso, disciplinas: est.map((d, i) => ({ id: "d" + i, nome: d.nome })), topicos: est.flatMap((d, i) => d.topicos.map((nome) => ({ disciplinaId: "d" + i, nome }))) });
+};
+const esc = doTexto(`TRIBUNAL DE JUSTIÇA DO ESTADO DE SÃO PAULO
+1. DIREITO PENAL: Código Penal – artigos 293 a 305; 307; 308; 311-A; 312 a 317; 319 a
+333; 336 e 337; 339 a 347; 357 e 359.
+2. DIREITO PROCESSUAL PENAL: Código de Processo Penal – artigos 251 a 258; 261 a
+267; 274; 351 a 372; 394 a 497; 531 a 538; 541 a 548; 574 a 667 e Lei n.º 9.099 de 26.09.1995
+(artigos 60 a 83; 88 e 89).
+3. DIREITO PROCESSUAL CIVIL:
+3.1. Código de Processo Civil – artigos 144 a 155; 188 a 275; 294 a 311 e do 318 a 538; 994
+a 1026;
+3.2. Lei n.º 9.099 de 26.09.1995 (artigos 3º ao 19) e
+3.3. Lei n.º 12.153 de 22/12/2009.
+4. DIREITO CONSTITUCIONAL: Constituição Federal – Título II – Capítulos I, II e III; e Título
+III – Capítulo VII com Seções I e II; e também o artigo 92.
+5. DIREITO ADMINISTRATIVO:
+5.1. Estatuto dos Funcionários Públicos Civis do Estado de São Paulo (Lei n.º 10.261/68) –
+artigos 1º a 86; 171 a 175; 239 a 323 e
+5.2. Lei Federal n.º 8.429/92 (Lei de Improbidade Administrativa).
+6. LEGISLAÇÃO INTERNA:
+6.1. Resolução TJSP nº 850/2021 (teletrabalho no âmbito do Tribunal de Justiça do Estado de São Paulo).
+6.2. Lei Complementar n° 1.111/ 2010 (Plano de Cargos).
+6.3. Regimento Interno do Tribunal de Justiça.
+6.4. Normas da Corregedoria Geral da Justiça: Tomo I – Capítulo II: Seção I – subseções I e II; Tomo I – Capítulo III: Seções I, II, V, VI, VII; Tomo I – Capítulo III: Seção VIII – subseções I, II e III; Tomo I – Capítulo III: Seções IX a XIX; Tomo I – Capítulo XI: Seção I a VII.
+`, { cargo: "Escrevente", orgao: "TJSP" });
+const de = (r, n) => r.citadas.find((l) => l.nome === n);
+const pronta = (n) => EDITAIS_LEIS[0].leis.find((l) => l.nome === n);
+for (const n of ["CP", "CPP", "CPC", "Lei 12.153/2009", "Lei 10.261/1968", "Lei 8.429/1992", "Res. TJSP 850/2021", "LC 1.111/2010", "Regimento Interno TJSP"]) assert.equal(de(esc, n)?.artigos, pronta(n).artigos, n);
+assert.deepEqual(new Set(de(esc, "Lei 9.099/1995").artigos.split(", ")), new Set(["60-83", "88", "89", "3-19"]));
+assert.deepEqual(de(esc, "CF").partes, [{ 2: ["II"], 3: ["I", "II", "III"] }, { 2: ["III"], 3: ["VII"], 4: ["I", "II"] }]);
+assert.equal(de(esc, "CF").artigos, "92");
+const pn = de(esc, "NSCGJ").partes;
+assert.equal(pn.length, 5); assert.deepEqual(pn[0], pronta("NSCGJ").partes[0]); assert.deepEqual(pn[4], pronta("NSCGJ").partes[3]);
+assert.equal(esc.sugeridas.length, 0);
+
+// Magistratura: poucas leis citadas; os códigos entram à parte, como sugestão da disciplina.
+const E = { "Direito Civil": ["Posse e propriedade", "Lei de Introdução às Normas do Direito Brasileiro", "Locação: Lei nº 8.245, de 18 de outubro de 1991"], "Direito Penal": ["Teoria do crime", "Lei Maria da Penha (Lei 11.340/2006)", "Crimes hediondos (Lei nº 8.072/90)"], "Direito Processual Penal": ["Inquérito policial"], "Direito Empresarial": ["Falência (Lei n. 11.101/2005, artigos 1º ao 82-A)"], "Direito Tributário": ["CTN, arts. 96 a 112"], "Direito Ambiental": ["Lei Estadual nº 9.509/97"], "Língua Portuguesa": ["Artigo, numeral e pronome", "Juros de 3 a 5"] };
+const nomes = Object.keys(E);
+const mag = leisDoEdital({ concurso: { cargo: "Juiz Substituto" }, disciplinas: nomes.map((nome, id) => ({ id: id + 1, nome })), topicos: nomes.flatMap((n, i) => E[n].map((nome) => ({ disciplinaId: i + 1, nome }))) });
+assert.deepEqual(mag.citadas.map((l) => l.nome), ["DL 4.657/1942", "Lei 8.245/1991", "Lei 11.340/2006", "Lei 8.072/1990", "Lei 11.101/2005", "CTN", "Lei 9.509/1997"]);
+assert.equal(de(mag, "Lei 11.101/2005").artigos, "1-82-A"); assert.equal(de(mag, "CTN").artigos, "96-112"); assert.ok(de(mag, "Lei 9.509/1997").local);
+assert.deepEqual(mag.sugeridas.map((l) => l.nome), ["CC", "CP", "CPP"]);
+assert.ok(enderecosDaLei("Lei 11.340/2006")[0].endsWith("_ato2004-2006/2006/lei/l11340.htm"));
+assert.ok(enderecosDaLei("Lei 10.741/2003")[0].endsWith("/leis/2003/l10.741.htm"));
+assert.ok(enderecosDaLei("Lei 10.257/2001")[0].endsWith("/leis/leis_2001/l10257.htm"));
+assert.ok(enderecosDaLei("Lei 7.210/1984")[0].endsWith("/leis/l7210.htm"));
+assert.ok(enderecosDaLei("LC 35/1979")[0].endsWith("/leis/lcp/lcp35.htm"));
+assert.deepEqual(enderecosDaLei("Res. CNJ 75/2009"), []);
+assert.deepEqual(leisDoEdital({}), { citadas: [], sugeridas: [] });
+console.log("leis-76 edital ok");
+{
+  const { selecionarArtigos, recortarEdital } = await import("../src/legis.js");
+  const a = ["Art. 1º", "Art. 81", "Art. 82", "Art. 82-A", "Art. 82-B", "Art. 83"].map((referencia) => ({ referencia }));
+  assert.deepEqual(selecionarArtigos(a, "1-82-A", { estrito: true }).map((x) => x.referencia), ["Art. 1º", "Art. 81", "Art. 82", "Art. 82-A"]);
+  assert.deepEqual(selecionarArtigos(a, "82-A-83", { estrito: true }).map((x) => x.referencia), ["Art. 82-A", "Art. 82-B", "Art. 83"]);
+  // Artigos E partes somam; capítulo homônimo de outro título não entra.
+  const cf = [["Art. 5º", "II", "I"], ["Art. 18", "III", "I"], ["Art. 92", "IV", "III"]].map(([referencia, t, c]) => ({ referencia, estrutura: [{ nivel: 2, rotulo: "TÍTULO " + t }, { nivel: 3, rotulo: "CAPÍTULO " + c }] }));
+  assert.deepEqual(recortarEdital(cf, { artigos: "92", partes: [{ 2: ["II"], 3: ["I"] }] }).map((x) => x.referencia), ["Art. 5º", "Art. 92"]);
+}
+console.log("leis-76 recorte ok");

@@ -2183,6 +2183,9 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 @media (pointer: coarse) { .lb-mais > summary { width: 44px; height: 44px; } .lb-cel > .lb-mais { right: 4px; height: 44px; } }
 /* F76: importar, aba «Do edital» */
 .le-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.le-fonte { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.le-vazio { margin-bottom: 14px; } .le-vazio p { margin: 4px 0 0; }
+.le-sug { margin: 0 0 8px; }
 .le-grupo { margin-top: 16px; }
 .le-grupo-h { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
 .le-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
@@ -10844,6 +10847,8 @@ body:has(.mt-barra) #toasts { bottom: 84px; } /* o aviso não cobre os botões *
    com 2,5 linhas. No mouse ficam na altura dos botões (30 px); no celular com toque, 44 px (alvo de toque). */
 .rt-toolbar .rt-bloco { min-height: 0; height: 30px; margin-top: 0; max-width: 112px; }
 .rt-toolbar .rt-tam { max-width: none; } /* «Letra normal» inteira */
+/* A barra do Caderno cabe em 2 linhas em 1366 mesmo com o botão Imagem. */
+@media (min-width: 701px) and (pointer: fine) { .cad-pagina .rt-toolbar { gap: 3px; } .cad-pagina .rt-toolbar .rt-sep { margin-inline: 0; } }
 @media (max-width: 700px) and (pointer: coarse) { .rt-toolbar .rt-bloco { height: 44px; } }
 @media (min-width: 701px) and (pointer: coarse) { .rt-toolbar .rt-bloco { height: 40px; } }
 /* A6/A7: grupos contextuais da barra (cores do Destaque; linhas e colunas da tabela). */

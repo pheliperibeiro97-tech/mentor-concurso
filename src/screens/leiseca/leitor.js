@@ -9,7 +9,8 @@ import { progressRing } from "../../viz.js";
 import { icone } from "../../icones.js";
 import { checkConcluido } from "../../componentes.js";
 import { indiceLateral, botaoIndice } from "../pecas-comuns.js";
-import { CATALOGO_LEIS, numeroDoArtigo, RE_PREFIXO_ART, selecionarArtigos } from "../../legis.js";
+import { tituloDaLei } from "../../leis-edital.js";
+import { numeroDoArtigo, RE_PREFIXO_ART, selecionarArtigos } from "../../legis.js";
 import { lerEstado as lerInformativosOficiais, chipNovidadeHTML } from "../../informativos.js";
 import { S, rotuloRevogado } from "./estado.js";
 import { nomeTopico } from "./pickers.js";
@@ -318,8 +319,7 @@ export function nomeAmigavelLei(norma) {
   if (S._nomesLeis[norma]) return S._nomesLeis[norma]; // apelido do usuário tem prioridade
   // O ADCT vem junto com a CF (não está no catálogo): nome completo, não a sigla solta.
   if (norma === "ADCT") return "ADCT: Ato das Disposições Constitucionais Transitórias";
-  const c = CATALOGO_LEIS.find((l) => l.nome === norma);
-  return c ? c.titulo : norma;
+  return tituloDaLei(norma) || norma;
 }
 
 // Número do artigo — ordena a lei na ordem natural (não por data de importação).

@@ -82,7 +82,7 @@ import * as ia from "./ia.js";
 import * as iaProv from "./ia-provider.js";
 import * as bancas from "./bancas.js";
 import * as areas from "./areas.js";
-import { parsearLeiHTML, recortarEdital, selecionarArtigos, limparScriptColado, numeroDoArtigo, soMudouOFecho } from "./legis.js";
+import { parsearLeiHTML, recortarEdital, partesSemArtigo, selecionarArtigos, limparScriptColado, numeroDoArtigo, soMudouOFecho } from "./legis.js";
 import * as provas from "./provas.js";
 import * as pdf from "./pdf.js";
 import { ehQconcursos, parseQconcursos } from "./qconcursos.js";
@@ -9443,10 +9443,13 @@ export const store = {
     if (html && html.trim()) r = parsearLeiHTML(html, { norma });
     else if (url) r = await (await import("./legis-fontes.js")).buscarLeiOficial(url, { norma, onProgresso });
     if (!r) return { norma: norma || null, artigos: [], revogados: 0 };
-    const arts = edital ? recortarEdital(r.artigos, edital) : selecionarArtigos(r.artigos, intervalo);
+    let arts = edital ? recortarEdital(r.artigos, edital) : selecionarArtigos(r.artigos, intervalo);
+    // O recorte do edital não existe com esse nome no texto: vem a lei inteira, e quem chamou avisa.
+    const naoAchadas = edital ? partesSemArtigo(r.artigos, edital) : [], semRecorte = !!edital && !arts.length && r.artigos.length > 0;
+    if (semRecorte) arts = r.artigos;
     const dentro = new Set(arts);
     // `fora`: o que a lei tem e o recorte não trouxe (para o «Conferir atualização» não chamar de novo).
-    return { norma: r.norma || norma || null, artigos: arts, revogados: arts.filter((a) => a.revogado).length, fora: r.artigos.filter((a) => !dentro.has(a)).map((a) => a.referencia) };
+    return { norma: r.norma || norma || null, semRecorte, naoAchadas, artigos: arts, revogados: arts.filter((a) => a.revogado).length, fora: r.artigos.filter((a) => !dentro.has(a)).map((a) => a.referencia) };
   },
   // Artigos que existem na lei e o aluno não quis (recorte do edital, intervalo ou retirados depois), por norma.
   leiForaDoAcervo(norma) { return ((state.config.leiFora || {})[norma] || []).slice(); },
@@ -9465,13 +9468,14 @@ export const store = {
   },
   // Traz uma lei direto da fonte, sem repetir o que já está no acervo. Devolve { n, jaTinha, ids }.
   async trazerLei({ url, norma, edital, disciplinaId, onProgresso } = {}) {
+    if (!url) url = await (await import("./legis-fontes.js")).acharLeiFederal(norma);
     const r = await this.prepararLei({ url, norma, edital, onProgresso });
     if (!r.artigos.length) throw new Error("Não encontrei os artigos no texto oficial. Tente mais tarde ou cole o texto da lei.");
     const chave = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
     const tem = new Set(state.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada).map((i) => chave(i.referencia)));
     const novos = r.artigos.filter((a) => !tem.has(chave(a.referencia)));
     const res = this.aceitarLei(novos, { incluirRevogados: true, disciplinaId: disciplinaId || null, fonteUrl: url, fora: r.fora.filter((x) => !tem.has(chave(x))) });
-    return { n: res.n, jaTinha: r.artigos.length - novos.length, ids: res.ids };
+    return { semRecorte: r.semRecorte, naoAchadas: r.naoAchadas, n: res.n, jaTinha: r.artigos.length - novos.length, ids: res.ids };
   },
   // Grava os artigos escolhidos como indicações de LEI (com texto). Importar NÃO cria tarefa
   // (semTarefa). Revogados ficam FORA por padrão. Devolve { n, revogados }.
