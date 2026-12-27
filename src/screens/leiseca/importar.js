@@ -424,7 +424,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
         : `<button type="button" class="btn btn-soft btn-sm" data-action="le-trazer" data-nome="${esc(l.nome)}" ${ocupado ? "disabled" : ""} aria-label="${s.fase === "erro" ? "Tentar de novo" : "Trazer"} ${esc(l.titulo)}">${s.fase === "erro" ? "Tentar de novo" : "Trazer"}</button>`;
       return `<li class="le-linha" style="--lc:${corLei(l.nome)}">
         <div class="le-txt"><b class="le-nome">${esc(l.titulo)} ${/^Regimento/.test(l.nome) || l.titulo === l.nome ? "" : `<span class="le-sigla">${esc(l.nome)}</span>`}</b>
-          <span class="le-cobra">${esc(cobra)}</span>${sit}</div>
+          <span class="le-cobra">${esc(cobra)}</span>${l.aviso ? `<span class="le-sit is-aviso">${esc(l.aviso)}</span>` : ""}${sit}</div>
         <div class="le-acao">${acao}</div></li>`;
     };
     const grupos = [];
@@ -453,10 +453,11 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
           url: l.url, norma: l.nome, edital: estado.recorte && temRecorte(l) ? l : null, disciplinaId: disc ? disc.id : null,
           onProgresso: (i, n) => { estado.linha[nome] = { fase: "indo", txt: `Lendo a página ${i} de ${n}…` }; if (!estado.fechada) rerender(); },
         });
-        estado.linha[nome] = { txt: r.semRecorte ? "o recorte do edital não aparece neste texto: veio a lei inteira" : r.naoAchadas.length ? `confira, não achei no texto: ${resumoPartes(r.naoAchadas)}` : r.n ? "" : "nada a completar" };
+        estado.linha[nome] = { txt: r.semRecorte ? "o recorte do edital não aparece neste texto: veio a lei inteira" : r.naoAchadas.length ? `confira, não achei no texto: ${resumoPartes(r.naoAchadas)}` : r.retirados ? `${plural(r.retirados, "que você retirou ficou de fora", "que você retirou ficaram de fora")}` : r.n ? "" : "nada a completar" };
         total += r.n; ids.push(...r.ids); if (r.n) leisOk++;
       } catch (e) {
         console.error("[leis-do-edital]", nome, e);
+        if (e && e.code === "CONCURSO") fila.parar = true; // trocou de concurso: a fila inteira para
         erros.push(l.titulo);
         estado.linha[nome] = { fase: "erro", txt: (e && e.message) || "Não consegui buscar agora." };
       }
@@ -465,7 +466,7 @@ export function abrirImportarLei(app, { buscaInicial = "" } = {}) {
     if (!estado.fechada) rerender();
     app.refresh();
     if (total) toast(`${plural(total, "artigo importado", "artigos importados")}${leisOk > 1 ? ` de ${leisOk} leis` : ""}.${erros.length ? ` Não vieram: ${erros.join(", ")}.` : ""}`, "ok", { duracao: 9000, grupo: "leis-edital", acaoLabel: "Desfazer", onAcao: () => {
-      store.removerIndicacoes(ids); nomes.forEach((n) => { delete estado.linha[n]; }); toast("Importação desfeita."); app.refresh(); if (!estado.fechada) rerender();
+      store.removerIndicacoes(ids, { daImportacao: true }); nomes.forEach((n) => { delete estado.linha[n]; }); toast("Importação desfeita."); app.refresh(); if (!estado.fechada) rerender();
     } });
     else if (erros.length && estado.fechada) toast(`Não consegui trazer: ${erros.join(", ")}.`, "erro", { duracao: 6000 });
     else if (!erros.length) toast("Nada a completar: já está tudo no seu acervo.", "ok", { grupo: "leis-edital" });

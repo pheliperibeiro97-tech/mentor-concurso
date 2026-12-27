@@ -2199,6 +2199,7 @@ details.ajuda-sec[open] > summary { border-bottom: 1px solid var(--borda, #e5e7e
 .le-sit svg { width: 13px; height: 13px; }
 .le-sit.is-ok { color: var(--success); }
 .le-sit.is-erro { color: var(--danger); }
+.le-sit.is-aviso { color: var(--warning-text, var(--warn, var(--muted))); }
 .le-acao { flex: none; }
 /* F76: janela «Retirar artigos» */
 .ret-lei { display: flex; flex-direction: column; gap: 10px; min-height: 0; }

@@ -668,7 +668,7 @@ function perdaTexto(p) {
   return x.length ? `Vai junto: ${x.join(", ")}. ` : "";
 }
 export function toastRetirados(app, store, desfazer, msg) {
-  toast(msg, "ok", { duracao: 10000, acaoLabel: "Desfazer", onAcao: () => { store.desfazerIndicacoes(desfazer); toast(desfazer.n === 1 ? "O item voltou." : "Os artigos voltaram."); app.refresh(); } });
+  toast(msg, "ok", { duracao: 10000, acaoLabel: "Desfazer", onAcao: () => { if (!store.desfazerIndicacoes(desfazer)) return toast("Volte ao concurso em que você retirou para desfazer.", "erro"); toast(desfazer.n === 1 ? "O item voltou." : "Os artigos voltaram."); app.refresh(); } });
 }
 export async function apagarLei(app, store, norma) {
   const ids = daNorma(store, norma).map((i) => i.id);

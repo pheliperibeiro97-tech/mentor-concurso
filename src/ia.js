@@ -94,7 +94,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
   // Cabeçalho INLINE: "DIREITO CONSTITUCIONAL: <tópicos…>" (nome em MAIÚSCULAS antes do ":").
   // Também NUMERADO («1. DIREITO PENAL: Código Penal, artigos…», edital do TJSP), mas só com nome de matéria
   // conhecido: «1. CONSTITUIÇÃO: conceito» é item, não disciplina.
-  const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
+  const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?!DIREITOS?\s+(?:DAS?|DOS?|DE)\s+(?!TRABALHO|CONSUMIDOR|CRIAN))(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
   const cabecalhoInline = (l) => {
     l = l.replace(MATERIA_NUM, "");
     const m = l.match(/^\s*((?:BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*)?[A-ZÀ-Ÿ][A-ZÀ-Ÿ0-9º°\s.\-\/]{2,60}?)\s*:\s*(.*)$/);
@@ -130,7 +130,9 @@ export function separarEdital(texto, { porItem = false } = {}) {
   let acumulando = false;
   for (const l of linhas) {
     // «…; e Título» / «III – Capítulo VII»: o romano completa a linha de cima, não abre item.
-    if (juntadas.length && /^[IVXLCDM]/.test(l) && /(?:^|\s)(?:t[íi]tulos?|cap[íi]tulos?|se[çc](?:ão|ões)|livros?)$/i.test(juntadas[juntadas.length - 1])) { juntadas[juntadas.length - 1] += " " + l; continue; }
+    if (juntadas.length && /^[IVXLCDM]+(?![A-Za-zÀ-ÿ])/.test(l) && !cabecalhoInline(l) && /(?:^|\s)(?:t[íi]tulos?|cap[íi]tulos?|se[çc](?:ão|ões)|livros?)$/i.test(juntadas[juntadas.length - 1])) { juntadas[juntadas.length - 1] += " " + l; continue; }
+    // «arts. 239 a» / «323. Lei…»: o intervalo quebrado na linha também continua.
+    if (juntadas.length && /^\d/.test(l) && /\d[ºo°]?(?:-[A-Z])?\s+(?:a|ao|até)$/i.test(juntadas[juntadas.length - 1])) { juntadas[juntadas.length - 1] += " " + l; continue; }
     if (abreItem(l)) { juntadas.push(l.replace(/\.$/, ". ")); acumulando = true; continue; }
     // A parada usa o MESMO teste da abertura: com um `^\d{1,3}[.)]` frouxo, a citação legal
     // "5.903/2006, …" interrompia a colagem e virava um tópico solto começando em "903/2006".
@@ -204,7 +206,12 @@ export function separarEdital(texto, { porItem = false } = {}) {
     // edital de magistratura o item numerado é o PONTO sorteado na prova oral (art. 65 da
     // Resolução CNJ 75/2009) — perder a numeração custa caro.
     // O «)» que fecha um parêntese não é numeração: «(artigos 3º ao 19) e…» perdia o 19.
-    const partes = txt.replace(/\([^()]*\)/g, (p) => p.slice(0, -1) + "\u0001").split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/).map((p) => p.replace(/\u0001/g, ")"));
+    // Nem o ponto depois do último artigo: «arts. 966 a 1.195. Prescrição», «arts. 241, 242, 243.». Só quando o número
+    // continua a lista em ordem crescente; «…239 a 323 e 5. Lei» segue sendo item novo.
+    const num = (x) => +String(x).replace(/\D/g, "");
+    const lista = (p) => p.replace(/(\barts?\.?|\bartigos?)(\s+\d{1,3}(?:\.\d{3})?[ºo°]?)\.(?=\s|$)/gi, "$1$2\u0002")
+      .replace(/(?<=(\d{1,3}(?:\.\d{3})?)(?:-[A-Z])?[ºo°]?\s*(?:,|;|\be|\ba|\bao|\baté|-)\s*)(\d{1,3}\.\d{3}|\d{1,3})\.(?=\s|$)/gi, (tudo, ant, n) => (num(n) > num(ant) ? n + "\u0002" : tudo));
+    const partes = lista(txt).replace(/\([^()]*\)/g, (p) => p.slice(0, -1) + "\u0001").split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/).map((p) => p.replace(/\u0001/g, ")"));
     const blocos = [];
     for (let i = 0; i < partes.length; i++) {
       // partes[0] é o trecho antes do 1º número (sem numeração); depois vêm pares (nº, texto).
@@ -216,6 +223,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
       // que é sobra da própria separação. Um número seguido de espaço e travessão é rótulo de
       // subitem do edital ("1 – Parte Geral") e tem de continuar aparecendo.
       let b = String(bloco.txt || "").replace(/^[0-9]+(?:\.\d+)?[).\-]\s*/, "").trim();
+      if (porItem) b = b.replace(/\u0002/g, ".");
       if (b.length < 2) continue;
       const marca = bloco.num ? `(${bloco.num}) ` : "";
       // POR ITEM: o item do edital fica inteiro, com a numeração de volta. Sem esta opção,
@@ -228,12 +236,13 @@ export function separarEdital(texto, { porItem = false } = {}) {
       }
       // 2) corta por ". " quando a frase anterior não termina em abreviação/número e a próxima
       //    começa com Maiúscula (tópicos em texto corrido — edital 1).
-      const tokens = b.split(/(\.\s+)/); // mantém os ". " como separadores
+      const tokens = b.split(/([.\u0002]\s+)/); // mantém os ". " como separadores
       const frases = [];
       let buf = "";
       for (let i = 0; i < tokens.length; i++) {
         const tk = tokens[i];
-        if (/^\.\s+$/.test(tk)) {
+        if (/^\u0002\s+$/.test(tk) && /[A-ZÀ-Ý]/.test((tokens[i + 1] || "")[0] || "")) { frases.push(buf.trim()); buf = ""; } // fim da lista de artigos: assunto novo
+        else if (/^[.\u0002]\s+$/.test(tk)) {
           const ult = buf.trim().split(/\s+/).pop() || "";
           const prox = tokens[i + 1] || "";
           if (/[A-ZÀ-Ý]/.test(prox[0] || "") && !ABREV.test(ult) && !/\d$/.test(ult)) { frases.push(buf.trim()); buf = ""; }
@@ -244,7 +253,7 @@ export function separarEdital(texto, { porItem = false } = {}) {
       // 3) cada frase: o ';' é tratado como SUBTÓPICO (não fragmenta), e limpa o ruído.
       for (const frase of frases) {
         for (const p of dividirPontoEVirgula(frase)) {
-          const t = tituloPt(limparRuidoTopico(p.replace(/[.;:]\s*$/, "")));
+          const t = tituloPt(limparRuidoTopico(p.replace(/\u0002/g, ".").replace(/[.;:]\s*$/, "")));
           if (t.length >= 2) atual.topicos.push(t);
         }
       }

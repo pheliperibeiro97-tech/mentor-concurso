@@ -21,7 +21,7 @@ export async function onRequestGet(context) {
   const alvo = new URL(context.request.url).searchParams.get("u") || "";
   let u;
   try { u = new URL(alvo); } catch { return erro(400, "Endereço inválido."); }
-  if (u.protocol !== "https:" || !HOSTS.has(u.hostname)) return erro(403, "Fonte não permitida.");
+  if (u.protocol !== "https:" || u.port || !HOSTS.has(u.hostname)) return erro(403, "Fonte não permitida.");
 
   let r;
   try {
@@ -41,6 +41,8 @@ export async function onRequestGet(context) {
       "Content-Type": r.headers.get("content-type") || "text/html",
       "Cache-Control": "private, max-age=600",
       "X-Content-Type-Options": "nosniff",
+      // Aberta direto no navegador, a página de terceiros não roda na origem do app; o fetch do app não muda.
+      "Content-Security-Policy": "sandbox; default-src 'none'",
     },
   });
 }

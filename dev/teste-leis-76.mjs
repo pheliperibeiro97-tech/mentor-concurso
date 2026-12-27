@@ -91,3 +91,31 @@ console.log("leis-76 edital ok");
   assert.deepEqual(recortarEdital(cf, { artigos: "92", partes: [{ 2: ["II"], 3: ["I"] }] }).map((x) => x.referencia), ["Art. 5º", "Art. 92"]);
 }
 console.log("leis-76 recorte ok");
+
+// Frases da auditoria independente (27/12): cada uma já saiu com o recorte errado.
+{
+  const le = (t) => { const r = doTexto(t, {}); return Object.fromEntries(r.citadas.map((l) => [l.nome, (l.resumo || "inteira") + (l.aviso ? " !" : "")])); };
+  const casos = [
+    ["DIREITO CONSTITUCIONAL: Constituição Federal: arts. 1º a 14; Constituição do Estado de Minas Gerais: arts. 61 a 118.", { CF: "Arts. 1 a 14", "Constituição Estadual": "Arts. 61 a 118" }],
+    ["DIREITO PENAL: Código Penal, arts. 1º a 120; Código Penal Militar, arts. 9º a 30.", { CP: "Arts. 1 a 120", "DL 1.001/1969": "Arts. 9 a 30" }],
+    ["DIREITO ADMINISTRATIVO: Lei nº 8.429/1992; Decreto nº 1.171/1994 (Código de Ética); Decreto nº 9.830/2019, arts. 1 a 5.", { "Lei 8.429/1992": "inteira", "Decreto 1.171/1994": "inteira", "Decreto 9.830/2019": "Arts. 1 a 5" }],
+    ["DIREITO PENAL: 1 Lei nº 8.072/1990. 2 Crimes contra a administração pública (arts. 312 a 359-H).", { "Lei 8.072/1990": "inteira" }],
+    ["DIREITO PENAL: 1 Crimes contra a pessoa (arts. 121 a 154-B do CP). 2 Crimes contra o patrimônio (arts. 155 a 183).", { CP: "Arts. 121 a 154-B !" }],
+    ["DIREITO DO TRABALHO: CLT, artigos 1 a 12. Férias. Código Civil, arts. 966 a 1.195. Prescrição.", { CLT: "Arts. 1 a 12", CC: "Arts. 966 a 1.195" }],
+    ["LEGISLAÇÃO: Lei nº 10.261/1968, artigos 241, 242, 243. Lei nº 8.429/1992.", { "Lei 10.261/1968": "Arts. 241, 242, 243", "Lei 8.429/1992": "inteira" }],
+    ["PROCESSO: Lei nº 9.099/1995, exceto artigos 60 a 92.", { "Lei 9.099/1995": "inteira !" }],
+    ["DIREITO CONSTITUCIONAL: Constituição Federal: arts. 5º, incisos I a X, 37, 40 e 41; art. 93, IX; arts. 127, caput, a 130.", { CF: "Arts. 5, 37, 40, 41, 93, 127 a 130" }],
+    ["DIREITO PROCESSUAL CIVIL: Código de Processo Civil: Livro IV da Parte Geral; Parte Especial, Livro I, Título I.", { CPC: "Parte Geral, Livro IV; Parte Especial, Livro I, Tít. I" }],
+    ["DIREITO CIVIL: Código Civil: Parte Geral; Livro I da Parte Especial.", { CC: "Parte Geral; Parte Especial, Livro I" }],
+    ["INFORMÁTICA: Sistemas operacionais: CP/M, Windows; cf. artigo 3 da apostila.", {}],
+  ];
+  for (const [t, quer] of casos) assert.deepEqual(le(t), quer, t);
+  const nomesDe = (t, o) => separarEdital(t, o).map((d) => d.nome + ":" + d.topicos.length);
+  const civil = "DIREITO CIVIL\n1. PARTE GERAL: pessoas, bens.\n2. DIREITO DAS OBRIGAÇÕES: modalidades.\n3. DIREITO DAS COISAS: posse.\n4. DIREITO DE FAMÍLIA: casamento.";
+  assert.deepEqual(nomesDe(civil), ["Direito Civil:4"]); assert.deepEqual(nomesDe(civil, { porItem: true }), ["Direito Civil:4"]);
+  assert.deepEqual(nomesDe("CONTABILIDADE\nFatos contábeis; escrituração e livros\nDIREITO ADMINISTRATIVO: Atos administrativos. Licitações."), ["Contabilidade:2", "Direito Administrativo:2"]);
+  const { leisNoTexto } = await import("../src/leis-edital.js"), t0 = performance.now();
+  leisNoTexto("CF art. 5 " + ", ".repeat(2000) + "x título i " + ", ".repeat(2000));
+  assert.ok(performance.now() - t0 < 500, "texto sujo não pode travar");
+}
+console.log("leis-76 auditoria ok");

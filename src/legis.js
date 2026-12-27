@@ -101,7 +101,7 @@ export const TITULO_SOLTO = "\u0001";
 // linha e devolve: heads [{idx, nivel, rotulo, titulo}] em ordem, e snaps [{idx, path}] com a
 // trilha hierárquica vigente a cada cabeçalho (os níveis mais profundos zeram a cada novo bloco).
 function detectarEstrutura(texto, struck = null) {
-  const NIV = { LIVRO: 1, PARTE: 1, TITULO: 2, CAPITULO: 3, SECAO: 4, SUBSECAO: 5 };
+  const NIV = { PARTE: 0, LIVRO: 1, TITULO: 2, CAPITULO: 3, SECAO: 4, SUBSECAO: 5 };
   const NOME = { LIVRO: "Livro", PARTE: "Parte", TITULO: "Título", CAPITULO: "Capítulo", SECAO: "Seção", SUBSECAO: "Subseção" };
   const semAcento = (s) => s.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   // CAIXA ALTA ("DOS CRIMES…") vira sentence-case ("Dos crimes…"); se já tem minúscula, mantém.
@@ -133,7 +133,7 @@ function detectarEstrutura(texto, struck = null) {
     if (!mk) continue;
     const kw = semAcento(mk[1]);
     const nivel = NIV[kw];
-    if (!nivel) continue;
+    if (nivel == null) continue;
     // Número: no resto desta linha ou na PRÓXIMA linha não vazia (quebra "CAPÍTULO"⏎"II-A").
     let numero = null, jNum = i, resto = (mk[2] || "").trim();
     let mn = resto.match(reNum);
@@ -179,7 +179,7 @@ function detectarEstrutura(texto, struck = null) {
   const cur = {};
   for (const h of heads) {
     for (const k of Object.keys(cur)) if (+k >= h.nivel) delete cur[k];
-    cur[h.nivel] = { nivel: h.nivel, rotulo: h.rotulo, titulo: h.titulo };
+    cur[h.nivel] = { nivel: h.nivel || 1, rotulo: h.rotulo, titulo: h.titulo };
     snaps.push({ idx: h.idx, path: Object.keys(cur).map(Number).sort((a, b) => a - b).map((k) => cur[k]) });
   }
   return { heads, snaps };
@@ -493,7 +493,7 @@ export function recortarEdital(artigos, lei) {
   if (!lei || (!lei.partes && !lei.artigos)) return artigos.slice();
   const dentro = new Set(lei.artigos ? selecionarArtigos(artigos, lei.artigos, { estrito: true }) : []);
   if (lei.partes) for (const a of artigos) {
-    const rot = (n) => { const x = (a.estrutura || []).find((e) => e.nivel === n); return x ? (n === 1 ? umaForma(x.rotulo) : x.rotulo.replace(/^\S+\s+/, "")) : null; };
+    const rot = (n) => { const x = (a.estrutura || []).find((e) => (n > 1 ? e.nivel === n : e.nivel === 1 && /^Parte/.test(e.rotulo) === (n === 0))); return x ? (n <= 1 ? umaForma(x.rotulo) : x.rotulo.replace(/^\S+\s+/, "")) : null; };
     if (lei.partes.some((p) => Object.keys(p).every((n) => { const r = rot(+n); return r == null ? +n === 5 : p[n].includes(r); }))) dentro.add(a); // sem subseção: é o começo da seção, entra
   }
   return artigos.filter((a) => dentro.has(a));

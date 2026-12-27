@@ -121,6 +121,24 @@ await Promise.all([{ w: 1366, h: 900, tema: "claro", n: "d-claro" }, { w: 390, h
   const volta = await p.evaluate((id) => { const s = window.app.store.get(); const i = s.indicacoes.find((x) => x.id === id); return { n: s.indicacoes.filter((x) => x.referencia.endsWith(", CPC")).length, lido: !!(i && i.lido) }; }, alvo);
   ok(T("Desfazer devolve os 5, com o lido"), volta.n === 372 && volta.lido, JSON.stringify(volta));
 
+  // Auditoria: «Completar» respeita o que foi retirado; trocar de concurso no meio não grava; o treino fica.
+  const aud = await p.evaluate(async () => {
+    const st = window.app.store, u = "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm";
+    const id = st.get().indicacoes.find((x) => x.referencia === "Art. 190, CPC").id;
+    const d = st.removerIndicacoes([id]);
+    const r = await st.trazerLei({ url: u, norma: "CPC", edital: { artigos: "188-190" } });
+    const semEle = !st.get().indicacoes.some((x) => x.referencia === "Art. 190, CPC");
+    st.desfazerIndicacoes(d);
+    const antes = st.get().perfilAtivo;
+    const pend = st.trazerLei({ url: "https://www.planalto.gov.br/ccivil_03/leis/l9784.htm", norma: "Lei 9.784/1999" }).then(() => "gravou", (e) => e.code);
+    st.criarPerfil("Outro concurso"); const fim = await pend, vazou = st.get().indicacoes.filter((x) => /9\.784/.test(x.referencia)).length, outro = st.get().perfilAtivo;
+    const undo = st.desfazerIndicacoes(d); if (antes) st.trocarPerfil(antes);
+    return { ret: r.retirados, n: r.n, semEle, voltou: st.get().indicacoes.some((x) => x.referencia === "Art. 190, CPC"), fim, vazou, undo, trocou: outro !== antes, resta: (st.get().config.leiRetirada || {}).CPC || null };
+  });
+  await p.evaluate(() => window.app.navigate("leiseca")); await esperar(p, 700);
+  ok(T("Completar não traz de volta o retirado; desfazer devolve"), aud.ret === 1 && aud.n === 0 && aud.semEle && aud.voltou && !aud.resta, JSON.stringify({ ...aud, resta: aud.resta && aud.resta.length }));
+  ok(T("trocar de concurso no meio da busca não grava no outro"), aud.trocou && aud.fim === "CONCURSO" && aud.vazou === 0 && aud.undo === false);
+
   // Um só, pelo ⋯ do artigo, e a lei inteira pelo ⋯ do leitor
   await p.locator(".lb-card", { hasText: "Processo Civil" }).click(); await esperar(p, 1200);
   await p.evaluate(() => document.querySelector('.ler-art [data-action="remover"]').click()); await esperar(p, 500);

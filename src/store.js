@@ -137,6 +137,7 @@ function defaultState() {
       ultimaLeitura: {}, // { [norma]: { indicacaoId, pct, em } } — "continuar leitura" por lei
       diasFeriado: [], // datas ISO sem estudo (feriados) — além de diasFolga semanal
       metasLeitura: { artigosDia: 0, questoesDia: 0 }, // F6: metas quantitativas diárias da Lei Seca (0 = sem meta)
+      leiRetirada: {}, // { [norma]: [referências] } — só o que o aluno RETIROU: «Completar» não traz de volta (F76)
       leiFora: {}, // { [norma]: [referências] } — artigos que o aluno não trouxe ou retirou (F76)
       nomesLeis: {}, // apelido de exibição por norma ({ "Lei 8.078/1990": "Código de Defesa do Consumidor" }) — corrige detecção errada
     },
@@ -8363,14 +8364,15 @@ export const store = {
     return r.removidas.length;
   },
   removerIndicacao(id) {
-    return this.removerIndicacoes([id]);
+    // Item avulso: as questões de treino e o histórico de respostas ficam, como sempre ficaram.
+    return this.removerIndicacoes([id], { manterTreino: true });
   },
   // Retira vários de uma vez (artigos de uma lei, ou a lei inteira), com o que só existe por causa deles: tarefa de
   // leitura, grifos e o treino. Cartões gerados continuam: são do aluno. Devolve o que `desfazerIndicacoes` precisa.
   // `leiInteira`: a norma apagada; ela deixa de ter artigos «de fora», para uma nova importação começar do zero.
-  removerIndicacoes(ids, { leiInteira = null } = {}) {
+  removerIndicacoes(ids, { leiInteira = null, manterTreino = false, daImportacao = false } = {}) {
     const fora = new Set(ids || []);
-    const desfazer = { n: 0, reg: {}, leiFora: state.config.leiFora ? { ...state.config.leiFora } : null, leiInteira };
+    const desfazer = { n: 0, reg: {}, leiFora: state.config.leiFora ? { ...state.config.leiFora } : null, leiRetirada: { ...(state.config.leiRetirada || {}) }, leiInteira, perfil: state.perfilAtivo };
     const tirar = (arr, sai) => {
       const reg = [], fica = [];
       (state[arr] || []).forEach((x, i) => (sai(x) ? reg.push([i, x]) : fica.push(x)));
@@ -8382,20 +8384,26 @@ export const store = {
     if (!inds.length) return desfazer;
     tirar("missoes", (m) => fora.has(m.indicacaoId));
     tirar("marcacoes", (m) => m.alvoTipo === "indicacao" && fora.has(m.alvoId));
-    const qs = new Set(tirar("questoes", (q) => q.treino && fora.has(q.treino.indicacaoId)).map(([, q]) => q.id));
+    const qs = new Set(manterTreino ? [] : tirar("questoes", (q) => q.treino && fora.has(q.treino.indicacaoId)).map(([, q]) => q.id));
     if (qs.size) tirar("tentativas", (t) => qs.has(t.questaoId));
-    if (leiInteira) { const m = { ...(state.config.leiFora || {}) }; delete m[leiInteira]; state.config.leiFora = m; }
-    else this._anotarLeiFora(inds.filter((i) => i.tipo === "lei" && i.fonteUrl && !i.metaLeitura && !i.citada).map((i) => i.referencia));
+    if (leiInteira) for (const k of ["leiFora", "leiRetirada"]) { const m = { ...(state.config[k] || {}) }; delete m[leiInteira]; state.config[k] = m; }
+    else {
+      const refs = inds.filter((i) => i.tipo === "lei" && i.fonteUrl && !i.metaLeitura && !i.citada).map((i) => i.referencia);
+      this._anotarLeiFora(refs);
+      if (!daImportacao) this._anotarLeiFora(refs, [], "leiRetirada"); // desfazer a importação não é retirar
+    }
     commit();
     return desfazer;
   },
   desfazerIndicacoes(desfazer) {
-    if (!desfazer || !desfazer.reg) return false;
+    if (!desfazer || !desfazer.reg || desfazer.perfil !== state.perfilAtivo) return false; // trocou de concurso: não é aqui
     for (const arr of Object.keys(desfazer.reg)) reinserir(state[arr], desfazer.reg[arr]);
     // Só devolve a lista «de fora» do que voltou; o que mudou de lá para cá em outras leis fica.
     const volta = (desfazer.reg.indicacoes || []).map(([, i]) => i.referencia);
     if (desfazer.leiInteira && desfazer.leiFora && desfazer.leiFora[desfazer.leiInteira]) this._anotarLeiFora(desfazer.leiFora[desfazer.leiInteira]);
+    if (desfazer.leiInteira && (desfazer.leiRetirada || {})[desfazer.leiInteira]) this._anotarLeiFora(desfazer.leiRetirada[desfazer.leiInteira], [], "leiRetirada");
     this._anotarLeiFora([], volta);
+    this._anotarLeiFora([], volta, "leiRetirada");
     commit();
     return true;
   },
@@ -9383,7 +9391,7 @@ export const store = {
         continue;
       }
       if (existente && it._acao === "substituir") this.removerIndicacao(existente.id);
-      this.addIndicacao({
+      const nova = this.addIndicacao({
         tipo: opts.tipo,
         modo: opts.modo,
         disciplinaId: opts.disciplinaId || null,
@@ -9397,6 +9405,8 @@ export const store = {
         dataJulgamento: it.dataJulgamento, dataDivulgacao: it.dataDivulgacao, nInformativo: it.nInformativo,
         grupoId, status: it.status,
       });
+      // O treino da tese substituída passa para a nova.
+      if (existente && nova && nova.id) for (const q of state.questoes) if (q.treino && q.treino.indicacaoId === existente.id) q.treino = { ...q.treino, indicacaoId: nova.id };
       n++;
     }
     return n + enriquecidos; // total processado (retrocompat: número)
@@ -9453,12 +9463,12 @@ export const store = {
   },
   // Artigos que existem na lei e o aluno não quis (recorte do edital, intervalo ou retirados depois), por norma.
   leiForaDoAcervo(norma) { return ((state.config.leiFora || {})[norma] || []).slice(); },
-  _anotarLeiFora(fora, dentro = []) {
-    const mapa = { ...(state.config.leiFora || {}) };
+  _anotarLeiFora(fora, dentro = [], campo = "leiFora") {
+    const mapa = { ...(state.config[campo] || {}) };
     const por = (refs) => { const m = new Map(); for (const r of refs || []) { const n = normaDaReferencia(r); if (n) m.set(n, [...(m.get(n) || []), r]); } return m; };
     for (const [n, refs] of por(fora)) mapa[n] = [...new Set([...(mapa[n] || []), ...refs])];
     for (const [n, refs] of por(dentro)) { if (!mapa[n]) continue; const s = new Set(refs); mapa[n] = mapa[n].filter((r) => !s.has(r)); if (!mapa[n].length) delete mapa[n]; }
-    state.config.leiFora = mapa;
+    state.config[campo] = mapa;
   },
   // Quantos artigos com texto há no acervo, por norma (lista «Do edital»).
   contarArtigosPorNorma() {
@@ -9468,14 +9478,19 @@ export const store = {
   },
   // Traz uma lei direto da fonte, sem repetir o que já está no acervo. Devolve { n, jaTinha, ids }.
   async trazerLei({ url, norma, edital, disciplinaId, onProgresso } = {}) {
+    const perfil = state.perfilAtivo;
     if (!url) url = await (await import("./legis-fontes.js")).acharLeiFederal(norma);
     const r = await this.prepararLei({ url, norma, edital, onProgresso });
+    if (state.perfilAtivo !== perfil) throw Object.assign(new Error("Você trocou de concurso durante a busca; a lei não foi gravada."), { code: "CONCURSO" });
     if (!r.artigos.length) throw new Error("Não encontrei os artigos no texto oficial. Tente mais tarde ou cole o texto da lei.");
     const chave = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
     const tem = new Set(state.indicacoes.filter((i) => i.tipo === "lei" && !i.metaLeitura && !i.citada).map((i) => chave(i.referencia)));
-    const novos = r.artigos.filter((a) => !tem.has(chave(a.referencia)));
+    // O que o aluno retirou desta lei fica de fora, enquanto houver algo dela no acervo.
+    const saiu = new Set(this.contarArtigosPorNorma().get(norma) ? ((state.config.leiRetirada || {})[norma] || []).map(chave) : []);
+    const retirados = r.artigos.filter((a) => saiu.has(chave(a.referencia)) && !tem.has(chave(a.referencia))).length;
+    const novos = r.artigos.filter((a) => !tem.has(chave(a.referencia)) && !saiu.has(chave(a.referencia)));
     const res = this.aceitarLei(novos, { incluirRevogados: true, disciplinaId: disciplinaId || null, fonteUrl: url, fora: r.fora.filter((x) => !tem.has(chave(x))) });
-    return { semRecorte: r.semRecorte, naoAchadas: r.naoAchadas, n: res.n, jaTinha: r.artigos.length - novos.length, ids: res.ids };
+    return { retirados, semRecorte: r.semRecorte, naoAchadas: r.naoAchadas, n: res.n, jaTinha: r.artigos.length - novos.length - retirados, ids: res.ids };
   },
   // Grava os artigos escolhidos como indicações de LEI (com texto). Importar NÃO cria tarefa
   // (semTarefa). Revogados ficam FORA por padrão. Devolve { n, revogados }.
@@ -9503,6 +9518,7 @@ export const store = {
       n++;
     }
     this._anotarLeiFora(opts.fora, (artigos || []).map((a) => a.referencia));
+    this._anotarLeiFora([], (artigos || []).map((a) => a.referencia), "leiRetirada");
     commit();
     return { n, revogados: rev, ids };
   },

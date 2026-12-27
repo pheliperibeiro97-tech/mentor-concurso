@@ -343,7 +343,7 @@ const HOSTS_FONTES: [&str; 12] = [
     "www.al.sp.gov.br", "esaj.tjsp.jus.br", "www.tjsp.jus.br", "api.tjsp.jus.br",
 ];
 fn host_fonte_ok(u: &tauri::Url) -> bool {
-    u.scheme() == "https" && u.host_str().map(|h| HOSTS_FONTES.contains(&h)).unwrap_or(false)
+    u.scheme() == "https" && u.port().is_none() && u.host_str().map(|h| HOSTS_FONTES.contains(&h)).unwrap_or(false)
 }
 #[tauri::command]
 async fn buscar_fonte(url: String) -> Result<tauri::ipc::Response, String> {
