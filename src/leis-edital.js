@@ -13,19 +13,19 @@ export const LEIS_CONHECIDAS = [
   { nome: "CPP", re: /codigo de processo penal(?! militar)|\bcpp\b/ },
   { nome: "CPC", re: /codigo de processo civil|\bcpc\b/ },
   { nome: "CP", re: /codigo penal(?! militar)|\bcp\b/ },
-  { nome: "DL 1.001/1969", titulo: "Código Penal Militar", re: /codigo penal militar/ },
-  { nome: "DL 1.002/1969", titulo: "Código de Processo Penal Militar", re: /codigo de processo penal militar/ },
+  { nome: "DL 1.001/1969", titulo: "Código Penal Militar", re: /codigo penal militar|\bcpm\b/ },
+  { nome: "DL 1.002/1969", titulo: "Código de Processo Penal Militar", re: /codigo de processo penal militar|\bcppm\b/ },
   { nome: "Lei 10.826/2003", titulo: "Estatuto do Desarmamento", re: /estatuto do desarmamento/ },
   { nome: "Lei 12.846/2013", titulo: "Lei Anticorrupção", re: /lei anticorrupcao/ },
   { nome: "Lei 9.605/1998", titulo: "Lei de Crimes Ambientais", re: /lei d[eo]s? crimes ambientais/ },
-  { nome: "CC", re: /codigo civil/ },
-  { nome: "CF", re: /constituicao (?:federal|da republica|de 1988)|constituicao(?= ?:)|\bcrfb\b|\bcf\b/ },
+  { nome: "CC", re: /codigo civil|\bcc\b/ },
+  { nome: "CF", re: /constituicao (?:federal|da republica(?: federativa do brasil)?|de 1988)(?: de 1988)?|constituicao(?= ?:)|\bcrfb\b|\bcf\b/ },
   { nome: "CDC", re: /codigo de (?:protecao e )?defesa do consumidor|\bcdc\b/ },
   { nome: "CTN", re: /codigo tributario nacional|\bctn\b/ },
   { nome: "CLT", re: /consolidacao das leis do trabalho|\bclt\b/ },
   { nome: "DL 4.657/1942", titulo: "Lei de Introdução às Normas do Direito Brasileiro", re: /lei de introducao (?:as normas do direito brasileiro|ao codigo civil)|\blindb\b/ },
-  { nome: "Lei 8.069/1990", titulo: "Estatuto da Criança e do Adolescente", re: /estatuto da crianca e do adolescente/ },
-  { nome: "Lei 7.210/1984", titulo: "Lei de Execução Penal", re: /lei de execuca?o(?:es)? pena(?:l|is)/ },
+  { nome: "Lei 8.069/1990", titulo: "Estatuto da Criança e do Adolescente", re: /estatuto da crianca e do adolescente|\beca\b/ },
+  { nome: "Lei 7.210/1984", titulo: "Lei de Execução Penal", re: /lei de execuca?o(?:es)? pena(?:l|is)|\blep\b/ },
   { nome: "Lei 10.741/2003", titulo: "Estatuto da Pessoa Idosa", re: /estatuto d(?:o idoso|a pessoa idosa)/ },
   { nome: "Lei 13.146/2015", re: /estatuto da pessoa com deficiencia|lei brasileira de inclusao/ },
   { nome: "Lei 11.340/2006", titulo: "Lei Maria da Penha", re: /lei maria da penha/ },
@@ -49,7 +49,7 @@ export const LEIS_CONHECIDAS = [
   { nome: "LC 35/1979", titulo: "Lei Orgânica da Magistratura Nacional", re: /lei organica da magistratura|\bloman\b/ },
   { nome: "Lei 10.257/2001", titulo: "Estatuto da Cidade", re: /estatuto da cidade/ },
   { nome: "Lei 4.737/1965", titulo: "Código Eleitoral", re: /codigo eleitoral/ },
-  { nome: "Lei 9.503/1997", titulo: "Código de Trânsito Brasileiro", re: /codigo de transito/ },
+  { nome: "Lei 9.503/1997", titulo: "Código de Trânsito Brasileiro", re: /codigo de transito|\bctb\b/ },
 ];
 // Código de cada disciplina, só para SUGERIR quando o edital não citou.
 const BASE = [
@@ -98,8 +98,8 @@ function lerArtigos(t, ini) {
     }
     if (out.length && (come(/caput\b|paragrafo unico\b|§+ ?\d+[ºo°]?(?:-[a-z]\b)?(?: ?(?:e|ao?|-) ?§? ?\d+[ºo°]?)?/y)
       || come(/(?:alineas?|als?\.) ?["'“‘]?[a-z]["'”’]?\)?(?:(?:, ?| e | a )["'“‘]?[a-z]["'”’]?\)?(?![a-z]))*/y)
-      || come(/(?:incisos?|incs?\.?|itens?) ?/y)
-      || come(new RegExp(`${ROMS}(?:-[a-z]\\b)?(?:(?:, ?| e | ao? | ate |-)${ROMS})*`, "y")))) { faixa = false; f = p; continue; }
+      || come(/(?:(?:respectiv|seu)[oa]?s? )?(?:incisos?|incs?\.?|itens?|paragrafos|alineas) ?|\([^()\d]{1,40}\)/y)
+      || come(/[ivxl]+(?![a-z])(?:-[a-z]\b)?(?:(?:, ?| e | ao? | ate |-)[ivxl]+(?![a-z]))*/y))) { faixa = false; f = p; continue; }
     if (faixa) pendente = /^ *(?:\n|$)/.test(t.slice(p));
     break;
   }
@@ -120,7 +120,7 @@ const ESTADOS = "sao paulo|minas gerais|rio de janeiro|rio grande do (?:sul|nort
 const NORMAS_LOCAIS = [
   { nome: "Constituição Estadual", re: new RegExp(`constituicao (?:estadual|paulista|mineira|do estado(?: d[eoa]s? (?:${ESTADOS}))?|d[eoa] (?:${ESTADOS}))`) },
   { nome: "Lei Orgânica", re: /lei organica (?:municipal|do municipio|do distrito federal)/ },
-  { nome: "Código de Normas", re: /codigo de normas/ },
+  { nome: "Código de Normas", re: /codigo de normas(?: (?:de servico )?da corregedoria(?: geral)?(?: da justica)?)?/ },
 ];
 
 // Marcas de lei no texto, na ordem, sem sobreposição. `t` minúsculo e `T` com as maiúsculas do original (siglas).
@@ -147,7 +147,7 @@ function marcasDeLei(t, T, { sp }) {
   for (const l of nomes) for (const x of t.matchAll(new RegExp(l.re.source, "g"))) {
     const f = x.index + x[0].length;
     // Sigla só em maiúsculas e sozinha: «cf. artigo 3» e «CP/M» não são a Constituição nem o Código Penal.
-    if (/^[a-z]{2,6}$/.test(x[0]) && (T.slice(x.index, f) !== x[0].toUpperCase() || /^\/[a-z]/.test(t.slice(f)) || t[x.index - 1] === "/")) continue;
+    if (/^[a-z]{2,6}$/.test(x[0]) && (T.slice(x.index, f) !== x[0].toUpperCase() || /^\/[a-z]\b/.test(t.slice(f)))) continue;
     m.push({ i: x.index, f, nome: l.nome, local: l.local });
   }
   m.sort((a, b) => a.i - b.i || b.f - a.f);
@@ -156,6 +156,17 @@ function marcasDeLei(t, T, { sp }) {
 
 // Entre a lei e o artigo há assunto novo? («1 Lei 8.072/1990. 2 Crimes contra a administração (arts. 312…)»)
 // Aí o artigo não é dela: melhor não recortar do que recortar errado.
+// `V` é o mesmo trecho com as maiúsculas. Outra norma no meio («…; ECA, arts.», «; Convenção de Mérida, arts.»)
+// aparece como sigla ou nome próprio. O que vem logo após a lei, antes do primeiro artigo, é a descrição dela.
+function outraNorma(V, jaLeu) {
+  let v = V.replace(/\([^()]*\)/g, " ");
+  if (!jaLeu) v = v.replace(/^[^,;.\n]*/, " ");
+  return v.split(/[,;:.()\n]| - /).some((seg) => {
+    const s = seg.trim().replace(/^(?:[Ee]|bem como|[Tt]ambem) /, "");
+    if (!s || /^D[aeo]s?\b/.test(s)) return false; // «Dos crimes contra a pessoa»: divisão da própria lei
+    return s.split(/[\s/]+/).some((w) => /^[A-Z]/.test(w) && !/^[IVXLC]+$/.test(w) && !/^(?:E|O|Os|A|As|Tomo|Partes?|Livros?|Titulos?|Capitulos?|Sec(?:ao|oes)|Subsec(?:ao|oes)|Anexos?|Geral|Especial|Tambem|Com|No|Na|Nos|Nas|Seus?)$/i.test(w));
+  });
+}
 function assuntoNovo(vao) {
   if (/\. ?\d{1,2}(?:\.\d{1,2})*\.? [a-z]/.test(vao)) return true;
   const k = vao.lastIndexOf("\n");
@@ -176,7 +187,7 @@ export function leisNoTexto(texto, { sp = false } = {}) {
     if (!l.arts.length) continue;
     ate = l.f;
     const antes = t.slice(Math.max(0, x.index - 45), x.index), depois = t.slice(l.f, l.f + 25);
-    marcas.push({ i: x.index, f: l.f, arts: l.arts, pendente: l.pendente, fora: new RegExp(EXCECAO + "[^.;\\n]{0,20}$").test(antes), excecao: new RegExp("^[ ,;()]*" + EXCECAO).test(depois) });
+    marcas.push({ i: x.index, f: l.f, arts: l.arts, pendente: l.pendente, fora: new RegExp(EXCECAO + "[^.;\\n]{0,20}$").test(antes), excecao: new RegExp("^[ ,;()]*" + EXCECAO).test(depois), resto: /^ ?(?:e )?(?:ss\b|segs?\b|seguintes)|^[ ,;]*(?:e )?\d+\/\d/.test(depois) });
   }
   for (const x of t.matchAll(new RegExp(RX_PARTE, "g"))) marcas.push({ i: x.index, f: x.index + x[0].length, nivel: x[3] ? 0 : x[4] ? 1 : NIVEL[x[1].replace(/(?:ao|oes)$/, "")], vals: x[3] ? ["Parte " + x[3][0].toUpperCase() + x[3].slice(1)] : x[4] ? ["Livro " + paraRomano(deRomano(x[4]))] : listaDeRomanos(x[2]) });
   marcas.sort((a, b) => a.i - b.i);
@@ -197,10 +208,12 @@ export function leisNoTexto(texto, { sp = false } = {}) {
     const lei = depois || [...leis].reverse().find((l) => l.f <= m.i);
     if (!lei || lei.oculta) continue;
     const r = res.get(lei.nome);
-    if (!depois && assuntoNovo(t.slice(Math.max(lei.f, fimDe.get(lei) || 0), m.i))) { r.solto = true; continue; }
+    const de = Math.max(lei.f, fimDe.get(lei) || 0);
+    if (!depois && (assuntoNovo(t.slice(de, m.i)) || outraNorma(T.slice(de, m.i), de > lei.f))) { r.solto = true; continue; }
     fimDe.set(lei, m.f);
     if (m.fora) { r.aviso = "O edital exclui parte dos artigos: confira."; continue; }
     if (m.excecao) r.aviso = "O edital exclui parte dos artigos: confira.";
+    if (m.resto) r.aviso = r.aviso || "A lista de artigos do edital não foi lida até o fim: confira.";
     if (m.pendente) { r.aviso = "O intervalo de artigos está cortado no edital: confira."; r.cortado = true; continue; }
     if (m.arts) { r.artigos.push(...m.arts); continue; }
     if (dono !== r) { cur = {}; dono = r; ult = null; }

@@ -61,6 +61,28 @@ export function contarItensNumerados(texto) {
 // `porItem`: cada item NUMERADO do edital vira UM tópico, com a numeração preservada
 // ("(39) Propriedade · Função social · …"). Sem ele (padrão), o item é fatiado frase a
 // frase — bom para edital em texto corrido, ruim para edital numerado.
+// Marca com \u0002 o ponto que fecha uma lista de artigos, para o número não virar numeração de tópico. Só olha
+// dentro da lista aberta por «art.»; na dúvida («art. 1; 2. Posse», número que não cresce) é item novo.
+function fecharListasDeArtigos(txt) {
+  const marcar = [];
+  for (const m of txt.matchAll(/\b(?:arts?\b\.?|artigos?\b)/gi)) {
+    let p = m.index + m[0].length, ns = [], sep = "", x;
+    const come = (re) => { re.lastIndex = p; const r = re.exec(txt); if (r) p = re.lastIndex; return r; };
+    for (;;) {
+      if (come(/\s+/y)) continue;
+      if ((x = come(/[,;-]|(?:e|a|ao|até|do|os?)\b/iy))) { if (x[0] === ";") sep = ";"; continue; }
+      if (come(/caput\b|incisos?\b|§+\s*\d+[ºo°]?|[IVXL]+\b/y)) continue;
+      if ((x = come(/(\d{1,3}\.\d{3}(?!\d)|\d{1,4}(?!\d|\.\d|\/))(?:-[A-Z]\b)?[ºo°]?/y))) { ns.push([+x[1].replace(/\D/g, ""), sep]); sep = ""; continue; }
+      break;
+    }
+    const k = ns.length, fim = k && /\d[ºo°]?(?:-[A-Z])?$/.test(txt.slice(0, p)) && /^\.(?:\s|$)/.test(txt.slice(p));
+    if (fim && (k === 1 || (ns[k - 1][0] > ns[k - 2][0] && !(k === 2 && ns[1][1] === ";")))) marcar.push(p);
+  }
+  let out = txt;
+  for (const p of marcar) out = out.slice(0, p) + "\u0002" + out.slice(p + 1);
+  return out;
+}
+
 export function separarEdital(texto, { porItem = false } = {}) {
   const disciplinas = [];
   let atual = null;
@@ -94,9 +116,11 @@ export function separarEdital(texto, { porItem = false } = {}) {
   // Cabeçalho INLINE: "DIREITO CONSTITUCIONAL: <tópicos…>" (nome em MAIÚSCULAS antes do ":").
   // Também NUMERADO («1. DIREITO PENAL: Código Penal, artigos…», edital do TJSP), mas só com nome de matéria
   // conhecido: «1. CONSTITUIÇÃO: conceito» é item, não disciplina.
-  const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?!DIREITOS?\s+(?:DAS?|DOS?|DE)\s+(?!TRABALHO|CONSUMIDOR|CRIAN))(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
+  const MATERIA_NUM = /^\s*\d{1,2}\s*[.)–-]\s*(?!DIREITOS?\s+(?:DAS?|DOS?|DE)\s+(?!TRABALHO|CONSUMIDOR|CRIAN|PESSOAS COM))(?=(?:DIREITO|LEGISLAÇÃO|LÍNGUA|PORTUGUÊS|MATEMÁTICA|RACIOCÍNIO|INFORMÁTICA|ATUALIDADES|NOÇÕES|CONHECIMENTOS)(?![A-ZÀ-Ÿ])[^:a-zà-ÿ]*:)/;
+  // Se o edital abre as matérias SEM número («DIREITO EMPRESARIAL»), «1. DIREITO SOCIETÁRIO: …» é ponto dela.
+  const materiaSemNumero = linhas.some((l) => l === l.toUpperCase() && /^(?:NOÇÕES (?:DE|SOBRE) )?DIREITO\s+[A-ZÀ-Ý]/.test(l));
   const cabecalhoInline = (l) => {
-    l = l.replace(MATERIA_NUM, "");
+    if (!materiaSemNumero) l = l.replace(MATERIA_NUM, "");
     const m = l.match(/^\s*((?:BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*)?[A-ZÀ-Ÿ][A-ZÀ-Ÿ0-9º°\s.\-\/]{2,60}?)\s*:\s*(.*)$/);
     if (!m) return null;
     const nome = m[1].replace(/^BLOCO\s+[IVXL0-9|]+\s*[:\-]\s*/i, "").trim();
@@ -206,12 +230,8 @@ export function separarEdital(texto, { porItem = false } = {}) {
     // edital de magistratura o item numerado é o PONTO sorteado na prova oral (art. 65 da
     // Resolução CNJ 75/2009) — perder a numeração custa caro.
     // O «)» que fecha um parêntese não é numeração: «(artigos 3º ao 19) e…» perdia o 19.
-    // Nem o ponto depois do último artigo: «arts. 966 a 1.195. Prescrição», «arts. 241, 242, 243.». Só quando o número
-    // continua a lista em ordem crescente; «…239 a 323 e 5. Lei» segue sendo item novo.
-    const num = (x) => +String(x).replace(/\D/g, "");
-    const lista = (p) => p.replace(/(\barts?\.?|\bartigos?)(\s+\d{1,3}(?:\.\d{3})?[ºo°]?)\.(?=\s|$)/gi, "$1$2\u0002")
-      .replace(/(?<=(\d{1,3}(?:\.\d{3})?)(?:-[A-Z])?[ºo°]?\s*(?:,|;|\be|\ba|\bao|\baté|-)\s*)(\d{1,3}\.\d{3}|\d{1,3})\.(?=\s|$)/gi, (tudo, ant, n) => (num(n) > num(ant) ? n + "\u0002" : tudo));
-    const partes = lista(txt).replace(/\([^()]*\)/g, (p) => p.slice(0, -1) + "\u0001").split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/).map((p) => p.replace(/\u0001/g, ")"));
+    // Nem o ponto depois do último artigo («arts. 966 a 1.195. Prescrição», «arts. 241, 242, 243.»).
+    const partes = fecharListasDeArtigos(txt).replace(/\([^()]*\)/g, (p) => p.slice(0, -1) + "\u0001").split(/(?:^|\s)(\d{1,3}(?:\.\d{1,3})?)[).]\s+/).map((p) => p.replace(/\u0001/g, ")"));
     const blocos = [];
     for (let i = 0; i < partes.length; i++) {
       // partes[0] é o trecho antes do 1º número (sem numeração); depois vêm pares (nº, texto).

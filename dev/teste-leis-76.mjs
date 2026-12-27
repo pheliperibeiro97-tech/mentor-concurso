@@ -107,6 +107,14 @@ console.log("leis-76 recorte ok");
     ["DIREITO CONSTITUCIONAL: Constituição Federal: arts. 5º, incisos I a X, 37, 40 e 41; art. 93, IX; arts. 127, caput, a 130.", { CF: "Arts. 5, 37, 40, 41, 93, 127 a 130" }],
     ["DIREITO PROCESSUAL CIVIL: Código de Processo Civil: Livro IV da Parte Geral; Parte Especial, Livro I, Título I.", { CPC: "Parte Geral, Livro IV; Parte Especial, Livro I, Tít. I" }],
     ["DIREITO CIVIL: Código Civil: Parte Geral; Livro I da Parte Especial.", { CC: "Parte Geral; Parte Especial, Livro I" }],
+    ["DIREITO: CPC, arts. 1º a 69; CC, arts. 104 a 232.", { CPC: "Arts. 1 a 69", CC: "Arts. 104 a 232" }],
+    ["DIREITO: CF, art. 227; ECA, arts. 1º a 85; CP, arts. 1º a 31; LEP, arts. 10 a 60.", { CF: "Arts. 227", "Lei 8.069/1990": "Arts. 1 a 85", CP: "Arts. 1 a 31", "Lei 7.210/1984": "Arts. 10 a 60" }],
+    ["DIREITO: CPP, arts. 1º a 62; CPPM, arts. 8º a 15.", { CPP: "Arts. 1 a 62", "DL 1.002/1969": "Arts. 8 a 15" }],
+    ["DIREITO: CF, art. 37; CE, arts. 111 a 137; Estatuto dos Servidores, arts. 5 a 9.", { CF: "Arts. 37 !" }],
+    ["DIREITO: CP, arts. 312 a 327; Convenção de Mérida, arts. 15 a 25.", { CP: "Arts. 312 a 327 !" }],
+    ["DIREITO: Lei nº 9.784/1999 (Processo Administrativo Federal), arts. 1º a 5º; Lei nº 8.112/1990 – Regime Jurídico Único, arts. 116 a 142.", { "Lei 9.784/1999": "Arts. 1 a 5", "Lei 8.112/1990": "Arts. 116 a 142" }],
+    ["DIREITO: Constituição Federal: Dos direitos fundamentais, arts. 5º a 17; Da organização do Estado, arts. 18 a 43.", { CF: "Arts. 5 a 17, 18 a 43" }],
+    ["DIREITO: CF, arts. 5º (caput e incisos) a 17; CP, arts. 312 a 327 e respectivos parágrafos, 329 a 333; CPC, art. 926 e ss.", { CF: "Arts. 5 a 17", CP: "Arts. 312 a 327, 329 a 333", CPC: "Arts. 926 !" }],
     ["INFORMÁTICA: Sistemas operacionais: CP/M, Windows; cf. artigo 3 da apostila.", {}],
   ];
   for (const [t, quer] of casos) assert.deepEqual(le(t), quer, t);
@@ -114,6 +122,13 @@ console.log("leis-76 recorte ok");
   const civil = "DIREITO CIVIL\n1. PARTE GERAL: pessoas, bens.\n2. DIREITO DAS OBRIGAÇÕES: modalidades.\n3. DIREITO DAS COISAS: posse.\n4. DIREITO DE FAMÍLIA: casamento.";
   assert.deepEqual(nomesDe(civil), ["Direito Civil:4"]); assert.deepEqual(nomesDe(civil, { porItem: true }), ["Direito Civil:4"]);
   assert.deepEqual(nomesDe("CONTABILIDADE\nFatos contábeis; escrituração e livros\nDIREITO ADMINISTRATIVO: Atos administrativos. Licitações."), ["Contabilidade:2", "Direito Administrativo:2"]);
+  // O ano da lei não é artigo: nenhum ponto some, qualquer que seja o ano.
+  for (let a = 1988; a <= 2026; a++) {
+    const pts = separarEdital(`DIREITO CIVIL\n1. Pessoas; 2. Código, Lei nº 10.406/${a}; 3. Contratos; 4. Mandado, Lei nº 12.016/${a}; 10. Ação popular; 11. Locação.`, { porItem: true })[0].topicos;
+    assert.equal(pts.length, 6, `${a}: ${pts.join(" | ")}`);
+  }
+  assert.deepEqual(nomesDe("DIREITO EMPRESARIAL\n1. DIREITO SOCIETÁRIO: sociedades.\n2. DIREITO FALIMENTAR: falência.\n3. DIREITO CAMBIÁRIO: títulos.", { porItem: true }), ["Direito Empresarial:3"]);
+  assert.equal(separarEdital("DIREITO\n1. Crimes, art. 1; 2. Posse; 3. Roubo, art. 157.", { porItem: true })[0].topicos.length, 3);
   const { leisNoTexto } = await import("../src/leis-edital.js"), t0 = performance.now();
   leisNoTexto("CF art. 5 " + ", ".repeat(2000) + "x título i " + ", ".repeat(2000));
   assert.ok(performance.now() - t0 < 500, "texto sujo não pode travar");

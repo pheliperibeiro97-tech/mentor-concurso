@@ -9459,7 +9459,7 @@ export const store = {
     if (semRecorte) arts = r.artigos;
     const dentro = new Set(arts);
     // `fora`: o que a lei tem e o recorte não trouxe (para o «Conferir atualização» não chamar de novo).
-    return { norma: r.norma || norma || null, semRecorte, naoAchadas, artigos: arts, revogados: arts.filter((a) => a.revogado).length, fora: r.artigos.filter((a) => !dentro.has(a)).map((a) => a.referencia) };
+    return { trilhas: new Map(r.artigos.map((a) => [a.referencia, a.estrutura || null])), norma: r.norma || norma || null, semRecorte, naoAchadas, artigos: arts, revogados: arts.filter((a) => a.revogado).length, fora: r.artigos.filter((a) => !dentro.has(a)).map((a) => a.referencia) };
   },
   // Artigos que existem na lei e o aluno não quis (recorte do edital, intervalo ou retirados depois), por norma.
   leiForaDoAcervo(norma) { return ((state.config.leiFora || {})[norma] || []).slice(); },
@@ -9489,6 +9489,9 @@ export const store = {
     const saiu = new Set(this.contarArtigosPorNorma().get(norma) ? ((state.config.leiRetirada || {})[norma] || []).map(chave) : []);
     const retirados = r.artigos.filter((a) => saiu.has(chave(a.referencia)) && !tem.has(chave(a.referencia))).length;
     const novos = r.artigos.filter((a) => !tem.has(chave(a.referencia)) && !saiu.has(chave(a.referencia)));
+    // O que já estava no acervo ganha a trilha atual (Parte, Livro, Seção): sem isso o índice abriria dois ramos.
+    // O texto, os grifos e o lido não mudam.
+    for (const i of state.indicacoes) if (i.tipo === "lei" && !i.metaLeitura && !i.citada && r.trilhas.get(i.referencia)) i.estrutura = r.trilhas.get(i.referencia);
     const res = this.aceitarLei(novos, { incluirRevogados: true, disciplinaId: disciplinaId || null, fonteUrl: url, fora: r.fora.filter((x) => !tem.has(chave(x))) });
     return { retirados, semRecorte: r.semRecorte, naoAchadas: r.naoAchadas, n: res.n, jaTinha: r.artigos.length - novos.length - retirados, ids: res.ids };
   },
